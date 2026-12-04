@@ -9,7 +9,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: Mapped-Assembly/OpenIndustries
-          ref: fc15234b90f1340458d1de2b5d8f1f62d5826cba
+          ref: 5868b9eb36551c19b177ee32be02debb303ee99b
           path: consumer
       - uses: dtolnay/rust-toolchain@stable
       - uses: actions/setup-node@v4
@@ -18,7 +18,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: python scripts/package_demo.py --oi consumer --oi-revision fc15234b90f1340458d1de2b5d8f1f62d5826cba --output dist/forma-demo-linux-x86_64.tar.gz
+      - run: python scripts/package_demo.py --oi consumer --oi-revision 5868b9eb36551c19b177ee32be02debb303ee99b --output dist/forma-demo-linux-x86_64.tar.gz
       - name: Check identity against the real service
         run: FORMA_SERVICE_BIN="$GITHUB_WORKSPACE/target/release/forma-service" node --import tsx scripts/rust-identity-test.mjs
         working-directory: consumer
