@@ -107,6 +107,14 @@ class Client:
         """Create a new session from a native snapshot, with fresh undo/receipt history."""
         return self._request("POST", "/v1/scenes", {"format": "native", "document": document})["scene"]
 
+    def save(self, scene_id: str, expected_revision: int) -> dict[str, Any]:
+        """Atomically persist the exact acknowledged revision; never save a stale view."""
+        return self._request("POST", self._scene_path(scene_id) + "/save", {"expected_scene_revision": expected_revision})
+
+    def open_saved(self, scene_id: str) -> dict[str, Any]:
+        """Reopen durable state as a new session; undo and command receipts start empty."""
+        return self._request("POST", "/v1/saved-scenes/" + quote(scene_id, safe="") + "/open", {})["scene"]
+
     def snapshot(self, scene_id: str) -> dict[str, Any]:
         """Poll the authoritative current scene."""
         return self._request("GET", self._scene_path(scene_id))["scene"]
@@ -149,3 +157,4 @@ class Client:
 def new_command_id() -> str:
     """Allocate an ID once; retain it with the payload when retrying a request."""
     return str(uuid4())
+

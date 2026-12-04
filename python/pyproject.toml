@@ -13,3 +13,7 @@ where = ["."]
 
 [tool.setuptools.package-data]
 forma_client = ["py.typed"]
+
+
+[project.scripts]
+forma-demo = "forma_client.demo:main"

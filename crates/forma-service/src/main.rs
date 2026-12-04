@@ -1,14 +1,21 @@
 //! CLI conversion and local HTTP entry point.
 mod http;
+mod storage;
 use std::io::{self, Read, Write};
 
 /// Parse server options, bind loopback, and report the selected endpoint as one JSON line.
 async fn serve(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     let mut port = 0u16;
     let mut origins = Vec::new();
+    let mut data_dir = None;
     let mut options = args.iter();
     while let Some(option) = options.next() {
         match option.as_str() {
+            "--data-dir" => {
+                data_dir = Some(std::path::PathBuf::from(
+                    options.next().ok_or("--data-dir requires a directory")?,
+                ))
+            }
             "--port" => port = options.next().ok_or("--port requires a number")?.parse()?,
             "--allow-origin" => {
                 let value = options.next().ok_or("--allow-origin requires an origin")?;
@@ -24,7 +31,8 @@ async fn serve(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
             format!("Cannot bind 127.0.0.1:{port}: {e}; use --port 0 for an available port")
         })?;
     let actual_port = listener.local_addr()?.port();
-    let app = http::router(actual_port, origins);
+    let store = data_dir.map(storage::Store::new).transpose()?;
+    let app = http::router(actual_port, origins, store);
     println!(
         "{}",
         serde_json::json!({"status":"ready","endpoint":format!("http://127.0.0.1:{actual_port}"),"protocol_version":"1"})

@@ -32,6 +32,7 @@ struct AppState {
     scenes: Arc<Mutex<HashMap<String, Session>>>,
     origins: Vec<String>,
     hosts: Vec<String>,
+    store: Option<Arc<crate::storage::Store>>,
 }
 
 struct ApiError {
@@ -96,10 +97,11 @@ pub fn validate_origin(origin: &str) -> Result<(), String> {
 }
 
 /// Construct the local API after the actual ephemeral/configured port is known.
-pub fn router(port: u16, origins: Vec<String>) -> Router {
+pub fn router(port: u16, origins: Vec<String>, store: Option<crate::storage::Store>) -> Router {
     let state = AppState {
         scenes: Arc::new(Mutex::new(HashMap::new())),
         origins,
+        store: store.map(Arc::new),
         hosts: vec![format!("127.0.0.1:{port}"), format!("localhost:{port}")],
     };
     Router::new()
@@ -109,6 +111,8 @@ pub fn router(port: u16, origins: Vec<String>) -> Router {
         .route("/v1/scenes/{id}", get(snapshot))
         .route("/v1/scenes/{id}/capabilities", get(scene_capabilities))
         .route("/v1/scenes/{id}/commands", post(apply))
+        .route("/v1/scenes/{id}/save", post(save))
+        .route("/v1/saved-scenes/{id}/open", post(open_saved))
         .fallback(|| async {
             ApiError::new(
                 StatusCode::NOT_FOUND,
@@ -253,18 +257,18 @@ fn limits(scene: &Scene) -> Result<(), ApiError> {
     }
     Ok(())
 }
-async fn health() -> Json<Value> {
+async fn health(State(state): State<AppState>) -> Json<Value> {
     Json(
-        json!({"status":"ready","protocol_version":"1","schema_version":SCHEMA_VERSION,"durable":false}),
+        json!({"status":"ready","protocol_version":"1","schema_version":SCHEMA_VERSION,"durable":state.store.is_some()}),
     )
 }
-async fn capabilities() -> Json<Value> {
+async fn capabilities(State(state): State<AppState>) -> Json<Value> {
     Json(
         json!({"protocol_version":"1","schema_versions":[SCHEMA_VERSION],
         "load_formats":["oi","native"],"operations":["set_instance_transform","create_region","set_region_bounds","undo","redo"],
         "region_frames":["scene","parent"],"physical_geometry_edits":false,
         "max_scenes":MAX_SCENES,"max_entities":MAX_ENTITIES,"max_commands_per_scene":MAX_COMMANDS,"max_body_bytes":MAX_BODY,
-        "durable":false,"active_simulation_supported":false}),
+        "durable":state.store.is_some(),"active_simulation_supported":false}),
     )
 }
 async fn load(
@@ -383,4 +387,55 @@ async fn apply(
     Ok(Json(
         json!({"receipt":receipt,"scene_revision":session.editor.scene().revision}),
     ))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SaveRequest {
+    expected_scene_revision: u64,
+}
+fn storage_error(message: &str) -> ApiError {
+    ApiError::new(
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "STORAGE",
+        "data_dir",
+        message,
+    )
+}
+async fn save(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    body: Result<Json<SaveRequest>, JsonRejection>,
+) -> ApiResult {
+    let request = decode(body)?;
+    let store = state
+        .store
+        .as_ref()
+        .ok_or_else(|| storage_error("Start service with --data-dir to enable persistence"))?;
+    let scenes = state.scenes.lock().map_err(|_| poisoned())?;
+    let scene = scenes.get(&id).ok_or_else(missing)?.editor.scene();
+    if request.expected_scene_revision != scene.revision {
+        return Err(ApiError::core(
+            Error::new(
+                "REVISION_CONFLICT",
+                "expected_scene_revision",
+                "Refresh before saving",
+            ),
+            Some(scene.revision),
+        ));
+    }
+    store.save(scene).map_err(|e| storage_error(&e))?;
+    Ok(Json(json!({"scene_id":id,"saved_revision":scene.revision})))
+}
+async fn open_saved(State(state): State<AppState>, Path(id): Path<String>) -> ApiResult {
+    let store = state
+        .store
+        .as_ref()
+        .ok_or_else(|| storage_error("Start service with --data-dir to enable persistence"))?;
+    let scene = store.open(&id).map_err(|e| storage_error(&e))?;
+    load(
+        State(state),
+        Ok(Json(LoadScene::Native { document: scene })),
+    )
+    .await
 }

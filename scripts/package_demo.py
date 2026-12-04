@@ -1,0 +1,57 @@
+"""Build an offline Linux x86_64 demo from an explicitly pinned OI checkout."""
+from __future__ import annotations
+import argparse
+import hashlib
+import json
+import platform
+from pathlib import Path
+import shutil
+import subprocess
+import tarfile
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def run(*args: str, cwd: Path = ROOT) -> str:
+    """Run a checked build step and return its text output."""
+    return subprocess.check_output(args, cwd=cwd, text=True).strip()
+
+
+def main() -> None:
+    """Build the binary, locked UI and wheel, recording exact source fingerprints."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--oi", type=Path, required=True)
+    parser.add_argument("--oi-revision", required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    oi = args.oi.resolve()
+    if run("git", "rev-parse", "HEAD", cwd=oi) != args.oi_revision:
+        parser.error("OI checkout does not match --oi-revision")
+    if run("git", "status", "--porcelain", "--untracked-files=no", cwd=oi):
+        parser.error("Commit OI changes before packaging")
+    run("cargo", "build", "--locked", "--release")
+    run("npm", "ci", cwd=oi)
+    run("npm", "run", "build", cwd=oi)
+    with tempfile.TemporaryDirectory() as work:
+        bundle = Path(work) / "forma-demo"
+        (bundle / "bin").mkdir(parents=True)
+        shutil.copy2(ROOT / "target/release/forma-service", bundle / "bin/forma-service")
+        shutil.copytree(oi / "dist", bundle / "ui")
+        shutil.copytree(ROOT / "fixtures", bundle / "fixtures")
+        run("python", "-m", "pip", "wheel", "--no-deps", "--wheel-dir", str(bundle / "wheels"), str(ROOT / "python"))
+        sources = sorted(p for folder in ("crates", "python/forma_client") for p in (ROOT / folder).rglob("*") if p.is_file() and "__pycache__" not in p.parts)
+        digest = hashlib.sha256()
+        for path in sources:
+            digest.update(str(path.relative_to(ROOT)).encode() + b"\0" + path.read_bytes())
+        manifest = {"forma_version": "0.1.0", "protocol": "1", "oi_revision": args.oi_revision, "forma_source_sha256": digest.hexdigest(), "cargo_lock_sha256": hashlib.sha256((ROOT / "Cargo.lock").read_bytes()).hexdigest(), "rustc": run("rustc", "--version"), "platform": platform.platform(), "libc": platform.libc_ver(), "history": "reset on reopen"}
+        (bundle / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+        shutil.copy2(ROOT / "docs/installed-demo.md", bundle / "README.md")
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        with tarfile.open(args.output, "w:gz") as archive:
+            archive.add(bundle, arcname="forma-demo")
+    print(args.output.resolve())
+
+
+if __name__ == "__main__":
+    main()

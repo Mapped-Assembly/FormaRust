@@ -2,8 +2,8 @@
 
 Shared Rust scene-editing core for OpenIndustries and OpenForma. This first slice
 implements validated contracts, an OI importer, authoritative scene edits,
-and a local HTTP service and Python client. CAD, physics and OI UI integration
-are not implemented here.
+and a local HTTP service, durable snapshots and an installed OI/Python demo. CAD
+generation and active physics remain outside this slice.
 
 ## Run
 
@@ -34,8 +34,7 @@ python -m forma_client --endpoint http://127.0.0.1:PORT --fixture fixtures/room-
 ```
 
 Replace `PORT` with the reported port. The example loads the fixture, moves the
-table and reads the new revision through a second client. State is in memory;
-export a snapshot before stopping. See [HTTP protocol](docs/http.md).
+table and reads the new revision through a second client. Add `--data-dir ./scene-data` to enable explicit durable saves before stopping. See [HTTP protocol](docs/http.md).
 
 The editing example moves the table, creates/resizes a parent-relative work zone,
 then undoes and redoes the resize. Receipts go to stderr and the final revision-5
@@ -56,3 +55,8 @@ provenance, not a second editable scene. Geometry stays in OpenForma;
 rendering/picking stays in OI. No physical changes are inferred from planning regions.
 
 Roadmap: [MVP epic #1](https://github.com/Mapped-Assembly/FormaRust/issues/1).
+
+
+## Durable installed demo
+
+See [the installed demo quickstart](docs/installed-demo.md) for the packaged UI/service/Python workflow, explicit saves and restart recovery. Build and test a downloadable artifact using the manual **Installed Linux demo** workflow; it pins the OI consumer commit and runs the actual browser against an offline-installed bundle. No release is published automatically.
