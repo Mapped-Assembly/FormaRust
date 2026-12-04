@@ -9,6 +9,7 @@ use axum::{
 };
 use forma_core::{
     edit::{Command, Editor},
+    jobs::{JobRequest, Jobs, JOB_VERSION, MAX_JOBS},
     Error, Scene, SCHEMA_VERSION,
 };
 use serde::Deserialize;
@@ -33,6 +34,12 @@ struct AppState {
     origins: Vec<String>,
     hosts: Vec<String>,
     store: Option<Arc<crate::storage::Store>>,
+    jobs: Arc<Mutex<JobRuntime>>,
+}
+
+struct JobRuntime {
+    ledger: Jobs,
+    recovery_required: bool,
 }
 
 struct ApiError {
@@ -50,8 +57,11 @@ impl ApiError {
     }
     fn core(error: Error, revision: Option<u64>) -> Self {
         let status = match error.code.as_str() {
-            "REVISION_CONFLICT" | "COMMAND_ID_REUSED" | "SIMULATION_ACTIVE" | "NOTHING_TO_UNDO"
-            | "NOTHING_TO_REDO" => StatusCode::CONFLICT,
+            "JOB_ID_REUSED" | "JOB_TRANSITION" | "JOB_LIMIT" | "REVISION_CONFLICT"
+            | "COMMAND_ID_REUSED" | "SIMULATION_ACTIVE" | "NOTHING_TO_UNDO" | "NOTHING_TO_REDO" => {
+                StatusCode::CONFLICT
+            }
+            "JOB_NOT_FOUND" => StatusCode::NOT_FOUND,
             _ => StatusCode::UNPROCESSABLE_ENTITY,
         };
         Self {
@@ -97,16 +107,31 @@ pub fn validate_origin(origin: &str) -> Result<(), String> {
 }
 
 /// Construct the local API after the actual ephemeral/configured port is known.
-pub fn router(port: u16, origins: Vec<String>, store: Option<crate::storage::Store>) -> Router {
+pub fn router(
+    port: u16,
+    origins: Vec<String>,
+    store: Option<crate::storage::Store>,
+    jobs: Jobs,
+) -> Router {
     let state = AppState {
         scenes: Arc::new(Mutex::new(HashMap::new())),
         origins,
         store: store.map(Arc::new),
+        jobs: Arc::new(Mutex::new(JobRuntime {
+            ledger: jobs,
+            recovery_required: false,
+        })),
         hosts: vec![format!("127.0.0.1:{port}"), format!("localhost:{port}")],
     };
     Router::new()
         .route("/health", get(health))
         .route("/v1/capabilities", get(capabilities))
+        .route(
+            "/v1/jobs",
+            post(submit_job).layer(DefaultBodyLimit::max(65536)),
+        )
+        .route("/v1/jobs/{id}", get(get_job))
+        .route("/v1/jobs/{id}/cancel", post(cancel_job))
         .route("/v1/scenes", post(load))
         .route("/v1/scenes/{id}", get(snapshot))
         .route("/v1/scenes/{id}/capabilities", get(scene_capabilities))
@@ -268,7 +293,8 @@ async fn capabilities(State(state): State<AppState>) -> Json<Value> {
         "load_formats":["oi","native"],"operations":["set_instance_transform","create_region","set_region_bounds","undo","redo"],
         "region_frames":["scene","parent"],"physical_geometry_edits":false,
         "max_scenes":MAX_SCENES,"max_entities":MAX_ENTITIES,"max_commands_per_scene":MAX_COMMANDS,"max_body_bytes":MAX_BODY,
-        "durable":state.store.is_some(),"active_simulation_supported":false}),
+        "durable":state.store.is_some(),"active_simulation_supported":false,
+        "asset_jobs":{"job_version":JOB_VERSION,"operations":["generate","edit"],"executor_available":false,"max_jobs":MAX_JOBS,"max_request_bytes":65536,"durable":state.store.is_some()}}),
     )
 }
 async fn load(
@@ -438,4 +464,69 @@ async fn open_saved(State(state): State<AppState>, Path(id): Path<String>) -> Ap
         Ok(Json(LoadScene::Native { document: scene })),
     )
     .await
+}
+
+/// Commit a candidate ledger before exposing its outcome; fail closed on uncertain writes.
+fn mutate_jobs(
+    state: &AppState,
+    mutation: impl FnOnce(&mut Jobs) -> Result<forma_core::jobs::Job, Error>,
+) -> ApiResult {
+    let mut runtime = state.jobs.lock().map_err(|_| poisoned())?;
+    if runtime.recovery_required {
+        return Err(job_recovery_required());
+    }
+    let mut candidate = runtime.ledger.clone();
+    let job = mutation(&mut candidate).map_err(|e| ApiError::core(e, None))?;
+    if candidate != runtime.ledger {
+        if let Some(store) = &state.store {
+            if let Err(error) = store.save_jobs(&candidate) {
+                runtime.recovery_required = true;
+                return Err(ApiError::new(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "JOB_STORAGE",
+                    "data_dir",
+                    &format!("{error}; restart to recover the durable ledger before retrying"),
+                ));
+            }
+        }
+        runtime.ledger = candidate;
+    }
+    Ok(Json(json!({"job":job})))
+}
+fn job_recovery_required() -> ApiError {
+    ApiError::new(
+        StatusCode::SERVICE_UNAVAILABLE,
+        "JOB_RECOVERY_REQUIRED",
+        "data_dir",
+        "A job write failed; restart to reconcile disk state before reading or changing jobs",
+    )
+}
+async fn submit_job(
+    State(state): State<AppState>,
+    body: Result<Json<JobRequest>, JsonRejection>,
+) -> ApiResult {
+    let request = decode(body)?;
+    mutate_jobs(&state, |jobs| jobs.submit(request))
+}
+async fn get_job(State(state): State<AppState>, Path(id): Path<String>) -> ApiResult {
+    let runtime = state.jobs.lock().map_err(|_| poisoned())?;
+    if runtime.recovery_required {
+        return Err(job_recovery_required());
+    }
+    let job = runtime
+        .ledger
+        .get(&id)
+        .map_err(|e| ApiError::core(e, None))?;
+    Ok(Json(json!({"job":job})))
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CancelJob {}
+async fn cancel_job(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    body: Result<Json<CancelJob>, JsonRejection>,
+) -> ApiResult {
+    decode(body)?;
+    mutate_jobs(&state, |jobs| jobs.cancel(&id))
 }

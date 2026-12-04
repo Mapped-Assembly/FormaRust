@@ -32,7 +32,12 @@ async fn serve(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
         })?;
     let actual_port = listener.local_addr()?.port();
     let store = data_dir.map(storage::Store::new).transpose()?;
-    let app = http::router(actual_port, origins, store);
+    let jobs = store
+        .as_ref()
+        .map(storage::Store::recover_jobs)
+        .transpose()?
+        .unwrap_or_default();
+    let app = http::router(actual_port, origins, store, jobs);
     println!(
         "{}",
         serde_json::json!({"status":"ready","endpoint":format!("http://127.0.0.1:{actual_port}"),"protocol_version":"1"})

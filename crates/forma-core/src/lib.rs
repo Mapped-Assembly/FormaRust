@@ -2,6 +2,7 @@
 #![warn(missing_docs)]
 pub mod edit;
 mod frames;
+pub mod jobs;
 pub mod oi;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
