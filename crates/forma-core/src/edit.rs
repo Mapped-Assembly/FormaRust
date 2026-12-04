@@ -28,6 +28,16 @@ pub enum Operation {
         /// Positive X width and Z depth.
         size_xz_m: [f64; 2],
     },
+    /// Declare or explicitly rebind an attachment/selection. Runtime bindings cannot be overwritten.
+    SetDependency {
+        /// Complete binding declaration.
+        dependency: crate::dependencies::Dependency,
+    },
+    /// Remove an attachment/selection explicitly. Runtime detachment requires an adapter.
+    RemoveDependency {
+        /// Existing binding identity.
+        dependency_id: String,
+    },
     /// Restore the preceding committed edit as a new revision.
     Undo {},
     /// Reapply the next undone edit as a new revision.
@@ -76,7 +86,7 @@ pub struct Capabilities {
     /// Command/snapshot contract version.
     pub schema_version: &'static str,
     /// Exact supported operation names.
-    pub operations: [&'static str; 5],
+    pub operations: [&'static str; 7],
     /// Supported region coordinate frames.
     pub region_frames: [&'static str; 2],
     /// Whether edits are permitted in this session now.
@@ -91,17 +101,20 @@ pub struct Capabilities {
 struct Layout {
     instances: Vec<Instance>,
     regions: Vec<Region>,
+    dependencies: Vec<crate::dependencies::Dependency>,
 }
 impl Layout {
     fn capture(scene: &Scene) -> Self {
         Self {
             instances: scene.instances.clone(),
             regions: scene.regions.clone(),
+            dependencies: scene.dependencies.clone(),
         }
     }
     fn restore(&self, scene: &mut Scene) {
         scene.instances = self.instances.clone();
         scene.regions = self.regions.clone();
+        scene.dependencies = self.dependencies.clone();
     }
 }
 
@@ -169,6 +182,8 @@ impl Editor {
                 "set_region_bounds",
                 "undo",
                 "redo",
+                "set_dependency",
+                "remove_dependency",
             ],
             region_frames: ["scene", "parent"],
             edits_enabled: !self.simulation_active,
@@ -254,6 +269,26 @@ impl Editor {
                 region.transform = transform.clone();
                 region.size_xz_m = *size_xz_m;
             }
+            Operation::SetDependency { dependency } => {
+                candidate.schema_version = "0.3.0".into();
+                if let Some(existing) = candidate
+                    .dependencies
+                    .iter_mut()
+                    .find(|d| d.id == dependency.id)
+                {
+                    *existing = dependency.clone();
+                } else {
+                    candidate.dependencies.push(dependency.clone());
+                }
+            }
+            Operation::RemoveDependency { dependency_id } => {
+                let index = candidate
+                    .dependencies
+                    .iter()
+                    .position(|d| &d.id == dependency_id)
+                    .ok_or_else(|| Error::new("REFERENCE", dependency_id, "Unknown dependency"))?;
+                candidate.dependencies.remove(index);
+            }
             Operation::Undo {} => self
                 .past
                 .last()
@@ -266,6 +301,20 @@ impl Editor {
                 .restore(&mut candidate),
         }
         candidate.revision = revision;
+        for binding in self
+            .scene
+            .dependencies
+            .iter()
+            .filter(|d| d.kind.runtime_bound())
+        {
+            if candidate.dependencies.iter().find(|d| d.id == binding.id) != Some(binding) {
+                return Err(Error::new(
+                    "RUNTIME_ADAPTER_REQUIRED",
+                    &binding.id,
+                    "A runtime owner must detach or refresh this binding; no adapter is installed",
+                ));
+            }
+        }
         candidate.validate()?;
         // Resolve all origins and region corners too, catching hierarchy arithmetic overflow.
         for instance in &candidate.instances {

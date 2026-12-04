@@ -18,6 +18,7 @@ fn result() -> AssetResult {
 }
 fn failure() -> JobFailure {
     JobFailure {
+        details: None,
         code: "AUTHORING_FAILED".into(),
         path: "adapter".into(),
         message: "Fixture executor failed".into(),

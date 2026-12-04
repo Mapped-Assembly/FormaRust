@@ -91,6 +91,9 @@ pub struct JobRequest {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct JobFailure {
+    /// Optional persisted structured remediation report.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub details: Option<Value>,
     /// Stable category, e.g. INTERRUPTED or REVISION_CONFLICT.
     pub code: String,
     /// Field or dependency responsible for the failure.
@@ -490,7 +493,7 @@ impl Jobs {
         for mut job in ledger.jobs {
             job.validate()?;
             if matches!(job.state, JobState::Running { .. }) {
-                job.state = JobState::Failed { error: JobFailure { code: "INTERRUPTED".into(), path: "executor".into(), message: "Service restarted during authoring; inspect workspace outputs before creating a new job. No automatic rerun.".into(), retryable: true } };
+                job.state = JobState::Failed { error: JobFailure { details: None, code: "INTERRUPTED".into(), path: "executor".into(), message: "Service restarted during authoring; inspect workspace outputs before creating a new job. No automatic rerun.".into(), retryable: true } };
             }
             if jobs
                 .entries

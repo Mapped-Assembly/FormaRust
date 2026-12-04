@@ -21,32 +21,9 @@ pub enum Placement {
     },
 }
 
-/// Conservative MVP dependency gate. #12 can supply a richer precommit validator.
-pub fn check_dependencies(before: &Scene, after: &Scene) -> Result<(), Error> {
-    for old in &before.instances {
-        let changed = after
-            .instances
-            .iter()
-            .find(|i| i.id == old.id)
-            .is_none_or(|new| {
-                new.asset_id != old.asset_id || new.asset_version != old.asset_version
-            });
-        if changed
-            && (old.cloud_version_id.is_some()
-                || before
-                    .instances
-                    .iter()
-                    .any(|i| i.parent_id.as_deref() == Some(&old.id))
-                || before
-                    .regions
-                    .iter()
-                    .any(|i| i.parent_id.as_deref() == Some(&old.id)))
-        {
-            return Err(Error::new("DEPENDENCY_BLOCKED", &old.id,
-                "Attached entities or cloud bindings require dependency reconciliation before replacement"));
-        }
-    }
-    Ok(())
+/// Reconcile explicit semantic evidence and block unsupported runtime/attachment changes.
+pub fn check_dependencies(before: &Scene, after: &mut Scene) -> Result<(), Error> {
+    crate::dependencies::reconcile(before, after)
 }
 
 /// Prepare a new revision without mutating the input. The host MUST validate artifact bytes
@@ -56,8 +33,9 @@ pub fn prepare(
     expected_revision: u64,
     asset: AssetReference,
     placement: &Placement,
-    precommit: impl FnOnce(&Scene, &Scene) -> Result<(), Error>,
+    precommit: impl FnOnce(&Scene, &mut Scene) -> Result<(), Error>,
 ) -> Result<Scene, Error> {
+    scene.validate()?;
     if expected_revision != scene.revision {
         return Err(Error::new(
             "REVISION_CONFLICT",
@@ -73,7 +51,12 @@ pub fn prepare(
         )
     })?;
     let mut candidate = scene.clone();
-    candidate.schema_version = "0.2.0".into();
+    candidate.schema_version = if scene.schema_version == "0.3.0" || asset.semantics.is_some() {
+        "0.3.0"
+    } else {
+        "0.2.0"
+    }
+    .into();
     if let Some(existing) = candidate
         .assets
         .iter()
@@ -136,6 +119,7 @@ pub fn prepare(
         .revision
         .checked_add(1)
         .ok_or_else(|| Error::new("REVISION_OVERFLOW", "revision", "Revision exhausted"))?;
+    precommit(scene, &mut candidate)?;
     candidate.validate()?;
     for i in &candidate.instances {
         candidate.world_point(&i.id, [0.0; 3])?;
@@ -143,6 +127,5 @@ pub fn prepare(
     for r in &candidate.regions {
         candidate.region_world_corners(&r.id)?;
     }
-    precommit(scene, &candidate)?;
     Ok(candidate)
 }

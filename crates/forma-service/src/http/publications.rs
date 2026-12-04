@@ -177,6 +177,32 @@ fn transact(state: &AppState, id: &str, request: Publication, check_only: bool) 
         }
     };
     let prepared = artifacts::verify(workspace, &result).and_then(|asset| {
+        if let Placement::Replace { base, .. } = &request.placement {
+            let old = scene
+                .assets
+                .iter()
+                .find(|a| a.id == base.asset_id && a.filesystem_version == Some(base.version))
+                .ok_or_else(|| Error::new("REFERENCE", "base", "Base version not registered"))?;
+            let verified = artifacts::verify(
+                workspace,
+                &AssetResult {
+                    asset: base.clone(),
+                    manifest_path: old
+                        .manifest_path
+                        .clone()
+                        .ok_or_else(|| Error::new("REFERENCE", "base", "Missing base manifest"))?,
+                    source_digest: old.source_digest.clone(),
+                },
+            )?;
+            if &verified != old {
+                return Err(Error::new(
+                    "ARTIFACT_INVALID",
+                    "base",
+                    "Scene metadata differs from the verified base manifest",
+                ));
+            }
+        }
+
         publication::prepare(
             scene,
             request.expected_scene_revision,
@@ -195,6 +221,7 @@ fn transact(state: &AppState, id: &str, request: Publication, check_only: bool) 
                         job_id,
                         Application::Blocked {
                             error: JobFailure {
+                                details: error.details.as_deref().cloned(),
                                 code: error.code.clone(),
                                 path: error.path.clone(),
                                 message: error.message.clone(),

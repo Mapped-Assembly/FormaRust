@@ -92,7 +92,7 @@ type ApiResult = Result<Json<Value>, ApiError>;
 #[serde(tag = "format", rename_all = "snake_case", deny_unknown_fields)]
 enum LoadScene {
     Oi { scene_id: String, document: Value },
-    Native { document: Scene },
+    Native { document: Box<Scene> },
 }
 
 /// Validate exact local browser origins; no wildcard, credentials, paths or queries.
@@ -313,9 +313,9 @@ async fn health(State(state): State<AppState>) -> Json<Value> {
 }
 async fn capabilities(State(state): State<AppState>) -> Json<Value> {
     Json(
-        json!({"protocol_version":"1","schema_versions":[SCHEMA_VERSION,"0.2.0"],"asset_publication":{"enabled":state.executor_enabled && state.store.is_some(),"source_coordinates":{"units":"mm","up_axis":"Z","handedness":"right"},"point_to_scene":"[x,z,-y]/1000","dependency_policy":"block_attached_entities_and_cloud_bindings","revert":"registered_publication","history_barrier":true},
-        "load_formats":["oi","native"],"operations":["set_instance_transform","create_region","set_region_bounds","undo","redo"],
-        "region_frames":["scene","parent"],"physical_geometry_edits":false,
+        json!({"protocol_version":"1","schema_versions":[SCHEMA_VERSION,"0.2.0","0.3.0"],"asset_publication":{"enabled":state.executor_enabled && state.store.is_some(),"source_coordinates":{"units":"mm","up_axis":"Z","handedness":"right"},"point_to_scene":"[x,z,-y]/1000","dependency_policy":"semantic_evidence_required_runtime_bindings_blocked","revert":"registered_publication","history_barrier":true},
+        "load_formats":["oi","native"],"operations":["set_instance_transform","create_region","set_region_bounds","undo","redo","set_dependency","remove_dependency"],
+        "region_frames":["scene","parent"],"physical_geometry_edits":false,"dependency_reconciliation":{"semantic_contract":"forma.semantics/1","runtime_adapter_available":false,"origin_change_policy":"reject"},
         "max_scenes":MAX_SCENES,"max_entities":MAX_ENTITIES,"max_commands_per_scene":MAX_COMMANDS,"max_body_bytes":MAX_BODY,
         "durable":state.store.is_some(),"active_simulation_supported":false,
         "asset_jobs":{"job_version":JOB_VERSION,"operations":["generate","edit"],"executor_available":state.executor_enabled,"supported_inputs":["forma.solid-asset/1"],"prompt_provider_available":false,"max_jobs":MAX_JOBS,"max_request_bytes":65536,"durable":state.store.is_some()}}),
@@ -344,7 +344,7 @@ async fn load(
             forma_core::oi::import(&document.to_string(), &scene_id)
                 .map_err(|e| ApiError::core(e, None))?
         }
-        LoadScene::Native { document } => document,
+        LoadScene::Native { document } => *document,
     };
     limits(&scene)?;
     let editor = Editor::new(scene).map_err(|e| ApiError::core(e, None))?;
@@ -525,7 +525,9 @@ async fn open_saved(State(state): State<AppState>, Path(id): Path<String>) -> Ap
     let scene = store.open(&id).map_err(|e| storage_error(&e))?;
     load(
         State(state),
-        Ok(Json(LoadScene::Native { document: scene })),
+        Ok(Json(LoadScene::Native {
+            document: Box::new(scene),
+        })),
     )
     .await
 }

@@ -14,7 +14,7 @@ class ServiceError(RuntimeError):
 
     def __init__(
         self, code: str, message: str, *, status: int | None = None,
-        path: str = "", scene_revision: int | None = None,
+        path: str = "", scene_revision: int | None = None, details: dict[str, Any] | None = None,
     ) -> None:
         """Retain machine-readable error context for conflict handling."""
         super().__init__(f"{code}: {message}")
@@ -22,6 +22,7 @@ class ServiceError(RuntimeError):
         self.status = status
         self.path = path
         self.scene_revision = scene_revision
+        self.details = details
 
 
 class Client:
@@ -71,7 +72,7 @@ class Client:
                 error.close()
             raise ServiceError(
                 code, message, status=error.code, path=details.get("path", ""),
-                scene_revision=body.get("scene_revision"),
+                scene_revision=body.get("scene_revision"), details=details.get("details"),
             ) from error
         except (URLError, OSError, TimeoutError) as error:
             raise ServiceError(
