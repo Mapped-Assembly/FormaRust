@@ -24,3 +24,9 @@ Reproduction from that OI checkout with dependencies installed:
 Inputs include nonzero coordinates on all axes and negative coordinates. The Rust
 tests compare against these values with numeric tolerance, then check the inverse.
 No browser, CAD service or external repository is needed to run the Rust tests.
+
+`edit-commands.json` is the deterministic move/create/resize/undo/redo sequence.
+`parent-frame-golden.json` uses nonzero XYZ rotations for both a table and its
+child zone. Its world point was computed independently using Three.js at the OI
+revision above: compose each translation/quaternion/unit-scale matrix from an
+XYZ Euler, then apply the child matrix followed by the parent matrix to the point.

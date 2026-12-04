@@ -44,7 +44,9 @@ intrinsic XYZ Euler convention used by OI/Three.js, with no scale.
 Region origin is its center; size is `[width_x, depth_z]`. Regions are planning
 areas, not physical surfaces, walls, or collision shapes. Parent graph validation
 permits instance/region parents and rejects missing references and cycles. Computing
-world matrices, containment/support validity and geometry edits are later work.
+world points and region corners is provided by `Scene::world_point` and
+`Scene::region_world_corners`. Containment/support validity and geometry edits
+remain later work; frame resolution does not establish physical validity.
 
 OpenForma mechanical points convert by
 `[x_mm, y_mm, z_mm] -> [x/1000, z/1000, -y/1000]`.

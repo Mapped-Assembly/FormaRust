@@ -1,5 +1,7 @@
 //! Shared declarative scene contracts. Geometry generation and execution stay in OpenForma.
 #![warn(missing_docs)]
+pub mod edit;
+mod frames;
 pub mod oi;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
