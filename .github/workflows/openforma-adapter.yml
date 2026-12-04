@@ -11,7 +11,7 @@ jobs:
           python-version: '3.12'
       - name: Install pinned OpenForma API and client (no OpenForma checkout)
         run: |
-          python -m pip install 'https://github.com/Mapped-Assembly/OpenForma/archive/0763f588a5656934e459d5dfade1a55fa4875f22.zip' 'cadquery==2.8.0' 'cadquery-ocp==7.9.3.1.1'
+          python -m pip install 'openforma[control] @ https://github.com/Mapped-Assembly/OpenForma/archive/0763f588a5656934e459d5dfade1a55fa4875f22.zip' 'fastapi==0.141.1' 'starlette==1.6.0' 'cadquery==2.8.0' 'cadquery-ocp==7.9.3.1.1'
           python -m pip install ./python
       - run: cargo build --locked
       - name: Exercise real installed authoring and all HTTP regressions
@@ -20,7 +20,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: Mapped-Assembly/OpenIndustries
-          ref: f11a649c377384beaa78bb69ba6937e508746bf3
+          ref: 1655e2af12d41076fd4f4ac35864986137d00195
           path: oi-consumer
       - uses: actions/setup-node@v4
         with:
@@ -43,11 +43,15 @@ jobs:
           npm run build:sdk
           npm run test:rust-mcp -- --browser
           npm run test:rust-asset-mcp -- --browser
+          export OPENFORMA_CONTROL="$(command -v openforma-control)"
+          npm run test:rust-runtime -- --browser
           npm run test:rust-scene-browser
           npm run test:rust-authoring-browser
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: oi-authoring-browser-evidence
-          path: oi-consumer/test-results/rust-authoring
+          name: oi-runtime-and-authoring-evidence
+          path: |
+            oi-consumer/test-results/rust-authoring
+            oi-consumer/test-results/rust-runtime
           if-no-files-found: warn
