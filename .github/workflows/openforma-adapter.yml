@@ -20,7 +20,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: Mapped-Assembly/OpenIndustries
-          ref: bd41b22a831dd0142c2201e95f107865b4129f89
+          ref: 5a08fa00e6ee6552e381b84bd90e6da034736c6f
           path: oi-consumer
       - uses: actions/setup-node@v4
         with:
