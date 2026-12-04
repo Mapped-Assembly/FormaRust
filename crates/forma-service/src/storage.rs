@@ -1,6 +1,8 @@
 //! Single-process durable snapshots; atomic rename on the supported Linux filesystem.
+use crate::http::publications::Entry;
 use forma_core::{jobs::Jobs, Scene};
 use fs2::FileExt;
+use serde::{Deserialize, Serialize};
 use std::{
     fs::{self, File, OpenOptions},
     io::{Read, Write},
@@ -23,7 +25,9 @@ impl Store {
             .map_err(|e| e.to_string())?;
         lock.try_lock_exclusive()
             .map_err(|e| format!("Data directory already in use: {e}"))?;
-        Ok(Self { root, _lock: lock })
+        let store = Self { root, _lock: lock };
+        store.recover_publication()?;
+        Ok(store)
     }
     fn path(&self, id: &str) -> Result<PathBuf, String> {
         if id.is_empty() || id.len() > 100 {
@@ -96,5 +100,93 @@ impl Store {
             return Err("Saved scene ID does not match its filename".into());
         }
         Ok(scene)
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PublicationIntent {
+    scene: Scene,
+    jobs: String,
+    entries: Vec<Entry>,
+}
+impl Store {
+    fn read_bounded(&self, name: &str) -> Result<Option<String>, String> {
+        let file = match File::open(self.root.join(name)) {
+            Ok(file) => file,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(e.to_string()),
+        };
+        let mut data = String::new();
+        file.take(32 * 1024 * 1024 + 1)
+            .read_to_string(&mut data)
+            .map_err(|e| e.to_string())?;
+        if data.len() > 32 * 1024 * 1024 {
+            return Err("Publication data exceeds 32 MiB".into());
+        }
+        Ok(Some(data))
+    }
+    pub fn publications(&self) -> Result<Vec<Entry>, String> {
+        match self.read_bounded("publications.json")? {
+            Some(data) => serde_json::from_str(&data).map_err(|e| e.to_string()),
+            None => Ok(Vec::new()),
+        }
+    }
+    /// Persist redo intent before updating any checkpoint. An uncertain outcome requires restart.
+    pub fn commit_publication(
+        &self,
+        scene: &Scene,
+        jobs: &Jobs,
+        entries: &[Entry],
+    ) -> Result<(), String> {
+        scene.validate().map_err(|e| e.to_string())?;
+        self.path(&scene.id)?;
+        if scene.to_json().map_err(|e| e.to_string())?.len() > 8 * 1024 * 1024 {
+            return Err("Snapshot exceeds 8 MiB".into());
+        }
+        let intent = PublicationIntent {
+            scene: scene.clone(),
+            jobs: jobs.to_json().map_err(|e| e.to_string())?,
+            entries: entries.to_vec(),
+        };
+        let data = serde_json::to_vec(&intent).map_err(|e| e.to_string())?;
+        if data.len() > 32 * 1024 * 1024 {
+            return Err("Publication exceeds 32 MiB".into());
+        }
+        self.write_atomic(self.root.join("publication-intent.json"), &data)?;
+        self.finish_publication(&intent)
+    }
+    fn finish_publication(&self, intent: &PublicationIntent) -> Result<(), String> {
+        // Validate the entire redo record before touching checkpoints. Recovery also marks
+        // unrelated interrupted running jobs failed, never reruns their subprocesses.
+        intent.scene.validate().map_err(|e| e.to_string())?;
+        let jobs = Jobs::recover(&intent.jobs).map_err(|e| e.to_string())?;
+        let receipt = intent.entries.last().ok_or("Missing publication receipt")?;
+        if receipt.receipt.scene_id != intent.scene.id
+            || receipt.receipt.scene_revision != intent.scene.revision
+        {
+            return Err("Publication receipt does not match scene".into());
+        }
+        self.save(&intent.scene)?;
+        // Preserve running states during normal commits; startup recover_jobs handles interruption.
+        self.write_atomic(self.root.join("jobs.json"), intent.jobs.as_bytes())?;
+        let _ = jobs;
+        self.write_atomic(
+            self.root.join("publications.json"),
+            &serde_json::to_vec(&intent.entries).map_err(|e| e.to_string())?,
+        )?;
+        fs::remove_file(self.root.join("publication-intent.json")).map_err(|e| e.to_string())?;
+        File::open(&self.root)
+            .and_then(|f| f.sync_all())
+            .map_err(|e| e.to_string())
+    }
+    fn recover_publication(&self) -> Result<(), String> {
+        if let Some(data) = self.read_bounded("publication-intent.json")? {
+            let intent: PublicationIntent = serde_json::from_str(&data)
+                .map_err(|e| format!("Invalid publication intent: {e}"))?;
+            self.finish_publication(&intent)?;
+        }
+        self.publications()?;
+        Ok(())
     }
 }

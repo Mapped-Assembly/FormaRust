@@ -4,6 +4,7 @@ pub mod edit;
 mod frames;
 pub mod jobs;
 pub mod oi;
+pub mod publication;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 
@@ -89,6 +90,12 @@ impl Transform {
 pub struct AssetReference {
     /// Stable source asset identity.
     pub id: String,
+    /// Explicit filesystem version; absent for legacy references.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub filesystem_version: Option<u64>,
+    /// Workspace-relative authored manifest; digest binds its geometry metadata.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub manifest_path: Option<String>,
     /// Source content digest; never synthesize a version such as v0.
     pub source_digest: String,
     /// OpenForma project revision, if present in the source.
@@ -107,6 +114,9 @@ pub struct Instance {
     pub name: String,
     /// ID in the scene's asset references.
     pub asset_id: String,
+    /// Explicit filesystem version pin, independent of cloud identity.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asset_version: Option<u64>,
     /// Exact cloud geometry version when present; separate from project revision.
     pub cloud_version_id: Option<String>,
     /// Parent instance or region; None means scene coordinates.
@@ -152,7 +162,7 @@ pub enum SelectionTarget {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Scene {
-    /// Must equal SCHEMA_VERSION; newer versions require an explicit migration.
+    /// Legacy 0.1.0, or 0.2.0 with explicit per-instance asset version pins.
     pub schema_version: String,
     /// Caller-supplied stable scene ID.
     pub id: String,
@@ -187,7 +197,7 @@ impl Scene {
     }
     /// Validate identities, references, dimensions, frames and the parent graph.
     pub fn validate(&self) -> Result<(), Error> {
-        if self.schema_version != SCHEMA_VERSION {
+        if self.schema_version != SCHEMA_VERSION && self.schema_version != "0.2.0" {
             return Err(Error::new(
                 "SCHEMA",
                 "schema_version",
@@ -206,8 +216,17 @@ impl Scene {
         let mut assets = HashSet::new();
         for asset in &self.assets {
             identifier(&asset.id, "assets.id")?;
-            if !assets.insert(asset.id.as_str()) {
+            if !assets.insert((asset.id.as_str(), asset.filesystem_version)) {
                 return Err(Error::new("DUPLICATE_ID", &asset.id, "Duplicate asset"));
+            }
+            if asset.filesystem_version.is_some() != asset.manifest_path.is_some()
+                || (self.schema_version == SCHEMA_VERSION && asset.filesystem_version.is_some())
+            {
+                return Err(Error::new(
+                    "SCHEMA",
+                    &asset.id,
+                    "Versioned assets require schema 0.2.0 and a manifest",
+                ));
             }
             identifier(&asset.source_digest, "assets.source_digest")?;
             if let Some(revision) = &asset.project_revision {
@@ -232,7 +251,7 @@ impl Scene {
                 item.parent_id.as_deref(),
                 &item.transform,
             )?;
-            if !assets.contains(item.asset_id.as_str()) {
+            if !assets.contains(&(item.asset_id.as_str(), item.asset_version)) {
                 return Err(Error::new("REFERENCE", &item.id, "Missing asset"));
             }
             if let Some(version) = &item.cloud_version_id {

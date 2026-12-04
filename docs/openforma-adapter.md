@@ -54,7 +54,7 @@ A single worker claims queued work through the same persist-before-dispatch tran
 
 Queued/running jobs can be cancelled. Rust records cancellation first, then requests termination of its worker subprocess. Cancellation wins over late results at the final durable transition. SIGINT/SIGTERM shutdown also stops and reaps the current worker. Timeout (1–3600 seconds, default 300) terminates the worker and records `AUTHORING_TIMEOUT`. Forced termination or a crash may leave a reserved/incomplete version, or a fully authored but unreferenced result. It is never auto-applied or overwritten; inspect it explicitly before a new attempt. OS/kernel delays can prevent immediate termination. #15 owns broader artifact cleanup/recovery.
 
-Successful results have `application: pending`. Generation/editing does **not** add or replace scene assets yet (#11). Scene conflicts do not cause authoring to rerun, and cancelled output cannot enter scene state through this adapter.
+Successful results have `application: pending`. Generation/editing does **not** automatically add or replace scene assets. Use the explicit [asset publication API](asset-publication.md) to validate and commit the result (#11). Scene conflicts do not cause authoring to rerun, and cancelled output cannot enter scene state through this adapter.
 
 Errors include `INPUT_INVALID`, `PROVIDER_UNAVAILABLE`, `DEPENDENCY_MISSING`, `DEPENDENCY_VERSION`, `ARTIFACT_IO`, `RECOVERY_REQUIRED`, `AUTHORING_FAILED`, `AUTHORING_TIMEOUT` and `ADAPTER_PROTOCOL`. Native CAD errors remain errors; no analytic, mesh-only or visual substitute is used.
 
