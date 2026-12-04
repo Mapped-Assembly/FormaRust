@@ -20,7 +20,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: Mapped-Assembly/OpenIndustries
-          ref: 8dddee4e24d9737b6e55abaffcc7024064555aa1
+          ref: f11a649c377384beaa78bb69ba6937e508746bf3
           path: oi-consumer
       - uses: actions/setup-node@v4
         with:
@@ -42,6 +42,7 @@ jobs:
           node --import tsx scripts/rust-identity-test.mjs
           npm run build:sdk
           npm run test:rust-mcp -- --browser
+          npm run test:rust-asset-mcp -- --browser
           npm run test:rust-scene-browser
           npm run test:rust-authoring-browser
       - uses: actions/upload-artifact@v4
