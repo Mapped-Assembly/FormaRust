@@ -1,5 +1,7 @@
 # FormaRust
 
+Shared ownership and migration status: [scene authority](docs/scene-authority.md).
+
 Shared Rust scene-editing core for OpenIndustries and OpenForma. This first slice
 implements validated contracts, an OI importer, authoritative scene edits,
 and a local HTTP service, durable snapshots and an installed OI/Python demo. CAD

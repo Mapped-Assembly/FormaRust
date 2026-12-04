@@ -79,3 +79,51 @@ class PersistenceTests(unittest.TestCase):
         self.client.load_oi("../escape", FIXTURE)
         self.client.save("../escape", 0)
         self.assertTrue((self.root / (b"../escape".hex()+".json")).exists())
+
+    def test_restart_rejects_cached_import_without_publication_history(self) -> None:
+        """A stale UI/Python cache cannot replace an ordinary saved scene after restart."""
+        stale = self.client.load_oi("authority", FIXTURE)
+        self.client.move("authority", "table-01", 0, (2, 0, 3), (0, 0, 0), command_id="move")
+        expected = self.client.snapshot("authority")
+        self.client.save("authority", 1)
+        path = self.root / (b"authority".hex() + ".json")
+        saved = path.read_bytes()
+        self.stop()
+        self.start()
+        for load in (
+            lambda: self.client.load_snapshot(stale),
+            lambda: self.client.load_oi("authority", FIXTURE),
+        ):
+            with self.assertRaises(ServiceError) as caught:
+                load()
+            self.assertEqual(caught.exception.code, "REVISION_CONFLICT")
+            self.assertEqual(path.read_bytes(), saved)
+        self.assertEqual(self.client.open_saved("authority"), expected)
+
+    def test_import_compares_content_not_only_revision(self) -> None:
+        """Forging the saved revision cannot bless different contents; exact copies work."""
+        scene = self.client.load_oi("identity", FIXTURE)
+        self.client.save("identity", 0)
+        self.stop()
+        self.start()
+        changed = json.loads(json.dumps(scene))
+        changed["instances"][0]["transform"]["translation_m"][0] += 1
+        with self.assertRaises(ServiceError) as caught:
+            self.client.load_snapshot(changed)
+        self.assertEqual(caught.exception.code, "REVISION_CONFLICT")
+        self.assertEqual(self.client.load_snapshot(scene), scene)
+        changed["id"] = "explicit-copy"
+        self.assertEqual(self.client.load_snapshot(changed), changed)
+
+    def test_corrupt_saved_scene_cannot_be_replaced_by_client_cache(self) -> None:
+        """Corrupt durable state fails closed rather than being treated as absent."""
+        stale = self.client.load_oi("corrupt", FIXTURE)
+        self.client.save("corrupt", 0)
+        self.stop()
+        path = self.root / (b"corrupt".hex() + ".json")
+        path.write_text("corrupt")
+        self.start()
+        with self.assertRaises(ServiceError) as caught:
+            self.client.load_snapshot(stale)
+        self.assertEqual(caught.exception.code, "STORAGE")
+        self.assertEqual(path.read_text(), "corrupt")
