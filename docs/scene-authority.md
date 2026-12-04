@@ -80,8 +80,8 @@ No wire-format change or migration of existing files is required.
   authoring replay. Publication has durable receipts and redo intent.
 - Publication is an undo/redo barrier. Revert is another validated publication.
 - One service may own a data directory, enforced by the existing exclusive lock.
-  There is not yet a persistent workspace-ID/session-epoch handshake. Same endpoint
-  and scene ID alone are not proof of identity across service replacement.
+  The workspace-ID/session handshake now rejects stale writes across restart
+  or service replacement. See docs/http.md; reconnect explicitly and review state.
 - Client-local caches must never become fallback authorities during disconnect.
 
 ## Compatibility evidence and gaps
@@ -107,7 +107,9 @@ remain the reusable contract evidence. No competing schema package is introduced
 - [x] Regress stale OI/native imports, forged equal revisions, corrupt saved data,
       exact reopening and explicit copies; retain existing second-writer lock checks.
 - [ ] FR-2: complete the all-entry-point/runtime/read-only policy audit beyond this slice.
-- [ ] FR-3: implement workspace/session identity and client capability negotiation.
+- [x] FR-3 identity slice: persistent workspace ID, service epoch and mandatory write
+      preconditions; Python/OI clients negotiate and retain identity. Broader schema
+      conformance remains FR-4.
 - [ ] FR-4: coordinate OI schema/version/geometry conformance and installed package matrix.
 - [ ] FR-5: decide and implement durable layout retry semantics if required; current
       session-only receipts are explicitly documented above.
