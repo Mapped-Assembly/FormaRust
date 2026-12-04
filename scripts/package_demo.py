@@ -71,7 +71,7 @@ def main() -> None:
                 "openforma_revision": args.agent_openforma_revision, "node": run("node", "--version"),
                 "execution": "virtual ideal kinematics", "restart": "fresh run; previous evidence retained"}
         (bundle / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
-        shutil.copy2(ROOT / "docs/installed-demo.md", bundle / "README.md")
+        shutil.copy2(ROOT / ("docs/agent-demo.md" if args.agent_openforma_revision else "docs/installed-demo.md"), bundle / "README.md")
         args.output.parent.mkdir(parents=True, exist_ok=True)
         with tarfile.open(args.output, "w:gz") as archive:
             archive.add(bundle, arcname="forma-demo")
