@@ -1,0 +1,70 @@
+# Asset publication (Epic 2.3 / #11)
+
+The authoring job produces immutable files. A separate, explicit publication binds that result into a Rust scene and advances its revision. Start the service with `--data-dir`, `--asset-workspace` and the installed `--openforma-python` described in [the adapter guide](openforma-adapter.md). Publication is available through the Python client and HTTP; OI asset-job UI integration belongs to #13.
+
+## Contract and migration
+
+Legacy `0.1.0` snapshots remain readable and keep their original serialization. Their missing filesystem versions remain unknown; they are never relabeled v0. First publication explicitly upgrades the snapshot to `0.2.0`. Assets are keyed by `(id, filesystem_version)` and instances pin `(asset_id, asset_version)`. Old unversioned references can coexist with authored references. Asset identity, manifest `source_digest`, optional `project_revision`, filesystem version and optional `cloud_version_id` remain separate fields. Versioned assets include their workspace-relative `manifest_path`.
+
+The geometry manifest fixes source coordinates to millimeters, right handed, Z up. Scene coordinates remain meters, right handed, Y up: source points map to `[x, z, -y] / 1000`, and dimensions to `[x, z, y] / 1000`. No implicit centering or normalization occurs. Clients must understand snapshot 0.2.0 before displaying these references. Existing OI 0.1.0 rendering support is not upgraded by this issue.
+
+## Insert, replace and revert
+
+`POST /v1/scenes/{id}/publications` accepts this strict request (use the actual result asset ID):
+
+```json
+{
+  "command_id": "publish-generated-table",
+  "expected_scene_revision": 0,
+  "source": {"kind": "job", "job_id": "generate-table"},
+  "placement": {
+    "kind": "insert",
+    "instance": {
+      "id": "table", "name": "Table", "asset_id": "ASSET_ID", "asset_version": 0,
+      "cloud_version_id": null, "parent_id": null,
+      "transform": {"translation_m": [2, 0, 1], "rotation_xyz_deg": [0, 30, 0]},
+      "visible": true
+    }
+  }
+}
+```
+
+Use `client.publish(scene_id, request)` or `client.check_publication(scene_id, request)`. The latter calls `POST /publication-check` and verifies the same candidate without modifying scene, job status, or receipts. Neither method reruns authoring. The check is advisory; actual publication repeats all checks under the scene/job locks.
+
+For a completed edit job, change placement to:
+
+```json
+{
+  "kind": "replace",
+  "instance_ids": ["table"],
+  "base": {"asset_id": "ASSET_ID", "version": 0}
+}
+```
+
+The selected IDs and base must match the authoring job's declared scope. Each selected instance must still have that exact base pin. The entire group succeeds or fails together. Replacement preserves IDs, names, parents, visibility and placement; unselected instances keep their previous pins.
+
+To insert another instance of an already registered version, use source `{"kind":"registered","asset":{"asset_id":"ASSET_ID","version":0}}` and a new insertion ID. To revert, use that registered source with replacement placement whose `base` is the current version. This creates a new scene revision and preserves every registered version and file.
+
+A successful publication is a layout undo/redo history barrier. Use an explicit registered-version publication to revert an asset change; it rechecks bytes and dependencies. Subsequent layout edits still support normal undo/redo. Previous layout command IDs stay reserved in the current session; publication receipts remain reserved across restarts.
+
+## Validation and dependency policy
+
+Publication verifies result/manifest identity, safe workspace-relative paths, absence of symlinks below the configured root, manifest SHA-256, the exact five-file inventory, file lengths and SHA-256, supported STEP header and binary STL structure with finite components, positive dimensions/volume, and supported schema/frame/geometry filenames. Limits are 1 MiB per manifest and 32 MiB per artifact. Native solid validity remains the installed OpenForma author's responsibility; Rust does not implement a second CAD kernel. Artifacts must remain immutable; verification is not a guarantee against an external process changing files after commit.
+
+`forma_core::publication::prepare` requires an explicit precommit callback. The service always invokes `check_dependencies`, which blocks replacement of instances with child instances, child planning regions or cloud geometry bindings. The editor lifecycle gate must permit edits. The current service does not attach external simulations; #12 owns richer runtime/reference reconciliation. There is no automatic replacement on authoring completion and no bypass flag in the HTTP request.
+
+Missing/corrupt artifacts, unsupported formats, identity/scope errors, stale revisions, and blocked dependencies leave the scene unchanged. A successful author's result stays available; validation/revision/dependency failures record `application: blocked`. After resolving the cause, explicitly submit a new attempt with the current scene revision (and a new command ID if desired). Successful application records `application: applied` with its committed scene revision. An applied job cannot be published again under a different command ID.
+
+## Retry and crash recovery
+
+An identical successful `(scene_id, command_id, request)` returns its original receipt even after later revisions, reverts, or restart. Reusing that ID for a different payload is rejected. Receipts are checked before rereading artifacts so a committed request remains retryable even if external files subsequently disappear. The ledger retains at most 4096 publication receipts and never evicts a retry identity.
+
+Under scene-then-job locks, the service validates candidates, durably writes a redo intent, checkpoints scene/job ledger/receipt ledger, removes the intent, and only then exposes the committed state. A failed/uncertain write quarantines requests and worker mutations until restart. Startup replays a complete outstanding intent before job recovery and readiness. Corrupt intent aborts startup. Reopen the saved scene with `client.open_saved(scene_id)` after restart; loading a different snapshot under a published scene ID is rejected.
+
+Publication automatically checkpoints the entire current scene, including preceding unsaved layout edits. Filesystem durability uses the existing single-owner Linux atomic-rename/fsync store. Artifact files are not copied into the store or deleted on revert; keep the configured workspace available. This is not cross-host or distributed storage.
+
+## Verification
+
+`cargo test --workspace --locked` covers migration, multiple pins, atomic selected-group replacement, immutable registered metadata and an injected dependency veto. HTTP tests cover insertion retries, selected-instance replacement preserving poses, conflict/reapply without regeneration, explicit revert, missing/corrupt/unsupported artifacts, invalid identity, dependency blocks, durable receipts and failures before/after redo intent.
+
+The opt-in installed OpenForma test generates real STEP/STL geometry, publishes v0, inserts a second v0 instance, edits the tabletop from 1200 to 1600 mm, and publishes v1 only to the selected instance. Enable with `FORMA_OPENFORMA_PYTHON` as described in the adapter guide. The synthetic artifact fixtures in lightweight publication tests exercise protocol/format validation, not native CAD correctness.

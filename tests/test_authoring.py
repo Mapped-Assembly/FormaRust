@@ -157,3 +157,31 @@ class InstalledAuthoringTests(unittest.TestCase):
         self.assertEqual(cancelled["state"], {"status": "cancelled"})
         self.stop(); self.start()
         self.assertEqual(self.client.submit_job(payload), cancelled)
+
+    def test_generated_geometry_publication_and_selected_edit(self) -> None:
+        """Publish real OCCT artifacts, pin two instances, then replace only the selected one."""
+        from test_http import FIXTURE
+        self.client.load_oi('room', FIXTURE)
+        self.client.submit_job(self.request('generate'))
+        generated = self.wait('generate')
+        self.assertEqual(generated['state']['status'], 'succeeded', generated)
+        result = generated['state']['result']
+        instance = {'id': 'table', 'name': 'Generated table', 'asset_id': result['asset']['asset_id'], 'asset_version': 0, 'cloud_version_id': None, 'parent_id': None, 'transform': {'translation_m': [2, 0, 1], 'rotation_xyz_deg': [0, 30, 0]}, 'visible': True}
+        insert = {'command_id': 'publish-generated', 'expected_scene_revision': 0, 'source': {'kind': 'job', 'job_id': 'generate'}, 'placement': {'kind': 'insert', 'instance': instance}}
+        receipt = self.client.publish('room', insert)
+        self.assertEqual(self.client.publish('room', insert), receipt)
+        second = copy.deepcopy(insert); second['command_id'] = 'second'; second['expected_scene_revision'] = 1; second['source'] = {'kind': 'registered', 'asset': result['asset']}; second['placement']['instance']['id'] = 'second'
+        self.client.publish('room', second)
+        changed = copy.deepcopy(SPEC); changed['operations'][0]['size']['x_mm'] = 1600
+        request = self.request('edit', base=result['asset'], spec=changed); request['expected_scene_revision'] = 2
+        self.client.submit_job(request); edited = self.wait('edit')
+        self.assertEqual(edited['state']['status'], 'succeeded', edited)
+        self.client.publish('room', {'command_id': 'publish-edit', 'expected_scene_revision': 2, 'source': {'kind': 'job', 'job_id': 'edit'}, 'placement': {'kind': 'replace', 'instance_ids': ['table'], 'base': result['asset']}})
+        scene = self.client.snapshot('room')
+        instances = {i['id']: i for i in scene['instances']}
+        self.assertEqual((instances['table']['asset_version'], instances['second']['asset_version']), (1, 0))
+        self.assertEqual(instances['table']['transform'], instance['transform'])
+        versions = {a['filesystem_version']: a for a in scene['assets'] if a['id'] == result['asset']['asset_id']}
+        self.assertAlmostEqual(versions[0]['dimensions_xyz_m'][0], 1.2)
+        self.assertAlmostEqual(versions[1]['dimensions_xyz_m'][0], 1.6)
+        self.assertEqual(self.client.job('edit')['state']['application'], {'status': 'applied', 'scene_revision': 3})

@@ -119,6 +119,14 @@ class Client:
         """Cancel queued/running work; a completed job cannot be retroactively cancelled."""
         return self._request("POST", "/v1/jobs/" + quote(job_id, safe="") + "/cancel", {})["job"]
 
+    def publish(self, scene_id: str, request: dict[str, Any]) -> dict[str, Any]:
+        """Apply or retry a verified asset publication with an explicit command ID and revision."""
+        return self._request("POST", self._scene_path(scene_id) + "/publications", request)
+
+    def check_publication(self, scene_id: str, request: dict[str, Any]) -> dict[str, Any]:
+        """Validate artifacts, scope, revision and dependencies without changing state."""
+        return self._request("POST", self._scene_path(scene_id) + "/publication-check", request)
+
     def save(self, scene_id: str, expected_revision: int) -> dict[str, Any]:
         """Atomically persist the exact acknowledged revision; never save a stale view."""
         return self._request("POST", self._scene_path(scene_id) + "/save", {"expected_scene_revision": expected_revision})

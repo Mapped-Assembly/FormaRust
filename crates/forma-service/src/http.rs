@@ -1,5 +1,7 @@
 //! Local HTTP protocol over one authoritative Editor per loaded scene.
+mod artifacts;
 mod executor;
+pub(crate) mod publications;
 use axum::{
     extract::{rejection::JsonRejection, DefaultBodyLimit, Path, Request, State},
     http::{header, HeaderValue, Method, StatusCode, Uri},
@@ -38,6 +40,7 @@ struct AppState {
     store: Option<Arc<crate::storage::Store>>,
     jobs: Arc<Mutex<JobRuntime>>,
     executor_enabled: bool,
+    workspace: Option<std::path::PathBuf>,
 }
 
 struct JobRuntime {
@@ -126,6 +129,7 @@ pub fn router(
             recovery_required: false,
         })),
         executor_enabled: executor.is_some(),
+        workspace: executor.as_ref().map(|e| e.workspace.clone()),
         hosts: vec![format!("127.0.0.1:{port}"), format!("localhost:{port}")],
     };
     let worker = executor.map(|config| executor::spawn(state.clone(), config));
@@ -143,6 +147,11 @@ pub fn router(
         .route("/v1/scenes/{id}/capabilities", get(scene_capabilities))
         .route("/v1/scenes/{id}/commands", post(apply))
         .route("/v1/scenes/{id}/save", post(save))
+        .route("/v1/scenes/{id}/publications", post(publications::publish))
+        .route(
+            "/v1/scenes/{id}/publication-check",
+            post(publications::check),
+        )
         .route("/v1/saved-scenes/{id}/open", post(open_saved))
         .fallback(|| async {
             ApiError::new(
@@ -167,6 +176,14 @@ pub fn router(
 }
 
 async fn browser_guard(State(state): State<AppState>, request: Request, next: Next) -> Response {
+    if state
+        .jobs
+        .lock()
+        .map(|r| r.recovery_required)
+        .unwrap_or(true)
+    {
+        return job_recovery_required().into_response();
+    }
     let host = request
         .headers()
         .get(header::HOST)
@@ -296,7 +313,7 @@ async fn health(State(state): State<AppState>) -> Json<Value> {
 }
 async fn capabilities(State(state): State<AppState>) -> Json<Value> {
     Json(
-        json!({"protocol_version":"1","schema_versions":[SCHEMA_VERSION],
+        json!({"protocol_version":"1","schema_versions":[SCHEMA_VERSION,"0.2.0"],"asset_publication":{"enabled":state.executor_enabled && state.store.is_some(),"source_coordinates":{"units":"mm","up_axis":"Z","handedness":"right"},"point_to_scene":"[x,z,-y]/1000","dependency_policy":"block_attached_entities_and_cloud_bindings","revert":"registered_publication","history_barrier":true},
         "load_formats":["oi","native"],"operations":["set_instance_transform","create_region","set_region_bounds","undo","redo"],
         "region_frames":["scene","parent"],"physical_geometry_edits":false,
         "max_scenes":MAX_SCENES,"max_entities":MAX_ENTITIES,"max_commands_per_scene":MAX_COMMANDS,"max_body_bytes":MAX_BODY,
@@ -332,7 +349,26 @@ async fn load(
     limits(&scene)?;
     let editor = Editor::new(scene).map_err(|e| ApiError::core(e, None))?;
     let mut scenes = state.scenes.lock().map_err(|_| poisoned())?;
+    ensure_recovered(&state)?;
     let id = editor.scene().id.clone();
+    if let Some(store) = &state.store {
+        if store
+            .publications()
+            .map_err(|e| storage_error(&e))?
+            .iter()
+            .any(|e| e.receipt.scene_id == id)
+            && store.open(&id).map_err(|e| storage_error(&e))? != *editor.scene()
+        {
+            return Err(ApiError::core(
+                Error::new(
+                    "REVISION_CONFLICT",
+                    "scene",
+                    "Reopen the durable scene before publishing or editing",
+                ),
+                None,
+            ));
+        }
+    }
     if scenes.contains_key(&id) {
         return Err(ApiError::new(
             StatusCode::CONFLICT,
@@ -361,11 +397,13 @@ async fn load(
 }
 async fn snapshot(State(state): State<AppState>, Path(id): Path<String>) -> ApiResult {
     let scenes = state.scenes.lock().map_err(|_| poisoned())?;
+    ensure_recovered(&state)?;
     let session = scenes.get(&id).ok_or_else(missing)?;
     Ok(Json(json!({"scene":session.editor.scene()})))
 }
 async fn scene_capabilities(State(state): State<AppState>, Path(id): Path<String>) -> ApiResult {
     let scenes = state.scenes.lock().map_err(|_| poisoned())?;
+    ensure_recovered(&state)?;
     let session = scenes.get(&id).ok_or_else(missing)?;
     Ok(Json(
         json!({"capabilities":session.editor.capabilities(),"scene_revision":session.editor.scene().revision}),
@@ -386,7 +424,25 @@ async fn apply(
         ));
     }
     let mut scenes = state.scenes.lock().map_err(|_| poisoned())?;
+    ensure_recovered(&state)?;
     let session = scenes.get_mut(&id).ok_or_else(missing)?;
+    if let Some(store) = &state.store {
+        if store
+            .publications()
+            .map_err(|e| storage_error(&e))?
+            .iter()
+            .any(|e| e.receipt.scene_id == id && e.receipt.command_id == command.command_id)
+        {
+            return Err(ApiError::core(
+                Error::new(
+                    "COMMAND_ID_REUSED",
+                    "command_id",
+                    "ID reserved by a publication",
+                ),
+                Some(session.editor.scene().revision),
+            ));
+        }
+    }
     let known = session.commands.contains(&command.command_id);
     if !known && session.commands.len() >= MAX_COMMANDS {
         return Err(ApiError::new(
@@ -446,6 +502,7 @@ async fn save(
         .as_ref()
         .ok_or_else(|| storage_error("Start service with --data-dir to enable persistence"))?;
     let scenes = state.scenes.lock().map_err(|_| poisoned())?;
+    ensure_recovered(&state)?;
     let scene = scenes.get(&id).ok_or_else(missing)?.editor.scene();
     if request.expected_scene_revision != scene.revision {
         return Err(ApiError::core(
@@ -536,4 +593,12 @@ async fn cancel_job(
 ) -> ApiResult {
     decode(body)?;
     mutate_jobs(&state, |jobs| jobs.cancel(&id))
+}
+
+fn ensure_recovered(state: &AppState) -> Result<(), ApiError> {
+    if state.jobs.lock().map_err(|_| poisoned())?.recovery_required {
+        Err(job_recovery_required())
+    } else {
+        Ok(())
+    }
 }

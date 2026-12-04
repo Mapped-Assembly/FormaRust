@@ -107,6 +107,8 @@ pub fn import(input: &str, scene_id: &str) -> Result<Scene, Error> {
             ));
         }
         assets.push(AssetReference {
+            filesystem_version: None,
+            manifest_path: None,
             id: asset.id,
             source_digest: asset.source.digest,
             project_revision: asset.project_revision,
@@ -124,6 +126,7 @@ pub fn import(input: &str, scene_id: &str) -> Result<Scene, Error> {
             .instances
             .into_iter()
             .map(|i| Instance {
+                asset_version: None,
                 id: i.id,
                 name: i.name,
                 asset_id: i.asset_id,

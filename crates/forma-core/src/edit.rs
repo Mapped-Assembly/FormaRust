@@ -127,6 +127,28 @@ impl Editor {
         })
     }
 
+    /// Install a host-validated publication as an undo/redo barrier while retaining
+    /// prior layout retry receipts. Artifact/dependency validation belongs to the host.
+    pub fn publication_checkpoint(&self, scene: Scene) -> Result<Self, Error> {
+        if self.simulation_active {
+            return Err(Error::new(
+                "SIMULATION_ACTIVE",
+                "scene",
+                "Pause before publishing",
+            ));
+        }
+        if scene.id != self.scene.id || self.scene.revision.checked_add(1) != Some(scene.revision) {
+            return Err(Error::new(
+                "REVISION_CONFLICT",
+                "scene",
+                "Publication must advance this scene exactly once",
+            ));
+        }
+        let mut next = Self::new(scene)?;
+        next.receipts = self.receipts.clone();
+        Ok(next)
+    }
+
     /// Read authoritative current state; callers cannot mutate it behind revision checks.
     pub fn scene(&self) -> &Scene {
         &self.scene
