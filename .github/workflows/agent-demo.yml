@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: Mapped-Assembly/OpenIndustries
-          ref: 2ce92a87960d761e177ef07aa30e696672656e42
+          ref: 6d69075194454e9d306e6478be05d59f94041e26
           path: consumer
       - uses: dtolnay/rust-toolchain@stable
       - uses: actions/setup-python@v5
@@ -30,7 +30,7 @@ jobs:
           node-version: '22'
       - name: Build archive with native authoring, runtime, SDK and dashboard
         run: |
-          python scripts/package_demo.py --oi consumer --oi-revision 2ce92a87960d761e177ef07aa30e696672656e42 --agent-openforma-revision 963a82cdf8f9639b8875d7a5896ce909b44d0bab --output dist/forma-agent-demo-linux-x86_64.tar.gz
+          python scripts/package_demo.py --oi consumer --oi-revision 6d69075194454e9d306e6478be05d59f94041e26 --agent-openforma-revision 963a82cdf8f9639b8875d7a5896ce909b44d0bab --output dist/forma-agent-demo-linux-x86_64.tar.gz
       - name: Install browser for acceptance only
         working-directory: consumer
         run: npx playwright install --with-deps chromium
