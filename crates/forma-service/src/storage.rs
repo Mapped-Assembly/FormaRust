@@ -86,10 +86,18 @@ impl Store {
         Ok(jobs)
     }
     pub fn open(&self, id: &str) -> Result<Scene, String> {
+        self.open_optional(id)?
+            .ok_or_else(|| "Saved scene not found".into())
+    }
+    /// Only an absent file means a new scene; corrupt or unreadable state fails closed.
+    pub fn open_optional(&self, id: &str) -> Result<Option<Scene>, String> {
+        let file = match File::open(self.path(id)?) {
+            Ok(file) => file,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(e.to_string()),
+        };
         let mut data = String::new();
-        File::open(self.path(id)?)
-            .map_err(|e| e.to_string())?
-            .take(8 * 1024 * 1024 + 1)
+        file.take(8 * 1024 * 1024 + 1)
             .read_to_string(&mut data)
             .map_err(|e| e.to_string())?;
         if data.len() > 8 * 1024 * 1024 {
@@ -99,7 +107,7 @@ impl Store {
         if scene.id != id {
             return Err("Saved scene ID does not match its filename".into());
         }
-        Ok(scene)
+        Ok(Some(scene))
     }
 }
 

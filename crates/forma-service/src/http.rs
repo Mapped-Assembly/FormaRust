@@ -356,12 +356,16 @@ async fn load(
     ensure_recovered(&state)?;
     let id = editor.scene().id.clone();
     if let Some(store) = &state.store {
-        if store
+        let saved = store.open_optional(&id).map_err(|e| storage_error(&e))?;
+        let published = store
             .publications()
             .map_err(|e| storage_error(&e))?
             .iter()
-            .any(|e| e.receipt.scene_id == id)
-            && store.open(&id).map_err(|e| storage_error(&e))? != *editor.scene()
+            .any(|e| e.receipt.scene_id == id);
+        // A client's cached snapshot is never an alternative durable authority,
+        // even when this scene has only layout edits and no publications.
+        if saved.as_ref().is_some_and(|saved| saved != editor.scene())
+            || (published && saved.is_none())
         {
             return Err(ApiError::core(
                 Error::new(

@@ -105,7 +105,7 @@ class Client:
         return self._request("POST", "/v1/scenes", {"format": "oi", "scene_id": scene_id, "document": document})["scene"]
 
     def load_snapshot(self, document: dict[str, Any]) -> dict[str, Any]:
-        """Create a new session from a native snapshot, with fresh undo/receipt history."""
+        """Load a snapshot with fresh history; an existing durable scene must match exactly."""
         return self._request("POST", "/v1/scenes", {"format": "native", "document": document})["scene"]
 
     def submit_job(self, request: dict[str, Any]) -> dict[str, Any]:
@@ -178,4 +178,3 @@ class Client:
 def new_command_id() -> str:
     """Allocate an ID once; retain it with the payload when retrying a request."""
     return str(uuid4())
-
