@@ -1,0 +1,32 @@
+name: Installed Linux demo
+on:
+  workflow_dispatch:
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: Mapped-Assembly/OpenIndustries
+          ref: 92a83a1840cd442bcad8167fc8f462659f2322c1
+          path: consumer
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python scripts/package_demo.py --oi consumer --oi-revision 92a83a1840cd442bcad8167fc8f462659f2322c1 --output dist/forma-demo-linux-x86_64.tar.gz
+      - run: npx playwright install --with-deps chromium
+        working-directory: consumer
+      - name: Test offline install, UI save and restart
+        run: FORMA_DEMO_ARCHIVE="$GITHUB_WORKSPACE/dist/forma-demo-linux-x86_64.tar.gz" node scripts/installed-demo-test.mjs
+        working-directory: consumer
+      - uses: actions/upload-artifact@v4
+        with:
+          name: forma-demo-linux-x86_64
+          path: |
+            dist/forma-demo-linux-x86_64.tar.gz
+            consumer/test-results/installed-demo/

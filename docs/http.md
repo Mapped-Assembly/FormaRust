@@ -18,7 +18,7 @@ Do not expose it through a public proxy. Browser credentialed requests are not e
 
 | Method/path | Request | Response |
 | --- | --- | --- |
-| GET `/health` | None | Readiness, protocol/schema versions, `durable: false` |
+| GET `/health` | None | Readiness, protocol/schema versions, `durable` (true when `--data-dir` is set) |
 | GET `/v1/capabilities` | None | Supported operations, frames, input formats and limits |
 | POST `/v1/scenes` | Load envelope below | `{"scene": snapshot}` |
 | GET `/v1/scenes/{id}` | None | `{"scene": current_snapshot}` |
@@ -68,8 +68,7 @@ not consume the command quota. Exact successful retries remain available at the
 quota. Limits are reported by capabilities. No scene deletion/reset endpoint is
 provided; save snapshots before restarting at a limit.
 
-State, history and receipts are **in memory**. GET provides a native snapshot for
-client-side saving, but durable save/load and crash recovery belong to #6.
+State, history and receipts are in memory. With `--data-dir`, explicit revision-checked saves persist the native scene. Reopen starts a fresh history/receipt session. See [persistence endpoints and installed demo](installed-demo.md).
 Reopening a native snapshot retains revision but starts fresh receipt/history state.
 The service does not attach active simulations or expose a way to declare them
 safe to edit. Physical runtime integration remains unsupported.
@@ -109,3 +108,4 @@ python -m unittest discover -s tests -v
 
 Tests launch and stop their own ephemeral-port service and use installed client
 code in CI. They do not depend on an already running server or browser.
+

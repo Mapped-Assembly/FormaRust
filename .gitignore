@@ -1,4 +1,6 @@
 /target/
+/dist/
+/consumer/
 __pycache__/
 *.egg-info/
 /python/build/
