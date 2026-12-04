@@ -1,0 +1,54 @@
+name: Installed articulated agent demo
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'python/**'
+      - 'scripts/package_demo.py'
+      - 'scripts/run-agent-demo.py'
+      - 'docs/agent-demo.md'
+      - '.github/workflows/agent-demo.yml'
+permissions:
+  contents: read
+jobs:
+  installed:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: Mapped-Assembly/OpenIndustries
+          ref: 364a1179ba876ff591515a1e22cdecf7ef8a1f1d
+          path: consumer
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build archive with native authoring, runtime, SDK and dashboard
+        run: |
+          python scripts/package_demo.py --oi consumer --oi-revision 364a1179ba876ff591515a1e22cdecf7ef8a1f1d --agent-openforma-revision 963a82cdf8f9639b8875d7a5896ce909b44d0bab --output dist/forma-agent-demo-linux-x86_64.tar.gz
+      - name: Install browser for acceptance only
+        working-directory: consumer
+        run: npx playwright install --with-deps chromium
+      - name: Fresh offline install, automatic observation, full loop and lifecycle
+        working-directory: consumer
+        env:
+          FORMA_AGENT_DEMO_ARCHIVE: ${{ github.workspace }}/dist/forma-agent-demo-linux-x86_64.tar.gz
+        run: node scripts/installed-agent-demo-test.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: forma-agent-demo-linux-x86_64
+          path: dist/forma-agent-demo-linux-x86_64.tar.gz
+          if-no-files-found: warn
+          compression-level: 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: installed-agent-demo-evidence
+          path: consumer/test-results/installed-agent-demo/
+          if-no-files-found: warn

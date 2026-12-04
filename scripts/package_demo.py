@@ -4,6 +4,8 @@ import argparse
 import hashlib
 import json
 import platform
+import re
+import sys
 from pathlib import Path
 import shutil
 import subprocess
@@ -24,7 +26,10 @@ def main() -> None:
     parser.add_argument("--oi", type=Path, required=True)
     parser.add_argument("--oi-revision", required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--agent-openforma-revision", help="Include the offline articulated agent and this exact OpenForma commit")
     args = parser.parse_args()
+    if args.agent_openforma_revision and (not re.fullmatch(r"[0-9a-f]{40}", args.agent_openforma_revision) or platform.system() != "Linux" or platform.machine() != "x86_64"):
+        parser.error("Agent bundles require Linux x86_64 and an exact OpenForma commit")
     oi = args.oi.resolve()
     if run("git", "rev-parse", "HEAD", cwd=oi) != args.oi_revision:
         parser.error("OI checkout does not match --oi-revision")
@@ -33,6 +38,8 @@ def main() -> None:
     run("cargo", "build", "--locked", "--release")
     run("npm", "ci", cwd=oi)
     run("npm", "run", "build", cwd=oi)
+    if args.agent_openforma_revision:
+        run("npm", "run", "build:sdk", cwd=oi)
     with tempfile.TemporaryDirectory() as work:
         bundle = Path(work) / "forma-demo"
         (bundle / "bin").mkdir(parents=True)
@@ -40,13 +47,31 @@ def main() -> None:
         shutil.copytree(oi / "dist", bundle / "ui")
         shutil.copytree(ROOT / "fixtures", bundle / "fixtures")
         run("python", "-m", "pip", "wheel", "--no-deps", "--wheel-dir", str(bundle / "wheels"), str(ROOT / "python"))
+        if args.agent_openforma_revision:
+            shutil.copy2(shutil.which("node"), bundle / "bin/node")
+            for folder in ("scripts", "server", "samples/articulated-agent"):
+                (bundle / folder).mkdir(parents=True, exist_ok=True)
+            shutil.copy2(oi / "scripts/agent-demo.mjs", bundle / "scripts/agent-demo.mjs")
+            shutil.copy2(oi / "server/runtime-observer.mjs", bundle / "server/runtime-observer.mjs")
+            shutil.copytree(oi / "dist-sdk", bundle / "dist-sdk")
+            shutil.copytree(oi / "samples/articulated-agent", bundle / "samples/articulated-agent", dirs_exist_ok=True)
+            (bundle / "package.json").write_text('{"type":"module"}\n')
+            shutil.copy2(ROOT / "scripts/run-agent-demo.py", bundle / "run-agent-demo.py")
+            shutil.copy2(ROOT / "docs/agent-demo.md", bundle / "AGENT-DEMO.md")
+            run(sys.executable, "-m", "pip", "wheel", "--wheel-dir", str(bundle / "wheels"),
+                "openforma[control] @ https://github.com/Mapped-Assembly/OpenForma/archive/" + args.agent_openforma_revision + ".zip",
+                "cadquery==2.8.0", "cadquery-ocp==7.9.3.1.1", "fastapi==0.141.1", "starlette==1.6.0")
         sources = sorted(p for folder in ("crates", "python/forma_client") for p in (ROOT / folder).rglob("*") if p.is_file() and "__pycache__" not in p.parts)
         digest = hashlib.sha256()
         for path in sources:
             digest.update(str(path.relative_to(ROOT)).encode() + b"\0" + path.read_bytes())
         manifest = {"forma_version": "0.1.0", "protocol": "1", "oi_revision": args.oi_revision, "forma_source_sha256": digest.hexdigest(), "cargo_lock_sha256": hashlib.sha256((ROOT / "Cargo.lock").read_bytes()).hexdigest(), "rustc": run("rustc", "--version"), "platform": platform.platform(), "libc": platform.libc_ver(), "history": "reset on reopen"}
+        if args.agent_openforma_revision:
+            manifest["agent_demo"] = {"python": f"{sys.version_info.major}.{sys.version_info.minor}",
+                "openforma_revision": args.agent_openforma_revision, "node": run("node", "--version"),
+                "execution": "virtual ideal kinematics", "restart": "fresh run; previous evidence retained"}
         (bundle / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
-        shutil.copy2(ROOT / "docs/installed-demo.md", bundle / "README.md")
+        shutil.copy2(ROOT / ("docs/agent-demo.md" if args.agent_openforma_revision else "docs/installed-demo.md"), bundle / "README.md")
         args.output.parent.mkdir(parents=True, exist_ok=True)
         with tarfile.open(args.output, "w:gz") as archive:
             archive.add(bundle, arcname="forma-demo")
