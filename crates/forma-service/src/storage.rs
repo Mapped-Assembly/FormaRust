@@ -1,5 +1,5 @@
 //! Single-process durable snapshots; atomic rename on the supported Linux filesystem.
-use forma_core::Scene;
+use forma_core::{jobs::Jobs, Scene};
 use fs2::FileExt;
 use std::{
     fs::{self, File, OpenOptions},
@@ -38,6 +38,9 @@ impl Store {
             return Err("Snapshot exceeds 8 MiB".into());
         }
         let path = self.path(&scene.id)?;
+        self.write_atomic(path, data.as_bytes())
+    }
+    fn write_atomic(&self, path: PathBuf, data: &[u8]) -> Result<(), String> {
         let temp = path.with_extension("tmp");
         let result = (|| {
             let mut file = OpenOptions::new()
@@ -45,7 +48,7 @@ impl Store {
                 .create(true)
                 .truncate(true)
                 .open(&temp)?;
-            file.write_all(data.as_bytes())?;
+            file.write_all(data)?;
             file.sync_all()?;
             fs::rename(&temp, &path)?;
             File::open(&self.root)?.sync_all()
@@ -54,6 +57,29 @@ impl Store {
             let _ = fs::remove_file(&temp);
         }
         result.map_err(|e: std::io::Error| e.to_string())
+    }
+    /// Persist job identity and lifecycle before acknowledging or dispatching work.
+    pub fn save_jobs(&self, jobs: &Jobs) -> Result<(), String> {
+        let data = jobs.to_json().map_err(|e| e.to_string())?;
+        if data.len() > 20 * 1024 * 1024 {
+            return Err("Job ledger exceeds 20 MiB".into());
+        }
+        self.write_atomic(self.root.join("jobs.json"), data.as_bytes())
+    }
+    /// Recover interrupted work without rerunning authoring. Corruption aborts startup.
+    pub fn recover_jobs(&self) -> Result<Jobs, String> {
+        let file = match File::open(self.root.join("jobs.json")) {
+            Ok(file) => file,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Jobs::default()),
+            Err(e) => return Err(e.to_string()),
+        };
+        let mut data = String::new();
+        file.take(20 * 1024 * 1024 + 1)
+            .read_to_string(&mut data)
+            .map_err(|e| e.to_string())?;
+        let jobs = Jobs::recover(&data).map_err(|e| e.to_string())?;
+        self.save_jobs(&jobs)?;
+        Ok(jobs)
     }
     pub fn open(&self, id: &str) -> Result<Scene, String> {
         let mut data = String::new();

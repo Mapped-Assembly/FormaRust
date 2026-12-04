@@ -109,3 +109,7 @@ python -m unittest discover -s tests -v
 Tests launch and stop their own ephemeral-port service and use installed client
 code in CI. They do not depend on an already running server or browser.
 
+
+## Asset jobs
+
+`POST /v1/jobs`, `GET /v1/jobs/{id}` and `POST /v1/jobs/{id}/cancel` expose the shared [asset-job contract](asset-jobs.md). Global capabilities report job version, limits, durability and executor availability. Job acceptance never changes a scene.

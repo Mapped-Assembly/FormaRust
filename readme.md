@@ -60,3 +60,7 @@ Roadmap: [MVP epic #1](https://github.com/Mapped-Assembly/FormaRust/issues/1).
 ## Durable installed demo
 
 See [the installed demo quickstart](docs/installed-demo.md) for the packaged UI/service/Python workflow, explicit saves and restart recovery. Build and test a downloadable artifact using the manual **Installed Linux demo** workflow; it pins the OI consumer commit and runs the actual browser against an offline-installed bundle. No release is published automatically.
+
+## Asset authoring jobs
+
+The [versioned asset-job API](docs/asset-jobs.md) accepts generation and pinned-version edit requests through the same interface for manual tools and agents. It supports idempotent retries, cancellation and durable lifecycle recovery. The executor is not connected yet (#10), so accepted requests remain queued; job completion and scene application are separate phases.

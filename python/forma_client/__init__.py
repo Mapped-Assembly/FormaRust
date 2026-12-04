@@ -107,6 +107,18 @@ class Client:
         """Create a new session from a native snapshot, with fresh undo/receipt history."""
         return self._request("POST", "/v1/scenes", {"format": "native", "document": document})["scene"]
 
+    def submit_job(self, request: dict[str, Any]) -> dict[str, Any]:
+        """Submit/retry an identical job payload; no generation or scene commit is implied."""
+        return self._request("POST", "/v1/jobs", request)["job"]
+
+    def job(self, job_id: str) -> dict[str, Any]:
+        """Read authoring status and its separate scene-application outcome."""
+        return self._request("GET", "/v1/jobs/" + quote(job_id, safe=""))["job"]
+
+    def cancel_job(self, job_id: str) -> dict[str, Any]:
+        """Cancel queued/running work; a completed job cannot be retroactively cancelled."""
+        return self._request("POST", "/v1/jobs/" + quote(job_id, safe="") + "/cancel", {})["job"]
+
     def save(self, scene_id: str, expected_revision: int) -> dict[str, Any]:
         """Atomically persist the exact acknowledged revision; never save a stale view."""
         return self._request("POST", self._scene_path(scene_id) + "/save", {"expected_scene_revision": expected_revision})
