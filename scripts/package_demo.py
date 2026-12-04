@@ -27,8 +27,12 @@ def main() -> None:
     parser.add_argument("--oi-revision", required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--agent-openforma-revision", help="Include the offline articulated agent and this exact OpenForma commit")
+    parser.add_argument("--workspace-openforma-revision", help="Include the general passive workspace launcher and this exact OpenForma commit")
     args = parser.parse_args()
-    if args.agent_openforma_revision and (not re.fullmatch(r"[0-9a-f]{40}", args.agent_openforma_revision) or platform.system() != "Linux" or platform.machine() != "x86_64"):
+    if args.agent_openforma_revision and args.workspace_openforma_revision:
+        parser.error("Choose an agent demo or a general workspace bundle")
+    native_revision = args.agent_openforma_revision or args.workspace_openforma_revision
+    if native_revision and (not re.fullmatch(r"[0-9a-f]{40}", native_revision) or platform.system() != "Linux" or platform.machine() != "x86_64"):
         parser.error("Agent bundles require Linux x86_64 and an exact OpenForma commit")
     oi = args.oi.resolve()
     if run("git", "rev-parse", "HEAD", cwd=oi) != args.oi_revision:
@@ -58,8 +62,12 @@ def main() -> None:
             (bundle / "package.json").write_text('{"type":"module"}\n')
             shutil.copy2(ROOT / "scripts/run-agent-demo.py", bundle / "run-agent-demo.py")
             shutil.copy2(ROOT / "docs/agent-demo.md", bundle / "AGENT-DEMO.md")
+        if native_revision:
+            shutil.copy2(ROOT / "scripts/forma_bootstrap.py", bundle / "forma_bootstrap.py")
+            if args.workspace_openforma_revision:
+                shutil.copy2(ROOT / "scripts/run-forma.py", bundle / "run-forma.py")
             run(sys.executable, "-m", "pip", "wheel", "--wheel-dir", str(bundle / "wheels"),
-                "openforma[control] @ https://github.com/Mapped-Assembly/OpenForma/archive/" + args.agent_openforma_revision + ".zip",
+                "openforma[control] @ https://github.com/Mapped-Assembly/OpenForma/archive/" + native_revision + ".zip",
                 "cadquery==2.8.0", "cadquery-ocp==7.9.3.1.1", "fastapi==0.141.1", "starlette==1.6.0")
         sources = sorted(p for folder in ("crates", "python/forma_client") for p in (ROOT / folder).rglob("*") if p.is_file() and "__pycache__" not in p.parts)
         digest = hashlib.sha256()
@@ -70,8 +78,11 @@ def main() -> None:
             manifest["agent_demo"] = {"python": f"{sys.version_info.major}.{sys.version_info.minor}",
                 "openforma_revision": args.agent_openforma_revision, "node": run("node", "--version"),
                 "execution": "virtual ideal kinematics", "restart": "fresh run; previous evidence retained"}
+        if args.workspace_openforma_revision:
+            manifest["workspace_launcher"] = {"version": 1, "python": f"{sys.version_info.major}.{sys.version_info.minor}",
+                "openforma_revision": args.workspace_openforma_revision, "startup": "passive"}
         (bundle / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
-        shutil.copy2(ROOT / ("docs/agent-demo.md" if args.agent_openforma_revision else "docs/installed-demo.md"), bundle / "README.md")
+        shutil.copy2(ROOT / ("docs/workspace-launcher.md" if args.workspace_openforma_revision else "docs/agent-demo.md" if args.agent_openforma_revision else "docs/installed-demo.md"), bundle / "README.md")
         args.output.parent.mkdir(parents=True, exist_ok=True)
         with tarfile.open(args.output, "w:gz") as archive:
             archive.add(bundle, arcname="forma-demo")

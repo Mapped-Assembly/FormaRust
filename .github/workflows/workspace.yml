@@ -1,0 +1,60 @@
+name: Installed persistent workspace
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'python/**'
+      - 'scripts/package_demo.py'
+      - 'scripts/run-forma.py'
+      - 'scripts/forma_bootstrap.py'
+      - 'docs/workspace-launcher.md'
+      - '.github/workflows/workspace.yml'
+concurrency:
+  group: workspace-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  installed:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: Mapped-Assembly/OpenIndustries
+          ref: 35badd9a8a61fddd051ad60de040f0fdf202a6fc
+          path: consumer
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build workspace archive with native authoring and dashboard
+        run: |
+          python scripts/package_demo.py --oi consumer --oi-revision 35badd9a8a61fddd051ad60de040f0fdf202a6fc --workspace-openforma-revision 22ca961a995cb313240de06196946447e0c5e500 --output dist/forma-workspace-linux-x86_64.tar.gz
+      - name: Install browser for acceptance only
+        working-directory: consumer
+        run: |
+          npm run build:sdk
+          npx playwright install --with-deps chromium
+      - name: Fresh offline install, edit, save and restart
+        working-directory: consumer
+        env:
+          FORMA_WORKSPACE_ARCHIVE: ${{ github.workspace }}/dist/forma-workspace-linux-x86_64.tar.gz
+        run: node scripts/installed-workspace-test.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: forma-workspace-linux-x86_64
+          path: dist/forma-workspace-linux-x86_64.tar.gz
+          if-no-files-found: warn
+          compression-level: 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: installed-workspace-evidence
+          path: consumer/test-results/installed-workspace/
+          if-no-files-found: warn
