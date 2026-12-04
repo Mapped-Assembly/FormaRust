@@ -142,3 +142,21 @@ This is an intentional compatibility change: old write clients are rejected.
 Deploy the matching Python client and OI identity adapter with this service. The
 scene/command schema remains unchanged. Update raw HTTP callers and scripts to
 capture identity and send both headers; do not add a legacy-write bypass.
+
+## Trusted virtual-runtime detach
+
+With a private 32+ character `FORMA_RUNTIME_ADAPTER_TOKEN`, the service accepts
+`POST /v1/scenes/{id}/runtime-detach` from its configured OpenForma control host.
+Existing workspace/session headers and `X-Forma-Runtime-Adapter` are required;
+any browser Origin is rejected. Body fields are `expected_scene_revision`,
+`dependency_id`, `instance_id`, `asset_id`, `asset_version`, and
+`runtime_owner: {machine_id, epoch}`. That owner must exactly match the persisted
+whole-instance runtime dependency. This is a privileged adapter contract: the
+trusted host must retire execution before requesting removal.
+
+Success increments the revision, atomically saves the scene and establishes an
+undo/redo barrier. A disk-write failure requires service recovery; the in-memory
+editor never exposes uncommitted removal. Generic commands still cannot remove or
+overwrite runtime guards. Legacy dependencies without owner metadata are rejected.
+Runtime motion never writes scene revisions. The shared token identifies one
+trusted host per Rust service; it must never be exposed in browser configuration.

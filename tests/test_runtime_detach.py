@@ -1,0 +1,68 @@
+"""Trusted owner detach preserves immutable pins, history barriers and durable guards."""
+from __future__ import annotations
+import json
+import unittest
+from typing import Any
+from unittest.mock import patch
+from urllib.error import HTTPError
+from urllib.request import Request, build_opener, ProxyHandler
+from forma_client import ServiceError
+import test_publications as fixtures
+
+
+class RuntimeDetachTests(unittest.TestCase):
+    """Exercise the actual Rust HTTP boundary with one configured control-host credential."""
+    start=fixtures.PublicationTests.start
+    stop=fixtures.PublicationTests.stop
+    job_request=fixtures.PublicationTests.job_request
+    artifact=fixtures.PublicationTests.artifact
+    insertion=fixtures.PublicationTests.insertion
+    replacement=fixtures.PublicationTests.replacement
+
+    def setUp(self) -> None:
+        """Create a pinned authored instance and a durable runtime guard."""
+        self.token='runtime-adapter-test-secret-32-characters'
+        self.env=patch.dict('os.environ',{'FORMA_RUNTIME_ADAPTER_TOKEN':self.token});self.env.start()
+        fixtures.PublicationTests.setUp(self)
+        self.client.publish('room',self.insertion())
+        self.owner={'machine_id':'slide','epoch':'boot'}
+        self.client.command('room',1,{'operation':'set_dependency','dependency':{'id':'guard','entity_id':'generated','instance_id':'generated','kind':'runtime','reference_id':None,'runtime_owner':self.owner}},command_id='bind')
+        self.client.save('room',2)
+        self.body={'expected_scene_revision':2,'dependency_id':'guard','instance_id':'generated','asset_id':'table','asset_version':0,'runtime_owner':self.owner}
+
+    def tearDown(self) -> None:
+        """Stop the test service and clear deployment-only configuration."""
+        fixtures.PublicationTests.tearDown(self);self.env.stop()
+
+    def detach(self, body: dict[str, Any] | None = None, headers: dict[str, str] | None = None) -> tuple[int, dict[str, Any]]:
+        """Send one explicit adapter request with current service identity."""
+        identity=self.client.health()['identity']
+        request=Request(self.client.endpoint+'/v1/scenes/room/runtime-detach',data=json.dumps(self.body if body is None else body).encode(),headers={'Content-Type':'application/json','X-Forma-Workspace':identity['workspace_id'],'X-Forma-Session':identity['session_id'],'X-Forma-Runtime-Adapter':self.token,**(headers or {})})
+        try:response=build_opener(ProxyHandler({})).open(request)
+        except HTTPError as error:response=error
+        with response:return response.status,json.load(response)
+
+    def test_owner_pin_revision_and_history_are_enforced(self) -> None:
+        """Only the configured owner can detach; generic edits/undo cannot bypass it."""
+        before=self.client.snapshot('room')
+        for headers in [{'X-Forma-Runtime-Adapter':'wrong'},{'Origin':'http://localhost:5173'}]:
+            self.assertEqual(self.detach(headers=headers)[0],403)
+        for body,code in [({**self.body,'runtime_owner':{**self.owner,'epoch':'other'}},'RUNTIME_BINDING'),({**self.body,'asset_version':1},'RUNTIME_BINDING'),({**self.body,'expected_scene_revision':1},'REVISION_CONFLICT')]:
+            self.assertEqual(self.detach(body)[1]['error']['code'],code)
+        self.assertEqual(self.client.snapshot('room'),before)
+        with self.assertRaises(ServiceError):self.client.command('room',2,{'operation':'remove_dependency','dependency_id':'guard'},command_id='bypass')
+        status,result=self.detach();self.assertEqual(status,200);self.assertTrue(result['detached'])
+        after=self.client.snapshot('room');self.assertEqual(after['revision'],3);self.assertEqual(after.get('dependencies',[]),[])
+        with self.assertRaises(ServiceError) as caught:self.client.command('room',3,{'operation':'undo'},command_id='undo')
+        self.assertEqual(caught.exception.code,'NOTHING_TO_UNDO')
+        self.stop();self.start();self.assertEqual(self.client.open_saved('room'),after)
+        self.assertEqual(self.detach()[1]['error']['code'],'REVISION_CONFLICT')
+        self.client.publish('room',self.replacement(revision=3))
+
+    def test_save_failure_keeps_the_saved_guard_and_requires_recovery(self) -> None:
+        """A failed durable write never acknowledges removal or exposes an unguarded editor."""
+        blocker=self.root/'data'/('room'.encode().hex()+'.tmp');blocker.mkdir()
+        self.assertGreaterEqual(self.detach()[0],400)
+        with self.assertRaises(ServiceError):self.client.snapshot('room')
+        self.stop();blocker.rmdir();self.start()
+        saved=self.client.open_saved('room');self.assertEqual(saved['revision'],2);self.assertEqual(saved['dependencies'][0]['runtime_owner'],self.owner)
