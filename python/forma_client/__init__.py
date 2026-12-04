@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from threading import RLock
 from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlsplit
@@ -28,7 +29,7 @@ class ServiceError(RuntimeError):
 class Client:
     """Submit requests to the shared Rust authority without local scene mutation."""
 
-    def __init__(self, endpoint: str, *, timeout: float = 10.0) -> None:
+    def __init__(self, endpoint: str, *, timeout: float = 10.0, expected_workspace_id: str | None = None) -> None:
         """Connect to an explicit loopback HTTP endpoint reported by the service."""
         parsed = urlsplit(endpoint)
         if (
@@ -45,6 +46,9 @@ class Client:
             raise ValueError("timeout must be positive")
         self.endpoint = endpoint.rstrip("/")
         self.timeout = timeout
+        self._identity: dict[str, str] | None = None
+        self._identity_lock = RLock()
+        self._expected_workspace_id = expected_workspace_id
         # Loopback traffic must not be redirected through environment proxy settings.
         self._opener = build_opener(ProxyHandler({}))
 
@@ -52,10 +56,17 @@ class Client:
         self, method: str, path: str, payload: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Exchange JSON, preserving structured server errors and transport failures."""
+        with self._identity_lock:
+            if self._identity is None and path != "/health":
+                self.health()
+        identity_headers = {} if self._identity is None else {
+            "X-Forma-Workspace": self._identity["workspace_id"],
+            "X-Forma-Session": self._identity["session_id"],
+        }
         data = None if payload is None else json.dumps(payload, allow_nan=False).encode()
         request = Request(
             self.endpoint + path, data=data, method=method,
-            headers={"Accept": "application/json", **({"Content-Type": "application/json"} if data is not None else {})},
+            headers={"Accept": "application/json", **identity_headers, **({"Content-Type": "application/json"} if data is not None else {})},
         )
         try:
             with self._opener.open(request, timeout=self.timeout) as response:
@@ -84,6 +95,14 @@ class Client:
             raise ServiceError("PROTOCOL", "Service returned invalid JSON") from error
         if not isinstance(value, dict):
             raise ServiceError("PROTOCOL", "Expected a JSON object response")
+        if path == "/health":
+            with self._identity_lock:
+                identity = value.get("identity", {})
+                if identity.get("version") != "1" or any(not isinstance(identity.get(k), str) or not identity[k] for k in ("workspace_id", "session_id")):
+                    raise ServiceError("PROTOCOL", "Service does not support identity preconditions")
+                if (self._expected_workspace_id is not None and identity["workspace_id"] != self._expected_workspace_id) or (self._identity is not None and identity != self._identity):
+                    raise ServiceError("IDENTITY_MISMATCH", "Create a new client explicitly and review the scene")
+                self._identity = identity
         return value
 
     def health(self) -> dict[str, Any]:

@@ -40,6 +40,8 @@ struct AppState {
     store: Option<Arc<crate::storage::Store>>,
     jobs: Arc<Mutex<JobRuntime>>,
     executor_enabled: bool,
+    workspace_id: String,
+    session_id: String,
     workspace: Option<std::path::PathBuf>,
 }
 
@@ -120,7 +122,13 @@ pub fn router(
     jobs: Jobs,
     executor: Option<ExecutorConfig>,
 ) -> (Router, Option<std::thread::JoinHandle<()>>) {
+    let workspace_id = store
+        .as_ref()
+        .map(|s| s.workspace_id.clone())
+        .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
     let state = AppState {
+        workspace_id,
+        session_id: uuid::Uuid::new_v4().to_string(),
         scenes: Arc::new(Mutex::new(HashMap::new())),
         origins,
         store: store.map(Arc::new),
@@ -217,6 +225,43 @@ async fn browser_guard(State(state): State<AppState>, request: Request, next: Ne
             .into_response();
         }
     }
+    // Identity is a concurrency precondition, not an authentication credential.
+    // Writes always require it; identity-aware reads also reject another session.
+    if request.method() != Method::OPTIONS {
+        let workspace = request
+            .headers()
+            .get("x-forma-workspace")
+            .and_then(|v| v.to_str().ok());
+        let session = request
+            .headers()
+            .get("x-forma-session")
+            .and_then(|v| v.to_str().ok());
+        let guarded = request.method() == Method::POST || workspace.is_some() || session.is_some();
+        if guarded
+            && (workspace != Some(state.workspace_id.as_str())
+                || session != Some(state.session_id.as_str()))
+        {
+            let code = if workspace.is_none() || session.is_none() {
+                "IDENTITY_REQUIRED"
+            } else {
+                "IDENTITY_MISMATCH"
+            };
+            let mut response = ApiError::new(StatusCode::CONFLICT, code, "identity",
+                "Reconnect explicitly and review the authoritative scene before sending new commands").into_response();
+            response
+                .headers_mut()
+                .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+            if let Some(origin) = origin {
+                response
+                    .headers_mut()
+                    .insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, origin);
+                response
+                    .headers_mut()
+                    .insert(header::VARY, HeaderValue::from_static("Origin"));
+            }
+            return response;
+        }
+    }
     let mut response = if request.method() == Method::OPTIONS {
         let method = request
             .headers()
@@ -229,9 +274,12 @@ async fn browser_guard(State(state): State<AppState>, request: Request, next: Ne
             .unwrap_or("");
         if origin.is_none()
             || !matches!(method, Some("GET" | "POST"))
-            || headers
-                .split(',')
-                .any(|s| !s.trim().is_empty() && !s.trim().eq_ignore_ascii_case("content-type"))
+            || headers.split(',').any(|s| {
+                !s.trim().is_empty()
+                    && !["content-type", "x-forma-workspace", "x-forma-session"]
+                        .iter()
+                        .any(|h| s.trim().eq_ignore_ascii_case(h))
+            })
         {
             ApiError::new(
                 StatusCode::FORBIDDEN,
@@ -262,7 +310,7 @@ async fn browser_guard(State(state): State<AppState>, request: Request, next: Ne
         );
         response.headers_mut().insert(
             header::ACCESS_CONTROL_ALLOW_HEADERS,
-            HeaderValue::from_static("Content-Type"),
+            HeaderValue::from_static("Content-Type, X-Forma-Workspace, X-Forma-Session"),
         );
     }
     response
@@ -312,12 +360,12 @@ fn limits(scene: &Scene) -> Result<(), ApiError> {
 }
 async fn health(State(state): State<AppState>) -> Json<Value> {
     Json(
-        json!({"status":"ready","protocol_version":"1","schema_version":SCHEMA_VERSION,"durable":state.store.is_some()}),
+        json!({"identity":{"version":"1","workspace_id":state.workspace_id,"session_id":state.session_id},"status":"ready","protocol_version":"1","schema_version":SCHEMA_VERSION,"durable":state.store.is_some()}),
     )
 }
 async fn capabilities(State(state): State<AppState>) -> Json<Value> {
     Json(
-        json!({"protocol_version":"1","schema_versions":[SCHEMA_VERSION,"0.2.0","0.3.0"],"asset_publication":{"enabled":state.executor_enabled && state.store.is_some(),"source_coordinates":{"units":"mm","up_axis":"Z","handedness":"right"},"point_to_scene":"[x,z,-y]/1000","dependency_policy":"semantic_evidence_required_runtime_bindings_blocked","revert":"registered_publication","history_barrier":true},
+        json!({"identity_required_for_writes":true,"identity_version":"1","protocol_version":"1","schema_versions":[SCHEMA_VERSION,"0.2.0","0.3.0"],"asset_publication":{"enabled":state.executor_enabled && state.store.is_some(),"source_coordinates":{"units":"mm","up_axis":"Z","handedness":"right"},"point_to_scene":"[x,z,-y]/1000","dependency_policy":"semantic_evidence_required_runtime_bindings_blocked","revert":"registered_publication","history_barrier":true},
         "asset_artifacts":{"registered_versions":true,"formats":["binary_stl","forma.solid-asset/1"]},"load_formats":["oi","native"],"operations":["set_instance_transform","create_region","set_region_bounds","undo","redo","set_dependency","remove_dependency"],
         "region_frames":["scene","parent"],"physical_geometry_edits":false,"dependency_reconciliation":{"semantic_contract":"forma.semantics/1","runtime_adapter_available":false,"origin_change_policy":"reject"},
         "max_scenes":MAX_SCENES,"max_entities":MAX_ENTITIES,"max_commands_per_scene":MAX_COMMANDS,"max_body_bytes":MAX_BODY,

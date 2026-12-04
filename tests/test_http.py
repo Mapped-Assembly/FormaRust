@@ -63,7 +63,9 @@ class HTTPTests(unittest.TestCase):
         headers: dict[str, str] | None = None,
     ) -> tuple[int, Any, dict[str, str]]:
         """Send a raw request for protocol rejection and CORS tests."""
-        request = Request(self.endpoint + path, data=data, method=method, headers=headers or {})
+        identity = self.a.health()["identity"]
+        request = Request(self.endpoint + path, data=data, method=method, headers={
+            "X-Forma-Workspace": identity["workspace_id"], "X-Forma-Session": identity["session_id"], **(headers or {})})
         try:
             response = build_opener(ProxyHandler({})).open(request, timeout=10)
         except HTTPError as error:

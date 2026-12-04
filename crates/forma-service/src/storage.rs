@@ -12,6 +12,7 @@ use std::{
 pub struct Store {
     root: PathBuf,
     _lock: File,
+    pub workspace_id: String,
 }
 impl Store {
     pub fn new(root: PathBuf) -> Result<Self, String> {
@@ -25,7 +26,25 @@ impl Store {
             .map_err(|e| e.to_string())?;
         lock.try_lock_exclusive()
             .map_err(|e| format!("Data directory already in use: {e}"))?;
-        let store = Self { root, _lock: lock };
+        let mut store = Self {
+            root,
+            _lock: lock,
+            workspace_id: String::new(),
+        };
+        let identity_path = store.root.join("workspace-id");
+        store.workspace_id = match fs::read_to_string(&identity_path) {
+            Ok(value) => {
+                uuid::Uuid::parse_str(&value)
+                    .map_err(|_| "Invalid workspace identity; restore the original workspace-id")?;
+                value
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                let value = uuid::Uuid::new_v4().to_string();
+                store.write_atomic(identity_path, value.as_bytes())?;
+                value
+            }
+            Err(e) => return Err(e.to_string()),
+        };
         store.recover_publication()?;
         Ok(store)
     }

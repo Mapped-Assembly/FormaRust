@@ -113,3 +113,32 @@ code in CI. They do not depend on an already running server or browser.
 ## Asset jobs
 
 `POST /v1/jobs`, `GET /v1/jobs/{id}` and `POST /v1/jobs/{id}/cancel` expose the shared [asset-job contract](asset-jobs.md). Global capabilities report job version, limits, durability and executor availability. Job acceptance never changes a scene.
+
+
+## Required workspace/session preconditions
+
+Before using this service, GET `/health` and verify `identity.version == "1"`.
+Its `identity.workspace_id` is a UUID persisted in `--data-dir/workspace-id`;
+`identity.session_id` is a fresh UUID for each service start. Without a data
+ directory the workspace ID is ephemeral too. Existing data directories receive
+an ID under their exclusive lock; malformed/unreadable identity files abort startup.
+An intact copied workspace retains its identity but receives a new session ID.
+
+Every POST must send `X-Forma-Workspace` and `X-Forma-Session` with the captured
+values. Identity-aware GET requests send them too. Missing/partial headers return
+409 IDENTITY_REQUIRED; mismatches return 409 IDENTITY_MISMATCH before mutation.
+CORS permits these headers and exposes errors to allowed origins. IDs are concurrency
+preconditions, not credentials or an authorization boundary. Unguarded reads remain
+available for discovery and artifact downloads.
+
+Python Client and OI RustClient automatically negotiate once and retain the identity.
+They never rebind on polling, retry, health refresh or transport recovery. Create a
+new client (OI: explicitly Connect/Open saved scene) after reviewing the restart;
+reload the authoritative snapshot and formulate a new command. Do not replay an old
+uncertain command automatically. Both constructors accept an optional expected
+workspace ID to reject connecting to the wrong workspace on the first handshake.
+
+This is an intentional compatibility change: old write clients are rejected.
+Deploy the matching Python client and OI identity adapter with this service. The
+scene/command schema remains unchanged. Update raw HTTP callers and scripts to
+capture identity and send both headers; do not add a legacy-write bypass.
