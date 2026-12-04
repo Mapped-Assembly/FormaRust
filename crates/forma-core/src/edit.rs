@@ -33,6 +33,11 @@ pub enum Operation {
         /// Complete binding declaration.
         dependency: crate::dependencies::Dependency,
     },
+    /// Atomically register a complete assembly's guards; existing runtime guards remain immutable.
+    SetDependencies {
+        /// Nonempty, uniquely identified dependency declarations.
+        dependencies: Vec<crate::dependencies::Dependency>,
+    },
     /// Remove an attachment/selection explicitly. Runtime detachment requires an adapter.
     RemoveDependency {
         /// Existing binding identity.
@@ -86,7 +91,7 @@ pub struct Capabilities {
     /// Command/snapshot contract version.
     pub schema_version: &'static str,
     /// Exact supported operation names.
-    pub operations: [&'static str; 7],
+    pub operations: [&'static str; 8],
     /// Supported region coordinate frames.
     pub region_frames: [&'static str; 2],
     /// Whether edits are permitted in this session now.
@@ -183,6 +188,7 @@ impl Editor {
                 "undo",
                 "redo",
                 "set_dependency",
+                "set_dependencies",
                 "remove_dependency",
             ],
             region_frames: ["scene", "parent"],
@@ -279,6 +285,31 @@ impl Editor {
                     *existing = dependency.clone();
                 } else {
                     candidate.dependencies.push(dependency.clone());
+                }
+            }
+            Operation::SetDependencies { dependencies } => {
+                let mut ids = std::collections::HashSet::new();
+                if dependencies.is_empty()
+                    || dependencies.len() > 32
+                    || dependencies.iter().any(|d| !ids.insert(&d.id))
+                {
+                    return Err(Error::new(
+                        "RUNTIME_BINDING",
+                        "dependencies",
+                        "Provide 1–32 uniquely identified dependencies",
+                    ));
+                }
+                candidate.schema_version = "0.3.0".into();
+                for dependency in dependencies {
+                    if let Some(existing) = candidate
+                        .dependencies
+                        .iter_mut()
+                        .find(|d| d.id == dependency.id)
+                    {
+                        *existing = dependency.clone();
+                    } else {
+                        candidate.dependencies.push(dependency.clone());
+                    }
                 }
             }
             Operation::RemoveDependency { dependency_id } => {

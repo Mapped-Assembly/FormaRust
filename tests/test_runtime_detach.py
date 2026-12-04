@@ -66,3 +66,25 @@ class RuntimeDetachTests(unittest.TestCase):
         with self.assertRaises(ServiceError):self.client.snapshot('room')
         self.stop();blocker.rmdir();self.start()
         saved=self.client.open_saved('room');self.assertEqual(saved['revision'],2);self.assertEqual(saved['dependencies'][0]['runtime_owner'],self.owner)
+
+    def test_group_registration_and_detach_are_atomic(self) -> None:
+        """Bad sibling pins cannot partially register or remove the owner's guards."""
+        self.client.publish('room',self.insertion(instance_id='second',registered=True,revision=2))
+        guard={'id':'second-guard','entity_id':'second','instance_id':'second','kind':'runtime','reference_id':None,'runtime_owner':self.owner}
+        before=self.client.snapshot('room')
+        with self.assertRaises(ServiceError):
+            self.client.command('room',3,{'operation':'set_dependencies','dependencies':[guard,{**guard,'id':'bad','instance_id':'missing','entity_id':'missing'}]},command_id='invalid-group')
+        self.assertEqual(self.client.snapshot('room'),before)
+        self.client.command('room',3,{'operation':'set_dependencies','dependencies':[guard]},command_id='group')
+        self.body['expected_scene_revision']=4
+        before=self.client.snapshot('room')
+        self.assertEqual(self.detach()[1]['error']['code'],'RUNTIME_BINDING')
+        pin={'dependency_id':'second-guard','instance_id':'second','asset_id':'table','asset_version':0}
+        for pins in [[{**pin,'asset_version':1}],[pin,pin]]:
+            self.assertEqual(self.detach({**self.body,'additional_bindings':pins})[1]['error']['code'],'RUNTIME_BINDING')
+            self.assertEqual(self.client.snapshot('room'),before)
+        result=self.detach({**self.body,'additional_bindings':[pin]})
+        self.assertEqual(result[0],200);self.assertEqual(result[1]['scene']['revision'],5)
+        self.assertEqual(result[1]['scene'].get('dependencies',[]),[])
+        with self.assertRaises(ServiceError):self.client.command('room',5,{'operation':'undo'},command_id='undo-group')
+        self.stop();self.start();self.assertEqual(self.client.open_saved('room'),result[1]['scene'])

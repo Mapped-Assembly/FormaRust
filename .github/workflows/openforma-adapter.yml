@@ -11,7 +11,7 @@ jobs:
           python-version: '3.12'
       - name: Install pinned OpenForma API and client (no OpenForma checkout)
         run: |
-          python -m pip install 'openforma[control] @ https://github.com/Mapped-Assembly/OpenForma/archive/ef064b032a62b1311164af807d4d1a797a9b2fe2.zip' 'fastapi==0.141.1' 'starlette==1.6.0' 'cadquery==2.8.0' 'cadquery-ocp==7.9.3.1.1'
+          python -m pip install 'openforma[control] @ https://github.com/Mapped-Assembly/OpenForma/archive/f8eb4751bf34f507223ad4146de57e5e7e9a7f78.zip' 'fastapi==0.141.1' 'starlette==1.6.0' 'cadquery==2.8.0' 'cadquery-ocp==7.9.3.1.1'
           python -m pip install ./python
       - run: cargo build --locked
       - name: Exercise real installed authoring and all HTTP regressions
@@ -20,7 +20,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: Mapped-Assembly/OpenIndustries
-          ref: 116d7fb8092c4583f6fdd59e76df651472161b38
+          ref: 5a08fa00e6ee6552e381b84bd90e6da034736c6f
           path: oi-consumer
       - uses: actions/setup-node@v4
         with:
@@ -45,6 +45,7 @@ jobs:
           npm run test:rust-asset-mcp -- --browser
           export OPENFORMA_CONTROL="$(command -v openforma-control)"
           npm run test:rust-runtime -- --browser
+          npm run test:rust-articulated -- --browser
           npm run test:rust-scene-browser
           npm run test:rust-authoring-browser
       - uses: actions/upload-artifact@v4
@@ -54,4 +55,5 @@ jobs:
           path: |
             oi-consumer/test-results/rust-authoring
             oi-consumer/test-results/rust-runtime
+            oi-consumer/test-results/rust-articulated
           if-no-files-found: warn
