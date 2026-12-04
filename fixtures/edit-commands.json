@@ -1,0 +1,98 @@
+[
+  {
+    "schema_version": "0.1.0",
+    "command_id": "demo-1",
+    "scene_id": "room-table",
+    "expected_scene_revision": 0,
+    "action": {
+      "operation": "set_instance_transform",
+      "instance_id": "table-01",
+      "transform": {
+        "translation_m": [
+          3,
+          0,
+          1
+        ],
+        "rotation_xyz_deg": [
+          0,
+          0,
+          0
+        ]
+      }
+    }
+  },
+  {
+    "schema_version": "0.1.0",
+    "command_id": "demo-2",
+    "scene_id": "room-table",
+    "expected_scene_revision": 1,
+    "action": {
+      "operation": "create_region",
+      "region": {
+        "id": "assembly-zone",
+        "name": "Assembly zone",
+        "parent_id": "table-01",
+        "transform": {
+          "translation_m": [
+            0,
+            0.9,
+            0
+          ],
+          "rotation_xyz_deg": [
+            0,
+            0,
+            0
+          ]
+        },
+        "size_xz_m": [
+          0.6,
+          0.4
+        ]
+      }
+    }
+  },
+  {
+    "schema_version": "0.1.0",
+    "command_id": "demo-3",
+    "scene_id": "room-table",
+    "expected_scene_revision": 2,
+    "action": {
+      "operation": "set_region_bounds",
+      "region_id": "assembly-zone",
+      "transform": {
+        "translation_m": [
+          0,
+          0.9,
+          0
+        ],
+        "rotation_xyz_deg": [
+          0,
+          0,
+          0
+        ]
+      },
+      "size_xz_m": [
+        1.0,
+        0.5
+      ]
+    }
+  },
+  {
+    "schema_version": "0.1.0",
+    "command_id": "demo-4",
+    "scene_id": "room-table",
+    "expected_scene_revision": 3,
+    "action": {
+      "operation": "undo"
+    }
+  },
+  {
+    "schema_version": "0.1.0",
+    "command_id": "demo-5",
+    "scene_id": "room-table",
+    "expected_scene_revision": 4,
+    "action": {
+      "operation": "redo"
+    }
+  }
+]

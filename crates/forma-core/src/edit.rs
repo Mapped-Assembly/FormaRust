@@ -1,0 +1,281 @@
+//! Atomic, revision-checked edits. One Editor is the authority for one scene session.
+use crate::{Error, Instance, Region, Scene, Transform, SCHEMA_VERSION};
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+
+/// Supported operations; design/physics edits are deliberately absent.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "operation", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Operation {
+    /// Set an instance's parent-relative pose without changing its parent.
+    SetInstanceTransform {
+        /// Stable instance ID.
+        instance_id: String,
+        /// Complete replacement pose.
+        transform: Transform,
+    },
+    /// Add a rectangular planning region in scene or parent coordinates.
+    CreateRegion {
+        /// Complete region definition.
+        region: Region,
+    },
+    /// Update a region's pose and size without reparenting it.
+    SetRegionBounds {
+        /// Stable region ID.
+        region_id: String,
+        /// Complete parent-relative pose.
+        transform: Transform,
+        /// Positive X width and Z depth.
+        size_xz_m: [f64; 2],
+    },
+    /// Restore the preceding committed edit as a new revision.
+    Undo {},
+    /// Reapply the next undone edit as a new revision.
+    Redo {},
+}
+
+/// Versioned request shared by clients; no separate UI mutation path.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Command {
+    /// Contract version.
+    pub schema_version: String,
+    /// Stable identity for retries within this editor session.
+    pub command_id: String,
+    /// Prevent accidental routing to the wrong scene.
+    pub scene_id: String,
+    /// Optimistic concurrency precondition.
+    pub expected_scene_revision: u64,
+    /// Requested change.
+    pub action: Operation,
+}
+impl Command {
+    /// Decode a strict command, returning a structured error for unknown operations/fields.
+    pub fn from_json(json: &str) -> Result<Self, Error> {
+        serde_json::from_str(json).map_err(|e| Error::new("COMMAND_DECODE", "$", &e.to_string()))
+    }
+}
+
+/// Receipt for the original successful application; retries return this exact receipt.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Receipt {
+    /// Original command ID.
+    pub command_id: String,
+    /// Scene identity.
+    pub scene_id: String,
+    /// Revision immediately before this command.
+    pub previous_scene_revision: u64,
+    /// Revision produced by this command, not necessarily the current head on retry.
+    pub scene_revision: u64,
+}
+
+/// Advertised editing scope for clients.
+#[derive(Debug, Clone, Serialize)]
+pub struct Capabilities {
+    /// Command/snapshot contract version.
+    pub schema_version: &'static str,
+    /// Exact supported operation names.
+    pub operations: [&'static str; 5],
+    /// Supported region coordinate frames.
+    pub region_frames: [&'static str; 2],
+    /// Whether edits are permitted in this session now.
+    pub edits_enabled: bool,
+    /// This editor never performs CAD or physics edits.
+    pub physical_geometry_edits: bool,
+    /// Surface attachment frames are not yet supported.
+    pub surface_relative_regions: bool,
+}
+
+#[derive(Clone)]
+struct Layout {
+    instances: Vec<Instance>,
+    regions: Vec<Region>,
+}
+impl Layout {
+    fn capture(scene: &Scene) -> Self {
+        Self {
+            instances: scene.instances.clone(),
+            regions: scene.regions.clone(),
+        }
+    }
+    fn restore(&self, scene: &mut Scene) {
+        scene.instances = self.instances.clone();
+        scene.regions = self.regions.clone();
+    }
+}
+
+/// In-memory single-scene authority. Serialize access through &mut self (or a service mutex).
+/// Receipt/history persistence and session recovery belong to the persistence layer.
+pub struct Editor {
+    scene: Scene,
+    past: Vec<Layout>,
+    future: Vec<Layout>,
+    receipts: HashMap<String, (Command, Receipt)>,
+    simulation_active: bool,
+}
+impl Editor {
+    /// Start a fresh editing session from a validated snapshot.
+    pub fn new(scene: Scene) -> Result<Self, Error> {
+        scene.validate()?;
+        Ok(Self {
+            scene,
+            past: Vec::new(),
+            future: Vec::new(),
+            receipts: HashMap::new(),
+            simulation_active: false,
+        })
+    }
+
+    /// Read authoritative current state; callers cannot mutate it behind revision checks.
+    pub fn scene(&self) -> &Scene {
+        &self.scene
+    }
+
+    /// Host-provided lifecycle gate. Does not start, stop or detect an external simulation.
+    pub fn set_simulation_active(&mut self, active: bool) {
+        self.simulation_active = active;
+    }
+
+    /// Report supported operations and whether the runtime gate currently permits edits.
+    pub fn capabilities(&self) -> Capabilities {
+        Capabilities {
+            schema_version: SCHEMA_VERSION,
+            operations: [
+                "set_instance_transform",
+                "create_region",
+                "set_region_bounds",
+                "undo",
+                "redo",
+            ],
+            region_frames: ["scene", "parent"],
+            edits_enabled: !self.simulation_active,
+            physical_geometry_edits: false,
+            surface_relative_regions: false,
+        }
+    }
+
+    /// Apply a complete validated transition or leave scene, history and receipts unchanged.
+    /// Successful command IDs are reserved for the lifetime of this Editor.
+    pub fn apply(&mut self, command: Command) -> Result<Receipt, Error> {
+        crate::identifier(&command.command_id, "command_id")?;
+        if let Some((original, receipt)) = self.receipts.get(&command.command_id) {
+            return if original == &command {
+                Ok(receipt.clone())
+            } else {
+                Err(Error::new(
+                    "COMMAND_ID_REUSED",
+                    "command_id",
+                    "Successful command ID already has a different payload",
+                ))
+            };
+        }
+        if command.schema_version != SCHEMA_VERSION {
+            return Err(Error::new(
+                "SCHEMA",
+                "schema_version",
+                "Unsupported command version",
+            ));
+        }
+        if command.scene_id != self.scene.id {
+            return Err(Error::new(
+                "SCENE",
+                "scene_id",
+                "Command targets a different scene",
+            ));
+        }
+        if self.simulation_active {
+            return Err(Error::new(
+                "SIMULATION_ACTIVE",
+                "action",
+                "Pause simulation before editing",
+            ));
+        }
+        if command.expected_scene_revision != self.scene.revision {
+            return Err(Error::new(
+                "REVISION_CONFLICT",
+                "expected_scene_revision",
+                &format!("Expected current revision {}", self.scene.revision),
+            ));
+        }
+        let revision = self.scene.revision.checked_add(1).ok_or_else(|| {
+            Error::new(
+                "REVISION_OVERFLOW",
+                "revision",
+                "Revision counter exhausted",
+            )
+        })?;
+        let mut candidate = self.scene.clone();
+        match &command.action {
+            Operation::SetInstanceTransform {
+                instance_id,
+                transform,
+            } => {
+                let instance = candidate
+                    .instances
+                    .iter_mut()
+                    .find(|i| &i.id == instance_id)
+                    .ok_or_else(|| Error::new("REFERENCE", "instance_id", "Unknown instance"))?;
+                instance.transform = transform.clone();
+            }
+            Operation::CreateRegion { region } => candidate.regions.push(region.clone()),
+            Operation::SetRegionBounds {
+                region_id,
+                transform,
+                size_xz_m,
+            } => {
+                let region = candidate
+                    .regions
+                    .iter_mut()
+                    .find(|r| &r.id == region_id)
+                    .ok_or_else(|| Error::new("REFERENCE", "region_id", "Unknown region"))?;
+                region.transform = transform.clone();
+                region.size_xz_m = *size_xz_m;
+            }
+            Operation::Undo {} => self
+                .past
+                .last()
+                .ok_or_else(|| Error::new("NOTHING_TO_UNDO", "action", "No preceding edit"))?
+                .restore(&mut candidate),
+            Operation::Redo {} => self
+                .future
+                .last()
+                .ok_or_else(|| Error::new("NOTHING_TO_REDO", "action", "No undone edit"))?
+                .restore(&mut candidate),
+        }
+        candidate.revision = revision;
+        candidate.validate()?;
+        // Resolve all origins and region corners too, catching hierarchy arithmetic overflow.
+        for instance in &candidate.instances {
+            candidate.world_point(&instance.id, [0.0; 3])?;
+        }
+        for region in &candidate.regions {
+            candidate.region_world_corners(&region.id)?;
+        }
+        let previous = Layout::capture(&self.scene);
+        match command.action {
+            Operation::Undo {} => {
+                self.past.pop();
+                self.future.push(previous);
+            }
+            Operation::Redo {} => {
+                self.future.pop();
+                self.past.push(previous);
+            }
+            _ => {
+                self.past.push(previous);
+                self.future.clear();
+            }
+        }
+        let receipt = Receipt {
+            command_id: command.command_id.clone(),
+            scene_id: self.scene.id.clone(),
+            previous_scene_revision: self.scene.revision,
+            scene_revision: revision,
+        };
+        self.scene = candidate;
+        self.receipts
+            .insert(command.command_id.clone(), (command, receipt.clone()));
+        Ok(receipt)
+    }
+}

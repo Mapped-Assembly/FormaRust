@@ -16,3 +16,8 @@ jobs:
           cargo run --locked -p forma-service -- import-oi room-table < fixtures/room-table.oi.json > /tmp/scene.json
           cargo run --locked -p forma-service -- validate < /tmp/scene.json > /tmp/reloaded.json
           diff /tmp/scene.json /tmp/reloaded.json
+      - name: Run the scene editing example
+        run: |
+          cargo run --locked -p forma-core --example edit_scene > /tmp/edited.json
+          cargo run --locked -p forma-service -- validate < /tmp/edited.json > /tmp/edited-reloaded.json
+          diff /tmp/edited.json /tmp/edited-reloaded.json
