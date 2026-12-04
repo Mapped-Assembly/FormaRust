@@ -336,6 +336,13 @@ impl Job {
     }
 }
 impl Jobs {
+    /// Select queued work without changing its state; the executor must atomically claim it.
+    pub fn next_queued(&self) -> Option<JobRequest> {
+        self.entries
+            .values()
+            .find(|job| matches!(job.state, JobState::Queued {}))
+            .map(|job| job.request.clone())
+    }
     /// Read a job without granting mutable access to its identity or lifecycle.
     pub fn get(&self, id: &str) -> Result<&Job, Error> {
         self.entries

@@ -63,4 +63,4 @@ See [the installed demo quickstart](docs/installed-demo.md) for the packaged UI/
 
 ## Asset authoring jobs
 
-The [versioned asset-job API](docs/asset-jobs.md) accepts generation and pinned-version edit requests through the same interface for manual tools and agents. It supports idempotent retries, cancellation and durable lifecycle recovery. The executor is not connected yet (#10), so accepted requests remain queued; job completion and scene application are separate phases.
+The [versioned asset-job API](docs/asset-jobs.md) accepts generation and pinned-version edit requests through the same interface for manual tools and agents. It supports idempotent retries, cancellation and durable lifecycle recovery. Enable the [installed OpenForma adapter](docs/openforma-adapter.md) to execute declarative generation and pinned-version edits. Without that explicit configuration, requests remain queued. Job completion and scene application are separate phases; publication into scenes is #11.

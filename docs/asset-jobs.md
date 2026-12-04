@@ -1,8 +1,8 @@
 # Asset jobs — protocol version 1
 
-Manual UI controls and agents use the same job API. Rust owns the lifecycle and immutable submission identity. The job ledger contains intended scene/instance references, not another scene snapshot. OpenForma authoring is connected in #10; scene publication is connected in #11.
+Manual UI controls and agents use the same job API. Rust owns the lifecycle and immutable submission identity. The job ledger contains intended scene/instance references, not another scene snapshot. OpenForma authoring is connected by the [installed adapter](openforma-adapter.md); scene publication is connected in #11.
 
-**Current capability:** the service accepts, persists, polls and cancels jobs. It does not run OpenForma yet. `GET /v1/capabilities` reports `asset_jobs.executor_available: false`. Accepted jobs remain queued until an executor is connected; acceptance never claims generated geometry or a scene edit. The Rust lifecycle exposes start/progress/succeed/fail for the future adapter; browser/native clients cannot forge worker completion through HTTP.
+**Default capability:** the service accepts, persists, polls and cancels jobs without an executor. Enable the [installed OpenForma adapter](openforma-adapter.md) to execute declarative jobs. Without those worker options, `GET /v1/capabilities` reports `asset_jobs.executor_available: false`. Accepted jobs remain queued until an executor is connected; acceptance never claims generated geometry or a scene edit. The Rust lifecycle exposes start/progress/succeed/fail for the installed adapter; browser/native clients cannot forge worker completion through HTTP.
 
 ## Submission contract
 
@@ -87,10 +87,10 @@ The service mutates a candidate ledger, persists it, then installs/acknowledges 
 
 Recovery validates the entire ledger before readiness. Queued jobs remain queued; completed results and blocked/applied outcomes remain intact; failed/cancelled jobs remain terminal. Previously running jobs become failed with `INTERRUPTED`, and that recovery decision is persisted before serving. Corruption/unsupported ledger versions abort startup rather than clearing history. There is no blind retry of interrupted or completed generation. Inspect output artifacts before issuing a new job after interruption.
 
-The #10 executor must use the same serialized, persist-before-acknowledgment transaction boundary for start/progress/succeed/fail. Persist `running` **before** calling the external generator and persist the result before exposing it to publication. Never hold the job lock while authoring; reacquire and recheck cancellation for callbacks. #11 owns atomic scene application and reconciliation of the scene-commit/job-record crash window; this job ledger does not pretend to provide a distributed transaction or prove scene commit by itself. #15 extends recovery to generated asset files and the complete workspace.
+The installed executor uses the same serialized, persist-before-acknowledgment transaction boundary for start/progress/succeed/fail. Persist `running` **before** calling the external generator and persist the result before exposing it to publication. Never hold the job lock while authoring; reacquire and recheck cancellation for callbacks. #11 owns atomic scene application and reconciliation of the scene-commit/job-record crash window; this job ledger does not pretend to provide a distributed transaction or prove scene commit by itself. #15 extends recovery to generated asset files and the complete workspace.
 
 ## Validation
 
 `cargo test --workspace --locked` covers contract round trips, pinned edits, invalid inputs, progress, every lifecycle terminal state, callback retries, cancellation ordering/concurrent races, application conflicts, corrupt ledgers and recovery without rerunning.
 
-`python -m unittest discover -s tests -v` uses the real service and installed client to cover shared manual/agent semantics, conflicting submissions, durable retries/cancellation, recovery of persisted executor outcomes, failed-write quarantine, corrupt startup and explicit in-memory mode. Executor outcomes seeded for recovery tests are fixtures, not claims of actual OpenForma generation. Real authoring adapter tests belong to #10.
+`python -m unittest discover -s tests -v` uses the real service and installed client to cover shared manual/agent semantics, conflicting submissions, durable retries/cancellation, recovery of persisted executor outcomes, failed-write quarantine, corrupt startup and explicit in-memory mode. Executor outcomes seeded for recovery tests are fixtures, not claims of actual OpenForma generation. Real authoring adapter tests are documented in [the installed adapter guide](openforma-adapter.md).
