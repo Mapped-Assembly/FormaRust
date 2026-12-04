@@ -1,16 +1,45 @@
 //! CLI conversion and local HTTP entry point.
 mod http;
 mod storage;
-use std::io::{self, Read, Write};
+use std::{
+    io::{self, Read, Write},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    },
+};
 
 /// Parse server options, bind loopback, and report the selected endpoint as one JSON line.
 async fn serve(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     let mut port = 0u16;
     let mut origins = Vec::new();
     let mut data_dir = None;
+    let mut python = None;
+    let mut workspace = None;
+    let mut timeout = 300u64;
     let mut options = args.iter();
     while let Some(option) = options.next() {
         match option.as_str() {
+            "--openforma-python" => {
+                python = Some(std::path::PathBuf::from(
+                    options
+                        .next()
+                        .ok_or("--openforma-python requires an interpreter path")?,
+                ))
+            }
+            "--asset-workspace" => {
+                workspace = Some(std::path::PathBuf::from(
+                    options
+                        .next()
+                        .ok_or("--asset-workspace requires a directory")?,
+                ))
+            }
+            "--authoring-timeout" => {
+                timeout = options
+                    .next()
+                    .ok_or("--authoring-timeout requires seconds")?
+                    .parse()?
+            }
             "--data-dir" => {
                 data_dir = Some(std::path::PathBuf::from(
                     options.next().ok_or("--data-dir requires a directory")?,
@@ -25,6 +54,24 @@ async fn serve(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
             _ => return Err(format!("Unknown serve option: {option}").into()),
         }
     }
+    if python.is_some() != workspace.is_some() || timeout == 0 || timeout > 3600 {
+        return Err(
+            "Use both --openforma-python and --asset-workspace; timeout must be 1–3600 seconds"
+                .into(),
+        );
+    }
+    if python.is_some() && data_dir.is_none() {
+        return Err("Authoring requires --data-dir for durable job recovery".into());
+    }
+    let shutdown = Arc::new(AtomicBool::new(false));
+    let executor = python
+        .zip(workspace)
+        .map(|(python, workspace)| http::ExecutorConfig {
+            python,
+            workspace,
+            timeout: std::time::Duration::from_secs(timeout),
+            shutdown: shutdown.clone(),
+        });
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", port))
         .await
         .map_err(|e| {
@@ -37,17 +84,34 @@ async fn serve(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
         .map(storage::Store::recover_jobs)
         .transpose()?
         .unwrap_or_default();
-    let app = http::router(actual_port, origins, store, jobs);
+    let (app, worker) = http::router(actual_port, origins, store, jobs, executor);
     println!(
         "{}",
         serde_json::json!({"status":"ready","endpoint":format!("http://127.0.0.1:{actual_port}"),"protocol_version":"1"})
     );
     io::stdout().flush()?;
-    axum::serve(listener, app)
-        .with_graceful_shutdown(async {
-            let _ = tokio::signal::ctrl_c().await;
+    let signal_shutdown = shutdown.clone();
+    let result = axum::serve(listener, app)
+        .with_graceful_shutdown(async move {
+            #[cfg(unix)]
+            {
+                let mut term =
+                    tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+                        .expect("SIGTERM handler");
+                tokio::select! { _ = tokio::signal::ctrl_c() => {}, _ = term.recv() => {} }
+            }
+            #[cfg(not(unix))]
+            {
+                let _ = tokio::signal::ctrl_c().await;
+            }
+            signal_shutdown.store(true, Ordering::Relaxed);
         })
-        .await?;
+        .await;
+    shutdown.store(true, Ordering::Relaxed);
+    if let Some(worker) = worker {
+        let _ = worker.join();
+    }
+    result?;
     Ok(())
 }
 

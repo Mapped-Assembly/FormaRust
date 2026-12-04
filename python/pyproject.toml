@@ -10,6 +10,7 @@ requires-python = ">=3.10"
 
 [tool.setuptools.packages.find]
 where = ["."]
+include = ["forma_client*"]
 
 [tool.setuptools.package-data]
 forma_client = ["py.typed"]

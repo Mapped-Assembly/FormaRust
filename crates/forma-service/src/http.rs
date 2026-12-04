@@ -1,4 +1,5 @@
 //! Local HTTP protocol over one authoritative Editor per loaded scene.
+mod executor;
 use axum::{
     extract::{rejection::JsonRejection, DefaultBodyLimit, Path, Request, State},
     http::{header, HeaderValue, Method, StatusCode, Uri},
@@ -7,6 +8,7 @@ use axum::{
     routing::{get, post},
     Json, Router,
 };
+pub use executor::ExecutorConfig;
 use forma_core::{
     edit::{Command, Editor},
     jobs::{JobRequest, Jobs, JOB_VERSION, MAX_JOBS},
@@ -35,6 +37,7 @@ struct AppState {
     hosts: Vec<String>,
     store: Option<Arc<crate::storage::Store>>,
     jobs: Arc<Mutex<JobRuntime>>,
+    executor_enabled: bool,
 }
 
 struct JobRuntime {
@@ -112,7 +115,8 @@ pub fn router(
     origins: Vec<String>,
     store: Option<crate::storage::Store>,
     jobs: Jobs,
-) -> Router {
+    executor: Option<ExecutorConfig>,
+) -> (Router, Option<std::thread::JoinHandle<()>>) {
     let state = AppState {
         scenes: Arc::new(Mutex::new(HashMap::new())),
         origins,
@@ -121,9 +125,11 @@ pub fn router(
             ledger: jobs,
             recovery_required: false,
         })),
+        executor_enabled: executor.is_some(),
         hosts: vec![format!("127.0.0.1:{port}"), format!("localhost:{port}")],
     };
-    Router::new()
+    let worker = executor.map(|config| executor::spawn(state.clone(), config));
+    let router = Router::new()
         .route("/health", get(health))
         .route("/v1/capabilities", get(capabilities))
         .route(
@@ -156,7 +162,8 @@ pub fn router(
         })
         .layer(DefaultBodyLimit::max(MAX_BODY))
         .layer(middleware::from_fn_with_state(state.clone(), browser_guard))
-        .with_state(state)
+        .with_state(state);
+    (router, worker)
 }
 
 async fn browser_guard(State(state): State<AppState>, request: Request, next: Next) -> Response {
@@ -294,7 +301,7 @@ async fn capabilities(State(state): State<AppState>) -> Json<Value> {
         "region_frames":["scene","parent"],"physical_geometry_edits":false,
         "max_scenes":MAX_SCENES,"max_entities":MAX_ENTITIES,"max_commands_per_scene":MAX_COMMANDS,"max_body_bytes":MAX_BODY,
         "durable":state.store.is_some(),"active_simulation_supported":false,
-        "asset_jobs":{"job_version":JOB_VERSION,"operations":["generate","edit"],"executor_available":false,"max_jobs":MAX_JOBS,"max_request_bytes":65536,"durable":state.store.is_some()}}),
+        "asset_jobs":{"job_version":JOB_VERSION,"operations":["generate","edit"],"executor_available":state.executor_enabled,"supported_inputs":["forma.solid-asset/1"],"prompt_provider_available":false,"max_jobs":MAX_JOBS,"max_request_bytes":65536,"durable":state.store.is_some()}}),
     )
 }
 async fn load(
