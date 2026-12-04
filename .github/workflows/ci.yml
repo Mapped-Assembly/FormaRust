@@ -11,6 +11,14 @@ jobs:
       - run: cargo fmt --all -- --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Test installed Python client against real HTTP service
+        run: |
+          cargo build --locked -p forma-service
+          python -m pip install ./python
+          python -m unittest discover -s tests -v
       - name: Run the installed CLI boundary
         run: |
           cargo run --locked -p forma-service -- import-oi room-table < fixtures/room-table.oi.json > /tmp/scene.json

@@ -1,0 +1,151 @@
+"""Typed standard-library client for FormaRust protocol v1; Rust owns all edit logic."""
+from __future__ import annotations
+
+import json
+from typing import Any
+from urllib.error import HTTPError, URLError
+from urllib.parse import quote, urlsplit
+from urllib.request import Request, build_opener, ProxyHandler
+from uuid import uuid4
+
+
+class ServiceError(RuntimeError):
+    """A structured service rejection or transport failure."""
+
+    def __init__(
+        self, code: str, message: str, *, status: int | None = None,
+        path: str = "", scene_revision: int | None = None,
+    ) -> None:
+        """Retain machine-readable error context for conflict handling."""
+        super().__init__(f"{code}: {message}")
+        self.code = code
+        self.status = status
+        self.path = path
+        self.scene_revision = scene_revision
+
+
+class Client:
+    """Submit requests to the shared Rust authority without local scene mutation."""
+
+    def __init__(self, endpoint: str, *, timeout: float = 10.0) -> None:
+        """Connect to an explicit loopback HTTP endpoint reported by the service."""
+        parsed = urlsplit(endpoint)
+        if (
+            parsed.scheme != "http"
+            or parsed.hostname not in {"127.0.0.1", "localhost"}
+            or parsed.port is None
+            or parsed.username is not None
+            or parsed.password is not None
+            or parsed.path not in {"", "/"}
+            or parsed.query or parsed.fragment
+        ):
+            raise ValueError("Use the reported loopback HTTP endpoint with an explicit port")
+        if timeout <= 0:
+            raise ValueError("timeout must be positive")
+        self.endpoint = endpoint.rstrip("/")
+        self.timeout = timeout
+        # Loopback traffic must not be redirected through environment proxy settings.
+        self._opener = build_opener(ProxyHandler({}))
+
+    def _request(
+        self, method: str, path: str, payload: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Exchange JSON, preserving structured server errors and transport failures."""
+        data = None if payload is None else json.dumps(payload, allow_nan=False).encode()
+        request = Request(
+            self.endpoint + path, data=data, method=method,
+            headers={"Accept": "application/json", **({"Content-Type": "application/json"} if data is not None else {})},
+        )
+        try:
+            with self._opener.open(request, timeout=self.timeout) as response:
+                value = json.load(response)
+        except HTTPError as error:
+            try:
+                body = json.load(error)
+                details = body["error"]
+                code = details["code"]
+                message = details["message"]
+            except (ValueError, KeyError, TypeError):
+                raise ServiceError("HTTP", f"Service returned HTTP {error.code}", status=error.code) from error
+            finally:
+                error.close()
+            raise ServiceError(
+                code, message, status=error.code, path=details.get("path", ""),
+                scene_revision=body.get("scene_revision"),
+            ) from error
+        except (URLError, OSError, TimeoutError) as error:
+            raise ServiceError(
+                "UNAVAILABLE",
+                f"Cannot reach {self.endpoint}; check that forma-service is running. "
+                "A timed-out write may have committed; retry with the same command ID and payload.",
+            ) from error
+        except ValueError as error:
+            raise ServiceError("PROTOCOL", "Service returned invalid JSON") from error
+        if not isinstance(value, dict):
+            raise ServiceError("PROTOCOL", "Expected a JSON object response")
+        return value
+
+    def health(self) -> dict[str, Any]:
+        """Read readiness and supported protocol/schema versions."""
+        return self._request("GET", "/health")
+
+    def capabilities(self, scene_id: str | None = None) -> dict[str, Any]:
+        """Read global limits or capabilities of an existing scene."""
+        path = "/v1/capabilities" if scene_id is None else self._scene_path(scene_id) + "/capabilities"
+        return self._request("GET", path)
+
+    @staticmethod
+    def _scene_path(scene_id: str) -> str:
+        """Encode a scene ID as one URL segment."""
+        return "/v1/scenes/" + quote(scene_id, safe="")
+
+    def load_oi(self, scene_id: str, document: dict[str, Any]) -> dict[str, Any]:
+        """Create a new scene from an OI document; existing IDs are never replaced."""
+        return self._request("POST", "/v1/scenes", {"format": "oi", "scene_id": scene_id, "document": document})["scene"]
+
+    def load_snapshot(self, document: dict[str, Any]) -> dict[str, Any]:
+        """Create a new session from a native snapshot, with fresh undo/receipt history."""
+        return self._request("POST", "/v1/scenes", {"format": "native", "document": document})["scene"]
+
+    def snapshot(self, scene_id: str) -> dict[str, Any]:
+        """Poll the authoritative current scene."""
+        return self._request("GET", self._scene_path(scene_id))["scene"]
+
+    def submit(self, command: dict[str, Any]) -> dict[str, Any]:
+        """Submit/retry an exact command; retains the caller's ID and revision."""
+        return self._request("POST", self._scene_path(command["scene_id"]) + "/commands", command)
+
+    def command(
+        self, scene_id: str, expected_revision: int, action: dict[str, Any],
+        *, command_id: str,
+    ) -> dict[str, Any]:
+        """Submit an operation with an explicit retry ID; never guess current revision."""
+        return self.submit({
+            "schema_version": "0.1.0", "command_id": command_id,
+            "scene_id": scene_id, "expected_scene_revision": expected_revision,
+            "action": action,
+        })
+
+    def move(
+        self, scene_id: str, instance_id: str, expected_revision: int,
+        translation_m: tuple[float, float, float],
+        rotation_xyz_deg: tuple[float, float, float], *, command_id: str,
+    ) -> dict[str, Any]:
+        """Set an instance pose through Rust; both translation and rotation are explicit."""
+        return self.command(scene_id, expected_revision, {
+            "operation": "set_instance_transform", "instance_id": instance_id,
+            "transform": {"translation_m": translation_m, "rotation_xyz_deg": rotation_xyz_deg},
+        }, command_id=command_id)
+
+    def undo(self, scene_id: str, expected_revision: int, *, command_id: str) -> dict[str, Any]:
+        """Undo through the same revision-checked command endpoint."""
+        return self.command(scene_id, expected_revision, {"operation": "undo"}, command_id=command_id)
+
+    def redo(self, scene_id: str, expected_revision: int, *, command_id: str) -> dict[str, Any]:
+        """Redo through the same revision-checked command endpoint."""
+        return self.command(scene_id, expected_revision, {"operation": "redo"}, command_id=command_id)
+
+
+def new_command_id() -> str:
+    """Allocate an ID once; retain it with the payload when retrying a request."""
+    return str(uuid4())

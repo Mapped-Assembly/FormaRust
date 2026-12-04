@@ -1,8 +1,9 @@
 # FormaRust
 
 Shared Rust scene-editing core for OpenIndustries and OpenForma. This first slice
-implements validated contracts, an OI importer, and authoritative scene edits;
-it does **not** implement CAD, physics, an HTTP server, or OI UI integration yet.
+implements validated contracts, an OI importer, authoritative scene edits,
+and a local HTTP service and Python client. CAD, physics and OI UI integration
+are not implemented here.
 
 ## Run
 
@@ -15,9 +16,26 @@ cargo run --locked -p forma-service -- validate < /tmp/forma-scene.json
 cargo run --locked -p forma-core --example edit_scene > /tmp/edited-scene.json
 ```
 
-The CLI reads JSON on stdin, writes a validated snapshot on stdout, and exits
-nonzero with an error on stderr for invalid/unsupported inputs. The service crate
-is the process boundary for the later HTTP service; it is not a running server.
+The import/validate CLI reads JSON on stdin, writes a validated snapshot on stdout,
+and exits nonzero with an error on stderr for invalid/unsupported inputs.
+
+## Start the shared local service
+
+```bash
+cargo run --locked -p forma-service -- serve --port 0 --allow-origin http://localhost:5173
+```
+
+The service prints a readiness JSON line containing its selected loopback endpoint.
+Use that endpoint in another terminal:
+
+```bash
+python -m pip install ./python
+python -m forma_client --endpoint http://127.0.0.1:PORT --fixture fixtures/room-table.oi.json
+```
+
+Replace `PORT` with the reported port. The example loads the fixture, moves the
+table and reads the new revision through a second client. State is in memory;
+export a snapshot before stopping. See [HTTP protocol](docs/http.md).
 
 The editing example moves the table, creates/resizes a parent-relative work zone,
 then undoes and redoes the resize. Receipts go to stderr and the final revision-5
@@ -27,7 +45,8 @@ snapshot goes to stdout. See [edit commands](docs/editing.md) for retry/history 
 
 - `forma-core`: serializable identities, asset references, instances, rectangular
   planning regions, stable selection targets, validation, source adaptation.
-- `forma-service`: minimal executable consuming only the public core API.
+- `forma-service`: CLI and loopback HTTP interface using the public core API.
+- `python`: installable typed client using the same JSON protocol as future OI consumers.
 - `fixtures`: an actual OI-produced portable room/table scene and coordinate goldens.
 - [Contract mapping](docs/contracts.md): units, versions, ownership and unsupported data.
 - [Fixture provenance](fixtures/README.md): source revisions and reproduction.
