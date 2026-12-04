@@ -68,3 +68,14 @@ Publication automatically checkpoints the entire current scene, including preced
 `cargo test --workspace --locked` covers migration, multiple pins, atomic selected-group replacement, immutable registered metadata and an injected dependency veto. HTTP tests cover insertion retries, selected-instance replacement preserving poses, conflict/reapply without regeneration, explicit revert, missing/corrupt/unsupported artifacts, invalid identity, dependency blocks, durable receipts and failures before/after redo intent.
 
 The opt-in installed OpenForma test generates real STEP/STL geometry, publishes v0, inserts a second v0 instance, edits the tabletop from 1200 to 1600 mm, and publishes v1 only to the selected instance. Enable with `FORMA_OPENFORMA_PYTHON` as described in the adapter guide. The synthetic artifact fixtures in lightweight publication tests exercise protocol/format validation, not native CAD correctness.
+
+## Verified OI artifact reads (#13)
+
+The companion OI authoring UI consumes snapshots 0.1.0–0.3.0 and fetches exact registered assets through:
+
+- `GET /v1/scenes/{scene}/assets/{asset}/versions/{version}/preview` — verified binary STL, application/octet-stream.
+- `GET /v1/scenes/{scene}/assets/{asset}/versions/{version}/specification` — verified source declaration, application/json.
+
+Only a scene's registered version may be read. Both endpoints validate the manifest and full artifact inventory and return the same bytes whose hash was verified, with no second unchecked read. Unknown versions/kinds and altered/missing files fail. The existing Host, Origin, no-store and recovery gates apply, and responses include nosniff. No arbitrary workspace files are exposed. Global capabilities advertise `asset_artifacts.registered_versions` and supported formats.
+
+The installed adapter workflow pins an OI consumer commit and runs its real browser acceptance tests against the service under test. That path uses the installed native OpenForma author, actual scene publications, and real geometry fetches. Screenshot evidence is uploaded by CI. Launcher/distribution work remains #14/#16.

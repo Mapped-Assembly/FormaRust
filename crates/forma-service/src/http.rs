@@ -146,6 +146,10 @@ pub fn router(
         .route("/v1/scenes/{id}", get(snapshot))
         .route("/v1/scenes/{id}/capabilities", get(scene_capabilities))
         .route("/v1/scenes/{id}/commands", post(apply))
+        .route(
+            "/v1/scenes/{id}/assets/{asset}/versions/{version}/{kind}",
+            get(asset_artifact),
+        )
         .route("/v1/scenes/{id}/save", post(save))
         .route("/v1/scenes/{id}/publications", post(publications::publish))
         .route(
@@ -314,7 +318,7 @@ async fn health(State(state): State<AppState>) -> Json<Value> {
 async fn capabilities(State(state): State<AppState>) -> Json<Value> {
     Json(
         json!({"protocol_version":"1","schema_versions":[SCHEMA_VERSION,"0.2.0","0.3.0"],"asset_publication":{"enabled":state.executor_enabled && state.store.is_some(),"source_coordinates":{"units":"mm","up_axis":"Z","handedness":"right"},"point_to_scene":"[x,z,-y]/1000","dependency_policy":"semantic_evidence_required_runtime_bindings_blocked","revert":"registered_publication","history_barrier":true},
-        "load_formats":["oi","native"],"operations":["set_instance_transform","create_region","set_region_bounds","undo","redo","set_dependency","remove_dependency"],
+        "asset_artifacts":{"registered_versions":true,"formats":["binary_stl","forma.solid-asset/1"]},"load_formats":["oi","native"],"operations":["set_instance_transform","create_region","set_region_bounds","undo","redo","set_dependency","remove_dependency"],
         "region_frames":["scene","parent"],"physical_geometry_edits":false,"dependency_reconciliation":{"semantic_contract":"forma.semantics/1","runtime_adapter_available":false,"origin_change_policy":"reject"},
         "max_scenes":MAX_SCENES,"max_entities":MAX_ENTITIES,"max_commands_per_scene":MAX_COMMANDS,"max_body_bytes":MAX_BODY,
         "durable":state.store.is_some(),"active_simulation_supported":false,
@@ -603,4 +607,55 @@ fn ensure_recovered(state: &AppState) -> Result<(), ApiError> {
     } else {
         Ok(())
     }
+}
+
+/// Serve only registered, exact-version artifacts under the configured workspace.
+async fn asset_artifact(
+    State(state): State<AppState>,
+    Path((id, asset_id, version, kind)): Path<(String, String, u64, String)>,
+) -> Result<Response, ApiError> {
+    let scenes = state.scenes.lock().map_err(|_| poisoned())?;
+    ensure_recovered(&state)?;
+    let scene = scenes.get(&id).ok_or_else(missing)?.editor.scene();
+    let asset = scene
+        .assets
+        .iter()
+        .find(|a| a.id == asset_id && a.filesystem_version == Some(version))
+        .ok_or_else(|| {
+            ApiError::core(
+                Error::new(
+                    "REFERENCE",
+                    "asset",
+                    "Version is not registered in this scene",
+                ),
+                Some(scene.revision),
+            )
+        })?;
+    let root = state
+        .workspace
+        .as_ref()
+        .ok_or_else(|| storage_error("Asset workspace not configured"))?;
+    let result = forma_core::jobs::AssetResult {
+        asset: forma_core::jobs::AssetVersion { asset_id, version },
+        source_digest: asset.source_digest.clone(),
+        manifest_path: asset
+            .manifest_path
+            .clone()
+            .ok_or_else(|| storage_error("Missing manifest"))?,
+    };
+    let bytes = artifacts::read_artifact(root, &result, &kind)
+        .map_err(|e| ApiError::core(e, Some(scene.revision)))?;
+    let content_type = if kind == "specification" {
+        "application/json"
+    } else {
+        "application/octet-stream"
+    };
+    Ok((
+        [
+            (header::CONTENT_TYPE, content_type),
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        ],
+        bytes,
+    )
+        .into_response())
 }

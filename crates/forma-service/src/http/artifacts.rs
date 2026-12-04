@@ -33,6 +33,29 @@ fn read(root: &Path, relative: &str, limit: u64) -> Result<Vec<u8>, Error> {
     Ok(bytes)
 }
 pub(super) fn verify(root: &Path, result: &AssetResult) -> Result<AssetReference, Error> {
+    verify_read(root, result, None).map(|(asset, _)| asset)
+}
+/// Return the exact bytes verified against the manifest, never a second unchecked read.
+pub(super) fn read_artifact(
+    root: &Path,
+    result: &AssetResult,
+    kind: &str,
+) -> Result<Vec<u8>, Error> {
+    let name = match kind {
+        "preview" => "model.stl",
+        "specification" => "specification.json",
+        _ => return Err(invalid("Unsupported artifact kind")),
+    };
+    verify_read(root, result, Some(name))?
+        .1
+        .ok_or_else(|| invalid("Artifact unavailable"))
+}
+fn verify_read(
+    root: &Path,
+    result: &AssetResult,
+    requested: Option<&str>,
+) -> Result<(AssetReference, Option<Vec<u8>>), Error> {
+    let mut output = None;
     let id = &result.asset.asset_id;
     if id.is_empty()
         || !id
@@ -114,6 +137,9 @@ pub(super) fn verify(root: &Path, result: &AssetResult) -> Result<AssetReference
                 }
             }
         }
+        if requested == Some(name) {
+            output = Some(data);
+        }
     }
     let dimensions: [f64; 3] = serde_json::from_value(geometry["dimensions_xyz_mm"].clone())
         .map_err(|_| invalid("Missing dimensions"))?;
@@ -130,17 +156,20 @@ pub(super) fn verify(root: &Path, result: &AssetResult) -> Result<AssetReference
     if let Some(s) = &semantics {
         s.validate()?;
     }
-    Ok(AssetReference {
-        semantics,
-        id: id.clone(),
-        filesystem_version: Some(result.asset.version),
-        manifest_path: Some(result.manifest_path.clone()),
-        source_digest: result.source_digest.clone(),
-        project_revision: None,
-        dimensions_xyz_m: [
-            dimensions[0] / 1000.0,
-            dimensions[2] / 1000.0,
-            dimensions[1] / 1000.0,
-        ],
-    })
+    Ok((
+        AssetReference {
+            semantics,
+            id: id.clone(),
+            filesystem_version: Some(result.asset.version),
+            manifest_path: Some(result.manifest_path.clone()),
+            source_digest: result.source_digest.clone(),
+            project_revision: None,
+            dimensions_xyz_m: [
+                dimensions[0] / 1000.0,
+                dimensions[2] / 1000.0,
+                dimensions[1] / 1000.0,
+            ],
+        },
+        output,
+    ))
 }
