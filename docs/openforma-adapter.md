@@ -8,7 +8,7 @@ Tested on Linux x86_64, Debian 13, Python 3.12. The minimum adapter Python is 3.
 
 ```sh
 python3 -m venv .venv
-.venv/bin/pip install 'https://github.com/Mapped-Assembly/OpenForma/archive/d358d88f63fd4e416bf4912b675549be0503c5f6.zip' 'cadquery==2.8.0' 'cadquery-ocp==7.9.3.1.1'
+.venv/bin/pip install 'https://github.com/Mapped-Assembly/OpenForma/archive/0763f588a5656934e459d5dfade1a55fa4875f22.zip' 'cadquery==2.8.0' 'cadquery-ocp==7.9.3.1.1'
 .venv/bin/pip install /path/to/forma_rust_client-0.1.0-py3-none-any.whl
 forma-service serve --data-dir ./scene-data \
   --openforma-python "$PWD/.venv/bin/python" \
