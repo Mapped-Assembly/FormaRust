@@ -11,7 +11,7 @@ jobs:
           python-version: '3.12'
       - name: Install pinned OpenForma API and client (no OpenForma checkout)
         run: |
-          python -m pip install 'https://github.com/Mapped-Assembly/OpenForma/archive/d358d88f63fd4e416bf4912b675549be0503c5f6.zip' 'cadquery==2.8.0' 'cadquery-ocp==7.9.3.1.1'
+          python -m pip install 'https://github.com/Mapped-Assembly/OpenForma/archive/0763f588a5656934e459d5dfade1a55fa4875f22.zip' 'cadquery==2.8.0' 'cadquery-ocp==7.9.3.1.1'
           python -m pip install ./python
       - run: cargo build --locked
       - name: Exercise real installed authoring and all HTTP regressions
