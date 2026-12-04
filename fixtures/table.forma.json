@@ -1,0 +1,38 @@
+{
+  "hardware_ir_version": "0.2",
+  "overview": {
+    "title": "Lab workbench"
+  },
+  "mechanical": {
+    "component_placements": [
+      {
+        "ref_des": "TOP",
+        "label": "Work surface",
+        "size": {
+          "x_mm": 1800,
+          "y_mm": 800,
+          "z_mm": 50
+        },
+        "position": {
+          "x_mm": 0,
+          "y_mm": 0,
+          "z_mm": 875
+        }
+      },
+      {
+        "ref_des": "BASE",
+        "label": "Cabinet base",
+        "size": {
+          "x_mm": 1200,
+          "y_mm": 650,
+          "z_mm": 850
+        },
+        "position": {
+          "x_mm": 0,
+          "y_mm": 0,
+          "z_mm": 425
+        }
+      }
+    ]
+  }
+}
