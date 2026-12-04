@@ -160,3 +160,16 @@ editor never exposes uncommitted removal. Generic commands still cannot remove o
 overwrite runtime guards. Legacy dependencies without owner metadata are rejected.
 Runtime motion never writes scene revisions. The shared token identifies one
 trusted host per Rust service; it must never be exposed in browser configuration.
+
+### Articulated guard groups
+
+`set_dependencies` registers 1–32 uniquely identified dependency declarations
+atomically in one revision. Full scene validation and runtime-guard immutability
+apply to the whole candidate; invalid siblings cannot leave partial guards.
+
+The trusted runtime-detach request optionally includes `additional_bindings`,
+a list of `{dependency_id, instance_id, asset_id, asset_version}` pins sharing
+the primary `runtime_owner`. The primary and additional pins must include every
+guard for that machine/epoch in this scene, with unique guards and instances
+and at most 32 total bodies. All exact pins are validated before one durable
+removal/history barrier. Omitting or changing one sibling rejects the whole group.

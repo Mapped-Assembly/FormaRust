@@ -12,6 +12,17 @@ pub(super) struct Detach {
     asset_id: String,
     asset_version: u64,
     runtime_owner: RuntimeOwner,
+    #[serde(default)]
+    additional_bindings: Vec<DetachPin>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DetachPin {
+    dependency_id: String,
+    instance_id: String,
+    asset_id: String,
+    asset_version: u64,
 }
 
 /// Commit only a configured owner's exact pin; disk failure preserves the live guard.
@@ -64,36 +75,52 @@ pub(super) async fn detach(
             Some(current.revision),
         ));
     }
-    let dep = current
-        .dependencies
-        .iter()
-        .find(|d| d.id == request.dependency_id);
-    let instance = current
-        .instances
-        .iter()
-        .find(|i| i.id == request.instance_id);
-    if !dep.is_some_and(|d| {
-        d.kind == DependencyKind::Runtime
-            && d.instance_id == request.instance_id
-            && d.entity_id == request.instance_id
-            && d.runtime_owner.as_ref() == Some(&request.runtime_owner)
-    }) || !instance.is_some_and(|i| {
-        i.asset_id == request.asset_id && i.asset_version == Some(request.asset_version)
-    }) {
+    let mut pins = request.additional_bindings;
+    pins.push(DetachPin {
+        dependency_id: request.dependency_id,
+        instance_id: request.instance_id,
+        asset_id: request.asset_id,
+        asset_version: request.asset_version,
+    });
+    let ids: HashSet<_> = pins.iter().map(|p| p.dependency_id.clone()).collect();
+    let instances: HashSet<_> = pins.iter().map(|p| p.instance_id.clone()).collect();
+    let valid = !pins.is_empty()
+        && pins.len() <= 32
+        && ids.len() == pins.len()
+        && instances.len() == pins.len()
+        && pins.iter().all(|pin| {
+            let dep = current
+                .dependencies
+                .iter()
+                .find(|d| d.id == pin.dependency_id);
+            let instance = current.instances.iter().find(|i| i.id == pin.instance_id);
+            dep.is_some_and(|d| {
+                d.kind == DependencyKind::Runtime
+                    && d.instance_id == pin.instance_id
+                    && d.entity_id == pin.instance_id
+                    && d.runtime_owner.as_ref() == Some(&request.runtime_owner)
+            }) && instance.is_some_and(|i| {
+                i.asset_id == pin.asset_id && i.asset_version == Some(pin.asset_version)
+            })
+        })
+        && current
+            .dependencies
+            .iter()
+            .filter(|d| d.runtime_owner.as_ref() == Some(&request.runtime_owner))
+            .all(|d| ids.contains(&d.id));
+    if !valid {
         return Err(ApiError::core(
             Error::new(
                 "RUNTIME_BINDING",
-                "dependency",
-                "Runtime owner or immutable pin differs",
+                "dependencies",
+                "Provide every exact guard/pin for this runtime in the scene",
             ),
             Some(current.revision),
         ));
     }
     let mut candidate = current.clone();
     candidate.revision = candidate.revision.checked_add(1).ok_or_else(poisoned)?;
-    candidate
-        .dependencies
-        .retain(|d| d.id != request.dependency_id);
+    candidate.dependencies.retain(|d| !ids.contains(&d.id));
     let next = session
         .editor
         .publication_checkpoint(candidate)
