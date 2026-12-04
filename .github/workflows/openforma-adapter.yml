@@ -11,7 +11,7 @@ jobs:
           python-version: '3.12'
       - name: Install pinned OpenForma API and client (no OpenForma checkout)
         run: |
-          python -m pip install 'openforma[control] @ https://github.com/Mapped-Assembly/OpenForma/archive/0763f588a5656934e459d5dfade1a55fa4875f22.zip' 'fastapi==0.141.1' 'starlette==1.6.0' 'cadquery==2.8.0' 'cadquery-ocp==7.9.3.1.1'
+          python -m pip install 'openforma[control] @ https://github.com/Mapped-Assembly/OpenForma/archive/e584561484cb02626f40ab563ca0afba844b787b.zip' 'fastapi==0.141.1' 'starlette==1.6.0' 'cadquery==2.8.0' 'cadquery-ocp==7.9.3.1.1'
           python -m pip install ./python
       - run: cargo build --locked
       - name: Exercise real installed authoring and all HTTP regressions
@@ -20,7 +20,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: Mapped-Assembly/OpenIndustries
-          ref: ed3d13dfbe1bc98ee791b554d89737396872bbc4
+          ref: fd49b2ff14b4591a441df60fb2425581e395f1e3
           path: oi-consumer
       - uses: actions/setup-node@v4
         with:

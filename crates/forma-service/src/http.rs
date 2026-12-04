@@ -2,6 +2,7 @@
 mod artifacts;
 mod executor;
 pub(crate) mod publications;
+mod runtime;
 use axum::{
     extract::{rejection::JsonRejection, DefaultBodyLimit, Path, Request, State},
     http::{header, HeaderValue, Method, StatusCode, Uri},
@@ -40,6 +41,7 @@ struct AppState {
     store: Option<Arc<crate::storage::Store>>,
     jobs: Arc<Mutex<JobRuntime>>,
     executor_enabled: bool,
+    runtime_adapter_token: Option<String>,
     workspace_id: String,
     session_id: String,
     workspace: Option<std::path::PathBuf>,
@@ -137,6 +139,9 @@ pub fn router(
             recovery_required: false,
         })),
         executor_enabled: executor.is_some(),
+        runtime_adapter_token: std::env::var("FORMA_RUNTIME_ADAPTER_TOKEN")
+            .ok()
+            .filter(|v| v.len() >= 32),
         workspace: executor.as_ref().map(|e| e.workspace.clone()),
         hosts: vec![format!("127.0.0.1:{port}"), format!("localhost:{port}")],
     };
@@ -154,6 +159,7 @@ pub fn router(
         .route("/v1/scenes/{id}", get(snapshot))
         .route("/v1/scenes/{id}/capabilities", get(scene_capabilities))
         .route("/v1/scenes/{id}/commands", post(apply))
+        .route("/v1/scenes/{id}/runtime-detach", post(runtime::detach))
         .route(
             "/v1/scenes/{id}/assets/{asset}/versions/{version}/{kind}",
             get(asset_artifact),

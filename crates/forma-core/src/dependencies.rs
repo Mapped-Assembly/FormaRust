@@ -157,6 +157,15 @@ impl DependencyKind {
         )
     }
 }
+/// Exact external runtime allowed to retire a whole-instance binding.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RuntimeOwner {
+    /// Registered machine identifier.
+    pub machine_id: String,
+    /// Boot identity of the control host.
+    pub epoch: String,
+}
 /// Explicit dependency owned by a scene entity and targeting an instance's semantic reference.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -171,6 +180,9 @@ pub struct Dependency {
     pub kind: DependencyKind,
     /// Required for attachments and selections; optional for whole-body runtime bindings.
     pub reference_id: Option<String>,
+    /// Optional authenticated adapter ownership; old guards require manual migration.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runtime_owner: Option<RuntimeOwner>,
 }
 /// One unresolved dependency and actionable remediation.
 #[derive(Debug, Clone, Serialize)]
@@ -198,6 +210,20 @@ pub fn validate(scene: &Scene) -> Result<(), Error> {
     let mut ids = HashSet::new();
     for d in &scene.dependencies {
         crate::identifier(&d.id, "dependency.id")?;
+        if let Some(runtime) = &d.runtime_owner {
+            crate::identifier(&runtime.machine_id, "runtime_owner.machine_id")?;
+            crate::identifier(&runtime.epoch, "runtime_owner.epoch")?;
+            if d.kind != DependencyKind::Runtime
+                || d.entity_id != d.instance_id
+                || d.reference_id.is_some()
+            {
+                return Err(Error::new(
+                    "RUNTIME_BINDING",
+                    &d.id,
+                    "Runtime owner requires a whole-instance runtime dependency",
+                ));
+            }
+        }
         if !ids.insert(&d.id) {
             return Err(Error::new("IDENTITY", &d.id, "Duplicate dependency"));
         }
