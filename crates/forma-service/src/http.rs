@@ -1,0 +1,386 @@
+//! Local HTTP protocol over one authoritative Editor per loaded scene.
+use axum::{
+    extract::{rejection::JsonRejection, DefaultBodyLimit, Path, Request, State},
+    http::{header, HeaderValue, Method, StatusCode, Uri},
+    middleware::{self, Next},
+    response::{IntoResponse, Response},
+    routing::{get, post},
+    Json, Router,
+};
+use forma_core::{
+    edit::{Command, Editor},
+    Error, Scene, SCHEMA_VERSION,
+};
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::{Arc, Mutex},
+};
+
+const MAX_SCENES: usize = 16;
+const MAX_ENTITIES: usize = 128;
+const MAX_COMMANDS: usize = 512;
+const MAX_BODY: usize = 8 * 1024 * 1024;
+
+struct Session {
+    editor: Editor,
+    commands: HashSet<String>,
+}
+#[derive(Clone)]
+struct AppState {
+    scenes: Arc<Mutex<HashMap<String, Session>>>,
+    origins: Vec<String>,
+    hosts: Vec<String>,
+}
+
+struct ApiError {
+    status: StatusCode,
+    error: Error,
+    revision: Option<u64>,
+}
+impl ApiError {
+    fn new(status: StatusCode, code: &str, path: &str, message: &str) -> Self {
+        Self {
+            status,
+            error: Error::new(code, path, message),
+            revision: None,
+        }
+    }
+    fn core(error: Error, revision: Option<u64>) -> Self {
+        let status = match error.code.as_str() {
+            "REVISION_CONFLICT" | "COMMAND_ID_REUSED" | "SIMULATION_ACTIVE" | "NOTHING_TO_UNDO"
+            | "NOTHING_TO_REDO" => StatusCode::CONFLICT,
+            _ => StatusCode::UNPROCESSABLE_ENTITY,
+        };
+        Self {
+            status,
+            error,
+            revision,
+        }
+    }
+}
+impl IntoResponse for ApiError {
+    fn into_response(self) -> Response {
+        (
+            self.status,
+            Json(json!({"error":self.error,"scene_revision":self.revision})),
+        )
+            .into_response()
+    }
+}
+type ApiResult = Result<Json<Value>, ApiError>;
+
+#[derive(Deserialize)]
+#[serde(tag = "format", rename_all = "snake_case", deny_unknown_fields)]
+enum LoadScene {
+    Oi { scene_id: String, document: Value },
+    Native { document: Scene },
+}
+
+/// Validate exact local browser origins; no wildcard, credentials, paths or queries.
+pub fn validate_origin(origin: &str) -> Result<(), String> {
+    let uri: Uri = origin.parse().map_err(|_| "Invalid origin")?;
+    let host = uri.host().ok_or("Origin requires host")?;
+    if !matches!(uri.scheme_str(), Some("http" | "https"))
+        || !matches!(host, "localhost" | "127.0.0.1" | "[::1]" | "::1")
+        || uri.authority().is_some_and(|a| a.as_str().contains('@'))
+        || uri.path_and_query().is_some_and(|p| p.as_str() != "/")
+        || origin.ends_with('/')
+    {
+        return Err(
+            "Origin must be an exact local http(s) origin, e.g. http://localhost:5173".into(),
+        );
+    }
+    Ok(())
+}
+
+/// Construct the local API after the actual ephemeral/configured port is known.
+pub fn router(port: u16, origins: Vec<String>) -> Router {
+    let state = AppState {
+        scenes: Arc::new(Mutex::new(HashMap::new())),
+        origins,
+        hosts: vec![format!("127.0.0.1:{port}"), format!("localhost:{port}")],
+    };
+    Router::new()
+        .route("/health", get(health))
+        .route("/v1/capabilities", get(capabilities))
+        .route("/v1/scenes", post(load))
+        .route("/v1/scenes/{id}", get(snapshot))
+        .route("/v1/scenes/{id}/capabilities", get(scene_capabilities))
+        .route("/v1/scenes/{id}/commands", post(apply))
+        .fallback(|| async {
+            ApiError::new(
+                StatusCode::NOT_FOUND,
+                "NOT_FOUND",
+                "path",
+                "Unknown endpoint",
+            )
+        })
+        .method_not_allowed_fallback(|| async {
+            ApiError::new(
+                StatusCode::METHOD_NOT_ALLOWED,
+                "METHOD",
+                "method",
+                "Unsupported HTTP method",
+            )
+        })
+        .layer(DefaultBodyLimit::max(MAX_BODY))
+        .layer(middleware::from_fn_with_state(state.clone(), browser_guard))
+        .with_state(state)
+}
+
+async fn browser_guard(State(state): State<AppState>, request: Request, next: Next) -> Response {
+    let host = request
+        .headers()
+        .get(header::HOST)
+        .and_then(|v| v.to_str().ok());
+    if !host.is_some_and(|v| state.hosts.iter().any(|h| h == v)) {
+        return ApiError::new(
+            StatusCode::FORBIDDEN,
+            "HOST",
+            "Host",
+            "Use the reported loopback endpoint",
+        )
+        .into_response();
+    }
+    let origin = request.headers().get(header::ORIGIN).cloned();
+    if let Some(value) = &origin {
+        if !value
+            .to_str()
+            .ok()
+            .is_some_and(|v| state.origins.iter().any(|o| o == v))
+        {
+            return ApiError::new(
+                StatusCode::FORBIDDEN,
+                "ORIGIN",
+                "Origin",
+                "Browser origin is not explicitly allowed",
+            )
+            .into_response();
+        }
+    }
+    let mut response = if request.method() == Method::OPTIONS {
+        let method = request
+            .headers()
+            .get(header::ACCESS_CONTROL_REQUEST_METHOD)
+            .and_then(|v| v.to_str().ok());
+        let headers = request
+            .headers()
+            .get(header::ACCESS_CONTROL_REQUEST_HEADERS)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("");
+        if origin.is_none()
+            || !matches!(method, Some("GET" | "POST"))
+            || headers
+                .split(',')
+                .any(|s| !s.trim().is_empty() && !s.trim().eq_ignore_ascii_case("content-type"))
+        {
+            ApiError::new(
+                StatusCode::FORBIDDEN,
+                "PREFLIGHT",
+                "headers",
+                "Only GET/POST and Content-Type are allowed",
+            )
+            .into_response()
+        } else {
+            StatusCode::NO_CONTENT.into_response()
+        }
+    } else {
+        next.run(request).await
+    };
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    if let Some(origin) = origin {
+        response
+            .headers_mut()
+            .insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, origin);
+        response
+            .headers_mut()
+            .insert(header::VARY, HeaderValue::from_static("Origin"));
+        response.headers_mut().insert(
+            header::ACCESS_CONTROL_ALLOW_METHODS,
+            HeaderValue::from_static("GET, POST, OPTIONS"),
+        );
+        response.headers_mut().insert(
+            header::ACCESS_CONTROL_ALLOW_HEADERS,
+            HeaderValue::from_static("Content-Type"),
+        );
+    }
+    response
+}
+fn decode<T>(body: Result<Json<T>, JsonRejection>) -> Result<T, ApiError> {
+    body.map(|Json(v)| v).map_err(|e| {
+        ApiError::new(
+            e.status(),
+            if e.status() == StatusCode::PAYLOAD_TOO_LARGE {
+                "BODY_LIMIT"
+            } else {
+                "JSON"
+            },
+            "body",
+            &e.body_text(),
+        )
+    })
+}
+fn missing() -> ApiError {
+    ApiError::new(
+        StatusCode::NOT_FOUND,
+        "SCENE_NOT_FOUND",
+        "scene_id",
+        "Load this scene before requesting it",
+    )
+}
+fn poisoned() -> ApiError {
+    ApiError::new(
+        StatusCode::INTERNAL_SERVER_ERROR,
+        "STATE",
+        "service",
+        "Scene lock failed; restart the service",
+    )
+}
+fn limits(scene: &Scene) -> Result<(), ApiError> {
+    if scene.instances.len() + scene.regions.len() > MAX_ENTITIES
+        || scene.assets.len() > MAX_ENTITIES
+    {
+        return Err(ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "ENTITY_LIMIT",
+            "scene",
+            "Local MVP permits at most 128 entities and 128 assets",
+        ));
+    }
+    Ok(())
+}
+async fn health() -> Json<Value> {
+    Json(
+        json!({"status":"ready","protocol_version":"1","schema_version":SCHEMA_VERSION,"durable":false}),
+    )
+}
+async fn capabilities() -> Json<Value> {
+    Json(
+        json!({"protocol_version":"1","schema_versions":[SCHEMA_VERSION],
+        "load_formats":["oi","native"],"operations":["set_instance_transform","create_region","set_region_bounds","undo","redo"],
+        "region_frames":["scene","parent"],"physical_geometry_edits":false,
+        "max_scenes":MAX_SCENES,"max_entities":MAX_ENTITIES,"max_commands_per_scene":MAX_COMMANDS,"max_body_bytes":MAX_BODY,
+        "durable":false,"active_simulation_supported":false}),
+    )
+}
+async fn load(
+    State(state): State<AppState>,
+    body: Result<Json<LoadScene>, JsonRejection>,
+) -> ApiResult {
+    let scene = match decode(body)? {
+        LoadScene::Oi { scene_id, document } => {
+            // Check collection sizes before core graph validation.
+            for key in ["instances", "assets"] {
+                if document[key]
+                    .as_array()
+                    .is_some_and(|a| a.len() > MAX_ENTITIES)
+                {
+                    return Err(ApiError::new(
+                        StatusCode::UNPROCESSABLE_ENTITY,
+                        "ENTITY_LIMIT",
+                        key,
+                        "Too many entities",
+                    ));
+                }
+            }
+            forma_core::oi::import(&document.to_string(), &scene_id)
+                .map_err(|e| ApiError::core(e, None))?
+        }
+        LoadScene::Native { document } => document,
+    };
+    limits(&scene)?;
+    let editor = Editor::new(scene).map_err(|e| ApiError::core(e, None))?;
+    let mut scenes = state.scenes.lock().map_err(|_| poisoned())?;
+    let id = editor.scene().id.clone();
+    if scenes.contains_key(&id) {
+        return Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "SCENE_EXISTS",
+            "scene_id",
+            "Scene already loaded; loading never replaces state or history",
+        ));
+    }
+    if scenes.len() >= MAX_SCENES {
+        return Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "SCENE_LIMIT",
+            "scene_id",
+            "Session scene limit reached",
+        ));
+    }
+    let result = json!({"scene":editor.scene()});
+    scenes.insert(
+        id,
+        Session {
+            editor,
+            commands: HashSet::new(),
+        },
+    );
+    Ok(Json(result))
+}
+async fn snapshot(State(state): State<AppState>, Path(id): Path<String>) -> ApiResult {
+    let scenes = state.scenes.lock().map_err(|_| poisoned())?;
+    let session = scenes.get(&id).ok_or_else(missing)?;
+    Ok(Json(json!({"scene":session.editor.scene()})))
+}
+async fn scene_capabilities(State(state): State<AppState>, Path(id): Path<String>) -> ApiResult {
+    let scenes = state.scenes.lock().map_err(|_| poisoned())?;
+    let session = scenes.get(&id).ok_or_else(missing)?;
+    Ok(Json(
+        json!({"capabilities":session.editor.capabilities(),"scene_revision":session.editor.scene().revision}),
+    ))
+}
+async fn apply(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    body: Result<Json<Command>, JsonRejection>,
+) -> ApiResult {
+    let command = decode(body)?;
+    if command.scene_id != id {
+        return Err(ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "SCENE",
+            "scene_id",
+            "Path and command scene IDs differ",
+        ));
+    }
+    let mut scenes = state.scenes.lock().map_err(|_| poisoned())?;
+    let session = scenes.get_mut(&id).ok_or_else(missing)?;
+    let known = session.commands.contains(&command.command_id);
+    if !known && session.commands.len() >= MAX_COMMANDS {
+        return Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "COMMAND_LIMIT",
+            "command_id",
+            "Session command limit reached; save a snapshot before restarting",
+        ));
+    }
+    if !known
+        && matches!(
+            &command.action,
+            forma_core::edit::Operation::CreateRegion { .. }
+        )
+        && session.editor.scene().instances.len() + session.editor.scene().regions.len()
+            >= MAX_ENTITIES
+    {
+        return Err(ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "ENTITY_LIMIT",
+            "action",
+            "Entity limit reached",
+        ));
+    }
+    let command_id = command.command_id.clone();
+    let receipt = session
+        .editor
+        .apply(command)
+        .map_err(|e| ApiError::core(e, Some(session.editor.scene().revision)))?;
+    session.commands.insert(command_id);
+    Ok(Json(
+        json!({"receipt":receipt,"scene_revision":session.editor.scene().revision}),
+    ))
+}

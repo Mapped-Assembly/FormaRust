@@ -1,0 +1,111 @@
+# Local HTTP service — protocol v1
+
+Start with `cargo run --locked -p forma-service -- serve --port 0`.
+The default port is zero: the OS allocates an available port. Bind address is always
+127.0.0.1. A requested occupied port fails with instructions to use zero; the server
+does not terminate other processes. A flushed stdout JSON readiness line reports
+the endpoint after binding and constructing the router. Ctrl-C initiates shutdown.
+
+Add repeated `--allow-origin http://localhost:5173` options for browser consumers.
+Only exact local origins are accepted; no wildcards, credentials, paths or `null`.
+Requests with an unapproved Origin are rejected before routing, including writes.
+Preflights permit GET/POST and Content-Type. Host is restricted to localhost or
+127.0.0.1 with the selected port. Native clients without Origin are permitted.
+This is a trusted local development service, not a remotely authenticated service.
+Do not expose it through a public proxy. Browser credentialed requests are not enabled.
+
+## Endpoints
+
+| Method/path | Request | Response |
+| --- | --- | --- |
+| GET `/health` | None | Readiness, protocol/schema versions, `durable: false` |
+| GET `/v1/capabilities` | None | Supported operations, frames, input formats and limits |
+| POST `/v1/scenes` | Load envelope below | `{"scene": snapshot}` |
+| GET `/v1/scenes/{id}` | None | `{"scene": current_snapshot}` |
+| GET `/v1/scenes/{id}/capabilities` | None | Editor capabilities and current scene revision |
+| POST `/v1/scenes/{id}/commands` | Full command from [editing.md](editing.md) | Original receipt plus current scene revision |
+
+All POST requests require Content-Type application/json. URL-encode scene IDs as
+one path segment. Undo/redo use the command endpoint, preserving command IDs and
+expected revisions; there is no alternate unvalidated history endpoint.
+
+Load an OI document with:
+
+```json
+{"format":"oi","scene_id":"room-table","document":{"format":"astra.scene","version":1}}
+```
+
+The `document` above is abbreviated: supply the complete fixture or actual OI
+manifest. Native snapshots use `{"format":"native","document":snapshot}`.
+The snapshot's ID is its scene ID. Loading is create-only: an existing ID returns
+SCENE_EXISTS even for identical input. If a load response is lost, GET that ID and
+compare the snapshot; loading never resets edits, history or successful-command IDs.
+
+One Editor is retained per scene, and all requests share a serialized critical
+section. Two writers using the same expected revision cannot both commit. Command
+responses contain `receipt.scene_revision` (original commit revision) and
+`scene_revision` (current head at response construction); retries may differ.
+Poll GET for the authoritative snapshot. No Python/TypeScript edit engine exists.
+
+## Errors and limits
+
+Errors have `{ "error": {"code", "path", "message"}, "scene_revision": number_or_null }`.
+Revision conflicts include the current head so clients can refresh before deciding
+whether to resubmit. A successful command ID cannot be reused for a changed payload.
+
+| HTTP status | Typical errors |
+| --- | --- |
+| 400 / 415 | Malformed JSON / wrong Content-Type (`JSON`) |
+| 403 | Disallowed `ORIGIN`, `HOST`, or `PREFLIGHT` |
+| 404 / 405 | `SCENE_NOT_FOUND`, `NOT_FOUND`, `METHOD` |
+| 409 | `REVISION_CONFLICT`, `COMMAND_ID_REUSED`, `SCENE_EXISTS`, empty undo/redo, session limits |
+| 413 | `BODY_LIMIT` |
+| 422 | Invalid JSON shape, schema, references, dimensions or `ENTITY_LIMIT` |
+
+MVP bounds: 8 MiB request body; 16 loaded scenes; 128 instances+regions and 128
+assets per scene; 512 successful commands per scene session. Failed commands do
+not consume the command quota. Exact successful retries remain available at the
+quota. Limits are reported by capabilities. No scene deletion/reset endpoint is
+provided; save snapshots before restarting at a limit.
+
+State, history and receipts are **in memory**. GET provides a native snapshot for
+client-side saving, but durable save/load and crash recovery belong to #6.
+Reopening a native snapshot retains revision but starts fresh receipt/history state.
+The service does not attach active simulations or expose a way to declare them
+safe to edit. Physical runtime integration remains unsupported.
+
+## Python
+
+Install with `python -m pip install ./python` (Python 3.10+). The package has no
+runtime dependencies beyond the standard library and contains typing information.
+It is packaged in the repository; it has not been published to PyPI.
+
+```python
+import json
+from pathlib import Path
+from forma_client import Client, ServiceError, new_command_id
+
+client = Client("http://127.0.0.1:PORT")  # Replace PORT with the reported number.
+scene = client.load_oi("table-demo", json.loads(Path("fixtures/room-table.oi.json").read_text()))
+command_id = new_command_id()  # Retain this ID and payload for retries.
+result = client.move("table-demo", "table-01", scene["revision"],
+                     (3.0, 0.0, 1.0), (0.0, 30.0, 0.0), command_id=command_id)
+print(result, client.snapshot("table-demo")["revision"])
+```
+
+`Client.command` supports region operations; `submit` accepts the exact command
+object for replay. `undo` and `redo` use that same interface. ServiceError retains
+HTTP status, error code, path and current revision. Transport failures use
+UNAVAILABLE. A timeout does not prove a write failed: retry the exact command ID
+and payload. The client never silently retries a mutation or invents a revision.
+
+Run real process/TCP tests with:
+
+```bash
+cargo build --locked -p forma-service
+python -m pip install ./python
+python -m unittest discover -s tests -v
+```
+
+Tests launch and stop their own ephemeral-port service and use installed client
+code in CI. They do not depend on an already running server or browser.
