@@ -209,3 +209,23 @@ class PublicationTests(unittest.TestCase):
         self.assertEqual(retry['scene_revision'], 2)
         with self.assertRaises(ServiceError) as error: self.client.undo('room', 2, command_id='undo-barrier')
         self.assertEqual(error.exception.code, 'NOTHING_TO_UNDO')
+
+    def test_registered_artifact_endpoint_verifies_bytes_and_scope(self) -> None:
+        """Only registered exact versions are exposed, with manifest checks on every read."""
+        from urllib.request import Request
+        from urllib.error import HTTPError
+        route = self.client.endpoint + '/v1/scenes/room/assets/table/versions/0/preview'
+        with self.assertRaises(HTTPError): self.client._opener.open(Request(route))
+        self.client.publish('room', self.insertion())
+        with self.client._opener.open(Request(route)) as response:
+            self.assertEqual(response.headers['Content-Type'], 'application/octet-stream')
+            self.assertEqual(response.headers['X-Content-Type-Options'], 'nosniff')
+            self.assertEqual(response.read(), (self.root/'workspace/assets/table/v0/model.stl').read_bytes())
+        self.assertEqual(self.client._request('GET', '/v1/scenes/room/assets/table/versions/0/specification'), {})
+        for suffix in ('../manifest.json', 'manifest', 'model.py'):
+            with self.assertRaises(HTTPError): self.client._opener.open(Request(route.rsplit('/',1)[0]+'/'+suffix))
+        with self.assertRaises(HTTPError): self.client._opener.open(Request(route.replace('/versions/0/', '/versions/1/')))
+        (self.root/'workspace/assets/table/v0/model.stl').write_bytes(b'changed')
+        with self.assertRaises(HTTPError) as error: self.client._opener.open(Request(route))
+        self.assertEqual(error.exception.code, 422)
+        self.assertEqual(self.client.snapshot('room')['revision'], 1)

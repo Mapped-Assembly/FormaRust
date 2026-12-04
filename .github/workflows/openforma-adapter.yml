@@ -16,3 +16,34 @@ jobs:
       - run: cargo build --locked
       - name: Exercise real installed authoring and all HTTP regressions
         run: FORMA_OPENFORMA_PYTHON="$(command -v python)" python -m unittest discover -s tests -v
+      - name: Check out pinned OI consumer for cross-repository browser acceptance
+        uses: actions/checkout@v4
+        with:
+          repository: Mapped-Assembly/OpenIndustries
+          ref: 3fd117e1636e5bc19be07306282bc0faa3db7d3e
+          path: oi-consumer
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: oi-consumer/package-lock.json
+      - name: Install OI browser dependencies
+        working-directory: oi-consumer
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Test real generate-edit-observe and layout editor in OI
+        working-directory: oi-consumer
+        run: |
+          npm run build
+          npm run test:rust-scene
+          export FORMA_SERVICE_BIN="$GITHUB_WORKSPACE/target/debug/forma-service"
+          export FORMA_OPENFORMA_PYTHON="$(command -v python)"
+          npm run test:rust-scene-browser
+          npm run test:rust-authoring-browser
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: oi-authoring-browser-evidence
+          path: oi-consumer/test-results/rust-authoring
+          if-no-files-found: warn
