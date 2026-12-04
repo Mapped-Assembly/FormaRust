@@ -35,6 +35,7 @@ struct Failure {
 }
 fn failure(code: &str, message: &str) -> JobFailure {
     JobFailure {
+        details: None,
         code: code.into(),
         path: "openforma".into(),
         message: message.chars().take(2000).collect(),

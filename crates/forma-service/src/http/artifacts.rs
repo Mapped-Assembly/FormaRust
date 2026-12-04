@@ -120,7 +120,18 @@ pub(super) fn verify(root: &Path, result: &AssetResult) -> Result<AssetReference
     if dimensions.iter().any(|v| !v.is_finite() || *v <= 0.0) {
         return Err(invalid("Invalid dimensions"));
     }
+    let semantics: Option<forma_core::dependencies::Semantics> = manifest
+        .get("semantics")
+        .map(|value| {
+            serde_json::from_value(value.clone())
+                .map_err(|e| invalid(&format!("Invalid semantic metadata: {e}")))
+        })
+        .transpose()?;
+    if let Some(s) = &semantics {
+        s.validate()?;
+    }
     Ok(AssetReference {
+        semantics,
         id: id.clone(),
         filesystem_version: Some(result.asset.version),
         manifest_path: Some(result.manifest_path.clone()),

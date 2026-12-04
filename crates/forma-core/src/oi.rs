@@ -107,6 +107,7 @@ pub fn import(input: &str, scene_id: &str) -> Result<Scene, Error> {
             ));
         }
         assets.push(AssetReference {
+            semantics: None,
             filesystem_version: None,
             manifest_path: None,
             id: asset.id,
@@ -116,6 +117,7 @@ pub fn import(input: &str, scene_id: &str) -> Result<Scene, Error> {
         });
     }
     let scene = Scene {
+        dependencies: Vec::new(),
         schema_version: SCHEMA_VERSION.into(),
         id: scene_id.into(),
         revision: 0,

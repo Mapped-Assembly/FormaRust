@@ -1,5 +1,6 @@
 //! Shared declarative scene contracts. Geometry generation and execution stay in OpenForma.
 #![warn(missing_docs)]
+pub mod dependencies;
 pub mod edit;
 mod frames;
 pub mod jobs;
@@ -18,6 +19,9 @@ pub struct Error {
     pub code: String,
     /// Field or entity associated with the failure.
     pub path: String,
+    /// Optional structured diagnostics such as unresolved dependency reports.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub details: Option<Box<serde_json::Value>>,
     /// Explanation for the caller.
     pub message: String,
 }
@@ -25,6 +29,7 @@ impl Error {
     /// Construct a validation failure.
     pub fn new(code: &str, path: &str, message: &str) -> Self {
         Self {
+            details: None,
             code: code.into(),
             path: path.into(),
             message: message.into(),
@@ -88,6 +93,9 @@ impl Transform {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AssetReference {
+    /// Manifest-bound semantic reference inventory and mapping evidence.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub semantics: Option<dependencies::Semantics>,
     /// Stable source asset identity.
     pub id: String,
     /// Explicit filesystem version; absent for legacy references.
@@ -162,7 +170,7 @@ pub enum SelectionTarget {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Scene {
-    /// Legacy 0.1.0, or 0.2.0 with explicit per-instance asset version pins.
+    /// Legacy 0.1.0, version pins in 0.2.0, or semantic dependencies in 0.3.0.
     pub schema_version: String,
     /// Caller-supplied stable scene ID.
     pub id: String,
@@ -178,6 +186,9 @@ pub struct Scene {
     pub instances: Vec<Instance>,
     /// Planning regions, not physical geometry.
     pub regions: Vec<Region>,
+    /// Declared selections, attachments and runtime bindings.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub dependencies: Vec<dependencies::Dependency>,
     /// Original OI document, including geometry/metadata not interpreted by this core.
     /// This archive is provenance, never a second authority for current transforms.
     pub source_oi: Option<serde_json::Value>,
@@ -197,11 +208,23 @@ impl Scene {
     }
     /// Validate identities, references, dimensions, frames and the parent graph.
     pub fn validate(&self) -> Result<(), Error> {
-        if self.schema_version != SCHEMA_VERSION && self.schema_version != "0.2.0" {
+        if self.schema_version != SCHEMA_VERSION
+            && self.schema_version != "0.2.0"
+            && self.schema_version != "0.3.0"
+        {
             return Err(Error::new(
                 "SCHEMA",
                 "schema_version",
                 "Unsupported snapshot version",
+            ));
+        }
+        if self.schema_version != "0.3.0"
+            && (!self.dependencies.is_empty() || self.assets.iter().any(|a| a.semantics.is_some()))
+        {
+            return Err(Error::new(
+                "SCHEMA",
+                "schema_version",
+                "Semantic dependencies require snapshot 0.3.0",
             ));
         }
         identifier(&self.id, "id")?;
@@ -216,6 +239,16 @@ impl Scene {
         let mut assets = HashSet::new();
         for asset in &self.assets {
             identifier(&asset.id, "assets.id")?;
+            if let Some(semantics) = &asset.semantics {
+                semantics.validate()?;
+                if asset.filesystem_version.is_none() {
+                    return Err(Error::new(
+                        "REFERENCE",
+                        &asset.id,
+                        "Semantic inventory requires an explicit version",
+                    ));
+                }
+            }
             if !assets.insert((asset.id.as_str(), asset.filesystem_version)) {
                 return Err(Error::new("DUPLICATE_ID", &asset.id, "Duplicate asset"));
             }
@@ -283,6 +316,7 @@ impl Scene {
                 current = parents.get(node).copied().flatten();
             }
         }
+        dependencies::validate(self)?;
         Ok(())
     }
     /// Ensure a client selection resolves without changing scene state.

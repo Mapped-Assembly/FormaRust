@@ -10,6 +10,7 @@ fn scene() -> Scene {
 }
 fn asset(version: u64) -> AssetReference {
     AssetReference {
+        semantics: None,
         id: "generated".into(),
         filesystem_version: Some(version),
         manifest_path: Some(format!("assets/generated/v{version}/manifest.json")),
