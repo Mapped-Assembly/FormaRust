@@ -25,10 +25,12 @@ The demonstration agent uses the public OI SDK to:
 
 The browser automatically observes this explicitly selected demo. It never claims
 a lease, controls a machine or writes scene poses. Completion comes from OpenForma
-action receipts. The SDK agent supplies explicit heartbeats while executing.
+action receipts. The SDK agent supplies explicit heartbeats while executing and while holding
+the final virtual pose for observation. The completed demo remains virtually armed
+until shutdown; it dispatches no further actions.
 This proves virtual ideal kinematics, not contact physics or real hardware readiness.
 
-After completion, services and the dashboard remain available. Ctrl-C releases
+After completion, services and the observed virtual pose remain available. Ctrl-C releases
 the virtual lease and stops this invocation's processes. Every invocation creates
 a fresh run beneath `~/.local/share/forma-agent-demo/`; it does not resume or
 silently rebind old guards. Earlier assets, logs and evidence remain on disk.
