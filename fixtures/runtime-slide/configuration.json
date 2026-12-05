@@ -1,0 +1,33 @@
+{
+  "format": "forma.mujoco-joints",
+  "version": 1,
+  "definition": {
+    "machine_id": "slide",
+    "axes": [
+      {
+        "axis_id": "slide",
+        "label": "Slide",
+        "unit": "mm",
+        "minimum": 0.0,
+        "maximum": 200.0,
+        "neutral": 0.0,
+        "max_rate": 100.0
+      }
+    ]
+  },
+  "model": "model.xml",
+  "artifacts": [
+    {
+      "path": "model.xml",
+      "sha256": "0638bcb669319461a428e008894ac56c6e412a6143624e655d6bbb94e6639d34"
+    }
+  ],
+  "bindings": {
+    "slide": {
+      "joint": "slide",
+      "actuator": "drive",
+      "control": "position"
+    }
+  },
+  "physical_limits": null
+}

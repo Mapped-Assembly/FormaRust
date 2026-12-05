@@ -289,14 +289,11 @@ impl Editor {
             }
             Operation::SetDependencies { dependencies } => {
                 let mut ids = std::collections::HashSet::new();
-                if dependencies.is_empty()
-                    || dependencies.len() > 32
-                    || dependencies.iter().any(|d| !ids.insert(&d.id))
-                {
+                if dependencies.is_empty() || dependencies.iter().any(|d| !ids.insert(&d.id)) {
                     return Err(Error::new(
                         "RUNTIME_BINDING",
                         "dependencies",
-                        "Provide 1–32 uniquely identified dependencies",
+                        "Provide nonempty uniquely identified dependencies",
                     ));
                 }
                 candidate.schema_version = "0.3.0".into();

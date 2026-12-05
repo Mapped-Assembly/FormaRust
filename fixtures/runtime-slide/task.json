@@ -1,0 +1,14 @@
+{
+  "format": "forma.native-runtime-task",
+  "version": 1,
+  "machine_id": "slide",
+  "configuration_sha256": "e3cd73386eb3403ed80ae286caef9e2851a1653438072ee3d10b543c676bb442",
+  "actions": [
+    {
+      "action_id": "move",
+      "parameters": {
+        "position": 40
+      }
+    }
+  ]
+}

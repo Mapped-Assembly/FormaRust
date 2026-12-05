@@ -172,7 +172,7 @@ class HTTPTests(unittest.TestCase):
         status, body, _ = self.raw("/v1/scenes", method="POST", data=b" " * (8 * 1024 * 1024 + 1), headers={"Content-Type": "application/json"})
         self.assertEqual((status, body["error"]["code"]), (413, "BODY_LIMIT"))
         too_many = copy.deepcopy(FIXTURE)
-        too_many["instances"] *= 129
+        too_many["instances"] *= 4097
         with self.assertRaises(ServiceError) as caught:
             self.a.load_oi("oversized", too_many)
         self.assertEqual(caught.exception.code, "ENTITY_LIMIT")
@@ -180,6 +180,24 @@ class HTTPTests(unittest.TestCase):
         self.assertEqual((status, body["error"]["code"]), (404, "NOT_FOUND"))
         status, body, _ = self.raw("/health", method="DELETE")
         self.assertEqual((status, body["error"]["code"]), (405, "METHOD"))
+
+    def test_warehouse_instances_share_assets_and_authoritative_edits(self) -> None:
+        """Repeated warehouse geometry exceeds the old limit without raising asset budgets."""
+        fixture = copy.deepcopy(FIXTURE)
+        template = fixture["instances"][0]
+        fixture["instances"] = [dict(template, id=f"pallet-{index}", position=[index % 24, 0, index // 24]) for index in range(1200)]
+        scene = self.a.load_oi("warehouse", fixture)
+        self.assertEqual(len(scene["instances"]), 1200)
+        self.assertEqual(len(scene["assets"]), 1)
+        self.a.move("warehouse", "pallet-1199", 0, (3, 0, 4), (0, 0, 0), command_id="move-warehouse")
+        observed = self.b.snapshot("warehouse")
+        self.assertEqual(observed["revision"], 1)
+        self.assertEqual(observed["instances"][-1]["transform"]["translation_m"], [3, 0, 4])
+        oversized_assets = copy.deepcopy(FIXTURE)
+        oversized_assets["assets"] *= 129
+        with self.assertRaises(ServiceError) as caught:
+            self.a.load_oi("too-many-assets", oversized_assets)
+        self.assertEqual(caught.exception.code, "ENTITY_LIMIT")
 
     def test_startup_errors_are_actionable(self) -> None:
         """Invalid origins and unavailable requested ports fail rather than claiming readiness."""

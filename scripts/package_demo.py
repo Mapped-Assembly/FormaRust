@@ -35,6 +35,8 @@ def main() -> None:
     parser.add_argument("--openforma-wheel", type=Path, help="Exact locally built OpenForma release wheel")
     parser.add_argument("--openforma-version", help="Exact OpenForma version to validate in the bundled client")
     args = parser.parse_args()
+    if args.agent_openforma_revision:
+        parser.error("The duplicate execution demo is retired; use the FormaRust WASM UI or forma-service execute")
     if bool(args.openforma_wheel) != bool(args.openforma_version):
         parser.error("--openforma-wheel and --openforma-version must be supplied together")
     if args.openforma_wheel and not args.workspace_openforma_revision:
@@ -65,8 +67,6 @@ def main() -> None:
     run("cargo", "build", "--locked", "--release")
     run("npm", "ci", cwd=oi)
     run("npm", "run", "build", cwd=oi)
-    if args.agent_openforma_revision:
-        run("npm", "run", "build:sdk", cwd=oi)
     with tempfile.TemporaryDirectory() as work:
         bundle = Path(work) / "forma-demo"
         (bundle / "bin").mkdir(parents=True)
@@ -83,17 +83,6 @@ def main() -> None:
                 raise RuntimeError("Expected one exact adapter compatibility pin")
             adapter.write_text(source)
         run(sys.executable, "-m", "pip", "wheel", "--no-deps", "--wheel-dir", str(bundle / "wheels"), str(client_source))
-        if args.agent_openforma_revision:
-            shutil.copy2(shutil.which("node"), bundle / ("bin/node" + suffix))
-            for folder in ("scripts", "server", "samples/articulated-agent"):
-                (bundle / folder).mkdir(parents=True, exist_ok=True)
-            shutil.copy2(oi / "scripts/agent-demo.mjs", bundle / "scripts/agent-demo.mjs")
-            shutil.copy2(oi / "server/runtime-observer.mjs", bundle / "server/runtime-observer.mjs")
-            shutil.copytree(oi / "dist-sdk", bundle / "dist-sdk")
-            shutil.copytree(oi / "samples/articulated-agent", bundle / "samples/articulated-agent", dirs_exist_ok=True)
-            (bundle / "package.json").write_text('{"type":"module"}\n')
-            shutil.copy2(ROOT / "scripts/run-agent-demo.py", bundle / "run-agent-demo.py")
-            shutil.copy2(ROOT / "docs/agent-demo.md", bundle / "AGENT-DEMO.md")
         if native_revision:
             shutil.copy2(ROOT / "scripts/forma_bootstrap.py", bundle / "forma_bootstrap.py")
             shutil.copy2(ROOT / "scripts/forma_portable.py", bundle / "forma_portable.py")
@@ -116,10 +105,6 @@ def main() -> None:
         for path in sources:
             digest.update(str(path.relative_to(ROOT)).encode() + b"\0" + path.read_bytes())
         manifest = {"forma_version": "0.1.0", "protocol": "1", "oi_revision": args.oi_revision, "forma_source_sha256": digest.hexdigest(), "cargo_lock_sha256": hashlib.sha256((ROOT / "Cargo.lock").read_bytes()).hexdigest(), "rustc": run("rustc", "--version"), "platform": platform.platform(), "libc": platform.libc_ver(), "history": "reset on reopen"}
-        if args.agent_openforma_revision:
-            manifest["agent_demo"] = {"python": f"{sys.version_info.major}.{sys.version_info.minor}",
-                "openforma_revision": args.agent_openforma_revision, "node": run("node", "--version"),
-                "execution": "virtual ideal kinematics", "restart": "fresh run; previous evidence retained"}
         if args.workspace_openforma_revision:
             manifest["workspace_launcher"] = {"version": 1, "python": f"{sys.version_info.major}.{sys.version_info.minor}",
                 "openforma_revision": args.workspace_openforma_revision, "startup": "passive", "platform": "windows-x86_64" if os.name == "nt" else "linux-x86_64"}

@@ -1,10 +1,12 @@
-//! Shared declarative scene contracts. Geometry generation and execution stay in OpenForma.
+//! Shared scene and task authority. Engine and display bindings supply platform I/O.
 #![warn(missing_docs)]
 pub mod dependencies;
 pub mod edit;
+pub mod execution;
 mod frames;
 pub mod jobs;
 pub mod oi;
+pub mod physics;
 pub mod publication;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
