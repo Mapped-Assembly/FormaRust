@@ -1,8 +1,6 @@
 name: Workspace distribution and MCP
 on:
   workflow_dispatch:
-  push:
-    tags: ['workspace-v1']
   pull_request:
     paths:
       - 'python/**'
@@ -64,31 +62,3 @@ jobs:
           name: installed-workspace-evidence
           path: consumer/test-results/installed-workspace/
           if-no-files-found: warn
-
-  publish:
-    if: startsWith(github.ref, 'refs/tags/workspace-')
-    needs: installed
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: forma-workspace-linux-x86_64
-          path: dist
-      - name: Create immutable distribution manifest and release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          RELEASE_TAG: ${{ github.ref_name }}
-          RELEASE_SHA: ${{ github.sha }}
-        run: |
-          python - <<'PYTHON'
-          import hashlib,json,os
-          from pathlib import Path
-          archive=Path('dist/forma-workspace-linux-x86_64.tar.gz')
-          with archive.open('rb') as stream:
-              digest=hashlib.file_digest(stream,'sha256').hexdigest()
-          Path('dist/workspace.json').write_text(json.dumps({'schema':1,'protocol':'1','platform':'linux-x86_64','python':'3.12','sha256':digest,'url':f"https://github.com/{os.environ['GH_REPO']}/releases/download/{os.environ['RELEASE_TAG']}/{archive.name}"},indent=2)+'\n')
-          PYTHON
-          gh release create "$RELEASE_TAG" dist/forma-workspace-linux-x86_64.tar.gz dist/workspace.json --verify-tag --title "Forma workspace v1" --notes "Tested Linux/WSL2 x86_64 Python 3.12 workspace distribution."
