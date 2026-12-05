@@ -199,6 +199,22 @@ class HTTPTests(unittest.TestCase):
             self.a.load_oi("too-many-assets", oversized_assets)
         self.assertEqual(caught.exception.code, "ENTITY_LIMIT")
 
+    def test_asset_colors_round_trip_and_validate(self) -> None:
+        """The authority retains explicit RGB and rejects invalid colors before committing."""
+        scene = self.load("color-source")
+        self.assertNotIn("color_rgb", scene["assets"][0])
+        scene["id"] = "color-native"
+        scene["assets"][0]["color_rgb"] = [0.8, 0.2, 0.05]
+        loaded = self.a.load_snapshot(scene)
+        self.assertEqual(loaded["assets"][0]["color_rgb"], [0.8, 0.2, 0.05])
+        self.assertEqual(self.b.snapshot("color-native")["assets"][0]["color_rgb"], [0.8, 0.2, 0.05])
+        for index, color in enumerate(([-0.1, 0, 0], [0, 1.1, 0], [0, 0], [0, 0, 0, 1])):
+            invalid = copy.deepcopy(scene)
+            invalid["id"] = f"invalid-color-{index}"
+            invalid["assets"][0]["color_rgb"] = color
+            with self.assertRaises(ServiceError):
+                self.a.load_snapshot(invalid)
+
     def test_startup_errors_are_actionable(self) -> None:
         """Invalid origins and unavailable requested ports fail rather than claiming readiness."""
         result = subprocess.run([str(BINARY), "serve", "--allow-origin", "https://evil.example"],

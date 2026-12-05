@@ -175,3 +175,13 @@ without a separate body-count limit. Request byte limits still apply. All exact 
 removal/history barrier. Omitting or changing one sibling rejects the whole group.
 
 Repeated warehouse instances share immutable asset versions. Global capabilities advertise `max_entities` and `max_assets` separately; viewers must not substitute a smaller editor-specific entity limit.
+
+### Asset colors
+
+Native scene asset references accept optional `color_rgb: [r, g, b]` in linear RGB,
+with finite channels between 0 and 1. For example, `[0.7, 0.15, 0.03]` gives a brown-orange
+asset. Omitted colors leave uncolored geometry white; existing imported part colors
+are preserved unless the scene supplies an override. The scene owns this appearance,
+separate from immutable CAD geometry. Save/reopen retains it, and replacement CAD
+versions inherit the selected base appearance. OI uses the same colors for viewport
+geometry and thumbnails.
