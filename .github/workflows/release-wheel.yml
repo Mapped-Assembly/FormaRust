@@ -1,0 +1,66 @@
+name: Exact OpenForma release wheel acceptance
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'python/**'
+      - 'scripts/package_demo.py'
+      - 'scripts/run-forma.py'
+      - 'scripts/workspace-mcp.ts'
+      - 'scripts/installed-distribution-test.py'
+      - 'scripts/forma_bootstrap.py'
+      - 'docs/workspace-launcher.md'
+      - '.github/workflows/release-wheel.yml'
+concurrency:
+  group: release-wheel-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  installed:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: Mapped-Assembly/OpenIndustries
+          ref: cb563c3e07babf833c24fd4ab4f7928ff32b44a7
+          path: consumer
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build the public OpenForma wheel from the companion release pipeline
+        run: python -m pip wheel --no-deps --wheel-dir release-wheels 'https://github.com/Mapped-Assembly/OpenForma/archive/872ac191e25b012032201a165e86fc8596220fe5.zip'
+      - name: Build workspace archive with native authoring and dashboard
+        run: |
+          python scripts/package_demo.py --oi consumer --oi-revision cb563c3e07babf833c24fd4ab4f7928ff32b44a7 --workspace-openforma-revision 872ac191e25b012032201a165e86fc8596220fe5 --openforma-wheel release-wheels/*.whl --openforma-version 0.4.4 --output dist/forma-workspace-linux-x86_64.tar.gz
+      - name: Automatic install and real MCP onboarding
+        run: python scripts/installed-distribution-test.py dist/forma-workspace-linux-x86_64.tar.gz
+      - name: Install browser for acceptance only
+        working-directory: consumer
+        run: |
+          npm run build:sdk
+          npx playwright install --with-deps chromium
+      - name: Fresh offline install, edit, save and restart
+        working-directory: consumer
+        env:
+          FORMA_WORKSPACE_ARCHIVE: ${{ github.workspace }}/dist/forma-workspace-linux-x86_64.tar.gz
+        run: node scripts/installed-workspace-test.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: forma-workspace-linux-x86_64
+          path: dist/forma-workspace-linux-x86_64.tar.gz
+          if-no-files-found: warn
+          compression-level: 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: installed-workspace-evidence
+          path: consumer/test-results/installed-workspace/
+          if-no-files-found: warn

@@ -28,7 +28,23 @@ def main() -> None:
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--agent-openforma-revision", help="Include the offline articulated agent and this exact OpenForma commit")
     parser.add_argument("--workspace-openforma-revision", help="Include the general passive workspace launcher and this exact OpenForma commit")
+    parser.add_argument("--openforma-wheel", type=Path, help="Exact locally built OpenForma release wheel")
+    parser.add_argument("--openforma-version", help="Exact OpenForma version to validate in the bundled client")
     args = parser.parse_args()
+    if bool(args.openforma_wheel) != bool(args.openforma_version):
+        parser.error("--openforma-wheel and --openforma-version must be supplied together")
+    if args.openforma_wheel and not args.workspace_openforma_revision:
+        parser.error("Release wheels require a general workspace bundle")
+    if args.openforma_wheel:
+        import zipfile
+        from email.parser import BytesParser
+        with zipfile.ZipFile(args.openforma_wheel) as wheel:
+            metadata_paths = [name for name in wheel.namelist() if name.endswith('.dist-info/METADATA')]
+            if len(metadata_paths) != 1:
+                parser.error("Wheel must contain exactly one distribution")
+            metadata = BytesParser().parsebytes(wheel.read(metadata_paths[0]))
+            if metadata['Name'] != 'openforma' or metadata['Version'] != args.openforma_version:
+                parser.error("Release wheel identity does not match the requested OpenForma version")
     if args.agent_openforma_revision and args.workspace_openforma_revision:
         parser.error("Choose an agent demo or a general workspace bundle")
     native_revision = args.agent_openforma_revision or args.workspace_openforma_revision
@@ -50,7 +66,16 @@ def main() -> None:
         shutil.copy2(ROOT / "target/release/forma-service", bundle / "bin/forma-service")
         shutil.copytree(oi / "dist", bundle / "ui")
         shutil.copytree(ROOT / "fixtures", bundle / "fixtures")
-        run("python", "-m", "pip", "wheel", "--no-deps", "--wheel-dir", str(bundle / "wheels"), str(ROOT / "python"))
+        client_source = ROOT / "python"
+        if args.openforma_wheel:
+            client_source = Path(work) / "client"
+            shutil.copytree(ROOT / "python", client_source, ignore=shutil.ignore_patterns("__pycache__", "*.egg-info"))
+            adapter = client_source / "forma_client/authoring.py"
+            source, count = re.subn(r'^SUPPORTED_OPENFORMA = .*$', 'SUPPORTED_OPENFORMA = ' + json.dumps(args.openforma_version), adapter.read_text(), flags=re.MULTILINE)
+            if count != 1:
+                raise RuntimeError("Expected one exact adapter compatibility pin")
+            adapter.write_text(source)
+        run(sys.executable, "-m", "pip", "wheel", "--no-deps", "--wheel-dir", str(bundle / "wheels"), str(client_source))
         if args.agent_openforma_revision:
             shutil.copy2(shutil.which("node"), bundle / "bin/node")
             for folder in ("scripts", "server", "samples/articulated-agent"):
@@ -76,7 +101,7 @@ def main() -> None:
                 finally:
                     entry.unlink(missing_ok=True)
             run(sys.executable, "-m", "pip", "wheel", "--wheel-dir", str(bundle / "wheels"),
-                "openforma[control] @ https://github.com/Mapped-Assembly/OpenForma/archive/" + native_revision + ".zip",
+                (str(args.openforma_wheel.resolve()) + "[control]" if args.openforma_wheel else "openforma[control] @ https://github.com/Mapped-Assembly/OpenForma/archive/" + native_revision + ".zip"),
                 "cadquery==2.8.0", "cadquery-ocp==7.9.3.1.1", "fastapi==0.141.1", "starlette==1.6.0")
         sources = sorted(p for folder in ("crates", "python/forma_client") for p in (ROOT / folder).rglob("*") if p.is_file() and "__pycache__" not in p.parts)
         digest = hashlib.sha256()
@@ -90,6 +115,9 @@ def main() -> None:
         if args.workspace_openforma_revision:
             manifest["workspace_launcher"] = {"version": 1, "python": f"{sys.version_info.major}.{sys.version_info.minor}",
                 "openforma_revision": args.workspace_openforma_revision, "startup": "passive"}
+        if args.openforma_wheel:
+            manifest["openforma_release"] = {"version": args.openforma_version,
+                "wheel_sha256": hashlib.sha256(args.openforma_wheel.read_bytes()).hexdigest()}
         (bundle / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
         shutil.copy2(ROOT / ("docs/workspace-launcher.md" if args.workspace_openforma_revision else "docs/agent-demo.md" if args.agent_openforma_revision else "docs/installed-demo.md"), bundle / "README.md")
         args.output.parent.mkdir(parents=True, exist_ok=True)
