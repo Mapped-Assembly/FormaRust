@@ -66,6 +66,15 @@ def main() -> None:
             shutil.copy2(ROOT / "scripts/forma_bootstrap.py", bundle / "forma_bootstrap.py")
             if args.workspace_openforma_revision:
                 shutil.copy2(ROOT / "scripts/run-forma.py", bundle / "run-forma.py")
+                shutil.copy2(shutil.which("node"), bundle / "bin/node")
+                (bundle / "mcp").mkdir()
+                # Bundle the existing validated OI adapter and its dependencies, with no runtime npm install.
+                entry = oi / ".forma-workspace-mcp.ts"
+                try:
+                    shutil.copy2(ROOT / "scripts/workspace-mcp.ts", entry)
+                    run("node_modules/.bin/esbuild", str(entry), "--bundle", "--platform=node", "--format=cjs", "--outfile=" + str(bundle / "mcp/workspace.cjs"), cwd=oi)
+                finally:
+                    entry.unlink(missing_ok=True)
             run(sys.executable, "-m", "pip", "wheel", "--wheel-dir", str(bundle / "wheels"),
                 "openforma[control] @ https://github.com/Mapped-Assembly/OpenForma/archive/" + native_revision + ".zip",
                 "cadquery==2.8.0", "cadquery-ocp==7.9.3.1.1", "fastapi==0.141.1", "starlette==1.6.0")
