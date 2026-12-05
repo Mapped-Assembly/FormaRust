@@ -1,6 +1,7 @@
 """Build an offline Linux x86_64 demo from an explicitly pinned OI checkout."""
 from __future__ import annotations
 import argparse
+import os
 import hashlib
 import json
 import platform
@@ -17,7 +18,10 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def run(*args: str, cwd: Path = ROOT) -> str:
     """Run a checked build step and return its text output."""
-    return subprocess.check_output(args, cwd=cwd, text=True).strip()
+    command = list(args)
+    if os.name == 'nt' and command[0] == 'npm':
+        command = ['cmd.exe', '/d', '/s', '/c', 'npm', *command[1:]]
+    return subprocess.check_output(command, cwd=cwd, text=True).strip()
 
 
 def main() -> None:
@@ -48,8 +52,11 @@ def main() -> None:
     if args.agent_openforma_revision and args.workspace_openforma_revision:
         parser.error("Choose an agent demo or a general workspace bundle")
     native_revision = args.agent_openforma_revision or args.workspace_openforma_revision
-    if native_revision and (not re.fullmatch(r"[0-9a-f]{40}", native_revision) or platform.system() != "Linux" or platform.machine() != "x86_64"):
-        parser.error("Agent bundles require Linux x86_64 and an exact OpenForma commit")
+    if native_revision and (not re.fullmatch(r"[0-9a-f]{40}", native_revision) or platform.system() not in {"Linux", "Windows"} or platform.machine().lower() not in {"x86_64", "amd64"}):
+        parser.error("Native bundles require Linux or Windows x86_64 and an exact OpenForma commit")
+    if args.agent_openforma_revision and os.name == 'nt':
+        parser.error('The articulated demo remains Linux-only; use the general workspace bundle on Windows')
+    suffix = '.exe' if os.name == 'nt' else ''
     oi = args.oi.resolve()
     if run("git", "rev-parse", "HEAD", cwd=oi) != args.oi_revision:
         parser.error("OI checkout does not match --oi-revision")
@@ -63,7 +70,7 @@ def main() -> None:
     with tempfile.TemporaryDirectory() as work:
         bundle = Path(work) / "forma-demo"
         (bundle / "bin").mkdir(parents=True)
-        shutil.copy2(ROOT / "target/release/forma-service", bundle / "bin/forma-service")
+        shutil.copy2(ROOT / ("target/release/forma-service" + suffix), bundle / ("bin/forma-service" + suffix))
         shutil.copytree(oi / "dist", bundle / "ui")
         shutil.copytree(ROOT / "fixtures", bundle / "fixtures")
         client_source = ROOT / "python"
@@ -77,7 +84,7 @@ def main() -> None:
             adapter.write_text(source)
         run(sys.executable, "-m", "pip", "wheel", "--no-deps", "--wheel-dir", str(bundle / "wheels"), str(client_source))
         if args.agent_openforma_revision:
-            shutil.copy2(shutil.which("node"), bundle / "bin/node")
+            shutil.copy2(shutil.which("node"), bundle / ("bin/node" + suffix))
             for folder in ("scripts", "server", "samples/articulated-agent"):
                 (bundle / folder).mkdir(parents=True, exist_ok=True)
             shutil.copy2(oi / "scripts/agent-demo.mjs", bundle / "scripts/agent-demo.mjs")
@@ -89,15 +96,16 @@ def main() -> None:
             shutil.copy2(ROOT / "docs/agent-demo.md", bundle / "AGENT-DEMO.md")
         if native_revision:
             shutil.copy2(ROOT / "scripts/forma_bootstrap.py", bundle / "forma_bootstrap.py")
+            shutil.copy2(ROOT / "scripts/forma_portable.py", bundle / "forma_portable.py")
             if args.workspace_openforma_revision:
                 shutil.copy2(ROOT / "scripts/run-forma.py", bundle / "run-forma.py")
-                shutil.copy2(shutil.which("node"), bundle / "bin/node")
+                shutil.copy2(shutil.which("node"), bundle / ("bin/node" + suffix))
                 (bundle / "mcp").mkdir()
                 # Bundle the existing validated OI adapter and its dependencies, with no runtime npm install.
                 entry = oi / ".forma-workspace-mcp.ts"
                 try:
                     shutil.copy2(ROOT / "scripts/workspace-mcp.ts", entry)
-                    run("node_modules/.bin/esbuild", str(entry), "--bundle", "--platform=node", "--format=cjs", "--outfile=" + str(bundle / "mcp/workspace.cjs"), cwd=oi)
+                    run("node", "-e", "require('esbuild').buildSync({entryPoints:[process.argv[1]],bundle:true,platform:'node',format:'cjs',outfile:process.argv[2]})", str(entry), str(bundle / "mcp/workspace.cjs"), cwd=oi)
                 finally:
                     entry.unlink(missing_ok=True)
             run(sys.executable, "-m", "pip", "wheel", "--wheel-dir", str(bundle / "wheels"),
@@ -114,7 +122,7 @@ def main() -> None:
                 "execution": "virtual ideal kinematics", "restart": "fresh run; previous evidence retained"}
         if args.workspace_openforma_revision:
             manifest["workspace_launcher"] = {"version": 1, "python": f"{sys.version_info.major}.{sys.version_info.minor}",
-                "openforma_revision": args.workspace_openforma_revision, "startup": "passive"}
+                "openforma_revision": args.workspace_openforma_revision, "startup": "passive", "platform": "windows-x86_64" if os.name == "nt" else "linux-x86_64"}
         if args.openforma_wheel:
             manifest["openforma_release"] = {"version": args.openforma_version,
                 "wheel_sha256": hashlib.sha256(args.openforma_wheel.read_bytes()).hexdigest()}

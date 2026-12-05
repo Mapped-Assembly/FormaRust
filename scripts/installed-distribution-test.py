@@ -44,10 +44,10 @@ def main() -> None:
                     assert source
                     (wheels/Path(item.name).name).write_bytes(source.read())
         subprocess.run([sys.executable,'-m','venv',str(root/'client')],check=True)
-        python=root/'client/bin/python';cli=root/'client/bin/forma'
+        python=root/('client/Scripts/python.exe' if os.name=='nt' else 'client/bin/python');cli=root/('client/Scripts/forma.exe' if os.name=='nt' else 'client/bin/forma')
         subprocess.run([str(python),'-m','pip','install','--no-deps',str(next(wheels.glob('*.whl')))],check=True)
         manifest=root/'workspace.json'
-        manifest.write_text(json.dumps({'schema':1,'protocol':'1','platform':'linux-x86_64','python':'3.12',
+        manifest.write_text(json.dumps({'schema':1,'protocol':'1','platform':'windows-x86_64' if os.name=='nt' else 'linux-x86_64','python':'3.12',
             'url':archive.as_uri(),'sha256':hashlib.file_digest(archive.open('rb'),'sha256').hexdigest()}))
         env={**os.environ,'PYTHONPATH':'','FORMA_COMPONENT_CACHE':str(root/'cache'),'PIP_NO_INDEX':'1'}
         workspace=root/'project with spaces'
@@ -75,8 +75,12 @@ def main() -> None:
             print('PASS automatic install, offline pinned restart, generated OpenCode config, real MCP snapshot, read-only rejection and explicit write/save')
         finally:
             for agent in agents:
-                agent.terminate();agent.wait(timeout=15)
-            service.terminate();assert service.wait(timeout=20)==0
+                agent.stdin.close();agent.wait(timeout=15)
+            if os.name == 'nt':
+                subprocess.run([str(cli),'stop','--workspace',str(workspace)],cwd=root,env=env,check=True,timeout=60)
+            else:
+                service.terminate()
+            assert service.wait(timeout=20)==0
 
 
 if __name__=='__main__':
