@@ -1,0 +1,94 @@
+name: Workspace distribution and MCP
+on:
+  workflow_dispatch:
+  push:
+    tags: ['workspace-v1']
+  pull_request:
+    paths:
+      - 'python/**'
+      - 'scripts/package_demo.py'
+      - 'scripts/run-forma.py'
+      - 'scripts/workspace-mcp.ts'
+      - 'scripts/installed-distribution-test.py'
+      - 'scripts/forma_bootstrap.py'
+      - 'docs/workspace-launcher.md'
+      - '.github/workflows/distribution.yml'
+concurrency:
+  group: distribution-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  installed:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: Mapped-Assembly/OpenIndustries
+          ref: cb563c3e07babf833c24fd4ab4f7928ff32b44a7
+          path: consumer
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build workspace archive with native authoring and dashboard
+        run: |
+          python scripts/package_demo.py --oi consumer --oi-revision cb563c3e07babf833c24fd4ab4f7928ff32b44a7 --workspace-openforma-revision 00e23f869a20c320d01f1fa730c0eadfb43331c9 --output dist/forma-workspace-linux-x86_64.tar.gz
+      - name: Automatic install and real MCP onboarding
+        run: python scripts/installed-distribution-test.py dist/forma-workspace-linux-x86_64.tar.gz
+      - name: Install browser for acceptance only
+        working-directory: consumer
+        run: |
+          npm run build:sdk
+          npx playwright install --with-deps chromium
+      - name: Fresh offline install, edit, save and restart
+        working-directory: consumer
+        env:
+          FORMA_WORKSPACE_ARCHIVE: ${{ github.workspace }}/dist/forma-workspace-linux-x86_64.tar.gz
+        run: node scripts/installed-workspace-test.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: forma-workspace-linux-x86_64
+          path: dist/forma-workspace-linux-x86_64.tar.gz
+          if-no-files-found: warn
+          compression-level: 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: installed-workspace-evidence
+          path: consumer/test-results/installed-workspace/
+          if-no-files-found: warn
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/workspace-')
+    needs: installed
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: forma-workspace-linux-x86_64
+          path: dist
+      - name: Create immutable distribution manifest and release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_SHA: ${{ github.sha }}
+        run: |
+          python - <<'PYTHON'
+          import hashlib,json,os
+          from pathlib import Path
+          archive=Path('dist/forma-workspace-linux-x86_64.tar.gz')
+          with archive.open('rb') as stream:
+              digest=hashlib.file_digest(stream,'sha256').hexdigest()
+          Path('dist/workspace.json').write_text(json.dumps({'schema':1,'protocol':'1','platform':'linux-x86_64','python':'3.12','sha256':digest,'url':f"https://github.com/{os.environ['GH_REPO']}/releases/download/{os.environ['RELEASE_TAG']}/{archive.name}"},indent=2)+'\n')
+          PYTHON
+          gh release create "$RELEASE_TAG" dist/forma-workspace-linux-x86_64.tar.gz dist/workspace.json --verify-tag --title "Forma workspace v1" --notes "Tested Linux/WSL2 x86_64 Python 3.12 workspace distribution."
