@@ -1,0 +1,69 @@
+# Persistent workspace launcher — milestone 1
+
+The general launcher starts an empty workspace or reopens its saved scene. It
+never generates the demo arm, starts a machine runtime, claims a lease or arms
+hardware. OpenForma authoring is installed and invoked only for submitted jobs.
+
+After extracting the reviewed workspace archive:
+
+```sh
+python3.12 forma-demo/run-forma.py start --workspace ./my-project
+```
+
+The first invocation installs from the bundled wheels without network downloads.
+The dashboard opens and connects automatically. Its normal scene and asset editing
+controls remain available. From the installed environment, the public commands are:
+
+```sh
+forma-demo/.forma-venv/bin/forma start --workspace ./my-project
+forma-demo/.forma-venv/bin/forma status --workspace ./my-project
+```
+
+An independently installed CLI can select the components with `--bundle PATH` or
+`FORMA_BUNDLE`. Automatic binary/dashboard acquisition through `pip install
+openforma` is the next epic milestone, not supplied by this launcher. The current
+bundle targets Linux/WSL2 x86_64, Python 3.12, and Ubuntu-24.04-compatible native
+libraries. The separate articulated demo remains an explicitly selected example.
+
+## Workspace contents and ownership
+
+- `.forma/workspace.json`: versioned scene selection and expected Rust workspace identity.
+- `.forma/scenes/`: Rust-owned durable scene/job storage; never edit it by hand.
+- `.forma/services.json`: current service addresses, exact identity, readiness and log location. No credentials or authoritative scene state.
+- `.forma/logs/<launch-id>/`: logs for each invocation.
+- `forma-workspace/assets/<asset-id>/vN/`: immutable native asset versions.
+
+Ports default to ephemeral available ports. `--port` and `--ui-port` choose explicit
+ports; an occupied requested port fails without touching the other listener.
+`--no-browser` prints the dashboard URL for headless/WSL usage.
+
+A second start for the same workspace reports the existing verified endpoint and
+exits. It never creates another scene authority or stops the first launcher.
+An unavailable/starting workspace reports an error instead of reusing an unchecked
+URL. Independent workspace directories may run simultaneously.
+
+## Persistence and restart
+
+Use **Save scene** to establish an explicit durable checkpoint. Ctrl-C also attempts
+to save the current scene revision before shutting down its owned services. If
+concurrent writes prevent that checkpoint, shutdown reports an error; previously
+saved work remains intact. Abrupt termination does not promise to preserve unsaved
+layout edits. Asset publication follows the existing durable Rust contract.
+
+Restart reopens the exact saved scene, assets and dependencies under the same
+workspace identity and a new service session. Missing/corrupt saved state is an
+error, never a reason to reset the workspace. Persisted runtime guards remain
+present: this milestone does not attach or reconcile machines after restart.
+Unknown/new runtime epochs still require explicit reconciliation before motion.
+
+## Verification
+
+The installed acceptance test uses an extracted archive outside source checkouts:
+empty automatic connection; native generation/publication via the same service;
+UI edit/save; repeated startup; graceful restart with exact snapshot comparison;
+preserved runtime guards without a running machine; occupied ports; corrupt saved
+state; and shutdown cleanup. No agent/MCP host configuration is installed yet.
+
+Build with `scripts/package_demo.py --workspace-openforma-revision COMMIT` and an
+exact reviewed `--oi-revision`; the archive records component revisions. This is
+workstream 1 of OpenForma #107, extending FormaRust #14.
