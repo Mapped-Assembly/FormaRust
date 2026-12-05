@@ -34,7 +34,16 @@ class DemoProcesses:
         log = (self.directory / (name + '.log')).open('a')
         self.logs.append(log)
         child = subprocess.Popen(command, cwd=self.directory, env=env, stdin=subprocess.PIPE,
-                                 stdout=subprocess.PIPE, stderr=log, text=True, start_new_session=True)
+                                 stdout=subprocess.PIPE, stderr=log, text=True, start_new_session=os.name != 'nt',
+                                 creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if os.name == 'nt' else 0)
+        if os.name == 'nt':
+            from .windows_job import Job
+            try:
+                child._forma_job = Job(child)
+            except BaseException:
+                child.kill()
+                child.wait()
+                raise
         self.children.append(child)
         messages: queue.Queue[dict[str, Any]] = queue.Queue()
 
@@ -87,6 +96,10 @@ class DemoProcesses:
     @staticmethod
     def stop(child: subprocess.Popen[str]) -> None:
         """Request shutdown, then reap an unresponsive test-owned process."""
+        if os.name == 'nt':
+            child._forma_job.close()
+            child.wait(timeout=10)
+            return
         try:
             os.killpg(child.pid, signal.SIGTERM)
         except ProcessLookupError:

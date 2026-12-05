@@ -1,7 +1,8 @@
 """Persistent passive workspace lifecycle; Rust remains the sole scene authority."""
 from __future__ import annotations
 
-import fcntl
+from .portable import lock_file, executable
+import time
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -48,7 +49,7 @@ def workspace_status(workspace: Path) -> dict[str, Any]:
         return {'status': 'not_started', 'workspace': str(workspace)}
     with (metadata / 'launcher.lock').open('r+') as lock:
         try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            lock_file(lock, blocking=False)
         except BlockingIOError:
             pass
         else:
@@ -80,14 +81,14 @@ def checkpoint(client: Client, scene_id: str) -> None:
 
 def start_workspace(workspace: Path, bundle: Path, *, port: int = 0, ui_port: int = 0, open_browser: bool = True) -> None:
     """Start/open one workspace, report readiness, and stop only this invocation's services."""
-    if sys.platform != 'linux':
-        raise ValueError('This workspace launcher currently supports Linux/WSL2')
+    if sys.platform not in {'linux', 'win32'}:
+        raise ValueError('This workspace launcher currently supports Linux/WSL2 and Windows')
     if not all(0 <= number <= 65535 for number in (port, ui_port)):
         raise ValueError('Ports must be between 0 and 65535; zero selects an available port')
     manifest = json.loads((bundle / 'manifest.json').read_text())
     if manifest.get('workspace_launcher', {}).get('version') != 1 or manifest.get('protocol') != '1':
         raise ValueError('Select a compatible workspace bundle; a demonstration-only archive is not sufficient')
-    for name in ('bin/forma-service', 'ui/index.html'):
+    for name in ('bin/' + executable('forma-service'), 'ui/index.html'):
         if not (bundle / name).is_file():
             raise ValueError('Incomplete workspace bundle: missing ' + name)
     # Check the same isolated environment used by the existing authoring bridge.
@@ -102,7 +103,7 @@ def start_workspace(workspace: Path, bundle: Path, *, port: int = 0, ui_port: in
     metadata.mkdir(parents=True, exist_ok=True)
     with (metadata / 'launcher.lock').open('a+') as lock:
         try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            lock_file(lock, blocking=False)
         except BlockingIOError:
             existing = workspace_status(workspace)
             if existing['status'] != 'ready':
@@ -132,7 +133,7 @@ def start_workspace(workspace: Path, bundle: Path, *, port: int = 0, ui_port: in
             env = {**os.environ, 'PYTHONPATH': '', 'PYTHONUNBUFFERED': '1'}
             env.pop('FORMA_RUNTIME_ADAPTER_TOKEN', None)
             env.pop('FORMA_SCENE_ENDPOINT', None)
-            child, messages = processes.start('rust', [str(bundle / 'bin/forma-service'), 'serve', '--port', str(port),
+            child, messages = processes.start('rust', [str(bundle / 'bin' / executable('forma-service')), 'serve', '--port', str(port),
                 '--data-dir', str(metadata / 'scenes'), '--asset-workspace', str(workspace / 'forma-workspace'),
                 '--openforma-python', sys.executable, '--allow-origin', origin], env)
             endpoint = processes.message(child, messages)['endpoint']
@@ -167,6 +168,10 @@ def start_workspace(workspace: Path, bundle: Path, *, port: int = 0, ui_port: in
             if open_browser:
                 webbrowser.open(info['url'])
             while not processes.stopped.wait(.2):
+                request = metadata / 'stop.json'
+                if request.exists() and json.loads(request.read_text()).get('launch_id') == launch_id:
+                    processes.stopped.set()
+                    break
                 if child.poll() is not None:
                     raise RuntimeError('Rust service exited; reopen explicitly after inspecting the preserved logs')
         except BaseException as error:
@@ -188,3 +193,22 @@ def start_workspace(workspace: Path, bundle: Path, *, port: int = 0, ui_port: in
                 write_json(metadata / 'services.json', {**info, 'status': 'failed' if failure else 'stopped'})
                 for sig, handler in previous.items():
                     signal.signal(sig, handler)
+
+
+def stop_workspace(workspace: Path) -> dict[str, Any]:
+    """Request a checkpoint and owned-process shutdown from the verified launcher."""
+    state = workspace_status(workspace)
+    if state['status'] in {'stopped', 'not_started'}:
+        return state
+    if state['status'] != 'ready':
+        raise RuntimeError('Workspace is not ready; inspect logs before stopping any process')
+    write_json(workspace / '.forma/stop.json', {'launch_id': state['launch_id']})
+    deadline = time.monotonic() + 45
+    while time.monotonic() < deadline:
+        if workspace_status(workspace)['status'] == 'stopped':
+            result = json.loads((workspace / '.forma/services.json').read_text())
+            if result.get('status') == 'failed':
+                raise RuntimeError('Shutdown checkpoint failed; inspect workspace logs')
+            return {'status': 'stopped', 'workspace': str(workspace)}
+        time.sleep(.1)
+    raise RuntimeError('Workspace shutdown timed out; inspect logs')

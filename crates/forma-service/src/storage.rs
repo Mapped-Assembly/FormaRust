@@ -1,4 +1,4 @@
-//! Single-process durable snapshots; atomic rename on the supported Linux filesystem.
+//! Single-process snapshots with native atomic replacement on Linux and Windows.
 use crate::http::publications::Entry;
 use forma_core::{jobs::Jobs, Scene};
 use fs2::FileExt;
@@ -73,8 +73,8 @@ impl Store {
                 .open(&temp)?;
             file.write_all(data)?;
             file.sync_all()?;
-            fs::rename(&temp, &path)?;
-            File::open(&self.root)?.sync_all()
+            drop(file);
+            replace_snapshot(&temp, &path)
         })();
         if result.is_err() {
             let _ = fs::remove_file(&temp);
@@ -202,18 +202,45 @@ impl Store {
             self.root.join("publications.json"),
             &serde_json::to_vec(&intent.entries).map_err(|e| e.to_string())?,
         )?;
-        fs::remove_file(self.root.join("publication-intent.json")).map_err(|e| e.to_string())?;
-        File::open(&self.root)
-            .and_then(|f| f.sync_all())
-            .map_err(|e| e.to_string())
+        // Clear redo intent by durable atomic replacement, including on Windows where
+        // directory fsync is unavailable. A resurrected old intent cannot overwrite later work.
+        self.write_atomic(self.root.join("publication-intent.json"), b"null")
     }
     fn recover_publication(&self) -> Result<(), String> {
         if let Some(data) = self.read_bounded("publication-intent.json")? {
+            if data.trim() == "null" {
+                self.publications()?;
+                return Ok(());
+            }
             let intent: PublicationIntent = serde_json::from_str(&data)
                 .map_err(|e| format!("Invalid publication intent: {e}"))?;
             self.finish_publication(&intent)?;
         }
         self.publications()?;
+        Ok(())
+    }
+}
+
+/// Flush the replacement's directory after rename on POSIX.
+#[cfg(not(windows))]
+fn replace_snapshot(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
+    fs::rename(from, to)?;
+    File::open(to.parent().unwrap())?.sync_all()
+}
+
+/// Use Windows replacement/write-through semantics; never delete the old snapshot first.
+#[cfg(windows)]
+fn replace_snapshot(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn MoveFileExW(from: *const u16, to: *const u16, flags: u32) -> i32;
+    }
+    let source: Vec<u16> = from.as_os_str().encode_wide().chain(Some(0)).collect();
+    let target: Vec<u16> = to.as_os_str().encode_wide().chain(Some(0)).collect();
+    if unsafe { MoveFileExW(source.as_ptr(), target.as_ptr(), 1 | 8) } == 0 {
+        Err(std::io::Error::last_os_error())
+    } else {
         Ok(())
     }
 }

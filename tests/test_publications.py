@@ -152,7 +152,14 @@ class PublicationTests(unittest.TestCase):
         self.assertEqual(self.client.job('job0')['state']['application'], {'status': 'applied', 'scene_revision': 1})
         self.assertEqual(self.client.publish('room', request)['receipt']['scene_revision'], 1)
         self.assertEqual(self.client.snapshot('room'), scene)
-        self.assertFalse((self.root / 'data/publication-intent.json').exists())
+        self.assertIsNone(json.loads((self.root / 'data/publication-intent.json').read_text()))
+        self.client.command('room', 1, {'operation': 'create_region', 'region': {
+            'id': 'after-recovery', 'name': 'Later edit', 'parent_id': None,
+            'transform': {'translation_m': [0,0,0], 'rotation_xyz_deg': [0,0,0]}, 'size_xz_m': [1,1]}}, command_id='later')
+        self.client.save('room', 2)
+        later = self.client.snapshot('room')
+        self.stop(); self.start()
+        self.assertEqual(self.client.open_saved('room'), later)
 
     def test_failure_before_intent_cannot_publish_on_restart(self) -> None:
         """A failure to persist intent never becomes a successful scene transition."""
