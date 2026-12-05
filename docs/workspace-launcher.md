@@ -1,69 +1,190 @@
-# Persistent workspace launcher — milestone 1
-
-The general launcher starts an empty workspace or reopens its saved scene. It
-never generates the demo arm, starts a machine runtime, claims a lease or arms
-hardware. OpenForma authoring is installed and invoked only for submitted jobs.
-
-After extracting the reviewed workspace archive:
-
-```sh
-python3.12 forma-demo/run-forma.py start --workspace ./my-project
-```
-
-The first invocation installs from the bundled wheels without network downloads.
-The dashboard opens and connects automatically. Its normal scene and asset editing
-controls remain available. From the installed environment, the public commands are:
-
-```sh
-forma-demo/.forma-venv/bin/forma start --workspace ./my-project
-forma-demo/.forma-venv/bin/forma status --workspace ./my-project
-```
-
-An independently installed CLI can select the components with `--bundle PATH` or
-`FORMA_BUNDLE`. Automatic binary/dashboard acquisition through `pip install
-openforma` is the next epic milestone, not supplied by this launcher. The current
-bundle targets Linux/WSL2 x86_64, Python 3.12, and Ubuntu-24.04-compatible native
-libraries. The separate articulated demo remains an explicitly selected example.
-
-## Workspace contents and ownership
-
-- `.forma/workspace.json`: versioned scene selection and expected Rust workspace identity.
-- `.forma/scenes/`: Rust-owned durable scene/job storage; never edit it by hand.
-- `.forma/services.json`: current service addresses, exact identity, readiness and log location. No credentials or authoritative scene state.
-- `.forma/logs/<launch-id>/`: logs for each invocation.
-- `forma-workspace/assets/<asset-id>/vN/`: immutable native asset versions.
-
-Ports default to ephemeral available ports. `--port` and `--ui-port` choose explicit
-ports; an occupied requested port fails without touching the other listener.
-`--no-browser` prints the dashboard URL for headless/WSL usage.
-
-A second start for the same workspace reports the existing verified endpoint and
-exits. It never creates another scene authority or stops the first launcher.
-An unavailable/starting workspace reports an error instead of reusing an unchecked
-URL. Independent workspace directories may run simultaneously.
-
-## Persistence and restart
-
-Use **Save scene** to establish an explicit durable checkpoint. Ctrl-C also attempts
-to save the current scene revision before shutting down its owned services. If
-concurrent writes prevent that checkpoint, shutdown reports an error; previously
-saved work remains intact. Abrupt termination does not promise to preserve unsaved
-layout edits. Asset publication follows the existing durable Rust contract.
-
-Restart reopens the exact saved scene, assets and dependencies under the same
-workspace identity and a new service session. Missing/corrupt saved state is an
-error, never a reason to reset the workspace. Persisted runtime guards remain
-present: this milestone does not attach or reconcile machines after restart.
-Unknown/new runtime epochs still require explicit reconciliation before motion.
-
-## Verification
-
-The installed acceptance test uses an extracted archive outside source checkouts:
-empty automatic connection; native generation/publication via the same service;
-UI edit/save; repeated startup; graceful restart with exact snapshot comparison;
-preserved runtime guards without a running machine; occupied ports; corrupt saved
-state; and shutdown cleanup. No agent/MCP host configuration is installed yet.
-
-Build with `scripts/package_demo.py --workspace-openforma-revision COMMIT` and an
-exact reviewed `--oi-revision`; the archive records component revisions. This is
-workstream 1 of OpenForma #107, extending FormaRust #14.
+name: OpenForma release
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/publish-packages.yml'
+      - 'scripts/workspace_release.py'
+      - 'forma_core/components.py'
+      - 'forma_core/workspace_platform.py'
+      - 'forma_core/workspace_cli.py'
+      - 'forma_core/workspace_motion.py'
+      - 'forma_core/workspace-motion.md'
+      - 'forma_core/_version.py'
+permissions:
+  contents: read
+concurrency:
+  group: openforma-release-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  build-python:
+    if: github.event_name != 'release' || startsWith(github.event.release.tag_name, 'openforma-v')
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate release identity
+        id: version
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          python - <<'PY'
+          import os
+          from forma_core._version import __version__
+          tag=os.environ.get('RELEASE_TAG')
+          if tag and tag != 'openforma-v'+__version__:
+              raise SystemExit('Release tag must match the Python package version')
+          with open(os.environ['GITHUB_OUTPUT'],'a') as output:
+              output.write('version='+__version__+'\n')
+          PY
+      - run: python -m pip install build twine
+      - run: python -m build --outdir python-dist
+      - run: python -m twine check python-dist/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: python-distributions
+          path: python-dist/
+  validate:
+    needs: build-python
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            platform: linux-x86_64
+          - os: windows-2022
+            platform: windows-x86_64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: python-distributions
+          path: python-dist
+      - run: python -m unittest discover -s tests -p 'test_workspace*.py' -v
+      - uses: actions/checkout@v4
+        with:
+          repository: Mapped-Assembly/FormaRust
+          ref: 8072f8506fe0b93d5ac045014253ff95eb4abb01
+          persist-credentials: false
+          path: runtime
+      - uses: actions/checkout@v4
+        with:
+          repository: Mapped-Assembly/OpenIndustries
+          ref: 016e75e5df477075ae79d51da7fe9a927ab7f9e8
+          path: consumer
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build native bundle from the shared release wheel
+        env:
+          OPENFORMA_VERSION: ${{ needs.build-python.outputs.version }}
+          BUNDLE_PLATFORM: ${{ matrix.platform }}
+        run: |
+          python - <<'PY'
+          import os,subprocess,sys
+          from pathlib import Path
+          root=Path.cwd()
+          subprocess.run([sys.executable,'runtime/scripts/package_demo.py','--oi',str(root/'consumer'),'--oi-revision','016e75e5df477075ae79d51da7fe9a927ab7f9e8','--workspace-openforma-revision',subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip(),'--openforma-wheel',str(next((root/'python-dist').glob('*.whl'))),'--openforma-version',os.environ['OPENFORMA_VERSION'],'--output',str(root/'bundle-dist'/('forma-workspace-'+os.environ['BUNDLE_PLATFORM']+'.tar.gz'))]+(['--with-motion-example'] if os.environ['BUNDLE_PLATFORM']=='linux-x86_64' else []),check=True)
+          PY
+          python scripts/workspace_release.py --archive "bundle-dist/forma-workspace-$BUNDLE_PLATFORM.tar.gz" --version "$OPENFORMA_VERSION" --platform "$BUNDLE_PLATFORM"
+      - name: Test fresh installed CLI acquisition and MCP
+        env:
+          FORMA_EXPECT_MOTION: '1'
+          BUNDLE_PLATFORM: ${{ matrix.platform }}
+        run: python runtime/scripts/installed-distribution-test.py "bundle-dist/forma-workspace-$BUNDLE_PLATFORM.tar.gz"
+      - name: Install browser acceptance dependencies
+        working-directory: consumer
+        run: |
+          npm run build:sdk
+          npx playwright install chromium
+      - name: Test native generation, dashboard edit/save and restart
+        env:
+          BUNDLE_PLATFORM: ${{ matrix.platform }}
+        run: |
+          python - <<'PY'
+          import os,subprocess,sys
+          from pathlib import Path
+          env={**os.environ,'FORMA_PYTHON':sys.executable,'FORMA_WORKSPACE_ARCHIVE':str(Path('bundle-dist', 'forma-workspace-'+os.environ['BUNDLE_PLATFORM']+'.tar.gz').resolve())}
+          subprocess.run(['node','scripts/installed-workspace-test.mjs'],cwd='consumer',env=env,check=True)
+          PY
+      - name: Verify installed native motion discovery and observed CAD motion
+        if: runner.os == 'Linux'
+        env:
+          FORMA_AGENT_DEMO_ARCHIVE: ${{ github.workspace }}/bundle-dist/forma-workspace-linux-x86_64.tar.gz
+          FORMA_GENERAL_MOTION: '1'
+        working-directory: consumer
+        run: node scripts/installed-agent-demo-test.mjs
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os == 'Linux'
+        with:
+          name: installed-native-motion-evidence
+          path: consumer/test-results/installed-agent-demo/
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        with:
+          name: workspace-distribution-${{ matrix.platform }}
+          path: bundle-dist/
+          compression-level: 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: workspace-release-evidence-${{ matrix.platform }}
+          path: consumer/test-results/installed-workspace/
+          if-no-files-found: warn
+  publish-bundle:
+    if: github.event_name == 'release'
+    needs: [build-python, validate]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: workspace-distribution-*
+          merge-multiple: true
+          path: bundle-dist
+      - name: Publish both verified platform bundles before PyPI
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          OPENFORMA_VERSION: ${{ needs.build-python.outputs.version }}
+        run: |
+          for platform in linux-x86_64 windows-x86_64; do
+            python scripts/workspace_release.py --archive "bundle-dist/forma-workspace-$platform.tar.gz" --version "$OPENFORMA_VERSION" --platform "$platform" --publish
+          done
+  publish-pypi:
+    if: github.event_name == 'release'
+    needs: [build-python, validate, publish-bundle]
+    runs-on: ubuntu-24.04
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: python-distributions
+          path: python-dist/
+      - name: Publish Python only after both platforms are available
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: python-dist/
+          skip-existing: true

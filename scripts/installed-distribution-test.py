@@ -63,6 +63,13 @@ def main() -> None:
             agents.append(agent)
             assert rpc(agent,'initialize')['result']['capabilities']['tools']=={}
             names=[t['name'] for t in rpc(agent,'tools/list')['result']['tools']]
+            if os.environ.get('FORMA_EXPECT_MOTION')=='1':
+                assert 'openindustries.rust_motion_discover' in names
+                guide=rpc(agent,'tools/call',{'name':'openindustries.rust_motion_discover','arguments':{}})['result']['structuredContent']
+                assert guide['native_motion']['workspace_attachment']=='not_configured'
+                assert guide['scene_commands']['articulated_animation'] is False
+                assert guide['example']['status']==('unsupported_platform' if os.name=='nt' else 'available')
+                assert 'openindustries.rust_motion_discover' in (workspace/'AGENTS.md').read_text()
             assert 'openindustries.rust_asset_publish' in names
             response=rpc(agent,'tools/call',{'name':'openindustries.rust_scene_snapshot'})
             assert not response['result'].get('isError'),response
