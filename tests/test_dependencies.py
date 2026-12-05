@@ -142,6 +142,23 @@ class DependencyTests(unittest.TestCase):
             self.assertEqual(error.exception.code, 'RUNTIME_ADAPTER_REQUIRED')
         self.assertEqual(self.client.snapshot('room'), before)
 
+    def test_item_grouping_preserves_runtime_guards_and_parent_frames(self) -> None:
+        """Grouping and ungrouping cannot remove runtime ownership or rewrite poses."""
+        self.client.publish('room', self.insertion())
+        self.bind({'id': 'joint', 'entity_id': 'generated', 'instance_id': 'generated', 'kind': 'joint', 'reference_id': None})
+        before = self.client.snapshot('room')
+        self.client.command('room', before['revision'], {'operation': 'set_items', 'items': [
+            {'id': 'arm-item', 'name': 'robot arm_1', 'instance_ids': ['generated']}
+        ]}, command_id='group-arm')
+        grouped = self.client.snapshot('room')
+        for key in ('instances', 'assets', 'dependencies', 'regions'):
+            self.assertEqual(grouped[key], before[key])
+        self.client.undo('room', grouped['revision'], command_id='ungroup')
+        ungrouped = self.client.snapshot('room')
+        self.assertEqual(ungrouped['dependencies'], before['dependencies'])
+        self.assertEqual(ungrouped['instances'], before['instances'])
+        self.assertFalse(ungrouped.get('items'))
+
     def test_missing_semantic_reference_rejects_binding_atomically(self) -> None:
         """Invalid selectors never enter authoritative dependency state."""
         self.client.publish('room', self.insertion()); before = self.client.snapshot('room')

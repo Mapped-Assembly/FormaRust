@@ -223,3 +223,33 @@ fn malformed_source_metadata_and_empty_identities_fail() {
     s.assets[0].source_digest.clear();
     assert_error(&s, "IDENTITY");
 }
+
+#[test]
+fn logical_items_are_explicit_disjoint_and_round_trip_without_reparenting() {
+    let mut value = serde_json::to_value(scene()).unwrap();
+    value["schema_version"] = json!("0.4.0");
+    value["items"] = json!([{ "id":"table-item", "name":"table_1", "instance_ids":["table-01"] }]);
+    let grouped = Scene::from_json(&value.to_string()).unwrap();
+    assert_eq!(grouped.instances, scene().instances);
+    assert_eq!(
+        Scene::from_json(&grouped.to_json().unwrap()).unwrap(),
+        grouped
+    );
+    for members in [
+        json!([]),
+        json!(["missing"]),
+        json!(["table-01", "table-01"]),
+    ] {
+        let mut invalid = value.clone();
+        invalid["items"][0]["instance_ids"] = members;
+        assert!(Scene::from_json(&invalid.to_string()).is_err());
+    }
+    let mut overlapping = value.clone();
+    overlapping["items"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"id":"other","name":"table_1","instance_ids":["table-01"]}));
+    assert!(Scene::from_json(&overlapping.to_string()).is_err());
+    value["schema_version"] = json!("0.3.0");
+    assert!(Scene::from_json(&value.to_string()).is_err());
+}
