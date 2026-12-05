@@ -376,6 +376,7 @@ async fn capabilities(State(state): State<AppState>) -> Json<Value> {
         "region_frames":["scene","parent"],"physical_geometry_edits":false,"dependency_reconciliation":{"semantic_contract":"forma.semantics/1","runtime_adapter_available":false,"origin_change_policy":"reject"},
         "max_scenes":MAX_SCENES,"max_entities":MAX_ENTITIES,"max_commands_per_scene":MAX_COMMANDS,"max_body_bytes":MAX_BODY,
         "durable":state.store.is_some(),"active_simulation_supported":false,
+        "motion_discovery":{"owner":"OpenForma MachineRuntime","scene_service_executes_motion":false,"attachment":"not_managed_by_scene_service","setup":"forma motion-guide --workspace PATH","mcp_tool":"openindustries.rust_motion_discover","layout_commands_are_animation":false,"runtime_adapter_available_scope":"automatic asset dependency reconciliation, not native motion availability","active_simulation_supported_scope":"this scene service only, not the whole Forma platform"},
         "asset_jobs":{"job_version":JOB_VERSION,"operations":["generate","edit"],"executor_available":state.executor_enabled,"supported_inputs":["forma.solid-asset/1"],"prompt_provider_available":false,"max_jobs":MAX_JOBS,"max_request_bytes":65536,"durable":state.store.is_some()}}),
     )
 }
