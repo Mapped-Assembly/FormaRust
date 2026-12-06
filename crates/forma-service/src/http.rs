@@ -1,9 +1,9 @@
 //! Local HTTP protocol over one authoritative Editor per loaded scene.
 mod artifacts;
-mod recovery;
 mod eco;
 mod executor;
 pub(crate) mod publications;
+mod recovery;
 mod runtime;
 use axum::{
     extract::{rejection::JsonRejection, DefaultBodyLimit, Path, Request, State},
@@ -162,7 +162,10 @@ pub fn router(
         .route("/v1/jobs/{id}/cancel", post(cancel_job))
         .route("/v1/scenes", post(load))
         .route("/v1/scenes/{id}", get(snapshot))
-        .route("/v1/scenes/{id}/artifact-status", get(recovery::scene_status))
+        .route(
+            "/v1/scenes/{id}/artifact-status",
+            get(recovery::scene_status),
+        )
         .route("/v1/scenes/{id}/capabilities", get(scene_capabilities))
         .route("/v1/scenes/{id}/commands", post(apply))
         .route("/v1/scenes/{id}/runtime-detach", post(runtime::detach))
