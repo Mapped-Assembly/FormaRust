@@ -5,6 +5,10 @@ on:
     paths:
       - 'python/**'
       - 'scripts/package_demo.py'
+      - 'scripts/build-browser.sh'
+      - 'scripts/test-execution.mjs'
+      - 'bindings/browser/**'
+      - 'crates/**'
       - 'scripts/run-forma.py'
       - 'scripts/workspace-mcp.ts'
       - 'scripts/installed-distribution-test.py'
@@ -25,9 +29,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: Mapped-Assembly/OpenIndustries
-          ref: cb563c3e07babf833c24fd4ab4f7928ff32b44a7
+          ref: a9922160d3cc319d51690c6d2fdf454073e18360
           path: consumer
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -36,7 +42,10 @@ jobs:
           node-version: '22'
       - name: Build workspace archive with native authoring and dashboard
         run: |
-          python scripts/package_demo.py --oi consumer --oi-revision cb563c3e07babf833c24fd4ab4f7928ff32b44a7 --workspace-openforma-revision 00e23f869a20c320d01f1fa730c0eadfb43331c9 --output dist/forma-workspace-linux-x86_64.tar.gz
+          pip install mujoco==3.3.7 patchelf
+          cargo install wasm-bindgen-cli --version 0.2.108 --locked
+          python -m pip wheel --no-deps --wheel-dir release-wheels 'https://github.com/Mapped-Assembly/OpenForma/archive/a6256c2386ef33f5e87fa159b10af553f209f91d.zip'
+          python scripts/package_demo.py --oi consumer --oi-revision "$(git -C consumer rev-parse HEAD)" --workspace-openforma-revision a6256c2386ef33f5e87fa159b10af553f209f91d --openforma-wheel release-wheels/*.whl --openforma-version 0.4.5 --output dist/forma-workspace-linux-x86_64.tar.gz
       - name: Automatic install and real MCP onboarding
         run: python scripts/installed-distribution-test.py dist/forma-workspace-linux-x86_64.tar.gz
       - name: Install browser for acceptance only
@@ -48,6 +57,7 @@ jobs:
         working-directory: consumer
         env:
           FORMA_WORKSPACE_ARCHIVE: ${{ github.workspace }}/dist/forma-workspace-linux-x86_64.tar.gz
+          FORMA_EXECUTION_TEST: ${{ github.workspace }}/scripts/test-execution.mjs
         run: node scripts/installed-workspace-test.mjs
       - uses: actions/upload-artifact@v4
         if: always()

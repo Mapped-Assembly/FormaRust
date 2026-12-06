@@ -5,12 +5,14 @@ import json
 import os
 from pathlib import Path
 import queue
+import socket
 import subprocess
 import sys
 import tarfile
 import tempfile
 import threading
 from typing import Any
+from urllib.request import Request, urlopen
 
 
 def line(process: subprocess.Popen[str], timeout: int = 180) -> dict[str, Any]:
@@ -52,13 +54,45 @@ def main() -> None:
         env={**os.environ,'PYTHONPATH':'','FORMA_COMPONENT_CACHE':str(root/'cache'),'PIP_NO_INDEX':'1'}
         workspace=root/'project with spaces'
         base=[str(cli),'--workspace',str(workspace)]
+        # Prove version-specific default selection from the installed wheel.
+        default=subprocess.check_output([str(python),'-c',
+            'from forma_core.components import DEFAULT_MANIFEST; from forma_core._version import __version__; assert "/OpenForma/releases/download/openforma-v"+__version__+"/" in DEFAULT_MANIFEST; print(DEFAULT_MANIFEST)'],
+            cwd=root,env=env,text=True).strip()
+        print('Version-specific manifest:',default)
+        bad=root/'bad.json'
+        bad.write_text(json.dumps({**json.loads(manifest.read_text()),'sha256':'0'*64}))
+        rejected=subprocess.run([str(cli),'install','--workspace',str(root/'bad-project'),'--manifest',bad.as_uri()],cwd=root,env=env,capture_output=True,text=True,timeout=240)
+        assert rejected.returncode and 'checksum mismatch' in rejected.stderr,rejected
+        assert not (root/'bad-project/.forma/components.json').exists()
         subprocess.run([str(cli),'install','--workspace',str(workspace),'--manifest',manifest.as_uri()],cwd=root,env=env,check=True,timeout=240)
         manifest.unlink()  # Subsequent starts must resolve the workspace pin/cache offline.
         config=json.loads(subprocess.check_output([str(cli),'agent-config','--workspace',str(workspace)],cwd=root,env=env,text=True))
+        occupied=socket.socket();occupied.bind(('127.0.0.1',0));occupied.listen()
+        occupied_port=occupied.getsockname()[1]
+        failed=subprocess.run([str(cli),'start','--workspace',str(workspace),'--port',str(occupied_port),'--no-browser'],cwd=root,env=env,capture_output=True,text=True,timeout=60)
+        assert failed.returncode and 'ready' not in failed.stdout,failed
+        assert occupied.getsockname()[1]==occupied_port
         service=subprocess.Popen([str(cli),'start','--workspace',str(workspace),'--no-browser'],cwd=root,env=env,stdout=subprocess.PIPE,text=True)
         agents=[]
         try:
             ready=line(service);assert ready['status']=='ready'
+            bundle=Path(ready['bundle'])
+            def post(path: str, value: Any) -> Any:
+                with urlopen(Request(ready['endpoint']+path,data=json.dumps(value).encode(),headers={
+                    'Content-Type':'application/json','X-Forma-Workspace':ready['identity']['workspace_id'],
+                    'X-Forma-Session':ready['identity']['session_id']}),timeout=30) as response:
+                    return json.load(response)
+            eco=bundle/'fixtures/eco'
+            scene=json.loads((eco/'scene.json').read_text())
+            post('/v1/scenes',{'format':'native','document':scene})
+            for name in ('water.json','tracer.json'):
+                document=json.loads((eco/name).read_text())
+                native_env={**env};native_env.pop('LD_LIBRARY_PATH',None)
+                result=subprocess.run([str(bundle/('bin/forma-service.exe' if os.name=='nt' else 'bin/forma-service')),'eco-evaluate'],
+                    input=json.dumps({'document':document,'scene':scene if document['scene'] else None}),
+                    cwd=root,env=native_env,text=True,capture_output=True,check=True)
+                assert post('/v1/eco/evaluate',document)==json.loads(result.stdout)
+            print('PASS installed EcoIR water-budget and tracer CLI/HTTP equivalence')
             agent=subprocess.Popen(config['mcp']['servers']['forma']['command'],cwd=root,env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)
             agents.append(agent)
             assert rpc(agent,'initialize')['result']['capabilities']['tools']=={}
@@ -81,6 +115,9 @@ def main() -> None:
             else:
                 service.terminate()
             assert service.wait(timeout=20)==0
+            with socket.create_connection(('127.0.0.1',occupied_port),timeout=2):
+                pass
+            occupied.close()
 
 
 if __name__=='__main__':

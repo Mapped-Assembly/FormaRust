@@ -23,9 +23,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: Mapped-Assembly/OpenIndustries
-          ref: 35badd9a8a61fddd051ad60de040f0fdf202a6fc
+          ref: a9922160d3cc319d51690c6d2fdf454073e18360
           path: consumer
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -34,7 +36,10 @@ jobs:
           node-version: '22'
       - name: Build workspace archive with native authoring and dashboard
         run: |
-          python scripts/package_demo.py --oi consumer --oi-revision 35badd9a8a61fddd051ad60de040f0fdf202a6fc --workspace-openforma-revision 22ca961a995cb313240de06196946447e0c5e500 --output dist/forma-workspace-linux-x86_64.tar.gz
+          pip install mujoco==3.3.7 patchelf
+          cargo install wasm-bindgen-cli --version 0.2.108 --locked
+          python -m pip wheel --no-deps --wheel-dir release-wheels 'https://github.com/Mapped-Assembly/OpenForma/archive/a6256c2386ef33f5e87fa159b10af553f209f91d.zip'
+          python scripts/package_demo.py --oi consumer --oi-revision "$(git -C consumer rev-parse HEAD)" --workspace-openforma-revision a6256c2386ef33f5e87fa159b10af553f209f91d --openforma-wheel release-wheels/*.whl --openforma-version 0.4.5 --output dist/forma-workspace-linux-x86_64.tar.gz
       - name: Install browser for acceptance only
         working-directory: consumer
         run: |
