@@ -93,6 +93,19 @@ class HTTPTests(unittest.TestCase):
         self.assertEqual(self.b.snapshot("shared")["instances"][0]["transform"]["translation_m"], [4, 0, 1])
         self.assertIn("create_region", self.a.capabilities("shared")["capabilities"]["operations"])
 
+    def test_global_and_scene_edit_capabilities_agree(self) -> None:
+        """Discover grouping and all scene operations before issuing a command."""
+        global_ops = self.a.capabilities()["operations"]
+        self.assertIn("set_items", global_ops)
+        self.assertIn("set_dependencies", global_ops)
+        self.load("capability-contract")
+        scene_ops = self.b.capabilities("capability-contract")["capabilities"]["operations"]
+        self.assertEqual(global_ops, scene_ops)
+        self.a.command("capability-contract", 0, {"operation": "set_items", "items": [
+            {"id": "bench", "name": "Bench", "instance_ids": ["table-01"]}
+        ]}, command_id="discover-and-group")
+        self.assertEqual(self.b.snapshot("capability-contract")["items"][0]["id"], "bench")
+
     def test_concurrent_writers_have_one_winner(self) -> None:
         """Simultaneous same-revision writes cannot both commit."""
         self.load("race")
