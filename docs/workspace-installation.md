@@ -11,10 +11,11 @@ forma status --workspace ./my-project
 forma agent-config --workspace ./my-project --write
 ```
 
-The default distribution URL is the `workspace-v1` GitHub release's `workspace.json`
-in Mapped-Assembly/FormaRust. **That release must be published before the default
-command is available.** The companion release workflow builds/tests the archive
-before publication. Until publication, use an explicitly selected reviewed manifest:
+OpenForma is the sole public distribution owner. The installed Python version
+selects `Mapped-Assembly/OpenForma/releases/download/openforma-v<VERSION>/workspace.json`
+(Windows uses `workspace-windows-x86_64.json`). Its release pipeline tests both
+archives before publishing immutable assets and the matching Python package.
+For an unpublished candidate, explicitly select its reviewed test manifest:
 
 ```sh
 forma install --workspace ./my-project --manifest https://YOUR-DISTRIBUTION/workspace.json

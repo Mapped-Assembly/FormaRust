@@ -13,6 +13,17 @@ const wasm=await readFile(join(runtime,'pkg/forma_wasm_bg.wasm'));
 const canonical=value=>Array.isArray(value)?value.map(canonical):value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(k=>[k,canonical(value[k])])):value;
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 const temp=await mkdtemp(join(tmpdir(),'forma-execution-'));
+const evidence={};
+let browser,page;
+const requests=[],errors=[];
+if(process.env.FORMA_BROWSER_URL){
+ const {chromium}=await import(process.env.FORMA_PLAYWRIGHT_MODULE||'@playwright/test');
+ browser=await chromium.launch({headless:true,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+ page=await browser.newPage({viewport:{width:1100,height:760}});
+ page.on('pageerror',error=>errors.push(error.message));
+ page.on('request',request=>requests.push(request.url()));
+ await page.route('**/*',route=>new URL(route.request().url()).origin===new URL(process.env.FORMA_BROWSER_URL).origin?route.continue():route.abort());
+}
 async function execute(folder,packageName='machine-package.json',taskName='task.json') {
  const files=new Map();
  async function walk(dir=''){for(const f of await readdir(join(folder,dir),{withFileTypes:true})){const path=join(dir,f.name);if(f.isDirectory())await walk(path);else files.set(path,new Uint8Array(await readFile(join(folder,path))));}}
@@ -30,7 +41,22 @@ async function execute(folder,packageName='machine-package.json',taskName='task.
   for(const [axis,value] of Object.entries(nativeReport.receipts[i].positions))
    assert(Math.abs(wasmReport.receipts[i].positions[axis]-value)<.2,`Receipt ${i}, ${axis}: native/WASM disagreement`);
  }
- return {native:nativeReport,wasm:wasmReport};
+ let browserReport;
+ if(page){
+  await page.goto(new URL('/?runtime=wasm',process.env.FORMA_BROWSER_URL).href);
+  await page.getByLabel('Package filename').fill(packageName);
+  await page.getByLabel('Task filename').fill(taskName);
+  await page.getByLabel('Package folder').setInputFiles(folder);
+  await page.getByRole('button',{name:'Run',exact:true}).click({timeout:60000});
+  await page.waitForFunction(()=>['completed','faulted'].includes(JSON.parse(document.querySelector('[data-testid="execution-snapshot"]')?.textContent||'{}').status),null,{timeout:60000});
+  browserReport=JSON.parse(await page.getByTestId('execution-snapshot').textContent());
+  assert.equal(browserReport.status,nativeReport.status);
+  assert.deepEqual(browserReport.receipts.map(r=>r.action_id),nativeReport.receipts.map(r=>r.action_id));
+  for(const [axis,value] of Object.entries(nativeReport.feedback.positions))
+   assert(Math.abs(browserReport.feedback.positions[axis]-value)<.2,`Browser physical mismatch: ${axis}`);
+  if(process.env.FORMA_EXECUTION_EVIDENCE)await page.screenshot({path:join(process.env.FORMA_EXECUTION_EVIDENCE,`${requests.length}-${browserReport.status}.png`)});
+ }
+ return {native:nativeReport,wasm:wasmReport,...browserReport?{browser:browserReport}:{}};
 }
 try {
  const fixture=join(root,'fixtures/runtime-slide');
@@ -47,7 +73,7 @@ try {
  await writeFile(join(temp,'model.xml'),xml);
  const blocked=await execute(temp);assert.equal(blocked.native.status,'faulted');
  for(const r of Object.values(blocked)){assert.equal(r.receipts.length,0);assert(r.feedback.positions.slide<12);assert(r.feedback.observations.max_penetration_mm>0);}
- console.log(JSON.stringify({slide:positive,collision:blocked},null,2));
+ Object.assign(evidence,{slide:positive,collision:blocked});
  // Independent multi-axis cell: separate rotary and linear bodies, no slide fixture reuse.
  const cell=join(temp,'indexing-cell');
  const {mkdir}=await import('node:fs/promises');
@@ -89,6 +115,12 @@ try {
   assert(Math.abs(report.feedback.positions.azimuth-45)<=.2);
   assert(report.feedback.observations['body:transfer:y_mm']<200);
  }
- console.log(JSON.stringify({indexingCell:indexed,impossibleFeedback:gated},null,2));
+ Object.assign(evidence,{indexingCell:indexed,impossibleFeedback:gated});
  if(process.argv[2]){const folder=resolve(process.argv[2]);for(const [p,t] of [['machine-package.json','task-grip-margin.json'],['machine-package-lane-b.json','task-lane-b.json']]){const result=await execute(folder,p,t);assert.equal(result.native.status,'completed');assert.equal(result.native.receipts.length,11);console.log(JSON.stringify({package:p,...result}));}}
-}finally{await rm(temp,{recursive:true,force:true});}
+ if(page){
+  assert.deepEqual(errors,[]);
+  assert(requests.some(url=>url.includes('.wasm')),'Browser did not load packaged WASM');
+  assert(!requests.some(url=>url.includes('/v1/')||url.includes('/api/')),'Physical task unexpectedly used an HTTP runtime');
+ }
+ console.log(JSON.stringify(evidence,null,2));
+}finally{await browser?.close();await rm(temp,{recursive:true,force:true});}

@@ -21,7 +21,11 @@ def run(*args: str, cwd: Path = ROOT) -> str:
     command = list(args)
     if os.name == 'nt' and command[0] == 'npm':
         command = ['cmd.exe', '/d', '/s', '/c', 'npm', *command[1:]]
-    return subprocess.check_output(command, cwd=cwd, text=True).strip()
+    try:
+        return subprocess.check_output(command, cwd=cwd, text=True).strip()
+    except subprocess.CalledProcessError as error:
+        print(error.output, file=sys.stderr)
+        raise
 
 
 def main() -> None:
@@ -64,6 +68,8 @@ def main() -> None:
         parser.error("OI checkout does not match --oi-revision")
     if run("git", "status", "--porcelain", "--untracked-files=no", cwd=oi):
         parser.error("Commit OI changes before packaging")
+    if run("git", "status", "--porcelain", "--untracked-files=no"):
+        parser.error("Commit FormaRust changes before packaging so native and WASM share an exact revision")
     # The wheel is a build-time source of the pinned engine, not a user runtime.
     from importlib.metadata import distribution
     mujoco = distribution("mujoco")
@@ -103,6 +109,11 @@ def main() -> None:
         # Keep the exact bindings for installed headless parity acceptance too.
         shutil.copytree(ROOT / "bindings/browser", bundle / "runtime",
                         ignore=shutil.ignore_patterns("*.tgz"))
+        for entry in mujoco.files or []:
+            if ".dist-info/licenses/" in str(entry):
+                destination = bundle / "licenses/mujoco" / Path(entry).name
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(mujoco.locate_file(entry), destination)
         shutil.copytree(oi / "dist", bundle / "ui")
         shutil.copytree(ROOT / "fixtures", bundle / "fixtures")
         client_source = ROOT / "python"
@@ -151,6 +162,11 @@ def main() -> None:
         if args.openforma_wheel:
             manifest["openforma_release"] = {"version": args.openforma_version,
                 "wheel_sha256": hashlib.sha256(args.openforma_wheel.read_bytes()).hexdigest()}
+        manifest["runtime"]["files"] = {
+            path.relative_to(bundle).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+            for folder in ("bin", "lib", "runtime", "ui")
+            for path in sorted((bundle / folder).rglob("*")) if path.is_file()
+        }
         (bundle / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
         shutil.copy2(ROOT / ("docs/workspace-launcher.md" if args.workspace_openforma_revision else "docs/agent-demo.md" if args.agent_openforma_revision else "docs/installed-demo.md"), bundle / "README.md")
         args.output.parent.mkdir(parents=True, exist_ok=True)
