@@ -340,6 +340,7 @@ impl Scene {
                 "Logical items require snapshot 0.4.0",
             ));
         }
+        let instance_ids: HashSet<_> = self.instances.iter().map(|i| i.id.as_str()).collect();
         let mut item_ids = HashSet::new();
         let mut members = HashSet::new();
         for item in &self.items {
@@ -360,7 +361,7 @@ impl Scene {
                 ));
             }
             for id in &item.instance_ids {
-                if !self.instances.iter().any(|instance| &instance.id == id) {
+                if !instance_ids.contains(id.as_str()) {
                     return Err(Error::new(
                         "REFERENCE",
                         id,
