@@ -43,8 +43,12 @@ fn resolve(
             Ok(())
         });
     match verified {
-        Ok(()) => json!({"asset":result.asset,"manifest_path":result.manifest_path,"status":"resolved"}),
-        Err(error) => json!({"asset":result.asset,"manifest_path":result.manifest_path,"status":"unresolved","error":error,"next_step":"Restore the exact pinned manifest and artifact bytes under the configured asset workspace; do not substitute another version"}),
+        Ok(()) => {
+            json!({"asset":result.asset,"manifest_path":result.manifest_path,"status":"resolved"})
+        }
+        Err(error) => {
+            json!({"asset":result.asset,"manifest_path":result.manifest_path,"status":"unresolved","error":error,"next_step":"Restore the exact pinned manifest and artifact bytes under the configured asset workspace; do not substitute another version"})
+        }
     }
 }
 
