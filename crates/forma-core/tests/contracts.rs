@@ -253,3 +253,33 @@ fn logical_items_are_explicit_disjoint_and_round_trip_without_reparenting() {
     value["schema_version"] = json!("0.3.0");
     assert!(Scene::from_json(&value.to_string()).is_err());
 }
+
+#[test]
+fn large_inventory_membership_resolves_only_instance_ids() {
+    let mut s = scene();
+    s.schema_version = "0.4.0".into();
+    let template = s.instances[0].clone();
+    s.instances = (0..4096)
+        .map(|index| {
+            let mut instance = template.clone();
+            instance.id = format!("component-{index}");
+            instance
+        })
+        .collect();
+    s.items = (0..512)
+        .map(|index| forma_core::SceneItem {
+            id: format!("assembly-{index}"),
+            name: "Repeated assembly".into(),
+            instance_ids: (index * 8..index * 8 + 8)
+                .map(|member| format!("component-{member}"))
+                .collect(),
+        })
+        .collect();
+    assert_eq!(s.assets.len(), 1);
+    s.validate().unwrap();
+    s.regions.push(region("planning-only", None));
+    s.items[511].instance_ids[7] = "planning-only".into();
+    assert_error(&s, "REFERENCE");
+    s.items[511].instance_ids[7] = "component-0".into();
+    assert_error(&s, "DUPLICATE_ID");
+}
