@@ -33,7 +33,7 @@ async function execute(folder,packageName='machine-package.json',taskName='task.
  assert(native.stdout, native.stderr);const nativeReport=JSON.parse(native.stdout);
  const sim=await openRuntime(files,packageName,taskName,{module_or_path:wasm});
  let wasmReport;
- try{sim.start();for(let i=0;i<10000&&sim.snapshot().status==='running';i++){try{sim.advance(.02);}catch(error){assert.equal(sim.snapshot().status,'faulted',String(error));}}wasmReport=sim.snapshot();}
+ try{sim.start();for(let i=0;i<10000&&sim.snapshot().status==='running';i++){try{sim.advance(.02);}catch(error){assert.equal(sim.snapshot().status,'faulted',String(error));}}wasmReport={...sim.snapshot(),engine_version:sim.engineVersion};}
  finally{sim.dispose();}
  assert.equal(wasmReport.status,nativeReport.status);
  assert.deepEqual(wasmReport.receipts.map(r=>r.action_id),nativeReport.receipts.map(r=>r.action_id));
@@ -52,6 +52,11 @@ async function execute(folder,packageName='machine-package.json',taskName='task.
   browserReport=JSON.parse(await page.getByTestId('execution-snapshot').textContent());
   assert.equal(browserReport.status,nativeReport.status);
   assert.deepEqual(browserReport.receipts.map(r=>r.action_id),nativeReport.receipts.map(r=>r.action_id));
+  for(let i=0;i<nativeReport.receipts.length;i++){
+   assert.equal(browserReport.receipts[i].status,nativeReport.receipts[i].status);
+   for(const [axis,value] of Object.entries(nativeReport.receipts[i].positions))
+    assert(Math.abs(browserReport.receipts[i].positions[axis]-value)<.2,`Browser receipt ${i}, ${axis}`);
+  }
   for(const [axis,value] of Object.entries(nativeReport.feedback.positions))
    assert(Math.abs(browserReport.feedback.positions[axis]-value)<.2,`Browser physical mismatch: ${axis}`);
   if(process.env.FORMA_EXECUTION_EVIDENCE)await page.screenshot({path:join(process.env.FORMA_EXECUTION_EVIDENCE,`${requests.length}-${browserReport.status}.png`)});

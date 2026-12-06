@@ -72,7 +72,6 @@ def main() -> None:
         failed=subprocess.run([str(cli),'start','--workspace',str(workspace),'--port',str(occupied_port),'--no-browser'],cwd=root,env=env,capture_output=True,text=True,timeout=60)
         assert failed.returncode and 'ready' not in failed.stdout,failed
         assert occupied.getsockname()[1]==occupied_port
-        occupied.close()
         service=subprocess.Popen([str(cli),'start','--workspace',str(workspace),'--no-browser'],cwd=root,env=env,stdout=subprocess.PIPE,text=True)
         agents=[]
         try:
@@ -116,6 +115,9 @@ def main() -> None:
             else:
                 service.terminate()
             assert service.wait(timeout=20)==0
+            with socket.create_connection(('127.0.0.1',occupied_port),timeout=2):
+                pass
+            occupied.close()
 
 
 if __name__=='__main__':

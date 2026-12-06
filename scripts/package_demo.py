@@ -96,6 +96,9 @@ def main() -> None:
     if (oi / "node_modules/@forma/runtime/pkg/forma_wasm_bg.wasm").read_bytes() != (ROOT / "bindings/browser/pkg/forma_wasm_bg.wasm").read_bytes():
         raise RuntimeError("Dashboard WASM does not match the native source build")
     run("npm", "run", "build", cwd=oi)
+    wasm_digest = hashlib.sha256((ROOT / "bindings/browser/pkg/forma_wasm_bg.wasm").read_bytes()).hexdigest()
+    if not any(hashlib.sha256(path.read_bytes()).hexdigest() == wasm_digest for path in (oi / "dist").rglob("*.wasm")):
+        raise RuntimeError("Built dashboard does not contain the matching Rust WASM binary")
     with tempfile.TemporaryDirectory() as work:
         bundle = Path(work) / "forma-demo"
         (bundle / "bin").mkdir(parents=True)
@@ -153,7 +156,7 @@ def main() -> None:
             "native_features": ["mujoco"], "native_mujoco": mujoco.version,
             "wasm_mujoco_package": json.loads((ROOT / "bindings/browser/package.json").read_text())["dependencies"]["@mujoco/mujoco"],
             "wasm_bindgen": run("wasm-bindgen", "--version"),
-            "wasm_sha256": hashlib.sha256((ROOT / "bindings/browser/pkg/forma_wasm_bg.wasm").read_bytes()).hexdigest(),
+            "wasm_sha256": wasm_digest,
             "native_sha256": hashlib.sha256((bundle / ("bin/forma-service" + suffix)).read_bytes()).hexdigest(),
         }
         if args.workspace_openforma_revision:

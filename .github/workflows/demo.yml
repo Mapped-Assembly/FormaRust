@@ -9,18 +9,24 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: Mapped-Assembly/OpenIndustries
-          ref: 116d7fb8092c4583f6fdd59e76df651472161b38
+          ref: 3560d6b47b7e871a6f85ec5623bd0575cdba3db1
           path: consumer
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: python scripts/package_demo.py --oi consumer --oi-revision 116d7fb8092c4583f6fdd59e76df651472161b38 --output dist/forma-demo-linux-x86_64.tar.gz
+      - run: |
+          pip install mujoco==3.3.7 patchelf
+          cargo install wasm-bindgen-cli --version 0.2.108 --locked
+          python scripts/package_demo.py --oi consumer --oi-revision 3560d6b47b7e871a6f85ec5623bd0575cdba3db1 --output dist/forma-demo-linux-x86_64.tar.gz
+          tar xzf dist/forma-demo-linux-x86_64.tar.gz -C dist
       - name: Check identity against the real service
-        run: FORMA_SERVICE_BIN="$GITHUB_WORKSPACE/target/release/forma-service" node --import tsx scripts/rust-identity-test.mjs
+        run: FORMA_SERVICE_BIN="$GITHUB_WORKSPACE/dist/forma-demo/bin/forma-service" node --import tsx scripts/rust-identity-test.mjs
         working-directory: consumer
       - run: npx playwright install --with-deps chromium
         working-directory: consumer
