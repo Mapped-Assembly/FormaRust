@@ -87,10 +87,14 @@ https://github.com/Mapped-Assembly/OpenForma/actions/runs/47697827807 .
 
 ## Remaining gates
 
-Windows native compilation passed in the first CI attempt; packaging then selected
-WSL's `bash` rather than Git Bash. The packager now selects Git Bash explicitly.
-Windows installed acceptance is pending the linked final CI run; Linux success is
-not Windows evidence.
+Linux and Windows release validation subsequently passed in
+https://github.com/Mapped-Assembly/OpenForma/actions/runs/47698632495 .
+This run used OpenForma `f2145c76ba74b029c7fa93fb23b8ed4b68a9c1d2`,
+pinning FormaRust `11ffeb92becd4c8e3ffa13ee46258b8a0f0e4e7f` and the OI revision
+above. Both platform jobs passed packaging and installed CLI/MCP and browser
+acceptance. Windows Git Bash discovery now handles the runner's Git layout.
+These are separate CI artifacts, not the locally hashed archive above.
+The publication jobs were skipped.
 
 Companion PR review/approval and an authorized later OpenForma release are still
 required. Published 0.4.5 assets have not been replaced. The tested candidate uses
