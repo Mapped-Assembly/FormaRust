@@ -42,5 +42,47 @@ try {
  const blocked=await execute(temp);assert.equal(blocked.native.status,'faulted');
  for(const r of Object.values(blocked)){assert.equal(r.receipts.length,0);assert(r.feedback.positions.slide<12);assert(r.feedback.observations.max_penetration_mm>0);}
  console.log(JSON.stringify({slide:positive,collision:blocked},null,2));
+ // Independent multi-axis cell: separate rotary and linear bodies, no slide fixture reuse.
+ const cell=join(temp,'indexing-cell');
+ const {mkdir}=await import('node:fs/promises');
+ await mkdir(cell);
+ const model='<mujoco><compiler angle="radian"/><option timestep="0.002"/><worldbody><body name="index_table" pos="0 0 .3"><joint name="turn" type="hinge" axis="0 0 1" range="-1.57 1.57"/><geom name="table" type="box" size=".08 .04 .02" mass="1"/></body><body name="transfer" pos=".5 0 .3"><joint name="feed" type="slide" axis="0 1 0" range="0 .15"/><geom name="carriage" type="box" size=".04 .04 .02" mass="1"/></body></worldbody><actuator><position name="turn_motor" joint="turn" kp="20" kv="1" ctrllimited="true" ctrlrange="-1.57 1.57"/><position name="feed_motor" joint="feed" kp="1000" kv="40" ctrllimited="true" ctrlrange="0 .15"/></actuator></mujoco>';
+ const definition={machine_id:'indexing-cell',axes:[
+  {axis_id:'azimuth',label:'Index angle',unit:'degree',minimum:-80,maximum:80,neutral:0,max_rate:60},
+  {axis_id:'feed',label:'Transfer',unit:'mm',minimum:0,maximum:150,neutral:0,max_rate:100}
+ ]};
+ const cellConfig={format:'forma.mujoco-joints',version:1,definition,model:'model.xml',artifacts:[{path:'model.xml',sha256:hash(model)}],bindings:{azimuth:{joint:'turn',actuator:'turn_motor',control:'position'},feed:{joint:'feed',actuator:'feed_motor',control:'position'}},physical_limits:null};
+ const cellPin=hash(JSON.stringify(canonical(cellConfig)));
+ const action=(action_id,targets,conditions=[])=>({action_id,handler:'move',parameters:{},parameter_axes:{},targets,rates:{azimuth:60,feed:100},tool_parameters:[],completion:{source:'simulated',positions:true,tolerance:.2,conditions,dwell_s:.1,timeout_s:4}});
+ const cellPackage={format:'forma.machine-package',version:1,definition,adapter:{configuration_sha256:cellPin},actions:[
+  action('index',{azimuth:45}),
+  action('transfer',{feed:70},[{observation:'body:transfer:y_mm',operator:'gte',value:69}]),
+  action('return',{azimuth:-30,feed:0})
+ ]};
+ const cellTask={format:'forma.native-runtime-task',version:1,machine_id:definition.machine_id,configuration_sha256:cellPin,actions:['index','transfer','return'].map(action_id=>({action_id,parameters:{}}))};
+ for(const [name,data] of Object.entries({'configuration.json':cellConfig,'machine-package.json':cellPackage,'task.json':cellTask}))await writeFile(join(cell,name),JSON.stringify(data));
+ await writeFile(join(cell,'model.xml'),model);
+ const indexed=await execute(cell);
+ for(const report of Object.values(indexed)){
+  assert.equal(report.status,'completed');
+  assert.deepEqual(report.receipts.map(r=>r.action_id),['index','transfer','return']);
+  assert(Math.abs(report.receipts[0].positions.azimuth-45)<=.2);
+  assert(Math.abs(report.receipts[0].positions.feed)<=.2);
+  assert(Math.abs(report.receipts[1].positions.azimuth-45)<=.2);
+  assert(report.receipts[1].observations['body:transfer:y_mm']>=69);
+  assert(Math.abs(report.feedback.positions.azimuth+30)<=.2);
+  assert(Math.abs(report.feedback.positions.feed)<=.2);
+ }
+ // Impossible observation: the subsequent action must never execute.
+ cellPackage.actions[1].completion.conditions[0].value=200;
+ await writeFile(join(cell,'machine-package.json'),JSON.stringify(cellPackage));
+ const gated=await execute(cell);
+ for(const report of Object.values(gated)){
+  assert.equal(report.status,'faulted');
+  assert.deepEqual(report.receipts.map(r=>r.action_id),['index']);
+  assert(Math.abs(report.feedback.positions.azimuth-45)<=.2);
+  assert(report.feedback.observations['body:transfer:y_mm']<200);
+ }
+ console.log(JSON.stringify({indexingCell:indexed,impossibleFeedback:gated},null,2));
  if(process.argv[2]){const folder=resolve(process.argv[2]);for(const [p,t] of [['machine-package.json','task-grip-margin.json'],['machine-package-lane-b.json','task-lane-b.json']]){const result=await execute(folder,p,t);assert.equal(result.native.status,'completed');assert.equal(result.native.receipts.length,11);console.log(JSON.stringify({package:p,...result}));}}
 }finally{await rm(temp,{recursive:true,force:true});}
