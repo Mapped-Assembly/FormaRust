@@ -119,6 +119,7 @@ pub fn import(input: &str, scene_id: &str) -> Result<Scene, Error> {
     }
     let scene = Scene {
         dependencies: Vec::new(),
+        items: Vec::new(),
         schema_version: SCHEMA_VERSION.into(),
         id: scene_id.into(),
         revision: 0,

@@ -43,6 +43,11 @@ pub enum Operation {
         /// Existing binding identity.
         dependency_id: String,
     },
+    /// Replace the logical item inventory without modifying physical state or frames.
+    SetItems {
+        /// Complete item inventory; an empty list exposes each instance individually.
+        items: Vec<crate::SceneItem>,
+    },
     /// Restore the preceding committed edit as a new revision.
     Undo {},
     /// Reapply the next undone edit as a new revision.
@@ -85,13 +90,26 @@ pub struct Receipt {
     pub scene_revision: u64,
 }
 
+/// Supported scene edit operations, shared by all capability endpoints.
+pub const SUPPORTED_OPERATIONS: [&str; 9] = [
+    "set_instance_transform",
+    "create_region",
+    "set_region_bounds",
+    "undo",
+    "redo",
+    "set_dependency",
+    "set_dependencies",
+    "set_items",
+    "remove_dependency",
+];
+
 /// Advertised editing scope for clients.
 #[derive(Debug, Clone, Serialize)]
 pub struct Capabilities {
     /// Command/snapshot contract version.
     pub schema_version: &'static str,
     /// Exact supported operation names.
-    pub operations: [&'static str; 8],
+    pub operations: [&'static str; SUPPORTED_OPERATIONS.len()],
     /// Supported region coordinate frames.
     pub region_frames: [&'static str; 2],
     /// Whether edits are permitted in this session now.
@@ -104,6 +122,7 @@ pub struct Capabilities {
 
 #[derive(Clone)]
 struct Layout {
+    items: Vec<crate::SceneItem>,
     instances: Vec<Instance>,
     regions: Vec<Region>,
     dependencies: Vec<crate::dependencies::Dependency>,
@@ -111,12 +130,14 @@ struct Layout {
 impl Layout {
     fn capture(scene: &Scene) -> Self {
         Self {
+            items: scene.items.clone(),
             instances: scene.instances.clone(),
             regions: scene.regions.clone(),
             dependencies: scene.dependencies.clone(),
         }
     }
     fn restore(&self, scene: &mut Scene) {
+        scene.items = self.items.clone();
         scene.instances = self.instances.clone();
         scene.regions = self.regions.clone();
         scene.dependencies = self.dependencies.clone();
@@ -181,16 +202,7 @@ impl Editor {
     pub fn capabilities(&self) -> Capabilities {
         Capabilities {
             schema_version: SCHEMA_VERSION,
-            operations: [
-                "set_instance_transform",
-                "create_region",
-                "set_region_bounds",
-                "undo",
-                "redo",
-                "set_dependency",
-                "set_dependencies",
-                "remove_dependency",
-            ],
+            operations: SUPPORTED_OPERATIONS,
             region_frames: ["scene", "parent"],
             edits_enabled: !self.simulation_active,
             physical_geometry_edits: false,
@@ -250,6 +262,10 @@ impl Editor {
         })?;
         let mut candidate = self.scene.clone();
         match &command.action {
+            Operation::SetItems { items } => {
+                candidate.schema_version = "0.4.0".into();
+                candidate.items = items.clone();
+            }
             Operation::SetInstanceTransform {
                 instance_id,
                 transform,
@@ -276,7 +292,9 @@ impl Editor {
                 region.size_xz_m = *size_xz_m;
             }
             Operation::SetDependency { dependency } => {
-                candidate.schema_version = "0.3.0".into();
+                if candidate.schema_version != "0.4.0" {
+                    candidate.schema_version = "0.3.0".into();
+                }
                 if let Some(existing) = candidate
                     .dependencies
                     .iter_mut()
@@ -296,7 +314,9 @@ impl Editor {
                         "Provide nonempty uniquely identified dependencies",
                     ));
                 }
-                candidate.schema_version = "0.3.0".into();
+                if candidate.schema_version != "0.4.0" {
+                    candidate.schema_version = "0.3.0".into();
+                }
                 for dependency in dependencies {
                     if let Some(existing) = candidate
                         .dependencies

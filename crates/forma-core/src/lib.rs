@@ -171,11 +171,23 @@ pub enum SelectionTarget {
     Region(String),
 }
 
+/// Explicit logical item membership, independent of transform parents and runtime bindings.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SceneItem {
+    /// Stable identity for this item instance (not the shared asset type).
+    pub id: String,
+    /// User-facing instance name.
+    pub name: String,
+    /// Exact component instances belonging to this item; membership cannot overlap.
+    pub instance_ids: Vec<String>,
+}
+
 /// Versioned editable snapshot with an opaque source archive.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Scene {
-    /// Legacy 0.1.0, version pins in 0.2.0, or semantic dependencies in 0.3.0.
+    /// Legacy 0.1.0, pins in 0.2.0, dependencies in 0.3.0, logical items in 0.4.0.
     pub schema_version: String,
     /// Caller-supplied stable scene ID.
     pub id: String,
@@ -189,6 +201,9 @@ pub struct Scene {
     pub assets: Vec<AssetReference>,
     /// Placed instances.
     pub instances: Vec<Instance>,
+    /// Logical item inventory; unlisted instances remain standalone items.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub items: Vec<SceneItem>,
     /// Planning regions, not physical geometry.
     pub regions: Vec<Region>,
     /// Declared selections, attachments and runtime bindings.
@@ -216,6 +231,7 @@ impl Scene {
         if self.schema_version != SCHEMA_VERSION
             && self.schema_version != "0.2.0"
             && self.schema_version != "0.3.0"
+            && self.schema_version != "0.4.0"
         {
             return Err(Error::new(
                 "SCHEMA",
@@ -224,6 +240,7 @@ impl Scene {
             ));
         }
         if self.schema_version != "0.3.0"
+            && self.schema_version != "0.4.0"
             && (!self.dependencies.is_empty() || self.assets.iter().any(|a| a.semantics.is_some()))
         {
             return Err(Error::new(
@@ -329,6 +346,50 @@ impl Scene {
                     return Err(Error::new("CYCLE", id, "Parent graph contains a cycle"));
                 }
                 current = parents.get(node).copied().flatten();
+            }
+        }
+        if !self.items.is_empty() && self.schema_version != "0.4.0" {
+            return Err(Error::new(
+                "SCHEMA",
+                "items",
+                "Logical items require snapshot 0.4.0",
+            ));
+        }
+        let instance_ids: HashSet<_> = self.instances.iter().map(|i| i.id.as_str()).collect();
+        let mut item_ids = HashSet::new();
+        let mut members = HashSet::new();
+        for item in &self.items {
+            identifier(&item.id, "items.id")?;
+            identifier(&item.name, "items.name")?;
+            if !item_ids.insert(&item.id) || parents.contains_key(item.id.as_str()) {
+                return Err(Error::new(
+                    "DUPLICATE_ID",
+                    &item.id,
+                    "Item identity must be unique",
+                ));
+            }
+            if item.instance_ids.is_empty() {
+                return Err(Error::new(
+                    "REFERENCE",
+                    &item.id,
+                    "Item requires component instances",
+                ));
+            }
+            for id in &item.instance_ids {
+                if !instance_ids.contains(id.as_str()) {
+                    return Err(Error::new(
+                        "REFERENCE",
+                        id,
+                        "Item references a missing instance",
+                    ));
+                }
+                if !members.insert(id) {
+                    return Err(Error::new(
+                        "DUPLICATE_ID",
+                        id,
+                        "Instance belongs to multiple items or is repeated",
+                    ));
+                }
             }
         }
         dependencies::validate(self)?;

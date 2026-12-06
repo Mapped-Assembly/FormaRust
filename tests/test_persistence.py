@@ -63,6 +63,19 @@ class PersistenceTests(unittest.TestCase):
             self.client.open_saved("restart")
         self.assertEqual(self.client.snapshot("restart"), expected)
 
+    def test_item_inventory_survives_restart(self) -> None:
+        """Presentation membership persists without changing component identities or poses."""
+        before = self.client.load_oi("items", FIXTURE)
+        self.client.command("items", 0, {"operation": "set_items", "items": [
+            {"id": "table-item", "name": "table_1", "instance_ids": ["table-01"]}
+        ]}, command_id="group")
+        expected = self.client.snapshot("items")
+        self.assertEqual(expected["instances"], before["instances"])
+        self.client.save("items", 1)
+        self.stop()
+        self.start()
+        self.assertEqual(self.client.open_saved("items"), expected)
+
     def test_failed_write_stale_save_and_corrupt_load_preserve_state(self) -> None:
         """Disk write failure and invalid load cannot replace good bytes or live state."""
         scene = self.client.load_oi("safe", FIXTURE)
