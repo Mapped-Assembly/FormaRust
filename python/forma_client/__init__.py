@@ -143,6 +143,14 @@ class Client:
         """Read authoring status and its separate scene-application outcome."""
         return self._request("GET", "/v1/jobs/" + quote(job_id, safe=""))["job"]
 
+    def job_artifact_status(self, job_id: str) -> dict[str, Any]:
+        """Verify the exact authored result without changing its recovered job state."""
+        return self._request("GET", "/v1/jobs/" + quote(job_id, safe="") + "/artifact-status")
+
+    def scene_artifact_status(self, scene_id: str) -> dict[str, Any]:
+        """Check registered filesystem pins against the current workspace and revision."""
+        return self._request("GET", self._scene_path(scene_id) + "/artifact-status")
+
     def cancel_job(self, job_id: str) -> dict[str, Any]:
         """Cancel queued/running work; a completed job cannot be retroactively cancelled."""
         return self._request("POST", "/v1/jobs/" + quote(job_id, safe="") + "/cancel", {})["job"]
