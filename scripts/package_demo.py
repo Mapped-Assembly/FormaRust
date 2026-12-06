@@ -157,6 +157,7 @@ def main() -> None:
             "native_features": ["mujoco"], "native_mujoco": mujoco.version,
             "wasm_mujoco_package": json.loads((ROOT / "bindings/browser/package.json").read_text())["dependencies"]["@mujoco/mujoco"],
             "wasm_bindgen": run("wasm-bindgen", "--version"),
+            "node": run("node", "--version"),
             "wasm_sha256": wasm_digest,
             "native_sha256": hashlib.sha256((bundle / ("bin/forma-service" + suffix)).read_bytes()).hexdigest(),
         }
