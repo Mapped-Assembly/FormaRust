@@ -44,7 +44,8 @@ jobs:
         run: |
           pip install mujoco==3.3.7 patchelf
           cargo install wasm-bindgen-cli --version 0.2.108 --locked
-          python scripts/package_demo.py --oi consumer --oi-revision "$(git -C consumer rev-parse HEAD)" --workspace-openforma-revision a6256c2386ef33f5e87fa159b10af553f209f91d --output dist/forma-workspace-linux-x86_64.tar.gz
+          python -m pip wheel --no-deps --wheel-dir release-wheels 'https://github.com/Mapped-Assembly/OpenForma/archive/a6256c2386ef33f5e87fa159b10af553f209f91d.zip'
+          python scripts/package_demo.py --oi consumer --oi-revision "$(git -C consumer rev-parse HEAD)" --workspace-openforma-revision a6256c2386ef33f5e87fa159b10af553f209f91d --openforma-wheel release-wheels/*.whl --openforma-version 0.4.5 --output dist/forma-workspace-linux-x86_64.tar.gz
       - name: Automatic install and real MCP onboarding
         run: python scripts/installed-distribution-test.py dist/forma-workspace-linux-x86_64.tar.gz
       - name: Install browser for acceptance only

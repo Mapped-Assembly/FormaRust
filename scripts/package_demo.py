@@ -86,7 +86,15 @@ def main() -> None:
             shutil.copy2(engine / "libmujoco.so.3.3.7", link / "libmujoco.so")
             os.environ["MUJOCO_DYNAMIC_LINK_DIR"] = str(link)
         run("cargo", "build", "--locked", "--release", "-p", "forma-service", "--features", "mujoco")
-    bash = str(Path(shutil.which("git")).resolve().parents[1] / "bin/bash.exe") if os.name == "nt" else "bash"
+    bash = "bash"
+    if os.name == "nt":
+        # Git may resolve from cmd/, bin/, or mingw64/bin/ depending on PATH.
+        git = Path(shutil.which("git")).resolve()
+        candidates = [parent / suffix for parent in git.parents
+                      for suffix in ("bin/bash.exe", "usr/bin/bash.exe")]
+        bash = str(next((path for path in candidates if path.is_file()), ""))
+        if not bash:
+            raise RuntimeError(f"Git Bash not found beside {git}")
     run(bash, "scripts/build-browser.sh")
     run("npm", "ci", cwd=ROOT / "bindings/browser")
     run("npm", "ci", cwd=oi)
