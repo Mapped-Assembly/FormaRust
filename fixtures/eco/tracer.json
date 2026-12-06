@@ -1,0 +1,86 @@
+{
+  "schema_id": "forma.eco/1",
+  "id": "synthetic-contaminated-site",
+  "scene": null,
+  "provenance": {
+    "evidence_status": "synthetic-prototype",
+    "sources": [
+      "ecoir_example.zip sha256:2a10e222a03fd328d83b2904a993502735d0dbc00662c3d27e29589ab5a4f580"
+    ],
+    "assumptions": [
+      "All values synthetic",
+      "Fixed well-mixed water volumes; water flow and hydraulic heads are not solved",
+      "Treatment is a lumped net contaminant capture coefficient, not a pump design",
+      "No new contamination or chemical reaction",
+      "No claim about health, regulatory compliance or cleanup completion",
+      "Original region metadata: [{\"id\": \"source_soil\", \"initial_mass_kg\": 100, \"kind\": \"soil_inventory\"}, {\"id\": \"upgradient_aquifer\", \"initial_mass_kg\": 0, \"kind\": \"well_mixed_water\", \"water_volume_m3\": 1000}, {\"id\": \"downgradient_aquifer\", \"initial_mass_kg\": 0, \"kind\": \"well_mixed_water\", \"water_volume_m3\": 2000}, {\"id\": \"offsite_export\", \"initial_mass_kg\": 0, \"kind\": \"boundary_ledger\"}, {\"id\": \"captured_waste\", \"initial_mass_kg\": 0, \"kind\": \"waste_ledger\"}]"
+    ]
+  },
+  "model": {
+    "kind": "conservative_tracer",
+    "parameters": {
+      "substance_id": "tracer",
+      "mass_unit": "kg",
+      "step_days": 1,
+      "duration_days": 365,
+      "regions": [
+        {
+          "id": "source_soil",
+          "initial_mass_kg": 100
+        },
+        {
+          "id": "upgradient_aquifer",
+          "initial_mass_kg": 0
+        },
+        {
+          "id": "downgradient_aquifer",
+          "initial_mass_kg": 0
+        },
+        {
+          "id": "offsite_export",
+          "initial_mass_kg": 0
+        },
+        {
+          "id": "captured_waste",
+          "initial_mass_kg": 0
+        }
+      ],
+      "exchanges": [
+        {
+          "id": "leaching",
+          "from": "source_soil",
+          "to": "upgradient_aquifer",
+          "fraction_per_day": 0.005,
+          "enabled_in": null
+        },
+        {
+          "id": "groundwater_transport",
+          "from": "upgradient_aquifer",
+          "to": "downgradient_aquifer",
+          "fraction_per_day": 0.02,
+          "enabled_in": null
+        },
+        {
+          "id": "boundary_export",
+          "from": "downgradient_aquifer",
+          "to": "offsite_export",
+          "fraction_per_day": 0.01,
+          "enabled_in": null
+        },
+        {
+          "id": "treatment_capture",
+          "from": "upgradient_aquifer",
+          "to": "captured_waste",
+          "fraction_per_day": 0.04,
+          "enabled_in": [
+            "remediation"
+          ]
+        }
+      ],
+      "scenarios": [
+        "baseline",
+        "remediation"
+      ]
+    }
+  }
+}

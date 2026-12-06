@@ -1,6 +1,7 @@
 //! Shared scene and task authority. Engine and display bindings supply platform I/O.
 #![warn(missing_docs)]
 pub mod dependencies;
+pub mod eco;
 pub mod edit;
 pub mod execution;
 mod frames;

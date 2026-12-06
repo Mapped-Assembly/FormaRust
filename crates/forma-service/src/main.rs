@@ -133,10 +133,26 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             return Err("Build forma-service with --features mujoco for native execution".into());
         }
     }
+    if args.as_slice() == ["eco-evaluate"] {
+        #[derive(serde::Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Input {
+            document: forma_core::eco::Document,
+            scene: Option<forma_core::Scene>,
+        }
+        let mut input = String::new();
+        io::stdin().read_to_string(&mut input)?;
+        let request: Input = serde_json::from_str(&input)?;
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&request.document.evaluate(request.scene.as_ref())?)?
+        );
+        return Ok(());
+    }
     let valid = matches!(args.as_slice(), [mode, _] if mode == "import-oi")
         || matches!(args.as_slice(), [mode] if mode == "validate");
     if !valid {
-        return Err("Usage: forma-service serve [--port 0] [--allow-origin http://localhost:5173] | import-oi <scene-id> | validate".into());
+        return Err("Usage: forma-service serve [--port 0] [--allow-origin http://localhost:5173] | import-oi <scene-id> | validate | eco-evaluate | execute <package.json> <task.json>".into());
     }
     let mut input = String::new();
     io::stdin().read_to_string(&mut input)?;

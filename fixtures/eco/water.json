@@ -1,0 +1,931 @@
+{
+  "schema_id": "forma.eco/1",
+  "id": "faux-cap-growing-space-v1-water-budget",
+  "provenance": {
+    "evidence_status": "synthetic-sensitivity-scenarios",
+    "sources": [
+      "https://github.com/isayahc/openai-hackday/tree/e40e028f39f28bacf881fc6263b1dcdd3c50e3a4/spaces/faux-cap/v1/water-loop",
+      "scene-sha256:fef63cecbf2f07ace8da7f9af0e5788b591dfb79138c8323dea9fc9d43a464d2",
+      "https://www.fao.org/4/u3160e/u3160e06.htm",
+      "https://www.fao.org/4/X0490E/x0490e0b.htm"
+    ],
+    "assumptions": [
+      "All daily rainfall, ETo, refill quantities and nominal rates are synthetic sensitivity inputs, not Faux Cap observations.",
+      "ETo 5 mm/day and Kc 1.0 are hypothetical; no crop is selected.",
+      "Runoff coefficient 0.8, irrigation efficiency 0.9, and zero covered-tank loss are assumptions.",
+      "Effective rainfall on beds is set to zero to isolate roof collection and storage; this is not a local rainfall model.",
+      "No soil-water carryover: unmet demand is a same-day irrigation deficit, not a crop-stress or mortality prediction.",
+      "Inflow and overflow occur before daily irrigation; intraday storm routing is not resolved.",
+      "Branch target flows are assumed available; pressure losses do not establish actual pump/gravity head or delivered flow.",
+      "Water source feasibility, water quality, collection fittings, wind protection and crop growth remain unverified."
+    ]
+  },
+  "scene": {
+    "id": "faux-cap-growing-space-v1",
+    "revision": 0,
+    "entity_ids": [
+      "water-tank",
+      "catchment-roof-and-posts",
+      "bed-1-1",
+      "bed-1-1-medium",
+      "bed-1-2",
+      "bed-1-2-medium",
+      "bed-2-1",
+      "bed-2-1-medium",
+      "bed-2-2",
+      "bed-2-2-medium",
+      "bed-3-1",
+      "bed-3-1-medium",
+      "bed-3-2",
+      "bed-3-2-medium"
+    ]
+  },
+  "model": {
+    "kind": "water_budget",
+    "parameters": {
+      "tank_instance_id": "water-tank",
+      "catchment_instance_id": "catchment-roof-and-posts",
+      "tank_capacity_l": 2000,
+      "catchment_area_m2": 12,
+      "runoff_coefficient": 0.8,
+      "irrigation_efficiency": 0.9,
+      "storage_loss_fraction_per_day": 0,
+      "scenarios": [
+        {
+          "id": "dry-spell",
+          "description": "1000 L initial inventory, 30 dry days, no refill.",
+          "initial_storage_l": 1000,
+          "days": [
+            {
+              "day": 1,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 2,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 3,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 4,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 5,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 6,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 7,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 8,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 9,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 10,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 11,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 12,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 13,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 14,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 15,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 16,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 17,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 18,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 19,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 20,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 21,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 22,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 23,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 24,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 25,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 26,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 27,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 28,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 29,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 30,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 120
+            }
+          ]
+        },
+        {
+          "id": "assured-refill",
+          "description": "Conditional 150 L/day external supply; source not established at site.",
+          "initial_storage_l": 200,
+          "days": [
+            {
+              "day": 1,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 150,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 2,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 150,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 3,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 150,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 4,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 150,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 5,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 150,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 6,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 150,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 7,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 150,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 8,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 150,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 9,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 150,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 10,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 150,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 11,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 150,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 12,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 150,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 13,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 150,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 14,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 150,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 15,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 150,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 16,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 150,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 17,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 150,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 18,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 150,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 19,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 150,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 20,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 150,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 21,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 150,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 22,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 150,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 23,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 150,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 24,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 150,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 25,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 150,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 26,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 150,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 27,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 150,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 28,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 150,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 29,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 150,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 30,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 150,
+              "irrigation_minutes": 120
+            }
+          ]
+        },
+        {
+          "id": "rain-only",
+          "description": "Empty tank with illustrative 20 mm roof rainfall on days 1 and 15.",
+          "initial_storage_l": 0,
+          "days": [
+            {
+              "day": 1,
+              "rainfall_mm": 20,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 2,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 3,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 4,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 5,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 6,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 7,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 8,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 9,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 10,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 11,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 12,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 13,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 14,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 15,
+              "rainfall_mm": 20,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 16,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 17,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 18,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 19,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 20,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 21,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 22,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 23,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 24,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 25,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 26,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 27,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 28,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 29,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 30,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 120
+            }
+          ]
+        },
+        {
+          "id": "overflow",
+          "description": "1950 L initial inventory with an illustrative 100 mm storm on day 1.",
+          "initial_storage_l": 1950,
+          "days": [
+            {
+              "day": 1,
+              "rainfall_mm": 100,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 2,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 120
+            }
+          ]
+        },
+        {
+          "id": "delivery-limited",
+          "description": "Full tank but only ten irrigation minutes each day.",
+          "initial_storage_l": 2000,
+          "days": [
+            {
+              "day": 1,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 10
+            },
+            {
+              "day": 2,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 10
+            },
+            {
+              "day": 3,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 10
+            }
+          ]
+        },
+        {
+          "id": "empty-supply",
+          "description": "Empty tank and no rain or refill.",
+          "initial_storage_l": 0,
+          "days": [
+            {
+              "day": 1,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 120
+            },
+            {
+              "day": 2,
+              "rainfall_mm": 0,
+              "effective_rainfall_mm": 0,
+              "eto_mm": 5,
+              "external_supply_l": 0,
+              "irrigation_minutes": 120
+            }
+          ]
+        }
+      ],
+      "beds": [
+        {
+          "instance_id": "bed-1-1",
+          "medium_instance_id": "bed-1-1-medium",
+          "outlet_id": "bed-1-1",
+          "delivery_channel_id": "delivery-1-1",
+          "area_m2": 4.29,
+          "crop_coefficient": 1.0,
+          "delivery_l_min": 0.3
+        },
+        {
+          "instance_id": "bed-1-2",
+          "medium_instance_id": "bed-1-2-medium",
+          "outlet_id": "bed-1-2",
+          "delivery_channel_id": "delivery-1-2",
+          "area_m2": 4.29,
+          "crop_coefficient": 1.0,
+          "delivery_l_min": 0.3
+        },
+        {
+          "instance_id": "bed-2-1",
+          "medium_instance_id": "bed-2-1-medium",
+          "outlet_id": "bed-2-1",
+          "delivery_channel_id": "delivery-2-1",
+          "area_m2": 4.29,
+          "crop_coefficient": 1.0,
+          "delivery_l_min": 0.3
+        },
+        {
+          "instance_id": "bed-2-2",
+          "medium_instance_id": "bed-2-2-medium",
+          "outlet_id": "bed-2-2",
+          "delivery_channel_id": "delivery-2-2",
+          "area_m2": 4.29,
+          "crop_coefficient": 1.0,
+          "delivery_l_min": 0.3
+        },
+        {
+          "instance_id": "bed-3-1",
+          "medium_instance_id": "bed-3-1-medium",
+          "outlet_id": "bed-3-1",
+          "delivery_channel_id": "delivery-3-1",
+          "area_m2": 4.29,
+          "crop_coefficient": 1.0,
+          "delivery_l_min": 0.3
+        },
+        {
+          "instance_id": "bed-3-2",
+          "medium_instance_id": "bed-3-2-medium",
+          "outlet_id": "bed-3-2",
+          "delivery_channel_id": "delivery-3-2",
+          "area_m2": 4.29,
+          "crop_coefficient": 1.0,
+          "delivery_l_min": 0.3
+        }
+      ]
+    }
+  }
+}
