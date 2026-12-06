@@ -25,7 +25,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: Mapped-Assembly/OpenIndustries
-          ref: 3560d6b47b7e871a6f85ec5623bd0575cdba3db1
+          ref: 7426ba416e62e73c9896a1929abfb2fc0ad92efc
           path: consumer
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -42,7 +42,7 @@ jobs:
         run: |
           pip install mujoco==3.3.7 patchelf
           cargo install wasm-bindgen-cli --version 0.2.108 --locked
-          python scripts/package_demo.py --oi consumer --oi-revision 3560d6b47b7e871a6f85ec5623bd0575cdba3db1 --workspace-openforma-revision a6256c2386ef33f5e87fa159b10af553f209f91d --openforma-wheel release-wheels/*.whl --openforma-version 0.4.5 --output dist/forma-workspace-linux-x86_64.tar.gz
+          python scripts/package_demo.py --oi consumer --oi-revision "$(git -C consumer rev-parse HEAD)" --workspace-openforma-revision a6256c2386ef33f5e87fa159b10af553f209f91d --openforma-wheel release-wheels/*.whl --openforma-version 0.4.5 --output dist/forma-workspace-linux-x86_64.tar.gz
       - name: Automatic install and real MCP onboarding
         run: python scripts/installed-distribution-test.py dist/forma-workspace-linux-x86_64.tar.gz
       - name: Install browser for acceptance only
