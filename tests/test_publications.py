@@ -241,6 +241,43 @@ class PublicationTests(unittest.TestCase):
         self.stop(); self.start()
         self.assertEqual(self.client.open_saved('room'), later)
 
+    def test_crash_between_intent_and_checkpoints_recovers_once(self) -> None:
+        """Kill the service at each additional redo checkpoint boundary and replay once."""
+        self.client.save('room', 0)
+        first = self.insertion()
+        saved = self.root / 'data' / (b'room'.hex() + '.json')
+        scene_blocker = saved.with_suffix('.tmp')
+        scene_blocker.mkdir()
+        with self.assertRaises(ServiceError) as error:
+            self.client.publish('room', first)
+        self.assertEqual(error.exception.code, 'PUBLICATION_STORAGE')
+        self.assertEqual(json.loads(saved.read_text())['revision'], 0)
+        self.process.kill()
+        self.process.communicate(timeout=10)
+        scene_blocker.rmdir()
+        self.start()
+        self.assertEqual(self.client.open_saved('room')['revision'], 1)
+        self.assertEqual(self.client.publish('room', first)['receipt']['scene_revision'], 1)
+
+        second = self.replacement(revision=1)
+        receipt_blocker = self.root / 'data/publications.tmp'
+        receipt_blocker.mkdir()
+        with self.assertRaises(ServiceError) as error:
+            self.client.publish('room', second)
+        self.assertEqual(error.exception.code, 'PUBLICATION_STORAGE')
+        self.assertEqual(json.loads(saved.read_text())['revision'], 2)
+        self.process.kill()
+        self.process.communicate(timeout=10)
+        receipt_blocker.rmdir()
+        self.start()
+        scene = self.client.open_saved('room')
+        self.assertEqual(scene['revision'], 2)
+        self.assertEqual(self.client.job('job1')['state']['application'],
+                         {'status': 'applied', 'scene_revision': 2})
+        self.assertEqual(self.client.publish('room', second)['receipt']['scene_revision'], 2)
+        self.assertEqual(self.client.snapshot('room'), scene)
+        self.assertIsNone(json.loads((self.root / 'data/publication-intent.json').read_text()))
+
     def test_failure_before_intent_cannot_publish_on_restart(self) -> None:
         """A failure to persist intent never becomes a successful scene transition."""
         self.client.save('room', 0)
