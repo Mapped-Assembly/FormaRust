@@ -1,0 +1,38 @@
+name: Shared native and WASM execution
+on: [push, pull_request]
+jobs:
+  physics:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install pinned native engine and WASM toolchain
+        run: |
+          pip install mujoco==3.3.7
+          mkdir -p /tmp/forma-mujoco
+          python - <<'PY'
+          import mujoco, pathlib
+          library = pathlib.Path(mujoco.__file__).parent / 'libmujoco.so.3.3.7'
+          for name in ('libmujoco.so', 'libmujoco.so.3.3.7'):
+              pathlib.Path('/tmp/forma-mujoco', name).symlink_to(library)
+          PY
+          cargo install wasm-bindgen-cli --version 0.2.108 --locked
+      - name: Build the two bindings of the same core
+        env:
+          MUJOCO_DYNAMIC_LINK_DIR: /tmp/forma-mujoco
+        run: |
+          cargo build --locked -p forma-service --features mujoco
+          ./scripts/build-browser.sh
+          npm ci --prefix bindings/browser
+      - name: Check physical completion and collision rejection on both hosts
+        env:
+          LD_LIBRARY_PATH: /tmp/forma-mujoco
+        run: node scripts/test-execution.mjs

@@ -7,7 +7,7 @@ import sys
 import tempfile
 import time
 import unittest
-from forma_client.agent_demo import DemoProcesses
+from forma_client.processes import DemoProcesses
 
 
 @unittest.skipUnless(sys.platform == 'linux', 'Linux process-group lifecycle')

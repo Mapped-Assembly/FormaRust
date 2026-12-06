@@ -88,3 +88,31 @@ class RuntimeDetachTests(unittest.TestCase):
         self.assertEqual(result[1]['scene'].get('dependencies',[]),[])
         with self.assertRaises(ServiceError):self.client.command('room',5,{'operation':'undo'},command_id='undo-group')
         self.stop();self.start();self.assertEqual(self.client.open_saved('room'),result[1]['scene'])
+
+    def test_large_machine_retains_every_pin_through_atomic_detach(self) -> None:
+        """A 65-body assembly stays guarded on bad late pins and detaches durably."""
+        guards: list[dict[str, Any]] = []
+        pins: list[dict[str, Any]] = []
+        revision = 2
+        for index in range(64):
+            name = f'body-{index}'
+            self.client.publish('room', self.insertion(instance_id=name, registered=True, revision=revision))
+            revision += 1
+            guards.append(dict(id=name+'-guard', entity_id=name, instance_id=name,
+                               kind='runtime', reference_id=None, runtime_owner=self.owner))
+            pins.append(dict(dependency_id=name+'-guard', instance_id=name, asset_id='table', asset_version=0))
+        self.client.command('room', revision, {'operation':'set_dependencies','dependencies':guards}, command_id='large-group')
+        revision += 1
+        before = self.client.snapshot('room')
+        self.assertEqual(len(before['dependencies']), 65)
+        body = {**self.body, 'expected_scene_revision':revision, 'additional_bindings':pins}
+        for bad in [pins[:-1], [*pins[:-1], {**pins[-1], 'asset_version':1}], [*pins[:-1], pins[0]]]:
+            self.assertEqual(self.detach({**body, 'additional_bindings':bad})[1]['error']['code'], 'RUNTIME_BINDING')
+            self.assertEqual(self.client.snapshot('room'), before)
+        status, result = self.detach(body)
+        self.assertEqual(status, 200)
+        after = result['scene']
+        self.assertEqual(after['instances'], before['instances'])
+        self.assertEqual(after.get('dependencies', []), [])
+        self.stop(); self.start()
+        self.assertEqual(self.client.open_saved('room'), after)

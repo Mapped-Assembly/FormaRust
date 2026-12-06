@@ -1,0 +1,83 @@
+/** MuJoCo ABI and asset I/O only. Rust owns time, controls, action gates and receipts. */
+import init, {Runtime,bind_model,check_neutral,verify_asset,prepare_model} from './pkg/forma_wasm.js';
+import loadMujoco from '@mujoco/mujoco';
+const slice=(array,index,count,scale=1)=>Array.from(array.slice(index,index+count),v=>v*scale);
+
+/** Load a complete pinned package from a Map of relative filenames to bytes. */
+export async function openRuntime(files, packagePath='machine-package.json', taskPath='task.json', wasmOptions) {
+ await init(wasmOptions);
+ const json=path=>JSON.parse(new TextDecoder().decode(files.get(path)));
+ const pkg=json(packagePath),task=json(taskPath),config=json('configuration.json');
+ const mj=await loadMujoco();let model,data,runtime;
+ try {
+  for(const artifact of config.artifacts){
+   const path=artifact.path;
+   const bytes=files.get(path);if(!bytes)throw Error(`Missing artifact: ${path}`);verify_asset(path,bytes,artifact.sha256);
+
+  }
+  const prepared=JSON.parse(prepare_model(JSON.stringify(config),new TextDecoder().decode(files.get(config.model))));
+  mj.FS.mkdirTree('/scene');for(const [name,source] of Object.entries(prepared.assets))mj.FS.writeFile('/scene/'+name,files.get(source));
+  mj.FS.writeFile('/scene/model.xml',prepared.xml);
+  model=mj.MjModel.from_xml_path('/scene/model.xml');data=new mj.MjData(model);
+  const name=(type,id)=>mj.mj_id2name(model,type,id)||`${type}_${id}`;
+  const bodyNames=Array.from({length:model.nbody},(_,i)=>name(1,i));
+  const geomNames=Array.from({length:model.ngeom},(_,i)=>name(5,i));
+  const metadata={joint_names:Array.from({length:model.njnt},(_,i)=>name(3,i)),actuator_names:Array.from({length:model.nu},(_,i)=>name(19,i))};
+  for(const key of ['jnt_type','jnt_qposadr','jnt_dofadr','jnt_limited','jnt_range','actuator_trntype','actuator_trnid','actuator_dyntype','actuator_gaintype','actuator_biastype','actuator_gainprm','actuator_biasprm','actuator_gear','actuator_ctrllimited','actuator_ctrlrange','actuator_forcelimited','actuator_forcerange'])metadata[key]=Array.from(model[key]);
+  const bindings=JSON.parse(bind_model(JSON.stringify(config),JSON.stringify(metadata)));
+  for(const b of bindings){data.qpos[b.q]=b.neutral*b.factor;data.ctrl[b.a]=b.neutral*b.factor;}
+  mj.mj_forward(model,data);
+  check_neutral(JSON.stringify(config),JSON.stringify(metadata),JSON.stringify(bindings),new Float64Array(data.qfrc_bias));
+  const initialPositions=Array.from(data.xpos),force=new mj.DoubleBuffer(6);
+  const feedback=()=>{
+   const observations={max_penetration_mm:0};for(const g of geomNames)observations[`geom:${g}:normal_force_n`]=0;
+   for(let i=0;i<data.ncon;i++){const c=data.contact.get(i);mj.mj_contactForce(model,data,i,force);observations.max_penetration_mm=Math.max(observations.max_penetration_mm,-c.dist*1000);for(const g of [c.geom1,c.geom2])observations[`geom:${geomNames[g]}:normal_force_n`]+=Math.max(0,force.GetView()[0]);}
+   for(let i=1;i<model.nbody;i++){for(let k=0;k<3;k++)observations[`body:${bodyNames[i]}:${'xyz'[k]}_mm`]=data.xpos[i*3+k]*1000;observations[`body:${bodyNames[i]}:travel_mm`]=Math.hypot(...slice(data.xpos,i*3,3).map((v,k)=>v-initialPositions[i*3+k]))*1000;}
+   const joints=[];for(let j=0;j<model.njnt;j++)if(model.jnt_limited[j]&&[2,3].includes(model.jnt_type[j]))joints.push([data.qpos[model.jnt_qposadr[j]],model.jnt_range[j*2],model.jnt_range[j*2+1],model.jnt_type[j]===3?Math.PI/180:.001]);
+   let fault=null;if(!Array.from(data.qpos).every(Number.isFinite)||!Array.from(data.qvel).every(Number.isFinite))fault='Nonfinite native state';
+   for(let i=0;i<data.warning.size();i++)if(data.warning.get(i).number)fault='MuJoCo solver warning';
+   return {time_s:data.time,positions:Object.fromEntries(bindings.map(b=>[b.id,data.qpos[b.q]/b.factor])),observations,joints,fault};
+  };
+  runtime=new Runtime(new TextDecoder().decode(files.get(packagePath)),new TextDecoder().decode(files.get(taskPath)),new TextDecoder().decode(files.get('configuration.json')),model.opt.timestep,JSON.stringify(feedback()),controls=>{
+   const values=JSON.parse(controls);for(const b of bindings)data.ctrl[b.a]=values[b.id]*b.factor;
+   mj.mj_step(model,data);mj.mj_forward(model,data);return JSON.stringify(feedback());
+  });
+  const pin=task.configuration_sha256,meshes={},geoms=[],bodies=[];
+  for(let i=1;i<model.nbody;i++)bodies.push({index:i,parent:model.body_parentid[i],name:bodyNames[i]});
+  for(let i=0;i<model.ngeom;i++){
+   if(![0,1,2].includes(model.geom_group[i]))continue;
+   const type=model.geom_type[i],mesh=model.geom_dataid[i];
+   if(type===7&&!meshes[mesh])meshes[mesh]={positions:slice(model.mesh_vert,model.mesh_vertadr[mesh]*3,model.mesh_vertnum[mesh]*3,1000),indices:slice(model.mesh_face,model.mesh_faceadr[mesh]*3,model.mesh_facenum[mesh]*3)};
+   geoms.push({id:geomNames[i],body:model.geom_bodyid[i],type,mesh_id:String(mesh),position_mm:slice(model.geom_pos,i*3,3,1000),quaternion:slice(model.geom_quat,i*4,4),size_mm:slice(model.geom_size,i*3,3,1000),color:model.geom_matid[i]>=0?slice(model.mat_rgba,model.geom_matid[i]*4,4):slice(model.geom_rgba,i*4,4)});
+  }
+  let disposed=false;
+  return {
+   model:{format:'forma.physics-scene',units:'mm',up_axis:'Z',handedness:'right',configuration_sha256:pin,bodies,meshes,geoms},
+   engineVersion:mj.mj_versionString(),
+   start:()=>runtime.start(),pause:()=>runtime.pause(),cancel:()=>runtime.cancel(),advance:seconds=>runtime.advance(seconds),snapshot:()=>JSON.parse(runtime.snapshot()),
+   frame:()=>({provenance:'simulated-ground-truth',configuration_sha256:pin,time_s:data.time,bodies:bodies.map(b=>({index:b.index,position_mm:slice(data.xpos,b.index*3,3,1000),rotation:slice(data.xmat,b.index*9,9)}))}),
+   dispose:()=>{if(!disposed){disposed=true;runtime.free();force.delete();data.delete();model.delete();}}
+  };
+ }catch(e){runtime?.free();data?.delete();model?.delete();throw e;}
+}
+
+/** Browser handle: commands go to the Rust runtime worker; snapshots are read-only. */
+export function openWorkerRuntime(files,packagePath,taskPath){
+ return new Promise((resolve,reject)=>{
+  const worker=new Worker(new URL('./worker.js',import.meta.url),{type:'module'});let current,frame,ready=false,error;
+  worker.onerror=e=>{error=e.message;if(!ready){worker.terminate();reject(Error(error));}};
+  worker.onmessage=({data})=>{
+   if(data.error){error=data.error;if(!ready){worker.terminate();reject(Error(error));}return;}
+   current=data.snapshot;frame=data.frame;
+   if(data.model){ready=true;resolve({model:data.model,engineVersion:data.engineVersion,
+    start:()=>worker.postMessage({command:'start'}),pause:()=>worker.postMessage({command:'pause'}),cancel:()=>worker.postMessage({command:'cancel'}),
+    snapshot:()=>({...current,error:error??current.error}),frame:()=>frame,dispose:()=>worker.terminate()});}
+  };
+  worker.postMessage({command:'load',files,packagePath,taskPath});
+ });
+}
+
+/** Load the existing Rust scene editor through the same WASM binary. */
+export async function openScene(document,id){
+ await init();const {Scene}=await import('./pkg/forma_wasm.js');return new Scene(JSON.stringify(document),id);
+}

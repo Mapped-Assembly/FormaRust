@@ -176,14 +176,21 @@ fn transact(state: &AppState, id: &str, request: Publication, check_only: bool) 
             }
         }
     };
-    let prepared = artifacts::verify(workspace, &result).and_then(|asset| {
+    let prepared = artifacts::verify(workspace, &result).and_then(|mut asset| {
+        if let Some(registered) = scene
+            .assets
+            .iter()
+            .find(|old| old.id == asset.id && old.filesystem_version == asset.filesystem_version)
+        {
+            asset.color_rgb = registered.color_rgb;
+        }
         if let Placement::Replace { base, .. } = &request.placement {
             let old = scene
                 .assets
                 .iter()
                 .find(|a| a.id == base.asset_id && a.filesystem_version == Some(base.version))
                 .ok_or_else(|| Error::new("REFERENCE", "base", "Base version not registered"))?;
-            let verified = artifacts::verify(
+            let mut verified = artifacts::verify(
                 workspace,
                 &AssetResult {
                     asset: base.clone(),
@@ -194,6 +201,9 @@ fn transact(state: &AppState, id: &str, request: Publication, check_only: bool) 
                     source_digest: old.source_digest.clone(),
                 },
             )?;
+            // Appearance belongs to the scene, not the immutable CAD manifest.
+            verified.color_rgb = old.color_rgb;
+            asset.color_rgb = old.color_rgb;
             if &verified != old {
                 return Err(Error::new(
                     "ARTIFACT_INVALID",

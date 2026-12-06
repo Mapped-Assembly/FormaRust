@@ -1,3 +1,5 @@
+> Migration update: the supported browser position-servo task path and local editor now execute in the Rust core through WASM. The older native ownership arrangement below remains only for unmigrated adapters and authoring. See [current browser runtime](browser-runtime.md).
+
 # Shared scene authority and migration ledger
 
 Tracking: [FormaRust #26](https://github.com/Mapped-Assembly/FormaRust/issues/26),
