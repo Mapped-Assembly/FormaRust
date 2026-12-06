@@ -185,3 +185,20 @@ class InstalledAuthoringTests(unittest.TestCase):
         self.assertAlmostEqual(versions[0]['dimensions_xyz_m'][0], 1.2)
         self.assertAlmostEqual(versions[1]['dimensions_xyz_m'][0], 1.6)
         self.assertEqual(self.client.job('edit')['state']['application'], {'status': 'applied', 'scene_revision': 3})
+        # Reopen a real two-version publication after restarting the service.
+        self.client.command('room', 3, {'operation': 'create_region', 'region': {
+            'id': 'fixture-zone', 'name': 'Fixture zone', 'parent_id': 'table',
+            'transform': {'translation_m': [0, .1, 0], 'rotation_xyz_deg': [0, 0, 0]},
+            'size_xz_m': [1, 1]}}, command_id='attach-zone')
+        self.client.save('room', 4)
+        expected = self.client.snapshot('room')
+        self.stop()
+        self.start()
+        self.assertEqual(self.client.open_saved('room'), expected)
+        self.assertEqual({a['asset']['version']: a['status']
+                          for a in self.client.scene_artifact_status('room')['assets']},
+                         {0: 'resolved', 1: 'resolved'})
+        self.assertEqual(self.client.submit_job(request), self.client.job('edit'))
+        self.assertEqual(self.client.publish('room', insert)['receipt'], receipt['receipt'])
+        self.assertEqual(self.client.snapshot('room'), expected)
+
