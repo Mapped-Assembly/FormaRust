@@ -90,13 +90,26 @@ pub struct Receipt {
     pub scene_revision: u64,
 }
 
+/// Supported scene edit operations, shared by all capability endpoints.
+pub const SUPPORTED_OPERATIONS: [&str; 9] = [
+    "set_instance_transform",
+    "create_region",
+    "set_region_bounds",
+    "undo",
+    "redo",
+    "set_dependency",
+    "set_dependencies",
+    "set_items",
+    "remove_dependency",
+];
+
 /// Advertised editing scope for clients.
 #[derive(Debug, Clone, Serialize)]
 pub struct Capabilities {
     /// Command/snapshot contract version.
     pub schema_version: &'static str,
     /// Exact supported operation names.
-    pub operations: [&'static str; 9],
+    pub operations: [&'static str; SUPPORTED_OPERATIONS.len()],
     /// Supported region coordinate frames.
     pub region_frames: [&'static str; 2],
     /// Whether edits are permitted in this session now.
@@ -189,17 +202,7 @@ impl Editor {
     pub fn capabilities(&self) -> Capabilities {
         Capabilities {
             schema_version: SCHEMA_VERSION,
-            operations: [
-                "set_instance_transform",
-                "create_region",
-                "set_region_bounds",
-                "undo",
-                "redo",
-                "set_dependency",
-                "set_dependencies",
-                "set_items",
-                "remove_dependency",
-            ],
+            operations: SUPPORTED_OPERATIONS,
             region_frames: ["scene", "parent"],
             edits_enabled: !self.simulation_active,
             physical_geometry_edits: false,
