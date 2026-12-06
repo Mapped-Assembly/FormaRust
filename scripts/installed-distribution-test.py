@@ -79,7 +79,9 @@ def main() -> None:
             ready=line(service);assert ready['status']=='ready'
             bundle=Path(ready['bundle'])
             def post(path: str, value: Any) -> Any:
-                with urlopen(Request(ready['endpoint']+path,data=json.dumps(value).encode(),headers={'Content-Type':'application/json'}),timeout=30) as response:
+                with urlopen(Request(ready['endpoint']+path,data=json.dumps(value).encode(),headers={
+                    'Content-Type':'application/json','X-Forma-Workspace':ready['identity']['workspace_id'],
+                    'X-Forma-Session':ready['identity']['session_id']}),timeout=30) as response:
                     return json.load(response)
             eco=bundle/'fixtures/eco'
             scene=json.loads((eco/'scene.json').read_text())
