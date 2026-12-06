@@ -109,6 +109,14 @@ class Client:
         """Read readiness and supported protocol/schema versions."""
         return self._request("GET", "/health")
 
+    def evaluate_eco(self, document: dict[str, Any]) -> dict[str, Any]:
+        """Evaluate an EcoIR document in Rust against its exact loaded scene revision.
+
+        The client owns no solver or environmental state. Results are derived batch
+        evidence, not a running equipment simulation or a scene mutation.
+        """
+        return self._request("POST", "/v1/eco/evaluate", document)
+
     def capabilities(self, scene_id: str | None = None) -> dict[str, Any]:
         """Read global limits or capabilities of an existing scene."""
         path = "/v1/capabilities" if scene_id is None else self._scene_path(scene_id) + "/capabilities"

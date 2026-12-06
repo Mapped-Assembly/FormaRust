@@ -1,0 +1,1557 @@
+{
+  "schema_version": "0.2.0",
+  "id": "faux-cap-growing-space-v1",
+  "revision": 0,
+  "coordinates": {
+    "units": "m",
+    "up_axis": "Y",
+    "handedness": "right"
+  },
+  "room_width_depth_height_m": [
+    20,
+    20,
+    5
+  ],
+  "assets": [
+    {
+      "id": "faux-cap-bed-frame",
+      "filesystem_version": 1,
+      "manifest_path": "assets/faux-cap-bed-frame/v1/manifest.json",
+      "source_digest": "sha256:ea9394e1be39e62812af3005f6bee310b95d30af66187a1f718108c276fa95fd",
+      "project_revision": null,
+      "dimensions_xyz_m": [
+        1.2,
+        0.3,
+        4.0
+      ],
+      "color_rgb": [
+        0.4851499400560704,
+        0.23455058216100522,
+        0.08021982031446832
+      ]
+    },
+    {
+      "id": "faux-cap-growing-medium",
+      "filesystem_version": 1,
+      "manifest_path": "assets/faux-cap-growing-medium/v1/manifest.json",
+      "source_digest": "sha256:421b14d60b4824c4bc731f47c80e1d3ac13458ffc76129f334fe5f21c463fefc",
+      "project_revision": null,
+      "dimensions_xyz_m": [
+        1.1,
+        0.22,
+        3.9
+      ],
+      "color_rgb": [
+        0.11697066775851084,
+        0.05126945837404324,
+        0.024157632448504756
+      ]
+    },
+    {
+      "id": "faux-cap-tank-pad",
+      "filesystem_version": 0,
+      "manifest_path": "assets/faux-cap-tank-pad/v0/manifest.json",
+      "source_digest": "sha256:27076d0439fb4211020a486e08952f75248baf97138fce2adb0a97e3f02907d3",
+      "project_revision": null,
+      "dimensions_xyz_m": [
+        2.0,
+        0.2,
+        2.0
+      ],
+      "color_rgb": [
+        0.386429433787049,
+        0.41254261348390375,
+        0.4286904966139066
+      ]
+    },
+    {
+      "id": "faux-cap-storage-tank",
+      "filesystem_version": 0,
+      "manifest_path": "assets/faux-cap-storage-tank/v0/manifest.json",
+      "source_digest": "sha256:631c1403696167d62533b58314893a8f2c1bd9d36a4a9536b8d4e1309eaff524",
+      "project_revision": null,
+      "dimensions_xyz_m": [
+        1.5,
+        1.65,
+        1.5
+      ],
+      "color_rgb": [
+        0.019382360956935723,
+        0.25415209433082675,
+        0.5271151257058131
+      ]
+    },
+    {
+      "id": "faux-cap-catchment-shelter",
+      "filesystem_version": 0,
+      "manifest_path": "assets/faux-cap-catchment-shelter/v0/manifest.json",
+      "source_digest": "sha256:9cb7a506e873aa880008089c6ffdb9b6265fc94fc1dffb0331388e9c4182bbfa",
+      "project_revision": null,
+      "dimensions_xyz_m": [
+        4.0,
+        2.7,
+        3.0
+      ],
+      "color_rgb": [
+        0.768151147247507,
+        0.4851499400560704,
+        0.07618538148130785
+      ]
+    },
+    {
+      "id": "faux-cap-windbreak",
+      "filesystem_version": 0,
+      "manifest_path": "assets/faux-cap-windbreak/v0/manifest.json",
+      "source_digest": "sha256:5a75bf63f496fac0ad0ae09dd135d532997b0c5746d1cc1455f82b47feaeb249",
+      "project_revision": null,
+      "dimensions_xyz_m": [
+        3.0,
+        2.0,
+        0.1
+      ],
+      "color_rgb": [
+        0.32314320911295075,
+        0.1651321945016676,
+        0.04518620438567554
+      ]
+    },
+    {
+      "id": "faux-cap-nursery",
+      "filesystem_version": 0,
+      "manifest_path": "assets/faux-cap-nursery/v0/manifest.json",
+      "source_digest": "sha256:c98e95abcd91658012a6a2312d79840afc7daa6d574556ccdc53ab281585e899",
+      "project_revision": null,
+      "dimensions_xyz_m": [
+        3.0,
+        2.25,
+        2.2
+      ],
+      "color_rgb": [
+        0.042311410620809675,
+        0.25015828472995344,
+        0.14126329114027164
+      ]
+    },
+    {
+      "id": "faux-cap-irrigation-header",
+      "filesystem_version": 0,
+      "manifest_path": "assets/faux-cap-irrigation-header/v0/manifest.json",
+      "source_digest": "sha256:5c4ff16baf4fa7791bff416d6a3c91122e107e7db3a7838e0a787a69e304c537",
+      "project_revision": null,
+      "dimensions_xyz_m": [
+        10.0,
+        0.04,
+        0.04
+      ],
+      "color_rgb": [
+        0.019382360956935723,
+        0.046665086336880095,
+        0.07036009569659588
+      ]
+    },
+    {
+      "id": "faux-cap-irrigation-lateral",
+      "filesystem_version": 0,
+      "manifest_path": "assets/faux-cap-irrigation-lateral/v0/manifest.json",
+      "source_digest": "sha256:6bd0e9330f3305bc2021cbebf06f81933d7501aec168fc3ee980ad51d7bca5b1",
+      "project_revision": null,
+      "dimensions_xyz_m": [
+        0.025,
+        0.025,
+        8.0
+      ],
+      "color_rgb": [
+        0.019382360956935723,
+        0.046665086336880095,
+        0.07036009569659588
+      ]
+    },
+    {
+      "id": "faux-cap-tank-feed",
+      "filesystem_version": 0,
+      "manifest_path": "assets/faux-cap-tank-feed/v0/manifest.json",
+      "source_digest": "sha256:d5c1ff11f6c9d8b6f54bdf19ab757307d4db1f2a1b31f55d18ac00987c10de73",
+      "project_revision": null,
+      "dimensions_xyz_m": [
+        0.04,
+        0.04,
+        4.0
+      ],
+      "color_rgb": [
+        0.019382360956935723,
+        0.25415209433082675,
+        0.5271151257058131
+      ]
+    }
+  ],
+  "instances": [
+    {
+      "id": "tank-foundation",
+      "name": "Tank Foundation",
+      "asset_id": "faux-cap-tank-pad",
+      "asset_version": 0,
+      "cloud_version_id": null,
+      "parent_id": null,
+      "transform": {
+        "translation_m": [
+          0,
+          0,
+          -6
+        ],
+        "rotation_xyz_deg": [
+          0,
+          0,
+          0
+        ]
+      },
+      "visible": true
+    },
+    {
+      "id": "water-tank",
+      "name": "Water Tank",
+      "asset_id": "faux-cap-storage-tank",
+      "asset_version": 0,
+      "cloud_version_id": null,
+      "parent_id": null,
+      "transform": {
+        "translation_m": [
+          0,
+          0.2,
+          -6
+        ],
+        "rotation_xyz_deg": [
+          0,
+          0,
+          0
+        ]
+      },
+      "visible": true
+    },
+    {
+      "id": "catchment-roof-and-posts",
+      "name": "Catchment Roof And Posts",
+      "asset_id": "faux-cap-catchment-shelter",
+      "asset_version": 0,
+      "cloud_version_id": null,
+      "parent_id": null,
+      "transform": {
+        "translation_m": [
+          -5,
+          0,
+          -6
+        ],
+        "rotation_xyz_deg": [
+          0,
+          0,
+          0
+        ]
+      },
+      "visible": true
+    },
+    {
+      "id": "nursery-bench-and-canopy",
+      "name": "Nursery Bench And Canopy",
+      "asset_id": "faux-cap-nursery",
+      "asset_version": 0,
+      "cloud_version_id": null,
+      "parent_id": null,
+      "transform": {
+        "translation_m": [
+          5,
+          0,
+          -6
+        ],
+        "rotation_xyz_deg": [
+          0,
+          0,
+          0
+        ]
+      },
+      "visible": true
+    },
+    {
+      "id": "distribution-header",
+      "name": "Distribution Header",
+      "asset_id": "faux-cap-irrigation-header",
+      "asset_version": 0,
+      "cloud_version_id": null,
+      "parent_id": null,
+      "transform": {
+        "translation_m": [
+          0,
+          0.3,
+          -2
+        ],
+        "rotation_xyz_deg": [
+          0,
+          0,
+          0
+        ]
+      },
+      "visible": true
+    },
+    {
+      "id": "tank-feed-route",
+      "name": "Tank Feed Route",
+      "asset_id": "faux-cap-tank-feed",
+      "asset_version": 0,
+      "cloud_version_id": null,
+      "parent_id": null,
+      "transform": {
+        "translation_m": [
+          0,
+          0.3,
+          -4
+        ],
+        "rotation_xyz_deg": [
+          0,
+          0,
+          0
+        ]
+      },
+      "visible": true
+    },
+    {
+      "id": "irrigation-column-1",
+      "name": "Irrigation Column 1",
+      "asset_id": "faux-cap-irrigation-lateral",
+      "asset_version": 0,
+      "cloud_version_id": null,
+      "parent_id": null,
+      "transform": {
+        "translation_m": [
+          -5,
+          0.3,
+          2
+        ],
+        "rotation_xyz_deg": [
+          0,
+          0,
+          0
+        ]
+      },
+      "visible": true
+    },
+    {
+      "id": "bed-1-1",
+      "name": "Bed 1 1",
+      "asset_id": "faux-cap-bed-frame",
+      "asset_version": 1,
+      "cloud_version_id": null,
+      "parent_id": null,
+      "transform": {
+        "translation_m": [
+          -5,
+          0,
+          0
+        ],
+        "rotation_xyz_deg": [
+          0,
+          0,
+          0
+        ]
+      },
+      "visible": true
+    },
+    {
+      "id": "bed-1-1-medium",
+      "name": "Bed 1 1 Medium",
+      "asset_id": "faux-cap-growing-medium",
+      "asset_version": 1,
+      "cloud_version_id": null,
+      "parent_id": null,
+      "transform": {
+        "translation_m": [
+          -5,
+          0,
+          0
+        ],
+        "rotation_xyz_deg": [
+          0,
+          0,
+          0
+        ]
+      },
+      "visible": true
+    },
+    {
+      "id": "bed-1-2",
+      "name": "Bed 1 2",
+      "asset_id": "faux-cap-bed-frame",
+      "asset_version": 1,
+      "cloud_version_id": null,
+      "parent_id": null,
+      "transform": {
+        "translation_m": [
+          -5,
+          0,
+          4.8
+        ],
+        "rotation_xyz_deg": [
+          0,
+          0,
+          0
+        ]
+      },
+      "visible": true
+    },
+    {
+      "id": "bed-1-2-medium",
+      "name": "Bed 1 2 Medium",
+      "asset_id": "faux-cap-growing-medium",
+      "asset_version": 1,
+      "cloud_version_id": null,
+      "parent_id": null,
+      "transform": {
+        "translation_m": [
+          -5,
+          0,
+          4.8
+        ],
+        "rotation_xyz_deg": [
+          0,
+          0,
+          0
+        ]
+      },
+      "visible": true
+    },
+    {
+      "id": "irrigation-column-2",
+      "name": "Irrigation Column 2",
+      "asset_id": "faux-cap-irrigation-lateral",
+      "asset_version": 0,
+      "cloud_version_id": null,
+      "parent_id": null,
+      "transform": {
+        "translation_m": [
+          0,
+          0.3,
+          2
+        ],
+        "rotation_xyz_deg": [
+          0,
+          0,
+          0
+        ]
+      },
+      "visible": true
+    },
+    {
+      "id": "bed-2-1",
+      "name": "Bed 2 1",
+      "asset_id": "faux-cap-bed-frame",
+      "asset_version": 1,
+      "cloud_version_id": null,
+      "parent_id": null,
+      "transform": {
+        "translation_m": [
+          0,
+          0,
+          0
+        ],
+        "rotation_xyz_deg": [
+          0,
+          0,
+          0
+        ]
+      },
+      "visible": true
+    },
+    {
+      "id": "bed-2-1-medium",
+      "name": "Bed 2 1 Medium",
+      "asset_id": "faux-cap-growing-medium",
+      "asset_version": 1,
+      "cloud_version_id": null,
+      "parent_id": null,
+      "transform": {
+        "translation_m": [
+          0,
+          0,
+          0
+        ],
+        "rotation_xyz_deg": [
+          0,
+          0,
+          0
+        ]
+      },
+      "visible": true
+    },
+    {
+      "id": "bed-2-2",
+      "name": "Bed 2 2",
+      "asset_id": "faux-cap-bed-frame",
+      "asset_version": 1,
+      "cloud_version_id": null,
+      "parent_id": null,
+      "transform": {
+        "translation_m": [
+          0,
+          0,
+          4.8
+        ],
+        "rotation_xyz_deg": [
+          0,
+          0,
+          0
+        ]
+      },
+      "visible": true
+    },
+    {
+      "id": "bed-2-2-medium",
+      "name": "Bed 2 2 Medium",
+      "asset_id": "faux-cap-growing-medium",
+      "asset_version": 1,
+      "cloud_version_id": null,
+      "parent_id": null,
+      "transform": {
+        "translation_m": [
+          0,
+          0,
+          4.8
+        ],
+        "rotation_xyz_deg": [
+          0,
+          0,
+          0
+        ]
+      },
+      "visible": true
+    },
+    {
+      "id": "irrigation-column-3",
+      "name": "Irrigation Column 3",
+      "asset_id": "faux-cap-irrigation-lateral",
+      "asset_version": 0,
+      "cloud_version_id": null,
+      "parent_id": null,
+      "transform": {
+        "translation_m": [
+          5,
+          0.3,
+          2
+        ],
+        "rotation_xyz_deg": [
+          0,
+          0,
+          0
+        ]
+      },
+      "visible": true
+    },
+    {
+      "id": "bed-3-1",
+      "name": "Bed 3 1",
+      "asset_id": "faux-cap-bed-frame",
+      "asset_version": 1,
+      "cloud_version_id": null,
+      "parent_id": null,
+      "transform": {
+        "translation_m": [
+          5,
+          0,
+          0
+        ],
+        "rotation_xyz_deg": [
+          0,
+          0,
+          0
+        ]
+      },
+      "visible": true
+    },
+    {
+      "id": "bed-3-1-medium",
+      "name": "Bed 3 1 Medium",
+      "asset_id": "faux-cap-growing-medium",
+      "asset_version": 1,
+      "cloud_version_id": null,
+      "parent_id": null,
+      "transform": {
+        "translation_m": [
+          5,
+          0,
+          0
+        ],
+        "rotation_xyz_deg": [
+          0,
+          0,
+          0
+        ]
+      },
+      "visible": true
+    },
+    {
+      "id": "bed-3-2",
+      "name": "Bed 3 2",
+      "asset_id": "faux-cap-bed-frame",
+      "asset_version": 1,
+      "cloud_version_id": null,
+      "parent_id": null,
+      "transform": {
+        "translation_m": [
+          5,
+          0,
+          4.8
+        ],
+        "rotation_xyz_deg": [
+          0,
+          0,
+          0
+        ]
+      },
+      "visible": true
+    },
+    {
+      "id": "bed-3-2-medium",
+      "name": "Bed 3 2 Medium",
+      "asset_id": "faux-cap-growing-medium",
+      "asset_version": 1,
+      "cloud_version_id": null,
+      "parent_id": null,
+      "transform": {
+        "translation_m": [
+          5,
+          0,
+          4.8
+        ],
+        "rotation_xyz_deg": [
+          0,
+          0,
+          0
+        ]
+      },
+      "visible": true
+    },
+    {
+      "id": "south-windbreak-1",
+      "name": "South Windbreak 1",
+      "asset_id": "faux-cap-windbreak",
+      "asset_version": 0,
+      "cloud_version_id": null,
+      "parent_id": null,
+      "transform": {
+        "translation_m": [
+          -7.5,
+          0,
+          9
+        ],
+        "rotation_xyz_deg": [
+          0,
+          0,
+          0
+        ]
+      },
+      "visible": true
+    },
+    {
+      "id": "east-windbreak-1",
+      "name": "East Windbreak 1",
+      "asset_id": "faux-cap-windbreak",
+      "asset_version": 0,
+      "cloud_version_id": null,
+      "parent_id": null,
+      "transform": {
+        "translation_m": [
+          9,
+          0,
+          -7.5
+        ],
+        "rotation_xyz_deg": [
+          0,
+          90,
+          0
+        ]
+      },
+      "visible": true
+    },
+    {
+      "id": "south-windbreak-2",
+      "name": "South Windbreak 2",
+      "asset_id": "faux-cap-windbreak",
+      "asset_version": 0,
+      "cloud_version_id": null,
+      "parent_id": null,
+      "transform": {
+        "translation_m": [
+          -4.5,
+          0,
+          9
+        ],
+        "rotation_xyz_deg": [
+          0,
+          0,
+          0
+        ]
+      },
+      "visible": true
+    },
+    {
+      "id": "east-windbreak-2",
+      "name": "East Windbreak 2",
+      "asset_id": "faux-cap-windbreak",
+      "asset_version": 0,
+      "cloud_version_id": null,
+      "parent_id": null,
+      "transform": {
+        "translation_m": [
+          9,
+          0,
+          -4.5
+        ],
+        "rotation_xyz_deg": [
+          0,
+          90,
+          0
+        ]
+      },
+      "visible": true
+    },
+    {
+      "id": "south-windbreak-3",
+      "name": "South Windbreak 3",
+      "asset_id": "faux-cap-windbreak",
+      "asset_version": 0,
+      "cloud_version_id": null,
+      "parent_id": null,
+      "transform": {
+        "translation_m": [
+          -1.5,
+          0,
+          9
+        ],
+        "rotation_xyz_deg": [
+          0,
+          0,
+          0
+        ]
+      },
+      "visible": true
+    },
+    {
+      "id": "east-windbreak-3",
+      "name": "East Windbreak 3",
+      "asset_id": "faux-cap-windbreak",
+      "asset_version": 0,
+      "cloud_version_id": null,
+      "parent_id": null,
+      "transform": {
+        "translation_m": [
+          9,
+          0,
+          -1.5
+        ],
+        "rotation_xyz_deg": [
+          0,
+          90,
+          0
+        ]
+      },
+      "visible": true
+    },
+    {
+      "id": "south-windbreak-4",
+      "name": "South Windbreak 4",
+      "asset_id": "faux-cap-windbreak",
+      "asset_version": 0,
+      "cloud_version_id": null,
+      "parent_id": null,
+      "transform": {
+        "translation_m": [
+          1.5,
+          0,
+          9
+        ],
+        "rotation_xyz_deg": [
+          0,
+          0,
+          0
+        ]
+      },
+      "visible": true
+    },
+    {
+      "id": "east-windbreak-4",
+      "name": "East Windbreak 4",
+      "asset_id": "faux-cap-windbreak",
+      "asset_version": 0,
+      "cloud_version_id": null,
+      "parent_id": null,
+      "transform": {
+        "translation_m": [
+          9,
+          0,
+          1.5
+        ],
+        "rotation_xyz_deg": [
+          0,
+          90,
+          0
+        ]
+      },
+      "visible": true
+    },
+    {
+      "id": "south-windbreak-5",
+      "name": "South Windbreak 5",
+      "asset_id": "faux-cap-windbreak",
+      "asset_version": 0,
+      "cloud_version_id": null,
+      "parent_id": null,
+      "transform": {
+        "translation_m": [
+          4.5,
+          0,
+          9
+        ],
+        "rotation_xyz_deg": [
+          0,
+          0,
+          0
+        ]
+      },
+      "visible": true
+    },
+    {
+      "id": "east-windbreak-5",
+      "name": "East Windbreak 5",
+      "asset_id": "faux-cap-windbreak",
+      "asset_version": 0,
+      "cloud_version_id": null,
+      "parent_id": null,
+      "transform": {
+        "translation_m": [
+          9,
+          0,
+          4.5
+        ],
+        "rotation_xyz_deg": [
+          0,
+          90,
+          0
+        ]
+      },
+      "visible": true
+    },
+    {
+      "id": "south-windbreak-6",
+      "name": "South Windbreak 6",
+      "asset_id": "faux-cap-windbreak",
+      "asset_version": 0,
+      "cloud_version_id": null,
+      "parent_id": null,
+      "transform": {
+        "translation_m": [
+          7.5,
+          0,
+          9
+        ],
+        "rotation_xyz_deg": [
+          0,
+          0,
+          0
+        ]
+      },
+      "visible": true
+    },
+    {
+      "id": "east-windbreak-6",
+      "name": "East Windbreak 6",
+      "asset_id": "faux-cap-windbreak",
+      "asset_version": 0,
+      "cloud_version_id": null,
+      "parent_id": null,
+      "transform": {
+        "translation_m": [
+          9,
+          0,
+          7.5
+        ],
+        "rotation_xyz_deg": [
+          0,
+          90,
+          0
+        ]
+      },
+      "visible": true
+    }
+  ],
+  "regions": [
+    {
+      "id": "site-boundary",
+      "name": "Hypothetical 20 \u00d7 20 m plot",
+      "parent_id": null,
+      "transform": {
+        "translation_m": [
+          0,
+          0,
+          0
+        ],
+        "rotation_xyz_deg": [
+          0,
+          0,
+          0
+        ]
+      },
+      "size_xz_m": [
+        20,
+        20
+      ]
+    },
+    {
+      "id": "service-corridor",
+      "name": "Clear north-to-south service corridor",
+      "parent_id": null,
+      "transform": {
+        "translation_m": [
+          -2.5,
+          0.01,
+          0
+        ],
+        "rotation_xyz_deg": [
+          0,
+          0,
+          0
+        ]
+      },
+      "size_xz_m": [
+        1.8,
+        17
+      ]
+    },
+    {
+      "id": "north-entry",
+      "name": "North entrance and deliveries",
+      "parent_id": null,
+      "transform": {
+        "translation_m": [
+          0,
+          0.01,
+          -9
+        ],
+        "rotation_xyz_deg": [
+          0,
+          0,
+          0
+        ]
+      },
+      "size_xz_m": [
+        16,
+        1.5
+      ]
+    }
+  ],
+  "source_oi": {
+    "format": "astra.scene",
+    "version": 1,
+    "units": "m",
+    "upAxis": "Y",
+    "room": [
+      20,
+      20,
+      5
+    ],
+    "assets": [],
+    "instances": [],
+    "extensions": {
+      "openai_hackday": {
+        "schema_id": "openai-hackday.case-study-semantics/1",
+        "space_id": "faux-cap-growing-space-v1",
+        "design_version": 1,
+        "title": "Faux Cap \u2014 protected growing space v1",
+        "purpose": "Investigate physical systems for food production under drought, wind and sand constraints.",
+        "site": {
+          "name": "Faux Cap, Androy, Madagascar",
+          "latitude": -25.55,
+          "longitude": 45.533,
+          "status": "hypothetical-unsurveyed-plot",
+          "plot_dimensions_m": [
+            20,
+            20
+          ],
+          "north_scene_direction": [
+            0,
+            0,
+            -1
+          ],
+          "east_scene_direction": [
+            1,
+            0,
+            0
+          ]
+        },
+        "evidence_date": "2026-12-05",
+        "research_document": "../../../docs/case-study/README.md",
+        "sources": {
+          "wfp": "https://www.wfp.org/stories/dune-fixing-madagascar-line-sand-extreme-weather",
+          "androy": "https://www.pnae.mg/tbe/region-androy.html",
+          "nasa": "https://power.larc.nasa.gov/api/temporal/climatology/point?parameters=T2M,RH2M,WS10M,PRECTOTCORR&community=AG&longitude=45.533&latitude=-25.55&format=JSON"
+        },
+        "climate": {
+          "period": "2001-2025",
+          "spatial_scope": "NASA POWER grid near query point, not site measurement",
+          "mean_temperature_c": 23.86,
+          "mean_rh_percent": 75.57,
+          "mean_wind_10m_m_s": 6.71,
+          "rainfall": {
+            "status": "unresolved-conflict",
+            "regional_context_mm_year": 400,
+            "gridded_approx_mm_year": 945,
+            "approved_for_sizing": false
+          }
+        },
+        "issues": [
+          "water-scarcity",
+          "wind-exposure",
+          "moving-sand",
+          "soil-uncertainty"
+        ],
+        "unknowns": [
+          "Plot soil and groundwater quality",
+          "Pollution",
+          "Dependable water supply",
+          "Current wind extremes"
+        ],
+        "simulation_claims": {
+          "native_cad": true,
+          "hydraulics": false,
+          "crop_growth": false,
+          "wind_flow": false,
+          "structural_loads": false
+        },
+        "systems": {
+          "water": {
+            "name": "Water collection, storage and distribution",
+            "purpose": "Buffer available supply and route water to growing beds.",
+            "addresses": [
+              "water-scarcity"
+            ],
+            "unknowns": [
+              "Reliable refill source",
+              "Rainfall normal: regional 400 versus gridded approximately 945 mm/year",
+              "Irrigation pressure and flow",
+              "Water quality",
+              "Roof drainage details"
+            ],
+            "assumptions": [
+              "2000 L usable storage is a demonstration choice, not a sizing result.",
+              "Pipes depict routes; no hydraulic simulation is claimed."
+            ],
+            "metrics": {
+              "usable_storage_l": 2000,
+              "catchment_plan_area_m2": 12
+            },
+            "source_ids": [
+              "androy",
+              "nasa"
+            ],
+            "id": "water",
+            "status": "concept-design",
+            "component_ids": [
+              "tank-foundation",
+              "water-tank",
+              "catchment-roof-and-posts",
+              "distribution-header",
+              "tank-feed-route",
+              "irrigation-column-1",
+              "irrigation-column-2",
+              "irrigation-column-3"
+            ],
+            "evaluation_ref": "water_budget"
+          },
+          "protection": {
+            "name": "Wind and sand protection",
+            "purpose": "Provide permeable barriers on assumed exposed east and south edges.",
+            "addresses": [
+              "wind-exposure",
+              "moving-sand"
+            ],
+            "unknowns": [
+              "Site wind rose",
+              "Design gust",
+              "Foundations and structural loads",
+              "Actual shelter effectiveness"
+            ],
+            "assumptions": [
+              "Southeast exposure is a provisional orientation.",
+              "Barrier slats are spaced with approximately 50% infill openness; posts and rails reduce total openness."
+            ],
+            "source_ids": [
+              "wfp",
+              "androy"
+            ],
+            "id": "protection",
+            "status": "concept-design",
+            "component_ids": [
+              "south-windbreak-1",
+              "east-windbreak-1",
+              "south-windbreak-2",
+              "east-windbreak-2",
+              "south-windbreak-3",
+              "east-windbreak-3",
+              "south-windbreak-4",
+              "east-windbreak-4",
+              "south-windbreak-5",
+              "east-windbreak-5",
+              "south-windbreak-6",
+              "east-windbreak-6"
+            ]
+          },
+          "growing": {
+            "name": "Managed growing beds",
+            "purpose": "Reserve accessible modular growing areas with defined soil and irrigation interfaces.",
+            "addresses": [
+              "soil-uncertainty",
+              "water-scarcity"
+            ],
+            "unknowns": [
+              "Soil chemistry and texture",
+              "Crop choice and yield",
+              "Amendment supply",
+              "Water requirement"
+            ],
+            "assumptions": [
+              "Six 1.2 by 4 metre outer bed footprints; inner growing area is smaller.",
+              "Soil blocks represent a proposed growing medium, not tested soil."
+            ],
+            "metrics": {
+              "bed_count": 6,
+              "outer_bed_area_m2": 28.8,
+              "inner_growing_area_m2": 25.74
+            },
+            "source_ids": [
+              "androy"
+            ],
+            "id": "growing",
+            "status": "concept-design",
+            "component_ids": [
+              "bed-1-1",
+              "bed-1-1-medium",
+              "bed-1-2",
+              "bed-1-2-medium",
+              "bed-2-1",
+              "bed-2-1-medium",
+              "bed-2-2",
+              "bed-2-2-medium",
+              "bed-3-1",
+              "bed-3-1-medium",
+              "bed-3-2",
+              "bed-3-2-medium"
+            ],
+            "evaluation_ref": "water_budget"
+          },
+          "nursery": {
+            "name": "Protected nursery",
+            "purpose": "Reserve a small shaded bench area for seedling establishment.",
+            "addresses": [
+              "exposure",
+              "plant-establishment"
+            ],
+            "unknowns": [
+              "Species and shade requirement",
+              "Anchoring",
+              "Nursery water demand"
+            ],
+            "assumptions": [
+              "Shade is a geometric canopy; no optical or thermal performance assigned."
+            ],
+            "source_ids": [],
+            "id": "nursery",
+            "status": "concept-design",
+            "component_ids": [
+              "nursery-bench-and-canopy"
+            ]
+          },
+          "access": {
+            "name": "Access and maintenance",
+            "purpose": "Keep a north entrance and central service corridor available.",
+            "addresses": [
+              "maintenance-access"
+            ],
+            "unknowns": [
+              "Local accessibility requirements",
+              "Turning and delivery needs"
+            ],
+            "assumptions": [
+              "Planning regions do not create physical surfaces."
+            ],
+            "source_ids": [],
+            "id": "access",
+            "status": "concept-design",
+            "component_ids": [
+              "site-boundary",
+              "service-corridor",
+              "north-entry"
+            ]
+          }
+        },
+        "components": {
+          "tank-foundation": {
+            "system_id": "water",
+            "asset_id": "faux-cap-tank-pad",
+            "asset_version": 0,
+            "purpose": "tank-pad",
+            "status": "concept-design"
+          },
+          "water-tank": {
+            "system_id": "water",
+            "asset_id": "faux-cap-storage-tank",
+            "asset_version": 0,
+            "purpose": "storage-tank",
+            "status": "concept-design"
+          },
+          "catchment-roof-and-posts": {
+            "system_id": "water",
+            "asset_id": "faux-cap-catchment-shelter",
+            "asset_version": 0,
+            "purpose": "catchment-shelter",
+            "status": "concept-design"
+          },
+          "nursery-bench-and-canopy": {
+            "system_id": "nursery",
+            "asset_id": "faux-cap-nursery",
+            "asset_version": 0,
+            "purpose": "nursery",
+            "status": "concept-design"
+          },
+          "distribution-header": {
+            "system_id": "water",
+            "asset_id": "faux-cap-irrigation-header",
+            "asset_version": 0,
+            "purpose": "irrigation-header",
+            "status": "concept-design"
+          },
+          "tank-feed-route": {
+            "system_id": "water",
+            "asset_id": "faux-cap-tank-feed",
+            "asset_version": 0,
+            "purpose": "tank-feed",
+            "status": "concept-design"
+          },
+          "irrigation-column-1": {
+            "system_id": "water",
+            "asset_id": "faux-cap-irrigation-lateral",
+            "asset_version": 0,
+            "purpose": "irrigation-lateral",
+            "status": "concept-design"
+          },
+          "bed-1-1": {
+            "system_id": "growing",
+            "asset_id": "faux-cap-bed-frame",
+            "asset_version": 1,
+            "purpose": "bed-frame",
+            "status": "concept-design"
+          },
+          "bed-1-1-medium": {
+            "system_id": "growing",
+            "asset_id": "faux-cap-growing-medium",
+            "asset_version": 1,
+            "purpose": "growing-medium",
+            "status": "concept-design",
+            "supported_by": "site-ground"
+          },
+          "bed-1-2": {
+            "system_id": "growing",
+            "asset_id": "faux-cap-bed-frame",
+            "asset_version": 1,
+            "purpose": "bed-frame",
+            "status": "concept-design"
+          },
+          "bed-1-2-medium": {
+            "system_id": "growing",
+            "asset_id": "faux-cap-growing-medium",
+            "asset_version": 1,
+            "purpose": "growing-medium",
+            "status": "concept-design",
+            "supported_by": "site-ground"
+          },
+          "irrigation-column-2": {
+            "system_id": "water",
+            "asset_id": "faux-cap-irrigation-lateral",
+            "asset_version": 0,
+            "purpose": "irrigation-lateral",
+            "status": "concept-design"
+          },
+          "bed-2-1": {
+            "system_id": "growing",
+            "asset_id": "faux-cap-bed-frame",
+            "asset_version": 1,
+            "purpose": "bed-frame",
+            "status": "concept-design"
+          },
+          "bed-2-1-medium": {
+            "system_id": "growing",
+            "asset_id": "faux-cap-growing-medium",
+            "asset_version": 1,
+            "purpose": "growing-medium",
+            "status": "concept-design",
+            "supported_by": "site-ground"
+          },
+          "bed-2-2": {
+            "system_id": "growing",
+            "asset_id": "faux-cap-bed-frame",
+            "asset_version": 1,
+            "purpose": "bed-frame",
+            "status": "concept-design"
+          },
+          "bed-2-2-medium": {
+            "system_id": "growing",
+            "asset_id": "faux-cap-growing-medium",
+            "asset_version": 1,
+            "purpose": "growing-medium",
+            "status": "concept-design",
+            "supported_by": "site-ground"
+          },
+          "irrigation-column-3": {
+            "system_id": "water",
+            "asset_id": "faux-cap-irrigation-lateral",
+            "asset_version": 0,
+            "purpose": "irrigation-lateral",
+            "status": "concept-design"
+          },
+          "bed-3-1": {
+            "system_id": "growing",
+            "asset_id": "faux-cap-bed-frame",
+            "asset_version": 1,
+            "purpose": "bed-frame",
+            "status": "concept-design"
+          },
+          "bed-3-1-medium": {
+            "system_id": "growing",
+            "asset_id": "faux-cap-growing-medium",
+            "asset_version": 1,
+            "purpose": "growing-medium",
+            "status": "concept-design",
+            "supported_by": "site-ground"
+          },
+          "bed-3-2": {
+            "system_id": "growing",
+            "asset_id": "faux-cap-bed-frame",
+            "asset_version": 1,
+            "purpose": "bed-frame",
+            "status": "concept-design"
+          },
+          "bed-3-2-medium": {
+            "system_id": "growing",
+            "asset_id": "faux-cap-growing-medium",
+            "asset_version": 1,
+            "purpose": "growing-medium",
+            "status": "concept-design",
+            "supported_by": "site-ground"
+          },
+          "south-windbreak-1": {
+            "system_id": "protection",
+            "asset_id": "faux-cap-windbreak",
+            "asset_version": 0,
+            "purpose": "windbreak",
+            "status": "concept-design"
+          },
+          "east-windbreak-1": {
+            "system_id": "protection",
+            "asset_id": "faux-cap-windbreak",
+            "asset_version": 0,
+            "purpose": "windbreak",
+            "status": "concept-design"
+          },
+          "south-windbreak-2": {
+            "system_id": "protection",
+            "asset_id": "faux-cap-windbreak",
+            "asset_version": 0,
+            "purpose": "windbreak",
+            "status": "concept-design"
+          },
+          "east-windbreak-2": {
+            "system_id": "protection",
+            "asset_id": "faux-cap-windbreak",
+            "asset_version": 0,
+            "purpose": "windbreak",
+            "status": "concept-design"
+          },
+          "south-windbreak-3": {
+            "system_id": "protection",
+            "asset_id": "faux-cap-windbreak",
+            "asset_version": 0,
+            "purpose": "windbreak",
+            "status": "concept-design"
+          },
+          "east-windbreak-3": {
+            "system_id": "protection",
+            "asset_id": "faux-cap-windbreak",
+            "asset_version": 0,
+            "purpose": "windbreak",
+            "status": "concept-design"
+          },
+          "south-windbreak-4": {
+            "system_id": "protection",
+            "asset_id": "faux-cap-windbreak",
+            "asset_version": 0,
+            "purpose": "windbreak",
+            "status": "concept-design"
+          },
+          "east-windbreak-4": {
+            "system_id": "protection",
+            "asset_id": "faux-cap-windbreak",
+            "asset_version": 0,
+            "purpose": "windbreak",
+            "status": "concept-design"
+          },
+          "south-windbreak-5": {
+            "system_id": "protection",
+            "asset_id": "faux-cap-windbreak",
+            "asset_version": 0,
+            "purpose": "windbreak",
+            "status": "concept-design"
+          },
+          "east-windbreak-5": {
+            "system_id": "protection",
+            "asset_id": "faux-cap-windbreak",
+            "asset_version": 0,
+            "purpose": "windbreak",
+            "status": "concept-design"
+          },
+          "south-windbreak-6": {
+            "system_id": "protection",
+            "asset_id": "faux-cap-windbreak",
+            "asset_version": 0,
+            "purpose": "windbreak",
+            "status": "concept-design"
+          },
+          "east-windbreak-6": {
+            "system_id": "protection",
+            "asset_id": "faux-cap-windbreak",
+            "asset_version": 0,
+            "purpose": "windbreak",
+            "status": "concept-design"
+          },
+          "site-boundary": {
+            "system_id": "access",
+            "purpose": "Hypothetical 20 \u00d7 20 m plot",
+            "entity_kind": "planning-region"
+          },
+          "service-corridor": {
+            "system_id": "access",
+            "purpose": "Clear north-to-south service corridor",
+            "entity_kind": "planning-region"
+          },
+          "north-entry": {
+            "system_id": "access",
+            "purpose": "North entrance and deliveries",
+            "entity_kind": "planning-region"
+          }
+        },
+        "connections": [
+          {
+            "from": "irrigation-column-1",
+            "to": "bed-1-1",
+            "kind": "planned-irrigation",
+            "status": "route-only-not-flow-validated"
+          },
+          {
+            "from": "irrigation-column-1",
+            "to": "bed-1-2",
+            "kind": "planned-irrigation",
+            "status": "route-only-not-flow-validated"
+          },
+          {
+            "from": "irrigation-column-2",
+            "to": "bed-2-1",
+            "kind": "planned-irrigation",
+            "status": "route-only-not-flow-validated"
+          },
+          {
+            "from": "irrigation-column-2",
+            "to": "bed-2-2",
+            "kind": "planned-irrigation",
+            "status": "route-only-not-flow-validated"
+          },
+          {
+            "from": "irrigation-column-3",
+            "to": "bed-3-1",
+            "kind": "planned-irrigation",
+            "status": "route-only-not-flow-validated"
+          },
+          {
+            "from": "irrigation-column-3",
+            "to": "bed-3-2",
+            "kind": "planned-irrigation",
+            "status": "route-only-not-flow-validated"
+          },
+          {
+            "from": "catchment-roof-and-posts",
+            "to": "water-tank",
+            "kind": "proposed-rain-collection",
+            "status": "gutter-and-downpipe-not-yet-modeled"
+          },
+          {
+            "from": "water-tank",
+            "to": "tank-feed-route",
+            "kind": "planned-supply",
+            "status": "fittings-not-yet-modeled"
+          },
+          {
+            "from": "tank-feed-route",
+            "to": "distribution-header",
+            "kind": "planned-distribution",
+            "status": "route-only-not-flow-validated"
+          },
+          {
+            "from": "distribution-header",
+            "to": "irrigation-column-1",
+            "kind": "planned-distribution",
+            "status": "route-only-not-flow-validated"
+          },
+          {
+            "from": "distribution-header",
+            "to": "irrigation-column-2",
+            "kind": "planned-distribution",
+            "status": "route-only-not-flow-validated"
+          },
+          {
+            "from": "distribution-header",
+            "to": "irrigation-column-3",
+            "kind": "planned-distribution",
+            "status": "route-only-not-flow-validated"
+          }
+        ],
+        "appearance": {
+          "purpose": "Illustrative material and system identification; colors do not establish actual material specifications.",
+          "palette_srgb_hex": {
+            "bed-frame": "#b98550",
+            "growing-medium": "#60402b",
+            "tank-pad": "#a7acaf",
+            "storage-tank": "#268ac0",
+            "catchment-shelter": "#e3b94e",
+            "windbreak": "#9a713c",
+            "nursery": "#3a8969",
+            "irrigation-header": "#263d4b",
+            "irrigation-lateral": "#263d4b",
+            "tank-feed": "#268ac0"
+          },
+          "scene_asset_encoding": "linear RGB",
+          "required_viewer": "OpenIndustries PR #155 (merged)",
+          "required_native_contract": "FormaRust PR #45"
+        },
+        "evaluations": {
+          "water_budget": {
+            "status": "synthetic-planning-calculation",
+            "inputs": "water-loop/scenarios.json",
+            "results": "water-loop/results.json",
+            "native_network": "water-loop/network.json",
+            "documentation": "water-loop/README.md",
+            "calculator": "../../../tools/water_budget.py",
+            "scope": "Daily storage, overflow, requested and conditional nominal delivery, and unmet net irrigation demand. Not a hydraulic solve, soil model, crop growth model, or physical trial."
+          }
+        }
+      }
+    },
+    "animation": {
+      "duration": 3,
+      "loop": false,
+      "tracks": []
+    },
+    "bundledAssets": []
+  }
+}

@@ -10,6 +10,7 @@ fn scene() -> Scene {
 }
 fn asset(version: u64) -> AssetReference {
     AssetReference {
+        color_rgb: None,
         semantics: None,
         id: "generated".into(),
         filesystem_version: Some(version),
