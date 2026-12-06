@@ -4,6 +4,7 @@ import copy
 import hashlib
 import json
 import queue
+import shutil
 import struct
 import subprocess
 import tempfile
@@ -38,7 +39,7 @@ class PublicationTests(unittest.TestCase):
             (folder / name).write_bytes(data)
         manifest = {'schema_id': 'forma.authored-asset/1', 'asset': {'asset_id': 'table', 'version': version}, 'coordinates': {'units': 'mm', 'up_axis': 'Z', 'handedness': 'right'}, 'geometry': {'authoritative': 'model.step', 'preview': 'model.stl', 'feature_tree': 'model.tree.json', 'dimensions_xyz_mm': [1000 + 100 * version, 600, 750], 'solid_count': 1, 'volume_mm3': 1}, 'files': [{'path': name, 'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()} for name, data in files.items()]}
         data = json.dumps(manifest).encode(); (folder / 'manifest.json').write_bytes(data)
-        return {'asset': manifest['asset'], 'manifest_path': str((folder / 'manifest.json').relative_to(self.root / 'workspace')), 'source_digest': 'sha256:' + hashlib.sha256(data).hexdigest()}
+        return {'asset': manifest['asset'], 'manifest_path': (folder / 'manifest.json').relative_to(self.root / 'workspace').as_posix(), 'source_digest': 'sha256:' + hashlib.sha256(data).hexdigest()}
 
     def job_request(self, version: int) -> dict[str, Any]:
         """Create matching authoring scope and base metadata."""
@@ -107,6 +108,85 @@ class PublicationTests(unittest.TestCase):
         self.assertTrue((self.root / 'workspace/assets/table/v1/model.step').exists())
         with self.assertRaises(ServiceError): self.client.publish('room', {**request, 'command_id': 'new-id'})
         with self.assertRaises(ServiceError): self.client.move('room', 'generated', 4, (0,0,0), (0,0,0), command_id=request['command_id'])
+
+    def test_relocated_workspace_retains_mixed_pins_attachments_and_receipts(self) -> None:
+        """Move the intact root and reopen exact pins without regeneration or substitution."""
+        first = self.insertion()
+        receipt = self.client.publish('room', first)
+        self.client.publish('room', self.insertion(instance_id='second', registered=True, revision=1))
+        edit = self.replacement(revision=2)
+        self.client.publish('room', edit)
+        self.client.command('room', 3, {'operation': 'create_region', 'region': {
+            'id': 'attached', 'name': 'Work zone', 'parent_id': 'generated',
+            'transform': {'translation_m': [0, .1, 0], 'rotation_xyz_deg': [0, 20, 0]},
+            'size_xz_m': [1, 1]}}, command_id='attach')
+        self.client.save('room', 4)
+        expected = self.client.snapshot('room')
+        identity = self.client.health()['identity']
+        original_files = {
+            p.relative_to(self.root / 'workspace').as_posix(): p.read_bytes()
+            for p in (self.root / 'workspace').rglob('*') if p.is_file()
+        }
+        self.stop()
+        destination = self.root / 'relocated'
+        destination.mkdir()
+        for folder in ('data', 'workspace'):
+            shutil.move(str(self.root / folder), str(destination / folder))
+        self.root = destination
+        self.start()
+        self.assertEqual(self.client.open_saved('room'), expected)
+        self.assertEqual(self.client.health()['identity']['workspace_id'], identity['workspace_id'])
+        self.assertNotEqual(self.client.health()['identity']['session_id'], identity['session_id'])
+        pins = {i['id']: i.get('asset_version') for i in expected['instances']}
+        self.assertEqual((pins['generated'], pins['second']), (1, 0))
+        report = self.client.scene_artifact_status('room')
+        self.assertEqual(report['scene_revision'], 4)
+        self.assertEqual({a['asset']['version']: a['status'] for a in report['assets']},
+                         {0: 'resolved', 1: 'resolved'})
+        self.assertEqual(self.client.publish('room', first)['receipt'], receipt['receipt'])
+        self.assertEqual(self.client.submit_job(self.requests[1])['state']['application'],
+                         {'status': 'applied', 'scene_revision': 3})
+        self.assertEqual(self.client.snapshot('room'), expected)
+        self.assertEqual({
+            p.relative_to(self.root / 'workspace').as_posix(): p.read_bytes()
+            for p in (self.root / 'workspace').rglob('*') if p.is_file()
+        }, original_files)
+
+    def test_missing_and_corrupt_recovered_artifacts_are_diagnosed_without_mutation(self) -> None:
+        """Keep the last good scene/job manifests and never substitute another version."""
+        self.client.publish('room', self.insertion())
+        before = self.client.snapshot('room')
+        self.stop()
+        saved = self.root / 'data' / (b'room'.hex() + '.json')
+        original = saved.read_bytes()
+        ledger = self.root / 'data/jobs.json'
+        ledger_before = json.loads(ledger.read_text())
+        model = self.root / 'workspace/assets/table/v0/model.stl'
+        data = model.read_bytes()
+        model.unlink()
+        self.start()
+        self.assertEqual(self.client.open_saved('room'), before)
+        report = self.client.scene_artifact_status('room')
+        self.assertEqual(report['assets'][0]['status'], 'unresolved')
+        self.assertEqual(report['assets'][0]['asset']['version'], 0)
+        self.assertEqual(report['assets'][0]['error']['code'], 'ARTIFACT_INVALID')
+        self.assertEqual(self.client.job_artifact_status('job0')['artifact']['status'], 'unresolved')
+        pending = self.client.job_artifact_status('job1')
+        self.assertEqual(pending['artifact']['status'], 'resolved')
+        self.assertEqual(pending['job']['state']['application']['status'], 'pending')
+        model.write_bytes(b'corrupt')
+        self.assertEqual(self.client.scene_artifact_status('room')['assets'][0]['status'], 'unresolved')
+        model.write_bytes(data)
+        self.assertEqual(self.client.scene_artifact_status('room')['assets'][0]['status'], 'resolved')
+        self.assertEqual(self.client.job_artifact_status('job0')['artifact']['status'], 'resolved')
+        self.assertEqual(self.client.snapshot('room'), before)
+        self.assertEqual(saved.read_bytes(), original)
+        self.assertEqual(json.loads(ledger.read_text()), ledger_before)
+        # The recovered pending result is published once, with its original job identity.
+        request = self.replacement(revision=1)
+        published = self.client.publish('room', request)
+        self.assertEqual(self.client.publish('room', request), published)
+        self.assertEqual(self.client.snapshot('room')['revision'], 2)
 
     def test_artifact_and_identity_rejections_preserve_scene(self) -> None:
         """Missing bytes, altered bytes, unsafe pins and unsupported formats never commit."""
