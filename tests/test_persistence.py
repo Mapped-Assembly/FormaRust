@@ -34,6 +34,17 @@ class PersistenceTests(unittest.TestCase):
         self.stop()
         self.temp.cleanup()
 
+    def test_asset_color_survives_save_and_restart(self) -> None:
+        """Scene appearance remains authoritative across durable reopen."""
+        scene = self.client.load_oi("color-source", FIXTURE)
+        scene["id"] = "colored"
+        scene["assets"][0]["color_rgb"] = [0.7, 0.15, 0.03]
+        self.client.load_snapshot(scene)
+        self.client.save("colored", 0)
+        self.stop()
+        self.start()
+        self.assertEqual(self.client.open_saved("colored")["assets"][0]["color_rgb"], [0.7, 0.15, 0.03])
+
     def test_restart_preserves_full_scene_and_clears_history(self) -> None:
         """Edits, source geometry, IDs and versions survive a fresh process byte-for-byte."""
         self.client.load_oi("restart", FIXTURE)

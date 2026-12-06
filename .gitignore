@@ -4,3 +4,7 @@
 __pycache__/
 *.egg-info/
 /python/build/
+
+/bindings/browser/pkg/
+/bindings/browser/node_modules/
+/bindings/browser/test-fixtures/

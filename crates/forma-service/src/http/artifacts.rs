@@ -158,6 +158,7 @@ fn verify_read(
     }
     Ok((
         AssetReference {
+            color_rgb: None,
             semantics,
             id: id.clone(),
             filesystem_version: Some(result.asset.version),

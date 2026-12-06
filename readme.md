@@ -1,5 +1,7 @@
 # FormaRust
 
+Browser execution and editing now share the Rust core through [WASM bindings](docs/browser-runtime.md). The supported position-servo task path runs MuJoCo locally without the OF HTTP runtime. Other native adapters and authoring have not yet migrated.
+
 Shared ownership and migration status: [scene authority](docs/scene-authority.md).
 
 Shared Rust scene-editing core for OpenIndustries and OpenForma. This first slice
