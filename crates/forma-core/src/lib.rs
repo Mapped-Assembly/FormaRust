@@ -1,6 +1,7 @@
 //! Shared declarative scene contracts. Geometry generation and execution stay in OpenForma.
 #![warn(missing_docs)]
 pub mod dependencies;
+pub mod eco;
 pub mod edit;
 mod frames;
 pub mod jobs;
@@ -93,6 +94,9 @@ impl Transform {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AssetReference {
+    /// Optional normalized RGB already present in authored scene snapshots.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color_rgb: Option<[f64; 3]>,
     /// Manifest-bound semantic reference inventory and mapping evidence.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub semantics: Option<dependencies::Semantics>,
@@ -238,6 +242,16 @@ impl Scene {
         positive(&self.room_width_depth_height_m, "room_width_depth_height_m")?;
         let mut assets = HashSet::new();
         for asset in &self.assets {
+            if let Some(rgb) = asset.color_rgb {
+                finite(&rgb, "assets.color_rgb")?;
+                if rgb.iter().any(|v| !(0.0..=1.0).contains(v)) {
+                    return Err(Error::new(
+                        "COLOR",
+                        &asset.id,
+                        "RGB components must be in [0,1]",
+                    ));
+                }
+            }
             identifier(&asset.id, "assets.id")?;
             if let Some(semantics) = &asset.semantics {
                 semantics.validate()?;

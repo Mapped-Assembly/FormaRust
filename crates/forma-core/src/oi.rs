@@ -107,6 +107,7 @@ pub fn import(input: &str, scene_id: &str) -> Result<Scene, Error> {
             ));
         }
         assets.push(AssetReference {
+            color_rgb: None,
             semantics: None,
             filesystem_version: None,
             manifest_path: None,

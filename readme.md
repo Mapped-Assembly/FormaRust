@@ -66,3 +66,12 @@ See [the installed demo quickstart](docs/installed-demo.md) for the packaged UI/
 ## Asset authoring jobs
 
 The [versioned asset-job API](docs/asset-jobs.md) accepts generation and pinned-version edit requests through the same interface for manual tools and agents. It supports idempotent retries, cancellation and durable lifecycle recovery. Enable the [installed OpenForma adapter](docs/openforma-adapter.md) to execute declarative generation and pinned-version edits. Without that explicit configuration, requests remain queued. Job completion and scene application are separate phases; publication into scenes is #11.
+
+## Environmental evaluation (EcoIR)
+
+[EcoIR v1](docs/ecoir.md) brings the existing Faux Cap water-budget and conservative
+tracer models into `forma-core`. Evaluate strict declarative documents through the
+native CLI or Python/HTTP client, using the same Rust solver and pinned scene IDs.
+Original trajectories are regression fixtures. These are batch environmental
+studies; live equipment coupling and calibrated environmental predictions are not
+implied.
