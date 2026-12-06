@@ -64,13 +64,45 @@ def main() -> None:
         parser.error("OI checkout does not match --oi-revision")
     if run("git", "status", "--porcelain", "--untracked-files=no", cwd=oi):
         parser.error("Commit OI changes before packaging")
-    run("cargo", "build", "--locked", "--release")
+    # The wheel is a build-time source of the pinned engine, not a user runtime.
+    from importlib.metadata import distribution
+    mujoco = distribution("mujoco")
+    if mujoco.version != "3.3.7":
+        parser.error("Packaging requires the pinned build dependency mujoco==3.3.7")
+    engine = Path(mujoco.locate_file("mujoco"))
+    with tempfile.TemporaryDirectory() as link_directory:
+        link = Path(link_directory)
+        if os.name == "nt":
+            # mujoco-rs links against the import library supplied by the SDK.
+            if not os.environ.get("MUJOCO_DYNAMIC_LINK_DIR"):
+                parser.error("Windows builds require MUJOCO_DYNAMIC_LINK_DIR containing the MuJoCo 3.3.7 SDK import library")
+        else:
+            shutil.copy2(engine / "libmujoco.so.3.3.7", link / "libmujoco.so")
+            os.environ["MUJOCO_DYNAMIC_LINK_DIR"] = str(link)
+        run("cargo", "build", "--locked", "--release", "-p", "forma-service", "--features", "mujoco")
+    run("bash", "scripts/build-browser.sh")
+    run("npm", "ci", cwd=ROOT / "bindings/browser")
     run("npm", "ci", cwd=oi)
+    # Replace the dashboard's development snapshot with this exact native source.
+    with tempfile.TemporaryDirectory() as packed:
+        result = json.loads(run("npm", "pack", "--json", "--pack-destination", packed, cwd=ROOT / "bindings/browser"))
+        run("npm", "install", "--no-save", "--package-lock=false", str(Path(packed) / result[0]["filename"]), cwd=oi)
+    if (oi / "node_modules/@forma/runtime/pkg/forma_wasm_bg.wasm").read_bytes() != (ROOT / "bindings/browser/pkg/forma_wasm_bg.wasm").read_bytes():
+        raise RuntimeError("Dashboard WASM does not match the native source build")
     run("npm", "run", "build", cwd=oi)
     with tempfile.TemporaryDirectory() as work:
         bundle = Path(work) / "forma-demo"
         (bundle / "bin").mkdir(parents=True)
         shutil.copy2(ROOT / ("target/release/forma-service" + suffix), bundle / ("bin/forma-service" + suffix))
+        if os.name == "nt":
+            shutil.copy2(engine / "mujoco.dll", bundle / "bin/mujoco.dll")
+        else:
+            (bundle / "lib").mkdir()
+            shutil.copy2(engine / "libmujoco.so.3.3.7", bundle / "lib/libmujoco.so.3.3.7")
+            run("patchelf", "--set-rpath", "$ORIGIN/../lib", str(bundle / "bin/forma-service"))
+        # Keep the exact bindings for installed headless parity acceptance too.
+        shutil.copytree(ROOT / "bindings/browser", bundle / "runtime",
+                        ignore=shutil.ignore_patterns("*.tgz"))
         shutil.copytree(oi / "dist", bundle / "ui")
         shutil.copytree(ROOT / "fixtures", bundle / "fixtures")
         client_source = ROOT / "python"
@@ -105,6 +137,14 @@ def main() -> None:
         for path in sources:
             digest.update(str(path.relative_to(ROOT)).encode() + b"\0" + path.read_bytes())
         manifest = {"forma_version": "0.1.0", "protocol": "1", "oi_revision": args.oi_revision, "forma_source_sha256": digest.hexdigest(), "cargo_lock_sha256": hashlib.sha256((ROOT / "Cargo.lock").read_bytes()).hexdigest(), "rustc": run("rustc", "--version"), "platform": platform.platform(), "libc": platform.libc_ver(), "history": "reset on reopen"}
+        manifest["runtime"] = {
+            "forma_revision": run("git", "rev-parse", "HEAD"),
+            "native_features": ["mujoco"], "native_mujoco": mujoco.version,
+            "wasm_mujoco_package": json.loads((ROOT / "bindings/browser/package.json").read_text())["dependencies"]["@mujoco/mujoco"],
+            "wasm_bindgen": run("wasm-bindgen", "--version"),
+            "wasm_sha256": hashlib.sha256((ROOT / "bindings/browser/pkg/forma_wasm_bg.wasm").read_bytes()).hexdigest(),
+            "native_sha256": hashlib.sha256((bundle / ("bin/forma-service" + suffix)).read_bytes()).hexdigest(),
+        }
         if args.workspace_openforma_revision:
             manifest["workspace_launcher"] = {"version": 1, "python": f"{sys.version_info.major}.{sys.version_info.minor}",
                 "openforma_revision": args.workspace_openforma_revision, "startup": "passive", "platform": "windows-x86_64" if os.name == "nt" else "linux-x86_64"}

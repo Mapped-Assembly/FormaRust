@@ -5,10 +5,11 @@ import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
-import {fileURLToPath} from 'node:url';
-import {openRuntime} from '../bindings/browser/index.js';
-const root=fileURLToPath(new URL('../',import.meta.url));
-const wasm=await readFile(join(root,'bindings/browser/pkg/forma_wasm_bg.wasm'));
+import {fileURLToPath,pathToFileURL} from 'node:url';
+const root=process.env.FORMA_INSTALLED_BUNDLE?resolve(process.env.FORMA_INSTALLED_BUNDLE):fileURLToPath(new URL('../',import.meta.url));
+const runtime=join(root,process.env.FORMA_INSTALLED_BUNDLE?'runtime':'bindings/browser');
+const {openRuntime}=await import(pathToFileURL(join(runtime,'index.js')));
+const wasm=await readFile(join(runtime,'pkg/forma_wasm_bg.wasm'));
 const canonical=value=>Array.isArray(value)?value.map(canonical):value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(k=>[k,canonical(value[k])])):value;
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 const temp=await mkdtemp(join(tmpdir(),'forma-execution-'));
@@ -16,7 +17,8 @@ async function execute(folder,packageName='machine-package.json',taskName='task.
  const files=new Map();
  async function walk(dir=''){for(const f of await readdir(join(folder,dir),{withFileTypes:true})){const path=join(dir,f.name);if(f.isDirectory())await walk(path);else files.set(path,new Uint8Array(await readFile(join(folder,path))));}}
  await walk();
- const native=spawnSync(process.env.FORMA_NATIVE_BIN||join(root,'target/debug/forma-service'),['execute',join(folder,packageName),join(folder,taskName)],{encoding:'utf8'});
+ const env={...process.env};if(process.env.FORMA_INSTALLED_BUNDLE)delete env.LD_LIBRARY_PATH;
+ const native=spawnSync(process.env.FORMA_NATIVE_BIN||join(root,process.env.FORMA_INSTALLED_BUNDLE?'bin/forma-service'+(process.platform==='win32'?'.exe':''):'target/debug/forma-service'),['execute',join(folder,packageName),join(folder,taskName)],{encoding:'utf8',env,cwd:temp});
  assert(native.stdout, native.stderr);const nativeReport=JSON.parse(native.stdout);
  const sim=await openRuntime(files,packageName,taskName,{module_or_path:wasm});
  let wasmReport;
@@ -24,6 +26,10 @@ async function execute(folder,packageName='machine-package.json',taskName='task.
  finally{sim.dispose();}
  assert.equal(wasmReport.status,nativeReport.status);
  assert.deepEqual(wasmReport.receipts.map(r=>r.action_id),nativeReport.receipts.map(r=>r.action_id));
+ for(let i=0;i<nativeReport.receipts.length;i++){
+  for(const [axis,value] of Object.entries(nativeReport.receipts[i].positions))
+   assert(Math.abs(wasmReport.receipts[i].positions[axis]-value)<.2,`Receipt ${i}, ${axis}: native/WASM disagreement`);
+ }
  return {native:nativeReport,wasm:wasmReport};
 }
 try {
