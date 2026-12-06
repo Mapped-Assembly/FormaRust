@@ -79,3 +79,5 @@ The companion OI authoring UI consumes snapshots 0.1.0–0.3.0 and fetches exact
 Only a scene's registered version may be read. Both endpoints validate the manifest and full artifact inventory and return the same bytes whose hash was verified, with no second unchecked read. Unknown versions/kinds and altered/missing files fail. The existing Host, Origin, no-store and recovery gates apply, and responses include nosniff. No arbitrary workspace files are exposed. Global capabilities advertise `asset_artifacts.registered_versions` and supported formats.
 
 The installed adapter workflow pins an OI consumer commit and runs its real browser acceptance tests against the service under test. That path uses the installed native OpenForma author, actual scene publications, and real geometry fetches. Screenshot evidence is uploaded by CI. Launcher/distribution work remains #14/#16.
+
+See [workspace recovery](workspace-recovery.md) for exact-version resolution diagnostics and relocating an intact workspace (#15).
