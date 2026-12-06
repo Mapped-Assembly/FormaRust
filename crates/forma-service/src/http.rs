@@ -1,5 +1,6 @@
 //! Local HTTP protocol over one authoritative Editor per loaded scene.
 mod artifacts;
+mod recovery;
 mod eco;
 mod executor;
 pub(crate) mod publications;
@@ -157,9 +158,11 @@ pub fn router(
             post(submit_job).layer(DefaultBodyLimit::max(65536)),
         )
         .route("/v1/jobs/{id}", get(get_job))
+        .route("/v1/jobs/{id}/artifact-status", get(recovery::job_status))
         .route("/v1/jobs/{id}/cancel", post(cancel_job))
         .route("/v1/scenes", post(load))
         .route("/v1/scenes/{id}", get(snapshot))
+        .route("/v1/scenes/{id}/artifact-status", get(recovery::scene_status))
         .route("/v1/scenes/{id}/capabilities", get(scene_capabilities))
         .route("/v1/scenes/{id}/commands", post(apply))
         .route("/v1/scenes/{id}/runtime-detach", post(runtime::detach))
@@ -374,7 +377,7 @@ async fn health(State(state): State<AppState>) -> Json<Value> {
 async fn capabilities(State(state): State<AppState>) -> Json<Value> {
     Json(
         json!({"eco":{"schema_id":"forma.eco/1","models":["water_budget","conservative_tracer"],"endpoint":"/v1/eco/evaluate","execution":"deterministic_batch","step_days":1,"max_cells":forma_core::eco::MAX_CELLS,"persistent_environment_state":false},"identity_required_for_writes":true,"identity_version":"1","protocol_version":"1","schema_versions":[SCHEMA_VERSION,"0.2.0","0.3.0"],"asset_publication":{"enabled":state.executor_enabled && state.store.is_some(),"source_coordinates":{"units":"mm","up_axis":"Z","handedness":"right"},"point_to_scene":"[x,z,-y]/1000","dependency_policy":"semantic_evidence_required_runtime_bindings_blocked","revert":"registered_publication","history_barrier":true},
-        "asset_artifacts":{"registered_versions":true,"formats":["binary_stl","forma.solid-asset/1"]},"load_formats":["oi","native"],"operations":["set_instance_transform","create_region","set_region_bounds","undo","redo","set_dependency","remove_dependency"],
+        "asset_artifacts":{"registered_versions":true,"resolution_status":true,"formats":["binary_stl","forma.solid-asset/1"]},"load_formats":["oi","native"],"operations":["set_instance_transform","create_region","set_region_bounds","undo","redo","set_dependency","remove_dependency"],
         "region_frames":["scene","parent"],"physical_geometry_edits":false,"dependency_reconciliation":{"semantic_contract":"forma.semantics/1","runtime_adapter_available":false,"origin_change_policy":"reject"},
         "max_scenes":MAX_SCENES,"max_entities":MAX_ENTITIES,"max_assets":MAX_ASSETS,"max_commands_per_scene":MAX_COMMANDS,"max_body_bytes":MAX_BODY,
         "durable":state.store.is_some(),"active_simulation_supported":false,
