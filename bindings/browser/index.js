@@ -19,7 +19,9 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
   mj.FS.mkdirTree('/scene');for(const [name,source] of Object.entries(prepared.assets))mj.FS.writeFile('/scene/'+name,files.get(source));
   mj.FS.writeFile('/scene/model.xml',prepared.xml);
   model=mj.MjModel.from_xml_path('/scene/model.xml');data=new mj.MjData(model);
-  const name=(type,id)=>mj.mj_id2name(model,type,id)||`${type}_${id}`;
+   // The JS binding may stringify a null native name pointer. Check the model's
+   // address first so unnamed entities use the same stable IDs as the native ABI.
+   const name=(type,id)=>model[{1:'name_bodyadr',3:'name_jntadr',5:'name_geomadr',19:'name_actuatoradr'}[type]][id]<0?`${type}_${id}`:mj.mj_id2name(model,type,id);
   const bodyNames=Array.from({length:model.nbody},(_,i)=>name(1,i));
   const geomNames=Array.from({length:model.ngeom},(_,i)=>name(5,i));
   const metadata={joint_names:Array.from({length:model.njnt},(_,i)=>name(3,i)),actuator_names:Array.from({length:model.nu},(_,i)=>name(19,i))};

@@ -51,3 +51,14 @@ Candidate archive tests are not proof of an updated public release. Existing
 published 0.4.5 assets remain immutable; a later approved version is required to
 make these capabilities the default public installation. Do not close #14 until
 the complete installed acceptance matrix is satisfied.
+
+## Numerical parity scope
+
+The pinned native engine is MuJoCo 3.3.7; the existing npm WASM engine is 4.1.0.
+Both use the same Rust execution core. Successful action IDs, status, observation
+keys and declared position gates must agree. Collision rejection uses the existing
+fixture bounds (no completion receipts, slide below 12 mm and positive contact
+penetration). Contact equilibria are not bit-identical across these engine
+versions: the installed regression observed 10.587540 mm native versus 10.296136 mm
+WASM. No physical constraint, task timeout or completion gate is relaxed.
+Full cross-engine numerical identity is not claimed.

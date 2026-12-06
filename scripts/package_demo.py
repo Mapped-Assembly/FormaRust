@@ -86,7 +86,8 @@ def main() -> None:
             shutil.copy2(engine / "libmujoco.so.3.3.7", link / "libmujoco.so")
             os.environ["MUJOCO_DYNAMIC_LINK_DIR"] = str(link)
         run("cargo", "build", "--locked", "--release", "-p", "forma-service", "--features", "mujoco")
-    run("bash", "scripts/build-browser.sh")
+    bash = str(Path(shutil.which("git")).resolve().parents[1] / "bin/bash.exe") if os.name == "nt" else "bash"
+    run(bash, "scripts/build-browser.sh")
     run("npm", "ci", cwd=ROOT / "bindings/browser")
     run("npm", "ci", cwd=oi)
     # Replace the dashboard's development snapshot with this exact native source.

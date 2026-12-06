@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: Mapped-Assembly/OpenIndustries
-          ref: 7426ba416e62e73c9896a1929abfb2fc0ad92efc
+          ref: a9922160d3cc319d51690c6d2fdf454073e18360
           path: consumer
       - uses: dtolnay/rust-toolchain@stable
         with:

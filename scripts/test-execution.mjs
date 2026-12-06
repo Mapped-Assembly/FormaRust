@@ -40,6 +40,7 @@ async function execute(folder,packageName='machine-package.json',taskName='task.
  for(let i=0;i<nativeReport.receipts.length;i++){
   for(const [axis,value] of Object.entries(nativeReport.receipts[i].positions))
    assert(Math.abs(wasmReport.receipts[i].positions[axis]-value)<.2,`Receipt ${i}, ${axis}: native/WASM disagreement`);
+  assert.deepEqual(Object.keys(wasmReport.receipts[i].observations).sort(),Object.keys(nativeReport.receipts[i].observations).sort());
  }
  let browserReport;
  if(page){
@@ -50,16 +51,25 @@ async function execute(folder,packageName='machine-package.json',taskName='task.
   await page.getByRole('button',{name:'Run',exact:true}).click({timeout:60000});
   await page.waitForFunction(()=>['completed','faulted'].includes(JSON.parse(document.querySelector('[data-testid="execution-snapshot"]')?.textContent||'{}').status),null,{timeout:60000});
   browserReport=JSON.parse(await page.getByTestId('execution-snapshot').textContent());
+  if(process.env.FORMA_EXECUTION_EVIDENCE){
+   await writeFile(join(process.env.FORMA_EXECUTION_EVIDENCE,`${requests.length}-reports.json`),JSON.stringify({native:nativeReport,wasm:wasmReport,browser:browserReport},null,2));
+   await page.screenshot({path:join(process.env.FORMA_EXECUTION_EVIDENCE,`${requests.length}-${browserReport.status}.png`)});
+  }
   assert.equal(browserReport.status,nativeReport.status);
   assert.deepEqual(browserReport.receipts.map(r=>r.action_id),nativeReport.receipts.map(r=>r.action_id));
   for(let i=0;i<nativeReport.receipts.length;i++){
    assert.equal(browserReport.receipts[i].status,nativeReport.receipts[i].status);
+   assert.deepEqual(Object.keys(browserReport.receipts[i].observations).sort(),Object.keys(nativeReport.receipts[i].observations).sort());
    for(const [axis,value] of Object.entries(nativeReport.receipts[i].positions))
     assert(Math.abs(browserReport.receipts[i].positions[axis]-value)<.2,`Browser receipt ${i}, ${axis}`);
   }
-  for(const [axis,value] of Object.entries(nativeReport.feedback.positions))
-   assert(Math.abs(browserReport.feedback.positions[axis]-value)<.2,`Browser physical mismatch: ${axis}`);
-  if(process.env.FORMA_EXECUTION_EVIDENCE)await page.screenshot({path:join(process.env.FORMA_EXECUTION_EVIDENCE,`${requests.length}-${browserReport.status}.png`)});
+  // MuJoCo 3.3.7 (native) and the existing 4.1.0 WASM engine have different
+  // contact equilibria. Faulted runs must satisfy the fixture's rejection
+  // bounds below, not an invented successful-position tolerance.
+  if(nativeReport.status==='completed'){
+   for(const [axis,value] of Object.entries(nativeReport.feedback.positions))
+    assert(Math.abs(browserReport.feedback.positions[axis]-value)<.2,`Browser physical mismatch: ${axis}: ${browserReport.feedback.positions[axis]} vs ${value}`);
+  }else assert.equal(browserReport.error?.replace(/^Error: /,''),nativeReport.error);
  }
  return {native:nativeReport,wasm:wasmReport,...browserReport?{browser:browserReport}:{}};
 }
