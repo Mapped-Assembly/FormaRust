@@ -1,10 +1,12 @@
-//! Shared declarative scene contracts. Geometry generation and execution stay in OpenForma.
+//! Shared scene and task authority. Engine and display bindings supply platform I/O.
 #![warn(missing_docs)]
 pub mod dependencies;
 pub mod edit;
+pub mod execution;
 mod frames;
 pub mod jobs;
 pub mod oi;
+pub mod physics;
 pub mod publication;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -93,6 +95,9 @@ impl Transform {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AssetReference {
+    /// Optional scene appearance in linear RGB, channels 0..=1; absent means white for uncolored geometry.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color_rgb: Option<[f64; 3]>,
     /// Manifest-bound semantic reference inventory and mapping evidence.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub semantics: Option<dependencies::Semantics>,
@@ -281,6 +286,16 @@ impl Scene {
             identifier(&asset.source_digest, "assets.source_digest")?;
             if let Some(revision) = &asset.project_revision {
                 identifier(revision, "project_revision")?;
+            }
+            if let Some(color) = &asset.color_rgb {
+                finite(color, "assets.color_rgb")?;
+                if color.iter().any(|v| !(0.0..=1.0).contains(v)) {
+                    return Err(Error::new(
+                        "COLOR",
+                        "assets.color_rgb",
+                        "Color channels must be between 0 and 1",
+                    ));
+                }
             }
             // OI permits zero-thickness imported surfaces.
             finite(&asset.dimensions_xyz_m, "assets.dimensions_xyz_m")?;

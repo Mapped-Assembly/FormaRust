@@ -1,5 +1,7 @@
 //! CLI conversion and local HTTP entry point.
 mod http;
+#[cfg(feature = "mujoco")]
+mod physics;
 mod storage;
 use std::{
     io::{self, Read, Write},
@@ -120,6 +122,16 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.first().is_some_and(|s| s == "serve") {
         return serve(&args[1..]).await;
+    }
+    if args.first().is_some_and(|s| s == "execute") {
+        #[cfg(feature = "mujoco")]
+        {
+            return physics::execute(&args[1..]);
+        }
+        #[cfg(not(feature = "mujoco"))]
+        {
+            return Err("Build forma-service with --features mujoco for native execution".into());
+        }
     }
     let valid = matches!(args.as_slice(), [mode, _] if mode == "import-oi")
         || matches!(args.as_slice(), [mode] if mode == "validate");

@@ -25,7 +25,8 @@ use std::{
 };
 
 const MAX_SCENES: usize = 16;
-const MAX_ENTITIES: usize = 128;
+const MAX_ENTITIES: usize = 4096;
+const MAX_ASSETS: usize = 128;
 const MAX_COMMANDS: usize = 512;
 const MAX_BODY: usize = 8 * 1024 * 1024;
 
@@ -352,14 +353,13 @@ fn poisoned() -> ApiError {
     )
 }
 fn limits(scene: &Scene) -> Result<(), ApiError> {
-    if scene.instances.len() + scene.regions.len() > MAX_ENTITIES
-        || scene.assets.len() > MAX_ENTITIES
+    if scene.instances.len() + scene.regions.len() > MAX_ENTITIES || scene.assets.len() > MAX_ASSETS
     {
         return Err(ApiError::new(
             StatusCode::UNPROCESSABLE_ENTITY,
             "ENTITY_LIMIT",
             "scene",
-            "Local MVP permits at most 128 entities and 128 assets",
+            "Scene permits at most 4096 entities and 128 asset versions",
         ));
     }
     Ok(())
@@ -374,7 +374,7 @@ async fn capabilities(State(state): State<AppState>) -> Json<Value> {
         json!({"identity_required_for_writes":true,"identity_version":"1","protocol_version":"1","schema_versions":[SCHEMA_VERSION,"0.2.0","0.3.0","0.4.0"],"asset_publication":{"enabled":state.executor_enabled && state.store.is_some(),"source_coordinates":{"units":"mm","up_axis":"Z","handedness":"right"},"point_to_scene":"[x,z,-y]/1000","dependency_policy":"semantic_evidence_required_runtime_bindings_blocked","revert":"registered_publication","history_barrier":true},
         "asset_artifacts":{"registered_versions":true,"formats":["binary_stl","forma.solid-asset/1"]},"load_formats":["oi","native"],"operations":forma_core::edit::SUPPORTED_OPERATIONS,
         "region_frames":["scene","parent"],"physical_geometry_edits":false,"dependency_reconciliation":{"semantic_contract":"forma.semantics/1","runtime_adapter_available":false,"origin_change_policy":"reject"},
-        "max_scenes":MAX_SCENES,"max_entities":MAX_ENTITIES,"max_commands_per_scene":MAX_COMMANDS,"max_body_bytes":MAX_BODY,
+        "max_scenes":MAX_SCENES,"max_entities":MAX_ENTITIES,"max_assets":MAX_ASSETS,"max_commands_per_scene":MAX_COMMANDS,"max_body_bytes":MAX_BODY,
         "durable":state.store.is_some(),"active_simulation_supported":false,
         "asset_jobs":{"job_version":JOB_VERSION,"operations":["generate","edit"],"executor_available":state.executor_enabled,"supported_inputs":["forma.solid-asset/1"],"prompt_provider_available":false,"max_jobs":MAX_JOBS,"max_request_bytes":65536,"durable":state.store.is_some()}}),
     )
@@ -386,11 +386,8 @@ async fn load(
     let scene = match decode(body)? {
         LoadScene::Oi { scene_id, document } => {
             // Check collection sizes before core graph validation.
-            for key in ["instances", "assets"] {
-                if document[key]
-                    .as_array()
-                    .is_some_and(|a| a.len() > MAX_ENTITIES)
-                {
+            for (key, maximum) in [("instances", MAX_ENTITIES), ("assets", MAX_ASSETS)] {
+                if document[key].as_array().is_some_and(|a| a.len() > maximum) {
                     return Err(ApiError::new(
                         StatusCode::UNPROCESSABLE_ENTITY,
                         "ENTITY_LIMIT",

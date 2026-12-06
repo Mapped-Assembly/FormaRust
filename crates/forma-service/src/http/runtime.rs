@@ -85,7 +85,6 @@ pub(super) async fn detach(
     let ids: HashSet<_> = pins.iter().map(|p| p.dependency_id.clone()).collect();
     let instances: HashSet<_> = pins.iter().map(|p| p.instance_id.clone()).collect();
     let valid = !pins.is_empty()
-        && pins.len() <= 32
         && ids.len() == pins.len()
         && instances.len() == pins.len()
         && pins.iter().all(|pin| {

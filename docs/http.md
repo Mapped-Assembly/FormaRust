@@ -62,7 +62,7 @@ whether to resubmit. A successful command ID cannot be reused for a changed payl
 | 413 | `BODY_LIMIT` |
 | 422 | Invalid JSON shape, schema, references, dimensions or `ENTITY_LIMIT` |
 
-MVP bounds: 8 MiB request body; 16 loaded scenes; 128 instances+regions and 128
+Service bounds: 8 MiB request body; 16 loaded scenes; 4,096 instances+regions and 128
 assets per scene; 512 successful commands per scene session. Failed commands do
 not consume the command quota. Exact successful retries remain available at the
 quota. Limits are reported by capabilities. No scene deletion/reset endpoint is
@@ -163,7 +163,7 @@ trusted host per Rust service; it must never be exposed in browser configuration
 
 ### Articulated guard groups
 
-`set_dependencies` registers 1–32 uniquely identified dependency declarations
+`set_dependencies` registers a nonempty set of uniquely identified dependency declarations
 atomically in one revision. Full scene validation and runtime-guard immutability
 apply to the whole candidate; invalid siblings cannot leave partial guards.
 
@@ -171,5 +171,17 @@ The trusted runtime-detach request optionally includes `additional_bindings`,
 a list of `{dependency_id, instance_id, asset_id, asset_version}` pins sharing
 the primary `runtime_owner`. The primary and additional pins must include every
 guard for that machine/epoch in this scene, with unique guards and instances
-and at most 32 total bodies. All exact pins are validated before one durable
+without a separate body-count limit. Request byte limits still apply. All exact pins are validated before one durable
 removal/history barrier. Omitting or changing one sibling rejects the whole group.
+
+Repeated warehouse instances share immutable asset versions. Global capabilities advertise `max_entities` and `max_assets` separately; viewers must not substitute a smaller editor-specific entity limit.
+
+### Asset colors
+
+Native scene asset references accept optional `color_rgb: [r, g, b]` in linear RGB,
+with finite channels between 0 and 1. For example, `[0.7, 0.15, 0.03]` gives a brown-orange
+asset. Omitted colors leave uncolored geometry white; existing imported part colors
+are preserved unless the scene supplies an override. The scene owns this appearance,
+separate from immutable CAD geometry. Save/reopen retains it, and replacement CAD
+versions inherit the selected base appearance. OI uses the same colors for viewport
+geometry and thumbnails.

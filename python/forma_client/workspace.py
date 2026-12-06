@@ -18,7 +18,7 @@ from uuid import uuid4
 import webbrowser
 
 from . import Client, ServiceError
-from .agent_demo import DemoProcesses
+from .processes import DemoProcesses
 
 
 def write_json(path: Path, value: dict[str, Any]) -> None:

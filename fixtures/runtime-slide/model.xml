@@ -1,0 +1,1 @@
+<mujoco><option timestep="0.002"/><worldbody><body name="stage" pos="0 0 .2"><joint name="slide" type="slide" axis="1 0 0" range="0 .2"/><geom type="box" size=".05 .05 .02" mass="1"/></body></worldbody><actuator><position name="drive" joint="slide" kp="1000" kv="40" ctrllimited="true" ctrlrange="0 .2"/></actuator></mujoco>
