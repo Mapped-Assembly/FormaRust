@@ -199,6 +199,69 @@ class HTTPTests(unittest.TestCase):
             self.a.load_oi("too-many-assets", oversized_assets)
         self.assertEqual(caught.exception.code, "ENTITY_LIMIT")
 
+    def test_mixed_process_cell_scene_generalizes(self) -> None:
+        """Import a non-grid, mixed-asset process hall without warehouse conventions."""
+        import hashlib
+        import math
+
+        fixture: dict[str, Any] = {
+            "format": "astra.scene", "version": 1, "units": "m", "upAxis": "Y",
+            "room": [90, 90, 8], "assets": [], "instances": [],
+            "animation": {"duration": 3, "loop": False, "tracks": []},
+        }
+        # Synthetic metadata only: no claim of fabricated geometry or physical simulation.
+        types = {"reactor": [1.2, 2.4, 1.2], "pump": [0.6, 0.5, 0.4],
+                 "valve": [0.2, 0.3, 0.2], "sensor": [0.1, 0.15, 0.1]}
+        for name, dimensions in types.items():
+            digest = hashlib.sha256(json.dumps([name, dimensions]).encode()).hexdigest()
+            fixture["assets"].append({
+                "id": name, "name": name, "dimensions": dimensions,
+                "source": {"kind": "generated", "generator": "oi-fixture",
+                           "filename": name + ".json", "digest": digest},
+            })
+        # Sixteen radial workcells, each with 24 mixed placements; nonuniform heights/yaws.
+        names = list(types)
+        for cell in range(16):
+            angle = 2 * math.pi * cell / 16
+            for index in range(24):
+                kind = names[(cell + index) % len(names)]
+                radius = 12 + 0.9 * index
+                fixture["instances"].append({
+                    "id": f"cell-{cell}-{index}", "name": kind, "assetId": kind,
+                    "position": [45 + radius * math.cos(angle), (index % 3) * 0.4,
+                                 45 + radius * math.sin(angle)],
+                    "rotation": [0, cell * 22.5, 0], "visible": index % 7 != 0,
+                })
+        scene = self.a.load_oi("mixed-process", fixture)
+        self.assertEqual(len(scene["instances"]), 384)
+        self.assertEqual(len(scene["assets"]), 4)
+        self.assertEqual(scene["source_oi"], fixture)
+        by_id = {item["id"]: item for item in scene["instances"]}
+        for item in fixture["instances"]:
+            actual = by_id[item["id"]]
+            self.assertEqual(actual["asset_id"], item["assetId"])
+            self.assertEqual(actual["visible"], item["visible"])
+            for got, expected in zip(actual["transform"]["translation_m"], item["position"]):
+                self.assertAlmostEqual(got, expected)
+            self.assertEqual(actual["transform"]["rotation_xyz_deg"], item["rotation"])
+        self.a.move("mixed-process", "cell-15-23", 0, (12, 1, 17), (0, 45, 0),
+                    command_id="mixed-edit")
+        observed = self.b.snapshot("mixed-process")
+        self.assertEqual(observed["revision"], 1)
+        changed = {item["id"]: item for item in observed["instances"]}
+        expected = copy.deepcopy(by_id["cell-15-23"])
+        expected["transform"] = {"translation_m": [12, 1, 17], "rotation_xyz_deg": [0, 45, 0]}
+        by_id["cell-15-23"] = expected
+        self.assertEqual(changed, by_id)
+        self.assertEqual(observed["assets"], scene["assets"])
+        self.b.undo("mixed-process", 1, command_id="mixed-undo")
+        self.assertEqual(self.a.snapshot("mixed-process")["instances"], scene["instances"])
+        invalid = copy.deepcopy(fixture)
+        invalid["instances"][-1]["assetId"] = "missing-type"
+        with self.assertRaises(ServiceError) as caught:
+            self.a.load_oi("mixed-invalid", invalid)
+        self.assertEqual(caught.exception.code, "REFERENCE")
+
     def test_asset_colors_round_trip_and_validate(self) -> None:
         """The authority retains explicit RGB and rejects invalid colors before committing."""
         scene = self.load("color-source")
