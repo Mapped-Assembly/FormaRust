@@ -53,6 +53,11 @@ pub enum Operation {
         /// Complete portable OI document.
         document: serde_json::Value,
     },
+    /// Replace the logical item inventory without modifying physical state or frames.
+    SetItems {
+        /// Complete item inventory; an empty list exposes each instance individually.
+        items: Vec<crate::SceneItem>,
+    },
     /// Restore the preceding committed edit as a new revision.
     Undo {},
     /// Reapply the next undone edit as a new revision.
@@ -95,13 +100,28 @@ pub struct Receipt {
     pub scene_revision: u64,
 }
 
+/// Supported scene edit operations, shared by all capability endpoints.
+pub const SUPPORTED_OPERATIONS: [&str; 11] = [
+    "set_animation",
+    "replace_oi",
+    "set_instance_transform",
+    "create_region",
+    "set_region_bounds",
+    "undo",
+    "redo",
+    "set_dependency",
+    "set_dependencies",
+    "set_items",
+    "remove_dependency",
+];
+
 /// Advertised editing scope for clients.
 #[derive(Debug, Clone, Serialize)]
 pub struct Capabilities {
     /// Command/snapshot contract version.
     pub schema_version: &'static str,
     /// Exact supported operation names.
-    pub operations: [&'static str; 10],
+    pub operations: [&'static str; SUPPORTED_OPERATIONS.len()],
     /// Supported region coordinate frames.
     pub region_frames: [&'static str; 2],
     /// Whether this session has an earlier edit.
@@ -120,6 +140,8 @@ pub struct Capabilities {
 struct Layout {
     document: Option<Box<Scene>>,
     animation: Option<serde_json::Value>,
+
+    items: Vec<crate::SceneItem>,
     instances: Vec<Instance>,
     regions: Vec<Region>,
     dependencies: Vec<crate::dependencies::Dependency>,
@@ -129,6 +151,8 @@ impl Layout {
         Self {
             document: document.then(|| Box::new(scene.clone())),
             animation: scene.animation.clone(),
+
+            items: scene.items.clone(),
             instances: scene.instances.clone(),
             regions: scene.regions.clone(),
             dependencies: scene.dependencies.clone(),
@@ -139,6 +163,8 @@ impl Layout {
             *scene = (**previous).clone();
         }
         scene.animation = self.animation.clone();
+
+        scene.items = self.items.clone();
         scene.instances = self.instances.clone();
         scene.regions = self.regions.clone();
         scene.dependencies = self.dependencies.clone();
@@ -203,18 +229,7 @@ impl Editor {
     pub fn capabilities(&self) -> Capabilities {
         Capabilities {
             schema_version: SCHEMA_VERSION,
-            operations: [
-                "set_animation",
-                "replace_oi",
-                "set_instance_transform",
-                "create_region",
-                "set_region_bounds",
-                "undo",
-                "redo",
-                "set_dependency",
-                "set_dependencies",
-                "remove_dependency",
-            ],
+            operations: SUPPORTED_OPERATIONS,
             region_frames: ["scene", "parent"],
             can_undo: !self.past.is_empty(),
             can_redo: !self.future.is_empty(),
@@ -278,7 +293,8 @@ impl Editor {
         match &command.action {
             Operation::SetAnimation { animation } => candidate.animation = Some(animation.clone()),
             Operation::ReplaceOi { document } => {
-                if !candidate.regions.is_empty()
+                if !candidate.items.is_empty()
+                    || !candidate.regions.is_empty()
                     || !candidate.dependencies.is_empty()
                     || candidate
                         .instances
@@ -290,9 +306,13 @@ impl Editor {
                             || a.color_rgb.is_some()
                     })
                 {
-                    return Err(Error::new("NON_PORTABLE","scene","Cannot replace native hierarchy, regions, bindings or versioned assets with a portable document"));
+                    return Err(Error::new("NON_PORTABLE","scene","Cannot replace logical items, native hierarchy, regions, bindings or versioned assets with a portable document"));
                 }
                 candidate = crate::oi::import(&document.to_string(), &candidate.id)?;
+            }
+            Operation::SetItems { items } => {
+                candidate.schema_version = "0.4.0".into();
+                candidate.items = items.clone();
             }
             Operation::SetInstanceTransform {
                 instance_id,
@@ -320,7 +340,9 @@ impl Editor {
                 region.size_xz_m = *size_xz_m;
             }
             Operation::SetDependency { dependency } => {
-                candidate.schema_version = "0.3.0".into();
+                if candidate.schema_version != "0.4.0" {
+                    candidate.schema_version = "0.3.0".into();
+                }
                 if let Some(existing) = candidate
                     .dependencies
                     .iter_mut()
@@ -340,7 +362,9 @@ impl Editor {
                         "Provide nonempty uniquely identified dependencies",
                     ));
                 }
-                candidate.schema_version = "0.3.0".into();
+                if candidate.schema_version != "0.4.0" {
+                    candidate.schema_version = "0.3.0".into();
+                }
                 for dependency in dependencies {
                     if let Some(existing) = candidate
                         .dependencies

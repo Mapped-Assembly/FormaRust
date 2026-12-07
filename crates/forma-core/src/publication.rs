@@ -51,7 +51,9 @@ pub fn prepare(
         )
     })?;
     let mut candidate = scene.clone();
-    candidate.schema_version = if scene.schema_version == "0.3.0" || asset.semantics.is_some() {
+    candidate.schema_version = if scene.schema_version == "0.4.0" {
+        "0.4.0"
+    } else if scene.schema_version == "0.3.0" || asset.semantics.is_some() {
         "0.3.0"
     } else {
         "0.2.0"

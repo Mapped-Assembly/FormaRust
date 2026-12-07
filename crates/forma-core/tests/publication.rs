@@ -125,3 +125,18 @@ fn dependency_hook_can_reject_without_mutating_scene_and_versions_are_immutable(
         "ASSET_IMMUTABLE"
     );
 }
+
+#[test]
+fn publication_preserves_logical_items_and_schema() {
+    let mut original = scene();
+    original.schema_version = "0.4.0".into();
+    original.items = vec![forma_core::SceneItem {
+        id: "table-item".into(),
+        name: "table_1".into(),
+        instance_ids: vec!["table-01".into()],
+    }];
+    let updated = prepare(&original, 0, asset(0), &insertion("a"), check_dependencies).unwrap();
+    assert_eq!(updated.schema_version, "0.4.0");
+    assert_eq!(updated.items, original.items);
+    updated.validate().unwrap();
+}

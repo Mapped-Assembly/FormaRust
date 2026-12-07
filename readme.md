@@ -77,3 +77,5 @@ native CLI or Python/HTTP client, using the same Rust solver and pinned scene ID
 Original trajectories are regression fixtures. These are batch environmental
 studies; live equipment coupling and calibrated environmental predictions are not
 implied.
+
+Logical item and assembly membership for thumbnail cards: [contract and commands](docs/logical-items.md).
