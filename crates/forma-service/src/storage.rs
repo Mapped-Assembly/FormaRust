@@ -55,6 +55,19 @@ impl Store {
         let key: String = id.as_bytes().iter().map(|b| format!("{b:02x}")).collect();
         Ok(self.root.join(format!("{key}.json")))
     }
+    /// Native package import only targets an unused scene store.
+    pub fn has_scenes(&self) -> Result<bool, String> {
+        for entry in fs::read_dir(&self.root).map_err(|e| e.to_string())? {
+            let name = entry.map_err(|e| e.to_string())?.file_name();
+            let name = name.to_string_lossy();
+            if let Some(stem) = name.strip_suffix(".json") {
+                if !stem.is_empty() && stem.bytes().all(|b| b.is_ascii_hexdigit()) {
+                    return Ok(true);
+                }
+            }
+        }
+        Ok(false)
+    }
     pub fn save(&self, scene: &Scene) -> Result<(), String> {
         let data = scene.to_json().map_err(|e| e.to_string())?;
         if data.len() > 8 * 1024 * 1024 {
