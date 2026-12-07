@@ -59,3 +59,31 @@ fn timeline_and_document_edits_round_trip_and_reject_invalid_keys() {
     assert_eq!(editor.scene().animation, Some(timeline));
     assert_eq!(editor.scene().room_width_depth_height_m, [11., 9., 4.]);
 }
+
+#[test]
+fn grouped_timeline_survives_history_and_rejects_lossy_replacement() {
+    let doc: Value =
+        serde_json::from_str(include_str!("../../../fixtures/room-table.oi.json")).unwrap();
+    let mut editor = Editor::new(oi::import(&doc.to_string(), "room").unwrap()).unwrap();
+    let items =
+        json!([{"id":"assembly","name":"Assembly","instance_ids":[doc["instances"][0]["id"]]}]);
+    apply(&mut editor, json!({"operation":"set_items","items":items})).unwrap();
+    let animation = json!({"duration":7,"loop":false,"tracks":[]});
+    apply(
+        &mut editor,
+        json!({"operation":"set_animation","animation":animation}),
+    )
+    .unwrap();
+    let saved = editor.scene().clone();
+    assert!(apply(
+        &mut editor,
+        json!({"operation":"replace_oi","document":doc})
+    )
+    .is_err());
+    assert_eq!(editor.scene(), &saved);
+    for op in ["undo", "undo", "redo", "redo"] {
+        apply(&mut editor, json!({"operation":op})).unwrap();
+    }
+    assert_eq!(editor.scene().items, saved.items);
+    assert_eq!(editor.scene().animation, Some(animation));
+}

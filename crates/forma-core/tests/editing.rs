@@ -352,3 +352,41 @@ fn native_snapshot_reopen_starts_a_new_history_session() {
         "NOTHING_TO_UNDO"
     );
 }
+
+#[test]
+fn item_inventory_edits_are_revision_checked_atomic_and_undoable() {
+    let mut e = editor();
+    let instances = e.scene().instances.clone();
+    let action = Operation::SetItems {
+        items: vec![forma_core::SceneItem {
+            id: "table-item".into(),
+            name: "table_1".into(),
+            instance_ids: vec!["table-01".into()],
+        }],
+    };
+    let request = command("items", 0, action.clone());
+    let receipt = e.apply(request.clone()).unwrap();
+    assert_eq!(e.apply(request).unwrap(), receipt);
+    assert_eq!(e.scene().instances, instances);
+    let grouped = e.scene().clone();
+    assert!(e.apply(command("stale", 0, action)).is_err());
+    assert!(e
+        .apply(command(
+            "invalid",
+            1,
+            Operation::SetItems {
+                items: vec![forma_core::SceneItem {
+                    id: "bad".into(),
+                    name: "bad".into(),
+                    instance_ids: vec!["unknown".into()]
+                }]
+            }
+        ))
+        .is_err());
+    assert_eq!(e.scene(), &grouped);
+    e.apply(command("undo", 1, Operation::Undo {})).unwrap();
+    assert!(e.scene().items.is_empty());
+    e.apply(command("redo", 2, Operation::Redo {})).unwrap();
+    assert_eq!(e.scene().items, grouped.items);
+    assert_eq!(e.scene().instances, instances);
+}
