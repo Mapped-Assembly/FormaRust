@@ -32,7 +32,7 @@ fn read(root: &Path, relative: &str, limit: u64) -> Result<Vec<u8>, Error> {
     }
     Ok(bytes)
 }
-pub(super) fn verify(root: &Path, result: &AssetResult) -> Result<AssetReference, Error> {
+pub(crate) fn verify(root: &Path, result: &AssetResult) -> Result<AssetReference, Error> {
     verify_read(root, result, None).map(|(asset, _)| asset)
 }
 /// Return the exact bytes verified against the manifest, never a second unchecked read.
