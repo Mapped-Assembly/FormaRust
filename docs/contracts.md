@@ -73,11 +73,10 @@ them with its native validator. Unknown source fields are retained, never treate
 as supported capabilities. Unknown native fields are rejected to avoid accidental
 loss across editing snapshots.
 
-Nonempty animation tracks are explicitly rejected until a runtime adapter owns
-their evaluation. Empty animation timeline metadata is retained. Source version
-and coordinate-frame mismatches fail closed. No OI export of edited snapshots is
-implemented yet; returning the source archive would lose edits and is not an
-acceptable export implementation.
+Rust validates authored timelines on import and on each `set_animation` command.
+OI samples these visual tracks for playback and export. Machine execution is independent.
+The `replace_oi` command commits a complete flat portable document with revision checks
+and undo history. It rejects replacement of native hierarchy, regions, semantics, versioned assets and dependencies.
 
 IDs are stable strings, not array offsets. Assets have their own ID namespace;
 instances and regions share a scene entity namespace. Source digests, project

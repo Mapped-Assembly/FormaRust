@@ -82,7 +82,14 @@ export function openWorkerRuntime(files,packagePath,taskPath){
  });
 }
 
+/** Initialize WASM once for synchronous document switches and input events. */
+export async function sceneFactory(){
+ await init();
+ const {Scene}=await import('./pkg/forma_wasm.js');
+ return (document,id)=>new Scene(JSON.stringify(document),id);
+}
+
 /** Load the existing Rust scene editor through the same WASM binary. */
 export async function openScene(document,id){
- await init();const {Scene}=await import('./pkg/forma_wasm.js');return new Scene(JSON.stringify(document),id);
+ return (await sceneFactory())(document,id);
 }

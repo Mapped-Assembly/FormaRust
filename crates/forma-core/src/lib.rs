@@ -1,5 +1,6 @@
 //! Shared scene and task authority. Engine and display bindings supply platform I/O.
 #![warn(missing_docs)]
+mod animation;
 pub mod dependencies;
 pub mod eco;
 pub mod edit;
@@ -195,6 +196,9 @@ pub struct Scene {
     /// Declared selections, attachments and runtime bindings.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub dependencies: Vec<dependencies::Dependency>,
+    /// Committed authored display timeline, independent of physical execution.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub animation: Option<serde_json::Value>,
     /// Original OI document, including geometry/metadata not interpreted by this core.
     /// This archive is provenance, never a second authority for current transforms.
     pub source_oi: Option<serde_json::Value>,
@@ -331,6 +335,9 @@ impl Scene {
                 }
                 current = parents.get(node).copied().flatten();
             }
+        }
+        if let Some(animation) = &self.animation {
+            animation::validate(self, animation)?;
         }
         dependencies::validate(self)?;
         Ok(())

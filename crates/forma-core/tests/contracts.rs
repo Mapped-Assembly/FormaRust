@@ -172,7 +172,7 @@ fn native_versions_coordinates_and_unknown_fields_fail_closed() {
 }
 
 #[test]
-fn unsupported_oi_formats_axes_and_animation_are_explicit_errors() {
+fn unsupported_oi_formats_axes_and_malformed_animation_are_explicit_errors() {
     for (key, value, code) in [
         ("version", json!(2), "SCHEMA"),
         ("upAxis", json!("Z"), "FRAME"),
@@ -180,7 +180,7 @@ fn unsupported_oi_formats_axes_and_animation_are_explicit_errors() {
         (
             "animation",
             json!({"duration":3,"loop":true,"tracks":[{}]}),
-            "UNSUPPORTED",
+            "ANIMATION",
         ),
     ] {
         let mut raw: Value = serde_json::from_str(FIXTURE).unwrap();

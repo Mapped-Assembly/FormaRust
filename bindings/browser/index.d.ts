@@ -25,3 +25,6 @@ export function openRuntime(files:Map<string,Uint8Array>,packagePath?:string,tas
 export function openWorkerRuntime(files:Map<string,Uint8Array>,packagePath:string,taskPath:string):Promise<RuntimeHandle>;
 /** Bind the existing core editor; all commits and history remain in Rust. */
 export function openScene(document:unknown,id:string):Promise<Scene>;
+
+/** Initialize WASM before handling synchronous editor input. */
+export function sceneFactory():Promise<(document:unknown,id:string)=>Scene>;
