@@ -43,6 +43,16 @@ pub enum Operation {
         /// Existing binding identity.
         dependency_id: String,
     },
+    /// Commit authored display tracks without changing machine or layout state.
+    SetAnimation {
+        /// OI timeline with instance or component keys.
+        animation: serde_json::Value,
+    },
+    /// Replace a flat portable workspace under the normal revision guard.
+    ReplaceOi {
+        /// Complete portable OI document.
+        document: serde_json::Value,
+    },
     /// Restore the preceding committed edit as a new revision.
     Undo {},
     /// Reapply the next undone edit as a new revision.
@@ -91,9 +101,13 @@ pub struct Capabilities {
     /// Command/snapshot contract version.
     pub schema_version: &'static str,
     /// Exact supported operation names.
-    pub operations: [&'static str; 8],
+    pub operations: [&'static str; 10],
     /// Supported region coordinate frames.
     pub region_frames: [&'static str; 2],
+    /// Whether this session has an earlier edit.
+    pub can_undo: bool,
+    /// Whether this session has an undone edit.
+    pub can_redo: bool,
     /// Whether edits are permitted in this session now.
     pub edits_enabled: bool,
     /// This editor never performs CAD or physics edits.
@@ -104,19 +118,27 @@ pub struct Capabilities {
 
 #[derive(Clone)]
 struct Layout {
+    document: Option<Box<Scene>>,
+    animation: Option<serde_json::Value>,
     instances: Vec<Instance>,
     regions: Vec<Region>,
     dependencies: Vec<crate::dependencies::Dependency>,
 }
 impl Layout {
-    fn capture(scene: &Scene) -> Self {
+    fn capture(scene: &Scene, document: bool) -> Self {
         Self {
+            document: document.then(|| Box::new(scene.clone())),
+            animation: scene.animation.clone(),
             instances: scene.instances.clone(),
             regions: scene.regions.clone(),
             dependencies: scene.dependencies.clone(),
         }
     }
     fn restore(&self, scene: &mut Scene) {
+        if let Some(previous) = &self.document {
+            *scene = (**previous).clone();
+        }
+        scene.animation = self.animation.clone();
         scene.instances = self.instances.clone();
         scene.regions = self.regions.clone();
         scene.dependencies = self.dependencies.clone();
@@ -182,6 +204,8 @@ impl Editor {
         Capabilities {
             schema_version: SCHEMA_VERSION,
             operations: [
+                "set_animation",
+                "replace_oi",
                 "set_instance_transform",
                 "create_region",
                 "set_region_bounds",
@@ -192,6 +216,8 @@ impl Editor {
                 "remove_dependency",
             ],
             region_frames: ["scene", "parent"],
+            can_undo: !self.past.is_empty(),
+            can_redo: !self.future.is_empty(),
             edits_enabled: !self.simulation_active,
             physical_geometry_edits: false,
             surface_relative_regions: false,
@@ -250,6 +276,24 @@ impl Editor {
         })?;
         let mut candidate = self.scene.clone();
         match &command.action {
+            Operation::SetAnimation { animation } => candidate.animation = Some(animation.clone()),
+            Operation::ReplaceOi { document } => {
+                if !candidate.regions.is_empty()
+                    || !candidate.dependencies.is_empty()
+                    || candidate
+                        .instances
+                        .iter()
+                        .any(|i| i.parent_id.is_some() || i.asset_version.is_some())
+                    || candidate.assets.iter().any(|a| {
+                        a.filesystem_version.is_some()
+                            || a.semantics.is_some()
+                            || a.color_rgb.is_some()
+                    })
+                {
+                    return Err(Error::new("NON_PORTABLE","scene","Cannot replace native hierarchy, regions, bindings or versioned assets with a portable document"));
+                }
+                candidate = crate::oi::import(&document.to_string(), &candidate.id)?;
+            }
             Operation::SetInstanceTransform {
                 instance_id,
                 transform,
@@ -351,7 +395,14 @@ impl Editor {
         for region in &candidate.regions {
             candidate.region_world_corners(&region.id)?;
         }
-        let previous = Layout::capture(&self.scene);
+        // Only document boundaries need a geometry archive in undo history.
+        let document = match &command.action {
+            Operation::ReplaceOi { .. } => true,
+            Operation::Undo {} => self.past.last().is_some_and(|l| l.document.is_some()),
+            Operation::Redo {} => self.future.last().is_some_and(|l| l.document.is_some()),
+            _ => false,
+        };
+        let previous = Layout::capture(&self.scene, document);
         match command.action {
             Operation::Undo {} => {
                 self.past.pop();

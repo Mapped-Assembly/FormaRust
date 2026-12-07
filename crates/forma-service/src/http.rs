@@ -534,6 +534,22 @@ async fn apply(
             "Entity limit reached",
         ));
     }
+    if let forma_core::edit::Operation::ReplaceOi { document } = &command.action {
+        if document["instances"]
+            .as_array()
+            .is_some_and(|a| a.len() > MAX_ENTITIES)
+            || document["assets"]
+                .as_array()
+                .is_some_and(|a| a.len() > MAX_ASSETS)
+        {
+            return Err(ApiError::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "ENTITY_LIMIT",
+                "document",
+                "Too many entities",
+            ));
+        }
+    }
     let command_id = command.command_id.clone();
     let receipt = session
         .editor

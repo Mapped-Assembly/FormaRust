@@ -13,7 +13,7 @@ struct Manifest {
     room: [f64; 3],
     assets: Vec<Asset>,
     instances: Vec<Placement>,
-    animation: Animation,
+    animation: Value,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -42,16 +42,7 @@ struct Placement {
     visible: bool,
     cloud_version_id: Option<String>,
 }
-#[derive(Deserialize)]
-struct Animation {
-    duration: f64,
-    #[serde(rename = "loop")]
-    looping: bool,
-    tracks: Vec<Value>,
-}
-
-/// Import a static OI scene. All original fields are archived verbatim as JSON values.
-/// Active animation is rejected because this core does not own animation evaluation.
+/// Import an OI scene, retaining its source archive and authored display timeline.
 pub fn import(input: &str, scene_id: &str) -> Result<Scene, Error> {
     let original: Value =
         serde_json::from_str(input).map_err(|e| Error::new("DECODE", "$", &e.to_string()))?;
@@ -74,21 +65,6 @@ pub fn import(input: &str, scene_id: &str) -> Result<Scene, Error> {
             "OI room dimensions must be between 1 and 100 meters",
         ));
     }
-    if !(0.5..=120.0).contains(&manifest.animation.duration) {
-        return Err(Error::new(
-            "ANIMATION",
-            "animation.duration",
-            "Invalid OI duration",
-        ));
-    }
-    if !manifest.animation.tracks.is_empty() {
-        return Err(Error::new(
-            "UNSUPPORTED",
-            "animation.tracks",
-            "Animated scenes require a future runtime adapter",
-        ));
-    }
-    let _ = manifest.animation.looping; // Retained in the source archive.
     let mut assets = Vec::new();
     for asset in manifest.assets {
         crate::identifier(&asset.name, "assets.name")?;
@@ -143,6 +119,7 @@ pub fn import(input: &str, scene_id: &str) -> Result<Scene, Error> {
             })
             .collect(),
         regions: Vec::new(),
+        animation: Some(manifest.animation),
         source_oi: Some(original),
     };
     scene.validate()?;
