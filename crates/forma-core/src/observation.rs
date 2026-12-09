@@ -27,11 +27,16 @@ impl FrameMapping {
         if self.model_frame.trim().is_empty()
             || self.scene_frame.trim().is_empty()
             || self.model_frame == self.scene_frame
-            || self.rotation.iter().flatten().chain(self.translation_m.iter()).any(|v| !v.is_finite())
+            || self
+                .rotation
+                .iter()
+                .flatten()
+                .chain(self.translation_m.iter())
+                .any(|v| !v.is_finite())
         {
             return Err(fail("Invalid frame identity or components"));
         }
-        let dot = |a: [f64; 3], b: [f64; 3]| a.iter().zip(b).map(|(x,y)| *x*y).sum::<f64>();
+        let dot = |a: [f64; 3], b: [f64; 3]| a.iter().zip(b).map(|(x, y)| *x * y).sum::<f64>();
         for i in 0..3 {
             for j in 0..3 {
                 let expected = if i == j { 1.0 } else { 0.0 };
@@ -40,9 +45,13 @@ impl FrameMapping {
                 }
             }
         }
-        let [a,b,c] = self.rotation;
-        let cross = [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
-        if (dot(cross,c)-1.0).abs() > 1e-8 {
+        let [a, b, c] = self.rotation;
+        let cross = [
+            a[1] * b[2] - a[2] * b[1],
+            a[2] * b[0] - a[0] * b[2],
+            a[0] * b[1] - a[1] * b[0],
+        ];
+        if (dot(cross, c) - 1.0).abs() > 1e-8 {
             return Err(fail("Frame rotation must preserve handedness"));
         }
         Ok(())
@@ -52,7 +61,10 @@ impl FrameMapping {
     pub fn point_mm(&self, point: [f64; 3]) -> Result<[f64; 3], Error> {
         self.validate()?;
         let result = std::array::from_fn(|i| {
-            self.translation_m[i] + (0..3).map(|j| self.rotation[i][j]*point[j]/1000.0).sum::<f64>()
+            self.translation_m[i]
+                + (0..3)
+                    .map(|j| self.rotation[i][j] * point[j] / 1000.0)
+                    .sum::<f64>()
         });
         if result.iter().any(|v| !v.is_finite()) {
             return Err(fail("Nonfinite transformed point"));
@@ -163,7 +175,11 @@ pub struct Observation {
 }
 
 fn scalar(feedback: &Feedback, key: &str) -> Option<f64> {
-    feedback.observations.get(key).copied().filter(|v| v.is_finite())
+    feedback
+        .observations
+        .get(key)
+        .copied()
+        .filter(|v| v.is_finite())
 }
 
 /// Project trusted, current feedback. A faulted or stale snapshot must not be
@@ -179,7 +195,10 @@ pub fn project(
     use sha2::{Digest, Sha256};
     scene.validate()?;
     frame.validate()?;
-    let digest = format!("{:x}", Sha256::digest(serde_json::to_vec(config).map_err(|e| fail(&e.to_string()))?));
+    let digest = format!(
+        "{:x}",
+        Sha256::digest(serde_json::to_vec(config).map_err(|e| fail(&e.to_string()))?)
+    );
     if identity.epoch.trim().is_empty()
         || identity.scene_revision != scene.revision
         || identity.configuration_sha256 != digest
@@ -191,53 +210,110 @@ pub fn project(
     {
         return Err(fail("Invalid identity, configuration pin or feedback"));
     }
-    let definitions = config["definition"]["axes"].as_array().ok_or_else(|| fail("Missing axis definitions"))?;
+    let definitions = config["definition"]["axes"]
+        .as_array()
+        .ok_or_else(|| fail("Missing axis definitions"))?;
     let mut axes = BTreeMap::new();
     for id in &scope.axes {
-        let mut matches = definitions.iter().filter(|a| a["axis_id"].as_str() == Some(id.as_str()));
+        let mut matches = definitions
+            .iter()
+            .filter(|a| a["axis_id"].as_str() == Some(id.as_str()));
         let a = matches.next().ok_or_else(|| fail("Unknown scoped axis"))?;
         if matches.next().is_some() {
             return Err(fail("Ambiguous scoped axis"));
         }
-        let number = |key: &str| a[key].as_f64().filter(|v| v.is_finite()).ok_or_else(|| fail("Invalid axis constraint"));
-        let (minimum,maximum,max_rate) = (number("minimum")?,number("maximum")?,number("max_rate")?);
-        let unit = a["unit"].as_str().filter(|u| ["degree","mm"].contains(u)).ok_or_else(|| fail("Invalid axis unit"))?;
+        let number = |key: &str| {
+            a[key]
+                .as_f64()
+                .filter(|v| v.is_finite())
+                .ok_or_else(|| fail("Invalid axis constraint"))
+        };
+        let (minimum, maximum, max_rate) =
+            (number("minimum")?, number("maximum")?, number("max_rate")?);
+        let unit = a["unit"]
+            .as_str()
+            .filter(|u| ["degree", "mm"].contains(u))
+            .ok_or_else(|| fail("Invalid axis unit"))?;
         if minimum > maximum || max_rate <= 0.0 {
             return Err(fail("Invalid axis limits"));
         }
-        axes.insert(id.clone(), AxisObservation {
-            position: feedback.positions.get(id).copied().filter(|v| v.is_finite()),
-            unit: unit.into(), minimum, maximum, max_rate,
-        });
+        axes.insert(
+            id.clone(),
+            AxisObservation {
+                position: feedback
+                    .positions
+                    .get(id)
+                    .copied()
+                    .filter(|v| v.is_finite()),
+                unit: unit.into(),
+                minimum,
+                maximum,
+                max_rate,
+            },
+        );
     }
     let mut objects = BTreeMap::new();
     let mut seen_bodies = BTreeSet::new();
-    for (id,body) in &scope.bodies {
+    for (id, body) in &scope.bodies {
         if body.trim().is_empty() || !seen_bodies.insert(body) {
             return Err(fail("Empty or ambiguous body mapping"));
         }
-        let instance = scene.instances.iter().find(|i| &i.id == id).ok_or_else(|| fail("Unknown scoped instance"))?;
-        let asset = scene.assets.iter().find(|a| a.id == instance.asset_id && a.filesystem_version == instance.asset_version).ok_or_else(|| fail("Unknown scoped asset"))?;
-        let coordinates = ["x","y","z"].map(|axis| scalar(feedback, &format!("body:{body}:{axis}_mm")));
+        let instance = scene
+            .instances
+            .iter()
+            .find(|i| &i.id == id)
+            .ok_or_else(|| fail("Unknown scoped instance"))?;
+        let asset = scene
+            .assets
+            .iter()
+            .find(|a| a.id == instance.asset_id && a.filesystem_version == instance.asset_version)
+            .ok_or_else(|| fail("Unknown scoped asset"))?;
+        let coordinates =
+            ["x", "y", "z"].map(|axis| scalar(feedback, &format!("body:{body}:{axis}_mm")));
         let position = match coordinates {
-            [Some(x),Some(y),Some(z)] => Some(frame.point_mm([x,y,z])?),
+            [Some(x), Some(y), Some(z)] => Some(frame.point_mm([x, y, z])?),
             _ => None,
         };
-        objects.insert(id.clone(), ObjectObservation {
-            name: instance.name.clone(), asset_id: asset.id.clone(),
-            source_digest: asset.source_digest.clone(), asset_version: instance.asset_version,
-            cloud_version_id: instance.cloud_version_id.clone(),
-            dimensions_xyz_m: asset.dimensions_xyz_m, body_origin_scene_m: position,
-            rotation_scene_xyzw: None,
-        });
+        objects.insert(
+            id.clone(),
+            ObjectObservation {
+                name: instance.name.clone(),
+                asset_id: asset.id.clone(),
+                source_digest: asset.source_digest.clone(),
+                asset_version: instance.asset_version,
+                cloud_version_id: instance.cloud_version_id.clone(),
+                dimensions_xyz_m: asset.dimensions_xyz_m,
+                body_origin_scene_m: position,
+                rotation_scene_xyzw: None,
+            },
+        );
     }
-    let normal_force_n = scope.geoms.iter().map(|g| {
-        (g.clone(), scalar(feedback, &format!("geom:{g}:normal_force_n")).filter(|v| *v >= 0.0))
-    }).collect();
+    let normal_force_n = scope
+        .geoms
+        .iter()
+        .map(|g| {
+            (
+                g.clone(),
+                scalar(feedback, &format!("geom:{g}:normal_force_n")).filter(|v| *v >= 0.0),
+            )
+        })
+        .collect();
     Ok(Observation {
-        version: 1, identity, scene_id: scene.id.clone(), source: "simulated_feedback",
-        time_s: feedback.time_s, frame, axes, objects, normal_force_n,
-        tcp_scene_m: None, grasped_object: None, contact_pairs: None,
-        capabilities: Capabilities { read_tools: vec!["observe","inspect_object","get_capabilities"], motion_tools: vec![] },
+        version: 1,
+        identity,
+        scene_id: scene.id.clone(),
+        source: "simulated_feedback",
+        time_s: feedback.time_s,
+        frame,
+        axes,
+        objects,
+        normal_force_n,
+        tcp_scene_m: None,
+        grasped_object: None,
+        contact_pairs: None,
+        capabilities: Capabilities {
+            read_tools: vec!["observe", "inspect_object", "get_capabilities"],
+            motion_tools: vec![],
+        },
     })
 }
