@@ -118,8 +118,10 @@ fn rich_measurements_are_scoped_and_not_grasp_claims() {
         .into_iter()
         .enumerate()
     {
-        f.observations.insert(format!("body:table:rotation_{k}"), value);
-        f.observations.insert(format!("site:tcp:rotation_{k}"), value);
+        f.observations
+            .insert(format!("body:table:rotation_{k}"), value);
+        f.observations
+            .insert(format!("site:tcp:rotation_{k}"), value);
     }
     for axis in ["x", "y", "z"] {
         f.observations.insert(format!("site:tcp:{axis}_mm"), 100.0);
@@ -133,7 +135,10 @@ fn rich_measurements_are_scoped_and_not_grasp_claims() {
     assert!((q[0] + 0.5_f64.sqrt()).abs() < 1e-12);
     assert_eq!(obs.objects[&s.instances[0].id].rotation_scene_xyzw, Some(q));
     assert_eq!(obs.gripper["arm"].position, Some(12.0));
-    assert_eq!(obs.contact_pairs.unwrap(), vec![["finger".to_string(), "unknown".to_string()]]);
+    assert_eq!(
+        obs.contact_pairs.unwrap(),
+        vec![["finger".to_string(), "unknown".to_string()]]
+    );
     assert_eq!(obs.contact_pair_force_n, Some(vec![2.0]));
     assert_eq!(obs.grasped_object, None);
     f.observations.remove(&contact_key("finger", "unknown"));
