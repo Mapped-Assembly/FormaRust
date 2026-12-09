@@ -207,6 +207,7 @@ impl Engine {
             let d = &*self.data;
             let mut observations = BTreeMap::new();
             observations.insert("max_penetration_mm".into(), 0.0);
+            observations.insert("contact_pairs_complete".into(), 1.0);
             for g in 0..m.ngeom as usize {
                 observations.insert(format!("geom:{}:normal_force_n", self.name(5, g)), 0.0);
             }
@@ -216,6 +217,15 @@ impl Engine {
                 mj_contactForce(self.model, self.data, i as i32, force.as_mut_ptr());
                 let max = observations.get_mut("max_penetration_mm").unwrap();
                 *max = f64::max(*max, -c.dist * 1000.0);
+                if c.geom.iter().all(|g| *g >= 0) {
+                    let a = self.name(5, c.geom[0] as usize);
+                    let b = self.name(5, c.geom[1] as usize);
+                    *observations
+                        .entry(forma_core::observation::contact_key(&a, &b))
+                        .or_insert(0.0) += force[0].max(0.0);
+                } else {
+                    observations.insert("contact_pairs_complete".into(), 0.0);
+                }
                 for g in c.geom {
                     if g >= 0 {
                         *observations
@@ -233,6 +243,24 @@ impl Engine {
                     squared += (position - self.initial[i * 3 + k]).powi(2);
                 }
                 observations.insert(format!("body:{name}:travel_mm"), squared.sqrt() * 1000.0);
+                for k in 0..9 {
+                    observations.insert(format!("body:{name}:rotation_{k}"), *d.xmat.add(i * 9 + k));
+                }
+            }
+            for i in 0..m.nsite as usize {
+                let name = self.name(6, i);
+                for (k, axis) in ["x", "y", "z"].iter().enumerate() {
+                    observations.insert(
+                        format!("site:{name}:{axis}_mm"),
+                        *d.site_xpos.add(i * 3 + k) * 1000.0,
+                    );
+                }
+                for k in 0..9 {
+                    observations.insert(
+                        format!("site:{name}:rotation_{k}"),
+                        *d.site_xmat.add(i * 9 + k),
+                    );
+                }
             }
             let mut joints = vec![];
             for j in 0..m.njnt as usize {
