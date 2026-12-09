@@ -25,3 +25,10 @@ References:
 - https://goose-docs.ai/docs/oi-kit/hello-world/
 - https://docs.rs/crate/oi-kit-agent/0.1.0-alpha.15
 - https://github.com/aaif-goose/goose
+
+## Live reasoning probe (P2)
+Generate real observation evidence using the native/WASM E2E script with `FORMA_EXECUTION_EVIDENCE` set to an existing directory, then configure `OPENAI_API_KEY` and `FORMA_REASONING_MODEL` locally:
+```bash
+cargo run --manifest-path spikes/goose/Cargo.toml --bin live_reasoning -- evidence/embodied-observation.json
+```
+The opt-in Live Goose embodied reasoning workflow runs this sequence and uploads evidence. A live credential and model are required; no mock fallback. The model must call observe, propose an absolute slide target for a new TCP goal, and finish. The evaluator checks the proposal independently against measured displacement with 0.5 mm tolerance. Only those two tools are registered; the proposed motion is not executed. The probe is bounded by 90 seconds and 32 applied effects, not a hard token/cost ceiling. This tests one-axis reasoning, not general robot task completion. A workflow on a new branch may need to be registered on the default branch before manual dispatch; use the local command in that case.
