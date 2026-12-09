@@ -308,6 +308,17 @@ impl Execution {
             {
                 return Err(fail("Unknown or ambiguous authorized capability"));
             }
+            for action in definitions.iter().filter(|a| session.allowed_actions.contains(&a.action_id)) {
+                let parameters = action.parameters.iter().map(|(id,p)| (id.clone(), p.minimum)).collect();
+                let validated = validate_invocation(&definitions, &axes, &initial, Invocation {
+                    action_id: action.action_id.clone(), parameters,
+                })?;
+                if validated.1.keys().any(|id| !session.allowed_axes.contains(id))
+                    || !action.completion.positions || action.completion.timeout_s > 30.0
+                {
+                    return Err(fail("Unsupported or unauthorized interactive capability"));
+                }
+            }
             session.definitions = definitions;
         }
         let status = if interactive.is_some() { "waiting_for_action" } else { "ready" };
