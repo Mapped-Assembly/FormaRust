@@ -64,14 +64,32 @@ struct Action {
     completion: Completion,
     tool_parameters: Vec<String>,
 }
-#[derive(Clone, Deserialize)]
+#[derive(Clone, Deserialize, Serialize, PartialEq)]
+#[serde(deny_unknown_fields)]
 struct Invocation {
     action_id: String,
     parameters: Map,
 }
+/// Revision-checked request for an existing, package-declared action.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct ActionRequest {
+    /// Unique request identifier within the runtime epoch.
+    pub request_id: String,
+    /// Host runtime epoch, not a scene revision.
+    pub epoch: String,
+    /// Expected runtime revision at dispatch.
+    pub expected_revision: u64,
+    /// Package action definition identifier.
+    pub action_id: String,
+    /// Parameters in the package's declared units.
+    pub parameters: BTreeMap<String, f64>,
+}
+
 /// Rust-owned execution state, shared by native and WASM hosts.
 pub struct Execution {
     limits: Value,
+    interactive: Option<Interactive>,
     actions: Vec<(Action, Map)>,
     axes: Vec<Axis>,
     controls: Map,
@@ -87,6 +105,93 @@ pub struct Execution {
     receipts: Vec<Value>,
     error: Option<String>,
 }
+struct Interactive {
+    epoch: String,
+    revision: u64,
+    definitions: Vec<Action>,
+    requests: BTreeMap<String, (ActionRequest, Value)>,
+    active: Option<String>,
+    allowed_axes: std::collections::BTreeSet<String>,
+    allowed_actions: std::collections::BTreeSet<String>,
+}
+
+fn validate_invocation(
+    definitions: &[Action],
+    axes: &[Axis],
+    initial: &Feedback,
+    call: Invocation,
+) -> Result<(Action, Map), Error> {
+    let matches: Vec<_> = definitions
+        .iter()
+        .filter(|a| a.action_id == call.action_id)
+        .collect();
+    if matches.len() != 1 {
+        return Err(fail("Missing or ambiguous action"));
+    }
+    let a = matches[0].clone();
+    let c = &a.completion;
+    if a.handler != "move"
+        || !a.tool_parameters.is_empty()
+        || c.source != "simulated"
+        || ![c.tolerance, c.dwell_s, c.timeout_s]
+            .iter()
+            .all(|v| v.is_finite())
+        || c.tolerance < 0.0
+        || c.dwell_s < 0.0
+        || c.timeout_s <= c.dwell_s
+        || call.parameters.len() != a.parameters.len()
+    {
+        return Err(fail("Unsupported action or invalid completion contract"));
+    }
+    let mut targets = a.targets.clone();
+    for (name, p) in &a.parameters {
+        let v = *call
+            .parameters
+            .get(name)
+            .ok_or_else(|| fail("Missing parameter"))?;
+        let axis = a
+            .parameter_axes
+            .get(name)
+            .ok_or_else(|| fail("Missing parameter axis"))?;
+        if !v.is_finite()
+            || v < p.minimum
+            || v > p.maximum
+            || targets.insert(axis.clone(), v).is_some()
+        {
+            return Err(fail("Invalid or duplicate target"));
+        }
+    }
+    if targets.is_empty() {
+        return Err(fail("Empty action targets"));
+    }
+    for (id, v) in &targets {
+        let axis = axes
+            .iter()
+            .find(|x| x.axis_id == *id)
+            .ok_or_else(|| fail("Unknown target axis"))?;
+        let rate = *a.rates.get(id).unwrap_or(&axis.max_rate);
+        if !v.is_finite()
+            || *v < axis.minimum
+            || *v > axis.maximum
+            || !rate.is_finite()
+            || rate <= 0.0
+            || rate > axis.max_rate
+        {
+            return Err(fail("Target or rate exceeds axis limits"));
+        }
+    }
+    for condition in &c.conditions {
+        if !["gte", "lte", "gt", "lt", "eq"].contains(&condition.operator.as_str())
+            || !condition.value.is_finite()
+            || !initial.observations.contains_key(&condition.observation)
+        {
+            return Err(fail("Unsupported or absent physical observation"));
+        }
+    }
+
+    Ok((a, targets))
+}
+
 fn fail(message: &str) -> Error {
     Error::new("EXECUTION", "runtime", message)
 }
@@ -98,6 +203,46 @@ impl Execution {
         config: &Value,
         timestep: f64,
         initial: Feedback,
+    ) -> Result<Self, Error> {
+        Self::construct(package, task, config, timestep, initial, None)
+    }
+
+    /// Create an idle execution session with no predefined actions. The trusted
+    /// host supplies the epoch and authorization allowlists.
+    pub fn interactive(
+        package: &Value,
+        config: &Value,
+        timestep: f64,
+        initial: Feedback,
+        epoch: String,
+        allowed_axes: std::collections::BTreeSet<String>,
+        allowed_actions: std::collections::BTreeSet<String>,
+    ) -> Result<Self, Error> {
+        if epoch.trim().is_empty() || epoch.len() > 128 || allowed_axes.is_empty()
+            || allowed_actions.is_empty()
+        {
+            return Err(fail("Invalid interactive authorization"));
+        }
+        let task = json!({
+            "format": "forma.native-runtime-task", "version": 1,
+            "machine_id": package["definition"]["machine_id"],
+            "configuration_sha256": package["adapter"]["configuration_sha256"],
+            "actions": []
+        });
+        let session = Interactive {
+            epoch, revision: 0, definitions: vec![], requests: BTreeMap::new(),
+            active: None, allowed_axes, allowed_actions,
+        };
+        Self::construct(package, &task, config, timestep, initial, Some(session))
+    }
+
+    fn construct(
+        package: &Value,
+        task: &Value,
+        config: &Value,
+        timestep: f64,
+        initial: Feedback,
+        mut interactive: Option<Interactive>,
     ) -> Result<Self, Error> {
         if config["format"] != "forma.mujoco-joints"
             || config["version"] != 1
@@ -137,7 +282,7 @@ impl Execution {
             .collect();
         if axes.is_empty()
             || controls.len() != axes.len()
-            || invocations.is_empty()
+            || (invocations.is_empty() && interactive.is_none())
             || initial.fault.is_some()
         {
             return Err(fail("Empty task, duplicate axes, or initial physics fault"));
@@ -155,77 +300,20 @@ impl Execution {
         }
         let mut actions = Vec::new();
         for call in invocations {
-            let matches: Vec<_> = definitions
-                .iter()
-                .filter(|a| a.action_id == call.action_id)
-                .collect();
-            if matches.len() != 1 {
-                return Err(fail("Missing or ambiguous action"));
-            }
-            let a = matches[0].clone();
-            let c = &a.completion;
-            if a.handler != "move"
-                || !a.tool_parameters.is_empty()
-                || c.source != "simulated"
-                || ![c.tolerance, c.dwell_s, c.timeout_s]
-                    .iter()
-                    .all(|v| v.is_finite())
-                || c.tolerance < 0.0
-                || c.dwell_s < 0.0
-                || c.timeout_s <= c.dwell_s
-                || call.parameters.len() != a.parameters.len()
-            {
-                return Err(fail("Unsupported action or invalid completion contract"));
-            }
-            let mut targets = a.targets.clone();
-            for (name, p) in &a.parameters {
-                let v = *call
-                    .parameters
-                    .get(name)
-                    .ok_or_else(|| fail("Missing parameter"))?;
-                let axis = a
-                    .parameter_axes
-                    .get(name)
-                    .ok_or_else(|| fail("Missing parameter axis"))?;
-                if !v.is_finite()
-                    || v < p.minimum
-                    || v > p.maximum
-                    || targets.insert(axis.clone(), v).is_some()
-                {
-                    return Err(fail("Invalid or duplicate target"));
-                }
-            }
-            if targets.is_empty() {
-                return Err(fail("Empty action targets"));
-            }
-            for (id, v) in &targets {
-                let axis = axes
-                    .iter()
-                    .find(|x| x.axis_id == *id)
-                    .ok_or_else(|| fail("Unknown target axis"))?;
-                let rate = *a.rates.get(id).unwrap_or(&axis.max_rate);
-                if !v.is_finite()
-                    || *v < axis.minimum
-                    || *v > axis.maximum
-                    || !rate.is_finite()
-                    || rate <= 0.0
-                    || rate > axis.max_rate
-                {
-                    return Err(fail("Target or rate exceeds axis limits"));
-                }
-            }
-            for condition in &c.conditions {
-                if !["gte", "lte", "gt", "lt", "eq"].contains(&condition.operator.as_str())
-                    || !condition.value.is_finite()
-                    || !initial.observations.contains_key(&condition.observation)
-                {
-                    return Err(fail("Unsupported or absent physical observation"));
-                }
-            }
-            actions.push((a, targets));
+            actions.push(validate_invocation(&definitions, &axes, &initial, call)?);
         }
+        if let Some(session) = interactive.as_mut() {
+            if session.allowed_axes.iter().any(|id| !axes.iter().any(|a| &a.axis_id == id))
+                || session.allowed_actions.iter().any(|id| definitions.iter().filter(|a| &a.action_id == id).count() != 1)
+            {
+                return Err(fail("Unknown or ambiguous authorized capability"));
+            }
+            session.definitions = definitions;
+        }
+        let status = if interactive.is_some() { "waiting_for_action" } else { "ready" };
         let mut result = Self {
             limits: config["physical_limits"].clone(),
+            interactive,
             axes,
             actions,
             starts: controls.clone(),
@@ -236,15 +324,95 @@ impl Execution {
             satisfied: None,
             timestep,
             remainder: 0.0,
-            status: "ready".into(),
+            status: status.into(),
             feedback: initial,
             receipts: vec![],
             error: None,
         };
         result.validate_feedback(&result.feedback)?;
-        result.begin();
+        if result.interactive.is_none() {
+            result.begin();
+        }
         Ok(result)
     }
+    /// Discover the host-authorized package actions and their parameter constraints.
+    /// This reports declared capabilities; individual invocations still require validation.
+    pub fn interactive_capabilities(&self) -> Result<Value, Error> {
+        let session = self.interactive.as_ref().ok_or_else(|| fail("Not interactive"))?;
+        let actions: Vec<Value> = session.definitions.iter()
+            .filter(|a| session.allowed_actions.contains(&a.action_id))
+            .map(|a| json!({
+                "action_id": a.action_id,
+                "handler": a.handler,
+                "parameters": a.parameters.iter().map(|(id,p)| (id.clone(), json!({"minimum":p.minimum,"maximum":p.maximum,"axis_id":a.parameter_axes.get(id)}))).collect::<BTreeMap<_,_>>(),
+                "fixed_targets": a.targets
+            })).collect();
+        Ok(json!({"epoch":session.epoch,"runtime_revision":session.revision,"actions":actions}))
+    }
+
+    /// Accept one authorized action on the existing engine. Exact retries return
+    /// the original/current request receipt without stepping or dispatching twice.
+    pub fn dispatch(&mut self, request: ActionRequest) -> Result<Value, Error> {
+        let session = self.interactive.as_ref().ok_or_else(|| fail("Not interactive"))?;
+        if request.epoch != session.epoch || request.request_id.trim().is_empty()
+            || request.request_id.len() > 128 || request.parameters.values().any(|v| !v.is_finite())
+        {
+            return Err(fail("Invalid action identity or parameters"));
+        }
+        if let Some((previous, receipt)) = session.requests.get(&request.request_id) {
+            if previous == &request {
+                return Ok(receipt.clone());
+            }
+            return Err(fail("Request ID reused with different payload"));
+        }
+        if self.status != "waiting_for_action" || request.expected_revision != session.revision
+            || session.requests.len() >= 256 || session.revision == u64::MAX
+        {
+            return Err(fail("Runtime busy, terminal, stale or action budget exhausted"));
+        }
+        if !session.allowed_actions.contains(&request.action_id) {
+            return Err(fail("Action not authorized"));
+        }
+        let action = validate_invocation(&session.definitions, &self.axes, &self.feedback, Invocation {
+            action_id: request.action_id.clone(), parameters: request.parameters.clone(),
+        })?;
+        if action.1.keys().any(|id| !session.allowed_axes.contains(id)) {
+            return Err(fail("Action targets unauthorized axis"));
+        }
+        self.actions = vec![action];
+        self.current = 0;
+        self.error = None;
+        self.remainder = 0.0;
+        self.begin();
+        self.status = "running".into();
+        let session = self.interactive.as_mut().expect("interactive session");
+        session.revision += 1;
+        let receipt = json!({"request_id":request.request_id,"action_id":request.action_id,
+            "status":"accepted","runtime_revision":session.revision,"time_s":self.feedback.time_s});
+        session.active = Some(request.request_id.clone());
+        session.requests.insert(request.request_id.clone(), (request, receipt.clone()));
+        Ok(receipt)
+    }
+
+    fn bump_revision(&mut self) {
+        if let Some(session) = self.interactive.as_mut() {
+            session.revision = session.revision.saturating_add(1);
+        }
+    }
+
+    fn finish_request(&mut self, status: &str, message: Option<String>) {
+        if let Some(session) = self.interactive.as_mut() {
+            if let Some(id) = session.active.take() {
+                if let Some((request, receipt)) = session.requests.get_mut(&id) {
+                    *receipt = json!({"request_id":id,"action_id":request.action_id,
+                        "status":status,"runtime_revision":session.revision,
+                        "time_s":self.feedback.time_s,"error":message,
+                        "feedback_valid":status != "faulted"});
+                }
+            }
+        }
+    }
+
     fn begin(&mut self) {
         self.starts = self.controls.clone();
         self.elapsed = 0.0;
@@ -310,6 +478,7 @@ impl Execution {
             return Err(fail("Run cannot start in this state"));
         }
         self.status = "running".into();
+        self.bump_revision();
         Ok(())
     }
     /// Pause without advancing simulation or dwell clocks.
@@ -317,13 +486,16 @@ impl Execution {
         if self.status == "running" {
             self.status = "paused".into();
             self.remainder = 0.0;
+            self.bump_revision();
         }
     }
     /// Cancel irreversibly; no later action can be dispatched.
     pub fn cancel(&mut self) {
-        if ["ready", "paused", "running"].contains(&self.status.as_str()) {
+        if ["ready", "paused", "running", "waiting_for_action"].contains(&self.status.as_str()) {
             self.status = "cancelled".into();
             self.remainder = 0.0;
+            self.bump_revision();
+            self.finish_request("cancelled", None);
         }
     }
     /// Consume a bounded wall interval; no network or UI polling controls physics.
@@ -340,6 +512,8 @@ impl Execution {
                 self.error = Some(e.to_string());
                 self.status = "faulted".into();
                 self.remainder = 0.0;
+                self.bump_revision();
+                self.finish_request("faulted", Some(e.to_string()));
                 return Err(e);
             }
             self.remainder = (self.remainder - self.timestep).max(0.0);
@@ -366,6 +540,10 @@ impl Execution {
             return Err(fail("Physics clock did not advance exactly one step"));
         }
         self.feedback = feedback;
+        // A validated physics step changes observable state.
+        if let Some(session) = self.interactive.as_mut() {
+            session.revision = session.revision.saturating_add(1);
+        }
         let c = &action.completion;
         let matches = fraction >= 1.0
             && (!c.positions
@@ -393,7 +571,12 @@ impl Execution {
                 self.receipts.push(json!({"action_id":action.action_id,"status":"completed","time_s":self.feedback.time_s,"positions":self.feedback.positions,"observations":self.feedback.observations,"dwell_s":self.feedback.time_s-since}));
                 self.current += 1;
                 if self.current == self.actions.len() {
-                    self.status = "completed".into();
+                    if self.interactive.is_some() {
+                        self.status = "waiting_for_action".into();
+                        self.finish_request("completed", None);
+                    } else {
+                        self.status = "completed".into();
+                    }
                 } else {
                     self.begin();
                 }
@@ -401,6 +584,13 @@ impl Execution {
             }
         }
         if self.elapsed >= c.timeout_s {
+            if self.interactive.is_some() {
+                let message = "Action timed out without satisfying physical completion conditions";
+                self.status = "waiting_for_action".into();
+                self.error = Some(message.into());
+                self.finish_request("timed_out", Some(message.into()));
+                return Ok(());
+            }
             return Err(fail(
                 "Action timed out without satisfying physical completion conditions",
             ));
@@ -416,6 +606,13 @@ impl Execution {
     }
     /// Immutable execution report. Display code cannot advance or mutate it.
     pub fn snapshot(&self) -> Value {
-        json!({"status":self.status,"action_index":self.current,"action_count":self.actions.len(),"feedback":self.feedback,"receipts":self.receipts,"error":self.error})
+        let mut report = json!({"status":self.status,"action_index":self.current,"action_count":self.actions.len(),"feedback":self.feedback,"receipts":self.receipts,"error":self.error});
+        if let Some(session) = &self.interactive {
+            report["epoch"] = json!(session.epoch);
+            report["runtime_revision"] = json!(session.revision);
+            report["requests"] = json!(session.requests.values().map(|(_, receipt)| receipt).collect::<Vec<_>>());
+            report["feedback_valid"] = json!(self.status != "faulted");
+        }
+        report
     }
 }
