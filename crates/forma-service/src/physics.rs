@@ -303,6 +303,82 @@ impl Engine {
         }
     }
 }
+
+/// A disposable kinematics workspace. Its qpos is never copied to the live engine.
+struct Scratch(*mut mjData);
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        unsafe { mj_deleteData(self.0); }
+    }
+}
+
+fn solve_cartesian(
+    engine: &Engine,
+    config: &Value,
+    request: &forma_core::observation::ObservationRequest,
+    position_scene_m: [f64; 3],
+    tool_z_scene: Option<[f64; 3]>,
+) -> Result<Value, Error> {
+    use forma_core::ik::{Goal, Joint, Pose};
+    let contract = &config["cartesian"];
+    let site = request.scope.tcp_site.as_ref().ok_or_else(|| err("No authorized TCP"))?;
+    if contract["site"].as_str() != Some(site.as_str()) {
+        return Err(err("Cartesian TCP not authorized"));
+    }
+    let axis_ids = contract["axes"].as_array().ok_or_else(|| err("Missing Cartesian axes"))?;
+    let mut seen = std::collections::BTreeSet::new();
+    let mut bindings = Vec::new();
+    let mut joints = Vec::new();
+    for axis in axis_ids {
+        let id = axis.as_str().ok_or_else(|| err("Invalid Cartesian axis"))?;
+        if !seen.insert(id) || !request.scope.axes.contains(id) || request.scope.gripper_axes.contains(id) {
+            return Err(err("Unauthorized or duplicate Cartesian axis"));
+        }
+        let binding = engine.bindings.iter().find(|b| b.id == id).ok_or_else(|| err("Unknown Cartesian axis"))?;
+        let definition = config["definition"]["axes"].as_array()
+            .and_then(|axes|axes.iter().find(|a|a["axis_id"] == id)).ok_or_else(||err("Missing axis limits"))?;
+        let number = |key: &str|definition[key].as_f64().ok_or_else(||err("Invalid Cartesian axis limit"));
+        joints.push(Joint {
+            initial: unsafe { *(*engine.data).qpos.add(binding.q) },
+            minimum: number("minimum")?*binding.factor,
+            maximum: number("maximum")?*binding.factor,
+        });
+        bindings.push(binding);
+    }
+    request.frame.validate()?;
+    let inverse = |v: [f64; 3]| -> [f64; 3] {
+        std::array::from_fn(|i|(0..3).map(|j|request.frame.rotation[j][i]*v[j]).sum())
+    };
+    let position = inverse(std::array::from_fn(|i|position_scene_m[i]-request.frame.translation_m[i]));
+    let goal=Goal{position,tool_z:tool_z_scene.map(inverse)};
+    let site_id = (0..unsafe {(*engine.model).nsite} as usize)
+        .find(|&i|engine.name(6,i)==*site).ok_or_else(||err("Missing TCP site in compiled model"))?;
+    let scratch = Scratch(unsafe { mj_makeData(engine.model) });
+    if scratch.0.is_null() {
+        std::mem::forget(scratch);
+        return Err(err("Cannot allocate IK scratch state"));
+    }
+    unsafe {
+        let nq=(*engine.model).nq as usize;
+        std::ptr::copy_nonoverlapping((*engine.data).qpos,(*scratch.0).qpos,nq);
+    }
+    let solution=forma_core::ik::solve(&joints,goal,|q|{
+        unsafe {
+            for (binding,value) in bindings.iter().zip(q) {
+                *(*scratch.0).qpos.add(binding.q)=*value;
+            }
+            mj_kinematics(engine.model,scratch.0);
+            let d=&*scratch.0;
+            Ok(Pose {
+                position:std::array::from_fn(|i|*d.site_xpos.add(site_id*3+i)),
+                tool_z:std::array::from_fn(|i|*d.site_xmat.add(site_id*9+i*3+2)),
+            })
+        }
+    })?;
+    let targets: BTreeMap<_,_>=bindings.iter().zip(&solution.joints).map(|(b,v)|(b.id.clone(),v/b.factor)).collect();
+    Ok(json!({"reachable":true,"targets":targets,"position_error_m":solution.error_m,"direction_error":solution.direction_error,"executed":false,"path_verified":false}))
+}
+
 impl Physics for Engine {
     fn step(&mut self, controls: &BTreeMap<String, f64>) -> Result<Feedback, Error> {
         unsafe {
@@ -429,6 +505,18 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                     )
                 }
                 Some("capabilities") => Ok(execution.interactive_capabilities()?),
+                Some("check_reachability") => {
+                    execution.observation_feedback()?;
+                    let snapshot=execution.snapshot();
+                    if snapshot["status"]!="waiting_for_action" {
+                        return Err("Runtime not idle".into());
+                    }
+                    let position: [f64;3]=serde_json::from_value(command["position_scene_m"].clone())?;
+                    let tool_z: Option<[f64;3]>=serde_json::from_value(command["tool_z_scene"].clone())?;
+                    let mut result=solve_cartesian(&engine,&config,&request,position,tool_z)?;
+                    result["runtime_revision"]=snapshot["runtime_revision"].clone();
+                    Ok(result)
+                }
                 Some("dispatch") => {
                     let action: ActionRequest = serde_json::from_value(command["action"].clone())?;
                     let receipt = execution.dispatch(action)?;
