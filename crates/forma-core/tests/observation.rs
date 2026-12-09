@@ -49,6 +49,7 @@ fn fixture() -> (
         bodies: BTreeMap::from([(scene.instances[0].id.clone(), "table".into())]),
         axes: BTreeSet::from(["arm".into()]),
         geoms: BTreeSet::from(["finger".into(), "unknown".into()]),
+        ..ObservationScope::default()
     };
     (scene, config, feedback, identity, frame, scope)
 }
@@ -105,4 +106,37 @@ fn invalid_frame_pin_scope_and_fault_are_rejected() {
     scope.axes.remove("not-defined");
     f.fault = Some("solver warning".into());
     assert!(project(&s, &c, &f, i, m, &scope).is_err());
+}
+
+#[test]
+fn rich_measurements_are_scoped_and_not_grasp_claims() {
+    use forma_core::observation::contact_key;
+    let (s, c, mut f, i, m, mut scope) = fixture();
+    scope.tcp_site = Some("tcp".into());
+    scope.gripper_axes.insert("arm".into());
+    for (k, value) in [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
+        .into_iter()
+        .enumerate()
+    {
+        f.observations.insert(format!("body:table:rotation_{k}"), value);
+        f.observations.insert(format!("site:tcp:rotation_{k}"), value);
+    }
+    for axis in ["x", "y", "z"] {
+        f.observations.insert(format!("site:tcp:{axis}_mm"), 100.0);
+    }
+    f.observations.insert("contact_pairs_complete".into(), 1.0);
+    f.observations.insert(contact_key("finger", "unknown"), 2.0);
+    f.observations.insert(contact_key("finger", "hidden"), 7.0);
+    let obs = project(&s, &c, &f, i.clone(), m.clone(), &scope).unwrap();
+    assert!(obs.tcp_scene_m.is_some());
+    let q = obs.tcp_rotation_scene_xyzw.unwrap();
+    assert!((q[0] + 0.5_f64.sqrt()).abs() < 1e-12);
+    assert_eq!(obs.objects[&s.instances[0].id].rotation_scene_xyzw, Some(q));
+    assert_eq!(obs.gripper["arm"].position, Some(12.0));
+    assert_eq!(obs.contact_pairs.unwrap(), vec![["finger".to_string(), "unknown".to_string()]]);
+    assert_eq!(obs.contact_pair_force_n, Some(vec![2.0]));
+    assert_eq!(obs.grasped_object, None);
+    f.observations.remove(&contact_key("finger", "unknown"));
+    let obs = project(&s, &c, &f, i, m, &scope).unwrap();
+    assert_eq!(obs.contact_pairs, Some(vec![]));
 }
