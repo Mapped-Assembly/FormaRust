@@ -51,7 +51,7 @@ jobs:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
         run: |
           set -o pipefail
-          cargo run --manifest-path spikes/goose/Cargo.toml --bin live_reasoning -- evidence/embodied-observation.json | tee evidence/reasoning.json
+          cargo run --locked --manifest-path spikes/goose/Cargo.toml --bin live_reasoning -- evidence/embodied-observation.json | tee evidence/reasoning.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
