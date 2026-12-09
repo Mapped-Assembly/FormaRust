@@ -244,7 +244,8 @@ impl Engine {
                 }
                 observations.insert(format!("body:{name}:travel_mm"), squared.sqrt() * 1000.0);
                 for k in 0..9 {
-                    observations.insert(format!("body:{name}:rotation_{k}"), *d.xmat.add(i * 9 + k));
+                    observations
+                        .insert(format!("body:{name}:rotation_{k}"), *d.xmat.add(i * 9 + k));
                 }
             }
             for i in 0..m.nsite as usize {
@@ -317,7 +318,9 @@ impl Physics for Engine {
 /// Execute a saved package with the exact task engine exported through WASM.
 pub fn execute(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     if !(2..=3).contains(&args.len()) {
-        return Err("Usage: forma-service execute PACKAGE.json TASK.json [OBSERVATION_REQUEST.json]".into());
+        return Err(
+            "Usage: forma-service execute PACKAGE.json TASK.json [OBSERVATION_REQUEST.json]".into(),
+        );
     }
     let package_path = Path::new(&args[0]);
     let root = package_path.parent().unwrap_or(Path::new("."));
