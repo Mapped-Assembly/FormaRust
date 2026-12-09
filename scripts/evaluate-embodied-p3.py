@@ -127,6 +127,8 @@ summary = {"branch": "feat/embodied-p3-actions", "target": "dev", "pr": args.pr,
            "cost": "Provider did not report API cost; no estimate claimed"}
 if (root / "ci.json").exists():
     summary["ci_results"] = json.loads((root / "ci.json").read_text(encoding="utf-8-sig"))
+    (root / "ci.json").write_text(json.dumps(summary["ci_results"], indent=2) + "\n",
+                                 encoding="utf-8", newline="\n")
 (root / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8", newline="\n")
 lines = [
     "# FormaRust P3 — authenticated physical execution results",
