@@ -236,6 +236,10 @@ try {
    trace.push(before,a,after,b,second,failed,failedObservation,recovery,recovered);
   }finally{child.stdin.end();child.kill();}
   evidence.interactiveActions=trace;
+  if(process.env.FORMA_EXECUTION_EVIDENCE){
+   const liveFolder=join(process.env.FORMA_EXECUTION_EVIDENCE,'interactive-cell');await mkdir(liveFolder,{recursive:true});
+   for(const name of ['model.xml','configuration.json','machine-package.json','observation.json'])await writeFile(join(liveFolder,name),await readFile(join(folder,name)));
+  }
   if(process.env.FORMA_EXECUTION_EVIDENCE)await writeFile(join(process.env.FORMA_EXECUTION_EVIDENCE,'interactive-actions.json'),JSON.stringify(trace,null,2));
   if(process.env.FORMA_EXECUTION_EVIDENCE)await writeFile(join(process.env.FORMA_EXECUTION_EVIDENCE,'embodied-observation.json'),JSON.stringify(evidence.embodiedObservation,null,2));
  }
