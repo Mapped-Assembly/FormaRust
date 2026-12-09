@@ -74,7 +74,8 @@ impl FrameMapping {
 }
 
 /// Trusted host scope. Never accept this from an agent request.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ObservationScope {
     /// Explicit scene instance ID to native body name mapping, only observable instances.
     pub bodies: BTreeMap<String, String>,
@@ -82,6 +83,12 @@ pub struct ObservationScope {
     pub axes: BTreeSet<String>,
     /// Observable contact geometry names.
     pub geoms: BTreeSet<String>,
+    /// Explicit native TCP site name, if authorized.
+    #[serde(default)]
+    pub tcp_site: Option<String>,
+    /// Scoped axis IDs representing the gripper.
+    #[serde(default)]
+    pub gripper_axes: BTreeSet<String>,
 }
 
 /// Host identity for a single observation; scene and runtime revisions are distinct.
@@ -130,7 +137,7 @@ pub struct ObjectObservation {
     pub dimensions_xyz_m: [f64; 3],
     /// Actual model body origin mapped into scene world; null if missing.
     pub body_origin_scene_m: Option<[f64; 3]>,
-    /// Orientation unavailable from current scalar feedback.
+    /// Measured body orientation in scene frame, XYZW quaternion.
     pub rotation_scene_xyzw: Option<[f64; 4]>,
 }
 
@@ -164,12 +171,18 @@ pub struct Observation {
     pub objects: BTreeMap<String, ObjectObservation>,
     /// Per-geometry aggregate normal force, newtons; null if unavailable.
     pub normal_force_n: BTreeMap<String, Option<f64>>,
-    /// TCP position unavailable in the current Feedback contract.
+    /// Measured TCP site position in scene meters.
     pub tcp_scene_m: Option<[f64; 3]>,
-    /// Grasp evidence unavailable; never inferred from gripper command.
+    /// TCP orientation in scene frame, XYZW quaternion.
+    pub tcp_rotation_scene_xyzw: Option<[f64; 4]>,
+    /// Measured gripper axes, never commanded positions.
+    pub gripper: BTreeMap<String, AxisObservation>,
+    /// Stable grasp is not established by instantaneous contact alone.
     pub grasped_object: Option<String>,
-    /// Collision pairs unavailable; null differs from known empty.
+    /// Scoped collision pairs; null differs from known empty.
     pub contact_pairs: Option<Vec<[String; 2]>>,
+    /// Aggregate normal force for each observed pair, in the same order, N.
+    pub contact_pair_force_n: Option<Vec<f64>>,
     /// Read interface availability.
     pub capabilities: Capabilities,
 }
@@ -180,6 +193,66 @@ fn scalar(feedback: &Feedback, key: &str) -> Option<f64> {
         .get(key)
         .copied()
         .filter(|v| v.is_finite())
+}
+
+
+/// Encode a pair of native geometry names without delimiter ambiguity.
+pub fn contact_key(a: &str, b: &str) -> String {
+    let pair = if a <= b { [a, b] } else { [b, a] };
+    format!("contact:{}", serde_json::to_string(&pair).expect("string pair"))
+}
+
+fn position(
+    feedback: &Feedback,
+    frame: &FrameMapping,
+    prefix: &str,
+) -> Result<Option<[f64; 3]>, Error> {
+    let values = ["x", "y", "z"].map(|axis| scalar(feedback, &format!("{prefix}:{axis}_mm")));
+    match values {
+        [Some(x), Some(y), Some(z)] => Ok(Some(frame.point_mm([x, y, z])?)),
+        _ => Ok(None),
+    }
+}
+
+fn orientation(
+    feedback: &Feedback,
+    frame: &FrameMapping,
+    prefix: &str,
+) -> Option<[f64; 4]> {
+    let mut local = [[0.0; 3]; 3];
+    for (i, row) in local.iter_mut().enumerate() {
+        for (j, entry) in row.iter_mut().enumerate() {
+            *entry = scalar(feedback, &format!("{prefix}:rotation_{}", i * 3 + j))?;
+        }
+    }
+    let measured = FrameMapping {
+        model_frame: "local".into(),
+        scene_frame: "model".into(),
+        rotation: local,
+        translation_m: [0.0; 3],
+    };
+    measured.validate().ok()?;
+    let m: [[f64; 3]; 3] = std::array::from_fn(|i| {
+        std::array::from_fn(|j| (0..3).map(|k| frame.rotation[i][k] * local[k][j]).sum())
+    });
+    // Stable matrix-to-quaternion conversion, including 180-degree rotations.
+    let trace = m[0][0] + m[1][1] + m[2][2];
+    let (x, y, z, w) = if trace > 0.0 {
+        let s = (trace + 1.0).sqrt() * 2.0;
+        ((m[2][1] - m[1][2]) / s, (m[0][2] - m[2][0]) / s, (m[1][0] - m[0][1]) / s, s / 4.0)
+    } else if m[0][0] > m[1][1] && m[0][0] > m[2][2] {
+        let s = (1.0 + m[0][0] - m[1][1] - m[2][2]).sqrt() * 2.0;
+        (s / 4.0, (m[0][1] + m[1][0]) / s, (m[0][2] + m[2][0]) / s, (m[2][1] - m[1][2]) / s)
+    } else if m[1][1] > m[2][2] {
+        let s = (1.0 + m[1][1] - m[0][0] - m[2][2]).sqrt() * 2.0;
+        ((m[0][1] + m[1][0]) / s, s / 4.0, (m[1][2] + m[2][1]) / s, (m[0][2] - m[2][0]) / s)
+    } else {
+        let s = (1.0 + m[2][2] - m[0][0] - m[1][1]).sqrt() * 2.0;
+        ((m[0][2] + m[2][0]) / s, (m[1][2] + m[2][1]) / s, s / 4.0, (m[1][0] - m[0][1]) / s)
+    };
+    let q = [x, y, z, w];
+    let norm = q.iter().map(|v| v * v).sum::<f64>().sqrt();
+    (norm.is_finite() && norm > 0.0).then(|| q.map(|v| v / norm))
 }
 
 /// Project trusted, current feedback. A faulted or stale snapshot must not be
@@ -268,12 +341,9 @@ pub fn project(
             .iter()
             .find(|a| a.id == instance.asset_id && a.filesystem_version == instance.asset_version)
             .ok_or_else(|| fail("Unknown scoped asset"))?;
-        let coordinates =
-            ["x", "y", "z"].map(|axis| scalar(feedback, &format!("body:{body}:{axis}_mm")));
-        let position = match coordinates {
-            [Some(x), Some(y), Some(z)] => Some(frame.point_mm([x, y, z])?),
-            _ => None,
-        };
+        let prefix = format!("body:{body}");
+        let position = position(feedback, &frame, &prefix)?;
+        let rotation = orientation(feedback, &frame, &prefix);
         objects.insert(
             id.clone(),
             ObjectObservation {
@@ -284,7 +354,7 @@ pub fn project(
                 cloud_version_id: instance.cloud_version_id.clone(),
                 dimensions_xyz_m: asset.dimensions_xyz_m,
                 body_origin_scene_m: position,
-                rotation_scene_xyzw: None,
+                rotation_scene_xyzw: rotation,
             },
         );
     }
@@ -298,6 +368,37 @@ pub fn project(
             )
         })
         .collect();
+    if !scope.gripper_axes.is_subset(&scope.axes) {
+        return Err(fail("Gripper axes must be scoped robot axes"));
+    }
+    let gripper = scope.gripper_axes.iter().map(|id| (id.clone(), axes[id].clone())).collect();
+    let (tcp_scene_m, tcp_rotation_scene_xyzw) = match &scope.tcp_site {
+        Some(site) if !site.trim().is_empty() => {
+            let prefix = format!("site:{site}");
+            (position(feedback, &frame, &prefix)?, orientation(feedback, &frame, &prefix))
+        }
+        Some(_) => return Err(fail("Empty TCP site")),
+        None => (None, None),
+    };
+    let (contact_pairs, contact_pair_force_n) = if scalar(feedback, "contact_pairs_complete") == Some(1.0) {
+        let mut pairs = Vec::new();
+        let mut forces = Vec::new();
+        for (key, force) in &feedback.observations {
+            if let Some(encoded) = key.strip_prefix("contact:") {
+                let pair: [String; 2] = serde_json::from_str(encoded).map_err(|_| fail("Invalid contact pair"))?;
+                if !force.is_finite() || *force < 0.0 || key != &contact_key(&pair[0], &pair[1]) {
+                    return Err(fail("Invalid contact evidence"));
+                }
+                if pair.iter().all(|g| scope.geoms.contains(g)) {
+                    pairs.push(pair);
+                    forces.push(*force);
+                }
+            }
+        }
+        (Some(pairs), Some(forces))
+    } else {
+        (None, None)
+    };
     Ok(Observation {
         version: 1,
         identity,
@@ -308,11 +409,14 @@ pub fn project(
         axes,
         objects,
         normal_force_n,
-        tcp_scene_m: None,
+        tcp_scene_m,
+        tcp_rotation_scene_xyzw,
+        gripper,
         grasped_object: None,
-        contact_pairs: None,
+        contact_pairs,
+        contact_pair_force_n,
         capabilities: Capabilities {
-            read_tools: vec!["observe", "inspect_object", "get_capabilities"],
+            read_tools: vec!["observe", "inspect_object", "get_capabilities", "get_contacts"],
             motion_tools: vec![],
         },
     })
