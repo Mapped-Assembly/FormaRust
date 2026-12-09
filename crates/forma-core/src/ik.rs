@@ -170,9 +170,7 @@ pub fn solve(
                 .iter()
                 .zip(joints)
                 .zip(&dq)
-                .map(|((&x, j), &d)| {
-                    (x + scale * step_scale * d).clamp(j.minimum, j.maximum)
-                })
+                .map(|((&x, j), &d)| (x + scale * step_scale * d).clamp(j.minimum, j.maximum))
                 .collect();
             let next = residual(goal, fk(&candidate)?)
                 .iter()
