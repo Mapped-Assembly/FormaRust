@@ -115,6 +115,41 @@ struct Interactive {
     allowed_actions: std::collections::BTreeSet<String>,
 }
 
+// Missing contact pairs mean zero only when both geoms are known and the
+// engine reports a complete contact collection. Unknown remains unknown.
+fn observed(feedback: &Feedback, key: &str) -> Option<f64> {
+    if let Some(value) = feedback.observations.get(key) {
+        return Some(*value);
+    }
+    let pair: [String; 2] = serde_json::from_str(key.strip_prefix("contact:")?).ok()?;
+    if feedback.observations.get("contact_pairs_complete") != Some(&1.0)
+        || key != crate::observation::contact_key(&pair[0], &pair[1])
+        || pair[0] == pair[1]
+        || pair.iter().any(|g| !feedback.observations.contains_key(&format!("geom:{g}:normal_force_n")))
+    {
+        return None;
+    }
+    Some(0.0)
+}
+
+// Contact closure is a bounded servo command with sustained positive pair
+// forces, not an assertion that the object is stably grasped.
+fn contact_completion(action: &Action) -> bool {
+    let c = &action.completion;
+    if action.handler != "grip" || c.positions || c.dwell_s <= 0.0 || c.conditions.len() != 2 {
+        return false;
+    }
+    let pairs: Vec<[String; 2]> = c.conditions.iter().filter_map(|p| {
+        if !["gte", "gt"].contains(&p.operator.as_str()) || p.value <= 0.0 {
+            return None;
+        }
+        serde_json::from_str(p.observation.strip_prefix("contact:")?).ok()
+    }).collect();
+    pairs.len() == 2 && pairs[0] != pairs[1]
+        && pairs.iter().all(|p|p[0]!=p[1])
+        && pairs[0].iter().filter(|g|pairs[1].contains(g)).count() == 1
+}
+
 fn validate_invocation(
     definitions: &[Action],
     axes: &[Axis],
@@ -130,7 +165,7 @@ fn validate_invocation(
     }
     let a = matches[0].clone();
     let c = &a.completion;
-    if a.handler != "move"
+    if (a.handler != "move" && !contact_completion(&a))
         || !a.tool_parameters.is_empty()
         || c.source != "simulated"
         || ![c.tolerance, c.dwell_s, c.timeout_s]
@@ -183,7 +218,7 @@ fn validate_invocation(
     for condition in &c.conditions {
         if !["gte", "lte", "gt", "lt", "eq"].contains(&condition.operator.as_str())
             || !condition.value.is_finite()
-            || !initial.observations.contains_key(&condition.observation)
+            || observed(initial, &condition.observation).is_none()
         {
             return Err(fail("Unsupported or absent physical observation"));
         }
@@ -343,7 +378,7 @@ impl Execution {
                     .1
                     .keys()
                     .any(|id| !session.allowed_axes.contains(id))
-                    || !action.completion.positions
+                    || (!action.completion.positions && !contact_completion(action))
                     || action.completion.timeout_s > 30.0
                 {
                     return Err(fail("Unsupported or unauthorized interactive capability"));
@@ -441,7 +476,7 @@ impl Execution {
                 parameters: request.parameters.clone(),
             },
         )?;
-        if !action.0.completion.positions || action.0.completion.timeout_s > 30.0 {
+        if (!action.0.completion.positions && !contact_completion(&action.0)) || action.0.completion.timeout_s > 30.0 {
             return Err(fail(
                 "Interactive action requires measured position completion and a bounded timeout",
             ));
@@ -623,15 +658,13 @@ impl Execution {
                     .iter()
                     .all(|(id, v)| (self.feedback.positions[id] - v).abs() <= c.tolerance))
             && c.conditions.iter().all(|p| {
-                self.feedback
-                    .observations
-                    .get(&p.observation)
+                observed(&self.feedback, &p.observation)
                     .is_some_and(|v| match p.operator.as_str() {
-                        "gte" => *v >= p.value,
-                        "lte" => *v <= p.value,
-                        "gt" => *v > p.value,
-                        "lt" => *v < p.value,
-                        "eq" => *v == p.value,
+                        "gte" => v >= p.value,
+                        "lte" => v <= p.value,
+                        "gt" => v > p.value,
+                        "lt" => v < p.value,
+                        "eq" => v == p.value,
                         _ => false,
                     })
             });
