@@ -112,3 +112,59 @@ fn reject_bad_pin_out_of_range_and_missing_observations() {
     f.observations.clear();
     assert!(Execution::new(&p, &t, &c, 0.01, f).is_err());
 }
+
+#[test]
+fn interactive_actions_preserve_clock_and_reject_stale_or_duplicate_requests() {
+    use forma_core::execution::ActionRequest;
+    let (p, _, c) = inputs();
+    let mut runtime = Execution::interactive(
+        &p,
+        &c,
+        0.01,
+        feedback(0.0, 0.0, 3.0),
+        "test-epoch".into(),
+        ["axis".to_string()].into_iter().collect(),
+        ["grasp".to_string()].into_iter().collect(),
+    )
+    .unwrap();
+    let mut engine = Engine {
+        time: 0.0,
+        force: 3.0,
+        steps: 0,
+    };
+    let request = |id: &str, revision, target| ActionRequest {
+        request_id: id.into(),
+        epoch: "test-epoch".into(),
+        expected_revision: revision,
+        action_id: "grasp".into(),
+        parameters: BTreeMap::from([("target".into(), target)]),
+    };
+    let first = request("first", 0, 1.0);
+    assert!(runtime.dispatch(request("invalid", 0, 11.0)).is_err());
+    assert_eq!(engine.steps, 0);
+    runtime.dispatch(first.clone()).unwrap();
+    assert!(runtime.dispatch(request("busy", 1, 2.0)).is_err());
+    while runtime.snapshot()["status"] == "running" {
+        runtime.advance(0.1, &mut engine).unwrap();
+    }
+    assert_eq!(runtime.snapshot()["status"], "waiting_for_action");
+    let time = engine.time;
+    let steps = engine.steps;
+    assert_eq!(runtime.dispatch(first.clone()).unwrap()["status"], "completed");
+    assert!(runtime.dispatch(request("stale", 0, 2.0)).is_err());
+    assert!(runtime.dispatch(request("first", 0, 2.0)).is_err());
+    runtime.advance(0.1, &mut engine).unwrap();
+    assert_eq!(engine.steps, steps);
+    let revision = runtime.snapshot()["runtime_revision"].as_u64().unwrap();
+    runtime.dispatch(request("second", revision, 2.0)).unwrap();
+    runtime.advance(0.01, &mut engine).unwrap();
+    assert!(runtime.observation_feedback().unwrap().positions["axis"] > 1.0);
+    while runtime.snapshot()["status"] == "running" {
+        runtime.advance(0.1, &mut engine).unwrap();
+    }
+    assert!(engine.time > time);
+    assert_eq!(runtime.snapshot()["receipts"].as_array().unwrap().len(), 2);
+    runtime.cancel();
+    let revision = runtime.snapshot()["runtime_revision"].as_u64().unwrap();
+    assert!(runtime.dispatch(request("after-cancel", revision, 3.0)).is_err());
+}
