@@ -31,7 +31,7 @@ impl FrameMapping {
         {
             return Err(fail("Invalid frame identity or components"));
         }
-        let dot = |a: [f64; 3], b: [f64; 3]| a.iter().zip(b).map(|(x,y)| x*y).sum::<f64>();
+        let dot = |a: [f64; 3], b: [f64; 3]| a.iter().zip(b).map(|(x,y)| *x*y).sum::<f64>();
         for i in 0..3 {
             for j in 0..3 {
                 let expected = if i == j { 1.0 } else { 0.0 };
@@ -217,7 +217,7 @@ pub fn project(
             return Err(fail("Empty or ambiguous body mapping"));
         }
         let instance = scene.instances.iter().find(|i| &i.id == id).ok_or_else(|| fail("Unknown scoped instance"))?;
-        let asset = scene.assets.iter().find(|a| a.id == instance.asset_id).ok_or_else(|| fail("Unknown scoped asset"))?;
+        let asset = scene.assets.iter().find(|a| a.id == instance.asset_id && a.filesystem_version == instance.asset_version).ok_or_else(|| fail("Unknown scoped asset"))?;
         let coordinates = ["x","y","z"].map(|axis| scalar(feedback, &format!("body:{body}:{axis}_mm")));
         let position = match coordinates {
             [Some(x),Some(y),Some(z)] => Some(frame.point_mm([x,y,z])?),
