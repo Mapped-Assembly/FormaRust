@@ -63,6 +63,7 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
    model:{format:'forma.physics-scene',units:'mm',up_axis:'Z',handedness:'right',configuration_sha256:pin,bodies,meshes,geoms},
    engineVersion:mj.mj_versionString(),
    start:()=>runtime.start(),pause:()=>runtime.pause(),cancel:()=>runtime.cancel(),advance:seconds=>runtime.advance(seconds),snapshot:()=>JSON.parse(runtime.snapshot()),
+   observe:request=>JSON.parse(runtime.observe(JSON.stringify(request))),
    frame:()=>({provenance:'simulated-ground-truth',configuration_sha256:pin,time_s:data.time,bodies:bodies.map(b=>({index:b.index,position_mm:slice(data.xpos,b.index*3,3,1000),rotation:slice(data.xmat,b.index*9,9)}))}),
    dispose:()=>{if(!disposed){disposed=true;runtime.free();force.delete();data.delete();model.delete();}}
   };
