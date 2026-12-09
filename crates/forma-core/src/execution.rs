@@ -376,6 +376,9 @@ impl Execution {
         let action = validate_invocation(&session.definitions, &self.axes, &self.feedback, Invocation {
             action_id: request.action_id.clone(), parameters: request.parameters.clone(),
         })?;
+        if !action.0.completion.positions || action.0.completion.timeout_s > 30.0 {
+            return Err(fail("Interactive action requires measured position completion and a bounded timeout"));
+        }
         if action.1.keys().any(|id| !session.allowed_axes.contains(id)) {
             return Err(fail("Action targets unauthorized axis"));
         }
