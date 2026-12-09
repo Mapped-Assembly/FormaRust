@@ -137,8 +137,8 @@ pub fn solve(
             if !divisor.is_finite() || divisor.abs() < 1e-15 {
                 return Err(fail("Singular IK system"));
             }
-            for k in i..7 {
-                a[i][k] /= divisor;
+            for value in &mut a[i][i..] {
+                *value /= divisor;
             }
             let row = a[i];
             for (j, other) in a.iter_mut().enumerate() {
