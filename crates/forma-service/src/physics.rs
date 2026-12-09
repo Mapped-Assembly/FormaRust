@@ -316,8 +316,8 @@ impl Physics for Engine {
 }
 /// Execute a saved package with the exact task engine exported through WASM.
 pub fn execute(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
-    if args.len() != 2 {
-        return Err("Usage: forma-service execute PACKAGE.json TASK.json".into());
+    if !(2..=3).contains(&args.len()) {
+        return Err("Usage: forma-service execute PACKAGE.json TASK.json [OBSERVATION_REQUEST.json]".into());
     }
     let package_path = Path::new(&args[0]);
     let root = package_path.parent().unwrap_or(Path::new("."));
@@ -340,6 +340,15 @@ pub fn execute(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     let mut report = execution.snapshot();
+    if let Some(path) = args.get(2) {
+        let request: forma_core::observation::ObservationRequest =
+            serde_json::from_slice(&std::fs::read(path)?)?;
+        if let Ok(feedback) = execution.observation_feedback() {
+            report["observation"] = serde_json::to_value(request.project(&config, feedback)?)?;
+        } else {
+            report["observation"] = Value::Null;
+        }
+    }
     report["engine_version"] = json!("3.3.7");
     report["host"] = json!("native-rust");
     report["wall_seconds"] = json!(start.elapsed().as_secs_f64());
