@@ -32,6 +32,7 @@ fn js_error(e: impl std::fmt::Display) -> JsValue {
 pub struct Runtime {
     execution: Execution,
     engine: Engine,
+    config: serde_json::Value,
 }
 #[wasm_bindgen]
 impl Runtime {
@@ -53,6 +54,7 @@ impl Runtime {
             execution: Execution::new(&package, &task, &config, timestep, initial)
                 .map_err(js_error)?,
             engine: Engine(step),
+            config,
         })
     }
     /// Resume the Rust-owned simulation clock.
@@ -72,6 +74,14 @@ impl Runtime {
         self.execution
             .advance(seconds, &mut self.engine)
             .map_err(js_error)
+    }
+    /// Project current physics feedback using a trusted host observation request.
+    pub fn observe(&self, request: &str) -> Result<String, JsValue> {
+        let request: forma_core::observation::ObservationRequest =
+            serde_json::from_str(request).map_err(js_error)?;
+        let feedback = self.execution.observation_feedback().map_err(js_error)?;
+        let observation = request.project(&self.config, feedback).map_err(js_error)?;
+        serde_json::to_string(&observation).map_err(js_error)
     }
     /// Read authoritative state, including completion receipts.
     pub fn snapshot(&self) -> String {
