@@ -121,14 +121,27 @@ fn observed(feedback: &Feedback, key: &str) -> Option<f64> {
     if let Some(value) = feedback.observations.get(key) {
         return Some(*value);
     }
-    let (prefix, encoded) = if let Some(v)=key.strip_prefix("contact:") {("contact:",v)} else {("body_contact:",key.strip_prefix("body_contact:")?)};
+    let (prefix, encoded) = if let Some(v) = key.strip_prefix("contact:") {
+        ("contact:", v)
+    } else {
+        ("body_contact:", key.strip_prefix("body_contact:")?)
+    };
     let pair: [String; 2] = serde_json::from_str(encoded).ok()?;
     if feedback.observations.get("contact_pairs_complete") != Some(&1.0)
         || key != format!("{prefix}{}", serde_json::to_string(&pair).ok()?)
         || pair[0] > pair[1]
         || pair[0] == pair[1]
-        || pair.iter().any(|g| !feedback.observations.contains_key(&if prefix=="contact:" {format!("geom:{g}:normal_force_n")} else {format!("body:{g}:x_mm")}))
-        || (prefix=="body_contact:" && feedback.observations.get("body_contact_pairs_complete")!=Some(&1.0))
+        || pair.iter().any(|g| {
+            !feedback
+                .observations
+                .contains_key(&if prefix == "contact:" {
+                    format!("geom:{g}:normal_force_n")
+                } else {
+                    format!("body:{g}:x_mm")
+                })
+        })
+        || (prefix == "body_contact:"
+            && feedback.observations.get("body_contact_pairs_complete") != Some(&1.0))
     {
         return None;
     }
@@ -142,15 +155,25 @@ fn contact_completion(action: &Action) -> bool {
     if action.handler != "grip" || c.positions || c.dwell_s <= 0.0 || c.conditions.len() != 2 {
         return false;
     }
-    let pairs: Vec<[String; 2]> = c.conditions.iter().filter_map(|p| {
-        if !["gte", "gt"].contains(&p.operator.as_str()) || p.value <= 0.0 {
-            return None;
-        }
-        serde_json::from_str(p.observation.strip_prefix("contact:").or_else(||p.observation.strip_prefix("body_contact:"))?).ok()
-    }).collect();
-    pairs.len() == 2 && pairs[0] != pairs[1]
-        && pairs.iter().all(|p|p[0]!=p[1])
-        && pairs[0].iter().filter(|g|pairs[1].contains(g)).count() == 1
+    let pairs: Vec<[String; 2]> = c
+        .conditions
+        .iter()
+        .filter_map(|p| {
+            if !["gte", "gt"].contains(&p.operator.as_str()) || p.value <= 0.0 {
+                return None;
+            }
+            serde_json::from_str(
+                p.observation
+                    .strip_prefix("contact:")
+                    .or_else(|| p.observation.strip_prefix("body_contact:"))?,
+            )
+            .ok()
+        })
+        .collect();
+    pairs.len() == 2
+        && pairs[0] != pairs[1]
+        && pairs.iter().all(|p| p[0] != p[1])
+        && pairs[0].iter().filter(|g| pairs[1].contains(g)).count() == 1
 }
 
 fn validate_invocation(
@@ -479,7 +502,9 @@ impl Execution {
                 parameters: request.parameters.clone(),
             },
         )?;
-        if (!action.0.completion.positions && !contact_completion(&action.0)) || action.0.completion.timeout_s > 30.0 {
+        if (!action.0.completion.positions && !contact_completion(&action.0))
+            || action.0.completion.timeout_s > 30.0
+        {
             return Err(fail(
                 "Interactive action requires measured position completion and a bounded timeout",
             ));
@@ -661,15 +686,16 @@ impl Execution {
                     .iter()
                     .all(|(id, v)| (self.feedback.positions[id] - v).abs() <= c.tolerance))
             && c.conditions.iter().all(|p| {
-                observed(&self.feedback, &p.observation)
-                    .is_some_and(|v| match p.operator.as_str() {
+                observed(&self.feedback, &p.observation).is_some_and(|v| {
+                    match p.operator.as_str() {
                         "gte" => v >= p.value,
                         "lte" => v <= p.value,
                         "gt" => v > p.value,
                         "lt" => v < p.value,
                         "eq" => v == p.value,
                         _ => false,
-                    })
+                    }
+                })
             });
         if !matches {
             self.satisfied = None;
