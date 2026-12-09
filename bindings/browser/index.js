@@ -36,8 +36,35 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
   check_neutral(JSON.stringify(config),JSON.stringify(metadata),JSON.stringify(bindings),new Float64Array(data.qfrc_bias));
   const initialPositions=Array.from(data.xpos),force=new mj.DoubleBuffer(6);
   const feedback=()=>{
-   const observations={max_penetration_mm:0,contact_pairs_complete:1};for(const g of geomNames)observations[`geom:${g}:normal_force_n`]=0;
-   for(let i=0;i<data.ncon;i++){const c=data.contact.get(i);mj.mj_contactForce(model,data,i,force);observations.max_penetration_mm=Math.max(observations.max_penetration_mm,-c.dist*1000);const names=[geomNames[c.geom1],geomNames[c.geom2]];if(names.every(n=>typeof n==='string')){names.sort((a,b)=>{const aa=Array.from(a,c=>c.codePointAt(0)),bb=Array.from(b,c=>c.codePointAt(0));for(let j=0;j<Math.min(aa.length,bb.length);j++)if(aa[j]!==bb[j])return aa[j]-bb[j];return aa.length-bb.length;});const key='contact:'+JSON.stringify(names);observations[key]=(observations[key]??0)+Math.max(0,force.GetView()[0]);}else observations.contact_pairs_complete=0;for(const g of [c.geom1,c.geom2])if(g>=0)observations[`geom:${geomNames[g]}:normal_force_n`]+=Math.max(0,force.GetView()[0]);}
+   const observations={max_penetration_mm:0,contact_pairs_complete:1,body_contact_pairs_complete:1};
+   for(const g of geomNames)observations[`geom:${g}:normal_force_n`]=0;
+   // Rust sorts names by UTF-8 byte order (equivalent to Unicode scalar order).
+   const compareNames=(a,b)=>{
+    const aa=Array.from(a,c=>c.codePointAt(0)),bb=Array.from(b,c=>c.codePointAt(0));
+    for(let j=0;j<Math.min(aa.length,bb.length);j++)if(aa[j]!==bb[j])return aa[j]-bb[j];
+    return aa.length-bb.length;
+   };
+   const addPair=(prefix,names,normal)=>{
+    names.sort(compareNames);
+    const key=prefix+JSON.stringify(names);
+    observations[key]=(observations[key]??0)+normal;
+   };
+   for(let i=0;i<data.ncon;i++){
+    const c=data.contact.get(i);mj.mj_contactForce(model,data,i,force);
+    observations.max_penetration_mm=Math.max(observations.max_penetration_mm,-c.dist*1000);
+    const normal=Math.max(0,force.GetView()[0]),ids=[c.geom1,c.geom2];
+    const names=ids.map(g=>geomNames[g]);
+    if(names.every(n=>typeof n==='string')){
+     addPair('contact:',names,normal);
+     const bodies=ids.map(g=>bodyNames[model.geom_bodyid[g]]);
+     if(bodies.every(n=>typeof n==='string'))addPair('body_contact:',bodies,normal);
+     else observations.body_contact_pairs_complete=0;
+    }else{
+     observations.contact_pairs_complete=0;
+     observations.body_contact_pairs_complete=0;
+    }
+    for(const g of ids)if(g>=0)observations[`geom:${geomNames[g]}:normal_force_n`]+=normal;
+   }
    for(let i=1;i<model.nbody;i++){for(let k=0;k<3;k++)observations[`body:${bodyNames[i]}:${'xyz'[k]}_mm`]=data.xpos[i*3+k]*1000;observations[`body:${bodyNames[i]}:travel_mm`]=Math.hypot(...slice(data.xpos,i*3,3).map((v,k)=>v-initialPositions[i*3+k]))*1000;}
    for(let i=1;i<model.nbody;i++)for(let k=0;k<9;k++)observations[`body:${bodyNames[i]}:rotation_${k}`]=data.xmat[i*9+k];
    for(let i=0;i<model.nsite;i++){for(let k=0;k<3;k++)observations[`site:${siteNames[i]}:${'xyz'[k]}_mm`]=data.site_xpos[i*3+k]*1000;for(let k=0;k<9;k++)observations[`site:${siteNames[i]}:rotation_${k}`]=data.site_xmat[i*9+k];}
