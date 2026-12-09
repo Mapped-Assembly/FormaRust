@@ -249,8 +249,8 @@ try {
    assert(recovered.observation.time_s>failedObservation.observation.time_s);
    for(const result of [a,b,failed,recovery]){
     assert.equal(result.feedback_valid,true);
-    assert(result.feedback.positions.slide>=0&&result.feedback.positions.slide<=200);
-    for(const [position,minimum,maximum,unit] of result.feedback.joints)assert(position>=minimum-.5*unit&&position<=maximum+.5*unit);
+    assert(result.observation.axes.slide.position>=0&&result.observation.axes.slide.position<=200);
+    assert(!JSON.stringify(result).includes('hidden'),'Action receipt leaked out-of-scope state');
    }
    await call({op:'cancel'});
    assert.equal((await send(command('cancelled',recovered.observation.identity.runtime_revision+1,30))).ok,false);

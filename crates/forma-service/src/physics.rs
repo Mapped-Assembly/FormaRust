@@ -449,14 +449,34 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                                 .find(|r| r["request_id"] == receipt["request_id"])
                         })
                         .ok_or("Missing request receipt")?;
-                    let completion = snapshot["receipts"].as_array().and_then(|receipts| {
-                        receipts.iter().find(|item| {
-                            item["action_id"] == current["action_id"]
-                                && item["time_s"] == current["time_s"]
+                    let completion = snapshot["receipts"]
+                        .as_array()
+                        .and_then(|receipts| {
+                            receipts.iter().find(|item| {
+                                item["action_id"] == current["action_id"]
+                                    && item["time_s"] == current["time_s"]
+                            })
                         })
-                    });
-                    Ok(json!({"receipt":current,"status":snapshot["status"],
-                        "feedback":current["feedback"],"feedback_valid":current["feedback_valid"],
+                        .map(|item| {
+                            json!({
+                                "action_id":item["action_id"],"status":item["status"],
+                                "time_s":item["time_s"],"dwell_s":item["dwell_s"]
+                            })
+                        });
+                    let feedback: forma_core::execution::Feedback =
+                        serde_json::from_value(current["feedback"].clone())?;
+                    let mut receipt_request = request.clone();
+                    receipt_request.identity.runtime_revision = current["runtime_revision"]
+                        .as_u64()
+                        .ok_or("Missing receipt revision")?;
+                    let observation = receipt_request.project(&config, &feedback)?;
+                    let mut scoped_receipt = current.clone();
+                    scoped_receipt
+                        .as_object_mut()
+                        .ok_or("Invalid receipt")?
+                        .remove("feedback");
+                    Ok(json!({"receipt":scoped_receipt,"status":snapshot["status"],
+                        "observation":observation,"feedback_valid":current["feedback_valid"],
                         "completion":completion}))
                 }
                 Some("cancel") => {

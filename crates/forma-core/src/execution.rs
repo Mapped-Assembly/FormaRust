@@ -259,9 +259,9 @@ impl Execution {
             || package["version"] != 1
             || task["version"] != 1
             || package["definition"]["machine_id"] != task["machine_id"]
-            || !task["configuration_sha256"]
+            || task["configuration_sha256"]
                 .as_str()
-                .is_some_and(|s| s.len() == 64)
+                .is_none_or(|s| s.len() != 64)
             || package["adapter"]["configuration_sha256"] != task["configuration_sha256"]
             || !timestep.is_finite()
             || timestep <= 0.0

@@ -257,7 +257,7 @@ impl JobRequest {
                 return Err(invalid("request.input.text", "Prompt cannot be empty"))
             }
             AuthoringInput::Declarative { specification }
-                if !specification.as_object().is_some_and(|v| !v.is_empty()) =>
+                if specification.as_object().is_none_or(|v| v.is_empty()) =>
             {
                 return Err(invalid(
                     "request.input.specification",
