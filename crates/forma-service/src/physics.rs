@@ -208,6 +208,7 @@ impl Engine {
             let mut observations = BTreeMap::new();
             observations.insert("max_penetration_mm".into(), 0.0);
             observations.insert("contact_pairs_complete".into(), 1.0);
+            observations.insert("body_contact_pairs_complete".into(), 1.0);
             for g in 0..m.ngeom as usize {
                 observations.insert(format!("geom:{}:normal_force_n", self.name(5, g)), 0.0);
             }
@@ -218,6 +219,10 @@ impl Engine {
                 let max = observations.get_mut("max_penetration_mm").unwrap();
                 *max = f64::max(*max, -c.dist * 1000.0);
                 if c.geom.iter().all(|g| *g >= 0) {
+                    let ba=self.name(1,*m.geom_bodyid.add(c.geom[0] as usize) as usize);
+                    let bb=self.name(1,*m.geom_bodyid.add(c.geom[1] as usize) as usize);
+                    let key=forma_core::observation::contact_key(&ba,&bb).replacen("contact:","body_contact:",1);
+                    *observations.entry(key).or_insert(0.0)+=force[0].max(0.0);
                     let a = self.name(5, c.geom[0] as usize);
                     let b = self.name(5, c.geom[1] as usize);
                     *observations
@@ -225,6 +230,7 @@ impl Engine {
                         .or_insert(0.0) += force[0].max(0.0);
                 } else {
                     observations.insert("contact_pairs_complete".into(), 0.0);
+                    observations.insert("body_contact_pairs_complete".into(), 0.0);
                 }
                 for g in c.geom {
                     if g >= 0 {
@@ -490,9 +496,10 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
             return Err("Grip action targets non-gripper axis".into());
         }
         for condition in action["completion"]["conditions"].as_array().ok_or("Missing contact conditions")? {
-            let key=condition["observation"].as_str().and_then(|s|s.strip_prefix("contact:")).ok_or("Missing contact key")?;
-            let pair: [String;2]=serde_json::from_str(key)?;
-            if !pair.iter().all(|g|request.scope.geoms.contains(g)) {
+            let key=condition["observation"].as_str().ok_or("Missing contact key")?;
+            let (body,encoded)=if let Some(v)=key.strip_prefix("body_contact:"){(true,v)}else{(false,key.strip_prefix("contact:").ok_or("Invalid contact key")?)};
+            let pair: [String;2]=serde_json::from_str(encoded)?;
+            if !pair.iter().all(|g|if body {request.scope.bodies.values().any(|b|b==g)}else{request.scope.geoms.contains(g)}) {
                 return Err("Grip condition is outside observation scope".into());
             }
         }
