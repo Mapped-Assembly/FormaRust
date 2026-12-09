@@ -5,6 +5,7 @@ pub mod dependencies;
 pub mod eco;
 pub mod edit;
 pub mod execution;
+pub mod ik;
 mod frames;
 pub mod jobs;
 pub mod observation;
