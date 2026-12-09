@@ -1,0 +1,14 @@
+[package]
+name = "forma-goose-spike"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.95"
+publish = false
+
+[workspace]
+
+[dependencies]
+oi-kit-agent = "=0.1.0-alpha.15"
+oi-kit-provider-types = "=0.1.0-alpha.15"
+oi-kit-providers = { version = "=0.1.0-alpha.15", features = ["rustls-tls"] }
+forma-core = { path = "../../crates/forma-core" }
