@@ -52,6 +52,13 @@ jobs:
         run: |
           set -o pipefail
           cargo run --locked --manifest-path spikes/goose/Cargo.toml --bin live_reasoning -- evidence/embodied-observation.json | tee evidence/reasoning.json
+      - name: Live agent-selected physical execution
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          LD_LIBRARY_PATH: /tmp/forma-mujoco
+        run: |
+          set -o pipefail
+          cargo run --locked --manifest-path spikes/goose/Cargo.toml --bin live_reasoning -- --execute target/debug/forma-service evidence/interactive-cell/machine-package.json evidence/interactive-cell/observation.json | tee evidence/live-execution.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:

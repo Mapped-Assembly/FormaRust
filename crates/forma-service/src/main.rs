@@ -127,6 +127,16 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     if args.first().is_some_and(|s| s == "serve") {
         return serve(&args[1..]).await;
     }
+    if args.first().is_some_and(|s| s == "interactive") {
+        #[cfg(feature = "mujoco")]
+        {
+            return physics::interactive(&args[1..]);
+        }
+        #[cfg(not(feature = "mujoco"))]
+        {
+            return Err("Build forma-service with --features mujoco for native execution".into());
+        }
+    }
     if args.first().is_some_and(|s| s == "execute") {
         #[cfg(feature = "mujoco")]
         {

@@ -1,0 +1,47 @@
+[
+  {
+    "link": "https://github.com/Mapped-Assembly/FormaRust/actions/runs/48361680073/job/148509855135",
+    "name": "installed",
+    "state": "IN_PROGRESS"
+  },
+  {
+    "link": "https://github.com/Mapped-Assembly/FormaRust/actions/runs/48361679893/job/148509620471",
+    "name": "authoring",
+    "state": "IN_PROGRESS"
+  },
+  {
+    "link": "https://github.com/Mapped-Assembly/FormaRust/actions/runs/48361679848/job/148509619105",
+    "name": "physics",
+    "state": "IN_PROGRESS"
+  },
+  {
+    "link": "https://github.com/Mapped-Assembly/FormaRust/actions/runs/48361680018/job/148509621603",
+    "name": "native (ubuntu-latest)",
+    "state": "SUCCESS"
+  },
+  {
+    "link": "https://github.com/Mapped-Assembly/FormaRust/actions/runs/48361679939/job/148509619635",
+    "name": "validate",
+    "state": "SUCCESS"
+  },
+  {
+    "link": "https://github.com/Mapped-Assembly/FormaRust/actions/runs/48361680018/job/148509622339",
+    "name": "native (windows-latest)",
+    "state": "IN_PROGRESS"
+  },
+  {
+    "link": "https://github.com/Mapped-Assembly/FormaRust/actions/runs/48361661950/job/148509558419",
+    "name": "authoring",
+    "state": "IN_PROGRESS"
+  },
+  {
+    "link": "https://github.com/Mapped-Assembly/FormaRust/actions/runs/48361661805/job/148509557964",
+    "name": "physics",
+    "state": "IN_PROGRESS"
+  },
+  {
+    "link": "https://github.com/Mapped-Assembly/FormaRust/actions/runs/48361661976/job/148509559025",
+    "name": "validate",
+    "state": "SUCCESS"
+  }
+]

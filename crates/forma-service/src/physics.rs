@@ -361,3 +361,137 @@ pub fn execute(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     }
     Ok(())
 }
+
+/// Run a single trusted local interactive session over newline-delimited JSON.
+/// The agent host owns authorization and scope; this process owns physics.
+pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
+    use forma_core::{execution::ActionRequest, observation::ObservationRequest};
+    use std::io::{BufRead, Write};
+
+    if args.len() != 2 {
+        return Err(
+            "Usage: forma-service interactive PACKAGE.json OBSERVATION_REQUEST.json".into(),
+        );
+    }
+    let package_path = Path::new(&args[0]);
+    let root = package_path.parent().unwrap_or(Path::new("."));
+    let package: Value = serde_json::from_slice(&std::fs::read(package_path)?)?;
+    let config: Value = serde_json::from_slice(&std::fs::read(root.join("configuration.json"))?)?;
+    let mut request: ObservationRequest = serde_json::from_slice(&std::fs::read(&args[1])?)?;
+    let allowed_actions = config["interactive_actions"]
+        .as_array()
+        .ok_or("Configuration must explicitly authorize interactive_actions")?
+        .iter()
+        .map(|v| {
+            v.as_str()
+                .map(str::to_owned)
+                .ok_or("Invalid action authorization")
+        })
+        .collect::<Result<std::collections::BTreeSet<_>, _>>()?;
+    let mut engine = Engine::new(root, &config)?;
+    let dt = unsafe { (*engine.model).opt.timestep };
+    let mut execution = Execution::interactive(
+        &package,
+        &config,
+        dt,
+        engine.feedback(),
+        request.identity.epoch.clone(),
+        request.scope.axes.clone(),
+        allowed_actions,
+    )?;
+    // Validate pinned observation inputs before accepting any commands.
+    request.project(&config, execution.observation_feedback()?)?;
+    let stdin = std::io::stdin();
+    let mut stdout = std::io::stdout().lock();
+    writeln!(
+        stdout,
+        "{}",
+        json!({"ready":true,"host":"native-rust","engine_version":"3.3.7"})
+    )?;
+    stdout.flush()?;
+    for line in stdin.lock().lines() {
+        let line = line?;
+        if line.len() > 65536 {
+            return Err("Interactive request exceeds 64 KiB".into());
+        }
+        let response = (|| -> Result<Value, Box<dyn std::error::Error>> {
+            let command: Value = serde_json::from_str(&line)?;
+            match command["op"].as_str() {
+                Some("observe") => {
+                    let snapshot = execution.snapshot();
+                    request.identity.runtime_revision = snapshot["runtime_revision"]
+                        .as_u64()
+                        .ok_or("Missing runtime revision")?;
+                    let observation =
+                        request.project(&config, execution.observation_feedback()?)?;
+                    Ok(
+                        json!({"observation":observation,"capabilities":execution.interactive_capabilities()?}),
+                    )
+                }
+                Some("capabilities") => Ok(execution.interactive_capabilities()?),
+                Some("dispatch") => {
+                    let action: ActionRequest = serde_json::from_value(command["action"].clone())?;
+                    let receipt = execution.dispatch(action)?;
+                    // A duplicate receipt must never trigger another action.
+                    if receipt["status"] == "accepted" {
+                        while execution.snapshot()["status"] == "running" {
+                            if execution.advance(0.02, &mut engine).is_err() {
+                                break;
+                            }
+                        }
+                    }
+                    let snapshot = execution.snapshot();
+                    let current = snapshot["requests"]
+                        .as_array()
+                        .and_then(|items| {
+                            items
+                                .iter()
+                                .find(|r| r["request_id"] == receipt["request_id"])
+                        })
+                        .ok_or("Missing request receipt")?;
+                    let completion = snapshot["receipts"]
+                        .as_array()
+                        .and_then(|receipts| {
+                            receipts.iter().find(|item| {
+                                item["action_id"] == current["action_id"]
+                                    && item["time_s"] == current["time_s"]
+                            })
+                        })
+                        .map(|item| {
+                            json!({
+                                "action_id":item["action_id"],"status":item["status"],
+                                "time_s":item["time_s"],"dwell_s":item["dwell_s"]
+                            })
+                        });
+                    let feedback: forma_core::execution::Feedback =
+                        serde_json::from_value(current["feedback"].clone())?;
+                    let mut receipt_request = request.clone();
+                    receipt_request.identity.runtime_revision = current["runtime_revision"]
+                        .as_u64()
+                        .ok_or("Missing receipt revision")?;
+                    let observation = receipt_request.project(&config, &feedback)?;
+                    let mut scoped_receipt = current.clone();
+                    scoped_receipt
+                        .as_object_mut()
+                        .ok_or("Invalid receipt")?
+                        .remove("feedback");
+                    Ok(json!({"receipt":scoped_receipt,"status":snapshot["status"],
+                        "observation":observation,"feedback_valid":current["feedback_valid"],
+                        "completion":completion}))
+                }
+                Some("cancel") => {
+                    execution.cancel();
+                    Ok(json!({"status":"cancelled"}))
+                }
+                _ => Err("Unknown interactive operation".into()),
+            }
+        })();
+        let envelope = match response {
+            Ok(result) => json!({"ok":true,"result":result}),
+            Err(error) => json!({"ok":false,"error":error.to_string()}),
+        };
+        writeln!(stdout, "{envelope}")?;
+        stdout.flush()?;
+    }
+    Ok(())
+}

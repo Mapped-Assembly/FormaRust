@@ -48,3 +48,41 @@ position for a 0.073002 m TCP goal. The independent 0.5 mm evaluator passed.
 Three provider calls used 2,071 input and 277 output tokens in 7.50 seconds.
 This is one action-proposal trial; no proposed motion was executed and no general
 manipulation success is claimed.
+
+## P3: persistent native execution
+
+Generate `interactive-cell/` with `FORMA_EXECUTION_EVIDENCE` set when running
+`scripts/test-execution.mjs`, then run:
+
+```bash
+cargo run --locked --manifest-path spikes/goose/Cargo.toml --bin live_reasoning -- \
+  --execute target/debug/forma-service \
+  evidence/interactive-cell/machine-package.json \
+  evidence/interactive-cell/observation.json
+```
+
+`OPENAI_API_KEY` and `FORMA_REASONING_MODEL` are required. `FORMA_GOAL_X_M`
+optionally selects a feasible scene-X goal in meters (default: initial X + 0.023).
+The host supplies only the objective and revision-checked tool transport. Goose
+selects the package action and parameters; canonical FormaRust executes it on
+one persistent native MuJoCo instance. The two exposed tools are `observe` and
+`execute_action`; no shell or filesystem tools are exposed.
+
+The report retains initial capabilities, each model observation, action receipts,
+conversation, provider usage and independently queried final measurements. Action
+receipts expose scoped observations, not unrestricted engine feedback. Passing
+requires measured XYZ agreement within 0.5 mm, actual motion, at least one
+completed action, and the agent observing after its action. A target reached by
+timed-out actions alone does not pass the strict completion benchmark.
+
+Four action attempts and a 90-second reasoning deadline bound each trial. Calls
+to the local physics process are synchronous; an outer process timeout is still
+recommended for a broken/unresponsive native host. This is not a hard API cost cap.
+
+For the recovery experiment, copy the generated fixture and shorten
+`joint_target.completion.timeout_s` to 0.8 seconds, then use `FORMA_GOAL_X_M=0.13`.
+This deliberately allows a long action to time out after partial motion; the
+model must use actual feedback to continue. The original 0.5-second experiment
+is also retained, including its strict-completion failure. See the complete
+results and reproducible independent audit in `evidence/embodied-p3/report.md`
+and `scripts/evaluate-embodied-p3.py`.
