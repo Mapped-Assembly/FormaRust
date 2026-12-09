@@ -200,7 +200,15 @@ try {
   const child=spawn(process.env.FORMA_NATIVE_BIN||join(root,'target/debug/forma-service'),['interactive',join(folder,'machine-package.json'),join(folder,'observation.json')],{stdio:['pipe','pipe','inherit'],env:process.env});
   const lines=createInterface({input:child.stdout})[Symbol.asyncIterator]();
   const next=async()=>{const line=await lines.next();assert(!line.done,'Interactive process exited');return JSON.parse(line.value);};
-  const send=async command=>{child.stdin.write(JSON.stringify(command)+'\n');return next();};
+  const protocol=[];
+  const send=async command=>{
+   child.stdin.write(JSON.stringify(command)+'\n');
+   let timer;
+   try{
+    const response=await Promise.race([next(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('Interactive response deadline exceeded')),30000);})]);
+    protocol.push({command,response});return response;
+   }finally{clearTimeout(timer);}
+  };
   const call=async command=>{const reply=await send(command);assert(reply.ok,reply.error);return reply.result;};
   const trace=[];
   try{
@@ -209,18 +217,26 @@ try {
    const command=(id,revision,target,action_id='joint_target')=>({op:'dispatch',action:{request_id:id,epoch:request.identity.epoch,expected_revision:revision,action_id,parameters:{target}}});
    assert.equal(before.observation.time_s,0);
    const invalid=await send(command('invalid',0,201));assert.equal(invalid.ok,false);
+   assert.equal((await send(command('negative',0,-1))).ok,false);
+   const wrongEpoch=command('wrong-epoch',0,40);wrongEpoch.action.epoch='stale-epoch';
+   assert.equal((await send(wrongEpoch)).ok,false);
+   assert.equal((await send(command('unknown-action',0,40,'unregistered'))).ok,false);
+   assert.deepEqual(await call({op:'observe'}),before,'Rejected requests changed physical state');
    const first=command('first',0,40);
    const a=await call(first);assert.equal(a.receipt.status,'completed');
    const after=await call({op:'observe'});
    assert(Math.abs(after.observation.axes.slide.position-40)<.1);
    assert(Math.abs(after.observation.tcp_scene_m[0]-.05)<.0001);
+   assert(after.observation.time_s>=.4,'40 mm commanded travel bypassed 100 mm/s rate');
    const retry=await call(first);assert.deepEqual(retry,a);
+   assert.equal((await send(command('first',0,50))).ok,false,'Changed duplicate must be rejected');
    assert.equal((await send(command('stale',0,60))).ok,false);
    assert.equal((await call({op:'observe'})).observation.time_s,after.observation.time_s);
    const b=await call(command('second',after.observation.identity.runtime_revision,63));
    assert.equal(b.receipt.status,'completed');
    const second=await call({op:'observe'});
    assert(second.observation.time_s>after.observation.time_s);
+   assert(second.observation.time_s-after.observation.time_s>=.23-1e-8);
    assert(Math.abs(second.observation.axes.slide.position-63)<.1);
    const failed=await call(command('impossible',second.observation.identity.runtime_revision,80,'impossible'));
    assert.equal(failed.receipt.status,'timed_out');
@@ -231,16 +247,26 @@ try {
    const recovered=await call({op:'observe'});
    assert(Math.abs(recovered.observation.axes.slide.position-20)<.1);
    assert(recovered.observation.time_s>failedObservation.observation.time_s);
+   for(const result of [a,b,failed,recovery]){
+    assert.equal(result.feedback_valid,true);
+    assert(result.feedback.positions.slide>=0&&result.feedback.positions.slide<=200);
+    for(const [position,minimum,maximum,unit] of result.feedback.joints)assert(position>=minimum-.5*unit&&position<=maximum+.5*unit);
+   }
    await call({op:'cancel'});
    assert.equal((await send(command('cancelled',recovered.observation.identity.runtime_revision+1,30))).ok,false);
    trace.push(before,a,after,b,second,failed,failedObservation,recovery,recovered);
   }finally{child.stdin.end();child.kill();}
+  const badRate=structuredClone(pkg);badRate.actions[0].rates.slide=101;
+  await writeFile(join(folder,'bad-rate.json'),JSON.stringify(badRate));
+  const rateRejection=spawnSync(process.env.FORMA_NATIVE_BIN||join(root,'target/debug/forma-service'),['interactive',join(folder,'bad-rate.json'),join(folder,'observation.json')],{encoding:'utf8',env:process.env,input:'',timeout:30000});
+  assert.notEqual(rateRejection.status,0);assert.match(rateRejection.stderr,/rate exceeds axis limits/);
   evidence.interactiveActions=trace;
   if(process.env.FORMA_EXECUTION_EVIDENCE){
    const liveFolder=join(process.env.FORMA_EXECUTION_EVIDENCE,'interactive-cell');await mkdir(liveFolder,{recursive:true});
    for(const name of ['model.xml','configuration.json','machine-package.json','observation.json'])await writeFile(join(liveFolder,name),await readFile(join(folder,name)));
   }
   if(process.env.FORMA_EXECUTION_EVIDENCE)await writeFile(join(process.env.FORMA_EXECUTION_EVIDENCE,'interactive-actions.json'),JSON.stringify(trace,null,2));
+  if(process.env.FORMA_EXECUTION_EVIDENCE)await writeFile(join(process.env.FORMA_EXECUTION_EVIDENCE,'interactive-protocol.json'),JSON.stringify({protocol,invalidRate:{exit_code:rateRejection.status,stderr:rateRejection.stderr}},null,2));
   if(process.env.FORMA_EXECUTION_EVIDENCE)await writeFile(join(process.env.FORMA_EXECUTION_EVIDENCE,'embodied-observation.json'),JSON.stringify(evidence.embodiedObservation,null,2));
  }
  console.log(JSON.stringify(evidence,null,2));

@@ -150,7 +150,10 @@ fn interactive_actions_preserve_clock_and_reject_stale_or_duplicate_requests() {
     assert_eq!(runtime.snapshot()["status"], "waiting_for_action");
     let time = engine.time;
     let steps = engine.steps;
-    assert_eq!(runtime.dispatch(first.clone()).unwrap()["status"], "completed");
+    assert_eq!(
+        runtime.dispatch(first.clone()).unwrap()["status"],
+        "completed"
+    );
     assert!(runtime.dispatch(request("stale", 0, 2.0)).is_err());
     assert!(runtime.dispatch(request("first", 0, 2.0)).is_err());
     runtime.advance(0.1, &mut engine).unwrap();
@@ -166,5 +169,7 @@ fn interactive_actions_preserve_clock_and_reject_stale_or_duplicate_requests() {
     assert_eq!(runtime.snapshot()["receipts"].as_array().unwrap().len(), 2);
     runtime.cancel();
     let revision = runtime.snapshot()["runtime_revision"].as_u64().unwrap();
-    assert!(runtime.dispatch(request("after-cancel", revision, 3.0)).is_err());
+    assert!(runtime
+        .dispatch(request("after-cancel", revision, 3.0))
+        .is_err());
 }

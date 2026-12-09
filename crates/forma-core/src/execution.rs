@@ -38,13 +38,13 @@ struct Parameter {
     minimum: f64,
     maximum: f64,
 }
-#[derive(Clone, Deserialize)]
+#[derive(Clone, Deserialize, Serialize)]
 struct Condition {
     observation: String,
     operator: String,
     value: f64,
 }
-#[derive(Clone, Deserialize)]
+#[derive(Clone, Deserialize, Serialize)]
 struct Completion {
     source: String,
     positions: bool,
@@ -218,7 +218,9 @@ impl Execution {
         allowed_axes: std::collections::BTreeSet<String>,
         allowed_actions: std::collections::BTreeSet<String>,
     ) -> Result<Self, Error> {
-        if epoch.trim().is_empty() || epoch.len() > 128 || allowed_axes.is_empty()
+        if epoch.trim().is_empty()
+            || epoch.len() > 128
+            || allowed_axes.is_empty()
             || allowed_actions.is_empty()
         {
             return Err(fail("Invalid interactive authorization"));
@@ -230,8 +232,13 @@ impl Execution {
             "actions": []
         });
         let session = Interactive {
-            epoch, revision: 0, definitions: vec![], requests: BTreeMap::new(),
-            active: None, allowed_axes, allowed_actions,
+            epoch,
+            revision: 0,
+            definitions: vec![],
+            requests: BTreeMap::new(),
+            active: None,
+            allowed_axes,
+            allowed_actions,
         };
         Self::construct(package, &task, config, timestep, initial, Some(session))
     }
@@ -303,25 +310,52 @@ impl Execution {
             actions.push(validate_invocation(&definitions, &axes, &initial, call)?);
         }
         if let Some(session) = interactive.as_mut() {
-            if session.allowed_axes.iter().any(|id| !axes.iter().any(|a| &a.axis_id == id))
-                || session.allowed_actions.iter().any(|id| definitions.iter().filter(|a| &a.action_id == id).count() != 1)
+            if session
+                .allowed_axes
+                .iter()
+                .any(|id| !axes.iter().any(|a| &a.axis_id == id))
+                || session
+                    .allowed_actions
+                    .iter()
+                    .any(|id| definitions.iter().filter(|a| &a.action_id == id).count() != 1)
             {
                 return Err(fail("Unknown or ambiguous authorized capability"));
             }
-            for action in definitions.iter().filter(|a| session.allowed_actions.contains(&a.action_id)) {
-                let parameters = action.parameters.iter().map(|(id,p)| (id.clone(), p.minimum)).collect();
-                let validated = validate_invocation(&definitions, &axes, &initial, Invocation {
-                    action_id: action.action_id.clone(), parameters,
-                })?;
-                if validated.1.keys().any(|id| !session.allowed_axes.contains(id))
-                    || !action.completion.positions || action.completion.timeout_s > 30.0
+            for action in definitions
+                .iter()
+                .filter(|a| session.allowed_actions.contains(&a.action_id))
+            {
+                let parameters = action
+                    .parameters
+                    .iter()
+                    .map(|(id, p)| (id.clone(), p.minimum))
+                    .collect();
+                let validated = validate_invocation(
+                    &definitions,
+                    &axes,
+                    &initial,
+                    Invocation {
+                        action_id: action.action_id.clone(),
+                        parameters,
+                    },
+                )?;
+                if validated
+                    .1
+                    .keys()
+                    .any(|id| !session.allowed_axes.contains(id))
+                    || !action.completion.positions
+                    || action.completion.timeout_s > 30.0
                 {
                     return Err(fail("Unsupported or unauthorized interactive capability"));
                 }
             }
             session.definitions = definitions;
         }
-        let status = if interactive.is_some() { "waiting_for_action" } else { "ready" };
+        let status = if interactive.is_some() {
+            "waiting_for_action"
+        } else {
+            "ready"
+        };
         let mut result = Self {
             limits: config["physical_limits"].clone(),
             interactive,
@@ -349,14 +383,19 @@ impl Execution {
     /// Discover the host-authorized package actions and their parameter constraints.
     /// This reports declared capabilities; individual invocations still require validation.
     pub fn interactive_capabilities(&self) -> Result<Value, Error> {
-        let session = self.interactive.as_ref().ok_or_else(|| fail("Not interactive"))?;
+        let session = self
+            .interactive
+            .as_ref()
+            .ok_or_else(|| fail("Not interactive"))?;
         let actions: Vec<Value> = session.definitions.iter()
             .filter(|a| session.allowed_actions.contains(&a.action_id))
             .map(|a| json!({
                 "action_id": a.action_id,
                 "handler": a.handler,
                 "parameters": a.parameters.iter().map(|(id,p)| (id.clone(), json!({"minimum":p.minimum,"maximum":p.maximum,"axis_id":a.parameter_axes.get(id)}))).collect::<BTreeMap<_,_>>(),
-                "fixed_targets": a.targets
+                "fixed_targets": a.targets,
+                "rates": a.rates,
+                "completion": a.completion
             })).collect();
         Ok(json!({"epoch":session.epoch,"runtime_revision":session.revision,"actions":actions}))
     }
@@ -364,9 +403,14 @@ impl Execution {
     /// Accept one authorized action on the existing engine. Exact retries return
     /// the original/current request receipt without stepping or dispatching twice.
     pub fn dispatch(&mut self, request: ActionRequest) -> Result<Value, Error> {
-        let session = self.interactive.as_ref().ok_or_else(|| fail("Not interactive"))?;
-        if request.epoch != session.epoch || request.request_id.trim().is_empty()
-            || request.request_id.len() > 128 || request.parameters.values().any(|v| !v.is_finite())
+        let session = self
+            .interactive
+            .as_ref()
+            .ok_or_else(|| fail("Not interactive"))?;
+        if request.epoch != session.epoch
+            || request.request_id.trim().is_empty()
+            || request.request_id.len() > 128
+            || request.parameters.values().any(|v| !v.is_finite())
         {
             return Err(fail("Invalid action identity or parameters"));
         }
@@ -376,19 +420,31 @@ impl Execution {
             }
             return Err(fail("Request ID reused with different payload"));
         }
-        if self.status != "waiting_for_action" || request.expected_revision != session.revision
-            || session.requests.len() >= 256 || session.revision == u64::MAX
+        if self.status != "waiting_for_action"
+            || request.expected_revision != session.revision
+            || session.requests.len() >= 256
+            || session.revision == u64::MAX
         {
-            return Err(fail("Runtime busy, terminal, stale or action budget exhausted"));
+            return Err(fail(
+                "Runtime busy, terminal, stale or action budget exhausted",
+            ));
         }
         if !session.allowed_actions.contains(&request.action_id) {
             return Err(fail("Action not authorized"));
         }
-        let action = validate_invocation(&session.definitions, &self.axes, &self.feedback, Invocation {
-            action_id: request.action_id.clone(), parameters: request.parameters.clone(),
-        })?;
+        let action = validate_invocation(
+            &session.definitions,
+            &self.axes,
+            &self.feedback,
+            Invocation {
+                action_id: request.action_id.clone(),
+                parameters: request.parameters.clone(),
+            },
+        )?;
         if !action.0.completion.positions || action.0.completion.timeout_s > 30.0 {
-            return Err(fail("Interactive action requires measured position completion and a bounded timeout"));
+            return Err(fail(
+                "Interactive action requires measured position completion and a bounded timeout",
+            ));
         }
         if action.1.keys().any(|id| !session.allowed_axes.contains(id)) {
             return Err(fail("Action targets unauthorized axis"));
@@ -404,7 +460,9 @@ impl Execution {
         let receipt = json!({"request_id":request.request_id,"action_id":request.action_id,
             "status":"accepted","runtime_revision":session.revision,"time_s":self.feedback.time_s});
         session.active = Some(request.request_id.clone());
-        session.requests.insert(request.request_id.clone(), (request, receipt.clone()));
+        session
+            .requests
+            .insert(request.request_id.clone(), (request, receipt.clone()));
         Ok(receipt)
     }
 
@@ -421,7 +479,7 @@ impl Execution {
                     *receipt = json!({"request_id":id,"action_id":request.action_id,
                         "status":status,"runtime_revision":session.revision,
                         "time_s":self.feedback.time_s,"error":message,
-                        "feedback_valid":status != "faulted"});
+                        "feedback_valid":status != "faulted","feedback":self.feedback});
                 }
             }
         }
@@ -624,7 +682,11 @@ impl Execution {
         if let Some(session) = &self.interactive {
             report["epoch"] = json!(session.epoch);
             report["runtime_revision"] = json!(session.revision);
-            report["requests"] = json!(session.requests.values().map(|(_, receipt)| receipt).collect::<Vec<_>>());
+            report["requests"] = json!(session
+                .requests
+                .values()
+                .map(|(_, receipt)| receipt)
+                .collect::<Vec<_>>());
             report["feedback_valid"] = json!(self.status != "faulted");
         }
         report

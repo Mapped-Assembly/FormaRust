@@ -369,7 +369,9 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     use std::io::{BufRead, Write};
 
     if args.len() != 2 {
-        return Err("Usage: forma-service interactive PACKAGE.json OBSERVATION_REQUEST.json".into());
+        return Err(
+            "Usage: forma-service interactive PACKAGE.json OBSERVATION_REQUEST.json".into(),
+        );
     }
     let package_path = Path::new(&args[0]);
     let root = package_path.parent().unwrap_or(Path::new("."));
@@ -380,7 +382,11 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
         .as_array()
         .ok_or("Configuration must explicitly authorize interactive_actions")?
         .iter()
-        .map(|v| v.as_str().map(str::to_owned).ok_or("Invalid action authorization"))
+        .map(|v| {
+            v.as_str()
+                .map(str::to_owned)
+                .ok_or("Invalid action authorization")
+        })
         .collect::<Result<std::collections::BTreeSet<_>, _>>()?;
     let mut engine = Engine::new(root, &config)?;
     let dt = unsafe { (*engine.model).opt.timestep };
@@ -397,7 +403,11 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     request.project(&config, execution.observation_feedback()?)?;
     let stdin = std::io::stdin();
     let mut stdout = std::io::stdout().lock();
-    writeln!(stdout, "{}", json!({"ready":true,"host":"native-rust","engine_version":"3.3.7"}))?;
+    writeln!(
+        stdout,
+        "{}",
+        json!({"ready":true,"host":"native-rust","engine_version":"3.3.7"})
+    )?;
     stdout.flush()?;
     for line in stdin.lock().lines() {
         let line = line?;
@@ -410,9 +420,13 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                 Some("observe") => {
                     let snapshot = execution.snapshot();
                     request.identity.runtime_revision = snapshot["runtime_revision"]
-                        .as_u64().ok_or("Missing runtime revision")?;
-                    let observation = request.project(&config, execution.observation_feedback()?)?;
-                    Ok(json!({"observation":observation,"capabilities":execution.interactive_capabilities()?}))
+                        .as_u64()
+                        .ok_or("Missing runtime revision")?;
+                    let observation =
+                        request.project(&config, execution.observation_feedback()?)?;
+                    Ok(
+                        json!({"observation":observation,"capabilities":execution.interactive_capabilities()?}),
+                    )
                 }
                 Some("capabilities") => Ok(execution.interactive_capabilities()?),
                 Some("dispatch") => {
@@ -427,10 +441,23 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                         }
                     }
                     let snapshot = execution.snapshot();
-                    let current = snapshot["requests"].as_array()
-                        .and_then(|items| items.iter().find(|r| r["request_id"] == receipt["request_id"]))
+                    let current = snapshot["requests"]
+                        .as_array()
+                        .and_then(|items| {
+                            items
+                                .iter()
+                                .find(|r| r["request_id"] == receipt["request_id"])
+                        })
                         .ok_or("Missing request receipt")?;
-                    Ok(json!({"receipt":current,"status":snapshot["status"]}))
+                    let completion = snapshot["receipts"].as_array().and_then(|receipts| {
+                        receipts.iter().find(|item| {
+                            item["action_id"] == current["action_id"]
+                                && item["time_s"] == current["time_s"]
+                        })
+                    });
+                    Ok(json!({"receipt":current,"status":snapshot["status"],
+                        "feedback":current["feedback"],"feedback_valid":current["feedback_valid"],
+                        "completion":completion}))
                 }
                 Some("cancel") => {
                     execution.cancel();
