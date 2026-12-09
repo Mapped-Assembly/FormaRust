@@ -9,6 +9,7 @@ parser = argparse.ArgumentParser()
 parser.add_argument("evidence", type=Path)
 parser.add_argument("--initial-sha", required=True)
 parser.add_argument("--final-sha", required=True)
+parser.add_argument("--scoped-sha", required=True)
 parser.add_argument("--pr", required=True)
 args = parser.parse_args()
 root = args.evidence
@@ -27,7 +28,7 @@ for folder in sorted((root / "live").iterdir()):
                  "parameters": c["command"]["action"]["parameters"]} for c in calls]
     assert selected == commands, f"{folder.name}: model/executor command mismatch"
     assert tools[0]["name"] == "observe"
-    assert tools[-1]["name"] == "observe", "Agent must observe its action outcome"
+    observed_after_action = tools[-1]["name"] == "observe"
     expected = initial["axes"]["slide"]["position"] + (
         r["goal_scene_m"][0] - initial["tcp_scene_m"][0]) * 1000
     errors = [abs(a - b) * 1000 for a, b in zip(final["tcp_scene_m"], r["goal_scene_m"])]
@@ -37,7 +38,8 @@ for folder in sorted((root / "live").iterdir()):
                                    initial["axes"]["slide"]["position"]) > 1e-9
     statuses = [(c.get("result") or {}).get("receipt", {}).get("status", "rejected") for c in calls]
     observed = r["trace"]["physical_observations"]
-    assert observed[-1]["observation"] == final, "Final state differs from agent's post-action observation"
+    if observed_after_action:
+        assert observed[-1]["observation"] == final, "Final state differs from agent's post-action observation"
     violations = []
     for entry in observed:
         for axis, state in entry["observation"]["axes"].items():
@@ -49,13 +51,14 @@ for folder in sorted((root / "live").iterdir()):
             violations.append(feedback["fault"])
     goal_achieved = max(errors) <= .5 and joint_error <= .5
     passed = (goal_achieved and motion and r["agent_run_completed"]
-              and "completed" in statuses and not violations)
+              and "completed" in statuses and observed_after_action and not violations)
     assert passed == r["passed"], "Independent evaluator disagrees with harness"
     recovery = passed and any(s in ("rejected", "timed_out") for s in statuses)
     usage = {field: sum(u["usage"].get(field) or 0 for u in r["usage"])
              for field in ("input_tokens", "output_tokens", "total_tokens")}
     row = {
         "trial": folder.name, "tested_sha": args.final_sha if folder.name in
+        ("final-baseline", "recovery-final") else args.scoped_sha if folder.name in
         ("scoped-baseline", "recovery-08") else args.initial_sha,
         "model": r["model"], "provider_models": sorted(set(u["model"] for u in r["usage"])),
         "objective": r["objective"], "initial_observation": initial,
@@ -65,6 +68,7 @@ for folder in sorted((root / "live").iterdir()):
         "final_observation": final, "expected_joint_mm": expected,
         "joint_error_mm": joint_error, "tcp_errors_mm": errors, "tolerance_mm": .5,
         "physical_goal_achieved": goal_achieved, "passed": passed,
+        "post_action_observe_called": observed_after_action,
         "successful_recovery": recovery, "executed_motion": motion,
         "simulation_time_s": final["time_s"], "simulation_elapsed_s": time_delta,
         "latency_s": r["elapsed_s"], "wall_s": metadata["wall_s"],
@@ -95,14 +99,14 @@ aggregate = {
     "total_tokens": sum(r["tokens"]["total_tokens"] for r in rows),
 }
 summary = {"branch": "feat/embodied-p3-actions", "target": "dev", "pr": args.pr,
-           "tested_commits": [args.initial_sha, args.final_sha],
+           "tested_commits": [args.initial_sha, args.scoped_sha, args.final_sha],
            "aggregate": aggregate, "trials": rows,
            "cost": "Provider did not report API cost; no estimate claimed"}
 (root / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
 lines = [
     "# FormaRust P3 — authenticated physical execution results",
     f"\nPR: {args.pr}; branch `feat/embodied-p3-actions`, target `dev`. Epic #52. Not merged.",
-    f"\nTested initial implementation `{args.initial_sha}`; scoped-receipt follow-ups `{args.final_sha}`.",
+    f"\nTested initial implementation `{args.initial_sha}`; scoped-receipt follow-ups `{args.scoped_sha}`; final protocol clarification `{args.final_sha}`.",
     "\n## Aggregate\n\n```json\n" + json.dumps(aggregate, indent=2) + "\n```",
     "\n## Build and physical validation",
     "\nNative MuJoCo 3.3.7 and WASM MuJoCo 4.1.0 were built against the same Rust core. "
@@ -139,7 +143,7 @@ for r in rows:
               f"\nExpected joint = initial joint + 1000 × (goal X − initial measured TCP X) "
               f"= {r['expected_joint_mm']:.9f} mm. Final error {r['joint_error_mm']:.9f} mm; "
               f"TCP XYZ errors {r['tcp_errors_mm']} mm; tolerance 0.5 mm. "
-              f"Motion executed: {r['executed_motion']}. Physical goal reached: "
+              f"Motion executed: {r['executed_motion']}; final observe called: {r['post_action_observe_called']}. Physical goal reached: "
               f"{r['physical_goal_achieved']}; strict completion: {r['passed']}.",
               f"\nModel requests: {r['model_requests']}; tokens: {r['tokens']}; "
               f"inference-loop latency: {r['latency_s']:.3f}s; process wall: {r['wall_s']:.3f}s. Cost unavailable.",
@@ -153,6 +157,10 @@ lines += [
     "the target. Its physical goal was reached but no full action completion occurred: strict FAIL, "
     "not counted as successful task completion. The follow-up uses a 0.8-second fixture deadline; "
     "this change is explicit, and neither trial's evaluator or canonical completion checks were weakened.",
+    "\nThe first 0.8-second trial completed the recovered action but omitted a separate final "
+    "observe call, relying on receipt measurements instead. It remains a strict FAIL. The final "
+    "follow-up clarifies the general system instruction to call observe after every action, "
+    "including completed, failed or rejected actions. It does not prescribe action selection or parameters.",
     "\nReceipt feedback initially included unscoped engine measurements. Follow-up fix applies "
     "the existing canonical observation projection and omits raw feedback from the public receipt. "
     "Original trial transcripts are retained; these contain synthetic fixture measurements only.",
