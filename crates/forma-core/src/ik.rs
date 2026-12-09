@@ -154,6 +154,15 @@ pub fn solve(
             .iter()
             .map(|c| (0..6).map(|k| c[k] * a[k][6]).sum())
             .collect();
+        // Scale the entire DLS direction to respect step bounds. Clipping each
+        // joint independently can rotate a descent direction into an ascent
+        // direction, especially near a singular or nearly straight arm.
+        let step_scale = joints
+            .iter()
+            .zip(&dq)
+            .filter(|(_, delta)| delta.abs() > 0.0)
+            .map(|(joint, delta)| (joint.maximum - joint.minimum) * 0.15 / delta.abs())
+            .fold(1.0_f64, f64::min);
         let cost = r.iter().map(|v| v * v).sum::<f64>();
         let mut accepted = false;
         for scale in [1.0, 0.5, 0.25, 0.125, 0.0625] {
@@ -162,8 +171,7 @@ pub fn solve(
                 .zip(joints)
                 .zip(&dq)
                 .map(|((&x, j), &d)| {
-                    let max_step = (j.maximum - j.minimum) * 0.15;
-                    (x + scale * d.clamp(-max_step, max_step)).clamp(j.minimum, j.maximum)
+                    (x + scale * step_scale * d).clamp(j.minimum, j.maximum)
                 })
                 .collect();
             let next = residual(goal, fk(&candidate)?)
