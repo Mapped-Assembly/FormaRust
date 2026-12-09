@@ -407,6 +407,13 @@ impl Execution {
         }
         Ok(())
     }
+    /// Last validated feedback, unavailable after a terminal fault because the engine may have advanced.
+    pub fn observation_feedback(&self) -> Result<&Feedback, Error> {
+        if self.status == "faulted" {
+            return Err(fail("Current physics feedback unavailable after fault"));
+        }
+        Ok(&self.feedback)
+    }
     /// Immutable execution report. Display code cannot advance or mutate it.
     pub fn snapshot(&self) -> Value {
         json!({"status":self.status,"action_index":self.current,"action_count":self.actions.len(),"feedback":self.feedback,"receipts":self.receipts,"error":self.error})

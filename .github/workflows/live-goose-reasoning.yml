@@ -1,0 +1,59 @@
+name: Live Goose embodied reasoning
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: OpenAI tool-capable model available to the configured API key
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      FORMA_REASONING_MODEL: ${{ inputs.model }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build pinned physical runtime
+        env:
+          MUJOCO_DYNAMIC_LINK_DIR: /tmp/forma-mujoco
+        run: |
+          pip install mujoco==3.3.7
+          mkdir -p /tmp/forma-mujoco evidence
+          python - <<'PY'
+          import mujoco, pathlib
+          library = pathlib.Path(mujoco.__file__).parent / 'libmujoco.so.3.3.7'
+          for name in ('libmujoco.so', 'libmujoco.so.3.3.7'):
+              pathlib.Path('/tmp/forma-mujoco', name).symlink_to(library)
+          PY
+          cargo install wasm-bindgen-cli --version 0.2.108 --locked
+          cargo build --locked -p forma-service --features mujoco
+          ./scripts/build-browser.sh
+          npm ci --prefix bindings/browser
+      - name: Generate actual simulation observations
+        env:
+          LD_LIBRARY_PATH: /tmp/forma-mujoco
+          FORMA_EXECUTION_EVIDENCE: ${{ github.workspace }}/evidence
+        run: node scripts/test-execution.mjs > evidence/physics.json
+      - name: Live model tool loop and independent scoring
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          set -o pipefail
+          cargo run --locked --manifest-path spikes/goose/Cargo.toml --bin live_reasoning -- evidence/embodied-observation.json | tee evidence/reasoning.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: embodied-reasoning-evidence
+          path: evidence/

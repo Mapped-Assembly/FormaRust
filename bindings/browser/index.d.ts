@@ -20,7 +20,7 @@ export interface RuntimeHandle {
  frame():{provenance:'simulated-ground-truth';configuration_sha256:string;time_s:number;bodies:{index:number;position_mm:number[];rotation:number[]}[]};
 }
 /** Direct host binding, also usable for headless benchmarking. */
-export function openRuntime(files:Map<string,Uint8Array>,packagePath?:string,taskPath?:string,wasmOptions?:unknown):Promise<RuntimeHandle & {advance(seconds:number):void}>;
+export function openRuntime(files:Map<string,Uint8Array>,packagePath?:string,taskPath?:string,wasmOptions?:unknown):Promise<RuntimeHandle & {advance(seconds:number):void; observe(request:unknown):unknown}>;
 /** Execute in a browser worker, independent of viewport frame rate. */
 export function openWorkerRuntime(files:Map<string,Uint8Array>,packagePath:string,taskPath:string):Promise<RuntimeHandle>;
 /** Bind the existing core editor; all commits and history remain in Rust. */

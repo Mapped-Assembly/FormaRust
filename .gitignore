@@ -8,3 +8,4 @@ __pycache__/
 /bindings/browser/pkg/
 /bindings/browser/node_modules/
 /bindings/browser/test-fixtures/
+/spikes/goose/target/

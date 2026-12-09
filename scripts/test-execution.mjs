@@ -137,5 +137,55 @@ try {
   assert(requests.some(url=>url.includes('.wasm')),'Browser did not load packaged WASM');
   assert(!requests.some(url=>url.includes('/v1/')||url.includes('/api/')),'Physical task unexpectedly used an HTTP runtime');
  }
+ // P2: exercise the public observation boundary against real, moving MuJoCo
+ // bodies, a named TCP and a sustained physical contact. No mock Feedback.
+ // The installed-bundle consumer may be an older release without this API.
+ if(!process.env.FORMA_INSTALLED_BUNDLE){
+  const folder=join(temp,'observation-cell');
+  await mkdir(folder);
+  const xml='<mujoco><option timestep="0.002"/><worldbody><geom name="floor" type="plane" size="2 2 .1"/><body name="stage" pos="0 0 .2"><joint name="slide" type="slide" axis="1 0 0" range="0 .2"/><geom name="stage_geom" type="box" size=".05 .05 .02" mass="1"/><site name="tcp" pos=".01 0 .03"/></body><body name="payload" pos=".5 0 .05"><freejoint/><geom name="payload_geom" type="box" size=".05 .05 .05" mass=".1"/></body><body name="hidden" pos="1 0 .1"><geom name="hidden_geom" type="box" size=".02 .02 .02"/></body></worldbody><actuator><position name="drive" joint="slide" kp="1000" kv="40" ctrllimited="true" ctrlrange="0 .2"/></actuator></mujoco>';
+  const configuration={format:'forma.mujoco-joints',version:1,definition:{machine_id:'observation-cell',axes:[{axis_id:'slide',unit:'mm',minimum:0,maximum:200,neutral:0,max_rate:100}]},model:'model.xml',artifacts:[{path:'model.xml',sha256:hash(xml)}],bindings:{slide:{joint:'slide',actuator:'drive',control:'position'}},physical_limits:null};
+  const pin=hash(JSON.stringify(canonical(configuration)));
+  const pkg={format:'forma.machine-package',version:1,definition:configuration.definition,adapter:{configuration_sha256:pin},actions:[{action_id:'translate',handler:'move',parameters:{},parameter_axes:{},targets:{slide:40},rates:{slide:100},tool_parameters:[],completion:{source:'simulated',positions:true,tolerance:.1,conditions:[],dwell_s:.2,timeout_s:4}}]};
+  const task={format:'forma.native-runtime-task',version:1,machine_id:'observation-cell',configuration_sha256:pin,actions:[{action_id:'translate',parameters:{}}]};
+  const asset=(id,dimensions_xyz_m)=>({id,source_digest:hash(id),dimensions_xyz_m,project_revision:null});
+  const instance=(id,asset_id)=>({id,name:id,asset_id,cloud_version_id:null,parent_id:null,transform:{translation_m:[0,0,0],rotation_xyz_deg:[0,0,0]},visible:true});
+  const scene={schema_version:'0.1.0',id:'observation-cell',revision:0,coordinates:{units:'m',up_axis:'Y',handedness:'right'},room_width_depth_height_m:[3,3,3],assets:[asset('stage-asset',[.1,.1,.04]),asset('payload-asset',[.1,.1,.1]),asset('hidden-asset',[.04,.04,.04])],instances:[instance('stage-object','stage-asset'),instance('payload-object','payload-asset'),instance('hidden-object','hidden-asset')],regions:[],source_oi:null};
+  const request={scene,identity:{epoch:'e2e-fixture',runtime_revision:0,scene_revision:0,configuration_sha256:pin},frame:{model_frame:'mujoco-world',scene_frame:'scene-world',rotation:[[1,0,0],[0,0,1],[0,-1,0]],translation_m:[0,0,0]},scope:{bodies:{'stage-object':'stage','payload-object':'payload'},axes:['slide'],geoms:['floor','payload_geom','stage_geom'],tcp_site:'tcp',gripper_axes:[]}};
+  const files=new Map();
+  for(const [name,value] of Object.entries({'configuration.json':configuration,'machine-package.json':pkg,'task.json':task,'observation.json':request})){
+   const bytes=Buffer.from(JSON.stringify(value));files.set(name,bytes);await writeFile(join(folder,name),bytes);
+  }
+  files.set('model.xml',Buffer.from(xml));await writeFile(join(folder,'model.xml'),xml);
+  const native=spawnSync(process.env.FORMA_NATIVE_BIN||join(root,'target/debug/forma-service'),['execute',join(folder,'machine-package.json'),join(folder,'task.json'),join(folder,'observation.json')],{encoding:'utf8',env:process.env,cwd:temp});
+  assert.equal(native.status,0,native.stderr);const report=JSON.parse(native.stdout);assert.equal(report.status,'completed');
+  const sim=await openRuntime(files,'machine-package.json','task.json',{module_or_path:wasm});
+  let initial,final,wasmReport;
+  try{
+   initial=sim.observe(request);assert.equal(initial.time_s,0);
+   sim.start();for(let i=0;i<10000&&sim.snapshot().status==='running';i++)sim.advance(.02);
+   wasmReport=sim.snapshot();assert.equal(wasmReport.status,'completed');
+   final=sim.observe({...request,identity:{...request.identity,runtime_revision:1}});
+   assert.equal(sim.snapshot().feedback.time_s,final.time_s,'Read must not step physics');
+   assert.throws(()=>sim.observe({...request,identity:{...request.identity,configuration_sha256:'0'.repeat(64)}}));
+  }finally{sim.dispose();}
+  for(const [label,obs,feedback] of [['native',report.observation,report.feedback],['wasm',final,wasmReport.feedback]]){
+   assert(obs,label);assert.equal(obs.source,'simulated_feedback');assert.equal(obs.time_s,feedback.time_s);
+   assert(Math.abs(obs.axes.slide.position-40)<.1,label);
+   assert(Math.abs(obs.objects['stage-object'].body_origin_scene_m[0]-.04)<.0001,label);
+   assert(Math.abs(obs.tcp_scene_m[0]-.05)<.0001,label);
+   assert(Math.abs(obs.tcp_scene_m[1]-.23)<.0001,label);
+   assert(Math.abs(Math.abs(obs.tcp_rotation_scene_xyzw[0])-Math.SQRT1_2)<1e-6,label);
+   assert(!('hidden-object' in obs.objects),label);
+   assert(!('hidden_geom' in obs.normal_force_n),label);
+   const contact=obs.contact_pairs.findIndex(pair=>pair.includes('floor')&&pair.includes('payload_geom'));
+   assert(contact>=0,label+' missing real floor contact');assert(obs.contact_pair_force_n[contact]>0,label);
+   assert.equal(obs.grasped_object,null,label);assert.deepEqual(obs.capabilities.motion_tools,[]);
+  }
+  assert(Math.abs(initial.tcp_scene_m[0]-.01)<1e-6);
+  assert(final.time_s>initial.time_s);
+  evidence.embodiedObservation={native:report.observation,wasmInitial:initial,wasmFinal:final};
+  if(process.env.FORMA_EXECUTION_EVIDENCE)await writeFile(join(process.env.FORMA_EXECUTION_EVIDENCE,'embodied-observation.json'),JSON.stringify(evidence.embodiedObservation,null,2));
+ }
  console.log(JSON.stringify(evidence,null,2));
 }finally{await browser?.close();await rm(temp,{recursive:true,force:true});}

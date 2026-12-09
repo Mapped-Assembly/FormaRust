@@ -7,6 +7,7 @@ pub mod edit;
 pub mod execution;
 mod frames;
 pub mod jobs;
+pub mod observation;
 pub mod oi;
 pub mod physics;
 pub mod publication;
