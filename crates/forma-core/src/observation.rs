@@ -195,11 +195,13 @@ fn scalar(feedback: &Feedback, key: &str) -> Option<f64> {
         .filter(|v| v.is_finite())
 }
 
-
 /// Encode a pair of native geometry names without delimiter ambiguity.
 pub fn contact_key(a: &str, b: &str) -> String {
     let pair = if a <= b { [a, b] } else { [b, a] };
-    format!("contact:{}", serde_json::to_string(&pair).expect("string pair"))
+    format!(
+        "contact:{}",
+        serde_json::to_string(&pair).expect("string pair")
+    )
 }
 
 fn position(
@@ -214,11 +216,7 @@ fn position(
     }
 }
 
-fn orientation(
-    feedback: &Feedback,
-    frame: &FrameMapping,
-    prefix: &str,
-) -> Option<[f64; 4]> {
+fn orientation(feedback: &Feedback, frame: &FrameMapping, prefix: &str) -> Option<[f64; 4]> {
     let mut local = [[0.0; 3]; 3];
     for (i, row) in local.iter_mut().enumerate() {
         for (j, entry) in row.iter_mut().enumerate() {
@@ -239,16 +237,36 @@ fn orientation(
     let trace = m[0][0] + m[1][1] + m[2][2];
     let (x, y, z, w) = if trace > 0.0 {
         let s = (trace + 1.0).sqrt() * 2.0;
-        ((m[2][1] - m[1][2]) / s, (m[0][2] - m[2][0]) / s, (m[1][0] - m[0][1]) / s, s / 4.0)
+        (
+            (m[2][1] - m[1][2]) / s,
+            (m[0][2] - m[2][0]) / s,
+            (m[1][0] - m[0][1]) / s,
+            s / 4.0,
+        )
     } else if m[0][0] > m[1][1] && m[0][0] > m[2][2] {
         let s = (1.0 + m[0][0] - m[1][1] - m[2][2]).sqrt() * 2.0;
-        (s / 4.0, (m[0][1] + m[1][0]) / s, (m[0][2] + m[2][0]) / s, (m[2][1] - m[1][2]) / s)
+        (
+            s / 4.0,
+            (m[0][1] + m[1][0]) / s,
+            (m[0][2] + m[2][0]) / s,
+            (m[2][1] - m[1][2]) / s,
+        )
     } else if m[1][1] > m[2][2] {
         let s = (1.0 + m[1][1] - m[0][0] - m[2][2]).sqrt() * 2.0;
-        ((m[0][1] + m[1][0]) / s, s / 4.0, (m[1][2] + m[2][1]) / s, (m[0][2] - m[2][0]) / s)
+        (
+            (m[0][1] + m[1][0]) / s,
+            s / 4.0,
+            (m[1][2] + m[2][1]) / s,
+            (m[0][2] - m[2][0]) / s,
+        )
     } else {
         let s = (1.0 + m[2][2] - m[0][0] - m[1][1]).sqrt() * 2.0;
-        ((m[0][2] + m[2][0]) / s, (m[1][2] + m[2][1]) / s, s / 4.0, (m[1][0] - m[0][1]) / s)
+        (
+            (m[0][2] + m[2][0]) / s,
+            (m[1][2] + m[2][1]) / s,
+            s / 4.0,
+            (m[1][0] - m[0][1]) / s,
+        )
     };
     let q = [x, y, z, w];
     let norm = q.iter().map(|v| v * v).sum::<f64>().sqrt();
@@ -272,7 +290,14 @@ pub struct ObservationRequest {
 impl ObservationRequest {
     /// Project current validated feedback using the supplied configuration.
     pub fn project(&self, config: &Value, feedback: &Feedback) -> Result<Observation, Error> {
-        project(&self.scene, config, feedback, self.identity.clone(), self.frame.clone(), &self.scope)
+        project(
+            &self.scene,
+            config,
+            feedback,
+            self.identity.clone(),
+            self.frame.clone(),
+            &self.scope,
+        )
     }
 }
 
@@ -392,21 +417,31 @@ pub fn project(
     if !scope.gripper_axes.is_subset(&scope.axes) {
         return Err(fail("Gripper axes must be scoped robot axes"));
     }
-    let gripper = scope.gripper_axes.iter().map(|id| (id.clone(), axes[id].clone())).collect();
+    let gripper = scope
+        .gripper_axes
+        .iter()
+        .map(|id| (id.clone(), axes[id].clone()))
+        .collect();
     let (tcp_scene_m, tcp_rotation_scene_xyzw) = match &scope.tcp_site {
         Some(site) if !site.trim().is_empty() => {
             let prefix = format!("site:{site}");
-            (position(feedback, &frame, &prefix)?, orientation(feedback, &frame, &prefix))
+            (
+                position(feedback, &frame, &prefix)?,
+                orientation(feedback, &frame, &prefix),
+            )
         }
         Some(_) => return Err(fail("Empty TCP site")),
         None => (None, None),
     };
-    let (contact_pairs, contact_pair_force_n) = if scalar(feedback, "contact_pairs_complete") == Some(1.0) {
+    let (contact_pairs, contact_pair_force_n) = if scalar(feedback, "contact_pairs_complete")
+        == Some(1.0)
+    {
         let mut pairs = Vec::new();
         let mut forces = Vec::new();
         for (key, force) in &feedback.observations {
             if let Some(encoded) = key.strip_prefix("contact:") {
-                let pair: [String; 2] = serde_json::from_str(encoded).map_err(|_| fail("Invalid contact pair"))?;
+                let pair: [String; 2] =
+                    serde_json::from_str(encoded).map_err(|_| fail("Invalid contact pair"))?;
                 if !force.is_finite() || *force < 0.0 || key != &contact_key(&pair[0], &pair[1]) {
                     return Err(fail("Invalid contact evidence"));
                 }
@@ -437,7 +472,12 @@ pub fn project(
         contact_pairs,
         contact_pair_force_n,
         capabilities: Capabilities {
-            read_tools: vec!["observe", "inspect_object", "get_capabilities", "get_contacts"],
+            read_tools: vec![
+                "observe",
+                "inspect_object",
+                "get_capabilities",
+                "get_contacts",
+            ],
             motion_tools: vec![],
         },
     })
