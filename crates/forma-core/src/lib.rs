@@ -8,6 +8,7 @@ pub mod execution;
 mod frames;
 pub mod jobs;
 pub mod oi;
+pub mod observation;
 pub mod physics;
 pub mod publication;
 use serde::{Deserialize, Serialize};
