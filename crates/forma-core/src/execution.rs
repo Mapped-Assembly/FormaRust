@@ -121,11 +121,14 @@ fn observed(feedback: &Feedback, key: &str) -> Option<f64> {
     if let Some(value) = feedback.observations.get(key) {
         return Some(*value);
     }
-    let pair: [String; 2] = serde_json::from_str(key.strip_prefix("contact:")?).ok()?;
+    let (prefix, encoded) = if let Some(v)=key.strip_prefix("contact:") {("contact:",v)} else {("body_contact:",key.strip_prefix("body_contact:")?)};
+    let pair: [String; 2] = serde_json::from_str(encoded).ok()?;
     if feedback.observations.get("contact_pairs_complete") != Some(&1.0)
-        || key != crate::observation::contact_key(&pair[0], &pair[1])
+        || key != format!("{prefix}{}", serde_json::to_string(&pair).ok()?)
+        || pair[0] > pair[1]
         || pair[0] == pair[1]
-        || pair.iter().any(|g| !feedback.observations.contains_key(&format!("geom:{g}:normal_force_n")))
+        || pair.iter().any(|g| !feedback.observations.contains_key(&if prefix=="contact:" {format!("geom:{g}:normal_force_n")} else {format!("body:{g}:x_mm")}))
+        || (prefix=="body_contact:" && feedback.observations.get("body_contact_pairs_complete")!=Some(&1.0))
     {
         return None;
     }
@@ -143,7 +146,7 @@ fn contact_completion(action: &Action) -> bool {
         if !["gte", "gt"].contains(&p.operator.as_str()) || p.value <= 0.0 {
             return None;
         }
-        serde_json::from_str(p.observation.strip_prefix("contact:")?).ok()
+        serde_json::from_str(p.observation.strip_prefix("contact:").or_else(||p.observation.strip_prefix("body_contact:"))?).ok()
     }).collect();
     pairs.len() == 2 && pairs[0] != pairs[1]
         && pairs.iter().all(|p|p[0]!=p[1])
