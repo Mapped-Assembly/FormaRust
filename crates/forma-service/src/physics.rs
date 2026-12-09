@@ -485,6 +485,7 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
         json!({"ready":true,"host":"native-rust","engine_version":"3.3.7"})
     )?;
     stdout.flush()?;
+    let mut cartesian_requests: BTreeMap<String, (Value, ActionRequest)> = BTreeMap::new();
     for line in stdin.lock().lines() {
         let line = line?;
         if line.len() > 65536 {
@@ -517,9 +518,50 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                     result["runtime_revision"]=snapshot["runtime_revision"].clone();
                     Ok(result)
                 }
-                Some("dispatch") => {
-                    let action: ActionRequest = serde_json::from_value(command["action"].clone())?;
-                    let receipt = execution.dispatch(action)?;
+                Some("dispatch") | Some("move_end_effector") => {
+                    let mut action: ActionRequest = serde_json::from_value(command["action"].clone())?;
+                    let cartesian = command["op"] == "move_end_effector";
+                    if cartesian {
+                        if let Some((previous, resolved)) = cartesian_requests.get(&action.request_id) {
+                            if previous != &command {
+                                return Err("Cartesian request ID reused with different payload".into());
+                            }
+                            action = resolved.clone();
+                        } else {
+                            let snapshot=execution.snapshot();
+                            if snapshot["status"]!="waiting_for_action"
+                                || snapshot["runtime_revision"].as_u64()!=Some(action.expected_revision)
+                                || snapshot["epoch"].as_str()!=Some(action.epoch.as_str())
+                                || snapshot["requests"].as_array().is_some_and(|a|a.iter().any(|r|r["request_id"]==action.request_id))
+                            {
+                                return Err("Stale, busy, or reused Cartesian request".into());
+                            }
+                            let contract=&config["cartesian"];
+                            if contract["action_id"].as_str()!=Some(action.action_id.as_str()) || !action.parameters.is_empty() {
+                                return Err("Unauthorized Cartesian action or supplied joint parameters".into());
+                            }
+                            let position: [f64;3]=serde_json::from_value(command["position_scene_m"].clone())?;
+                            let tool_z: Option<[f64;3]>=serde_json::from_value(command["tool_z_scene"].clone())?;
+                            let solved=solve_cartesian(&engine,&config,&request,position,tool_z)?;
+                            let caps=execution.interactive_capabilities()?;
+                            let def=caps["actions"].as_array().and_then(|a|a.iter().find(|v|v["action_id"]==action.action_id)).ok_or("Cartesian action not authorized")?;
+                            let parameters=def["parameters"].as_object().ok_or("Missing Cartesian parameters")?;
+                            let targets=solved["targets"].as_object().ok_or("Missing IK targets")?;
+                            if parameters.len()!=targets.len() || def["fixed_targets"].as_object().is_none_or(|o|!o.is_empty()) {
+                                return Err("Cartesian action must map exactly to solved axes".into());
+                            }
+                            for (name,definition) in parameters {
+                                let axis=definition["axis_id"].as_str().ok_or("Invalid axis mapping")?;
+                                action.parameters.insert(name.clone(),targets.get(axis).and_then(Value::as_f64).ok_or("Missing solved axis")?);
+                            }
+                        }
+                    } else if cartesian_requests.contains_key(&action.request_id) {
+                        return Err("Request ID belongs to Cartesian operation".into());
+                    }
+                    let receipt = execution.dispatch(action.clone())?;
+                    if cartesian {
+                        cartesian_requests.entry(action.request_id.clone()).or_insert((command.clone(),action));
+                    }
                     // A duplicate receipt must never trigger another action.
                     if receipt["status"] == "accepted" {
                         while execution.snapshot()["status"] == "running" {
@@ -557,7 +599,23 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                     receipt_request.identity.runtime_revision = current["runtime_revision"]
                         .as_u64()
                         .ok_or("Missing receipt revision")?;
-                    let observation = receipt_request.project(&config, &feedback)?;
+                    let observation = if current["feedback_valid"] == true {
+                        Some(receipt_request.project(&config, &feedback)?)
+                    } else {
+                        None
+                    };
+                    let cartesian_error_m = if cartesian {
+                        let target: [f64;3]=serde_json::from_value(command["position_scene_m"].clone())?;
+                        observation.as_ref().and_then(|o|o.tcp_scene_m).map(|actual|
+                            actual.iter().zip(target).map(|(a,b)|(a-b).powi(2)).sum::<f64>().sqrt())
+                    } else { None };
+                    let cartesian_direction_error = if cartesian {
+                        let target: Option<[f64;3]>=serde_json::from_value(command["tool_z_scene"].clone())?;
+                        observation.as_ref().and_then(|o|o.tcp_rotation_scene_xyzw).zip(target).map(|([x,y,z,w],target)|{
+                            let actual=[2.0*(x*z+w*y),2.0*(y*z-w*x),1.0-2.0*(x*x+y*y)];
+                            actual.iter().zip(target).map(|(a,b)|(a-b).powi(2)).sum::<f64>().sqrt()
+                        })
+                    } else { None };
                     let mut scoped_receipt = current.clone();
                     scoped_receipt
                         .as_object_mut()
@@ -565,7 +623,10 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                         .remove("feedback");
                     Ok(json!({"receipt":scoped_receipt,"status":snapshot["status"],
                         "observation":observation,"feedback_valid":current["feedback_valid"],
-                        "completion":completion}))
+                        "completion":completion,
+                        "cartesian_error_m":cartesian_error_m,
+                        "cartesian_direction_error":cartesian_direction_error,
+                        "cartesian_verified":if cartesian {Some(current["status"]=="completed" && cartesian_error_m.is_some_and(|v|v<=0.002) && (command["tool_z_scene"].is_null() || cartesian_direction_error.is_some_and(|v|v<=0.03)))} else {None}}))
                 }
                 Some("cancel") => {
                     execution.cancel();
