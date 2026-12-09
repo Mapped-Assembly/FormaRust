@@ -1,7 +1,8 @@
 /** Exercise the same declared task on native and WASM MuJoCo, including a real collision. */
 import assert from 'node:assert/strict';
 import {readFile,readdir,mkdtemp,writeFile,rm} from 'node:fs/promises';
-import {spawnSync} from 'node:child_process';
+import {spawnSync,spawn} from 'node:child_process';
+import {createInterface} from 'node:readline';
 import {createHash} from 'node:crypto';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
@@ -185,6 +186,57 @@ try {
   assert(Math.abs(initial.tcp_scene_m[0]-.01)<1e-6);
   assert(final.time_s>initial.time_s);
   evidence.embodiedObservation={native:report.observation,wasmInitial:initial,wasmFinal:final};
+  // P3: use the same native MuJoCo instance for successive parameterized actions.
+  // These are test-client decisions, not model-selected actions.
+  configuration.interactive_actions=['joint_target','impossible'];
+  const interactivePin=hash(JSON.stringify(canonical(configuration)));
+  pkg.adapter.configuration_sha256=interactivePin;
+  pkg.actions=[
+   {...pkg.actions[0],action_id:'joint_target',parameters:{target:{minimum:0,maximum:200}},parameter_axes:{target:'slide'},targets:{}},
+   {...pkg.actions[0],action_id:'impossible',parameters:{target:{minimum:0,maximum:200}},parameter_axes:{target:'slide'},targets:{},completion:{...pkg.actions[0].completion,conditions:[{observation:'body:stage:x_mm',operator:'gte',value:1000}],timeout_s:1}}
+  ];
+  request.identity.configuration_sha256=interactivePin;
+  for(const [name,value] of Object.entries({'configuration.json':configuration,'machine-package.json':pkg,'observation.json':request}))await writeFile(join(folder,name),JSON.stringify(value));
+  const child=spawn(process.env.FORMA_NATIVE_BIN||join(root,'target/debug/forma-service'),['interactive',join(folder,'machine-package.json'),join(folder,'observation.json')],{stdio:['pipe','pipe','inherit'],env:process.env});
+  const lines=createInterface({input:child.stdout})[Symbol.asyncIterator]();
+  const next=async()=>{const line=await lines.next();assert(!line.done,'Interactive process exited');return JSON.parse(line.value);};
+  const send=async command=>{child.stdin.write(JSON.stringify(command)+'\n');return next();};
+  const call=async command=>{const reply=await send(command);assert(reply.ok,reply.error);return reply.result;};
+  const trace=[];
+  try{
+   assert((await next()).ready);
+   const before=await call({op:'observe'});
+   const command=(id,revision,target,action_id='joint_target')=>({op:'dispatch',action:{request_id:id,epoch:request.identity.epoch,expected_revision:revision,action_id,parameters:{target}}});
+   assert.equal(before.observation.time_s,0);
+   const invalid=await send(command('invalid',0,201));assert.equal(invalid.ok,false);
+   const first=command('first',0,40);
+   const a=await call(first);assert.equal(a.receipt.status,'completed');
+   const after=await call({op:'observe'});
+   assert(Math.abs(after.observation.axes.slide.position-40)<.1);
+   assert(Math.abs(after.observation.tcp_scene_m[0]-.05)<.0001);
+   const retry=await call(first);assert.deepEqual(retry,a);
+   assert.equal((await send(command('stale',0,60))).ok,false);
+   assert.equal((await call({op:'observe'})).observation.time_s,after.observation.time_s);
+   const b=await call(command('second',after.observation.identity.runtime_revision,63));
+   assert.equal(b.receipt.status,'completed');
+   const second=await call({op:'observe'});
+   assert(second.observation.time_s>after.observation.time_s);
+   assert(Math.abs(second.observation.axes.slide.position-63)<.1);
+   const failed=await call(command('impossible',second.observation.identity.runtime_revision,80,'impossible'));
+   assert.equal(failed.receipt.status,'timed_out');
+   const failedObservation=await call({op:'observe'});
+   assert(failedObservation.observation.time_s>second.observation.time_s);
+   const recovery=await call(command('recovery',failedObservation.observation.identity.runtime_revision,20));
+   assert.equal(recovery.receipt.status,'completed');
+   const recovered=await call({op:'observe'});
+   assert(Math.abs(recovered.observation.axes.slide.position-20)<.1);
+   assert(recovered.observation.time_s>failedObservation.observation.time_s);
+   await call({op:'cancel'});
+   assert.equal((await send(command('cancelled',recovered.observation.identity.runtime_revision+1,30))).ok,false);
+   trace.push(before,a,after,b,second,failed,failedObservation,recovery,recovered);
+  }finally{child.stdin.end();child.kill();}
+  evidence.interactiveActions=trace;
+  if(process.env.FORMA_EXECUTION_EVIDENCE)await writeFile(join(process.env.FORMA_EXECUTION_EVIDENCE,'interactive-actions.json'),JSON.stringify(trace,null,2));
   if(process.env.FORMA_EXECUTION_EVIDENCE)await writeFile(join(process.env.FORMA_EXECUTION_EVIDENCE,'embodied-observation.json'),JSON.stringify(evidence.embodiedObservation,null,2));
  }
  console.log(JSON.stringify(evidence,null,2));
