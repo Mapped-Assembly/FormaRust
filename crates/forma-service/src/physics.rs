@@ -475,6 +475,28 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
         request.scope.axes.clone(),
         allowed_actions,
     )?;
+    // A contact-grip definition may only command scoped gripper axes and
+    // reference scoped contact geometry. The package is trusted host input.
+    let capabilities = execution.interactive_capabilities()?;
+    for action in capabilities["actions"].as_array().ok_or("Missing actions")? {
+        if action["handler"] != "grip" {
+            continue;
+        }
+        let fixed = action["fixed_targets"].as_object().ok_or("Missing grip targets")?;
+        let parameters = action["parameters"].as_object().ok_or("Missing grip parameters")?;
+        if fixed.keys().any(|id| !request.scope.gripper_axes.contains(id))
+            || parameters.values().any(|v| v["axis_id"].as_str().is_none_or(|id|!request.scope.gripper_axes.contains(id)))
+        {
+            return Err("Grip action targets non-gripper axis".into());
+        }
+        for condition in action["completion"]["conditions"].as_array().ok_or("Missing contact conditions")? {
+            let key=condition["observation"].as_str().and_then(|s|s.strip_prefix("contact:")).ok_or("Missing contact key")?;
+            let pair: [String;2]=serde_json::from_str(key)?;
+            if !pair.iter().all(|g|request.scope.geoms.contains(g)) {
+                return Err("Grip condition is outside observation scope".into());
+            }
+        }
+    }
     // Validate pinned observation inputs before accepting any commands.
     request.project(&config, execution.observation_feedback()?)?;
     let stdin = std::io::stdin();
@@ -518,9 +540,19 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                     result["runtime_revision"]=snapshot["runtime_revision"].clone();
                     Ok(result)
                 }
-                Some("dispatch") | Some("move_end_effector") => {
+                Some("dispatch") | Some("move_end_effector") | Some("set_gripper") => {
                     let mut action: ActionRequest = serde_json::from_value(command["action"].clone())?;
                     let cartesian = command["op"] == "move_end_effector";
+                    if command["op"] == "set_gripper" {
+                        let caps=execution.interactive_capabilities()?;
+                        let def=caps["actions"].as_array().and_then(|a|a.iter().find(|v|v["action_id"]==action.action_id)).ok_or("Gripper action not authorized")?;
+                        let fixed=def["fixed_targets"].as_object().ok_or("Missing gripper targets")?;
+                        let params=def["parameters"].as_object().ok_or("Missing gripper parameters")?;
+                        if fixed.keys().any(|id|!request.scope.gripper_axes.contains(id))
+                            || params.values().any(|p|p["axis_id"].as_str().is_none_or(|id|!request.scope.gripper_axes.contains(id))) {
+                            return Err("Action is not a scoped gripper action".into());
+                        }
+                    }
                     if cartesian {
                         if let Some((previous, resolved)) = cartesian_requests.get(&action.request_id) {
                             if previous != &command {
