@@ -41,6 +41,10 @@ limits as well as meeting the measured-displacement tolerance.
 
 Local verification on WSL2 passed native/WASM physical E2E, including the moving
 TCP and real floor/payload contact observations. Goose compilation, tests,
-formatting and clippy passed with Rust 1.95.0. Live inference was blocked in that
-verification session because the credential and model environment variables were
-not available; these build results are not evidence of successful model reasoning.
+formatting and clippy passed with Rust 1.95.0. The subsequent opt-in live trial
+with `gpt-5.5` passed: the model called `observe`, then proposed an absolute slide
+target of 63.002 mm from the measured 40.0021186 mm joint and 0.0500021186 m TCP
+position for a 0.073002 m TCP goal. The independent 0.5 mm evaluator passed.
+Three provider calls used 2,071 input and 277 output tokens in 7.50 seconds.
+This is one action-proposal trial; no proposed motion was executed and no general
+manipulation success is claimed.
