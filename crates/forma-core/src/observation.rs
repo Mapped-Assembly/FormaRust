@@ -255,6 +255,27 @@ fn orientation(
     (norm.is_finite() && norm > 0.0).then(|| q.map(|v| v / norm))
 }
 
+/// Trusted host-supplied projection inputs, never agent arguments.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ObservationRequest {
+    /// Pinned scene snapshot.
+    pub scene: Scene,
+    /// Host identity and configuration pin.
+    pub identity: ObservationIdentity,
+    /// Explicit frame conversion.
+    pub frame: FrameMapping,
+    /// Authorized observation scope.
+    pub scope: ObservationScope,
+}
+
+impl ObservationRequest {
+    /// Project current validated feedback using the supplied configuration.
+    pub fn project(&self, config: &Value, feedback: &Feedback) -> Result<Observation, Error> {
+        project(&self.scene, config, feedback, self.identity.clone(), self.frame.clone(), &self.scope)
+    }
+}
+
 /// Project trusted, current feedback. A faulted or stale snapshot must not be
 /// supplied as current by the host. This function does not step physics or mutate scene state.
 pub fn project(
