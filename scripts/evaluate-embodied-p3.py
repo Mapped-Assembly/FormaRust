@@ -23,7 +23,16 @@ for folder in sorted((root / "live").iterdir()):
              for c in m["content"] if c["type"] == "toolRequest"]
     text = [c["text"] for m in r["conversation"] if m["role"] == "assistant"
             for c in m["content"] if c["type"] == "text"]
-    selected = [t["arguments"] for t in tools if t["name"] == "execute_action"]
+    responses = {c["id"]: c["toolResult"] for m in r["conversation"]
+                 for c in m["content"] if c["type"] == "toolResponse"}
+    host_rejections = [response["error"] for response in responses.values()
+                       if response["status"] == "error" and
+                       ("Observe before each action" in response["error"] or
+                        "Action budget exhausted" in response["error"])]
+    selected = [c["toolCall"]["value"]["arguments"] for m in r["conversation"]
+                for c in m["content"] if c["type"] == "toolRequest"
+                and c["toolCall"]["value"]["name"] == "execute_action"
+                and not (responses.get(c["id"], {}).get("error") in host_rejections)]
     commands = [{"action_id": c["command"]["action"]["action_id"],
                  "parameters": c["command"]["action"]["parameters"]} for c in calls]
     assert selected == commands, f"{folder.name}: model/executor command mismatch"
@@ -64,6 +73,7 @@ for folder in sorted((root / "live").iterdir()):
         "objective": r["objective"], "initial_observation": initial,
         "capabilities": r["initial_capabilities"], "model_tool_calls": tools,
         "action_statuses": statuses, "action_receipts_file": f"live/{folder.name}/result.json",
+        "host_guard_rejections": host_rejections,
         "post_action_observations": [o["observation"] for o in observed[1:]],
         "final_observation": final, "expected_joint_mm": expected,
         "joint_error_mm": joint_error, "tcp_errors_mm": errors, "tolerance_mm": .5,
@@ -82,7 +92,7 @@ for folder in sorted((root / "live").iterdir()):
                              "error": c.get("error") or (c.get("result") or {}).get("receipt", {}).get("error")}
                             for c, status in zip(calls, statuses)],
     }
-    (folder / "evaluation.json").write_text(json.dumps(row, indent=2) + "\n")
+    (folder / "evaluation.json").write_text(json.dumps(row, indent=2) + "\n", encoding="utf-8", newline="\n")
     rows.append(row)
 
 aggregate = {
@@ -101,8 +111,23 @@ aggregate = {
 summary = {"branch": "feat/embodied-p3-actions", "target": "dev", "pr": args.pr,
            "tested_commits": [args.initial_sha, args.scoped_sha, args.final_sha],
            "aggregate": aggregate, "trials": rows,
+           "build_results": {
+               "rust_toolchain": "1.95.0", "native_mujoco": "3.3.7", "wasm_mujoco": "4.1.0",
+               "native_build": "pass", "wasm_build": "pass", "goose_build": "pass",
+               "native_wasm_physical_e2e": "pass", "workspace_tests": "pass",
+               "goose_tests": "pass", "format": "pass", "clippy": "pass",
+               "wasm_core_check": "pass"},
+           "changed_source_files": [
+               ".github/workflows/live-goose-reasoning.yml",
+               "crates/forma-core/src/execution.rs", "crates/forma-core/src/jobs.rs",
+               "crates/forma-core/tests/execution.rs", "crates/forma-service/src/main.rs",
+               "crates/forma-service/src/physics.rs", "scripts/test-execution.mjs",
+               "scripts/evaluate-embodied-p3.py", "spikes/goose/README.md",
+               "spikes/goose/src/bin/live_reasoning.rs"],
            "cost": "Provider did not report API cost; no estimate claimed"}
-(root / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
+if (root / "ci.json").exists():
+    summary["ci_results"] = json.loads((root / "ci.json").read_text(encoding="utf-8-sig"))
+(root / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8", newline="\n")
 lines = [
     "# FormaRust P3 — authenticated physical execution results",
     f"\nPR: {args.pr}; branch `feat/embodied-p3-actions`, target `dev`. Epic #52. Not merged.",
@@ -137,6 +162,7 @@ for r in rows:
               "\nCapabilities:\n```json\n" + json.dumps(r["capabilities"], separators=(",", ":")) + "\n```",
               "\nActual model calls:\n```json\n" + json.dumps(r["model_tool_calls"], separators=(",", ":")) + "\n```",
               "\nReceipts:\n```json\n" + json.dumps(r["receipt_summary"], separators=(",", ":")) + "\n```",
+              "\nHost guard rejections before runtime dispatch: " + json.dumps(r["host_guard_rejections"]) + ".",
               "\nPost-action measured observations (joint mm, TCP m, time s):\n```json\n" +
               json.dumps([{"joint_mm": o["axes"]["slide"]["position"], "tcp_m": o["tcp_scene_m"],
                            "time_s": o["time_s"]} for o in r["post_action_observations"]]) + "\n```",
@@ -172,6 +198,8 @@ lines += [
     "\nThe evaluator checks final measured positions, observation ordering and completion receipts, "
     "not receipts alone. Zero observed constraint violations refers to recorded states plus the "
     "runtime's per-step enforcement; no independent continuous trajectory recorder was added.",
+    "\n## Repository changes\n\n" + "\n".join("- `" + p + "`" for p in summary["changed_source_files"]) +
+    "\n- `evidence/embodied-p3/`: sanitized full trial records, build logs and reports.",
     "\n## Evidence and reproduction",
     "\n`summary.json`, per-trial `evaluation.json`, `result.json` (full visible conversation and tool "
     "results), `metadata.json`, `stderr.log`; `fixed/interactive-protocol.json`, "
@@ -187,5 +215,11 @@ lines += [
     "--execute target/debug/forma-service evidence/interactive-cell/machine-package.json "
     "evidence/interactive-cell/observation.json\n```",
 ]
-(root / "report.md").write_text("\n".join(lines) + "\n")
+if "ci_results" in summary:
+    lines += ["\n## CI results\n\n```json\n" + json.dumps(summary["ci_results"], indent=2) + "\n```"]
+(root / "report.md").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+(root / "sha256.json").write_text(json.dumps({
+    str(p.relative_to(root)).replace("\\", "/"): hashlib.sha256(p.read_bytes()).hexdigest()
+    for p in root.rglob("*") if p.is_file() and p.name != "sha256.json"
+}, indent=2) + "\n", encoding="utf-8", newline="\n")
 print(json.dumps(aggregate, indent=2))

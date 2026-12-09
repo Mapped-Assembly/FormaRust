@@ -1,0 +1,15 @@
+{
+  "trial": "recovery-final",
+  "model": "gpt-5.5",
+  "goal_x_m": 0.13,
+  "exit_code": 0,
+  "wall_s": 8.954386762983631,
+  "command": [
+    "/tmp/forma-p3-goose-target/debug/live_reasoning",
+    "--execute",
+    "/tmp/forma-p3/target/debug/forma-service",
+    "/tmp/forma-p3-evidence/live/recovery-final/interactive-cell/machine-package.json",
+    "/tmp/forma-p3-evidence/live/recovery-final/interactive-cell/observation.json"
+  ],
+  "recovery_fixture": "joint_target completion deadline 0.8 s"
+}

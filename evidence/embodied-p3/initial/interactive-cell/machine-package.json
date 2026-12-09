@@ -1,0 +1,80 @@
+{
+  "format": "forma.machine-package",
+  "version": 1,
+  "definition": {
+    "machine_id": "observation-cell",
+    "axes": [
+      {
+        "axis_id": "slide",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 200,
+        "neutral": 0,
+        "max_rate": 100
+      }
+    ]
+  },
+  "adapter": {
+    "configuration_sha256": "7bfb15b3a0e01a359abb64b04eaf39d292a1d3336a2eb3282cf5ab48ba0fb81b"
+  },
+  "actions": [
+    {
+      "action_id": "joint_target",
+      "handler": "move",
+      "parameters": {
+        "target": {
+          "minimum": 0,
+          "maximum": 200
+        }
+      },
+      "parameter_axes": {
+        "target": "slide"
+      },
+      "targets": {},
+      "rates": {
+        "slide": 100
+      },
+      "tool_parameters": [],
+      "completion": {
+        "source": "simulated",
+        "positions": true,
+        "tolerance": 0.1,
+        "conditions": [],
+        "dwell_s": 0.2,
+        "timeout_s": 4
+      }
+    },
+    {
+      "action_id": "impossible",
+      "handler": "move",
+      "parameters": {
+        "target": {
+          "minimum": 0,
+          "maximum": 200
+        }
+      },
+      "parameter_axes": {
+        "target": "slide"
+      },
+      "targets": {},
+      "rates": {
+        "slide": 100
+      },
+      "tool_parameters": [],
+      "completion": {
+        "source": "simulated",
+        "positions": true,
+        "tolerance": 0.1,
+        "conditions": [
+          {
+            "observation": "body:stage:x_mm",
+            "operator": "gte",
+            "value": 1000
+          }
+        ],
+        "dwell_s": 0.2,
+        "timeout_s": 1
+      }
+    }
+  ]
+}
