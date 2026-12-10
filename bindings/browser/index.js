@@ -36,7 +36,7 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
   check_neutral(JSON.stringify(config),JSON.stringify(metadata),JSON.stringify(bindings),new Float64Array(data.qfrc_bias));
    const initialPositions=Array.from(data.xpos),force=new mj.DoubleBuffer(6),velocity=new mj.DoubleBuffer(6);
   const feedback=()=>{
-   const observations={max_penetration_mm:0,contact_pairs_complete:1,body_contact_pairs_complete:1};
+   const observations={max_penetration_mm:0,contact_pairs_complete:1,body_contact_pairs_complete:1,penetration_pairs_complete:1};
    for(const g of geomNames)observations[`geom:${g}:normal_force_n`]=0;
    // Rust sorts names by UTF-8 byte order (equivalent to Unicode scalar order).
    const compareNames=(a,b)=>{
@@ -56,12 +56,15 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
     const names=ids.map(g=>geomNames[g]);
     if(names.every(n=>typeof n==='string')){
      addPair('contact:',names,normal);
+     const depth=Math.max(0,-c.dist*1000);
+     if(depth>0){const key='penetration_pair_mm:'+JSON.stringify(names);observations[key]=Math.max(observations[key]??0,depth);}
      const bodies=ids.map(g=>bodyNames[model.geom_bodyid[g]]);
      if(bodies.every(n=>typeof n==='string'))addPair('body_contact:',bodies,normal);
      else observations.body_contact_pairs_complete=0;
     }else{
      observations.contact_pairs_complete=0;
      observations.body_contact_pairs_complete=0;
+     observations.penetration_pairs_complete=0;
     }
     for(const g of ids)if(g>=0)observations[`geom:${geomNames[g]}:normal_force_n`]+=normal;
    }
