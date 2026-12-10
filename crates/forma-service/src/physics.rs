@@ -16,6 +16,7 @@ use std::{
 fn err(message: impl ToString) -> Error {
     Error::new("MUJOCO", "native", &message.to_string())
 }
+
 /// Only this object owns the mutable MuJoCo model/data pair.
 struct Engine {
     model: *mut mjModel,
@@ -202,9 +203,13 @@ impl Engine {
     }
     /// Read actual joint positions, contact forces and body poses from MuJoCo.
     fn feedback(&self) -> Feedback {
+        self.feedback_for(self.data)
+    }
+
+    fn feedback_for(&self, data: *mut mjData) -> Feedback {
         unsafe {
             let m = &*self.model;
-            let d = &*self.data;
+            let d = &*data;
             let mut observations = BTreeMap::new();
             observations.insert("max_penetration_mm".into(), 0.0);
             observations.insert("contact_pairs_complete".into(), 1.0);
@@ -216,7 +221,7 @@ impl Engine {
             for i in 0..d.ncon as usize {
                 let c = &*d.contact.add(i);
                 let mut force = [0.0; 6];
-                mj_contactForce(self.model, self.data, i as i32, force.as_mut_ptr());
+                mj_contactForce(self.model, data, i as i32, force.as_mut_ptr());
                 let max = observations.get_mut("max_penetration_mm").unwrap();
                 *max = f64::max(*max, -c.dist * 1000.0);
                 if c.geom.iter().all(|g| *g >= 0) {
@@ -261,7 +266,7 @@ impl Engine {
                 }
                 observations.insert(format!("body:{name}:travel_mm"), squared.sqrt() * 1000.0);
                 let mut velocity = [0.0; 6];
-                mj_objectVelocity(self.model, self.data, 1, i as i32, velocity.as_mut_ptr(), 0);
+                mj_objectVelocity(self.model, data, 1, i as i32, velocity.as_mut_ptr(), 0);
                 observations.insert(
                     format!("body:{name}:linear_speed_m_s"),
                     velocity[3..].iter().map(|v| v * v).sum::<f64>().sqrt(),
@@ -363,8 +368,7 @@ fn solve_cartesian(
         return Err(err("Cannot allocate IK scratch state"));
     }
     unsafe {
-        let nq = (*engine.model).nq as usize;
-        std::ptr::copy_nonoverlapping((*engine.data).qpos, (*scratch.0).qpos, nq);
+        mj_copyData(scratch.0, engine.model, engine.data);
     }
     forma_core::ik::solve_scoped(
         config,
@@ -391,16 +395,165 @@ fn solve_cartesian(
     )
 }
 
-impl Physics for Engine {
-    fn step(&mut self, controls: &BTreeMap<String, f64>) -> Result<Feedback, Error> {
+/// Evaluate a proposed grasp in disposable MuJoCo data. Only generalized
+/// coordinates of the hypothetical arm/jaw pose are changed, never live state.
+fn grasp_feasibility(
+    engine: &Engine,
+    config: &Value,
+    request: &forma_core::observation::ObservationRequest,
+    execution: &Execution,
+    goal: &forma_core::grasp::GraspGoal,
+) -> Result<Value, Error> {
+    use forma_core::grasp::{CollisionSample, ContactSample};
+    let preview = forma_core::grasp::prepare(execution, config, request, goal)?;
+    let solved = match solve_cartesian(
+        engine,
+        config,
+        request,
+        goal.position_scene_m,
+        goal.tool_z_scene,
+    ) {
+        Ok(solved) => solved,
+        Err(error) if error.code == "IK" => {
+            return Ok(json!({"status":"ik_not_established","executed":false,
+                "dynamic_grasp_verified":false,"path_verified":false,
+                "runtime_revision":goal.expected_revision,"reason":error.message}));
+        }
+        Err(error) => return Err(error),
+    };
+    let arm_targets: BTreeMap<String, f64> =
+        serde_json::from_value(solved["targets"].clone()).map_err(err)?;
+    let scratch = Scratch(unsafe { mj_makeData(engine.model) });
+    if scratch.0.is_null() {
+        return Err(err("Cannot allocate grasp scratch state"));
+    }
+    let robot_bodies: std::collections::BTreeSet<String> = unsafe {
+        let m = &*engine.model;
+        let roots: std::collections::BTreeSet<usize> = (0..m.njnt as usize)
+            .filter(|&j| {
+                engine
+                    .bindings
+                    .iter()
+                    .any(|b| b.q == *m.jnt_qposadr.add(j) as usize)
+            })
+            .map(|j| *m.jnt_bodyid.add(j) as usize)
+            .collect();
+        (1..m.nbody as usize)
+            .filter(|&body| {
+                let mut ancestor = body;
+                while ancestor != 0 {
+                    if roots.contains(&ancestor) {
+                        return true;
+                    }
+                    ancestor = *m.body_parentid.add(ancestor) as usize;
+                }
+                false
+            })
+            .map(|body| engine.name(1, body))
+            .collect()
+    };
+    let mut result = forma_core::grasp::screen(&preview, &arm_targets, |targets| unsafe {
+        let m = &*engine.model;
+        mj_copyData(scratch.0, engine.model, engine.data);
+        for (id, value) in targets {
+            let binding = engine
+                .bindings
+                .iter()
+                .find(|b| &b.id == id)
+                .ok_or_else(|| err("Unknown preview axis"))?;
+            *(*scratch.0).qpos.add(binding.q) = value * binding.factor;
+        }
+        mj_forward(engine.model, scratch.0);
+        let d = &*scratch.0;
+        // Bound memory and do not certify a partially collected contact set.
+        let count = d.ncon as usize;
+        let mut complete = count <= 4096 && d.warning.iter().all(|w| w.number == 0);
+        let mut contacts = Vec::with_capacity(count.min(4096));
+        for i in 0..count.min(4096) {
+            let c = &*d.contact.add(i);
+            if c.geom.iter().any(|g| *g < 0 || *g >= m.ngeom) || !c.dist.is_finite() {
+                complete = false;
+                continue;
+            }
+            let ids = c.geom.map(|g| g as usize);
+            contacts.push(ContactSample {
+                geoms: ids.map(|g| engine.name(5, g)),
+                bodies: ids.map(|g| engine.name(1, *m.geom_bodyid.add(g) as usize)),
+                distance_m: c.dist,
+            });
+        }
+        Ok(CollisionSample {
+            complete,
+            contacts,
+            robot_bodies: robot_bodies.clone(),
+        })
+    })?;
+    result["runtime_revision"] = json!(goal.expected_revision);
+    result["epoch"] = json!(goal.epoch);
+    result["ik"] = solved;
+    if goal.dynamic {
+        let dynamic_data = Scratch(unsafe { mj_makeData(engine.model) });
+        if dynamic_data.0.is_null() {
+            return Err(err("Cannot allocate dynamic preview state"));
+        }
+        // Copy all integration state, including controls, velocities and solver warm start.
+        unsafe {
+            mj_copyData(dynamic_data.0, engine.model, engine.data);
+        }
+        let m = unsafe { &*engine.model };
+        let geometry_bodies = (0..m.ngeom as usize)
+            .map(|id| {
+                (
+                    engine.name(5, id),
+                    engine.name(1, unsafe { *m.geom_bodyid.add(id) } as usize),
+                )
+            })
+            .collect();
+        let mut fork = PreviewEngine {
+            engine,
+            scratch: dynamic_data,
+        };
+        result["dynamic"] = forma_core::grasp::dynamic_preview(
+            execution,
+            config,
+            request,
+            goal,
+            &arm_targets,
+            &mut fork,
+            &geometry_bodies,
+        )?;
+        result["dynamic"]["integration_state_copy"] = json!("mj_copyData");
+    }
+    Ok(result)
+}
+
+impl Engine {
+    fn step_data(&self, data: *mut mjData, controls: &BTreeMap<String, f64>) -> Feedback {
         unsafe {
             for b in &self.bindings {
-                *(*self.data).ctrl.add(b.a) = controls[&b.id] * b.factor;
+                *(*data).ctrl.add(b.a) = controls[&b.id] * b.factor;
             }
-            mj_step(self.model, self.data);
-            mj_forward(self.model, self.data);
+            mj_step(self.model, data);
+            mj_forward(self.model, data);
         }
-        Ok(self.feedback())
+        self.feedback_for(data)
+    }
+}
+
+impl Physics for Engine {
+    fn step(&mut self, controls: &BTreeMap<String, f64>) -> Result<Feedback, Error> {
+        Ok(self.step_data(self.data, controls))
+    }
+}
+
+/// Non-authoritative MuJoCo data; the immutable model is borrowed from live.
+struct PreviewEngine<'a> {
+    engine: &'a Engine,
+    scratch: Scratch,
+}
+impl Physics for PreviewEngine<'_> {
+    fn step(&mut self, controls: &BTreeMap<String, f64>) -> Result<Feedback, Error> {
+        Ok(self.engine.step_data(self.scratch.0, controls))
     }
 }
 /// Execute a saved package with the exact task engine exported through WASM.
@@ -543,6 +696,7 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                         Value::Null
                     };
                     capabilities["wait_max_seconds"] = json!(2.0);
+                    capabilities["grasp_feasibility"] = json!({"available":request.scope.tcp_site.is_some() && !request.scope.gripper_axes.is_empty() && capabilities["actions"].as_array().is_some_and(|actions|actions.iter().any(|a|!a["completion"]["bilateral"].is_null())),"mode":"frozen_world_kinematic_closure","dynamic_grasp_verified":false});
                     Ok(json!({"observation":observation,"capabilities":capabilities}))
                 }
                 Some("capabilities") => Ok(execution.interactive_capabilities()?),
@@ -596,6 +750,12 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                         result["recorded_observations"] = json!(recorded_observations);
                     }
                     Ok(result)
+                }
+                Some("check_grasp_feasibility") => {
+                    let goal = serde_json::from_value(command["goal"].clone())?;
+                    Ok(grasp_feasibility(
+                        &engine, &config, &request, &execution, &goal,
+                    )?)
                 }
                 Some("check_reachability") => {
                     execution.observation_feedback()?;
@@ -831,3 +991,7 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "grasp_state_tests.rs"]
+mod grasp_state_tests;

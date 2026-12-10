@@ -63,7 +63,7 @@ def replay(binary: Path, fixture: Path, session: dict[str, Any]) -> dict[str, An
             if not read().get("ready"):
                 raise RuntimeError("Runtime not ready")
             compare(call({"op": "observe"})["result"], session["initial"], "initial")
-            allowed = {"observe", "check_reachability", "move_end_effector", "set_gripper", "wait", "dispatch"}
+            allowed = {"observe", "check_reachability", "check_grasp_feasibility", "move_end_effector", "set_gripper", "wait", "dispatch"}
             for entry in session["trace"]["timeline"]:
                 command = entry.get("command")
                 if command is None and entry.get("tool") == "observe":

@@ -1,0 +1,62 @@
+[
+  {
+    "id": "gantry-reference",
+    "fixture": "/mnt/c/Users/isaya/code_projects/mapped-assembly/runtime-integration/FormaRust/fixtures/grasp-gantry",
+    "session": "/mnt/c/Users/isaya/code_projects/mapped-assembly/runtime-integration/FormaRust/evidence/embodied-manipulation/traces/final--gantry-final-native.json.gz",
+    "object_id": "cube",
+    "expected": "completed"
+  },
+  {
+    "id": "gantry-matched-reference",
+    "fixture": "/mnt/c/Users/isaya/code_projects/mapped-assembly/runtime-integration/FormaRust/fixtures/grasp-gantry",
+    "session": "/mnt/c/Users/isaya/code_projects/mapped-assembly/runtime-integration/FormaRust/evidence/embodied-manipulation/traces/final--gantry-final-native.json.gz",
+    "object_id": "cube",
+    "expected": "completed",
+    "matched_execution": true
+  },
+  {
+    "id": "gantry-empty-space",
+    "fixture": "/mnt/c/Users/isaya/code_projects/mapped-assembly/runtime-integration/FormaRust/fixtures/grasp-gantry",
+    "session": "/mnt/c/Users/isaya/code_projects/mapped-assembly/runtime-integration/FormaRust/evidence/embodied-manipulation/traces/final--gantry-final-native.json.gz",
+    "object_id": "cube",
+    "expected": "unlabelled",
+    "matched_execution": true,
+    "proposal_overrides": {
+      "position_scene_m": [
+        0.1,
+        0.05,
+        -0.025
+      ]
+    }
+  },
+  {
+    "id": "gantry-low-clearance",
+    "fixture": "/mnt/c/Users/isaya/code_projects/mapped-assembly/runtime-integration/FormaRust/fixtures/grasp-gantry",
+    "session": "/mnt/c/Users/isaya/code_projects/mapped-assembly/runtime-integration/FormaRust/evidence/embodied-manipulation/traces/final--gantry-final-native.json.gz",
+    "object_id": "cube",
+    "expected": "unlabelled",
+    "matched_execution": true,
+    "proposal_overrides": {
+      "position_scene_m": [
+        0.22,
+        0.01,
+        -0.025
+      ]
+    }
+  },
+  {
+    "id": "gantry-unreachable",
+    "fixture": "/mnt/c/Users/isaya/code_projects/mapped-assembly/runtime-integration/FormaRust/fixtures/grasp-gantry",
+    "session": "/mnt/c/Users/isaya/code_projects/mapped-assembly/runtime-integration/FormaRust/evidence/embodied-manipulation/traces/final--gantry-final-native.json.gz",
+    "object_id": "cube",
+    "expected": "unknown",
+    "matched_execution": true,
+    "proposal_overrides": {
+      "position_scene_m": [
+        10,
+        10,
+        10
+      ]
+    }
+  }
+]

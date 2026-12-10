@@ -1,0 +1,182 @@
+[
+  {
+    "id": "approach-failure-5101",
+    "fixture": "/tmp/forma60-evidence/live/5101/fixture",
+    "session": "/tmp/forma60-evidence/live/5101/session.stdout",
+    "object_id": "part-b76b",
+    "expected": "physical_fault",
+    "matched_execution": true,
+    "query_before_approach": true
+  },
+  {
+    "id": "approach-failure-5104",
+    "fixture": "/tmp/forma60-evidence/live/5104/fixture",
+    "session": "/tmp/forma60-evidence/live/5104/session.stdout",
+    "object_id": "part-8a07",
+    "expected": "physical_fault",
+    "matched_execution": true,
+    "query_before_approach": true
+  },
+  {
+    "id": "approach-failure-5105",
+    "fixture": "/tmp/forma60-evidence/live/5105/fixture",
+    "session": "/tmp/forma60-evidence/live/5105/session.stdout",
+    "object_id": "part-7818",
+    "expected": "physical_fault",
+    "matched_execution": true,
+    "query_before_approach": true
+  },
+  {
+    "id": "approach-failure-5107",
+    "fixture": "/tmp/forma60-evidence/live/5107/fixture",
+    "session": "/tmp/forma60-evidence/live/5107/session.stdout",
+    "object_id": "part-91b3",
+    "expected": "physical_fault",
+    "matched_execution": true,
+    "query_before_approach": true
+  },
+  {
+    "id": "approach-failure-5108",
+    "fixture": "/tmp/forma60-evidence/live/5108/fixture",
+    "session": "/tmp/forma60-evidence/live/5108/session.stdout",
+    "object_id": "part-3aab",
+    "expected": "physical_fault",
+    "matched_execution": true,
+    "query_before_approach": true
+  },
+  {
+    "id": "approach-failure-5109",
+    "fixture": "/tmp/forma60-evidence/live/5109/fixture",
+    "session": "/tmp/forma60-evidence/live/5109/session.stdout",
+    "object_id": "part-7287",
+    "expected": "physical_fault",
+    "matched_execution": true,
+    "query_before_approach": true
+  },
+  {
+    "id": "approach-failure-5110",
+    "fixture": "/tmp/forma60-evidence/live/5110/fixture",
+    "session": "/tmp/forma60-evidence/live/5110/session.stdout",
+    "object_id": "part-2fee",
+    "expected": "physical_fault",
+    "matched_execution": true,
+    "query_before_approach": true
+  },
+  {
+    "id": "approach-failure-5111",
+    "fixture": "/tmp/forma60-evidence/live/5111/fixture",
+    "session": "/tmp/forma60-evidence/live/5111/session.stdout",
+    "object_id": "part-29de",
+    "expected": "physical_fault",
+    "matched_execution": true,
+    "query_before_approach": true
+  },
+  {
+    "id": "approach-reference-5101",
+    "fixture": "/tmp/forma60-evidence/live/5101/fixture",
+    "session": "/tmp/forma60-evidence/feasibility-accepted/5101/session.json",
+    "object_id": "part-b76b",
+    "expected": "completed",
+    "matched_execution": true,
+    "query_before_approach": true
+  },
+  {
+    "id": "approach-reference-5102",
+    "fixture": "/tmp/forma60-evidence/live/5102/fixture",
+    "session": "/tmp/forma60-evidence/feasibility-accepted/5102/session.json",
+    "object_id": "part-f4df",
+    "expected": "completed",
+    "matched_execution": true,
+    "query_before_approach": true
+  },
+  {
+    "id": "approach-reference-5103",
+    "fixture": "/tmp/forma60-evidence/live/5103/fixture",
+    "session": "/tmp/forma60-evidence/feasibility-accepted/5103/session.json",
+    "object_id": "part-d5db",
+    "expected": "completed",
+    "matched_execution": true,
+    "query_before_approach": true
+  },
+  {
+    "id": "approach-reference-5104",
+    "fixture": "/tmp/forma60-evidence/live/5104/fixture",
+    "session": "/tmp/forma60-evidence/feasibility-accepted/5104/session.json",
+    "object_id": "part-8a07",
+    "expected": "completed",
+    "matched_execution": true,
+    "query_before_approach": true
+  },
+  {
+    "id": "approach-reference-5105",
+    "fixture": "/tmp/forma60-evidence/live/5105/fixture",
+    "session": "/tmp/forma60-evidence/feasibility-accepted/5105/session.json",
+    "object_id": "part-7818",
+    "expected": "completed",
+    "matched_execution": true,
+    "query_before_approach": true
+  },
+  {
+    "id": "approach-reference-5106",
+    "fixture": "/tmp/forma60-evidence/live/5106/fixture",
+    "session": "/tmp/forma60-evidence/feasibility-accepted/5106/session.json",
+    "object_id": "part-426a",
+    "expected": "completed",
+    "matched_execution": true,
+    "query_before_approach": true
+  },
+  {
+    "id": "approach-reference-5107",
+    "fixture": "/tmp/forma60-evidence/live/5107/fixture",
+    "session": "/tmp/forma60-evidence/feasibility-accepted/5107/session.json",
+    "object_id": "part-91b3",
+    "expected": "completed",
+    "matched_execution": true,
+    "query_before_approach": true
+  },
+  {
+    "id": "approach-reference-5108",
+    "fixture": "/tmp/forma60-evidence/live/5108/fixture",
+    "session": "/tmp/forma60-evidence/feasibility-accepted/5108/session.json",
+    "object_id": "part-3aab",
+    "expected": "completed",
+    "matched_execution": true,
+    "query_before_approach": true
+  },
+  {
+    "id": "approach-reference-5109",
+    "fixture": "/tmp/forma60-evidence/live/5109/fixture",
+    "session": "/tmp/forma60-evidence/feasibility-accepted/5109/session.json",
+    "object_id": "part-7287",
+    "expected": "completed",
+    "matched_execution": true,
+    "query_before_approach": true
+  },
+  {
+    "id": "approach-reference-5110",
+    "fixture": "/tmp/forma60-evidence/live/5110/fixture",
+    "session": "/tmp/forma60-evidence/feasibility-accepted/5110/session.json",
+    "object_id": "part-2fee",
+    "expected": "completed",
+    "matched_execution": true,
+    "query_before_approach": true
+  },
+  {
+    "id": "approach-reference-5111",
+    "fixture": "/tmp/forma60-evidence/live/5111/fixture",
+    "session": "/tmp/forma60-evidence/feasibility-accepted/5111/session.json",
+    "object_id": "part-29de",
+    "expected": "completed",
+    "matched_execution": true,
+    "query_before_approach": true
+  },
+  {
+    "id": "approach-reference-5112",
+    "fixture": "/tmp/forma60-evidence/live/5112/fixture",
+    "session": "/tmp/forma60-evidence/feasibility-accepted/5112/session.json",
+    "object_id": "part-5ab5",
+    "expected": "completed",
+    "matched_execution": true,
+    "query_before_approach": true
+  }
+]

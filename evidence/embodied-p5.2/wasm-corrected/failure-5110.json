@@ -1,0 +1,310 @@
+{
+  "id": "failure-5110",
+  "expected": "physical_fault",
+  "passed": true,
+  "trace": [
+    {
+      "command": {
+        "op": "move_end_effector",
+        "record_observations": true,
+        "action": {
+          "request_id": "agent-1",
+          "epoch": "so101-fixture",
+          "expected_revision": 0,
+          "action_id": "arm_joints",
+          "parameters": {}
+        },
+        "position_scene_m": [
+          0.2113,
+          0.07,
+          -0.0225
+        ],
+        "tool_z_scene": [
+          0,
+          1,
+          0
+        ]
+      },
+      "receipt": {
+        "action_id": "arm_joints",
+        "error": null,
+        "feedback_valid": true,
+        "request_id": "agent-1",
+        "runtime_revision": 673,
+        "status": "completed",
+        "time_s": 1.344000000000001
+      }
+    },
+    {
+      "command": {
+        "op": "move_end_effector",
+        "record_observations": true,
+        "action": {
+          "request_id": "agent-2",
+          "epoch": "so101-fixture",
+          "expected_revision": 673,
+          "action_id": "arm_joints",
+          "parameters": {}
+        },
+        "position_scene_m": [
+          0.2113,
+          0.035,
+          -0.0225
+        ],
+        "tool_z_scene": [
+          0,
+          1,
+          0
+        ]
+      },
+      "receipt": {
+        "action_id": "arm_joints",
+        "error": null,
+        "feedback_valid": true,
+        "request_id": "agent-2",
+        "runtime_revision": 1106,
+        "status": "completed",
+        "time_s": 2.2079999999999784
+      }
+    }
+  ],
+  "engine": "4.1.0",
+  "prediction": {
+    "contact_telemetry_complete": true,
+    "dynamic": {
+      "batches": 135,
+      "dynamic_grasp_verified": false,
+      "executed": false,
+      "limitations": [
+        "conditional isolated simulation",
+        "no lift or retention test",
+        "not a collision-free path or real-world certificate"
+      ],
+      "live_state_changed": false,
+      "maximum_batches": 750,
+      "maximum_simulated_seconds": 15,
+      "path_verified": false,
+      "preview_only": true,
+      "simulated_seconds": 2.653999999999708,
+      "stages": [
+        {
+          "fault_diagnostic": null,
+          "preview_time_s": 0.20199999999997775,
+          "stage": "opening",
+          "status": "completed",
+          "target_contact_completed": false
+        },
+        {
+          "fault_diagnostic": null,
+          "preview_time_s": 0.4039999999999555,
+          "stage": "reaching",
+          "status": "completed",
+          "target_contact_completed": false
+        },
+        {
+          "fault_diagnostic": {
+            "action_id": "close_gripper",
+            "code": "penetration_limit",
+            "epoch": "so101-fixture",
+            "fault_revision": 2437,
+            "feedback_valid": false,
+            "last_valid_revision": 2436,
+            "last_valid_time_s": 4.861999999999687,
+            "message": "EXECUTION at runtime: Physical penetration limit exceeded",
+            "penetration": {
+              "known_violating_pair_count": 1,
+              "limit_mm": 3,
+              "measured_max_mm": 3.020823602802588,
+              "normal_force_semantics": "aggregate_pair_normal_force_n",
+              "pair_telemetry_complete": true,
+              "truncated": false,
+              "violating_pairs": [
+                {
+                  "geometry_pair": [
+                    "part-2fee_geom",
+                    "table"
+                  ],
+                  "normal_force_n": 14.101262982755859,
+                  "penetration_mm": 3.020823602802588,
+                  "scoped_body_pair": [
+                    "part-2fee",
+                    null
+                  ]
+                }
+              ],
+              "withheld_pair_count": 0
+            },
+            "request_id": "preview-2",
+            "sample_time_s": 4.863999999999686,
+            "source": "rejected_physics_sample",
+            "version": 1
+          },
+          "preview_time_s": 2.653999999999708,
+          "stage": "closing",
+          "status": "faulted",
+          "target_contact_completed": false
+        }
+      ],
+      "status": "predicted_physical_fault",
+      "integration_state_copy": "mjSTATE_INTEGRATION"
+    },
+    "dynamic_grasp_verified": false,
+    "epoch": "so101-fixture",
+    "executed": false,
+    "first_bilateral_fraction": null,
+    "first_excess": {
+      "distance_m": -0.0031298996034924698,
+      "geometry_pair": [
+        "fixture_geom_43",
+        "part-2fee_geom"
+      ],
+      "geometry_pair_withheld": false,
+      "penetration_mm": 3.1298996034924698,
+      "sample_index": 148
+    },
+    "first_robot_interference": null,
+    "ik": {
+      "direction_error": 0,
+      "executed": false,
+      "path_verified": false,
+      "position_error_m": 5.551115123125783e-17,
+      "reachable": true,
+      "targets": {
+        "elbow_flex": 26.438365381811515,
+        "shoulder_lift": -7.923595873730281,
+        "shoulder_pan": -3.559915242260846,
+        "wrist_flex": 71.52395012084088,
+        "wrist_roll": 87.36315239502737
+      }
+    },
+    "last_sample_sides": [
+      false,
+      true
+    ],
+    "limitations": [
+      "object poses frozen",
+      "no dynamics or force prediction",
+      "no approach trajectory validation",
+      "first bilateral overlap is a candidate, not a stable grasp"
+    ],
+    "maximum_sampled_penetration_mm": 3.1298996034924698,
+    "maximum_samples": 181,
+    "object_environment_overlap_mm": 0.06120156707050024,
+    "open_pose_target_overlap": false,
+    "path_verified": false,
+    "penetration_limit_mm": 3,
+    "runtime_revision": 1106,
+    "samples": 149,
+    "sampling": "frozen_world_kinematic_closure",
+    "sides_seen": [
+      false,
+      true
+    ],
+    "status": "geometric_interference"
+  },
+  "latency_s": 0.9829951120000006,
+  "goal": {
+    "epoch": "so101-fixture",
+    "expected_revision": 1106,
+    "object_id": "part-2fee",
+    "position_scene_m": [
+      0.21119825033109627,
+      0.03482074424774341,
+      -0.02249362720200749
+    ],
+    "tool_z_scene": null,
+    "open_action_id": "open_gripper",
+    "open_parameters": {},
+    "close_action_id": "close_gripper",
+    "close_parameters": {
+      "position": -5
+    },
+    "dynamic": true
+  },
+  "read_only_full_state": true,
+  "repeat_identical": true,
+  "invalid_query_rejections": 5,
+  "actual": {
+    "action_id": "close_gripper",
+    "error": "EXECUTION at runtime: Physical penetration limit exceeded",
+    "fault_diagnostic": {
+      "action_id": "close_gripper",
+      "code": "penetration_limit",
+      "epoch": "so101-fixture",
+      "fault_revision": 2233,
+      "feedback_valid": false,
+      "last_valid_revision": 2232,
+      "last_valid_time_s": 4.457999999999731,
+      "message": "EXECUTION at runtime: Physical penetration limit exceeded",
+      "penetration": {
+        "known_violating_pair_count": 1,
+        "limit_mm": 3,
+        "measured_max_mm": 3.0096822828676735,
+        "normal_force_semantics": "aggregate_pair_normal_force_n",
+        "pair_telemetry_complete": true,
+        "truncated": false,
+        "violating_pairs": [
+          {
+            "geometry_pair": [
+              "part-2fee_geom",
+              "table"
+            ],
+            "normal_force_n": 14.041888804450162,
+            "penetration_mm": 3.0096822828676735,
+            "scoped_body_pair": [
+              "part-2fee",
+              null
+            ]
+          }
+        ],
+        "withheld_pair_count": 0
+      },
+      "request_id": "agent-3",
+      "sample_time_s": 4.459999999999731,
+      "source": "rejected_physics_sample",
+      "version": 1
+    },
+    "feedback_valid": false,
+    "request_id": "agent-3",
+    "runtime_revision": 2233,
+    "status": "faulted",
+    "time_s": 4.457999999999731
+  },
+  "actual_diagnostic": {
+    "action_id": "close_gripper",
+    "code": "penetration_limit",
+    "epoch": "so101-fixture",
+    "fault_revision": 2233,
+    "feedback_valid": false,
+    "last_valid_revision": 2232,
+    "last_valid_time_s": 4.457999999999731,
+    "message": "EXECUTION at runtime: Physical penetration limit exceeded",
+    "penetration": {
+      "known_violating_pair_count": 1,
+      "limit_mm": 3,
+      "measured_max_mm": 3.0096822828676735,
+      "normal_force_semantics": "aggregate_pair_normal_force_n",
+      "pair_telemetry_complete": true,
+      "truncated": false,
+      "violating_pairs": [
+        {
+          "geometry_pair": [
+            "part-2fee_geom",
+            "table"
+          ],
+          "normal_force_n": 14.041888804450162,
+          "penetration_mm": 3.0096822828676735,
+          "scoped_body_pair": [
+            "part-2fee",
+            null
+          ]
+        }
+      ],
+      "withheld_pair_count": 0
+    },
+    "request_id": "agent-3",
+    "sample_time_s": 4.459999999999731,
+    "source": "rejected_physics_sample",
+    "version": 1
+  }
+}
