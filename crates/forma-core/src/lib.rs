@@ -7,6 +7,7 @@ pub mod edit;
 pub mod execution;
 mod frames;
 pub mod grasp;
+pub mod trajectory;
 pub mod ik;
 pub mod jobs;
 pub mod observation;
