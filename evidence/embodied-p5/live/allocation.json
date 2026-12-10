@@ -1,0 +1,11 @@
+{
+  "approved_usd": 25.0,
+  "pricing_url": "https://developers.openai.com/api/docs/models/gpt-5.5",
+  "rates_per_million": {
+    "input": 5,
+    "cached_input": 0.5,
+    "output": 30
+  },
+  "monitor": "Sequential trials; reserve $1 for in-flight/unreported usage; SIGINT at per-trial allocation",
+  "hard_monetary_cap": false
+}

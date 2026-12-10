@@ -1,0 +1,642 @@
+[
+  {
+    "index": 5,
+    "tool": "check_reachability",
+    "command": {
+      "op": "check_reachability",
+      "position_scene_m": [
+        0.2165,
+        0.08,
+        -0.0238
+      ],
+      "tool_z_scene": [
+        0.0,
+        1.0,
+        0.0
+      ]
+    },
+    "receipt": {},
+    "completion": null,
+    "error": null,
+    "status": null,
+    "cartesian_error_m": null
+  },
+  {
+    "index": 6,
+    "tool": "check_reachability",
+    "command": {
+      "op": "check_reachability",
+      "position_scene_m": [
+        0.2165,
+        0.041,
+        -0.0238
+      ],
+      "tool_z_scene": [
+        0.0,
+        1.0,
+        0.0
+      ]
+    },
+    "receipt": {},
+    "completion": null,
+    "error": null,
+    "status": null,
+    "cartesian_error_m": null
+  },
+  {
+    "index": 7,
+    "tool": "check_reachability",
+    "command": {
+      "op": "check_reachability",
+      "position_scene_m": [
+        0.195,
+        0.09,
+        0.0956
+      ],
+      "tool_z_scene": [
+        0.0,
+        1.0,
+        0.0
+      ]
+    },
+    "receipt": {},
+    "completion": null,
+    "error": "runtime rejected request: \"IK at manipulation: No IK solution found within bounded local search\"",
+    "status": null,
+    "cartesian_error_m": null
+  },
+  {
+    "index": 8,
+    "tool": "check_reachability",
+    "command": {
+      "op": "check_reachability",
+      "position_scene_m": [
+        0.195,
+        0.055,
+        0.0956
+      ],
+      "tool_z_scene": [
+        0.0,
+        1.0,
+        0.0
+      ]
+    },
+    "receipt": {},
+    "completion": null,
+    "error": null,
+    "status": null,
+    "cartesian_error_m": null
+  },
+  {
+    "index": 9,
+    "tool": "move_end_effector",
+    "command": {
+      "op": "move_end_effector",
+      "record_observations": true,
+      "action": {
+        "request_id": "agent-1",
+        "epoch": "so101-fixture",
+        "expected_revision": 0,
+        "action_id": "arm_joints",
+        "parameters": {}
+      },
+      "position_scene_m": [
+        0.2165,
+        0.08,
+        -0.0238
+      ],
+      "tool_z_scene": [
+        0.0,
+        1.0,
+        0.0
+      ]
+    },
+    "receipt": {
+      "action_id": "arm_joints",
+      "error": null,
+      "feedback_valid": true,
+      "request_id": "agent-1",
+      "runtime_revision": 828,
+      "status": "completed",
+      "time_s": 1.6540000000000012
+    },
+    "completion": {
+      "action_id": "arm_joints",
+      "contact_object": null,
+      "dwell_s": 0.20000000000000018,
+      "status": "completed",
+      "time_s": 1.6540000000000012
+    },
+    "error": null,
+    "status": "waiting_for_action",
+    "cartesian_error_m": 0.00024749071322854106
+  },
+  {
+    "index": 11,
+    "tool": "move_end_effector",
+    "command": {
+      "op": "move_end_effector",
+      "record_observations": true,
+      "action": {
+        "request_id": "agent-2",
+        "epoch": "so101-fixture",
+        "expected_revision": 828,
+        "action_id": "arm_joints",
+        "parameters": {}
+      },
+      "position_scene_m": [
+        0.2165,
+        0.041,
+        -0.0238
+      ],
+      "tool_z_scene": [
+        0.0,
+        1.0,
+        0.0
+      ]
+    },
+    "receipt": {
+      "action_id": "arm_joints",
+      "error": null,
+      "feedback_valid": true,
+      "request_id": "agent-2",
+      "runtime_revision": 1296,
+      "status": "completed",
+      "time_s": 2.5879999999999366
+    },
+    "completion": {
+      "action_id": "arm_joints",
+      "contact_object": null,
+      "dwell_s": 0.19999999999997797,
+      "status": "completed",
+      "time_s": 2.5879999999999366
+    },
+    "error": null,
+    "status": "waiting_for_action",
+    "cartesian_error_m": 0.00025214649425105693
+  },
+  {
+    "index": 13,
+    "tool": "set_gripper",
+    "command": {
+      "op": "set_gripper",
+      "record_observations": true,
+      "action": {
+        "request_id": "agent-3",
+        "epoch": "so101-fixture",
+        "expected_revision": 1296,
+        "action_id": "close_gripper",
+        "parameters": {
+          "position": -5.0
+        }
+      }
+    },
+    "receipt": {
+      "action_id": "close_gripper",
+      "error": "Action timed out without satisfying physical completion conditions",
+      "feedback_valid": true,
+      "request_id": "agent-3",
+      "runtime_revision": 7297,
+      "status": "timed_out",
+      "time_s": 14.588000000001541
+    },
+    "completion": null,
+    "error": null,
+    "status": "waiting_for_action",
+    "cartesian_error_m": null
+  },
+  {
+    "index": 15,
+    "tool": "check_reachability",
+    "command": {
+      "op": "check_reachability",
+      "position_scene_m": [
+        0.2165,
+        0.025,
+        -0.0238
+      ],
+      "tool_z_scene": [
+        0.0,
+        1.0,
+        0.0
+      ]
+    },
+    "receipt": {},
+    "completion": null,
+    "error": null,
+    "status": null,
+    "cartesian_error_m": null
+  },
+  {
+    "index": 16,
+    "tool": "set_gripper",
+    "command": {
+      "op": "set_gripper",
+      "record_observations": true,
+      "action": {
+        "request_id": "agent-4",
+        "epoch": "so101-fixture",
+        "expected_revision": 7297,
+        "action_id": "open_gripper",
+        "parameters": {}
+      }
+    },
+    "receipt": {
+      "action_id": "open_gripper",
+      "error": null,
+      "feedback_valid": true,
+      "request_id": "agent-4",
+      "runtime_revision": 8732,
+      "status": "completed",
+      "time_s": 17.456000000001204
+    },
+    "completion": {
+      "action_id": "open_gripper",
+      "contact_object": null,
+      "dwell_s": 0.19999999999988916,
+      "status": "completed",
+      "time_s": 17.456000000001204
+    },
+    "error": null,
+    "status": "waiting_for_action",
+    "cartesian_error_m": null
+  },
+  {
+    "index": 18,
+    "tool": "move_end_effector",
+    "command": {
+      "op": "move_end_effector",
+      "record_observations": true,
+      "action": {
+        "request_id": "agent-5",
+        "epoch": "so101-fixture",
+        "expected_revision": 8732,
+        "action_id": "arm_joints",
+        "parameters": {}
+      },
+      "position_scene_m": [
+        0.2261,
+        0.025,
+        -0.0254
+      ],
+      "tool_z_scene": [
+        0.0,
+        1.0,
+        0.0
+      ]
+    },
+    "receipt": {
+      "action_id": "arm_joints",
+      "error": null,
+      "feedback_valid": true,
+      "request_id": "agent-5",
+      "runtime_revision": 8985,
+      "status": "completed",
+      "time_s": 17.960000000000925
+    },
+    "completion": {
+      "action_id": "arm_joints",
+      "contact_object": null,
+      "dwell_s": 0.19999999999988916,
+      "status": "completed",
+      "time_s": 17.960000000000925
+    },
+    "error": null,
+    "status": "waiting_for_action",
+    "cartesian_error_m": 0.00015345196583967918
+  },
+  {
+    "index": 20,
+    "tool": "set_gripper",
+    "command": {
+      "op": "set_gripper",
+      "record_observations": true,
+      "action": {
+        "request_id": "agent-6",
+        "epoch": "so101-fixture",
+        "expected_revision": 8985,
+        "action_id": "close_gripper",
+        "parameters": {
+          "position": -5.0
+        }
+      }
+    },
+    "receipt": {
+      "action_id": "close_gripper",
+      "error": null,
+      "feedback_valid": true,
+      "request_id": "agent-6",
+      "runtime_revision": 10420,
+      "status": "completed",
+      "time_s": 20.827999999999335
+    },
+    "completion": {
+      "action_id": "close_gripper",
+      "contact_object": "part-426a",
+      "dwell_s": 0.19999999999988916,
+      "status": "completed",
+      "time_s": 20.827999999999335
+    },
+    "error": null,
+    "status": "waiting_for_action",
+    "cartesian_error_m": null
+  },
+  {
+    "index": 22,
+    "tool": "move_end_effector",
+    "command": {
+      "op": "move_end_effector",
+      "record_observations": true,
+      "action": {
+        "request_id": "agent-7",
+        "epoch": "so101-fixture",
+        "expected_revision": 10420,
+        "action_id": "arm_joints",
+        "parameters": {}
+      },
+      "position_scene_m": [
+        0.2261,
+        0.08,
+        -0.0254
+      ],
+      "tool_z_scene": [
+        0.0,
+        1.0,
+        0.0
+      ]
+    },
+    "receipt": {
+      "action_id": "arm_joints",
+      "error": null,
+      "feedback_valid": true,
+      "request_id": "agent-7",
+      "runtime_revision": 11027,
+      "status": "completed",
+      "time_s": 22.039999999998663
+    },
+    "completion": {
+      "action_id": "arm_joints",
+      "contact_object": null,
+      "dwell_s": 0.19999999999988916,
+      "status": "completed",
+      "time_s": 22.039999999998663
+    },
+    "error": null,
+    "status": "waiting_for_action",
+    "cartesian_error_m": 0.0005988197148074556
+  },
+  {
+    "index": 24,
+    "tool": "check_reachability",
+    "command": {
+      "op": "check_reachability",
+      "position_scene_m": [
+        0.2052,
+        0.08,
+        0.0897
+      ],
+      "tool_z_scene": [
+        0.0,
+        1.0,
+        0.0
+      ]
+    },
+    "receipt": {},
+    "completion": null,
+    "error": null,
+    "status": null,
+    "cartesian_error_m": null
+  },
+  {
+    "index": 25,
+    "tool": "check_reachability",
+    "command": {
+      "op": "check_reachability",
+      "position_scene_m": [
+        0.2052,
+        0.06,
+        0.0897
+      ],
+      "tool_z_scene": [
+        0.0,
+        1.0,
+        0.0
+      ]
+    },
+    "receipt": {},
+    "completion": null,
+    "error": null,
+    "status": null,
+    "cartesian_error_m": null
+  },
+  {
+    "index": 26,
+    "tool": "check_reachability",
+    "command": {
+      "op": "check_reachability",
+      "position_scene_m": [
+        0.2052,
+        0.052,
+        0.0897
+      ],
+      "tool_z_scene": [
+        0.0,
+        1.0,
+        0.0
+      ]
+    },
+    "receipt": {},
+    "completion": null,
+    "error": null,
+    "status": null,
+    "cartesian_error_m": null
+  },
+  {
+    "index": 27,
+    "tool": "move_end_effector",
+    "command": {
+      "op": "move_end_effector",
+      "record_observations": true,
+      "action": {
+        "request_id": "agent-8",
+        "epoch": "so101-fixture",
+        "expected_revision": 11027,
+        "action_id": "arm_joints",
+        "parameters": {}
+      },
+      "position_scene_m": [
+        0.2052,
+        0.08,
+        0.0897
+      ],
+      "tool_z_scene": [
+        0.0,
+        1.0,
+        0.0
+      ]
+    },
+    "receipt": {
+      "action_id": "arm_joints",
+      "error": null,
+      "feedback_valid": true,
+      "request_id": "agent-8",
+      "runtime_revision": 11930,
+      "status": "completed",
+      "time_s": 23.843999999997664
+    },
+    "completion": {
+      "action_id": "arm_joints",
+      "contact_object": null,
+      "dwell_s": 0.19999999999988916,
+      "status": "completed",
+      "time_s": 23.843999999997664
+    },
+    "error": null,
+    "status": "waiting_for_action",
+    "cartesian_error_m": 0.00022964394487812021
+  },
+  {
+    "index": 29,
+    "tool": "move_end_effector",
+    "command": {
+      "op": "move_end_effector",
+      "record_observations": true,
+      "action": {
+        "request_id": "agent-9",
+        "epoch": "so101-fixture",
+        "expected_revision": 11930,
+        "action_id": "arm_joints",
+        "parameters": {}
+      },
+      "position_scene_m": [
+        0.2052,
+        0.06,
+        0.0897
+      ],
+      "tool_z_scene": [
+        0.0,
+        1.0,
+        0.0
+      ]
+    },
+    "receipt": {
+      "action_id": "arm_joints",
+      "error": null,
+      "feedback_valid": true,
+      "request_id": "agent-9",
+      "runtime_revision": 12219,
+      "status": "completed",
+      "time_s": 24.419999999997344
+    },
+    "completion": {
+      "action_id": "arm_joints",
+      "contact_object": null,
+      "dwell_s": 0.19999999999988916,
+      "status": "completed",
+      "time_s": 24.419999999997344
+    },
+    "error": null,
+    "status": "waiting_for_action",
+    "cartesian_error_m": 0.00016387383529966725
+  },
+  {
+    "index": 31,
+    "tool": "set_gripper",
+    "command": {
+      "op": "set_gripper",
+      "record_observations": true,
+      "action": {
+        "request_id": "agent-10",
+        "epoch": "so101-fixture",
+        "expected_revision": 12219,
+        "action_id": "open_gripper",
+        "parameters": {}
+      }
+    },
+    "receipt": {
+      "action_id": "open_gripper",
+      "error": null,
+      "feedback_valid": true,
+      "request_id": "agent-10",
+      "runtime_revision": 13654,
+      "status": "completed",
+      "time_s": 27.287999999995755
+    },
+    "completion": {
+      "action_id": "open_gripper",
+      "contact_object": null,
+      "dwell_s": 0.19999999999988916,
+      "status": "completed",
+      "time_s": 27.287999999995755
+    },
+    "error": null,
+    "status": "waiting_for_action",
+    "cartesian_error_m": null
+  },
+  {
+    "index": 33,
+    "tool": "move_end_effector",
+    "command": {
+      "op": "move_end_effector",
+      "record_observations": true,
+      "action": {
+        "request_id": "agent-11",
+        "epoch": "so101-fixture",
+        "expected_revision": 13654,
+        "action_id": "arm_joints",
+        "parameters": {}
+      },
+      "position_scene_m": [
+        0.2052,
+        0.08,
+        0.0897
+      ],
+      "tool_z_scene": [
+        0.0,
+        1.0,
+        0.0
+      ]
+    },
+    "receipt": {
+      "action_id": "arm_joints",
+      "error": null,
+      "feedback_valid": true,
+      "request_id": "agent-11",
+      "runtime_revision": 13944,
+      "status": "completed",
+      "time_s": 27.865999999995434
+    },
+    "completion": {
+      "action_id": "arm_joints",
+      "contact_object": null,
+      "dwell_s": 0.19999999999988916,
+      "status": "completed",
+      "time_s": 27.865999999995434
+    },
+    "error": null,
+    "status": "waiting_for_action",
+    "cartesian_error_m": 0.00014015415296773172
+  },
+  {
+    "index": 35,
+    "tool": "check_reachability",
+    "command": {
+      "op": "check_reachability",
+      "position_scene_m": [
+        0.16,
+        0.08,
+        0.0
+      ],
+      "tool_z_scene": [
+        0.0,
+        1.0,
+        0.0
+      ]
+    },
+    "receipt": {},
+    "completion": null,
+    "error": null,
+    "status": null,
+    "cartesian_error_m": null
+  }
+]

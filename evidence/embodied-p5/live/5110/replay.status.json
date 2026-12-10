@@ -1,0 +1,12 @@
+{
+  "command": [
+    "/tmp/forma14-build-env/bin/python",
+    "/tmp/forma60/scripts/replay-embodied-session.py",
+    "/tmp/forma57/target/debug/forma-service",
+    "/tmp/forma60-evidence/live/5110/fixture",
+    "/tmp/forma60-evidence/live/5110/session.stdout",
+    "/tmp/forma60-evidence/live/5110/replay.json"
+  ],
+  "exit_code": 0,
+  "wall_s": 2.6060437289997935
+}

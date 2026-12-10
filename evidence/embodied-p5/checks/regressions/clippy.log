@@ -1,0 +1,4 @@
+    Checking forma-core v0.1.0 (/tmp/forma60/crates/forma-core)
+    Checking forma-service v0.1.0 (/tmp/forma60/crates/forma-service)
+    Checking forma-wasm v0.1.0 (/tmp/forma60/crates/forma-wasm)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.46s

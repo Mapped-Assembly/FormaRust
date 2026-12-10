@@ -1,0 +1,28 @@
+{
+  "attempts": [
+    {
+      "failed_index": 13,
+      "kind": "gripper_command_rejection",
+      "failure": "runtime rejected request: \"EXECUTION at runtime: Invalid or duplicate target\"",
+      "retry_index": 15,
+      "retry_command": {
+        "op": "set_gripper",
+        "record_observations": true,
+        "action": {
+          "request_id": "agent-4",
+          "epoch": "so101-fixture",
+          "expected_revision": 882,
+          "action_id": "close_gripper",
+          "parameters": {
+            "position": -9.0
+          }
+        }
+      },
+      "retry_status": "faulted",
+      "retry_action_completed": false,
+      "overall_task_succeeded": false,
+      "observed_failure_feedback": true
+    }
+  ],
+  "unrecovered": []
+}

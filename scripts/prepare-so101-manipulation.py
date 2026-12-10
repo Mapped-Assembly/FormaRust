@@ -29,7 +29,9 @@ def write_json(path: Path, value: Any) -> None:
     path.write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")
 
 
-def prepare(source: Path, output: Path, cube_xy=(.22, .025), target_xy=(.20, -.10), distractor=False) -> None:
+def prepare(source: Path, output: Path, cube_xy: tuple[float, float] = (.22, .025),
+            target_xy: tuple[float, float] = (.20, -.10), distractor: bool = False, *,
+            scenario: dict[str, Any] | None = None) -> None:
     """Generate model, machine package and host-scoped observation contract."""
     import mujoco
 
@@ -76,6 +78,61 @@ def prepare(source: Path, output: Path, cube_xy=(.22, .025), target_xy=(.20, -.1
     target = ET.SubElement(world, "body", name="target_zone", pos=f"{target_xy[0]} {target_xy[1]} .0005")
     ET.SubElement(target, "geom", name="target_zone", type="cylinder", size=".035 .0005",
                   rgba=".1 .7 .45 .65", contype="0", conaffinity="0")
+    if scenario is not None:
+        if distractor:
+            raise ValueError("Use scenario-defined distractors, not legacy distractor flag")
+        # All authoring occurs before engine startup. No live pose mutation.
+        cube_geom = cube.find("geom")
+        assert cube_geom is not None
+        half = scenario["object_half_m"]
+        cube.set("pos", f"{cube_xy[0]} {cube_xy[1]} {half[2]}")
+        cube.set("quat", f"{math.cos(scenario['yaw_rad']/2)} 0 0 {math.sin(scenario['yaw_rad']/2)}")
+        cube_geom.set("size", " ".join(map(str, half)))
+        cube_geom.set("mass", str(scenario["mass_kg"]))
+        cube_geom.set("rgba", scenario["target_rgba"])
+        cube.set("name", scenario["object_id"])
+        cube_geom.set("name", scenario["object_id"] + "_geom")
+        cube.find("freejoint").set("name", scenario["object_id"] + "_free")
+        target.set("pos", f"{target_xy[0]} {target_xy[1]} 0")
+        marker = target.find("geom")
+        assert marker is not None
+        target.remove(marker)
+        hx, hy = scenario["bin_inner_half_m"]
+        floor = scenario["floor_m"]
+        wall = scenario["wall_m"]
+        height = scenario["wall_height_m"]
+        ET.SubElement(target, "geom", name="bin_floor", type="box",
+                      pos=f"0 0 {floor/2}", size=f"{hx+wall} {hy+wall} {floor/2}",
+                      rgba=".1 .7 .45 1", friction="1 .01 .001")
+        for sign, suffix in [(-1, "neg"), (1, "pos")]:
+            ET.SubElement(target, "geom", name=f"bin_x_{suffix}", type="box",
+                          pos=f"{sign*(hx+wall/2)} 0 {floor+height/2}",
+                          size=f"{wall/2} {hy+wall} {height/2}", rgba=".1 .7 .45 1")
+            ET.SubElement(target, "geom", name=f"bin_y_{suffix}", type="box",
+                          pos=f"0 {sign*(hy+wall/2)} {floor+height/2}",
+                          size=f"{hx} {wall/2} {height/2}", rgba=".1 .7 .45 1")
+        for item in scenario["distractors"]:
+            x, y = item["xy"]
+            h = item["half_m"]
+            name = item["id"]
+            body = ET.SubElement(world, "body", name=name, pos=f"{x} {y} {h[2]}")
+            ET.SubElement(body, "freejoint", name=f"{name}_free")
+            ET.SubElement(body, "geom", name=f"{name}_geom", type="box",
+                          size=" ".join(map(str,h)), mass=str(item["mass_kg"]),
+                          rgba=item["rgba"], friction="1.5 .01 .001", condim="6", solref=".01 1")
+        for item in scenario["obstacles"]:
+            x, y = item["xy"]
+            h = item["half_m"]
+            body = ET.SubElement(world, "body", name=item["id"], pos=f"{x} {y} {h[2]}")
+            ET.SubElement(body, "geom", name=f"{item['id']}_geom", type="box",
+                          size=" ".join(map(str,h)), rgba=".5 .5 .5 1", friction="1 .01 .001")
+    if scenario is not None:
+        payload_ids = {scenario["object_id"], *(item["id"] for item in scenario["distractors"])}
+        payload_bodies = [body for body in world.findall("body") if body.get("name") in payload_ids]
+        for body in payload_bodies:
+            world.remove(body)
+        for body in sorted(payload_bodies, key=lambda body: body.get("name", "")):
+            world.append(body)
     for index, geom in enumerate(root.findall(".//worldbody//geom")):
         geom.attrib.setdefault("name", f"fixture_geom_{index}")
     model_path = output / "model.xml"
@@ -135,9 +192,31 @@ def prepare(source: Path, output: Path, cube_xy=(.22, .025), target_xy=(.20, -.1
     if distractor:
         bodies["distractor"] = "spare_payload"
         dimensions["distractor"] = [.03, .03, .03]
+    names = {key: key for key in bodies}
+    if scenario is not None:
+        half = scenario["object_half_m"]
+        dimensions["cube"] = [2*half[0], 2*half[2], 2*half[1]]
+        hx, hy = scenario["bin_inner_half_m"]
+        wall = scenario["wall_m"]
+        dimensions["target"] = [2*(hx+wall), scenario["floor_m"]+scenario["wall_height_m"], 2*(hy+wall)]
+        object_id = scenario["object_id"]
+        del bodies["cube"]
+        del names["cube"]
+        bodies[object_id] = object_id
+        dimensions[object_id] = dimensions.pop("cube")
+        names[object_id] = scenario["target_name"]
+        names["target"] = "green open-top container"
+        for item in scenario["distractors"] + scenario["obstacles"]:
+            key = item["id"]
+            bodies[key] = key
+            h = item["half_m"]
+            dimensions[key] = [2*h[0], 2*h[2], 2*h[1]]
+            names[key] = item["name"]
+    if scenario is not None:
+        bodies = dict(sorted(bodies.items()))
     assets = [dict(id=f"{key}-asset", source_digest=digest((key+pin).encode()),
                    dimensions_xyz_m=dimensions[key], project_revision=None) for key in bodies]
-    instances = [dict(id=key, name=key, asset_id=f"{key}-asset", cloud_version_id=None, parent_id=None,
+    instances = [dict(id=key, name=names[key], asset_id=f"{key}-asset", cloud_version_id=None, parent_id=None,
                       transform=dict(translation_m=[0, 0, 0], rotation_xyz_deg=[0, 0, 0]), visible=True) for key in bodies]
     scene = dict(schema_version="0.1.0", id="so101-manipulation", revision=0,
                  coordinates=dict(units="m", up_axis="Y", handedness="right"), room_width_depth_height_m=[2, 2, 2],
@@ -162,8 +241,14 @@ def main() -> None:
     parser.add_argument("--cube-xy", type=float, nargs=2, default=[.22, .025])
     parser.add_argument("--target-xy", type=float, nargs=2, default=[.20, -.10])
     parser.add_argument("--distractor", action="store_true", help="Add a second eligible free body to test dynamic contact selection")
+    parser.add_argument("--scenario", type=Path, help="Host-authored P5 scene specification")
     args = parser.parse_args()
-    prepare(args.source, args.output, args.cube_xy, args.target_xy, args.distractor)
+    scenario = json.loads(args.scenario.read_text()) if args.scenario else None
+    if scenario is not None:
+        prepare(args.source, args.output, tuple(scenario["object_xy"]),
+                tuple(scenario["target_xy"]), scenario=scenario)
+    else:
+        prepare(args.source, args.output, tuple(args.cube_xy), tuple(args.target_xy), args.distractor)
 
 
 if __name__ == "__main__":
