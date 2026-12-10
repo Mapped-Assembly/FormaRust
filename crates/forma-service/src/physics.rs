@@ -419,6 +419,21 @@ fn grasp_feasibility(
     if scratch.0.is_null() {
         return Err(err("Cannot allocate grasp scratch state"));
     }
+    let robot_bodies: std::collections::BTreeSet<String> = unsafe {
+        let m = &*engine.model;
+        let roots: std::collections::BTreeSet<usize> = (0..m.njnt as usize)
+            .filter(|&j| engine.bindings.iter().any(|b| b.q == *m.jnt_qposadr.add(j) as usize))
+            .map(|j| *m.jnt_bodyid.add(j) as usize)
+            .collect();
+        (1..m.nbody as usize).filter(|&body| {
+            let mut ancestor = body;
+            while ancestor != 0 {
+                if roots.contains(&ancestor) { return true; }
+                ancestor = *m.body_parentid.add(ancestor) as usize;
+            }
+            false
+        }).map(|body| engine.name(1, body)).collect()
+    };
     let mut result = forma_core::grasp::screen(&preview, &arm_targets, |targets| unsafe {
         let m = &*engine.model;
         std::ptr::copy_nonoverlapping((*engine.data).qpos, (*scratch.0).qpos, m.nq as usize);
@@ -446,7 +461,7 @@ fn grasp_feasibility(
                 distance_m: c.dist,
             });
         }
-        Ok(CollisionSample { complete, contacts })
+        Ok(CollisionSample { complete, contacts, robot_bodies: robot_bodies.clone() })
     })?;
     result["runtime_revision"] = json!(goal.expected_revision);
     result["epoch"] = json!(goal.epoch);
