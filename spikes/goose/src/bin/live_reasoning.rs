@@ -763,7 +763,7 @@ impl ToolBase for GetContacts {
         "get_contacts".into()
     }
     fn description() -> Option<Cow<'static, str>> {
-        Some("Read scoped contact pairs and gripper side forces from the last explicit observation. Null means unknown.".into())
+        Some("Read scoped contact pairs, gripper side forces and persistent grasp_hold evidence from the last explicit observation. Null means unknown. Grasp-loss is latched until explicit release or regrasp; holding is not proof of lift or retention.".into())
     }
 }
 impl AsyncTool<Session> for GetContacts {
@@ -777,7 +777,7 @@ impl AsyncTool<Session> for GetContacts {
             .last_observation
             .as_ref()
             .ok_or_else(|| ErrorData::internal_error("Observe first", None))?["observation"];
-        let value = json!({"contact_pairs":o["contact_pairs"],"contact_pair_force_n":o["contact_pair_force_n"],"gripper_contact_force_n":o["gripper_contact_force_n"],"time_s":o["time_s"]});
+        let value = json!({"contact_pairs":o["contact_pairs"],"contact_pair_force_n":o["contact_pair_force_n"],"gripper_contact_force_n":o["gripper_contact_force_n"],"grasp_hold":o["grasp_hold"],"time_s":o["time_s"]});
         trace
             .timeline
             .push(json!({"tool":"get_contacts","result":value}));
@@ -1292,6 +1292,30 @@ mod session_tests {
             limits: Limits::generic(),
             trace: Arc::new(Mutex::new(Trace::default())),
         }
+    }
+
+    #[tokio::test]
+    async fn contact_tool_preserves_latched_hold_and_unknown_evidence() {
+        let session = session();
+        assert!(GetContacts::invoke(&session, ObserveInput {})
+            .await
+            .is_err());
+        {
+            let mut trace = session.trace.lock().unwrap();
+            trace.last_revision = Some(7);
+            trace.last_observation = Some(json!({"observation":{
+                "time_s":1.0,"grasp_hold":{"status":"grasp_lost","loss_latched":true,
+                "relative_rotation_deg":null,"stable_grasp_verified":false}}}));
+        }
+        let result = GetContacts::invoke(&session, ObserveInput {})
+            .await
+            .unwrap();
+        let value: Value = serde_json::from_str(&result.result_json).unwrap();
+        assert_eq!(value["grasp_hold"]["loss_latched"], true);
+        assert_eq!(value["grasp_hold"]["stable_grasp_verified"], false);
+        assert!(value["grasp_hold"]["relative_rotation_deg"].is_null());
+        assert!(value["gripper_contact_force_n"].is_null());
+        assert_eq!(session.trace.lock().unwrap().mutation_attempts, 0);
     }
 
     #[test]

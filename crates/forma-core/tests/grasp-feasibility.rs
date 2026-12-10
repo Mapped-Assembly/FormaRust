@@ -192,6 +192,83 @@ fn targets() -> BTreeMap<String, f64> {
     BTreeMap::from([("u".into(), 120.0), ("v".into(), 0.0), ("w".into(), 120.0)])
 }
 #[test]
+fn regulated_release_deadline_is_not_mislabeled_as_physical_fault() {
+    use sha2::{Digest, Sha256};
+    let (original, mut config, request, goal) = fixture();
+    let mut package: Value = serde_json::from_str(include_str!(
+        "../../../fixtures/grasp-gantry/machine-package.json"
+    ))
+    .unwrap();
+    let opening = package["actions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["action_id"] == "open_gripper")
+        .unwrap()["targets"]
+        .clone();
+    let policy = json!({"maximum_force_n":15.0,"approach_rate_fraction":0.4,
+        "unload_rate_fraction":0.000001,"penetration_stop_fraction":0.65,"opening_targets":opening});
+    config["contact_control"] = json!({"close_gripper":policy});
+    let action = package["actions"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|a| a["action_id"] == "close_gripper")
+        .unwrap();
+    action["completion"]["contact_control"] = policy;
+    action["completion"]["timeout_s"] = json!(0.2);
+    action["completion"]["dwell_s"] = json!(0.01);
+    package["adapter"]["configuration_sha256"] = json!(format!(
+        "{:x}",
+        Sha256::digest(serde_json::to_vec(&config).unwrap())
+    ));
+    let execution = Execution::interactive(
+        &package,
+        &config,
+        0.002,
+        serde_json::from_value(original.snapshot()["feedback"].clone()).unwrap(),
+        goal.epoch.clone(),
+        request.scope.axes.clone(),
+        config["interactive_actions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|a| a.as_str().unwrap().into())
+            .collect(),
+    )
+    .unwrap();
+    struct Empty(Forecast);
+    impl Physics for Empty {
+        fn step(&mut self, c: &BTreeMap<String, f64>) -> Result<Feedback, Error> {
+            let mut f = self.0.step(c)?;
+            f.observations.insert("contact_pairs_complete".into(), 1.0);
+            f.observations
+                .insert("body_contact_pairs_complete".into(), 1.0);
+            Ok(f)
+        }
+    }
+    let mut engine = Empty(Forecast {
+        time: 0.0,
+        fault: false,
+        contacts: false,
+        calls: 0,
+    });
+    let result = grasp::dynamic_preview(
+        &execution,
+        &config,
+        &request,
+        &goal,
+        &targets(),
+        &mut engine,
+        &BTreeMap::new(),
+    )
+    .unwrap();
+    assert_eq!(result["status"], "preview_action_not_completed");
+    assert_eq!(result["stages"][2]["status"], "faulted");
+    assert!(result["stages"][2]["fault_diagnostic"].is_null());
+    assert_eq!(execution.snapshot()["status"], "waiting_for_action");
+}
+#[test]
 fn dynamic_uses_canonical_guard_and_preserves_authority() {
     let (e, c, r, g) = fixture();
     let before = e.snapshot();

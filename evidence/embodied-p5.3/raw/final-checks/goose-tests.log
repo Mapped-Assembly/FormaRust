@@ -1,0 +1,30 @@
+   Compiling forma-core v0.1.0 (/tmp/forma65/crates/forma-core)
+   Compiling forma-goose-spike v0.1.0 (/tmp/forma65/spikes/goose)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 12.53s
+     Running unittests src/lib.rs (/tmp/forma-p3-goose-target/debug/deps/forma_goose_spike-aa8cf094a6c4c714)
+
+running 1 test
+test tests::canonical_error_is_preserved ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/bin/live_reasoning.rs (/tmp/forma-p3-goose-target/debug/deps/live_reasoning-04c333cc2916663a)
+
+running 8 tests
+test session_tests::real_runtime_tools_recover_only_after_observation ... ignored, requires FORMA_TEST_BINARY and FORMA_TEST_FIXTURE
+test session_tests::deadline_prevents_dispatch_and_stale_identity_is_consumed_once ... ok
+test session_tests::grasp_query_uses_observed_identity_without_consuming_motion_authorization ... ok
+test session_tests::rejected_mutation_budget_is_terminal_and_never_increments_mutations ... ok
+test session_tests::tool_budget_cannot_be_bypassed_with_read_only_calls ... ok
+test session_tests::inference_and_reported_token_budgets_stop_before_provider_dispatch ... ok
+test session_tests::grasp_tool_schema_has_no_host_identity_override_and_defaults_to_geometry ... ok
+test session_tests::transport_failure_becomes_terminal_without_retry ... ok
+
+test result: ok. 7 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+   Doc-tests forma_goose_spike
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

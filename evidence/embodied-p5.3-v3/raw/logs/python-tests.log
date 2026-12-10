@@ -1,0 +1,7 @@
+..sssssss..................................................................../usr/lib/python3.12/zipfile/__init__.py:1620: UserWarning: Duplicate name: 'scene.json'
+  return self._open_to_write(zinfo, force_zip64=force_zip64)
+.ss
+----------------------------------------------------------------------
+Ran 80 tests in 24.893s
+
+OK (skipped=9)

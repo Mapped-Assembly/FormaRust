@@ -5,7 +5,7 @@ import {integrationState,copyIntegrationState} from './integration-state.js';
 const slice=(array,index,count,scale=1)=>Array.from(array.slice(index,index+count),v=>v*scale);
 
 /** Load a complete pinned package from a Map of relative filenames to bytes. */
-export async function openRuntime(files, packagePath='machine-package.json', taskPath='task.json', wasmOptions) {
+export async function openRuntime(files, packagePath='machine-package.json', taskPath='task.json', wasmOptions, diagnosticObserver) {
  await init(wasmOptions);
  const json=path=>JSON.parse(new TextDecoder().decode(files.get(path)));
   const pkg=json(packagePath),task=taskPath?json(taskPath):null,config=json('configuration.json');
@@ -87,7 +87,13 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
    const values=JSON.parse(controls);for(const b of bindings)state.ctrl[b.a]=values[b.id]*b.factor;
    mj.mj_step(model,state);mj.mj_forward(model,state);return JSON.stringify(feedback(state));
    };
-      const step=controls=>stepData(data,controls);
+       // Optional trusted-host recorder sees detached diagnostic samples, including rejected
+       // samples. It cannot edit the serialized feedback passed to the Rust scheduler.
+       const step=controls=>{
+        const serialized=stepData(data,controls);
+        diagnosticObserver?.(JSON.parse(serialized));
+        return serialized;
+       };
    const text=path=>new TextDecoder().decode(files.get(path));
    runtime=task?new Runtime(text(packagePath),text(taskPath),text('configuration.json'),model.opt.timestep,JSON.stringify(feedback()),step):
      Runtime.interactive(text(packagePath),text('configuration.json'),text('observation.json'),model.opt.timestep,JSON.stringify(feedback()),step,

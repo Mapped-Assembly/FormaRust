@@ -183,6 +183,8 @@ pub struct Observation {
     pub gripper: BTreeMap<String, AxisObservation>,
     /// Stable grasp is not established by instantaneous contact alone.
     pub grasped_object: Option<String>,
+    /// Persistent controller evidence; not a claim of successful lift or retention.
+    pub grasp_hold: Option<Value>,
     /// Per authorized object, measured aggregate forces on the two jaw groups.
     /// This is contact evidence, not an assertion of stable grasp.
     pub gripper_contact_force_n: BTreeMap<String, Option<[f64; 2]>>,
@@ -377,6 +379,16 @@ impl ObservationRequest {
             &self.scope,
         )
     }
+    /// Project accepted live state and persistent hold evidence from the same scheduler.
+    pub fn project_execution(
+        &self,
+        config: &Value,
+        execution: &crate::execution::Execution,
+    ) -> Result<Observation, Error> {
+        let mut result = self.project(config, execution.observation_feedback()?)?;
+        result.grasp_hold = execution.grasp_hold_report().cloned();
+        Ok(result)
+    }
 }
 
 /// Project trusted, current feedback. A faulted or stale snapshot must not be
@@ -570,6 +582,7 @@ pub fn project(
         tcp_rotation_scene_xyzw,
         gripper,
         grasped_object: None,
+        grasp_hold: None,
         gripper_contact_force_n,
         contact_pairs,
         contact_pair_force_n,

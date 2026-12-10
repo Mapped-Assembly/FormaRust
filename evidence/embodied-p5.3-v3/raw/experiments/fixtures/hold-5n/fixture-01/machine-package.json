@@ -1,0 +1,193 @@
+{
+  "format": "forma.machine-package",
+  "version": 1,
+  "definition": {
+    "machine_id": "so101-manipulation",
+    "axes": [
+      {
+        "axis_id": "shoulder_pan",
+        "unit": "degree",
+        "minimum": -109.99987525598623,
+        "maximum": 109.99987525598623,
+        "neutral": 0.0,
+        "max_rate": 30
+      },
+      {
+        "axis_id": "shoulder_lift",
+        "unit": "degree",
+        "minimum": -100.00000275052231,
+        "maximum": 100.00000275052231,
+        "neutral": -25.0,
+        "max_rate": 30
+      },
+      {
+        "axis_id": "elbow_flex",
+        "unit": "degree",
+        "minimum": -96.82986737710912,
+        "maximum": 96.82986737710912,
+        "neutral": 40.0,
+        "max_rate": 30
+      },
+      {
+        "axis_id": "wrist_flex",
+        "unit": "degree",
+        "minimum": -94.99984017946129,
+        "maximum": 94.99984017946129,
+        "neutral": 75.0,
+        "max_rate": 30
+      },
+      {
+        "axis_id": "wrist_roll",
+        "unit": "degree",
+        "minimum": -157.21086991836626,
+        "maximum": 162.78912971598044,
+        "neutral": 90.0,
+        "max_rate": 30
+      },
+      {
+        "axis_id": "gripper",
+        "unit": "degree",
+        "minimum": -9.999832398418258,
+        "maximum": 99.99999702094436,
+        "neutral": 85.0,
+        "max_rate": 45
+      }
+    ]
+  },
+  "adapter": {
+    "configuration_sha256": "45d1c5b2708e0b4286d0a12eb6866fa3330c38f3ea0ffc9ae4b1cc40e30a93cf"
+  },
+  "actions": [
+    {
+      "action_id": "arm_joints",
+      "handler": "move",
+      "parameters": {
+        "shoulder_pan": {
+          "minimum": -109.99987525598623,
+          "maximum": 109.99987525598623
+        },
+        "shoulder_lift": {
+          "minimum": -100.00000275052231,
+          "maximum": 100.00000275052231
+        },
+        "elbow_flex": {
+          "minimum": -96.82986737710912,
+          "maximum": 96.82986737710912
+        },
+        "wrist_flex": {
+          "minimum": -94.99984017946129,
+          "maximum": 94.99984017946129
+        },
+        "wrist_roll": {
+          "minimum": -157.21086991836626,
+          "maximum": 162.78912971598044
+        }
+      },
+      "parameter_axes": {
+        "shoulder_pan": "shoulder_pan",
+        "shoulder_lift": "shoulder_lift",
+        "elbow_flex": "elbow_flex",
+        "wrist_flex": "wrist_flex",
+        "wrist_roll": "wrist_roll"
+      },
+      "targets": {},
+      "rates": {
+        "shoulder_pan": 22.5,
+        "shoulder_lift": 22.5,
+        "elbow_flex": 22.5,
+        "wrist_flex": 22.5,
+        "wrist_roll": 22.5
+      },
+      "tool_parameters": [],
+      "completion": {
+        "source": "simulated",
+        "positions": true,
+        "tolerance": 1.0,
+        "conditions": [],
+        "dwell_s": 0.2,
+        "timeout_s": 12.0
+      }
+    },
+    {
+      "action_id": "open_gripper",
+      "handler": "move",
+      "parameters": {},
+      "parameter_axes": {},
+      "targets": {
+        "gripper": 85.0
+      },
+      "rates": {
+        "gripper": 33.75
+      },
+      "tool_parameters": [],
+      "completion": {
+        "source": "simulated",
+        "positions": true,
+        "tolerance": 1.0,
+        "conditions": [],
+        "dwell_s": 0.2,
+        "timeout_s": 12.0
+      }
+    },
+    {
+      "action_id": "close_gripper",
+      "handler": "grip",
+      "parameters": {
+        "position": {
+          "minimum": -9.999832398418258,
+          "maximum": 99.99999702094436
+        }
+      },
+      "parameter_axes": {
+        "position": "gripper"
+      },
+      "targets": {},
+      "rates": {
+        "gripper": 33.75
+      },
+      "tool_parameters": [],
+      "completion": {
+        "source": "simulated",
+        "positions": false,
+        "tolerance": 1.0,
+        "conditions": [],
+        "dwell_s": 0.2,
+        "timeout_s": 12.0,
+        "bilateral": {
+          "jaw_groups": [
+            [
+              "gripper"
+            ],
+            [
+              "moving_jaw_so101_v1"
+            ]
+          ],
+          "objects": [
+            "part-7ef1",
+            "part-8a07",
+            "part-b3f5"
+          ],
+          "minimum_force_n": 0.01
+        },
+        "contact_control": {
+          "maximum_force_n": 15,
+          "approach_rate_fraction": 0.4,
+          "unload_rate_fraction": 1,
+          "penetration_stop_fraction": 0.65,
+          "opening_targets": {
+            "gripper": 85.0
+          },
+          "hold": {
+            "slip_warning_mm": 2,
+            "slip_loss_mm": 8,
+            "slip_warning_deg": 10,
+            "slip_loss_deg": 30,
+            "loss_dwell_s": 0.1,
+            "minimum_hold_force_n": 5.0,
+            "reference_body": "gripper"
+          }
+        }
+      }
+    }
+  ]
+}

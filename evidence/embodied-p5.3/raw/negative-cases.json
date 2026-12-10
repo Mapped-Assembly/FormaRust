@@ -1,0 +1,31 @@
+[
+  {
+    "id": "gantry-empty-space",
+    "fixture": "/tmp/forma65-evidence/fixtures/policy-b/gantry",
+    "session": "/mnt/c/Users/isaya/code_projects/mapped-assembly/runtime-integration/FormaRust/evidence/embodied-manipulation/traces/final--gantry-final-native.json.gz",
+    "object_id": "cube",
+    "expected": "completed",
+    "policy": "policy-b",
+    "split": "negative-regression",
+    "preclosure_pose": [
+      0.1,
+      0.08,
+      0.0
+    ]
+  },
+  {
+    "id": "gantry-empty-space-matched",
+    "fixture": "/tmp/forma65-evidence/fixtures/policy-b/gantry",
+    "session": "/mnt/c/Users/isaya/code_projects/mapped-assembly/runtime-integration/FormaRust/evidence/embodied-manipulation/traces/final--gantry-final-native.json.gz",
+    "object_id": "cube",
+    "expected": "completed",
+    "policy": "policy-b",
+    "split": "negative-regression",
+    "preclosure_pose": [
+      0.1,
+      0.08,
+      0.0
+    ],
+    "matched": true
+  }
+]

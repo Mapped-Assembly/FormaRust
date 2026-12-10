@@ -1,0 +1,66 @@
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.27
+   Compiling serde_core v1.0.229
+   Compiling serde_json v1.0.154
+   Compiling memchr v2.8.3
+   Compiling syn v3.0.10
+   Compiling serde_derive v1.0.229
+   Compiling serde v1.0.229
+   Compiling forma-core v0.1.0 (/home/isayah/forma-p53-v3/repo/crates/forma-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.85s
+     Running tests/persistent-grasp.rs (target/debug/deps/persistent_grasp-97ab429e8a22e17e)
+
+running 6 tests
+test interrupted_contact_recovers_before_dwell_but_hard_fault_stops ... FAILED
+test malformed_rotation_is_unknown_not_zero_slip ... FAILED
+test translation_warning_corrects_and_loss_latches_until_regrasp ... FAILED
+test unknown_telemetry_unloads_then_latches_loss ... FAILED
+test rotational_slip_is_relative_and_latched ... FAILED
+test regulates_force_during_arm_movement_and_waiting ... FAILED
+
+failures:
+
+---- interrupted_contact_recovers_before_dwell_but_hard_fault_stops stdout ----
+
+thread 'interrupted_contact_recovers_before_dwell_but_hard_fault_stops' (2004) panicked at crates/forma-core/tests/persistent-grasp.rs:122:6:
+called `Result::unwrap()` on an `Err` value: Error { code: "EXECUTION", path: "runtime", details: None, message: "Unsupported action or invalid completion contract" }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- malformed_rotation_is_unknown_not_zero_slip stdout ----
+
+thread 'malformed_rotation_is_unknown_not_zero_slip' (2005) panicked at crates/forma-core/tests/persistent-grasp.rs:122:6:
+called `Result::unwrap()` on an `Err` value: Error { code: "EXECUTION", path: "runtime", details: None, message: "Unsupported action or invalid completion contract" }
+
+---- translation_warning_corrects_and_loss_latches_until_regrasp stdout ----
+
+thread 'translation_warning_corrects_and_loss_latches_until_regrasp' (2008) panicked at crates/forma-core/tests/persistent-grasp.rs:122:6:
+called `Result::unwrap()` on an `Err` value: Error { code: "EXECUTION", path: "runtime", details: None, message: "Unsupported action or invalid completion contract" }
+
+---- unknown_telemetry_unloads_then_latches_loss stdout ----
+
+thread 'unknown_telemetry_unloads_then_latches_loss' (2009) panicked at crates/forma-core/tests/persistent-grasp.rs:122:6:
+called `Result::unwrap()` on an `Err` value: Error { code: "EXECUTION", path: "runtime", details: None, message: "Unsupported action or invalid completion contract" }
+
+---- rotational_slip_is_relative_and_latched stdout ----
+
+thread 'rotational_slip_is_relative_and_latched' (2007) panicked at crates/forma-core/tests/persistent-grasp.rs:122:6:
+called `Result::unwrap()` on an `Err` value: Error { code: "EXECUTION", path: "runtime", details: None, message: "Unsupported action or invalid completion contract" }
+
+---- regulates_force_during_arm_movement_and_waiting stdout ----
+
+thread 'regulates_force_during_arm_movement_and_waiting' (2006) panicked at crates/forma-core/tests/persistent-grasp.rs:122:6:
+called `Result::unwrap()` on an `Err` value: Error { code: "EXECUTION", path: "runtime", details: None, message: "Unsupported action or invalid completion contract" }
+
+
+failures:
+    interrupted_contact_recovers_before_dwell_but_hard_fault_stops
+    malformed_rotation_is_unknown_not_zero_slip
+    regulates_force_during_arm_movement_and_waiting
+    rotational_slip_is_relative_and_latched
+    translation_warning_corrects_and_loss_latches_until_regrasp
+    unknown_telemetry_unloads_then_latches_loss
+
+test result: FAILED. 0 passed; 6 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p forma-core --test persistent-grasp`

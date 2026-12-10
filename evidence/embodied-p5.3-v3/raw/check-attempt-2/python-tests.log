@@ -1,0 +1,187 @@
+EEEEEEEEE..EEE
+======================================================================
+ERROR: test_agent_demo (unittest.loader._FailedTest.test_agent_demo)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: test_agent_demo
+Traceback (most recent call last):
+  File "/usr/lib/python3.12/unittest/loader.py", line 394, in _find_test_path
+    module = self._get_module_from_name(name)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/unittest/loader.py", line 337, in _get_module_from_name
+    __import__(name)
+  File "/home/isayah/forma-p53-v3/repo/tests/test_agent_demo.py", line 10, in <module>
+    from forma_client.processes import DemoProcesses
+ModuleNotFoundError: No module named 'forma_client'
+
+
+======================================================================
+ERROR: test_authoring (unittest.loader._FailedTest.test_authoring)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: test_authoring
+Traceback (most recent call last):
+  File "/usr/lib/python3.12/unittest/loader.py", line 394, in _find_test_path
+    module = self._get_module_from_name(name)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/unittest/loader.py", line 337, in _get_module_from_name
+    __import__(name)
+  File "/home/isayah/forma-p53-v3/repo/tests/test_authoring.py", line 17, in <module>
+    from forma_client import Client
+ModuleNotFoundError: No module named 'forma_client'
+
+
+======================================================================
+ERROR: test_dependencies (unittest.loader._FailedTest.test_dependencies)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: test_dependencies
+Traceback (most recent call last):
+  File "/usr/lib/python3.12/unittest/loader.py", line 394, in _find_test_path
+    module = self._get_module_from_name(name)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/unittest/loader.py", line 337, in _get_module_from_name
+    __import__(name)
+  File "/home/isayah/forma-p53-v3/repo/tests/test_dependencies.py", line 8, in <module>
+    from forma_client import ServiceError
+ModuleNotFoundError: No module named 'forma_client'
+
+
+======================================================================
+ERROR: test_eco (unittest.loader._FailedTest.test_eco)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: test_eco
+Traceback (most recent call last):
+  File "/usr/lib/python3.12/unittest/loader.py", line 394, in _find_test_path
+    module = self._get_module_from_name(name)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/unittest/loader.py", line 337, in _get_module_from_name
+    __import__(name)
+  File "/home/isayah/forma-p53-v3/repo/tests/test_eco.py", line 11, in <module>
+    from forma_client import ServiceError
+ModuleNotFoundError: No module named 'forma_client'
+
+
+======================================================================
+ERROR: test_http (unittest.loader._FailedTest.test_http)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: test_http
+Traceback (most recent call last):
+  File "/usr/lib/python3.12/unittest/loader.py", line 394, in _find_test_path
+    module = self._get_module_from_name(name)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/unittest/loader.py", line 337, in _get_module_from_name
+    __import__(name)
+  File "/home/isayah/forma-p53-v3/repo/tests/test_http.py", line 19, in <module>
+    from forma_client import Client, ServiceError
+ModuleNotFoundError: No module named 'forma_client'
+
+
+======================================================================
+ERROR: test_identity (unittest.loader._FailedTest.test_identity)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: test_identity
+Traceback (most recent call last):
+  File "/usr/lib/python3.12/unittest/loader.py", line 394, in _find_test_path
+    module = self._get_module_from_name(name)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/unittest/loader.py", line 337, in _get_module_from_name
+    __import__(name)
+  File "/home/isayah/forma-p53-v3/repo/tests/test_identity.py", line 13, in <module>
+    from forma_client import Client, ServiceError
+ModuleNotFoundError: No module named 'forma_client'
+
+
+======================================================================
+ERROR: test_jobs (unittest.loader._FailedTest.test_jobs)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: test_jobs
+Traceback (most recent call last):
+  File "/usr/lib/python3.12/unittest/loader.py", line 394, in _find_test_path
+    module = self._get_module_from_name(name)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/unittest/loader.py", line 337, in _get_module_from_name
+    __import__(name)
+  File "/home/isayah/forma-p53-v3/repo/tests/test_jobs.py", line 14, in <module>
+    from forma_client import Client, ServiceError
+ModuleNotFoundError: No module named 'forma_client'
+
+
+======================================================================
+ERROR: test_persistence (unittest.loader._FailedTest.test_persistence)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: test_persistence
+Traceback (most recent call last):
+  File "/usr/lib/python3.12/unittest/loader.py", line 394, in _find_test_path
+    module = self._get_module_from_name(name)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/unittest/loader.py", line 337, in _get_module_from_name
+    __import__(name)
+  File "/home/isayah/forma-p53-v3/repo/tests/test_persistence.py", line 9, in <module>
+    from forma_client import Client, ServiceError
+ModuleNotFoundError: No module named 'forma_client'
+
+
+======================================================================
+ERROR: test_publications (unittest.loader._FailedTest.test_publications)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: test_publications
+Traceback (most recent call last):
+  File "/usr/lib/python3.12/unittest/loader.py", line 394, in _find_test_path
+    module = self._get_module_from_name(name)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/unittest/loader.py", line 337, in _get_module_from_name
+    __import__(name)
+  File "/home/isayah/forma-p53-v3/repo/tests/test_publications.py", line 15, in <module>
+    from forma_client import Client, ServiceError
+ModuleNotFoundError: No module named 'forma_client'
+
+
+======================================================================
+ERROR: test_runtime_detach (unittest.loader._FailedTest.test_runtime_detach)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: test_runtime_detach
+Traceback (most recent call last):
+  File "/usr/lib/python3.12/unittest/loader.py", line 394, in _find_test_path
+    module = self._get_module_from_name(name)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/unittest/loader.py", line 337, in _get_module_from_name
+    __import__(name)
+  File "/home/isayah/forma-p53-v3/repo/tests/test_runtime_detach.py", line 9, in <module>
+    from forma_client import ServiceError
+ModuleNotFoundError: No module named 'forma_client'
+
+
+======================================================================
+ERROR: test_scene_package (unittest.loader._FailedTest.test_scene_package)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: test_scene_package
+Traceback (most recent call last):
+  File "/usr/lib/python3.12/unittest/loader.py", line 394, in _find_test_path
+    module = self._get_module_from_name(name)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/unittest/loader.py", line 337, in _get_module_from_name
+    __import__(name)
+  File "/home/isayah/forma-p53-v3/repo/tests/test_scene_package.py", line 8, in <module>
+    from test_http import BINARY
+  File "/home/isayah/forma-p53-v3/repo/tests/test_http.py", line 19, in <module>
+    from forma_client import Client, ServiceError
+ModuleNotFoundError: No module named 'forma_client'
+
+
+======================================================================
+ERROR: test_workspace (unittest.loader._FailedTest.test_workspace)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: test_workspace
+Traceback (most recent call last):
+  File "/usr/lib/python3.12/unittest/loader.py", line 394, in _find_test_path
+    module = self._get_module_from_name(name)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/unittest/loader.py", line 337, in _get_module_from_name
+    __import__(name)
+  File "/home/isayah/forma-p53-v3/repo/tests/test_workspace.py", line 16, in <module>
+    from forma_client import Client, ServiceError
+ModuleNotFoundError: No module named 'forma_client'
+
+
+----------------------------------------------------------------------
+Ran 14 tests in 0.007s
+
+FAILED (errors=12)

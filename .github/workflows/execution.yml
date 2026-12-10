@@ -43,3 +43,30 @@ jobs:
           node scripts/test-grasp-package.mjs
           python scripts/validate-grasp-feasibility.py target/debug/forma-service fixtures/grasp-gantry/cases.json /tmp/grasp-native
           node scripts/validate-grasp-feasibility.mjs fixtures/grasp-gantry/cases.json /tmp/grasp-wasm
+          python scripts/prepare-regulated-closure.py fixtures/grasp-gantry /tmp/regulated-gantry --close-action close_gripper --open-action open_gripper --maximum-force-n 15 --approach-rate-fraction 0.4 --unload-rate-fraction 1 --penetration-stop-fraction 0.65
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          cases=json.loads(Path('fixtures/grasp-gantry/cases.json').read_text())
+          cases[0]['fixture']='/tmp/regulated-gantry'
+          cases.append(dict(cases[0],id='gantry-matched',matched=True))
+          Path('/tmp/regulated-cases.json').write_text(json.dumps(cases))
+          PY
+          python scripts/validate-contact-closure.py target/debug/forma-service /tmp/regulated-cases.json /tmp/regulated-native
+          node scripts/validate-contact-closure.mjs /tmp/regulated-cases.json /tmp/regulated-wasm
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          package=json.loads(Path('fixtures/grasp-gantry/machine-package.json').read_text())
+          close=next(a for a in package['actions'] if a['action_id']=='close_gripper')
+          hold=dict(minimum_hold_force_n=2,reference_body=close['completion']['bilateral']['jaw_groups'][0][0],
+              slip_warning_mm=2,slip_loss_mm=8,slip_warning_deg=10,slip_loss_deg=30,loss_dwell_s=.1)
+          Path('/tmp/hold-policy.json').write_text(json.dumps(hold))
+          cases=json.loads(Path('fixtures/grasp-gantry/cases.json').read_text())
+          cases[0].update(fixture='/tmp/persistent-gantry',generation='v3',release_cycle=True,skip_preview=True)
+          cases.append(dict(cases[0],id='gantry-persistent-matched',release_cycle=False,matched=True,skip_preview=False))
+          Path('/tmp/persistent-cases.json').write_text(json.dumps(cases))
+          PY
+          python scripts/prepare-regulated-closure.py fixtures/grasp-gantry /tmp/persistent-gantry --close-action close_gripper --open-action open_gripper --maximum-force-n 15 --approach-rate-fraction 0.4 --unload-rate-fraction 1 --penetration-stop-fraction 0.65 --hold-policy /tmp/hold-policy.json
+          python scripts/validate-contact-closure.py target/debug/forma-service /tmp/persistent-cases.json /tmp/persistent-native
+          node scripts/validate-contact-closure.mjs /tmp/persistent-cases.json /tmp/persistent-wasm

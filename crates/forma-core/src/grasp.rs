@@ -440,8 +440,11 @@ pub fn dynamic_preview<P: crate::execution::Physics>(
                 geometry_bodies,
             )
         };
+        let physical_fault = fault.is_some();
         stages.push(json!({"stage":stage,"status":if bounded.exhausted {"preview_budget_exhausted"} else {receipt_status},"preview_time_s":fork.time_s()-start,
             "target_contact_completed":stage=="closing" && receipt_status=="completed" && matched_object,
+            "closure_measurements":receipt.and_then(|r|r.get("closure_measurements")),
+            "contact_control":receipt.and_then(|r|r.get("contact_control")),
             "fault_diagnostic":fault}));
         if bounded.exhausted {
             status = "preview_budget_exhausted";
@@ -452,7 +455,13 @@ pub fn dynamic_preview<P: crate::execution::Physics>(
             break;
         }
         if receipt_status == "faulted" {
-            status = "predicted_physical_fault";
+            // A controller deadline can stop a valid-state run without a
+            // rejected physics sample. Do not invent a physical collision.
+            status = if physical_fault {
+                "predicted_physical_fault"
+            } else {
+                "preview_action_not_completed"
+            };
             break;
         }
         if receipt_status != "completed" {
