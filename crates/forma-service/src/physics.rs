@@ -202,9 +202,13 @@ impl Engine {
     }
     /// Read actual joint positions, contact forces and body poses from MuJoCo.
     fn feedback(&self) -> Feedback {
+        self.feedback_for(self.data)
+    }
+
+    fn feedback_for(&self, data: *mut mjData) -> Feedback {
         unsafe {
             let m = &*self.model;
-            let d = &*self.data;
+            let d = &*data;
             let mut observations = BTreeMap::new();
             observations.insert("max_penetration_mm".into(), 0.0);
             observations.insert("contact_pairs_complete".into(), 1.0);
@@ -216,7 +220,7 @@ impl Engine {
             for i in 0..d.ncon as usize {
                 let c = &*d.contact.add(i);
                 let mut force = [0.0; 6];
-                mj_contactForce(self.model, self.data, i as i32, force.as_mut_ptr());
+                mj_contactForce(self.model, data, i as i32, force.as_mut_ptr());
                 let max = observations.get_mut("max_penetration_mm").unwrap();
                 *max = f64::max(*max, -c.dist * 1000.0);
                 if c.geom.iter().all(|g| *g >= 0) {
@@ -261,7 +265,7 @@ impl Engine {
                 }
                 observations.insert(format!("body:{name}:travel_mm"), squared.sqrt() * 1000.0);
                 let mut velocity = [0.0; 6];
-                mj_objectVelocity(self.model, self.data, 1, i as i32, velocity.as_mut_ptr(), 0);
+                mj_objectVelocity(self.model, data, 1, i as i32, velocity.as_mut_ptr(), 0);
                 observations.insert(
                     format!("body:{name}:linear_speed_m_s"),
                     velocity[3..].iter().map(|v| v * v).sum::<f64>().sqrt(),
@@ -466,19 +470,52 @@ fn grasp_feasibility(
     result["runtime_revision"] = json!(goal.expected_revision);
     result["epoch"] = json!(goal.epoch);
     result["ik"] = solved;
+    if goal.dynamic {
+        let dynamic_data = Scratch(unsafe { mj_makeData(engine.model) });
+        if dynamic_data.0.is_null() {
+            return Err(err("Cannot allocate dynamic preview state"));
+        }
+        // Copy all integration state, including controls, velocities and solver warm start.
+        unsafe { mj_copyData(dynamic_data.0, engine.model, engine.data); }
+        let m = unsafe { &*engine.model };
+        let geometry_bodies = (0..m.ngeom as usize).map(|id| (
+            engine.name(5,id), engine.name(1, unsafe { *m.geom_bodyid.add(id) } as usize)
+        )).collect();
+        let mut fork = PreviewEngine { engine, scratch: dynamic_data };
+        result["dynamic"] = forma_core::grasp::dynamic_preview(
+            execution, config, request, goal, &arm_targets, &mut fork, &geometry_bodies
+        )?;
+    }
     Ok(result)
+}
+
+impl Engine {
+    fn step_data(&self, data: *mut mjData, controls: &BTreeMap<String, f64>) -> Feedback {
+        unsafe {
+            for b in &self.bindings {
+                *(*data).ctrl.add(b.a) = controls[&b.id] * b.factor;
+            }
+            mj_step(self.model, data);
+            mj_forward(self.model, data);
+        }
+        self.feedback_for(data)
+    }
 }
 
 impl Physics for Engine {
     fn step(&mut self, controls: &BTreeMap<String, f64>) -> Result<Feedback, Error> {
-        unsafe {
-            for b in &self.bindings {
-                *(*self.data).ctrl.add(b.a) = controls[&b.id] * b.factor;
-            }
-            mj_step(self.model, self.data);
-            mj_forward(self.model, self.data);
-        }
-        Ok(self.feedback())
+        Ok(self.step_data(self.data, controls))
+    }
+}
+
+/// Non-authoritative MuJoCo data; the immutable model is borrowed from live.
+struct PreviewEngine<'a> {
+    engine: &'a Engine,
+    scratch: Scratch,
+}
+impl Physics for PreviewEngine<'_> {
+    fn step(&mut self, controls: &BTreeMap<String, f64>) -> Result<Feedback, Error> {
+        Ok(self.engine.step_data(self.scratch.0, controls))
     }
 }
 /// Execute a saved package with the exact task engine exported through WASM.
