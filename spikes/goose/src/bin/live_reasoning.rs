@@ -248,6 +248,7 @@ struct Physical {
     input: ChildStdin,
     output: std::sync::mpsc::Receiver<std::io::Result<String>>,
     failed: bool,
+    last_fault_diagnostic: Option<Value>,
 }
 impl Drop for Physical {
     fn drop(&mut self) {
@@ -278,6 +279,7 @@ impl Physical {
             input,
             output,
             failed: false,
+            last_fault_diagnostic: None,
         };
         if result.read()?["ready"] != true {
             bail!("native runtime not ready");
@@ -292,6 +294,7 @@ impl Physical {
         Ok(serde_json::from_str(&line)?)
     }
     fn call(&mut self, command: Value) -> Result<Value> {
+        self.last_fault_diagnostic = None;
         journal(&json!({"event":"native_request","command":command}))?;
         if self.failed {
             bail!("Native transport is terminal");
@@ -307,6 +310,7 @@ impl Physical {
             bail!("Malformed native reply");
         }
         self.failed = false;
+        self.last_fault_diagnostic = reply.get("fault_diagnostic").filter(|v| !v.is_null()).cloned();
         if reply["ok"] != true {
             bail!("runtime rejected request: {}", reply["error"]);
         }
@@ -471,10 +475,14 @@ fn physical_call(
         .ok_or_else(|| ErrorData::internal_error("No runtime", None))?;
     let mut runtime = physical.lock().unwrap();
     let result = runtime.call(command.clone());
-    if runtime.failed {
+    let diagnostic = runtime.last_fault_diagnostic.clone();
+    if runtime.failed || diagnostic.is_some() {
         trace.terminal = true;
     }
-    let entry = json!({"tool":tool,"command":command,"result":result.as_ref().ok(),"error":result.as_ref().err().map(ToString::to_string)});
+    let mut entry = json!({"tool":tool,"command":command,"result":result.as_ref().ok(),"error":result.as_ref().err().map(ToString::to_string)});
+    if let Some(diagnostic) = &diagnostic {
+        entry["fault_diagnostic"] = diagnostic.clone();
+    }
     trace.timeline.push(entry.clone());
     if mutation {
         trace.physical_calls.push(entry);
@@ -486,7 +494,9 @@ fn physical_call(
     {
         trace.terminal = true;
     }
-    let mut result = result.map_err(tool_error)?;
+    let mut result = result.map_err(|error| {
+        ErrorData::internal_error(error.to_string(), diagnostic)
+    })?;
     // High frequency samples stay in the trace, not the model context.
     if let Some(object) = result.as_object_mut() {
         object.remove("recorded_observations");
