@@ -158,6 +158,7 @@ pub struct ActionRequest {
 }
 
 /// Rust-owned execution state, shared by native and WASM hosts.
+#[derive(Clone)]
 pub struct Execution {
     limits: Value,
     interactive: Option<Interactive>,
@@ -178,6 +179,7 @@ pub struct Execution {
     error: Option<String>,
     fault_diagnostic: Option<Value>,
 }
+#[derive(Clone)]
 struct Interactive {
     epoch: String,
     revision: u64,
@@ -526,6 +528,31 @@ impl Execution {
         }
         Ok(result)
     }
+    /// Fork the scheduler for a disposable, non-authoritative physics experiment.
+    /// The caller must supply independent engine data copied from the same live instant.
+    /// Existing receipts are not needed for a hypothetical action and are discarded.
+    pub fn fork_preview(&self) -> Result<Self, Error> {
+        if self.status != "waiting_for_action" || self.interactive.is_none() {
+            return Err(fail("Preview requires idle interactive execution"));
+        }
+        let mut fork = self.clone();
+        let session = fork.interactive.as_mut().expect("interactive checked");
+        session.requests.clear();
+        session.active = None;
+        fork.receipts.clear();
+        Ok(fork)
+    }
+
+    /// Current validated simulation time, without serializing execution history.
+    pub fn time_s(&self) -> f64 {
+        self.feedback.time_s
+    }
+
+    /// True while the canonical scheduler is executing an accepted action.
+    pub fn is_running(&self) -> bool {
+        self.status == "running"
+    }
+
     /// Resolve one hypothetical action using the same authorization and bounds as live dispatch.
     /// This does not allocate a request, advance a revision, or change actuator controls.
     pub fn preview_action(
