@@ -49,6 +49,93 @@ fn norm(v: [f64; 3]) -> f64 {
     v.iter().map(|x| x * x).sum::<f64>().sqrt()
 }
 
+/// Resolve an authorized scene-space query through a host-owned scratch FK adapter.
+/// Axis names, units, limits and tool identity are supplied exclusively by the pinned contract.
+pub fn solve_scoped(
+    config: &serde_json::Value,
+    request: &crate::observation::ObservationRequest,
+    feedback: &crate::execution::Feedback,
+    position_scene_m: [f64; 3],
+    tool_z_scene: Option<[f64; 3]>,
+    mut fk: impl FnMut(&std::collections::BTreeMap<String, f64>) -> Result<Pose, Error>,
+) -> Result<serde_json::Value, Error> {
+    let contract = &config["cartesian"];
+    let site = request
+        .scope
+        .tcp_site
+        .as_ref()
+        .ok_or_else(|| fail("No authorized TCP"))?;
+    if contract["site"].as_str() != Some(site.as_str()) {
+        return Err(fail("Cartesian TCP not authorized"));
+    }
+    let ids = contract["axes"]
+        .as_array()
+        .ok_or_else(|| fail("Missing Cartesian axes"))?;
+    let mut axes = Vec::new();
+    let mut joints = Vec::new();
+    let mut seen = std::collections::BTreeSet::new();
+    for id in ids {
+        let id = id.as_str().ok_or_else(|| fail("Invalid Cartesian axis"))?;
+        if !seen.insert(id)
+            || !request.scope.axes.contains(id)
+            || request.scope.gripper_axes.contains(id)
+        {
+            return Err(fail("Unauthorized or duplicate Cartesian axis"));
+        }
+        let axis = config["definition"]["axes"]
+            .as_array()
+            .and_then(|a| a.iter().find(|a| a["axis_id"] == id))
+            .ok_or_else(|| fail("Missing axis limits"))?;
+        let factor = match axis["unit"].as_str() {
+            Some("degree") => std::f64::consts::PI / 180.0,
+            Some("mm") => 0.001,
+            _ => return Err(fail("Unsupported IK axis unit")),
+        };
+        joints.push(Joint {
+            initial: *feedback
+                .positions
+                .get(id)
+                .ok_or_else(|| fail("Missing measured joint"))?
+                * factor,
+            minimum: axis["minimum"]
+                .as_f64()
+                .ok_or_else(|| fail("Missing lower limit"))?
+                * factor,
+            maximum: axis["maximum"]
+                .as_f64()
+                .ok_or_else(|| fail("Missing upper limit"))?
+                * factor,
+        });
+        axes.push((id.to_string(), factor));
+    }
+    request.frame.validate()?;
+    let inverse = |v: [f64; 3]| -> [f64; 3] {
+        std::array::from_fn(|i| (0..3).map(|j| request.frame.rotation[j][i] * v[j]).sum())
+    };
+    let goal = Goal {
+        position: inverse(std::array::from_fn(|i| {
+            position_scene_m[i] - request.frame.translation_m[i]
+        })),
+        tool_z: tool_z_scene.map(inverse),
+    };
+    let solution = solve(&joints, goal, |q| {
+        fk(&axes
+            .iter()
+            .zip(q)
+            .map(|((id, _), v)| (id.clone(), *v))
+            .collect())
+    })?;
+    let targets: std::collections::BTreeMap<_, _> = axes
+        .iter()
+        .zip(&solution.joints)
+        .map(|((id, factor), value)| (id.clone(), value / factor))
+        .collect();
+    Ok(
+        serde_json::json!({"reachable":true,"targets":targets,"position_error_m":solution.error_m,
+        "direction_error":solution.direction_error,"executed":false,"path_verified":false}),
+    )
+}
+
 fn residual(goal: Goal, pose: Pose) -> [f64; 6] {
     std::array::from_fn(|i| {
         if i < 3 {

@@ -29,7 +29,7 @@ def write_json(path: Path, value: Any) -> None:
     path.write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")
 
 
-def prepare(source: Path, output: Path) -> None:
+def prepare(source: Path, output: Path, cube_xy=(.22, .025), target_xy=(.20, -.10), distractor=False) -> None:
     """Generate model, machine package and host-scoped observation contract."""
     import mujoco
 
@@ -62,12 +62,18 @@ def prepare(source: Path, output: Path) -> None:
     # Same position, orientation aligned to the gripper body as in the reference IK.
     ET.SubElement(gripper, "site", name="manipulation_tcp", pos=upstream_tcp.attrib["pos"], quat="1 0 0 0")
     ET.SubElement(world, "geom", name="table", type="plane", size=".5 .5 .02", friction="1 .01 .001")
-    cube = ET.SubElement(world, "body", name="task_cube", pos=".22 .025 .015")
+    cube = ET.SubElement(world, "body", name="task_cube", pos=f"{cube_xy[0]} {cube_xy[1]} .015")
     ET.SubElement(cube, "freejoint", name="cube_free")
     ET.SubElement(cube, "geom", name="task_cube", type="box", size=".015 .015 .015", mass=".025",
                   rgba="1 .35 .08 1", friction="1.5 .01 .001", condim="6", solref=".01 1")
+    if distractor:
+        spare = ET.SubElement(world, "body", name="spare_payload", pos=".30 .16 .015")
+        ET.SubElement(spare, "freejoint", name="spare_free")
+        ET.SubElement(spare, "geom", name="spare_geom", type="box", size=".015 .015 .015",
+                      mass=".025", rgba=".2 .4 .9 1", friction="1.5 .01 .001",
+                      condim="6", solref=".01 1")
     # Preserve the known flat placement benchmark before introducing container walls.
-    target = ET.SubElement(world, "body", name="target_zone", pos=".20 -.10 .0005")
+    target = ET.SubElement(world, "body", name="target_zone", pos=f"{target_xy[0]} {target_xy[1]} .0005")
     ET.SubElement(target, "geom", name="target_zone", type="cylinder", size=".035 .0005",
                   rgba=".1 .7 .45 .65", contype="0", conaffinity="0")
     for index, geom in enumerate(root.findall(".//worldbody//geom")):
@@ -83,29 +89,38 @@ def prepare(source: Path, output: Path) -> None:
         axes.append(dict(axis_id=name, unit="degree", minimum=minimum, maximum=maximum,
                          neutral=neutral, max_rate=45 if name == "gripper" else 30))
     definition = dict(machine_id="so101-manipulation", axes=axes)
+    contact = dict(jaw_groups=[["gripper"], ["moving_jaw_so101_v1"]],
+                   objects=[model.body(i).name for i in range(1, model.nbody)
+                            if any(model.jnt_type[j] == 0 for j in
+                                   range(model.body_jntadr[i], model.body_jntadr[i]+model.body_jntnum[i]))],
+                   minimum_force_n=.01)
     def action(name: str, targets: dict[str, float], *, grip: bool = False) -> dict[str, Any]:
         """Construct a primitive, not a manipulation sequence."""
         conditions = []
-        if grip:
-            for jaw in ("gripper", "moving_jaw_so101_v1"):
-                key = "body_contact:" + json.dumps(sorted([jaw, "task_cube"]), separators=(",", ":"))
-                conditions.append(dict(observation=key, operator="gte", value=0.01))
-        return dict(action_id=name, handler="grip" if grip else "move", parameters={}, parameter_axes={},
+        result = dict(action_id=name, handler="grip" if grip else "move", parameters={}, parameter_axes={},
                     targets=targets, rates={k: 33.75 if k == "gripper" else 22.5 for k in targets},
                     tool_parameters=[], completion=dict(source="simulated", positions=not grip,
                     tolerance=1.0, conditions=conditions, dwell_s=0.2, timeout_s=12.0))
+        if grip:
+            result["completion"]["bilateral"] = contact
+        return result
     arm = action("arm_joints", {})
     arm["parameters"] = {a["axis_id"]: dict(minimum=a["minimum"], maximum=a["maximum"]) for a in axes[:-1]}
     arm["parameter_axes"] = {name: name for name in JOINTS[:-1]}
     arm["rates"] = {name: 22.5 for name in JOINTS[:-1]}
-    actions = [arm, action("open_gripper", {"gripper": 85.0}), action("close_on_cube", {"gripper": 0.0}, grip=True)]
+    close = action("close_gripper", {}, grip=True)
+    close["parameters"] = {"position": dict(minimum=axes[-1]["minimum"], maximum=axes[-1]["maximum"])}
+    close["parameter_axes"] = {"position": "gripper"}
+    close["rates"] = {"gripper": 33.75}
+    actions = [arm, action("open_gripper", {"gripper": 85.0}), close]
     artifacts = [dict(path=p.relative_to(output).as_posix(), sha256=digest(p.read_bytes()))
                  for p in [model_path, *sorted((output / "assets").rglob("*.stl"))]]
     config = dict(format="forma.mujoco-joints", version=1, definition=definition, model="model.xml",
                   artifacts=artifacts, bindings={name: dict(joint=name, actuator=name, control="position") for name in JOINTS},
                   physical_limits=dict(penetration_mm=3.0, joint_linear_mm=1.0, joint_angular_degree=1.0,
                                        check_gravity_at_neutral=True),
-                  interactive_actions=[a["action_id"] for a in actions],
+                   interactive_actions=[a["action_id"] for a in actions],
+                   gripper_contact=contact,
                   cartesian=dict(site="manipulation_tcp", axes=list(JOINTS[:-1]), action_id="arm_joints"))
     pin = digest(json.dumps(config, sort_keys=True, separators=(",", ":"), allow_nan=False).encode())
     # Rust serde_json may normalize floating-point formatting differently; local validation
@@ -116,7 +131,10 @@ def prepare(source: Path, output: Path) -> None:
     # Cube and zone dimensions are authored geometry; jaw envelopes are computed
     # from the actual upstream collision mesh bounds by the local integration test.
     dimensions = {"cube": [.03, .03, .03], "target": [.07, .001, .07],
-                  "fixed-jaw": [.07, .12, .04], "moving-jaw": [.04, .10, .04]}
+                   "fixed-jaw": [.07, .12, .04], "moving-jaw": [.04, .10, .04]}
+    if distractor:
+        bodies["distractor"] = "spare_payload"
+        dimensions["distractor"] = [.03, .03, .03]
     assets = [dict(id=f"{key}-asset", source_digest=digest((key+pin).encode()),
                    dimensions_xyz_m=dimensions[key], project_revision=None) for key in bodies]
     instances = [dict(id=key, name=key, asset_id=f"{key}-asset", cloud_version_id=None, parent_id=None,
@@ -141,8 +159,11 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--cube-xy", type=float, nargs=2, default=[.22, .025])
+    parser.add_argument("--target-xy", type=float, nargs=2, default=[.20, -.10])
+    parser.add_argument("--distractor", action="store_true", help="Add a second eligible free body to test dynamic contact selection")
     args = parser.parse_args()
-    prepare(args.source, args.output)
+    prepare(args.source, args.output, args.cube_xy, args.target_xy, args.distractor)
 
 
 if __name__ == "__main__":

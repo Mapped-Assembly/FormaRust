@@ -52,6 +52,77 @@ struct Completion {
     conditions: Vec<Condition>,
     dwell_s: f64,
     timeout_s: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    bilateral: Option<BilateralContact>,
+}
+/// Host-declared jaw groups and eligible scene bodies; no object is selected by a command.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct BilateralContact {
+    /// Two disjoint sets of physical jaw body names.
+    pub jaw_groups: [Vec<String>; 2],
+    /// Authorized candidate bodies, discovered from the host scene.
+    pub objects: Vec<String>,
+    /// Minimum aggregate normal force on each jaw side.
+    pub minimum_force_n: f64,
+}
+impl BilateralContact {
+    /// Validate the contact contract against known engine participants.
+    pub fn validate(&self, feedback: &Feedback) -> Result<(), Error> {
+        let a: std::collections::BTreeSet<_> = self.jaw_groups[0].iter().collect();
+        let b: std::collections::BTreeSet<_> = self.jaw_groups[1].iter().collect();
+        if a.is_empty()
+            || b.is_empty()
+            || !a.is_disjoint(&b)
+            || a.len() != self.jaw_groups[0].len()
+            || b.len() != self.jaw_groups[1].len()
+            || self
+                .objects
+                .iter()
+                .collect::<std::collections::BTreeSet<_>>()
+                .len()
+                != self.objects.len()
+            || self.objects.is_empty()
+            || !self.minimum_force_n.is_finite()
+            || self.minimum_force_n <= 0.0
+            || self.objects.iter().any(|o| a.contains(o) || b.contains(o))
+            || self
+                .jaw_groups
+                .iter()
+                .flatten()
+                .chain(self.objects.iter())
+                .any(|body| {
+                    !feedback
+                        .observations
+                        .contains_key(&format!("body:{body}:x_mm"))
+                })
+        {
+            return Err(fail(
+                "Invalid bilateral contact participants or force threshold",
+            ));
+        }
+        Ok(())
+    }
+    /// Measured forces for every candidate; absent/incomplete contact telemetry remains unknown.
+    pub fn forces(&self, feedback: &Feedback) -> BTreeMap<String, Option<[f64; 2]>> {
+        self.objects
+            .iter()
+            .map(|object| {
+                let mut forces = [0.0; 2];
+                for (side, jaws) in self.jaw_groups.iter().enumerate() {
+                    for jaw in jaws {
+                        let mut pair = [jaw, object];
+                        pair.sort();
+                        let key = format!("body_contact:{}", serde_json::to_string(&pair).unwrap());
+                        let Some(force) = observed(feedback, &key) else {
+                            return (object.clone(), None);
+                        };
+                        forces[side] += force;
+                    }
+                }
+                (object.clone(), Some(forces))
+            })
+            .collect()
+    }
 }
 #[derive(Clone, Deserialize)]
 struct Action {
@@ -98,6 +169,7 @@ pub struct Execution {
     elapsed: f64,
     duration: f64,
     satisfied: Option<f64>,
+    contact_candidate: Option<String>,
     timestep: f64,
     remainder: f64,
     status: String,
@@ -152,6 +224,12 @@ fn observed(feedback: &Feedback, key: &str) -> Option<f64> {
 // forces, not an assertion that the object is stably grasped.
 fn contact_completion(action: &Action) -> bool {
     let c = &action.completion;
+    if c.bilateral.is_some() {
+        return action.handler == "grip"
+            && !c.positions
+            && c.dwell_s > 0.0
+            && c.conditions.is_empty();
+    }
     if action.handler != "grip" || c.positions || c.dwell_s <= 0.0 || c.conditions.len() != 2 {
         return false;
     }
@@ -191,7 +269,11 @@ fn validate_invocation(
     }
     let a = matches[0].clone();
     let c = &a.completion;
+    if let Some(contact) = &c.bilateral {
+        contact.validate(initial)?;
+    }
     if (a.handler != "move" && !contact_completion(&a))
+        || (c.bilateral.is_some() && !contact_completion(&a))
         || !a.tool_parameters.is_empty()
         || c.source != "simulated"
         || ![c.tolerance, c.dwell_s, c.timeout_s]
@@ -428,6 +510,7 @@ impl Execution {
             elapsed: 0.0,
             duration: 0.0,
             satisfied: None,
+            contact_candidate: None,
             timestep,
             remainder: 0.0,
             status: status.into(),
@@ -463,6 +546,32 @@ impl Execution {
 
     /// Accept one authorized action on the existing engine. Exact retries return
     /// the original/current request receipt without stepping or dispatching twice.
+    pub fn dispatch_gripper(
+        &mut self,
+        request: ActionRequest,
+        gripper_axes: &std::collections::BTreeSet<String>,
+    ) -> Result<Value, Error> {
+        let definition = self
+            .interactive
+            .as_ref()
+            .and_then(|s| {
+                s.definitions
+                    .iter()
+                    .find(|a| a.action_id == request.action_id)
+            })
+            .ok_or_else(|| fail("Gripper action not authorized"))?;
+        if definition
+            .targets
+            .keys()
+            .chain(definition.parameter_axes.values())
+            .any(|axis| !gripper_axes.contains(axis))
+        {
+            return Err(fail("Action is not a scoped gripper action"));
+        }
+        self.dispatch(request)
+    }
+
+    /// Accept one revision-checked package invocation without host-specific task logic.
     pub fn dispatch(&mut self, request: ActionRequest) -> Result<Value, Error> {
         let session = self
             .interactive
@@ -552,6 +661,7 @@ impl Execution {
         self.starts = self.controls.clone();
         self.elapsed = 0.0;
         self.satisfied = None;
+        self.contact_candidate = None;
         let (action, targets) = &self.actions[self.current];
         self.duration = targets
             .iter()
@@ -657,7 +767,7 @@ impl Execution {
     }
     fn tick<P: Physics>(&mut self, physics: &mut P) -> Result<(), Error> {
         self.elapsed += self.timestep;
-        let (action, targets) = &self.actions[self.current];
+        let (_, targets) = &self.actions[self.current];
         let fraction = if self.duration == 0.0 {
             1.0
         } else {
@@ -669,18 +779,25 @@ impl Execution {
                 self.starts[id] + (target - self.starts[id]) * fraction,
             );
         }
-        let feedback = physics.step(&self.controls)?;
-        self.validate_feedback(&feedback)?;
-        if (feedback.time_s - self.feedback.time_s - self.timestep).abs() > 1e-7 {
-            return Err(fail("Physics clock did not advance exactly one step"));
-        }
-        self.feedback = feedback;
-        // A validated physics step changes observable state.
-        if let Some(session) = self.interactive.as_mut() {
-            session.revision = session.revision.saturating_add(1);
-        }
+        self.sample(physics)?;
+        let (action, targets) = &self.actions[self.current];
         let c = &action.completion;
+        let candidate = c.bilateral.as_ref().and_then(|contract| {
+            contract
+                .forces(&self.feedback)
+                .into_iter()
+                .find_map(|(object, forces)| {
+                    forces
+                        .filter(|f| f.iter().all(|v| *v >= contract.minimum_force_n))
+                        .map(|_| object)
+                })
+        });
+        if candidate != self.contact_candidate {
+            self.satisfied = None;
+            self.contact_candidate = candidate.clone();
+        }
         let matches = fraction >= 1.0
+            && (c.bilateral.is_none() || candidate.is_some())
             && (!c.positions
                 || targets
                     .iter()
@@ -702,7 +819,7 @@ impl Execution {
         } else {
             let since = *self.satisfied.get_or_insert(self.feedback.time_s);
             if self.feedback.time_s - since + 1e-9 >= c.dwell_s {
-                self.receipts.push(json!({"action_id":action.action_id,"status":"completed","time_s":self.feedback.time_s,"positions":self.feedback.positions,"observations":self.feedback.observations,"dwell_s":self.feedback.time_s-since}));
+                self.receipts.push(json!({"action_id":action.action_id,"status":"completed","time_s":self.feedback.time_s,"positions":self.feedback.positions,"observations":self.feedback.observations,"dwell_s":self.feedback.time_s-since,"contact_object":self.contact_candidate}));
                 self.current += 1;
                 if self.current == self.actions.len() {
                     if self.interactive.is_some() {
@@ -728,6 +845,40 @@ impl Execution {
             return Err(fail(
                 "Action timed out without satisfying physical completion conditions",
             ));
+        }
+        Ok(())
+    }
+    fn sample<P: Physics>(&mut self, physics: &mut P) -> Result<(), Error> {
+        let feedback = physics.step(&self.controls)?;
+        self.validate_feedback(&feedback)?;
+        if (feedback.time_s - self.feedback.time_s - self.timestep).abs() > 1e-7 {
+            return Err(fail("Physics clock did not advance exactly one step"));
+        }
+        self.feedback = feedback;
+        // A validated physics step changes observable state.
+        if let Some(session) = self.interactive.as_mut() {
+            session.revision = session.revision.saturating_add(1);
+        }
+        Ok(())
+    }
+    /// Advance idle physics for a bounded interval while retaining current actuator controls.
+    /// Each step uses the same feedback validation and revision updates as an action.
+    pub fn wait<P: Physics>(&mut self, seconds: f64, physics: &mut P) -> Result<(), Error> {
+        if self.status != "waiting_for_action"
+            || !seconds.is_finite()
+            || seconds <= 0.0
+            || seconds > 2.0
+        {
+            return Err(fail("Wait requires an idle runtime and 0 < seconds <= 2"));
+        }
+        let steps = (seconds / self.timestep).ceil() as usize;
+        for _ in 0..steps {
+            if let Err(error) = self.sample(physics) {
+                self.error = Some(error.to_string());
+                self.status = "faulted".into();
+                self.bump_revision();
+                return Err(error);
+            }
         }
         Ok(())
     }

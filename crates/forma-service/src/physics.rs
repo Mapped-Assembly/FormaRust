@@ -253,6 +253,16 @@ impl Engine {
                     squared += (position - self.initial[i * 3 + k]).powi(2);
                 }
                 observations.insert(format!("body:{name}:travel_mm"), squared.sqrt() * 1000.0);
+                let mut velocity = [0.0; 6];
+                mj_objectVelocity(self.model, self.data, 1, i as i32, velocity.as_mut_ptr(), 0);
+                observations.insert(
+                    format!("body:{name}:linear_speed_m_s"),
+                    velocity[3..].iter().map(|v| v * v).sum::<f64>().sqrt(),
+                );
+                observations.insert(
+                    format!("body:{name}:angular_speed_rad_s"),
+                    velocity[..3].iter().map(|v| v * v).sum::<f64>().sqrt(),
+                );
                 for k in 0..9 {
                     observations
                         .insert(format!("body:{name}:rotation_{k}"), *d.xmat.add(i * 9 + k));
@@ -331,62 +341,12 @@ fn solve_cartesian(
     position_scene_m: [f64; 3],
     tool_z_scene: Option<[f64; 3]>,
 ) -> Result<Value, Error> {
-    use forma_core::ik::{Goal, Joint, Pose};
-    let contract = &config["cartesian"];
+    use forma_core::ik::Pose;
     let site = request
         .scope
         .tcp_site
         .as_ref()
         .ok_or_else(|| err("No authorized TCP"))?;
-    if contract["site"].as_str() != Some(site.as_str()) {
-        return Err(err("Cartesian TCP not authorized"));
-    }
-    let axis_ids = contract["axes"]
-        .as_array()
-        .ok_or_else(|| err("Missing Cartesian axes"))?;
-    let mut seen = std::collections::BTreeSet::new();
-    let mut bindings = Vec::new();
-    let mut joints = Vec::new();
-    for axis in axis_ids {
-        let id = axis.as_str().ok_or_else(|| err("Invalid Cartesian axis"))?;
-        if !seen.insert(id)
-            || !request.scope.axes.contains(id)
-            || request.scope.gripper_axes.contains(id)
-        {
-            return Err(err("Unauthorized or duplicate Cartesian axis"));
-        }
-        let binding = engine
-            .bindings
-            .iter()
-            .find(|b| b.id == id)
-            .ok_or_else(|| err("Unknown Cartesian axis"))?;
-        let definition = config["definition"]["axes"]
-            .as_array()
-            .and_then(|axes| axes.iter().find(|a| a["axis_id"] == id))
-            .ok_or_else(|| err("Missing axis limits"))?;
-        let number = |key: &str| {
-            definition[key]
-                .as_f64()
-                .ok_or_else(|| err("Invalid Cartesian axis limit"))
-        };
-        joints.push(Joint {
-            initial: unsafe { *(*engine.data).qpos.add(binding.q) },
-            minimum: number("minimum")? * binding.factor,
-            maximum: number("maximum")? * binding.factor,
-        });
-        bindings.push(binding);
-    }
-    request.frame.validate()?;
-    let inverse = |v: [f64; 3]| -> [f64; 3] {
-        std::array::from_fn(|i| (0..3).map(|j| request.frame.rotation[j][i] * v[j]).sum())
-    };
-    let position = inverse(std::array::from_fn(|i| {
-        position_scene_m[i] - request.frame.translation_m[i]
-    }));
-    let goal = Goal {
-        position,
-        tool_z: tool_z_scene.map(inverse),
-    };
     let site_id = (0..unsafe { (*engine.model).nsite } as usize)
         .find(|&i| engine.name(6, i) == *site)
         .ok_or_else(|| err("Missing TCP site in compiled model"))?;
@@ -399,24 +359,28 @@ fn solve_cartesian(
         let nq = (*engine.model).nq as usize;
         std::ptr::copy_nonoverlapping((*engine.data).qpos, (*scratch.0).qpos, nq);
     }
-    let solution = forma_core::ik::solve(&joints, goal, |q| unsafe {
-        for (binding, value) in bindings.iter().zip(q) {
-            *(*scratch.0).qpos.add(binding.q) = *value;
-        }
-        mj_kinematics(engine.model, scratch.0);
-        let d = &*scratch.0;
-        Ok(Pose {
-            position: std::array::from_fn(|i| *d.site_xpos.add(site_id * 3 + i)),
-            tool_z: std::array::from_fn(|i| *d.site_xmat.add(site_id * 9 + i * 3 + 2)),
-        })
-    })?;
-    let targets: BTreeMap<_, _> = bindings
-        .iter()
-        .zip(&solution.joints)
-        .map(|(b, v)| (b.id.clone(), v / b.factor))
-        .collect();
-    Ok(
-        json!({"reachable":true,"targets":targets,"position_error_m":solution.error_m,"direction_error":solution.direction_error,"executed":false,"path_verified":false}),
+    forma_core::ik::solve_scoped(
+        config,
+        request,
+        &engine.feedback(),
+        position_scene_m,
+        tool_z_scene,
+        |q| unsafe {
+            for (id, value) in q {
+                let binding = engine
+                    .bindings
+                    .iter()
+                    .find(|b| &b.id == id)
+                    .ok_or_else(|| err("Unknown Cartesian axis"))?;
+                *(*scratch.0).qpos.add(binding.q) = *value;
+            }
+            mj_kinematics(engine.model, scratch.0);
+            let d = &*scratch.0;
+            Ok(Pose {
+                position: std::array::from_fn(|i| *d.site_xpos.add(site_id * 3 + i)),
+                tool_z: std::array::from_fn(|i| *d.site_xmat.add(site_id * 9 + i * 3 + 2)),
+            })
+        },
     )
 }
 
@@ -526,6 +490,19 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
         if action["handler"] != "grip" {
             continue;
         }
+        if !action["completion"]["bilateral"].is_null() {
+            let bilateral: forma_core::execution::BilateralContact =
+                serde_json::from_value(action["completion"]["bilateral"].clone())?;
+            if bilateral
+                .jaw_groups
+                .iter()
+                .flatten()
+                .chain(bilateral.objects.iter())
+                .any(|body| !request.scope.bodies.values().any(|allowed| allowed == body))
+            {
+                return Err("Bilateral contact participants outside observation scope".into());
+            }
+        }
         let fixed = action["fixed_targets"]
             .as_object()
             .ok_or("Missing grip targets")?;
@@ -601,6 +578,25 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                     )
                 }
                 Some("capabilities") => Ok(execution.interactive_capabilities()?),
+                Some("wait") => {
+                    let snapshot = execution.snapshot();
+                    if command["epoch"] != snapshot["epoch"]
+                        || command["expected_revision"] != snapshot["runtime_revision"]
+                    {
+                        return Err("Stale wait request".into());
+                    }
+                    execution.wait(
+                        command["seconds"].as_f64().ok_or("Missing wait seconds")?,
+                        &mut engine,
+                    )?;
+                    request.identity.runtime_revision = execution.snapshot()["runtime_revision"]
+                        .as_u64()
+                        .ok_or("Missing revision")?;
+                    Ok(
+                        json!({"observation":request.project(&config, execution.observation_feedback()?)?,
+                        "controls_maintained":true}),
+                    )
+                }
                 Some("check_reachability") => {
                     execution.observation_feedback()?;
                     let snapshot = execution.snapshot();
@@ -619,30 +615,6 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                     let mut action: ActionRequest =
                         serde_json::from_value(command["action"].clone())?;
                     let cartesian = command["op"] == "move_end_effector";
-                    if command["op"] == "set_gripper" {
-                        let caps = execution.interactive_capabilities()?;
-                        let def = caps["actions"]
-                            .as_array()
-                            .and_then(|a| a.iter().find(|v| v["action_id"] == action.action_id))
-                            .ok_or("Gripper action not authorized")?;
-                        let fixed = def["fixed_targets"]
-                            .as_object()
-                            .ok_or("Missing gripper targets")?;
-                        let params = def["parameters"]
-                            .as_object()
-                            .ok_or("Missing gripper parameters")?;
-                        if fixed
-                            .keys()
-                            .any(|id| !request.scope.gripper_axes.contains(id))
-                            || params.values().any(|p| {
-                                p["axis_id"]
-                                    .as_str()
-                                    .is_none_or(|id| !request.scope.gripper_axes.contains(id))
-                            })
-                        {
-                            return Err("Action is not a scoped gripper action".into());
-                        }
-                    }
                     if cartesian {
                         if let Some((previous, resolved)) =
                             cartesian_requests.get(&action.request_id)
@@ -715,17 +687,33 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                     } else if cartesian_requests.contains_key(&action.request_id) {
                         return Err("Request ID belongs to Cartesian operation".into());
                     }
-                    let receipt = execution.dispatch(action.clone())?;
+                    let receipt = if command["op"] == "set_gripper" {
+                        execution.dispatch_gripper(action.clone(), &request.scope.gripper_axes)?
+                    } else {
+                        execution.dispatch(action.clone())?
+                    };
                     if cartesian {
                         cartesian_requests
                             .entry(action.request_id.clone())
                             .or_insert((command.clone(), action));
                     }
                     // A duplicate receipt must never trigger another action.
+                    let mut recorded_observations = Vec::new();
                     if receipt["status"] == "accepted" {
                         while execution.snapshot()["status"] == "running" {
                             if execution.advance(0.02, &mut engine).is_err() {
                                 break;
+                            }
+                            if command["record_observations"] == true {
+                                let mut sample_request = request.clone();
+                                sample_request.identity.runtime_revision = execution.snapshot()
+                                    ["runtime_revision"]
+                                    .as_u64()
+                                    .ok_or("Missing sample revision")?;
+                                recorded_observations.push(
+                                    sample_request
+                                        .project(&config, execution.observation_feedback()?)?,
+                                );
                             }
                         }
                     }
@@ -749,7 +737,8 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                         .map(|item| {
                             json!({
                                 "action_id":item["action_id"],"status":item["status"],
-                                "time_s":item["time_s"],"dwell_s":item["dwell_s"]
+                                "time_s":item["time_s"],"dwell_s":item["dwell_s"],
+                                "contact_object":item["contact_object"]
                             })
                         });
                     let feedback: forma_core::execution::Feedback =
@@ -811,6 +800,7 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                     Ok(json!({"receipt":scoped_receipt,"status":snapshot["status"],
                         "observation":observation,"feedback_valid":current["feedback_valid"],
                         "completion":completion,
+                        "recorded_observations":recorded_observations,
                         "cartesian_error_m":cartesian_error_m,
                         "cartesian_direction_error":cartesian_direction_error,
                         "cartesian_verified":if cartesian {Some(current["status"]=="completed" && cartesian_error_m.is_some_and(|v|v<=0.002) && (command["tool_z_scene"].is_null() || cartesian_direction_error.is_some_and(|v|v<=0.03)))} else {None}}))

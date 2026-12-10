@@ -36,6 +36,140 @@ pub struct Runtime {
 }
 #[wasm_bindgen]
 impl Runtime {
+    /// Construct the same persistent, host-authorized execution authority as native.
+    pub fn interactive(
+        package: &str,
+        config: &str,
+        request: &str,
+        timestep: f64,
+        initial: &str,
+        step: js_sys::Function,
+    ) -> Result<Runtime, JsValue> {
+        let package = serde_json::from_str(package).map_err(js_error)?;
+        let config: serde_json::Value = serde_json::from_str(config).map_err(js_error)?;
+        let request: forma_core::observation::ObservationRequest =
+            serde_json::from_str(request).map_err(js_error)?;
+        let initial = serde_json::from_str(initial).map_err(js_error)?;
+        request.project(&config, &initial).map_err(js_error)?;
+        let allowed = config["interactive_actions"]
+            .as_array()
+            .ok_or_else(|| js_error("Missing action authorization"))?
+            .iter()
+            .map(|v| {
+                v.as_str()
+                    .map(str::to_string)
+                    .ok_or_else(|| js_error("Invalid action authorization"))
+            })
+            .collect::<Result<_, _>>()?;
+        let execution = Execution::interactive(
+            &package,
+            &config,
+            timestep,
+            initial,
+            request.identity.epoch,
+            request.scope.axes,
+            allowed,
+        )
+        .map_err(js_error)?;
+        Ok(Self {
+            execution,
+            engine: Engine(step),
+            config,
+        })
+    }
+    /// Dispatch a revision-checked package action through the shared scheduler.
+    pub fn dispatch(&mut self, action: &str) -> Result<String, JsValue> {
+        let receipt = self
+            .execution
+            .dispatch(serde_json::from_str(action).map_err(js_error)?)
+            .map_err(js_error)?;
+        self.finish_dispatch(receipt)
+    }
+    /// Dispatch only an action whose targets are within the host's gripper scope.
+    pub fn set_gripper(&mut self, action: &str, request: &str) -> Result<String, JsValue> {
+        let request: forma_core::observation::ObservationRequest =
+            serde_json::from_str(request).map_err(js_error)?;
+        let receipt = self
+            .execution
+            .dispatch_gripper(
+                serde_json::from_str(action).map_err(js_error)?,
+                &request.scope.gripper_axes,
+            )
+            .map_err(js_error)?;
+        self.finish_dispatch(receipt)
+    }
+    fn finish_dispatch(&mut self, receipt: serde_json::Value) -> Result<String, JsValue> {
+        if receipt["status"] == "accepted" {
+            while self.execution.snapshot()["status"] == "running" {
+                if self.execution.advance(0.02, &mut self.engine).is_err() {
+                    break;
+                }
+            }
+        }
+        let snapshot = self.execution.snapshot();
+        let current = snapshot["requests"]
+            .as_array()
+            .and_then(|r| r.iter().find(|r| r["request_id"] == receipt["request_id"]))
+            .ok_or_else(|| js_error("Missing request receipt"))?;
+        let mut receipt = current.clone();
+        receipt
+            .as_object_mut()
+            .ok_or_else(|| js_error("Invalid receipt"))?
+            .remove("feedback");
+        serde_json::to_string(&receipt).map_err(js_error)
+    }
+    /// Hold current actuator controls for a bounded, revision-checked physics interval.
+    pub fn wait(&mut self, epoch: &str, revision: u64, seconds: f64) -> Result<(), JsValue> {
+        let snapshot = self.execution.snapshot();
+        if snapshot["epoch"] != epoch || snapshot["runtime_revision"].as_u64() != Some(revision) {
+            return Err(js_error("Stale wait request"));
+        }
+        self.execution
+            .wait(seconds, &mut self.engine)
+            .map_err(js_error)
+    }
+    /// Use the shared model-independent solver with a disposable host scratch FK callback.
+    pub fn check_reachability(
+        &self,
+        request: &str,
+        goal: &str,
+        fk: js_sys::Function,
+    ) -> Result<String, JsValue> {
+        if self.execution.snapshot()["status"] != "waiting_for_action" {
+            return Err(js_error("Runtime not idle"));
+        }
+        let request = serde_json::from_str(request).map_err(js_error)?;
+        let goal: serde_json::Value = serde_json::from_str(goal).map_err(js_error)?;
+        let result = forma_core::ik::solve_scoped(
+            &self.config,
+            &request,
+            self.execution.observation_feedback().map_err(js_error)?,
+            serde_json::from_value(goal["position_scene_m"].clone()).map_err(js_error)?,
+            serde_json::from_value(goal["tool_z_scene"].clone()).map_err(js_error)?,
+            |q| {
+                let value = fk
+                    .call1(
+                        &JsValue::NULL,
+                        &JsValue::from_str(&serde_json::to_string(q).unwrap()),
+                    )
+                    .map_err(|e| Error::new("IK", "scratch", &format!("{e:?}")))?;
+                let value: serde_json::Value = serde_json::from_str(
+                    &value
+                        .as_string()
+                        .ok_or_else(|| Error::new("IK", "scratch", "Missing pose"))?,
+                )
+                .map_err(|e| Error::new("IK", "scratch", &e.to_string()))?;
+                Ok(forma_core::ik::Pose {
+                    position: serde_json::from_value(value["position"].clone())
+                        .map_err(|e| Error::new("IK", "scratch", &e.to_string()))?,
+                    tool_z: serde_json::from_value(value["tool_z"].clone())
+                        .map_err(|e| Error::new("IK", "scratch", &e.to_string()))?,
+                })
+            },
+        )
+        .map_err(js_error)?;
+        serde_json::to_string(&result).map_err(js_error)
+    }
     /// Construct a validated paused runtime around a low-level MuJoCo stepping binding.
     #[wasm_bindgen(constructor)]
     pub fn new(
@@ -77,8 +211,11 @@ impl Runtime {
     }
     /// Project current physics feedback using a trusted host observation request.
     pub fn observe(&self, request: &str) -> Result<String, JsValue> {
-        let request: forma_core::observation::ObservationRequest =
+        let mut request: forma_core::observation::ObservationRequest =
             serde_json::from_str(request).map_err(js_error)?;
+        if let Some(revision) = self.execution.snapshot()["runtime_revision"].as_u64() {
+            request.identity.runtime_revision = revision;
+        }
         let feedback = self.execution.observation_feedback().map_err(js_error)?;
         let observation = request.project(&self.config, feedback).map_err(js_error)?;
         serde_json::to_string(&observation).map_err(js_error)
