@@ -1,0 +1,40 @@
+   Compiling tokio v1.54.1
+   Compiling hyper v1.13.1
+   Compiling tower v0.5.3
+   Compiling tokio-rustls v0.26.6
+   Compiling tokio-util v0.7.20
+   Compiling process-wrap v10.0.2
+   Compiling tokio-stream v0.1.19
+   Compiling tower-http v0.6.11
+   Compiling hyper-util v0.1.21
+   Compiling hyper-rustls v0.27.10
+   Compiling reqwest v0.13.5
+   Compiling rmcp v3.9.0
+   Compiling oi-kit-provider-types v0.1.0-alpha.15
+   Compiling oi-kit-context-management v0.1.0-alpha.15
+   Compiling oi-kit-providers v0.1.0-alpha.15
+   Compiling oi-kit-agent v0.1.0-alpha.15
+   Compiling forma-goose-spike v0.1.0 (/workspace/FormaRust/spikes/goose)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 47.11s
+     Running unittests src/lib.rs (/tmp/forma-p3-goose-target/debug/deps/forma_goose_spike-6c3ae923fab6944c)
+
+running 1 test
+test tests::canonical_error_is_preserved ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/bin/live_reasoning.rs (/tmp/forma-p3-goose-target/debug/deps/live_reasoning-7b5f0ba76e7b92d9)
+
+running 3 tests
+test session_tests::deadline_prevents_dispatch_and_stale_identity_is_consumed_once ... ok
+test session_tests::rejected_mutation_budget_is_terminal_and_never_increments_mutations ... ok
+test session_tests::tool_budget_cannot_be_bypassed_with_read_only_calls ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests forma_goose_spike
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
