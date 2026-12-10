@@ -209,6 +209,7 @@ impl Engine {
             observations.insert("max_penetration_mm".into(), 0.0);
             observations.insert("contact_pairs_complete".into(), 1.0);
             observations.insert("body_contact_pairs_complete".into(), 1.0);
+            observations.insert("penetration_pairs_complete".into(), 1.0);
             for g in 0..m.ngeom as usize {
                 observations.insert(format!("geom:{}:normal_force_n", self.name(5, g)), 0.0);
             }
@@ -229,12 +230,18 @@ impl Engine {
                     *observations.entry(key).or_insert(0.0) += force[0].max(0.0);
                     let a = self.name(5, c.geom[0] as usize);
                     let b = self.name(5, c.geom[1] as usize);
-                    *observations
-                        .entry(forma_core::observation::contact_key(&a, &b))
-                        .or_insert(0.0) += force[0].max(0.0);
+                    let contact_key = forma_core::observation::contact_key(&a, &b);
+                    *observations.entry(contact_key.clone()).or_insert(0.0) += force[0].max(0.0);
+                    let depth = (-c.dist * 1000.0).max(0.0);
+                    if depth > 0.0 {
+                        let depth_key = contact_key.replacen("contact:", "penetration_pair_mm:", 1);
+                        let maximum = observations.entry(depth_key).or_insert(0.0);
+                        *maximum = f64::max(*maximum, depth);
+                    }
                 } else {
                     observations.insert("contact_pairs_complete".into(), 0.0);
                     observations.insert("body_contact_pairs_complete".into(), 0.0);
+                    observations.insert("penetration_pairs_complete".into(), 0.0);
                 }
                 for g in c.geom {
                     if g >= 0 {
@@ -443,6 +450,36 @@ pub fn execute(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+/// Project diagnostic-only rejected-step measurements to the trusted geometry scope.
+fn scoped_fault(
+    engine: &Engine,
+    request: &forma_core::observation::ObservationRequest,
+    execution: &Execution,
+) -> Option<Value> {
+    let mut diagnostic = execution.fault_diagnostic()?.clone();
+    if let Some(pairs) = diagnostic["penetration"]["violating_pairs"].as_array_mut() {
+        let original_len = pairs.len();
+        pairs.retain(|pair| {
+            pair["geometry_pair"].as_array().is_some_and(|names| {
+                names.iter().all(|n| n.as_str().is_some_and(|g| request.scope.geoms.contains(g)))
+            })
+        });
+        let m = unsafe { &*engine.model };
+        for pair in pairs.iter_mut() {
+            let names: [String; 2] = serde_json::from_value(pair["geometry_pair"].clone()).ok()?;
+            let bodies: Vec<Option<String>> = names.iter().map(|name| {
+                let id = (0..m.ngeom as usize).find(|&i| engine.name(5, i) == *name)?;
+                let body = engine.name(1, unsafe { *m.geom_bodyid.add(id) } as usize);
+                request.scope.bodies.iter().find_map(|(id, native)| (native == &body).then(|| id.clone()))
+            }).collect();
+            pair["scoped_body_pair"] = json!(bodies);
+        }
+        let withheld = original_len.saturating_sub(pairs.len());
+        diagnostic["penetration"]["withheld_pair_count"] = json!(withheld);
+    }
+    Some(diagnostic)
+}
+
 /// Run a single trusted local interactive session over newline-delimited JSON.
 /// The agent host owns authorization and scope; this process owns physics.
 pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
@@ -517,6 +554,7 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                     Ok(json!({"observation":observation,"capabilities":capabilities}))
                 }
                 Some("capabilities") => Ok(execution.interactive_capabilities()?),
+                Some("fault_diagnostic") => Ok(json!({"fault_diagnostic":scoped_fault(&engine, &request, &execution)})),
                 Some("wait") => {
                     let snapshot = execution.snapshot();
                     if command["epoch"] != snapshot["epoch"]
@@ -765,6 +803,9 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                         .as_object_mut()
                         .ok_or("Invalid receipt")?
                         .remove("feedback");
+                    if current["status"] == "faulted" {
+                        scoped_receipt["fault_diagnostic"] = json!(scoped_fault(&engine, &request, &execution));
+                    }
                     Ok(json!({"receipt":scoped_receipt,"status":snapshot["status"],
                         "observation":observation,"feedback_valid":current["feedback_valid"],
                         "completion":completion,
@@ -782,7 +823,13 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
         })();
         let envelope = match response {
             Ok(result) => json!({"ok":true,"result":result}),
-            Err(error) => json!({"ok":false,"error":error.to_string()}),
+            Err(error) => {
+                let mut result = json!({"ok":false,"error":error.to_string()});
+                if let Some(diagnostic) = scoped_fault(&engine, &request, &execution) {
+                    result["fault_diagnostic"] = diagnostic;
+                }
+                result
+            }
         };
         writeln!(stdout, "{envelope}")?;
         stdout.flush()?;
