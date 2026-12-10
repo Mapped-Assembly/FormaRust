@@ -1,7 +1,11 @@
 //! Read-only, model-independent screening of a proposed grasp closure.
 //! Hosts provide collision samples from disposable engine state; this module
 //! owns validation, sampling bounds, contact interpretation and classification.
-use crate::{execution::{BilateralContact, Execution}, observation::ObservationRequest, Error};
+use crate::{
+    execution::{BilateralContact, Execution},
+    observation::ObservationRequest,
+    Error,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
@@ -86,32 +90,54 @@ pub fn prepare(
     {
         return Err(fail("Stale grasp query or runtime not idle"));
     }
-    let object = request.scope.bodies.get(&goal.object_id)
-        .ok_or_else(|| fail("Object outside authorized scope"))?.clone();
-    let close = capabilities["actions"].as_array()
+    let object = request
+        .scope
+        .bodies
+        .get(&goal.object_id)
+        .ok_or_else(|| fail("Object outside authorized scope"))?
+        .clone();
+    let close = capabilities["actions"]
+        .as_array()
         .and_then(|a| a.iter().find(|a| a["action_id"] == goal.close_action_id))
         .ok_or_else(|| fail("Closing action not authorized"))?;
     if close["handler"] != "grip" {
         return Err(fail("Closing action requires bilateral contact contract"));
     }
-    let contract: BilateralContact = serde_json::from_value(close["completion"]["bilateral"].clone())
-        .map_err(|_| fail("Closing action has no generic bilateral contact contract"))?;
+    let contract: BilateralContact =
+        serde_json::from_value(close["completion"]["bilateral"].clone())
+            .map_err(|_| fail("Closing action has no generic bilateral contact contract"))?;
     if !contract.objects.contains(&object) {
         return Err(fail("Object not an eligible gripper participant"));
     }
-    let opening = execution.preview_action(&goal.open_action_id, goal.open_parameters.clone(), &request.scope.gripper_axes)?;
-    let closing = execution.preview_action(&goal.close_action_id, goal.close_parameters.clone(), &request.scope.gripper_axes)?;
+    let opening = execution.preview_action(
+        &goal.open_action_id,
+        goal.open_parameters.clone(),
+        &request.scope.gripper_axes,
+    )?;
+    let closing = execution.preview_action(
+        &goal.close_action_id,
+        goal.close_parameters.clone(),
+        &request.scope.gripper_axes,
+    )?;
     if opening.keys().ne(closing.keys()) || opening == closing {
-        return Err(fail("Opening and closing must span the same gripper axes with different targets"));
+        return Err(fail(
+            "Opening and closing must span the same gripper axes with different targets",
+        ));
     }
-    let limit_mm = config["physical_limits"]["penetration_mm"].as_f64()
+    let limit_mm = config["physical_limits"]["penetration_mm"]
+        .as_f64()
         .filter(|v| v.is_finite() && *v > 0.0)
         .ok_or_else(|| fail("Missing finite positive physical penetration limit"))?;
     // Sample resolution depends on declared angular/linear travel, not robot identity.
-    let axes = config["definition"]["axes"].as_array().ok_or_else(|| fail("Missing axis definitions"))?;
+    let axes = config["definition"]["axes"]
+        .as_array()
+        .ok_or_else(|| fail("Missing axis definitions"))?;
     let mut steps = 1usize;
     for (id, start) in &opening {
-        let axis = axes.iter().find(|a| a["axis_id"] == *id).ok_or_else(|| fail("Missing gripper axis"))?;
+        let axis = axes
+            .iter()
+            .find(|a| a["axis_id"] == *id)
+            .ok_or_else(|| fail("Missing gripper axis"))?;
         let increment = match axis["unit"].as_str() {
             Some("degree") => 0.5,
             Some("mm") => 0.25,
@@ -127,7 +153,10 @@ pub fn prepare(
     // host during sampling; the core always recognizes the declared jaws.
     Ok(Preview {
         object,
-        jaws: contract.jaw_groups.clone().map(|names| names.into_iter().collect()),
+        jaws: contract
+            .jaw_groups
+            .clone()
+            .map(|names| names.into_iter().collect()),
         opening,
         closing,
         limit_mm,
@@ -171,7 +200,13 @@ pub fn screen(
         let fraction = index as f64 / preview.steps as f64;
         let mut targets = arm_targets.clone();
         for (axis, start) in &preview.opening {
-            if targets.insert(axis.clone(), start + (preview.closing[axis]-start)*fraction).is_some() {
+            if targets
+                .insert(
+                    axis.clone(),
+                    start + (preview.closing[axis] - start) * fraction,
+                )
+                .is_some()
+            {
                 return Err(fail("Cartesian and gripper axes overlap"));
             }
         }
@@ -184,7 +219,7 @@ pub fn screen(
                 complete = false;
                 continue;
             }
-            let depth = (-contact.distance_m*1000.0).max(0.0);
+            let depth = (-contact.distance_m * 1000.0).max(0.0);
             max_depth = max_depth.max(depth);
             if depth > preview.limit_mm && first_excess.is_none() {
                 first_excess = Some(pair_record(contact, index, &preview.geoms));
@@ -192,14 +227,16 @@ pub fn screen(
             let obj_side = contact.bodies.iter().position(|b| b == &preview.object);
             let mut intended = false;
             if let Some(side) = obj_side {
-                let other = &contact.bodies[1-side];
+                let other = &contact.bodies[1 - side];
                 for (jaw, group) in preview.jaws.iter().enumerate() {
                     if group.contains(other) {
                         intended = true;
                         // Require actual touching/overlap, not just a collision-margin point.
                         if contact.distance_m <= 0.0 {
                             sides[jaw] = true;
-                            if index == 0 && depth > 0.0 { open_target_overlap = true; }
+                            if index == 0 && depth > 0.0 {
+                                open_target_overlap = true;
+                            }
                         }
                     }
                 }
@@ -210,14 +247,19 @@ pub fn screen(
             // Any robot/non-target overlap in the proposed configuration is
             // evidence of geometric interference, even below the hard guard.
             // Existing resting contacts are not treated as robot interference.
-            let jaw_involved = contact.bodies.iter().any(|b| preview.robot_bodies.contains(b) || result.robot_bodies.contains(b));
+            let jaw_involved = contact
+                .bodies
+                .iter()
+                .any(|b| preview.robot_bodies.contains(b) || result.robot_bodies.contains(b));
             if jaw_involved && !intended && depth > 0.0 && first_collision.is_none() {
                 first_collision = Some(pair_record(contact, index, &preview.geoms));
             }
         }
-        for i in 0..2 { sides_seen[i] |= sides[i]; }
+        for i in 0..2 {
+            sides_seen[i] |= sides[i];
+        }
         last_sides = sides;
-        if sides.iter().all(|v|*v) && first_bilateral.is_none() {
+        if sides.iter().all(|v| *v) && first_bilateral.is_none() {
             first_bilateral = Some(fraction);
         }
         // Once both jaws intersect the frozen object, continued prescribed
@@ -227,10 +269,15 @@ pub fn screen(
             break;
         }
     }
-    let status = if !complete { "indeterminate" }
-        else if first_excess.is_some() || first_collision.is_some() || open_target_overlap { "geometric_interference" }
-        else if first_bilateral.is_some() { "bilateral_geometry_candidate" }
-        else { "no_bilateral_contact_found" };
+    let status = if !complete {
+        "indeterminate"
+    } else if first_excess.is_some() || first_collision.is_some() || open_target_overlap {
+        "geometric_interference"
+    } else if first_bilateral.is_some() {
+        "bilateral_geometry_candidate"
+    } else {
+        "no_bilateral_contact_found"
+    };
     Ok(json!({
         "status":status,"executed":false,"path_verified":false,"dynamic_grasp_verified":false,
         "sampling":"frozen_world_kinematic_closure",
@@ -259,68 +306,168 @@ pub fn dynamic_preview<P: crate::execution::Physics>(
     physics: &mut P,
     geometry_bodies: &BTreeMap<String, String>,
 ) -> Result<Value, Error> {
+    // A simulated-time bound alone is not a work bound for very small timesteps.
+    struct Bounded<'a, P> {
+        inner: &'a mut P,
+        calls: usize,
+        exhausted: bool,
+    }
+    impl<P: crate::execution::Physics> crate::execution::Physics for Bounded<'_, P> {
+        fn step(
+            &mut self,
+            controls: &BTreeMap<String, f64>,
+        ) -> Result<crate::execution::Feedback, Error> {
+            if self.calls >= 10_000 {
+                self.exhausted = true;
+                return Err(Error::new(
+                    "PREVIEW_BUDGET",
+                    "scratch",
+                    "Physics step budget exhausted",
+                ));
+            }
+            self.calls += 1;
+            self.inner.step(controls)
+        }
+    }
+    let mut bounded = Bounded {
+        inner: physics,
+        calls: 0,
+        exhausted: false,
+    };
     prepare(execution, config, request, goal)?;
     let mut fork = execution.fork_preview()?;
     let caps = fork.interactive_capabilities()?;
-    let arm_id = config["cartesian"]["action_id"].as_str().ok_or_else(||fail("Missing Cartesian action"))?;
-    let arm = caps["actions"].as_array().and_then(|a|a.iter().find(|a|a["action_id"]==arm_id))
-        .ok_or_else(||fail("Cartesian action not authorized"))?;
-    let defs = arm["parameters"].as_object().ok_or_else(||fail("Missing Cartesian parameters"))?;
-    if defs.len()!=arm_targets.len() || arm["fixed_targets"].as_object().is_none_or(|v|!v.is_empty()) {
-        return Err(fail("Cartesian action does not exactly map to preview axes"));
+    let arm_id = config["cartesian"]["action_id"]
+        .as_str()
+        .ok_or_else(|| fail("Missing Cartesian action"))?;
+    let arm = caps["actions"]
+        .as_array()
+        .and_then(|a| a.iter().find(|a| a["action_id"] == arm_id))
+        .ok_or_else(|| fail("Cartesian action not authorized"))?;
+    let defs = arm["parameters"]
+        .as_object()
+        .ok_or_else(|| fail("Missing Cartesian parameters"))?;
+    if defs.len() != arm_targets.len()
+        || arm["fixed_targets"]
+            .as_object()
+            .is_none_or(|v| !v.is_empty())
+    {
+        return Err(fail(
+            "Cartesian action does not exactly map to preview axes",
+        ));
     }
-    let mut parameters=BTreeMap::new();
-    let mut seen=BTreeSet::new();
+    let mut parameters = BTreeMap::new();
+    let mut seen = BTreeSet::new();
     for (name, def) in defs {
-        let axis=def["axis_id"].as_str().ok_or_else(||fail("Missing Cartesian parameter axis"))?;
-        if !seen.insert(axis) || !request.scope.axes.contains(axis) || request.scope.gripper_axes.contains(axis) {
+        let axis = def["axis_id"]
+            .as_str()
+            .ok_or_else(|| fail("Missing Cartesian parameter axis"))?;
+        if !seen.insert(axis)
+            || !request.scope.axes.contains(axis)
+            || request.scope.gripper_axes.contains(axis)
+        {
             return Err(fail("Unauthorized or duplicate Cartesian preview axis"));
         }
-        parameters.insert(name.clone(), *arm_targets.get(axis).ok_or_else(||fail("Missing solved target"))?);
+        parameters.insert(
+            name.clone(),
+            *arm_targets
+                .get(axis)
+                .ok_or_else(|| fail("Missing solved target"))?,
+        );
     }
-    let steps=[
-        ("opening",goal.open_action_id.clone(),goal.open_parameters.clone()),
-        ("reaching",arm_id.to_owned(),parameters),
-        ("closing",goal.close_action_id.clone(),goal.close_parameters.clone()),
+    let steps = [
+        (
+            "opening",
+            goal.open_action_id.clone(),
+            goal.open_parameters.clone(),
+        ),
+        ("reaching", arm_id.to_owned(), parameters),
+        (
+            "closing",
+            goal.close_action_id.clone(),
+            goal.close_parameters.clone(),
+        ),
     ];
-    let start=fork.time_s();
-    let mut stages=Vec::new();
+    let start = fork.time_s();
+    let mut stages = Vec::new();
     // Bound both simulated time and step count. Never block on an unbounded forecast.
-    let max_sim_seconds=15.0;
-    let max_batches=750;
-    let mut batches=0;
-    let object=&request.scope.bodies[&goal.object_id];
-    let mut status="completed_candidate_closure";
-    for (index,(stage,action_id,parameters)) in steps.into_iter().enumerate() {
-        let revision=fork.interactive_capabilities()?["runtime_revision"].as_u64()
-            .ok_or_else(||fail("Missing preview revision"))?;
-        let id=format!("preview-{index}");
-        let invocation=crate::execution::ActionRequest{
-            request_id:id.clone(),epoch:goal.epoch.clone(),expected_revision:revision,action_id,parameters
+    let max_sim_seconds = 15.0;
+    let max_batches = 750;
+    let mut batches = 0;
+    let object = &request.scope.bodies[&goal.object_id];
+    let mut status = "completed_candidate_closure";
+    for (index, (stage, action_id, parameters)) in steps.into_iter().enumerate() {
+        let revision = fork.interactive_capabilities()?["runtime_revision"]
+            .as_u64()
+            .ok_or_else(|| fail("Missing preview revision"))?;
+        let id = format!("preview-{index}");
+        let invocation = crate::execution::ActionRequest {
+            request_id: id.clone(),
+            epoch: goal.epoch.clone(),
+            expected_revision: revision,
+            action_id,
+            parameters,
         };
         // Opening and closing have already been checked against the gripper scope.
         fork.dispatch(invocation)?;
-        while fork.is_running() && batches<max_batches && fork.time_s()-start<max_sim_seconds-0.02 {
-            batches+=1;
-            if fork.advance(0.02,physics).is_err() {break;}
+        while fork.is_running()
+            && batches < max_batches
+            && fork.time_s() - start < max_sim_seconds - 0.02
+        {
+            batches += 1;
+            if fork.advance(0.02, &mut bounded).is_err() {
+                break;
+            }
         }
-        let snapshot=fork.snapshot();
-        let receipt=snapshot["requests"].as_array().and_then(|a|a.iter().find(|r|r["request_id"]==id));
-        let receipt_status=receipt.and_then(|r|r["status"].as_str()).unwrap_or("unknown");
-        let matched_object=snapshot["receipts"].as_array().and_then(|r|r.last()).and_then(|r|r["contact_object"].as_str())==Some(object.as_str());
-        let fault=fork.scoped_fault_diagnostic_with_bodies(&request.scope.geoms,&request.scope.bodies,geometry_bodies);
-        stages.push(json!({"stage":stage,"status":receipt_status,"preview_time_s":fork.time_s()-start,
+        let snapshot = fork.snapshot();
+        let receipt = snapshot["requests"]
+            .as_array()
+            .and_then(|a| a.iter().find(|r| r["request_id"] == id));
+        let receipt_status = receipt
+            .and_then(|r| r["status"].as_str())
+            .unwrap_or("unknown");
+        let matched_object = snapshot["receipts"]
+            .as_array()
+            .and_then(|r| r.last())
+            .and_then(|r| r["contact_object"].as_str())
+            == Some(object.as_str());
+        let fault = if bounded.exhausted {
+            None
+        } else {
+            fork.scoped_fault_diagnostic_with_bodies(
+                &request.scope.geoms,
+                &request.scope.bodies,
+                geometry_bodies,
+            )
+        };
+        stages.push(json!({"stage":stage,"status":if bounded.exhausted {"preview_budget_exhausted"} else {receipt_status},"preview_time_s":fork.time_s()-start,
             "target_contact_completed":stage=="closing" && receipt_status=="completed" && matched_object,
             "fault_diagnostic":fault}));
-        if fork.is_running() {status="preview_budget_exhausted";break;}
-        if receipt_status=="faulted" {status="predicted_physical_fault";break;}
-        if receipt_status!="completed" {status="preview_action_not_completed";break;}
-        if stage=="closing" && !matched_object {status="target_contact_not_established";}
+        if bounded.exhausted {
+            status = "preview_budget_exhausted";
+            break;
+        }
+        if fork.is_running() {
+            status = "preview_budget_exhausted";
+            break;
+        }
+        if receipt_status == "faulted" {
+            status = "predicted_physical_fault";
+            break;
+        }
+        if receipt_status != "completed" {
+            status = "preview_action_not_completed";
+            break;
+        }
+        if stage == "closing" && !matched_object {
+            status = "target_contact_not_established";
+        }
     }
     Ok(json!({
         "status":status,"executed":false,"preview_only":true,"live_state_changed":false,
         "simulated_seconds":fork.time_s()-start,"batches":batches,"maximum_batches":max_batches,
         "maximum_simulated_seconds":max_sim_seconds,"stages":stages,
+        "physics_steps":bounded.calls,"maximum_physics_steps":10000,
         "dynamic_grasp_verified":false,"path_verified":false,
         "limitations":["conditional isolated simulation","no lift or retention test","not a collision-free path or real-world certificate"]
     }))

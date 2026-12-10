@@ -36,6 +36,7 @@ pub struct Runtime {
     diagnostic_scope: Option<std::collections::BTreeSet<String>>,
     diagnostic_bodies: std::collections::BTreeMap<String, String>,
     geometry_bodies: std::collections::BTreeMap<String, String>,
+    preview_request: Option<serde_json::Value>,
 }
 #[wasm_bindgen]
 impl Runtime {
@@ -87,6 +88,7 @@ impl Runtime {
             diagnostic_scope: Some(request.scope.geoms.clone()),
             diagnostic_bodies: request.scope.bodies.clone(),
             geometry_bodies: serde_json::from_str(geometry_bodies).map_err(js_error)?,
+            preview_request: Some(serde_json::to_value(&request).map_err(js_error)?),
         })
     }
     /// Dispatch a revision-checked package action through the shared scheduler.
@@ -217,8 +219,8 @@ impl Runtime {
     ) -> Result<String, JsValue> {
         let request: forma_core::observation::ObservationRequest =
             serde_json::from_str(request).map_err(js_error)?;
-        if self.diagnostic_scope.as_ref() != Some(&request.scope.geoms)
-            || self.diagnostic_bodies != request.scope.bodies {
+        if self.preview_request.as_ref() != Some(&serde_json::to_value(&request).map_err(js_error)?)
+        {
             return Err(js_error("Preview scope must match trusted runtime scope"));
         }
         let goal: forma_core::grasp::GraspGoal = serde_json::from_str(goal).map_err(js_error)?;
@@ -245,20 +247,33 @@ impl Runtime {
             Err(error)=>return Err(js_error(error)),
         };
         let targets = serde_json::from_value(solved["targets"].clone()).map_err(js_error)?;
-        let mut result=forma_core::grasp::screen(&preview,&targets,|q|{
-            let input=serde_json::to_string(q).map_err(|e|Error::new("GRASP_FEASIBILITY","scratch",&e.to_string()))?;
-            let raw=collision.call1(&JsValue::NULL,&JsValue::from_str(&input))
-                .map_err(|e|Error::new("GRASP_FEASIBILITY","scratch",&format!("{e:?}")))?;
-            serde_json::from_str(&raw.as_string().ok_or_else(||Error::new("GRASP_FEASIBILITY","scratch","Missing collision sample"))?)
-                .map_err(|e|Error::new("GRASP_FEASIBILITY","scratch",&e.to_string()))
-        }).map_err(js_error)?;
-        result["runtime_revision"]=serde_json::json!(goal.expected_revision);
-        result["epoch"]=serde_json::json!(goal.epoch);
-        result["ik"]=solved;
+        let mut result = forma_core::grasp::screen(&preview, &targets, |q| {
+            let input = serde_json::to_string(q)
+                .map_err(|e| Error::new("GRASP_FEASIBILITY", "scratch", &e.to_string()))?;
+            let raw = collision
+                .call1(&JsValue::NULL, &JsValue::from_str(&input))
+                .map_err(|e| Error::new("GRASP_FEASIBILITY", "scratch", &format!("{e:?}")))?;
+            serde_json::from_str(&raw.as_string().ok_or_else(|| {
+                Error::new("GRASP_FEASIBILITY", "scratch", "Missing collision sample")
+            })?)
+            .map_err(|e| Error::new("GRASP_FEASIBILITY", "scratch", &e.to_string()))
+        })
+        .map_err(js_error)?;
+        result["runtime_revision"] = serde_json::json!(goal.expected_revision);
+        result["epoch"] = serde_json::json!(goal.epoch);
+        result["ik"] = solved;
         if goal.dynamic {
-            result["dynamic"]=if let Some(step)=step {
-                forma_core::grasp::dynamic_preview(&self.execution,&self.config,&request,&goal,
-                    &targets,&mut Engine(step),&self.geometry_bodies).map_err(js_error)?
+            result["dynamic"] = if let Some(step) = step {
+                forma_core::grasp::dynamic_preview(
+                    &self.execution,
+                    &self.config,
+                    &request,
+                    &goal,
+                    &targets,
+                    &mut Engine(step),
+                    &self.geometry_bodies,
+                )
+                .map_err(js_error)?
             } else {
                 serde_json::json!({"status":"unavailable","executed":false,"dynamic_grasp_verified":false,"reason":"Host did not supply an isolated integration-state copy"})
             };
@@ -287,6 +302,7 @@ impl Runtime {
             diagnostic_scope: None,
             diagnostic_bodies: Default::default(),
             geometry_bodies: Default::default(),
+            preview_request: None,
         })
     }
     /// Resume the Rust-owned simulation clock.

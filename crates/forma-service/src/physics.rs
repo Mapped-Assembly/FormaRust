@@ -16,6 +16,7 @@ use std::{
 fn err(message: impl ToString) -> Error {
     Error::new("MUJOCO", "native", &message.to_string())
 }
+
 /// Only this object owns the mutable MuJoCo model/data pair.
 struct Engine {
     model: *mut mjModel,
@@ -367,8 +368,7 @@ fn solve_cartesian(
         return Err(err("Cannot allocate IK scratch state"));
     }
     unsafe {
-        let nq = (*engine.model).nq as usize;
-        std::ptr::copy_nonoverlapping((*engine.data).qpos, (*scratch.0).qpos, nq);
+        mj_copyData(scratch.0, engine.model, engine.data);
     }
     forma_core::ik::solve_scoped(
         config,
@@ -407,7 +407,11 @@ fn grasp_feasibility(
     use forma_core::grasp::{CollisionSample, ContactSample};
     let preview = forma_core::grasp::prepare(execution, config, request, goal)?;
     let solved = match solve_cartesian(
-        engine, config, request, goal.position_scene_m, goal.tool_z_scene,
+        engine,
+        config,
+        request,
+        goal.position_scene_m,
+        goal.tool_z_scene,
     ) {
         Ok(solved) => solved,
         Err(error) if error.code == "IK" => {
@@ -426,23 +430,36 @@ fn grasp_feasibility(
     let robot_bodies: std::collections::BTreeSet<String> = unsafe {
         let m = &*engine.model;
         let roots: std::collections::BTreeSet<usize> = (0..m.njnt as usize)
-            .filter(|&j| engine.bindings.iter().any(|b| b.q == *m.jnt_qposadr.add(j) as usize))
+            .filter(|&j| {
+                engine
+                    .bindings
+                    .iter()
+                    .any(|b| b.q == *m.jnt_qposadr.add(j) as usize)
+            })
             .map(|j| *m.jnt_bodyid.add(j) as usize)
             .collect();
-        (1..m.nbody as usize).filter(|&body| {
-            let mut ancestor = body;
-            while ancestor != 0 {
-                if roots.contains(&ancestor) { return true; }
-                ancestor = *m.body_parentid.add(ancestor) as usize;
-            }
-            false
-        }).map(|body| engine.name(1, body)).collect()
+        (1..m.nbody as usize)
+            .filter(|&body| {
+                let mut ancestor = body;
+                while ancestor != 0 {
+                    if roots.contains(&ancestor) {
+                        return true;
+                    }
+                    ancestor = *m.body_parentid.add(ancestor) as usize;
+                }
+                false
+            })
+            .map(|body| engine.name(1, body))
+            .collect()
     };
     let mut result = forma_core::grasp::screen(&preview, &arm_targets, |targets| unsafe {
         let m = &*engine.model;
-        std::ptr::copy_nonoverlapping((*engine.data).qpos, (*scratch.0).qpos, m.nq as usize);
+        mj_copyData(scratch.0, engine.model, engine.data);
         for (id, value) in targets {
-            let binding = engine.bindings.iter().find(|b| &b.id == id)
+            let binding = engine
+                .bindings
+                .iter()
+                .find(|b| &b.id == id)
                 .ok_or_else(|| err("Unknown preview axis"))?;
             *(*scratch.0).qpos.add(binding.q) = value * binding.factor;
         }
@@ -465,7 +482,11 @@ fn grasp_feasibility(
                 distance_m: c.dist,
             });
         }
-        Ok(CollisionSample { complete, contacts, robot_bodies: robot_bodies.clone() })
+        Ok(CollisionSample {
+            complete,
+            contacts,
+            robot_bodies: robot_bodies.clone(),
+        })
     })?;
     result["runtime_revision"] = json!(goal.expected_revision);
     result["epoch"] = json!(goal.epoch);
@@ -476,15 +497,32 @@ fn grasp_feasibility(
             return Err(err("Cannot allocate dynamic preview state"));
         }
         // Copy all integration state, including controls, velocities and solver warm start.
-        unsafe { mj_copyData(dynamic_data.0, engine.model, engine.data); }
+        unsafe {
+            mj_copyData(dynamic_data.0, engine.model, engine.data);
+        }
         let m = unsafe { &*engine.model };
-        let geometry_bodies = (0..m.ngeom as usize).map(|id| (
-            engine.name(5,id), engine.name(1, unsafe { *m.geom_bodyid.add(id) } as usize)
-        )).collect();
-        let mut fork = PreviewEngine { engine, scratch: dynamic_data };
+        let geometry_bodies = (0..m.ngeom as usize)
+            .map(|id| {
+                (
+                    engine.name(5, id),
+                    engine.name(1, unsafe { *m.geom_bodyid.add(id) } as usize),
+                )
+            })
+            .collect();
+        let mut fork = PreviewEngine {
+            engine,
+            scratch: dynamic_data,
+        };
         result["dynamic"] = forma_core::grasp::dynamic_preview(
-            execution, config, request, goal, &arm_targets, &mut fork, &geometry_bodies
+            execution,
+            config,
+            request,
+            goal,
+            &arm_targets,
+            &mut fork,
+            &geometry_bodies,
         )?;
+        result["dynamic"]["integration_state_copy"] = json!("mj_copyData");
     }
     Ok(result)
 }
@@ -715,7 +753,9 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                 }
                 Some("check_grasp_feasibility") => {
                     let goal = serde_json::from_value(command["goal"].clone())?;
-                    Ok(grasp_feasibility(&engine, &config, &request, &execution, &goal)?)
+                    Ok(grasp_feasibility(
+                        &engine, &config, &request, &execution, &goal,
+                    )?)
                 }
                 Some("check_reachability") => {
                     execution.observation_feedback()?;
@@ -951,3 +991,7 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "grasp_state_tests.rs"]
+mod grasp_state_tests;

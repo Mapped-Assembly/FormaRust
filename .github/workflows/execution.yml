@@ -28,11 +28,17 @@ jobs:
       - name: Build the two bindings of the same core
         env:
           MUJOCO_DYNAMIC_LINK_DIR: /tmp/forma-mujoco
+          LD_LIBRARY_PATH: /tmp/forma-mujoco
         run: |
           cargo build --locked -p forma-service --features mujoco
+          cargo test --locked -p forma-service --features mujoco
           ./scripts/build-browser.sh
           npm ci --prefix bindings/browser
       - name: Check physical completion and collision rejection on both hosts
         env:
           LD_LIBRARY_PATH: /tmp/forma-mujoco
-        run: node scripts/test-execution.mjs
+        run: |
+          node scripts/test-execution.mjs
+          node scripts/test-grasp-integration-state.mjs
+          python scripts/validate-grasp-feasibility.py target/debug/forma-service fixtures/grasp-gantry/cases.json /tmp/grasp-native
+          node scripts/validate-grasp-feasibility.mjs fixtures/grasp-gantry/cases.json /tmp/grasp-wasm

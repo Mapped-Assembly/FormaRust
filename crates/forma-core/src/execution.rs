@@ -561,7 +561,10 @@ impl Execution {
         parameters: BTreeMap<String, f64>,
         permitted_axes: &std::collections::BTreeSet<String>,
     ) -> Result<BTreeMap<String, f64>, Error> {
-        let session = self.interactive.as_ref().ok_or_else(|| fail("Not interactive"))?;
+        let session = self
+            .interactive
+            .as_ref()
+            .ok_or_else(|| fail("Not interactive"))?;
         if self.status != "waiting_for_action" || !session.allowed_actions.contains(action_id) {
             return Err(fail("Runtime not idle or action not authorized"));
         }
@@ -569,9 +572,15 @@ impl Execution {
             &session.definitions,
             &self.axes,
             &self.feedback,
-            Invocation { action_id: action_id.to_owned(), parameters },
+            Invocation {
+                action_id: action_id.to_owned(),
+                parameters,
+            },
         )?;
-        if targets.keys().any(|id| !session.allowed_axes.contains(id) || !permitted_axes.contains(id)) {
+        if targets
+            .keys()
+            .any(|id| !session.allowed_axes.contains(id) || !permitted_axes.contains(id))
+        {
             return Err(fail("Preview action targets unauthorized axis"));
         }
         Ok(targets)

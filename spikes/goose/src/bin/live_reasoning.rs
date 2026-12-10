@@ -567,7 +567,8 @@ impl AsyncTool<Session> for Reachability {
     }
 }
 
-#[derive(Deserialize, JsonSchema)]
+#[derive(Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 struct GraspInput {
     /// Authorized scene object instance, not a native body name.
     object_id: String,
@@ -602,18 +603,34 @@ impl AsyncTool<Session> for CheckGraspFeasibility {
     async fn invoke(session: &Session, input: GraspInput) -> Result<ToolResult, ErrorData> {
         let mut trace = session.trace.lock().unwrap();
         trace.consume(session, false)?;
-        let revision = trace.last_revision.ok_or_else(||ErrorData::internal_error("Observe before preview",None))?;
-        let epoch = trace.last_observation.as_ref().map(|v|v["observation"]["identity"]["epoch"].clone())
-            .filter(Value::is_string).ok_or_else(||ErrorData::internal_error("Missing runtime epoch",None))?;
-        let command = json!({"op":"check_grasp_feasibility","goal":{
-            "epoch":epoch,"expected_revision":revision,"object_id":input.object_id,
-            "position_scene_m":input.position_scene_m,"tool_z_scene":input.tool_z_scene,
-            "open_action_id":input.open_action_id,"open_parameters":input.open_parameters,
-            "close_action_id":input.close_action_id,"close_parameters":input.close_parameters,
-            "dynamic":input.dynamic
-        }});
-        physical_call(session,&mut trace,"check_grasp_feasibility",command,false)
+        let command = grasp_command(&trace, input)?;
+        physical_call(
+            session,
+            &mut trace,
+            "check_grasp_feasibility",
+            command,
+            false,
+        )
     }
+}
+
+fn grasp_command(trace: &Trace, input: GraspInput) -> Result<Value, ErrorData> {
+    let revision = trace
+        .last_revision
+        .ok_or_else(|| ErrorData::internal_error("Observe before preview", None))?;
+    let epoch = trace
+        .last_observation
+        .as_ref()
+        .map(|v| v["observation"]["identity"]["epoch"].clone())
+        .filter(Value::is_string)
+        .ok_or_else(|| ErrorData::internal_error("Missing runtime epoch", None))?;
+    Ok(json!({"op":"check_grasp_feasibility","goal":{
+        "epoch":epoch,"expected_revision":revision,"object_id":input.object_id,
+        "position_scene_m":input.position_scene_m,"tool_z_scene":input.tool_z_scene,
+        "open_action_id":input.open_action_id,"open_parameters":input.open_parameters,
+        "close_action_id":input.close_action_id,"close_parameters":input.close_parameters,
+        "dynamic":input.dynamic
+    }}))
 }
 
 struct MoveEndEffector;
@@ -1287,6 +1304,51 @@ mod session_tests {
         assert_eq!(trace.mutation_attempts, 1);
         assert!(trace.terminal);
         assert!(trace.consume(&session, false).is_err());
+    }
+
+    #[test]
+    fn grasp_query_uses_observed_identity_without_consuming_motion_authorization() {
+        let session = session();
+        let mut trace = Trace {
+            last_revision: Some(7),
+            observed_after_motion: true,
+            last_observation: Some(json!({"observation":{"identity":{"epoch":"host-epoch"}}})),
+            ..Trace::default()
+        };
+        trace.consume(&session, false).unwrap();
+        let input = serde_json::from_value(json!({
+            "object_id":"user-object","position_scene_m":[0.1,0.2,0.3],
+            "open_action_id":"user-open","open_parameters":{"x":1},
+            "close_action_id":"user-close","close_parameters":{"x":0},"dynamic":true
+        }))
+        .unwrap();
+        let command = grasp_command(&trace, input).unwrap();
+        assert_eq!(command["goal"]["epoch"], "host-epoch");
+        assert_eq!(command["goal"]["expected_revision"], 7);
+        assert_eq!(command["goal"]["position_scene_m"], json!([0.1, 0.2, 0.3]));
+        assert_eq!(command["goal"]["dynamic"], true);
+        assert_eq!(trace.last_revision, Some(7));
+        assert!(trace.observed_after_motion);
+        assert!(!trace.terminal);
+        assert_eq!(trace.mutation_attempts, 0);
+        assert_eq!(trace.tool_attempts, 1);
+        assert!(trace.physical_calls.is_empty());
+        assert!(grasp_command(&Trace::default(), GraspInput::default()).is_err());
+    }
+
+    #[test]
+    fn grasp_tool_schema_has_no_host_identity_override_and_defaults_to_geometry() {
+        let value = json!({"object_id":"object","position_scene_m":[0,0,0],
+            "open_action_id":"open","open_parameters":{},"close_action_id":"close","close_parameters":{}});
+        let input: GraspInput = serde_json::from_value(value.clone()).unwrap();
+        assert!(!input.dynamic);
+        let mut forged = value;
+        forged["epoch"] = json!("forged");
+        assert!(serde_json::from_value::<GraspInput>(forged).is_err());
+        let schema = serde_json::to_value(schemars::schema_for!(GraspInput)).unwrap();
+        assert!(schema["properties"].get("expected_revision").is_none());
+        assert!(schema["properties"].get("epoch").is_none());
+        assert_eq!(CheckGraspFeasibility::name(), "check_grasp_feasibility");
     }
 
     #[test]

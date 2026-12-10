@@ -1,6 +1,7 @@
 /** MuJoCo ABI and asset I/O only. Rust owns time, controls, action gates and receipts. */
 import init, {Runtime,bind_model,check_neutral,verify_asset,prepare_model} from './pkg/forma_wasm.js';
 import loadMujoco from '@mujoco/mujoco';
+import {integrationState,copyIntegrationState} from './integration-state.js';
 const slice=(array,index,count,scale=1)=>Array.from(array.slice(index,index+count),v=>v*scale);
 
 /** Load a complete pinned package from a Map of relative filenames to bytes. */
@@ -102,7 +103,8 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
   let disposed=false;
   return {
    model:{format:'forma.physics-scene',units:'mm',up_axis:'Z',handedness:'right',configuration_sha256:pin,bodies,meshes,geoms},
-   engineVersion:mj.mj_versionString(),
+    engineVersion:mj.mj_versionString(),
+    integrationState:()=>integrationState(mj,model,data),
    start:()=>runtime.start(),pause:()=>runtime.pause(),cancel:()=>runtime.cancel(),advance:seconds=>runtime.advance(seconds),snapshot:()=>JSON.parse(runtime.snapshot()),
     faultDiagnostic:()=>JSON.parse(runtime.fault_diagnostic()),
     observe:request=>JSON.parse(runtime.observe(JSON.stringify(request))),
@@ -124,16 +126,16 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
        while(ancestor!==0){if(roots.has(ancestor))return true;ancestor=model.body_parentid[ancestor];}
        return false;
       });
-      const fk=values=>{
-       scratch.qpos.set(data.qpos);
+       const fk=values=>{
+        if(!copyIntegrationState(mj,model,data,scratch))throw Error('Complete scratch integration-state copy unavailable');
        for(const [id,value] of Object.entries(JSON.parse(values))){
         const b=bindings.find(b=>b.id===id);if(!b)throw Error('Unknown Cartesian axis');scratch.qpos[b.q]=value;
        }
        mj.mj_kinematics(model,scratch);
        return JSON.stringify({position:slice(scratch.site_xpos,site*3,3),tool_z:[0,1,2].map(i=>scratch.site_xmat[site*9+i*3+2])});
       };
-      const collision=values=>{
-       scratch.qpos.set(data.qpos);
+       const collision=values=>{
+        if(!copyIntegrationState(mj,model,data,scratch))throw Error('Complete scratch integration-state copy unavailable');
        for(const [id,value] of Object.entries(JSON.parse(values))){
         const b=bindings.find(b=>b.id===id);if(!b)throw Error('Unknown preview axis');scratch.qpos[b.q]=value*b.factor;
        }
@@ -150,13 +152,15 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
       };
       // A complete engine copy is required for a dynamic prediction. Never silently
       // substitute qpos-only state if this browser build lacks the ABI function.
-      let dynamicStep;
-      if(goal.dynamic&&typeof mj.mj_copyData==='function'){
-       dynamicData=new mj.MjData(model);
-       mj.mj_copyData(dynamicData,model,data);
-       dynamicStep=controls=>stepData(dynamicData,controls);
-      }
-      return JSON.parse(runtime.check_grasp_feasibility(requestText,JSON.stringify(goal),fk,collision,dynamicStep));
+       let dynamicStep,copyMethod=null;
+       if(goal.dynamic){
+        dynamicData=new mj.MjData(model);
+        copyMethod=copyIntegrationState(mj,model,data,dynamicData);
+        if(copyMethod)dynamicStep=controls=>stepData(dynamicData,controls);
+       }
+       const result=JSON.parse(runtime.check_grasp_feasibility(requestText,JSON.stringify(goal),fk,collision,dynamicStep));
+       if(result.dynamic)result.dynamic.integration_state_copy=copyMethod;
+       return result;
      }finally{scratch.delete();dynamicData?.delete();}
     },
     checkReachability:(request,goal)=>{
