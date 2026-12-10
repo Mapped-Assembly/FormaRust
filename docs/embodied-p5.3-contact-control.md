@@ -59,3 +59,26 @@ failed attempts and timeouts. Old task files are not automatically repinned.
   matched proposals against live execution.
 - No provider calls are required. No claim of improved autonomous success until
   the later frozen P5 rerun.
+
+## Reproduce the recorded comparison
+
+The evidence includes content-addressed compressed inputs (including original
+mesh licenses), byte-exact source fixtures, policy-derived fixtures, and recorded
+sessions. Restore them to a **new** directory:
+
+```sh
+python scripts/reproduce-contact-fixtures.py evidence/embodied-p5.3 /new/p53-inputs
+python scripts/validate-contact-closure.py target/debug/forma-service \
+  /new/p53-inputs/legacy-cases.json /new/native-legacy
+python scripts/validate-contact-closure.py target/debug/forma-service \
+  /new/p53-inputs/selected-cases.json /new/native-selected
+node scripts/validate-contact-closure.mjs \
+  /new/p53-inputs/selected-cases.json /new/wasm-selected
+```
+
+Use `matched-cases.json` for exact P5.2 proposal execution and
+`negative-cases.json` for empty-space timeout/release. `policy-a-tuning.json` and
+`policy-b-tuning.json` retain the tuning subset. Policy selection is recorded in
+the report; do not treat those three configurations as held-out validation.
+Runtime/build instructions and native library environment variables are the
+same as P5.2. None of these clients calls an LLM.

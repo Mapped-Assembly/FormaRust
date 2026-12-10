@@ -45,13 +45,42 @@ fn complete_copy_includes_controls_velocity_activation_warmstart_and_auxiliary_s
 }
 #[test]
 fn repeated_real_preview_preserves_entire_live_integration_and_scheduler() {
+    preview_isolation(false);
+}
+#[test]
+fn regulated_preview_preserves_entire_live_integration_and_scheduler() {
+    preview_isolation(true);
+}
+fn preview_isolation(regulated: bool) {
+    use sha2::{Digest, Sha256};
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/grasp-gantry");
-    let config: Value =
+    let mut config: Value =
         serde_json::from_slice(&std::fs::read(root.join("configuration.json")).unwrap()).unwrap();
-    let package: Value =
+    let mut package: Value =
         serde_json::from_slice(&std::fs::read(root.join("machine-package.json")).unwrap()).unwrap();
-    let request: forma_core::observation::ObservationRequest =
+    let mut request: forma_core::observation::ObservationRequest =
         serde_json::from_slice(&std::fs::read(root.join("observation.json")).unwrap()).unwrap();
+    if regulated {
+        let opening = package["actions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|a| a["action_id"] == "open_gripper")
+            .unwrap()["targets"]
+            .clone();
+        let policy = json!({"maximum_force_n":15,"approach_rate_fraction":0.4,
+            "unload_rate_fraction":1,"penetration_stop_fraction":0.65,"opening_targets":opening});
+        config["contact_control"] = json!({"close_gripper":policy});
+        package["actions"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|a| a["action_id"] == "close_gripper")
+            .unwrap()["completion"]["contact_control"] = policy;
+        let pin = format!("{:x}", Sha256::digest(serde_json::to_vec(&config).unwrap()));
+        package["adapter"]["configuration_sha256"] = json!(pin);
+        request.identity.configuration_sha256 = pin;
+    }
     let mut engine = Engine::new(&root, &config).unwrap();
     let allowed = config["interactive_actions"]
         .as_array()

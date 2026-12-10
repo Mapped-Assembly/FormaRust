@@ -20,8 +20,20 @@ groups={f"{host}-{kind}":json.loads((a.raw/f"final-{host}-{kind}"/"summary.json"
         for host in ["native","wasm"] for kind in ["legacy","selected","matched"]}
 for name,rows in groups.items():
     assert len(rows)==21 and all(r["passed"] for r in rows),(name,[r["id"] for r in rows if not r["passed"]])
+    for r in rows:
+        if "retention_status" not in r:
+            retention=r.get("retention")
+            r["retention_status"]="not_attempted" if retention is None else (
+                "faulted" if retention.get("ok") is False or retention.get("status")=="faulted" else "completed")
 selection=json.loads((a.raw/"selection.json").read_text())
 protocol=json.loads((a.raw/"protocol.json").read_text())
+for rows in groups.values():
+    for r in rows:
+        r.setdefault("split","tuning" if r["id"].removeprefix("matched-") in protocol["tuning_cases"] else "held_out")
+        completion=(r["closure"].get("completion") if r["host"]=="native" else r.get("closure_completion")) or {}
+        request=json.loads((Path(r["fixture"])/"observation.json").read_text())
+        r["sustained_dwell_s"]=completion.get("dwell_s",0)
+        r["target_contact_completed"]=completion.get("contact_object")==request["scope"]["bodies"][r["object_id"]]
 integrity=[]
 for case in json.loads((a.raw/"selected-cases.json").read_text()):
     legacy=next(c for c in json.loads((a.raw/"legacy-cases.json").read_text()) if c["id"]==case["id"])
@@ -29,6 +41,16 @@ for case in json.loads((a.raw/"selected-cases.json").read_text()):
     before=json.loads((old/"configuration.json").read_text())
     after=json.loads((new/"configuration.json").read_text());after.pop("contact_control")
     assert before==after
+    old_package=json.loads((old/"machine-package.json").read_text())
+    new_package=json.loads((new/"machine-package.json").read_text())
+    new_package["adapter"]["configuration_sha256"]=old_package["adapter"]["configuration_sha256"]
+    for action in new_package["actions"]:
+        action["completion"].pop("contact_control",None)
+    assert old_package==new_package
+    old_observation=json.loads((old/"observation.json").read_text())
+    new_observation=json.loads((new/"observation.json").read_text())
+    new_observation["identity"]["configuration_sha256"]=old_observation["identity"]["configuration_sha256"]
+    assert old_observation==new_observation
     unchanged={}
     for file in old.rglob("*"):
         if not file.is_file():continue
@@ -45,7 +67,8 @@ for fixture in frozen["fixtures"]:
 def counts(rows):
     return dict(n=len(rows),closures=dict(Counter(r["closure_status"] for r in rows)),
         lifts=sum(r["lift_success"] for r in rows),retentions=sum(r["retention_success"] for r in rows),
-        lift_status=dict(Counter(r["lift_status"] for r in rows)))
+        lift_status=dict(Counter(r["lift_status"] for r in rows)),
+        retention_status=dict(Counter(r["retention_status"] for r in rows)))
 metrics={}
 for name,rows in groups.items():
     metrics[name]={subset:counts([r for r in rows if condition(r)]) for subset,condition in [
@@ -59,6 +82,7 @@ summary=dict(tested_sha=a.sha,metrics=metrics,selection=selection,provider_calls
 negative={host:json.loads((a.raw/f"{host}-negative/summary.json").read_text()) for host in ["native","wasm"]}
 for host,rows in negative.items():
     for r in rows:
+        r.setdefault("retention_status","not_attempted")
         assert r["passed"] and r["closure_status"]=="timed_out"
         receipt=r["closure"]["receipt"] if host=="native" else r["closure"]
         assert receipt["contact_control"]["opening_controls_applied"]
@@ -150,30 +174,43 @@ for case_id in ["failure-5101","failure-5108","reference-5102","gantry-reference
 (a.output/"summary.json").write_text(json.dumps(summary,indent=2)+"\n")
 (a.output/"fixture-integrity.json").write_text(json.dumps(integrity,indent=2)+"\n")
 (a.output/"measurement-summary.json").write_text(json.dumps({name:[{k:r.get(k) for k in [
-    "id","split","closure_status","closure_duration_s","measurements","sustained_dwell_s","recorded_peak_payload_static_support_n",
-    "lift_status","lift_rise_m","lift_success","retained_rise_m","retention_success"]} for r in rows] for name,rows in groups.items()},indent=2)+"\n")
+    "id","split","closure_status","closure_duration_s","measurements","sustained_dwell_s","target_contact_completed","recorded_peak_payload_static_support_n",
+    "lift_status","lift_rise_m","lift_success","retention_status","retained_rise_m","retention_success"]} for r in rows] for name,rows in groups.items()},indent=2)+"\n")
 lines=["# P5.3 — Contact-aware closure validation",f"\nTested source: `{a.sha}`. No LLM inference or paid APIs.",
+    "\n## Finding",
+    "\nContact-aware closure reduces the original closure guard failures, but does **not** establish reliable grasp success. The selected policy has lift/retention regressions and force-threshold overshoot. Keep it experimental and keep this PR draft.",
+    "\n| Host | Original failures: regulated closure outcomes | Original failures: retained lifts | References: regulated lifts / retained |",
+    "|---|---|---:|---|"]
+for host in ["native","wasm"]:
+    failures=metrics[host+"-selected"]["original_failures"]
+    refs=metrics[host+"-selected"]["references"]
+    lines.append(f"| {host} | {failures['closures']} | {failures['retentions']}/8 | {refs['lifts']}/12 / {refs['retentions']}/12 |")
+for host in ["native","wasm"]:
+    old={r["id"]:r for r in groups[host+"-legacy"]}
+    regressions=[r["id"] for r in groups[host+"-selected"] if old[r["id"]]["retention_success"] and not r["retention_success"]]
+    lines.append(f"\n{host} same-host retention regressions: **{', '.join(regressions) or 'none'}**.")
+lines += [
     "\n## Experimental policy and holdout",
     "\nTwo policies were declared before evaluation: A = 5 N, approach 0.2, unload 1.0, penetration warning 0.50; B = 15 N, approach 0.4, unload 1.0, warning 0.65. Rates are fractions of package-declared actuator rates. Opening coordinates come from the existing authorized opening action.",
     "\nTuning only: failure-5101, failure-5107, reference-5102. A had two terminal release-deadline faults and one completed/retained reference. B completed all three closures, but neither original failed configuration lifted successfully. The predeclared rule selected B for fewer terminal faults and more closures. All remaining 18 configurations were held out. All tuning outcomes are retained; reruns of tuning cases are not held-out evidence.",
     "\n## Outcomes — closure, lift and retention are separate",
     "\nLift experiment: command the current TCP 50 mm upward in scene Y, require payload rise >=30 mm, then idle for 1 s and require >=30 mm retained rise with <=10 mm change. This is an external measurement protocol, not runtime robot logic or the full P5 autonomous task.",
-    "\n| Host / mode / subset | N | Closure statuses | Successful lifts | Retained | Lift action statuses |",
-    "|---|---:|---|---:|---:|---|"]
+    "\n| Host / mode / subset | N | Closure statuses | Successful lifts | Retained | Lift action statuses | Retention action statuses |",
+    "|---|---:|---|---:|---:|---|---|"]
 for name,subsets in metrics.items():
     for subset,m in subsets.items():
         if name.endswith("matched") and subset!="all":continue
-        lines.append(f"| {name} / {subset} | {m['n']} | {m['closures']} | {m['lifts']} | {m['retentions']} | {m['lift_status']} |")
+        lines.append(f"| {name} / {subset} | {m['n']} | {m['closures']} | {m['lifts']} | {m['retentions']} | {m['lift_status']} | {m['retention_status']} |")
 lines+=["\n## Every configuration",
     "\nEvery-step peak values below include diagnostic-only rejected terminal samples. Nonjaw force is the peak per eligible payload against all nonjaw bodies, not just a named table. Separate native static-support pair measurements at 20 ms cadence and actual sustained dwell values are in `measurement-summary.json`. A fault receipt's timestamp is last-valid time; its rejected diagnostic sample is one timestep later.",
-    "\n| Host / mode | Case | Split | Closure | Peak jaw N | Peak nonjaw N | Peak depth mm | Duration s | Lift / retention |",
-    "|---|---|---|---|---:|---:|---:|---:|---|"]
+    "\n| Host / mode | Case | Split | Closure | Peak jaw N | Peak nonjaw N | Peak depth mm | Duration s | Contact dwell s | Lift / retention |",
+    "|---|---|---|---|---:|---:|---:|---:|---:|---|"]
 for name in ["native-legacy","native-selected","wasm-legacy","wasm-selected"]:
     for r in groups[name]:
         m=r["measurements"]
         lines.append(f"| {name} | {r['id']} | {r.get('split','baseline')} | {r['closure_status']} | "
             f"{m['peak_sampled_jaw_force_n']:.4f} | {m['peak_sampled_object_nonjaw_force_n']:.4f} | "
-            f"{m['peak_sampled_penetration_mm']:.6f} | {r['closure_duration_s']:.3f} | {r['lift_success']} / {r['retention_success']} |")
+            f"{m['peak_sampled_penetration_mm']:.6f} | {r['closure_duration_s']:.3f} | {r['sustained_dwell_s']:.3f} | {r['lift_success']} / {r['retention_success']} |")
 lines+=["\n## Canonical controller and matched P5.2 previews",
     "\nNative and WASM share `Execution::tick`, `regulated_controls`, completion dwell and the original hard guards. P5.2 forks this same Execution and uses the same host physics-step function with complete integration state. All 21 exact opening/initially-solved-reaching/regulated-closing sequences were tested on each host. Preview queries were repeated identically and did not change live observations; WASM also checks the entire integration vector and scheduler snapshot. Exact matched terminal physical diagnostics ignore only the caller request ID. Budget-limited predictions remain unknown and are not counted as matched successes.",
     "\n| Host | Matched case | Prediction | Actual closure |",

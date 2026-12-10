@@ -42,7 +42,14 @@ for(const spec of JSON.parse(await readFile(manifest))){
    if(cmd.action)invocations.set(cmd.action.request_id,{original:structuredClone(original),action:structuredClone(cmd.action)});
    let result;
    if(cmd.op==='set_gripper')result=sim.setGripper(cmd.action,request);
-   else if(cmd.op==='wait'){sim.wait(request.identity.epoch,revision,cmd.seconds);result={status:sim.snapshot().status};}
+   else if(cmd.op==='wait'){
+    try{sim.wait(request.identity.epoch,revision,cmd.seconds);}
+    catch(error){
+     if(sim.snapshot().status!=='faulted')throw error;
+     result={status:'faulted',error:String(error),fault_diagnostic:sim.faultDiagnostic()};
+    }
+    result??={status:sim.snapshot().status};
+   }
    else result=sim.dispatch(cmd.action);
    row.trace.push({command:cmd,receipt:result});
    return result;
@@ -93,7 +100,7 @@ for(const spec of JSON.parse(await readFile(manifest))){
    }
    row.matched_prediction_verified=d.status!=='preview_budget_exhausted';
   }
-  Object.assign(row,{lift_status:'not_attempted',lift_success:false,retention_success:false});
+  Object.assign(row,{lift_status:'not_attempted',lift_success:false,retention_status:'not_attempted',retention_success:false});
   if(receipt.status==='completed'){
    const pose=[...observe().tcp_scene_m];pose[1]+=.05;
    const lift=run({op:'move_end_effector',position_scene_m:pose,tool_z_scene:null,
@@ -104,8 +111,11 @@ for(const spec of JSON.parse(await readFile(manifest))){
     const rise=observe().objects[spec.object_id].body_origin_scene_m[1]-initial;
     row.lift_rise_m=rise;row.lift_success=rise>=.03;
     row.retention=run({op:'wait',seconds:1.0});
-    const final=observe().objects[spec.object_id].body_origin_scene_m[1]-initial;
-    row.retained_rise_m=final;row.retention_success=row.lift_success&&final>=.03&&Math.abs(final-rise)<=.01;
+    row.retention_status=row.retention.status==='faulted'?'faulted':'completed';
+    if(row.retention_status!=='faulted'){
+     const final=observe().objects[spec.object_id].body_origin_scene_m[1]-initial;
+     row.retained_rise_m=final;row.retention_success=row.lift_success&&final>=.03&&Math.abs(final-rise)<=.01;
+    }
    }
   }else if(receipt.status==='timed_out')row.post_timeout_wait=run({op:'wait',seconds:.2});
   row.passed=true;

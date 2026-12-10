@@ -106,7 +106,7 @@ for case in json.loads(a.cases.read_text()):
                 clean=lambda d:{k:v for k,v in d.items() if k!="request_id"}
                 assert clean(receipt["fault_diagnostic"])==clean(predicted["stages"][-1]["fault_diagnostic"])
             row["matched_prediction_verified"]=predicted["status"]!="preview_budget_exhausted"
-        row.update(lift_status="not_attempted",lift_success=False,retention_success=False)
+        row.update(lift_status="not_attempted",lift_success=False,retention_status="not_attempted",retention_success=False)
         if receipt["status"]=="completed":
             current=observe()
             pose=current["tcp_scene_m"].copy();pose[1]+=.05
@@ -123,6 +123,9 @@ for case in json.loads(a.cases.read_text()):
                 row["lift_success"]=rise>=.03
                 retention=motion(dict(op="wait",seconds=1.0))
                 row["retention"]=retention
+                row["retention_status"]="completed" if retention["ok"] else "faulted"
+                if not retention["ok"]:
+                    row["retention_fault_diagnostic"]=call({"op":"fault_diagnostic"})
                 if retention["ok"] and retention["result"].get("observation"):
                     end=retention["result"]["observation"]
                     final_rise=end["objects"][case["object_id"]]["body_origin_scene_m"][1]-initial_y
