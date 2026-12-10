@@ -9,8 +9,24 @@ export interface PhysicsModel {
 /** Read-only report of Rust-owned task progression. */
 export interface ExecutionSnapshot {
  status:string; action_index:number; action_count:number; error:string|null;
- feedback:{time_s:number;positions:Record<string,number>;observations:Record<string,number>};
+  feedback:{time_s:number;positions:Record<string,number>;observations:Record<string,number>};
  receipts:Record<string,unknown>[];
+}
+/** Host-scoped proposal; it does not authorize a live action. */
+export interface GraspGoal {
+ epoch:string; expected_revision:number; object_id:string;
+ position_scene_m:[number,number,number]; tool_z_scene?:[number,number,number]|null;
+ open_action_id:string; open_parameters:Record<string,number>;
+ close_action_id:string; close_parameters:Record<string,number>; dynamic?:boolean;
+}
+export interface GraspFeasibility {
+ status:'ik_not_established'|'indeterminate'|'geometric_interference'|'bilateral_geometry_candidate'|'no_bilateral_contact_found';
+ executed:false; dynamic_grasp_verified:false; path_verified:false; runtime_revision:number;
+ dynamic?:{
+  status:'unavailable'|'predicted_physical_fault'|'completed_candidate_closure'|'preview_budget_exhausted'|'preview_action_not_completed'|'target_contact_not_established';
+  executed:false; dynamic_grasp_verified:false; [key:string]:unknown;
+ };
+ [key:string]:unknown;
 }
 /** Local display/control handle; no model state mutations are exposed. */
 export interface RuntimeHandle {
@@ -20,7 +36,12 @@ export interface RuntimeHandle {
  frame():{provenance:'simulated-ground-truth';configuration_sha256:string;time_s:number;bodies:{index:number;position_mm:number[];rotation:number[]}[]};
 }
 /** Direct host binding, also usable for headless benchmarking. */
-export function openRuntime(files:Map<string,Uint8Array>,packagePath?:string,taskPath?:string,wasmOptions?:unknown):Promise<RuntimeHandle & {advance(seconds:number):void; observe(request:unknown):unknown}>;
+export function openRuntime(files:Map<string,Uint8Array>,packagePath?:string,taskPath?:string|null,wasmOptions?:unknown):Promise<RuntimeHandle & {
+ advance(seconds:number):void; observe(request:unknown):unknown;
+ checkGraspFeasibility(goal:GraspGoal):GraspFeasibility;
+ /** Copied engine integration state for trusted host diagnostics, not agent authority. */
+ integrationState():{spec:number;values:number[]}|null;
+}>;
 /** Execute in a browser worker, independent of viewport frame rate. */
 export function openWorkerRuntime(files:Map<string,Uint8Array>,packagePath:string,taskPath:string):Promise<RuntimeHandle>;
 /** Bind the existing core editor; all commits and history remain in Rust. */

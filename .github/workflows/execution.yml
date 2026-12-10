@@ -40,5 +40,6 @@ jobs:
         run: |
           node scripts/test-execution.mjs
           node scripts/test-grasp-integration-state.mjs
+          node scripts/test-grasp-package.mjs
           python scripts/validate-grasp-feasibility.py target/debug/forma-service fixtures/grasp-gantry/cases.json /tmp/grasp-native
           node scripts/validate-grasp-feasibility.mjs fixtures/grasp-gantry/cases.json /tmp/grasp-wasm
