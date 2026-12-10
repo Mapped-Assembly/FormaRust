@@ -862,7 +862,7 @@ impl Execution {
             "version": 1,
             "code": code,
             "message": error.to_string(),
-            "source": "rejected_physics_sample",
+            "source": if sample.is_some() { "rejected_physics_sample" } else { "engine_step_error" },
             "feedback_valid": false,
             "epoch": session.map(|s| &s.epoch),
             "fault_revision": session.map(|s| s.revision.saturating_add(1)),
@@ -892,6 +892,7 @@ impl Execution {
                 diagnostic["penetration"] = json!({"measured_max_mm":measured,"limit_mm":limit,
                     "violating_pairs":pairs,"known_violating_pair_count":count,
                     "pair_telemetry_complete": f.observations.get("penetration_pairs_complete")==Some(&1.0),
+                    "normal_force_semantics":"aggregate_pair_normal_force_n",
                     "truncated":count>32});
             }
             if code == "joint_excursion_limit" {
@@ -972,6 +973,35 @@ impl Execution {
         }
         Ok(())
     }
+    /// Return diagnostic evidence with geometry identities limited to the trusted scope.
+    /// Unscoped joint indices and measurements are withheld from interactive callers.
+    pub fn scoped_fault_diagnostic(
+        &self,
+        geoms: &std::collections::BTreeSet<String>,
+    ) -> Option<Value> {
+        let mut diagnostic = self.fault_diagnostic()?.clone();
+        if let Some(penetration) = diagnostic.get_mut("penetration") {
+            if let Some(pairs) = penetration["violating_pairs"].as_array_mut() {
+                let before = pairs.len();
+                pairs.retain(|pair| {
+                    pair["geometry_pair"].as_array().is_some_and(|names| {
+                        names.iter().all(|name| {
+                            name.as_str().is_some_and(|g| geoms.contains(g))
+                        })
+                    })
+                });
+                let withheld = before - pairs.len();
+                penetration["withheld_pair_count"] = json!(withheld);
+            }
+        }
+        if let Some(object) = diagnostic.as_object_mut() {
+            if object.remove("joint_violations").is_some() {
+                object.insert("joint_details_withheld".into(), json!(true));
+            }
+        }
+        Some(diagnostic)
+    }
+
     /// Last validated feedback, unavailable after a terminal fault because the engine may have advanced.
     pub fn observation_feedback(&self) -> Result<&Feedback, Error> {
         if self.status == "faulted" {
