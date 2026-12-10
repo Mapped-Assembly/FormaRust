@@ -276,6 +276,7 @@ pub struct Execution {
     closure_release_started: Option<f64>,
     closure_measurements: Option<Value>,
     held_grasp: Option<HeldGrasp>,
+}
 #[derive(Clone)]
 struct Interactive {
     epoch: String,
