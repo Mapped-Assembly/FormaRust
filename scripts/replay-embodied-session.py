@@ -76,7 +76,7 @@ def replay(binary: Path, fixture: Path, session: dict[str, Any]) -> dict[str, An
                 if entry.get("error") is not None:
                     compare(reply.get("ok"), False)
                     # The harness prefixes the native rejection text.
-                    compare("runtime rejected request: " + str(reply.get("error")), entry["error"])
+                    compare("runtime rejected request: " + json.dumps(reply.get("error"), ensure_ascii=False, separators=(",", ":")), entry["error"])
                 else:
                     compare(reply.get("ok"), True)
                     compare(reply["result"], entry["result"], f"command[{commands}]")
@@ -85,7 +85,7 @@ def replay(binary: Path, fixture: Path, session: dict[str, Any]) -> dict[str, An
             elif session.get("final_error"):
                 reply = call({"op": "observe"})
                 compare(reply.get("ok"), False)
-                compare("runtime rejected request: " + str(reply.get("error")), session["final_error"])
+                compare("runtime rejected request: " + json.dumps(reply.get("error"), ensure_ascii=False, separators=(",", ":")), session["final_error"])
             return {"passed": True, "commands_replayed": commands, "provider_calls": 0,
                     "comparison": "Full ordered receipts and scoped observations; exact integers, float abs 1e-8 / rel 1e-9"}
         except (ValueError, KeyError, RuntimeError, AssertionError) as error:
