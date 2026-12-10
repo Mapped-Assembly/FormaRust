@@ -456,26 +456,27 @@ fn scoped_fault(
     request: &forma_core::observation::ObservationRequest,
     execution: &Execution,
 ) -> Option<Value> {
-    let mut diagnostic = execution.fault_diagnostic()?.clone();
-    if let Some(pairs) = diagnostic["penetration"]["violating_pairs"].as_array_mut() {
-        let original_len = pairs.len();
-        pairs.retain(|pair| {
-            pair["geometry_pair"].as_array().is_some_and(|names| {
-                names.iter().all(|n| n.as_str().is_some_and(|g| request.scope.geoms.contains(g)))
-            })
-        });
+    let mut diagnostic = execution.scoped_fault_diagnostic(&request.scope.geoms)?;
+    if let Some(pairs) = diagnostic
+        .get_mut("penetration")
+        .and_then(|p| p["violating_pairs"].as_array_mut())
+    {
         let m = unsafe { &*engine.model };
         for pair in pairs.iter_mut() {
-            let names: [String; 2] = serde_json::from_value(pair["geometry_pair"].clone()).ok()?;
-            let bodies: Vec<Option<String>> = names.iter().map(|name| {
-                let id = (0..m.ngeom as usize).find(|&i| engine.name(5, i) == *name)?;
-                let body = engine.name(1, unsafe { *m.geom_bodyid.add(id) } as usize);
-                request.scope.bodies.iter().find_map(|(id, native)| (native == &body).then(|| id.clone()))
-            }).collect();
+            let names: [String; 2] =
+                serde_json::from_value(pair["geometry_pair"].clone()).ok()?;
+            let bodies: Vec<Option<String>> = names
+                .iter()
+                .map(|name| {
+                    let id = (0..m.ngeom as usize).find(|&i| engine.name(5, i) == *name)?;
+                    let body = engine.name(1, unsafe { *m.geom_bodyid.add(id) } as usize);
+                    request.scope.bodies.iter().find_map(|(id, native)| {
+                        (native == &body).then(|| id.clone())
+                    })
+                })
+                .collect();
             pair["scoped_body_pair"] = json!(bodies);
         }
-        let withheld = original_len.saturating_sub(pairs.len());
-        diagnostic["penetration"]["withheld_pair_count"] = json!(withheld);
     }
     Some(diagnostic)
 }
