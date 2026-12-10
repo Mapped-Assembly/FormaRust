@@ -54,7 +54,36 @@ struct Completion {
     timeout_s: f64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     bilateral: Option<BilateralContact>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    contact_control: Option<ContactControl>,
 }
+/// Opt-in bounded servo closure policy, declared by the machine author.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct ContactControl {
+    /// Desired upper bound on aggregate force per jaw side, in newtons.
+    /// This is a feedback threshold, not a hard instantaneous force guarantee.
+    pub maximum_force_n: f64,
+    /// Fraction of the declared actuator rate used while approaching contact.
+    pub approach_rate_fraction: f64,
+    /// Fraction of the declared actuator rate used to unload excess force.
+    pub unload_rate_fraction: f64,
+    /// Stop tightening when global measured penetration reaches this fraction
+    /// of the existing hard penetration limit.
+    pub penetration_stop_fraction: f64,
+}
+
+impl ContactControl {
+    fn validate(&self, contact: &BilateralContact) -> bool {
+        self.maximum_force_n.is_finite()
+            && self.maximum_force_n > contact.minimum_force_n
+            && [self.approach_rate_fraction, self.unload_rate_fraction,
+                self.penetration_stop_fraction].iter()
+                .all(|v| v.is_finite() && *v > 0.0 && *v <= 1.0)
+            && self.penetration_stop_fraction < 1.0
+    }
+}
+
 /// Host-declared jaw groups and eligible scene bodies; no object is selected by a command.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct BilateralContact {
@@ -274,6 +303,11 @@ fn validate_invocation(
     let c = &a.completion;
     if let Some(contact) = &c.bilateral {
         contact.validate(initial)?;
+    }
+    if c.contact_control.as_ref().is_some_and(|policy| {
+        c.bilateral.as_ref().is_none_or(|contact| !policy.validate(contact))
+    }) {
+        return Err(fail("Invalid contact-control policy or missing bilateral contract"));
     }
     if (a.handler != "move" && !contact_completion(&a))
         || (c.bilateral.is_some() && !contact_completion(&a))
@@ -831,6 +865,44 @@ impl Execution {
         }
         Ok(())
     }
+    // A regulated closure uses bounded position-servo increments and measured
+    // forces. Both hosts execute this same policy through the Physics boundary.
+    fn regulated_controls(&mut self) -> Result<(), Error> {
+        let (action, targets) = &self.actions[self.current];
+        let policy = action.completion.contact_control.as_ref().expect("policy checked");
+        let contract = action.completion.bilateral.as_ref().expect("contract validated");
+        let forces = contract.forces(&self.feedback);
+        let complete = self.feedback.observations.get("body_contact_pairs_complete") == Some(&1.0)
+            && self.feedback.observations.get("contact_pairs_complete") == Some(&1.0)
+            && forces.values().all(|f| f.is_some_and(|f| f.iter().all(|v| v.is_finite() && *v >= 0.0)));
+        let penetration = self.feedback.observations.get("max_penetration_mm").copied();
+        let limit = self.limits["penetration_mm"].as_f64();
+        let known_depth = penetration.zip(limit).filter(|(p,l)| p.is_finite() && l.is_finite() && *l > 0.0);
+        // Missing measurements must never authorize additional tightening.
+        let overload = forces.values().flatten().any(|f| f.iter().any(|v| *v > policy.maximum_force_n));
+        let depth_warning = known_depth.is_some_and(|(p,l)| p >= l * policy.penetration_stop_fraction);
+        let bilateral = complete && forces.values().flatten().any(|f| f.iter().all(|v| *v >= contract.minimum_force_n));
+        // Unload toward the initial control, never beyond the opening side.
+        // No guessed mapping of a jaw to a particular actuator is required.
+        for (id, target) in targets {
+            let start = self.starts[id];
+            let current = self.controls[id];
+            let axis = self.axes.iter().find(|a| a.axis_id == *id).expect("axis validated");
+            let rate = *action.rates.get(id).unwrap_or(&axis.max_rate);
+            let (goal, fraction) = if overload || depth_warning {
+                (start, policy.unload_rate_fraction)
+            } else if !complete || known_depth.is_none() || bilateral {
+                (current, 0.0)
+            } else {
+                (*target, policy.approach_rate_fraction)
+            };
+            let delta = rate * fraction * self.timestep;
+            let next = current + (goal-current).clamp(-delta, delta);
+            self.controls.insert(id.clone(), next.clamp(axis.minimum,axis.maximum));
+        }
+        Ok(())
+    }
+
     fn tick<P: Physics>(&mut self, physics: &mut P) -> Result<(), Error> {
         self.elapsed += self.timestep;
         let (_, targets) = &self.actions[self.current];
@@ -839,11 +911,16 @@ impl Execution {
         } else {
             (self.elapsed / self.duration).min(1.0)
         };
-        for (id, target) in targets {
-            self.controls.insert(
-                id.clone(),
-                self.starts[id] + (target - self.starts[id]) * fraction,
-            );
+        let regulated = self.actions[self.current].0.completion.contact_control.is_some();
+        if regulated {
+            self.regulated_controls()?;
+        } else {
+            for (id, target) in targets {
+                self.controls.insert(
+                    id.clone(),
+                    self.starts[id] + (target - self.starts[id]) * fraction,
+                );
+            }
         }
         self.sample(physics)?;
         let (action, targets) = &self.actions[self.current];
@@ -862,7 +939,19 @@ impl Execution {
             self.satisfied = None;
             self.contact_candidate = candidate.clone();
         }
-        let matches = fraction >= 1.0
+        let regulated_match = c.contact_control.as_ref().is_some_and(|policy| {
+            let contract = c.bilateral.as_ref().expect("contract validated");
+            let forces = contract.forces(&self.feedback);
+            let depth_ok = self.feedback.observations.get("max_penetration_mm")
+                .zip(self.limits["penetration_mm"].as_f64())
+                .is_some_and(|(depth,limit)| *depth < limit * policy.penetration_stop_fraction);
+            depth_ok
+                && self.feedback.observations.get("contact_pairs_complete") == Some(&1.0)
+                && self.feedback.observations.get("body_contact_pairs_complete") == Some(&1.0)
+                && forces.values().all(|f| f.is_some_and(|f| f.iter().all(|v| v.is_finite() && *v >= 0.0 && *v <= policy.maximum_force_n)))
+                && candidate.is_some()
+        });
+        let matches = (if regulated { regulated_match } else { fraction >= 1.0 })
             && (c.bilateral.is_none() || candidate.is_some())
             && (!c.positions
                 || targets
