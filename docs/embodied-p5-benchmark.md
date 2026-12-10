@@ -45,7 +45,9 @@ After physical preflight, use the authorized local provider environment:
 
 ```sh
 python scripts/run-embodied-p5.py SOURCE target/debug/forma-service \
-  spikes/goose/target/debug/live_reasoning /tmp/p5-live --allow-live-inference
+  spikes/goose/target/debug/live_reasoning /tmp/p5-live --allow-live-inference \
+  --allocation-usd 25 --prepared-suite /tmp/p5-preflight \
+  --feasibility /tmp/p5-feasibility
 ```
 
 A single-seed smoke test can be run with --seed 5101 in a separate directory;
@@ -53,6 +55,24 @@ it does not substitute for the complete suite. Keep every smoke attempt and
 all full-suite results. Each session inherits P4 limits, but a hard dollar
 cap is not implemented. Obtain an explicit spending allocation from the
 operator before running the suite; #59 tracks stricter cost/context controls.
+
+The runner requires matching frozen fixture hashes and successful per-seed
+feasibility evaluations/provenance before inference. It runs sequentially,
+reserves $1 for in-flight/unreported usage, and allocates remaining funds across
+remaining seeds. It estimates GPT-5.5 usage using published standard prices
+($5 input, $0.50 cached input, $30 output per million tokens; documented
+long-context multipliers apply). At a trial's monitored allocation it sends
+Ctrl-C and retains partial evidence. Unreported in-flight usage blocks subsequent
+trials. This monitor cannot guarantee a billing cap or account for undisclosed
+provider-side charges.
+
+`scripts/verify-embodied-p5-feasibility.py` is a separate credential-free
+reference client, never included in agent context. Run it against the prepared
+suite; optional `--seed` and `--align-yaw` parameters allow isolated reference
+diagnostics without changing fixtures. Preserve each attempt in a new directory.
+The original 12 fixtures were all feasible: the 70 mm reference transport passed
+11, and the rotated 5111 payload passed with wrist alignment. No fixture
+revisions were necessary. All earlier reference failures are retained.
 
 ## Scoring
 
@@ -89,4 +109,6 @@ with scope IDs generalized if needed.
 - Keep draft until evidence is reviewed. No arbitrary success threshold:
   P5 establishes the baseline, not a reliability guarantee.
 
-The initial implementation has not yet been compiled or physically exercised.
+Validation artifacts and frozen-suite hashes are published under
+`evidence/embodied-p5/`. Physical success, replay success and recovery are reported
+separately; successful reference execution is not evidence of autonomous success.

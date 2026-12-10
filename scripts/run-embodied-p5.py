@@ -9,9 +9,12 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import random
+import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -31,6 +34,32 @@ def save(path: Path, value: Any) -> None:
 def sha(path: Path) -> str:
     """Hash an immutable artifact."""
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def usage_cost(journal: Path) -> tuple[float, list[Json]]:
+    """Standard GPT-5.5 list-price estimate, not billing reconciliation.
+
+    Source: https://developers.openai.com/api/docs/models/gpt-5.5
+    $5 input / $0.50 cached input / $30 output per million tokens.
+    Apply documented long-context multipliers if any request exceeds 272K.
+    """
+    records = []
+    if journal.exists():
+        for line in journal.read_text().splitlines():
+            try:
+                event = json.loads(line)
+            except ValueError:
+                continue  # An incomplete append is reconsidered on the next read.
+            if event.get("event") == "usage":
+                records.append(event["value"])
+    long = any(r["usage"]["input_tokens"] > 272000 for r in records)
+    total = 0.0
+    for record in records:
+        u = record["usage"]
+        cached = u.get("cache_read_input_tokens", 0) or 0
+        total += ((u["input_tokens"]-cached)*5 + cached*.5)*(2 if long else 1)/1e6
+        total += u["output_tokens"]*30*(1.5 if long else 1)/1e6
+    return total, records
 
 
 def scenario(seed: int) -> Json:
@@ -92,15 +121,26 @@ def goal(spec: Json) -> Json:
 
 
 def run(command: list[str], folder: Path, name: str, *, seconds: int,
-        env: dict[str, str] | None = None) -> Json:
+        env: dict[str, str] | None = None, allocation: float | None = None) -> Json:
     """Execute one bounded subprocess and persist stdout, stderr and exit status."""
     start = time.monotonic()
     result: Json = {"command": command}
     with (folder / f"{name}.stdout").open("w") as out, (folder / f"{name}.stderr").open("w") as err:
         try:
-            completed = subprocess.run(["timeout", "--kill-after=5s", f"{seconds}s", *command],
-                                       stdout=out, stderr=err, env=env, check=False)
-            result["exit_code"] = completed.returncode
+            child = subprocess.Popen(command, stdout=out, stderr=err, env=env, start_new_session=True)
+            while child.poll() is None:
+                cost, _ = usage_cost(folder/"journal.jsonl") if allocation is not None else (0, [])
+                if time.monotonic()-start >= seconds or (allocation is not None and cost >= allocation):
+                    result["interruption"] = "allocation" if time.monotonic()-start < seconds else "timeout"
+                    os.kill(child.pid, signal.SIGINT)
+                    try:
+                        child.wait(timeout=20)
+                    except subprocess.TimeoutExpired:
+                        os.killpg(child.pid, signal.SIGKILL)
+                        child.wait()
+                    break
+                time.sleep(.2)
+            result["exit_code"] = child.returncode
         except OSError as exc:
             result["exit_code"] = None
             result["error"] = str(exc)
@@ -118,13 +158,25 @@ def run_trial(spec: Json, args: argparse.Namespace, folder: Path) -> Json:
     (folder / "objective.txt").write_text(spec["objective"] + "\n", encoding="utf-8")
     row: Json = {"seed": spec["seed"], "family": spec["family"], "passed": False,
                  "model": os.environ.get("FORMA_REASONING_MODEL"), "stage": "prepare"}
-    prep = run([sys.executable, str(SCRIPTS / "prepare-so101-manipulation.py"),
+    if args.prepared_suite:
+        previous = args.prepared_suite/str(spec["seed"])
+        original = json.loads((previous/"scenario.json").read_text())
+        if original != spec:
+            raise ValueError("Frozen scenario differs from preregistered seed")
+        shutil.copytree(previous/"fixture", fixture)
+        prep = {"exit_code":0}
+    else:
+        prep = run([sys.executable, str(SCRIPTS / "prepare-so101-manipulation.py"),
                 str(args.source), str(fixture), "--scenario", str(folder / "scenario.json")],
-               folder, "prepare", seconds=120)
+                   folder, "prepare", seconds=120)
     if prep["exit_code"] != 0:
         return row
     row["fixture_sha256"] = {p.relative_to(fixture).as_posix(): sha(p)
-                             for p in sorted(fixture.rglob("*")) if p.is_file()}
+                              for p in sorted(fixture.rglob("*")) if p.is_file()}
+    if args.prepared_suite:
+        expected = args.frozen_hashes[spec["seed"]]
+        if row["fixture_sha256"] != expected:
+            raise ValueError("Frozen fixture hashes changed")
     if args.prepare_only:
         row["stage"] = "prepared_not_executed"
         return row
@@ -133,7 +185,11 @@ def run_trial(spec: Json, args: argparse.Namespace, folder: Path) -> Json:
     env["FORMA_SESSION_JOURNAL"] = str(folder / "journal.jsonl")
     result = run([str(args.agent), "--session", str(args.binary),
                   str(fixture / "machine-package.json"), str(fixture / "observation.json"),
-                  str(folder / "objective.txt")], folder, "session", seconds=300, env=env)
+                   str(folder / "objective.txt")], folder, "session", seconds=300, env=env,
+                 allocation=args.trial_allocation)
+    row["estimated_cost_usd"], _ = usage_cost(folder/"journal.jsonl")
+    row["monitored_allocation_usd"] = args.trial_allocation
+    row["interruption"] = result.get("interruption")
     row["exit_code"] = result["exit_code"]
     row["wall_s"] = result["wall_s"]
     session = folder / "session.stdout"
@@ -155,9 +211,12 @@ def run_trial(spec: Json, args: argparse.Namespace, folder: Path) -> Json:
         for key in ("usage", "limits", "failure", "elapsed_s", "protocol_completed"):
             if key in recorded:
                 row[key] = recorded[key]
-        row["physical_fault"] = recorded.get("trace", {}).get("terminal", False)
+        row["physical_fault"] = any((c.get("result") or {}).get("status") == "faulted"
+                                   for c in recorded.get("trace", {}).get("physical_calls", []))
+        row["spending_uncertain"] = recorded.get("trace", {}).get("inference_requests", 0) > len(recorded.get("usage", []))
     except (OSError, ValueError):
         row["session_unavailable"] = True
+        row["spending_uncertain"] = True
     row["stage"] = "complete"
     return row
 
@@ -172,6 +231,9 @@ def main() -> None:
     parser.add_argument("--prepare-only", action="store_true", help="No provider calls; author all fixtures")
     parser.add_argument("--seed", type=int, choices=SEEDS, help="Explicit single-seed smoke test, not full suite")
     parser.add_argument("--allow-live-inference", action="store_true", help="Explicitly authorize provider calls")
+    parser.add_argument("--allocation-usd", type=float, help="Operator-approved monitored allocation; not a hard cap")
+    parser.add_argument("--prepared-suite", type=Path, help="Frozen prepare-only suite to execute unchanged")
+    parser.add_argument("--feasibility", type=Path, help="Successful per-seed canonical feasibility evidence")
     args = parser.parse_args()
     for name in ("source", "binary", "agent", "output"):
         setattr(args, name, getattr(args, name).resolve())
@@ -180,9 +242,26 @@ def main() -> None:
             parser.error("Live inference requires explicit --allow-live-inference")
         if not os.environ.get("OPENAI_API_KEY") or not os.environ.get("FORMA_REASONING_MODEL"):
             parser.error("Configure the authorized provider environment first")
+        if os.environ["FORMA_REASONING_MODEL"] != "gpt-5.5":
+            parser.error("Pricing monitor is pinned to the authorized GPT-5.5 configuration")
+        if not args.allocation_usd or not math.isfinite(args.allocation_usd) or args.allocation_usd <= 0:
+            parser.error("Supply an explicit positive finite monitored USD allocation")
+        if not args.prepared_suite or not args.feasibility:
+            parser.error("Paid runs require frozen fixtures and feasibility evidence")
     args.output.mkdir(parents=True, exist_ok=False)
     seeds = [args.seed] if args.seed else list(SEEDS)
     specs = [scenario(seed) for seed in seeds]
+    args.frozen_hashes = {}
+    if args.prepared_suite:
+        prepared = json.loads((args.prepared_suite/"summary.json").read_text())
+        args.frozen_hashes = {r["seed"]:r["fixture_sha256"] for r in prepared["trials"]}
+        for seed in seeds:
+            proof = json.loads((args.feasibility/str(seed)/"evaluation.json").read_text())
+            if not proof["passed"]:
+                parser.error(f"Physical feasibility not established for seed {seed}")
+            provenance = json.loads((args.feasibility/str(seed)/"provenance.json").read_text())
+            if provenance["fixture_sha256"] != args.frozen_hashes[seed]:
+                parser.error(f"Feasibility fixture mismatch for seed {seed}")
     manifest = {"seeds": seeds, "scenarios": specs, "generator_version": 1,
                 "mode": "prepare_only" if args.prepare_only else "live",
                 "full_suite": args.seed is None,
@@ -192,10 +271,25 @@ def main() -> None:
         manifest["binary_sha256"] = sha(args.binary)
         manifest["agent_sha256"] = sha(args.agent)
     save(args.output / "manifest.json", manifest)
+    save(args.output/"allocation.json", {"approved_usd":args.allocation_usd,
+         "pricing_url":"https://developers.openai.com/api/docs/models/gpt-5.5",
+         "rates_per_million":{"input":5,"cached_input":.5,"output":30},
+         "monitor":"Sequential trials; reserve $1 for in-flight/unreported usage; SIGINT at per-trial allocation",
+         "hard_monetary_cap":False})
     rows: list[Json] = []
     for spec in specs:
         folder = args.output / str(spec["seed"])
         try:
+            spent = sum(r.get("estimated_cost_usd",0) for r in rows)
+            args.trial_allocation = max(0,(args.allocation_usd-spent-1)/(len(seeds)-len(rows))) if not args.prepare_only else None
+            if not args.prepare_only and any(r.get("spending_uncertain") for r in rows):
+                rows.append({"seed":spec["seed"],"family":spec["family"],"passed":False,
+                             "stage":"unattempted_unreported_usage"})
+                continue
+            if not args.prepare_only and args.trial_allocation < .25:
+                rows.append({"seed":spec["seed"],"family":spec["family"],"passed":False,
+                             "stage":"unattempted_allocation_exhausted"})
+                continue
             row = run_trial(spec, args, folder)
         except Exception as error:
             row = {"seed": spec["seed"], "family": spec["family"], "passed": False,
@@ -204,6 +298,11 @@ def main() -> None:
         save(args.output / "summary.json", {"planned": len(seeds), "attempted": len(rows),
              "passed": sum(r["passed"] for r in rows), "trials": rows})
         print(json.dumps({"seed": row["seed"], "stage": row["stage"], "passed": row["passed"]}), flush=True)
+    save(args.output/"summary.json", {"planned":len(seeds),
+         "attempted":sum(not r["stage"].startswith("unattempted") for r in rows),
+         "completed":sum(r["stage"]=="complete" for r in rows),
+         "passed":sum(r["passed"] for r in rows),"trials":rows,
+         "estimated_cost_usd":sum(r.get("estimated_cost_usd",0) for r in rows)})
     if not args.prepare_only and not all(r["passed"] for r in rows):
         raise SystemExit(1)
 
