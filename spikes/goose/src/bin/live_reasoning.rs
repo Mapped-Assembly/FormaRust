@@ -58,6 +58,7 @@ struct Trace {
     tool_attempts: usize,
     mutation_attempts: usize,
     terminal: bool,
+    protocol_errors: usize,
 }
 #[derive(Clone, Default, Deserialize, Serialize, JsonSchema)]
 struct Proposal {
@@ -394,7 +395,8 @@ fn physical_call(
 }
 
 fn identity(trace: &mut Trace) -> Result<(Value,u64), ErrorData> {
-    let revision=trace.last_revision.take().ok_or_else(||ErrorData::internal_error("Observe before each physical action",None))?;
+    trace.observed_after_motion = false;
+    let revision=match trace.last_revision.take() {Some(v)=>v,None=>{trace.protocol_errors+=1;return Err(ErrorData::internal_error("Observe before each physical action",None));}};
     let epoch=trace.last_observation.as_ref().map(|v|v["observation"]["identity"]["epoch"].clone())
         .filter(Value::is_string).ok_or_else(||ErrorData::internal_error("Missing runtime epoch",None))?;
     Ok((epoch,revision))
@@ -474,7 +476,7 @@ impl AsyncTool<Session> for Wait {
         let mut trace=session.trace.lock().unwrap();
         trace.consume(session,true)?;
         let (epoch,revision)=identity(&mut trace)?;
-        physical_call(session,&mut trace,"wait",json!({"op":"wait","epoch":epoch,"expected_revision":revision,"seconds":input.seconds}),true)
+        physical_call(session,&mut trace,"wait",json!({"op":"wait","epoch":epoch,"expected_revision":revision,"seconds":input.seconds,"record_observations":true}),true)
     }
 }
 
@@ -808,7 +810,7 @@ async fn run_generic(args: &[String]) -> Result<()> {
     let usage=runtime.usage.lock().unwrap().clone();
     let conversation=runtime.session.lock().unwrap().conversation.clone();
     let completed=matches!(&run,Ok(Ok(_)));
-    let protocol_completed=completed && !trace.terminal && trace.observed_after_motion;
+    let protocol_completed=completed && !trace.terminal && trace.observed_after_motion && final_state.is_ok();
     println!("{}",serde_json::to_string_pretty(&json!({
         "format":"forma.embodied-agent-session","version":1,"model":model,"objective":objective,
         "initial":initial,"final_state":final_state.as_ref().ok(),
