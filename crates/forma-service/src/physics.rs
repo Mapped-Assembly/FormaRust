@@ -750,6 +750,41 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                     }
                     Ok(result)
                 }
+                Some("check_trajectory_feasibility") => {
+                    let goal: forma_core::trajectory::TrajectoryGoal =
+                        serde_json::from_value(command["goal"].clone())?;
+                    forma_core::trajectory::validate_goal(&execution, &config, &request, &goal)?;
+                    let solved = if let Some(position) = goal.position_scene_m {
+                        match solve_cartesian(&engine, &config, &request, position, goal.tool_z_scene) {
+                            Ok(solved) => Some(solved),
+                            Err(error) if error.code == "IK" => {
+                                return Ok(json!({"status":"ik_not_established","executed":false,
+                                    "preview_only":true,"path_verified":false,
+                                    "runtime_revision":goal.expected_revision,"epoch":goal.epoch}));
+                            }
+                            Err(error) => return Err(error.into()),
+                        }
+                    } else {
+                        None
+                    };
+                    let scratch = Scratch(unsafe { mj_makeData(engine.model) });
+                    if scratch.0.is_null() {
+                        return Err(err("Cannot allocate trajectory scratch state").into());
+                    }
+                    unsafe { mj_copyData(scratch.0, engine.model, engine.data); }
+                    let m = unsafe { &*engine.model };
+                    let geometry_bodies = (0..m.ngeom as usize).map(|id| (
+                        engine.name(5, id),
+                        engine.name(1, unsafe { *m.geom_bodyid.add(id) } as usize),
+                    )).collect();
+                    let mut fork = PreviewEngine { engine: &engine, scratch };
+                    let mut result = forma_core::trajectory::preview(
+                        &execution, &config, &request, &goal, solved.as_ref(),
+                        &mut fork, &geometry_bodies,
+                    )?;
+                    result["integration_state_copy"] = json!("mj_copyData");
+                    Ok(result)
+                }
                 Some("check_grasp_feasibility") => {
                     let goal = serde_json::from_value(command["goal"].clone())?;
                     Ok(grasp_feasibility(
