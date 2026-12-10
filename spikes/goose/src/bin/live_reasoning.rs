@@ -616,8 +616,12 @@ impl AsyncTool<Session> for CheckTrajectoryFeasibility {
     async fn invoke(session: &Session, input: TrajectoryInput) -> Result<ToolResult, ErrorData> {
         let mut trace = session.trace.lock().unwrap();
         trace.consume(session, false)?;
-        let revision = trace.last_revision.ok_or_else(|| ErrorData::internal_error("Observe before preview", None))?;
-        let epoch = trace.last_observation.as_ref()
+        let revision = trace
+            .last_revision
+            .ok_or_else(|| ErrorData::internal_error("Observe before preview", None))?;
+        let epoch = trace
+            .last_observation
+            .as_ref()
             .map(|v| v["observation"]["identity"]["epoch"].clone())
             .filter(Value::is_string)
             .ok_or_else(|| ErrorData::internal_error("Missing runtime epoch", None))?;
@@ -625,7 +629,13 @@ impl AsyncTool<Session> for CheckTrajectoryFeasibility {
             "epoch":epoch,"expected_revision":revision,"action_id":input.action_id,
             "parameters":input.parameters,"position_scene_m":input.position_scene_m,
             "tool_z_scene":input.tool_z_scene}});
-        physical_call(session, &mut trace, "check_trajectory_feasibility", command, false)
+        physical_call(
+            session,
+            &mut trace,
+            "check_trajectory_feasibility",
+            command,
+            false,
+        )
     }
 }
 
@@ -1217,6 +1227,47 @@ async fn run_generic(args: &[String]) -> Result<()> {
 #[cfg(test)]
 mod session_tests {
     use super::*;
+
+    #[tokio::test]
+    #[ignore = "requires FORMA_TEST_BINARY and FORMA_TRAJECTORY_FIXTURE"]
+    async fn predicted_collision_keeps_live_goose_session_usable() {
+        let binary = std::env::var("FORMA_TEST_BINARY").unwrap();
+        let fixture = std::env::var("FORMA_TRAJECTORY_FIXTURE").unwrap();
+        let mut session = session();
+        session.physical = Some(Arc::new(Mutex::new(
+            Physical::start(
+                &binary,
+                &format!("{fixture}/machine-package.json"),
+                &format!("{fixture}/observation.json"),
+            )
+            .unwrap(),
+        )));
+        Observe::invoke(&session, ObserveInput {}).await.unwrap();
+        let before = session.trace.lock().unwrap().last_observation.clone();
+        let prediction = CheckTrajectoryFeasibility::invoke(
+            &session,
+            TrajectoryInput {
+                action_id: "arm_joints".into(),
+                parameters: BTreeMap::from([
+                    ("u".into(), 320.0),
+                    ("v".into(), 0.0),
+                    ("w".into(), 120.0),
+                ]),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        let prediction: Value = serde_json::from_str(&prediction.result_json).unwrap();
+        assert_eq!(prediction["status"], "predicted_physical_fault");
+        assert!(!session.trace.lock().unwrap().terminal);
+        Observe::invoke(&session, ObserveInput {}).await.unwrap();
+        assert_eq!(session.trace.lock().unwrap().last_observation, before);
+        Wait::invoke(&session, WaitInput { seconds: 0.02 })
+            .await
+            .unwrap();
+        assert!(!session.trace.lock().unwrap().terminal);
+    }
 
     #[tokio::test]
     #[ignore = "requires FORMA_TEST_BINARY and FORMA_TEST_FIXTURE"]

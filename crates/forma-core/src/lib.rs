@@ -7,13 +7,13 @@ pub mod edit;
 pub mod execution;
 mod frames;
 pub mod grasp;
-pub mod trajectory;
 pub mod ik;
 pub mod jobs;
 pub mod observation;
 pub mod oi;
 pub mod physics;
 pub mod publication;
+pub mod trajectory;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 

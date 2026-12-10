@@ -756,6 +756,10 @@ impl Execution {
     pub fn time_s(&self) -> f64 {
         self.feedback.time_s
     }
+    /// Model timestep shared by live execution and disposable previews.
+    pub fn timestep_s(&self) -> f64 {
+        self.timestep
+    }
 
     /// True while the canonical scheduler is executing an accepted action.
     pub fn is_running(&self) -> bool {

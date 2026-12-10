@@ -219,7 +219,8 @@ impl Runtime {
     ) -> Result<String, JsValue> {
         let request: forma_core::observation::ObservationRequest =
             serde_json::from_str(request).map_err(js_error)?;
-        if self.preview_request.as_ref() != Some(&serde_json::to_value(&request).map_err(js_error)?) {
+        if self.preview_request.as_ref() != Some(&serde_json::to_value(&request).map_err(js_error)?)
+        {
             return Err(js_error("Preview scope must match trusted runtime scope"));
         }
         let goal: forma_core::trajectory::TrajectoryGoal =
@@ -247,12 +248,20 @@ impl Runtime {
             Err(error) if error.code=="IK"=>return Ok(serde_json::json!({"status":"ik_not_established","executed":false,"preview_only":true,"path_verified":false,"runtime_revision":goal.expected_revision,"reason":error.message}).to_string()),
             Err(error)=>return Err(js_error(error)),
             }
-        } else { None };
+        } else {
+            None
+        };
 
         let result = forma_core::trajectory::preview(
-            &self.execution, &self.config, &request, &goal, solved.as_ref(),
-            &mut Engine(step), &self.geometry_bodies,
-        ).map_err(js_error)?;
+            &self.execution,
+            &self.config,
+            &request,
+            &goal,
+            solved.as_ref(),
+            &mut Engine(step),
+            &self.geometry_bodies,
+        )
+        .map_err(js_error)?;
         Ok(result.to_string())
     }
     pub fn check_grasp_feasibility(
