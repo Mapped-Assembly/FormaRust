@@ -526,6 +526,30 @@ impl Execution {
         }
         Ok(result)
     }
+    /// Resolve one hypothetical action using the same authorization and bounds as live dispatch.
+    /// This does not allocate a request, advance a revision, or change actuator controls.
+    pub fn preview_action(
+        &self,
+        action_id: &str,
+        parameters: BTreeMap<String, f64>,
+        permitted_axes: &std::collections::BTreeSet<String>,
+    ) -> Result<BTreeMap<String, f64>, Error> {
+        let session = self.interactive.as_ref().ok_or_else(|| fail("Not interactive"))?;
+        if self.status != "waiting_for_action" || !session.allowed_actions.contains(action_id) {
+            return Err(fail("Runtime not idle or action not authorized"));
+        }
+        let (_, targets) = validate_invocation(
+            &session.definitions,
+            &self.axes,
+            &self.feedback,
+            Invocation { action_id: action_id.to_owned(), parameters },
+        )?;
+        if targets.keys().any(|id| !session.allowed_axes.contains(id) || !permitted_axes.contains(id)) {
+            return Err(fail("Preview action targets unauthorized axis"));
+        }
+        Ok(targets)
+    }
+
     /// Discover the host-authorized package actions and their parameter constraints.
     /// This reports declared capabilities; individual invocations still require validation.
     pub fn interactive_capabilities(&self) -> Result<Value, Error> {
