@@ -1,0 +1,17 @@
+{
+  "kind": "object_placement",
+  "object_id": "cube",
+  "target_id": "target",
+  "up_axis_index": 1,
+  "minimum_lift_m": 0.035,
+  "minimum_side_force_n": 0.01,
+  "horizontal_tolerance_m": 0.025,
+  "height_tolerance_m": 0.008,
+  "resting_center_offset_m": 0.0145,
+  "retention_seconds": 0.5,
+  "settle_seconds": 0.5,
+  "maximum_sample_gap_s": 0.021,
+  "maximum_linear_speed_m_s": 0.01,
+  "maximum_angular_speed_rad_s": 0.1,
+  "maximum_object_tcp_distance_m": 0.05
+}

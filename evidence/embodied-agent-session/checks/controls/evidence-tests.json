@@ -1,0 +1,1 @@
+{"passed": true, "checks": ["real baseline passes", "missing dense samples fails", "terminal fault fails", "incomplete protocol fails", "replay rejects integer/bool/length/position tampering"]}

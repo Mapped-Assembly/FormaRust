@@ -1,0 +1,6 @@
+{
+  "passed": false,
+  "commands_replayed": 12,
+  "error": "$: 'runtime rejected request: EXECUTION at runtime: Current physics feedback unavailable after fault' != 'runtime rejected request: \"EXECUTION at runtime: Current physics feedback unavailable after fault\"'",
+  "provider_calls": 0
+}

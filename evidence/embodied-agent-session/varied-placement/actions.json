@@ -1,0 +1,554 @@
+[
+  {
+    "tool": "check_reachability",
+    "command": {
+      "op": "check_reachability",
+      "position_scene_m": [
+        0.21,
+        0.045,
+        -0.015
+      ],
+      "tool_z_scene": [
+        0.0,
+        1.0,
+        0.0
+      ]
+    },
+    "error": null,
+    "receipt": null,
+    "completion": null,
+    "reachable": true,
+    "measured_error_m": null,
+    "status": null
+  },
+  {
+    "tool": "move_end_effector",
+    "command": {
+      "op": "move_end_effector",
+      "record_observations": true,
+      "action": {
+        "request_id": "agent-1",
+        "epoch": "so101-fixture",
+        "expected_revision": 0,
+        "action_id": "arm_joints",
+        "parameters": {}
+      },
+      "position_scene_m": [
+        0.21,
+        0.045,
+        -0.015
+      ],
+      "tool_z_scene": [
+        0.0,
+        1.0,
+        0.0
+      ]
+    },
+    "error": null,
+    "receipt": {
+      "action_id": "arm_joints",
+      "error": null,
+      "feedback_valid": true,
+      "request_id": "agent-1",
+      "runtime_revision": 446,
+      "status": "completed",
+      "time_s": 0.8900000000000007
+    },
+    "completion": {
+      "action_id": "arm_joints",
+      "contact_object": null,
+      "dwell_s": 0.20000000000000018,
+      "status": "completed",
+      "time_s": 0.8900000000000007
+    },
+    "reachable": null,
+    "measured_error_m": 0.0001773985397507296,
+    "status": "waiting_for_action"
+  },
+  {
+    "tool": "set_gripper",
+    "command": {
+      "op": "set_gripper",
+      "record_observations": true,
+      "action": {
+        "request_id": "agent-2",
+        "epoch": "so101-fixture",
+        "expected_revision": 446,
+        "action_id": "close_gripper",
+        "parameters": {
+          "position": -5.0
+        }
+      }
+    },
+    "error": null,
+    "receipt": {
+      "action_id": "close_gripper",
+      "error": "Action timed out without satisfying physical completion conditions",
+      "feedback_valid": true,
+      "request_id": "agent-2",
+      "runtime_revision": 6447,
+      "status": "timed_out",
+      "time_s": 12.890000000000974
+    },
+    "completion": null,
+    "reachable": null,
+    "measured_error_m": null,
+    "status": "waiting_for_action"
+  },
+  {
+    "tool": "set_gripper",
+    "command": {
+      "op": "set_gripper",
+      "record_observations": true,
+      "action": {
+        "request_id": "agent-3",
+        "epoch": "so101-fixture",
+        "expected_revision": 6447,
+        "action_id": "open_gripper",
+        "parameters": {}
+      }
+    },
+    "error": null,
+    "receipt": {
+      "action_id": "open_gripper",
+      "error": null,
+      "feedback_valid": true,
+      "request_id": "agent-3",
+      "runtime_revision": 7882,
+      "status": "completed",
+      "time_s": 15.758000000001932
+    },
+    "completion": {
+      "action_id": "open_gripper",
+      "contact_object": null,
+      "dwell_s": 0.2000000000000668,
+      "status": "completed",
+      "time_s": 15.758000000001932
+    },
+    "reachable": null,
+    "measured_error_m": null,
+    "status": "waiting_for_action"
+  },
+  {
+    "tool": "check_reachability",
+    "command": {
+      "op": "check_reachability",
+      "position_scene_m": [
+        0.21,
+        0.027,
+        -0.015
+      ],
+      "tool_z_scene": [
+        0.0,
+        1.0,
+        0.0
+      ]
+    },
+    "error": null,
+    "receipt": null,
+    "completion": null,
+    "reachable": true,
+    "measured_error_m": null,
+    "status": null
+  },
+  {
+    "tool": "move_end_effector",
+    "command": {
+      "op": "move_end_effector",
+      "record_observations": true,
+      "action": {
+        "request_id": "agent-4",
+        "epoch": "so101-fixture",
+        "expected_revision": 7882,
+        "action_id": "arm_joints",
+        "parameters": {}
+      },
+      "position_scene_m": [
+        0.21,
+        0.027,
+        -0.015
+      ],
+      "tool_z_scene": [
+        0.0,
+        1.0,
+        0.0
+      ]
+    },
+    "error": null,
+    "receipt": {
+      "action_id": "arm_joints",
+      "error": null,
+      "feedback_valid": true,
+      "request_id": "agent-4",
+      "runtime_revision": 8156,
+      "status": "completed",
+      "time_s": 16.304000000001842
+    },
+    "completion": {
+      "action_id": "arm_joints",
+      "contact_object": null,
+      "dwell_s": 0.19999999999988916,
+      "status": "completed",
+      "time_s": 16.304000000001842
+    },
+    "reachable": null,
+    "measured_error_m": 0.00013960635875268765,
+    "status": "waiting_for_action"
+  },
+  {
+    "tool": "set_gripper",
+    "command": {
+      "op": "set_gripper",
+      "record_observations": true,
+      "action": {
+        "request_id": "agent-5",
+        "epoch": "so101-fixture",
+        "expected_revision": 8156,
+        "action_id": "close_gripper",
+        "parameters": {
+          "position": -5.0
+        }
+      }
+    },
+    "error": null,
+    "receipt": {
+      "action_id": "close_gripper",
+      "error": null,
+      "feedback_valid": true,
+      "request_id": "agent-5",
+      "runtime_revision": 9591,
+      "status": "completed",
+      "time_s": 19.172000000000253
+    },
+    "completion": {
+      "action_id": "close_gripper",
+      "contact_object": "task_cube",
+      "dwell_s": 0.19999999999988916,
+      "status": "completed",
+      "time_s": 19.172000000000253
+    },
+    "reachable": null,
+    "measured_error_m": null,
+    "status": "waiting_for_action"
+  },
+  {
+    "tool": "move_end_effector",
+    "command": {
+      "op": "move_end_effector",
+      "record_observations": true,
+      "action": {
+        "request_id": "agent-6",
+        "epoch": "so101-fixture",
+        "expected_revision": 9591,
+        "action_id": "arm_joints",
+        "parameters": {}
+      },
+      "position_scene_m": [
+        0.2103,
+        0.07,
+        -0.0151
+      ],
+      "tool_z_scene": [
+        0.0,
+        1.0,
+        0.0
+      ]
+    },
+    "error": null,
+    "receipt": {
+      "action_id": "arm_joints",
+      "error": null,
+      "feedback_valid": true,
+      "request_id": "agent-6",
+      "runtime_revision": 10099,
+      "status": "completed",
+      "time_s": 20.18599999999969
+    },
+    "completion": {
+      "action_id": "arm_joints",
+      "contact_object": null,
+      "dwell_s": 0.19999999999988916,
+      "status": "completed",
+      "time_s": 20.18599999999969
+    },
+    "reachable": null,
+    "measured_error_m": 0.0003176407889597137,
+    "status": "waiting_for_action"
+  },
+  {
+    "tool": "check_reachability",
+    "command": {
+      "op": "check_reachability",
+      "position_scene_m": [
+        0.2206,
+        0.07,
+        0.0747
+      ],
+      "tool_z_scene": [
+        0.0,
+        1.0,
+        0.0
+      ]
+    },
+    "error": null,
+    "receipt": null,
+    "completion": null,
+    "reachable": true,
+    "measured_error_m": null,
+    "status": null
+  },
+  {
+    "tool": "check_reachability",
+    "command": {
+      "op": "check_reachability",
+      "position_scene_m": [
+        0.2206,
+        0.0285,
+        0.0747
+      ],
+      "tool_z_scene": [
+        0.0,
+        1.0,
+        0.0
+      ]
+    },
+    "error": null,
+    "receipt": null,
+    "completion": null,
+    "reachable": true,
+    "measured_error_m": null,
+    "status": null
+  },
+  {
+    "tool": "move_end_effector",
+    "command": {
+      "op": "move_end_effector",
+      "record_observations": true,
+      "action": {
+        "request_id": "agent-7",
+        "epoch": "so101-fixture",
+        "expected_revision": 10099,
+        "action_id": "arm_joints",
+        "parameters": {}
+      },
+      "position_scene_m": [
+        0.2206,
+        0.07,
+        0.0747
+      ],
+      "tool_z_scene": [
+        0.0,
+        1.0,
+        0.0
+      ]
+    },
+    "error": null,
+    "receipt": {
+      "action_id": "arm_joints",
+      "error": null,
+      "feedback_valid": true,
+      "request_id": "agent-7",
+      "runtime_revision": 10797,
+      "status": "completed",
+      "time_s": 21.57999999999892
+    },
+    "completion": {
+      "action_id": "arm_joints",
+      "contact_object": null,
+      "dwell_s": 0.19999999999988916,
+      "status": "completed",
+      "time_s": 21.57999999999892
+    },
+    "reachable": null,
+    "measured_error_m": 0.00016798603850877068,
+    "status": "waiting_for_action"
+  },
+  {
+    "tool": "move_end_effector",
+    "command": {
+      "op": "move_end_effector",
+      "record_observations": true,
+      "action": {
+        "request_id": "agent-8",
+        "epoch": "so101-fixture",
+        "expected_revision": 10797,
+        "action_id": "arm_joints",
+        "parameters": {}
+      },
+      "position_scene_m": [
+        0.2232,
+        0.0295,
+        0.0755
+      ],
+      "tool_z_scene": [
+        0.0,
+        1.0,
+        0.0
+      ]
+    },
+    "error": null,
+    "receipt": {
+      "action_id": "arm_joints",
+      "error": null,
+      "feedback_valid": true,
+      "request_id": "agent-8",
+      "runtime_revision": 11263,
+      "status": "completed",
+      "time_s": 22.509999999998403
+    },
+    "completion": {
+      "action_id": "arm_joints",
+      "contact_object": null,
+      "dwell_s": 0.19999999999988916,
+      "status": "completed",
+      "time_s": 22.509999999998403
+    },
+    "reachable": null,
+    "measured_error_m": 0.00018026824532811056,
+    "status": "waiting_for_action"
+  },
+  {
+    "tool": "set_gripper",
+    "command": {
+      "op": "set_gripper",
+      "record_observations": true,
+      "action": {
+        "request_id": "agent-9",
+        "epoch": "so101-fixture",
+        "expected_revision": 11263,
+        "action_id": "open_gripper",
+        "parameters": {}
+      }
+    },
+    "error": null,
+    "receipt": {
+      "action_id": "open_gripper",
+      "error": null,
+      "feedback_valid": true,
+      "request_id": "agent-9",
+      "runtime_revision": 12698,
+      "status": "completed",
+      "time_s": 25.377999999996813
+    },
+    "completion": {
+      "action_id": "open_gripper",
+      "contact_object": null,
+      "dwell_s": 0.19999999999988916,
+      "status": "completed",
+      "time_s": 25.377999999996813
+    },
+    "reachable": null,
+    "measured_error_m": null,
+    "status": "waiting_for_action"
+  },
+  {
+    "tool": "check_reachability",
+    "command": {
+      "op": "check_reachability",
+      "position_scene_m": [
+        0.18,
+        0.08,
+        0.02
+      ],
+      "tool_z_scene": [
+        0.0,
+        1.0,
+        0.0
+      ]
+    },
+    "error": null,
+    "receipt": null,
+    "completion": null,
+    "reachable": true,
+    "measured_error_m": null,
+    "status": null
+  },
+  {
+    "tool": "move_end_effector",
+    "command": {
+      "op": "move_end_effector",
+      "record_observations": true,
+      "action": {
+        "request_id": "agent-10",
+        "epoch": "so101-fixture",
+        "expected_revision": 12698,
+        "action_id": "arm_joints",
+        "parameters": {}
+      },
+      "position_scene_m": [
+        0.2231,
+        0.08,
+        0.0754
+      ],
+      "tool_z_scene": [
+        0.0,
+        1.0,
+        0.0
+      ]
+    },
+    "error": null,
+    "receipt": {
+      "action_id": "arm_joints",
+      "error": null,
+      "feedback_valid": true,
+      "request_id": "agent-10",
+      "runtime_revision": 13262,
+      "status": "completed",
+      "time_s": 26.50399999999619
+    },
+    "completion": {
+      "action_id": "arm_joints",
+      "contact_object": null,
+      "dwell_s": 0.19999999999988916,
+      "status": "completed",
+      "time_s": 26.50399999999619
+    },
+    "reachable": null,
+    "measured_error_m": 0.0004658830927391112,
+    "status": "waiting_for_action"
+  },
+  {
+    "tool": "move_end_effector",
+    "command": {
+      "op": "move_end_effector",
+      "record_observations": true,
+      "action": {
+        "request_id": "agent-11",
+        "epoch": "so101-fixture",
+        "expected_revision": 13262,
+        "action_id": "arm_joints",
+        "parameters": {}
+      },
+      "position_scene_m": [
+        0.18,
+        0.08,
+        0.02
+      ],
+      "tool_z_scene": [
+        0.0,
+        1.0,
+        0.0
+      ]
+    },
+    "error": null,
+    "receipt": {
+      "action_id": "arm_joints",
+      "error": null,
+      "feedback_valid": true,
+      "request_id": "agent-11",
+      "runtime_revision": 13990,
+      "status": "completed",
+      "time_s": 27.957999999995383
+    },
+    "completion": {
+      "action_id": "arm_joints",
+      "contact_object": null,
+      "dwell_s": 0.19999999999988916,
+      "status": "completed",
+      "time_s": 27.957999999995383
+    },
+    "reachable": null,
+    "measured_error_m": 0.00010224062693652794,
+    "status": "waiting_for_action"
+  }
+]

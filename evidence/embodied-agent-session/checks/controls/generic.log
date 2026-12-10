@@ -1,0 +1,8 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.52s
+     Running unittests src/bin/live_reasoning.rs (/tmp/forma-p3-goose-target/debug/deps/live_reasoning-7b5f0ba76e7b92d9)
+
+running 1 test
+test session_tests::real_runtime_tools_recover_only_after_observation ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 1.64s
+
