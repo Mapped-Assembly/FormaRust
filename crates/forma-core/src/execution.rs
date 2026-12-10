@@ -211,6 +211,7 @@ pub struct Execution {
     receipts: Vec<Value>,
     error: Option<String>,
     fault_diagnostic: Option<Value>,
+    closure_summary: Option<Value>,
 }
 #[derive(Clone)]
 struct Interactive {
@@ -581,6 +582,7 @@ impl Execution {
             receipts: vec![],
             error: None,
             fault_diagnostic: None,
+            closure_summary: None,
         };
         result.validate_feedback(&result.feedback)?;
         if result.interactive.is_none() {
@@ -775,6 +777,9 @@ impl Execution {
                         "status":status,"runtime_revision":session.revision,
                         "time_s":self.feedback.time_s,"error":message,
                         "feedback_valid":status != "faulted","feedback":self.feedback});
+                    if let Some(summary) = &self.closure_summary {
+                        receipt["contact_control"] = summary.clone();
+                    }
                     if status == "faulted" {
                         receipt["fault_diagnostic"] = json!(self.fault_diagnostic);
                     }
@@ -788,6 +793,7 @@ impl Execution {
         self.elapsed = 0.0;
         self.satisfied = None;
         self.contact_candidate = None;
+        self.closure_summary = None;
         let (action, targets) = &self.actions[self.current];
         self.duration = targets
             .iter()
@@ -912,7 +918,8 @@ impl Execution {
             }
         }
         let count=forces.values().flatten().filter(|f|f.iter().all(|v|*v>=contract.minimum_force_n)).count();
-        let unload=overload || count>1 || depth.is_some_and(|(p,l)|p>=l*policy.penetration_stop_fraction);
+        let touched=forces.values().flatten().filter(|f|f.iter().any(|v|*v>=contract.minimum_force_n)).count();
+        let unload=overload || count>1 || touched>1 || depth.is_some_and(|(p,l)|p>=l*policy.penetration_stop_fraction);
         let known=complete && depth.is_some();
         (known,unload,known && !unload && count==1)
     }
@@ -924,7 +931,7 @@ impl Execution {
         let policy = action.completion.contact_control.as_ref().expect("policy checked");
         let contract = action.completion.bilateral.as_ref().expect("contract validated");
         let (complete, unload, bilateral) = self.regulated_contact_state(contract, policy);
-        // Unload toward the initial control, never beyond the opening side.
+        // Unload toward the declared opening control, never beyond that side.
         // No guessed mapping of a jaw to a particular actuator is required.
         for (id, target) in targets {
             let start = policy.opening_targets[id];
@@ -933,9 +940,9 @@ impl Execution {
             let rate = *action.rates.get(id).unwrap_or(&axis.max_rate);
             let closing_direction = (*target - start).signum();
             let beyond_target = (current - *target) * closing_direction > 0.0;
-            let (goal, fraction) = if unload || beyond_target {
+            let (goal, fraction) = if unload || beyond_target || !complete {
                 (start, policy.unload_rate_fraction)
-            } else if !complete || bilateral {
+            } else if bilateral {
                 (current, 0.0)
             } else {
                 (*target, policy.approach_rate_fraction)
@@ -981,6 +988,28 @@ impl Execution {
         if candidate != self.contact_candidate {
             self.satisfied = None;
             self.contact_candidate = candidate.clone();
+        }
+        if let Some(policy) = &c.contact_control {
+            let contract = c.bilateral.as_ref().expect("contract validated");
+            let (known, unload, bilateral) = self.regulated_contact_state(contract, policy);
+            // No native body identities are exposed through this control summary.
+            // Counts and maxima are measured evidence, not a stability guarantee.
+            let peak = contract.forces(&self.feedback).values().flatten()
+                .flat_map(|f| f.iter().copied()).filter(|v|v.is_finite()).fold(0.0_f64,f64::max);
+            let old = self.closure_summary.as_ref();
+            let previous = old.and_then(|v|v["peak_sampled_jaw_force_n"].as_f64()).unwrap_or(0.0);
+            let warning_steps = old.and_then(|v|v["unload_samples"].as_u64()).unwrap_or(0);
+            let unknown_steps = old.and_then(|v|v["unknown_samples"].as_u64()).unwrap_or(0);
+            self.closure_summary = Some(json!({
+                "mode":"regulated_position_servo",
+                "peak_sampled_jaw_force_n":previous.max(peak),
+                "last_sample_telemetry_complete":known,
+                "force_threshold_n":policy.maximum_force_n,
+                "unload_samples":warning_steps+u64::from(unload),
+                "unknown_samples":unknown_steps+u64::from(!known),
+                "last_sample_bilateral":bilateral,
+                "stable_grasp_verified":false
+            }));
         }
         let regulated_match = c.contact_control.as_ref().is_some_and(|policy| {
             let contract = c.bilateral.as_ref().expect("contract validated");
