@@ -877,16 +877,41 @@ impl Execution {
         if let Some(f) = sample {
             if code == "penetration_limit" {
                 let limit = self.limits["penetration_mm"].as_f64();
-                let measured = f.observations.get("max_penetration_mm").copied().filter(|v| v.is_finite());
+                let measured = f
+                    .observations
+                    .get("max_penetration_mm")
+                    .copied()
+                    .filter(|v| v.is_finite());
                 let mut pairs = Vec::new();
                 for (key, depth) in &f.observations {
-                    let Some(encoded) = key.strip_prefix("penetration_pair_mm:") else { continue };
-                    let Ok(pair) = serde_json::from_str::<[String; 2]>(encoded) else { continue };
-                    if !depth.is_finite() || !limit.is_some_and(|v| *depth > v) { continue; }
-                    let force = f.observations.get(&format!("contact:{encoded}")).copied().filter(|v| v.is_finite());
-                    pairs.push(json!({"geometry_pair":pair,"penetration_mm":depth,"normal_force_n":force}));
+                    let Some(encoded) = key.strip_prefix("penetration_pair_mm:") else {
+                        continue;
+                    };
+                    let Ok(pair) = serde_json::from_str::<[String; 2]>(encoded) else {
+                        continue;
+                    };
+                    if !depth.is_finite() || !limit.is_some_and(|v| *depth > v) {
+                        continue;
+                    }
+                    let force = f
+                        .observations
+                        .get(&format!("contact:{encoded}"))
+                        .copied()
+                        .filter(|v| {
+                            v.is_finite()
+                                && *v >= 0.0
+                                && f.observations.get("contact_pairs_complete") == Some(&1.0)
+                        });
+                    pairs.push(
+                        json!({"geometry_pair":pair,"penetration_mm":depth,"normal_force_n":force}),
+                    );
                 }
-                pairs.sort_by(|a,b| b["penetration_mm"].as_f64().unwrap().total_cmp(&a["penetration_mm"].as_f64().unwrap()));
+                pairs.sort_by(|a, b| {
+                    b["penetration_mm"]
+                        .as_f64()
+                        .unwrap()
+                        .total_cmp(&a["penetration_mm"].as_f64().unwrap())
+                });
                 let count = pairs.len();
                 pairs.truncate(32);
                 diagnostic["penetration"] = json!({"measured_max_mm":measured,"limit_mm":limit,
@@ -898,17 +923,28 @@ impl Execution {
             if code == "joint_excursion_limit" {
                 let mut violations = Vec::new();
                 for (index, [position, lower, upper, factor]) in f.joints.iter().enumerate() {
-                    let (key, unit) = if *factor == 0.001 { ("joint_linear_mm", "mm") } else { ("joint_angular_degree", "degree") };
+                    let (key, unit) = if *factor == 0.001 {
+                        ("joint_linear_mm", "mm")
+                    } else {
+                        ("joint_angular_degree", "degree")
+                    };
                     let limit = self.limits[key].as_f64();
-                    if ![position,lower,upper,factor].iter().all(|v|v.is_finite()) || *factor<=0.0 {
-                        violations.push(json!({"limited_joint_index":index,"measurement_valid":false}));
+                    if ![position, lower, upper, factor]
+                        .iter()
+                        .all(|v| v.is_finite())
+                        || *factor <= 0.0
+                    {
+                        violations
+                            .push(json!({"limited_joint_index":index,"measurement_valid":false}));
                         continue;
                     }
-                    let excursion = (lower-position).max(position-upper).max(0.0)/factor;
-                    if limit.is_some_and(|v|excursion>v) {
-                        violations.push(json!({"limited_joint_index":index,"measurement_valid":true,"unit":unit,
+                    let excursion = (lower - position).max(position - upper).max(0.0) / factor;
+                    if limit.is_some_and(|v| excursion > v) {
+                        violations.push(
+                            json!({"limited_joint_index":index,"measurement_valid":true,"unit":unit,
                             "position":position/factor,"lower":lower/factor,"upper":upper/factor,
-                            "excursion":excursion,"limit":limit}));
+                            "excursion":excursion,"limit":limit}),
+                        );
                     }
                 }
                 diagnostic["joint_violations"] = json!(violations);
@@ -985,9 +1021,9 @@ impl Execution {
                 let before = pairs.len();
                 pairs.retain(|pair| {
                     pair["geometry_pair"].as_array().is_some_and(|names| {
-                        names.iter().all(|name| {
-                            name.as_str().is_some_and(|g| geoms.contains(g))
-                        })
+                        names
+                            .iter()
+                            .all(|name| name.as_str().is_some_and(|g| geoms.contains(g)))
                     })
                 });
                 let withheld = before - pairs.len();
@@ -997,6 +1033,37 @@ impl Execution {
         if let Some(object) = diagnostic.as_object_mut() {
             if object.remove("joint_violations").is_some() {
                 object.insert("joint_details_withheld".into(), json!(true));
+            }
+        }
+        Some(diagnostic)
+    }
+
+    /// Shared native/WASM identity projection from compiled geometry metadata.
+    /// A visible geometry does not imply authorization to identify its body.
+    pub fn scoped_fault_diagnostic_with_bodies(
+        &self,
+        geoms: &std::collections::BTreeSet<String>,
+        bodies: &BTreeMap<String, String>,
+        geometry_bodies: &BTreeMap<String, String>,
+    ) -> Option<Value> {
+        let mut diagnostic = self.scoped_fault_diagnostic(geoms)?;
+        if let Some(pairs) = diagnostic
+            .get_mut("penetration")
+            .and_then(|p| p["violating_pairs"].as_array_mut())
+        {
+            for pair in pairs {
+                let names: [String; 2] =
+                    serde_json::from_value(pair["geometry_pair"].clone()).ok()?;
+                let scoped: Vec<Option<String>> = names
+                    .iter()
+                    .map(|name| {
+                        let native = geometry_bodies.get(name)?;
+                        bodies
+                            .iter()
+                            .find_map(|(id, body)| (body == native).then(|| id.clone()))
+                    })
+                    .collect();
+                pair["scoped_body_pair"] = json!(scoped);
             }
         }
         Some(diagnostic)

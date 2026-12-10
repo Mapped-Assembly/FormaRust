@@ -88,7 +88,8 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
    };
    const text=path=>new TextDecoder().decode(files.get(path));
    runtime=task?new Runtime(text(packagePath),text(taskPath),text('configuration.json'),model.opt.timestep,JSON.stringify(feedback()),step):
-    Runtime.interactive(text(packagePath),text('configuration.json'),text('observation.json'),model.opt.timestep,JSON.stringify(feedback()),step);
+     Runtime.interactive(text(packagePath),text('configuration.json'),text('observation.json'),model.opt.timestep,JSON.stringify(feedback()),step,
+      JSON.stringify(Object.fromEntries(geomNames.map((g,i)=>[g,bodyNames[model.geom_bodyid[i]]]))));
    const pin=pkg.adapter.configuration_sha256,meshes={},geoms=[],bodies=[];
   for(let i=1;i<model.nbody;i++)bodies.push({index:i,parent:model.body_parentid[i],name:bodyNames[i]});
   for(let i=0;i<model.ngeom;i++){

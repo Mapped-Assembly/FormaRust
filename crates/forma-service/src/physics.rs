@@ -456,29 +456,20 @@ fn scoped_fault(
     request: &forma_core::observation::ObservationRequest,
     execution: &Execution,
 ) -> Option<Value> {
-    let mut diagnostic = execution.scoped_fault_diagnostic(&request.scope.geoms)?;
-    if let Some(pairs) = diagnostic
-        .get_mut("penetration")
-        .and_then(|p| p["violating_pairs"].as_array_mut())
-    {
-        let m = unsafe { &*engine.model };
-        for pair in pairs.iter_mut() {
-            let names: [String; 2] =
-                serde_json::from_value(pair["geometry_pair"].clone()).ok()?;
-            let bodies: Vec<Option<String>> = names
-                .iter()
-                .map(|name| {
-                    let id = (0..m.ngeom as usize).find(|&i| engine.name(5, i) == *name)?;
-                    let body = engine.name(1, unsafe { *m.geom_bodyid.add(id) } as usize);
-                    request.scope.bodies.iter().find_map(|(id, native)| {
-                        (native == &body).then(|| id.clone())
-                    })
-                })
-                .collect();
-            pair["scoped_body_pair"] = json!(bodies);
-        }
-    }
-    Some(diagnostic)
+    let m = unsafe { &*engine.model };
+    let geometry_bodies = (0..m.ngeom as usize)
+        .map(|id| {
+            (
+                engine.name(5, id),
+                engine.name(1, unsafe { *m.geom_bodyid.add(id) } as usize),
+            )
+        })
+        .collect();
+    execution.scoped_fault_diagnostic_with_bodies(
+        &request.scope.geoms,
+        &request.scope.bodies,
+        &geometry_bodies,
+    )
 }
 
 /// Run a single trusted local interactive session over newline-delimited JSON.
@@ -555,7 +546,9 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                     Ok(json!({"observation":observation,"capabilities":capabilities}))
                 }
                 Some("capabilities") => Ok(execution.interactive_capabilities()?),
-                Some("fault_diagnostic") => Ok(json!({"fault_diagnostic":scoped_fault(&engine, &request, &execution)})),
+                Some("fault_diagnostic") => {
+                    Ok(json!({"fault_diagnostic":scoped_fault(&engine, &request, &execution)}))
+                }
                 Some("wait") => {
                     let snapshot = execution.snapshot();
                     if command["epoch"] != snapshot["epoch"]
@@ -805,7 +798,8 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                         .ok_or("Invalid receipt")?
                         .remove("feedback");
                     if current["status"] == "faulted" {
-                        scoped_receipt["fault_diagnostic"] = json!(scoped_fault(&engine, &request, &execution));
+                        scoped_receipt["fault_diagnostic"] =
+                            json!(scoped_fault(&engine, &request, &execution));
                     }
                     Ok(json!({"receipt":scoped_receipt,"status":snapshot["status"],
                         "observation":observation,"feedback_valid":current["feedback_valid"],
@@ -817,7 +811,7 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                 }
                 Some("cancel") => {
                     execution.cancel();
-                    Ok(json!({"status":"cancelled"}))
+                    Ok(json!({"status":execution.snapshot()["status"]}))
                 }
                 _ => Err("Unknown interactive operation".into()),
             }

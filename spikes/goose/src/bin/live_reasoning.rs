@@ -310,7 +310,10 @@ impl Physical {
             bail!("Malformed native reply");
         }
         self.failed = false;
-        self.last_fault_diagnostic = reply.get("fault_diagnostic").filter(|v| !v.is_null()).cloned();
+        self.last_fault_diagnostic = reply
+            .get("fault_diagnostic")
+            .filter(|v| !v.is_null())
+            .cloned();
         if reply["ok"] != true {
             bail!("runtime rejected request: {}", reply["error"]);
         }
@@ -494,9 +497,8 @@ fn physical_call(
     {
         trace.terminal = true;
     }
-    let mut result = result.map_err(|error| {
-        ErrorData::internal_error(error.to_string(), diagnostic)
-    })?;
+    let mut result =
+        result.map_err(|error| ErrorData::internal_error(error.to_string(), diagnostic))?;
     // High frequency samples stay in the trace, not the model context.
     if let Some(object) = result.as_object_mut() {
         object.remove("recorded_observations");
