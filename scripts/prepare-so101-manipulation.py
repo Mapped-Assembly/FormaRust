@@ -126,6 +126,13 @@ def prepare(source: Path, output: Path, cube_xy: tuple[float, float] = (.22, .02
             body = ET.SubElement(world, "body", name=item["id"], pos=f"{x} {y} {h[2]}")
             ET.SubElement(body, "geom", name=f"{item['id']}_geom", type="box",
                           size=" ".join(map(str,h)), rgba=".5 .5 .5 1", friction="1 .01 .001")
+    if scenario is not None:
+        payload_ids = {scenario["object_id"], *(item["id"] for item in scenario["distractors"])}
+        payload_bodies = [body for body in world.findall("body") if body.get("name") in payload_ids]
+        for body in payload_bodies:
+            world.remove(body)
+        for body in sorted(payload_bodies, key=lambda body: body.get("name", "")):
+            world.append(body)
     for index, geom in enumerate(root.findall(".//worldbody//geom")):
         geom.attrib.setdefault("name", f"fixture_geom_{index}")
     model_path = output / "model.xml"
@@ -205,6 +212,8 @@ def prepare(source: Path, output: Path, cube_xy: tuple[float, float] = (.22, .02
             h = item["half_m"]
             dimensions[key] = [2*h[0], 2*h[2], 2*h[1]]
             names[key] = item["name"]
+    if scenario is not None:
+        bodies = dict(sorted(bodies.items()))
     assets = [dict(id=f"{key}-asset", source_digest=digest((key+pin).encode()),
                    dimensions_xyz_m=dimensions[key], project_revision=None) for key in bodies]
     instances = [dict(id=key, name=names[key], asset_id=f"{key}-asset", cloud_version_id=None, parent_id=None,
