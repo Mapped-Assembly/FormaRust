@@ -69,6 +69,44 @@ def samples(session: Json) -> list[Json]:
     return unique
 
 
+def container_evidence(sample: Json, goal: Json, pos: list[float], target: list[float], up: int) -> dict[str, bool]:
+    """Require oriented payload bounds inside the bin and measured floor contact.
+
+    Local box half-extents refer to the native body frame, not a world AABB.
+    Quaternion XYZW maps native local axes into scene coordinates.
+    """
+    obj = sample["objects"][goal["object_id"]]
+    half = vector(goal["object_half_native_m"])
+    quat = obj["rotation_scene_xyzw"]
+    if not isinstance(quat, list) or len(quat) != 4:
+        raise ValueError("Missing payload orientation")
+    x, y, z, w = [number(v) for v in quat]
+    if abs(x*x+y*y+z*z+w*w-1) > 1e-4:
+        raise ValueError("Invalid payload quaternion")
+    rot = [[1-2*(y*y+z*z), 2*(x*y-z*w), 2*(x*z+y*w)],
+           [2*(x*y+z*w), 1-2*(x*x+z*z), 2*(y*z-x*w)],
+           [2*(x*z-y*w), 2*(y*z+x*w), 1-2*(x*x+y*y)]]
+    extent = [sum(abs(rot[i][j])*half[j] for j in range(3)) for i in range(3)]
+    horizontal = [i for i in range(3) if i != up]
+    inner = goal["container_inner_half_m"]
+    tolerance = number(goal["containment_tolerance_m"])
+    floor = number(goal["floor_height_m"])
+    rim = floor + number(goal["wall_height_m"])
+    inside = all(abs(pos[i]-target[i])+extent[i] <= number(inner[k])+tolerance
+                 for k,i in enumerate(horizontal))
+    inside = inside and pos[up]-extent[up] >= target[up]+floor-tolerance
+    inside = inside and pos[up]+extent[up] <= target[up]+rim+tolerance
+    pairs = sample.get("contact_pairs")
+    forces = sample.get("contact_pair_force_n")
+    supported = False
+    if isinstance(pairs, list) and isinstance(forces, list) and len(pairs)==len(forces):
+        expected = sorted([goal["payload_geom"], goal["floor_geom"]])
+        supported = any(sorted(pair)==expected and number(force)>=number(goal["minimum_support_force_n"])
+                        for pair,force in zip(pairs,forces))
+    clear = math.dist(vector(sample["tcp_scene_m"]), pos) >= number(goal["minimum_tool_clearance_m"])
+    return {"inside": inside, "supported": supported, "clear": clear}
+
+
 def evaluate(session: Json, goal: Json) -> Json:
     """Score a generic TCP goal or a released, lifted object placement.
 
@@ -107,7 +145,7 @@ def evaluate(session: Json, goal: Json) -> Json:
         distance = math.dist(vector(final["tcp_scene_m"]), target)
         metrics["tcp_error_m"] = distance
         checks["positioned"] = distance <= tolerance
-    elif kind == "object_placement":
+    elif kind in ("object_placement", "container_placement"):
         object_id = goal["object_id"]
         target_id = goal["target_id"]
         up = int(goal.get("up_axis_index", 1))
@@ -129,6 +167,7 @@ def evaluate(session: Json, goal: Json) -> Json:
             raise ValueError("Physical thresholds must be positive")
         start = vector(initial["objects"][object_id]["body_origin_scene_m"])
         target = vector(initial["objects"][target_id]["body_origin_scene_m"])
+        container = kind == "container_placement"
         max_lift = 0.0
         retention = settle = best_retention = 0.0
         lifted = False
@@ -159,7 +198,8 @@ def evaluate(session: Json, goal: Json) -> Json:
                 released = True
             horizontal_error = math.hypot(*(pos[i] - target[i] for i in horizontal))
             height_error = abs(pos[up] - target[up] - height_offset)
-            stable = bool(lifted and released and contact_free
+            containment = container_evidence(sample, goal, pos, target, up) if container else {"inside": True, "supported": True, "clear": True}
+            stable = bool(all(containment.values()) and lifted and released and contact_free
                           and horizontal_error <= horizontal_tol and height_error <= height_tol
                           and number(obj["linear_speed_m_s"]) <= linear_max
                           and number(obj["angular_speed_rad_s"]) <= angular_max)
@@ -169,6 +209,14 @@ def evaluate(session: Json, goal: Json) -> Json:
                       released=released, positioned=horizontal_error <= horizontal_tol,
                       resting_height=height_error <= height_tol, final_settled=stable,
                       settling_dwell=settle >= settle_min - 1e-9)
+        if container:
+            checks.update(inside_container=containment["inside"], floor_supported=containment["supported"],
+                          tool_clear=containment["clear"])
+            for other in goal.get("untouched_objects", []):
+                before = vector(initial["objects"][other]["body_origin_scene_m"])
+                maximum = max(math.dist(before, vector(s["objects"][other]["body_origin_scene_m"])) for s in history)
+                checks[f"untouched:{other}"] = maximum <= number(goal["maximum_distractor_displacement_m"])
+                metrics[f"maximum_displacement_m:{other}"] = maximum
         metrics.update(maximum_lift_m=max_lift, retention_s=best_retention,
                        final_settling_s=settle, horizontal_error_m=horizontal_error,
                        height_error_m=height_error)
