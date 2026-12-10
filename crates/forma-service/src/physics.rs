@@ -391,6 +391,69 @@ fn solve_cartesian(
     )
 }
 
+/// Evaluate a proposed grasp in disposable MuJoCo data. Only generalized
+/// coordinates of the hypothetical arm/jaw pose are changed, never live state.
+fn grasp_feasibility(
+    engine: &Engine,
+    config: &Value,
+    request: &forma_core::observation::ObservationRequest,
+    execution: &Execution,
+    goal: &forma_core::grasp::GraspGoal,
+) -> Result<Value, Error> {
+    use forma_core::grasp::{CollisionSample, ContactSample};
+    let preview = forma_core::grasp::prepare(execution, config, request, goal)?;
+    let solved = match solve_cartesian(
+        engine, config, request, goal.position_scene_m, goal.tool_z_scene,
+    ) {
+        Ok(solved) => solved,
+        Err(error) if error.code == "IK" => {
+            return Ok(json!({"status":"ik_not_established","executed":false,
+                "dynamic_grasp_verified":false,"path_verified":false,
+                "runtime_revision":goal.expected_revision,"reason":error.message}));
+        }
+        Err(error) => return Err(error),
+    };
+    let arm_targets: BTreeMap<String, f64> =
+        serde_json::from_value(solved["targets"].clone()).map_err(err)?;
+    let scratch = Scratch(unsafe { mj_makeData(engine.model) });
+    if scratch.0.is_null() {
+        return Err(err("Cannot allocate grasp scratch state"));
+    }
+    let mut result = forma_core::grasp::screen(&preview, &arm_targets, |targets| unsafe {
+        let m = &*engine.model;
+        std::ptr::copy_nonoverlapping((*engine.data).qpos, (*scratch.0).qpos, m.nq as usize);
+        for (id, value) in targets {
+            let binding = engine.bindings.iter().find(|b| &b.id == id)
+                .ok_or_else(|| err("Unknown preview axis"))?;
+            *(*scratch.0).qpos.add(binding.q) = value * binding.factor;
+        }
+        mj_forward(engine.model, scratch.0);
+        let d = &*scratch.0;
+        // Bound memory and do not certify a partially collected contact set.
+        let count = d.ncon as usize;
+        let mut complete = count <= 4096 && d.warning.iter().all(|w| w.number == 0);
+        let mut contacts = Vec::with_capacity(count.min(4096));
+        for i in 0..count.min(4096) {
+            let c = &*d.contact.add(i);
+            if c.geom.iter().any(|g| *g < 0 || *g >= m.ngeom) || !c.dist.is_finite() {
+                complete = false;
+                continue;
+            }
+            let ids = c.geom.map(|g| g as usize);
+            contacts.push(ContactSample {
+                geoms: ids.map(|g| engine.name(5, g)),
+                bodies: ids.map(|g| engine.name(1, *m.geom_bodyid.add(g) as usize)),
+                distance_m: c.dist,
+            });
+        }
+        Ok(CollisionSample { complete, contacts })
+    })?;
+    result["runtime_revision"] = json!(goal.expected_revision);
+    result["epoch"] = json!(goal.epoch);
+    result["ik"] = solved;
+    Ok(result)
+}
+
 impl Physics for Engine {
     fn step(&mut self, controls: &BTreeMap<String, f64>) -> Result<Feedback, Error> {
         unsafe {
@@ -543,6 +606,7 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                         Value::Null
                     };
                     capabilities["wait_max_seconds"] = json!(2.0);
+                    capabilities["grasp_feasibility"] = json!({"available":request.scope.tcp_site.is_some() && !request.scope.gripper_axes.is_empty() && capabilities["actions"].as_array().is_some_and(|actions|actions.iter().any(|a|!a["completion"]["bilateral"].is_null())),"mode":"frozen_world_kinematic_closure","dynamic_grasp_verified":false});
                     Ok(json!({"observation":observation,"capabilities":capabilities}))
                 }
                 Some("capabilities") => Ok(execution.interactive_capabilities()?),
@@ -596,6 +660,10 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                         result["recorded_observations"] = json!(recorded_observations);
                     }
                     Ok(result)
+                }
+                Some("check_grasp_feasibility") => {
+                    let goal = serde_json::from_value(command["goal"].clone())?;
+                    Ok(grasp_feasibility(&engine, &config, &request, &execution, &goal)?)
                 }
                 Some("check_reachability") => {
                     execution.observation_feedback()?;
