@@ -73,6 +73,62 @@ pub struct ContactControl {
     pub penetration_stop_fraction: f64,
     /// Host-declared open-side actuator coordinates in package units.
     pub opening_targets: BTreeMap<String, f64>,
+    /// Optional persistent hold policy; absent preserves the original closure experiment.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hold: Option<HoldPolicy>,
+}
+
+/// Machine-declared holding band and slip monitoring thresholds.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct HoldPolicy {
+    /// Minimum desired normal force on both jaws, not merely contact detection.
+    pub minimum_hold_force_n: f64,
+    /// Body whose local frame defines relative payload translation.
+    pub reference_body: String,
+    /// Relative translation warning threshold in millimeters.
+    pub slip_warning_mm: f64,
+    /// Relative translation loss threshold in millimeters.
+    pub slip_loss_mm: f64,
+    /// Maximum duration of missing contact or telemetry before loss is latched.
+    pub loss_dwell_s: f64,
+}
+impl HoldPolicy {
+    fn valid(&self, contact: &BilateralContact, maximum: f64) -> bool {
+        contact.jaw_groups.iter().any(|g|g.contains(&self.reference_body))
+            && self.minimum_hold_force_n.is_finite()
+            && self.minimum_hold_force_n >= contact.minimum_force_n
+            && self.minimum_hold_force_n < maximum
+            && self.slip_warning_mm.is_finite() && self.slip_warning_mm > 0.0
+            && self.slip_loss_mm.is_finite() && self.slip_loss_mm > self.slip_warning_mm
+            && self.loss_dwell_s.is_finite() && self.loss_dwell_s > 0.0 && self.loss_dwell_s <= 2.0
+    }
+}
+
+#[derive(Clone)]
+struct HeldGrasp {
+    action: Action,
+    targets: Map,
+    object: String,
+    baseline_mm: [f64;3],
+    missing_since: Option<f64>,
+    lost: bool,
+    report: Value,
+}
+
+fn relative_mm(feedback: &Feedback, object: &str, reference: &str) -> Option<[f64;3]> {
+    let read=|body:&str,key:&str| feedback.observations.get(&format!("body:{body}:{key}")).copied().filter(|v|v.is_finite());
+    let mut delta=[0.0;3];
+    for (i,key) in ["x_mm","y_mm","z_mm"].iter().enumerate() {
+        delta[i]=read(object,key)?-read(reference,key)?;
+    }
+    let mut result=[0.0;3];
+    for (i,value) in result.iter_mut().enumerate() {
+        for (j,d) in delta.iter().enumerate() {
+            *value+=read(reference,&format!("rotation_{}",j*3+i))?*d;
+        }
+    }
+    Some(result)
 }
 
 impl ContactControl {
@@ -89,6 +145,7 @@ impl ContactControl {
             && self.penetration_stop_fraction < 1.0
             && !self.opening_targets.is_empty()
             && self.opening_targets.values().all(|v| v.is_finite())
+            && self.hold.as_ref().is_none_or(|h|h.valid(contact,self.maximum_force_n))
     }
 }
 
@@ -218,7 +275,7 @@ pub struct Execution {
     closure_summary: Option<Value>,
     closure_release_started: Option<f64>,
     closure_measurements: Option<Value>,
-}
+    held_grasp: Option<HeldGrasp>,
 #[derive(Clone)]
 struct Interactive {
     epoch: String,
@@ -604,6 +661,7 @@ impl Execution {
             closure_summary: None,
             closure_release_started: None,
             closure_measurements: None,
+            held_grasp: None,
         };
         result.validate_feedback(&result.feedback)?;
         if result.interactive.is_none() {
@@ -798,6 +856,9 @@ impl Execution {
                         "status":status,"runtime_revision":session.revision,
                         "time_s":self.feedback.time_s,"error":message,
                         "feedback_valid":status != "faulted","feedback":self.feedback});
+                    if let Some(held) = &self.held_grasp {
+                        receipt["grasp_hold"] = held.report.clone();
+                    }
                     if let Some(summary) = &self.closure_summary {
                         receipt["contact_control"] = summary.clone();
                     }
@@ -813,6 +874,11 @@ impl Execution {
     }
 
     fn begin(&mut self) {
+        if let Some(held)=&self.held_grasp {
+            if self.actions[self.current].1.keys().any(|id|held.targets.contains_key(id)) {
+                self.held_grasp=None;
+            }
+        }
         self.starts = self.controls.clone();
         self.elapsed = 0.0;
         self.satisfied = None;
@@ -1015,7 +1081,7 @@ impl Execution {
             let (goal, fraction) =
                 if self.closure_release_started.is_some() || unload || beyond_target || !complete {
                     (start, policy.unload_rate_fraction)
-                } else if bilateral {
+                } else if bilateral && policy.hold.as_ref().is_none_or(|h|contract.forces(&self.feedback).values().flatten().any(|f|f.iter().all(|v|*v>=h.minimum_hold_force_n))) {
                     (current, 0.0)
                 } else {
                     (*target, policy.approach_rate_fraction)
@@ -1107,7 +1173,12 @@ impl Execution {
         }
         let regulated_match = c.contact_control.as_ref().is_some_and(|policy| {
             let contract = c.bilateral.as_ref().expect("contract validated");
-            self.regulated_contact_state(contract, policy).2 && candidate.is_some()
+            self.regulated_contact_state(contract, policy).2 && candidate.as_ref().is_some_and(|object| {
+                policy.hold.as_ref().is_none_or(|h| {
+                    contract.forces(&self.feedback).get(object).and_then(|f|*f).is_some_and(|f|f.iter().all(|v|*v>=h.minimum_hold_force_n))
+                    && relative_mm(&self.feedback,object,&h.reference_body).is_some()
+                })
+            })
         });
         let matches = (if regulated {
             regulated_match && self.closure_release_started.is_none()
@@ -1135,6 +1206,17 @@ impl Execution {
         } else {
             let since = *self.satisfied.get_or_insert(self.feedback.time_s);
             if self.feedback.time_s - since + 1e-9 >= c.dwell_s {
+                if let (Some(policy),Some(object))=(&c.contact_control,&self.contact_candidate) {
+                    if let Some(hold)=&policy.hold {
+                        if let Some(baseline)=relative_mm(&self.feedback,object,&hold.reference_body) {
+                            self.held_grasp=Some(HeldGrasp{
+                                action:action.clone(),targets:targets.clone(),object:object.clone(),
+                                baseline_mm:baseline,missing_since:None,lost:false,
+                                report:json!({"status":"holding","relative_translation_mm":0.0,"stable_grasp_verified":false})
+                            });
+                        }
+                    }
+                }
                 self.receipts.push(json!({"action_id":action.action_id,"status":"completed","time_s":self.feedback.time_s,"positions":self.feedback.positions,"observations":self.feedback.observations,"dwell_s":self.feedback.time_s-since,"contact_object":self.contact_candidate}));
                 self.current += 1;
                 if self.current == self.actions.len() {
@@ -1283,7 +1365,63 @@ impl Execution {
         self.fault_diagnostic.as_ref()
     }
 
+    /// Report monitored holding state without exposing native object identities.
+    pub fn grasp_hold_report(&self) -> Option<&Value> {
+        self.held_grasp.as_ref().map(|h|&h.report)
+    }
+
+    fn maintain_grasp(&mut self) {
+        let Some(mut held)=self.held_grasp.take() else {return};
+        let policy=held.action.completion.contact_control.as_ref().expect("hold policy");
+        let hold=policy.hold.as_ref().expect("persistent hold");
+        let contract=held.action.completion.bilateral.as_ref().expect("bilateral");
+        let (known,unload,_)=self.regulated_contact_state(contract,policy);
+        let forces=contract.forces(&self.feedback);
+        let pair=forces.get(&held.object).and_then(|f|*f);
+        let relative=relative_mm(&self.feedback,&held.object,&hold.reference_body);
+        let slip=relative.map(|p|p.iter().zip(held.baseline_mm).map(|(a,b)|(a-b).powi(2)).sum::<f64>().sqrt());
+        let complete=known && relative.is_some() && pair.is_some();
+        let contact=complete && pair.is_some_and(|f|f.iter().all(|v|*v>=contract.minimum_force_n));
+        let adequate=contact && pair.is_some_and(|f|f.iter().all(|v|*v>=hold.minimum_hold_force_n));
+        if !contact {
+            let since=*held.missing_since.get_or_insert(self.feedback.time_s);
+            if self.feedback.time_s-since>=hold.loss_dwell_s {held.lost=true;}
+        } else {held.missing_since=None;}
+        if slip.is_some_and(|v|v>=hold.slip_loss_mm) {held.lost=true;}
+        let warning=slip.is_some_and(|v|v>=hold.slip_warning_mm);
+        let other_contact=forces.iter().any(|(object,f)|object!=&held.object && f.is_some_and(|f|f.iter().any(|v|*v>=contract.minimum_force_n)));
+        if other_contact {held.lost=true;}
+        for (id,target) in &held.targets {
+            let current=self.controls[id];
+            let opening=policy.opening_targets[id];
+            let axis=self.axes.iter().find(|a|&a.axis_id==id).expect("axis validated");
+            let rate=*held.action.rates.get(id).unwrap_or(&axis.max_rate);
+            let (goal,fraction)=if unload || !complete || other_contact {
+                (opening,policy.unload_rate_fraction)
+            } else if held.lost || !contact {
+                (current,0.0)
+            } else if !adequate || warning {
+                (*target,policy.approach_rate_fraction)
+            } else {
+                (current,0.0)
+            };
+            let delta=rate*fraction*self.timestep;
+            self.controls.insert(id.clone(),(current+(goal-current).clamp(-delta,delta)).clamp(axis.minimum,axis.maximum));
+        }
+        held.report=json!({
+            "status":if held.lost {"grasp_lost"} else if !complete {"telemetry_unknown"} else if unload {"unloading"} else if !contact {"contact_interrupted"} else if warning {"slip_warning"} else if !adequate {"correcting_force"} else {"holding"},
+            "time_s":self.feedback.time_s,
+            "relative_translation_mm":slip,
+            "jaw_forces_n":if complete {pair} else {None},
+            "minimum_hold_force_n":hold.minimum_hold_force_n,
+            "loss_latched":held.lost,
+            "stable_grasp_verified":false
+        });
+        self.held_grasp=Some(held);
+    }
+
     fn sample<P: Physics>(&mut self, physics: &mut P) -> Result<(), Error> {
+        self.maintain_grasp();
         let feedback = match physics.step(&self.controls) {
             Ok(feedback) => feedback,
             Err(error) => {
@@ -1455,6 +1593,9 @@ impl Execution {
     /// Immutable execution report. Display code cannot advance or mutate it.
     pub fn snapshot(&self) -> Value {
         let mut report = json!({"status":self.status,"action_index":self.current,"action_count":self.actions.len(),"feedback":self.feedback,"receipts":self.receipts,"error":self.error});
+        if let Some(held) = &self.held_grasp {
+            report["grasp_hold"] = held.report.clone();
+        }
         if let Some(diagnostic) = &self.fault_diagnostic {
             report["fault_diagnostic"] = diagnostic.clone();
         }
