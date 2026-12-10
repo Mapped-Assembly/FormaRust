@@ -567,6 +567,55 @@ impl AsyncTool<Session> for Reachability {
     }
 }
 
+#[derive(Deserialize, JsonSchema)]
+struct GraspInput {
+    /// Authorized scene object instance, not a native body name.
+    object_id: String,
+    /// Proposed TCP position in scene meters.
+    position_scene_m: [f64; 3],
+    /// Proposed tool-local Z direction in scene coordinates.
+    tool_z_scene: Option<[f64; 3]>,
+    /// Authorized package opening action and its parameters.
+    open_action_id: String,
+    open_parameters: BTreeMap<String, f64>,
+    /// Authorized bilateral closing action and its parameters.
+    close_action_id: String,
+    close_parameters: BTreeMap<String, f64>,
+    /// Also run bounded isolated dynamics; never advances the live world.
+    #[serde(default)]
+    dynamic: bool,
+}
+
+struct CheckGraspFeasibility;
+impl ToolBase for CheckGraspFeasibility {
+    type Parameter = GraspInput;
+    type Output = ToolResult;
+    type Error = ErrorData;
+    fn name() -> Cow<'static, str> {
+        "check_grasp_feasibility".into()
+    }
+    fn description() -> Option<Cow<'static, str>> {
+        Some("Read-only proposed grasp preview using compiled collision geometry and optional bounded isolated dynamics. Observe first; propose your own pose, object and authorized gripper commands. Bilateral contact is not a stable-grasp or collision-free path certificate. A predicted physical fault is not a live fault.".into())
+    }
+}
+impl AsyncTool<Session> for CheckGraspFeasibility {
+    async fn invoke(session: &Session, input: GraspInput) -> Result<ToolResult, ErrorData> {
+        let mut trace = session.trace.lock().unwrap();
+        trace.consume(session, false)?;
+        let revision = trace.last_revision.ok_or_else(||ErrorData::internal_error("Observe before preview",None))?;
+        let epoch = trace.last_observation.as_ref().map(|v|v["observation"]["identity"]["epoch"].clone())
+            .filter(Value::is_string).ok_or_else(||ErrorData::internal_error("Missing runtime epoch",None))?;
+        let command = json!({"op":"check_grasp_feasibility","goal":{
+            "epoch":epoch,"expected_revision":revision,"object_id":input.object_id,
+            "position_scene_m":input.position_scene_m,"tool_z_scene":input.tool_z_scene,
+            "open_action_id":input.open_action_id,"open_parameters":input.open_parameters,
+            "close_action_id":input.close_action_id,"close_parameters":input.close_parameters,
+            "dynamic":input.dynamic
+        }});
+        physical_call(session,&mut trace,"check_grasp_feasibility",command,false)
+    }
+}
+
 struct MoveEndEffector;
 impl ToolBase for MoveEndEffector {
     type Parameter = CartesianInput;
@@ -1052,6 +1101,7 @@ async fn run_generic(args: &[String]) -> Result<()> {
                     .with_async_tool::<InspectObject>()
                     .with_async_tool::<GetContacts>()
                     .with_async_tool::<Reachability>()
+                    .with_async_tool::<CheckGraspFeasibility>()
                     .with_async_tool::<MoveEndEffector>()
                     .with_async_tool::<SetGripper>()
                     .with_async_tool::<Wait>(),
