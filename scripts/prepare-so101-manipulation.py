@@ -90,6 +90,9 @@ def prepare(source: Path, output: Path, cube_xy: tuple[float, float] = (.22, .02
         cube_geom.set("size", " ".join(map(str, half)))
         cube_geom.set("mass", str(scenario["mass_kg"]))
         cube_geom.set("rgba", scenario["target_rgba"])
+        cube.set("name", scenario["object_id"])
+        cube_geom.set("name", scenario["object_id"] + "_geom")
+        cube.find("freejoint").set("name", scenario["object_id"] + "_free")
         target.set("pos", f"{target_xy[0]} {target_xy[1]} 0")
         marker = target.find("geom")
         assert marker is not None
@@ -189,7 +192,12 @@ def prepare(source: Path, output: Path, cube_xy: tuple[float, float] = (.22, .02
         hx, hy = scenario["bin_inner_half_m"]
         wall = scenario["wall_m"]
         dimensions["target"] = [2*(hx+wall), scenario["floor_m"]+scenario["wall_height_m"], 2*(hy+wall)]
-        names["cube"] = scenario["target_name"]
+        object_id = scenario["object_id"]
+        del bodies["cube"]
+        del names["cube"]
+        bodies[object_id] = object_id
+        dimensions[object_id] = dimensions.pop("cube")
+        names[object_id] = scenario["target_name"]
         names["target"] = "green open-top container"
         for item in scenario["distractors"] + scenario["obstacles"]:
             key = item["id"]
