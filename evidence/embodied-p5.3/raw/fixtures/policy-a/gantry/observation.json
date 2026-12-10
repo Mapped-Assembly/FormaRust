@@ -1,0 +1,202 @@
+{
+  "scene": {
+    "schema_version": "0.1.0",
+    "id": "gantry",
+    "revision": 0,
+    "coordinates": {
+      "units": "m",
+      "up_axis": "Y",
+      "handedness": "right"
+    },
+    "room_width_depth_height_m": [
+      2,
+      2,
+      2
+    ],
+    "assets": [
+      {
+        "id": "cube-asset",
+        "source_digest": "ee51865af1cd200713874241020108256509d1063b34f16c676a30f8e3eac53b",
+        "dimensions_xyz_m": [
+          0.03,
+          0.03,
+          0.03
+        ],
+        "project_revision": null
+      },
+      {
+        "id": "target-asset",
+        "source_digest": "4631845fb00afce204e0e6edda3cb5d891b87d2b23dc70c4e3c5a144e2c79487",
+        "dimensions_xyz_m": [
+          0.02,
+          0.05,
+          0.024
+        ],
+        "project_revision": null
+      },
+      {
+        "id": "fixed-jaw-asset",
+        "source_digest": "6d632d4f6ad4fd972b13184ed3aa44ff7c5d7d08878c07409ddd9993d6193f93",
+        "dimensions_xyz_m": [
+          0.02,
+          0.05,
+          0.024
+        ],
+        "project_revision": null
+      },
+      {
+        "id": "moving-jaw-asset",
+        "source_digest": "1077341a525f6bc36de78a88686bc083d83b89638ac1b8f7dcdfda737f642a46",
+        "dimensions_xyz_m": [
+          0.02,
+          0.05,
+          0.024
+        ],
+        "project_revision": null
+      }
+    ],
+    "regions": [],
+    "source_oi": null,
+    "instances": [
+      {
+        "id": "cube",
+        "name": "cube",
+        "asset_id": "cube-asset",
+        "cloud_version_id": null,
+        "parent_id": null,
+        "transform": {
+          "translation_m": [
+            0,
+            0,
+            0
+          ],
+          "rotation_xyz_deg": [
+            0,
+            0,
+            0
+          ]
+        },
+        "visible": true
+      },
+      {
+        "id": "target",
+        "name": "target",
+        "asset_id": "target-asset",
+        "cloud_version_id": null,
+        "parent_id": null,
+        "transform": {
+          "translation_m": [
+            0,
+            0,
+            0
+          ],
+          "rotation_xyz_deg": [
+            0,
+            0,
+            0
+          ]
+        },
+        "visible": true
+      },
+      {
+        "id": "fixed-jaw",
+        "name": "fixed-jaw",
+        "asset_id": "fixed-jaw-asset",
+        "cloud_version_id": null,
+        "parent_id": null,
+        "transform": {
+          "translation_m": [
+            0,
+            0,
+            0
+          ],
+          "rotation_xyz_deg": [
+            0,
+            0,
+            0
+          ]
+        },
+        "visible": true
+      },
+      {
+        "id": "moving-jaw",
+        "name": "moving-jaw",
+        "asset_id": "moving-jaw-asset",
+        "cloud_version_id": null,
+        "parent_id": null,
+        "transform": {
+          "translation_m": [
+            0,
+            0,
+            0
+          ],
+          "rotation_xyz_deg": [
+            0,
+            0,
+            0
+          ]
+        },
+        "visible": true
+      }
+    ]
+  },
+  "identity": {
+    "epoch": "gantry",
+    "runtime_revision": 0,
+    "scene_revision": 0,
+    "configuration_sha256": "967fee47cdc074b41e0f9899995bb147a2c341afb55d8a7d37520053f403c2ed"
+  },
+  "frame": {
+    "model_frame": "mujoco-world",
+    "scene_frame": "scene-world",
+    "rotation": [
+      [
+        1,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        1
+      ],
+      [
+        0,
+        -1,
+        0
+      ]
+    ],
+    "translation_m": [
+      0,
+      0,
+      0
+    ]
+  },
+  "scope": {
+    "bodies": {
+      "cube": "payload",
+      "target": "destination",
+      "fixed-jaw": "jaw_a",
+      "moving-jaw": "jaw_b"
+    },
+    "axes": [
+      "u",
+      "v",
+      "w",
+      "a",
+      "b"
+    ],
+    "geoms": [
+      "floor",
+      "pad_a",
+      "pad_b",
+      "payload_geom",
+      "zone"
+    ],
+    "tcp_site": "working_point",
+    "gripper_axes": [
+      "a",
+      "b"
+    ]
+  }
+}

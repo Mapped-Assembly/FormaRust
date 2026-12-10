@@ -1,0 +1,535 @@
+{
+  "tested_sha": "781ed81bc8160de65ab5037fd8b11dac9a142510",
+  "metrics": {
+    "native-legacy": {
+      "all": {
+        "n": 21,
+        "closures": {
+          "faulted": 8,
+          "completed": 13
+        },
+        "lifts": 13,
+        "retentions": 13,
+        "lift_status": {
+          "not_attempted": 8,
+          "completed": 13
+        },
+        "retention_status": {
+          "not_attempted": 8,
+          "completed": 13
+        }
+      },
+      "original_failures": {
+        "n": 8,
+        "closures": {
+          "faulted": 8
+        },
+        "lifts": 0,
+        "retentions": 0,
+        "lift_status": {
+          "not_attempted": 8
+        },
+        "retention_status": {
+          "not_attempted": 8
+        }
+      },
+      "references": {
+        "n": 12,
+        "closures": {
+          "completed": 12
+        },
+        "lifts": 12,
+        "retentions": 12,
+        "lift_status": {
+          "completed": 12
+        },
+        "retention_status": {
+          "completed": 12
+        }
+      },
+      "gantry": {
+        "n": 1,
+        "closures": {
+          "completed": 1
+        },
+        "lifts": 1,
+        "retentions": 1,
+        "lift_status": {
+          "completed": 1
+        },
+        "retention_status": {
+          "completed": 1
+        }
+      },
+      "held_out": {
+        "n": 18,
+        "closures": {
+          "faulted": 6,
+          "completed": 12
+        },
+        "lifts": 12,
+        "retentions": 12,
+        "lift_status": {
+          "not_attempted": 6,
+          "completed": 12
+        },
+        "retention_status": {
+          "not_attempted": 6,
+          "completed": 12
+        }
+      }
+    },
+    "native-selected": {
+      "all": {
+        "n": 21,
+        "closures": {
+          "completed": 21
+        },
+        "lifts": 14,
+        "retentions": 13,
+        "lift_status": {
+          "completed": 21
+        },
+        "retention_status": {
+          "completed": 20,
+          "faulted": 1
+        }
+      },
+      "original_failures": {
+        "n": 8,
+        "closures": {
+          "completed": 8
+        },
+        "lifts": 2,
+        "retentions": 2,
+        "lift_status": {
+          "completed": 8
+        },
+        "retention_status": {
+          "completed": 8
+        }
+      },
+      "references": {
+        "n": 12,
+        "closures": {
+          "completed": 12
+        },
+        "lifts": 11,
+        "retentions": 10,
+        "lift_status": {
+          "completed": 12
+        },
+        "retention_status": {
+          "completed": 11,
+          "faulted": 1
+        }
+      },
+      "gantry": {
+        "n": 1,
+        "closures": {
+          "completed": 1
+        },
+        "lifts": 1,
+        "retentions": 1,
+        "lift_status": {
+          "completed": 1
+        },
+        "retention_status": {
+          "completed": 1
+        }
+      },
+      "held_out": {
+        "n": 18,
+        "closures": {
+          "completed": 18
+        },
+        "lifts": 13,
+        "retentions": 12,
+        "lift_status": {
+          "completed": 18
+        },
+        "retention_status": {
+          "completed": 17,
+          "faulted": 1
+        }
+      }
+    },
+    "native-matched": {
+      "all": {
+        "n": 21,
+        "closures": {
+          "completed": 21
+        },
+        "lifts": 14,
+        "retentions": 13,
+        "lift_status": {
+          "completed": 21
+        },
+        "retention_status": {
+          "completed": 20,
+          "faulted": 1
+        }
+      },
+      "original_failures": {
+        "n": 8,
+        "closures": {
+          "completed": 8
+        },
+        "lifts": 2,
+        "retentions": 2,
+        "lift_status": {
+          "completed": 8
+        },
+        "retention_status": {
+          "completed": 8
+        }
+      },
+      "references": {
+        "n": 12,
+        "closures": {
+          "completed": 12
+        },
+        "lifts": 11,
+        "retentions": 10,
+        "lift_status": {
+          "completed": 12
+        },
+        "retention_status": {
+          "completed": 11,
+          "faulted": 1
+        }
+      },
+      "gantry": {
+        "n": 1,
+        "closures": {
+          "completed": 1
+        },
+        "lifts": 1,
+        "retentions": 1,
+        "lift_status": {
+          "completed": 1
+        },
+        "retention_status": {
+          "completed": 1
+        }
+      },
+      "held_out": {
+        "n": 18,
+        "closures": {
+          "completed": 18
+        },
+        "lifts": 13,
+        "retentions": 12,
+        "lift_status": {
+          "completed": 18
+        },
+        "retention_status": {
+          "completed": 17,
+          "faulted": 1
+        }
+      }
+    },
+    "wasm-legacy": {
+      "all": {
+        "n": 21,
+        "closures": {
+          "faulted": 9,
+          "completed": 12
+        },
+        "lifts": 12,
+        "retentions": 12,
+        "lift_status": {
+          "not_attempted": 9,
+          "completed": 12
+        },
+        "retention_status": {
+          "not_attempted": 9,
+          "completed": 12
+        }
+      },
+      "original_failures": {
+        "n": 8,
+        "closures": {
+          "faulted": 8
+        },
+        "lifts": 0,
+        "retentions": 0,
+        "lift_status": {
+          "not_attempted": 8
+        },
+        "retention_status": {
+          "not_attempted": 8
+        }
+      },
+      "references": {
+        "n": 12,
+        "closures": {
+          "completed": 11,
+          "faulted": 1
+        },
+        "lifts": 11,
+        "retentions": 11,
+        "lift_status": {
+          "completed": 11,
+          "not_attempted": 1
+        },
+        "retention_status": {
+          "completed": 11,
+          "not_attempted": 1
+        }
+      },
+      "gantry": {
+        "n": 1,
+        "closures": {
+          "completed": 1
+        },
+        "lifts": 1,
+        "retentions": 1,
+        "lift_status": {
+          "completed": 1
+        },
+        "retention_status": {
+          "completed": 1
+        }
+      },
+      "held_out": {
+        "n": 18,
+        "closures": {
+          "faulted": 7,
+          "completed": 11
+        },
+        "lifts": 11,
+        "retentions": 11,
+        "lift_status": {
+          "not_attempted": 7,
+          "completed": 11
+        },
+        "retention_status": {
+          "not_attempted": 7,
+          "completed": 11
+        }
+      }
+    },
+    "wasm-selected": {
+      "all": {
+        "n": 21,
+        "closures": {
+          "completed": 20,
+          "timed_out": 1
+        },
+        "lifts": 13,
+        "retentions": 11,
+        "lift_status": {
+          "completed": 19,
+          "faulted": 1,
+          "not_attempted": 1
+        },
+        "retention_status": {
+          "completed": 17,
+          "not_attempted": 2,
+          "faulted": 2
+        }
+      },
+      "original_failures": {
+        "n": 8,
+        "closures": {
+          "completed": 7,
+          "timed_out": 1
+        },
+        "lifts": 1,
+        "retentions": 1,
+        "lift_status": {
+          "completed": 6,
+          "faulted": 1,
+          "not_attempted": 1
+        },
+        "retention_status": {
+          "completed": 6,
+          "not_attempted": 2
+        }
+      },
+      "references": {
+        "n": 12,
+        "closures": {
+          "completed": 12
+        },
+        "lifts": 11,
+        "retentions": 9,
+        "lift_status": {
+          "completed": 12
+        },
+        "retention_status": {
+          "completed": 10,
+          "faulted": 2
+        }
+      },
+      "gantry": {
+        "n": 1,
+        "closures": {
+          "completed": 1
+        },
+        "lifts": 1,
+        "retentions": 1,
+        "lift_status": {
+          "completed": 1
+        },
+        "retention_status": {
+          "completed": 1
+        }
+      },
+      "held_out": {
+        "n": 18,
+        "closures": {
+          "completed": 17,
+          "timed_out": 1
+        },
+        "lifts": 12,
+        "retentions": 10,
+        "lift_status": {
+          "completed": 16,
+          "faulted": 1,
+          "not_attempted": 1
+        },
+        "retention_status": {
+          "completed": 14,
+          "not_attempted": 2,
+          "faulted": 2
+        }
+      }
+    },
+    "wasm-matched": {
+      "all": {
+        "n": 21,
+        "closures": {
+          "completed": 21
+        },
+        "lifts": 13,
+        "retentions": 11,
+        "lift_status": {
+          "completed": 20,
+          "faulted": 1
+        },
+        "retention_status": {
+          "completed": 18,
+          "not_attempted": 1,
+          "faulted": 2
+        }
+      },
+      "original_failures": {
+        "n": 8,
+        "closures": {
+          "completed": 8
+        },
+        "lifts": 1,
+        "retentions": 1,
+        "lift_status": {
+          "completed": 7,
+          "faulted": 1
+        },
+        "retention_status": {
+          "completed": 7,
+          "not_attempted": 1
+        }
+      },
+      "references": {
+        "n": 12,
+        "closures": {
+          "completed": 12
+        },
+        "lifts": 11,
+        "retentions": 9,
+        "lift_status": {
+          "completed": 12
+        },
+        "retention_status": {
+          "completed": 10,
+          "faulted": 2
+        }
+      },
+      "gantry": {
+        "n": 1,
+        "closures": {
+          "completed": 1
+        },
+        "lifts": 1,
+        "retentions": 1,
+        "lift_status": {
+          "completed": 1
+        },
+        "retention_status": {
+          "completed": 1
+        }
+      },
+      "held_out": {
+        "n": 18,
+        "closures": {
+          "completed": 18
+        },
+        "lifts": 12,
+        "retentions": 10,
+        "lift_status": {
+          "completed": 17,
+          "faulted": 1
+        },
+        "retention_status": {
+          "completed": 15,
+          "not_attempted": 1,
+          "faulted": 2
+        }
+      }
+    }
+  },
+  "selection": {
+    "selected": "policy-b",
+    "scores": {
+      "policy-a": [
+        2,
+        -1,
+        "policy-a"
+      ],
+      "policy-b": [
+        0,
+        -3,
+        "policy-b"
+      ]
+    },
+    "reason": "Predeclared fewer terminal faults, then more completed closures; no lift optimization.",
+    "warning": "Tuning failures remain tuning, even when rerun with the selected policy. Closure is not lift."
+  },
+  "provider_calls": 0,
+  "engine_versions": {
+    "native": "3.3.7",
+    "wasm": "4.1.0"
+  },
+  "frozen_fixtures_verified": 12,
+  "negative_timeout_regressions": {
+    "native": {
+      "n": 2,
+      "closures": {
+        "timed_out": 2
+      },
+      "lifts": 0,
+      "retentions": 0,
+      "lift_status": {
+        "not_attempted": 2
+      },
+      "retention_status": {
+        "not_attempted": 2
+      }
+    },
+    "wasm": {
+      "n": 2,
+      "closures": {
+        "timed_out": 2
+      },
+      "lifts": 0,
+      "retentions": 0,
+      "lift_status": {
+        "not_attempted": 2
+      },
+      "retention_status": {
+        "not_attempted": 2
+      }
+    }
+  }
+}

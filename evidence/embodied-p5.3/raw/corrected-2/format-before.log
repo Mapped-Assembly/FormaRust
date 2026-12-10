@@ -1,0 +1,55 @@
+Diff in /tmp/forma65/crates/forma-core/src/execution.rs:1291:
+         let validation = self.validate_feedback(&feedback);
+         // Diagnostic measurements only; rejected samples never become authoritative state.
+         if self.status == "running" {
+[31m-            if let Some(contract) = self.actions.get(self.current).and_then(|(a,_)|a.completion.bilateral.as_ref()) {
+(B[m[32m+            if let Some(contract) = self
+(B[m[32m+                .actions
+(B[m[32m+                .get(self.current)
+(B[m[32m+                .and_then(|(a, _)| a.completion.bilateral.as_ref())
+(B[m[32m+            {
+(B[m                 let forces = contract.forces(&feedback);
+[31m-                let jaw = forces.values().flatten().flatten().copied()
+(B[m[31m-                    .filter(|v|v.is_finite() && *v >= 0.0).fold(0.0_f64,f64::max);
+(B[m[31m-                let mut nonjaw = BTreeMap::<String,f64>::new();
+(B[m[31m-                for (key,force) in &feedback.observations {
+(B[m[31m-                    if !force.is_finite() || *force < 0.0 {continue;}
+(B[m[31m-                    if let Some(pair) = key.strip_prefix("body_contact:")
+(B[m[31m-                        .and_then(|v|serde_json::from_str::<[String;2]>(v).ok()) {
+(B[m[31m-                        if !pair.iter().any(|b|contract.jaw_groups.iter().any(|g|g.contains(b))) {
+(B[m[31m-                            for object in pair.iter().filter(|b|contract.objects.contains(b)) {
+(B[m[32m+                let jaw = forces
+(B[m[32m+                    .values()
+(B[m[32m+                    .flatten()
+(B[m[32m+                    .flatten()
+(B[m[32m+                    .copied()
+(B[m[32m+                    .filter(|v| v.is_finite() && *v >= 0.0)
+(B[m[32m+                    .fold(0.0_f64, f64::max);
+(B[m[32m+                let mut nonjaw = BTreeMap::<String, f64>::new();
+(B[m[32m+                for (key, force) in &feedback.observations {
+(B[m[32m+                    if !force.is_finite() || *force < 0.0 {
+(B[m[32m+                        continue;
+(B[m[32m+                    }
+(B[m[32m+                    if let Some(pair) = key
+(B[m[32m+                        .strip_prefix("body_contact:")
+(B[m[32m+                        .and_then(|v| serde_json::from_str::<[String; 2]>(v).ok())
+(B[m[32m+                    {
+(B[m[32m+                        if !pair
+(B[m[32m+                            .iter()
+(B[m[32m+                            .any(|b| contract.jaw_groups.iter().any(|g| g.contains(b)))
+(B[m[32m+                        {
+(B[m[32m+                            for object in pair.iter().filter(|b| contract.objects.contains(b)) {
+(B[m                                 *nonjaw.entry(object.clone()).or_default() += force;
+                             }
+                         }
+Diff in /tmp/forma65/crates/forma-core/src/execution.rs:1308:
+                     }
+                 }
+                 let old = self.closure_measurements.as_ref();
+[31m-                let peak = |key:&str,value:f64| old.and_then(|v|v[key].as_f64()).unwrap_or(0.0).max(value);
+(B[m[32m+                let peak = |key: &str, value: f64| {
+(B[m[32m+                    old.and_then(|v| v[key].as_f64()).unwrap_or(0.0).max(value)
+(B[m[32m+                };
+(B[m                 self.closure_measurements = Some(json!({
+                     "peak_sampled_jaw_force_n":peak("peak_sampled_jaw_force_n",jaw),
+                     "peak_sampled_object_nonjaw_force_n":peak("peak_sampled_object_nonjaw_force_n",nonjaw.values().copied().fold(0.0_f64,f64::max)),

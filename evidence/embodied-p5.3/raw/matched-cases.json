@@ -1,0 +1,212 @@
+[
+  {
+    "id": "matched-failure-5101",
+    "fixture": "/tmp/forma65-evidence/fixtures/policy-b/5101",
+    "session": "/tmp/forma60-evidence/live/5101/session.stdout",
+    "object_id": "part-b76b",
+    "expected": "physical_fault",
+    "policy": "policy-b",
+    "split": "tuning",
+    "matched": true
+  },
+  {
+    "id": "matched-failure-5104",
+    "fixture": "/tmp/forma65-evidence/fixtures/policy-b/5104",
+    "session": "/tmp/forma60-evidence/live/5104/session.stdout",
+    "object_id": "part-8a07",
+    "expected": "physical_fault",
+    "policy": "policy-b",
+    "split": "held_out",
+    "matched": true
+  },
+  {
+    "id": "matched-failure-5105",
+    "fixture": "/tmp/forma65-evidence/fixtures/policy-b/5105",
+    "session": "/tmp/forma60-evidence/live/5105/session.stdout",
+    "object_id": "part-7818",
+    "expected": "physical_fault",
+    "policy": "policy-b",
+    "split": "held_out",
+    "matched": true
+  },
+  {
+    "id": "matched-failure-5107",
+    "fixture": "/tmp/forma65-evidence/fixtures/policy-b/5107",
+    "session": "/tmp/forma60-evidence/live/5107/session.stdout",
+    "object_id": "part-91b3",
+    "expected": "physical_fault",
+    "policy": "policy-b",
+    "split": "tuning",
+    "matched": true
+  },
+  {
+    "id": "matched-failure-5108",
+    "fixture": "/tmp/forma65-evidence/fixtures/policy-b/5108",
+    "session": "/tmp/forma60-evidence/live/5108/session.stdout",
+    "object_id": "part-3aab",
+    "expected": "physical_fault",
+    "policy": "policy-b",
+    "split": "held_out",
+    "matched": true
+  },
+  {
+    "id": "matched-failure-5109",
+    "fixture": "/tmp/forma65-evidence/fixtures/policy-b/5109",
+    "session": "/tmp/forma60-evidence/live/5109/session.stdout",
+    "object_id": "part-7287",
+    "expected": "physical_fault",
+    "policy": "policy-b",
+    "split": "held_out",
+    "matched": true
+  },
+  {
+    "id": "matched-failure-5110",
+    "fixture": "/tmp/forma65-evidence/fixtures/policy-b/5110",
+    "session": "/tmp/forma60-evidence/live/5110/session.stdout",
+    "object_id": "part-2fee",
+    "expected": "physical_fault",
+    "policy": "policy-b",
+    "split": "held_out",
+    "matched": true
+  },
+  {
+    "id": "matched-failure-5111",
+    "fixture": "/tmp/forma65-evidence/fixtures/policy-b/5111",
+    "session": "/tmp/forma60-evidence/live/5111/session.stdout",
+    "object_id": "part-29de",
+    "expected": "physical_fault",
+    "policy": "policy-b",
+    "split": "held_out",
+    "matched": true
+  },
+  {
+    "id": "matched-reference-5101",
+    "fixture": "/tmp/forma65-evidence/fixtures/policy-b/5101",
+    "session": "/tmp/forma60-evidence/feasibility-accepted/5101/session.json",
+    "object_id": "part-b76b",
+    "expected": "completed",
+    "policy": "policy-b",
+    "split": "held_out",
+    "matched": true
+  },
+  {
+    "id": "matched-reference-5102",
+    "fixture": "/tmp/forma65-evidence/fixtures/policy-b/5102",
+    "session": "/tmp/forma60-evidence/feasibility-accepted/5102/session.json",
+    "object_id": "part-f4df",
+    "expected": "completed",
+    "policy": "policy-b",
+    "split": "tuning",
+    "matched": true
+  },
+  {
+    "id": "matched-reference-5103",
+    "fixture": "/tmp/forma65-evidence/fixtures/policy-b/5103",
+    "session": "/tmp/forma60-evidence/feasibility-accepted/5103/session.json",
+    "object_id": "part-d5db",
+    "expected": "completed",
+    "policy": "policy-b",
+    "split": "held_out",
+    "matched": true
+  },
+  {
+    "id": "matched-reference-5104",
+    "fixture": "/tmp/forma65-evidence/fixtures/policy-b/5104",
+    "session": "/tmp/forma60-evidence/feasibility-accepted/5104/session.json",
+    "object_id": "part-8a07",
+    "expected": "completed",
+    "policy": "policy-b",
+    "split": "held_out",
+    "matched": true
+  },
+  {
+    "id": "matched-reference-5105",
+    "fixture": "/tmp/forma65-evidence/fixtures/policy-b/5105",
+    "session": "/tmp/forma60-evidence/feasibility-accepted/5105/session.json",
+    "object_id": "part-7818",
+    "expected": "completed",
+    "policy": "policy-b",
+    "split": "held_out",
+    "matched": true
+  },
+  {
+    "id": "matched-reference-5106",
+    "fixture": "/tmp/forma65-evidence/fixtures/policy-b/5106",
+    "session": "/tmp/forma60-evidence/feasibility-accepted/5106/session.json",
+    "object_id": "part-426a",
+    "expected": "completed",
+    "policy": "policy-b",
+    "split": "held_out",
+    "matched": true
+  },
+  {
+    "id": "matched-reference-5107",
+    "fixture": "/tmp/forma65-evidence/fixtures/policy-b/5107",
+    "session": "/tmp/forma60-evidence/feasibility-accepted/5107/session.json",
+    "object_id": "part-91b3",
+    "expected": "completed",
+    "policy": "policy-b",
+    "split": "held_out",
+    "matched": true
+  },
+  {
+    "id": "matched-reference-5108",
+    "fixture": "/tmp/forma65-evidence/fixtures/policy-b/5108",
+    "session": "/tmp/forma60-evidence/feasibility-accepted/5108/session.json",
+    "object_id": "part-3aab",
+    "expected": "completed",
+    "policy": "policy-b",
+    "split": "held_out",
+    "matched": true
+  },
+  {
+    "id": "matched-reference-5109",
+    "fixture": "/tmp/forma65-evidence/fixtures/policy-b/5109",
+    "session": "/tmp/forma60-evidence/feasibility-accepted/5109/session.json",
+    "object_id": "part-7287",
+    "expected": "completed",
+    "policy": "policy-b",
+    "split": "held_out",
+    "matched": true
+  },
+  {
+    "id": "matched-reference-5110",
+    "fixture": "/tmp/forma65-evidence/fixtures/policy-b/5110",
+    "session": "/tmp/forma60-evidence/feasibility-accepted/5110/session.json",
+    "object_id": "part-2fee",
+    "expected": "completed",
+    "policy": "policy-b",
+    "split": "held_out",
+    "matched": true
+  },
+  {
+    "id": "matched-reference-5111",
+    "fixture": "/tmp/forma65-evidence/fixtures/policy-b/5111",
+    "session": "/tmp/forma60-evidence/feasibility-accepted/5111/session.json",
+    "object_id": "part-29de",
+    "expected": "completed",
+    "policy": "policy-b",
+    "split": "held_out",
+    "matched": true
+  },
+  {
+    "id": "matched-reference-5112",
+    "fixture": "/tmp/forma65-evidence/fixtures/policy-b/5112",
+    "session": "/tmp/forma60-evidence/feasibility-accepted/5112/session.json",
+    "object_id": "part-5ab5",
+    "expected": "completed",
+    "policy": "policy-b",
+    "split": "held_out",
+    "matched": true
+  },
+  {
+    "id": "matched-gantry-reference",
+    "fixture": "/tmp/forma65-evidence/fixtures/policy-b/gantry",
+    "session": "/mnt/c/Users/isaya/code_projects/mapped-assembly/runtime-integration/FormaRust/evidence/embodied-manipulation/traces/final--gantry-final-native.json.gz",
+    "object_id": "cube",
+    "expected": "completed",
+    "policy": "policy-b",
+    "split": "held_out",
+    "matched": true
+  }
+]

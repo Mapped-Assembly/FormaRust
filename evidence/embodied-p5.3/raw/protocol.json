@@ -1,0 +1,27 @@
+{
+  "tuning_cases": [
+    "failure-5101",
+    "failure-5107",
+    "reference-5102"
+  ],
+  "policies": [
+    [
+      "policy-a",
+      5.0,
+      0.2,
+      1.0,
+      0.5
+    ],
+    [
+      "policy-b",
+      15.0,
+      0.4,
+      1.0,
+      0.65
+    ]
+  ],
+  "selection": "Prefer fewer terminal closure faults, then more completed closures; tie chooses lower force policy A.",
+  "lift": "Scene Y +50mm; pass if payload rises >=30mm; retain for 1s with <=10mm height loss.",
+  "constraints": "Only policy and configuration pins change. Models, masses, geometry, limits and solver unchanged.",
+  "sampled_metrics": "Canonical every-physics-step peaks, including rejected fault sample; object/nonjaw force is a support-force proxy including all nonjaw contacts."
+}
