@@ -15,6 +15,30 @@ actuator and contact dynamics may overshoot between observations. Completion
 does not certify retention or lift. The policy operates during the closure action,
 not as a persistent force controller during later motion.
 
+## Unsuccessful closure and residual commands
+
+A regulated timeout starts a release phase at the declared unload rate. It
+returns `timed_out` only after the opening controls have actually been sent
+through a validated physics step. The release phase is bounded by two additional
+simulated seconds; inability to reach the opening command within that bound is
+terminal and requires a new runtime. No contact that appears during this phase
+can turn the timed-out attempt into a successful closure. Opening commands are
+not a certificate that the jaws physically reached the open pose.
+
+Terminal physical faults and cancellation never run a recovery step from an
+invalid/cancelled state. The simulator retains its last actuator values but all
+further stepping, idle waits and dispatch are blocked. A hardware adapter must
+provide its own emergency-stop/de-energization behavior; freezing the simulated
+scheduler does not establish hardware safety. Successful closure retains the
+held position-servo command during subsequent motion, where force can change.
+
+`closure_measurements` reports every-step sampled peaks for both legacy and
+regulated bilateral actions, including a rejected terminal physics sample
+marked diagnostic-only. Object/nonjaw force aggregates all contacts between
+eligible payload bodies and nonjaw bodies; it is a support-force proxy, not
+specifically an identified table measurement. No body identities are exposed.
+The experiment also retains scoped per-pair forces in recorded observations.
+
 Use scripts/prepare-regulated-closure.py to make separate experiment copies of
 existing fixtures with explicitly selected policy values. Do not replace frozen
 fixtures or relax geometry, timestep, solver settings, physical limits or

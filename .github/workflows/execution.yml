@@ -43,3 +43,14 @@ jobs:
           node scripts/test-grasp-package.mjs
           python scripts/validate-grasp-feasibility.py target/debug/forma-service fixtures/grasp-gantry/cases.json /tmp/grasp-native
           node scripts/validate-grasp-feasibility.mjs fixtures/grasp-gantry/cases.json /tmp/grasp-wasm
+          python scripts/prepare-regulated-closure.py fixtures/grasp-gantry /tmp/regulated-gantry --close-action close_gripper --open-action open_gripper --maximum-force-n 15 --approach-rate-fraction 0.4 --unload-rate-fraction 1 --penetration-stop-fraction 0.65
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          cases=json.loads(Path('fixtures/grasp-gantry/cases.json').read_text())
+          cases[0]['fixture']='/tmp/regulated-gantry'
+          cases.append(dict(cases[0],id='gantry-matched',matched=True))
+          Path('/tmp/regulated-cases.json').write_text(json.dumps(cases))
+          PY
+          python scripts/validate-contact-closure.py target/debug/forma-service /tmp/regulated-cases.json /tmp/regulated-native
+          node scripts/validate-contact-closure.mjs /tmp/regulated-cases.json /tmp/regulated-wasm
