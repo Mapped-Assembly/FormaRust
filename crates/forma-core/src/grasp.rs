@@ -48,6 +48,9 @@ pub struct ContactSample {
 /// Bounded collision snapshot supplied by a trusted host.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct CollisionSample {
+    /// Compiled bodies in the controlled robot mechanism, including non-jaw links.
+    #[serde(default)]
+    pub robot_bodies: BTreeSet<String>,
     /// True only when all engine contacts are represented and finite.
     pub complete: bool,
     /// Engine collision points, not bounding-box approximations.
@@ -63,6 +66,7 @@ pub struct Preview {
     limit_mm: f64,
     steps: usize,
     geoms: BTreeSet<String>,
+    robot_bodies: BTreeSet<String>,
 }
 
 /// Resolve and validate a proposed grasp against the existing package and scope.
@@ -116,14 +120,17 @@ pub fn prepare(
         }
         steps = steps.max(count as usize);
     }
+    // All compiled bodies belonging to the controlled mechanism are supplied by the
+    // host during sampling; the core always recognizes the declared jaws.
     Ok(Preview {
         object,
-        jaws: contract.jaw_groups.map(|names| names.into_iter().collect()),
+        jaws: contract.jaw_groups.clone().map(|names| names.into_iter().collect()),
         opening,
         closing,
         limit_mm,
         steps,
         geoms: request.scope.geoms.clone(),
+        robot_bodies: contract.jaw_groups.iter().flatten().cloned().collect(),
     })
 }
 
@@ -200,7 +207,7 @@ pub fn screen(
             // Any robot/non-target overlap in the proposed configuration is
             // evidence of geometric interference, even below the hard guard.
             // Existing resting contacts are not treated as robot interference.
-            let jaw_involved = contact.bodies.iter().any(|b| preview.jaws.iter().any(|g|g.contains(b)));
+            let jaw_involved = contact.bodies.iter().any(|b| preview.robot_bodies.contains(b) || result.robot_bodies.contains(b));
             if jaw_involved && !intended && depth > 0.0 && first_collision.is_none() {
                 first_collision = Some(pair_record(contact, index, &preview.geoms));
             }
@@ -227,7 +234,7 @@ pub fn screen(
         "samples":samples,"maximum_samples":preview.steps+1,
         "contact_telemetry_complete":complete,
         "maximum_sampled_penetration_mm":max_depth,"penetration_limit_mm":preview.limit_mm,
-        "first_excess":first_excess,"first_jaw_interference":first_collision,
+        "first_excess":first_excess,"first_robot_interference":first_collision,
         "open_pose_target_overlap":open_target_overlap,
         "object_environment_overlap_mm":object_environment_overlap,
         "sides_seen":sides_seen,"last_sample_sides":last_sides,
