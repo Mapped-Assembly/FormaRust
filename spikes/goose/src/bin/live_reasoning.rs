@@ -1203,6 +1203,7 @@ mod session_tests {
             input,
             output,
             failed: false,
+            last_fault_diagnostic: None,
         };
         assert!(physical.call(json!({"op":"observe"})).is_err());
         assert!(physical.failed);
