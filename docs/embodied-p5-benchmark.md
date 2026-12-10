@@ -74,6 +74,12 @@ The original 12 fixtures were all feasible: the 70 mm reference transport passed
 11, and the rotated 5111 payload passed with wrist alignment. No fixture
 revisions were necessary. All earlier reference failures are retained.
 
+For reproduction, run the reference on all seeds into a new directory, then
+run seed 5111 into a separate attempt directory with `--seed 5111 --align-yaw 1`.
+Assemble `/tmp/p5-feasibility/<seed>/` from the successful attempts, including
+`evaluation.json` and `provenance.json`; keep the original attempt directories.
+The paid runner verifies those provenance hashes against the prepared suite.
+
 ## Scoring
 
 The independent P4 evaluator is extended with a declarative container goal.

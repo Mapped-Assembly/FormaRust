@@ -1,5 +1,6 @@
 """Credential-free canonical reference. Never provided to the autonomous agent."""
 import argparse
+import hashlib
 import importlib.util
 import json
 import math
@@ -29,6 +30,10 @@ for folder in sorted(args.suite.iterdir()):
     fixture = folder/"fixture"
     output = args.output/folder.name
     output.mkdir()
+    (output/"provenance.json").write_text(json.dumps({
+        "seed":scene["seed"],"height_m":args.height,"align_yaw":args.align_yaw,
+        "fixture_sha256":{p.relative_to(fixture).as_posix():hashlib.sha256(p.read_bytes()).hexdigest()
+                          for p in fixture.rglob("*") if p.is_file()}},indent=2)+"\n")
     session = dict(controller="credential-free-reference", objective="Physical feasibility only",
                    trace=dict(timeline=[], physical_calls=[], terminal=False), protocol_completed=False)
     process = subprocess.Popen([str(args.binary.resolve()), "interactive",
