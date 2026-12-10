@@ -507,9 +507,14 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                         .ok_or("Missing runtime revision")?;
                     let observation =
                         request.project(&config, execution.observation_feedback()?)?;
-                    Ok(
-                        json!({"observation":observation,"capabilities":execution.interactive_capabilities()?}),
-                    )
+                    let mut capabilities = execution.interactive_capabilities()?;
+                    capabilities["cartesian"] = if request.scope.tcp_site.is_some() {
+                        config["cartesian"].clone()
+                    } else {
+                        Value::Null
+                    };
+                    capabilities["wait_max_seconds"] = json!(2.0);
+                    Ok(json!({"observation":observation,"capabilities":capabilities}))
                 }
                 Some("capabilities") => Ok(execution.interactive_capabilities()?),
                 Some("wait") => {
