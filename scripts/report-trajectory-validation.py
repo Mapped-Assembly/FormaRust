@@ -18,6 +18,19 @@ p.add_argument("root",type=Path);p.add_argument("attempt");p.add_argument("outpu
 a=p.parse_args();repo=Path(__file__).resolve().parents[1]
 a.output.mkdir(parents=True,exist_ok=False)
 media=a.output/"media";media.mkdir()
+build=a.root/"repo"
+runtime_sources=["crates/forma-core/src/execution.rs","crates/forma-core/src/trajectory.rs",
+    "crates/forma-service/src/physics.rs","crates/forma-wasm/src/lib.rs","bindings/browser/index.js"]
+source_hashes={}
+for name in runtime_sources:
+    assert (repo/name).read_text()==(build/name).read_text(),name
+    source_hashes[name]=hashlib.sha256((build/name).read_bytes()).hexdigest()
+def digest(path):return hashlib.sha256(path.read_bytes()).hexdigest()
+provenance=dict(tested_sha=a.sha,normalized_runtime_sources_match_build=source_hashes,
+    native_binary_sha256=digest(build/"target/debug/forma-service"),
+    wasm_sha256=digest(build/"bindings/browser/pkg/forma_wasm_bg.wasm"),
+    provider_calls=0,selected_attempt=a.attempt,engine_versions=dict(native="3.3.7",wasm="4.1.0"))
+(a.output/"provenance.json").write_text(json.dumps(provenance,indent=2)+"\n")
 rows=[r for host in ["native","wasm"] for r in json.loads((a.root/a.attempt/host/"summary.json").read_text())]
 metrics=[];totals={}
 for host in ["native","wasm"]:
@@ -81,7 +94,7 @@ report=[f"# P5.4 — generic trajectory feasibility\n\nTested implementation: `{
  "## Prediction results\n\n|Host|Matched|TP|TN|FP|FN|Accuracy|Indeterminate|Authorization rejection|IK rejection|\n|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|\n"]
 for host,c in totals.items():
     report.append(f"|{host}|{c['matched']}|{c['true_positive']}|{c['true_negative']}|{c['false_positive']}|{c['false_negative']}|{c['accuracy']:.1%}|{c['indeterminate']}|{c['rejected']}|{c['ik_rejected']}|\n")
-report.append("\n## Every final case\n\n|Host / case|Forecast|Actual receipt|Loss predicted / actual|Steps predicted / actual|Peak forecast mm|Preview / execution wall seconds|\n|---|---|---|---|---|---:|---|\n")
+report.append("\n## Every final case\n\nThe obstructed path hits the unchanged joint-excursion guard. The mechanism-mounted rail guard produces jaw/rail contacts and a timeout, rather than a hard penetration fault. The carried-object obstacle contacts `payload_geom` and causes latched grasp loss on both hosts. The articulated-arm failure also loses its grasp; its movement receipt still completes. Both held-object reference lifts complete without loss.\n\nAll three detour segments are individually forecast before execution. The table shows the final segment; full segment results and the complete path are retained in the raw traces and GIF.\n\n|Host / case|Forecast|Actual receipt|Loss predicted / actual|Steps predicted / actual|Peak forecast mm|Preview / execution wall seconds|\n|---|---|---|---|---|---:|---|\n")
 def n(v):return "—" if v is None else f"{v:.4g}" if isinstance(v,float) else str(v)
 for r in metrics:
     report.append(f"|{r['host']} / {r['id']}|{r['forecast']}|{r['actual']}|{n(r['predicted_loss'])} / {n(r['actual_loss'])}|{n(r['forecast_steps'])} / {n(r['actual_steps'])}|{n(r['forecast_peak_mm'])}|{n(r['preview_wall_s'])} / {n(r['actual_wall_s'])}|\n")
@@ -101,6 +114,7 @@ report.extend(["\n![Measured steps and penetration](media/measurements.png)\n",
  "Native live observation traces omit raw penetration; no native actual peak is invented. Native actual step counts use elapsed sample time divided by the model timestep, including the rejected fault sample where present. "
  "Native rendering observations are recorded at 20 ms. Wall timings are single-process measurements, not latency distributions. "
  "All `attempt-*` directories are retained, including earlier harness versions; only the selected final attempt contributes to the table. "
+ "Initial verification also encountered a mock-fixture failure (missing bilateral participant telemetry; retained as `trajectory-tests-attempt-1.log`) and a WASM packaging path failure (`target/wasm32-unknown-unknown/release/forma_wasm.wasm` missing when using an external target directory). The fixture was corrected and the build target linked before successful checks. "
  "The frozen P5 benchmark is not modified. New obstacle fixtures and their pins are separate experiments; reused held-object fixtures reference the V3 evidence.\n"])
 (a.output/"report.md").write_text("".join(report))
 

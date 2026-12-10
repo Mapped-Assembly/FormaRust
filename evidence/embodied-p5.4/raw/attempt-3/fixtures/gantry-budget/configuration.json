@@ -1,0 +1,117 @@
+{
+  "format": "forma.mujoco-joints",
+  "version": 1,
+  "definition": {
+    "machine_id": "gantry-manipulation",
+    "axes": [
+      {
+        "axis_id": "u",
+        "unit": "mm",
+        "minimum": 50,
+        "maximum": 350,
+        "neutral": 120,
+        "max_rate": 100
+      },
+      {
+        "axis_id": "v",
+        "unit": "mm",
+        "minimum": -200,
+        "maximum": 200,
+        "neutral": 0,
+        "max_rate": 100
+      },
+      {
+        "axis_id": "w",
+        "unit": "mm",
+        "minimum": 10,
+        "maximum": 250,
+        "neutral": 120,
+        "max_rate": 100
+      },
+      {
+        "axis_id": "a",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 25,
+        "neutral": 25,
+        "max_rate": 40
+      },
+      {
+        "axis_id": "b",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 25,
+        "neutral": 25,
+        "max_rate": 40
+      }
+    ]
+  },
+  "model": "model.xml",
+  "artifacts": [
+    {
+      "path": "model.xml",
+      "sha256": "1d3eea6a12cbf25f570e099ac5ad4d0d2b3f9e97b59f9d75b7989c467d0f0908"
+    }
+  ],
+  "bindings": {
+    "u": {
+      "joint": "rail_u",
+      "actuator": "drive_u",
+      "control": "position"
+    },
+    "v": {
+      "joint": "rail_v",
+      "actuator": "drive_v",
+      "control": "position"
+    },
+    "w": {
+      "joint": "rail_w",
+      "actuator": "drive_w",
+      "control": "position"
+    },
+    "a": {
+      "joint": "finger_a",
+      "actuator": "drive_a",
+      "control": "position"
+    },
+    "b": {
+      "joint": "finger_b",
+      "actuator": "drive_b",
+      "control": "position"
+    }
+  },
+  "physical_limits": {
+    "penetration_mm": 3,
+    "joint_linear_mm": 1,
+    "joint_angular_degree": 1,
+    "check_gravity_at_neutral": true
+  },
+  "interactive_actions": [
+    "arm_joints",
+    "open_gripper",
+    "close_gripper"
+  ],
+  "gripper_contact": {
+    "jaw_groups": [
+      [
+        "jaw_a"
+      ],
+      [
+        "jaw_b"
+      ]
+    ],
+    "objects": [
+      "payload"
+    ],
+    "minimum_force_n": 0.01
+  },
+  "cartesian": {
+    "site": "working_point",
+    "axes": [
+      "u",
+      "v",
+      "w"
+    ],
+    "action_id": "arm_joints"
+  }
+}

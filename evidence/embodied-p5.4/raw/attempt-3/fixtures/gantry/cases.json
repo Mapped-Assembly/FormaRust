@@ -1,0 +1,9 @@
+[
+  {
+    "id": "gantry-reference",
+    "fixture": "fixtures/grasp-gantry",
+    "session": "evidence/embodied-manipulation/traces/final--gantry-final-native.json.gz",
+    "object_id": "cube",
+    "expected": "completed"
+  }
+]

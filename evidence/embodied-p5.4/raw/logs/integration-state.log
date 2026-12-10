@@ -1,0 +1,1 @@
+{"passed":true,"engine":"4.1.0","copy_method":"mjSTATE_INTEGRATION","state_spec":32767,"state_length":35,"native_copy_abi_available":false,"checks":["time","qpos","qvel","activation","controls","warmstart","applied_forces","mocap","userdata","full_integration_vector","independent_step","missing_capability_returns_unknown"]}

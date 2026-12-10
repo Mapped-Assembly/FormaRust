@@ -1,0 +1,485 @@
+{
+  "id": "obstructed-intermediate",
+  "host": "wasm",
+  "spec": {
+    "id": "obstructed-intermediate",
+    "fixture": "/home/isayah/forma-p54/attempt-2/fixtures/gantry-obstacle",
+    "parameters": {
+      "u": 320,
+      "v": 0,
+      "w": 120
+    }
+  },
+  "passed": true,
+  "trace": [
+    {
+      "command": {
+        "op": "dispatch",
+        "action": {
+          "request_id": "trial-0",
+          "epoch": "gantry",
+          "expected_revision": 0,
+          "action_id": "arm_joints",
+          "parameters": {
+            "u": 320,
+            "v": 0,
+            "w": 120
+          }
+        },
+        "record_observations": true
+      },
+      "reply": {
+        "ok": true,
+        "result": {
+          "receipt": {
+            "action_id": "arm_joints",
+            "error": "EXECUTION at runtime: Native joint excursion limit exceeded",
+            "fault_diagnostic": {
+              "action_id": "arm_joints",
+              "code": "joint_excursion_limit",
+              "epoch": "gantry",
+              "fault_revision": 840,
+              "feedback_valid": false,
+              "joint_details_withheld": true,
+              "last_valid_revision": 839,
+              "last_valid_time_s": 1.6760000000000013,
+              "message": "EXECUTION at runtime: Native joint excursion limit exceeded",
+              "request_id": "trial-0",
+              "sample_time_s": 1.6780000000000013,
+              "source": "rejected_physics_sample",
+              "version": 1
+            },
+            "feedback_valid": false,
+            "request_id": "trial-0",
+            "runtime_revision": 840,
+            "status": "faulted",
+            "time_s": 1.6760000000000013
+          }
+        }
+      }
+    }
+  ],
+  "before": {
+    "version": 1,
+    "identity": {
+      "epoch": "gantry",
+      "runtime_revision": 0,
+      "scene_revision": 0,
+      "configuration_sha256": "f1836707e05ff66e7306ff79e1e2cdb9e9e36b7e2c5c6b52ee6c1f695087bf06"
+    },
+    "scene_id": "gantry",
+    "source": "simulated_feedback",
+    "time_s": 0,
+    "frame": {
+      "model_frame": "mujoco-world",
+      "scene_frame": "scene-world",
+      "rotation": [
+        [
+          1,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          1
+        ],
+        [
+          0,
+          -1,
+          0
+        ]
+      ],
+      "translation_m": [
+        0,
+        0,
+        0
+      ]
+    },
+    "axes": {
+      "a": {
+        "position": 25,
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 25,
+        "max_rate": 40
+      },
+      "b": {
+        "position": 25,
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 25,
+        "max_rate": 40
+      },
+      "u": {
+        "position": 120,
+        "unit": "mm",
+        "minimum": 50,
+        "maximum": 350,
+        "max_rate": 100
+      },
+      "v": {
+        "position": 0,
+        "unit": "mm",
+        "minimum": -200,
+        "maximum": 200,
+        "max_rate": 100
+      },
+      "w": {
+        "position": 120,
+        "unit": "mm",
+        "minimum": 10,
+        "maximum": 250,
+        "max_rate": 100
+      }
+    },
+    "objects": {
+      "cube": {
+        "name": "cube",
+        "asset_id": "cube-asset",
+        "source_digest": "ee51865af1cd200713874241020108256509d1063b34f16c676a30f8e3eac53b",
+        "asset_version": null,
+        "cloud_version_id": null,
+        "dimensions_xyz_m": [
+          0.03,
+          0.03,
+          0.03
+        ],
+        "body_origin_scene_m": [
+          0.22,
+          0.015,
+          -0.025
+        ],
+        "rotation_scene_xyzw": [
+          -0.7071067811865475,
+          0,
+          0,
+          0.7071067811865476
+        ],
+        "linear_speed_m_s": 0,
+        "angular_speed_rad_s": 0
+      },
+      "fixed-jaw": {
+        "name": "fixed-jaw",
+        "asset_id": "fixed-jaw-asset",
+        "source_digest": "6d632d4f6ad4fd972b13184ed3aa44ff7c5d7d08878c07409ddd9993d6193f93",
+        "asset_version": null,
+        "cloud_version_id": null,
+        "dimensions_xyz_m": [
+          0.02,
+          0.05,
+          0.024
+        ],
+        "body_origin_scene_m": [
+          0.08499999999999999,
+          0.12,
+          0
+        ],
+        "rotation_scene_xyzw": [
+          -0.7071067811865475,
+          0,
+          0,
+          0.7071067811865476
+        ],
+        "linear_speed_m_s": 0,
+        "angular_speed_rad_s": 0
+      },
+      "moving-jaw": {
+        "name": "moving-jaw",
+        "asset_id": "moving-jaw-asset",
+        "source_digest": "1077341a525f6bc36de78a88686bc083d83b89638ac1b8f7dcdfda737f642a46",
+        "asset_version": null,
+        "cloud_version_id": null,
+        "dimensions_xyz_m": [
+          0.02,
+          0.05,
+          0.024
+        ],
+        "body_origin_scene_m": [
+          0.155,
+          0.12,
+          0
+        ],
+        "rotation_scene_xyzw": [
+          -0.7071067811865475,
+          0,
+          0,
+          0.7071067811865476
+        ],
+        "linear_speed_m_s": 0,
+        "angular_speed_rad_s": 0
+      },
+      "target": {
+        "name": "target",
+        "asset_id": "target-asset",
+        "source_digest": "4631845fb00afce204e0e6edda3cb5d891b87d2b23dc70c4e3c5a144e2c79487",
+        "asset_version": null,
+        "cloud_version_id": null,
+        "dimensions_xyz_m": [
+          0.02,
+          0.05,
+          0.024
+        ],
+        "body_origin_scene_m": [
+          0.2,
+          0.0005,
+          0.1
+        ],
+        "rotation_scene_xyzw": [
+          -0.7071067811865475,
+          0,
+          0,
+          0.7071067811865476
+        ],
+        "linear_speed_m_s": 0,
+        "angular_speed_rad_s": 0
+      }
+    },
+    "normal_force_n": {
+      "floor": 0,
+      "obstacle": 0,
+      "pad_a": 0,
+      "pad_b": 0,
+      "payload_geom": 0,
+      "zone": 0
+    },
+    "tcp_scene_m": [
+      0.12,
+      0.12,
+      0
+    ],
+    "tcp_rotation_scene_xyzw": [
+      -0.7071067811865475,
+      0,
+      0,
+      0.7071067811865476
+    ],
+    "gripper": {
+      "a": {
+        "position": 25,
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 25,
+        "max_rate": 40
+      },
+      "b": {
+        "position": 25,
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 25,
+        "max_rate": 40
+      }
+    },
+    "grasped_object": null,
+    "grasp_hold": null,
+    "gripper_contact_force_n": {
+      "cube": [
+        0,
+        0
+      ]
+    },
+    "contact_pairs": [
+      [
+        "floor",
+        "payload_geom"
+      ]
+    ],
+    "contact_pair_force_n": [
+      0
+    ],
+    "capabilities": {
+      "read_tools": [
+        "observe",
+        "inspect_object",
+        "get_capabilities",
+        "get_contacts"
+      ],
+      "motion_tools": []
+    }
+  },
+  "preview_wall_s": 0.38085381099999993,
+  "prediction": {
+    "ok": true,
+    "result": {
+      "contact_changes": [
+        {
+          "first_sample_s": 0.002,
+          "geometry_pair": [
+            "floor",
+            "payload_geom"
+          ],
+          "initial_force_n": 0,
+          "initial_penetration_mm": 0,
+          "peak_sampled_force_n": 0.34433305510350337,
+          "peak_sampled_penetration_mm": 0.08423105074891087,
+          "scoped_body_pair": [
+            null,
+            "cube"
+          ]
+        },
+        {
+          "first_sample_s": 1.0160000000000007,
+          "geometry_pair": [
+            "obstacle",
+            "pad_b"
+          ],
+          "initial_force_n": 0,
+          "initial_penetration_mm": 0,
+          "peak_sampled_force_n": 14.615850455073918,
+          "peak_sampled_penetration_mm": 0.14964129633166479,
+          "scoped_body_pair": [
+            null,
+            "moving-jaw"
+          ]
+        }
+      ],
+      "contact_evidence_truncated": false,
+      "contact_telemetry_complete": true,
+      "epoch": "gantry",
+      "executed": false,
+      "fault_diagnostic": {
+        "action_id": "arm_joints",
+        "code": "joint_excursion_limit",
+        "epoch": "gantry",
+        "fault_revision": 840,
+        "feedback_valid": false,
+        "joint_details_withheld": true,
+        "last_valid_revision": 839,
+        "last_valid_time_s": 1.6760000000000013,
+        "message": "EXECUTION at runtime: Native joint excursion limit exceeded",
+        "request_id": "trajectory-preview",
+        "sample_time_s": 1.6780000000000013,
+        "source": "rejected_physics_sample",
+        "version": 1
+      },
+      "grasp_hold": null,
+      "holding_at_start": false,
+      "ik": null,
+      "limitations": [
+        "exact proposed scheduler motion only",
+        "discrete samples, not continuous collision clearance",
+        "contact intent not inferred",
+        "no alternative path planning or hardware safety guarantee"
+      ],
+      "maximum_physics_steps": 10000,
+      "maximum_simulated_seconds": 15,
+      "path_verified": false,
+      "peak_sampled_penetration_mm": 0.14964129633166479,
+      "physics_steps": 839,
+      "predicted_grasp_loss": false,
+      "preview_only": true,
+      "receipt_status": "faulted",
+      "resolved_parameters": {
+        "u": 320,
+        "v": 0,
+        "w": 120
+      },
+      "runtime_revision": 0,
+      "simulated_seconds": 1.6760000000000013,
+      "status": "predicted_physical_fault",
+      "withheld_pair_count": 0,
+      "integration_state_copy": "mjSTATE_INTEGRATION"
+    }
+  },
+  "nonmutation": true,
+  "repeat_identical": true,
+  "actual": {
+    "ok": true,
+    "result": {
+      "receipt": {
+        "action_id": "arm_joints",
+        "error": "EXECUTION at runtime: Native joint excursion limit exceeded",
+        "fault_diagnostic": {
+          "action_id": "arm_joints",
+          "code": "joint_excursion_limit",
+          "epoch": "gantry",
+          "fault_revision": 840,
+          "feedback_valid": false,
+          "joint_details_withheld": true,
+          "last_valid_revision": 839,
+          "last_valid_time_s": 1.6760000000000013,
+          "message": "EXECUTION at runtime: Native joint excursion limit exceeded",
+          "request_id": "trial-0",
+          "sample_time_s": 1.6780000000000013,
+          "source": "rejected_physics_sample",
+          "version": 1
+        },
+        "feedback_valid": false,
+        "request_id": "trial-0",
+        "runtime_revision": 840,
+        "status": "faulted",
+        "time_s": 1.6760000000000013
+      }
+    }
+  },
+  "actual_wall_s": 0.3121831000000002,
+  "final_snapshot": {
+    "action_count": 1,
+    "action_index": 0,
+    "epoch": "gantry",
+    "error": "EXECUTION at runtime: Native joint excursion limit exceeded",
+    "fault_diagnostic": {
+      "action_id": "arm_joints",
+      "code": "joint_excursion_limit",
+      "epoch": "gantry",
+      "fault_revision": 840,
+      "feedback_valid": false,
+      "joint_details_withheld": true,
+      "last_valid_revision": 839,
+      "last_valid_time_s": 1.6760000000000013,
+      "message": "EXECUTION at runtime: Native joint excursion limit exceeded",
+      "request_id": "trial-0",
+      "sample_time_s": 1.6780000000000013,
+      "source": "rejected_physics_sample",
+      "version": 1
+    },
+    "feedback_valid": false,
+    "receipts": [],
+    "requests": [
+      {
+        "action_id": "arm_joints",
+        "error": "EXECUTION at runtime: Native joint excursion limit exceeded",
+        "fault_diagnostic": {
+          "action_id": "arm_joints",
+          "code": "joint_excursion_limit",
+          "epoch": "gantry",
+          "fault_revision": 840,
+          "feedback_valid": false,
+          "joint_details_withheld": true,
+          "last_valid_revision": 839,
+          "last_valid_time_s": 1.6760000000000013,
+          "message": "EXECUTION at runtime: Native joint excursion limit exceeded",
+          "request_id": "trial-0",
+          "sample_time_s": 1.6780000000000013,
+          "source": "rejected_physics_sample",
+          "version": 1
+        },
+        "feedback_valid": false,
+        "request_id": "trial-0",
+        "runtime_revision": 840,
+        "status": "faulted",
+        "time_s": 1.6760000000000013
+      }
+    ],
+    "runtime_revision": 840,
+    "status": "faulted"
+  },
+  "actual_fault": {
+    "action_id": "arm_joints",
+    "code": "joint_excursion_limit",
+    "epoch": "gantry",
+    "fault_revision": 840,
+    "feedback_valid": false,
+    "joint_details_withheld": true,
+    "last_valid_revision": 839,
+    "last_valid_time_s": 1.6760000000000013,
+    "message": "EXECUTION at runtime: Native joint excursion limit exceeded",
+    "request_id": "trial-0",
+    "sample_time_s": 1.6780000000000013,
+    "source": "rejected_physics_sample",
+    "version": 1
+  },
+  "actual_steps": 839,
+  "actual_peak_penetration_mm": 0.14964129633166479,
+  "receipt_matches": true
+}
