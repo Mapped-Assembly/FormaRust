@@ -176,6 +176,7 @@ pub struct Execution {
     feedback: Feedback,
     receipts: Vec<Value>,
     error: Option<String>,
+    fault_diagnostic: Option<Value>,
 }
 struct Interactive {
     epoch: String,
@@ -517,6 +518,7 @@ impl Execution {
             feedback: initial,
             receipts: vec![],
             error: None,
+            fault_diagnostic: None,
         };
         result.validate_feedback(&result.feedback)?;
         if result.interactive.is_none() {
@@ -624,6 +626,7 @@ impl Execution {
         self.actions = vec![action];
         self.current = 0;
         self.error = None;
+        self.fault_diagnostic = None;
         self.remainder = 0.0;
         self.begin();
         self.status = "running".into();
@@ -652,6 +655,9 @@ impl Execution {
                         "status":status,"runtime_revision":session.revision,
                         "time_s":self.feedback.time_s,"error":message,
                         "feedback_valid":status != "faulted","feedback":self.feedback});
+                    if status == "faulted" {
+                        receipt["fault_diagnostic"] = json!(self.fault_diagnostic);
+                    }
                 }
             }
         }
@@ -848,11 +854,132 @@ impl Execution {
         }
         Ok(())
     }
+    // Capture only diagnostic measurements from the rejected sample. Never
+    // replace the last validated feedback or allow a faulted engine to resume.
+    fn record_fault(&mut self, code: &str, error: &Error, sample: Option<&Feedback>) {
+        let session = self.interactive.as_ref();
+        let mut diagnostic = json!({
+            "version": 1,
+            "code": code,
+            "message": error.to_string(),
+            "source": if sample.is_some() { "rejected_physics_sample" } else { "engine_step_error" },
+            "feedback_valid": false,
+            "epoch": session.map(|s| &s.epoch),
+            "fault_revision": session.map(|s| s.revision.saturating_add(1)),
+            "last_valid_revision": session.map(|s| s.revision),
+            "request_id": session.and_then(|s| s.active.as_ref()),
+            "action_id": if self.status == "running" {
+                self.actions.get(self.current).map(|(a, _)| &a.action_id)
+            } else { None },
+            "last_valid_time_s": self.feedback.time_s,
+            "sample_time_s": sample.map(|f| f.time_s).filter(|v| v.is_finite()),
+        });
+        if let Some(f) = sample {
+            if code == "penetration_limit" {
+                let limit = self.limits["penetration_mm"].as_f64();
+                let measured = f
+                    .observations
+                    .get("max_penetration_mm")
+                    .copied()
+                    .filter(|v| v.is_finite());
+                let mut pairs = Vec::new();
+                for (key, depth) in &f.observations {
+                    let Some(encoded) = key.strip_prefix("penetration_pair_mm:") else {
+                        continue;
+                    };
+                    let Ok(pair) = serde_json::from_str::<[String; 2]>(encoded) else {
+                        continue;
+                    };
+                    if !depth.is_finite() || !limit.is_some_and(|v| *depth > v) {
+                        continue;
+                    }
+                    let force = f
+                        .observations
+                        .get(&format!("contact:{encoded}"))
+                        .copied()
+                        .filter(|v| {
+                            v.is_finite()
+                                && *v >= 0.0
+                                && f.observations.get("contact_pairs_complete") == Some(&1.0)
+                        });
+                    pairs.push(
+                        json!({"geometry_pair":pair,"penetration_mm":depth,"normal_force_n":force}),
+                    );
+                }
+                pairs.sort_by(|a, b| {
+                    b["penetration_mm"]
+                        .as_f64()
+                        .unwrap()
+                        .total_cmp(&a["penetration_mm"].as_f64().unwrap())
+                });
+                let count = pairs.len();
+                pairs.truncate(32);
+                diagnostic["penetration"] = json!({"measured_max_mm":measured,"limit_mm":limit,
+                    "violating_pairs":pairs,"known_violating_pair_count":count,
+                    "pair_telemetry_complete": f.observations.get("penetration_pairs_complete")==Some(&1.0),
+                    "normal_force_semantics":"aggregate_pair_normal_force_n",
+                    "truncated":count>32});
+            }
+            if code == "joint_excursion_limit" {
+                let mut violations = Vec::new();
+                for (index, [position, lower, upper, factor]) in f.joints.iter().enumerate() {
+                    let (key, unit) = if *factor == 0.001 {
+                        ("joint_linear_mm", "mm")
+                    } else {
+                        ("joint_angular_degree", "degree")
+                    };
+                    let limit = self.limits[key].as_f64();
+                    if ![position, lower, upper, factor]
+                        .iter()
+                        .all(|v| v.is_finite())
+                        || *factor <= 0.0
+                    {
+                        violations
+                            .push(json!({"limited_joint_index":index,"measurement_valid":false}));
+                        continue;
+                    }
+                    let excursion = (lower - position).max(position - upper).max(0.0) / factor;
+                    if limit.is_some_and(|v| excursion > v) {
+                        violations.push(
+                            json!({"limited_joint_index":index,"measurement_valid":true,"unit":unit,
+                            "position":position/factor,"lower":lower/factor,"upper":upper/factor,
+                            "excursion":excursion,"limit":limit}),
+                        );
+                    }
+                }
+                diagnostic["joint_violations"] = json!(violations);
+            }
+        }
+        self.fault_diagnostic = Some(diagnostic);
+    }
+
+    /// Diagnostic-only rejected sample information; never authoritative state.
+    pub fn fault_diagnostic(&self) -> Option<&Value> {
+        self.fault_diagnostic.as_ref()
+    }
+
     fn sample<P: Physics>(&mut self, physics: &mut P) -> Result<(), Error> {
-        let feedback = physics.step(&self.controls)?;
-        self.validate_feedback(&feedback)?;
+        let feedback = match physics.step(&self.controls) {
+            Ok(feedback) => feedback,
+            Err(error) => {
+                self.record_fault("engine_step_error", &error, None);
+                return Err(error);
+            }
+        };
+        if let Err(error) = self.validate_feedback(&feedback) {
+            let code = match error.message.as_str() {
+                "Physical penetration limit exceeded" => "penetration_limit",
+                "Native joint excursion limit exceeded" => "joint_excursion_limit",
+                "Incomplete or nonfinite physics feedback" => "invalid_feedback",
+                _ => "engine_or_validation_fault",
+            };
+            self.record_fault(code, &error, Some(&feedback));
+            return Err(error);
+        }
         if (feedback.time_s - self.feedback.time_s - self.timestep).abs() > 1e-7 {
-            return Err(fail("Physics clock did not advance exactly one step"));
+            let error = fail("Physics clock did not advance exactly one step");
+            self.record_fault("physics_clock", &error, Some(&feedback));
+            return Err(error);
         }
         self.feedback = feedback;
         // A validated physics step changes observable state.
@@ -882,6 +1009,66 @@ impl Execution {
         }
         Ok(())
     }
+    /// Return diagnostic evidence with geometry identities limited to the trusted scope.
+    /// Unscoped joint indices and measurements are withheld from interactive callers.
+    pub fn scoped_fault_diagnostic(
+        &self,
+        geoms: &std::collections::BTreeSet<String>,
+    ) -> Option<Value> {
+        let mut diagnostic = self.fault_diagnostic()?.clone();
+        if let Some(penetration) = diagnostic.get_mut("penetration") {
+            if let Some(pairs) = penetration["violating_pairs"].as_array_mut() {
+                let before = pairs.len();
+                pairs.retain(|pair| {
+                    pair["geometry_pair"].as_array().is_some_and(|names| {
+                        names
+                            .iter()
+                            .all(|name| name.as_str().is_some_and(|g| geoms.contains(g)))
+                    })
+                });
+                let withheld = before - pairs.len();
+                penetration["withheld_pair_count"] = json!(withheld);
+            }
+        }
+        if let Some(object) = diagnostic.as_object_mut() {
+            if object.remove("joint_violations").is_some() {
+                object.insert("joint_details_withheld".into(), json!(true));
+            }
+        }
+        Some(diagnostic)
+    }
+
+    /// Shared native/WASM identity projection from compiled geometry metadata.
+    /// A visible geometry does not imply authorization to identify its body.
+    pub fn scoped_fault_diagnostic_with_bodies(
+        &self,
+        geoms: &std::collections::BTreeSet<String>,
+        bodies: &BTreeMap<String, String>,
+        geometry_bodies: &BTreeMap<String, String>,
+    ) -> Option<Value> {
+        let mut diagnostic = self.scoped_fault_diagnostic(geoms)?;
+        if let Some(pairs) = diagnostic
+            .get_mut("penetration")
+            .and_then(|p| p["violating_pairs"].as_array_mut())
+        {
+            for pair in pairs {
+                let names: [String; 2] =
+                    serde_json::from_value(pair["geometry_pair"].clone()).ok()?;
+                let scoped: Vec<Option<String>> = names
+                    .iter()
+                    .map(|name| {
+                        let native = geometry_bodies.get(name)?;
+                        bodies
+                            .iter()
+                            .find_map(|(id, body)| (body == native).then(|| id.clone()))
+                    })
+                    .collect();
+                pair["scoped_body_pair"] = json!(scoped);
+            }
+        }
+        Some(diagnostic)
+    }
+
     /// Last validated feedback, unavailable after a terminal fault because the engine may have advanced.
     pub fn observation_feedback(&self) -> Result<&Feedback, Error> {
         if self.status == "faulted" {
@@ -892,6 +1079,9 @@ impl Execution {
     /// Immutable execution report. Display code cannot advance or mutate it.
     pub fn snapshot(&self) -> Value {
         let mut report = json!({"status":self.status,"action_index":self.current,"action_count":self.actions.len(),"feedback":self.feedback,"receipts":self.receipts,"error":self.error});
+        if let Some(diagnostic) = &self.fault_diagnostic {
+            report["fault_diagnostic"] = diagnostic.clone();
+        }
         if let Some(session) = &self.interactive {
             report["epoch"] = json!(session.epoch);
             report["runtime_revision"] = json!(session.revision);

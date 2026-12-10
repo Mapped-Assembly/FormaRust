@@ -1,0 +1,45 @@
+{
+  "seed": 5111,
+  "passed": true,
+  "baseline_outputs_match": true,
+  "cancel_reports_terminal": true,
+  "diagnostic": {
+    "action_id": "close_gripper",
+    "code": "penetration_limit",
+    "epoch": "so101-fixture",
+    "fault_revision": 2057,
+    "feedback_valid": false,
+    "last_valid_revision": 2056,
+    "last_valid_time_s": 4.10599999999977,
+    "message": "EXECUTION at runtime: Physical penetration limit exceeded",
+    "penetration": {
+      "known_violating_pair_count": 1,
+      "limit_mm": 3.0,
+      "measured_max_mm": 3.023586914340848,
+      "normal_force_semantics": "aggregate_pair_normal_force_n",
+      "pair_telemetry_complete": true,
+      "truncated": false,
+      "violating_pairs": [
+        {
+          "geometry_pair": [
+            "part-29de_geom",
+            "table"
+          ],
+          "normal_force_n": 24.5321769987241,
+          "penetration_mm": 3.023586914340848,
+          "scoped_body_pair": [
+            "part-29de",
+            null
+          ]
+        }
+      ],
+      "withheld_pair_count": 0
+    },
+    "request_id": "agent-3",
+    "sample_time_s": 4.10799999999977,
+    "source": "rejected_physics_sample",
+    "version": 1
+  },
+  "fault_timing_unchanged": true,
+  "terminal_enforced": true
+}

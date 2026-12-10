@@ -33,6 +33,9 @@ pub struct Runtime {
     execution: Execution,
     engine: Engine,
     config: serde_json::Value,
+    diagnostic_scope: Option<std::collections::BTreeSet<String>>,
+    diagnostic_bodies: std::collections::BTreeMap<String, String>,
+    geometry_bodies: std::collections::BTreeMap<String, String>,
 }
 #[wasm_bindgen]
 impl Runtime {
@@ -44,6 +47,7 @@ impl Runtime {
         timestep: f64,
         initial: &str,
         step: js_sys::Function,
+        geometry_bodies: &str,
     ) -> Result<Runtime, JsValue> {
         let package = serde_json::from_str(package).map_err(js_error)?;
         let config: serde_json::Value = serde_json::from_str(config).map_err(js_error)?;
@@ -80,6 +84,9 @@ impl Runtime {
             execution,
             engine: Engine(step),
             config,
+            diagnostic_scope: Some(request.scope.geoms.clone()),
+            diagnostic_bodies: request.scope.bodies.clone(),
+            geometry_bodies: serde_json::from_str(geometry_bodies).map_err(js_error)?,
         })
     }
     /// Dispatch a revision-checked package action through the shared scheduler.
@@ -121,7 +128,31 @@ impl Runtime {
             .as_object_mut()
             .ok_or_else(|| js_error("Invalid receipt"))?
             .remove("feedback");
+        if receipt["status"] == "faulted" {
+            receipt["fault_diagnostic"] = self.diagnostic_value();
+        }
         serde_json::to_string(&receipt).map_err(js_error)
+    }
+    fn diagnostic_value(&self) -> serde_json::Value {
+        match &self.diagnostic_scope {
+            Some(scope) => self
+                .execution
+                .scoped_fault_diagnostic_with_bodies(
+                    scope,
+                    &self.diagnostic_bodies,
+                    &self.geometry_bodies,
+                )
+                .unwrap_or_default(),
+            None => self
+                .execution
+                .fault_diagnostic()
+                .cloned()
+                .unwrap_or_default(),
+        }
+    }
+    /// Read the retained diagnostic without advancing or resuming the engine.
+    pub fn fault_diagnostic(&self) -> String {
+        self.diagnostic_value().to_string()
     }
     /// Hold current actuator controls for a bounded, revision-checked physics interval.
     pub fn wait(&mut self, epoch: &str, revision: u64, seconds: f64) -> Result<(), JsValue> {
@@ -194,6 +225,9 @@ impl Runtime {
                 .map_err(js_error)?,
             engine: Engine(step),
             config,
+            diagnostic_scope: None,
+            diagnostic_bodies: Default::default(),
+            geometry_bodies: Default::default(),
         })
     }
     /// Resume the Rust-owned simulation clock.
@@ -227,7 +261,24 @@ impl Runtime {
     }
     /// Read authoritative state, including completion receipts.
     pub fn snapshot(&self) -> String {
-        self.execution.snapshot().to_string()
+        let mut snapshot = self.execution.snapshot();
+        if self.diagnostic_scope.is_some() && snapshot["status"] == "faulted" {
+            snapshot["fault_diagnostic"] = self.diagnostic_value();
+            snapshot["feedback_valid"] = serde_json::json!(false);
+            snapshot.as_object_mut().unwrap().remove("feedback");
+            for key in ["requests", "receipts"] {
+                if let Some(receipts) = snapshot[key].as_array_mut() {
+                    for receipt in receipts {
+                        receipt.as_object_mut().unwrap().remove("feedback");
+                        receipt.as_object_mut().unwrap().remove("observations");
+                        if receipt.get("fault_diagnostic").is_some() {
+                            receipt["fault_diagnostic"] = self.diagnostic_value();
+                        }
+                    }
+                }
+            }
+        }
+        snapshot.to_string()
     }
 }
 

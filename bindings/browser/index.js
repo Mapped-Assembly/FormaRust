@@ -36,7 +36,7 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
   check_neutral(JSON.stringify(config),JSON.stringify(metadata),JSON.stringify(bindings),new Float64Array(data.qfrc_bias));
    const initialPositions=Array.from(data.xpos),force=new mj.DoubleBuffer(6),velocity=new mj.DoubleBuffer(6);
   const feedback=()=>{
-   const observations={max_penetration_mm:0,contact_pairs_complete:1,body_contact_pairs_complete:1};
+   const observations={max_penetration_mm:0,contact_pairs_complete:1,body_contact_pairs_complete:1,penetration_pairs_complete:1};
    for(const g of geomNames)observations[`geom:${g}:normal_force_n`]=0;
    // Rust sorts names by UTF-8 byte order (equivalent to Unicode scalar order).
    const compareNames=(a,b)=>{
@@ -56,12 +56,15 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
     const names=ids.map(g=>geomNames[g]);
     if(names.every(n=>typeof n==='string')){
      addPair('contact:',names,normal);
+     const depth=Math.max(0,-c.dist*1000);
+     if(depth>0){const key='penetration_pair_mm:'+JSON.stringify(names);observations[key]=Math.max(observations[key]??0,depth);}
      const bodies=ids.map(g=>bodyNames[model.geom_bodyid[g]]);
      if(bodies.every(n=>typeof n==='string'))addPair('body_contact:',bodies,normal);
      else observations.body_contact_pairs_complete=0;
     }else{
      observations.contact_pairs_complete=0;
      observations.body_contact_pairs_complete=0;
+     observations.penetration_pairs_complete=0;
     }
     for(const g of ids)if(g>=0)observations[`geom:${geomNames[g]}:normal_force_n`]+=normal;
    }
@@ -85,7 +88,8 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
    };
    const text=path=>new TextDecoder().decode(files.get(path));
    runtime=task?new Runtime(text(packagePath),text(taskPath),text('configuration.json'),model.opt.timestep,JSON.stringify(feedback()),step):
-    Runtime.interactive(text(packagePath),text('configuration.json'),text('observation.json'),model.opt.timestep,JSON.stringify(feedback()),step);
+     Runtime.interactive(text(packagePath),text('configuration.json'),text('observation.json'),model.opt.timestep,JSON.stringify(feedback()),step,
+      JSON.stringify(Object.fromEntries(geomNames.map((g,i)=>[g,bodyNames[model.geom_bodyid[i]]]))));
    const pin=pkg.adapter.configuration_sha256,meshes={},geoms=[],bodies=[];
   for(let i=1;i<model.nbody;i++)bodies.push({index:i,parent:model.body_parentid[i],name:bodyNames[i]});
   for(let i=0;i<model.ngeom;i++){
@@ -99,6 +103,7 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
    model:{format:'forma.physics-scene',units:'mm',up_axis:'Z',handedness:'right',configuration_sha256:pin,bodies,meshes,geoms},
    engineVersion:mj.mj_versionString(),
    start:()=>runtime.start(),pause:()=>runtime.pause(),cancel:()=>runtime.cancel(),advance:seconds=>runtime.advance(seconds),snapshot:()=>JSON.parse(runtime.snapshot()),
+    faultDiagnostic:()=>JSON.parse(runtime.fault_diagnostic()),
     observe:request=>JSON.parse(runtime.observe(JSON.stringify(request))),
     dispatch:action=>JSON.parse(runtime.dispatch(JSON.stringify(action))),
     setGripper:(action,request)=>JSON.parse(runtime.set_gripper(JSON.stringify(action),JSON.stringify(request))),

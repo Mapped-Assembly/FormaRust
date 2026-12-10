@@ -1,0 +1,165 @@
+   Compiling forma-core v0.1.0 (/tmp/forma61/crates/forma-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.83s
+     Running unittests src/lib.rs (/tmp/forma57/target/debug/deps/forma_core-f924cd48b83a84e9)
+
+running 1 test
+test ik::tests::solves_two_link_arm_and_rejects_unreachable_goal ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/bilateral-contact.rs (/tmp/forma57/target/debug/deps/bilateral_contact-10d1af09e985d443)
+
+running 1 test
+test discovers_each_object_and_requires_two_distinct_known_jaw_sides ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/contracts.rs (/tmp/forma57/target/debug/deps/contracts-5b9b3ef6a17db100)
+
+running 12 tests
+test coordinate_change_matches_independent_threejs_goldens ... ok
+test cycles_across_instances_and_regions_are_rejected ... ok
+test dangling_assets_and_parents_are_rejected ... ok
+test duplicate_assets_and_cross_kind_entity_ids_are_rejected ... ok
+test malformed_source_metadata_and_empty_identities_fail ... ok
+test actual_oi_fixture_round_trip_preserves_geometry_and_source ... ok
+test selection_is_resolved_without_changing_revision_or_serialized_state ... ok
+test source_versions_and_extensions_survive_without_invented_versions ... ok
+test native_versions_coordinates_and_unknown_fields_fail_closed ... ok
+test dimensions_reject_negative_zero_and_non_finite_as_appropriate ... ok
+test all_pose_components_are_checked_before_serialization ... ok
+test unsupported_oi_formats_axes_and_malformed_animation_are_explicit_errors ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/eco.rs (/tmp/forma57/target/debug/deps/eco-f617264cd17ebc37)
+
+running 9 tests
+test renamed_unseen_topology_and_zero_duration ... ok
+test rejects_invalid_tracer_graph_units_rates_and_work ... ok
+test direct_rain_and_storage_losses_preserve_original_case ... ok
+test strict_unknown_fields_and_derived_overflow_rejected ... ok
+test existing_scene_colors_round_trip_and_invalid_colors_fail ... ok
+test rejects_invalid_water_and_stale_bindings ... ok
+test water_hand_calculations_and_bounds ... ok
+test every_tracer_inventory_matches_saved_csv ... ok
+test all_six_water_scenarios_match_every_reference_field ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+     Running tests/editing.rs (/tmp/forma57/target/debug/deps/editing-fce765f606cbcb81)
+
+running 11 tests
+test simulation_gate_blocks_new_mutations_and_capabilities_are_explicit ... ok
+test nested_frames_match_independently_computed_threejs_golden ... ok
+test retries_return_original_receipts_even_after_later_edits_and_undo ... ok
+test revision_and_world_arithmetic_overflow_do_not_commit ... ok
+test stale_client_cannot_overwrite_and_can_retry_with_a_new_precondition ... ok
+test a_region_follows_parent_translation_and_rotation_without_changing_local_bounds ... ok
+test redo_branch_survives_failed_edits_but_is_cleared_by_successful_edits ... ok
+test unsupported_commands_and_fields_fail_closed ... ok
+test native_snapshot_reopen_starts_a_new_history_session ... ok
+test serialized_demo_is_deterministic_and_undo_redo_uses_new_revisions ... ok
+test invalid_candidates_are_atomic_and_do_not_pollute_history ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/execution.rs (/tmp/forma57/target/debug/deps/execution-24d8701660214963)
+
+running 5 tests
+test pause_and_cancel_do_not_step_physics ... ok
+test missing_force_times_out_without_success ... ok
+test completion_requires_feedback_and_uninterrupted_dwell ... ok
+test reject_bad_pin_out_of_range_and_missing_observations ... ok
+test interactive_actions_preserve_clock_and_reject_stale_or_duplicate_requests ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/fault-diagnostics.rs (/tmp/forma57/target/debug/deps/fault_diagnostics-8ff7ca04b3d5cbef)
+
+running 7 tests
+test joint_violation_is_measured_in_declared_units ... ok
+test missing_maximum_and_clock_errors_keep_last_valid_feedback ... ok
+test nonviolating_contact_does_not_create_fault ... ok
+test body_authorization_and_missing_force_do_not_invent_identities_or_zeroes ... ok
+test bounded_pair_diagnostics_report_truncation ... ok
+test wait_fault_without_pair_telemetry_remains_terminal_and_unknown ... ok
+test rejected_contact_sample_is_diagnostic_only_and_fault_is_terminal ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/jobs.rs (/tmp/forma57/target/debug/deps/jobs-40c0c9d1fa134dee)
+
+running 10 tests
+test authored_output_is_not_a_scene_commit_and_conflict_does_not_lose_output ... ok
+test progress_and_terminal_transitions_are_atomic ... ok
+test cancellation_wins_before_completion_and_completion_wins_before_cancellation ... ok
+test generation_and_pinned_edits_round_trip_and_validate ... ok
+test same_id_retries_preserve_all_states_and_changed_payloads_are_rejected ... ok
+test unsupported_inputs_fail_before_reserving_an_id ... ok
+test recovery_retains_terminal_jobs_and_interrupts_running_jobs_without_reruns ... ok
+test corrupt_ledgers_unknown_fields_and_invalid_results_fail_closed ... ok
+test ledger_limit_preserves_retry_identity_without_eviction ... ok
+test concurrent_cancel_and_complete_have_exactly_one_winner ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/observation.rs (/tmp/forma57/target/debug/deps/observation-8ccdf5c51393d6c2)
+
+running 4 tests
+test scope_and_frame_conversion_preserve_measurement_semantics ... ok
+test missing_measurement_never_falls_back_to_scene_placement ... ok
+test rich_measurements_are_scoped_and_not_grasp_claims ... ok
+test invalid_frame_pin_scope_and_fault_are_rejected ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/physics.rs (/tmp/forma57/target/debug/deps/physics-d33cca0a7122d8e1)
+
+running 3 tests
+test changed_bytes_and_escaping_paths_fail_before_engine_load ... ok
+test rewriting_verified_files_preserves_implicit_asset_identity ... ok
+test dependencies_are_pinned_and_resolved_without_changing_dimensions ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/publication.rs (/tmp/forma57/target/debug/deps/publication-fd7b1cf55be20d80)
+
+running 3 tests
+test explicit_group_replacement_is_atomic_and_keeps_all_versions ... ok
+test dependency_hook_can_reject_without_mutating_scene_and_versions_are_immutable ... ok
+test legacy_unknown_versions_remain_unknown_and_upgrade_is_explicit ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/workspace.rs (/tmp/forma57/target/debug/deps/workspace-cf2ba4412bfec29a)
+
+running 1 test
+test timeline_and_document_edits_round_trip_and_reject_invalid_keys ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests src/main.rs (/tmp/forma57/target/debug/deps/forma_service-1b263339a029ed81)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (/tmp/forma57/target/debug/deps/forma_wasm-4bf24345820fb020)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests forma_core
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests forma_wasm
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

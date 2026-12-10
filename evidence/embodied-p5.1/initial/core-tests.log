@@ -1,0 +1,20 @@
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling serde_core v1.0.229
+   Compiling serde_json v1.0.154
+   Compiling memchr v2.8.3
+   Compiling syn v3.0.10
+   Compiling serde_derive v1.0.229
+   Compiling serde v1.0.229
+   Compiling forma-core v0.1.0 (/tmp/forma61/crates/forma-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.62s
+     Running tests/fault-diagnostics.rs (/tmp/forma57/target/debug/deps/fault_diagnostics-8098b69da08c9b56)
+
+running 4 tests
+test nonviolating_contact_does_not_create_fault ... ok
+test joint_violation_is_measured_in_declared_units ... ok
+test wait_fault_without_pair_telemetry_remains_terminal_and_unknown ... ok
+test rejected_contact_sample_is_diagnostic_only_and_fault_is_terminal ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
