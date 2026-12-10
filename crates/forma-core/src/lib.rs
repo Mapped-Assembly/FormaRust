@@ -6,6 +6,7 @@ pub mod eco;
 pub mod edit;
 pub mod execution;
 mod frames;
+pub mod ik;
 pub mod jobs;
 pub mod observation;
 pub mod oi;

@@ -208,6 +208,7 @@ impl Engine {
             let mut observations = BTreeMap::new();
             observations.insert("max_penetration_mm".into(), 0.0);
             observations.insert("contact_pairs_complete".into(), 1.0);
+            observations.insert("body_contact_pairs_complete".into(), 1.0);
             for g in 0..m.ngeom as usize {
                 observations.insert(format!("geom:{}:normal_force_n", self.name(5, g)), 0.0);
             }
@@ -218,6 +219,14 @@ impl Engine {
                 let max = observations.get_mut("max_penetration_mm").unwrap();
                 *max = f64::max(*max, -c.dist * 1000.0);
                 if c.geom.iter().all(|g| *g >= 0) {
+                    let ba = self.name(1, *m.geom_bodyid.add(c.geom[0] as usize) as usize);
+                    let bb = self.name(1, *m.geom_bodyid.add(c.geom[1] as usize) as usize);
+                    let key = forma_core::observation::contact_key(&ba, &bb).replacen(
+                        "contact:",
+                        "body_contact:",
+                        1,
+                    );
+                    *observations.entry(key).or_insert(0.0) += force[0].max(0.0);
                     let a = self.name(5, c.geom[0] as usize);
                     let b = self.name(5, c.geom[1] as usize);
                     *observations
@@ -225,6 +234,7 @@ impl Engine {
                         .or_insert(0.0) += force[0].max(0.0);
                 } else {
                     observations.insert("contact_pairs_complete".into(), 0.0);
+                    observations.insert("body_contact_pairs_complete".into(), 0.0);
                 }
                 for g in c.geom {
                     if g >= 0 {
@@ -243,6 +253,16 @@ impl Engine {
                     squared += (position - self.initial[i * 3 + k]).powi(2);
                 }
                 observations.insert(format!("body:{name}:travel_mm"), squared.sqrt() * 1000.0);
+                let mut velocity = [0.0; 6];
+                mj_objectVelocity(self.model, self.data, 1, i as i32, velocity.as_mut_ptr(), 0);
+                observations.insert(
+                    format!("body:{name}:linear_speed_m_s"),
+                    velocity[3..].iter().map(|v| v * v).sum::<f64>().sqrt(),
+                );
+                observations.insert(
+                    format!("body:{name}:angular_speed_rad_s"),
+                    velocity[..3].iter().map(|v| v * v).sum::<f64>().sqrt(),
+                );
                 for k in 0..9 {
                     observations
                         .insert(format!("body:{name}:rotation_{k}"), *d.xmat.add(i * 9 + k));
@@ -303,6 +323,67 @@ impl Engine {
         }
     }
 }
+
+/// A disposable kinematics workspace. Its qpos is never copied to the live engine.
+struct Scratch(*mut mjData);
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        unsafe {
+            mj_deleteData(self.0);
+        }
+    }
+}
+
+fn solve_cartesian(
+    engine: &Engine,
+    config: &Value,
+    request: &forma_core::observation::ObservationRequest,
+    position_scene_m: [f64; 3],
+    tool_z_scene: Option<[f64; 3]>,
+) -> Result<Value, Error> {
+    use forma_core::ik::Pose;
+    let site = request
+        .scope
+        .tcp_site
+        .as_ref()
+        .ok_or_else(|| err("No authorized TCP"))?;
+    let site_id = (0..unsafe { (*engine.model).nsite } as usize)
+        .find(|&i| engine.name(6, i) == *site)
+        .ok_or_else(|| err("Missing TCP site in compiled model"))?;
+    let scratch = Scratch(unsafe { mj_makeData(engine.model) });
+    if scratch.0.is_null() {
+        std::mem::forget(scratch);
+        return Err(err("Cannot allocate IK scratch state"));
+    }
+    unsafe {
+        let nq = (*engine.model).nq as usize;
+        std::ptr::copy_nonoverlapping((*engine.data).qpos, (*scratch.0).qpos, nq);
+    }
+    forma_core::ik::solve_scoped(
+        config,
+        request,
+        &engine.feedback(),
+        position_scene_m,
+        tool_z_scene,
+        |q| unsafe {
+            for (id, value) in q {
+                let binding = engine
+                    .bindings
+                    .iter()
+                    .find(|b| &b.id == id)
+                    .ok_or_else(|| err("Unknown Cartesian axis"))?;
+                *(*scratch.0).qpos.add(binding.q) = *value;
+            }
+            mj_kinematics(engine.model, scratch.0);
+            let d = &*scratch.0;
+            Ok(Pose {
+                position: std::array::from_fn(|i| *d.site_xpos.add(site_id * 3 + i)),
+                tool_z: std::array::from_fn(|i| *d.site_xmat.add(site_id * 9 + i * 3 + 2)),
+            })
+        },
+    )
+}
+
 impl Physics for Engine {
     fn step(&mut self, controls: &BTreeMap<String, f64>) -> Result<Feedback, Error> {
         unsafe {
@@ -399,6 +480,7 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
         request.scope.axes.clone(),
         allowed_actions,
     )?;
+    request.validate_manipulation_capabilities(&execution.interactive_capabilities()?)?;
     // Validate pinned observation inputs before accepting any commands.
     request.project(&config, execution.observation_feedback()?)?;
     let stdin = std::io::stdin();
@@ -409,6 +491,7 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
         json!({"ready":true,"host":"native-rust","engine_version":"3.3.7"})
     )?;
     stdout.flush()?;
+    let mut cartesian_requests: BTreeMap<String, (Value, ActionRequest)> = BTreeMap::new();
     for line in stdin.lock().lines() {
         let line = line?;
         if line.len() > 65536 {
@@ -429,14 +512,142 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                     )
                 }
                 Some("capabilities") => Ok(execution.interactive_capabilities()?),
-                Some("dispatch") => {
-                    let action: ActionRequest = serde_json::from_value(command["action"].clone())?;
-                    let receipt = execution.dispatch(action)?;
+                Some("wait") => {
+                    let snapshot = execution.snapshot();
+                    if command["epoch"] != snapshot["epoch"]
+                        || command["expected_revision"] != snapshot["runtime_revision"]
+                    {
+                        return Err("Stale wait request".into());
+                    }
+                    execution.wait(
+                        command["seconds"].as_f64().ok_or("Missing wait seconds")?,
+                        &mut engine,
+                    )?;
+                    request.identity.runtime_revision = execution.snapshot()["runtime_revision"]
+                        .as_u64()
+                        .ok_or("Missing revision")?;
+                    Ok(
+                        json!({"observation":request.project(&config, execution.observation_feedback()?)?,
+                        "controls_maintained":true}),
+                    )
+                }
+                Some("check_reachability") => {
+                    execution.observation_feedback()?;
+                    let snapshot = execution.snapshot();
+                    if snapshot["status"] != "waiting_for_action" {
+                        return Err("Runtime not idle".into());
+                    }
+                    let position: [f64; 3] =
+                        serde_json::from_value(command["position_scene_m"].clone())?;
+                    let tool_z: Option<[f64; 3]> =
+                        serde_json::from_value(command["tool_z_scene"].clone())?;
+                    let mut result = solve_cartesian(&engine, &config, &request, position, tool_z)?;
+                    result["runtime_revision"] = snapshot["runtime_revision"].clone();
+                    Ok(result)
+                }
+                Some("dispatch") | Some("move_end_effector") | Some("set_gripper") => {
+                    let mut action: ActionRequest =
+                        serde_json::from_value(command["action"].clone())?;
+                    let cartesian = command["op"] == "move_end_effector";
+                    if cartesian {
+                        if let Some((previous, resolved)) =
+                            cartesian_requests.get(&action.request_id)
+                        {
+                            if previous != &command {
+                                return Err(
+                                    "Cartesian request ID reused with different payload".into()
+                                );
+                            }
+                            action = resolved.clone();
+                        } else {
+                            let snapshot = execution.snapshot();
+                            if snapshot["status"] != "waiting_for_action"
+                                || snapshot["runtime_revision"].as_u64()
+                                    != Some(action.expected_revision)
+                                || snapshot["epoch"].as_str() != Some(action.epoch.as_str())
+                                || snapshot["requests"].as_array().is_some_and(|a| {
+                                    a.iter().any(|r| r["request_id"] == action.request_id)
+                                })
+                            {
+                                return Err("Stale, busy, or reused Cartesian request".into());
+                            }
+                            let contract = &config["cartesian"];
+                            if contract["action_id"].as_str() != Some(action.action_id.as_str())
+                                || !action.parameters.is_empty()
+                            {
+                                return Err(
+                                    "Unauthorized Cartesian action or supplied joint parameters"
+                                        .into(),
+                                );
+                            }
+                            let position: [f64; 3] =
+                                serde_json::from_value(command["position_scene_m"].clone())?;
+                            let tool_z: Option<[f64; 3]> =
+                                serde_json::from_value(command["tool_z_scene"].clone())?;
+                            let solved =
+                                solve_cartesian(&engine, &config, &request, position, tool_z)?;
+                            let caps = execution.interactive_capabilities()?;
+                            let def = caps["actions"]
+                                .as_array()
+                                .and_then(|a| a.iter().find(|v| v["action_id"] == action.action_id))
+                                .ok_or("Cartesian action not authorized")?;
+                            let parameters = def["parameters"]
+                                .as_object()
+                                .ok_or("Missing Cartesian parameters")?;
+                            let targets =
+                                solved["targets"].as_object().ok_or("Missing IK targets")?;
+                            if parameters.len() != targets.len()
+                                || def["fixed_targets"]
+                                    .as_object()
+                                    .is_none_or(|o| !o.is_empty())
+                            {
+                                return Err(
+                                    "Cartesian action must map exactly to solved axes".into()
+                                );
+                            }
+                            for (name, definition) in parameters {
+                                let axis = definition["axis_id"]
+                                    .as_str()
+                                    .ok_or("Invalid axis mapping")?;
+                                action.parameters.insert(
+                                    name.clone(),
+                                    targets
+                                        .get(axis)
+                                        .and_then(Value::as_f64)
+                                        .ok_or("Missing solved axis")?,
+                                );
+                            }
+                        }
+                    } else if cartesian_requests.contains_key(&action.request_id) {
+                        return Err("Request ID belongs to Cartesian operation".into());
+                    }
+                    let receipt = if command["op"] == "set_gripper" {
+                        execution.dispatch_gripper(action.clone(), &request.scope.gripper_axes)?
+                    } else {
+                        execution.dispatch(action.clone())?
+                    };
+                    if cartesian {
+                        cartesian_requests
+                            .entry(action.request_id.clone())
+                            .or_insert((command.clone(), action));
+                    }
                     // A duplicate receipt must never trigger another action.
+                    let mut recorded_observations = Vec::new();
                     if receipt["status"] == "accepted" {
                         while execution.snapshot()["status"] == "running" {
                             if execution.advance(0.02, &mut engine).is_err() {
                                 break;
+                            }
+                            if command["record_observations"] == true {
+                                let mut sample_request = request.clone();
+                                sample_request.identity.runtime_revision = execution.snapshot()
+                                    ["runtime_revision"]
+                                    .as_u64()
+                                    .ok_or("Missing sample revision")?;
+                                recorded_observations.push(
+                                    sample_request
+                                        .project(&config, execution.observation_feedback()?)?,
+                                );
                             }
                         }
                     }
@@ -460,7 +671,8 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                         .map(|item| {
                             json!({
                                 "action_id":item["action_id"],"status":item["status"],
-                                "time_s":item["time_s"],"dwell_s":item["dwell_s"]
+                                "time_s":item["time_s"],"dwell_s":item["dwell_s"],
+                                "contact_object":item["contact_object"]
                             })
                         });
                     let feedback: forma_core::execution::Feedback =
@@ -469,7 +681,51 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                     receipt_request.identity.runtime_revision = current["runtime_revision"]
                         .as_u64()
                         .ok_or("Missing receipt revision")?;
-                    let observation = receipt_request.project(&config, &feedback)?;
+                    let observation = if current["feedback_valid"] == true {
+                        Some(receipt_request.project(&config, &feedback)?)
+                    } else {
+                        None
+                    };
+                    let cartesian_error_m = if cartesian {
+                        let target: [f64; 3] =
+                            serde_json::from_value(command["position_scene_m"].clone())?;
+                        observation
+                            .as_ref()
+                            .and_then(|o| o.tcp_scene_m)
+                            .map(|actual| {
+                                actual
+                                    .iter()
+                                    .zip(target)
+                                    .map(|(a, b)| (a - b).powi(2))
+                                    .sum::<f64>()
+                                    .sqrt()
+                            })
+                    } else {
+                        None
+                    };
+                    let cartesian_direction_error = if cartesian {
+                        let target: Option<[f64; 3]> =
+                            serde_json::from_value(command["tool_z_scene"].clone())?;
+                        observation
+                            .as_ref()
+                            .and_then(|o| o.tcp_rotation_scene_xyzw)
+                            .zip(target)
+                            .map(|([x, y, z, w], target)| {
+                                let actual = [
+                                    2.0 * (x * z + w * y),
+                                    2.0 * (y * z - w * x),
+                                    1.0 - 2.0 * (x * x + y * y),
+                                ];
+                                actual
+                                    .iter()
+                                    .zip(target)
+                                    .map(|(a, b)| (a - b).powi(2))
+                                    .sum::<f64>()
+                                    .sqrt()
+                            })
+                    } else {
+                        None
+                    };
                     let mut scoped_receipt = current.clone();
                     scoped_receipt
                         .as_object_mut()
@@ -477,7 +733,11 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                         .remove("feedback");
                     Ok(json!({"receipt":scoped_receipt,"status":snapshot["status"],
                         "observation":observation,"feedback_valid":current["feedback_valid"],
-                        "completion":completion}))
+                        "completion":completion,
+                        "recorded_observations":recorded_observations,
+                        "cartesian_error_m":cartesian_error_m,
+                        "cartesian_direction_error":cartesian_direction_error,
+                        "cartesian_verified":if cartesian {Some(current["status"]=="completed" && cartesian_error_m.is_some_and(|v|v<=0.002) && (command["tool_z_scene"].is_null() || cartesian_direction_error.is_some_and(|v|v<=0.03)))} else {None}}))
                 }
                 Some("cancel") => {
                     execution.cancel();

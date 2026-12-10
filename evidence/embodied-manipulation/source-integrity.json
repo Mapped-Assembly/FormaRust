@@ -1,0 +1,42 @@
+{
+    "native_binary_sha256":  "E011666CD3D4CC82859CABAC9C5890265C68588CFA4BF5B3BB007398FC1EB406",
+    "files":  [
+                  {
+                      "path":  "crates/forma-core/src/execution.rs",
+                      "sha256":  "623B8931FEDD8497544B4005B328AC2342B5AC93F6A2081EFCDD87BA27F8852D",
+                      "matches":  true
+                  },
+                  {
+                      "path":  "crates/forma-core/src/ik.rs",
+                      "sha256":  "4356D56A741390CECD3D6D9F564A96435A730586D76F3FB8230067BE5F59B6D1",
+                      "matches":  true
+                  },
+                  {
+                      "path":  "crates/forma-core/src/observation.rs",
+                      "sha256":  "BC9535BFFDD935B0B8868DB7E677F9D47EEDD3A25B25C56313365E960D1AE83B",
+                      "matches":  true
+                  },
+                  {
+                      "path":  "crates/forma-core/src/physics.rs",
+                      "sha256":  "C8AEE6F472A4E2270AF94DF010C2DC176024811BCF3F67028083C7F36117E355",
+                      "matches":  true
+                  },
+                  {
+                      "path":  "crates/forma-service/src/physics.rs",
+                      "sha256":  "A445DFA5CBD33BFCDE4BC65D3518BB809F86A8CAA17C70C902D7AEB895AB5968",
+                      "matches":  true
+                  },
+                  {
+                      "path":  "crates/forma-wasm/src/lib.rs",
+                      "sha256":  "21D48A528A233F0C1C10BAC1C013F33A2E99687D7D5B788806531F677836A61E",
+                      "matches":  true
+                  },
+                  {
+                      "path":  "bindings/browser/index.js",
+                      "sha256":  "F96275583B815D37A989E9D95927DF75D8D0B4040A30B9E38ECF0811FC6AB861",
+                      "matches":  true
+                  }
+              ],
+    "tested_sha":  "1b14c995845849072d55e5c1feaea78874ae5d1c",
+    "wasm_binary_sha256":  "0B3294A2CABD5258FE69531FD0A187EBD7CEFAAA65B5C59DB5A38ED0D142613D"
+}

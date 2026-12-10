@@ -7,7 +7,7 @@ const slice=(array,index,count,scale=1)=>Array.from(array.slice(index,index+coun
 export async function openRuntime(files, packagePath='machine-package.json', taskPath='task.json', wasmOptions) {
  await init(wasmOptions);
  const json=path=>JSON.parse(new TextDecoder().decode(files.get(path)));
- const pkg=json(packagePath),task=json(taskPath),config=json('configuration.json');
+  const pkg=json(packagePath),task=taskPath?json(taskPath):null,config=json('configuration.json');
  const mj=await loadMujoco();let model,data,runtime;
  try {
   for(const artifact of config.artifacts){
@@ -34,23 +34,59 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
   for(const b of bindings){data.qpos[b.q]=b.neutral*b.factor;data.ctrl[b.a]=b.neutral*b.factor;}
   mj.mj_forward(model,data);
   check_neutral(JSON.stringify(config),JSON.stringify(metadata),JSON.stringify(bindings),new Float64Array(data.qfrc_bias));
-  const initialPositions=Array.from(data.xpos),force=new mj.DoubleBuffer(6);
+   const initialPositions=Array.from(data.xpos),force=new mj.DoubleBuffer(6),velocity=new mj.DoubleBuffer(6);
   const feedback=()=>{
-   const observations={max_penetration_mm:0,contact_pairs_complete:1};for(const g of geomNames)observations[`geom:${g}:normal_force_n`]=0;
-   for(let i=0;i<data.ncon;i++){const c=data.contact.get(i);mj.mj_contactForce(model,data,i,force);observations.max_penetration_mm=Math.max(observations.max_penetration_mm,-c.dist*1000);const names=[geomNames[c.geom1],geomNames[c.geom2]];if(names.every(n=>typeof n==='string')){names.sort((a,b)=>{const aa=Array.from(a,c=>c.codePointAt(0)),bb=Array.from(b,c=>c.codePointAt(0));for(let j=0;j<Math.min(aa.length,bb.length);j++)if(aa[j]!==bb[j])return aa[j]-bb[j];return aa.length-bb.length;});const key='contact:'+JSON.stringify(names);observations[key]=(observations[key]??0)+Math.max(0,force.GetView()[0]);}else observations.contact_pairs_complete=0;for(const g of [c.geom1,c.geom2])if(g>=0)observations[`geom:${geomNames[g]}:normal_force_n`]+=Math.max(0,force.GetView()[0]);}
+   const observations={max_penetration_mm:0,contact_pairs_complete:1,body_contact_pairs_complete:1};
+   for(const g of geomNames)observations[`geom:${g}:normal_force_n`]=0;
+   // Rust sorts names by UTF-8 byte order (equivalent to Unicode scalar order).
+   const compareNames=(a,b)=>{
+    const aa=Array.from(a,c=>c.codePointAt(0)),bb=Array.from(b,c=>c.codePointAt(0));
+    for(let j=0;j<Math.min(aa.length,bb.length);j++)if(aa[j]!==bb[j])return aa[j]-bb[j];
+    return aa.length-bb.length;
+   };
+   const addPair=(prefix,names,normal)=>{
+    names.sort(compareNames);
+    const key=prefix+JSON.stringify(names);
+    observations[key]=(observations[key]??0)+normal;
+   };
+   for(let i=0;i<data.ncon;i++){
+    const c=data.contact.get(i);mj.mj_contactForce(model,data,i,force);
+    observations.max_penetration_mm=Math.max(observations.max_penetration_mm,-c.dist*1000);
+    const normal=Math.max(0,force.GetView()[0]),ids=[c.geom1,c.geom2];
+    const names=ids.map(g=>geomNames[g]);
+    if(names.every(n=>typeof n==='string')){
+     addPair('contact:',names,normal);
+     const bodies=ids.map(g=>bodyNames[model.geom_bodyid[g]]);
+     if(bodies.every(n=>typeof n==='string'))addPair('body_contact:',bodies,normal);
+     else observations.body_contact_pairs_complete=0;
+    }else{
+     observations.contact_pairs_complete=0;
+     observations.body_contact_pairs_complete=0;
+    }
+    for(const g of ids)if(g>=0)observations[`geom:${geomNames[g]}:normal_force_n`]+=normal;
+   }
    for(let i=1;i<model.nbody;i++){for(let k=0;k<3;k++)observations[`body:${bodyNames[i]}:${'xyz'[k]}_mm`]=data.xpos[i*3+k]*1000;observations[`body:${bodyNames[i]}:travel_mm`]=Math.hypot(...slice(data.xpos,i*3,3).map((v,k)=>v-initialPositions[i*3+k]))*1000;}
-   for(let i=1;i<model.nbody;i++)for(let k=0;k<9;k++)observations[`body:${bodyNames[i]}:rotation_${k}`]=data.xmat[i*9+k];
+    for(let i=1;i<model.nbody;i++)for(let k=0;k<9;k++)observations[`body:${bodyNames[i]}:rotation_${k}`]=data.xmat[i*9+k];
+    for(let i=1;i<model.nbody;i++){
+     mj.mj_objectVelocity(model,data,1,i,velocity,false);
+     const v=velocity.GetView();
+     observations[`body:${bodyNames[i]}:linear_speed_m_s`]=Math.hypot(...v.slice(3,6));
+     observations[`body:${bodyNames[i]}:angular_speed_rad_s`]=Math.hypot(...v.slice(0,3));
+    }
    for(let i=0;i<model.nsite;i++){for(let k=0;k<3;k++)observations[`site:${siteNames[i]}:${'xyz'[k]}_mm`]=data.site_xpos[i*3+k]*1000;for(let k=0;k<9;k++)observations[`site:${siteNames[i]}:rotation_${k}`]=data.site_xmat[i*9+k];}
    const joints=[];for(let j=0;j<model.njnt;j++)if(model.jnt_limited[j]&&[2,3].includes(model.jnt_type[j]))joints.push([data.qpos[model.jnt_qposadr[j]],model.jnt_range[j*2],model.jnt_range[j*2+1],model.jnt_type[j]===3?Math.PI/180:.001]);
    let fault=null;if(!Array.from(data.qpos).every(Number.isFinite)||!Array.from(data.qvel).every(Number.isFinite))fault='Nonfinite native state';
    for(let i=0;i<data.warning.size();i++)if(data.warning.get(i).number)fault='MuJoCo solver warning';
    return {time_s:data.time,positions:Object.fromEntries(bindings.map(b=>[b.id,data.qpos[b.q]/b.factor])),observations,joints,fault};
   };
-  runtime=new Runtime(new TextDecoder().decode(files.get(packagePath)),new TextDecoder().decode(files.get(taskPath)),new TextDecoder().decode(files.get('configuration.json')),model.opt.timestep,JSON.stringify(feedback()),controls=>{
+   const step=controls=>{
    const values=JSON.parse(controls);for(const b of bindings)data.ctrl[b.a]=values[b.id]*b.factor;
    mj.mj_step(model,data);mj.mj_forward(model,data);return JSON.stringify(feedback());
-  });
-  const pin=task.configuration_sha256,meshes={},geoms=[],bodies=[];
+   };
+   const text=path=>new TextDecoder().decode(files.get(path));
+   runtime=task?new Runtime(text(packagePath),text(taskPath),text('configuration.json'),model.opt.timestep,JSON.stringify(feedback()),step):
+    Runtime.interactive(text(packagePath),text('configuration.json'),text('observation.json'),model.opt.timestep,JSON.stringify(feedback()),step);
+   const pin=pkg.adapter.configuration_sha256,meshes={},geoms=[],bodies=[];
   for(let i=1;i<model.nbody;i++)bodies.push({index:i,parent:model.body_parentid[i],name:bodyNames[i]});
   for(let i=0;i<model.ngeom;i++){
    if(![0,1,2].includes(model.geom_group[i]))continue;
@@ -63,9 +99,28 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
    model:{format:'forma.physics-scene',units:'mm',up_axis:'Z',handedness:'right',configuration_sha256:pin,bodies,meshes,geoms},
    engineVersion:mj.mj_versionString(),
    start:()=>runtime.start(),pause:()=>runtime.pause(),cancel:()=>runtime.cancel(),advance:seconds=>runtime.advance(seconds),snapshot:()=>JSON.parse(runtime.snapshot()),
-   observe:request=>JSON.parse(runtime.observe(JSON.stringify(request))),
+    observe:request=>JSON.parse(runtime.observe(JSON.stringify(request))),
+    dispatch:action=>JSON.parse(runtime.dispatch(JSON.stringify(action))),
+    setGripper:(action,request)=>JSON.parse(runtime.set_gripper(JSON.stringify(action),JSON.stringify(request))),
+    wait:(epoch,revision,seconds)=>runtime.wait(epoch,BigInt(revision),seconds),
+    checkReachability:(request,goal)=>{
+     const scratch=new mj.MjData(model);
+     try{
+      scratch.qpos.set(data.qpos);
+      const site=siteNames.indexOf(request.scope.tcp_site);
+      if(site<0)throw Error('Missing TCP site in compiled model');
+      return JSON.parse(runtime.check_reachability(JSON.stringify(request),JSON.stringify(goal),values=>{
+       for(const [id,value] of Object.entries(JSON.parse(values))){
+        const binding=bindings.find(b=>b.id===id);if(!binding)throw Error('Unknown Cartesian axis');
+        scratch.qpos[binding.q]=value;
+       }
+       mj.mj_kinematics(model,scratch);
+       return JSON.stringify({position:slice(scratch.site_xpos,site*3,3),tool_z:[0,1,2].map(i=>scratch.site_xmat[site*9+i*3+2])});
+      }));
+     }finally{scratch.delete();}
+    },
    frame:()=>({provenance:'simulated-ground-truth',configuration_sha256:pin,time_s:data.time,bodies:bodies.map(b=>({index:b.index,position_mm:slice(data.xpos,b.index*3,3,1000),rotation:slice(data.xmat,b.index*9,9)}))}),
-   dispose:()=>{if(!disposed){disposed=true;runtime.free();force.delete();data.delete();model.delete();}}
+    dispose:()=>{if(!disposed){disposed=true;runtime.free();force.delete();velocity.delete();data.delete();model.delete();}}
   };
  }catch(e){runtime?.free();data?.delete();model?.delete();throw e;}
 }

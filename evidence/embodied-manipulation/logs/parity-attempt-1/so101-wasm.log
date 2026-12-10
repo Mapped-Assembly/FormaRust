@@ -1,0 +1,17 @@
+file:///tmp/forma57/bindings/browser/pkg/forma_wasm.js:435
+            const ret = new Error(getStringFromWasm0(arg0, arg1));
+                        ^
+
+Error: OBSERVATION at embodied: Invalid identity, configuration pin or feedback
+    at __wbg_new_72b49615380db768 (file:///tmp/forma57/bindings/browser/pkg/forma_wasm.js:435:25)
+    at forma_wasm.wasm.js_sys::Error::new::__wbg_new_72b49615380db768::h3081318df79fc435 externref shim (wasm://wasm/forma_wasm.wasm-004f7836:wasm-function[1534]:0x105b25)
+    at forma_wasm.wasm.js_sys::Error::new::h84f64563465388be (wasm://wasm/forma_wasm.wasm-004f7836:wasm-function[1724]:0x1066a4)
+    at forma_wasm.wasm.forma_wasm::js_error::hf74fff61602266cd (wasm://wasm/forma_wasm.wasm-004f7836:wasm-function[1151]:0xfdcf5)
+    at forma_wasm.wasm.forma_wasm::Runtime::interactive::h452c34606e09cdb6 (wasm://wasm/forma_wasm.wasm-004f7836:wasm-function[158]:0x81083)
+    at forma_wasm.wasm.runtime_interactive (wasm://wasm/forma_wasm.wasm-004f7836:wasm-function[854]:0xee44a)
+    at forma_wasm.wasm.runtime_interactive externref shim (wasm://wasm/forma_wasm.wasm-004f7836:wasm-function[1474]:0x1053aa)
+    at forma_wasm.wasm.runtime_interactive externref shim multivalue shim (wasm://wasm/forma_wasm.wasm-004f7836:wasm-function[1414]:0x104714)
+    at Runtime.interactive (file:///tmp/forma57/bindings/browser/pkg/forma_wasm.js:113:26)
+    at openRuntime (file:///tmp/forma57/bindings/browser/index.js:87:13)
+
+Node.js v22.23.5

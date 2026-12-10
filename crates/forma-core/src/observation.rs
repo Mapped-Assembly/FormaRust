@@ -139,6 +139,10 @@ pub struct ObjectObservation {
     pub body_origin_scene_m: Option<[f64; 3]>,
     /// Measured body orientation in scene frame, XYZW quaternion.
     pub rotation_scene_xyzw: Option<[f64; 4]>,
+    /// Measured world translational speed (frame-invariant magnitude).
+    pub linear_speed_m_s: Option<f64>,
+    /// Measured angular speed (frame-invariant magnitude).
+    pub angular_speed_rad_s: Option<f64>,
 }
 
 /// Read-only capabilities; motion is deliberately not advertised by P2.
@@ -179,6 +183,9 @@ pub struct Observation {
     pub gripper: BTreeMap<String, AxisObservation>,
     /// Stable grasp is not established by instantaneous contact alone.
     pub grasped_object: Option<String>,
+    /// Per authorized object, measured aggregate forces on the two jaw groups.
+    /// This is contact evidence, not an assertion of stable grasp.
+    pub gripper_contact_force_n: BTreeMap<String, Option<[f64; 2]>>,
     /// Scoped collision pairs; null differs from known empty.
     pub contact_pairs: Option<Vec<[String; 2]>>,
     /// Aggregate normal force for each observed pair, in the same order, N.
@@ -288,6 +295,77 @@ pub struct ObservationRequest {
 }
 
 impl ObservationRequest {
+    /// Apply identical native/WASM authorization to declared contact-gripper actions.
+    pub fn validate_manipulation_capabilities(&self, capabilities: &Value) -> Result<(), Error> {
+        for action in capabilities["actions"]
+            .as_array()
+            .ok_or_else(|| fail("Missing actions"))?
+        {
+            if action["handler"] != "grip" {
+                continue;
+            }
+            let fixed = action["fixed_targets"]
+                .as_object()
+                .ok_or_else(|| fail("Missing grip targets"))?;
+            let parameters = action["parameters"]
+                .as_object()
+                .ok_or_else(|| fail("Missing grip parameters"))?;
+            if fixed.keys().any(|id| !self.scope.gripper_axes.contains(id))
+                || parameters.values().any(|v| {
+                    v["axis_id"]
+                        .as_str()
+                        .is_none_or(|id| !self.scope.gripper_axes.contains(id))
+                })
+            {
+                return Err(fail("Grip action targets non-gripper axis"));
+            }
+            if !action["completion"]["bilateral"].is_null() {
+                let contact: crate::execution::BilateralContact =
+                    serde_json::from_value(action["completion"]["bilateral"].clone())
+                        .map_err(|e| fail(&e.to_string()))?;
+                if contact
+                    .jaw_groups
+                    .iter()
+                    .flatten()
+                    .chain(contact.objects.iter())
+                    .any(|body| !self.scope.bodies.values().any(|allowed| allowed == body))
+                {
+                    return Err(fail(
+                        "Bilateral contact participants outside observation scope",
+                    ));
+                }
+            }
+            for condition in action["completion"]["conditions"]
+                .as_array()
+                .ok_or_else(|| fail("Missing contact conditions"))?
+            {
+                let key = condition["observation"]
+                    .as_str()
+                    .ok_or_else(|| fail("Missing contact key"))?;
+                let (body, encoded) = if let Some(v) = key.strip_prefix("body_contact:") {
+                    (true, v)
+                } else {
+                    (
+                        false,
+                        key.strip_prefix("contact:")
+                            .ok_or_else(|| fail("Invalid contact key"))?,
+                    )
+                };
+                let pair: [String; 2] =
+                    serde_json::from_str(encoded).map_err(|e| fail(&e.to_string()))?;
+                if !pair.iter().all(|g| {
+                    if body {
+                        self.scope.bodies.values().any(|b| b == g)
+                    } else {
+                        self.scope.geoms.contains(g)
+                    }
+                }) {
+                    return Err(fail("Grip condition is outside observation scope"));
+                }
+            }
+        }
+        Ok(())
+    }
     /// Project current validated feedback using the supplied configuration.
     pub fn project(&self, config: &Value, feedback: &Feedback) -> Result<Observation, Error> {
         project(
@@ -400,6 +478,8 @@ pub fn project(
                 cloud_version_id: instance.cloud_version_id.clone(),
                 dimensions_xyz_m: asset.dimensions_xyz_m,
                 body_origin_scene_m: position,
+                linear_speed_m_s: scalar(feedback, &format!("body:{body}:linear_speed_m_s")),
+                angular_speed_rad_s: scalar(feedback, &format!("body:{body}:angular_speed_rad_s")),
                 rotation_scene_xyzw: rotation,
             },
         );
@@ -455,6 +535,27 @@ pub fn project(
     } else {
         (None, None)
     };
+    let mut gripper_contact_force_n = BTreeMap::new();
+    if let Some(contract) = config.get("gripper_contact") {
+        let contract: crate::execution::BilateralContact =
+            serde_json::from_value(contract.clone()).map_err(|e| fail(&e.to_string()))?;
+        contract.validate(feedback)?;
+        if contract
+            .jaw_groups
+            .iter()
+            .flatten()
+            .any(|b| !scope.bodies.values().any(|v| v == b))
+        {
+            return Err(fail("Gripper jaw is outside observation scope"));
+        }
+        for (body, forces) in contract.forces(feedback) {
+            for (id, scoped) in &scope.bodies {
+                if scoped == &body {
+                    gripper_contact_force_n.insert(id.clone(), forces);
+                }
+            }
+        }
+    }
     Ok(Observation {
         version: 1,
         identity,
@@ -469,6 +570,7 @@ pub fn project(
         tcp_rotation_scene_xyzw,
         gripper,
         grasped_object: None,
+        gripper_contact_force_n,
         contact_pairs,
         contact_pair_force_n,
         capabilities: Capabilities {
