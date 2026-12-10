@@ -1,0 +1,11 @@
+{
+  "command": [
+    "/tmp/forma14-build-env/bin/python",
+    "/tmp/forma60/scripts/evaluate-embodied-session.py",
+    "/tmp/forma60-evidence/live/5101/session.stdout",
+    "/tmp/forma60-evidence/live/5101/goal.json",
+    "/tmp/forma60-evidence/live/5101/evaluation.json"
+  ],
+  "exit_code": 1,
+  "wall_s": 0.20078598300460726
+}

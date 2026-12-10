@@ -1,0 +1,44 @@
+{
+  "passed": false,
+  "kind": "container_placement",
+  "checks": {
+    "protocol_completed": false,
+    "no_terminal_fault": true,
+    "time_advanced": true,
+    "completed_action": true,
+    "lifted": true,
+    "retained": true,
+    "released": false,
+    "positioned": false,
+    "resting_height": false,
+    "final_settled": false,
+    "settling_dwell": false,
+    "inside_container": false,
+    "floor_supported": false,
+    "tool_clear": false,
+    "untouched:part-9ec9": true,
+    "untouched:part-f994": true
+  },
+  "metrics": {
+    "maximum_displacement_m:part-9ec9": 0.00012382895552987515,
+    "maximum_displacement_m:part-f994": 0.00012382895552987168,
+    "maximum_lift_m": 0.07477720781210828,
+    "retention_s": 1.514000000000081,
+    "final_settling_s": 0.0,
+    "horizontal_error_m": 0.09803496212667105,
+    "height_error_m": 0.0705559050635649
+  },
+  "observations": 431,
+  "failures": [
+    "protocol_completed",
+    "released",
+    "positioned",
+    "resting_height",
+    "final_settled",
+    "settling_dwell",
+    "inside_container",
+    "floor_supported",
+    "tool_clear"
+  ],
+  "source": "independent_trace_evaluation"
+}

@@ -1,0 +1,12 @@
+{
+  "tested_sha": "c6d6da7161f40572bd0907fa8d2b426ad4ec5ca6",
+  "runtime_agent_changes": "none versus P4/dev",
+  "native_sha256": "047b0e9d99aa0e6a518f90509ecadda01014a4e18a17e7a810800162ff5edbdc",
+  "agent_sha256": "a9ac1cae7d025dbc471b5103e9ac79220ddf636d9d6f1da6a9c82badbd79cfbc",
+  "agent_source_sha256": "bd34ae4616790d4fdf61e208a61d5a9b8b3d4e2eb12b98e8cb01aed2d58db394",
+  "versions": {
+    "native_mujoco": "3.3.7",
+    "rust": "1.95.0",
+    "model": "gpt-5.5"
+  }
+}

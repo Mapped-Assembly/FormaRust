@@ -1,0 +1,63 @@
+{
+  "seed": 5107,
+  "family": "shape",
+  "object_id": "part-91b3",
+  "object_xy": [
+    0.2148,
+    0.0275
+  ],
+  "target_xy": [
+    0.2132,
+    -0.0889
+  ],
+  "target_name": "blue block",
+  "target_rgba": ".2 .4 .9 1",
+  "object_half_m": [
+    0.0126,
+    0.014,
+    0.0149
+  ],
+  "yaw_rad": -0.25699,
+  "mass_kg": 0.03111,
+  "bin_inner_half_m": [
+    0.042,
+    0.042
+  ],
+  "floor_m": 0.004,
+  "wall_m": 0.003,
+  "wall_height_m": 0.04,
+  "distractors": [
+    {
+      "id": "part-d516",
+      "name": "orange block",
+      "rgba": "1 .35 .08 1",
+      "xy": [
+        0.27,
+        0.1
+      ],
+      "half_m": [
+        0.015,
+        0.015,
+        0.015
+      ],
+      "mass_kg": 0.025
+    },
+    {
+      "id": "part-d4fa",
+      "name": "purple block",
+      "rgba": ".6 .2 .75 1",
+      "xy": [
+        0.285,
+        -0.12
+      ],
+      "half_m": [
+        0.013,
+        0.013,
+        0.013
+      ],
+      "mass_kg": 0.02
+    }
+  ],
+  "obstacles": [],
+  "objective": "Pick up the blue block and place it inside the green open-top container. Release it, leave the gripper clear, and leave the other blocks undisturbed."
+}

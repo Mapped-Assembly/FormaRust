@@ -1,0 +1,86 @@
+[
+  {
+    "seed": 5101,
+    "passed": true,
+    "commands_replayed": 29,
+    "provider_calls": 0,
+    "comparison": "Full ordered receipts and scoped observations; exact integers, float abs 1e-8 / rel 1e-9"
+  },
+  {
+    "seed": 5102,
+    "passed": true,
+    "commands_replayed": 29,
+    "provider_calls": 0,
+    "comparison": "Full ordered receipts and scoped observations; exact integers, float abs 1e-8 / rel 1e-9"
+  },
+  {
+    "seed": 5103,
+    "passed": true,
+    "commands_replayed": 29,
+    "provider_calls": 0,
+    "comparison": "Full ordered receipts and scoped observations; exact integers, float abs 1e-8 / rel 1e-9"
+  },
+  {
+    "seed": 5104,
+    "passed": true,
+    "commands_replayed": 29,
+    "provider_calls": 0,
+    "comparison": "Full ordered receipts and scoped observations; exact integers, float abs 1e-8 / rel 1e-9"
+  },
+  {
+    "seed": 5105,
+    "passed": true,
+    "commands_replayed": 29,
+    "provider_calls": 0,
+    "comparison": "Full ordered receipts and scoped observations; exact integers, float abs 1e-8 / rel 1e-9"
+  },
+  {
+    "seed": 5106,
+    "passed": true,
+    "commands_replayed": 29,
+    "provider_calls": 0,
+    "comparison": "Full ordered receipts and scoped observations; exact integers, float abs 1e-8 / rel 1e-9"
+  },
+  {
+    "seed": 5107,
+    "passed": true,
+    "commands_replayed": 29,
+    "provider_calls": 0,
+    "comparison": "Full ordered receipts and scoped observations; exact integers, float abs 1e-8 / rel 1e-9"
+  },
+  {
+    "seed": 5108,
+    "passed": true,
+    "commands_replayed": 29,
+    "provider_calls": 0,
+    "comparison": "Full ordered receipts and scoped observations; exact integers, float abs 1e-8 / rel 1e-9"
+  },
+  {
+    "seed": 5109,
+    "passed": true,
+    "commands_replayed": 29,
+    "provider_calls": 0,
+    "comparison": "Full ordered receipts and scoped observations; exact integers, float abs 1e-8 / rel 1e-9"
+  },
+  {
+    "seed": 5110,
+    "passed": true,
+    "commands_replayed": 29,
+    "provider_calls": 0,
+    "comparison": "Full ordered receipts and scoped observations; exact integers, float abs 1e-8 / rel 1e-9"
+  },
+  {
+    "seed": 5111,
+    "passed": true,
+    "commands_replayed": 34,
+    "provider_calls": 0,
+    "comparison": "Full ordered receipts and scoped observations; exact integers, float abs 1e-8 / rel 1e-9"
+  },
+  {
+    "seed": 5112,
+    "passed": true,
+    "commands_replayed": 29,
+    "provider_calls": 0,
+    "comparison": "Full ordered receipts and scoped observations; exact integers, float abs 1e-8 / rel 1e-9"
+  }
+]
