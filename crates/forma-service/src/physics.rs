@@ -664,7 +664,7 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     )?;
     request.validate_manipulation_capabilities(&execution.interactive_capabilities()?)?;
     // Validate pinned observation inputs before accepting any commands.
-    request.project(&config, execution.observation_feedback()?)?;
+    request.project_execution(&config, &execution)?;
     let stdin = std::io::stdin();
     let mut stdout = std::io::stdout().lock();
     writeln!(
@@ -687,8 +687,7 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                     request.identity.runtime_revision = snapshot["runtime_revision"]
                         .as_u64()
                         .ok_or("Missing runtime revision")?;
-                    let observation =
-                        request.project(&config, execution.observation_feedback()?)?;
+                    let observation = request.project_execution(&config, &execution)?;
                     let mut capabilities = execution.interactive_capabilities()?;
                     capabilities["cartesian"] = if request.scope.tcp_site.is_some() {
                         config["cartesian"].clone()
@@ -733,7 +732,7 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                                 .as_u64()
                                 .ok_or("Missing revision")?;
                             recorded_observations
-                                .push(request.project(&config, execution.observation_feedback()?)?);
+                                .push(request.project_execution(&config, &execution)?);
                             remaining -= count;
                         }
                     } else {
@@ -743,7 +742,7 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                         .as_u64()
                         .ok_or("Missing revision")?;
                     let mut result = json!({
-                        "observation": request.project(&config, execution.observation_feedback()?)?,
+                        "observation": request.project_execution(&config, &execution)?,
                         "controls_maintained": true
                     });
                     if command["record_observations"] == true {

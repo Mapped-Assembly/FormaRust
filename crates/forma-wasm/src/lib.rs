@@ -330,8 +330,9 @@ impl Runtime {
         if let Some(revision) = self.execution.snapshot()["runtime_revision"].as_u64() {
             request.identity.runtime_revision = revision;
         }
-        let feedback = self.execution.observation_feedback().map_err(js_error)?;
-        let observation = request.project(&self.config, feedback).map_err(js_error)?;
+        let observation = request
+            .project_execution(&self.config, &self.execution)
+            .map_err(js_error)?;
         serde_json::to_string(&observation).map_err(js_error)
     }
     /// Read authoritative state, including completion receipts.

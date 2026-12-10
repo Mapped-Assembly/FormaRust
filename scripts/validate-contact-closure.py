@@ -65,12 +65,13 @@ for case in json.loads(a.cases.read_text()):
             object_id=case["object_id"],position_scene_m=before["tcp_scene_m"],tool_z_scene=None,
             open_action_id="open_gripper",open_parameters={},close_action_id=close["action"]["action_id"],
             close_parameters=close["action"]["parameters"],dynamic=True)
-        started=time.perf_counter()
-        preview=call(dict(op="check_grasp_feasibility",goal=goal))
-        assert preview["ok"],preview
-        assert call(dict(op="check_grasp_feasibility",goal=goal))==preview
-        assert observe()==before
-        row.update(prediction=preview["result"],preview_read_only=True,preview_repeat_identical=True,preview_latency_s=time.perf_counter()-started)
+        if not case.get("skip_preview"):
+            started=time.perf_counter()
+            preview=call(dict(op="check_grasp_feasibility",goal=goal))
+            assert preview["ok"],preview
+            assert call(dict(op="check_grasp_feasibility",goal=goal))==preview
+            assert observe()==before
+            row.update(prediction=preview["result"],preview_read_only=True,preview_repeat_identical=True,preview_latency_s=time.perf_counter()-started)
         if case.get("matched"):
             arm=next(v for v in package["actions"] if v["action_id"]==config["cartesian"]["action_id"])
             solved=preview["result"]["ik"]["targets"]
@@ -109,6 +110,21 @@ for case in json.loads(a.cases.read_text()):
         row.update(lift_status="not_attempted",lift_success=False,retention_status="not_attempted",retention_success=False)
         if receipt["status"]=="completed":
             current=observe()
+            row["postclosure"]=current
+            if case.get("generation")=="v3":
+                assert current["grasp_hold"] is not None
+                assert current["grasp_hold"]["stable_grasp_verified"] is False
+            if case.get("release_cycle"):
+                released=motion(dict(op="set_gripper",action=dict(request_id="explicit-release",
+                    action_id="open_gripper",parameters={})))
+                assert released["result"]["receipt"]["status"]=="completed"
+                assert observe()["grasp_hold"] is None
+                regrasp=copy.deepcopy(close);regrasp["action"]["request_id"]="explicit-regrasp"
+                row["regrasp"]=motion(regrasp)
+                assert row["regrasp"]["result"]["receipt"]["status"]=="completed"
+                current=observe()
+                assert current["grasp_hold"]["status"]=="holding"
+                row["release_regrasp_verified"]=True
             pose=current["tcp_scene_m"].copy();pose[1]+=.05
             command=dict(op="move_end_effector",position_scene_m=pose,tool_z_scene=None,
                 action=dict(request_id="validation-lift",action_id=config["cartesian"]["action_id"],parameters={}))
@@ -117,6 +133,7 @@ for case in json.loads(a.cases.read_text()):
             row["lift_status"]=lift.get("result",{}).get("receipt",{}).get("status","rejected")
             if row["lift_status"]=="completed":
                 raised=observe()
+                row["postlift"]=raised
                 initial_y=before["objects"][case["object_id"]]["body_origin_scene_m"][1]
                 rise=raised["objects"][case["object_id"]]["body_origin_scene_m"][1]-initial_y
                 row["lift_rise_m"]=rise
@@ -133,6 +150,10 @@ for case in json.loads(a.cases.read_text()):
                     row["retention_success"]=row["lift_success"] and final_rise>=.03 and abs(final_rise-rise)<=.01
         elif receipt["status"]=="timed_out":
             row["post_timeout_wait"]=motion(dict(op="wait",seconds=.2))
+        row["execution_duration_s"]=max(
+            [e["reply"].get("result",{}).get("receipt",{}).get("time_s",before["time_s"])
+             for e in row["trace"]]+[row.get("retention",{}).get("result",{}).get("observation",{}).get("time_s",before["time_s"])]
+        )-before["time_s"]
         row["passed"]=True
     except Exception as e:
         row["error"]=str(e)

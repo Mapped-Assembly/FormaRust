@@ -21,7 +21,9 @@ for(const spec of JSON.parse(await readFile(manifest))){
   const config=JSON.parse(files.get('configuration.json')),pkg=JSON.parse(files.get('machine-package.json'));
   const raw=await readFile(spec.session),session=JSON.parse(spec.session.endsWith('.gz')?gunzipSync(raw):raw);
   const timeline=Array.isArray(session.trace)?session.trace.map(e=>({command:e.command,result:e.reply.result,error:e.reply.error})):session.trace.timeline;
-  sim=await openRuntime(files,'machine-package.json',null,{module_or_path:wasm});
+   const samples=[];
+   sim=await openRuntime(files,'machine-package.json',null,{module_or_path:wasm},
+    spec.record_samples?sample=>samples.push(sample):undefined);
   const closeIds=new Set(pkg.actions.filter(a=>a.handler==='grip').map(a=>a.action_id));
   const index=timeline.findIndex(e=>closeIds.has(e.command?.action?.action_id)&&!e.error);
   const invocations=new Map();
@@ -52,6 +54,7 @@ for(const spec of JSON.parse(await readFile(manifest))){
    }
    else result=sim.dispatch(cmd.action);
    row.trace.push({command:cmd,receipt:result});
+   if(sim.snapshot().status!=='faulted')row.trace.at(-1).observation=observe();
    return result;
   }
   for(const e of timeline.slice(0,index))if(e.command&&!e.error)run(e.command);
@@ -67,11 +70,13 @@ for(const spec of JSON.parse(await readFile(manifest))){
    object_id:spec.object_id,position_scene_m:before.tcp_scene_m,tool_z_scene:null,
    open_action_id:'open_gripper',open_parameters:{},close_action_id:close.action.action_id,
    close_parameters:close.action.parameters,dynamic:true};
-  row.prediction=sim.checkGraspFeasibility(goal);
-  assert.deepEqual(sim.checkGraspFeasibility(goal),row.prediction);
-  assert.deepEqual(sim.integrationState(),state);assert.deepEqual(sim.snapshot(),scheduler);
-  assert.deepEqual(observe(),before);
-  row.preview_read_only=true;row.preview_repeat_identical=true;
+   if(!spec.skip_preview){
+    row.prediction=sim.checkGraspFeasibility(goal);
+    assert.deepEqual(sim.checkGraspFeasibility(goal),row.prediction);
+    assert.deepEqual(sim.integrationState(),state);assert.deepEqual(sim.snapshot(),scheduler);
+    assert.deepEqual(observe(),before);
+    row.preview_read_only=true;row.preview_repeat_identical=true;
+   }
   if(spec.matched){
    run({op:'set_gripper',action:{request_id:'match-0',epoch:goal.epoch,action_id:'open_gripper',parameters:{}}});
    const arm=pkg.actions.find(a=>a.action_id===config.cartesian.action_id);
@@ -101,12 +106,22 @@ for(const spec of JSON.parse(await readFile(manifest))){
    row.matched_prediction_verified=d.status!=='preview_budget_exhausted';
   }
   Object.assign(row,{lift_status:'not_attempted',lift_success:false,retention_status:'not_attempted',retention_success:false});
-  if(receipt.status==='completed'){
+   if(receipt.status==='completed'){
+    row.postclosure=observe();
+    if(spec.generation==='v3'){assert(row.postclosure.grasp_hold);assert.equal(row.postclosure.grasp_hold.stable_grasp_verified,false);}
+    if(spec.release_cycle){
+     const released=run({op:'set_gripper',action:{request_id:'explicit-release',epoch:goal.epoch,action_id:'open_gripper',parameters:{}}});
+     assert.equal(released.status,'completed');assert.equal(observe().grasp_hold,null);
+     const regrasp=structuredClone(close);regrasp.action.request_id='explicit-regrasp';
+     row.regrasp=run(regrasp);assert.equal(row.regrasp.status,'completed');
+     assert.equal(observe().grasp_hold.status,'holding');row.release_regrasp_verified=true;
+    }
    const pose=[...observe().tcp_scene_m];pose[1]+=.05;
    const lift=run({op:'move_end_effector',position_scene_m:pose,tool_z_scene:null,
     action:{request_id:'validation-lift',epoch:goal.epoch,action_id:config.cartesian.action_id,parameters:{}}});
    row.lift=lift;row.lift_status=lift.status;
-   if(lift.status==='completed'){
+    if(lift.status==='completed'){
+     row.postlift=observe();
     const initial=row.closure_start.objects[spec.object_id].body_origin_scene_m[1];
     const rise=observe().objects[spec.object_id].body_origin_scene_m[1]-initial;
     row.lift_rise_m=rise;row.lift_success=rise>=.03;
@@ -117,7 +132,9 @@ for(const spec of JSON.parse(await readFile(manifest))){
      row.retained_rise_m=final;row.retention_success=row.lift_success&&final>=.03&&Math.abs(final-rise)<=.01;
     }
    }
-  }else if(receipt.status==='timed_out')row.post_timeout_wait=run({op:'wait',seconds:.2});
+   }else if(receipt.status==='timed_out')row.post_timeout_wait=run({op:'wait',seconds:.2});
+   row.execution_duration_s=sim.snapshot().feedback?.time_s-row.closure_start.time_s;
+   if(spec.record_samples)await writeFile(join(output,spec.id+'-samples.json'),JSON.stringify(samples));
   row.passed=true;
  }catch(e){row.error=String(e);}
  finally{sim?.dispose();}

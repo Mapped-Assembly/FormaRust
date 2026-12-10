@@ -62,6 +62,44 @@ failed attempts and timeouts. Old task files are not automatically repinned.
 
 ## Reproduce the recorded comparison
 
+### V3 persistent holding
+
+An optional `contact_control.hold` policy extends regulation past closure:
+`minimum_hold_force_n`, `reference_body`, `slip_warning_mm`, `slip_loss_mm`,
+`slip_warning_deg`, `slip_loss_deg`, and `loss_dwell_s`. It is configuration-pinned.
+The reference must belong to a declared jaw group. The minimum hold force must
+lie between the contact-detection minimum and the maximum force threshold.
+
+The canonical scheduler regulates during arm movement and idle waiting.
+Relative translation is measured in the reference body's frame; relative
+rotation uses `R_reference^T R_object` and the shortest SO(3) angle from the
+closure baseline. Missing/nonfinite/malformed pose or contact telemetry is
+unknown, never evidence of zero slip. Reflection matrices are rejected.
+
+`grasp_hold` in native/WASM live observations and Goose's `get_contacts` reports
+controller status, force and slip measurements, cumulative hold peaks, actual
+control-response counts, and latched loss. `grasped_object` is still unset and
+`stable_grasp_verified` stays false: monitored holding is not proof of task
+success. The optional browser diagnostic observer receives detached raw step
+samples, including rejected samples; those are diagnostic, not authoritative
+observations.
+
+Low force or slip warnings request rate-bounded tightening; overload or
+unknown telemetry requests unloading. Missing contact/telemetry longer than
+the policy dwell, excessive translation/rotation, or another contacted object
+latches grasp loss. A latched loss cannot resume tightening just because
+contact returns. Explicit commands addressing a held gripper axis clear the
+old hold; successful regrasp establishes a new measured baseline. Terminal
+physical faults stop stepping, including regulation, and suppress live hold
+reports.
+
+V3 validation uses `prepare-persistent-validation.py` on restored V2 inputs,
+retains both native tuning attempts, selects with
+`select-persistent-policy.py`, then runs the V1/V2/V3 manifests on both hosts.
+`prepare-persistent-probes.py` creates separate release/regrasp, matched-preview
+and empty-space probes. `report-persistent-validation.py` aggregates measured
+results and renders recorded poses. These scripts do not invoke a provider.
+
 The evidence includes content-addressed compressed inputs (including original
 mesh licenses), byte-exact source fixtures, policy-derived fixtures, and recorded
 sessions. Restore them to a **new** directory:

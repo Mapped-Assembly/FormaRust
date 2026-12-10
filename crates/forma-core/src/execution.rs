@@ -159,7 +159,9 @@ fn relative_rotation(feedback: &Feedback, object: &str, reference: &str) -> Opti
     let read = |body: &str| {
         let mut matrix = [0.0; 9];
         for (i, value) in matrix.iter_mut().enumerate() {
-            *value = *feedback.observations.get(&format!("body:{body}:rotation_{i}"))?;
+            *value = *feedback
+                .observations
+                .get(&format!("body:{body}:rotation_{i}"))?;
         }
         // Reject missing or malformed rotations rather than treating them as no slip.
         for i in 0..3 {
@@ -1262,7 +1264,8 @@ impl Execution {
                             .and_then(|f| *f)
                             .is_some_and(|f| f.iter().all(|v| *v >= h.minimum_hold_force_n))
                             && relative_mm(&self.feedback, object, &h.reference_body).is_some()
-                            && relative_rotation(&self.feedback, object, &h.reference_body).is_some()
+                            && relative_rotation(&self.feedback, object, &h.reference_body)
+                                .is_some()
                     })
                 })
         });
@@ -1525,6 +1528,47 @@ impl Execution {
         if other_contact {
             held.lost = true;
         }
+        let response = if unload || !complete || other_contact {
+            "unload"
+        } else if held.lost || !contact {
+            "freeze"
+        } else if !adequate || warning {
+            "tighten"
+        } else {
+            "hold"
+        };
+        let mut response_counts = held.report["response_counts"]
+            .as_object()
+            .cloned()
+            .unwrap_or_default();
+        if apply_controls {
+            let count = response_counts
+                .get(response)
+                .and_then(Value::as_u64)
+                .unwrap_or(0);
+            response_counts.insert(response.into(), json!(count + 1));
+        }
+        let peak = |key: &str, value: Option<f64>| match (held.report[key].as_f64(), value) {
+            (Some(a), Some(b)) => Some(a.max(b)),
+            (a, b) => a.or(b),
+        };
+        let peak_translation = peak("peak_translation_mm", slip);
+        let peak_rotation = peak("peak_rotation_deg", rotation);
+        let peak_force = peak("peak_jaw_force_n", pair.map(|f| f[0].max(f[1])));
+        let peak_depth = peak(
+            "peak_penetration_mm",
+            self.feedback
+                .observations
+                .get("max_penetration_mm")
+                .copied(),
+        );
+        let sample_count =
+            held.report["sample_count"].as_u64().unwrap_or(0) + u64::from(!apply_controls);
+        let applied_response = if apply_controls {
+            json!(response)
+        } else {
+            held.report["applied_response"].clone()
+        };
         for (id, target) in &held.targets {
             if !apply_controls {
                 break;
@@ -1560,6 +1604,13 @@ impl Execution {
             "jaw_forces_n":if complete {pair} else {None},
             "minimum_hold_force_n":hold.minimum_hold_force_n,
             "loss_latched":held.lost,
+            "applied_response":applied_response,
+            "response_counts":response_counts,
+            "sample_count":sample_count,
+            "peak_translation_mm":peak_translation,
+            "peak_rotation_deg":peak_rotation,
+            "peak_jaw_force_n":peak_force,
+            "peak_penetration_mm":peak_depth,
             "stable_grasp_verified":false
         });
         self.held_grasp = Some(held);

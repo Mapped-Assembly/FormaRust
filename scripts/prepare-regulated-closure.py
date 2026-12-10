@@ -16,7 +16,7 @@ from typing import Any
 
 def prepare(source: Path, output: Path, close_id: str, open_id: str,
             force_n: float, approach: float, unload: float,
-            penetration_fraction: float) -> dict[str, Any]:
+            penetration_fraction: float, hold: dict[str, Any] | None = None) -> dict[str, Any]:
     """Copy a pinned fixture and add a configuration-pinned closure policy."""
     if source.resolve() == output.resolve() or output.exists():
         raise ValueError("Output must be a new directory")
@@ -45,6 +45,20 @@ def prepare(source: Path, output: Path, close_id: str, open_id: str,
     policy = dict(maximum_force_n=force_n, approach_rate_fraction=approach,
                   unload_rate_fraction=unload, penetration_stop_fraction=penetration_fraction,
                   opening_targets=targets)
+    if hold is not None:
+        keys = {"minimum_hold_force_n", "reference_body", "slip_warning_mm", "slip_loss_mm",
+                "slip_warning_deg", "slip_loss_deg", "loss_dwell_s"}
+        if set(hold) != keys or not all(
+                isinstance(hold[k], (int, float)) and math.isfinite(hold[k])
+                for k in keys - {"reference_body"}):
+            raise ValueError("Invalid hold fields")
+        if not (contract["minimum_force_n"] <= hold["minimum_hold_force_n"] < force_n
+                and hold["reference_body"] in sum(contract["jaw_groups"], [])
+                and 0 < hold["slip_warning_mm"] < hold["slip_loss_mm"]
+                and 0 < hold["slip_warning_deg"] < hold["slip_loss_deg"] <= 180
+                and 0 < hold["loss_dwell_s"] <= 2):
+            raise ValueError("Invalid hold thresholds")
+        policy["hold"] = dict(hold)
     if closing["completion"].get("contact_control") or config.get("contact_control"):
         raise ValueError("Source already has a regulated policy")
     config["contact_control"] = {close_id: policy}
@@ -77,10 +91,12 @@ def main() -> None:
     parser.add_argument("--approach-rate-fraction", type=float, required=True)
     parser.add_argument("--unload-rate-fraction", type=float, required=True)
     parser.add_argument("--penetration-stop-fraction", type=float, required=True)
+    parser.add_argument("--hold-policy", type=Path, help="Explicit persistent hold policy JSON")
     args = parser.parse_args()
     print(json.dumps(prepare(args.source, args.output, args.close_action, args.open_action,
                              args.maximum_force_n, args.approach_rate_fraction,
-                             args.unload_rate_fraction, args.penetration_stop_fraction), indent=2))
+                             args.unload_rate_fraction, args.penetration_stop_fraction,
+                             json.loads(args.hold_policy.read_text()) if args.hold_policy else None), indent=2))
 
 
 if __name__ == "__main__":
