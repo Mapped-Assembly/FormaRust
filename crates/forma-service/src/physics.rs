@@ -542,12 +542,12 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                         while remaining > 0 {
                             let count = remaining.min(batch);
                             execution.wait(count as f64 * dt, &mut engine)?;
-                            request.identity.runtime_revision = execution.snapshot()["runtime_revision"]
+                            request.identity.runtime_revision = execution.snapshot()
+                                ["runtime_revision"]
                                 .as_u64()
                                 .ok_or("Missing revision")?;
-                            recorded_observations.push(
-                                request.project(&config, execution.observation_feedback()?)?,
-                            );
+                            recorded_observations
+                                .push(request.project(&config, execution.observation_feedback()?)?);
                             remaining -= count;
                         }
                     } else {

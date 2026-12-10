@@ -14,6 +14,9 @@ def compare(a: Any, b: Any, path: str = "$") -> None:
     if isinstance(a, bool) or isinstance(b, bool):
         if a is not b:
             raise ValueError(f"{path}: boolean mismatch")
+    elif isinstance(a, int) and isinstance(b, int):
+        if a != b:
+            raise ValueError(f"{path}: integer mismatch {a} != {b}")
     elif isinstance(a, (int, float)) and isinstance(b, (int, float)):
         if not math.isclose(a, b, rel_tol=1e-9, abs_tol=1e-8):
             raise ValueError(f"{path}: {a} != {b}")
@@ -79,7 +82,12 @@ def replay(binary: Path, fixture: Path, session: dict[str, Any]) -> dict[str, An
                     compare(reply["result"], entry["result"], f"command[{commands}]")
             if session.get("final_state") is not None:
                 compare(call({"op": "observe"})["result"], session["final_state"], "final")
-            return {"passed": True, "commands_replayed": commands, "provider_calls": 0}
+            elif session.get("final_error"):
+                reply = call({"op": "observe"})
+                compare(reply.get("ok"), False)
+                compare("runtime rejected request: " + str(reply.get("error")), session["final_error"])
+            return {"passed": True, "commands_replayed": commands, "provider_calls": 0,
+                    "comparison": "Full ordered receipts and scoped observations; exact integers, float abs 1e-8 / rel 1e-9"}
         except (ValueError, KeyError, RuntimeError, AssertionError) as error:
             return {"passed": False, "commands_replayed": commands, "error": str(error), "provider_calls": 0}
         finally:

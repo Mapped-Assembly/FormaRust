@@ -22,11 +22,24 @@ timeout --kill-after=5s 300s spikes/goose/target/debug/live_reasoning --session 
   /tmp/so101-forma/observation.json evidence/p4/objective.txt > evidence/p4/session.json
 ```
 
-Keep the exit status and stderr even on failed attempts. The internal wall timer
-is cooperative: blocking native reads still require an external process-group
-watchdog. No hard provider token/cost cap is established. The default tool and
-mutation budgets are 100 and 40, with 256 effects and a 240 s inference deadline.
-Review usage and add validated provider-specific limits before longer runs.
+Keep the exit status and stderr even on failed attempts. Set
+`FORMA_SESSION_JOURNAL` to a host-owned JSONL path to durably retain provider
+messages/usage and native requests/responses as they arrive, including interrupted
+commands. Never reuse an existing trial directory.
+
+The session enforces 100 tools, 40 mutation attempts, 256 effects, 80 inference
+requests and a 240 s deadline. Exhausted budgets are terminal. Provider-reported
+usage stops new inference after 1,000,000 total tokens; the request crossing that
+threshold has already been billed, so this is not a hard total-token or cost cap.
+OpenAI requests explicitly limit output to 4096 tokens each. Usage is retained
+even when the effect budget is exhausted.
+
+Ctrl-C cancels inference and writes partial session evidence. Native reads have a
+15 s timeout and transport ambiguity becomes terminal without retry. Native tool
+calls are synchronous, so cancellation may be delayed by that bound; keep the
+external process-group watchdog. Rejected native actions remain recoverable,
+require a new observation, and are retained in the trace. No hard API-dollar cap
+is claimed; provider usage may be unavailable for a cancelled in-flight request.
 
 The example independent goal contract for the existing flat target fixture is
 below. Keep it out of the agent's prompt/context; it scores the recorded state,
@@ -79,5 +92,6 @@ on the same pinned fixture and build, without invoking an LLM.
 - No scripted action selection or hardcoded manipulation coordinates in agent code.
 - Keep this PR draft until these gates have evidence.
 
-Initial implementation is uncompiled in the authoring environment. A local
-credentialed run is required; no actual autonomous SO-101 result is claimed.
+See `evidence/embodied-agent-session/` for authenticated trials, independent
+evaluations, replay results and recorded-state visualization. The goal contract
+is supplied only to the evaluator, never to Goose.
