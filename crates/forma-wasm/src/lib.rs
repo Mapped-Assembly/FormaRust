@@ -33,6 +33,7 @@ pub struct Runtime {
     execution: Execution,
     engine: Engine,
     config: serde_json::Value,
+    diagnostic_scope: Option<std::collections::BTreeSet<String>>,
 }
 #[wasm_bindgen]
 impl Runtime {
@@ -80,6 +81,7 @@ impl Runtime {
             execution,
             engine: Engine(step),
             config,
+            diagnostic_scope: Some(request.scope.geoms.clone()),
         })
     }
     /// Dispatch a revision-checked package action through the shared scheduler.
@@ -121,7 +123,20 @@ impl Runtime {
             .as_object_mut()
             .ok_or_else(|| js_error("Invalid receipt"))?
             .remove("feedback");
+        if receipt["status"] == "faulted" {
+            receipt["fault_diagnostic"] = self.diagnostic_value();
+        }
         serde_json::to_string(&receipt).map_err(js_error)
+    }
+    fn diagnostic_value(&self) -> serde_json::Value {
+        match &self.diagnostic_scope {
+            Some(scope) => self.execution.scoped_fault_diagnostic(scope).unwrap_or_default(),
+            None => self.execution.fault_diagnostic().cloned().unwrap_or_default(),
+        }
+    }
+    /// Read the retained diagnostic without advancing or resuming the engine.
+    pub fn fault_diagnostic(&self) -> String {
+        self.diagnostic_value().to_string()
     }
     /// Hold current actuator controls for a bounded, revision-checked physics interval.
     pub fn wait(&mut self, epoch: &str, revision: u64, seconds: f64) -> Result<(), JsValue> {
