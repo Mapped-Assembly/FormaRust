@@ -1,0 +1,73 @@
+{
+  "id": "gantry-unreachable",
+  "expected": "unknown",
+  "passed": true,
+  "latency_s": 0.0011175969848409295,
+  "goal": {
+    "epoch": "gantry",
+    "expected_revision": 2244,
+    "object_id": "cube",
+    "position_scene_m": [
+      10,
+      10,
+      10
+    ],
+    "tool_z_scene": null,
+    "open_action_id": "open_gripper",
+    "open_parameters": {},
+    "close_action_id": "close_gripper",
+    "close_parameters": {
+      "position": 0.0
+    },
+    "dynamic": true
+  },
+  "prediction": {
+    "dynamic_grasp_verified": false,
+    "executed": false,
+    "path_verified": false,
+    "reason": "No IK solution found within bounded local search",
+    "runtime_revision": 2244,
+    "status": "ik_not_established"
+  },
+  "read_only_observation": true,
+  "repeat_identical": true,
+  "invalid_query_rejections": [
+    {
+      "change": {
+        "expected_revision": 2245
+      },
+      "error": "GRASP_FEASIBILITY at preview: Stale grasp query or runtime not idle"
+    },
+    {
+      "change": {
+        "epoch": "invalid"
+      },
+      "error": "GRASP_FEASIBILITY at preview: Stale grasp query or runtime not idle"
+    },
+    {
+      "change": {
+        "object_id": "not-authorized"
+      },
+      "error": "GRASP_FEASIBILITY at preview: Object outside authorized scope"
+    },
+    {
+      "change": {
+        "open_action_id": "not-authorized"
+      },
+      "error": "EXECUTION at runtime: Runtime not idle or action not authorized"
+    },
+    {
+      "change": {
+        "close_parameters": {
+          "not-a-parameter": 1
+        }
+      },
+      "error": "EXECUTION at runtime: Missing parameter"
+    }
+  ],
+  "actual": {
+    "ok": false,
+    "error": "No authorized IK target established"
+  },
+  "error": "Unknown IK proposal; no live execution authorized"
+}

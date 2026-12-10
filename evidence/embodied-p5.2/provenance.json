@@ -1,0 +1,25 @@
+{
+  "tested_sha": "b1803f5edf3b924f053d2a56423874ae3db8a105",
+  "source_files_match_build": {
+    "crates/forma-core/src/grasp.rs": "0da6ea370fe67f0907f1a5bf754e5333d1da157fa5e81ddbc299baa9c5773d7e",
+    "crates/forma-core/src/execution.rs": "b64d80dfee57cfadace3d8436672074df85f0065bb5137eeaa622847346c83bf",
+    "crates/forma-core/tests/grasp-feasibility.rs": "3ba984b6ffddad5986ba59b33a20b1f018c1f7a5187d6e3f5406b263711f1249",
+    "crates/forma-service/src/physics.rs": "70b7d0caa3eb808f4f5f5693915d4b31ba13e46b5154a8dff367da93d7f8d7e5",
+    "crates/forma-service/src/grasp_state_tests.rs": "e3c031b442c286f57bc269a8ef8d149f5146bba754462fb9674b604774158d7c",
+    "crates/forma-wasm/src/lib.rs": "0db28910cca6ad3a1f07a781f84a9d2b97b54d5ca4cca24837eda0a407470657",
+    "spikes/goose/src/bin/live_reasoning.rs": "c676f8e493f7c7f998b36c10a097dd8468ac8e045fa7e39cc18431ecbd847bcd",
+    "bindings/browser/index.js": "2169dd024943760d82e9a98ab25936ce10d531f2f82fc024e14d353f0cca66fd",
+    "bindings/browser/integration-state.js": "1dbd55ebeefa75d4113e61b24b809f22c0da01c0ce8ac1cdd69ce1636f24d0fb",
+    "bindings/browser/index.d.ts": "a61ac79dadaa2efb4eb200b032bcaef2c50178672c687c380b1e2a438dff6d3a",
+    "bindings/browser/package.json": "9c01bb258cd372871c56a7da7c83490316c13290a88b234afbc81c48a8a1d13f"
+  },
+  "native_sha256": "d062b5a24cc9531990c1afd6ed7253dc2a91c329c4d3290cfabdbc1c2ae58c2a",
+  "wasm_sha256": "bd0101df33885b610240032dc2c36dd8ee2617f93dfcbda11138cfa8ee50b814",
+  "regressions": {
+    "workspace-tests": 72,
+    "native-tests": 2,
+    "goose-tests": 8,
+    "python": 77
+  },
+  "provider_calls": 0
+}

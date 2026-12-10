@@ -1,0 +1,557 @@
+Diff in /tmp/forma63/crates/forma-core/src/execution.rs:561:
+         parameters: BTreeMap<String, f64>,
+         permitted_axes: &std::collections::BTreeSet<String>,
+     ) -> Result<BTreeMap<String, f64>, Error> {
+[31m-        let session = self.interactive.as_ref().ok_or_else(|| fail("Not interactive"))?;
+(B[m[32m+        let session = self
+(B[m[32m+            .interactive
+(B[m[32m+            .as_ref()
+(B[m[32m+            .ok_or_else(|| fail("Not interactive"))?;
+(B[m         if self.status != "waiting_for_action" || !session.allowed_actions.contains(action_id) {
+             return Err(fail("Runtime not idle or action not authorized"));
+         }
+Diff in /tmp/forma63/crates/forma-core/src/execution.rs:569:
+             &session.definitions,
+             &self.axes,
+             &self.feedback,
+[31m-            Invocation { action_id: action_id.to_owned(), parameters },
+(B[m[32m+            Invocation {
+(B[m[32m+                action_id: action_id.to_owned(),
+(B[m[32m+                parameters,
+(B[m[32m+            },
+(B[m         )?;
+[31m-        if targets.keys().any(|id| !session.allowed_axes.contains(id) || !permitted_axes.contains(id)) {
+(B[m[32m+        if targets
+(B[m[32m+            .keys()
+(B[m[32m+            .any(|id| !session.allowed_axes.contains(id) || !permitted_axes.contains(id))
+(B[m[32m+        {
+(B[m             return Err(fail("Preview action targets unauthorized axis"));
+         }
+         Ok(targets)
+Diff in /tmp/forma63/crates/forma-core/src/grasp.rs:1:
+ //! Read-only, model-independent screening of a proposed grasp closure.
+ //! Hosts provide collision samples from disposable engine state; this module
+ //! owns validation, sampling bounds, contact interpretation and classification.
+[31m-use crate::{execution::{BilateralContact, Execution}, observation::ObservationRequest, Error};
+(B[m[32m+use crate::{
+(B[m[32m+    execution::{BilateralContact, Execution},
+(B[m[32m+    observation::ObservationRequest,
+(B[m[32m+    Error,
+(B[m[32m+};
+(B[m use serde::{Deserialize, Serialize};
+ use serde_json::{json, Value};
+ use std::collections::{BTreeMap, BTreeSet};
+Diff in /tmp/forma63/crates/forma-core/src/grasp.rs:86:
+     {
+         return Err(fail("Stale grasp query or runtime not idle"));
+     }
+[31m-    let object = request.scope.bodies.get(&goal.object_id)
+(B[m[31m-        .ok_or_else(|| fail("Object outside authorized scope"))?.clone();
+(B[m[31m-    let close = capabilities["actions"].as_array()
+(B[m[32m+    let object = request
+(B[m[32m+        .scope
+(B[m[32m+        .bodies
+(B[m[32m+        .get(&goal.object_id)
+(B[m[32m+        .ok_or_else(|| fail("Object outside authorized scope"))?
+(B[m[32m+        .clone();
+(B[m[32m+    let close = capabilities["actions"]
+(B[m[32m+        .as_array()
+(B[m         .and_then(|a| a.iter().find(|a| a["action_id"] == goal.close_action_id))
+         .ok_or_else(|| fail("Closing action not authorized"))?;
+     if close["handler"] != "grip" {
+Diff in /tmp/forma63/crates/forma-core/src/grasp.rs:95:
+         return Err(fail("Closing action requires bilateral contact contract"));
+     }
+[31m-    let contract: BilateralContact = serde_json::from_value(close["completion"]["bilateral"].clone())
+(B[m[31m-        .map_err(|_| fail("Closing action has no generic bilateral contact contract"))?;
+(B[m[32m+    let contract: BilateralContact =
+(B[m[32m+        serde_json::from_value(close["completion"]["bilateral"].clone())
+(B[m[32m+            .map_err(|_| fail("Closing action has no generic bilateral contact contract"))?;
+(B[m     if !contract.objects.contains(&object) {
+         return Err(fail("Object not an eligible gripper participant"));
+     }
+Diff in /tmp/forma63/crates/forma-core/src/grasp.rs:102:
+[31m-    let opening = execution.preview_action(&goal.open_action_id, goal.open_parameters.clone(), &request.scope.gripper_axes)?;
+(B[m[31m-    let closing = execution.preview_action(&goal.close_action_id, goal.close_parameters.clone(), &request.scope.gripper_axes)?;
+(B[m[32m+    let opening = execution.preview_action(
+(B[m[32m+        &goal.open_action_id,
+(B[m[32m+        goal.open_parameters.clone(),
+(B[m[32m+        &request.scope.gripper_axes,
+(B[m[32m+    )?;
+(B[m[32m+    let closing = execution.preview_action(
+(B[m[32m+        &goal.close_action_id,
+(B[m[32m+        goal.close_parameters.clone(),
+(B[m[32m+        &request.scope.gripper_axes,
+(B[m[32m+    )?;
+(B[m     if opening.keys().ne(closing.keys()) || opening == closing {
+[31m-        return Err(fail("Opening and closing must span the same gripper axes with different targets"));
+(B[m[32m+        return Err(fail(
+(B[m[32m+            "Opening and closing must span the same gripper axes with different targets",
+(B[m[32m+        ));
+(B[m     }
+[31m-    let limit_mm = config["physical_limits"]["penetration_mm"].as_f64()
+(B[m[32m+    let limit_mm = config["physical_limits"]["penetration_mm"]
+(B[m[32m+        .as_f64()
+(B[m         .filter(|v| v.is_finite() && *v > 0.0)
+         .ok_or_else(|| fail("Missing finite positive physical penetration limit"))?;
+     // Sample resolution depends on declared angular/linear travel, not robot identity.
+Diff in /tmp/forma63/crates/forma-core/src/grasp.rs:111:
+[31m-    let axes = config["definition"]["axes"].as_array().ok_or_else(|| fail("Missing axis definitions"))?;
+(B[m[32m+    let axes = config["definition"]["axes"]
+(B[m[32m+        .as_array()
+(B[m[32m+        .ok_or_else(|| fail("Missing axis definitions"))?;
+(B[m     let mut steps = 1usize;
+     for (id, start) in &opening {
+[31m-        let axis = axes.iter().find(|a| a["axis_id"] == *id).ok_or_else(|| fail("Missing gripper axis"))?;
+(B[m[32m+        let axis = axes
+(B[m[32m+            .iter()
+(B[m[32m+            .find(|a| a["axis_id"] == *id)
+(B[m[32m+            .ok_or_else(|| fail("Missing gripper axis"))?;
+(B[m         let increment = match axis["unit"].as_str() {
+             Some("degree") => 0.5,
+             Some("mm") => 0.25,
+Diff in /tmp/forma63/crates/forma-core/src/grasp.rs:127:
+     // host during sampling; the core always recognizes the declared jaws.
+     Ok(Preview {
+         object,
+[31m-        jaws: contract.jaw_groups.clone().map(|names| names.into_iter().collect()),
+(B[m[32m+        jaws: contract
+(B[m[32m+            .jaw_groups
+(B[m[32m+            .clone()
+(B[m[32m+            .map(|names| names.into_iter().collect()),
+(B[m         opening,
+         closing,
+         limit_mm,
+Diff in /tmp/forma63/crates/forma-core/src/grasp.rs:171:
+         let fraction = index as f64 / preview.steps as f64;
+         let mut targets = arm_targets.clone();
+         for (axis, start) in &preview.opening {
+[31m-            if targets.insert(axis.clone(), start + (preview.closing[axis]-start)*fraction).is_some() {
+(B[m[32m+            if targets
+(B[m[32m+                .insert(
+(B[m[32m+                    axis.clone(),
+(B[m[32m+                    start + (preview.closing[axis] - start) * fraction,
+(B[m[32m+                )
+(B[m[32m+                .is_some()
+(B[m[32m+            {
+(B[m                 return Err(fail("Cartesian and gripper axes overlap"));
+             }
+         }
+Diff in /tmp/forma63/crates/forma-core/src/grasp.rs:184:
+                 complete = false;
+                 continue;
+             }
+[31m-            let depth = (-contact.distance_m*1000.0).max(0.0);
+(B[m[32m+            let depth = (-contact.distance_m * 1000.0).max(0.0);
+(B[m             max_depth = max_depth.max(depth);
+             if depth > preview.limit_mm && first_excess.is_none() {
+                 first_excess = Some(pair_record(contact, index, &preview.geoms));
+Diff in /tmp/forma63/crates/forma-core/src/grasp.rs:192:
+             let obj_side = contact.bodies.iter().position(|b| b == &preview.object);
+             let mut intended = false;
+             if let Some(side) = obj_side {
+[31m-                let other = &contact.bodies[1-side];
+(B[m[32m+                let other = &contact.bodies[1 - side];
+(B[m                 for (jaw, group) in preview.jaws.iter().enumerate() {
+                     if group.contains(other) {
+                         intended = true;
+Diff in /tmp/forma63/crates/forma-core/src/grasp.rs:199:
+                         // Require actual touching/overlap, not just a collision-margin point.
+                         if contact.distance_m <= 0.0 {
+                             sides[jaw] = true;
+[31m-                            if index == 0 && depth > 0.0 { open_target_overlap = true; }
+(B[m[32m+                            if index == 0 && depth > 0.0 {
+(B[m[32m+                                open_target_overlap = true;
+(B[m[32m+                            }
+(B[m                         }
+                     }
+                 }
+Diff in /tmp/forma63/crates/forma-core/src/grasp.rs:210:
+             // Any robot/non-target overlap in the proposed configuration is
+             // evidence of geometric interference, even below the hard guard.
+             // Existing resting contacts are not treated as robot interference.
+[31m-            let jaw_involved = contact.bodies.iter().any(|b| preview.robot_bodies.contains(b) || result.robot_bodies.contains(b));
+(B[m[32m+            let jaw_involved = contact
+(B[m[32m+                .bodies
+(B[m[32m+                .iter()
+(B[m[32m+                .any(|b| preview.robot_bodies.contains(b) || result.robot_bodies.contains(b));
+(B[m             if jaw_involved && !intended && depth > 0.0 && first_collision.is_none() {
+                 first_collision = Some(pair_record(contact, index, &preview.geoms));
+             }
+Diff in /tmp/forma63/crates/forma-core/src/grasp.rs:217:
+         }
+[31m-        for i in 0..2 { sides_seen[i] |= sides[i]; }
+(B[m[32m+        for i in 0..2 {
+(B[m[32m+            sides_seen[i] |= sides[i];
+(B[m[32m+        }
+(B[m         last_sides = sides;
+[31m-        if sides.iter().all(|v|*v) && first_bilateral.is_none() {
+(B[m[32m+        if sides.iter().all(|v| *v) && first_bilateral.is_none() {
+(B[m             first_bilateral = Some(fraction);
+         }
+         // Once both jaws intersect the frozen object, continued prescribed
+Diff in /tmp/forma63/crates/forma-core/src/grasp.rs:227:
+             break;
+         }
+     }
+[31m-    let status = if !complete { "indeterminate" }
+(B[m[31m-        else if first_excess.is_some() || first_collision.is_some() || open_target_overlap { "geometric_interference" }
+(B[m[31m-        else if first_bilateral.is_some() { "bilateral_geometry_candidate" }
+(B[m[31m-        else { "no_bilateral_contact_found" };
+(B[m[32m+    let status = if !complete {
+(B[m[32m+        "indeterminate"
+(B[m[32m+    } else if first_excess.is_some() || first_collision.is_some() || open_target_overlap {
+(B[m[32m+        "geometric_interference"
+(B[m[32m+    } else if first_bilateral.is_some() {
+(B[m[32m+        "bilateral_geometry_candidate"
+(B[m[32m+    } else {
+(B[m[32m+        "no_bilateral_contact_found"
+(B[m[32m+    };
+(B[m     Ok(json!({
+         "status":status,"executed":false,"path_verified":false,"dynamic_grasp_verified":false,
+         "sampling":"frozen_world_kinematic_closure",
+Diff in /tmp/forma63/crates/forma-core/src/grasp.rs:262:
+     prepare(execution, config, request, goal)?;
+     let mut fork = execution.fork_preview()?;
+     let caps = fork.interactive_capabilities()?;
+[31m-    let arm_id = config["cartesian"]["action_id"].as_str().ok_or_else(||fail("Missing Cartesian action"))?;
+(B[m[31m-    let arm = caps["actions"].as_array().and_then(|a|a.iter().find(|a|a["action_id"]==arm_id))
+(B[m[31m-        .ok_or_else(||fail("Cartesian action not authorized"))?;
+(B[m[31m-    let defs = arm["parameters"].as_object().ok_or_else(||fail("Missing Cartesian parameters"))?;
+(B[m[31m-    if defs.len()!=arm_targets.len() || arm["fixed_targets"].as_object().is_none_or(|v|!v.is_empty()) {
+(B[m[31m-        return Err(fail("Cartesian action does not exactly map to preview axes"));
+(B[m[32m+    let arm_id = config["cartesian"]["action_id"]
+(B[m[32m+        .as_str()
+(B[m[32m+        .ok_or_else(|| fail("Missing Cartesian action"))?;
+(B[m[32m+    let arm = caps["actions"]
+(B[m[32m+        .as_array()
+(B[m[32m+        .and_then(|a| a.iter().find(|a| a["action_id"] == arm_id))
+(B[m[32m+        .ok_or_else(|| fail("Cartesian action not authorized"))?;
+(B[m[32m+    let defs = arm["parameters"]
+(B[m[32m+        .as_object()
+(B[m[32m+        .ok_or_else(|| fail("Missing Cartesian parameters"))?;
+(B[m[32m+    if defs.len() != arm_targets.len()
+(B[m[32m+        || arm["fixed_targets"]
+(B[m[32m+            .as_object()
+(B[m[32m+            .is_none_or(|v| !v.is_empty())
+(B[m[32m+    {
+(B[m[32m+        return Err(fail(
+(B[m[32m+            "Cartesian action does not exactly map to preview axes",
+(B[m[32m+        ));
+(B[m     }
+[31m-    let mut parameters=BTreeMap::new();
+(B[m[31m-    let mut seen=BTreeSet::new();
+(B[m[32m+    let mut parameters = BTreeMap::new();
+(B[m[32m+    let mut seen = BTreeSet::new();
+(B[m     for (name, def) in defs {
+[31m-        let axis=def["axis_id"].as_str().ok_or_else(||fail("Missing Cartesian parameter axis"))?;
+(B[m[31m-        if !seen.insert(axis) || !request.scope.axes.contains(axis) || request.scope.gripper_axes.contains(axis) {
+(B[m[32m+        let axis = def["axis_id"]
+(B[m[32m+            .as_str()
+(B[m[32m+            .ok_or_else(|| fail("Missing Cartesian parameter axis"))?;
+(B[m[32m+        if !seen.insert(axis)
+(B[m[32m+            || !request.scope.axes.contains(axis)
+(B[m[32m+            || request.scope.gripper_axes.contains(axis)
+(B[m[32m+        {
+(B[m             return Err(fail("Unauthorized or duplicate Cartesian preview axis"));
+         }
+[31m-        parameters.insert(name.clone(), *arm_targets.get(axis).ok_or_else(||fail("Missing solved target"))?);
+(B[m[32m+        parameters.insert(
+(B[m[32m+            name.clone(),
+(B[m[32m+            *arm_targets
+(B[m[32m+                .get(axis)
+(B[m[32m+                .ok_or_else(|| fail("Missing solved target"))?,
+(B[m[32m+        );
+(B[m     }
+[31m-    let steps=[
+(B[m[31m-        ("opening",goal.open_action_id.clone(),goal.open_parameters.clone()),
+(B[m[31m-        ("reaching",arm_id.to_owned(),parameters),
+(B[m[31m-        ("closing",goal.close_action_id.clone(),goal.close_parameters.clone()),
+(B[m[32m+    let steps = [
+(B[m[32m+        (
+(B[m[32m+            "opening",
+(B[m[32m+            goal.open_action_id.clone(),
+(B[m[32m+            goal.open_parameters.clone(),
+(B[m[32m+        ),
+(B[m[32m+        ("reaching", arm_id.to_owned(), parameters),
+(B[m[32m+        (
+(B[m[32m+            "closing",
+(B[m[32m+            goal.close_action_id.clone(),
+(B[m[32m+            goal.close_parameters.clone(),
+(B[m[32m+        ),
+(B[m     ];
+[31m-    let start=fork.time_s();
+(B[m[31m-    let mut stages=Vec::new();
+(B[m[32m+    let start = fork.time_s();
+(B[m[32m+    let mut stages = Vec::new();
+(B[m     // Bound both simulated time and step count. Never block on an unbounded forecast.
+[31m-    let max_sim_seconds=15.0;
+(B[m[31m-    let max_batches=750;
+(B[m[31m-    let mut batches=0;
+(B[m[31m-    let object=&request.scope.bodies[&goal.object_id];
+(B[m[31m-    let mut status="completed_candidate_closure";
+(B[m[31m-    for (index,(stage,action_id,parameters)) in steps.into_iter().enumerate() {
+(B[m[31m-        let revision=fork.interactive_capabilities()?["runtime_revision"].as_u64()
+(B[m[31m-            .ok_or_else(||fail("Missing preview revision"))?;
+(B[m[31m-        let id=format!("preview-{index}");
+(B[m[31m-        let invocation=crate::execution::ActionRequest{
+(B[m[31m-            request_id:id.clone(),epoch:goal.epoch.clone(),expected_revision:revision,action_id,parameters
+(B[m[32m+    let max_sim_seconds = 15.0;
+(B[m[32m+    let max_batches = 750;
+(B[m[32m+    let mut batches = 0;
+(B[m[32m+    let object = &request.scope.bodies[&goal.object_id];
+(B[m[32m+    let mut status = "completed_candidate_closure";
+(B[m[32m+    for (index, (stage, action_id, parameters)) in steps.into_iter().enumerate() {
+(B[m[32m+        let revision = fork.interactive_capabilities()?["runtime_revision"]
+(B[m[32m+            .as_u64()
+(B[m[32m+            .ok_or_else(|| fail("Missing preview revision"))?;
+(B[m[32m+        let id = format!("preview-{index}");
+(B[m[32m+        let invocation = crate::execution::ActionRequest {
+(B[m[32m+            request_id: id.clone(),
+(B[m[32m+            epoch: goal.epoch.clone(),
+(B[m[32m+            expected_revision: revision,
+(B[m[32m+            action_id,
+(B[m[32m+            parameters,
+(B[m         };
+         // Opening and closing have already been checked against the gripper scope.
+         fork.dispatch(invocation)?;
+Diff in /tmp/forma63/crates/forma-core/src/grasp.rs:303:
+[31m-        while fork.is_running() && batches<max_batches && fork.time_s()-start<max_sim_seconds-0.02 {
+(B[m[31m-            batches+=1;
+(B[m[31m-            if fork.advance(0.02,physics).is_err() {break;}
+(B[m[32m+        while fork.is_running()
+(B[m[32m+            && batches < max_batches
+(B[m[32m+            && fork.time_s() - start < max_sim_seconds - 0.02
+(B[m[32m+        {
+(B[m[32m+            batches += 1;
+(B[m[32m+            if fork.advance(0.02, physics).is_err() {
+(B[m[32m+                break;
+(B[m[32m+            }
+(B[m         }
+[31m-        let snapshot=fork.snapshot();
+(B[m[31m-        let receipt=snapshot["requests"].as_array().and_then(|a|a.iter().find(|r|r["request_id"]==id));
+(B[m[31m-        let receipt_status=receipt.and_then(|r|r["status"].as_str()).unwrap_or("unknown");
+(B[m[31m-        let matched_object=snapshot["receipts"].as_array().and_then(|r|r.last()).and_then(|r|r["contact_object"].as_str())==Some(object.as_str());
+(B[m[31m-        let fault=fork.scoped_fault_diagnostic_with_bodies(&request.scope.geoms,&request.scope.bodies,geometry_bodies);
+(B[m[32m+        let snapshot = fork.snapshot();
+(B[m[32m+        let receipt = snapshot["requests"]
+(B[m[32m+            .as_array()
+(B[m[32m+            .and_then(|a| a.iter().find(|r| r["request_id"] == id));
+(B[m[32m+        let receipt_status = receipt
+(B[m[32m+            .and_then(|r| r["status"].as_str())
+(B[m[32m+            .unwrap_or("unknown");
+(B[m[32m+        let matched_object = snapshot["receipts"]
+(B[m[32m+            .as_array()
+(B[m[32m+            .and_then(|r| r.last())
+(B[m[32m+            .and_then(|r| r["contact_object"].as_str())
+(B[m[32m+            == Some(object.as_str());
+(B[m[32m+        let fault = fork.scoped_fault_diagnostic_with_bodies(
+(B[m[32m+            &request.scope.geoms,
+(B[m[32m+            &request.scope.bodies,
+(B[m[32m+            geometry_bodies,
+(B[m[32m+        );
+(B[m         stages.push(json!({"stage":stage,"status":receipt_status,"preview_time_s":fork.time_s()-start,
+             "target_contact_completed":stage=="closing" && receipt_status=="completed" && matched_object,
+             "fault_diagnostic":fault}));
+Diff in /tmp/forma63/crates/forma-core/src/grasp.rs:315:
+[31m-        if fork.is_running() {status="preview_budget_exhausted";break;}
+(B[m[31m-        if receipt_status=="faulted" {status="predicted_physical_fault";break;}
+(B[m[31m-        if receipt_status!="completed" {status="preview_action_not_completed";break;}
+(B[m[31m-        if stage=="closing" && !matched_object {status="target_contact_not_established";}
+(B[m[32m+        if fork.is_running() {
+(B[m[32m+            status = "preview_budget_exhausted";
+(B[m[32m+            break;
+(B[m[32m+        }
+(B[m[32m+        if receipt_status == "faulted" {
+(B[m[32m+            status = "predicted_physical_fault";
+(B[m[32m+            break;
+(B[m[32m+        }
+(B[m[32m+        if receipt_status != "completed" {
+(B[m[32m+            status = "preview_action_not_completed";
+(B[m[32m+            break;
+(B[m[32m+        }
+(B[m[32m+        if stage == "closing" && !matched_object {
+(B[m[32m+            status = "target_contact_not_established";
+(B[m[32m+        }
+(B[m     }
+     Ok(json!({
+         "status":status,"executed":false,"preview_only":true,"live_state_changed":false,
+Diff in /tmp/forma63/crates/forma-service/src/physics.rs:407:
+     use forma_core::grasp::{CollisionSample, ContactSample};
+     let preview = forma_core::grasp::prepare(execution, config, request, goal)?;
+     let solved = match solve_cartesian(
+[31m-        engine, config, request, goal.position_scene_m, goal.tool_z_scene,
+(B[m[32m+        engine,
+(B[m[32m+        config,
+(B[m[32m+        request,
+(B[m[32m+        goal.position_scene_m,
+(B[m[32m+        goal.tool_z_scene,
+(B[m     ) {
+         Ok(solved) => solved,
+         Err(error) if error.code == "IK" => {
+Diff in /tmp/forma63/crates/forma-service/src/physics.rs:426:
+     let robot_bodies: std::collections::BTreeSet<String> = unsafe {
+         let m = &*engine.model;
+         let roots: std::collections::BTreeSet<usize> = (0..m.njnt as usize)
+[31m-            .filter(|&j| engine.bindings.iter().any(|b| b.q == *m.jnt_qposadr.add(j) as usize))
+(B[m[32m+            .filter(|&j| {
+(B[m[32m+                engine
+(B[m[32m+                    .bindings
+(B[m[32m+                    .iter()
+(B[m[32m+                    .any(|b| b.q == *m.jnt_qposadr.add(j) as usize)
+(B[m[32m+            })
+(B[m             .map(|j| *m.jnt_bodyid.add(j) as usize)
+             .collect();
+[31m-        (1..m.nbody as usize).filter(|&body| {
+(B[m[31m-            let mut ancestor = body;
+(B[m[31m-            while ancestor != 0 {
+(B[m[31m-                if roots.contains(&ancestor) { return true; }
+(B[m[31m-                ancestor = *m.body_parentid.add(ancestor) as usize;
+(B[m[31m-            }
+(B[m[31m-            false
+(B[m[31m-        }).map(|body| engine.name(1, body)).collect()
+(B[m[32m+        (1..m.nbody as usize)
+(B[m[32m+            .filter(|&body| {
+(B[m[32m+                let mut ancestor = body;
+(B[m[32m+                while ancestor != 0 {
+(B[m[32m+                    if roots.contains(&ancestor) {
+(B[m[32m+                        return true;
+(B[m[32m+                    }
+(B[m[32m+                    ancestor = *m.body_parentid.add(ancestor) as usize;
+(B[m[32m+                }
+(B[m[32m+                false
+(B[m[32m+            })
+(B[m[32m+            .map(|body| engine.name(1, body))
+(B[m[32m+            .collect()
+(B[m     };
+     let mut result = forma_core::grasp::screen(&preview, &arm_targets, |targets| unsafe {
+         let m = &*engine.model;
+Diff in /tmp/forma63/crates/forma-service/src/physics.rs:443:
+         std::ptr::copy_nonoverlapping((*engine.data).qpos, (*scratch.0).qpos, m.nq as usize);
+         for (id, value) in targets {
+[31m-            let binding = engine.bindings.iter().find(|b| &b.id == id)
+(B[m[32m+            let binding = engine
+(B[m[32m+                .bindings
+(B[m[32m+                .iter()
+(B[m[32m+                .find(|b| &b.id == id)
+(B[m                 .ok_or_else(|| err("Unknown preview axis"))?;
+             *(*scratch.0).qpos.add(binding.q) = value * binding.factor;
+         }
+Diff in /tmp/forma63/crates/forma-service/src/physics.rs:465:
+                 distance_m: c.dist,
+             });
+         }
+[31m-        Ok(CollisionSample { complete, contacts, robot_bodies: robot_bodies.clone() })
+(B[m[32m+        Ok(CollisionSample {
+(B[m[32m+            complete,
+(B[m[32m+            contacts,
+(B[m[32m+            robot_bodies: robot_bodies.clone(),
+(B[m[32m+        })
+(B[m     })?;
+     result["runtime_revision"] = json!(goal.expected_revision);
+     result["epoch"] = json!(goal.epoch);
+Diff in /tmp/forma63/crates/forma-service/src/physics.rs:476:
+             return Err(err("Cannot allocate dynamic preview state"));
+         }
+         // Copy all integration state, including controls, velocities and solver warm start.
+[31m-        unsafe { mj_copyData(dynamic_data.0, engine.model, engine.data); }
+(B[m[32m+        unsafe {
+(B[m[32m+            mj_copyData(dynamic_data.0, engine.model, engine.data);
+(B[m[32m+        }
+(B[m         let m = unsafe { &*engine.model };
+[31m-        let geometry_bodies = (0..m.ngeom as usize).map(|id| (
+(B[m[31m-            engine.name(5,id), engine.name(1, unsafe { *m.geom_bodyid.add(id) } as usize)
+(B[m[31m-        )).collect();
+(B[m[31m-        let mut fork = PreviewEngine { engine, scratch: dynamic_data };
+(B[m[32m+        let geometry_bodies = (0..m.ngeom as usize)
+(B[m[32m+            .map(|id| {
+(B[m[32m+                (
+(B[m[32m+                    engine.name(5, id),
+(B[m[32m+                    engine.name(1, unsafe { *m.geom_bodyid.add(id) } as usize),
+(B[m[32m+                )
+(B[m[32m+            })
+(B[m[32m+            .collect();
+(B[m[32m+        let mut fork = PreviewEngine {
+(B[m[32m+            engine,
+(B[m[32m+            scratch: dynamic_data,
+(B[m[32m+        };
+(B[m         result["dynamic"] = forma_core::grasp::dynamic_preview(
+[31m-            execution, config, request, goal, &arm_targets, &mut fork, &geometry_bodies
+(B[m[32m+            execution,
+(B[m[32m+            config,
+(B[m[32m+            request,
+(B[m[32m+            goal,
+(B[m[32m+            &arm_targets,
+(B[m[32m+            &mut fork,
+(B[m[32m+            &geometry_bodies,
+(B[m         )?;
+     }
+     Ok(result)
+Diff in /tmp/forma63/crates/forma-service/src/physics.rs:715:
+                 }
+                 Some("check_grasp_feasibility") => {
+                     let goal = serde_json::from_value(command["goal"].clone())?;
+[31m-                    Ok(grasp_feasibility(&engine, &config, &request, &execution, &goal)?)
+(B[m[32m+                    Ok(grasp_feasibility(
+(B[m[32m+                        &engine, &config, &request, &execution, &goal,
+(B[m[32m+                    )?)
+(B[m                 }
+                 Some("check_reachability") => {
+                     execution.observation_feedback()?;
+Diff in /tmp/forma63/crates/forma-wasm/src/lib.rs:218:
+         let request: forma_core::observation::ObservationRequest =
+             serde_json::from_str(request).map_err(js_error)?;
+         if self.diagnostic_scope.as_ref() != Some(&request.scope.geoms)
+[31m-            || self.diagnostic_bodies != request.scope.bodies {
+(B[m[32m+            || self.diagnostic_bodies != request.scope.bodies
+(B[m[32m+        {
+(B[m             return Err(js_error("Preview scope must match trusted runtime scope"));
+         }
+         let goal: forma_core::grasp::GraspGoal = serde_json::from_str(goal).map_err(js_error)?;
+Diff in /tmp/forma63/crates/forma-wasm/src/lib.rs:245:
+             Err(error)=>return Err(js_error(error)),
+         };
+         let targets = serde_json::from_value(solved["targets"].clone()).map_err(js_error)?;
+[31m-        let mut result=forma_core::grasp::screen(&preview,&targets,|q|{
+(B[m[31m-            let input=serde_json::to_string(q).map_err(|e|Error::new("GRASP_FEASIBILITY","scratch",&e.to_string()))?;
+(B[m[31m-            let raw=collision.call1(&JsValue::NULL,&JsValue::from_str(&input))
+(B[m[31m-                .map_err(|e|Error::new("GRASP_FEASIBILITY","scratch",&format!("{e:?}")))?;
+(B[m[31m-            serde_json::from_str(&raw.as_string().ok_or_else(||Error::new("GRASP_FEASIBILITY","scratch","Missing collision sample"))?)
+(B[m[31m-                .map_err(|e|Error::new("GRASP_FEASIBILITY","scratch",&e.to_string()))
+(B[m[31m-        }).map_err(js_error)?;
+(B[m[31m-        result["runtime_revision"]=serde_json::json!(goal.expected_revision);
+(B[m[31m-        result["epoch"]=serde_json::json!(goal.epoch);
+(B[m[31m-        result["ik"]=solved;
+(B[m[32m+        let mut result = forma_core::grasp::screen(&preview, &targets, |q| {
+(B[m[32m+            let input = serde_json::to_string(q)
+(B[m[32m+                .map_err(|e| Error::new("GRASP_FEASIBILITY", "scratch", &e.to_string()))?;
+(B[m[32m+            let raw = collision
+(B[m[32m+                .call1(&JsValue::NULL, &JsValue::from_str(&input))
+(B[m[32m+                .map_err(|e| Error::new("GRASP_FEASIBILITY", "scratch", &format!("{e:?}")))?;
+(B[m[32m+            serde_json::from_str(&raw.as_string().ok_or_else(|| {
+(B[m[32m+                Error::new("GRASP_FEASIBILITY", "scratch", "Missing collision sample")
+(B[m[32m+            })?)
+(B[m[32m+            .map_err(|e| Error::new("GRASP_FEASIBILITY", "scratch", &e.to_string()))
+(B[m[32m+        })
+(B[m[32m+        .map_err(js_error)?;
+(B[m[32m+        result["runtime_revision"] = serde_json::json!(goal.expected_revision);
+(B[m[32m+        result["epoch"] = serde_json::json!(goal.epoch);
+(B[m[32m+        result["ik"] = solved;
+(B[m         if goal.dynamic {
+[31m-            result["dynamic"]=if let Some(step)=step {
+(B[m[31m-                forma_core::grasp::dynamic_preview(&self.execution,&self.config,&request,&goal,
+(B[m[31m-                    &targets,&mut Engine(step),&self.geometry_bodies).map_err(js_error)?
+(B[m[32m+            result["dynamic"] = if let Some(step) = step {
+(B[m[32m+                forma_core::grasp::dynamic_preview(
+(B[m[32m+                    &self.execution,
+(B[m[32m+                    &self.config,
+(B[m[32m+                    &request,
+(B[m[32m+                    &goal,
+(B[m[32m+                    &targets,
+(B[m[32m+                    &mut Engine(step),
+(B[m[32m+                    &self.geometry_bodies,
+(B[m[32m+                )
+(B[m[32m+                .map_err(js_error)?
+(B[m             } else {
+                 serde_json::json!({"status":"unavailable","executed":false,"dynamic_grasp_verified":false,"reason":"Host did not supply an isolated integration-state copy"})
+             };
