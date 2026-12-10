@@ -209,6 +209,7 @@ impl Runtime {
                 .map_err(js_error)?,
             engine: Engine(step),
             config,
+            diagnostic_scope: None,
         })
     }
     /// Resume the Rust-owned simulation clock.
