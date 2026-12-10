@@ -295,6 +295,77 @@ pub struct ObservationRequest {
 }
 
 impl ObservationRequest {
+    /// Apply identical native/WASM authorization to declared contact-gripper actions.
+    pub fn validate_manipulation_capabilities(&self, capabilities: &Value) -> Result<(), Error> {
+        for action in capabilities["actions"]
+            .as_array()
+            .ok_or_else(|| fail("Missing actions"))?
+        {
+            if action["handler"] != "grip" {
+                continue;
+            }
+            let fixed = action["fixed_targets"]
+                .as_object()
+                .ok_or_else(|| fail("Missing grip targets"))?;
+            let parameters = action["parameters"]
+                .as_object()
+                .ok_or_else(|| fail("Missing grip parameters"))?;
+            if fixed.keys().any(|id| !self.scope.gripper_axes.contains(id))
+                || parameters.values().any(|v| {
+                    v["axis_id"]
+                        .as_str()
+                        .is_none_or(|id| !self.scope.gripper_axes.contains(id))
+                })
+            {
+                return Err(fail("Grip action targets non-gripper axis"));
+            }
+            if !action["completion"]["bilateral"].is_null() {
+                let contact: crate::execution::BilateralContact =
+                    serde_json::from_value(action["completion"]["bilateral"].clone())
+                        .map_err(|e| fail(&e.to_string()))?;
+                if contact
+                    .jaw_groups
+                    .iter()
+                    .flatten()
+                    .chain(contact.objects.iter())
+                    .any(|body| !self.scope.bodies.values().any(|allowed| allowed == body))
+                {
+                    return Err(fail(
+                        "Bilateral contact participants outside observation scope",
+                    ));
+                }
+            }
+            for condition in action["completion"]["conditions"]
+                .as_array()
+                .ok_or_else(|| fail("Missing contact conditions"))?
+            {
+                let key = condition["observation"]
+                    .as_str()
+                    .ok_or_else(|| fail("Missing contact key"))?;
+                let (body, encoded) = if let Some(v) = key.strip_prefix("body_contact:") {
+                    (true, v)
+                } else {
+                    (
+                        false,
+                        key.strip_prefix("contact:")
+                            .ok_or_else(|| fail("Invalid contact key"))?,
+                    )
+                };
+                let pair: [String; 2] =
+                    serde_json::from_str(encoded).map_err(|e| fail(&e.to_string()))?;
+                if !pair.iter().all(|g| {
+                    if body {
+                        self.scope.bodies.values().any(|b| b == g)
+                    } else {
+                        self.scope.geoms.contains(g)
+                    }
+                }) {
+                    return Err(fail("Grip condition is outside observation scope"));
+                }
+            }
+        }
+        Ok(())
+    }
     /// Project current validated feedback using the supplied configuration.
     pub fn project(&self, config: &Value, feedback: &Feedback) -> Result<Observation, Error> {
         project(

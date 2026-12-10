@@ -66,11 +66,16 @@ impl Runtime {
             &config,
             timestep,
             initial,
-            request.identity.epoch,
-            request.scope.axes,
+            request.identity.epoch.clone(),
+            request.scope.axes.clone(),
             allowed,
         )
         .map_err(js_error)?;
+        request
+            .validate_manipulation_capabilities(
+                &execution.interactive_capabilities().map_err(js_error)?,
+            )
+            .map_err(js_error)?;
         Ok(Self {
             execution,
             engine: Engine(step),

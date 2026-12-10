@@ -480,73 +480,7 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
         request.scope.axes.clone(),
         allowed_actions,
     )?;
-    // A contact-grip definition may only command scoped gripper axes and
-    // reference scoped contact geometry. The package is trusted host input.
-    let capabilities = execution.interactive_capabilities()?;
-    for action in capabilities["actions"]
-        .as_array()
-        .ok_or("Missing actions")?
-    {
-        if action["handler"] != "grip" {
-            continue;
-        }
-        if !action["completion"]["bilateral"].is_null() {
-            let bilateral: forma_core::execution::BilateralContact =
-                serde_json::from_value(action["completion"]["bilateral"].clone())?;
-            if bilateral
-                .jaw_groups
-                .iter()
-                .flatten()
-                .chain(bilateral.objects.iter())
-                .any(|body| !request.scope.bodies.values().any(|allowed| allowed == body))
-            {
-                return Err("Bilateral contact participants outside observation scope".into());
-            }
-        }
-        let fixed = action["fixed_targets"]
-            .as_object()
-            .ok_or("Missing grip targets")?;
-        let parameters = action["parameters"]
-            .as_object()
-            .ok_or("Missing grip parameters")?;
-        if fixed
-            .keys()
-            .any(|id| !request.scope.gripper_axes.contains(id))
-            || parameters.values().any(|v| {
-                v["axis_id"]
-                    .as_str()
-                    .is_none_or(|id| !request.scope.gripper_axes.contains(id))
-            })
-        {
-            return Err("Grip action targets non-gripper axis".into());
-        }
-        for condition in action["completion"]["conditions"]
-            .as_array()
-            .ok_or("Missing contact conditions")?
-        {
-            let key = condition["observation"]
-                .as_str()
-                .ok_or("Missing contact key")?;
-            let (body, encoded) = if let Some(v) = key.strip_prefix("body_contact:") {
-                (true, v)
-            } else {
-                (
-                    false,
-                    key.strip_prefix("contact:").ok_or("Invalid contact key")?,
-                )
-            };
-            let pair: [String; 2] = serde_json::from_str(encoded)?;
-            if !pair.iter().all(|g| {
-                if body {
-                    request.scope.bodies.values().any(|b| b == g)
-                } else {
-                    request.scope.geoms.contains(g)
-                }
-            }) {
-                return Err("Grip condition is outside observation scope".into());
-            }
-        }
-    }
+    request.validate_manipulation_capabilities(&execution.interactive_capabilities()?)?;
     // Validate pinned observation inputs before accepting any commands.
     request.project(&config, execution.observation_feedback()?)?;
     let stdin = std::io::stdin();

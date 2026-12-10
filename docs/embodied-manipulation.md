@@ -88,8 +88,13 @@ orientation control, a container-placement task or real-world hardware accuracy.
 # Additional placements (initial scene authoring only; never live pose mutation):
 python scripts/prepare-so101-manipulation.py SOURCE /tmp/so101-variant \
   --cube-xy .21 .015 --target-xy .22 -.08
+# Optional second eligible free body: --distractor (the command still selects no object).
 python scripts/prepare-gantry-manipulation.py /tmp/gantry-forma
 python scripts/test-so101-manipulation.py target/debug/forma-service /tmp/gantry-forma /tmp/gantry.json
 node scripts/test-manipulation-wasm.mjs /tmp/gantry-forma /tmp/gantry-wasm.json
 python scripts/render-manipulation-evidence.py /tmp/so101-forma /tmp/so101-reference.json /tmp/so101.gif
 ```
+
+The optional evidence renderer requires Pillow and a working MuJoCo offscreen
+OpenGL backend (the validation host used EGL). The model is loaded solely for
+rendering recorded joint/body states; it does not supply new physical evidence.
