@@ -206,6 +206,65 @@ impl Runtime {
         .map_err(js_error)?;
         serde_json::to_string(&result).map_err(js_error)
     }
+    /// Evaluate an authorized grasp with trusted disposable host callbacks.
+    pub fn check_grasp_feasibility(
+        &self,
+        request: &str,
+        goal: &str,
+        fk: js_sys::Function,
+        collision: js_sys::Function,
+        step: Option<js_sys::Function>,
+    ) -> Result<String, JsValue> {
+        let request: forma_core::observation::ObservationRequest =
+            serde_json::from_str(request).map_err(js_error)?;
+        if self.diagnostic_scope.as_ref() != Some(&request.scope.geoms)
+            || self.diagnostic_bodies != request.scope.bodies {
+            return Err(js_error("Preview scope must match trusted runtime scope"));
+        }
+        let goal: forma_core::grasp::GraspGoal = serde_json::from_str(goal).map_err(js_error)?;
+        let preview = forma_core::grasp::prepare(&self.execution, &self.config, &request, &goal)
+            .map_err(js_error)?;
+        let solved = match forma_core::ik::solve_scoped(
+            &self.config, &request, self.execution.observation_feedback().map_err(js_error)?,
+            goal.position_scene_m, goal.tool_z_scene,
+            |q| {
+                let input = serde_json::to_string(q).map_err(|e|Error::new("IK","scratch",&e.to_string()))?;
+                let raw = fk.call1(&JsValue::NULL,&JsValue::from_str(&input))
+                    .map_err(|e|Error::new("IK","scratch",&format!("{e:?}")))?;
+                let raw = raw.as_string().ok_or_else(||Error::new("IK","scratch","Missing pose"))?;
+                let pose: serde_json::Value = serde_json::from_str(&raw)
+                    .map_err(|e|Error::new("IK","scratch",&e.to_string()))?;
+                Ok(forma_core::ik::Pose{
+                    position:serde_json::from_value(pose["position"].clone()).map_err(|e|Error::new("IK","scratch",&e.to_string()))?,
+                    tool_z:serde_json::from_value(pose["tool_z"].clone()).map_err(|e|Error::new("IK","scratch",&e.to_string()))?,
+                })
+            },
+        ) {
+            Ok(solved)=>solved,
+            Err(error) if error.code=="IK"=>return Ok(serde_json::json!({"status":"ik_not_established","executed":false,"dynamic_grasp_verified":false,"path_verified":false,"runtime_revision":goal.expected_revision,"reason":error.message}).to_string()),
+            Err(error)=>return Err(js_error(error)),
+        };
+        let targets = serde_json::from_value(solved["targets"].clone()).map_err(js_error)?;
+        let mut result=forma_core::grasp::screen(&preview,&targets,|q|{
+            let input=serde_json::to_string(q).map_err(|e|Error::new("GRASP_FEASIBILITY","scratch",&e.to_string()))?;
+            let raw=collision.call1(&JsValue::NULL,&JsValue::from_str(&input))
+                .map_err(|e|Error::new("GRASP_FEASIBILITY","scratch",&format!("{e:?}")))?;
+            serde_json::from_str(&raw.as_string().ok_or_else(||Error::new("GRASP_FEASIBILITY","scratch","Missing collision sample"))?)
+                .map_err(|e|Error::new("GRASP_FEASIBILITY","scratch",&e.to_string()))
+        }).map_err(js_error)?;
+        result["runtime_revision"]=serde_json::json!(goal.expected_revision);
+        result["epoch"]=serde_json::json!(goal.epoch);
+        result["ik"]=solved;
+        if goal.dynamic {
+            result["dynamic"]=if let Some(step)=step {
+                forma_core::grasp::dynamic_preview(&self.execution,&self.config,&request,&goal,
+                    &targets,&mut Engine(step),&self.geometry_bodies).map_err(js_error)?
+            } else {
+                serde_json::json!({"status":"unavailable","executed":false,"dynamic_grasp_verified":false,"reason":"Host did not supply an isolated integration-state copy"})
+            };
+        }
+        Ok(result.to_string())
+    }
     /// Construct a validated paused runtime around a low-level MuJoCo stepping binding.
     #[wasm_bindgen(constructor)]
     pub fn new(
