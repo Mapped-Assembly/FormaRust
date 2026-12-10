@@ -35,7 +35,7 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
   mj.mj_forward(model,data);
   check_neutral(JSON.stringify(config),JSON.stringify(metadata),JSON.stringify(bindings),new Float64Array(data.qfrc_bias));
    const initialPositions=Array.from(data.xpos),force=new mj.DoubleBuffer(6),velocity=new mj.DoubleBuffer(6);
-  const feedback=()=>{
+  const feedback=(state=data)=>{
    const observations={max_penetration_mm:0,contact_pairs_complete:1,body_contact_pairs_complete:1,penetration_pairs_complete:1};
    for(const g of geomNames)observations[`geom:${g}:normal_force_n`]=0;
    // Rust sorts names by UTF-8 byte order (equivalent to Unicode scalar order).
@@ -49,8 +49,8 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
     const key=prefix+JSON.stringify(names);
     observations[key]=(observations[key]??0)+normal;
    };
-   for(let i=0;i<data.ncon;i++){
-    const c=data.contact.get(i);mj.mj_contactForce(model,data,i,force);
+   for(let i=0;i<state.ncon;i++){
+    const c=state.contact.get(i);mj.mj_contactForce(model,state,i,force);
     observations.max_penetration_mm=Math.max(observations.max_penetration_mm,-c.dist*1000);
     const normal=Math.max(0,force.GetView()[0]),ids=[c.geom1,c.geom2];
     const names=ids.map(g=>geomNames[g]);
@@ -68,24 +68,25 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
     }
     for(const g of ids)if(g>=0)observations[`geom:${geomNames[g]}:normal_force_n`]+=normal;
    }
-   for(let i=1;i<model.nbody;i++){for(let k=0;k<3;k++)observations[`body:${bodyNames[i]}:${'xyz'[k]}_mm`]=data.xpos[i*3+k]*1000;observations[`body:${bodyNames[i]}:travel_mm`]=Math.hypot(...slice(data.xpos,i*3,3).map((v,k)=>v-initialPositions[i*3+k]))*1000;}
-    for(let i=1;i<model.nbody;i++)for(let k=0;k<9;k++)observations[`body:${bodyNames[i]}:rotation_${k}`]=data.xmat[i*9+k];
+   for(let i=1;i<model.nbody;i++){for(let k=0;k<3;k++)observations[`body:${bodyNames[i]}:${'xyz'[k]}_mm`]=state.xpos[i*3+k]*1000;observations[`body:${bodyNames[i]}:travel_mm`]=Math.hypot(...slice(state.xpos,i*3,3).map((v,k)=>v-initialPositions[i*3+k]))*1000;}
+    for(let i=1;i<model.nbody;i++)for(let k=0;k<9;k++)observations[`body:${bodyNames[i]}:rotation_${k}`]=state.xmat[i*9+k];
     for(let i=1;i<model.nbody;i++){
-     mj.mj_objectVelocity(model,data,1,i,velocity,false);
+     mj.mj_objectVelocity(model,state,1,i,velocity,false);
      const v=velocity.GetView();
      observations[`body:${bodyNames[i]}:linear_speed_m_s`]=Math.hypot(...v.slice(3,6));
      observations[`body:${bodyNames[i]}:angular_speed_rad_s`]=Math.hypot(...v.slice(0,3));
     }
-   for(let i=0;i<model.nsite;i++){for(let k=0;k<3;k++)observations[`site:${siteNames[i]}:${'xyz'[k]}_mm`]=data.site_xpos[i*3+k]*1000;for(let k=0;k<9;k++)observations[`site:${siteNames[i]}:rotation_${k}`]=data.site_xmat[i*9+k];}
-   const joints=[];for(let j=0;j<model.njnt;j++)if(model.jnt_limited[j]&&[2,3].includes(model.jnt_type[j]))joints.push([data.qpos[model.jnt_qposadr[j]],model.jnt_range[j*2],model.jnt_range[j*2+1],model.jnt_type[j]===3?Math.PI/180:.001]);
-   let fault=null;if(!Array.from(data.qpos).every(Number.isFinite)||!Array.from(data.qvel).every(Number.isFinite))fault='Nonfinite native state';
-   for(let i=0;i<data.warning.size();i++)if(data.warning.get(i).number)fault='MuJoCo solver warning';
-   return {time_s:data.time,positions:Object.fromEntries(bindings.map(b=>[b.id,data.qpos[b.q]/b.factor])),observations,joints,fault};
+   for(let i=0;i<model.nsite;i++){for(let k=0;k<3;k++)observations[`site:${siteNames[i]}:${'xyz'[k]}_mm`]=state.site_xpos[i*3+k]*1000;for(let k=0;k<9;k++)observations[`site:${siteNames[i]}:rotation_${k}`]=state.site_xmat[i*9+k];}
+   const joints=[];for(let j=0;j<model.njnt;j++)if(model.jnt_limited[j]&&[2,3].includes(model.jnt_type[j]))joints.push([state.qpos[model.jnt_qposadr[j]],model.jnt_range[j*2],model.jnt_range[j*2+1],model.jnt_type[j]===3?Math.PI/180:.001]);
+   let fault=null;if(!Array.from(state.qpos).every(Number.isFinite)||!Array.from(state.qvel).every(Number.isFinite))fault='Nonfinite native state';
+   for(let i=0;i<state.warning.size();i++)if(state.warning.get(i).number)fault='MuJoCo solver warning';
+   return {time_s:state.time,positions:Object.fromEntries(bindings.map(b=>[b.id,state.qpos[b.q]/b.factor])),observations,joints,fault};
   };
-   const step=controls=>{
-   const values=JSON.parse(controls);for(const b of bindings)data.ctrl[b.a]=values[b.id]*b.factor;
-   mj.mj_step(model,data);mj.mj_forward(model,data);return JSON.stringify(feedback());
+   const stepData=(state,controls)=>{
+   const values=JSON.parse(controls);for(const b of bindings)state.ctrl[b.a]=values[b.id]*b.factor;
+   mj.mj_step(model,state);mj.mj_forward(model,state);return JSON.stringify(feedback(state));
    };
+      const step=controls=>stepData(data,controls);
    const text=path=>new TextDecoder().decode(files.get(path));
    runtime=task?new Runtime(text(packagePath),text(taskPath),text('configuration.json'),model.opt.timestep,JSON.stringify(feedback()),step):
      Runtime.interactive(text(packagePath),text('configuration.json'),text('observation.json'),model.opt.timestep,JSON.stringify(feedback()),step,
@@ -108,6 +109,56 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
     dispatch:action=>JSON.parse(runtime.dispatch(JSON.stringify(action))),
     setGripper:(action,request)=>JSON.parse(runtime.set_gripper(JSON.stringify(action),JSON.stringify(request))),
     wait:(epoch,revision,seconds)=>runtime.wait(epoch,BigInt(revision),seconds),
+    checkGraspFeasibility:(goal)=>{
+     // The observation request was pinned at runtime creation, not supplied by the agent.
+     const requestText=text('observation.json'),request=JSON.parse(requestText);
+     const scratch=new mj.MjData(model);
+     let dynamicData=null;
+     try{
+      const site=siteNames.indexOf(request.scope.tcp_site);
+      if(site<0)throw Error('Missing TCP site in compiled model');
+      const roots=new Set();
+      for(let j=0;j<model.njnt;j++)if(bindings.some(b=>b.q===model.jnt_qposadr[j]))roots.add(model.jnt_bodyid[j]);
+      const robotBodies=bodyNames.filter((_,i)=>{
+       let ancestor=i;
+       while(ancestor!==0){if(roots.has(ancestor))return true;ancestor=model.body_parentid[ancestor];}
+       return false;
+      });
+      const fk=values=>{
+       scratch.qpos.set(data.qpos);
+       for(const [id,value] of Object.entries(JSON.parse(values))){
+        const b=bindings.find(b=>b.id===id);if(!b)throw Error('Unknown Cartesian axis');scratch.qpos[b.q]=value;
+       }
+       mj.mj_kinematics(model,scratch);
+       return JSON.stringify({position:slice(scratch.site_xpos,site*3,3),tool_z:[0,1,2].map(i=>scratch.site_xmat[site*9+i*3+2])});
+      };
+      const collision=values=>{
+       scratch.qpos.set(data.qpos);
+       for(const [id,value] of Object.entries(JSON.parse(values))){
+        const b=bindings.find(b=>b.id===id);if(!b)throw Error('Unknown preview axis');scratch.qpos[b.q]=value*b.factor;
+       }
+       mj.mj_forward(model,scratch);
+       const contacts=[];
+       let complete=scratch.ncon<=4096;
+       for(let i=0;i<scratch.warning.size();i++)if(scratch.warning.get(i).number)complete=false;
+       for(let i=0;i<Math.min(scratch.ncon,4096);i++){
+        const contact=scratch.contact.get(i),ids=[contact.geom1,contact.geom2];
+        if(!ids.every(g=>g>=0&&g<geomNames.length)||!Number.isFinite(contact.dist)){complete=false;continue;}
+        contacts.push({geoms:ids.map(g=>geomNames[g]),bodies:ids.map(g=>bodyNames[model.geom_bodyid[g]]),distance_m:contact.dist});
+       }
+       return JSON.stringify({complete,contacts,robot_bodies:robotBodies});
+      };
+      // A complete engine copy is required for a dynamic prediction. Never silently
+      // substitute qpos-only state if this browser build lacks the ABI function.
+      let dynamicStep;
+      if(goal.dynamic&&typeof mj.mj_copyData==='function'){
+       dynamicData=new mj.MjData(model);
+       mj.mj_copyData(dynamicData,model,data);
+       dynamicStep=controls=>stepData(dynamicData,controls);
+      }
+      return JSON.parse(runtime.check_grasp_feasibility(requestText,JSON.stringify(goal),fk,collision,dynamicStep));
+     }finally{scratch.delete();dynamicData?.delete();}
+    },
     checkReachability:(request,goal)=>{
      const scratch=new mj.MjData(model);
      try{
