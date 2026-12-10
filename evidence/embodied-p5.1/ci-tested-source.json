@@ -1,0 +1,23 @@
+[
+    {
+        "conclusion":  "success",
+        "headSha":  "133abe4af90ae29a4733cddfcd3e1320fd99dd8d",
+        "name":  "Rust core",
+        "status":  "completed",
+        "url":  "https://github.com/Mapped-Assembly/FormaRust/actions/runs/48468548226"
+    },
+    {
+        "conclusion":  "success",
+        "headSha":  "133abe4af90ae29a4733cddfcd3e1320fd99dd8d",
+        "name":  "Shared native and WASM execution",
+        "status":  "completed",
+        "url":  "https://github.com/Mapped-Assembly/FormaRust/actions/runs/48468548239"
+    },
+    {
+        "conclusion":  "success",
+        "headSha":  "133abe4af90ae29a4733cddfcd3e1320fd99dd8d",
+        "name":  "Installed OpenForma adapter",
+        "status":  "completed",
+        "url":  "https://github.com/Mapped-Assembly/FormaRust/actions/runs/48468548216"
+    }
+]

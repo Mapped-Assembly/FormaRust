@@ -1,0 +1,338 @@
+[
+  {
+    "seed": 5101,
+    "passed": false,
+    "diagnostic": {
+      "action_id": "close_gripper",
+      "code": "penetration_limit",
+      "epoch": "so101-fixture",
+      "fault_revision": 2530,
+      "feedback_valid": false,
+      "last_valid_revision": 2529,
+      "last_valid_time_s": 5.051999999999666,
+      "message": "EXECUTION at runtime: Physical penetration limit exceeded",
+      "penetration": {
+        "known_violating_pair_count": 1,
+        "limit_mm": 3,
+        "measured_max_mm": 3.0387327505739874,
+        "normal_force_semantics": "aggregate_pair_normal_force_n",
+        "pair_telemetry_complete": true,
+        "truncated": false,
+        "violating_pairs": [
+          {
+            "geometry_pair": [
+              "part-b76b_geom",
+              "table"
+            ],
+            "normal_force_n": 13.865266741851872,
+            "penetration_mm": 3.0387327505739874,
+            "scoped_body_pair": [
+              "part-b76b",
+              null
+            ]
+          }
+        ],
+        "withheld_pair_count": 0
+      },
+      "request_id": "agent-3",
+      "sample_time_s": 5.053999999999665,
+      "source": "rejected_physics_sample",
+      "version": 1
+    },
+    "error": "AssertionError [ERR_ASSERTION]: .fault_revision: 2530 != 2522\n    at compare (file:///tmp/forma61/scripts/test-grasp-diagnostics.mjs:19:3)\n    at compare (file:///tmp/forma61/scripts/test-grasp-diagnostics.mjs:23:33)\n    at file:///tmp/forma61/scripts/test-grasp-diagnostics.mjs:55:3"
+  },
+  {
+    "seed": 5104,
+    "passed": false,
+    "diagnostic": {
+      "action_id": "close_gripper",
+      "code": "penetration_limit",
+      "epoch": "so101-fixture",
+      "fault_revision": 2295,
+      "feedback_valid": false,
+      "last_valid_revision": 2294,
+      "last_valid_time_s": 4.581999999999717,
+      "message": "EXECUTION at runtime: Physical penetration limit exceeded",
+      "penetration": {
+        "known_violating_pair_count": 1,
+        "limit_mm": 3,
+        "measured_max_mm": 3.036705257935807,
+        "normal_force_semantics": "aggregate_pair_normal_force_n",
+        "pair_telemetry_complete": true,
+        "truncated": false,
+        "violating_pairs": [
+          {
+            "geometry_pair": [
+              "part-8a07_geom",
+              "table"
+            ],
+            "normal_force_n": 14.386264755295665,
+            "penetration_mm": 3.036705257935807,
+            "scoped_body_pair": [
+              "part-8a07",
+              null
+            ]
+          }
+        ],
+        "withheld_pair_count": 0
+      },
+      "request_id": "agent-3",
+      "sample_time_s": 4.583999999999717,
+      "source": "rejected_physics_sample",
+      "version": 1
+    },
+    "error": "AssertionError [ERR_ASSERTION]: .fault_revision: 2295 != 2292\n    at compare (file:///tmp/forma61/scripts/test-grasp-diagnostics.mjs:19:3)\n    at compare (file:///tmp/forma61/scripts/test-grasp-diagnostics.mjs:23:33)\n    at file:///tmp/forma61/scripts/test-grasp-diagnostics.mjs:55:3"
+  },
+  {
+    "seed": 5105,
+    "passed": false,
+    "diagnostic": {
+      "action_id": "close_gripper",
+      "code": "penetration_limit",
+      "epoch": "so101-fixture",
+      "fault_revision": 2444,
+      "feedback_valid": false,
+      "last_valid_revision": 2443,
+      "last_valid_time_s": 4.879999999999685,
+      "message": "EXECUTION at runtime: Physical penetration limit exceeded",
+      "penetration": {
+        "known_violating_pair_count": 1,
+        "limit_mm": 3,
+        "measured_max_mm": 3.0125584912715464,
+        "normal_force_semantics": "aggregate_pair_normal_force_n",
+        "pair_telemetry_complete": true,
+        "truncated": false,
+        "violating_pairs": [
+          {
+            "geometry_pair": [
+              "part-7818_geom",
+              "table"
+            ],
+            "normal_force_n": 11.735177082585743,
+            "penetration_mm": 3.0125584912715464,
+            "scoped_body_pair": [
+              "part-7818",
+              null
+            ]
+          }
+        ],
+        "withheld_pair_count": 0
+      },
+      "request_id": "agent-3",
+      "sample_time_s": 4.881999999999684,
+      "source": "rejected_physics_sample",
+      "version": 1
+    },
+    "error": "AssertionError [ERR_ASSERTION]: .fault_revision: 2444 != 2465\n    at compare (file:///tmp/forma61/scripts/test-grasp-diagnostics.mjs:19:3)\n    at compare (file:///tmp/forma61/scripts/test-grasp-diagnostics.mjs:23:33)\n    at file:///tmp/forma61/scripts/test-grasp-diagnostics.mjs:55:3"
+  },
+  {
+    "seed": 5107,
+    "passed": false,
+    "diagnostic": {
+      "action_id": "close_gripper",
+      "code": "penetration_limit",
+      "epoch": "so101-fixture",
+      "fault_revision": 1998,
+      "feedback_valid": false,
+      "last_valid_revision": 1997,
+      "last_valid_time_s": 3.9879999999997824,
+      "message": "EXECUTION at runtime: Physical penetration limit exceeded",
+      "penetration": {
+        "known_violating_pair_count": 1,
+        "limit_mm": 3,
+        "measured_max_mm": 3.0127199939547453,
+        "normal_force_semantics": "aggregate_pair_normal_force_n",
+        "pair_telemetry_complete": true,
+        "truncated": false,
+        "violating_pairs": [
+          {
+            "geometry_pair": [
+              "part-91b3_geom",
+              "table"
+            ],
+            "normal_force_n": 16.320895015297808,
+            "penetration_mm": 3.0127199939547453,
+            "scoped_body_pair": [
+              "part-91b3",
+              null
+            ]
+          }
+        ],
+        "withheld_pair_count": 0
+      },
+      "request_id": "agent-4",
+      "sample_time_s": 3.989999999999782,
+      "source": "rejected_physics_sample",
+      "version": 1
+    },
+    "error": "AssertionError [ERR_ASSERTION]: .fault_revision: 1998 != 2003\n    at compare (file:///tmp/forma61/scripts/test-grasp-diagnostics.mjs:19:3)\n    at compare (file:///tmp/forma61/scripts/test-grasp-diagnostics.mjs:23:33)\n    at file:///tmp/forma61/scripts/test-grasp-diagnostics.mjs:55:3"
+  },
+  {
+    "seed": 5108,
+    "passed": false,
+    "diagnostic": {
+      "action_id": "close_gripper",
+      "code": "penetration_limit",
+      "epoch": "so101-fixture",
+      "fault_revision": 2230,
+      "feedback_valid": false,
+      "last_valid_revision": 2229,
+      "last_valid_time_s": 4.451999999999732,
+      "message": "EXECUTION at runtime: Physical penetration limit exceeded",
+      "penetration": {
+        "known_violating_pair_count": 1,
+        "limit_mm": 3,
+        "measured_max_mm": 3.0190212676216506,
+        "normal_force_semantics": "aggregate_pair_normal_force_n",
+        "pair_telemetry_complete": true,
+        "truncated": false,
+        "violating_pairs": [
+          {
+            "geometry_pair": [
+              "part-3aab_geom",
+              "table"
+            ],
+            "normal_force_n": 17.46056499931863,
+            "penetration_mm": 3.0190212676216506,
+            "scoped_body_pair": [
+              "part-3aab",
+              null
+            ]
+          }
+        ],
+        "withheld_pair_count": 0
+      },
+      "request_id": "agent-3",
+      "sample_time_s": 4.4539999999997315,
+      "source": "rejected_physics_sample",
+      "version": 1
+    },
+    "error": "AssertionError [ERR_ASSERTION]: .fault_revision: 2230 != 2226\n    at compare (file:///tmp/forma61/scripts/test-grasp-diagnostics.mjs:19:3)\n    at compare (file:///tmp/forma61/scripts/test-grasp-diagnostics.mjs:23:33)\n    at file:///tmp/forma61/scripts/test-grasp-diagnostics.mjs:55:3"
+  },
+  {
+    "seed": 5109,
+    "passed": false,
+    "diagnostic": {
+      "action_id": "close_gripper",
+      "code": "penetration_limit",
+      "epoch": "so101-fixture",
+      "fault_revision": 2006,
+      "feedback_valid": false,
+      "last_valid_revision": 2005,
+      "last_valid_time_s": 4.003999999999781,
+      "message": "EXECUTION at runtime: Physical penetration limit exceeded",
+      "penetration": {
+        "known_violating_pair_count": 1,
+        "limit_mm": 3,
+        "measured_max_mm": 3.0113202114100766,
+        "normal_force_semantics": "aggregate_pair_normal_force_n",
+        "pair_telemetry_complete": true,
+        "truncated": false,
+        "violating_pairs": [
+          {
+            "geometry_pair": [
+              "part-7287_geom",
+              "table"
+            ],
+            "normal_force_n": 14.063848572239252,
+            "penetration_mm": 3.0113202114100766,
+            "scoped_body_pair": [
+              "part-7287",
+              null
+            ]
+          }
+        ],
+        "withheld_pair_count": 0
+      },
+      "request_id": "agent-3",
+      "sample_time_s": 4.005999999999781,
+      "source": "rejected_physics_sample",
+      "version": 1
+    },
+    "error": "AssertionError [ERR_ASSERTION]: .fault_revision: 2006 != 2003\n    at compare (file:///tmp/forma61/scripts/test-grasp-diagnostics.mjs:19:3)\n    at compare (file:///tmp/forma61/scripts/test-grasp-diagnostics.mjs:23:33)\n    at file:///tmp/forma61/scripts/test-grasp-diagnostics.mjs:55:3"
+  },
+  {
+    "seed": 5110,
+    "passed": false,
+    "diagnostic": {
+      "action_id": "close_gripper",
+      "code": "penetration_limit",
+      "epoch": "so101-fixture",
+      "fault_revision": 2233,
+      "feedback_valid": false,
+      "last_valid_revision": 2232,
+      "last_valid_time_s": 4.457999999999731,
+      "message": "EXECUTION at runtime: Physical penetration limit exceeded",
+      "penetration": {
+        "known_violating_pair_count": 1,
+        "limit_mm": 3,
+        "measured_max_mm": 3.0096822828676735,
+        "normal_force_semantics": "aggregate_pair_normal_force_n",
+        "pair_telemetry_complete": true,
+        "truncated": false,
+        "violating_pairs": [
+          {
+            "geometry_pair": [
+              "part-2fee_geom",
+              "table"
+            ],
+            "normal_force_n": 14.041888804450162,
+            "penetration_mm": 3.0096822828676735,
+            "scoped_body_pair": [
+              "part-2fee",
+              null
+            ]
+          }
+        ],
+        "withheld_pair_count": 0
+      },
+      "request_id": "agent-3",
+      "sample_time_s": 4.459999999999731,
+      "source": "rejected_physics_sample",
+      "version": 1
+    },
+    "error": "AssertionError [ERR_ASSERTION]: .fault_revision: 2233 != 2229\n    at compare (file:///tmp/forma61/scripts/test-grasp-diagnostics.mjs:19:3)\n    at compare (file:///tmp/forma61/scripts/test-grasp-diagnostics.mjs:23:33)\n    at file:///tmp/forma61/scripts/test-grasp-diagnostics.mjs:55:3"
+  },
+  {
+    "seed": 5111,
+    "passed": false,
+    "diagnostic": {
+      "action_id": "close_gripper",
+      "code": "penetration_limit",
+      "epoch": "so101-fixture",
+      "fault_revision": 1686,
+      "feedback_valid": false,
+      "last_valid_revision": 1685,
+      "last_valid_time_s": 3.363999999999851,
+      "message": "EXECUTION at runtime: Physical penetration limit exceeded",
+      "penetration": {
+        "known_violating_pair_count": 1,
+        "limit_mm": 3,
+        "measured_max_mm": 3.0050095770820464,
+        "normal_force_semantics": "aggregate_pair_normal_force_n",
+        "pair_telemetry_complete": true,
+        "truncated": false,
+        "violating_pairs": [
+          {
+            "geometry_pair": [
+              "part-29de_geom",
+              "table"
+            ],
+            "normal_force_n": 10.317880337715788,
+            "penetration_mm": 3.0050095770820464,
+            "scoped_body_pair": [
+              "part-29de",
+              null
+            ]
+          }
+        ],
+        "withheld_pair_count": 0
+      },
+      "request_id": "agent-3",
+      "sample_time_s": 3.365999999999851,
+      "source": "rejected_physics_sample",
+      "version": 1
+    },
+    "error": "AssertionError [ERR_ASSERTION]: .fault_revision: 1686 != 2057\n    at compare (file:///tmp/forma61/scripts/test-grasp-diagnostics.mjs:19:3)\n    at compare (file:///tmp/forma61/scripts/test-grasp-diagnostics.mjs:23:33)\n    at file:///tmp/forma61/scripts/test-grasp-diagnostics.mjs:55:3"
+  }
+]

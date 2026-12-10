@@ -1,0 +1,15 @@
+{
+  "tested_sha": "133abe4af90ae29a4733cddfcd3e1320fd99dd8d",
+  "baseline_sha": "c6d6da7161f40572bd0907fa8d2b426ad4ec5ca6",
+  "provider_requests": 0,
+  "native_engine": "3.3.7",
+  "wasm_engine": "4.1.0",
+  "fixture_hashes_verified": 12,
+  "native_baseline_replays_passed": 12,
+  "preserved_guard_failures": 8,
+  "wasm_semantic_identity_checks_passed": 8,
+  "wasm_baseline_exact_comparisons_passed": 8,
+  "cross_engine_exact_numeric_parity": false,
+  "native_binary_sha256": "b9526bcbac72fcb1f24f3504f4c43748346c5745842dec1dbbac9551f2440419",
+  "wasm_binary_sha256": "59a486d5dcc1cb3d1dd565f77b1c933d9283ec5cc01ad99b449a07ad07a9baf8"
+}

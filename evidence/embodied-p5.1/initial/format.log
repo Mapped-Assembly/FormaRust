@@ -1,0 +1,234 @@
+Diff in /tmp/forma61/crates/forma-core/src/execution.rs:877:
+         if let Some(f) = sample {
+             if code == "penetration_limit" {
+                 let limit = self.limits["penetration_mm"].as_f64();
+[31m-                let measured = f.observations.get("max_penetration_mm").copied().filter(|v| v.is_finite());
+(B[m[32m+                let measured = f
+(B[m[32m+                    .observations
+(B[m[32m+                    .get("max_penetration_mm")
+(B[m[32m+                    .copied()
+(B[m[32m+                    .filter(|v| v.is_finite());
+(B[m                 let mut pairs = Vec::new();
+                 for (key, depth) in &f.observations {
+[31m-                    let Some(encoded) = key.strip_prefix("penetration_pair_mm:") else { continue };
+(B[m[31m-                    let Ok(pair) = serde_json::from_str::<[String; 2]>(encoded) else { continue };
+(B[m[31m-                    if !depth.is_finite() || !limit.is_some_and(|v| *depth > v) { continue; }
+(B[m[31m-                    let force = f.observations.get(&format!("contact:{encoded}")).copied().filter(|v| v.is_finite());
+(B[m[31m-                    pairs.push(json!({"geometry_pair":pair,"penetration_mm":depth,"normal_force_n":force}));
+(B[m[32m+                    let Some(encoded) = key.strip_prefix("penetration_pair_mm:") else {
+(B[m[32m+                        continue;
+(B[m[32m+                    };
+(B[m[32m+                    let Ok(pair) = serde_json::from_str::<[String; 2]>(encoded) else {
+(B[m[32m+                        continue;
+(B[m[32m+                    };
+(B[m[32m+                    if !depth.is_finite() || !limit.is_some_and(|v| *depth > v) {
+(B[m[32m+                        continue;
+(B[m[32m+                    }
+(B[m[32m+                    let force = f
+(B[m[32m+                        .observations
+(B[m[32m+                        .get(&format!("contact:{encoded}"))
+(B[m[32m+                        .copied()
+(B[m[32m+                        .filter(|v| v.is_finite());
+(B[m[32m+                    pairs.push(
+(B[m[32m+                        json!({"geometry_pair":pair,"penetration_mm":depth,"normal_force_n":force}),
+(B[m[32m+                    );
+(B[m                 }
+[31m-                pairs.sort_by(|a,b| b["penetration_mm"].as_f64().unwrap().total_cmp(&a["penetration_mm"].as_f64().unwrap()));
+(B[m[32m+                pairs.sort_by(|a, b| {
+(B[m[32m+                    b["penetration_mm"]
+(B[m[32m+                        .as_f64()
+(B[m[32m+                        .unwrap()
+(B[m[32m+                        .total_cmp(&a["penetration_mm"].as_f64().unwrap())
+(B[m[32m+                });
+(B[m                 let count = pairs.len();
+                 pairs.truncate(32);
+                 diagnostic["penetration"] = json!({"measured_max_mm":measured,"limit_mm":limit,
+Diff in /tmp/forma61/crates/forma-core/src/execution.rs:898:
+             if code == "joint_excursion_limit" {
+                 let mut violations = Vec::new();
+                 for (index, [position, lower, upper, factor]) in f.joints.iter().enumerate() {
+[31m-                    let (key, unit) = if *factor == 0.001 { ("joint_linear_mm", "mm") } else { ("joint_angular_degree", "degree") };
+(B[m[32m+                    let (key, unit) = if *factor == 0.001 {
+(B[m[32m+                        ("joint_linear_mm", "mm")
+(B[m[32m+                    } else {
+(B[m[32m+                        ("joint_angular_degree", "degree")
+(B[m[32m+                    };
+(B[m                     let limit = self.limits[key].as_f64();
+[31m-                    if ![position,lower,upper,factor].iter().all(|v|v.is_finite()) || *factor<=0.0 {
+(B[m[31m-                        violations.push(json!({"limited_joint_index":index,"measurement_valid":false}));
+(B[m[32m+                    if ![position, lower, upper, factor]
+(B[m[32m+                        .iter()
+(B[m[32m+                        .all(|v| v.is_finite())
+(B[m[32m+                        || *factor <= 0.0
+(B[m[32m+                    {
+(B[m[32m+                        violations
+(B[m[32m+                            .push(json!({"limited_joint_index":index,"measurement_valid":false}));
+(B[m                         continue;
+                     }
+[31m-                    let excursion = (lower-position).max(position-upper).max(0.0)/factor;
+(B[m[31m-                    if limit.is_some_and(|v|excursion>v) {
+(B[m[31m-                        violations.push(json!({"limited_joint_index":index,"measurement_valid":true,"unit":unit,
+(B[m[32m+                    let excursion = (lower - position).max(position - upper).max(0.0) / factor;
+(B[m[32m+                    if limit.is_some_and(|v| excursion > v) {
+(B[m[32m+                        violations.push(
+(B[m[32m+                            json!({"limited_joint_index":index,"measurement_valid":true,"unit":unit,
+(B[m                             "position":position/factor,"lower":lower/factor,"upper":upper/factor,
+[31m-                            "excursion":excursion,"limit":limit}));
+(B[m[32m+                            "excursion":excursion,"limit":limit}),
+(B[m[32m+                        );
+(B[m                     }
+                 }
+                 diagnostic["joint_violations"] = json!(violations);
+Diff in /tmp/forma61/crates/forma-core/src/execution.rs:985:
+                 let before = pairs.len();
+                 pairs.retain(|pair| {
+                     pair["geometry_pair"].as_array().is_some_and(|names| {
+[31m-                        names.iter().all(|name| {
+(B[m[31m-                            name.as_str().is_some_and(|g| geoms.contains(g))
+(B[m[31m-                        })
+(B[m[32m+                        names
+(B[m[32m+                            .iter()
+(B[m[32m+                            .all(|name| name.as_str().is_some_and(|g| geoms.contains(g)))
+(B[m                     })
+                 });
+                 let withheld = before - pairs.len();
+Diff in /tmp/forma61/crates/forma-core/tests/fault-diagnostics.rs:29:
+         "physical_limits":{"penetration_mm":3.0,"joint_linear_mm":1.0,"joint_angular_degree":1.0}});
+     let pin = format!("{:x}", Sha256::digest(serde_json::to_vec(&config).unwrap()));
+     let package = json!({"format":"forma.machine-package","version":1,"definition":definition,
+[31m-        "adapter":{"configuration_sha256":pin},"actions":[{
+(B[m[31m-            "action_id":"move","handler":"move","parameters":{},"parameter_axes":{},
+(B[m[31m-            "targets":{"axis":1.0},"rates":{"axis":10.0},"tool_parameters":[],
+(B[m[31m-            "completion":{"source":"simulated","positions":true,"tolerance":0.01,
+(B[m[31m-            "conditions":[],"dwell_s":0.0,"timeout_s":1.0}
+(B[m[31m-        }]});
+(B[m[32m+    "adapter":{"configuration_sha256":pin},"actions":[{
+(B[m[32m+        "action_id":"move","handler":"move","parameters":{},"parameter_axes":{},
+(B[m[32m+        "targets":{"axis":1.0},"rates":{"axis":10.0},"tool_parameters":[],
+(B[m[32m+        "completion":{"source":"simulated","positions":true,"tolerance":0.01,
+(B[m[32m+        "conditions":[],"dwell_s":0.0,"timeout_s":1.0}
+(B[m[32m+    }]});
+(B[m     Execution::interactive(
+[31m-        &package, &config, 0.01, feedback(0.0, 0.0), "epoch".into(),
+(B[m[31m-        BTreeSet::from(["axis".into()]), BTreeSet::from(["move".into()]),
+(B[m[31m-    ).unwrap()
+(B[m[32m+        &package,
+(B[m[32m+        &config,
+(B[m[32m+        0.01,
+(B[m[32m+        feedback(0.0, 0.0),
+(B[m[32m+        "epoch".into(),
+(B[m[32m+        BTreeSet::from(["axis".into()]),
+(B[m[32m+        BTreeSet::from(["move".into()]),
+(B[m[32m+    )
+(B[m[32m+    .unwrap()
+(B[m }
+ 
+ struct OneSample(Feedback, usize);
+Diff in /tmp/forma61/crates/forma-core/tests/fault-diagnostics.rs:50:
+ }
+ 
+ fn dispatch(runtime: &mut Execution) -> Value {
+[31m-    runtime.dispatch(ActionRequest {
+(B[m[31m-        request_id: "request".into(), epoch: "epoch".into(),
+(B[m[31m-        expected_revision: 0, action_id: "move".into(), parameters: BTreeMap::new(),
+(B[m[31m-    }).unwrap()
+(B[m[32m+    runtime
+(B[m[32m+        .dispatch(ActionRequest {
+(B[m[32m+            request_id: "request".into(),
+(B[m[32m+            epoch: "epoch".into(),
+(B[m[32m+            expected_revision: 0,
+(B[m[32m+            action_id: "move".into(),
+(B[m[32m+            parameters: BTreeMap::new(),
+(B[m[32m+        })
+(B[m[32m+        .unwrap()
+(B[m }
+ 
+ #[test]
+Diff in /tmp/forma61/crates/forma-core/tests/fault-diagnostics.rs:73:
+     assert_eq!(diagnostic["feedback_valid"], false);
+     assert_eq!(diagnostic["penetration"]["measured_max_mm"], 3.25);
+     assert_eq!(diagnostic["penetration"]["limit_mm"], 3.0);
+[31m-    assert_eq!(diagnostic["penetration"]["violating_pairs"][0]["geometry_pair"], json!(["jaw","payload"]));
+(B[m[31m-    assert_eq!(diagnostic["penetration"]["violating_pairs"][0]["normal_force_n"], 12.0);
+(B[m[32m+    assert_eq!(
+(B[m[32m+        diagnostic["penetration"]["violating_pairs"][0]["geometry_pair"],
+(B[m[32m+        json!(["jaw", "payload"])
+(B[m[32m+    );
+(B[m[32m+    assert_eq!(
+(B[m[32m+        diagnostic["penetration"]["violating_pairs"][0]["normal_force_n"],
+(B[m[32m+        12.0
+(B[m[32m+    );
+(B[m     assert_eq!(snapshot["requests"][0]["fault_diagnostic"], *diagnostic);
+     assert_eq!(snapshot["feedback"]["time_s"], 0.0);
+     assert!(runtime.observation_feedback().is_err());
+Diff in /tmp/forma61/crates/forma-core/tests/fault-diagnostics.rs:81:
+[31m-    let scoped = runtime.scoped_fault_diagnostic(&BTreeSet::from(["jaw".into()])).unwrap();
+(B[m[32m+    let scoped = runtime
+(B[m[32m+        .scoped_fault_diagnostic(&BTreeSet::from(["jaw".into()]))
+(B[m[32m+        .unwrap();
+(B[m     assert_eq!(scoped["penetration"]["violating_pairs"], json!([]));
+     assert_eq!(scoped["penetration"]["withheld_pair_count"], 1);
+     assert!(runtime.start().is_err());
+Diff in /tmp/forma61/crates/forma-service/src/physics.rs:463:
+     {
+         let m = unsafe { &*engine.model };
+         for pair in pairs.iter_mut() {
+[31m-            let names: [String; 2] =
+(B[m[31m-                serde_json::from_value(pair["geometry_pair"].clone()).ok()?;
+(B[m[32m+            let names: [String; 2] = serde_json::from_value(pair["geometry_pair"].clone()).ok()?;
+(B[m             let bodies: Vec<Option<String>> = names
+                 .iter()
+                 .map(|name| {
+Diff in /tmp/forma61/crates/forma-service/src/physics.rs:471:
+                     let id = (0..m.ngeom as usize).find(|&i| engine.name(5, i) == *name)?;
+                     let body = engine.name(1, unsafe { *m.geom_bodyid.add(id) } as usize);
+[31m-                    request.scope.bodies.iter().find_map(|(id, native)| {
+(B[m[31m-                        (native == &body).then(|| id.clone())
+(B[m[31m-                    })
+(B[m[32m+                    request
+(B[m[32m+                        .scope
+(B[m[32m+                        .bodies
+(B[m[32m+                        .iter()
+(B[m[32m+                        .find_map(|(id, native)| (native == &body).then(|| id.clone()))
+(B[m                 })
+                 .collect();
+             pair["scoped_body_pair"] = json!(bodies);
+Diff in /tmp/forma61/crates/forma-service/src/physics.rs:555:
+                     Ok(json!({"observation":observation,"capabilities":capabilities}))
+                 }
+                 Some("capabilities") => Ok(execution.interactive_capabilities()?),
+[31m-                Some("fault_diagnostic") => Ok(json!({"fault_diagnostic":scoped_fault(&engine, &request, &execution)})),
+(B[m[32m+                Some("fault_diagnostic") => {
+(B[m[32m+                    Ok(json!({"fault_diagnostic":scoped_fault(&engine, &request, &execution)}))
+(B[m[32m+                }
+(B[m                 Some("wait") => {
+                     let snapshot = execution.snapshot();
+                     if command["epoch"] != snapshot["epoch"]
+Diff in /tmp/forma61/crates/forma-service/src/physics.rs:805:
+                         .ok_or("Invalid receipt")?
+                         .remove("feedback");
+                     if current["status"] == "faulted" {
+[31m-                        scoped_receipt["fault_diagnostic"] = json!(scoped_fault(&engine, &request, &execution));
+(B[m[32m+                        scoped_receipt["fault_diagnostic"] =
+(B[m[32m+                            json!(scoped_fault(&engine, &request, &execution));
+(B[m                     }
+                     Ok(json!({"receipt":scoped_receipt,"status":snapshot["status"],
+                         "observation":observation,"feedback_valid":current["feedback_valid"],
+Diff in /tmp/forma61/crates/forma-wasm/src/lib.rs:130:
+     }
+     fn diagnostic_value(&self) -> serde_json::Value {
+         match &self.diagnostic_scope {
+[31m-            Some(scope) => self.execution.scoped_fault_diagnostic(scope).unwrap_or_default(),
+(B[m[31m-            None => self.execution.fault_diagnostic().cloned().unwrap_or_default(),
+(B[m[32m+            Some(scope) => self
+(B[m[32m+                .execution
+(B[m[32m+                .scoped_fault_diagnostic(scope)
+(B[m[32m+                .unwrap_or_default(),
+(B[m[32m+            None => self
+(B[m[32m+                .execution
+(B[m[32m+                .fault_diagnostic()
+(B[m[32m+                .cloned()
+(B[m[32m+                .unwrap_or_default(),
+(B[m         }
+     }
+     /// Read the retained diagnostic without advancing or resuming the engine.
