@@ -1,0 +1,34 @@
+{
+  "tuning_cases": [
+    "failure-5101",
+    "failure-5107",
+    "reference-5102"
+  ],
+  "held_out_count": 18,
+  "policies": {
+    "hold-2n": 2.0,
+    "hold-5n": 5.0
+  },
+  "selection_rule": "Native tuning only: most retained lifts, then fewest terminal faults across all phases, then most closures, then lexical policy name.",
+  "closure_policy": {
+    "maximum_force_n": 15,
+    "approach_rate_fraction": 0.4,
+    "unload_rate_fraction": 1,
+    "penetration_stop_fraction": 0.65
+  },
+  "hold_thresholds": {
+    "slip_warning_mm": 2,
+    "slip_loss_mm": 8,
+    "slip_warning_deg": 10,
+    "slip_loss_deg": 30,
+    "loss_dwell_s": 0.1
+  },
+  "reference_rule": "First body of the package-declared first jaw group; fixed before evaluation.",
+  "lift": {
+    "scene_y_m": 0.05,
+    "required_payload_rise_m": 0.03,
+    "wait_s": 1,
+    "maximum_retention_height_change_m": 0.01
+  },
+  "note": "The same three tuning cases as V2; remaining configurations are held out for this policy selection, not unseen historically. No inference."
+}

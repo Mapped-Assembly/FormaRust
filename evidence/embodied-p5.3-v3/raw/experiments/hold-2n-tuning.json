@@ -1,0 +1,41 @@
+[
+  {
+    "id": "failure-5101",
+    "fixture": "/home/isayah/forma-p53-v3/experiments/fixtures/hold-2n/fixture-00",
+    "session": "/home/isayah/forma-p53-v3/inputs/sessions/session-00.json",
+    "object_id": "part-b76b",
+    "expected": "physical_fault",
+    "legacy": false,
+    "generation": "v3",
+    "skip_preview": true,
+    "record_samples": true,
+    "split": "tuning",
+    "policy": "hold-2n"
+  },
+  {
+    "id": "failure-5107",
+    "fixture": "/home/isayah/forma-p53-v3/experiments/fixtures/hold-2n/fixture-03",
+    "session": "/home/isayah/forma-p53-v3/inputs/sessions/session-03.json",
+    "object_id": "part-91b3",
+    "expected": "physical_fault",
+    "legacy": false,
+    "generation": "v3",
+    "skip_preview": true,
+    "record_samples": true,
+    "split": "tuning",
+    "policy": "hold-2n"
+  },
+  {
+    "id": "reference-5102",
+    "fixture": "/home/isayah/forma-p53-v3/experiments/fixtures/hold-2n/fixture-08",
+    "session": "/home/isayah/forma-p53-v3/inputs/sessions/session-09.json",
+    "object_id": "part-f4df",
+    "expected": "completed",
+    "legacy": false,
+    "generation": "v3",
+    "skip_preview": true,
+    "record_samples": true,
+    "split": "tuning",
+    "policy": "hold-2n"
+  }
+]

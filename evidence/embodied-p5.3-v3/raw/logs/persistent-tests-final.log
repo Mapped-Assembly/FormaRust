@@ -1,0 +1,15 @@
+   Compiling forma-core v0.1.0 (/home/isayah/forma-p53-v3/repo/crates/forma-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.39s
+     Running tests/persistent-grasp.rs (target/debug/deps/persistent_grasp-97ab429e8a22e17e)
+
+running 7 tests
+test nonzero_baseline_is_rigid_motion_invariant_and_rotation_wraps_at_pi ... ok
+test interrupted_contact_recovers_before_dwell_but_hard_fault_stops ... ok
+test malformed_rotation_is_unknown_not_zero_slip ... ok
+test rotational_slip_is_relative_and_latched ... ok
+test unknown_telemetry_unloads_then_latches_loss ... ok
+test translation_warning_corrects_and_loss_latches_until_regrasp ... ok
+test regulates_force_during_arm_movement_and_waiting ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+

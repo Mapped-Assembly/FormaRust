@@ -1,0 +1,65 @@
+[
+  {
+    "id": "gantry-release-regrasp",
+    "fixture": "/home/isayah/forma-p53-v3/experiments/fixtures/hold-2n/fixture-12",
+    "session": "/home/isayah/forma-p53-v3/inputs/sessions/session-20.json",
+    "object_id": "cube",
+    "expected": "completed",
+    "legacy": false,
+    "generation": "v3",
+    "skip_preview": true,
+    "record_samples": true,
+    "split": "probe",
+    "policy": "hold-2n",
+    "release_cycle": true
+  },
+  {
+    "id": "gantry-matched",
+    "fixture": "/home/isayah/forma-p53-v3/experiments/fixtures/hold-2n/fixture-12",
+    "session": "/home/isayah/forma-p53-v3/inputs/sessions/session-20.json",
+    "object_id": "cube",
+    "expected": "completed",
+    "legacy": false,
+    "generation": "v3",
+    "skip_preview": false,
+    "record_samples": true,
+    "split": "probe",
+    "policy": "hold-2n",
+    "matched": true
+  },
+  {
+    "id": "gantry-empty-space",
+    "fixture": "/home/isayah/forma-p53-v3/experiments/fixtures/hold-2n/fixture-12",
+    "session": "/home/isayah/forma-p53-v3/inputs/sessions/session-20.json",
+    "object_id": "cube",
+    "expected": "completed",
+    "policy": "policy-b",
+    "split": "probe",
+    "preclosure_pose": [
+      0.1,
+      0.08,
+      0.0
+    ],
+    "generation": "v3",
+    "record_samples": true,
+    "skip_preview": true
+  },
+  {
+    "id": "gantry-empty-space-matched",
+    "fixture": "/home/isayah/forma-p53-v3/experiments/fixtures/hold-2n/fixture-12",
+    "session": "/home/isayah/forma-p53-v3/inputs/sessions/session-20.json",
+    "object_id": "cube",
+    "expected": "completed",
+    "policy": "policy-b",
+    "split": "probe",
+    "preclosure_pose": [
+      0.1,
+      0.08,
+      0.0
+    ],
+    "matched": true,
+    "generation": "v3",
+    "record_samples": true,
+    "skip_preview": false
+  }
+]
