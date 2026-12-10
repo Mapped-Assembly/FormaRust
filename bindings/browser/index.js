@@ -102,6 +102,7 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
    model:{format:'forma.physics-scene',units:'mm',up_axis:'Z',handedness:'right',configuration_sha256:pin,bodies,meshes,geoms},
    engineVersion:mj.mj_versionString(),
    start:()=>runtime.start(),pause:()=>runtime.pause(),cancel:()=>runtime.cancel(),advance:seconds=>runtime.advance(seconds),snapshot:()=>JSON.parse(runtime.snapshot()),
+    faultDiagnostic:()=>JSON.parse(runtime.fault_diagnostic()),
     observe:request=>JSON.parse(runtime.observe(JSON.stringify(request))),
     dispatch:action=>JSON.parse(runtime.dispatch(JSON.stringify(action))),
     setGripper:(action,request)=>JSON.parse(runtime.set_gripper(JSON.stringify(action),JSON.stringify(request))),
