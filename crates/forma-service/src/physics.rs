@@ -524,17 +524,46 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                     {
                         return Err("Stale wait request".into());
                     }
-                    execution.wait(
-                        command["seconds"].as_f64().ok_or("Missing wait seconds")?,
-                        &mut engine,
-                    )?;
+                    let seconds = command["seconds"].as_f64().ok_or("Missing wait seconds")?;
+                    // Preserve the original wait contract. Optional evidence uses the
+                    // same core hold operation, not a second physical stepping path.
+                    if !seconds.is_finite() || seconds <= 0.0 || seconds > 2.0 {
+                        return Err("Invalid wait duration".into());
+                    }
+                    let mut recorded_observations = Vec::new();
+                    if command["record_observations"] == true {
+                        let dt = unsafe { (*engine.model).opt.timestep };
+                        let steps = (seconds / dt + 1e-9).floor() as usize;
+                        if steps == 0 {
+                            return Err("Wait shorter than one physics step".into());
+                        }
+                        let batch = (0.02 / dt).floor().max(1.0) as usize;
+                        let mut remaining = steps;
+                        while remaining > 0 {
+                            let count = remaining.min(batch);
+                            execution.wait(count as f64 * dt, &mut engine)?;
+                            request.identity.runtime_revision = execution.snapshot()["runtime_revision"]
+                                .as_u64()
+                                .ok_or("Missing revision")?;
+                            recorded_observations.push(
+                                request.project(&config, execution.observation_feedback()?)?,
+                            );
+                            remaining -= count;
+                        }
+                    } else {
+                        execution.wait(seconds, &mut engine)?;
+                    }
                     request.identity.runtime_revision = execution.snapshot()["runtime_revision"]
                         .as_u64()
                         .ok_or("Missing revision")?;
-                    Ok(
-                        json!({"observation":request.project(&config, execution.observation_feedback()?)?,
-                        "controls_maintained":true}),
-                    )
+                    let mut result = json!({
+                        "observation": request.project(&config, execution.observation_feedback()?)?,
+                        "controls_maintained": true
+                    });
+                    if command["record_observations"] == true {
+                        result["recorded_observations"] = json!(recorded_observations);
+                    }
+                    Ok(result)
                 }
                 Some("check_reachability") => {
                     execution.observation_feedback()?;
