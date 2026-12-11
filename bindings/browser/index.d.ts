@@ -39,6 +39,7 @@ export interface RuntimeHandle {
 export function openRuntime(files:Map<string,Uint8Array>,packagePath?:string,taskPath?:string|null,wasmOptions?:unknown):Promise<RuntimeHandle & {
  advance(seconds:number):void; observe(request:unknown):unknown;
  checkGraspFeasibility(goal:GraspGoal):GraspFeasibility;
+ checkTrajectoryFeasibility(goal:TrajectoryGoal):TrajectoryFeasibility;
  /** Copied engine integration state for trusted host diagnostics, not agent authority. */
  integrationState():{spec:number;values:number[]}|null;
 }>;
@@ -49,3 +50,25 @@ export function openScene(document:unknown,id:string):Promise<Scene>;
 
 /** Initialize WASM before handling synchronous editor input. */
 export function sceneFactory():Promise<(document:unknown,id:string)=>Scene>;
+
+/** Revision-pinned authorized package motion or Cartesian proposal. */
+export interface TrajectoryGoal {
+ epoch:string;
+ expected_revision:number;
+ action_id:string;
+ parameters?:Record<string,number>;
+ position_scene_m?:[number,number,number];
+ tool_z_scene?:[number,number,number];
+}
+/** Advisory sampled forecast; never a continuous clearance certificate. */
+export interface TrajectoryFeasibility {
+ status:string;
+ executed:false;
+ preview_only:true;
+ path_verified:false;
+ runtime_revision?:number;
+ epoch?:string;
+ physics_steps?:number;
+ contact_changes?:unknown[];
+ predicted_grasp_loss?:boolean;
+}

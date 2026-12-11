@@ -117,6 +117,29 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
     dispatch:action=>JSON.parse(runtime.dispatch(JSON.stringify(action))),
     setGripper:(action,request)=>JSON.parse(runtime.set_gripper(JSON.stringify(action),JSON.stringify(request))),
     wait:(epoch,revision,seconds)=>runtime.wait(epoch,BigInt(revision),seconds),
+    checkTrajectoryFeasibility:(goal)=>{
+     const requestText=text('observation.json'),request=JSON.parse(requestText);
+     const scratch=new mj.MjData(model);
+     let fkData=null;
+     try{
+      const copyMethod=copyIntegrationState(mj,model,data,scratch);
+      if(!copyMethod)return {status:'unavailable',executed:false,preview_only:true,path_verified:false,reason:'Complete scratch integration-state copy unavailable'};
+      fkData=new mj.MjData(model);
+      const fk=values=>{
+       const site=siteNames.indexOf(request.scope.tcp_site);
+       if(site<0)throw Error('Missing TCP site in compiled model');
+       if(!copyIntegrationState(mj,model,data,fkData))throw Error('Complete scratch integration-state copy unavailable');
+       for(const [id,value] of Object.entries(JSON.parse(values))){
+        const b=bindings.find(b=>b.id===id);if(!b)throw Error('Unknown Cartesian axis');fkData.qpos[b.q]=value;
+       }
+       mj.mj_kinematics(model,fkData);
+       return JSON.stringify({position:slice(fkData.site_xpos,site*3,3),tool_z:[0,1,2].map(i=>fkData.site_xmat[site*9+i*3+2])});
+      };
+      const result=JSON.parse(runtime.check_trajectory_feasibility(requestText,JSON.stringify(goal),fk,controls=>stepData(scratch,controls)));
+      result.integration_state_copy=copyMethod;
+      return result;
+     }finally{fkData?.delete();scratch.delete();}
+    },
     checkGraspFeasibility:(goal)=>{
      // The observation request was pinned at runtime creation, not supplied by the agent.
      const requestText=text('observation.json'),request=JSON.parse(requestText);

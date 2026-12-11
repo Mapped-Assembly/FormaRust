@@ -41,6 +41,9 @@ jobs:
           node scripts/test-execution.mjs
           node scripts/test-grasp-integration-state.mjs
           node scripts/test-grasp-package.mjs
+          python scripts/prepare-trajectory-validation.py /tmp/trajectory
+          node scripts/validate-trajectory.mjs native /tmp/trajectory/cases.json /tmp/trajectory/native target/debug/forma-service
+          node scripts/validate-trajectory.mjs wasm /tmp/trajectory/cases.json /tmp/trajectory/wasm
           python scripts/validate-grasp-feasibility.py target/debug/forma-service fixtures/grasp-gantry/cases.json /tmp/grasp-native
           node scripts/validate-grasp-feasibility.mjs fixtures/grasp-gantry/cases.json /tmp/grasp-wasm
           python scripts/prepare-regulated-closure.py fixtures/grasp-gantry /tmp/regulated-gantry --close-action close_gripper --open-action open_gripper --maximum-force-n 15 --approach-rate-fraction 0.4 --unload-rate-fraction 1 --penetration-stop-fraction 0.65

@@ -1,0 +1,50 @@
+   Compiling forma-core v0.1.0 (/home/isayah/forma-p54/repo/crates/forma-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 6.45s
+     Running tests/trajectory.rs (/home/isayah/forma-p53-v3/repo/target/debug/deps/trajectory-dae1a25c31057ea2)
+
+running 5 tests
+test actual_contact_keys_produce_scoped_evidence_and_missing_telemetry_is_unknown ... FAILED
+test existing_support_contact_is_not_automatically_a_new_collision ... FAILED
+test clear_forecast_is_repeatable_and_live_scheduler_is_unchanged ... FAILED
+test hidden_fault_does_not_disclose_names_or_fault_live_execution ... FAILED
+test stale_unauthorized_gripper_and_parameter_overrides_reject_before_physics ... FAILED
+
+failures:
+
+---- actual_contact_keys_produce_scoped_evidence_and_missing_telemetry_is_unknown stdout ----
+
+thread 'actual_contact_keys_produce_scoped_evidence_and_missing_telemetry_is_unknown' (1783) panicked at crates/forma-core/tests/trajectory.rs:95:6:
+called `Result::unwrap()` on an `Err` value: Error { code: "EXECUTION", path: "runtime", details: None, message: "Invalid bilateral contact participants or force threshold" }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- existing_support_contact_is_not_automatically_a_new_collision stdout ----
+
+thread 'existing_support_contact_is_not_automatically_a_new_collision' (1785) panicked at crates/forma-core/tests/trajectory.rs:95:6:
+called `Result::unwrap()` on an `Err` value: Error { code: "EXECUTION", path: "runtime", details: None, message: "Invalid bilateral contact participants or force threshold" }
+
+---- clear_forecast_is_repeatable_and_live_scheduler_is_unchanged stdout ----
+
+thread 'clear_forecast_is_repeatable_and_live_scheduler_is_unchanged' (1784) panicked at crates/forma-core/tests/trajectory.rs:95:6:
+called `Result::unwrap()` on an `Err` value: Error { code: "EXECUTION", path: "runtime", details: None, message: "Invalid bilateral contact participants or force threshold" }
+
+---- hidden_fault_does_not_disclose_names_or_fault_live_execution stdout ----
+
+thread 'hidden_fault_does_not_disclose_names_or_fault_live_execution' (1786) panicked at crates/forma-core/tests/trajectory.rs:95:6:
+called `Result::unwrap()` on an `Err` value: Error { code: "EXECUTION", path: "runtime", details: None, message: "Invalid bilateral contact participants or force threshold" }
+
+---- stale_unauthorized_gripper_and_parameter_overrides_reject_before_physics stdout ----
+
+thread 'stale_unauthorized_gripper_and_parameter_overrides_reject_before_physics' (1787) panicked at crates/forma-core/tests/trajectory.rs:95:6:
+called `Result::unwrap()` on an `Err` value: Error { code: "EXECUTION", path: "runtime", details: None, message: "Invalid bilateral contact participants or force threshold" }
+
+
+failures:
+    actual_contact_keys_produce_scoped_evidence_and_missing_telemetry_is_unknown
+    clear_forecast_is_repeatable_and_live_scheduler_is_unchanged
+    existing_support_contact_is_not_automatically_a_new_collision
+    hidden_fault_does_not_disclose_names_or_fault_live_execution
+    stale_unauthorized_gripper_and_parameter_overrides_reject_before_physics
+
+test result: FAILED. 0 passed; 5 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p forma-core --test trajectory`

@@ -1,0 +1,158 @@
+{
+  "format": "forma.machine-package",
+  "version": 1,
+  "definition": {
+    "machine_id": "gantry-manipulation",
+    "axes": [
+      {
+        "axis_id": "u",
+        "unit": "mm",
+        "minimum": 50,
+        "maximum": 350,
+        "neutral": 120,
+        "max_rate": 100
+      },
+      {
+        "axis_id": "v",
+        "unit": "mm",
+        "minimum": -200,
+        "maximum": 200,
+        "neutral": 0,
+        "max_rate": 100
+      },
+      {
+        "axis_id": "w",
+        "unit": "mm",
+        "minimum": 10,
+        "maximum": 250,
+        "neutral": 120,
+        "max_rate": 100
+      },
+      {
+        "axis_id": "a",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 25,
+        "neutral": 25,
+        "max_rate": 40
+      },
+      {
+        "axis_id": "b",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 25,
+        "neutral": 25,
+        "max_rate": 40
+      }
+    ]
+  },
+  "adapter": {
+    "configuration_sha256": "71321f56331b7ab719244ed0329a28c775db1d6e5214743685140bdc2d6af4c8"
+  },
+  "actions": [
+    {
+      "action_id": "arm_joints",
+      "handler": "move",
+      "parameters": {
+        "u": {
+          "minimum": 50,
+          "maximum": 350
+        },
+        "v": {
+          "minimum": -200,
+          "maximum": 200
+        },
+        "w": {
+          "minimum": 10,
+          "maximum": 250
+        }
+      },
+      "parameter_axes": {
+        "u": "u",
+        "v": "v",
+        "w": "w"
+      },
+      "targets": {},
+      "rates": {
+        "u": 40,
+        "v": 40,
+        "w": 40
+      },
+      "tool_parameters": [],
+      "completion": {
+        "source": "simulated",
+        "positions": true,
+        "tolerance": 0.5,
+        "conditions": [],
+        "dwell_s": 0.2,
+        "timeout_s": 12
+      }
+    },
+    {
+      "action_id": "open_gripper",
+      "handler": "move",
+      "parameters": {},
+      "parameter_axes": {},
+      "targets": {
+        "a": 25,
+        "b": 25
+      },
+      "rates": {
+        "a": 30,
+        "b": 30
+      },
+      "tool_parameters": [],
+      "completion": {
+        "source": "simulated",
+        "positions": true,
+        "tolerance": 0.5,
+        "conditions": [],
+        "dwell_s": 0.2,
+        "timeout_s": 12
+      }
+    },
+    {
+      "action_id": "close_gripper",
+      "handler": "grip",
+      "parameters": {
+        "position": {
+          "minimum": 0,
+          "maximum": 25
+        }
+      },
+      "parameter_axes": {
+        "position": "a"
+      },
+      "targets": {
+        "b": 0
+      },
+      "rates": {
+        "b": 30,
+        "a": 30
+      },
+      "tool_parameters": [],
+      "completion": {
+        "source": "simulated",
+        "positions": false,
+        "tolerance": 0.5,
+        "conditions": [],
+        "dwell_s": 0.2,
+        "timeout_s": 12,
+        "bilateral": {
+          "jaw_groups": [
+            [
+              "jaw_a"
+            ],
+            [
+              "jaw_b"
+            ]
+          ],
+          "objects": [
+            "payload"
+          ],
+          "minimum_force_n": 0.01
+        }
+      }
+    }
+  ]
+}

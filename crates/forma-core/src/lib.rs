@@ -13,6 +13,7 @@ pub mod observation;
 pub mod oi;
 pub mod physics;
 pub mod publication;
+pub mod trajectory;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 

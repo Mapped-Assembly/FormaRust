@@ -115,4 +115,50 @@ fn preview_isolation(regulated: bool) {
     assert_eq!(state(engine.model, engine.data), before);
     assert_eq!(execution.snapshot(), scheduler);
     assert_eq!(first["dynamic"]["integration_state_copy"], "mj_copyData");
+    let trajectory_goal = serde_json::from_value(json!({
+        "epoch": request.identity.epoch, "expected_revision": revision,
+        "action_id":"arm_joints","parameters":{"u":220,"v":25,"w":15}
+    }))
+    .unwrap();
+    let predict = || {
+        let scratch = Scratch(unsafe { mj_makeData(engine.model) });
+        unsafe {
+            mj_copyData(scratch.0, engine.model, engine.data);
+        }
+        let mut physics = PreviewEngine {
+            engine: &engine,
+            scratch,
+        };
+        let result = forma_core::trajectory::preview(
+            &execution,
+            &config,
+            &request,
+            &trajectory_goal,
+            None,
+            &mut physics,
+            &BTreeMap::new(),
+        )
+        .unwrap();
+        (result, state(engine.model, physics.scratch.0))
+    };
+    let (trajectory, predicted_state) = predict();
+    assert_eq!(predict().0, trajectory);
+    assert_eq!(state(engine.model, engine.data), before);
+    assert_eq!(execution.snapshot(), scheduler);
+    // Execute exactly the resolved package proposal on the untouched live state.
+    execution
+        .dispatch(forma_core::execution::ActionRequest {
+            request_id: "matched-trajectory".into(),
+            epoch: request.identity.epoch.clone(),
+            expected_revision: revision,
+            action_id: "arm_joints".into(),
+            parameters: serde_json::from_value(trajectory["resolved_parameters"].clone()).unwrap(),
+        })
+        .unwrap();
+    while execution.is_running() {
+        if execution.advance(0.002, &mut engine).is_err() {
+            break;
+        }
+    }
+    assert_eq!(state(engine.model, engine.data), predicted_state);
 }

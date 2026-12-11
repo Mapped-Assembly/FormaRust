@@ -209,6 +209,61 @@ impl Runtime {
         serde_json::to_string(&result).map_err(js_error)
     }
     /// Evaluate an authorized grasp with trusted disposable host callbacks.
+    /// Forecast one authorized movement using a trusted isolated host step callback.
+    pub fn check_trajectory_feasibility(
+        &self,
+        request: &str,
+        goal: &str,
+        fk: js_sys::Function,
+        step: js_sys::Function,
+    ) -> Result<String, JsValue> {
+        let request: forma_core::observation::ObservationRequest =
+            serde_json::from_str(request).map_err(js_error)?;
+        if self.preview_request.as_ref() != Some(&serde_json::to_value(&request).map_err(js_error)?)
+        {
+            return Err(js_error("Preview scope must match trusted runtime scope"));
+        }
+        let goal: forma_core::trajectory::TrajectoryGoal =
+            serde_json::from_str(goal).map_err(js_error)?;
+        forma_core::trajectory::validate_goal(&self.execution, &self.config, &request, &goal)
+            .map_err(js_error)?;
+        let solved = if let Some(position) = goal.position_scene_m {
+            match forma_core::ik::solve_scoped(
+            &self.config, &request, self.execution.observation_feedback().map_err(js_error)?,
+            position, goal.tool_z_scene,
+            |q| {
+                let input = serde_json::to_string(q).map_err(|e|Error::new("IK","scratch",&e.to_string()))?;
+                let raw = fk.call1(&JsValue::NULL,&JsValue::from_str(&input))
+                    .map_err(|e|Error::new("IK","scratch",&format!("{e:?}")))?;
+                let raw = raw.as_string().ok_or_else(||Error::new("IK","scratch","Missing pose"))?;
+                let pose: serde_json::Value = serde_json::from_str(&raw)
+                    .map_err(|e|Error::new("IK","scratch",&e.to_string()))?;
+                Ok(forma_core::ik::Pose{
+                    position:serde_json::from_value(pose["position"].clone()).map_err(|e|Error::new("IK","scratch",&e.to_string()))?,
+                    tool_z:serde_json::from_value(pose["tool_z"].clone()).map_err(|e|Error::new("IK","scratch",&e.to_string()))?,
+                })
+            },
+        ) {
+            Ok(solved)=>Some(solved),
+            Err(error) if error.code=="IK"=>return Ok(serde_json::json!({"status":"ik_not_established","executed":false,"preview_only":true,"path_verified":false,"runtime_revision":goal.expected_revision,"reason":error.message}).to_string()),
+            Err(error)=>return Err(js_error(error)),
+            }
+        } else {
+            None
+        };
+
+        let result = forma_core::trajectory::preview(
+            &self.execution,
+            &self.config,
+            &request,
+            &goal,
+            solved.as_ref(),
+            &mut Engine(step),
+            &self.geometry_bodies,
+        )
+        .map_err(js_error)?;
+        Ok(result.to_string())
+    }
     pub fn check_grasp_feasibility(
         &self,
         request: &str,

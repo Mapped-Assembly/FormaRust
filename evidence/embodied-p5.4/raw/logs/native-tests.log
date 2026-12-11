@@ -1,0 +1,10 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.08s
+     Running unittests src/main.rs (/home/isayah/forma-p53-v3/repo/target/debug/deps/forma_service-729ad36367e505c0)
+
+running 3 tests
+test physics::grasp_state_tests::complete_copy_includes_controls_velocity_activation_warmstart_and_auxiliary_state ... ok
+test physics::grasp_state_tests::repeated_real_preview_preserves_entire_live_integration_and_scheduler ... ok
+test physics::grasp_state_tests::regulated_preview_preserves_entire_live_integration_and_scheduler ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.60s
+

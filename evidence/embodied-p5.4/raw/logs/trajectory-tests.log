@@ -1,0 +1,12 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.04s
+     Running tests/trajectory.rs (/home/isayah/forma-p53-v3/repo/target/debug/deps/trajectory-dae1a25c31057ea2)
+
+running 5 tests
+test existing_support_contact_is_not_automatically_a_new_collision ... ok
+test actual_contact_keys_produce_scoped_evidence_and_missing_telemetry_is_unknown ... ok
+test hidden_fault_does_not_disclose_names_or_fault_live_execution ... ok
+test stale_unauthorized_gripper_and_parameter_overrides_reject_before_physics ... ok
+test clear_forecast_is_repeatable_and_live_scheduler_is_unchanged ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
