@@ -6,6 +6,12 @@ import {spawn} from 'node:child_process';
 import {createInterface} from 'node:readline';
 import {openRuntime} from '../bindings/browser/index.js';
 const [host,manifest,output,binary]=process.argv.slice(2);
+const cases=JSON.parse(await readFile(manifest));
+assert.equal(cases.length,13,'P5.4 requires all 13 trajectory cases');
+assert.equal(new Set(cases.map(c=>c.id)).size,13,'Duplicate trajectory case');
+assert.deepEqual(cases.filter(c=>c.lift).map(c=>c.id).sort(),[
+ 'carried-payload-collision','held-failure-5101','held-gantry-reference','held-reference-5105',
+]);
 await mkdir(output,{recursive:false});
 async function load(folder,prefix='',files=new Map()){
  for(const e of await readdir(join(folder,prefix),{withFileTypes:true})){
@@ -14,7 +20,7 @@ async function load(folder,prefix='',files=new Map()){
  }return files;
 }
 const rows=[];
-for(const spec of JSON.parse(await readFile(manifest))){
+for(const spec of cases){
  const row={id:spec.id,host,spec,passed:false,trace:[]},samples=[];
  let sim,child,call,observe,close;
  try{
@@ -99,14 +105,34 @@ for(const spec of JSON.parse(await readFile(manifest))){
   if(spec.reject){assert(!prediction.ok);row.passed=true;}
   else{
    assert(prediction.ok,JSON.stringify(prediction));
-   if(prediction.result.status==='ik_not_established'){
+   const forecast=prediction.result;
+   if(spec.budget){
+    assert.equal(forecast.status,'preview_budget_exhausted');
+    assert.equal(forecast.physics_steps,10000);
+    assert.equal(forecast.receipt_status,'unknown');
+    assert.equal(forecast.fault_diagnostic,null);
+   }else{
+    assert.notEqual(forecast.status,'preview_budget_exhausted');
+   }
+   if(spec.lift){
+    assert.equal(row.before.grasp_hold?.status,'holding');
+    assert.equal(forecast.holding_at_start,true);
+    assert.equal(forecast.receipt_status,'completed');
+    assert.equal(forecast.predicted_grasp_loss,spec.expected_loss);
+    if(spec.expected_loss)assert.equal(forecast.status,'predicted_grasp_loss');
+    if(spec.expected_pair)assert(forecast.contact_changes.some(
+     c=>JSON.stringify(c.geometry_pair)===JSON.stringify(spec.expected_pair)
+    ),'Expected payload contact was missing');
+   }
+   if(spec.id==='unreachable-endpoint'){
+    assert.equal(forecast.status,'ik_not_established');
     row.actual=await call({op:'move_end_effector',position_scene_m:goal.position_scene_m,tool_z_scene:null,
      action:{request_id:'unreachable-check',epoch:goal.epoch,expected_revision:goal.expected_revision,
       action_id:goal.action_id,parameters:{}}});
     assert(!row.actual.ok);
     assert.deepEqual(await observe(),row.before);
-   }
-   if(prediction.result.resolved_parameters){
+   }else{
+    assert(forecast.resolved_parameters,'Missing resolved action for matched execution');
     samples.length=0;
     const started=performance.now();
     row.actual=await motion(prediction.result.resolved_parameters);
@@ -116,6 +142,15 @@ for(const spec of JSON.parse(await readFile(manifest))){
      row.actual_fault=sim.faultDiagnostic();
      row.actual_steps=samples.length;
      row.actual_peak_penetration_mm=Math.max(0,...samples.map(s=>s.observations?.max_penetration_mm??0));
+     // Compare only the forecast prefix, including any rejected terminal sample.
+     assert.equal(Math.min(samples.length,forecast.maximum_physics_steps),forecast.physics_steps);
+     for(const change of forecast.contact_changes){
+      const key='contact:'+JSON.stringify(change.geometry_pair);
+      let peak=0;
+      for(let i=0;i<forecast.physics_steps;i++)peak=Math.max(peak,samples[i].observations[key]??0);
+      assert(Math.abs(change.peak_sampled_force_n-peak)<=1e-9*Math.max(1,peak),
+       `${key} forecast peak ${change.peak_sampled_force_n} N, sampled ${peak} N`);
+     }
     }
     const receipt=row.actual.result?.receipt;
     if(receipt?.status!=='faulted')row.after=await observe();
@@ -127,7 +162,8 @@ for(const spec of JSON.parse(await readFile(manifest))){
      row.actual_steps=Math.round((sample-row.before.time_s)/dt);
      row.actual_step_count_source='elapsed accepted time plus rejected fault sample, divided by model timestep';
     }
-    row.receipt_matches=receipt?.status===prediction.result.receipt_status;
+    assert(row.actual.ok&&receipt,'Missing execution receipt');
+    row.receipt_matches=spec.budget?null:receipt.status===forecast.receipt_status;
     if(prediction.result.status!=='preview_budget_exhausted')assert(row.receipt_matches,JSON.stringify({prediction,actual:row.actual}));
     if(receipt?.status!=='faulted'&&prediction.result.status!=='preview_budget_exhausted')
      assert.equal(row.actual_grasp_loss,prediction.result.predicted_grasp_loss);

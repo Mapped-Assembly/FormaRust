@@ -9,6 +9,8 @@ use std::collections::BTreeMap;
 
 struct Engine {
     feedback: Feedback,
+    timestep: f64,
+    samples: Vec<(f64, f64)>,
     missing: bool,
     hidden: bool,
     depth: f64,
@@ -16,8 +18,9 @@ struct Engine {
 }
 impl Physics for Engine {
     fn step(&mut self, controls: &BTreeMap<String, f64>) -> Result<Feedback, Error> {
+        let sample = self.samples.get(self.calls).copied();
         self.calls += 1;
-        self.feedback.time_s += 0.002;
+        self.feedback.time_s += self.timestep;
         self.feedback.positions = controls.clone();
         if self.missing {
             self.feedback
@@ -29,26 +32,33 @@ impl Physics for Engine {
         } else {
             r#"["floor","pad_a"]"#
         };
-        if self.depth > 0.0 {
+        let (force, depth) = sample.unwrap_or((2.0, self.depth));
+        if depth > 0.0 {
             self.feedback
                 .observations
-                .insert(format!("contact:{key}"), 2.0);
+                .insert(format!("contact:{key}"), force);
             self.feedback
                 .observations
-                .insert(format!("penetration_pair_mm:{key}"), self.depth);
+                .insert(format!("penetration_pair_mm:{key}"), depth);
             self.feedback
                 .observations
-                .insert("max_penetration_mm".into(), self.depth);
+                .insert("max_penetration_mm".into(), depth);
         }
         Ok(self.feedback.clone())
     }
 }
 fn fixture() -> (Execution, Value, ObservationRequest, TrajectoryGoal, Engine) {
+    fixture_with(0.002, |_, _| {})
+}
+fn fixture_with(
+    timestep: f64,
+    setup: impl FnOnce(&mut Value, &mut Feedback),
+) -> (Execution, Value, ObservationRequest, TrajectoryGoal, Engine) {
     let config: Value = serde_json::from_str(include_str!(
         "../../../fixtures/grasp-gantry/configuration.json"
     ))
     .unwrap();
-    let package: Value = serde_json::from_str(include_str!(
+    let mut package: Value = serde_json::from_str(include_str!(
         "../../../fixtures/grasp-gantry/machine-package.json"
     ))
     .unwrap();
@@ -67,7 +77,7 @@ fn fixture() -> (Execution, Value, ObservationRequest, TrajectoryGoal, Engine) {
             )
         })
         .collect();
-    let feedback = Feedback {
+    let mut feedback = Feedback {
         time_s: 0.0,
         positions,
         observations: BTreeMap::from([
@@ -81,10 +91,11 @@ fn fixture() -> (Execution, Value, ObservationRequest, TrajectoryGoal, Engine) {
         fault: None,
         joints: vec![],
     };
+    setup(&mut package, &mut feedback);
     let execution = Execution::interactive(
         &package,
         &config,
-        0.002,
+        timestep,
         feedback.clone(),
         request.identity.epoch.clone(),
         request.scope.axes.clone(),
@@ -123,12 +134,51 @@ fn fixture() -> (Execution, Value, ObservationRequest, TrajectoryGoal, Engine) {
         goal,
         Engine {
             feedback,
+            timestep,
+            samples: Vec::new(),
             missing: false,
             hidden: false,
             depth: 0.0,
             calls: 0,
         },
     )
+}
+
+#[test]
+fn both_preview_limits_leave_the_receipt_unknown() {
+    for (dt, steps) in [(0.0005, 10_000), (0.002, 7_500)] {
+        let (e, c, r, g, mut p) = fixture_with(dt, |package, _| {
+            package["actions"][0]["completion"]["dwell_s"] = json!(16.0);
+            package["actions"][0]["completion"]["timeout_s"] = json!(20.0);
+        });
+        let before = e.snapshot();
+        let result = trajectory::preview(&e, &c, &r, &g, None, &mut p, &BTreeMap::new()).unwrap();
+        assert_eq!(p.calls, steps);
+        assert_eq!(result["physics_steps"], steps);
+        assert_eq!(result["status"], "preview_budget_exhausted");
+        assert_eq!(result["receipt_status"], "unknown");
+        assert!(result["fault_diagnostic"].is_null());
+        assert_eq!(e.snapshot(), before);
+    }
+}
+
+#[test]
+fn support_force_peaks_count_before_and_after_the_first_overlap_increase() {
+    for (early, late) in [(7.0, 3.0), (3.0, 7.0)] {
+        let (e, c, r, g, mut p) = fixture_with(0.002, |_, f| {
+            let pair = r#"["floor","pad_a"]"#;
+            f.observations.insert(format!("contact:{pair}"), 1.0);
+            f.observations
+                .insert(format!("penetration_pair_mm:{pair}"), 0.2);
+            f.observations.insert("max_penetration_mm".into(), 0.2);
+        });
+        p.samples = vec![(early, 0.1), (2.0, 0.3), (late, 0.1)];
+        let result = trajectory::preview(&e, &c, &r, &g, None, &mut p, &BTreeMap::new()).unwrap();
+        let change = &result["contact_changes"][0];
+        assert_eq!(change["first_sample_s"], 0.004);
+        assert_eq!(change["peak_sampled_force_n"], 7.0);
+        assert_eq!(change["peak_sampled_penetration_mm"], 0.3);
+    }
 }
 #[test]
 fn clear_forecast_is_repeatable_and_live_scheduler_is_unchanged() {

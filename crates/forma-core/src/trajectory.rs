@@ -156,7 +156,10 @@ fn pairs(feedback: &Feedback) -> (BTreeMap<[String; 2], (f64, f64)>, bool) {
     (result, complete)
 }
 
-#[derive(Clone, Default)]
+const MAX_STEPS: usize = 10_000;
+const MAX_SECONDS: f64 = 15.0;
+
+#[derive(Clone, Copy, Default)]
 struct PairEvidence {
     first_s: f64,
     peak_force_n: f64,
@@ -165,9 +168,16 @@ struct PairEvidence {
     initial_penetration_mm: f64,
 }
 
+impl PairEvidence {
+    fn sample(&mut self, force: f64, depth: f64) {
+        self.peak_force_n = self.peak_force_n.max(force);
+        self.peak_penetration_mm = self.peak_penetration_mm.max(depth);
+    }
+}
+
 struct Monitor<'a, P> {
     inner: &'a mut P,
-    initial: BTreeMap<[String; 2], (f64, f64)>,
+    initial: BTreeMap<[String; 2], PairEvidence>,
     evidence: BTreeMap<[String; 2], PairEvidence>,
     complete: bool,
     truncated: bool,
@@ -178,7 +188,7 @@ struct Monitor<'a, P> {
 }
 impl<P: Physics> Physics for Monitor<'_, P> {
     fn step(&mut self, controls: &BTreeMap<String, f64>) -> Result<Feedback, Error> {
-        if self.calls >= 10_000 {
+        if self.calls >= MAX_STEPS {
             self.exhausted = true;
             return Err(fail("Trajectory preview step budget exhausted"));
         }
@@ -196,24 +206,25 @@ impl<P: Physics> Physics for Monitor<'_, P> {
             self.complete = false;
         }
         for (pair, (force, depth)) in observed {
-            let initial = self.initial.get(&pair).copied().unwrap_or_default();
-            // Include new positive contacts, newly penetrating contacts, and
-            // increased overlap on an existing pair. No arbitrary force cap.
-            if !(force > 0.0 && initial.0 == 0.0 || depth > initial.1 + 1e-6) {
+            // The change threshold selects pairs, never the samples used for peaks.
+            if let Some(item) = self.evidence.get_mut(&pair) {
+                item.sample(force, depth);
                 continue;
             }
-            if self.evidence.len() >= 256 && !self.evidence.contains_key(&pair) {
+            // A support pair can reach peak force before its first depth increase.
+            let mut new_pair = PairEvidence::default();
+            let item = self.initial.get_mut(&pair).unwrap_or(&mut new_pair);
+            item.sample(force, depth);
+            let new_contact = force > 0.0 && item.initial_force_n == 0.0;
+            if !new_contact && depth <= item.initial_penetration_mm + 1e-6 {
+                continue;
+            }
+            if self.evidence.len() >= 256 {
                 self.truncated = true;
                 continue;
             }
-            let item = self.evidence.entry(pair).or_insert(PairEvidence {
-                first_s: f.time_s - self.start_s,
-                initial_force_n: initial.0,
-                initial_penetration_mm: initial.1,
-                ..Default::default()
-            });
-            item.peak_force_n = item.peak_force_n.max(force);
-            item.peak_penetration_mm = item.peak_penetration_mm.max(depth);
+            item.first_s = f.time_s - self.start_s;
+            self.evidence.insert(pair, *item);
         }
         Ok(f)
     }
@@ -237,7 +248,17 @@ pub fn preview<P: Physics>(
     let start = execution.time_s();
     let mut monitor = Monitor {
         inner: physics,
-        initial,
+        initial: initial
+            .into_iter()
+            .map(|(pair, (initial_force_n, initial_penetration_mm))| {
+                let item = PairEvidence {
+                    initial_force_n,
+                    initial_penetration_mm,
+                    ..Default::default()
+                };
+                (pair, item)
+            })
+            .collect(),
         evidence: BTreeMap::new(),
         complete,
         truncated: false,
@@ -264,7 +285,10 @@ pub fn preview<P: Physics>(
         .is_some_and(|h| h["loss_latched"] == true);
     let dt = fork.timestep_s();
     // Observe hold state after every accepted sample, not just a display batch.
-    while fork.is_running() && fork.time_s() - start + dt <= 15.0 + 1e-9 {
+    while fork.is_running()
+        && monitor.calls < MAX_STEPS
+        && fork.time_s() - start + dt <= MAX_SECONDS + 1e-9
+    {
         if fork.advance(dt, &mut monitor).is_err() {
             break;
         }
@@ -274,10 +298,14 @@ pub fn preview<P: Physics>(
     }
     let snapshot = fork.snapshot();
     let receipt = snapshot["requests"].as_array().and_then(|a| a.first());
+    // A bounded prefix has no terminal action receipt. A real fault or completion
+    // on the last permitted sample still wins because the fork has stopped.
+    let exhausted = monitor.exhausted || fork.is_running();
     let receipt_status = receipt
+        .filter(|_| !exhausted)
         .and_then(|r| r["status"].as_str())
         .unwrap_or("unknown");
-    let fault = if monitor.exhausted {
+    let fault = if exhausted {
         None
     } else {
         fork.scoped_fault_diagnostic_with_bodies(
@@ -286,7 +314,7 @@ pub fn preview<P: Physics>(
             geometry_bodies,
         )
     };
-    let status = if monitor.exhausted || fork.is_running() {
+    let status = if exhausted {
         "preview_budget_exhausted"
     } else if fault.is_some() {
         "predicted_physical_fault"
@@ -339,7 +367,7 @@ pub fn preview<P: Physics>(
         "executed":false,"preview_only":true,"path_verified":false,
         "resolved_parameters":parameters,"ik":solved,
         "simulated_seconds":fork.time_s()-start,"physics_steps":monitor.calls,
-        "maximum_physics_steps":10000,"maximum_simulated_seconds":15.0,
+        "maximum_physics_steps":MAX_STEPS,"maximum_simulated_seconds":MAX_SECONDS,
         "receipt_status":receipt_status,"fault_diagnostic":fault,
         "holding_at_start":holding_at_start,"predicted_grasp_loss":loss,
         "grasp_hold":fork.grasp_hold_report(),

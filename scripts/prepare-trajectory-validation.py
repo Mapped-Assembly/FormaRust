@@ -3,23 +3,29 @@ import hashlib
 import json
 from pathlib import Path
 import shutil
+import subprocess
 import sys
+from typing import Any
 
 repo = Path(__file__).resolve().parents[1]
-out = Path(sys.argv[1])
+out = Path(sys.argv[1]).resolve()
 out.mkdir(parents=True, exist_ok=False)
 cases = []
 base = repo / "fixtures/grasp-gantry"
-def derive(name, obstacle="", self_collision=False):
+
+
+def derive(name: str, obstacle: str = "", self_collision: bool = False,
+           source: Path = base) -> str:
+    """Copy the source and pin the modified model without changing physical limits."""
     dest = out / "fixtures" / name
-    shutil.copytree(base, dest)
+    shutil.copytree(source, dest)
     xml = (dest / "model.xml").read_text()
     if self_collision:
         # A rail-mounted guard is part of the mechanism; moving jaws can hit it.
         xml = xml.replace('<body name="carriage_y">', '<geom name="rail_guard" type="box" pos="0 .08 .12" size=".07 .01 .04" mass=".1"/><body name="carriage_y">')
     else:
         xml = xml.replace("</worldbody>", obstacle + "</worldbody>")
-    (dest / "model.xml").write_text(xml)
+    (dest / "model.xml").write_bytes(xml.encode())
     config = json.loads((dest / "configuration.json").read_text())
     package = json.loads((dest / "machine-package.json").read_text())
     obs = json.loads((dest / "observation.json").read_text())
@@ -38,8 +44,13 @@ def derive(name, obstacle="", self_collision=False):
 plain = derive("gantry")
 wall = derive("gantry-obstacle", '<geom name="obstacle" type="box" pos=".22 0 .12" size=".015 .07 .05" rgba=".9 .1 .1 1"/>')
 self_hit = derive("gantry-self", self_collision=True)
-def add(id, fixture, parameters=None, **kw):
+
+
+def add(id: str, fixture: str, parameters: dict[str, int] | None = None, **kw: Any) -> None:
+    """Record one trajectory proposal and its setup for both hosts."""
     cases.append(dict(id=id,fixture=fixture,parameters=parameters,**kw))
+
+
 add("gantry-unobstructed",plain,dict(u=300,v=0,w=120))
 add("support-contact",plain,dict(u=120,v=0,w=120))
 add("obstructed-intermediate",wall,dict(u=320,v=0,w=120))
@@ -61,26 +72,38 @@ o=json.loads((budget/"observation.json").read_text());o["identity"]["configurati
 for n,v in [("configuration.json",c),("machine-package.json",p),("observation.json",o)]:
     (budget/n).write_text(json.dumps(v,indent=2)+"\n")
 add("preview-step-budget",str(budget),dict(u=120,v=140,w=120),budget=True)
-prior=Path.home()/"forma-p53-v3/experiments/v3.json"
-if prior.exists():
-    for spec in json.loads(prior.read_text()):
-        if spec["id"] in ["failure-5101","reference-5105","gantry-reference"]:
-            add("held-"+spec["id"],spec["fixture"],session=spec["session"],lift=True)
-        if spec["id"]=="gantry-reference":
-            carried=out/"fixtures/carried-payload-obstacle"
-            shutil.copytree(spec["fixture"],carried)
-            xml=(carried/"model.xml").read_text().replace("</worldbody>",'<geom name="obstacle" type="box" pos=".22 .025 .065" size=".008 .008 .005" rgba=".9 .1 .1 1"/></worldbody>')
-            (carried/"model.xml").write_text(xml)
-            c=json.loads((carried/"configuration.json").read_text())
-            for artifact in c["artifacts"]:
-                if artifact["path"]=="model.xml":artifact["sha256"]=hashlib.sha256(xml.encode()).hexdigest()
-            pin=hashlib.sha256(json.dumps(c,sort_keys=True,separators=(",",":")).encode()).hexdigest()
-            p=json.loads((carried/"machine-package.json").read_text());p["adapter"]["configuration_sha256"]=pin
-            o=json.loads((carried/"observation.json").read_text());o["identity"]["configuration_sha256"]=pin
-            o["scope"]["geoms"].append("obstacle")
-            for n,v in [("configuration.json",c),("machine-package.json",p),("observation.json",o)]:
-                (carried/n).write_text(json.dumps(v,indent=2)+"\n")
-            add("carried-payload-collision",str(carried),session=spec["session"],lift=True)
+
+# Restore only the three recorded sessions and their original models. V3 stores
+# the hold policy and updated pins separately from the shared P5.3 input blobs.
+replays = out / "replays"
+required = {"failure-5101": True, "reference-5105": False, "gantry-reference": False}
+subprocess.run([
+    sys.executable, str(repo / "scripts/reproduce-contact-fixtures.py"),
+    str(repo / "evidence/embodied-p5.3"), str(replays), "--manifest", "legacy-cases.json",
+    *(arg for case in required for arg in ("--case", case)),
+], check=True)
+policies = repo / "evidence/embodied-p5.3-v3/raw/experiments/fixtures/hold-2n"
+for spec in json.loads((replays / "legacy-cases.json").read_text()):
+    source = Path(spec["fixture"])
+    held = out / "fixtures" / ("held-" + spec["id"])
+    shutil.copytree(source, held)
+    policy = policies / source.name
+    for filename in ("configuration.json", "machine-package.json", "observation.json",
+                     "contact-control-experiment.json"):
+        shutil.copyfile(policy / filename, held / filename)
+    add(held.name, str(held), session=spec["session"], lift=True,
+        expected_loss=required[spec["id"]])
+    if spec["id"] == "gantry-reference":
+        carried = derive(
+            "carried-payload-obstacle",
+            '<geom name="obstacle" type="box" pos=".22 .025 .065" size=".008 .008 .005" rgba=".9 .1 .1 1"/>',
+            source=held,
+        )
+        add("carried-payload-collision", carried, session=spec["session"], lift=True,
+            expected_loss=True, expected_pair=["obstacle", "payload_geom"])
+
+if len(cases) != 13 or len({case["id"] for case in cases}) != 13:
+    raise ValueError("Expected exactly 13 distinct trajectory trials")
 (out/"cases.json").write_text(json.dumps(cases,indent=2)+"\n")
 (out/"protocol.json").write_text(json.dumps(dict(
     purpose="Matched forecast versus ordinary execution, no inference",
