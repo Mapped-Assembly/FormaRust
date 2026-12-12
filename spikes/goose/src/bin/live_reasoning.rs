@@ -1292,6 +1292,68 @@ mod session_tests {
 
     #[tokio::test]
     #[ignore = "requires FORMA_TEST_BINARY and FORMA_TRAJECTORY_FIXTURE"]
+    async fn replan_from_observations_and_record_steps_for_replay() {
+        let binary = std::env::var("FORMA_TEST_BINARY").unwrap();
+        let fixture = std::env::var("FORMA_TRAJECTORY_FIXTURE").unwrap();
+        let mut session = session();
+        let mut runtime = Physical::start(
+            &binary,
+            &format!("{fixture}/machine-package.json"),
+            &format!("{fixture}/observation.json"),
+        )
+        .unwrap();
+        let initial = runtime.call(json!({"op":"observe"})).unwrap();
+        session.physical = Some(Arc::new(Mutex::new(runtime)));
+        Observe::invoke(&session, ObserveInput {}).await.unwrap();
+        Wait::invoke(&session, WaitInput { seconds: 1.0 })
+            .await
+            .unwrap();
+        Observe::invoke(&session, ObserveInput {}).await.unwrap();
+        for step in 0..5 {
+            let proposal = PlanTrajectory::invoke(
+                &session,
+                TrajectoryInput {
+                    action_id: "arm_joints".into(),
+                    position_scene_m: Some([0.32, 0.12, 0.0]),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+            let plan: Value = serde_json::from_str(&proposal.result_json).unwrap();
+            assert_eq!(plan["status"], "plan_found");
+            if step == 0 {
+                assert_eq!(plan["candidates"][0]["status"], "predicted_physical_fault");
+            }
+            ExecutePlannedStep::invoke(&session, ObserveInput {})
+                .await
+                .unwrap();
+            assert!(ExecutePlannedStep::invoke(&session, ObserveInput {})
+                .await
+                .is_err());
+            Observe::invoke(&session, ObserveInput {}).await.unwrap();
+            let trace = session.trace.lock().unwrap();
+            let state = trace.last_observation.as_ref().unwrap();
+            let tcp = &state["observation"]["tcp_scene_m"];
+            if (tcp[0].as_f64().unwrap() - 0.32).abs() < 0.001
+                && (tcp[1].as_f64().unwrap() - 0.12).abs() < 0.001
+                && tcp[2].as_f64().unwrap().abs() < 0.001
+            {
+                assert!(step > 0);
+                assert_eq!(trace.inference_requests, 0);
+                assert_eq!(trace.physical_calls.len(), step + 2);
+                if let Ok(path) = std::env::var("FORMA_PLAN_RECORD") {
+                    let record = json!({"initial":initial,"trace":&*trace,"final_state":state});
+                    std::fs::write(path, record.to_string()).unwrap();
+                }
+                return;
+            }
+        }
+        panic!("Replanning did not reach the observed goal");
+    }
+
+    #[tokio::test]
+    #[ignore = "requires FORMA_TEST_BINARY and FORMA_TRAJECTORY_FIXTURE"]
     async fn predicted_collision_keeps_live_goose_session_usable() {
         let binary = std::env::var("FORMA_TEST_BINARY").unwrap();
         let fixture = std::env::var("FORMA_TRAJECTORY_FIXTURE").unwrap();

@@ -23,3 +23,26 @@ jobs:
           toolchain: '1.95.0'
       - run: cargo test --locked --manifest-path spikes/goose/Cargo.toml
       - run: cargo tree --locked --manifest-path spikes/goose/Cargo.toml
+      - uses: actions/setup-python@v5
+        if: runner.os == 'Linux'
+        with:
+          python-version: '3.12'
+      - name: Replan on a real native fixture and replay the tool trace without inference
+        if: runner.os == 'Linux'
+        env:
+          FORMA_TEST_BINARY: target/release/forma-service
+          FORMA_TRAJECTORY_FIXTURE: /tmp/planning/fixtures/gantry-obstacle
+          FORMA_PLAN_RECORD: /tmp/plan-session.json
+          MUJOCO_DYNAMIC_LINK_DIR: /tmp/forma-mujoco
+          LD_LIBRARY_PATH: /tmp/forma-mujoco
+        run: |
+          pip install mujoco==3.3.7
+          mkdir -p /tmp/forma-mujoco
+          lib=$(python -c "import mujoco,pathlib;print(pathlib.Path(mujoco.__file__).parent/'libmujoco.so.3.3.7')")
+          ln -s "$lib" /tmp/forma-mujoco/libmujoco.so
+          ln -s "$lib" /tmp/forma-mujoco/libmujoco.so.3.3.7
+          cargo build --locked --release -p forma-service --features mujoco
+          python scripts/prepare-trajectory-validation.py /tmp/planning
+          export FORMA_TEST_BINARY="$PWD/$FORMA_TEST_BINARY"
+          cargo test --locked --manifest-path spikes/goose/Cargo.toml --bin live_reasoning replan_from_observations -- --ignored
+          python scripts/replay-embodied-session.py "$FORMA_TEST_BINARY" "$FORMA_TRAJECTORY_FIXTURE" "$FORMA_PLAN_RECORD" /tmp/plan-replay.json
