@@ -4,6 +4,30 @@ import loadMujoco from '@mujoco/mujoco';
 import {integrationState,copyIntegrationState} from './integration-state.js';
 const slice=(array,index,count,scale=1)=>Array.from(array.slice(index,index+count),v=>v*scale);
 
+// MuJoCo 4.1 returns a new Embind vector for every access to data.contact.
+// Each vector.get() also returns a copy. Release both within this sample.
+function forEachContact(state,limit,visit){
+ const count=Math.min(state.ncon,limit);
+ if(!count)return;
+ const contacts=state.contact;
+ try{
+  for(let i=0;i<count;i++){
+   const contact=contacts.get(i);
+   try{visit(contact,i);}finally{contact.delete();}
+  }
+ }finally{contacts.delete();}
+}
+
+function hasSolverWarning(state){
+ // The warning vector belongs to MjData. Only the get() results are owned.
+ const warnings=state.warning;
+ for(let i=0;i<warnings.size();i++){
+  const warning=warnings.get(i);
+  try{if(warning.number)return true;}finally{warning.delete();}
+ }
+ return false;
+}
+
 /** Load a complete pinned package from a Map of relative filenames to bytes. */
 export async function openRuntime(files, packagePath='machine-package.json', taskPath='task.json', wasmOptions, diagnosticObserver) {
  await init(wasmOptions);
@@ -50,8 +74,8 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
     const key=prefix+JSON.stringify(names);
     observations[key]=(observations[key]??0)+normal;
    };
-   for(let i=0;i<state.ncon;i++){
-    const c=state.contact.get(i);mj.mj_contactForce(model,state,i,force);
+   forEachContact(state,state.ncon,(c,i)=>{
+    mj.mj_contactForce(model,state,i,force);
     observations.max_penetration_mm=Math.max(observations.max_penetration_mm,-c.dist*1000);
     const normal=Math.max(0,force.GetView()[0]),ids=[c.geom1,c.geom2];
     const names=ids.map(g=>geomNames[g]);
@@ -68,7 +92,7 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
      observations.penetration_pairs_complete=0;
     }
     for(const g of ids)if(g>=0)observations[`geom:${geomNames[g]}:normal_force_n`]+=normal;
-   }
+   });
    for(let i=1;i<model.nbody;i++){for(let k=0;k<3;k++)observations[`body:${bodyNames[i]}:${'xyz'[k]}_mm`]=state.xpos[i*3+k]*1000;observations[`body:${bodyNames[i]}:travel_mm`]=Math.hypot(...slice(state.xpos,i*3,3).map((v,k)=>v-initialPositions[i*3+k]))*1000;}
     for(let i=1;i<model.nbody;i++)for(let k=0;k<9;k++)observations[`body:${bodyNames[i]}:rotation_${k}`]=state.xmat[i*9+k];
     for(let i=1;i<model.nbody;i++){
@@ -80,7 +104,7 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
    for(let i=0;i<model.nsite;i++){for(let k=0;k<3;k++)observations[`site:${siteNames[i]}:${'xyz'[k]}_mm`]=state.site_xpos[i*3+k]*1000;for(let k=0;k<9;k++)observations[`site:${siteNames[i]}:rotation_${k}`]=state.site_xmat[i*9+k];}
    const joints=[];for(let j=0;j<model.njnt;j++)if(model.jnt_limited[j]&&[2,3].includes(model.jnt_type[j]))joints.push([state.qpos[model.jnt_qposadr[j]],model.jnt_range[j*2],model.jnt_range[j*2+1],model.jnt_type[j]===3?Math.PI/180:.001]);
    let fault=null;if(!Array.from(state.qpos).every(Number.isFinite)||!Array.from(state.qvel).every(Number.isFinite))fault='Nonfinite native state';
-   for(let i=0;i<state.warning.size();i++)if(state.warning.get(i).number)fault='MuJoCo solver warning';
+   if(hasSolverWarning(state))fault='MuJoCo solver warning';
    return {time_s:state.time,positions:Object.fromEntries(bindings.map(b=>[b.id,state.qpos[b.q]/b.factor])),observations,joints,fault};
   };
    const stepData=(state,controls)=>{
@@ -125,6 +149,8 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
        return JSON.stringify({position:slice(fkData.site_xpos,site*3,3),tool_z:[0,1,2].map(i=>fkData.site_xmat[site*9+i*3+2])});
       };
       const reset=()=>{
+       // Integration-state copies omit warning counters from previous candidates.
+       mj.mj_resetData(model,scratch);
        if(!copyIntegrationState(mj,model,data,scratch))throw Error('Complete scratch integration-state copy unavailable');
       };
       const result=JSON.parse(runtime.check_trajectory_feasibility(requestText,JSON.stringify(goal),fk,
@@ -176,13 +202,12 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
        }
        mj.mj_forward(model,scratch);
        const contacts=[];
-       let complete=scratch.ncon<=4096;
-       for(let i=0;i<scratch.warning.size();i++)if(scratch.warning.get(i).number)complete=false;
-       for(let i=0;i<Math.min(scratch.ncon,4096);i++){
-        const contact=scratch.contact.get(i),ids=[contact.geom1,contact.geom2];
-        if(!ids.every(g=>g>=0&&g<geomNames.length)||!Number.isFinite(contact.dist)){complete=false;continue;}
+       let complete=scratch.ncon<=4096&&!hasSolverWarning(scratch);
+       forEachContact(scratch,4096,contact=>{
+        const ids=[contact.geom1,contact.geom2];
+        if(!ids.every(g=>g>=0&&g<geomNames.length)||!Number.isFinite(contact.dist)){complete=false;return;}
         contacts.push({geoms:ids.map(g=>geomNames[g]),bodies:ids.map(g=>bodyNames[model.geom_bodyid[g]]),distance_m:contact.dist});
-       }
+       });
        return JSON.stringify({complete,contacts,robot_bodies:robotBodies});
       };
       // A complete engine copy is required for a dynamic prediction. Never silently
