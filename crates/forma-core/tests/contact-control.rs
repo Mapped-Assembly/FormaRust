@@ -335,6 +335,7 @@ fn release_deadline_is_terminal_if_declared_unload_rate_is_too_slow() {
     }
     assert!(fault);
     let report = &runtime.snapshot()["requests"][0]["contact_control"];
+    assert!(runtime.fault_diagnostic().is_none());
     assert_eq!(report["release_accepted_steps"], 3000);
     assert_eq!(report["opening_controls_applied"], false);
     assert_eq!(runtime.snapshot()["status"], "faulted");
