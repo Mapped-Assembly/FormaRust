@@ -34,3 +34,13 @@ This credential-free regression gives the planner the unobstructed and blocked
 goals without waypoints, verifies the live state is unchanged by search, then
 dispatches one leg per observation until the measured endpoint is reached.
 It saves the plans, observations and receipts in the experiment directory.
+
+The matched trajectory tests also compare the planner's direct candidate
+with the standalone forecast for held objects, a carried payload striking
+an obstacle and an exhausted preview. These tests still execute the
+original direct trial so a successful detour cannot hide a regression.
+The `trajectory-plans` CI artifact contains the two-host traces and these
+candidate reports. The Linux Goose job saves a separate
+`goose-planning-replay` artifact with the Cartesian tool session and its
+independent replay comparison. Both jobs use the real simulation without
+provider inference.

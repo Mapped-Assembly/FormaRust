@@ -46,3 +46,11 @@ jobs:
           export FORMA_TEST_BINARY="$PWD/$FORMA_TEST_BINARY"
           cargo test --locked --manifest-path spikes/goose/Cargo.toml --bin live_reasoning replan_from_observations -- --ignored
           python scripts/replay-embodied-session.py "$FORMA_TEST_BINARY" "$FORMA_TRAJECTORY_FIXTURE" "$FORMA_PLAN_RECORD" /tmp/plan-replay.json
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os == 'Linux'
+        with:
+          name: goose-planning-replay
+          path: |
+            /tmp/plan-session.json
+            /tmp/plan-replay.json
+          retention-days: 14

@@ -45,6 +45,18 @@ jobs:
           node scripts/validate-trajectory.mjs native /tmp/trajectory/cases.json /tmp/trajectory/native target/debug/forma-service
           node scripts/validate-trajectory.mjs wasm /tmp/trajectory/cases.json /tmp/trajectory/wasm
           node scripts/validate-planning.mjs /tmp/trajectory target/debug/forma-service
+      - uses: actions/upload-artifact@v4
+        if: always() && github.event_name == 'pull_request'
+        with:
+          name: trajectory-plans
+          path: |
+            /tmp/trajectory/*-plan.json
+            /tmp/trajectory/*/planner-*.json
+          retention-days: 14
+      - name: Check grasp feasibility and contact control on both hosts
+        env:
+          LD_LIBRARY_PATH: /tmp/forma-mujoco
+        run: |
           python scripts/validate-grasp-feasibility.py target/debug/forma-service fixtures/grasp-gantry/cases.json /tmp/grasp-native
           node scripts/validate-grasp-feasibility.mjs fixtures/grasp-gantry/cases.json /tmp/grasp-wasm
           python scripts/prepare-regulated-closure.py fixtures/grasp-gantry /tmp/regulated-gantry --close-action close_gripper --open-action open_gripper --maximum-force-n 15 --approach-rate-fraction 0.4 --unload-rate-fraction 1 --penetration-stop-fraction 0.65
