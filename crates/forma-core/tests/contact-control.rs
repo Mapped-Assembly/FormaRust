@@ -398,6 +398,9 @@ fn rejected_opening_sample_does_not_confirm_release() {
     assert_eq!(engine.controls.last(), Some(&10.0));
     let receipt = &runtime.snapshot()["requests"][0];
     assert_eq!(receipt["status"], "faulted");
-    assert_eq!(receipt["contact_control"]["opening_controls_applied"], false);
+    assert_eq!(
+        receipt["contact_control"]["opening_controls_applied"],
+        false
+    );
     assert_eq!(receipt["contact_control"]["release_accepted_steps"], 1);
 }
