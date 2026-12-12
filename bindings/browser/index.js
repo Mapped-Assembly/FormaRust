@@ -106,18 +106,7 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
    if(type===7&&!meshes[mesh])meshes[mesh]={positions:slice(model.mesh_vert,model.mesh_vertadr[mesh]*3,model.mesh_vertnum[mesh]*3,1000),indices:slice(model.mesh_face,model.mesh_faceadr[mesh]*3,model.mesh_facenum[mesh]*3)};
    geoms.push({id:geomNames[i],body:model.geom_bodyid[i],type,mesh_id:String(mesh),position_mm:slice(model.geom_pos,i*3,3,1000),quaternion:slice(model.geom_quat,i*4,4),size_mm:slice(model.geom_size,i*3,3,1000),color:model.geom_matid[i]>=0?slice(model.mat_rgba,model.geom_matid[i]*4,4):slice(model.geom_rgba,i*4,4)});
   }
-  let disposed=false;
-  return {
-   model:{format:'forma.physics-scene',units:'mm',up_axis:'Z',handedness:'right',configuration_sha256:pin,bodies,meshes,geoms},
-    engineVersion:mj.mj_versionString(),
-    integrationState:()=>integrationState(mj,model,data),
-   start:()=>runtime.start(),pause:()=>runtime.pause(),cancel:()=>runtime.cancel(),advance:seconds=>runtime.advance(seconds),snapshot:()=>JSON.parse(runtime.snapshot()),
-    faultDiagnostic:()=>JSON.parse(runtime.fault_diagnostic()),
-    observe:request=>JSON.parse(runtime.observe(JSON.stringify(request))),
-    dispatch:action=>JSON.parse(runtime.dispatch(JSON.stringify(action))),
-    setGripper:(action,request)=>JSON.parse(runtime.set_gripper(JSON.stringify(action),JSON.stringify(request))),
-    wait:(epoch,revision,seconds)=>runtime.wait(epoch,BigInt(revision),seconds),
-    checkTrajectoryFeasibility:(goal)=>{
+  const trajectory=(goal,plan)=>{
      const requestText=text('observation.json'),request=JSON.parse(requestText);
      const scratch=new mj.MjData(model);
      let fkData=null;
@@ -135,11 +124,28 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
        mj.mj_kinematics(model,fkData);
        return JSON.stringify({position:slice(fkData.site_xpos,site*3,3),tool_z:[0,1,2].map(i=>fkData.site_xmat[site*9+i*3+2])});
       };
-      const result=JSON.parse(runtime.check_trajectory_feasibility(requestText,JSON.stringify(goal),fk,controls=>stepData(scratch,controls)));
+      const reset=()=>{
+       if(!copyIntegrationState(mj,model,data,scratch))throw Error('Complete scratch integration-state copy unavailable');
+      };
+      const result=JSON.parse(runtime.check_trajectory_feasibility(requestText,JSON.stringify(goal),fk,
+       controls=>stepData(scratch,controls),plan?reset:undefined));
       result.integration_state_copy=copyMethod;
       return result;
      }finally{fkData?.delete();scratch.delete();}
-    },
+    };
+  let disposed=false;
+  return {
+   model:{format:'forma.physics-scene',units:'mm',up_axis:'Z',handedness:'right',configuration_sha256:pin,bodies,meshes,geoms},
+    engineVersion:mj.mj_versionString(),
+    integrationState:()=>integrationState(mj,model,data),
+   start:()=>runtime.start(),pause:()=>runtime.pause(),cancel:()=>runtime.cancel(),advance:seconds=>runtime.advance(seconds),snapshot:()=>JSON.parse(runtime.snapshot()),
+    faultDiagnostic:()=>JSON.parse(runtime.fault_diagnostic()),
+    observe:request=>JSON.parse(runtime.observe(JSON.stringify(request))),
+    dispatch:action=>JSON.parse(runtime.dispatch(JSON.stringify(action))),
+    setGripper:(action,request)=>JSON.parse(runtime.set_gripper(JSON.stringify(action),JSON.stringify(request))),
+    wait:(epoch,revision,seconds)=>runtime.wait(epoch,BigInt(revision),seconds),
+    checkTrajectoryFeasibility:goal=>trajectory(goal,false),
+    planTrajectory:goal=>trajectory(goal,true),
     checkGraspFeasibility:(goal)=>{
      // The observation request was pinned at runtime creation, not supplied by the agent.
      const requestText=text('observation.json'),request=JSON.parse(requestText);

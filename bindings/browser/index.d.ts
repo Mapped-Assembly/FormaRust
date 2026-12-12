@@ -40,6 +40,7 @@ export function openRuntime(files:Map<string,Uint8Array>,packagePath?:string,tas
  advance(seconds:number):void; observe(request:unknown):unknown;
  checkGraspFeasibility(goal:GraspGoal):GraspFeasibility;
  checkTrajectoryFeasibility(goal:TrajectoryGoal):TrajectoryFeasibility;
+ planTrajectory(goal:TrajectoryGoal):TrajectoryPlan;
  /** Copied engine integration state for trusted host diagnostics, not agent authority. */
  integrationState():{spec:number;values:number[]}|null;
 }>;
@@ -71,4 +72,24 @@ export interface TrajectoryFeasibility {
  physics_steps?:number;
  contact_changes?:unknown[];
  predicted_grasp_loss?:boolean;
+}
+
+/** Disposable bounded search. Re-observe and replan after each dispatch. */
+export interface TrajectoryPlan {
+ status:'plan_found'|'contact_review_required'|'planning_budget_exhausted'|'no_plan_found'|'unavailable'|'ik_not_established';
+ executed:false;
+ preview_only:true;
+ path_verified:false;
+ epoch?:string;
+ runtime_revision?:number;
+ next_action?:{action_id:string;epoch:string;expected_revision:number;parameters:Record<string,number>}|null;
+ selected_index?:number|null;
+ candidates?:Array<{status:string;physics_steps:number;legs:Array<{
+  status:string;parameters:Record<string,number>;physics_steps:number;
+  contacts:unknown[];fault_code:string|null;predicted_grasp_loss:boolean;
+ }>}>;
+ physics_steps?:number;
+ maximum_physics_steps?:number;
+ maximum_candidates?:number;
+ budget_exhausted?:boolean;
 }
