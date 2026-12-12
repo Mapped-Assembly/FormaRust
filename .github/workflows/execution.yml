@@ -5,6 +5,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
@@ -73,3 +75,32 @@ jobs:
           python scripts/prepare-regulated-closure.py fixtures/grasp-gantry /tmp/persistent-gantry --close-action close_gripper --open-action open_gripper --maximum-force-n 15 --approach-rate-fraction 0.4 --unload-rate-fraction 1 --penetration-stop-fraction 0.65 --hold-policy /tmp/hold-policy.json
           python scripts/validate-contact-closure.py target/debug/forma-service /tmp/persistent-cases.json /tmp/persistent-native
           node scripts/validate-contact-closure.mjs /tmp/persistent-cases.json /tmp/persistent-wasm
+      - name: Replay all 21 V3 closure cases on scheduler changes
+        if: github.event_name == 'pull_request'
+        env:
+          MUJOCO_DYNAMIC_LINK_DIR: /tmp/forma-mujoco
+          LD_LIBRARY_PATH: /tmp/forma-mujoco
+        run: |
+          if git diff --quiet HEAD^ HEAD -- crates/forma-core/src/execution.rs scripts/verify-release-replay.py; then
+            exit 0
+          fi
+          python scripts/reproduce-contact-fixtures.py evidence/embodied-p5.3 /tmp/v3-input
+          python scripts/prepare-persistent-validation.py /tmp/v3-input /tmp/v3
+          cargo build --locked --release -p forma-service --features mujoco
+          python scripts/validate-contact-closure.py target/release/forma-service /tmp/v3/hold-2n-all.json /tmp/release-native &
+          native_pid=$!
+          node scripts/validate-contact-closure.mjs /tmp/v3/hold-2n-all.json /tmp/release-wasm &
+          wasm_pid=$!
+          result=0
+          wait "$native_pid" || result=1
+          wait "$wasm_pid" || result=1
+          python scripts/verify-release-replay.py native /tmp/release-native || result=1
+          python scripts/verify-release-replay.py wasm /tmp/release-wasm || result=1
+          exit "$result"
+      - uses: actions/upload-artifact@v4
+        if: always() && github.event_name == 'pull_request'
+        with:
+          name: release-replay
+          path: /tmp/release-*/
+          if-no-files-found: ignore
+          retention-days: 14

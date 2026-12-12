@@ -192,7 +192,7 @@ fn targets() -> BTreeMap<String, f64> {
     BTreeMap::from([("u".into(), 120.0), ("v".into(), 0.0), ("w".into(), 120.0)])
 }
 #[test]
-fn regulated_release_deadline_is_not_mislabeled_as_physical_fault() {
+fn slow_release_outlasting_the_preview_is_indeterminate() {
     use sha2::{Digest, Sha256};
     let (original, mut config, request, goal) = fixture();
     let mut package: Value = serde_json::from_str(include_str!(
@@ -263,8 +263,9 @@ fn regulated_release_deadline_is_not_mislabeled_as_physical_fault() {
         &BTreeMap::new(),
     )
     .unwrap();
-    assert_eq!(result["status"], "preview_action_not_completed");
-    assert_eq!(result["stages"][2]["status"], "faulted");
+    // The live unload cap is longer than the isolated preview's time horizon.
+    assert_eq!(result["status"], "preview_budget_exhausted");
+    assert_eq!(result["stages"][2]["status"], "preview_budget_exhausted");
     assert!(result["stages"][2]["fault_diagnostic"].is_null());
     assert_eq!(execution.snapshot()["status"], "waiting_for_action");
 }

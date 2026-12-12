@@ -431,7 +431,8 @@ pub fn dynamic_preview<P: crate::execution::Physics>(
             .and_then(|r| r.last())
             .and_then(|r| r["contact_object"].as_str())
             == Some(object.as_str());
-        let fault = if bounded.exhausted {
+        let incomplete = bounded.exhausted || fork.is_running();
+        let fault = if incomplete {
             None
         } else {
             fork.scoped_fault_diagnostic_with_bodies(
@@ -441,16 +442,12 @@ pub fn dynamic_preview<P: crate::execution::Physics>(
             )
         };
         let physical_fault = fault.is_some();
-        stages.push(json!({"stage":stage,"status":if bounded.exhausted {"preview_budget_exhausted"} else {receipt_status},"preview_time_s":fork.time_s()-start,
+        stages.push(json!({"stage":stage,"status":if incomplete {"preview_budget_exhausted"} else {receipt_status},"preview_time_s":fork.time_s()-start,
             "target_contact_completed":stage=="closing" && receipt_status=="completed" && matched_object,
             "closure_measurements":receipt.and_then(|r|r.get("closure_measurements")),
             "contact_control":receipt.and_then(|r|r.get("contact_control")),
             "fault_diagnostic":fault}));
-        if bounded.exhausted {
-            status = "preview_budget_exhausted";
-            break;
-        }
-        if fork.is_running() {
+        if incomplete {
             status = "preview_budget_exhausted";
             break;
         }
