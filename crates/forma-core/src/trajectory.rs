@@ -156,7 +156,7 @@ fn pairs(feedback: &Feedback) -> (BTreeMap<[String; 2], (f64, f64)>, bool) {
     (result, complete)
 }
 
-const MAX_STEPS: usize = 10_000;
+pub(crate) const MAX_STEPS: usize = 10_000;
 const MAX_SECONDS: f64 = 15.0;
 
 #[derive(Clone, Copy, Default)]
@@ -243,6 +243,30 @@ pub fn preview<P: Physics>(
     geometry_bodies: &BTreeMap<String, String>,
 ) -> Result<Value, Error> {
     let parameters = resolve_parameters(execution, config, request, goal, solved)?;
+    let (mut result, _) = simulate(
+        execution,
+        request,
+        goal,
+        parameters,
+        physics,
+        geometry_bodies,
+        MAX_STEPS,
+    )?;
+    result["ik"] = json!(solved);
+    Ok(result)
+}
+
+// Called only with resolved, authorized movement parameters. Return the stepped
+// scheduler so later legs use the same instant as the candidate's physics copy.
+pub(crate) fn simulate<P: Physics>(
+    execution: &Execution,
+    request: &ObservationRequest,
+    goal: &TrajectoryGoal,
+    parameters: BTreeMap<String, f64>,
+    physics: &mut P,
+    geometry_bodies: &BTreeMap<String, String>,
+    step_limit: usize,
+) -> Result<(Value, Execution), Error> {
     let initial_feedback = execution.observation_feedback()?;
     let (initial, complete) = pairs(initial_feedback);
     let start = execution.time_s();
@@ -286,7 +310,7 @@ pub fn preview<P: Physics>(
     let dt = fork.timestep_s();
     // Observe hold state after every accepted sample, not just a display batch.
     while fork.is_running()
-        && monitor.calls < MAX_STEPS
+        && monitor.calls < step_limit
         && fork.time_s() - start + dt <= MAX_SECONDS + 1e-9
     {
         if fork.advance(dt, &mut monitor).is_err() {
@@ -362,12 +386,12 @@ pub fn preview<P: Physics>(
     });
     let count = evidence.len();
     evidence.truncate(32);
-    Ok(json!({
+    let result = json!({
         "status":status,"epoch":goal.epoch,"runtime_revision":goal.expected_revision,
         "executed":false,"preview_only":true,"path_verified":false,
-        "resolved_parameters":parameters,"ik":solved,
+        "resolved_parameters":parameters,
         "simulated_seconds":fork.time_s()-start,"physics_steps":monitor.calls,
-        "maximum_physics_steps":MAX_STEPS,"maximum_simulated_seconds":MAX_SECONDS,
+        "maximum_physics_steps":step_limit,"maximum_simulated_seconds":MAX_SECONDS,
         "receipt_status":receipt_status,"fault_diagnostic":fault,
         "holding_at_start":holding_at_start,"predicted_grasp_loss":loss,
         "grasp_hold":fork.grasp_hold_report(),
@@ -376,5 +400,6 @@ pub fn preview<P: Physics>(
         "contact_evidence_truncated":monitor.truncated||count>32,
         "withheld_pair_count":withheld,"contact_changes":evidence,
         "limitations":["exact proposed scheduler motion only","discrete samples, not continuous collision clearance","contact intent not inferred","no alternative path planning or hardware safety guarantee"]
-    }))
+    });
+    Ok((result, fork))
 }

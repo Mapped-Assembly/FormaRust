@@ -277,3 +277,43 @@ fn existing_support_contact_is_not_automatically_a_new_collision() {
         "completed_without_observed_contact_changes"
     );
 }
+
+#[test]
+fn planner_keeps_contact_and_unknown_results_advisory() {
+    let (e, c, r, g, _) = fixture();
+    let before = e.snapshot();
+    for missing in [false, true] {
+        let result = forma_core::planning::plan(&e, &c, &r, &g, None, &BTreeMap::new(), || {
+            let (_, _, _, _, mut engine) = fixture();
+            engine.depth = 0.2;
+            engine.missing = missing;
+            Ok(engine)
+        })
+        .unwrap();
+        assert_eq!(
+            result["status"],
+            if missing {
+                "no_plan_found"
+            } else {
+                "contact_review_required"
+            }
+        );
+        assert!(result["next_action"].is_null());
+        assert_eq!(before, e.snapshot());
+    }
+}
+
+#[test]
+fn planning_rejects_stale_and_unauthorized_requests_before_copying_physics() {
+    let (e, c, r, mut g, _) = fixture();
+    let check = |goal: &TrajectoryGoal| {
+        forma_core::planning::plan::<Engine>(&e, &c, &r, goal, None, &BTreeMap::new(), || {
+            panic!("invalid request reached physics")
+        })
+    };
+    g.expected_revision += 1;
+    assert!(check(&g).is_err());
+    g.expected_revision -= 1;
+    g.action_id = "open_gripper".into();
+    assert!(check(&g).is_err());
+}

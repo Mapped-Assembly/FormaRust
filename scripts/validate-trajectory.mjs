@@ -32,6 +32,7 @@ for(const spec of cases){
     try{
      let result;
      if(cmd.op==='check_trajectory_feasibility')result=sim.checkTrajectoryFeasibility(cmd.goal);
+     else if(cmd.op==='plan_trajectory')result=sim.planTrajectory(cmd.goal);
      else if(cmd.op==='observe')result={observation:await observe()};
      else if(cmd.op==='wait'){sim.wait(cmd.epoch,cmd.expected_revision,cmd.seconds);result=sim.snapshot();}
      else if(cmd.op==='set_gripper')result={receipt:sim.setGripper(cmd.action,request)};
@@ -99,6 +100,33 @@ for(const spec of cases){
   const prediction=await call({op:'check_trajectory_feasibility',goal});
   row.preview_wall_s=(performance.now()-start)/1000;row.prediction=prediction;
   assert.deepEqual(await call({op:'check_trajectory_feasibility',goal}),prediction);
+  if(spec.lift||spec.budget){
+   // Evaluate at the exact same observed instant as the matched direct trial.
+   // Retain the original direct execution below, even when the plan rejects it.
+   const response=await call({op:'plan_trajectory',goal});
+   assert(response.ok,JSON.stringify(response.error));
+   const plan=response.result;
+   await writeFile(join(output,'planner-'+spec.id+'.json'),JSON.stringify({goal,plan}));
+   assert.equal(plan.executed,false);
+   assert(plan.physics_steps<=30000 && plan.candidates.length<=7);
+   assert.equal(plan.physics_steps,plan.candidates.reduce((n,c)=>n+c.physics_steps,0));
+   const direct=plan.candidates[0].legs[0];
+   assert.equal(direct.status,prediction.result.status);
+   assert.equal(direct.physics_steps,prediction.result.physics_steps);
+   assert.equal(direct.predicted_grasp_loss,prediction.result.predicted_grasp_loss);
+   assert.deepEqual(direct.contacts,prediction.result.contact_changes);
+   if(spec.expected_loss||spec.budget){
+    assert.notEqual(plan.selected_index,0);
+    assert.equal(plan.candidates[0].status,direct.status);
+   }
+   if(spec.budget)assert.equal(plan.budget_exhausted,true);
+   if(plan.status==='plan_found'){
+    const chosen=plan.candidates[plan.selected_index];
+    assert(chosen.legs.every(l=>l.status==='completed_without_observed_contact_changes'&&!l.predicted_grasp_loss));
+    assert.deepEqual(plan.next_action.parameters,chosen.legs[0].parameters);
+   }else assert.equal(plan.next_action,null);
+   console.log('PLANNER',host,spec.id,'direct',direct.status,'result',plan.status,'steps',plan.physics_steps);
+  }
   assert.deepEqual(await observe(),row.before);
   if(sim){assert.deepEqual(sim.integrationState(),state);assert.deepEqual(sim.snapshot(),scheduler);}
   row.nonmutation=true;row.repeat_identical=true;
