@@ -327,13 +327,16 @@ fn release_deadline_is_terminal_if_declared_unload_rate_is_too_slow() {
     start(&mut runtime);
     let mut engine = Engine::new();
     let mut fault = false;
-    for _ in 0..45 {
+    for _ in 0..325 {
         if runtime.advance(0.1, &mut engine).is_err() {
             fault = true;
             break;
         }
     }
     assert!(fault);
+    let report = &runtime.snapshot()["requests"][0]["contact_control"];
+    assert_eq!(report["release_accepted_steps"], 3000);
+    assert_eq!(report["opening_controls_applied"], false);
     assert_eq!(runtime.snapshot()["status"], "faulted");
     assert!(runtime.wait(0.1, &mut engine).is_err());
 }
@@ -350,4 +353,51 @@ fn cancelled_regulated_closure_never_steps_or_accepts_recovery() {
     assert!(runtime.wait(0.1, &mut engine).is_err());
     assert_eq!(engine.controls.len(), count);
     assert_eq!(runtime.snapshot()["requests"][0]["status"], "cancelled");
+}
+
+#[test]
+fn slow_unload_uses_remaining_control_travel_and_accepts_the_final_sample() {
+    let mut runtime = build_with(true, false, |c, _| {
+        c["contact_control"]["unload_rate_fraction"] = json!(0.25);
+    })
+    .unwrap();
+    start(&mut runtime);
+    let mut engine = Engine::new();
+    for _ in 0..40 {
+        runtime.advance(0.1, &mut engine).unwrap();
+    }
+    assert!(runtime.is_running());
+    engine.forces = [0.5; 2];
+    for _ in 0..25 {
+        runtime.advance(0.1, &mut engine).unwrap();
+    }
+    let receipt = &runtime.snapshot()["requests"][0];
+    assert_eq!(receipt["status"], "timed_out");
+    let report = &receipt["contact_control"];
+    let accepted = report["release_accepted_steps"].as_u64().unwrap();
+    let limit = report["release_step_limit"].as_u64().unwrap();
+    assert!((398..=399).contains(&accepted));
+    assert!((accepted..=400).contains(&limit));
+    assert_eq!(report["opening_controls_applied"], true);
+    assert_eq!(engine.controls.last(), Some(&10.0));
+    runtime.wait(0.1, &mut engine).unwrap();
+    assert_eq!(engine.controls.last(), Some(&10.0));
+}
+
+#[test]
+fn rejected_opening_sample_does_not_confirm_release() {
+    let mut runtime = build_with(true, false, |c, _| {
+        c["timeout_s"] = json!(0.04);
+    })
+    .unwrap();
+    start(&mut runtime);
+    let mut engine = Engine::new();
+    runtime.advance(0.04, &mut engine).unwrap();
+    engine.depth = 3.1;
+    assert!(runtime.advance(0.01, &mut engine).is_err());
+    assert_eq!(engine.controls.last(), Some(&10.0));
+    let receipt = &runtime.snapshot()["requests"][0];
+    assert_eq!(receipt["status"], "faulted");
+    assert_eq!(receipt["contact_control"]["opening_controls_applied"], false);
+    assert_eq!(receipt["contact_control"]["release_accepted_steps"], 1);
 }

@@ -19,9 +19,13 @@ not as a persistent force controller during later motion.
 
 A regulated timeout starts a release phase at the declared unload rate. It
 returns `timed_out` only after the opening controls have actually been sent
-through a validated physics step. The release phase is bounded by two additional
-simulated seconds; inability to reach the opening command within that bound is
-terminal and requires a new runtime. No contact that appears during this phase
+through a validated physics step. At timeout the scheduler divides the
+remaining commanded travel of each axis by its unload increment per step.
+The slowest axis sets the ceiling in steps, plus one step for rounding. The
+budget is capped at 30 additional simulated seconds and 100,000 steps. It
+never extends during release. The receipt reports `release_step_limit` and
+`release_accepted_steps`. Missing the deadline is terminal and requires a new
+runtime. No contact that appears during this phase
 can turn the timed-out attempt into a successful closure. Opening commands are
 not a certificate that the jaws physically reached the open pose.
 

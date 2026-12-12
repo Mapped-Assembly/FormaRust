@@ -318,6 +318,13 @@ pub struct ActionRequest {
     pub parameters: BTreeMap<String, f64>,
 }
 
+// Fixed when a regulated closure times out. Never extend it on later ticks.
+#[derive(Clone, Copy)]
+struct ReleaseWindow {
+    limit: u64,
+    accepted: u64,
+}
+
 /// Rust-owned execution state, shared by native and WASM hosts.
 #[derive(Clone)]
 pub struct Execution {
@@ -340,7 +347,7 @@ pub struct Execution {
     error: Option<String>,
     fault_diagnostic: Option<Value>,
     closure_summary: Option<Value>,
-    closure_release_started: Option<f64>,
+    release: Option<ReleaseWindow>,
     closure_measurements: Option<Value>,
     held_grasp: Option<HeldGrasp>,
 }
@@ -727,7 +734,7 @@ impl Execution {
             error: None,
             fault_diagnostic: None,
             closure_summary: None,
-            closure_release_started: None,
+            release: None,
             closure_measurements: None,
             held_grasp: None,
         };
@@ -962,7 +969,7 @@ impl Execution {
         self.satisfied = None;
         self.contact_candidate = None;
         self.closure_summary = None;
-        self.closure_release_started = None;
+        self.release = None;
         self.closure_measurements = None;
         let (action, targets) = &self.actions[self.current];
         self.duration = targets
@@ -1128,6 +1135,32 @@ impl Execution {
         (known, unload, known && !unload && count == 1)
     }
 
+    fn release_window(&self, action: &Action, policy: &ContactControl) -> ReleaseWindow {
+        // Parallel axes start from the last commanded values, including any prior
+        // unloading. Use exactly the rates used by regulated_controls.
+        let mut steps = 0.0_f64;
+        for (id, open) in &policy.opening_targets {
+            let axis = self
+                .axes
+                .iter()
+                .find(|a| a.axis_id == *id)
+                .expect("axis validated");
+            let rate = *action.rates.get(id).unwrap_or(&axis.max_rate);
+            let increment = rate * policy.unload_rate_fraction * self.timestep;
+            let travel = (open - self.controls[id]).abs();
+            if travel > 0.0 {
+                steps = steps.max((travel / increment).ceil());
+            }
+        }
+        // Allow one rounding step, even when already open. Cap at the runtime's
+        // 30 s interactive horizon and bound work for tiny model timesteps.
+        let cap = (30.0 / self.timestep).floor().min(100_000.0);
+        ReleaseWindow {
+            limit: (steps + 1.0).min(cap) as u64,
+            accepted: 0,
+        }
+    }
+
     // A regulated closure uses bounded position-servo increments and measured
     // forces. Both hosts execute this same policy through the Physics boundary.
     fn regulated_controls(&mut self) {
@@ -1156,24 +1189,28 @@ impl Execution {
             let rate = *action.rates.get(id).unwrap_or(&axis.max_rate);
             let closing_direction = (*target - start).signum();
             let beyond_target = (current - *target) * closing_direction > 0.0;
-            let (goal, fraction) =
-                if self.closure_release_started.is_some() || unload || beyond_target || !complete {
-                    (start, policy.unload_rate_fraction)
-                } else if bilateral
-                    && policy.hold.as_ref().is_none_or(|h| {
-                        contract
-                            .forces(&self.feedback)
-                            .values()
-                            .flatten()
-                            .any(|f| f.iter().all(|v| *v >= h.minimum_hold_force_n))
-                    })
-                {
-                    (current, 0.0)
-                } else {
-                    (*target, policy.approach_rate_fraction)
-                };
+            let opening = self.release.is_some() || unload || beyond_target || !complete;
+            let (goal, fraction) = if opening {
+                (start, policy.unload_rate_fraction)
+            } else if bilateral
+                && policy.hold.as_ref().is_none_or(|h| {
+                    contract
+                        .forces(&self.feedback)
+                        .values()
+                        .flatten()
+                        .any(|f| f.iter().all(|v| *v >= h.minimum_hold_force_n))
+                })
+            {
+                (current, 0.0)
+            } else {
+                (*target, policy.approach_rate_fraction)
+            };
             let delta = rate * fraction * self.timestep;
-            let next = current + (goal - current).clamp(-delta, delta);
+            let next = if self.release.is_some() && (goal - current).abs() <= delta {
+                goal
+            } else {
+                current + (goal - current).clamp(-delta, delta)
+            };
             self.controls
                 .insert(id.clone(), next.clamp(axis.minimum, axis.maximum));
         }
@@ -1187,18 +1224,12 @@ impl Execution {
         } else {
             (self.elapsed / self.duration).min(1.0)
         };
-        let regulated = self.actions[self.current]
-            .0
-            .completion
-            .contact_control
-            .is_some();
-        if regulated
-            && self.elapsed >= self.actions[self.current].0.completion.timeout_s
-            && self.closure_release_started.is_none()
-        {
-            self.closure_release_started = Some(self.elapsed);
-        }
-        if regulated {
+        let action = &self.actions[self.current].0;
+        let regulated = action.completion.contact_control.is_some();
+        if let Some(policy) = &action.completion.contact_control {
+            if self.elapsed >= action.completion.timeout_s && self.release.is_none() {
+                self.release = Some(self.release_window(action, policy));
+            }
             self.regulated_controls();
         } else {
             for (id, target) in targets {
@@ -1209,6 +1240,9 @@ impl Execution {
             }
         }
         self.sample(physics)?;
+        if let Some(window) = &mut self.release {
+            window.accepted += 1;
+        }
         let (action, targets) = &self.actions[self.current];
         let c = &action.completion;
         let candidate = c.bilateral.as_ref().and_then(|contract| {
@@ -1251,8 +1285,10 @@ impl Execution {
                 "unload_samples":warning_steps+u64::from(unload),
                 "unknown_samples":unknown_steps+u64::from(!known),
                 "last_sample_bilateral":bilateral,
-                "timeout_release":self.closure_release_started.is_some(),
-                "opening_controls_applied":self.closure_release_started.is_some()
+                "timeout_release":self.release.is_some(),
+                "release_step_limit":self.release.map(|w| w.limit),
+                "release_accepted_steps":self.release.map(|w| w.accepted),
+                "opening_controls_applied":self.release.is_some()
                     && policy.opening_targets.iter().all(|(id,v)| self.controls[id] == *v),
                 "stable_grasp_verified":false
             }));
@@ -1274,7 +1310,7 @@ impl Execution {
                 })
         });
         let matches = (if regulated {
-            regulated_match && self.closure_release_started.is_none()
+            regulated_match && self.release.is_none()
         } else {
             fraction >= 1.0
         }) && (c.bilateral.is_none() || candidate.is_some())
@@ -1335,16 +1371,16 @@ impl Execution {
             }
         }
         if self.elapsed >= c.timeout_s {
-            if let Some(start) = self.closure_release_started {
+            if let Some(window) = self.release {
                 let policy = c.contact_control.as_ref().expect("regulated release");
                 if !policy
                     .opening_targets
                     .iter()
                     .all(|(id, v)| self.controls[id] == *v)
                 {
-                    if self.elapsed - start >= 2.0 {
+                    if window.accepted >= window.limit {
                         return Err(fail(
-                            "Regulated timeout release exceeded two seconds; reset required",
+                            "Regulated timeout release exceeded its travel budget; reset required",
                         ));
                     }
                     return Ok(());
