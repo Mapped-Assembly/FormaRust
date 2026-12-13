@@ -1,0 +1,16 @@
+{
+  "approved_total_usd": 15,
+  "missing_usage_reserve_usd": 2,
+  "user_choice": "Reserve $2; continue",
+  "scope": "Continue the other 23 primary seeds; never rerun A/5101",
+  "reason": "Initial monitor encountered OSError 61 while the child continued; the agent was explicitly interrupted and reaped",
+  "interrupted_session": "live-A/5101/session.stdout",
+  "metered_responses": 13,
+  "inference_requests_prepared": 14,
+  "missing_usage_requests": 1,
+  "reserve_is_billed_cost": false,
+  "fix": "Monitor errors now interrupt and reap the child; continuation journals use a Linux-native filesystem",
+  "evaluation": "post-interrupt-evaluation.json preserves the final independent failed evaluation separately from the initial empty-file evaluation",
+  "replay": "post-interrupt-replay.json audits the finalized recording",
+  "additional_unreported_usage": "Stop further requests if another usage gap occurs"
+}

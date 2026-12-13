@@ -3,6 +3,12 @@
 Status: preparation; operator approved USD 15 total for both experiments. No P5.6
 inference has run and no autonomous results are claimed.
 
+This is the preregistered protocol; subsequent execution status is reported in
+the results. After A/5101's monitor interruption, the operator explicitly approved
+a USD 2 reserve for its one missing usage record within the same USD 15 total,
+and continuation of the other 23 seeds without rerunning A/5101. See
+`continuation-approval.json`. New usage gaps still stop execution.
+
 ## Source and experimental design
 
 - Starting source: dev `4c8cf8b`, including merged PRs #69 and #70.

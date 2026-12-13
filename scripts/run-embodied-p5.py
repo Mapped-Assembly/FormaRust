@@ -125,6 +125,18 @@ def run(command: list[str], folder: Path, name: str, *, seconds: int,
     """Execute one bounded subprocess and persist stdout, stderr and exit status."""
     start = time.monotonic()
     result: Json = {"command": command}
+    child = None
+
+    def stop_child() -> None:
+        """Never leave a paid inference child running after its monitor fails."""
+        if child is not None and child.poll() is None:
+            os.kill(child.pid, signal.SIGINT)
+            try:
+                child.wait(timeout=20)
+            except subprocess.TimeoutExpired:
+                os.killpg(child.pid, signal.SIGKILL)
+                child.wait()
+
     with (folder / f"{name}.stdout").open("w") as out, (folder / f"{name}.stderr").open("w") as err:
         try:
             child = subprocess.Popen(command, stdout=out, stderr=err, env=env, start_new_session=True)
@@ -132,18 +144,17 @@ def run(command: list[str], folder: Path, name: str, *, seconds: int,
                 cost, _ = usage_cost(folder/"journal.jsonl") if allocation is not None else (0, [])
                 if time.monotonic()-start >= seconds or (allocation is not None and cost >= allocation):
                     result["interruption"] = "allocation" if time.monotonic()-start < seconds else "timeout"
-                    os.kill(child.pid, signal.SIGINT)
-                    try:
-                        child.wait(timeout=20)
-                    except subprocess.TimeoutExpired:
-                        os.killpg(child.pid, signal.SIGKILL)
-                        child.wait()
+                    stop_child()
                     break
                 time.sleep(.2)
             result["exit_code"] = child.returncode
-        except OSError as exc:
-            result["exit_code"] = None
+        except Exception as exc:
+            stop_child()
+            result["exit_code"] = child.returncode if child is not None else None
             result["error"] = str(exc)
+            result["interruption"] = "monitor_error"
+        finally:
+            stop_child()
     result["wall_s"] = time.monotonic() - start
     save(folder / f"{name}.status.json", result)
     return result
