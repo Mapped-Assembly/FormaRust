@@ -13,6 +13,7 @@ pub mod observation;
 pub mod oi;
 pub mod physics;
 pub mod planning;
+pub mod production;
 pub mod publication;
 pub mod trajectory;
 use serde::{Deserialize, Serialize};

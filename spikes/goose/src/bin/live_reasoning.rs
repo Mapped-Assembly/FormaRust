@@ -40,6 +40,8 @@ use tokio_util::sync::CancellationToken;
 mod perception;
 #[path = "live_reasoning/recovery.rs"]
 mod recovery;
+#[path = "live_reasoning/production.rs"]
+mod production;
 #[path = "live_reasoning/vision.rs"]
 mod vision;
 #[path = "live_reasoning/working_view.rs"]
@@ -1159,8 +1161,15 @@ impl InferenceRequestPreparer<Session> for Prompt {
 #[tokio::main]
 async fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if let Some(mode @ ("--session" | "--settled-session")) = args.first().map(String::as_str) {
-        return run_generic(&args[1..], mode == "--settled-session").await;
+    if let Some(mode @ ("--session" | "--settled-session" | "--production-session")) =
+        args.first().map(String::as_str)
+    {
+        return run_generic(
+            &args[1..],
+            mode == "--settled-session",
+            mode == "--production-session",
+        )
+        .await;
     }
     let physical = match args.as_slice() {
         [mode, binary, package, request] if mode == "--execute" => Some(Arc::new(Mutex::new(
@@ -1380,13 +1389,24 @@ fn initialize_scene(physical: &mut Physical, initial: &Value, trace: &mut Trace)
     Ok(())
 }
 
-/// Live and offline providers share tool routing, inference gates and session effects.
+#[cfg(test)]
 fn generic_machine(
     provider: Arc<dyn Provider>,
     model: &str,
     limits: Limits,
     vision: bool,
     cancel: CancellationToken,
+) -> StateMachine<'static, Session, Effect> {
+    configured_machine(provider, model, limits, vision, cancel, false)
+}
+
+fn configured_machine(
+    provider: Arc<dyn Provider>,
+    model: &str,
+    limits: Limits,
+    vision: bool,
+    cancel: CancellationToken,
+    production: bool,
 ) -> StateMachine<'static, Session, Effect> {
     let mut model_config = ModelConfig::new(model);
     model_config.max_tokens = Some(limits.output_tokens_per_request);
@@ -1404,6 +1424,11 @@ fn generic_machine(
         .with_async_tool::<MoveEndEffector>()
         .with_async_tool::<SetGripper>()
         .with_async_tool::<Wait>();
+    let tools = if production {
+        tools.with_async_tool::<production::Plan>()
+    } else {
+        tools
+    };
     let tools = if vision {
         model_config.supports_vision = Some(true);
         tools.with_async_tool::<vision::Capture>()
@@ -1445,7 +1470,7 @@ fn begin_handoff(runtime: &Runtime, next: String) -> Value {
     boundary
 }
 
-async fn run_generic(args: &[String], settle: bool) -> Result<()> {
+async fn run_generic(args: &[String], settle: bool, production: bool) -> Result<()> {
     // Register before blocking native startup, so early Ctrl-C is retained.
     let mut interrupt = tokio::spawn(tokio::signal::ctrl_c());
     tokio::task::yield_now().await;
@@ -1528,7 +1553,7 @@ async fn run_generic(args: &[String], settle: bool) -> Result<()> {
         effects: Mutex::new(0),
     };
     let cancel = CancellationToken::new();
-    let machine = generic_machine(provider.clone(), &model, limits, vision, cancel.clone());
+    let machine = configured_machine(provider.clone(), &model, limits, vision, cancel.clone(), production);
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
     let emitter = Emitter::new(tx, cancel.clone());
     let drain = tokio::spawn(async move { while rx.recv().await.is_some() {} });
@@ -1555,7 +1580,7 @@ async fn run_generic(args: &[String], settle: bool) -> Result<()> {
         };
         if ready {
             transfer = Some(begin_handoff(&runtime, next));
-            let second = generic_machine(provider, &model, limits, vision, cancel.clone());
+            let second = configured_machine(provider, &model, limits, vision, cancel.clone(), production);
             let remaining =
                 Duration::from_secs(limits.wall_seconds).saturating_sub(started.elapsed());
             run = tokio::select! {
