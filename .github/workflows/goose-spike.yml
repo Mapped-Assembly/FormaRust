@@ -17,6 +17,7 @@ on:
       - 'scripts/assemble-locator.py'
       - 'scripts/verify-locator.py'
       - 'scripts/register-locator.py'
+      - 'scripts/produce-spacers.py'
       - 'scripts/replay-embodied-session.py'
       - 'fixtures/grasp-gantry/**'
       - 'fixtures/production/**'
@@ -114,6 +115,21 @@ jobs:
         with:
           name: golden-epic-locator-registration
           path: /tmp/locator-registration/
+          retention-days: 14
+      - name: Verify the longer locator and reproduce two spacer alignments
+        if: runner.os == 'Linux'
+        env:
+          LD_LIBRARY_PATH: /tmp/forma-mujoco
+        run: |
+          binary=target/release/forma-service
+          python scripts/verify-locator.py "$binary" /tmp/spacers/verification --batch fixtures/production/locator/batch.json
+          python scripts/produce-spacers.py "$binary" /tmp/spacers/verification /tmp/spacers/batch
+          python scripts/produce-spacers.py "$binary" /tmp/spacers/verification /tmp/spacers/repeat --compare-trace /tmp/spacers/batch/production.json.gz
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os == 'Linux'
+        with:
+          name: golden-epic-spacer-batch
+          path: /tmp/spacers/
           retention-days: 14
       - name: Assemble and verify the P10 modular weight without inference
         if: runner.os == 'Linux'

@@ -164,3 +164,54 @@ includes the parked contacts, planner proposal, rejected requests and final
 invalidation. No live token is saved. The verification blank remains on the
 land. The demonstration ends with a simulated damage report and exits.
 Physical production and inspection between two cycles belong to #85.
+
+## P11.4 — align two distinct spacers
+
+[Issue #85](https://github.com/Mapped-Assembly/FormaRust/issues/85) treats
+alignment as a functional production operation. Two free 20 g spacers must
+each move at least 1 mm toward +X, stay within the P11.2 tolerances throughout
+the 0.6 s hold and retain alignment on the land after release. The idle
+spacer must move at most 0.1 mm during each hold with its cable slack.
+Both products are checked again after the second release. The inputs are
+preloaded and the output is a pair of positioned spacers. This example
+does not cut, reshape, feed or eject stock.
+
+The [batch definition](../fixtures/production/locator/batch.json) lengthens
+the bed and both stops. A center coupon serves only for verification. Two
+production blanks occupy separate positions at ±34 mm along the bed. Each
+has an ideal spring cable with a fixed return guide. Moving the gantry toward
+one endpoint tensions only the selected line. The scorer uses the measured
+endpoints and the complete routed length to calculate +X force. It checks
+the selected face against the actual loaded stop and requires simultaneous
+land and key support.
+
+The [first design](../evidence/golden-epic/locator/batch/rejected-design.json)
+passed center verification but the first off-center pull rotated the stop
+0.547° against the 0.5° limit. Native inspection retired the lease before
+the hold. The revised 22 mm keys, 28 mm jaws and 0.45 mm clearance per side
+keep the 40 mm gap. The [fresh verification](../evidence/golden-epic/locator/batch/verification.json)
+includes a physical missing-stop control. Stop masses remain model inputs.
+
+The planner receives two blanks and a goal of two aligned pieces. The
+registry supplies the operation and one compatible fixture. The host binds
+the selected operation to the next unused body in ID order and scores the
+native observations independently of the planned inventory. It parks the
+gantry, inspects and releases the fixture, reconciles stock and replans.
+The [batch report](../evidence/golden-epic/locator/batch/batch.json) records
+the original and released poses through measured offsets, body digests,
+fixture drift, contact ranges and shared configuration identity.
+
+Run with the P11.2 environment and fresh directories.
+
+```sh
+binary=target/release/forma-service
+python scripts/verify-locator.py "$binary" /tmp/spacers/verification --batch fixtures/production/locator/batch.json
+python scripts/produce-spacers.py "$binary" /tmp/spacers/verification /tmp/spacers/batch
+python scripts/produce-spacers.py "$binary" /tmp/spacers/verification /tmp/spacers/repeat --compare-trace /tmp/spacers/batch/production.json.gz
+```
+
+Each run replays assembly and verification into a fresh process. Both
+production cycles continue in that process without resetting the solver.
+The repeat compares downstream commands and results with lease tokens
+removed. CI retains the packages and traces in `golden-epic-spacer-batch`.
+The matched production removal and restoration comparison belongs to #86.
