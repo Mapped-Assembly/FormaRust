@@ -38,6 +38,10 @@ test -s "$5"
 echo '{"event":"message","value":"private-provider-data"}' >> "$FORMA_SESSION_JOURNAL"
 if mkdir "$FORMA_AGENT_TRIAL/first" 2>/dev/null; then
     echo '{"event":"native_request","command":{"op":"observe"}}' >> "$FORMA_SESSION_JOURNAL"
+    while ! test -f "$FORMA_AGENT_CONTROL/control-1.json"; do sleep .05; done
+    echo '{"event":"control","sequence":1,"action":"pause","paused":true}' >> "$FORMA_SESSION_JOURNAL"
+    while ! test -f "$FORMA_AGENT_CONTROL/control-2.json"; do sleep .05; done
+    echo '{"event":"control","sequence":2,"action":"revise","paused":true,"objective":"new"}' >> "$FORMA_SESSION_JOURNAL"
     exec sleep 30
 fi
 gzip -dc "$ARCHIVE/journal.jsonl.gz" >> "$FORMA_SESSION_JOURNAL"
@@ -67,6 +71,23 @@ exit 1
                         client.undo(request["scene_id"], request["revision"], command_id="conflict")
                     with self.assertRaisesRegex(ServiceError, "AGENT_SESSION"):
                         client._request("POST", BASE, request)
+                    control = path + "/control"
+                    pause = {"action": "pause", "sequence": 1}
+                    for invalid in (dict(pause, action="resume"), dict(pause, sequence=2),
+                                    dict(pause, action="revise", text="new")):
+                        with self.assertRaisesRegex(ServiceError, "AGENT_SESSION"):
+                            client._request("POST", control, invalid)
+                    queued = client._request("POST", control, pause)
+                    self.assertEqual(queued["pending"], "pause")
+                    paused = self.wait_for(client, path, "paused", 4)
+                    self.assertIsNone(paused["pending"])
+                    with self.assertRaisesRegex(ServiceError, "AGENT_SESSION"):
+                        client._request("POST", control, pause)
+                    with self.assertRaisesRegex(ServiceError, "AGENT_SESSION"):
+                        client.undo(request["scene_id"], request["revision"], command_id="paused")
+                    client._request("POST", control, {"action": "revise", "sequence": 2, "text": "new"})
+                    revised = self.wait_for(client, path, "paused", 6)
+                    self.assertEqual(revised["events"][-1]["objective"], "new")
                     client._request("POST", path + "/cancel", {})
                     self.wait_for(client, path, "cancelled", 2)
                     second = client._request("POST", BASE, request)

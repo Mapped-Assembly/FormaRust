@@ -159,6 +159,7 @@ pub fn router(
         .route("/v1/agent/machine", post(agent::open))
         .route("/v1/agent/sessions", post(agent::start))
         .route("/v1/agent/sessions/{id}", get(agent::status))
+        .route("/v1/agent/sessions/{id}/control", post(agent::control))
         .route("/v1/agent/sessions/{id}/cancel", post(agent::cancel))
         .route("/v1/capabilities", get(capabilities))
         .route("/v1/eco/evaluate", post(eco::evaluate))

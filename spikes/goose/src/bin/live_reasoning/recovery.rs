@@ -44,12 +44,18 @@ pub(super) fn direct(trace: &Trace, cmd: &Value, reviewed: bool) -> Option<&'sta
     let goal = json!({"action_id":action["action_id"],"parameters":{},
         "epoch":action["epoch"],"expected_revision":action["expected_revision"],
         "position_scene_m":cmd["position_scene_m"],"tool_z_scene":cmd["tool_z_scene"]});
-    let Some(event) = trace.timeline.iter().rev().find(|e| {
-        matches!(
-            e["command"]["op"].as_str(),
-            Some("check_trajectory_feasibility" | "plan_trajectory")
-        )
-    }) else {
+    let Some(event) = trace
+        .timeline
+        .iter()
+        .rev()
+        .take_while(|e| e["tool"] != "objective_boundary")
+        .find(|e| {
+            matches!(
+                e["command"]["op"].as_str(),
+                Some("check_trajectory_feasibility" | "plan_trajectory")
+            )
+        })
+    else {
         return Some("exact_preview_required");
     };
     if event["command"]["op"] != "check_trajectory_feasibility" || event["command"]["goal"] != goal

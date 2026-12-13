@@ -36,12 +36,14 @@ use std::{
 };
 use tokio_util::sync::CancellationToken;
 
+#[path = "live_reasoning/control.rs"]
+mod control;
 #[path = "live_reasoning/perception.rs"]
 mod perception;
-#[path = "live_reasoning/recovery.rs"]
-mod recovery;
 #[path = "live_reasoning/production.rs"]
 mod production;
+#[path = "live_reasoning/recovery.rs"]
+mod recovery;
 #[path = "live_reasoning/vision.rs"]
 mod vision;
 #[path = "live_reasoning/working_view.rs"]
@@ -71,6 +73,8 @@ struct Trace {
     tool_attempts: usize,
     mutation_attempts: usize,
     terminal: bool,
+    #[serde(skip)]
+    exhausted: bool,
     protocol_errors: usize,
     inference_requests: usize,
     reported_tokens: u64,
@@ -236,7 +240,7 @@ impl EffectHandler<Session, Effect> for Runtime {
             }
         }
         if *count > limit {
-            self.session.lock().unwrap().trace.lock().unwrap().terminal = true;
+            self.session.lock().unwrap().trace.lock().unwrap().exhaust();
             bail!("effect budget exhausted");
         }
         Ok(())
@@ -518,15 +522,43 @@ impl Limits {
 }
 
 impl Trace {
+    fn exhaust(&mut self) {
+        self.exhausted |= !self.terminal;
+        self.terminal = true;
+    }
+
+    fn reserve_request(&mut self, limits: Limits) -> Result<()> {
+        if self
+            .inference_budget
+            .as_ref()
+            .is_some_and(|b| b.estimated_cost_usd >= b.allocation_usd)
+        {
+            self.exhaust();
+            bail!("Session inference allocation exhausted before provider dispatch");
+        }
+        if self.terminal
+            || self.inference_requests >= limits.requests
+            || self.reported_tokens >= limits.reported_tokens
+            || self.tool_attempts >= limits.tools
+            || self
+                .started
+                .is_some_and(|s| s.elapsed().as_secs() >= limits.wall_seconds)
+        {
+            self.exhaust();
+            bail!("Session terminal or inference/tool/time budget exhausted");
+        }
+        self.inference_requests += 1;
+        Ok(())
+    }
     fn consume(&mut self, session: &Session, mutation: bool) -> Result<(), ErrorData> {
         if self
             .started
             .is_some_and(|s| s.elapsed().as_secs() >= session.limits.wall_seconds)
         {
-            self.terminal = true;
+            self.exhaust();
         }
         if self.terminal || self.tool_attempts >= session.limits.tools {
-            self.terminal = true;
+            self.exhaust();
             self.timeline.push(
                 json!({"error":"Terminal state or tool budget exhausted","mutation":mutation}),
             );
@@ -544,7 +576,7 @@ impl Trace {
         }
         if mutation {
             if self.mutation_attempts >= session.limits.mutations {
-                self.terminal = true;
+                self.exhaust();
                 self.timeline
                     .push(json!({"error":"Mutation budget exhausted","mutation":true}));
                 return Err(ErrorData::internal_error("Mutation budget exhausted", None));
@@ -1119,30 +1151,11 @@ impl InferenceRequestPreparer<Session> for Prompt {
         let mut additional_messages = Vec::new();
         if session.generic {
             let mut trace = session.trace.lock().unwrap();
-            if trace
-                .inference_budget
-                .as_ref()
-                .is_some_and(|b| b.estimated_cost_usd >= b.allocation_usd)
-            {
-                trace.terminal = true;
-                bail!("Session inference allocation exhausted before provider dispatch");
-            }
-            if trace.terminal
-                || trace.inference_requests >= session.limits.requests
-                || trace.reported_tokens >= session.limits.reported_tokens
-                || trace.tool_attempts >= session.limits.tools
-                || trace
-                    .started
-                    .is_some_and(|s| s.elapsed().as_secs() >= session.limits.wall_seconds)
-            {
-                trace.terminal = true;
-                bail!("Session terminal or inference/tool/time budget exhausted");
-            }
+            trace.reserve_request(session.limits)?;
             let revision = trace.last_revision;
             if let Some(camera) = &mut trace.vision {
                 additional_messages = camera.prepare(revision)?;
             }
-            trace.inference_requests += 1;
         }
         Ok(PreparedInferenceRequest {
             system_prompt: if session.generic {
@@ -1553,17 +1566,41 @@ async fn run_generic(args: &[String], settle: bool, production: bool) -> Result<
         effects: Mutex::new(0),
     };
     let cancel = CancellationToken::new();
-    let machine = configured_machine(provider.clone(), &model, limits, vision, cancel.clone(), production);
+    let machine = configured_machine(
+        provider.clone(),
+        &model,
+        limits,
+        vision,
+        cancel.clone(),
+        production,
+    );
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
     let emitter = Emitter::new(tx, cancel.clone());
     let drain = tokio::spawn(async move { while rx.recv().await.is_some() {} });
+    let workspace = std::env::var_os("FORMA_AGENT_CONTROL").map(std::path::PathBuf::from);
     let mut run = if let Err(error) = initialization {
         // Preserve the same auditable session envelope even when initialization
         // fails. No provider call may follow an unconfirmed starting state.
         Ok(Err(error))
     } else {
+        let first = async {
+            if let Some(folder) = workspace.as_deref() {
+                control::run(
+                    &machine,
+                    &runtime,
+                    &emitter,
+                    provider.as_ref(),
+                    &model,
+                    &objective,
+                    folder,
+                )
+                .await
+            } else {
+                machine.run(&runtime, "embodied-probe", &emitter).await
+            }
+        };
         tokio::select! {
-            result = tokio::time::timeout(Duration::from_secs(limits.wall_seconds),machine.run(&runtime,"embodied-probe",&emitter)) => result,
+            result = tokio::time::timeout(Duration::from_secs(limits.wall_seconds),first) => result,
             signal = &mut interrupt => {
                 signal??;
                 Ok(Err(anyhow::anyhow!("Session cancelled by operator")))
@@ -1580,7 +1617,8 @@ async fn run_generic(args: &[String], settle: bool, production: bool) -> Result<
         };
         if ready {
             transfer = Some(begin_handoff(&runtime, next));
-            let second = configured_machine(provider, &model, limits, vision, cancel.clone(), production);
+            let second =
+                configured_machine(provider, &model, limits, vision, cancel.clone(), production);
             let remaining =
                 Duration::from_secs(limits.wall_seconds).saturating_sub(started.elapsed());
             run = tokio::select! {
@@ -1601,6 +1639,20 @@ async fn run_generic(args: &[String], settle: bool, production: bool) -> Result<
     let usage = runtime.usage.lock().unwrap().clone();
     let conversation = runtime.session.lock().unwrap().conversation.clone();
     let completed = matches!(&run, Ok(Ok(_)));
+    if workspace.is_some() {
+        let failure = if run.is_err() || trace.exhausted {
+            Some("budget_exhausted")
+        } else if trace.terminal || final_state.is_err() {
+            Some("physical_fault")
+        } else if !completed {
+            Some("provider_error")
+        } else if !trace.observed_after_motion {
+            Some("incomplete_observation")
+        } else {
+            None
+        };
+        journal(&json!({"event":"outcome","failure":failure}))?;
+    }
     let protocol_completed =
         completed && !trace.terminal && trace.observed_after_motion && final_state.is_ok();
     println!(
@@ -1665,7 +1717,9 @@ mod session_tests {
         assert_eq!(rejected.trace.lock().unwrap().inference_requests, 0);
         assert_eq!(runtime.call(json!({"op":"observe"})).unwrap(), initial);
         session.physical = Some(Arc::new(Mutex::new(runtime)));
-        Observe::invoke(&session, ObservationRequest::default()).await.unwrap();
+        Observe::invoke(&session, ObservationRequest::default())
+            .await
+            .unwrap();
         let refresh = Observe::invoke(
             &session,
             serde_json::from_value(json!({"full_snapshot":true})).unwrap(),
@@ -1673,7 +1727,10 @@ mod session_tests {
         .await
         .unwrap();
         let packet: Value = serde_json::from_str(&refresh.observation_json).unwrap();
-        assert_eq!(packet["perception"], json!({"kind":"snapshot","sequence":2}));
+        assert_eq!(
+            packet["perception"],
+            json!({"kind":"snapshot","sequence":2})
+        );
         assert_eq!(session.trace.lock().unwrap().last_revision, Some(0));
         // At revision zero the simulated objects have not yet settled.
         // A review-only result from the combined tool must not cause motion.
@@ -1694,7 +1751,9 @@ mod session_tests {
         Wait::invoke(&session, WaitInput { seconds: 1.0 })
             .await
             .unwrap();
-        Observe::invoke(&session, ObservationRequest::default()).await.unwrap();
+        Observe::invoke(&session, ObservationRequest::default())
+            .await
+            .unwrap();
         for step in 0..5 {
             let proposal = PlanTrajectory::invoke(
                 &session,
@@ -1717,7 +1776,9 @@ mod session_tests {
             assert!(ExecutePlannedStep::invoke(&session, EmptyInput {})
                 .await
                 .is_err());
-            Observe::invoke(&session, ObservationRequest::default()).await.unwrap();
+            Observe::invoke(&session, ObservationRequest::default())
+                .await
+                .unwrap();
             let trace = session.trace.lock().unwrap();
             let state = trace.last_observation.as_ref().unwrap();
             let tcp = &state["observation"]["tcp_scene_m"];
@@ -1752,7 +1813,9 @@ mod session_tests {
             )
             .unwrap(),
         )));
-        Observe::invoke(&session, ObservationRequest::default()).await.unwrap();
+        Observe::invoke(&session, ObservationRequest::default())
+            .await
+            .unwrap();
         let before = session.trace.lock().unwrap().last_observation.clone();
         let prediction = CheckTrajectoryFeasibility::invoke(
             &session,
@@ -1771,7 +1834,9 @@ mod session_tests {
         let prediction: Value = serde_json::from_str(&prediction.result_json).unwrap();
         assert_eq!(prediction["status"], "predicted_physical_fault");
         assert!(!session.trace.lock().unwrap().terminal);
-        Observe::invoke(&session, ObservationRequest::default()).await.unwrap();
+        Observe::invoke(&session, ObservationRequest::default())
+            .await
+            .unwrap();
         assert_eq!(session.trace.lock().unwrap().last_observation, before);
         Wait::invoke(&session, WaitInput { seconds: 0.02 })
             .await
@@ -1793,13 +1858,13 @@ mod session_tests {
             )
             .unwrap(),
         )));
-        Observe::invoke(&session, ObservationRequest::default()).await.unwrap();
+        Observe::invoke(&session, ObservationRequest::default())
+            .await
+            .unwrap();
         GetCapabilities::invoke(&session, EmptyInput {})
             .await
             .unwrap();
-        GetContacts::invoke(&session, EmptyInput {})
-            .await
-            .unwrap();
+        GetContacts::invoke(&session, EmptyInput {}).await.unwrap();
         assert!(Wait::invoke(&session, WaitInput { seconds: 2.1 })
             .await
             .is_err());
@@ -1808,7 +1873,9 @@ mod session_tests {
         assert!(Wait::invoke(&session, WaitInput { seconds: 0.02 })
             .await
             .is_err());
-        Observe::invoke(&session, ObservationRequest::default()).await.unwrap();
+        Observe::invoke(&session, ObservationRequest::default())
+            .await
+            .unwrap();
         assert!(SetGripper::invoke(
             &session,
             MotionInput {
@@ -1818,11 +1885,15 @@ mod session_tests {
         )
         .await
         .is_err());
-        Observe::invoke(&session, ObservationRequest::default()).await.unwrap();
+        Observe::invoke(&session, ObservationRequest::default())
+            .await
+            .unwrap();
         Wait::invoke(&session, WaitInput { seconds: 0.02 })
             .await
             .unwrap();
-        Observe::invoke(&session, ObservationRequest::default()).await.unwrap();
+        Observe::invoke(&session, ObservationRequest::default())
+            .await
+            .unwrap();
         let trace = session.trace.lock().unwrap();
         assert!(!trace.terminal);
         assert!(trace.observed_after_motion);
@@ -1941,9 +2012,7 @@ mod session_tests {
     #[tokio::test]
     async fn contact_tool_preserves_latched_hold_and_unknown_evidence() {
         let session = session();
-        assert!(GetContacts::invoke(&session, EmptyInput {})
-            .await
-            .is_err());
+        assert!(GetContacts::invoke(&session, EmptyInput {}).await.is_err());
         {
             let mut trace = session.trace.lock().unwrap();
             trace.last_revision = Some(7);
@@ -1951,9 +2020,7 @@ mod session_tests {
                 "time_s":1.0,"grasp_hold":{"status":"grasp_lost","loss_latched":true,
                 "relative_rotation_deg":null,"stable_grasp_verified":false}}}));
         }
-        let result = GetContacts::invoke(&session, EmptyInput {})
-            .await
-            .unwrap();
+        let result = GetContacts::invoke(&session, EmptyInput {}).await.unwrap();
         let value: Value = serde_json::from_str(&result.result_json).unwrap();
         assert_eq!(value["grasp_hold"]["loss_latched"], true);
         assert_eq!(value["grasp_hold"]["stable_grasp_verified"], false);
