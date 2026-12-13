@@ -1,0 +1,385 @@
+{
+  "simulation_only": true,
+  "available_as_tool": false,
+  "verification_passed": true,
+  "protocol": {
+    "process": "Light +X alignment pull on a preloaded spacer, simulation only",
+    "blank_length_m": 0.032,
+    "blank_mass_kg": 0.02,
+    "guide_mjcf_m": [
+      0.345,
+      0,
+      0.022
+    ],
+    "slack_length_m": 0.38,
+    "stiffness_n_m": 20,
+    "pull_tcp_scene_m": [
+      0.051,
+      0.12,
+      0
+    ],
+    "load_x_n": [
+      0.52,
+      0.64
+    ],
+    "dwell_s": 0.6,
+    "max_interval_s": 0.021,
+    "max_x_error_m": 0.0022,
+    "max_height_error_m": 0.0005,
+    "max_angle_deg": 1,
+    "min_jaw_contact_n": 0.1,
+    "min_land_support_n": 0.1,
+    "min_deck_support_n": 0.1
+  },
+  "assembled": {
+    "configuration_sha256": "a9821556736ef8d7b5f8364cb19fb2a5b7d7999ce87f8390c527ca19ccc85c24",
+    "session_sha256": "a262a89e6a3dc5e08330040d28757b1a71ed02ca0c2584a42825f3c022141bc6",
+    "order_sha256": "ab2e72b954f8e24a97bffe0721925c0204ebc719707ac5c33d89a0a074a303f3",
+    "available_as_tool": false,
+    "assembly": {
+      "identity": {
+        "configuration_sha256": "a9821556736ef8d7b5f8364cb19fb2a5b7d7999ce87f8390c527ca19ccc85c24",
+        "epoch": "gantry",
+        "runtime_revision": 17968,
+        "scene_revision": 0
+      },
+      "time_s": 35.89999999999791,
+      "settled_s": 0.5200000000006355,
+      "bed": {
+        "angular_speed_rad_s": 0.0,
+        "asset_id": "bed-asset",
+        "asset_version": null,
+        "body_origin_scene_m": [
+          0.245,
+          0.003,
+          0.0
+        ],
+        "cloud_version_id": null,
+        "dimensions_xyz_m": [
+          0.14,
+          0.13,
+          0.016
+        ],
+        "linear_speed_m_s": 0.0,
+        "name": "bed",
+        "rotation_scene_xyzw": [
+          -0.7071067811865475,
+          0.0,
+          0.0,
+          0.7071067811865476
+        ],
+        "source_digest": "0d8d754bb1f9dafe25ef25d6056338603074887adf869971be80be5dfbdd6b09"
+      },
+      "components": {
+        "stop-A": {
+          "source_scene_m": [
+            0.13,
+            0.026,
+            -0.108
+          ],
+          "socket": "left",
+          "measured": {
+            "angular_speed_rad_s": 7.853103162046442e-16,
+            "asset_id": "stop-A-asset",
+            "asset_version": null,
+            "body_origin_scene_m": [
+              0.21099999900134148,
+              0.03192022770577798,
+              1.5071781833925081e-09
+            ],
+            "cloud_version_id": null,
+            "dimensions_xyz_m": [
+              0.04,
+              0.112,
+              0.043
+            ],
+            "linear_speed_m_s": 1.4583039157964396e-15,
+            "name": "stop-A",
+            "rotation_scene_xyzw": [
+              -0.7071067811865474,
+              -4.736525576483166e-17,
+              -4.872683241554393e-17,
+              0.7071067811865477
+            ],
+            "source_digest": "e6728f071aaa06f72d5818d21792dd11007c86b93c62a2f494f82d2af20a8bd6"
+          },
+          "peak_bilateral_lift_m": 0.07957154535336343,
+          "center_error_m": 7.97722942425095e-05,
+          "support_force_n": 0.3924
+        },
+        "stop-B": {
+          "source_scene_m": [
+            0.13,
+            0.026,
+            0.108
+          ],
+          "socket": "right",
+          "measured": {
+            "angular_speed_rad_s": 1.2407496779876556e-15,
+            "asset_id": "stop-B-asset",
+            "asset_version": null,
+            "body_origin_scene_m": [
+              0.278999998756372,
+              0.03192022770577797,
+              -1.1460269377056525e-09
+            ],
+            "cloud_version_id": null,
+            "dimensions_xyz_m": [
+              0.04,
+              0.112,
+              0.043
+            ],
+            "linear_speed_m_s": 1.4459320006288025e-15,
+            "name": "stop-B",
+            "rotation_scene_xyzw": [
+              -0.7071067811865474,
+              5.176829672510043e-17,
+              5.177055731051439e-17,
+              0.7071067811865478
+            ],
+            "source_digest": "eec1029731bcbcb24a3eb09016f34f493f6d67600e9f387d730096dce86c9fc5"
+          },
+          "peak_bilateral_lift_m": 0.07957154544458385,
+          "center_error_m": 7.977229423995343e-05,
+          "support_force_n": 0.3924000000000001
+        }
+      },
+      "inventory_history": [
+        {
+          "revision": 100,
+          "time_s": 0.20000000000000015,
+          "stock": {
+            "bed": 1,
+            "stop-A": 1,
+            "stop-B": 1,
+            "empty-left": 1,
+            "empty-right": 1
+          },
+          "plan": {
+            "status": "proposed",
+            "route": [
+              "stop-A@left",
+              "stop-B@right"
+            ],
+            "expected": {
+              "bed": 1,
+              "empty-right": 1,
+              "seated-left": 1,
+              "stop-B": 1
+            }
+          }
+        },
+        {
+          "revision": 8778,
+          "time_s": 17.53800000000116,
+          "stock": {
+            "bed": 1,
+            "seated-left": 1,
+            "stop-B": 1,
+            "empty-right": 1
+          },
+          "plan": {
+            "status": "proposed",
+            "route": [
+              "stop-B@right"
+            ],
+            "expected": {
+              "bed": 1,
+              "seated-left": 1,
+              "seated-right": 1
+            }
+          }
+        },
+        {
+          "revision": 17968,
+          "time_s": 35.89999999999791,
+          "stock": {
+            "bed": 1,
+            "seated-left": 1,
+            "seated-right": 1
+          },
+          "plan": {
+            "status": "complete"
+          }
+        }
+      ],
+      "nominal_face_gap_at_measured_centers_m": 0.03999999975503052,
+      "contacts": [
+        [
+          "bed_deck",
+          "stop-A_key"
+        ],
+        [
+          "bed_deck",
+          "stop-B_key"
+        ],
+        [
+          "bridge_spacer-A",
+          "floor"
+        ],
+        [
+          "bridge_spacer-B",
+          "floor"
+        ],
+        [
+          "floor",
+          "proof_load"
+        ],
+        [
+          "land",
+          "spacer"
+        ],
+        [
+          "land",
+          "spacer-A_face"
+        ],
+        [
+          "land",
+          "spacer-B_face"
+        ]
+      ],
+      "tcp_scene_m": [
+        0.27899999999999975,
+        0.10660759660760594,
+        1.59420884685114e-23
+      ]
+    },
+    "status": "passed",
+    "replay": {
+      "passed": true,
+      "commands_replayed": 62,
+      "provider_calls": 0,
+      "comparison": "Full ordered receipts and scoped observations; exact integers, float abs 1e-8 / rel 1e-9"
+    },
+    "start": {
+      "configuration_sha256": "a9821556736ef8d7b5f8364cb19fb2a5b7d7999ce87f8390c527ca19ccc85c24",
+      "epoch": "gantry",
+      "runtime_revision": 17968,
+      "scene_revision": 0
+    },
+    "end": {
+      "configuration_sha256": "a9821556736ef8d7b5f8364cb19fb2a5b7d7999ce87f8390c527ca19ccc85c24",
+      "epoch": "gantry",
+      "runtime_revision": 21221,
+      "scene_revision": 0
+    },
+    "loaded_stop": "stop-B",
+    "samples": 31,
+    "ranges": {
+      "time_s": [
+        41.804000000005125,
+        42.40400000000586
+      ],
+      "x_displacement_m": [
+        0.0016106518337047349,
+        0.001610684429820597
+      ],
+      "x_error_m": [
+        0.0016106518337135611,
+        0.0016106844298294232
+      ],
+      "height_error_m": [
+        3.9789261784075464e-05,
+        3.9835494006993516e-05
+      ],
+      "angle_deg": [
+        0.05893029773526112,
+        0.059094574313378695
+      ],
+      "load_x_n": [
+        0.5629979692631644,
+        0.5629986199004838
+      ],
+      "land_support_n": [
+        0.19523783644000509,
+        0.19539042746078464
+      ],
+      "jaw_contact_n": [
+        0.2945782881706945,
+        0.29461449764490966
+      ],
+      "deck_support_n": [
+        0.3915824244051962,
+        0.3916139756377371
+      ]
+    },
+    "load_in_band": true,
+    "violations": [],
+    "missing_sample_check": "inconclusive"
+  },
+  "missing_right": {
+    "configuration_sha256": "a9821556736ef8d7b5f8364cb19fb2a5b7d7999ce87f8390c527ca19ccc85c24",
+    "session_sha256": "7261ee9013eb5d1f7f97ea503165895d9c6c31298fcdc06fcaaf6e04ce5e2c8b",
+    "order_sha256": "ab2e72b954f8e24a97bffe0721925c0204ebc719707ac5c33d89a0a074a303f3",
+    "available_as_tool": false,
+    "assembly": null,
+    "status": "failed",
+    "replay": {
+      "passed": true,
+      "commands_replayed": 36,
+      "provider_calls": 0,
+      "comparison": "Full ordered receipts and scoped observations; exact integers, float abs 1e-8 / rel 1e-9"
+    },
+    "start": {
+      "configuration_sha256": "a9821556736ef8d7b5f8364cb19fb2a5b7d7999ce87f8390c527ca19ccc85c24",
+      "epoch": "gantry",
+      "runtime_revision": 8778,
+      "scene_revision": 0
+    },
+    "end": {
+      "configuration_sha256": "a9821556736ef8d7b5f8364cb19fb2a5b7d7999ce87f8390c527ca19ccc85c24",
+      "epoch": "gantry",
+      "runtime_revision": 11181,
+      "scene_revision": 0
+    },
+    "loaded_stop": null,
+    "samples": 31,
+    "ranges": {
+      "time_s": [
+        21.74199999999883,
+        22.341999999998496
+      ],
+      "x_displacement_m": [
+        0.025301461637205536,
+        0.026374075160643717
+      ],
+      "x_error_m": [
+        0.025301461637214362,
+        0.026374075160652544
+      ],
+      "height_error_m": [
+        0.0008375340613466752,
+        0.0013339266665520315
+      ],
+      "angle_deg": [
+        29.21922411642513,
+        32.59888581993164
+      ],
+      "load_x_n": [
+        0.0683181472089318,
+        0.08960440282455234
+      ],
+      "land_support_n": [
+        0,
+        0
+      ],
+      "jaw_contact_n": [
+        0,
+        0
+      ],
+      "deck_support_n": [
+        0,
+        0
+      ]
+    },
+    "load_in_band": false,
+    "violations": [
+      "x_error_m",
+      "height_error_m",
+      "angle_deg",
+      "jaw_contact_n",
+      "land_support_n",
+      "deck_support_n"
+    ]
+  }
+}

@@ -1,0 +1,655 @@
+{
+  "simulation_only": true,
+  "instance": "twin-stop-locator",
+  "verification_sha256": "8f741498d9da6c765f69cad704e34579e0c5d047b3b58ef018768064b8ce2d50",
+  "goal": {
+    "proof-tested-bridge": 1
+  },
+  "limits": {
+    "direction": "+X",
+    "load_x_n": [
+      0.52,
+      0.64
+    ],
+    "dwell_s": 0.6,
+    "max_angle_deg": 1,
+    "max_x_error_m": 0.0022,
+    "max_height_error_m": 0.0005,
+    "blank_mass_kg": 0.02,
+    "size_m": [
+      0.038,
+      0.032,
+      0.012
+    ],
+    "tooling": {
+      "goal": {
+        "proof-tested-bridge": 1
+      },
+      "bridge": {
+        "source_xy_m": [
+          0.105,
+          0
+        ],
+        "foot_size_m": [
+          0.018,
+          0.016,
+          0.025
+        ],
+        "bar_length_m": 0.084,
+        "bar_width_m": 0.02,
+        "mass_kg": 0.04
+      },
+      "proof": {
+        "source_xy_m": [
+          0.3,
+          0.132
+        ],
+        "foot_size_m": [
+          0.014,
+          0.018,
+          0.012
+        ],
+        "bar_length_m": 0.036,
+        "bar_width_m": 0.024,
+        "mass_kg": 0.03
+      },
+      "bar_height_m": 0.03,
+      "lip_size_m": [
+        0.006,
+        0.032,
+        0.004
+      ],
+      "lip_underside_m": 0.013,
+      "travel_height_m": 0.132,
+      "dwell_s": 0.6,
+      "max_angle_deg": 0.5,
+      "max_position_error_m": 0.00075,
+      "max_residual_shift_m": 0.0002,
+      "force_tolerance_n": 0.04,
+      "min_foot_fraction": 0.35
+    }
+  },
+  "cycles": [
+    {
+      "input": "spacer-A",
+      "source_digest": "8b9a0de7657908dd8c6be5fe79087240bc0b8308c015c3e98bf2a29a7c8921ea",
+      "plan": {
+        "expected": {
+          "aligned": 1,
+          "blank": 1,
+          "rail": 1,
+          "twin-stop-locator": 1,
+          "weight": 1
+        },
+        "route": [
+          "align-spacer",
+          "align-spacer",
+          "seat-bridge",
+          "proof-load"
+        ],
+        "status": "proposed"
+      },
+      "stock_before": {
+        "blank": 2,
+        "rail": 1,
+        "weight": 1
+      },
+      "loaded_fixture": {
+        "identity": {
+          "configuration_sha256": "a9821556736ef8d7b5f8364cb19fb2a5b7d7999ce87f8390c527ca19ccc85c24",
+          "epoch": "gantry",
+          "runtime_revision": 24539,
+          "scene_revision": 0
+        },
+        "components": {
+          "bed": {
+            "shift_m": 0.0,
+            "angle_deg": 0.0
+          },
+          "stop-A": {
+            "shift_m": 3.125601332350165e-16,
+            "angle_deg": 0.0,
+            "support_n": 0.3924000000000003
+          },
+          "stop-B": {
+            "shift_m": 0.0006362660503971581,
+            "angle_deg": 0.3825012117969004,
+            "support_n": 0.38554079797873964
+          }
+        }
+      },
+      "measurement": {
+        "status": "passed",
+        "start": {
+          "configuration_sha256": "a9821556736ef8d7b5f8364cb19fb2a5b7d7999ce87f8390c527ca19ccc85c24",
+          "epoch": "gantry",
+          "runtime_revision": 22186,
+          "scene_revision": 0
+        },
+        "end": {
+          "configuration_sha256": "a9821556736ef8d7b5f8364cb19fb2a5b7d7999ce87f8390c527ca19ccc85c24",
+          "epoch": "gantry",
+          "runtime_revision": 24839,
+          "scene_revision": 0
+        },
+        "loaded_stop": "stop-B",
+        "samples": 31,
+        "ranges": {
+          "time_s": [
+            49.03600000001396,
+            49.6360000000147
+          ],
+          "x_displacement_m": [
+            0.0017627043614188986,
+            0.0017758971654140143
+          ],
+          "x_error_m": [
+            0.001762704361427725,
+            0.0017758971654228406
+          ],
+          "height_error_m": [
+            3.743726094648098e-05,
+            3.910326390729746e-05
+          ],
+          "angle_deg": [
+            0.07940497639696141,
+            0.08862543075896462
+          ],
+          "load_x_n": [
+            0.5641078392131257,
+            0.5643714570517568
+          ],
+          "land_support_n": [
+            0.1038068856625406,
+            0.10522949262707842
+          ],
+          "jaw_contact_n": [
+            0.5492054694738532,
+            0.5639708360439291
+          ],
+          "deck_support_n": [
+            0.38554079797873964,
+            0.3877279416838292
+          ]
+        },
+        "load_in_band": true,
+        "violations": []
+      },
+      "peak_stop_angle_deg": 0.4097599386360101,
+      "inspection": {
+        "identity": {
+          "configuration_sha256": "a9821556736ef8d7b5f8364cb19fb2a5b7d7999ce87f8390c527ca19ccc85c24",
+          "epoch": "gantry",
+          "runtime_revision": 27192,
+          "scene_revision": 0
+        },
+        "components": {
+          "bed": {
+            "shift_m": 0.0,
+            "angle_deg": 0.0
+          },
+          "stop-A": {
+            "shift_m": 4.4039208370925047e-16,
+            "angle_deg": 0.0,
+            "support_n": 0.3924000000000002
+          },
+          "stop-B": {
+            "shift_m": 0.0004488311618936,
+            "angle_deg": 0.0013284937413022644,
+            "support_n": 0.39240000054804347
+          }
+        }
+      },
+      "released_products": {
+        "spacer-A": {
+          "time_s": 54.340000000020446,
+          "x_displacement_m": 0.001449464757215052,
+          "x_error_m": 0.0014494647572238784,
+          "height_error_m": 3.9880492991670874e-05,
+          "angle_deg": 0.001969706687214914,
+          "load_x_n": 0.0,
+          "land_support_n": 0.19619999991385512,
+          "jaw_contact_n": 4.59785135415588e-06,
+          "deck_support_n": 0.39240000054804347
+        }
+      },
+      "output": "spacer-A",
+      "stock_after": {
+        "twin-stop-locator": 1,
+        "aligned": 1,
+        "blank": 1,
+        "rail": 1,
+        "weight": 1
+      }
+    },
+    {
+      "input": "spacer-B",
+      "source_digest": "0e149195603d8cd1cb8d72ca687ba402d3f19884ff6ddad116522c598ba51a21",
+      "plan": {
+        "expected": {
+          "aligned": 2,
+          "rail": 1,
+          "twin-stop-locator": 1,
+          "weight": 1
+        },
+        "route": [
+          "align-spacer",
+          "seat-bridge",
+          "proof-load"
+        ],
+        "status": "proposed"
+      },
+      "stock_before": {
+        "aligned": 1,
+        "blank": 1,
+        "rail": 1,
+        "weight": 1
+      },
+      "loaded_fixture": {
+        "identity": {
+          "configuration_sha256": "a9821556736ef8d7b5f8364cb19fb2a5b7d7999ce87f8390c527ca19ccc85c24",
+          "epoch": "gantry",
+          "runtime_revision": 29545,
+          "scene_revision": 0
+        },
+        "components": {
+          "bed": {
+            "shift_m": 0.0,
+            "angle_deg": 0.0
+          },
+          "stop-A": {
+            "shift_m": 5.515970013880334e-16,
+            "angle_deg": 0.0,
+            "support_n": 0.3924000000000003
+          },
+          "stop-B": {
+            "shift_m": 0.0006362720657932732,
+            "angle_deg": 0.38249735819081865,
+            "support_n": 0.38554068292127586
+          }
+        }
+      },
+      "measurement": {
+        "status": "passed",
+        "start": {
+          "configuration_sha256": "a9821556736ef8d7b5f8364cb19fb2a5b7d7999ce87f8390c527ca19ccc85c24",
+          "epoch": "gantry",
+          "runtime_revision": 27192,
+          "scene_revision": 0
+        },
+        "end": {
+          "configuration_sha256": "a9821556736ef8d7b5f8364cb19fb2a5b7d7999ce87f8390c527ca19ccc85c24",
+          "epoch": "gantry",
+          "runtime_revision": 29845,
+          "scene_revision": 0
+        },
+        "loaded_stop": "stop-B",
+        "samples": 31,
+        "ranges": {
+          "time_s": [
+            59.044000000026195,
+            59.64400000002693
+          ],
+          "x_displacement_m": [
+            0.0017627006153358438,
+            0.0017758922667004129
+          ],
+          "x_error_m": [
+            0.00176270061534467,
+            0.0017758922667092392
+          ],
+          "height_error_m": [
+            3.743714844476123e-05,
+            3.910315813172513e-05
+          ],
+          "angle_deg": [
+            0.07940305924414712,
+            0.08862280099357321
+          ],
+          "load_x_n": [
+            0.5641079364499075,
+            0.5643715312462845
+          ],
+          "land_support_n": [
+            0.10380710999074726,
+            0.10522976894363652
+          ],
+          "jaw_contact_n": [
+            0.5492060556062031,
+            0.5639709620008262
+          ],
+          "deck_support_n": [
+            0.38554068292127586,
+            0.38772781755969293
+          ]
+        },
+        "load_in_band": true,
+        "violations": []
+      },
+      "peak_stop_angle_deg": 0.40975184426146904,
+      "inspection": {
+        "identity": {
+          "configuration_sha256": "a9821556736ef8d7b5f8364cb19fb2a5b7d7999ce87f8390c527ca19ccc85c24",
+          "epoch": "gantry",
+          "runtime_revision": 32198,
+          "scene_revision": 0
+        },
+        "components": {
+          "bed": {
+            "shift_m": 0.0,
+            "angle_deg": 0.0
+          },
+          "stop-A": {
+            "shift_m": 6.78217395308312e-16,
+            "angle_deg": 0.0,
+            "support_n": 0.3924000000000004
+          },
+          "stop-B": {
+            "shift_m": 0.0004492401846562977,
+            "angle_deg": 0.0008615147228565954,
+            "support_n": 0.3924000113162884
+          }
+        }
+      },
+      "released_products": {
+        "spacer-A": {
+          "time_s": 64.34800000003143,
+          "x_displacement_m": 0.0014485775807785983,
+          "x_error_m": 0.0014485775807874246,
+          "height_error_m": 3.988051355732422e-05,
+          "angle_deg": 0.0016852851651021803,
+          "load_x_n": 0.0,
+          "land_support_n": 0.19619999150605066,
+          "jaw_contact_n": 2.068514045092334e-06,
+          "deck_support_n": 0.3924000113162884
+        },
+        "spacer-B": {
+          "time_s": 64.34800000003143,
+          "x_displacement_m": 0.0014496027310638981,
+          "x_error_m": 0.0014496027310727244,
+          "height_error_m": 3.988049134219171e-05,
+          "angle_deg": 0.0016905399476328414,
+          "load_x_n": 0.0,
+          "land_support_n": 0.19619999074368227,
+          "jaw_contact_n": 4.371537028240539e-06,
+          "deck_support_n": 0.3924000113162884
+        }
+      },
+      "output": "spacer-B",
+      "stock_after": {
+        "twin-stop-locator": 1,
+        "aligned": 2,
+        "rail": 1,
+        "weight": 1
+      }
+    }
+  ],
+  "initial": {
+    "identity": {
+      "configuration_sha256": "a9821556736ef8d7b5f8364cb19fb2a5b7d7999ce87f8390c527ca19ccc85c24",
+      "epoch": "gantry",
+      "runtime_revision": 22186,
+      "scene_revision": 0
+    },
+    "components": {
+      "bed": {
+        "shift_m": 0.0,
+        "angle_deg": 0.0
+      },
+      "stop-A": {
+        "shift_m": 2.0084987623756905e-16,
+        "angle_deg": 0.0,
+        "support_n": 0.3924000000000005
+      },
+      "stop-B": {
+        "shift_m": 0.0004500019745627289,
+        "angle_deg": 0.0,
+        "support_n": 0.39240201015799636
+      }
+    }
+  },
+  "tooling": {
+    "parts": {
+      "bridge": "ba39071d48d295d0cd0a28793158c94ace8cbecab09d139de9f367e22ab86ccf",
+      "proof": "79184f733b6687d0a17486754f1af651306ffaf7843b2b56ad55d7b054cca20e"
+    },
+    "rejected_claims": [
+      {
+        "aligned": 2,
+        "rail": 1,
+        "weight": 1
+      },
+      {
+        "assembled-bridge": 1,
+        "weight": 1
+      }
+    ],
+    "seat-bridge": {
+      "stock_before": {
+        "aligned": 2,
+        "rail": 1,
+        "weight": 1
+      },
+      "plan": {
+        "expected": {
+          "assembled-bridge": 1,
+          "twin-stop-locator": 1,
+          "weight": 1
+        },
+        "route": [
+          "seat-bridge",
+          "proof-load"
+        ],
+        "status": "proposed"
+      },
+      "inspection": {
+        "identity": {
+          "configuration_sha256": "a9821556736ef8d7b5f8364cb19fb2a5b7d7999ce87f8390c527ca19ccc85c24",
+          "epoch": "gantry",
+          "runtime_revision": 41724,
+          "scene_revision": 0
+        },
+        "components": {
+          "bed": {
+            "shift_m": 0.0,
+            "angle_deg": 0.0
+          },
+          "stop-A": {
+            "shift_m": 1.1330158085602235e-15,
+            "angle_deg": 0.0,
+            "support_n": 0.3924000000000003
+          },
+          "stop-B": {
+            "shift_m": 0.00045002460127862985,
+            "angle_deg": 5.151022382093544e-05,
+            "support_n": 0.3924000185226256
+          }
+        }
+      }
+    },
+    "target": [
+      0.24644909015593008,
+      0.06796010820822779,
+      -6.654977950659724e-09
+    ],
+    "seated": {
+      "samples": 31,
+      "identity": {
+        "configuration_sha256": "a9821556736ef8d7b5f8364cb19fb2a5b7d7999ce87f8390c527ca19ccc85c24",
+        "epoch": "gantry",
+        "runtime_revision": 40041,
+        "scene_revision": 0
+      },
+      "bridge_scene_m": [
+        0.24645270150657922,
+        0.06780130507239028,
+        -1.2624829063604706e-09
+      ],
+      "ranges": {
+        "time_s": [
+          79.41799999999631,
+          80.01799999999491
+        ],
+        "angle_deg": [
+          0.0030150459964080607,
+          0.0030215496851859268
+        ],
+        "error_m": [
+          0.0001588365548639063,
+          0.00015884419358105505
+        ],
+        "weight_n": [
+          0.0,
+          0.0
+        ],
+        "spacer-A_n": [
+          0.196199983798667,
+          0.19619998519228932
+        ],
+        "spacer-B_n": [
+          0.19620001431576342,
+          0.19620001570746137
+        ]
+      }
+    },
+    "proof-load": {
+      "stock_before": {
+        "weight": 1,
+        "assembled-bridge": 1
+      },
+      "plan": {
+        "expected": {
+          "proof-tested-bridge": 1,
+          "twin-stop-locator": 1,
+          "weight": 1
+        },
+        "route": [
+          "proof-load"
+        ],
+        "status": "proposed"
+      },
+      "inspection": {
+        "identity": {
+          "configuration_sha256": "a9821556736ef8d7b5f8364cb19fb2a5b7d7999ce87f8390c527ca19ccc85c24",
+          "epoch": "gantry",
+          "runtime_revision": 59943,
+          "scene_revision": 0
+        },
+        "components": {
+          "bed": {
+            "shift_m": 0.0,
+            "angle_deg": 0.0
+          },
+          "stop-A": {
+            "shift_m": 2.007415163631462e-15,
+            "angle_deg": 0.0,
+            "support_n": 0.3924000000000003
+          },
+          "stop-B": {
+            "shift_m": 0.00045002525597706496,
+            "angle_deg": 5.293396606759929e-05,
+            "support_n": 0.3924000213284024
+          }
+        }
+      }
+    },
+    "loaded": {
+      "samples": 31,
+      "identity": {
+        "configuration_sha256": "a9821556736ef8d7b5f8364cb19fb2a5b7d7999ce87f8390c527ca19ccc85c24",
+        "epoch": "gantry",
+        "runtime_revision": 50780,
+        "scene_revision": 0
+      },
+      "bridge_scene_m": [
+        0.24646174987033628,
+        0.06768458870215038,
+        8.449935720330518e-09
+      ],
+      "ranges": {
+        "time_s": [
+          100.8779999999463,
+          101.4779999999449
+        ],
+        "angle_deg": [
+          0.0042155794624218245,
+          0.00424598587545581
+        ],
+        "error_m": [
+          0.0002757887429383949,
+          0.00027581020072894625
+        ],
+        "weight_n": [
+          0.29429999827435327,
+          0.29430000402852735
+        ],
+        "spacer-A_n": [
+          0.3433499528661195,
+          0.3433499598143802
+        ],
+        "spacer-B_n": [
+          0.34335004330045105,
+          0.3433500502561454
+        ]
+      }
+    },
+    "released": {
+      "samples": 31,
+      "identity": {
+        "configuration_sha256": "a9821556736ef8d7b5f8364cb19fb2a5b7d7999ce87f8390c527ca19ccc85c24",
+        "epoch": "gantry",
+        "runtime_revision": 57590,
+        "scene_revision": 0
+      },
+      "bridge_scene_m": [
+        0.2464663171518882,
+        0.06780130406977111,
+        7.707517167128662e-09
+      ],
+      "ranges": {
+        "time_s": [
+          114.48199999991459,
+          115.0819999999132
+        ],
+        "angle_deg": [
+          0.0031244373555065486,
+          0.0031257426264437436
+        ],
+        "error_m": [
+          0.00015971485019665587,
+          0.00015973579431983497
+        ],
+        "weight_n": [
+          0.0,
+          0.0
+        ],
+        "spacer-A_n": [
+          0.19619997379596432,
+          0.1961999738102977
+        ],
+        "spacer-B_n": [
+          0.19620002566944478,
+          0.19620002568334077
+        ]
+      }
+    },
+    "residual_shift_m": 1.3615648300604565e-05
+  },
+  "final_stock": {
+    "weight": 1,
+    "proof-tested-bridge": 1,
+    "twin-stop-locator": 1
+  },
+  "verification_replay": {
+    "passed": true,
+    "commands_replayed": 62,
+    "provider_calls": 0,
+    "comparison": "Full ordered receipts and scoped observations; exact integers, float abs 1e-8 / rel 1e-9"
+  },
+  "trace_sha256": "b4c71ef752b5988bee43717ac6da9f20a1cded927011c698b5d4dbfc53c5d578",
+  "passed": true,
+  "repeat": {
+    "prior_trace_sha256": "b4c71ef752b5988bee43717ac6da9f20a1cded927011c698b5d4dbfc53c5d578",
+    "commands_matched": 54
+  }
+}

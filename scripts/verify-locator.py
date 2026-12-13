@@ -230,9 +230,14 @@ def main() -> None:
     parser.add_argument("binary", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--batch", type=Path)
+    parser.add_argument("--tooling", type=Path)
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=False)
     batch = json.loads(args.batch.read_text()) if args.batch else None
+    if args.tooling:
+        if not batch:
+            parser.error("--tooling requires --batch")
+        batch["tooling"] = json.loads(args.tooling.read_text())
     nominal = run(args.binary, args.output / "assembled", False, batch)
     control = run(args.binary, args.output / "missing-right", True, batch)
     passed = (

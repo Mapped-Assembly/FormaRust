@@ -1,0 +1,15 @@
+{
+  "goal": {"proof-tested-bridge": 1},
+  "bridge": {"source_xy_m": [0.105, 0], "foot_size_m": [0.018, 0.016, 0.025], "bar_length_m": 0.084, "bar_width_m": 0.020, "mass_kg": 0.040},
+  "proof": {"source_xy_m": [0.30, 0.132], "foot_size_m": [0.014, 0.018, 0.012], "bar_length_m": 0.036, "bar_width_m": 0.024, "mass_kg": 0.030},
+  "bar_height_m": 0.030,
+  "lip_size_m": [0.006, 0.032, 0.004],
+  "lip_underside_m": 0.013,
+  "travel_height_m": 0.132,
+  "dwell_s": 0.6,
+  "max_angle_deg": 0.5,
+  "max_position_error_m": 0.00075,
+  "max_residual_shift_m": 0.0002,
+  "force_tolerance_n": 0.04,
+  "min_foot_fraction": 0.35
+}

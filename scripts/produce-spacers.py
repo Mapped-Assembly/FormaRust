@@ -10,6 +10,7 @@ import runpy
 from collections.abc import Callable
 from pathlib import Path
 
+import bridge_tooling
 from embodied_p8 import HERE, Json, digest, save
 
 REG = runpy.run_path(str(HERE / "register-locator.py"))
@@ -93,6 +94,32 @@ def produce(call: Callable, cert: Json, job: Json, report: Json, trace: list[Jso
             raise ValueError("Incomplete physical motion")
         state = result["observation"]
 
+    def grip(close: bool) -> None:
+        """Use the same leased, force-gated gantry gripper."""
+        nonlocal state
+        action = dict(
+            auth(),
+            action_id="close_gripper" if close else "open_gripper",
+            request_id=f"batch-{len(trace)}",
+            parameters={"position": 0} if close else {},
+        )
+        result = command(
+            {"op": "set_gripper", "lease": lease, "action": action, "record_observations": True}
+        )
+        if not result["feedback_valid"] or result["receipt"]["status"] != "completed":
+            raise ValueError("Incomplete grip")
+        state = result["observation"]
+
+    def wait(seconds: float) -> list[Json]:
+        """Hold the current controls and collect native measurements."""
+        nonlocal state
+        hold = command(dict(auth(), op="wait", lease=lease, record_observations=True, seconds=seconds))
+        samples = [state, *hold["recorded_observations"]]
+        state = hold["observation"]
+        if samples[-1] != state or not hold["controls_maintained"]:
+            raise ValueError("Incomplete hold")
+        return samples
+
     def unload() -> Json:
         """Relax the spring and inspect before surrendering exclusive use."""
         move(cert["parked_tcp_scene_m"])
@@ -114,28 +141,68 @@ def produce(call: Callable, cert: Json, job: Json, report: Json, trace: list[Jso
         for key, p in cert["components"].items()
         if p.get("support") and p["body_origin_scene_m"][0] > position(state, job["base"]["id"])[0]
     )
+    tooling = batch.get("tooling")
+    inventory = {"blank": len(stock)}
+    if tooling:
+        inventory.update(rail=1, weight=1)
+        report["tooling"] = {
+            "parts": {k: state["objects"][k]["source_digest"] for k in ("bridge", "proof")}
+        }
     while True:
-        inventory = {k: v for k, v in {"blank": len(remaining), "aligned": len(finished)}.items() if v}
         order = {
             "stock": inventory,
-            "goal": batch["goal"],
+            "goal": tooling["goal"] if tooling else batch["goal"],
             "machines": [job["machine"]],
             "operations": [],
             "state_limit": 32,
         }
         request = {"order": order, "limits": cert["limits"]}
+        if tooling and len(remaining) in (2, 0) and "rail" in inventory:
+            # Projected stock alone must never authorize using an absent physical tool.
+            claimed = (
+                {"aligned": 2, "rail": 1, "weight": 1}
+                if remaining
+                else {"assembled-bridge": 1, "weight": 1}
+            )
+            attempted = dict(
+                auth(),
+                op="tooling",
+                action="reserve",
+                order=dict(order, stock=claimed),
+                limits=cert["limits"],
+            )
+            reply = call(attempted)
+            if reply["ok"] or "No compatible free tool" not in reply["error"]:
+                raise ValueError("Unmeasured tooling prerequisite was not rejected")
+            trace.append({"command": attempted, "error": reply["error"]})
+            report["tooling"].setdefault("rejected_claims", []).append(claimed)
         plan = tools("plan", **request)["decision"]
         if plan["status"] == "complete":
             if remaining or len(finished) != 2:
                 raise ValueError("Unreconciled final inventory")
             report["final_stock"] = {**inventory, cert["instance"]: 1}
             return
-        if not remaining or plan["status"] != "proposed":
+        if plan["status"] != "proposed":
             raise ValueError("No viable batch")
         selected = tools("reserve", **request)
-        if selected["decision"] != plan or plan["route"][0] != cert["operation"]["id"]:
-            raise ValueError("Reservation differs from selected operation")
+        if selected["decision"] != plan:
+            raise ValueError("Reservation differs from plan")
         lease = selected["lease"]
+        operation = plan["route"][0]
+        if operation != cert["operation"]["id"]:
+            if not tooling or remaining:
+                raise ValueError("Unverified supports")
+            stage = {"stock_before": inventory, "plan": plan}
+            report["tooling"][operation] = stage
+            bridge_tooling.execute(operation, job, report["tooling"], lambda: state, move, grip, wait)
+            stage["inspection"] = unload()
+            inventory = {
+                "weight": 1,
+                ("assembled-bridge" if operation == "seat-bridge" else "proof-tested-bridge"): 1,
+            }
+            if plan["expected"] != {**inventory, cert["instance"]: 1}:
+                raise ValueError("Tool inventory mismatch")
+            continue
         part = min(remaining)
         baseline = state
         ref = position(baseline, part)
@@ -156,13 +223,7 @@ def produce(call: Callable, cert: Json, job: Json, report: Json, trace: list[Jso
         report["cycles"].append(cycle)
         move(stock[part]["pull_tcp_scene_m"])
         cycle["loaded_fixture"] = inspection(state, cert)
-        hold = command(
-            dict(auth(), op="wait", lease=lease, record_observations=True, seconds=job["load"]["dwell_s"])
-        )
-        samples = [state, *hold["recorded_observations"]]
-        state = hold["observation"]
-        if samples[-1] != state or not hold["controls_maintained"]:
-            raise ValueError("Incomplete hold")
+        samples = wait(job["load"]["dwell_s"])
         measurement = V["assess_hold"](samples, baseline, job, stop, part)
         cycle["measurement"] = measurement
         cycle["peak_stop_angle_deg"] = max(
@@ -203,6 +264,9 @@ def produce(call: Callable, cert: Json, job: Json, report: Json, trace: list[Jso
         expected = {cert["instance"]: 1, "aligned": len(finished)}
         if remaining:
             expected["blank"] = len(remaining)
+        if tooling:
+            expected.update(rail=1, weight=1)
+        inventory = {k: v for k, v in expected.items() if k != cert["instance"]}
         if expected != plan["expected"]:
             raise ValueError("Inventory mismatch")
         cycle["output"] = part
@@ -223,13 +287,15 @@ def main() -> None:
     args.output.mkdir(parents=True, exist_ok=False)
     root = args.verification / "assembled"
     job = json.loads((root / "order.json").read_text())
+    if "tooling" in job["batch"]:
+        bridge_tooling.bind(cert, job)
     path = args.output / "certificate.json"
     save(path, cert)
     report: Json = {
         "simulation_only": True,
         "instance": cert["instance"],
         "verification_sha256": cert["verification_sha256"],
-        "goal": job["batch"]["goal"],
+        "goal": job["batch"].get("tooling", job["batch"])["goal"],
         "limits": cert["limits"],
         "cycles": [],
     }
@@ -257,7 +323,11 @@ def main() -> None:
         raise SystemExit(report["comparison_error"])
     if not replay["passed"]:
         raise SystemExit(replay["error"])
-    print("Two measured spacer alignments passed.")
+    print(
+        "Bridge assembled and proof-tested."
+        if "tooling" in report
+        else "Two measured spacer alignments passed."
+    )
 
 
 if __name__ == "__main__":
