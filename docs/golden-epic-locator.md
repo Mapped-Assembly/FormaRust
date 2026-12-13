@@ -112,3 +112,55 @@ replay results. CI retains both pinned packages, resolved orders, reports and
 compressed command traces in `golden-epic-locator-load` for 14 days.
 Session hashes cover the uncompressed JSON bytes. Tool registration remains
 disabled pending #84.
+
+## P11.3 — register the verified instance
+
+[Issue #84](https://github.com/Mapped-Assembly/FormaRust/issues/84) adds a
+single-fixture registry to the native interactive process. Run this after
+P11.2 with its complete output directory.
+
+```sh
+python scripts/register-locator.py target/release/forma-service /tmp/locator-load /tmp/locator-registration
+```
+
+The trusted host checks the protocol, order and session hashes, re-scores
+both traces and requires successful verification, replay and negative controls.
+It supplies a certificate at startup via `--tool-certificate`. The certificate
+pins the report digest, end revision, scene, epoch, configuration, bed and stop
+identities, assembly poses, support pairs, operation and limits. Only the host
+should supply this file. It is an input to the simulator, not a signed
+attestation. Ordinary interactive sessions and the stateless
+`plan-production` command have no authority to issue reservations.
+
+The harness replays the assembled trial and compares every native response
+before requesting registration in that same process. Each `tooling` command
+carries an action, epoch and expected runtime revision.
+
+- `register` requires the verification digest at the exact verified endpoint.
+  The verification rig holds the initial lease while the cable is loaded.
+- `release` requires the current lease and the measured TCP within 2 mm
+  per axis of its parked position, where the test cable goes slack.
+- `plan` takes a normal production order and an exact limits object. For a
+  compatible free instance the registry adds one tool and its operation to
+  a temporary catalog. The caller cannot supply that tool in stock or
+  manufacture it as a projected output.
+- `reserve` plans and locks the first operation in one serialized request.
+  The service returns a fresh lease token only if the planner selected this
+  fixture for the first batch. Subsequent motion and waits require the token.
+  Projected inventory is never committed by reservation.
+- `invalidate` retires the registration on a damage report. The service also
+  checks native feedback at command boundaries. Missing parts, changed
+  identities, lost deck support, excessive shift or tilt, or unavailable
+  observations retire the tool. Restoring a pose cannot revive the lease.
+
+The inspection envelope allows the 0.75 mm pocket clearance plus the 0.5 mm
+initial seating tolerance, 0.5° rotation and at least 0.1 N deck support per
+key. Compatibility is conservative and requires the same blank, direction,
+load protocol, dwell and tolerances. Damage invisible to these measurements
+requires an explicit report.
+
+The [recorded check](../evidence/golden-epic/locator/registration.json)
+includes the parked contacts, planner proposal, rejected requests and final
+invalidation. No live token is saved. The verification blank remains on the
+land. The demonstration ends with a simulated damage report and exits.
+Physical production and inspection between two cycles belong to #85.
