@@ -63,6 +63,7 @@ pub(super) async fn detach(
     })?;
     let mut scenes = state.scenes.lock().map_err(|_| poisoned())?;
     ensure_recovered(&state)?;
+    agent::allow_write(&state, &id)?;
     let session = scenes.get_mut(&id).ok_or_else(missing)?;
     let current = session.editor.scene();
     if current.revision != request.expected_scene_revision {

@@ -87,7 +87,7 @@ async fn serve(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
         .map(storage::Store::recover_jobs)
         .transpose()?
         .unwrap_or_default();
-    let (app, worker) = http::router(actual_port, origins, store, jobs, executor);
+    let (app, worker, stop_agent) = http::router(actual_port, origins, store, jobs, executor);
     println!(
         "{}",
         serde_json::json!({"status":"ready","endpoint":format!("http://127.0.0.1:{actual_port}"),"protocol_version":"1"})
@@ -111,6 +111,7 @@ async fn serve(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
         })
         .await;
     shutdown.store(true, Ordering::Relaxed);
+    stop_agent();
     if let Some(worker) = worker {
         let _ = worker.join();
     }
