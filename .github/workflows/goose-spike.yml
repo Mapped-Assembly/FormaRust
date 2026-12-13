@@ -11,6 +11,10 @@ on:
       - 'scripts/embodied_p8.py'
       - 'scripts/p8_baseline.py'
       - 'scripts/run-embodied-p8.py'
+      - 'scripts/check-embodied-p9.py'
+      - 'scripts/run-embodied-p9.py'
+      - 'scripts/verify-embodied-p5-feasibility.py'
+      - 'evidence/embodied-p8/live/holdout/**'
       - 'scripts/prepare-gantry-manipulation.py'
       - 'scripts/run-embodied-p5.py'
       - 'scripts/prepare-embodied-p56.py'
@@ -68,6 +72,26 @@ jobs:
           cargo test --locked --manifest-path spikes/goose/Cargo.toml --bin live_reasoning offline_provider_contract -- --ignored
           cargo test --locked --manifest-path spikes/goose/Cargo.toml --bin live_reasoning replan_from_observations -- --ignored
           python scripts/replay-embodied-session.py "$FORMA_TEST_BINARY" "$FORMA_TRAJECTORY_FIXTURE" "$FORMA_PLAN_RECORD" /tmp/plan-replay.json
+      - name: Check P9 archived decisions, recovery and new layouts without inference
+        if: runner.os == 'Linux'
+        env:
+          LD_LIBRARY_PATH: /tmp/forma-mujoco
+          FORMA_TEST_BINARY: target/release/forma-service
+        run: |
+          export FORMA_TEST_BINARY="$PWD/$FORMA_TEST_BINARY"
+          python scripts/check-embodied-p9.py /tmp/p9-analysis
+          python scripts/run-embodied-p9.py "$FORMA_TEST_BINARY" /tmp/p9-transfer
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os == 'Linux'
+        with:
+          name: p9-offline
+          path: |
+            /tmp/p9-analysis/report.json
+            /tmp/p9-transfer/summary.json
+            /tmp/p9-transfer/freeze.json
+            /tmp/p9-transfer/*/reference.json.gz
+            /tmp/p9-transfer/so101/*/reference.json.gz
+          retention-days: 14
       - name: Run P8 reference policies, independent scoring and native replay
         if: runner.os == 'Linux'
         env:
