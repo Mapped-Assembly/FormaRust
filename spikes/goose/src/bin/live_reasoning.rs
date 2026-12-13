@@ -1353,6 +1353,49 @@ fn initialize_scene(physical: &mut Physical, initial: &Value, trace: &mut Trace)
     Ok(())
 }
 
+/// Live and offline providers share tool routing, inference gates and session effects.
+fn generic_machine(
+    provider: Arc<dyn Provider>,
+    model: &str,
+    limits: Limits,
+    vision: bool,
+    cancel: CancellationToken,
+) -> StateMachine<'static, Session, Effect> {
+    let mut model_config = ModelConfig::new(model);
+    model_config.max_tokens = Some(limits.output_tokens_per_request);
+    let tools = ToolOperation::<Session>::new()
+        .with_async_tool::<Observe>()
+        .with_async_tool::<GetCapabilities>()
+        .with_async_tool::<InspectObject>()
+        .with_async_tool::<GetContacts>()
+        .with_async_tool::<Reachability>()
+        .with_async_tool::<CheckGraspFeasibility>()
+        .with_async_tool::<CheckTrajectoryFeasibility>()
+        .with_async_tool::<PlanTrajectory>()
+        .with_async_tool::<PlanAndExecuteStep>()
+        .with_async_tool::<ExecutePlannedStep>()
+        .with_async_tool::<MoveEndEffector>()
+        .with_async_tool::<SetGripper>()
+        .with_async_tool::<Wait>();
+    let tools = if vision {
+        model_config.supports_vision = Some(true);
+        tools.with_async_tool::<vision::Capture>()
+    } else {
+        tools
+    };
+    StateMachine::new(
+        vec![
+            Step::Operation(Arc::new(tools)),
+            Step::Operation(Arc::new(UnhandledToolCallsOperation::new())),
+            Step::Inference(Arc::new(
+                InferenceRunner::<Session, Effect>::new(provider, model_config)
+                    .with_request_preparer(Arc::new(Prompt)),
+            )),
+        ],
+        cancel,
+    )
+}
+
 async fn run_generic(args: &[String], settle: bool) -> Result<()> {
     // Register before blocking native startup, so early Ctrl-C is retained.
     let mut interrupt = tokio::spawn(tokio::signal::ctrl_c());
@@ -1426,39 +1469,7 @@ async fn run_generic(args: &[String], settle: bool) -> Result<()> {
         effects: Mutex::new(0),
     };
     let cancel = CancellationToken::new();
-    let mut model_config = ModelConfig::new(model.clone());
-    model_config.max_tokens = Some(limits.output_tokens_per_request);
-    let tools = ToolOperation::<Session>::new()
-        .with_async_tool::<Observe>()
-        .with_async_tool::<GetCapabilities>()
-        .with_async_tool::<InspectObject>()
-        .with_async_tool::<GetContacts>()
-        .with_async_tool::<Reachability>()
-        .with_async_tool::<CheckGraspFeasibility>()
-        .with_async_tool::<CheckTrajectoryFeasibility>()
-        .with_async_tool::<PlanTrajectory>()
-        .with_async_tool::<PlanAndExecuteStep>()
-        .with_async_tool::<ExecutePlannedStep>()
-        .with_async_tool::<MoveEndEffector>()
-        .with_async_tool::<SetGripper>()
-        .with_async_tool::<Wait>();
-    let tools = if vision {
-        model_config.supports_vision = Some(true);
-        tools.with_async_tool::<vision::Capture>()
-    } else {
-        tools
-    };
-    let machine = StateMachine::new(
-        vec![
-            Step::Operation(Arc::new(tools)),
-            Step::Operation(Arc::new(UnhandledToolCallsOperation::new())),
-            Step::Inference(Arc::new(
-                InferenceRunner::<Session, Effect>::new(provider, model_config)
-                    .with_request_preparer(Arc::new(Prompt)),
-            )),
-        ],
-        cancel.clone(),
-    );
+    let machine = generic_machine(provider, &model, limits, vision, cancel.clone());
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
     let emitter = Emitter::new(tx, cancel.clone());
     let drain = tokio::spawn(async move { while rx.recv().await.is_some() {} });
@@ -1506,6 +1517,9 @@ async fn run_generic(args: &[String], settle: bool) -> Result<()> {
 
 #[cfg(test)]
 mod session_tests {
+    mod mock_provider {
+        include!("live_reasoning/mock_provider.rs");
+    }
     use super::*;
 
     mod recorded_goals {

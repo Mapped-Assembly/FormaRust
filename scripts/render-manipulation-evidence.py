@@ -9,7 +9,7 @@ import os
 from pathlib import Path
 os.environ.setdefault("MUJOCO_GL", "egl")
 import mujoco
-import numpy as np
+from recorded_pose import apply_pose
 from PIL import Image, ImageDraw
 
 parser = argparse.ArgumentParser()
@@ -33,8 +33,6 @@ model = mujoco.MjModel.from_xml_path(str(args.fixture/"model.xml"))
 model.vis.headlight.ambient[:] = [.4, .4, .4]
 model.vis.headlight.diffuse[:] = [.8, .8, .8]
 data = mujoco.MjData(model)
-rotation = np.asarray(request["frame"]["rotation"])
-translation = np.asarray(request["frame"]["translation_m"])
 camera = mujoco.MjvCamera()
 camera.lookat[:] = [.17, -.015, .08]
 camera.distance = .65
@@ -47,26 +45,7 @@ with mujoco.Renderer(model, height=240, width=320) as renderer:
         if observation["time_s"] - last < .099:
             continue
         last = observation["time_s"]
-        for axis, state in observation["axes"].items():
-            joint = model.joint(config["bindings"][axis]["joint"]).id
-            data.qpos[model.jnt_qposadr[joint]] = state["position"] * (np.pi/180 if state["unit"]=="degree" else .001)
-        for instance, body in request["scope"]["bodies"].items():
-            body_id=model.body(body).id
-            if model.body_jntnum[body_id] != 1:
-                continue
-            joint=model.body_jntadr[body_id]
-            if model.jnt_type[joint] != 0:
-                continue
-            state=observation["objects"][instance]
-            q=model.jnt_qposadr[joint]
-            data.qpos[q:q+3]=rotation.T@(np.asarray(state["body_origin_scene_m"])-translation)
-            x,y,z,w=state["rotation_scene_xyzw"]
-            matrix=np.empty(9)
-            mujoco.mju_quat2Mat(matrix,np.array([w,x,y,z]))
-            quat=np.empty(4)
-            mujoco.mju_mat2Quat(quat,(rotation.T@matrix.reshape(3,3)).reshape(9))
-            data.qpos[q+3:q+7]=quat
-        mujoco.mj_forward(model,data)
+        apply_pose(model, data, config, request, observation)
         renderer.update_scene(data,camera=camera)
         image=Image.fromarray(renderer.render())
         ImageDraw.Draw(image).text((6,6),f"Recorded MuJoCo  t={last:.2f}s",fill="white")

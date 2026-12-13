@@ -1,0 +1,34 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FormaRust · Session replay</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#091517;color:#ecf4f1;font:14px Arial,sans-serif}
+main{max-width:1200px;margin:auto}header,footer,section,nav{display:flex;align-items:center;gap:18px}
+header{height:62px;padding:0 22px;border-bottom:1px solid #354748}
+strong{font-size:18px}small,h2{font:600 11px Arial;letter-spacing:1.5px;text-transform:uppercase;color:#92aea9}
+#result{margin-left:auto;background:#442b26;color:#ffbf97;padding:8px 13px;border-radius:5px;font-weight:bold}
+#result.pass{color:#abf9d6;background:#254539}
+article{display:grid;grid-template-columns:minmax(0,1fr) 305px}
+#stage{position:relative;height:401px;overflow:hidden}canvas{display:block}
+#tag{position:absolute;top:15px;left:18px;color:#c4dbd7;font:12px monospace}
+aside{border-left:1px solid #354748;padding:0 14px;background:#112124;min-width:0}
+h2{margin:17px 6px 11px}#history{overflow:auto;height:343px;scrollbar-width:thin;scrollbar-color:#42635d transparent}
+button{cursor:pointer;border:none;background:transparent;color:inherit;font:inherit}
+#history button{display:block;width:100%;text-align:left;border-radius:6px;margin:3px 0;padding:8px 9px;line-height:19px}
+#history button:hover{background:#213d3b}#history button.active{background:#15493f;color:#8ff4ce}
+#history button.future{color:#819693}#history span{display:inline-block;color:#97b4ae;font:12px monospace;width:49px}
+#history em{display:block;margin-left:49px;font:12px Arial;color:#b2c4bf;overflow-wrap:anywhere}
+section{height:60px;padding:0 20px;border-block:1px solid #354748;justify-content:space-between}
+section b{font:15px monospace;margin-left:9px}
+nav{height:57px;padding:0 20px;font:13px monospace}nav button{background:#a9efd4;color:#0e302a;border-radius:5px;width:78px;height:32px;font-weight:bold}
+input{min-width:0;flex:1;accent-color:#80e2bc;cursor:pointer}footer{padding:20px;align-items:flex-start;flex-wrap:wrap;border-top:1px solid #354748}
+footer div{flex:1;min-width:280px;line-height:1.6;color:#c4d7d3}footer small{display:block;margin-bottom:6px}
+@media(max-width:740px){article{display:flex;flex-direction:column}#history{height:160px}section{height:auto;padding:12px;flex-wrap:wrap}header{gap:10px;padding:0 10px}#stage{height:320px}nav{gap:6px;padding:0 10px}}
+</style>
+<main><header><strong>SO-101</strong><small>Session replay</small><span id="seed"></span><span id="result"></span></header>
+<article><div id="stage"><span id="tag">OPENINDUSTRIES &nbsp; / &nbsp; MEASURED POSES</span></div>
+<aside><h2>Tool history · <span id="count"></span></h2><div id="history"></div></aside></article>
+<section><div><small>Revision</small><b id="revision"></b></div><div><small>Target lift</small><b id="lift"></b></div><div><small>Jaw forces</small><b id="forces"></b></div><div><small>Sample</small><b id="sample"></b></div></section>
+<nav><button id="play">Play</button><span id="clock"></span><input type="range" aria-label="Recorded sample" id="slider" min="0" value="0"><span id="end"></span></nav>
+<footer><div><small>Objective</small><span id="objective"></span></div><div><small>Independent evaluation</small><span id="evaluation"></span></div><div><small>Session usage</small><span id="usage"></span></div></footer></main>
+<script id="recording" type="application/json">/*DATA*/</script><script>/*VIEWER*/</script></html>
