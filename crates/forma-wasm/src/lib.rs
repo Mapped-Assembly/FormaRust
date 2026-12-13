@@ -156,6 +156,23 @@ impl Runtime {
     pub fn fault_diagnostic(&self) -> String {
         self.diagnostic_value().to_string()
     }
+    /// Explicitly initialize a stationary interactive scene before its first action.
+    pub fn settle(&mut self, epoch: &str, revision: u64) -> Result<String, JsValue> {
+        let scope = self
+            .diagnostic_scope
+            .as_ref()
+            .ok_or_else(|| js_error("Missing interactive scope"))?;
+        forma_core::planning::settle(
+            &mut self.execution,
+            epoch,
+            revision,
+            scope,
+            &mut self.engine,
+            |_| Ok(()),
+        )
+        .map(|result| result.to_string())
+        .map_err(js_error)
+    }
     /// Hold current actuator controls for a bounded, revision-checked physics interval.
     pub fn wait(&mut self, epoch: &str, revision: u64, seconds: f64) -> Result<(), JsValue> {
         let snapshot = self.execution.snapshot();

@@ -22,7 +22,7 @@ async function native(folder){
  assert((await read()).ready);
  return {
   observe:async()=>(await call({op:'observe'})).observation,
-  wait:async id=>call({op:'wait',epoch:id.epoch,expected_revision:id.runtime_revision,seconds:1}),
+  settle:async id=>call({op:'settle',epoch:id.epoch,expected_revision:id.runtime_revision}),
   plan:goal=>call({op:'plan_trajectory',goal}),
   move:async action=>(await call({op:'dispatch',action})).receipt,
   close:()=>child.stdin.end(),
@@ -36,7 +36,7 @@ async function wasm(folder){
  const sim=await openRuntime(files,'machine-package.json',null,{module_or_path});
  return {
   observe:()=>sim.observe(request),
-  wait:id=>sim.wait(id.epoch,id.runtime_revision,1),
+  settle:async id=>sim.settle(id.epoch,id.runtime_revision),
   state:()=>[sim.integrationState(),sim.snapshot()],
   plan:async goal=>sim.planTrajectory(goal),
   move:action=>sim.dispatch(action),
@@ -51,8 +51,13 @@ for(const [host,open] of Object.entries({native,wasm})){
   const runtime=await open(fixture);
   const trace=[];
   try{
-   // Settle initial support contacts so review-only outcomes cannot auto-dispatch.
-   await runtime.wait((await runtime.observe()).identity);
+   const initial=(await runtime.observe()).identity;
+   const result=await runtime.settle(initial);
+   assert.equal(result.status,'settled');
+   assert(result.support_candidates.length>0);
+   assert(result.steady_s>=0.1 && result.physics_steps<=10000);
+   await assert.rejects(()=>runtime.settle(initial));
+   assert.equal((await runtime.observe()).identity.runtime_revision,result.runtime_revision);
    let reached=false;
    for(let i=0;i<5&&!reached;i++){
     const before=await runtime.observe(),state=runtime.state?.();

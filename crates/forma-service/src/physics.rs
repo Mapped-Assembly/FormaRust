@@ -702,6 +702,33 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                 Some("fault_diagnostic") => {
                     Ok(json!({"fault_diagnostic":scoped_fault(&engine, &request, &execution)}))
                 }
+                Some("settle") => {
+                    let mut sample = request.clone();
+                    let mut recorded = Vec::new();
+                    let mut result = forma_core::planning::settle(
+                        &mut execution,
+                        command["epoch"].as_str().ok_or("Missing epoch")?,
+                        command["expected_revision"]
+                            .as_u64()
+                            .ok_or("Missing revision")?,
+                        &request.scope.geoms,
+                        &mut engine,
+                        |state| {
+                            if command["record_observations"] == true {
+                                sample.identity.runtime_revision = state.snapshot()
+                                    ["runtime_revision"]
+                                    .as_u64()
+                                    .ok_or_else(|| err("Missing revision"))?;
+                                recorded.push(sample.project_execution(&config, state)?);
+                            }
+                            Ok(())
+                        },
+                    )?;
+                    if command["record_observations"] == true {
+                        result["recorded_observations"] = json!(recorded);
+                    }
+                    Ok(result)
+                }
                 Some("wait") => {
                     let snapshot = execution.snapshot();
                     if command["epoch"] != snapshot["epoch"]

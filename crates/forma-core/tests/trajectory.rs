@@ -317,3 +317,62 @@ fn planning_rejects_stale_and_unauthorized_requests_before_copying_physics() {
     g.action_id = "open_gripper".into();
     assert!(check(&g).is_err());
 }
+
+#[test]
+fn settled_support_requires_complete_still_samples_and_fresh_identity() {
+    use forma_core::planning::settle;
+    for (speed, missing, expected) in [
+        (0.0, false, "settled"),
+        (0.1, false, "settling_inconclusive"),
+        (0.0, true, "settling_inconclusive"),
+    ] {
+        let (mut e, _, r, g, mut p) = fixture();
+        p.missing = missing;
+        p.depth = 0.1;
+        for b in ["jaw_a", "jaw_b", "payload"] {
+            let obs = &mut p.feedback.observations;
+            obs.insert(format!("body:{b}:linear_speed_m_s"), speed);
+            obs.insert(format!("body:{b}:angular_speed_rad_s"), 0.0);
+        }
+        let scope = &r.scope.geoms;
+        assert!(settle(&mut e, "wrong", 0, scope, &mut p, |_| Ok(())).is_err());
+        assert_eq!(p.calls, 0);
+        let result = settle(&mut e, &g.epoch, 0, scope, &mut p, |_| Ok(())).unwrap();
+        assert_eq!(result["status"], expected);
+        assert_eq!(result["runtime_revision"], 500);
+        assert_eq!(result["support_candidates"][0].is_array(), expected == "settled");
+        assert!(settle(&mut e, &g.epoch, 0, scope, &mut p, |_| Ok(())).is_err());
+        assert_eq!(p.calls, 500);
+    }
+}
+
+#[test]
+fn initialization_bounds_work_and_preserves_terminal_guards() {
+    use forma_core::planning::settle;
+    for dt in [0.000001, 0.002] {
+        let (mut e, _, r, g, mut p) = fixture_with(dt, |_, _| {});
+        p.depth = 4.0;
+        let result = settle(&mut e, &g.epoch, 0, &r.scope.geoms, &mut p, |_| Ok(()));
+        assert!(result.is_err());
+        if dt < 0.0001 {
+            assert_eq!(p.calls, 0);
+        } else {
+            assert_eq!(p.calls, 1);
+            assert_eq!(e.snapshot()["status"], "faulted");
+        }
+    }
+}
+
+#[test]
+fn initially_loaded_contact_requires_review_after_unloading_and_recontact() {
+    let (e, c, r, g, mut p) = fixture_with(0.002, |_, f| {
+        let key = r#"["floor","pad_a"]"#;
+        f.observations.insert(format!("contact:{key}"), 2.0);
+        f.observations
+            .insert(format!("penetration_pair_mm:{key}"), 0.2);
+    });
+    p.samples = vec![(0.0, 0.1), (1.0, 0.1)];
+    let result = trajectory::preview(&e, &c, &r, &g, None, &mut p, &BTreeMap::new()).unwrap();
+    assert_eq!(result["status"], "completed_with_contact_changes");
+    assert_eq!(result["contact_changes"][0]["first_sample_s"], 0.004);
+}

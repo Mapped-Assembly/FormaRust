@@ -66,7 +66,7 @@ def replay(binary: Path, fixture: Path, session: dict[str, Any]) -> dict[str, An
             allowed = {
                 "observe", "check_reachability", "check_grasp_feasibility",
                 "check_trajectory_feasibility", "plan_trajectory", "move_end_effector",
-                "set_gripper", "wait", "dispatch",
+                "set_gripper", "wait", "settle", "dispatch",
             }
             for entry in session["trace"]["timeline"]:
                 command = entry.get("command")

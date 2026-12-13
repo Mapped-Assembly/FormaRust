@@ -38,6 +38,12 @@ export interface RuntimeHandle {
 /** Direct host binding, also usable for headless benchmarking. */
 export function openRuntime(files:Map<string,Uint8Array>,packagePath?:string,taskPath?:string|null,wasmOptions?:unknown):Promise<RuntimeHandle & {
  advance(seconds:number):void; observe(request:unknown):unknown;
+ /** Advance an idle stationary scene once at revision zero and measure convergence. */
+ settle(epoch:string,revision:number):{
+  status:'settled'|'settling_inconclusive'; epoch:string; runtime_revision:number;
+  physics_steps:number; elapsed_s:number; steady_s:number; controls_maintained:true;
+  support_candidates:[string,string][];
+ };
  checkGraspFeasibility(goal:GraspGoal):GraspFeasibility;
  checkTrajectoryFeasibility(goal:TrajectoryGoal):TrajectoryFeasibility;
  planTrajectory(goal:TrajectoryGoal):TrajectoryPlan;
