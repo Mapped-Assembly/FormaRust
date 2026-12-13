@@ -217,10 +217,51 @@ def prepare(root: Path, source: Path, load: Json | None = None, batch: Json | No
                 )
                 for site in (name + "_point", name + "_guide", name + "_return", "working_point"):
                     ET.SubElement(tendon, "site", site=site)
+    grips = list(job["parts"])
+    if batch and "tooling" in batch:
+        tooling = batch["tooling"]
+        for name in ("bridge", "proof"):
+            item = tooling[name]
+            foot = item["foot_size_m"]
+            height = tooling["bar_height_m"]
+            width = item["bar_width_m"]
+            mass = item["mass_kg"]
+            origin = [*item["source_xy_m"], height / 2 + foot[2]]
+            body = ET.SubElement(world, "body", name=name, pos=xyz(origin))
+            ET.SubElement(body, "freejoint", name=name + "_joint")
+            color = ".19 .56 .46 1" if name == "bridge" else ".92 .68 .18 1"
+            box(body, name + "_bar", [width, item["bar_length_m"], height], [0, 0, 0], color, mass * 0.6)
+            lip = tooling["lip_size_m"]
+            for sign in (-1, 1):
+                box(
+                    body,
+                    f"{name}_lip{sign}",
+                    lip,
+                    [sign * (width + lip[0]) / 2, 0, tooling["lip_underside_m"] + lip[2] / 2],
+                    color,
+                    mass * 0.05,
+                )
+            feet = (
+                {k: v["offset_y_m"] for k, v in batch["stock"].items()} if name == "bridge" else {"load": 0}
+            )
+            for key, offset in feet.items():
+                box(
+                    body,
+                    name + "_" + key,
+                    foot,
+                    [0, offset, -(height + foot[2]) / 2],
+                    color,
+                    mass * 0.3 / len(feet),
+                )
+            bind(
+                body,
+                [width + 2 * lip[0], item["bar_length_m"], origin[2] + tooling["lip_underside_m"] + lip[2]],
+            )
+            grips.append(name)
     xml.write(folder / "model.xml")
-    config["gripper_contact"]["objects"] = list(job["parts"])
+    config["gripper_contact"]["objects"] = grips
     next(a for a in package["actions"] if a["handler"] == "grip")["completion"]["bilateral"]["objects"] = (
-        list(job["parts"])
+        grips
     )
     next(a for a in config["artifacts"] if a["path"] == "model.xml")["sha256"] = digest(
         (folder / "model.xml").read_bytes()

@@ -18,6 +18,41 @@ struct Component {
     support: Option<[String; 2]>,
 }
 
+/// A projected operation may be reserved only after its physical prerequisites exist.
+#[derive(Deserialize)]
+struct DependentOperation {
+    operation: Operation,
+    supports: Vec<[String; 2]>,
+    position_bounds_m: BTreeMap<String, [[f64; 2]; 3]>,
+    minimum_force_n: f64,
+}
+
+impl DependentOperation {
+    fn supported(&self, obs: &Observation) -> bool {
+        let (Some(pairs), Some(forces)) = (&obs.contact_pairs, &obs.contact_pair_force_n) else {
+            return false;
+        };
+        let located = self.position_bounds_m.iter().all(|(key, bounds)| {
+            obs.objects
+                .get(key)
+                .and_then(|o| o.body_origin_scene_m)
+                .is_some_and(|point| {
+                    point
+                        .iter()
+                        .zip(bounds)
+                        .all(|(v, [lo, hi])| lo <= v && v <= hi)
+                })
+        });
+        located
+            && self.supports.iter().all(|required| {
+                pairs
+                    .iter()
+                    .zip(forces)
+                    .any(|(pair, force)| pair == required && *force >= self.minimum_force_n)
+            })
+    }
+}
+
 /// Trusted host input, provided only at launch by the verification harness.
 #[derive(Deserialize)]
 pub(super) struct Certificate {
@@ -30,6 +65,8 @@ pub(super) struct Certificate {
     min_support_n: f64,
     parked_tcp_scene_m: [f64; 3],
     operation: Operation,
+    #[serde(default)]
+    dependent_operations: Vec<DependentOperation>,
     limits: Value,
 }
 
@@ -59,6 +96,22 @@ impl Registry {
             || !(0.0..=180.).contains(&cert.max_angle_deg)
             || cert.min_support_n <= 0.
             || cert.operation.tools != BTreeMap::from([(cert.instance.clone(), 1)])
+            || cert.dependent_operations.iter().any(|entry| {
+                let op = &entry.operation;
+                entry.minimum_force_n <= 0.
+                    || entry.supports.is_empty()
+                    || entry.position_bounds_m.is_empty()
+                    || entry
+                        .position_bounds_m
+                        .values()
+                        .flatten()
+                        .any(|[lo, hi]| lo > hi)
+                    || op.machine != cert.operation.machine
+                    || op.id == cert.operation.id
+                    || op.tools.get(&cert.instance) != Some(&1)
+                    || op.inputs.contains_key(&cert.instance)
+                    || op.outputs.contains_key(&cert.instance)
+            })
             || cert.operation.inputs.contains_key(&cert.instance)
             || cert.operation.outputs.contains_key(&cert.instance)
         {
@@ -187,6 +240,9 @@ impl Registry {
                     || order.goal.contains_key(&c.instance)
                     || order.operations.iter().any(|op| {
                         op.id == c.operation.id
+                            || c.dependent_operations
+                                .iter()
+                                .any(|e| e.operation.id == op.id)
                             || [&op.tools, &op.inputs, &op.outputs]
                                 .iter()
                                 .any(|s| s.contains_key(&c.instance))
@@ -201,11 +257,22 @@ impl Registry {
                 if available {
                     order.stock.insert(c.instance.clone(), 1);
                     order.operations.push(c.operation.clone());
+                    order
+                        .operations
+                        .extend(c.dependent_operations.iter().map(|e| e.operation.clone()));
                 }
                 let decision = order.plan()?;
                 let mut result = json!({"decision":decision,"available":available});
                 if cmd["action"] == "reserve" {
-                    if !matches!(&decision,Decision::Proposed{route,..} if route.first()==Some(&c.operation.id))
+                    let selected = match &decision {
+                        Decision::Proposed { route, .. } => route.first(),
+                        _ => None,
+                    };
+                    if !available
+                        || !(selected == Some(&c.operation.id)
+                            || c.dependent_operations.iter().any(|entry| {
+                                selected == Some(&entry.operation.id) && entry.supported(obs)
+                            }))
                     {
                         return Err("No compatible free tool selected for first batch".into());
                     }
