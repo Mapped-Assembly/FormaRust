@@ -11,6 +11,7 @@ import os
 import runpy
 import subprocess
 import xml.etree.ElementTree as ET
+from collections.abc import Callable
 from pathlib import Path
 
 from embodied_p8 import EVAL, HERE, Json, digest, prepare, save
@@ -79,7 +80,26 @@ def order(job: Json, stock: Json) -> Json:
     }
 
 
-def run(binary: Path, folder: Path, job: Json) -> Json:
+def stack_destination(
+    state: Json, job: Json, operation: str, stack: list[str]
+) -> tuple[str, list[float], str]:
+    """Resolve the next weight transfer from the current support chain."""
+    support = stack[-1] if stack else "target"
+    base = position(state, support)
+    half = job["parts"][support]["half_height_m"] if stack else job["plate_half_height_m"]
+    surface = job["parts"][support]["geom"] if stack else "target_geom"
+    return operation, [base[0], base[1] + half + job["parts"][operation]["half_height_m"], base[2]], surface
+
+
+def run(
+    binary: Path,
+    folder: Path,
+    job: Json,
+    *,
+    measure: Callable[[Json, Json], tuple[Json, list[str]]] = inventory,
+    catalog: Callable[[Json, Json], Json] = order,
+    destination: Callable[[Json, Json, str, list[str]], tuple[str, list[float], str]] = stack_destination,
+) -> Json:
     """Ask Rust for one batch at a time and reconcile against a fresh observation."""
     fixture = folder / "fixture"
     timeline: list[Json] = []
@@ -177,30 +197,28 @@ def run(binary: Path, folder: Path, job: Json) -> Json:
                 }
             )
 
-        def transfer(key: str, stack: list[str]) -> None:
-            """Gantry pick and place using measured centers, support heights and part dimensions."""
+        def transfer(operation: str, occupied: list[str]) -> None:
+            """Resolve a planned placement before invoking the shared gantry primitive."""
+            key, land, surface = destination(state, job, operation, occupied)
             part = job["parts"][key]
-            support = stack[-1] if stack else "target"
-            base = position(state, support)
-            half = job["parts"][support]["half_height_m"] if stack else job["plate_half_height_m"]
-            land = [base[0], base[1] + half + part["half_height_m"], base[2]]
             source = position(state, key)
             travel = max(land[1], source[1]) + job["lift_clearance_m"]
             allowed = {frozenset(pair) for pair in state["contact_pairs"]}
             allowed.update(frozenset((pad, part["geom"])) for pad in ("pad_a", "pad_b"))
+            for pad, surfaces in part.get("pad_contacts", {}).items():
+                allowed.update(frozenset((pad, geom)) for geom in surfaces)
             grip(False)
             move([source[0], travel, source[2]], allowed)
             move(source, allowed)
             grip(True)
-            for point in ([source[0], travel, source[2]], [base[0], travel, base[2]], land):
+            for point in ([source[0], travel, source[2]], [land[0], travel, land[2]], land):
                 if min(state["gripper_contact_force_n"][key]) < 0.01:
                     raise RuntimeError("Bilateral grasp lost")
                 if point == land:
-                    surface = job["parts"][support]["geom"] if stack else "target_geom"
-                    allowed.add(frozenset((surface, part["geom"])))
+                    allowed.add(frozenset((surface, part.get("support_geom", part["geom"]))))
                 move(point, allowed)
             grip(False)
-            move([base[0], travel, base[2]], allowed)
+            move([land[0], travel, land[2]], allowed)
             act(dict(auth(), op="wait", seconds=0.6))
 
         try:
@@ -212,8 +230,8 @@ def run(binary: Path, folder: Path, job: Json) -> Json:
             cartesian = session["initial"]["capabilities"]["cartesian"]["action_id"]
             act(dict(auth(), op="wait", seconds=0.2))
             for _ in range(len(job["parts"]) + 1):
-                stock, stack = inventory(state, job)
-                request = order(job, stock)
+                stock, occupied = measure(state, job)
+                request = catalog(job, stock)
                 answer = json.loads(
                     subprocess.check_output(
                         [str(binary), "plan-production"], input=json.dumps(request), text=True, timeout=10
@@ -226,8 +244,8 @@ def run(binary: Path, folder: Path, job: Json) -> Json:
                 if answer["status"] != "proposed":
                     session["failure"] = answer["status"]
                     break
-                transfer(answer["route"][0], stack)
-                actual, _ = inventory(state, job)
+                transfer(answer["route"][0], occupied)
+                actual, _ = measure(state, job)
                 if actual != answer["expected"]:
                     raise RuntimeError("Inventory reconciliation failed")
         except (RuntimeError, ValueError, KeyError, TypeError) as error:
