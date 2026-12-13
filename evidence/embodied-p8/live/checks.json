@@ -1,0 +1,42 @@
+{
+  "native_build": {
+    "command": "cargo +1.95.0 build --locked --release -p forma-service --features mujoco",
+    "passed": true
+  },
+  "agent_build": {
+    "command": "cargo +1.95.0 build --locked --manifest-path spikes/goose/Cargo.toml --bin live_reasoning",
+    "passed": true
+  },
+  "goose_tests": {
+    "command": "cargo +1.95.0 test --locked --manifest-path spikes/goose/Cargo.toml",
+    "passed": 16,
+    "failed": 0,
+    "ignored_native_tests": 7
+  },
+  "native_offline_provider_contracts": {
+    "command": "cargo +1.95.0 test --locked --manifest-path spikes/goose/Cargo.toml --bin live_reasoning offline_provider_contract -- --ignored",
+    "passed": 2,
+    "failed": 0,
+    "provider_calls": 0,
+    "checks": ["offline_provider_contract", "offline_provider_contract_handoff"]
+  },
+  "budget_monitor": {
+    "command": "python scripts/test-embodied-p5-budget.py",
+    "passed": true,
+    "provider_calls": 0,
+    "checks": [
+      "cached token arithmetic",
+      "long-context multiplier",
+      "incomplete journal line",
+      "allocation cancellation",
+      "monitor read error terminates and reaps child"
+    ]
+  },
+  "development": {
+    "command": "python scripts/run-embodied-p8.py target/release/forma-service evidence/embodied-p8/live/development --split development",
+    "passed": 4,
+    "trials": 4,
+    "native_replays_passed": 4,
+    "provider_calls": 0
+  }
+}

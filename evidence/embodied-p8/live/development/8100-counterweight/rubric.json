@@ -1,0 +1,10 @@
+{
+  "seed": 8100,
+  "family": "counterweight",
+  "first": "part-e0f6",
+  "other": "part-db60",
+  "stack": false,
+  "team": false,
+  "load": true,
+  "configuration_sha256": "864cfab8caff66b7d11c19c0888a643658dff2f09a7ea489efb23305abd52be0"
+}

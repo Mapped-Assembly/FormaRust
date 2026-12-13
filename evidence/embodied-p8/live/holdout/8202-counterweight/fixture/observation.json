@@ -1,0 +1,234 @@
+{
+  "scene": {
+    "schema_version": "0.1.0",
+    "id": "gantry",
+    "revision": 0,
+    "coordinates": {
+      "units": "m",
+      "up_axis": "Y",
+      "handedness": "right"
+    },
+    "room_width_depth_height_m": [
+      2,
+      2,
+      2
+    ],
+    "assets": [
+      {
+        "id": "fixed-jaw-asset",
+        "source_digest": "6d632d4f6ad4fd972b13184ed3aa44ff7c5d7d08878c07409ddd9993d6193f93",
+        "dimensions_xyz_m": [
+          0.02,
+          0.05,
+          0.024
+        ],
+        "project_revision": null
+      },
+      {
+        "id": "moving-jaw-asset",
+        "source_digest": "1077341a525f6bc36de78a88686bc083d83b89638ac1b8f7dcdfda737f642a46",
+        "dimensions_xyz_m": [
+          0.02,
+          0.05,
+          0.024
+        ],
+        "project_revision": null
+      },
+      {
+        "id": "part-d4f2-asset",
+        "project_revision": null,
+        "source_digest": "ce47139298b4c2a8b261e8001408719ec02c213eca324ac689099dc2f04cfe1a",
+        "dimensions_xyz_m": [
+          0.03,
+          0.03,
+          0.03
+        ]
+      },
+      {
+        "id": "part-c41a-asset",
+        "project_revision": null,
+        "source_digest": "bc36c1ce6bd7d5c7f77deeb2f0c34364d86125fef7d67f8647fd4b89feeb8cc8",
+        "dimensions_xyz_m": [
+          0.03,
+          0.03,
+          0.03
+        ]
+      },
+      {
+        "id": "target-asset",
+        "project_revision": null,
+        "source_digest": "a30f334dd45f38b2818419b96ae43e6fef94a7cf140b5adc6772c0a1ff96b94d",
+        "dimensions_xyz_m": [
+          0.07,
+          0.07,
+          0.004
+        ]
+      }
+    ],
+    "regions": [],
+    "source_oi": null,
+    "instances": [
+      {
+        "id": "fixed-jaw",
+        "name": "fixed-jaw",
+        "asset_id": "fixed-jaw-asset",
+        "cloud_version_id": null,
+        "parent_id": null,
+        "transform": {
+          "translation_m": [
+            0,
+            0,
+            0
+          ],
+          "rotation_xyz_deg": [
+            0,
+            0,
+            0
+          ]
+        },
+        "visible": true
+      },
+      {
+        "id": "moving-jaw",
+        "name": "moving-jaw",
+        "asset_id": "moving-jaw-asset",
+        "cloud_version_id": null,
+        "parent_id": null,
+        "transform": {
+          "translation_m": [
+            0,
+            0,
+            0
+          ],
+          "rotation_xyz_deg": [
+            0,
+            0,
+            0
+          ]
+        },
+        "visible": true
+      },
+      {
+        "id": "part-d4f2",
+        "name": "orange 50 g block",
+        "asset_id": "part-d4f2-asset",
+        "cloud_version_id": null,
+        "parent_id": null,
+        "visible": true,
+        "transform": {
+          "translation_m": [
+            0.164,
+            0.015,
+            0.092
+          ],
+          "rotation_xyz_deg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      {
+        "id": "part-c41a",
+        "name": "blue 25 g block",
+        "asset_id": "part-c41a-asset",
+        "cloud_version_id": null,
+        "parent_id": null,
+        "visible": true,
+        "transform": {
+          "translation_m": [
+            0.164,
+            0.015,
+            -0.073
+          ],
+          "rotation_xyz_deg": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      {
+        "id": "target",
+        "name": "green load plate",
+        "asset_id": "target-asset",
+        "cloud_version_id": null,
+        "parent_id": null,
+        "visible": true,
+        "transform": {
+          "translation_m": [
+            0.287,
+            0.002,
+            -0.017
+          ],
+          "rotation_xyz_deg": [
+            0,
+            0,
+            0
+          ]
+        }
+      }
+    ]
+  },
+  "identity": {
+    "epoch": "gantry",
+    "runtime_revision": 0,
+    "scene_revision": 0,
+    "configuration_sha256": "07aff32428f1c70616cb16396efb6f0a09b44c83d778469fa9c6e9b9a0a22018"
+  },
+  "frame": {
+    "model_frame": "mujoco-world",
+    "scene_frame": "scene-world",
+    "rotation": [
+      [
+        1,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        1
+      ],
+      [
+        0,
+        -1,
+        0
+      ]
+    ],
+    "translation_m": [
+      0,
+      0,
+      0
+    ]
+  },
+  "scope": {
+    "bodies": {
+      "fixed-jaw": "jaw_a",
+      "moving-jaw": "jaw_b",
+      "part-d4f2": "part-d4f2",
+      "part-c41a": "part-c41a",
+      "target": "target"
+    },
+    "axes": [
+      "u",
+      "v",
+      "w",
+      "a",
+      "b"
+    ],
+    "geoms": [
+      "floor",
+      "pad_a",
+      "pad_b",
+      "part-d4f2_geom",
+      "part-c41a_geom",
+      "target_geom"
+    ],
+    "tcp_site": "working_point",
+    "gripper_axes": [
+      "a",
+      "b"
+    ]
+  }
+}

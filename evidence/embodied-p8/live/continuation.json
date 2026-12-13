@@ -1,0 +1,13 @@
+{
+  "reason": "Canonical runner dereferenced null final_state after a replayed physical guard fault.",
+  "policy": "Only pending rows; same frozen binaries, sources, inputs and allocation.",
+  "pending_live_cases": [
+    "8201-team_stack",
+    "8202-selection",
+    "8202-counterweight",
+    "8202-assembly",
+    "8202-handoff",
+    "8202-team_stack"
+  ],
+  "script_sha256": "031c3e53822f266a0a5b027de1493347c2e73bd804c28eedb4c48d1e8121ce32"
+}
