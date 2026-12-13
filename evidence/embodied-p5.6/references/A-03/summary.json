@@ -1,0 +1,11 @@
+{
+  "reference_exit_code": 0,
+  "audit_only": false,
+  "trials": [
+    {
+      "seed": 5111,
+      "physical_passed": true,
+      "replay_passed": true
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "runs": [
+    {
+      "experiment": "A",
+      "exit_code": 1,
+      "allocated_usd": 7.5,
+      "estimated_cost_usd": 0.065807
+    }
+  ],
+  "estimated_total_usd": 0.065807,
+  "approved_total_usd": 15,
+  "spending_uncertain": true
+}

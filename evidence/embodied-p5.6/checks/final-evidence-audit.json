@@ -1,0 +1,17 @@
+{
+  "passed": true,
+  "provider_calls": 0,
+  "autonomous_sessions": 24,
+  "autonomous_replays_passed": 24,
+  "reference_recordings": 27,
+  "reference_replays_passed": 27,
+  "interrupted_reference_attempts": 2,
+  "fixture_files_verified": 588,
+  "requests_prepared": 363,
+  "metered_responses": 361,
+  "missing_usage_records": 2,
+  "reported_cost_usd": 10.026096,
+  "reserved_cost_usd": 4,
+  "accounted_total_usd": 14.026096,
+  "agent_cost_matches_external_accounting": true
+}

@@ -1,0 +1,11 @@
+error: rustc 1.90.0 is not supported by the following packages:
+  forma-goose-spike@0.1.0 requires rustc 1.95
+  forma-goose-spike@0.1.0 requires rustc 1.95
+  goose-acp-types@0.1.0-alpha.16 requires rustc 1.95.0
+  oi-kit-agent@0.1.0-alpha.15 requires rustc 1.95.0
+  oi-kit-context-management@0.1.0-alpha.15 requires rustc 1.95.0
+  oi-kit-provider-types@0.1.0-alpha.15 requires rustc 1.95.0
+  oi-kit-provider-types@0.1.0-alpha.15 requires rustc 1.95.0
+  oi-kit-provider-types@0.1.0-alpha.15 requires rustc 1.95.0
+  oi-kit-providers@0.1.0-alpha.15 requires rustc 1.95.0
+

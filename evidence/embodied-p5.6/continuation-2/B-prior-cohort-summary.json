@@ -1,0 +1,69 @@
+{
+  "planned": 12,
+  "attempted": 0,
+  "completed": 0,
+  "passed": 0,
+  "trials": [
+    {
+      "seed": 5101,
+      "passed": false,
+      "stage": "unattempted_unreported_usage"
+    },
+    {
+      "seed": 5102,
+      "passed": false,
+      "stage": "unattempted_unreported_usage"
+    },
+    {
+      "seed": 5103,
+      "passed": false,
+      "stage": "unattempted_unreported_usage"
+    },
+    {
+      "seed": 5104,
+      "passed": false,
+      "stage": "unattempted_unreported_usage"
+    },
+    {
+      "seed": 5105,
+      "passed": false,
+      "stage": "unattempted_unreported_usage"
+    },
+    {
+      "seed": 5106,
+      "passed": false,
+      "stage": "unattempted_unreported_usage"
+    },
+    {
+      "seed": 5107,
+      "passed": false,
+      "stage": "unattempted_unreported_usage"
+    },
+    {
+      "seed": 5108,
+      "passed": false,
+      "stage": "unattempted_unreported_usage"
+    },
+    {
+      "seed": 5109,
+      "passed": false,
+      "stage": "unattempted_unreported_usage"
+    },
+    {
+      "seed": 5110,
+      "passed": false,
+      "stage": "unattempted_unreported_usage"
+    },
+    {
+      "seed": 5111,
+      "passed": false,
+      "stage": "unattempted_unreported_usage"
+    },
+    {
+      "seed": 5112,
+      "passed": false,
+      "stage": "unattempted_unreported_usage"
+    }
+  ],
+  "estimated_cost_usd": 0
+}

@@ -1,0 +1,13 @@
+{
+  "command": [
+    "/home/isayah/forma-p53-v3/repo/target/debug/live_reasoning",
+    "--session",
+    "/home/isayah/forma-p53-v3/repo/target/debug/forma-service",
+    "/mnt/c/Users/isaya/code_projects/mapped-assembly/forma-rust/evidence/embodied-p5.6/live-A/5101/fixture/machine-package.json",
+    "/mnt/c/Users/isaya/code_projects/mapped-assembly/forma-rust/evidence/embodied-p5.6/live-A/5101/fixture/observation.json",
+    "/mnt/c/Users/isaya/code_projects/mapped-assembly/forma-rust/evidence/embodied-p5.6/live-A/5101/objective.txt"
+  ],
+  "exit_code": null,
+  "error": "[Errno 61] No data available",
+  "wall_s": 28.60945142300011
+}

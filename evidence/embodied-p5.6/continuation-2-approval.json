@@ -1,0 +1,15 @@
+{
+  "approved_total_usd": 15,
+  "missing_usage_reserve_usd": 4,
+  "additional_reserve_usd": 2,
+  "user_choice": "Fix and continue",
+  "scope": "Continue the 22 unattempted seeds; never rerun A/5101 or A/5102",
+  "reason": "A/5102 reached its external allocation monitor, which interrupted another in-flight request",
+  "interrupted_sessions": ["live-A/5101/session.stdout", "live-A/5102/session.stdout"],
+  "usage_gaps": {"A/5101": 1, "A/5102": 1},
+  "reserve_is_billed_cost": false,
+  "fix": "Optional host-owned GPT-5.5 allocation accounting in the existing Goose integration; reject the next preparation before incrementing request count or provider dispatch once reported cost reaches allocation",
+  "unchanged": ["planning prompt and tools", "native runtime", "fixtures", "physical guards", "session time/token/tool/action limits", "evaluator", "replay tolerances"],
+  "limitation": "The two interrupted A attempts used the earlier external monitor; the remaining 22 use the boundary stop. This prevents treating the run as an uninterrupted, uniformly budget-controlled reliability comparison.",
+  "additional_unreported_usage": "Stop further requests if another usage gap occurs"
+}

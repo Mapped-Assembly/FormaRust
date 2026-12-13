@@ -1,0 +1,240 @@
+[
+  {
+    "attempt": "A-01",
+    "seed": 5101,
+    "physical_passed": true,
+    "replay_passed": true,
+    "evaluation_failures": []
+  },
+  {
+    "attempt": "A-01",
+    "seed": 5102,
+    "physical_passed": true,
+    "replay_passed": true,
+    "evaluation_failures": []
+  },
+  {
+    "attempt": "A-01",
+    "seed": 5103,
+    "physical_passed": true,
+    "replay_passed": true,
+    "evaluation_failures": []
+  },
+  {
+    "attempt": "A-01",
+    "seed": 5104,
+    "physical_passed": true,
+    "replay_passed": true,
+    "evaluation_failures": []
+  },
+  {
+    "attempt": "A-01",
+    "seed": 5105,
+    "physical_passed": true,
+    "replay_passed": true,
+    "evaluation_failures": []
+  },
+  {
+    "attempt": "A-01",
+    "seed": 5106,
+    "physical_passed": true,
+    "replay_passed": true,
+    "evaluation_failures": []
+  },
+  {
+    "attempt": "A-01",
+    "seed": 5107,
+    "physical_passed": true,
+    "replay_passed": true,
+    "evaluation_failures": []
+  },
+  {
+    "attempt": "A-01",
+    "seed": 5108,
+    "physical_passed": false,
+    "replay_passed": false,
+    "interrupted_without_complete_recording": true
+  },
+  {
+    "attempt": "A-02",
+    "seed": 5108,
+    "physical_passed": true,
+    "replay_passed": true,
+    "evaluation_failures": []
+  },
+  {
+    "attempt": "A-02",
+    "seed": 5109,
+    "physical_passed": true,
+    "replay_passed": true,
+    "evaluation_failures": []
+  },
+  {
+    "attempt": "A-02",
+    "seed": 5110,
+    "physical_passed": true,
+    "replay_passed": true,
+    "evaluation_failures": []
+  },
+  {
+    "attempt": "A-02",
+    "seed": 5111,
+    "physical_passed": false,
+    "replay_passed": true,
+    "evaluation_failures": [
+      "protocol_completed",
+      "no_terminal_fault",
+      "lifted",
+      "retained",
+      "released",
+      "positioned",
+      "final_settled",
+      "settling_dwell",
+      "inside_container",
+      "floor_supported",
+      "tool_clear"
+    ]
+  },
+  {
+    "attempt": "A-02",
+    "seed": 5112,
+    "physical_passed": true,
+    "replay_passed": true,
+    "evaluation_failures": []
+  },
+  {
+    "attempt": "A-03",
+    "seed": 5111,
+    "physical_passed": true,
+    "replay_passed": true,
+    "evaluation_failures": []
+  },
+  {
+    "attempt": "B-01",
+    "seed": 5101,
+    "physical_passed": true,
+    "replay_passed": true,
+    "evaluation_failures": []
+  },
+  {
+    "attempt": "B-01",
+    "seed": 5102,
+    "physical_passed": true,
+    "replay_passed": true,
+    "evaluation_failures": []
+  },
+  {
+    "attempt": "B-01",
+    "seed": 5103,
+    "physical_passed": true,
+    "replay_passed": true,
+    "evaluation_failures": []
+  },
+  {
+    "attempt": "B-01",
+    "seed": 5104,
+    "physical_passed": true,
+    "replay_passed": true,
+    "evaluation_failures": []
+  },
+  {
+    "attempt": "B-01",
+    "seed": 5105,
+    "physical_passed": true,
+    "replay_passed": true,
+    "evaluation_failures": []
+  },
+  {
+    "attempt": "B-01",
+    "seed": 5106,
+    "physical_passed": false,
+    "replay_passed": false,
+    "interrupted_without_complete_recording": true
+  },
+  {
+    "attempt": "B-02",
+    "seed": 5106,
+    "physical_passed": true,
+    "replay_passed": true,
+    "evaluation_failures": []
+  },
+  {
+    "attempt": "B-02",
+    "seed": 5107,
+    "physical_passed": true,
+    "replay_passed": true,
+    "evaluation_failures": []
+  },
+  {
+    "attempt": "B-02",
+    "seed": 5108,
+    "physical_passed": true,
+    "replay_passed": true,
+    "evaluation_failures": []
+  },
+  {
+    "attempt": "B-02",
+    "seed": 5109,
+    "physical_passed": true,
+    "replay_passed": true,
+    "evaluation_failures": []
+  },
+  {
+    "attempt": "B-02",
+    "seed": 5110,
+    "physical_passed": true,
+    "replay_passed": true,
+    "evaluation_failures": []
+  },
+  {
+    "attempt": "B-02",
+    "seed": 5111,
+    "physical_passed": false,
+    "replay_passed": true,
+    "evaluation_failures": [
+      "protocol_completed",
+      "no_terminal_fault",
+      "lifted",
+      "retained",
+      "released",
+      "positioned",
+      "final_settled",
+      "settling_dwell",
+      "inside_container",
+      "floor_supported",
+      "tool_clear"
+    ]
+  },
+  {
+    "attempt": "B-02",
+    "seed": 5112,
+    "physical_passed": false,
+    "replay_passed": true,
+    "evaluation_failures": [
+      "protocol_completed",
+      "lifted",
+      "retained",
+      "released",
+      "positioned",
+      "final_settled",
+      "settling_dwell",
+      "inside_container",
+      "floor_supported",
+      "tool_clear"
+    ]
+  },
+  {
+    "attempt": "B-03",
+    "seed": 5111,
+    "physical_passed": true,
+    "replay_passed": true,
+    "evaluation_failures": []
+  },
+  {
+    "attempt": "B-04",
+    "seed": 5112,
+    "physical_passed": true,
+    "replay_passed": true,
+    "evaluation_failures": []
+  }
+]

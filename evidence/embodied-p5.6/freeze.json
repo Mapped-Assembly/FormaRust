@@ -1,0 +1,41 @@
+{
+  "accepted_references": {
+    "A": {
+      "5101": "references/A-01/attempt/5101",
+      "5102": "references/A-01/attempt/5102",
+      "5103": "references/A-01/attempt/5103",
+      "5104": "references/A-01/attempt/5104",
+      "5105": "references/A-01/attempt/5105",
+      "5106": "references/A-01/attempt/5106",
+      "5107": "references/A-01/attempt/5107",
+      "5108": "references/A-02/attempt/5108",
+      "5109": "references/A-02/attempt/5109",
+      "5110": "references/A-02/attempt/5110",
+      "5111": "references/A-03/attempt/5111",
+      "5112": "references/A-02/attempt/5112"
+    },
+    "B": {
+      "5101": "references/B-01/attempt/5101",
+      "5102": "references/B-01/attempt/5102",
+      "5103": "references/B-01/attempt/5103",
+      "5104": "references/B-01/attempt/5104",
+      "5105": "references/B-01/attempt/5105",
+      "5106": "references/B-02/attempt/5106",
+      "5107": "references/B-02/attempt/5107",
+      "5108": "references/B-02/attempt/5108",
+      "5109": "references/B-02/attempt/5109",
+      "5110": "references/B-02/attempt/5110",
+      "5111": "references/B-03/attempt/5111",
+      "5112": "references/B-04/attempt/5112"
+    }
+  },
+  "binary_sha256": "ecf8cc514189185e652ed12e2e7200433c39cf6008cbd4bde68dab6753299b73",
+  "agent_sha256": "7c593760917922fb9f3ea641e5d876b47668cc035c9a1bfd86feb3defc20972b",
+  "source_commit": "292cf82a8106e93b73d0a54fc28d9174c4755d9d",
+  "prepared_summaries": {
+    "A": "782fee4ce6f6832e719c034c1959f646e43e86d3d8e0e536491fe3494c5ec26a",
+    "B": "8a5deaf87f914e1d838afc748d3a6e7d25ddec41c3fec4adcb111598cd2a2515"
+  },
+  "model": "gpt-5.5",
+  "approved_total_usd": 15
+}

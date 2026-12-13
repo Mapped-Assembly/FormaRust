@@ -1,0 +1,13 @@
+{
+  "approved_total_usd": 15,
+  "scope": "Experiments A and B combined, 24 primary trials",
+  "approval": "User: do it, in reply to USD 15 total for both experiments",
+  "initial_allocations_usd": {"A": 7.5, "B": 7.5},
+  "unused_A_may_fund_B": true,
+  "paid_retries_authorized": false,
+  "hard_monetary_cap": false,
+  "pricing_url": "https://developers.openai.com/api/docs/models/gpt-5.5",
+  "verified_rates_per_million": {"input": 5, "cached_input": 0.5, "output": 30},
+  "long_context": "Above 272K input tokens: 2x input and 1.5x output for the full session",
+  "monitor": "Existing sequential runner with reserve; block further requests on unreported usage"
+}

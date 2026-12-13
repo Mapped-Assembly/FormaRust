@@ -1,0 +1,13 @@
+{
+  "passed": true,
+  "provider_calls": 0,
+  "source": "Synthetic reporting tests, not benchmark execution",
+  "checks": [
+    "reference closure and physical success",
+    "plan_found alone earns no recovery",
+    "completed step needs explicit observation",
+    "observed revised step counted",
+    "protocol failure remains strict failure",
+    "nonzero exit remains strict failure"
+  ]
+}

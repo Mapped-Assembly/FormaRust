@@ -61,8 +61,61 @@ struct Trace {
     protocol_errors: usize,
     inference_requests: usize,
     reported_tokens: u64,
+    inference_budget: Option<InferenceBudget>,
     #[serde(skip)]
     started: Option<std::time::Instant>,
+}
+
+/// Optional host-owned GPT-5.5 allocation, checked between provider requests.
+/// Reported usage is an estimate, not a billing receipt or a hard dollar cap.
+#[derive(Default, Serialize)]
+struct InferenceBudget {
+    allocation_usd: f64,
+    estimated_cost_usd: f64,
+    input_tokens: u64,
+    cached_input_tokens: u64,
+    output_tokens: u64,
+    long_context: bool,
+}
+impl InferenceBudget {
+    fn new(allocation_usd: f64) -> Result<Self> {
+        if !allocation_usd.is_finite() || allocation_usd <= 0.0 {
+            bail!("Inference allocation must be positive and finite");
+        }
+        Ok(Self {
+            allocation_usd,
+            ..Self::default()
+        })
+    }
+
+    fn record(&mut self, usage: &Value) -> Result<()> {
+        let input = usage["input_tokens"]
+            .as_u64()
+            .context("Missing input usage for allocation")?;
+        let output = usage["output_tokens"]
+            .as_u64()
+            .context("Missing output usage for allocation")?;
+        let cached = if usage["cache_read_input_tokens"].is_null() {
+            0
+        } else {
+            usage["cache_read_input_tokens"]
+                .as_u64()
+                .context("Invalid cached usage for allocation")?
+        };
+        if cached > input {
+            bail!("Cached usage exceeds input usage");
+        }
+        self.input_tokens += input;
+        self.cached_input_tokens += cached;
+        self.output_tokens += output;
+        self.long_context |= input > 272_000;
+        self.estimated_cost_usd = (((self.input_tokens - self.cached_input_tokens) as f64 * 5.0
+            + self.cached_input_tokens as f64 * 0.5)
+            * if self.long_context { 2.0 } else { 1.0 }
+            + self.output_tokens as f64 * 30.0 * if self.long_context { 1.5 } else { 1.0 })
+            / 1_000_000.0;
+        Ok(())
+    }
 }
 #[derive(Clone, Default, Deserialize, Serialize, JsonSchema)]
 struct Proposal {
@@ -148,8 +201,11 @@ impl EffectHandler<Session, Effect> for Runtime {
                     self.usage.lock().unwrap().push(usage.clone());
                     let session = self.session.lock().unwrap();
                     let value = serde_json::to_value(&*usage)?;
-                    session.trace.lock().unwrap().reported_tokens +=
-                        value["usage"]["total_tokens"].as_u64().unwrap_or(0);
+                    let mut trace = session.trace.lock().unwrap();
+                    trace.reported_tokens += value["usage"]["total_tokens"].as_u64().unwrap_or(0);
+                    if let Some(budget) = &mut trace.inference_budget {
+                        budget.record(&value["usage"])?;
+                    }
                 }
             }
         }
@@ -692,8 +748,8 @@ impl AsyncTool<Session> for ExecutePlannedStep {
             .as_str()
             .ok_or_else(|| ErrorData::internal_error("Missing action", None))?
             .to_owned();
-        let parameters = serde_json::from_value(next["parameters"].clone())
-            .map_err(|e| tool_error(e.into()))?;
+        let parameters =
+            serde_json::from_value(next["parameters"].clone()).map_err(|e| tool_error(e.into()))?;
         let command = action_command(&mut trace, "dispatch", &action, parameters)?;
         physical_call(session, &mut trace, "execute_planned_step", command, true)
     }
@@ -940,6 +996,14 @@ impl InferenceRequestPreparer<Session> for Prompt {
     ) -> Result<PreparedInferenceRequest> {
         if session.generic {
             let mut trace = session.trace.lock().unwrap();
+            if trace
+                .inference_budget
+                .as_ref()
+                .is_some_and(|b| b.estimated_cost_usd >= b.allocation_usd)
+            {
+                trace.terminal = true;
+                bail!("Session inference allocation exhausted before provider dispatch");
+            }
             if trace.terminal
                 || trace.inference_requests >= session.limits.requests
                 || trace.reported_tokens >= session.limits.reported_tokens
@@ -1187,6 +1251,15 @@ async fn run_generic(args: &[String]) -> Result<()> {
     if key.trim().is_empty() || model.trim().is_empty() {
         bail!("Missing provider configuration");
     }
+    let inference_budget = std::env::var("FORMA_INFERENCE_ALLOCATION_USD")
+        .ok()
+        .map(|value| -> Result<InferenceBudget> {
+            if model != "gpt-5.5" {
+                bail!("Inference allocation pricing is pinned to gpt-5.5");
+            }
+            InferenceBudget::new(value.parse().context("Invalid inference allocation")?)
+        })
+        .transpose()?;
     let client = ApiClient::new_with_tls(
         "https://api.openai.com".into(),
         AuthMethod::BearerToken(key),
@@ -1197,6 +1270,7 @@ async fn run_generic(args: &[String]) -> Result<()> {
     let initial = physical.lock().unwrap().call(json!({"op":"observe"}))?;
     let trace = Arc::new(Mutex::new(Trace {
         started: Some(std::time::Instant::now()),
+        inference_budget,
         ..Trace::default()
     }));
     let limits = Limits::generic();
@@ -1472,6 +1546,46 @@ mod session_tests {
             .await
             .is_err());
         assert_eq!(session.trace.lock().unwrap().inference_requests, 0);
+    }
+
+    #[tokio::test]
+    async fn monetary_allocation_stops_at_request_boundary_without_unmetered_request() {
+        let session = self::session();
+        let mut budget = InferenceBudget::new(0.1).unwrap();
+        budget
+            .record(&json!({"input_tokens":100000,"cache_read_input_tokens":80000,"output_tokens":1000}))
+            .unwrap();
+        assert!((budget.estimated_cost_usd - 0.17).abs() < 1e-12);
+        session.trace.lock().unwrap().inference_budget = Some(budget);
+        let error = Prompt
+            .prepare(&session, &session.conversation, InferenceInput::default())
+            .await
+            .err()
+            .unwrap();
+        assert!(error.to_string().contains("before provider dispatch"));
+        assert_eq!(session.trace.lock().unwrap().inference_requests, 0);
+        assert!(session.trace.lock().unwrap().terminal);
+    }
+
+    #[test]
+    fn monetary_allocation_reprices_the_whole_long_context_session_and_rejects_unknowns() {
+        let mut budget = InferenceBudget::new(5.0).unwrap();
+        budget
+            .record(&json!({"input_tokens":100000,"cache_read_input_tokens":80000,"output_tokens":1000}))
+            .unwrap();
+        budget
+            .record(
+                &json!({"input_tokens":300000,"cache_read_input_tokens":0,"output_tokens":1000}),
+            )
+            .unwrap();
+        assert!((budget.estimated_cost_usd - 3.37).abs() < 1e-12);
+        assert!(budget.record(&json!({"input_tokens":1})).is_err());
+        assert!(budget
+            .record(&json!({"input_tokens":1,"cache_read_input_tokens":2,"output_tokens":1}))
+            .is_err());
+        for invalid in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+            assert!(InferenceBudget::new(invalid).is_err());
+        }
     }
 
     #[test]

@@ -1,0 +1,31 @@
+{
+  "reference_exit_code": null,
+  "audit_only": true,
+  "trials": [
+    {
+      "seed": 5101,
+      "physical_passed": true,
+      "replay_passed": true
+    },
+    {
+      "seed": 5102,
+      "physical_passed": true,
+      "replay_passed": true
+    },
+    {
+      "seed": 5103,
+      "physical_passed": true,
+      "replay_passed": true
+    },
+    {
+      "seed": 5104,
+      "physical_passed": true,
+      "replay_passed": true
+    },
+    {
+      "seed": 5105,
+      "physical_passed": true,
+      "replay_passed": true
+    }
+  ]
+}

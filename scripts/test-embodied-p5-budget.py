@@ -26,5 +26,14 @@ with tempfile.TemporaryDirectory() as root:
                       seconds=10,allocation=.1)
     assert result["interruption"]=="allocation"
     assert result["wall_s"]<5
+    def unreadable(_):
+        raise OSError(61, "No data available")
+    runner.usage_cost = unreadable
+    result=runner.run([sys.executable,"-c","import time; time.sleep(30)"],folder,"monitor-read-error",
+                      seconds=10,allocation=1)
+    assert result["interruption"]=="monitor_error"
+    assert result["exit_code"] is not None  # Child was reaped; no orphaned provider loop.
+    assert result["wall_s"]<5
 print(json.dumps({"passed":True,"provider_calls":0,
-                  "checks":["cached token arithmetic","long-context multiplier","incomplete journal line","allocation cancellation"]}))
+                  "checks":["cached token arithmetic","long-context multiplier","incomplete journal line",
+                            "allocation cancellation","monitor read error terminates and reaps child"]}))

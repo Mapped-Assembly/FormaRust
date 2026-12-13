@@ -1,0 +1,38 @@
+{
+  "kind": "container_placement",
+  "object_id": "part-91b3",
+  "target_id": "target",
+  "up_axis_index": 1,
+  "minimum_lift_m": 0.035,
+  "minimum_side_force_n": 0.01,
+  "horizontal_tolerance_m": 0.0594,
+  "height_tolerance_m": 0.006,
+  "resting_center_offset_m": 0.0189,
+  "retention_seconds": 0.5,
+  "settle_seconds": 0.5,
+  "maximum_sample_gap_s": 0.021,
+  "maximum_linear_speed_m_s": 0.01,
+  "maximum_angular_speed_rad_s": 0.1,
+  "maximum_object_tcp_distance_m": 0.05,
+  "object_half_native_m": [
+    0.0126,
+    0.014,
+    0.0149
+  ],
+  "container_inner_half_m": [
+    0.042,
+    0.042
+  ],
+  "containment_tolerance_m": 0.001,
+  "floor_height_m": 0.004,
+  "wall_height_m": 0.04,
+  "payload_geom": "part-91b3_geom",
+  "floor_geom": "bin_floor",
+  "minimum_support_force_n": 0.01,
+  "minimum_tool_clearance_m": 0.05,
+  "untouched_objects": [
+    "part-d516",
+    "part-d4fa"
+  ],
+  "maximum_distractor_displacement_m": 0.003
+}
