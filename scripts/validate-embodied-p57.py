@@ -6,6 +6,7 @@ import argparse
 import gzip
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import runpy
@@ -79,30 +80,46 @@ def check(binary: Path, output: Path, case: Json) -> Json:
     plan = plans[0]["result"]
     assert len(actions) == int(plan["status"] == "plan_found")
     assert timeline[-1]["tool"] == "observe"
+    # These are the two frozen P5.6 proposals with jaw contacts beyond
+    # the three initial support pairs. The planner never sees these labels.
+    jaw_contact = case["id"] in {"A-5107-30", "A-5109-20"}
+    assert plan["status"] == ("contact_review_required" if jaw_contact else "plan_found")
+    final = timeline[-1]["result"]["observation"]
+    error_mm = None
     if case["revision"] == 0:
         init = timeline[0]["result"]
         assert timeline[0]["command"]["op"] == "settle" and init["status"] == "settled"
         assert init["recorded_observations"] and init["steady_s"] >= 0.1
         assert init["runtime_revision"] == plan["runtime_revision"]
         assert init["support_candidates"]
+        supports = {tuple(pair) for pair in init["support_candidates"]}
+        additional = {tuple(pair) for pair in case["original_contacts"]} - supports
+        assert bool(additional) == jaw_contact
+        if jaw_contact:
+            direct = plan["candidates"][0]["legs"][0]
+            assert additional.intersection(tuple(p["geometry_pair"]) for p in direct["contacts"])
     if actions:
         action = actions[0]
         assert action["command"]["op"] == "dispatch"
         assert action["result"]["receipt"]["status"] == "completed"
         assert action["command"]["action"] == dict(
             plan["next_action"], request_id=action["command"]["action"]["request_id"])
-        assert timeline[-1]["result"]["observation"]["identity"]["runtime_revision"] > plan["runtime_revision"]
+        assert final["identity"]["runtime_revision"] > plan["runtime_revision"]
         selected = plan["candidates"][plan["selected_index"]]
         assert all(leg["status"] == "completed_without_observed_contact_changes"
                    and not leg["predicted_grasp_loss"] for leg in selected["legs"])
+        position = case["input"].get("position_scene_m")
+        if position is not None and len(selected["legs"]) == 1:
+            error_mm = 1000 * math.dist(final["tcp_scene_m"], position)
     else:
         assert plan.get("next_action") is None
+        assert final["identity"]["runtime_revision"] == plan["runtime_revision"]
     replay = runpy.run_path(str(ROOT / "scripts/replay-embodied-session.py"))["replay"]
     comparison = replay(binary, Path(case["fixture"]), session)
     assert comparison["passed"], (case["id"], comparison)
     return dict(id=case["id"], before=case["original_status"], after=plan["status"],
                 original_contacts=case["original_contacts"], startup=case["revision"] == 0,
-                dispatched=bool(actions), replay=comparison)
+                dispatched=bool(actions), direct_endpoint_error_mm=error_mm, replay=comparison)
 
 
 def main() -> None:
@@ -126,14 +143,18 @@ def main() -> None:
                     "recorded_goals_through_goose", "--", "--ignored", "--nocapture"],
                    cwd=ROOT, env=env, check=True)
     results = [check(binary, out, case) for case in cases]
+    errors = [r["direct_endpoint_error_mm"] for r in results
+              if r["direct_endpoint_error_mm"] is not None]
     summary = dict(startup_plans=sum(r["startup"] for r in results),
+                   direct_cartesian_steps=len(errors), target_errors_over_2mm=sum(x > 2 for x in errors),
+                   maximum_endpoint_error_mm=max(errors, default=None),
                    startup_steps=sum(r["startup"] and r["dispatched"] for r in results),
                    mid_session_steps=sum(not r["startup"] and r["dispatched"] for r in results),
                    replayed=len(results), provider_calls=0,
                    context=json.loads((out / "context.json").read_text()))
     save(out / "summary.json", dict(summary, cases=results))
     print("P5.7 results", json.dumps(summary), flush=True)
-    assert summary["startup_steps"] > 0 and summary["mid_session_steps"] == 1
+    assert summary["startup_steps"] == 24 and summary["mid_session_steps"] == 1
 
 
 if __name__ == "__main__":

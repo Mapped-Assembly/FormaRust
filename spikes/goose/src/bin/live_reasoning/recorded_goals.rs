@@ -6,30 +6,35 @@ fn measure_context(root: &Path) {
     let input = std::fs::read(root.join("queries.json")).unwrap();
     let sessions: Vec<Vec<Value>> = serde_json::from_slice(&input).unwrap();
     assert_eq!(sessions.len(), 24);
-    let (mut old_bytes, mut compact_bytes) = (0, 0);
+    let (mut old_bytes, mut compact_bytes, mut bounded_bytes) = (0, 0, 0);
     let (mut attempts, mut admitted) = (0, 0);
     for entries in sessions {
         let mut history = Vec::new();
         for entry in entries {
             let tool = entry["tool"].as_str().unwrap();
             let result = &entry["result"];
-            if result.is_object() {
-                old_bytes += result.to_string().len();
-                compact_bytes += working_view::model_view(tool, result.clone()).to_string().len();
-            }
+            old_bytes += result.to_string().len();
+            let view = working_view::model_view(tool, result.clone());
+            compact_bytes += view.to_string().len();
             if tool == "check_grasp_feasibility" {
                 attempts += 1;
-                if working_view::decline(&history, &entry["command"]).is_none() {
-                    admitted += 1;
-                    history.push(entry);
+                if let Some(reason) = working_view::decline(&history, &entry["command"]) {
+                    let declined = working_view::declined_result(reason, &entry["command"]);
+                    bounded_bytes += declined.to_string().len();
+                    continue;
                 }
+                admitted += 1;
+                history.push(entry);
             }
+            bounded_bytes += view.to_string().len();
         }
     }
     assert_eq!(attempts, 461);
     assert!(admitted < attempts);
     assert!(compact_bytes < old_bytes);
+    assert!(bounded_bytes < compact_bytes);
     let metrics = json!({"grasp_queries":attempts,"admitted_queries":admitted,
+        "result_bytes_compact_with_limits":bounded_bytes,
         "result_bytes_before":old_bytes,"result_bytes_compact":compact_bytes});
     println!("P5.7 offline tool comparison {metrics}");
     std::fs::write(root.join("context.json"), metrics.to_string()).unwrap();

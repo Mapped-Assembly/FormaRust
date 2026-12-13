@@ -33,6 +33,13 @@ pub(super) fn decline(timeline: &[Value], command: &Value) -> Option<&'static st
     (used >= limit).then_some("grasp_preview_limit")
 }
 
+/// A declined request has no simulated outcome and confers no execution authority.
+pub(super) fn declined_result(reason: &str, command: &Value) -> Value {
+    json!({"status":reason,"executed":false,"preview_performed":false,
+        "runtime_revision":command["goal"]["expected_revision"],
+        "guidance":"Use existing evidence to choose a justified step, or stop if uncertain."})
+}
+
 fn remove(value: &mut Value, keys: &[&str]) {
     if let Some(object) = value.as_object_mut() {
         for key in keys {
@@ -66,7 +73,9 @@ pub(super) fn model_view(tool: &str, mut result: Value) -> Value {
     } else if tool == "check_grasp_feasibility" {
         // IK targets are not motion authority. Retain residuals, interference,
         // bilateral evidence, unknowns, force measurements and stage faults.
-        remove(&mut result["ik"], &["targets"]);
+        if let Some(ik) = result.get_mut("ik") {
+            remove(ik, &["targets"]);
+        }
         remove(&mut result, &["maximum_samples", "sampling"]);
         if result["dynamic"].is_object() {
             remove(&mut result["dynamic"], &["integration_state_copy", "batches"]);

@@ -560,9 +560,15 @@ fn physical_call(
     {
         trace.terminal = true;
     }
-    let result = result.map_err(|error| ErrorData::internal_error(error.to_string(), diagnostic))?;
+    let result =
+        result.map_err(|error| ErrorData::internal_error(error.to_string(), diagnostic))?;
+    let mut view = working_view::model_view(tool, result);
+    if tool == "execute_planned_step" {
+        view["dispatched_parameters"] = command["action"]["parameters"].clone();
+        view["observe_required"] = json!(true);
+    }
     Ok(ToolResult {
-        result_json: working_view::model_view(tool, result).to_string(),
+        result_json: view.to_string(),
     })
 }
 
@@ -811,9 +817,7 @@ impl AsyncTool<Session> for CheckGraspFeasibility {
         trace.consume(session, false)?;
         let command = grasp_command(&trace, input)?;
         if let Some(reason) = working_view::decline(&trace.timeline, &command) {
-            let reply = json!({"status":reason,"executed":false,"preview_performed":false,
-                "runtime_revision":trace.last_revision,
-                "guidance":"Use existing evidence to choose a justified step, or stop if uncertain."});
+            let reply = working_view::declined_result(reason, &command);
             // No native command was issued. Preserve the attempted goal for audit.
             trace.timeline.push(json!({"tool":"check_grasp_feasibility",
                 "declined_goal":command["goal"], "result":reply}));
@@ -1290,9 +1294,15 @@ fn initialize_scene(physical: &mut Physical, initial: &Value, trace: &mut Trace)
     let id = &initial["observation"]["identity"];
     let command = json!({"op":"settle","epoch":id["epoch"],
         "expected_revision":id["runtime_revision"],"record_observations":true});
-    let result = physical.call(command.clone())?;
-    trace.timeline.push(json!({"tool":"initialize_scene","command":command,"result":result}));
-    if result["status"] != "settled" {
+    let result = physical.call(command.clone());
+    trace.timeline.push(json!({
+        "tool":"initialize_scene","command":command,"result":result.as_ref().ok(),
+        "error":result.as_ref().err().map(ToString::to_string),
+        "fault_diagnostic":physical.last_fault_diagnostic
+    }));
+    if !result.as_ref().is_ok_and(|r| r["status"] == "settled") {
+        trace.terminal = true;
+        result?;
         bail!("Scene did not settle. No provider request was sent.");
     }
     Ok(())
@@ -1336,9 +1346,16 @@ async fn run_generic(args: &[String], settle: bool) -> Result<()> {
         inference_budget,
         ..Trace::default()
     }));
-    if settle {
-        initialize_scene(&mut physical.lock().unwrap(), &initial, &mut trace.lock().unwrap())?;
-    }
+    let started = std::time::Instant::now();
+    let initialization = if settle {
+        initialize_scene(
+            &mut physical.lock().unwrap(),
+            &initial,
+            &mut trace.lock().unwrap(),
+        )
+    } else {
+        Ok(())
+    };
     let limits = Limits::generic();
     let mut conversation = Conversation::empty();
     conversation.push(
@@ -1390,12 +1407,17 @@ async fn run_generic(args: &[String], settle: bool) -> Result<()> {
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
     let emitter = Emitter::new(tx, cancel.clone());
     let drain = tokio::spawn(async move { while rx.recv().await.is_some() {} });
-    let started = std::time::Instant::now();
-    let run = tokio::select! {
-        result = tokio::time::timeout(Duration::from_secs(limits.wall_seconds),machine.run(&runtime,"embodied-probe",&emitter)) => result,
-        signal = &mut interrupt => {
-            signal??;
-            Ok(Err(anyhow::anyhow!("Session cancelled by operator")))
+    let run = if let Err(error) = initialization {
+        // Preserve the same auditable session envelope even when initialization
+        // fails. No provider call may follow an unconfirmed starting state.
+        Ok(Err(error))
+    } else {
+        tokio::select! {
+            result = tokio::time::timeout(Duration::from_secs(limits.wall_seconds),machine.run(&runtime,"embodied-probe",&emitter)) => result,
+            signal = &mut interrupt => {
+                signal??;
+                Ok(Err(anyhow::anyhow!("Session cancelled by operator")))
+            }
         }
     };
     interrupt.abort();
@@ -1448,8 +1470,40 @@ mod session_tests {
         )
         .unwrap();
         let initial = runtime.call(json!({"op":"observe"})).unwrap();
+        // An invalid initialization is recorded and cannot reach the provider.
+        let mut invalid = initial.clone();
+        invalid["observation"]["identity"]["runtime_revision"] = json!(1);
+        let rejected = self::session();
+        {
+            let mut trace = rejected.trace.lock().unwrap();
+            assert!(initialize_scene(&mut runtime, &invalid, &mut trace).is_err());
+            assert!(trace.terminal);
+            assert!(trace.timeline[0]["error"].is_string());
+        }
+        assert!(Prompt
+            .prepare(&rejected, &rejected.conversation, InferenceInput::default())
+            .await
+            .is_err());
+        assert_eq!(rejected.trace.lock().unwrap().inference_requests, 0);
+        assert_eq!(runtime.call(json!({"op":"observe"})).unwrap(), initial);
         session.physical = Some(Arc::new(Mutex::new(runtime)));
         Observe::invoke(&session, ObserveInput {}).await.unwrap();
+        // At revision zero the simulated objects have not yet settled.
+        // A review-only result from the combined tool must not cause motion.
+        let review = PlanAndExecuteStep::invoke(
+            &session,
+            TrajectoryInput {
+                action_id: "arm_joints".into(),
+                position_scene_m: Some([0.32, 0.12, 0.0]),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        let review: Value = serde_json::from_str(&review.result_json).unwrap();
+        assert_eq!(review["status"], "contact_review_required");
+        assert!(session.trace.lock().unwrap().physical_calls.is_empty());
+        assert_eq!(session.trace.lock().unwrap().last_revision, Some(0));
         Wait::invoke(&session, WaitInput { seconds: 1.0 })
             .await
             .unwrap();
