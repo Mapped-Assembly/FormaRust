@@ -200,9 +200,11 @@ def run_trial(spec: Json, args: argparse.Namespace, folder: Path) -> Json:
     else:
         env.pop("FORMA_INFERENCE_ALLOCATION_USD", None)
     mode = "--settled-session" if getattr(args, "settle_before_inference", False) else "--session"
-    result = run([str(args.agent), mode, str(args.binary),
-                  str(fixture / "machine-package.json"), str(fixture / "observation.json"),
-                   str(folder / "objective.txt")], folder, "session", seconds=300, env=env,
+    command = [str(args.agent), mode, str(args.binary), str(fixture / "machine-package.json"),
+               str(fixture / "observation.json"), str(folder / "objective.txt")]
+    if getattr(args, "vision", False):
+        command.append("--vision")
+    result = run(command, folder, "session", seconds=300, env=env,
                   allocation=None if boundary_budget else args.trial_allocation)
     row["estimated_cost_usd"], _ = usage_cost(folder/"journal.jsonl")
     row["monitored_allocation_usd"] = args.trial_allocation
@@ -249,6 +251,8 @@ def main() -> None:
     parser.add_argument("--prepare-only", action="store_true", help="No provider calls; author all fixtures")
     parser.add_argument("--seed", type=int, choices=SEEDS, help="Explicit single-seed smoke test, not full suite")
     parser.add_argument("--allow-live-inference", action="store_true", help="Explicitly authorize provider calls")
+    parser.add_argument("--vision", action="store_true",
+                        help="Allow up to four scoped stills in a vision-capable session")
     parser.add_argument("--settle-before-inference", action="store_true",
                         help="Require measured startup convergence on stationary scenes")
     parser.add_argument("--allocation-usd", type=float, help="Operator-approved monitored allocation; not a hard cap")
@@ -290,6 +294,7 @@ def main() -> None:
                 "source_commit": subprocess.check_output(["git", "rev-parse", "HEAD"],
                                                          cwd=SCRIPTS, text=True).strip()}
     if not args.prepare_only:
+        manifest["vision"] = args.vision
         manifest["settle_before_inference"] = args.settle_before_inference
         manifest["binary_sha256"] = sha(args.binary)
         manifest["agent_sha256"] = sha(args.agent)

@@ -1,0 +1,60 @@
+"""Check scoped native images and replay the Goose camera session without inference."""
+
+import base64
+import hashlib
+import json
+import os
+from pathlib import Path
+import runpy
+import subprocess
+import tempfile
+from typing import Any
+
+
+def check_scope(binary: Path, fixture: Path, original: str) -> None:
+    """Verify a narrower trusted geometry list changes the pixels even on the same scene."""
+    request = json.loads((fixture / "observation.json").read_text())
+    request["scope"]["geoms"] = ["bin_floor"]
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "narrow.json"
+        path.write_text(json.dumps(request))
+        cmd = dict(op="capture_image", view="top", expected_revision=0,
+                   epoch=request["identity"]["epoch"], geoms=["*"])
+        run = subprocess.run([str(binary), "interactive", str(fixture / "machine-package.json"),
+                              str(path), "--scoped-vision"], input=json.dumps(cmd) + "\n",
+                             text=True, capture_output=True, check=True, timeout=30)
+        result = json.loads(run.stdout.splitlines()[1])["result"]
+        assert result["rendered_geoms"] == 1 and result["sha256"] != original
+
+
+def main() -> None:
+    """Verify image identity, record actual byte counts and elapsed times, and export PNGs."""
+    binary = Path(os.environ["FORMA_TEST_BINARY"]).resolve()
+    fixture = Path(os.environ["FORMA_CAMERA_FIXTURE"])
+    record = Path(os.environ["FORMA_CAMERA_RECORD"])
+    session: dict[str, Any] = json.loads(record.read_text())
+    assert session["initial"] == session["final_state"] and session["provider_calls"] == 0
+    frames = []
+    for entry in session["trace"]["timeline"]:
+        if entry["tool"] != "capture_image":
+            continue
+        frame = entry["result"]
+        data = base64.b64decode(frame["png_base64"], validate=True)
+        assert data.startswith(b"\x89PNG\r\n\x1a\n")
+        assert len(data) == frame["bytes"] and hashlib.sha256(data).hexdigest() == frame["sha256"]
+        assert frame["view"] in ("top", "oblique")
+        (record.parent / (frame["view"] + ".png")).write_bytes(data)
+        frames.append(dict(view=frame["view"], bytes=len(data), capture_us=entry["capture_us"],
+                           sha256=frame["sha256"]))
+    assert len(frames) == 4 and frames[0]["view"] == "top"
+    check_scope(binary, fixture, frames[0]["sha256"])
+    replay = runpy.run_path(str(Path(__file__).with_name("replay-embodied-session.py")))["replay"]
+    result = replay(binary, fixture, session)
+    assert result["passed"] and result["commands_replayed"] == 5
+    metrics = json.dumps(dict(frames=frames, replay=result), indent=2)
+    (record.parent / "metrics.json").write_text(metrics + "\n")
+    print(metrics)
+
+
+if __name__ == "__main__":
+    main()

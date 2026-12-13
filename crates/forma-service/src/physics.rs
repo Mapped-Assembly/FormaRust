@@ -1,4 +1,5 @@
 //! Native MuJoCo ABI binding. All task decisions use forma-core::execution.
+mod camera;
 use forma_core::{
     execution::{Execution, Feedback, Physics},
     physics::{self, Binding},
@@ -631,9 +632,10 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     use forma_core::{execution::ActionRequest, observation::ObservationRequest};
     use std::io::{BufRead, Write};
 
-    if args.len() != 2 {
+    let vision = args.len() == 3 && args[2] == "--scoped-vision";
+    if args.len() != 2 && !vision {
         return Err(
-            "Usage: forma-service interactive PACKAGE.json OBSERVATION_REQUEST.json".into(),
+            "Usage: forma-service interactive PACKAGE.json OBSERVATION_REQUEST.json [--scoped-vision]".into(),
         );
     }
     let package_path = Path::new(&args[0]);
@@ -697,6 +699,26 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                     capabilities["wait_max_seconds"] = json!(2.0);
                     capabilities["grasp_feasibility"] = json!({"available":request.scope.tcp_site.is_some() && !request.scope.gripper_axes.is_empty() && capabilities["actions"].as_array().is_some_and(|actions|actions.iter().any(|a|!a["completion"]["bilateral"].is_null())),"mode":"frozen_world_kinematic_closure","dynamic_grasp_verified":false});
                     Ok(json!({"observation":observation,"capabilities":capabilities}))
+                }
+                Some("capture_image") => {
+                    if !vision {
+                        return Err("Vision disabled by host".into());
+                    }
+                    let snapshot = execution.snapshot();
+                    if command["epoch"] != request.identity.epoch
+                        || command["expected_revision"].as_u64().is_none()
+                        || command["expected_revision"] != snapshot["runtime_revision"]
+                    {
+                        return Err("Stale camera request".into());
+                    }
+                    let mut result = camera::capture(
+                        &engine,
+                        &request.scope.geoms,
+                        command["view"].as_str().ok_or("Camera view required")?,
+                    )?;
+                    result["epoch"] = json!(request.identity.epoch);
+                    result["runtime_revision"] = snapshot["runtime_revision"].clone();
+                    Ok(result)
                 }
                 Some("capabilities") => Ok(execution.interactive_capabilities()?),
                 Some("fault_diagnostic") => {
