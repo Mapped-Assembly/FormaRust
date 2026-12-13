@@ -228,6 +228,7 @@ def run_trial(spec: Json, args: argparse.Namespace, folder: Path) -> Json:
         row["replay"] = json.loads((folder / "replay.json").read_text())
     try:
         recorded = json.loads(session.read_text())
+        row["session_sha256"] = sha(session)
         for key in ("usage", "limits", "failure", "elapsed_s", "protocol_completed"):
             if key in recorded:
                 row[key] = recorded[key]
