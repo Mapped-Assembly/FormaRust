@@ -1,0 +1,96 @@
+"""Offline HTTP integration against a recorded Goose failure and the real evaluator."""
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import time
+import unittest
+from typing import Any
+
+from forma_client import Client, ServiceError
+
+ROOT = Path(__file__).resolve().parents[1]
+BASE = "/v1/agent/sessions"
+
+
+@unittest.skipUnless(os.name == "posix" and shutil.which("gzip"), "POSIX replay harness")
+class AgentSessionTest(unittest.TestCase):
+    """Exercise the service process without a provider, network access or a model key."""
+
+    def test_session(self) -> None:
+        """Reject stale or conflicting writers, cancel, restart and independently score."""
+        with tempfile.TemporaryDirectory() as tmp:
+            trial = Path(tmp)
+            source = ROOT / "evidence/embodied-p5/fixtures/5108"
+            (trial / "fixture").mkdir()
+            for name in ("machine-package.json", "observation.json", "goal.json", "objective.txt"):
+                folder = trial / "fixture" if name.endswith(("package.json", "observation.json")) else trial
+                shutil.copy(source / name, folder / name)
+            runner = trial / "replay"
+            runner.write_text("""#!/bin/sh
+set -eu
+test "$1" = --session
+test -s "$5"
+echo '{"event":"message","value":"private-provider-data"}' >> "$FORMA_SESSION_JOURNAL"
+if mkdir "$FORMA_AGENT_TRIAL/first" 2>/dev/null; then
+    echo '{"event":"native_request","command":{"op":"observe"}}' >> "$FORMA_SESSION_JOURNAL"
+    exec sleep 30
+fi
+gzip -dc "$ARCHIVE/journal.jsonl.gz" >> "$FORMA_SESSION_JOURNAL"
+gzip -dc "$ARCHIVE/session.stdout.gz"
+exit 1
+""")
+            runner.chmod(0o700)
+            env = dict(os.environ, FORMA_AGENT_TRIAL=tmp, FORMA_AGENT_RUNNER=str(runner),
+                       FORMA_AGENT_EVALUATOR=str(ROOT / "scripts/evaluate-embodied-session.py"),
+                       ARCHIVE=str(ROOT / "evidence/embodied-p5.6/live-A/5108"),
+                       OPENAI_API_KEY="offline", FORMA_REASONING_MODEL="offline")
+            binary = os.environ.get("FORMA_SERVICE_BIN", ROOT / "target/debug/forma-service")
+            with subprocess.Popen([binary, "serve"], env=env, stdout=subprocess.PIPE, text=True) as service:
+                try:
+                    assert service.stdout
+                    client = Client(json.loads(service.stdout.readline())["endpoint"])
+                    machine = client._request("POST", "/v1/agent/machine", {})
+                    request = {key: machine[key] for key in ("scene_id", "revision", "objective")}
+                    for invalid in (dict(request, revision=100), dict(request, runner="/tmp/x")):
+                        with self.assertRaises(ServiceError):
+                            client._request("POST", BASE, invalid)
+                    run = client._request("POST", BASE, request)
+                    path = BASE + "/" + run["session_id"]
+                    first = self.wait_for(client, path, "running", 2)
+                    self.assertEqual(first["events"][1], {"tool": "observe", "action": None})
+                    with self.assertRaisesRegex(ServiceError, "AGENT_SESSION"):
+                        client.undo(request["scene_id"], request["revision"], command_id="conflict")
+                    with self.assertRaisesRegex(ServiceError, "AGENT_SESSION"):
+                        client._request("POST", BASE, request)
+                    client._request("POST", path + "/cancel", {})
+                    self.wait_for(client, path, "cancelled", 2)
+                    second = client._request("POST", BASE, request)
+                    path = BASE + "/" + second["session_id"]
+                    result = self.wait_for(client, path, "failed", 2)
+                    self.assertEqual(result["evaluation"]["source"], "independent_trace_evaluation")
+                    self.assertIn("released", result["evaluation"]["failures"])
+                    self.assertNotIn("private-provider-data", json.dumps(result))
+                    self.assertTrue(any(e.get("observation") for e in result["events"]))
+                    self.assertEqual(client._request("GET", path + "?after=" + str(result["cursor"]))["events"], [])
+                finally:
+                    service.terminate()
+                    service.wait(timeout=8)
+
+    def wait_for(self, client: Client, path: str, status: str, count: int) -> dict[str, Any]:
+        """Poll a bounded time for a state transition and minimum event count."""
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            run = client._request("GET", path)
+            if run["status"] == status and run["cursor"] >= count:
+                return run
+            time.sleep(.1)
+        self.fail(f"Missing {status} with {count} events")
+
+
+if __name__ == "__main__":
+    unittest.main()

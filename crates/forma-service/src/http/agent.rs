@@ -1,0 +1,378 @@
+//! One opt-in simulated machine. Lock order is scenes, then agent.
+use super::*;
+use std::{
+    fs::{self, File},
+    io::{self, BufRead, BufReader},
+    path::PathBuf,
+    process::{Command as Process, Stdio},
+    time::{Duration, Instant},
+};
+
+pub(super) type Slot = Arc<Mutex<Option<Run>>>;
+pub(super) struct Run {
+    id: String,
+    scene: String,
+    revision: u64,
+    status: &'static str,
+    events: Vec<Value>,
+    evaluation: Value,
+    _trace: Option<tempfile::TempDir>,
+    worker: Option<std::thread::JoinHandle<()>>,
+}
+impl Run {
+    fn active(&self) -> bool {
+        matches!(self.status, "running" | "stopping")
+    }
+    fn snapshot(&self, after: usize) -> Value {
+        let events = self.events.get(after..).unwrap_or_default();
+        json!({"version":1,"session_id":self.id,"scene_id":self.scene,"revision":self.revision,
+            "status":self.status,"events":events,"cursor":self.events.len(),"evaluation":self.evaluation})
+    }
+}
+
+/// Stop the inference process before the service relinquishes the workspace.
+pub(super) fn shutdown(slot: Slot) {
+    let worker = slot.lock().ok().and_then(|mut guard| {
+        let run = guard.as_mut()?;
+        if run.active() {
+            run.status = "stopping";
+        }
+        run.worker.take()
+    });
+    if let Some(handle) = worker {
+        let _ = handle.join();
+    }
+}
+
+fn conflict(message: &str) -> ApiError {
+    ApiError::new(StatusCode::CONFLICT, "AGENT_SESSION", "agent", message)
+}
+pub(super) fn allow_write(state: &AppState, id: &str) -> Result<(), ApiError> {
+    if state
+        .agent
+        .lock()
+        .map_err(|_| poisoned())?
+        .as_ref()
+        .is_some_and(|run| run.active() && run.scene == id)
+    {
+        return Err(conflict("Stop the active agent before editing this scene"));
+    }
+    Ok(())
+}
+
+struct Machine {
+    root: PathBuf,
+    scene: Scene,
+    objective: String,
+}
+fn machine() -> Result<Machine, ApiError> {
+    let root = std::env::var_os("FORMA_AGENT_TRIAL")
+        .map(PathBuf::from)
+        .ok_or_else(|| {
+            conflict("Set FORMA_AGENT_TRIAL on the simulation host to enable the SO-101 example")
+        })?;
+    let invalid = || conflict("Invalid SO-101 package, observation scope or objective");
+    let scope: Value = serde_json::from_reader(
+        File::open(root.join("fixture/observation.json")).map_err(|_| invalid())?,
+    )
+    .map_err(|_| invalid())?;
+    let scene: Scene = serde_json::from_value(scope["scene"].clone()).map_err(|_| invalid())?;
+    if scene.id != "so101-manipulation"
+        || !root.join("fixture/machine-package.json").is_file()
+        || !root.join("goal.json").is_file()
+    {
+        return Err(invalid());
+    }
+    let objective = fs::read_to_string(root.join("objective.txt")).map_err(|_| invalid())?;
+    Ok(Machine {
+        root,
+        scene,
+        objective,
+    })
+}
+
+pub(super) async fn open(State(state): State<AppState>) -> ApiResult {
+    let m = machine()?;
+    let exists = {
+        let scenes = state.scenes.lock().map_err(|_| poisoned())?;
+        if let Some(s) = scenes.get(&m.scene.id) {
+            if s.editor.scene() != &m.scene {
+                return Err(conflict("Scene differs from the configured machine"));
+            }
+            true
+        } else {
+            false
+        }
+    };
+    if !exists {
+        let _ = load(
+            State(state.clone()),
+            Ok(Json(LoadScene::Native {
+                document: Box::new(m.scene.clone()),
+            })),
+        )
+        .await?;
+    }
+    let slot = state.agent.lock().map_err(|_| poisoned())?;
+    Ok(Json(
+        json!({"version":1,"scene_id":m.scene.id,"revision":m.scene.revision,
+        "objective":m.objective.trim(),"session_id":slot.as_ref().map(|r|&r.id)}),
+    ))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Start {
+    scene_id: String,
+    revision: u64,
+    objective: String,
+}
+
+pub(super) async fn start(
+    State(state): State<AppState>,
+    body: Result<Json<Start>, JsonRejection>,
+) -> ApiResult {
+    let request = decode(body)?;
+    let objective = request.objective.trim();
+    if objective.is_empty() || objective.len() > 16384 {
+        return Err(conflict("Enter an objective up to 16384 bytes"));
+    }
+    let m = machine()?;
+    let scenes = state.scenes.lock().map_err(|_| poisoned())?;
+    ensure_recovered(&state)?;
+    let scene = scenes
+        .get(&request.scene_id)
+        .ok_or_else(missing)?
+        .editor
+        .scene();
+    if scene.revision != request.revision || scene != &m.scene {
+        return Err(conflict("Stale scene or unsupported machine"));
+    }
+    let mut slot = state.agent.lock().map_err(|_| poisoned())?;
+    if slot.as_ref().is_some_and(Run::active) {
+        return Err(conflict("Agent already active"));
+    }
+    let runner = std::env::var_os("FORMA_AGENT_RUNNER")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute() && p.is_file())
+        .ok_or_else(|| {
+            conflict("Configure the absolute path to live_reasoning in FORMA_AGENT_RUNNER")
+        })?;
+    if ["OPENAI_API_KEY", "FORMA_REASONING_MODEL"]
+        .iter()
+        .any(|key| std::env::var(key).unwrap_or_default().trim().is_empty())
+    {
+        return Err(conflict(
+            "Configure OPENAI_API_KEY and FORMA_REASONING_MODEL on the host",
+        ));
+    }
+    if !std::env::var_os("FORMA_AGENT_EVALUATOR")
+        .map(PathBuf::from)
+        .is_some_and(|p| p.is_absolute() && p.is_file())
+    {
+        return Err(conflict(
+            "Configure the absolute path to evaluate-embodied-session.py in FORMA_AGENT_EVALUATOR",
+        ));
+    }
+    let failure = |_| conflict("Cannot prepare local agent session");
+    let archive = std::env::var_os("FORMA_AGENT_TRACES");
+    let dir = match &archive {
+        Some(base) => tempfile::Builder::new().prefix("agent-").tempdir_in(base),
+        None => tempfile::tempdir(),
+    }
+    .map_err(failure)?;
+    let path = dir.path().to_owned();
+    fs::write(path.join("objective.txt"), objective).map_err(failure)?;
+    let check = objective == m.objective.trim();
+    let id = uuid::Uuid::new_v4().to_string();
+    fs::write(path.join("session-id.txt"), &id).map_err(failure)?;
+    let run = Run {
+        id,
+        scene: request.scene_id,
+        revision: request.revision,
+        status: "running",
+        events: vec![json!({"objective":objective})],
+        evaluation: Value::Null,
+        _trace: if archive.is_some() {
+            let _ = dir.keep();
+            None
+        } else {
+            Some(dir)
+        },
+        worker: None,
+    };
+    let response = run.snapshot(0);
+    *slot = Some(run);
+    let shared = state.agent.clone();
+    let worker = std::thread::Builder::new()
+        .spawn(move || {
+            let result = execute(&shared, runner, m.root, path, check);
+            if let Ok(mut lock) = shared.lock() {
+                if let Some(run) = lock.as_mut() {
+                    run.status = if run.status == "stopping" {
+                        "cancelled"
+                    } else {
+                        match result {
+                            Ok((status, report)) => {
+                                run.evaluation = report;
+                                status
+                            }
+                            Err(_) => "failed",
+                        }
+                    };
+                }
+            }
+        })
+        .map_err(|_| {
+            *slot = None;
+            conflict("Agent worker unavailable")
+        })?;
+    slot.as_mut().unwrap().worker = Some(worker);
+    Ok(Json(response))
+}
+
+#[derive(Deserialize)]
+pub(super) struct Cursor {
+    #[serde(default)]
+    after: usize,
+}
+pub(super) async fn status(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    axum::extract::Query(cursor): axum::extract::Query<Cursor>,
+) -> ApiResult {
+    let slot = state.agent.lock().map_err(|_| poisoned())?;
+    let run = slot.as_ref().filter(|r| r.id == id).ok_or_else(|| {
+        ApiError::new(
+            StatusCode::NOT_FOUND,
+            "SESSION_NOT_FOUND",
+            "id",
+            "Agent session no longer available",
+        )
+    })?;
+    Ok(Json(run.snapshot(cursor.after)))
+}
+pub(super) async fn cancel(State(state): State<AppState>, Path(id): Path<String>) -> ApiResult {
+    let mut slot = state.agent.lock().map_err(|_| poisoned())?;
+    let run = slot.as_mut().filter(|r| r.id == id).ok_or_else(|| {
+        ApiError::new(
+            StatusCode::NOT_FOUND,
+            "SESSION_NOT_FOUND",
+            "id",
+            "Agent session no longer available",
+        )
+    })?;
+    if run.active() {
+        run.status = "stopping"
+    }
+    Ok(Json(json!({"status":run.status})))
+}
+
+// Only expose native measurements and action names. Provider messages stay private.
+fn project(entry: &Value) -> Option<Value> {
+    match entry["event"].as_str()? {
+        "native_request" => Some(
+            json!({"tool":entry["command"]["op"],"action":entry["command"]["action"]["action_id"]}),
+        ),
+        "native_response" => {
+            let reply = &entry["reply"];
+            let result = &reply["result"];
+            let obs = result
+                .get("observation")
+                .filter(|o| o.is_object())
+                .or_else(|| result["recorded_observations"].as_array()?.last());
+            Some(json!({"ok":reply["ok"],"receipt":result["receipt"]["status"],"observation":obs}))
+        }
+        _ => None,
+    }
+}
+
+fn execute(
+    slot: &Slot,
+    runner: PathBuf,
+    root: PathBuf,
+    path: PathBuf,
+    check: bool,
+) -> io::Result<(&'static str, Value)> {
+    let journal = path.join("events.jsonl");
+    let trace = path.join("session.json");
+    File::create(&journal)?;
+    let mut reader = BufReader::new(File::open(&journal)?);
+    let mut command = Process::new(runner);
+    command
+        .arg("--session")
+        .arg(std::env::current_exe()?)
+        .arg(root.join("fixture/machine-package.json"))
+        .arg(root.join("fixture/observation.json"))
+        .arg(path.join("objective.txt"))
+        .env("FORMA_SESSION_JOURNAL", &journal)
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .stdout(File::create(&trace)?);
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        command.process_group(0);
+    }
+    if slot.lock().unwrap().as_ref().unwrap().status == "stopping" {
+        return Ok(("cancelled", Value::Null));
+    }
+    let mut child = command.spawn()?;
+    let started = Instant::now();
+    let mut line = Vec::new();
+    let result = loop {
+        let done = child.try_wait()?;
+        while let Ok(n) = reader.read_until(b'\n', &mut line) {
+            if n == 0 || !line.ends_with(b"\n") {
+                break;
+            }
+            if let Ok(value) = serde_json::from_slice(&line) {
+                if let Some(event) = project(&value) {
+                    slot.lock().unwrap().as_mut().unwrap().events.push(event);
+                }
+            }
+            line.clear();
+        }
+        if let Some(status) = done {
+            break status;
+        }
+        if slot.lock().unwrap().as_ref().unwrap().status == "stopping"
+            || started.elapsed() > Duration::from_secs(300)
+        {
+            #[cfg(unix)]
+            let _ = Process::new("/bin/kill")
+                .args(["-KILL", "--", &format!("-{}", child.id())])
+                .status();
+            let _ = child.kill();
+            child.wait()?;
+            return Ok(("failed", Value::Null));
+        }
+        std::thread::sleep(Duration::from_millis(80));
+    };
+    if !result.success() && (!check || trace.metadata()?.len() == 0) {
+        return Ok(("failed", Value::Null));
+    }
+    if !check {
+        return Ok(("unverified", Value::Null));
+    }
+    let report = path.join("evaluation.json");
+    let evaluator = std::env::var_os("FORMA_AGENT_EVALUATOR").ok_or(io::ErrorKind::NotFound)?;
+    Process::new("python3")
+        .arg("-I")
+        .arg(evaluator)
+        .arg(trace)
+        .arg(root.join("goal.json"))
+        .arg(&report)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()?;
+    let evaluation: Value = serde_json::from_reader(File::open(report)?)?;
+    Ok((
+        if result.success() && evaluation["passed"] == true {
+            "passed"
+        } else {
+            "failed"
+        },
+        evaluation,
+    ))
+}
