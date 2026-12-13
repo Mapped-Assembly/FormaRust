@@ -1,13 +1,19 @@
 # P5.6 — autonomous embodied agent benchmark protocol
 
-Status: preparation; operator approved USD 15 total for both experiments. No P5.6
-inference has run and no autonomous results are claimed.
+Status at preregistration: preparation; operator approved USD 15 total for both
+experiments. No P5.6 inference had run at that point.
 
 This is the preregistered protocol; subsequent execution status is reported in
 the results. After A/5101's monitor interruption, the operator explicitly approved
 a USD 2 reserve for its one missing usage record within the same USD 15 total,
 and continuation of the other 23 seeds without rerunning A/5101. See
 `continuation-approval.json`. New usage gaps still stop execution.
+
+A/5102 subsequently reached its allocation during an in-flight request. The
+operator then approved a second USD 2 reserve (USD 4 total, still inside USD 15)
+and a host-only between-request allocation gate for the 22 unattempted seeds.
+Neither A/5101 nor A/5102 is retried. This execution-method amendment and its
+comparison limitation are retained in `continuation-2-approval.json`.
 
 ## Source and experimental design
 

@@ -22,6 +22,12 @@ def wilson(k, n=12):
     return [c-s, c+s]
 
 
+def measured_peak(records, key):
+    values = [r[key] for r in records if isinstance(r.get(key), (int, float))
+              and not isinstance(r[key], bool) and math.isfinite(r[key])]
+    return max(values, default=None)
+
+
 def measure(folder, row, evaluator):
     session = load(folder / "session.stdout")
     goal = load(folder / "goal.json")
@@ -89,8 +95,10 @@ def measure(folder, row, evaluator):
         recoveries.append(dict(failed_index=failed, regrasp_index=regrasp, observed_feedback=observed,
                                retained_lift_s=best, verified=observed and best >= goal["retention_seconds"]-1e-9))
     holds = [s["grasp_hold"] for s in samples if s.get("grasp_hold")]
-    evaluation = load(folder / "evaluation.json")
-    replay = load(folder / "replay.json")
+    evaluation = load(folder / ("post-interrupt-evaluation.json" if
+                      (folder / "post-interrupt-evaluation.json").exists() else "evaluation.json"))
+    replay = load(folder / ("post-interrupt-replay.json" if
+                  (folder / "post-interrupt-replay.json").exists() else "replay.json"))
     strict = evaluation["passed"] and row.get("exit_code") == 0
     physical = bool(evaluation["checks"]) and all(v for k, v in evaluation["checks"].items()
                  if k not in ("protocol_completed", "no_terminal_fault")) and not faults
@@ -105,8 +113,8 @@ def measure(folder, row, evaluator):
         planning=dict(calls=plans, executions=executions, replans=replans),
         holding=dict(sampled_statuses=dict(Counter(h["status"] for h in holds)),
             loss_observed=any(h.get("loss_latched") for h in holds),
-            peak_translation_mm=max((h.get("peak_translation_mm") or 0 for h in holds), default=None),
-            peak_rotation_deg=max((h.get("peak_rotation_deg") or 0 for h in holds), default=None)),
+            peak_translation_mm=measured_peak(holds, "peak_translation_mm"),
+            peak_rotation_deg=measured_peak(holds, "peak_rotation_deg")),
         tokens={k: sum(u["usage"].get(k) or 0 for u in session.get("usage", []))
                 for k in ("input_tokens", "cache_read_input_tokens", "output_tokens", "total_tokens")},
         inference_requests=session["trace"].get("inference_requests"),
@@ -140,7 +148,8 @@ def main():
     cohorts = {}
     for experiment in ("A", "B"):
         suite = a.root / f"live-{experiment}"
-        summary = load(suite / "summary.json") if (suite / "summary.json").exists() else dict(trials=[])
+        summary_file = suite / ("cohort-summary.json" if (suite / "cohort-summary.json").exists() else "summary.json")
+        summary = load(summary_file) if summary_file.exists() else dict(trials=[])
         by_seed = {r["seed"]: r for r in summary["trials"]}
         rows = []
         for seed in range(5101, 5113):
@@ -151,7 +160,8 @@ def main():
                 rows.append(dict(seed=seed, strict_success=False, physical_success=False,
                     replay_passed=False, unavailable=str(error), runner=row))
         k = sum(r["strict_success"] for r in rows)
-        cohorts[experiment] = dict(trials=rows, strict_success=k, physical_success=sum(r["physical_success"] for r in rows),
+        cohorts[experiment] = dict(trials=rows, attempted=summary.get("attempted", 0),
+            completed=summary.get("completed", 0), strict_success=k, physical_success=sum(r["physical_success"] for r in rows),
             replay_passed=sum(r["replay_passed"] for r in rows), wilson_95=wilson(k),
             estimated_cost_usd=sum(r.get("estimated_cost_usd", 0) for r in rows),
             wall_s=sum(r.get("wall_s") or 0 for r in rows),
@@ -171,13 +181,17 @@ def main():
              "Original seeds 5101–5112; GPT-5.5; approved combined monitored allocation **$15**.",
              "Baseline: strict **1/12**, physical **2/12**. Original evidence is unchanged.", "",
              "| Metric | A: frozen fixtures | B: V3 hold-2n |", "|---|---:|---:|"]
-    for field in ("strict_success", "physical_success", "replay_passed", "physical_guard_failures", "collision_penetration_failures",
+    for field in ("attempted", "completed", "strict_success", "physical_success", "replay_passed", "physical_guard_failures", "collision_penetration_failures",
                   "other_terminal_failures", "grasp_successes", "retained_lift_seeds",
                   "verified_grasp_recoveries", "planner_calls", "executed_planned_steps",
                   "successful_replanned_steps", "estimated_cost_usd", "wall_s"):
         lines.append(f"| {field} | {cohorts['A'][field]} | {cohorts['B'][field]} |")
     for key in cohorts["A"]["tokens"]:
         lines.append(f"| {key} | {cohorts['A']['tokens'][key]} | {cohorts['B']['tokens'][key]} |")
+    lines += ["", "**Budget accounting:** interrupted requests in A/5101 and A/5102 have no usage records.",
+              "The operator approved a **$4 total reserve within the original $15 total** to continue the other seeds.",
+              "Reported-token cost above excludes this reserve; the reserve is not a billing receipt.",
+              "See `continuation-2/status.json` for reported cost plus reserved cost.", ""]
     lines += ["", "## Per-seed comparison", "",
               "| Seed | Baseline strict / physical | A strict / physical / replay | B strict / physical / replay |",
               "|---|---|---|---|"]
@@ -185,7 +199,10 @@ def main():
         cells = []
         for e in ("A", "B"):
             r = cohorts[e]["trials"][i]
-            cells.append(" / ".join("PASS" if r[k] else "FAIL" for k in ("strict_success", "physical_success", "replay_passed")))
+            if "unavailable" in r:
+                cells.append(r.get("runner", {}).get("stage", "unattempted"))
+            else:
+                cells.append(" / ".join("PASS" if r[k] else "FAIL" for k in ("strict_success", "physical_success", "replay_passed")))
         lines.append(f"| {seed} | {'PASS' if seed == 5103 else 'FAIL'} / {'PASS' if seed in (5103, 5112) else 'FAIL'} | {' | '.join(cells)} |")
     lines += ["", "## Independent feasibility attempts", "",
               "These are credential-free reference runs, not autonomous successes. Interrupted attempts remain in the record.",
@@ -200,6 +217,7 @@ def main():
         "- V3 slip reports use measured relative pose and cumulative peaks. A has no persistent-hold telemetry; missing slip reports are unknown, not zero.",
         "- Contact is not automatically a collision failure. Physical guard faults and controller faults are reported separately; sampled observations do not certify continuous clearance.",
         "- Costs are reported-token list-price estimates, not billing reconciliation. The allocation monitor is not a hard billing cap.",
+        "- A/5101 and A/5102 were interrupted under external monitoring. With explicit operator approval, the other 22 trials use an optional host-side request-boundary allocation stop. Planning and physics are unchanged, but the execution budget control is not uniform across all trials.",
         "- These are historically studied layouts, including V3 tuning inputs, not unseen holdouts. One stochastic run per seed cannot establish general reliability.",
         "", "## Media", "",
         "Execution GIFs are rendered from recorded simulation states with the existing MuJoCo renderer. No generated or interpolated motion.", ""]

@@ -66,6 +66,43 @@ The wrapper pins `FORMA_REASONING_MODEL=gpt-5.5`; session limits remain those
 in the merged generic Goose agent. Independent evaluation and replay execute
 after each attempted session, including unsuccessful sessions.
 
+### Recorded monitor interruption and continuation
+
+The first actual run encountered an `OSError(61)` journal-read failure on the
+WSL-mounted filesystem. The old runner returned without reaping its child.
+That child was explicitly interrupted; its finalized session, failed evaluation
+and successful replay are preserved alongside the earlier empty-file audit.
+One prepared provider request has no usage record.
+
+The operator then explicitly approved reserving USD 2 **inside the same USD 15
+total** and continuing the 23 unattempted seeds. A/5101 was not retried.
+`run-embodied-p5.py` now stops and reaps the child if its monitor fails; its
+regression test injects that read error. The runtime, agent, fixture hashes,
+physical guards, limits and scoring are unchanged.
+
+`continue-embodied-p56.py` implements this specific, recorded continuation:
+it requires a new Linux-native workspace, validates the frozen binaries and
+fixtures, charges the existing metered usage plus the USD 2 reserve, and stops
+on a new usage gap. This approval is historical, not permission to reproduce
+paid inference. `publish-embodied-p56-continuation.py` copies completed evidence
+into the evidence tree and creates `cohort-summary.json` without replacing the
+initial interrupted cohort's `summary.json`.
+
+A/5102 subsequently hit its external cost allocation during an in-flight
+request. A second explicit approval raised the missing-usage reserve to USD 4
+inside the same USD 15 total and authorized an optional request-boundary gate
+in Goose for the remaining 22 seeds. The gate accounts for cached tokens and
+reprices the full session at the documented long-context rates. It stops before
+incrementing the next inference count; it never changes planning or physical
+execution rules. Set `--budget-at-request-boundary` only with a binary supporting
+`FORMA_INFERENCE_ALLOCATION_USD`. One completed response may cross the allocation;
+this still is not a hard billing cap. Existing wall/time/token guards remain.
+
+The second continuation uses `--continuation-round 2` and
+`--approved-missing-usage-reserve-usd 4`, with a separately recorded agent hash.
+Both interrupted A trials remain in the denominator. Its published aggregate
+preserves the earlier cohort views under `continuation-2/`.
+
 ## Reporting and archival
 
 ```sh

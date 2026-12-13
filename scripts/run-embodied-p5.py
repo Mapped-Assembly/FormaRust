@@ -194,12 +194,18 @@ def run_trial(spec: Json, args: argparse.Namespace, folder: Path) -> Json:
     row["stage"] = "live"
     env = os.environ.copy()
     env["FORMA_SESSION_JOURNAL"] = str(folder / "journal.jsonl")
+    boundary_budget = getattr(args, "budget_at_request_boundary", False)
+    if boundary_budget:
+        env["FORMA_INFERENCE_ALLOCATION_USD"] = str(args.trial_allocation)
+    else:
+        env.pop("FORMA_INFERENCE_ALLOCATION_USD", None)
     result = run([str(args.agent), "--session", str(args.binary),
                   str(fixture / "machine-package.json"), str(fixture / "observation.json"),
                    str(folder / "objective.txt")], folder, "session", seconds=300, env=env,
-                 allocation=args.trial_allocation)
+                  allocation=None if boundary_budget else args.trial_allocation)
     row["estimated_cost_usd"], _ = usage_cost(folder/"journal.jsonl")
     row["monitored_allocation_usd"] = args.trial_allocation
+    row["allocation_monitor"] = "between_provider_requests" if boundary_budget else "external_SIGINT"
     row["interruption"] = result.get("interruption")
     row["exit_code"] = result["exit_code"]
     row["wall_s"] = result["wall_s"]
@@ -243,6 +249,8 @@ def main() -> None:
     parser.add_argument("--seed", type=int, choices=SEEDS, help="Explicit single-seed smoke test, not full suite")
     parser.add_argument("--allow-live-inference", action="store_true", help="Explicitly authorize provider calls")
     parser.add_argument("--allocation-usd", type=float, help="Operator-approved monitored allocation; not a hard cap")
+    parser.add_argument("--budget-at-request-boundary", action="store_true",
+                        help="Use the Goose host allocation gate between provider requests instead of cost-triggered SIGINT")
     parser.add_argument("--prepared-suite", type=Path, help="Frozen prepare-only suite to execute unchanged")
     parser.add_argument("--feasibility", type=Path, help="Successful per-seed canonical feasibility evidence")
     args = parser.parse_args()

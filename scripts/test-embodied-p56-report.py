@@ -45,9 +45,13 @@ evaluation["checks"]["protocol_completed"] = False
 assert not report.measure(folder, row, evaluator)["strict_success"]
 assert report.measure(folder, row, evaluator)["physical_success"]
 assert not report.measure(folder, {"exit_code": 1}, evaluator)["strict_success"]
+assert report.measured_peak([], "slip") is None
+assert report.measured_peak([{"slip": None}, {"slip": float("nan")}], "slip") is None
+assert report.measured_peak([{"slip": None}, {"slip": 0.0}], "slip") == 0.0
 result = dict(passed=True, provider_calls=0, source="Synthetic reporting tests, not benchmark execution",
     checks=["reference closure and physical success", "plan_found alone earns no recovery",
             "completed step needs explicit observation", "observed revised step counted",
-            "protocol failure remains strict failure", "nonzero exit remains strict failure"])
+            "protocol failure remains strict failure", "nonzero exit remains strict failure",
+            "unknown slip is not reported as zero"])
 output.write_text(json.dumps(result, indent=2) + "\n")
 print(json.dumps(result))
