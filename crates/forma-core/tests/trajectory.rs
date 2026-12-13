@@ -340,7 +340,10 @@ fn settled_support_requires_complete_still_samples_and_fresh_identity() {
         let result = settle(&mut e, &g.epoch, 0, scope, &mut p, |_| Ok(())).unwrap();
         assert_eq!(result["status"], expected);
         assert_eq!(result["runtime_revision"], 500);
-        assert_eq!(result["support_candidates"][0].is_array(), expected == "settled");
+        assert_eq!(
+            result["support_candidates"][0].is_array(),
+            expected == "settled"
+        );
         assert!(settle(&mut e, &g.epoch, 0, scope, &mut p, |_| Ok(())).is_err());
         assert_eq!(p.calls, 500);
     }

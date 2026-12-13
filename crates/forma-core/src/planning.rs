@@ -68,8 +68,8 @@ pub fn settle<P: Physics>(
                 .get(key)
                 .is_some_and(|v| (0.0..=limit).contains(v))
         };
-        let still = !bodies.is_empty()
-            && bodies.iter().all(|(v, w)| slow(v, 0.001) && slow(w, 0.01));
+        let still =
+            !bodies.is_empty() && bodies.iter().all(|(v, w)| slow(v, 0.001) && slow(w, 0.01));
         if complete && still && loaded == previous {
             quiet += 1;
         } else {
