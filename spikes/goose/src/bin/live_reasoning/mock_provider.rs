@@ -161,10 +161,13 @@ async fn offline_provider_contract_handoff() {
             false,
             cancel.clone(),
         );
-        tokio::time::timeout(Duration::from_secs(20), machine.run(&runtime, "embodied-probe", &emitter))
-            .await
-            .unwrap()
-            .unwrap();
+        tokio::time::timeout(
+            Duration::from_secs(20),
+            machine.run(&runtime, "embodied-probe", &emitter),
+        )
+        .await
+        .unwrap()
+        .unwrap();
         let state = trace.lock().unwrap();
         assert!(state.last_revision.unwrap() > revision);
         revision = state.last_revision.unwrap();
@@ -173,4 +176,160 @@ async fn offline_provider_contract_handoff() {
     assert_eq!(state.reported_tokens, 96);
     assert_eq!(state.inference_requests, 8);
     assert_eq!(state.timeline.len(), 6);
+}
+
+/// Propose a wait, then arrange for a pause to supersede it before dispatch.
+struct Interruptible {
+    folder: std::path::PathBuf,
+    turn: AtomicUsize,
+    resumed: Offline,
+}
+
+#[async_trait]
+impl Provider for Interruptible {
+    fn get_name(&self) -> &str {
+        "offline"
+    }
+    async fn stream(
+        &self,
+        config: &ModelConfig,
+        system: &str,
+        messages: &[Message],
+        tools: &[Tool],
+    ) -> Result<MessageStream, ProviderError> {
+        let turn = self.turn.fetch_add(1, Ordering::SeqCst);
+        let message = match turn {
+            0 => Message::assistant().with_tool_request(
+                "initial",
+                Ok(CallToolRequestParams::new("observe").with_arguments(Default::default())),
+            ),
+            1 => {
+                if std::env::var_os("FORMA_AGENT_CONTROL").is_none() {
+                    for (index, (action, text)) in [
+                        ("pause", ""),
+                        ("ask", "What is measured?"),
+                        ("revise", "New objective"),
+                        ("resume", ""),
+                    ]
+                    .iter()
+                    .enumerate()
+                    {
+                        let sequence = index + 1;
+                        std::fs::write(
+                            self.folder.join(format!("control-{sequence}.json")),
+                            json!({"sequence":sequence,"action":action,"text":text}).to_string(),
+                        )
+                        .unwrap();
+                    }
+                } else {
+                    while !self.folder.join("control-1.json").exists() {
+                        tokio::time::sleep(Duration::from_millis(30)).await;
+                    }
+                }
+                Message::assistant().with_tool_request(
+                    "superseded",
+                    Ok(CallToolRequestParams::new("wait")
+                        .with_arguments(json!({"seconds":1.0}).as_object().unwrap().clone())),
+                )
+            }
+            2 => {
+                assert!(tools.is_empty());
+                let input: Value =
+                    serde_json::from_str(&messages.last().unwrap().as_concat_text()).unwrap();
+                assert_eq!(input["measurement"]["source"], "simulated_feedback");
+                Message::assistant().with_text("I received a measured observation.")
+            }
+            _ => {
+                if turn == 3 {
+                    assert_eq!(messages[0].as_concat_text(), "New objective");
+                    assert!(!serde_json::to_string(messages)
+                        .unwrap()
+                        .contains("superseded"));
+                }
+                return self.resumed.stream(config, system, messages, tools).await;
+            }
+        };
+        Ok(stream_from_single_message(
+            message,
+            ProviderUsage::new("offline".into(), Usage::new(Some(10), Some(2), Some(12))),
+        ))
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires native fixture, exercised by the Goose workflow"]
+async fn offline_provider_contract_controls() {
+    let fixture = std::env::var("FORMA_TRAJECTORY_FIXTURE").unwrap();
+    let mut s = session();
+    s.conversation.push(
+        Message::user()
+            .with_text("Initial objective")
+            .with_generated_id(),
+    );
+    s.physical = Some(Arc::new(Mutex::new(
+        Physical::start(
+            &std::env::var("FORMA_TEST_BINARY").unwrap(),
+            &format!("{fixture}/machine-package.json"),
+            &format!("{fixture}/observation.json"),
+        )
+        .unwrap(),
+    )));
+    let folder = std::env::var_os("FORMA_AGENT_CONTROL")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::env::temp_dir().join(format!("controls-{}", std::process::id())));
+    let local = std::env::var_os("FORMA_AGENT_CONTROL").is_none();
+    if local {
+        std::fs::create_dir(&folder).unwrap();
+    }
+    let provider = Arc::new(Interruptible {
+        folder: folder.clone(),
+        turn: AtomicUsize::new(0),
+        resumed: Offline(AtomicUsize::new(0)),
+    });
+    let cancel = CancellationToken::new();
+    let machine = generic_machine(provider.clone(), "offline", s.limits, false, cancel.clone());
+    let trace = s.trace.clone();
+    let runtime = Runtime {
+        session: Mutex::new(s),
+        usage: Mutex::new(vec![]),
+        effects: Mutex::new(0),
+    };
+    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+    let emitter = Emitter::new(tx, cancel);
+    let result = tokio::time::timeout(
+        Duration::from_secs(60),
+        control::run(
+            &machine,
+            &runtime,
+            &emitter,
+            provider.as_ref(),
+            "offline",
+            "Initial objective",
+            &folder,
+        ),
+    )
+    .await
+    .unwrap();
+    if local {
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+    result.unwrap();
+    let t = trace.lock().unwrap();
+    assert_eq!(
+        t.timeline
+            .iter()
+            .map(|v| v["tool"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        [
+            "observe",
+            "objective_boundary",
+            "observe",
+            "wait",
+            "observe"
+        ]
+    );
+    assert_eq!(t.mutation_attempts, 1);
+    assert_eq!(t.inference_requests, 7);
+    assert_eq!(t.reported_tokens, 84);
+    assert_eq!(t.physical_calls.len(), 1);
 }

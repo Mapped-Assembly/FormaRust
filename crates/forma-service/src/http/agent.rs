@@ -16,17 +16,26 @@ pub(super) struct Run {
     status: &'static str,
     events: Vec<Value>,
     evaluation: Value,
+    folder: PathBuf,
+    sequence: u64,
+    pending: Option<String>,
+    revised: bool,
+    budget: Value,
+    failure: Value,
+    started: Instant,
     _trace: Option<tempfile::TempDir>,
     worker: Option<std::thread::JoinHandle<()>>,
 }
 impl Run {
     fn active(&self) -> bool {
-        matches!(self.status, "running" | "stopping")
+        matches!(self.status, "running" | "paused" | "stopping")
     }
     fn snapshot(&self, after: usize) -> Value {
         let events = self.events.get(after..).unwrap_or_default();
         json!({"version":1,"session_id":self.id,"scene_id":self.scene,"revision":self.revision,
-            "status":self.status,"events":events,"cursor":self.events.len(),"evaluation":self.evaluation})
+            "status":self.status,"pending":self.pending,"sequence":self.sequence,
+            "budget":self.budget,"failure":self.failure,"elapsed":self.started.elapsed().as_secs(),
+            "events":events,"cursor":self.events.len(),"evaluation":self.evaluation})
     }
 }
 
@@ -193,6 +202,13 @@ pub(super) async fn start(
         status: "running",
         events: vec![json!({"objective":objective})],
         evaluation: Value::Null,
+        folder: path.clone(),
+        sequence: 0,
+        pending: None,
+        revised: false,
+        budget: Value::Null,
+        failure: Value::Null,
+        started: Instant::now(),
         _trace: if archive.is_some() {
             let _ = dir.keep();
             None
@@ -209,7 +225,11 @@ pub(super) async fn start(
             let result = execute(&shared, runner, m.root, path, check);
             if let Ok(mut lock) = shared.lock() {
                 if let Some(run) = lock.as_mut() {
+                    if let Some(action) = run.pending.take() {
+                        run.events.push(json!({"interrupted":action}));
+                    }
                     run.status = if run.status == "stopping" {
+                        run.failure = Value::Null;
                         "cancelled"
                     } else {
                         match result {
@@ -268,6 +288,91 @@ pub(super) async fn cancel(State(state): State<AppState>, Path(id): Path<String>
     Ok(Json(json!({"status":run.status})))
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Control {
+    sequence: u64,
+    action: String,
+    #[serde(default)]
+    text: String,
+}
+
+/// Publish one immutable command at a time. Acknowledgements come exclusively
+/// from the runner's journal after completing the current step.
+pub(super) async fn control(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    body: Result<Json<Control>, JsonRejection>,
+) -> ApiResult {
+    let request = decode(body)?;
+    let mut slot = state.agent.lock().map_err(|_| poisoned())?;
+    let run = slot
+        .as_mut()
+        .filter(|r| r.id == id)
+        .ok_or_else(|| conflict("Unknown session"))?;
+    let action = request.action.as_str();
+    let text = request.text.trim();
+    if run.pending.is_some() || request.sequence != run.sequence + 1 || request.sequence > 128 {
+        return Err(conflict(
+            "Command pending, stale sequence or session control limit reached",
+        ));
+    }
+    match (run.status, action) {
+        ("running", "pause") | ("paused", "resume") if text.is_empty() => {}
+        ("paused", "revise") | ("running" | "paused", "ask")
+            if !text.is_empty() && text.len() <= 4096 => {}
+        _ => {
+            return Err(conflict(
+                "Invalid action or text for the current session state",
+            ))
+        }
+    }
+    let event = json!({"sequence":request.sequence,"action":action,"text":text});
+    let failure = |_| conflict("Cannot queue control");
+    let temp = run.folder.join("pending.tmp");
+    fs::write(&temp, event.to_string()).map_err(failure)?;
+    fs::rename(
+        &temp,
+        run.folder
+            .join(format!("control-{}.json", request.sequence)),
+    )
+    .map_err(failure)?;
+    run.sequence = request.sequence;
+    run.pending = Some(request.action);
+    run.events.push(json!({"user":event}));
+    Ok(Json(json!({"pending":run.pending,"sequence":run.sequence})))
+}
+
+impl Run {
+    fn receive(&mut self, entry: &Value) {
+        match entry["event"].as_str() {
+            Some("budget") => self.budget = entry.clone(),
+            Some("outcome") => self.failure = entry["failure"].clone(),
+            Some("control")
+                if self.pending.is_some()
+                    && entry["sequence"] == self.sequence
+                    && entry["action"].as_str() == self.pending.as_deref() =>
+            {
+                if self.status != "stopping" {
+                    self.status = if entry["paused"] == true {
+                        "paused"
+                    } else {
+                        "running"
+                    };
+                }
+                self.revised |= self.pending.as_deref() == Some("revise");
+                self.pending = None;
+                self.events.push(json!({"ack":entry["action"],"answer":entry["answer"],"objective":entry["objective"]}));
+            }
+            _ => {
+                if let Some(event) = project(entry) {
+                    self.events.push(event)
+                }
+            }
+        }
+    }
+}
+
 // Only expose native measurements and action names. Provider messages stay private.
 fn project(entry: &Value) -> Option<Value> {
     match entry["event"].as_str()? {
@@ -306,6 +411,7 @@ fn execute(
         .arg(root.join("fixture/observation.json"))
         .arg(path.join("objective.txt"))
         .env("FORMA_SESSION_JOURNAL", &journal)
+        .env("FORMA_AGENT_CONTROL", &path)
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .stdout(File::create(&trace)?);
@@ -327,9 +433,7 @@ fn execute(
                 break;
             }
             if let Ok(value) = serde_json::from_slice(&line) {
-                if let Some(event) = project(&value) {
-                    slot.lock().unwrap().as_mut().unwrap().events.push(event);
-                }
+                slot.lock().unwrap().as_mut().unwrap().receive(&value);
             }
             line.clear();
         }
@@ -349,6 +453,7 @@ fn execute(
         }
         std::thread::sleep(Duration::from_millis(80));
     };
+    let check = check && !slot.lock().unwrap().as_ref().unwrap().revised;
     if !result.success() && (!check || trace.metadata()?.len() == 0) {
         return Ok(("failed", Value::Null));
     }
