@@ -8,7 +8,11 @@ fn measure_context(root: &Path) {
     assert_eq!(sessions.len(), 24);
     let (mut old_bytes, mut compact_bytes, mut bounded_bytes) = (0, 0, 0);
     let (mut attempts, mut admitted) = (0, 0);
+    let (mut observations, mut deltas, mut snapshots_bytes, mut projected_bytes) = (0, 0, 0, 0);
     for entries in sessions {
+        let mut previous = None;
+        let mut sequence = 0;
+        let mut reconstructed = Value::Null;
         let mut history = Vec::new();
         for entry in entries {
             let tool = entry["tool"].as_str().unwrap();
@@ -16,6 +20,20 @@ fn measure_context(root: &Path) {
             old_bytes += result.to_string().len();
             let view = working_view::model_view(tool, result.clone());
             compact_bytes += view.to_string().len();
+            if tool == "observe" {
+                sequence += 1;
+                observations += 1;
+                let packet = perception::project(previous.as_ref(), result, sequence, false);
+                if packet["perception"]["kind"] == "delta" {
+                    deltas += 1;
+                    assert_eq!(packet["perception"]["base_sequence"], sequence - 1);
+                }
+                snapshots_bytes += view.to_string().len();
+                projected_bytes += packet.to_string().len();
+                reconstructed = perception::reconstruct(reconstructed, packet);
+                assert_eq!(reconstructed, view);
+                previous = Some(result.clone());
+            }
             if tool == "check_grasp_feasibility" {
                 attempts += 1;
                 if let Some(reason) = working_view::decline(&history, &entry["command"]) {
@@ -33,7 +51,10 @@ fn measure_context(root: &Path) {
     assert!(admitted < attempts);
     assert!(compact_bytes < old_bytes);
     assert!(bounded_bytes < compact_bytes);
-    let metrics = json!({"grasp_queries":attempts,"admitted_queries":admitted,
+    assert!(deltas > 0 && projected_bytes < snapshots_bytes);
+    let metrics = json!({"observations":observations,"deltas":deltas,
+        "p57_observation_bytes":snapshots_bytes,"p6_observation_bytes":projected_bytes,
+        "grasp_queries":attempts,"admitted_queries":admitted,
         "result_bytes_compact_with_limits":bounded_bytes,
         "result_bytes_before":old_bytes,"result_bytes_compact":compact_bytes});
     println!("P5.7 offline tool comparison {metrics}");
@@ -78,7 +99,9 @@ async fn recorded_goals_through_goose() {
             }
         }
         session.physical = Some(Arc::new(Mutex::new(native)));
-        Observe::invoke(&session, ObserveInput {}).await.unwrap();
+        let first = Observe::invoke(&session, ObservationRequest::default()).await.unwrap();
+        let snapshot: Value = serde_json::from_str(&first.observation_json).unwrap();
+        assert_eq!(snapshot["perception"]["kind"], "snapshot");
         let revision = session.trace.lock().unwrap().last_revision.unwrap();
         if case["revision"] != 0 {
             assert_eq!(case["revision"], revision);
@@ -100,8 +123,15 @@ async fn recorded_goals_through_goose() {
                 assert_eq!(trace.last_revision, Some(revision));
             }
         }
-        Observe::invoke(&session, ObserveInput {}).await.unwrap();
+        let next = Observe::invoke(&session, ObservationRequest::default()).await.unwrap();
+        let packet: Value = serde_json::from_str(&next.observation_json).unwrap();
         let trace = session.trace.lock().unwrap();
+        assert_eq!(packet["perception"]["kind"], "delta");
+        let base = perception::reconstruct(Value::Null, snapshot);
+        assert_eq!(
+            perception::reconstruct(base, packet),
+            working_view::model_view("observe", trace.last_observation.clone().unwrap())
+        );
         assert_eq!(trace.last_revision.unwrap() > revision, moved);
         assert_eq!(trace.inference_requests, 0);
         assert!(!trace.terminal);
