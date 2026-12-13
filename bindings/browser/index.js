@@ -169,6 +169,7 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
     observe:request=>JSON.parse(runtime.observe(JSON.stringify(request))),
     dispatch:action=>JSON.parse(runtime.dispatch(JSON.stringify(action))),
     setGripper:(action,request)=>JSON.parse(runtime.set_gripper(JSON.stringify(action),JSON.stringify(request))),
+    settle:(epoch,revision)=>JSON.parse(runtime.settle(epoch,BigInt(revision))),
     wait:(epoch,revision,seconds)=>runtime.wait(epoch,BigInt(revision),seconds),
     checkTrajectoryFeasibility:goal=>trajectory(goal,false),
     planTrajectory:goal=>trajectory(goal,true),

@@ -126,7 +126,7 @@ pub fn resolve_parameters(
 // An engine contact is not automatically an undesired collision. Report new
 // positive-force pairs and newly penetrated pairs as reviewable evidence; do
 // not infer contact intent or ignore initial support contacts in hard guards.
-fn pairs(feedback: &Feedback) -> (BTreeMap<[String; 2], (f64, f64)>, bool) {
+pub(crate) fn pairs(feedback: &Feedback) -> (BTreeMap<[String; 2], (f64, f64)>, bool) {
     let mut result = BTreeMap::<[String; 2], (f64, f64)>::new();
     let mut complete = feedback.observations.get("contact_pairs_complete") == Some(&1.0)
         && feedback.observations.get("penetration_pairs_complete") == Some(&1.0);
@@ -161,6 +161,7 @@ const MAX_SECONDS: f64 = 15.0;
 
 #[derive(Clone, Copy, Default)]
 struct PairEvidence {
+    unloaded: bool,
     first_s: f64,
     peak_force_n: f64,
     peak_penetration_mm: f64,
@@ -205,6 +206,13 @@ impl<P: Physics> Physics for Monitor<'_, P> {
         } else {
             self.complete = false;
         }
+        // Once an initial support unloads, a later impact is a new contact
+        // even if it is shallower than the original indentation.
+        for (pair, baseline) in &mut self.initial {
+            if observed.get(pair).is_none_or(|(force, _)| *force == 0.0) {
+                baseline.unloaded = true;
+            }
+        }
         for (pair, (force, depth)) in observed {
             // The change threshold selects pairs, never the samples used for peaks.
             if let Some(item) = self.evidence.get_mut(&pair) {
@@ -215,7 +223,7 @@ impl<P: Physics> Physics for Monitor<'_, P> {
             let mut new_pair = PairEvidence::default();
             let item = self.initial.get_mut(&pair).unwrap_or(&mut new_pair);
             item.sample(force, depth);
-            let new_contact = force > 0.0 && item.initial_force_n == 0.0;
+            let new_contact = force > 0.0 && (item.initial_force_n == 0.0 || item.unloaded);
             if !new_contact && depth <= item.initial_penetration_mm + 1e-6 {
                 continue;
             }

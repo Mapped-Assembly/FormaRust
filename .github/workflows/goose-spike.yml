@@ -4,6 +4,11 @@ on:
     paths:
       - 'spikes/goose/**'
       - 'crates/forma-core/**'
+      - 'scripts/validate-embodied-p57.py'
+      - 'scripts/run-embodied-p5.py'
+      - 'scripts/prepare-embodied-p56.py'
+      - 'scripts/test-embodied-p5-budget.py'
+      - 'scripts/replay-embodied-session.py'
       - '.github/workflows/goose-spike.yml'
   workflow_dispatch:
 permissions:
@@ -46,6 +51,13 @@ jobs:
           export FORMA_TEST_BINARY="$PWD/$FORMA_TEST_BINARY"
           cargo test --locked --manifest-path spikes/goose/Cargo.toml --bin live_reasoning replan_from_observations -- --ignored
           python scripts/replay-embodied-session.py "$FORMA_TEST_BINARY" "$FORMA_TRAJECTORY_FIXTURE" "$FORMA_PLAN_RECORD" /tmp/plan-replay.json
+      - name: Exercise all recorded P5.6 planning goals through Goose without inference
+        if: runner.os == 'Linux'
+        env:
+          LD_LIBRARY_PATH: /tmp/forma-mujoco
+        run: |
+          python scripts/test-embodied-p5-budget.py
+          python scripts/validate-embodied-p57.py target/release/forma-service /tmp/p57
       - uses: actions/upload-artifact@v4
         if: always() && runner.os == 'Linux'
         with:
@@ -53,4 +65,7 @@ jobs:
           path: |
             /tmp/plan-session.json
             /tmp/plan-replay.json
+            /tmp/p57/summary.json
+            /tmp/p57/context.json
+            /tmp/p57/traces/*.json
           retention-days: 14

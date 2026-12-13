@@ -1,4 +1,4 @@
-//! Bounded, read-only search over authorized package motions.
+//! Explicit scene initialization and bounded, read-only motion search.
 use crate::{
     execution::{Execution, Physics},
     observation::ObservationRequest,
@@ -6,7 +6,7 @@ use crate::{
     Error,
 };
 use serde_json::{json, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 type Targets = BTreeMap<String, f64>;
 const MAX_ROUTES: usize = 7;
@@ -14,6 +14,86 @@ const MAX_STEPS: usize = 30_000;
 
 fn fail(message: &str) -> Error {
     Error::new("TRAJECTORY_PLANNING", "plan", message)
+}
+
+/// Establish a measured baseline for a stationary scene, once at startup.
+/// This advances live physics. It is never called implicitly by a preview.
+pub fn settle<P: Physics>(
+    execution: &mut Execution,
+    epoch: &str,
+    revision: u64,
+    scope: &BTreeSet<String>,
+    physics: &mut P,
+    mut record: impl FnMut(&Execution) -> Result<(), Error>,
+) -> Result<Value, Error> {
+    let caps = execution.interactive_capabilities()?;
+    if revision != 0 || caps["runtime_revision"] != revision || caps["epoch"] != epoch {
+        return Err(fail("Settling requires a fresh runtime identity"));
+    }
+    let dt = execution.timestep_s();
+    let steps = (1.0 / dt).floor() as usize;
+    if !(1..=10_000).contains(&steps) {
+        return Err(fail("Initialization exceeds the physics step budget"));
+    }
+    let start = execution.time_s();
+    let bodies: Vec<_> = execution
+        .observation_feedback()?
+        .observations
+        .keys()
+        .filter(|k| k.starts_with("body:"))
+        .filter_map(|k| k.strip_suffix(":x_mm"))
+        .map(|b| {
+            (
+                format!("{b}:linear_speed_m_s"),
+                format!("{b}:angular_speed_rad_s"),
+            )
+        })
+        .collect();
+    let mut previous = BTreeSet::new();
+    let mut quiet = 0;
+    let batch = (0.02 / dt).floor().max(1.0) as usize;
+    for step in 1..=steps {
+        // Use the ordinary idle path, including guards, faults and revisions.
+        execution.wait(dt, physics)?;
+        let feedback = execution.observation_feedback()?;
+        let (pairs, complete) = trajectory::pairs(feedback);
+        let loaded: BTreeSet<_> = pairs
+            .into_iter()
+            .filter(|(_, (force, _))| *force > 0.0)
+            .map(|(key, _)| key)
+            .collect();
+        let slow = |key: &String, limit| {
+            feedback
+                .observations
+                .get(key)
+                .is_some_and(|v| (0.0..=limit).contains(v))
+        };
+        let still =
+            !bodies.is_empty() && bodies.iter().all(|(v, w)| slow(v, 0.001) && slow(w, 0.01));
+        if complete && still && loaded == previous {
+            quiet += 1;
+        } else {
+            quiet = 0;
+        }
+        previous = loaded;
+        if step % batch == 0 || step == steps {
+            record(execution)?;
+        }
+    }
+    let steady_s = quiet as f64 * dt;
+    let settled = steady_s >= 0.1;
+    // A persistent load is a support candidate, never a collision exemption.
+    // All future changes are checked against fresh observations by the planner.
+    let visible: Vec<_> = previous
+        .iter()
+        .filter(|p| settled && p.iter().all(|g| scope.contains(g)))
+        .collect();
+    Ok(json!({
+        "status":if settled {"settled"} else {"settling_inconclusive"},
+        "epoch":epoch,"runtime_revision":execution.interactive_capabilities()?["runtime_revision"],
+        "physics_steps":steps,"elapsed_s":execution.time_s()-start,"steady_s":steady_s,
+        "controls_maintained":true,"support_candidates":visible
+    }))
 }
 
 // Try a direct move, then axis-aligned turns and parallel offsets. Normalize by
