@@ -123,6 +123,20 @@ def main():
     spec = importlib.util.spec_from_file_location("evaluator", Path(__file__).with_name("evaluate-embodied-session.py"))
     evaluator = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(evaluator)
+    reference_rows = []
+    for folder in sorted((a.root / "references").glob("*/attempt/*")):
+        if not folder.is_dir():
+            continue
+        row = dict(attempt=folder.parent.parent.name, seed=int(folder.name))
+        if not (folder / "independent-evaluation.json").exists():
+            row.update(physical_passed=False, replay_passed=False, interrupted_without_complete_recording=True)
+        else:
+            ev = load(folder / "independent-evaluation.json")
+            rp = load(folder / "replay.json")
+            row.update(physical_passed=ev["passed"], replay_passed=rp["passed"],
+                       evaluation_failures=ev["failures"])
+        reference_rows.append(row)
+    (a.root / "references" / "summary.json").write_text(json.dumps(reference_rows, indent=2) + "\n")
     cohorts = {}
     for experiment in ("A", "B"):
         suite = a.root / f"live-{experiment}"
@@ -173,6 +187,11 @@ def main():
             r = cohorts[e]["trials"][i]
             cells.append(" / ".join("PASS" if r[k] else "FAIL" for k in ("strict_success", "physical_success", "replay_passed")))
         lines.append(f"| {seed} | {'PASS' if seed == 5103 else 'FAIL'} / {'PASS' if seed in (5103, 5112) else 'FAIL'} | {' | '.join(cells)} |")
+    lines += ["", "## Independent feasibility attempts", "",
+              "These are credential-free reference runs, not autonomous successes. Interrupted attempts remain in the record.",
+              "", "| Attempt | Seed | Physical | Replay |", "|---|---|---|---|"]
+    for r in reference_rows:
+        lines.append(f"| {r['attempt']} | {r['seed']} | {r['physical_passed']} | {r['replay_passed']} |")
     lines += ["", "## Interpretation and limitations", "",
         "- Strict and physical successes retain the original independent evaluator criteria; replay is separate.",
         "- Counts have denominator 12 per experiment; unattempted/missing records earn no success.",

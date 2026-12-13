@@ -40,6 +40,9 @@ def main():
             for seed in range(5101, 5113):
                 candidates = sorted((a.root / "references").glob(f"{experiment}-*/attempt/{seed}"))
                 for candidate in candidates:
+                    if not all((candidate / name).is_file() for name in
+                               ("independent-evaluation.json", "replay.json", "provenance.json")):
+                        continue  # Retain interrupted attempts, but never accept them as proof.
                     evaluation = json.loads((candidate / "independent-evaluation.json").read_text())
                     replay = json.loads((candidate / "replay.json").read_text())
                     provenance = json.loads((candidate / "provenance.json").read_text())
