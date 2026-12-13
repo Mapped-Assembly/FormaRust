@@ -750,7 +750,7 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                     }
                     Ok(result)
                 }
-                Some("check_trajectory_feasibility") => {
+                Some("check_trajectory_feasibility" | "plan_trajectory") => {
                     let goal: forma_core::trajectory::TrajectoryGoal =
                         serde_json::from_value(command["goal"].clone())?;
                     forma_core::trajectory::validate_goal(&execution, &config, &request, &goal)?;
@@ -773,13 +773,19 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                     } else {
                         None
                     };
-                    let scratch = Scratch(unsafe { mj_makeData(engine.model) });
-                    if scratch.0.is_null() {
-                        return Err(err("Cannot allocate trajectory scratch state").into());
-                    }
-                    unsafe {
-                        mj_copyData(scratch.0, engine.model, engine.data);
-                    }
+                    let fresh = || {
+                        let data = unsafe { mj_makeData(engine.model) };
+                        if data.is_null() {
+                            return Err(err("Cannot allocate trajectory scratch state"));
+                        }
+                        unsafe {
+                            mj_copyData(data, engine.model, engine.data);
+                        }
+                        Ok(PreviewEngine {
+                            engine: &engine,
+                            scratch: Scratch(data),
+                        })
+                    };
                     let m = unsafe { &*engine.model };
                     let geometry_bodies = (0..m.ngeom as usize)
                         .map(|id| {
@@ -789,19 +795,27 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                             )
                         })
                         .collect();
-                    let mut fork = PreviewEngine {
-                        engine: &engine,
-                        scratch,
+                    let mut result = if command["op"] == "plan_trajectory" {
+                        forma_core::planning::plan(
+                            &execution,
+                            &config,
+                            &request,
+                            &goal,
+                            solved.as_ref(),
+                            &geometry_bodies,
+                            fresh,
+                        )?
+                    } else {
+                        forma_core::trajectory::preview(
+                            &execution,
+                            &config,
+                            &request,
+                            &goal,
+                            solved.as_ref(),
+                            &mut fresh()?,
+                            &geometry_bodies,
+                        )?
                     };
-                    let mut result = forma_core::trajectory::preview(
-                        &execution,
-                        &config,
-                        &request,
-                        &goal,
-                        solved.as_ref(),
-                        &mut fork,
-                        &geometry_bodies,
-                    )?;
                     result["integration_state_copy"] = json!("mj_copyData");
                     Ok(result)
                 }

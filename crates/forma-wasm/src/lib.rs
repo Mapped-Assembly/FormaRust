@@ -208,14 +208,14 @@ impl Runtime {
         .map_err(js_error)?;
         serde_json::to_string(&result).map_err(js_error)
     }
-    /// Evaluate an authorized grasp with trusted disposable host callbacks.
-    /// Forecast one authorized movement using a trusted isolated host step callback.
+    /// Forecast one movement, or search candidates with a host reset callback.
     pub fn check_trajectory_feasibility(
         &self,
         request: &str,
         goal: &str,
         fk: js_sys::Function,
         step: js_sys::Function,
+        reset: Option<js_sys::Function>,
     ) -> Result<String, JsValue> {
         let request: forma_core::observation::ObservationRequest =
             serde_json::from_str(request).map_err(js_error)?;
@@ -252,18 +252,36 @@ impl Runtime {
             None
         };
 
-        let result = forma_core::trajectory::preview(
-            &self.execution,
-            &self.config,
-            &request,
-            &goal,
-            solved.as_ref(),
-            &mut Engine(step),
-            &self.geometry_bodies,
-        )
+        let result = if let Some(reset) = reset {
+            forma_core::planning::plan(
+                &self.execution,
+                &self.config,
+                &request,
+                &goal,
+                solved.as_ref(),
+                &self.geometry_bodies,
+                || {
+                    reset.call0(&JsValue::NULL).map_err(|_| {
+                        Error::new("PHYSICS", "plan", "Cannot reset disposable state")
+                    })?;
+                    Ok(Engine(step.clone()))
+                },
+            )
+        } else {
+            forma_core::trajectory::preview(
+                &self.execution,
+                &self.config,
+                &request,
+                &goal,
+                solved.as_ref(),
+                &mut Engine(step),
+                &self.geometry_bodies,
+            )
+        }
         .map_err(js_error)?;
         Ok(result.to_string())
     }
+    /// Evaluate an authorized grasp with trusted disposable host callbacks.
     pub fn check_grasp_feasibility(
         &self,
         request: &str,
