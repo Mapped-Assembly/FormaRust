@@ -35,6 +35,10 @@ class AgentSessionTest(unittest.TestCase):
 set -eu
 test "$1" = --session
 test -s "$5"
+if test "$FORMA_AGENT_PROVIDER" = openrouter; then
+    test "$FORMA_REASONING_MODEL" = org/test
+    test -z "${OPENAI_API_KEY:-}"
+fi
 echo '{"event":"message","value":"private-provider-data"}' >> "$FORMA_SESSION_JOURNAL"
 if mkdir "$FORMA_AGENT_TRIAL/first" 2>/dev/null; then
     echo '{"event":"native_request","command":{"op":"observe"}}' >> "$FORMA_SESSION_JOURNAL"
@@ -52,7 +56,10 @@ exit 1
             env = dict(os.environ, FORMA_AGENT_TRIAL=tmp, FORMA_AGENT_RUNNER=str(runner),
                        FORMA_AGENT_EVALUATOR=str(ROOT / "scripts/evaluate-embodied-session.py"),
                        ARCHIVE=str(ROOT / "evidence/embodied-p5.6/live-A/5108"),
-                       OPENAI_API_KEY="offline", FORMA_REASONING_MODEL="offline")
+                       OPENAI_API_KEY="offline-secret", FORMA_REASONING_MODEL="offline",
+                       FORMA_AGENT_HISTORY=str(trial / "history"), FORMA_OPENAI_MODELS="offline",
+                       OPENROUTER_API_KEY="second-secret", FORMA_OPENROUTER_MODELS="org/test")
+            env.pop("FORMA_INFERENCE_ALLOCATION_USD", None)
             binary = os.environ.get("FORMA_SERVICE_BIN", ROOT / "target/debug/forma-service")
             with subprocess.Popen([binary, "serve"], env=env, stdout=subprocess.PIPE, text=True) as service:
                 try:
@@ -60,7 +67,11 @@ exit 1
                     client = Client(json.loads(service.stdout.readline())["endpoint"])
                     machine = client._request("POST", "/v1/agent/machine", {})
                     request = {key: machine[key] for key in ("scene_id", "revision", "objective")}
-                    for invalid in (dict(request, revision=100), dict(request, runner="/tmp/x")):
+                    self.assertEqual(machine["choices"], [{"provider": "openai", "model": "offline"},
+                                                          {"provider": "openrouter", "model": "org/test"}])
+                    for invalid in (dict(request, revision=100), dict(request, runner="/tmp/x"),
+                                    dict(request, provider="openrouter", model="offline"),
+                                    dict(request, provider="fake", model="org/test")):
                         with self.assertRaises(ServiceError):
                             client._request("POST", BASE, invalid)
                     run = client._request("POST", BASE, request)
@@ -90,7 +101,7 @@ exit 1
                     self.assertEqual(revised["events"][-1]["objective"], "new")
                     client._request("POST", path + "/cancel", {})
                     self.wait_for(client, path, "cancelled", 2)
-                    second = client._request("POST", BASE, request)
+                    second = client._request("POST", BASE, {**request, **machine["choices"][1]})
                     path = BASE + "/" + second["session_id"]
                     result = self.wait_for(client, path, "failed", 2)
                     self.assertEqual(result["evaluation"]["source"], "independent_trace_evaluation")
@@ -101,6 +112,24 @@ exit 1
                 finally:
                     service.terminate()
                     service.wait(timeout=8)
+            with subprocess.Popen([binary, "serve"], env=env, stdout=subprocess.PIPE, text=True) as reopened:
+                try:
+                    assert reopened.stdout
+                    client = Client(json.loads(reopened.stdout.readline())["endpoint"])
+                    history = client._request("GET", "/v1/agent/history")
+                    self.assertEqual([row["status"] for row in history["sessions"]], ["failed", "cancelled"])
+                    saved = client._request("GET", "/v1/agent/history/" + second["session_id"])
+                    self.assertTrue(saved["archived"])
+                    self.assertEqual(saved["choice"], machine["choices"][1])
+                    self.assertEqual(saved["events"], result["events"])
+                    self.assertEqual(saved["evaluation"], result["evaluation"])
+                    self.assertFalse(any("secret" in path.read_text() for path in (trial / "history").rglob("*.json")))
+                    with self.assertRaises(ServiceError):
+                        client._request("POST", path + "/cancel", {})
+                    self.assertIsNone(client._request("POST", "/v1/agent/machine", {})["session_id"])
+                finally:
+                    reopened.terminate()
+                    reopened.wait(timeout=8)
 
     def wait_for(self, client: Client, path: str, status: str, count: int) -> dict[str, Any]:
         """Poll a bounded time for a state transition and minimum event count."""

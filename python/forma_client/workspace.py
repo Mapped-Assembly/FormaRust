@@ -133,6 +133,12 @@ def start_workspace(workspace: Path, bundle: Path, *, port: int = 0, ui_port: in
             env = {**os.environ, 'PYTHONPATH': '', 'PYTHONUNBUFFERED': '1'}
             env.pop('FORMA_RUNTIME_ADAPTER_TOKEN', None)
             env.pop('FORMA_SCENE_ENDPOINT', None)
+            env['FORMA_AGENT_HISTORY'] = str((metadata / 'agent-history').resolve())
+            if manifest.get('embodied_agent', {}).get('version') == 1:
+                env.update(FORMA_AGENT_RUNNER=str(bundle.resolve() / 'bin' / executable('live_reasoning')),
+                           FORMA_AGENT_TRIAL=str(bundle.resolve() / 'agent'),
+                           FORMA_AGENT_PYTHON=sys.executable,
+                           FORMA_AGENT_EVALUATOR=str(bundle.resolve() / 'agent/evaluate.py'))
             child, messages = processes.start('rust', [str(bundle / 'bin' / executable('forma-service')), 'serve', '--port', str(port),
                 '--data-dir', str(metadata / 'scenes'), '--asset-workspace', str(workspace / 'forma-workspace'),
                 '--openforma-python', sys.executable, '--allow-origin', origin], env)

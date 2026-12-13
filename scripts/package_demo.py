@@ -38,7 +38,10 @@ def main() -> None:
     parser.add_argument("--workspace-openforma-revision", help="Include the general passive workspace launcher and this exact OpenForma commit")
     parser.add_argument("--openforma-wheel", type=Path, help="Exact locally built OpenForma release wheel")
     parser.add_argument("--openforma-version", help="Exact OpenForma version to validate in the bundled client")
+    parser.add_argument("--embodied-agent", action="store_true", help="Bundle the optional Goose runner and verified SO-101 example")
     args = parser.parse_args()
+    if args.embodied_agent and not args.workspace_openforma_revision:
+        parser.error("The agent requires a workspace bundle")
     if args.agent_openforma_revision:
         parser.error("The duplicate execution demo is retired; use the FormaRust WASM UI or forma-service execute")
     if bool(args.openforma_wheel) != bool(args.openforma_version):
@@ -86,6 +89,8 @@ def main() -> None:
             shutil.copy2(engine / "libmujoco.so.3.3.7", link / "libmujoco.so")
             os.environ["MUJOCO_DYNAMIC_LINK_DIR"] = str(link)
         run("cargo", "build", "--locked", "--release", "-p", "forma-service", "--features", "mujoco")
+    if args.embodied_agent:
+        run("cargo", "build", "--locked", "--release", "--manifest-path", "spikes/goose/Cargo.toml", "--bin", "live_reasoning", "-j", "2")
     bash = "bash"
     if os.name == "nt":
         # Git may resolve from cmd/, bin/, or mingw64/bin/ depending on PATH.
@@ -126,6 +131,11 @@ def main() -> None:
                 destination = bundle / "licenses/mujoco" / Path(entry).name
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(mujoco.locate_file(entry), destination)
+        if args.embodied_agent:
+            shutil.copy2(ROOT / ("spikes/goose/target/release/live_reasoning" + suffix), bundle / ("bin/live_reasoning" + suffix))
+            run(sys.executable, "scripts/prepare-embodied-p56.py", str(bundle / "agent"), "--workspace-example")
+            shutil.copy2(ROOT / "scripts/evaluate-embodied-session.py", bundle / "agent/evaluate.py")
+            shutil.copy2(ROOT / "docs/embodied-p13-workspace.md", bundle / "agent/README.md")
         shutil.copytree(oi / "dist", bundle / "ui")
         shutil.copytree(ROOT / "fixtures", bundle / "fixtures")
         client_source = ROOT / "python"
@@ -172,12 +182,15 @@ def main() -> None:
         if args.workspace_openforma_revision:
             manifest["workspace_launcher"] = {"version": 1, "python": f"{sys.version_info.major}.{sys.version_info.minor}",
                 "openforma_revision": args.workspace_openforma_revision, "startup": "passive", "platform": "windows-x86_64" if os.name == "nt" else "linux-x86_64"}
+        if args.embodied_agent:
+            manifest["embodied_agent"] = {"version": 1, "runner": "live_reasoning", "scene": "so101-manipulation",
+                "lock_sha256": hashlib.sha256((ROOT / "spikes/goose/Cargo.lock").read_bytes()).hexdigest()}
         if args.openforma_wheel:
             manifest["openforma_release"] = {"version": args.openforma_version,
                 "wheel_sha256": hashlib.sha256(args.openforma_wheel.read_bytes()).hexdigest()}
         manifest["runtime"]["files"] = {
             path.relative_to(bundle).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
-            for folder in ("bin", "lib", "runtime", "ui")
+            for folder in ("bin", "lib", "runtime", "ui", "agent")
             for path in sorted((bundle / folder).rglob("*")) if path.is_file()
         }
         (bundle / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")

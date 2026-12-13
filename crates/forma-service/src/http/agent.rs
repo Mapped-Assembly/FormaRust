@@ -1,4 +1,6 @@
 //! One opt-in simulated machine. Lock order is scenes, then agent.
+pub(super) mod history;
+mod providers;
 use super::*;
 use std::{
     fs::{self, File},
@@ -11,6 +13,9 @@ use std::{
 pub(super) type Slot = Arc<Mutex<Option<Run>>>;
 pub(super) struct Run {
     id: String,
+    choice: providers::Choice,
+    history: Option<history::History>,
+    history_error: bool,
     scene: String,
     revision: u64,
     status: &'static str,
@@ -33,7 +38,7 @@ impl Run {
     fn snapshot(&self, after: usize) -> Value {
         let events = self.events.get(after..).unwrap_or_default();
         json!({"version":1,"session_id":self.id,"scene_id":self.scene,"revision":self.revision,
-            "status":self.status,"pending":self.pending,"sequence":self.sequence,
+            "archived":false,"choice":self.choice,"history_error":self.history_error,"status":self.status,"pending":self.pending,"sequence":self.sequence,
             "budget":self.budget,"failure":self.failure,"elapsed":self.started.elapsed().as_secs(),
             "events":events,"cursor":self.events.len(),"evaluation":self.evaluation})
     }
@@ -125,13 +130,15 @@ pub(super) async fn open(State(state): State<AppState>) -> ApiResult {
     let slot = state.agent.lock().map_err(|_| poisoned())?;
     Ok(Json(
         json!({"version":1,"scene_id":m.scene.id,"revision":m.scene.revision,
-        "objective":m.objective.trim(),"session_id":slot.as_ref().map(|r|&r.id)}),
+        "choices":providers::available(),"objective":m.objective.trim(),"session_id":slot.as_ref().map(|r|&r.id)}),
     ))
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Start {
+    provider: Option<String>,
+    model: Option<String>,
     scene_id: String,
     revision: u64,
     objective: String,
@@ -167,14 +174,7 @@ pub(super) async fn start(
         .ok_or_else(|| {
             conflict("Configure the absolute path to live_reasoning in FORMA_AGENT_RUNNER")
         })?;
-    if ["OPENAI_API_KEY", "FORMA_REASONING_MODEL"]
-        .iter()
-        .any(|key| std::env::var(key).unwrap_or_default().trim().is_empty())
-    {
-        return Err(conflict(
-            "Configure OPENAI_API_KEY and FORMA_REASONING_MODEL on the host",
-        ));
-    }
+    let choice = providers::select(&request)?;
     if !std::env::var_os("FORMA_AGENT_EVALUATOR")
         .map(PathBuf::from)
         .is_some_and(|p| p.is_absolute() && p.is_file())
@@ -195,7 +195,10 @@ pub(super) async fn start(
     let check = objective == m.objective.trim();
     let id = uuid::Uuid::new_v4().to_string();
     fs::write(path.join("session-id.txt"), &id).map_err(failure)?;
-    let run = Run {
+    let mut run = Run {
+        choice,
+        history: history::History::create(&id).map_err(failure)?,
+        history_error: false,
         id,
         scene: request.scene_id,
         revision: request.revision,
@@ -217,6 +220,7 @@ pub(super) async fn start(
         },
         worker: None,
     };
+    run.checkpoint().map_err(failure)?;
     let response = run.snapshot(0);
     *slot = Some(run);
     let shared = state.agent.clone();
@@ -240,6 +244,7 @@ pub(super) async fn start(
                             Err(_) => "failed",
                         }
                     };
+                    run.history_error = run.checkpoint().is_err();
                 }
             }
         })
@@ -404,6 +409,12 @@ fn execute(
     File::create(&journal)?;
     let mut reader = BufReader::new(File::open(&journal)?);
     let mut command = Process::new(runner);
+    slot.lock()
+        .unwrap()
+        .as_ref()
+        .unwrap()
+        .choice
+        .configure(&mut command);
     command
         .arg("--session")
         .arg(std::env::current_exe()?)
@@ -437,6 +448,11 @@ fn execute(
             }
             line.clear();
         }
+        {
+            let mut lock = slot.lock().unwrap();
+            let run = lock.as_mut().unwrap();
+            run.history_error = run.checkpoint().is_err();
+        }
         if let Some(status) = done {
             break status;
         }
@@ -462,7 +478,9 @@ fn execute(
     }
     let report = path.join("evaluation.json");
     let evaluator = std::env::var_os("FORMA_AGENT_EVALUATOR").ok_or(io::ErrorKind::NotFound)?;
-    Process::new("python3")
+    Process::new(std::env::var_os("FORMA_AGENT_PYTHON").unwrap_or_else(|| "python3".into()))
+        .env_remove("OPENAI_API_KEY")
+        .env_remove("OPENROUTER_API_KEY")
         .arg("-I")
         .arg(evaluator)
         .arg(trace)

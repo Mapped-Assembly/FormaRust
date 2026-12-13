@@ -1,14 +1,49 @@
-# P13.2 — SO-101 agent workspace
+# P13.3 — SO-101 agent workspace
 
 This development workflow connects the OpenIndustries Rust workspace to a local
 FormaRust service and Goose. The service selects a single trusted SO-101 trial.
 The user can change the objective in the browser without editing the package or
 starting a benchmark. All motion is simulated.
 
-## Start on Linux or WSL
+## Use an installed workspace
+
+Use a workspace distribution built with `--embodied-agent`. Older component
+pins continue to select their original bundle. The host launches the local
+runner only after **Start session**. No model is called just by opening a
+project, reviewing history, or selecting a model.
+
+Before running `forma start --workspace ./project`, set the credential
+privately on the host and list the permitted model IDs in the matching
+environment variable. Restart the host after changing these settings.
+
+| Provider | Host credential | Comma-separated model IDs |
+| --- | --- | --- |
+| OpenAI | OPENAI_API_KEY | FORMA_OPENAI_MODELS (defaults to FORMA_REASONING_MODEL) |
+| OpenRouter | OPENROUTER_API_KEY | FORMA_OPENROUTER_MODELS |
+
+Choose a model that supports tool calls. If FORMA_INFERENCE_ALLOCATION_USD is
+set, only OpenAI gpt-5.5 can be selected because its prices are pinned. The
+browser receives the configured choices and never needs credentials. The
+chosen provider receives the objective, questions and simulated measurements.
+Missing configuration leaves the scene editor and recorded history available.
+
+Select **SO-101 agent** in the service workspace. **Session history** reads
+saved attempts from the project's `.forma/agent-history` directory. Use the
+event slider to inspect earlier measured poses. The viewer does not execute
+archived commands. A refresh reconnects to the current live attempt using
+its session ID and ordered event cursor. When the service exits during an
+attempt, the last checkpoint is marked interrupted or cancelled. A new
+process never silently resumes a previous robot task.
+
+The archive contains objectives, user questions and replies, tool summaries,
+measurements, scene revisions, usage and outcomes. Keep the project private.
+Raw provider transcripts are excluded from these records. The separate
+developer trace option below can retain raw transcripts.
+
+## Start from source on Linux or WSL
 
 Use the [native MuJoCo setup](../.github/workflows/goose-spike.yml) with the
-pinned SDK and Rust toolchain, Python 3.12 and Node 22. Use the P13.2 versions of
+pinned SDK and Rust toolchain, Python 3.12 and Node 22. Use the P13.3 versions of
 both repositories. In the FormaRust checkout, configure OPENAI_API_KEY and
 FORMA_REASONING_MODEL in the host environment. Keep them out of the browser
 and source tree. Starting a session can incur inference charges.
@@ -18,6 +53,7 @@ cargo build --locked -p forma-service --features mujoco
 cargo build --locked --manifest-path spikes/goose/Cargo.toml --bin live_reasoning
 trial_root="$(mktemp -d)"
 python3 scripts/prepare-embodied-p56.py "$trial_root/prepared"
+export FORMA_AGENT_HISTORY="$trial_root/history"
 export FORMA_AGENT_TRIAL="$trial_root/prepared/A/5108"
 export FORMA_AGENT_RUNNER="$PWD/spikes/goose/target/debug/live_reasoning"
 export FORMA_AGENT_EVALUATOR="$PWD/scripts/evaluate-embodied-session.py"
@@ -39,8 +75,7 @@ updates at native responses and uses the last sample of each motion.
 **Ask** reads the current simulated feedback and sends the question to the
 selected provider with no tools. It works while running or paused. The answer
 is model-generated and cannot submit a motion or modify the objective. The
-question context retains the last three exchanges. Long-term history belongs
-to P13.3.
+question context retains the last three exchanges. The archive keeps the full displayed exchange.
 
 1. Choose **Pause** and wait for **Paused**. A pending command can take the
    duration of the current inference or native step. Stop remains available.
@@ -71,14 +106,14 @@ objectives and provider usage. Treat them as private.
   directory retains sensitive local evidence including provider transcripts.
   Each directory has a session-id.txt. Without this setting only the current
   temporary trace is held until replacement or normal shutdown. Cancellation can
-  leave just a partial journal. No general history browser is provided.
+  leave just a partial journal. Raw traces stay outside the history browser.
 
 ## Service contract
 
 Use the existing workspace and session identity headers and exact permitted
 origin. POST /v1/agent/machine with {} opens or checks the trusted scene and
 returns its ID, revision, suggested objective and most recent agent session ID.
-POST /v1/agent/sessions accepts only scene_id, revision and objective. The
+POST /v1/agent/sessions accepts scene_id, revision, objective and an optional provider/model pair. The
 service rejects stale snapshots and concurrent writers. GET
 /v1/agent/sessions/{id}?after=0 returns ordered events, the next cursor,
 status and any independent evaluation. POST /v1/agent/sessions/{id}/cancel
@@ -112,3 +147,12 @@ The workspace service and runner must be built from the same revision.
 The offline_provider_contract_controls test in the Goose workflow replaces
 a proposed wait before dispatch, checks an isolated question, then verifies
 the new objective, fresh observation and cumulative usage against native feedback.
+
+
+### Provider and archive endpoints
+
+The machine response includes `choices`. Pass an exact `provider` and `model`
+pair with a start request. Omitting both preserves the original OpenAI
+default. GET `/v1/agent/history` lists summaries. GET
+`/v1/agent/history/{id}` returns the archived event projection. The history
+API has no control or replay endpoint.
