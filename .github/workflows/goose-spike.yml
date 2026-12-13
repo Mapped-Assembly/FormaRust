@@ -8,6 +8,10 @@ on:
       - 'crates/forma-service/src/physics.rs'
       - 'scripts/check-embodied-vision.py'
       - 'scripts/validate-embodied-p57.py'
+      - 'scripts/embodied_p8.py'
+      - 'scripts/p8_baseline.py'
+      - 'scripts/run-embodied-p8.py'
+      - 'scripts/prepare-gantry-manipulation.py'
       - 'scripts/run-embodied-p5.py'
       - 'scripts/prepare-embodied-p56.py'
       - 'scripts/test-embodied-p5-budget.py'
@@ -64,6 +68,19 @@ jobs:
           cargo test --locked --manifest-path spikes/goose/Cargo.toml --bin live_reasoning offline_provider_contract -- --ignored
           cargo test --locked --manifest-path spikes/goose/Cargo.toml --bin live_reasoning replan_from_observations -- --ignored
           python scripts/replay-embodied-session.py "$FORMA_TEST_BINARY" "$FORMA_TRAJECTORY_FIXTURE" "$FORMA_PLAN_RECORD" /tmp/plan-replay.json
+      - name: Run P8 reference policies, independent scoring and native replay
+        if: runner.os == 'Linux'
+        env:
+          LD_LIBRARY_PATH: /tmp/forma-mujoco
+        run: |
+          python scripts/run-embodied-p8.py target/release/forma-service /tmp/p8/development --split development
+          python scripts/run-embodied-p8.py target/release/forma-service /tmp/p8/holdout --split holdout
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os == 'Linux'
+        with:
+          name: p8-scripted-reference
+          path: /tmp/p8/
+          retention-days: 14
       - name: Exercise all recorded P5.6 planning goals through Goose without inference
         if: runner.os == 'Linux'
         env:
