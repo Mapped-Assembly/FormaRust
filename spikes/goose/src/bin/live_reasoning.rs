@@ -1396,14 +1396,46 @@ fn generic_machine(
     )
 }
 
+/// Transfer control without carrying prior messages or a stale observation base.
+fn begin_handoff(runtime: &Runtime, next: String) -> Value {
+    let mut session = runtime.session.lock().unwrap();
+    let mut state = session.trace.lock().unwrap();
+    let boundary = json!({
+        "timeline_index": state.timeline.len(),
+        "conversation": session.conversation,
+        "objective": next,
+    });
+    state.last_observation = None;
+    state.last_revision = None;
+    state.observed_after_motion = false;
+    drop(state);
+    session.conversation = Conversation::empty();
+    session.conversation.push(
+        Message::user()
+            .with_text(next)
+            .with_generated_id_if_missing(),
+    );
+    boundary
+}
+
 async fn run_generic(args: &[String], settle: bool) -> Result<()> {
     // Register before blocking native startup, so early Ctrl-C is retained.
     let mut interrupt = tokio::spawn(tokio::signal::ctrl_c());
     tokio::task::yield_now().await;
+    let handoff = if args.len() == 6 && args[4] == "--handoff" {
+        let next = std::fs::read_to_string(&args[5])?;
+        if next.trim().is_empty() || next.len() > 16384 {
+            bail!("Invalid handoff objective");
+        }
+        Some(next)
+    } else {
+        None
+    };
+    let args = if handoff.is_some() { &args[..4] } else { args };
     let vision = args.len() == 5 && args[4] == "--vision";
     let args = if vision { &args[..4] } else { args };
     let [binary, package, request, objective_path] = args else {
-        bail!("usage: live_reasoning --session BINARY PACKAGE.json OBSERVATION.json OBJECTIVE.txt [--vision]");
+        bail!("usage: live_reasoning --session BINARY PACKAGE.json OBSERVATION.json OBJECTIVE.txt [--vision | --handoff SECOND.txt]");
     };
     let objective = std::fs::read_to_string(objective_path)?;
     if objective.trim().is_empty() || objective.len() > 16384 {
@@ -1469,11 +1501,11 @@ async fn run_generic(args: &[String], settle: bool) -> Result<()> {
         effects: Mutex::new(0),
     };
     let cancel = CancellationToken::new();
-    let machine = generic_machine(provider, &model, limits, vision, cancel.clone());
+    let machine = generic_machine(provider.clone(), &model, limits, vision, cancel.clone());
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
     let emitter = Emitter::new(tx, cancel.clone());
     let drain = tokio::spawn(async move { while rx.recv().await.is_some() {} });
-    let run = if let Err(error) = initialization {
+    let mut run = if let Err(error) = initialization {
         // Preserve the same auditable session envelope even when initialization
         // fails. No provider call may follow an unconfirmed starting state.
         Ok(Err(error))
@@ -1486,6 +1518,28 @@ async fn run_generic(args: &[String], settle: bool) -> Result<()> {
             }
         }
     };
+    // A fresh conversation inherits only measured state through observe.
+    // Keep one physical process, deadline, trace, usage and budget for both roles.
+    let mut transfer = None;
+    if let Some(next) = handoff {
+        let ready = {
+            let state = trace.lock().unwrap();
+            matches!(&run, Ok(Ok(_))) && !state.terminal && state.observed_after_motion
+        };
+        if ready {
+            transfer = Some(begin_handoff(&runtime, next));
+            let second = generic_machine(provider, &model, limits, vision, cancel.clone());
+            let remaining =
+                Duration::from_secs(limits.wall_seconds).saturating_sub(started.elapsed());
+            run = tokio::select! {
+                result = tokio::time::timeout(remaining,second.run(&runtime,"embodied-probe",&emitter)) => result,
+                signal = &mut interrupt => {
+                    signal??;
+                    Ok(Err(anyhow::anyhow!("Session cancelled by operator")))
+                }
+            };
+        }
+    }
     interrupt.abort();
     cancel.cancel();
     drop(emitter);
@@ -1500,7 +1554,7 @@ async fn run_generic(args: &[String], settle: bool) -> Result<()> {
     println!(
         "{}",
         serde_json::to_string_pretty(&json!({
-            "format":"forma.embodied-agent-session","version":1,"model":model,"objective":objective,
+            "format":"forma.embodied-agent-session","version":1,"model":model,"objective":objective,"handoff":transfer,
             "initial":initial,"final_state":final_state.as_ref().ok(),
             "final_error":final_state.as_ref().err().map(ToString::to_string),
             "trace":&*trace,"limits":limits,"conversation":conversation,"usage":usage,

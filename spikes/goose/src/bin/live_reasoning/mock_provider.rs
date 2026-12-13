@@ -119,3 +119,58 @@ async fn offline_provider_contract() {
         }
     }
 }
+
+#[tokio::test]
+#[ignore = "requires the native gantry fixture, run by the Goose workflow"]
+async fn offline_provider_contract_handoff() {
+    let fixture = std::env::var("FORMA_TRAJECTORY_FIXTURE").unwrap();
+    let mut s = session();
+    s.physical = Some(Arc::new(Mutex::new(
+        Physical::start(
+            &std::env::var("FORMA_TEST_BINARY").unwrap(),
+            &format!("{fixture}/machine-package.json"),
+            &format!("{fixture}/observation.json"),
+        )
+        .unwrap(),
+    )));
+    let limits = s.limits;
+    let trace = s.trace.clone();
+    let runtime = Runtime {
+        session: Mutex::new(s),
+        usage: Mutex::new(vec![]),
+        effects: Mutex::new(0),
+    };
+    let cancel = CancellationToken::new();
+    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+    let emitter = Emitter::new(tx, cancel.clone());
+    let mut revision = 0;
+    for role in ["sender", "receiver"] {
+        let boundary = begin_handoff(&runtime, role.into());
+        if role == "receiver" {
+            assert_eq!(boundary["timeline_index"], 3);
+            assert!(boundary["conversation"].to_string().contains("sender"));
+            let session = runtime.session.lock().unwrap();
+            let prompt = serde_json::to_string(&session.conversation).unwrap();
+            assert!(prompt.contains("receiver") && !prompt.contains("sender"));
+            assert!(trace.lock().unwrap().last_revision.is_none());
+        }
+        let machine = generic_machine(
+            Arc::new(Offline(AtomicUsize::new(0))),
+            "offline",
+            limits,
+            false,
+            cancel.clone(),
+        );
+        tokio::time::timeout(Duration::from_secs(20), machine.run(&runtime, "embodied-probe", &emitter))
+            .await
+            .unwrap()
+            .unwrap();
+        let state = trace.lock().unwrap();
+        assert!(state.last_revision.unwrap() > revision);
+        revision = state.last_revision.unwrap();
+    }
+    let state = trace.lock().unwrap();
+    assert_eq!(state.reported_tokens, 96);
+    assert_eq!(state.inference_requests, 8);
+    assert_eq!(state.timeline.len(), 6);
+}
