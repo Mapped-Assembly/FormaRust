@@ -1,0 +1,6 @@
+# Working copies are restored from frozen hashes and existing content-addressed
+# baseline blobs. Published sessions will be compressed without changing bytes.
+prepared/*/*/fixture/
+live-*/*/fixture/
+**/render-input.json
+references/*/input/
