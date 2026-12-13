@@ -147,6 +147,11 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             return Err("Build forma-service with --features mujoco for native execution".into());
         }
     }
+    if args.as_slice() == ["plan-production"] {
+        let order: forma_core::production::Order = serde_json::from_reader(io::stdin().lock())?;
+        println!("{}", serde_json::to_string(&order.plan()?)?);
+        return Ok(());
+    }
     if args.as_slice() == ["eco-evaluate"] {
         #[derive(serde::Deserialize)]
         #[serde(deny_unknown_fields)]
@@ -166,7 +171,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let valid = matches!(args.as_slice(), [mode, _] if mode == "import-oi")
         || matches!(args.as_slice(), [mode] if mode == "validate");
     if !valid {
-        return Err("Usage: forma-service serve [--port 0] [--allow-origin http://localhost:5173] | import-oi <scene-id> | validate | eco-evaluate | package export/import (see docs/native-scene-packages.md) | execute <package.json> <task.json>".into());
+        return Err("Usage: forma-service serve [--port 0] [--allow-origin http://localhost:5173] | import-oi <scene-id> | validate | plan-production | eco-evaluate | package export/import (see docs/native-scene-packages.md) | execute <package.json> <task.json>".into());
     }
     let mut input = String::new();
     io::stdin().read_to_string(&mut input)?;
