@@ -1,0 +1,16 @@
+{
+  "goal": {"aligned": 2},
+  "clearance_per_side_m": 0.00045,
+  "key_width_m": 0.022,
+  "jaw_width_m": 0.028,
+  "base_length_m": 0.130,
+  "jaw_length_m": 0.112,
+  "key_length_m": 0.102,
+  "stock": {
+    "spacer-A": {"offset_y_m": -0.034, "return_site_mjcf_m": [0.21, -0.35, 0.12], "pull_tcp_scene_m": [0.21, 0.12, -0.18]},
+    "spacer-B": {"offset_y_m": 0.034, "return_site_mjcf_m": [0.21, 0.35, 0.12], "pull_tcp_scene_m": [0.21, 0.12, 0.18]}
+  },
+  "return_slack_m": 0.500,
+  "min_alignment_shift_m": 0.001,
+  "max_idle_shift_m": 0.0001
+}

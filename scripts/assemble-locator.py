@@ -39,10 +39,20 @@ def box(
         geom.set("mass", str(mass))
 
 
-def prepare(root: Path, source: Path, load: Json | None = None) -> Json:
+def prepare(root: Path, source: Path, load: Json | None = None, batch: Json | None = None) -> Json:
     """Build the initial stock scene with optional load instrumentation and native guards."""
     job = json.loads(source.read_text())
     base, join = job["base"], job["join"]
+    if batch:
+        job["batch"] = batch
+        join["clearance_per_side_m"] = batch["clearance_per_side_m"]
+        join["key_size_m"][0] = batch["key_width_m"]
+        delta = (batch["jaw_width_m"] - join["jaw_size_m"][0]) / 2
+        join["jaw_size_m"][0] = batch["jaw_width_m"]
+        join["sockets_x_m"] = {slot: x + math.copysign(delta, x) for slot, x in join["sockets_x_m"].items()}
+        base["size_m"][1] = batch["base_length_m"]
+        join["jaw_size_m"][1] = join["lip_size_m"][1] = batch["jaw_length_m"]
+        join["key_size_m"][1] = batch["key_length_m"]
     if join["kind"] != "gravity_seated_rectangular_key" or len(join["sockets_x_m"]) != 2:
         raise ValueError("Expected a two-pocket keyed bed")
     template = ROOT / "grasp-gantry"
@@ -180,6 +190,33 @@ def prepare(root: Path, source: Path, load: Json | None = None) -> Json:
         )
         for site in ("pull_point", "guide", "working_point"):
             ET.SubElement(cable, "site", site=site)
+        if batch:
+            tendons = xml.find("tendon")
+            assert tendons is not None
+            for name, line in batch["stock"].items():
+                origin = list(center)
+                origin[1] += line["offset_y_m"]
+                part = ET.SubElement(world, "body", name=name, pos=xyz(origin))
+                ET.SubElement(part, "freejoint", name=name + "_joint")
+                box(part, name + "_face", size, [0, 0, 0], ".8 .65 .4 1", load["blank_mass_kg"])
+                ET.SubElement(part, "site", name=name + "_point", pos="0 0 0")
+                bind(part, size)
+                guide = list(load["guide_mjcf_m"])
+                guide[1] += line["offset_y_m"]
+                pulley = line["return_site_mjcf_m"]
+                ET.SubElement(world, "site", name=name + "_guide", pos=xyz(guide))
+                ET.SubElement(world, "site", name=name + "_return", pos=xyz(pulley))
+                slack = math.dist(origin, guide) + math.dist(guide, pulley) + batch["return_slack_m"]
+                line.update(guide_mjcf_m=guide, slack_length_m=slack)
+                tendon = ET.SubElement(
+                    tendons,
+                    "spatial",
+                    name=name + "_alignment",
+                    stiffness=str(load["stiffness_n_m"]),
+                    springlength=f"0 {slack}",
+                )
+                for site in (name + "_point", name + "_guide", name + "_return", "working_point"):
+                    ET.SubElement(tendon, "site", site=site)
     xml.write(folder / "model.xml")
     config["gripper_contact"]["objects"] = list(job["parts"])
     next(a for a in package["actions"] if a["handler"] == "grip")["completion"]["bilateral"]["objects"] = (
