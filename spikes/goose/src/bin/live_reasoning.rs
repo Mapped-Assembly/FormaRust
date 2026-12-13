@@ -1532,7 +1532,7 @@ async fn run_generic(args: &[String], settle: bool) -> Result<()> {
             let remaining =
                 Duration::from_secs(limits.wall_seconds).saturating_sub(started.elapsed());
             run = tokio::select! {
-                result = tokio::time::timeout(remaining,second.run(&runtime,"embodied-handoff",&emitter)) => result,
+                result = tokio::time::timeout(remaining,second.run(&runtime,"embodied-probe",&emitter)) => result,
                 signal = &mut interrupt => {
                     signal??;
                     Ok(Err(anyhow::anyhow!("Session cancelled by operator")))

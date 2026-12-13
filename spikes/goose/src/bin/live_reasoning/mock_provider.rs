@@ -161,7 +161,7 @@ async fn offline_provider_contract_handoff() {
             false,
             cancel.clone(),
         );
-        tokio::time::timeout(Duration::from_secs(20), machine.run(&runtime, role, &emitter))
+        tokio::time::timeout(Duration::from_secs(20), machine.run(&runtime, "embodied-probe", &emitter))
             .await
             .unwrap()
             .unwrap();

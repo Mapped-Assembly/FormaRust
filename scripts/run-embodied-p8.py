@@ -46,6 +46,10 @@ def live(args: argparse.Namespace, path: Path, spec: Json) -> Json:
 
 def check_negatives(session: Json, spec: Json) -> None:
     """Exercise fail-closed scoring with counterfactual evidence in memory."""
+    if spec["family"] == "selection":
+        swapped = dict(spec, first=spec["other"], other=spec["first"])
+        if score(session, swapped)["passed"]:
+            raise AssertionError("Wrong semantic target accepted")
     if spec["team"] and score(dict(session, handoff=None), spec)["passed"]:
         raise AssertionError("Missing handoff accepted")
     if score(dict(session, protocol_completed=False), spec)["passed"]:
