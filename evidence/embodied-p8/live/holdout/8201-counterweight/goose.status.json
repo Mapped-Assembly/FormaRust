@@ -1,0 +1,12 @@
+{
+  "command": [
+    "spikes/goose/target/debug/live_reasoning",
+    "--session",
+    "target/release/forma-service",
+    "evidence/embodied-p8/live/holdout/8201-counterweight/fixture/machine-package.json",
+    "evidence/embodied-p8/live/holdout/8201-counterweight/fixture/observation.json",
+    "evidence/embodied-p8/live/holdout/8201-counterweight/role-0.txt"
+  ],
+  "exit_code": 0,
+  "wall_s": 120.77950157199999
+}

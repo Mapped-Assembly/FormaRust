@@ -1,0 +1,14 @@
+{
+  "command": [
+    "spikes/goose/target/debug/live_reasoning",
+    "--session",
+    "target/release/forma-service",
+    "evidence/embodied-p8/live/holdout/8201-handoff/fixture/machine-package.json",
+    "evidence/embodied-p8/live/holdout/8201-handoff/fixture/observation.json",
+    "evidence/embodied-p8/live/holdout/8201-handoff/role-0.txt",
+    "--handoff",
+    "evidence/embodied-p8/live/holdout/8201-handoff/role-1.txt"
+  ],
+  "exit_code": 1,
+  "wall_s": 195.069788497
+}

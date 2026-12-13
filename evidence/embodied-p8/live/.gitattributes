@@ -1,0 +1,3 @@
+* -text
+# Bundled third-party shader literals retain upstream whitespace.
+playback/**/index.html whitespace=-trailing-space

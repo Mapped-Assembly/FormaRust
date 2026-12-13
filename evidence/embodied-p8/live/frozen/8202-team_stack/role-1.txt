@@ -1,0 +1,1 @@
+Stack the orange block on the blue block at green. Lift transported blocks at least 35 mm for half a second. Release, withdraw and verify half a second of rest.

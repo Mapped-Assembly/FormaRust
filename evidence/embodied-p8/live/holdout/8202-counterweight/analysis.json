@@ -1,0 +1,455 @@
+{
+  "seed": 8202,
+  "family": "counterweight",
+  "strict_success": true,
+  "evaluation": {
+    "passed": true,
+    "checks": {
+      "base": true,
+      "base_undisturbed": true,
+      "part-d4f2_support": true,
+      "part-d4f2_clear": true
+    },
+    "placements": {
+      "base": {
+        "passed": true,
+        "kind": "object_placement",
+        "checks": {
+          "protocol_completed": true,
+          "no_terminal_fault": true,
+          "time_advanced": true,
+          "completed_action": true,
+          "lifted": true,
+          "retained": true,
+          "released": true,
+          "positioned": true,
+          "resting_height": true,
+          "final_settled": true,
+          "settling_dwell": true
+        },
+        "metrics": {
+          "maximum_lift_m": 0.04723045799545536,
+          "retention_s": 4.398000000000391,
+          "final_settling_s": 2.7620000000009224,
+          "horizontal_error_m": 3.13011984434228e-05,
+          "height_error_m": 7.977229422193033e-05
+        },
+        "observations": 714,
+        "failures": [],
+        "source": "independent_trace_evaluation"
+      }
+    }
+  },
+  "replay": {
+    "passed": true,
+    "commands_replayed": 35,
+    "provider_calls": 0,
+    "comparison": "Full ordered receipts and scoped observations; exact integers, float abs 1e-8 / rel 1e-9"
+  },
+  "failure": null,
+  "protocol_completed": true,
+  "runner_status": "scored",
+  "runner_error": null,
+  "final_state_available": true,
+  "final_error": null,
+  "failure_classifications": [],
+  "physical_checks": {
+    "base.time_advanced": true,
+    "base.completed_action": true,
+    "base.lifted": true,
+    "base.retained": true,
+    "base.released": true,
+    "base.positioned": true,
+    "base.resting_height": true,
+    "base.final_settled": true,
+    "base.settling_dwell": true,
+    "base_undisturbed": true,
+    "part-d4f2_support": true,
+    "part-d4f2_clear": true
+  },
+  "physical_checks_passed": true,
+  "tokens": {
+    "input_tokens": 429360,
+    "cache_read_input_tokens": 388608,
+    "output_tokens": 3554,
+    "total_tokens": 432914
+  },
+  "estimated_cost_usd": 0.504684,
+  "inference_requests": 33,
+  "reported_responses": 33,
+  "usage_complete": true,
+  "wall_s": 101.18094496,
+  "trial_wall_s": 106.34398026300005,
+  "recorded_simulation_s": 14.210000000001415,
+  "tool_counts": {
+    "observe": 11,
+    "get_capabilities": 1,
+    "inspect_object": 1,
+    "check_grasp_feasibility": 1,
+    "plan_trajectory": 5,
+    "check_trajectory_feasibility": 6,
+    "move_end_effector": 3,
+    "execute_planned_step": 3,
+    "set_gripper": 2,
+    "wait": 2
+  },
+  "tool_calls": 35,
+  "recorded_events": 35,
+  "limits": {
+    "effects": 256,
+    "tools": 100,
+    "mutations": 40,
+    "wall_seconds": 240,
+    "requests": 80,
+    "output_tokens_per_request": 4096,
+    "reported_tokens": 1000000
+  },
+  "faults": [],
+  "physical_guard_faults": [],
+  "tool_failures": [],
+  "grasp_attempts": [
+    {
+      "index": 12,
+      "status": "completed",
+      "object": "part-d4f2"
+    }
+  ],
+  "recoveries": [],
+  "reclosures_without_release": [],
+  "planner_statuses": {
+    "contact_review_required": 2,
+    "plan_found": 3
+  },
+  "handoff": null,
+  "holding_statuses": {
+    "unavailable": 714
+  },
+  "holding_loss_observed": false,
+  "model": "gpt-5.5",
+  "objective": "Use one block as a weight to sustain 0.40\u20130.60 N on the green plate under Earth gravity. Leave the other undisturbed. Lift transported blocks at least 35 mm for half a second. Release, withdraw and verify half a second of rest.",
+  "metrics": {
+    "maximum_lift_m": 0.04723045799545536,
+    "retention_s": 4.398000000000391,
+    "final_settling_s": 2.7620000000009224,
+    "horizontal_error_m": 3.13011984434228e-05,
+    "height_error_m": 7.977229422193033e-05
+  },
+  "timeline": [
+    {
+      "index": 0,
+      "tool": "observe",
+      "action": null,
+      "status": "returned",
+      "start": 0.0,
+      "end": 0.0,
+      "samples": 1
+    },
+    {
+      "index": 1,
+      "tool": "get_capabilities",
+      "action": null,
+      "status": "returned",
+      "start": 0.0,
+      "end": 0.0,
+      "samples": 0
+    },
+    {
+      "index": 2,
+      "tool": "inspect_object",
+      "action": null,
+      "status": "returned",
+      "start": 0.0,
+      "end": 0.0,
+      "samples": 0
+    },
+    {
+      "index": 3,
+      "tool": "check_grasp_feasibility",
+      "action": null,
+      "status": "bilateral_geometry_candidate",
+      "start": 0.0,
+      "end": 0.0,
+      "samples": 0
+    },
+    {
+      "index": 4,
+      "tool": "plan_trajectory",
+      "action": null,
+      "status": "contact_review_required",
+      "start": 0.0,
+      "end": 0.0,
+      "samples": 0
+    },
+    {
+      "index": 5,
+      "tool": "check_trajectory_feasibility",
+      "action": null,
+      "status": "completed_with_contact_changes",
+      "start": 0.0,
+      "end": 0.0,
+      "samples": 0
+    },
+    {
+      "index": 6,
+      "tool": "move_end_effector",
+      "action": "arm_joints",
+      "status": "completed",
+      "start": 0.0,
+      "end": 2.503999999999946,
+      "samples": 127
+    },
+    {
+      "index": 7,
+      "tool": "observe",
+      "action": null,
+      "status": "returned",
+      "start": 2.503999999999946,
+      "end": 2.503999999999946,
+      "samples": 1
+    },
+    {
+      "index": 8,
+      "tool": "check_trajectory_feasibility",
+      "action": null,
+      "status": "completed_without_observed_contact_changes",
+      "start": 2.503999999999946,
+      "end": 2.503999999999946,
+      "samples": 0
+    },
+    {
+      "index": 9,
+      "tool": "plan_trajectory",
+      "action": null,
+      "status": "plan_found",
+      "start": 2.503999999999946,
+      "end": 2.503999999999946,
+      "samples": 0
+    },
+    {
+      "index": 10,
+      "tool": "execute_planned_step",
+      "action": "arm_joints",
+      "status": "completed",
+      "start": 2.503999999999946,
+      "end": 3.5799999999998273,
+      "samples": 55
+    },
+    {
+      "index": 11,
+      "tool": "observe",
+      "action": null,
+      "status": "returned",
+      "start": 3.5799999999998273,
+      "end": 3.5799999999998273,
+      "samples": 1
+    },
+    {
+      "index": 12,
+      "tool": "set_gripper",
+      "action": "close_gripper",
+      "status": "completed",
+      "start": 3.5799999999998273,
+      "end": 4.613999999999714,
+      "samples": 53
+    },
+    {
+      "index": 13,
+      "tool": "observe",
+      "action": null,
+      "status": "returned",
+      "start": 4.613999999999714,
+      "end": 4.613999999999714,
+      "samples": 1
+    },
+    {
+      "index": 14,
+      "tool": "check_trajectory_feasibility",
+      "action": null,
+      "status": "completed_without_observed_contact_changes",
+      "start": 4.613999999999714,
+      "end": 4.613999999999714,
+      "samples": 0
+    },
+    {
+      "index": 15,
+      "tool": "plan_trajectory",
+      "action": null,
+      "status": "plan_found",
+      "start": 4.613999999999714,
+      "end": 4.613999999999714,
+      "samples": 0
+    },
+    {
+      "index": 16,
+      "tool": "execute_planned_step",
+      "action": "arm_joints",
+      "status": "completed",
+      "start": 4.613999999999714,
+      "end": 6.093999999999551,
+      "samples": 75
+    },
+    {
+      "index": 17,
+      "tool": "observe",
+      "action": null,
+      "status": "returned",
+      "start": 6.093999999999551,
+      "end": 6.093999999999551,
+      "samples": 1
+    },
+    {
+      "index": 18,
+      "tool": "wait",
+      "action": null,
+      "status": "returned",
+      "start": 6.093999999999551,
+      "end": 6.593999999999496,
+      "samples": 26
+    },
+    {
+      "index": 19,
+      "tool": "observe",
+      "action": null,
+      "status": "returned",
+      "start": 6.593999999999496,
+      "end": 6.593999999999496,
+      "samples": 1
+    },
+    {
+      "index": 20,
+      "tool": "check_trajectory_feasibility",
+      "action": null,
+      "status": "completed_with_contact_changes",
+      "start": 6.593999999999496,
+      "end": 6.593999999999496,
+      "samples": 0
+    },
+    {
+      "index": 21,
+      "tool": "plan_trajectory",
+      "action": null,
+      "status": "contact_review_required",
+      "start": 6.593999999999496,
+      "end": 6.593999999999496,
+      "samples": 0
+    },
+    {
+      "index": 22,
+      "tool": "move_end_effector",
+      "action": "arm_joints",
+      "status": "completed",
+      "start": 6.593999999999496,
+      "end": 9.871999999999966,
+      "samples": 165
+    },
+    {
+      "index": 23,
+      "tool": "observe",
+      "action": null,
+      "status": "returned",
+      "start": 9.871999999999966,
+      "end": 9.871999999999966,
+      "samples": 1
+    },
+    {
+      "index": 24,
+      "tool": "check_trajectory_feasibility",
+      "action": null,
+      "status": "completed_with_contact_changes",
+      "start": 9.871999999999966,
+      "end": 9.871999999999966,
+      "samples": 0
+    },
+    {
+      "index": 25,
+      "tool": "move_end_effector",
+      "action": "arm_joints",
+      "status": "completed",
+      "start": 9.871999999999966,
+      "end": 10.948000000000325,
+      "samples": 55
+    },
+    {
+      "index": 26,
+      "tool": "observe",
+      "action": null,
+      "status": "returned",
+      "start": 10.948000000000325,
+      "end": 10.948000000000325,
+      "samples": 1
+    },
+    {
+      "index": 27,
+      "tool": "set_gripper",
+      "action": "open_gripper",
+      "status": "completed",
+      "start": 10.948000000000325,
+      "end": 11.98200000000067,
+      "samples": 53
+    },
+    {
+      "index": 28,
+      "tool": "observe",
+      "action": null,
+      "status": "returned",
+      "start": 11.98200000000067,
+      "end": 11.98200000000067,
+      "samples": 1
+    },
+    {
+      "index": 29,
+      "tool": "check_trajectory_feasibility",
+      "action": null,
+      "status": "completed_without_observed_contact_changes",
+      "start": 11.98200000000067,
+      "end": 11.98200000000067,
+      "samples": 0
+    },
+    {
+      "index": 30,
+      "tool": "plan_trajectory",
+      "action": null,
+      "status": "plan_found",
+      "start": 11.98200000000067,
+      "end": 11.98200000000067,
+      "samples": 0
+    },
+    {
+      "index": 31,
+      "tool": "execute_planned_step",
+      "action": "arm_joints",
+      "status": "completed",
+      "start": 11.98200000000067,
+      "end": 13.710000000001248,
+      "samples": 88
+    },
+    {
+      "index": 32,
+      "tool": "observe",
+      "action": null,
+      "status": "returned",
+      "start": 13.710000000001248,
+      "end": 13.710000000001248,
+      "samples": 1
+    },
+    {
+      "index": 33,
+      "tool": "wait",
+      "action": null,
+      "status": "returned",
+      "start": 13.710000000001248,
+      "end": 14.210000000001415,
+      "samples": 26
+    },
+    {
+      "index": 34,
+      "tool": "observe",
+      "action": null,
+      "status": "returned",
+      "start": 14.210000000001415,
+      "end": 14.210000000001415,
+      "samples": 1
+    }
+  ],
+  "model_sha256": "098d8e9df45e8b80207ec3606d391607bd371be19584ab1845adb7182fd6126d"
+}
