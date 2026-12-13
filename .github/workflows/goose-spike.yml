@@ -14,6 +14,8 @@ on:
       - 'scripts/check-embodied-p9.py'
       - 'scripts/run-embodied-p9.py'
       - 'scripts/run-production.py'
+      - 'scripts/assemble-locator.py'
+      - 'fixtures/grasp-gantry/**'
       - 'fixtures/production/**'
       - 'scripts/verify-embodied-p5-feasibility.py'
       - 'evidence/embodied-p8/live/holdout/**'
@@ -74,6 +76,17 @@ jobs:
           cargo test --locked --manifest-path spikes/goose/Cargo.toml --bin live_reasoning offline_provider_contract -- --ignored
           cargo test --locked --manifest-path spikes/goose/Cargo.toml --bin live_reasoning replan_from_observations -- --ignored
           python scripts/replay-embodied-session.py "$FORMA_TEST_BINARY" "$FORMA_TRAJECTORY_FIXTURE" "$FORMA_PLAN_RECORD" /tmp/plan-replay.json
+      - name: Assemble and replay the unverified twin-stop locator
+        if: runner.os == 'Linux'
+        env:
+          LD_LIBRARY_PATH: /tmp/forma-mujoco
+        run: python scripts/assemble-locator.py target/release/forma-service /tmp/locator
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os == 'Linux'
+        with:
+          name: golden-epic-locator-assembly
+          path: /tmp/locator/
+          retention-days: 14
       - name: Assemble and verify the P10 modular weight without inference
         if: runner.os == 'Linux'
         env:
