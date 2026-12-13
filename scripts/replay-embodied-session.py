@@ -37,9 +37,12 @@ def compare(a: Any, b: Any, path: str = "$") -> None:
 def replay(binary: Path, fixture: Path, session: dict[str, Any]) -> dict[str, Any]:
     """Replay the ordered canonical protocol and compare every result."""
     commands = 0
+    launch = [str(binary.resolve()), "interactive", str(fixture / "machine-package.json"),
+              str(fixture / "observation.json")]
+    if "vision" in session["trace"]:
+        launch.append("--scoped-vision")
     with subprocess.Popen(
-        [str(binary.resolve()), "interactive", str(fixture / "machine-package.json"),
-         str(fixture / "observation.json")],
+        launch,
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
     ) as child:
         try:
@@ -64,7 +67,7 @@ def replay(binary: Path, fixture: Path, session: dict[str, Any]) -> dict[str, An
                 raise RuntimeError("Runtime not ready")
             compare(call({"op": "observe"})["result"], session["initial"], "initial")
             allowed = {
-                "observe", "check_reachability", "check_grasp_feasibility",
+                "observe", "capture_image", "check_reachability", "check_grasp_feasibility",
                 "check_trajectory_feasibility", "plan_trajectory", "move_end_effector",
                 "set_gripper", "wait", "settle", "dispatch",
             }
