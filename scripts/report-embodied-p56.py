@@ -111,7 +111,8 @@ def measure(folder, row, evaluator):
         grasp_count=len(grasps), failed_grasp_count=len(failures), recoveries=recoveries,
         metrics=evaluation["metrics"], evaluation_failures=evaluation["failures"],
         planning=dict(calls=plans, executions=executions, replans=replans),
-        holding=dict(sampled_statuses=dict(Counter(h["status"] for h in holds)),
+        tool_counts=dict(Counter(e.get("tool", "unclassified") for e in timeline)),
+        holding=dict(sample_count=len(holds), sampled_statuses=dict(Counter(h["status"] for h in holds)),
             loss_observed=any(h.get("loss_latched") for h in holds),
             peak_translation_mm=measured_peak(holds, "peak_translation_mm"),
             peak_rotation_deg=measured_peak(holds, "peak_rotation_deg")),
@@ -171,27 +172,54 @@ def main():
             collision_penetration_failures=sum(bool(r.get("collision_penetration_failures")) for r in rows),
             other_terminal_failures=sum(bool(r.get("other_terminal_faults")) for r in rows),
             grasp_successes=sum(r.get("grasp_count", 0) for r in rows),
+            seeds_with_grasp=sum(r.get("grasp_count", 0) > 0 for r in rows),
+            failed_grasps=sum(r.get("failed_grasp_count", 0) for r in rows),
             retained_lift_seeds=sum(r.get("metrics", {}).get("retention_s", 0) >= .5-1e-9 for r in rows),
             verified_grasp_recoveries=sum(x["verified"] for r in rows for x in r.get("recoveries", [])),
             planner_calls=sum(len(r.get("planning", {}).get("calls", [])) for r in rows),
             executed_planned_steps=sum(len(r.get("planning", {}).get("executions", [])) for r in rows),
+            planner_statuses=dict(Counter(x.get("status") for r in rows for x in r.get("planning", {}).get("calls", []))),
             successful_replanned_steps=sum(x["successful_step"] for r in rows for x in r.get("planning", {}).get("replans", [])))
     (a.root / "summary.json").write_text(json.dumps(cohorts, indent=2) + "\n")
     lines = ["# P5.6 — autonomous embodied agent benchmark", "",
              "Original seeds 5101–5112; GPT-5.5; approved combined monitored allocation **$15**.",
              "Baseline: strict **1/12**, physical **2/12**. Original evidence is unchanged.", "",
+             f"**Result: A {cohorts['A']['strict_success']}/12 strict and {cohorts['A']['physical_success']}/12 physical; "
+             f"B {cohorts['B']['strict_success']}/12 strict and {cohorts['B']['physical_success']}/12 physical. "
+             f"{sum(cohorts[e]['replay_passed'] for e in ('A', 'B'))}/24 autonomous recordings replayed successfully.**",
+             "Both suites were independently physically feasible (12/12 each) before inference.",
+             "**This is a budget-constrained result, not evidence that either fixture suite is infeasible.**",
+             "A/5101 stopped after the monitor error; A/5102 hit its external allocation; the other 22 hit their request-boundary allocation.",
+             "No autonomous task-success GIF exists. A retained-lift subtask and a separately labeled credential-free placement success are shown below.", "",
+             "Source/binaries: [original freeze](freeze.json), [approved budget-gate agent](budget-agent-freeze.json).",
+             "Validation: [final evidence audit](checks/final-evidence-audit.json), [physical preflight](preflight.md).",
+             "The final audit verifies all 24 autonomous and 27 complete reference replays, all 588 live fixture files, and journal/session/cost consistency.", "",
              "| Metric | A: frozen fixtures | B: V3 hold-2n |", "|---|---:|---:|"]
     for field in ("attempted", "completed", "strict_success", "physical_success", "replay_passed", "physical_guard_failures", "collision_penetration_failures",
-                  "other_terminal_failures", "grasp_successes", "retained_lift_seeds",
+                  "other_terminal_failures", "grasp_successes", "seeds_with_grasp", "failed_grasps", "retained_lift_seeds",
                   "verified_grasp_recoveries", "planner_calls", "executed_planned_steps",
                   "successful_replanned_steps", "estimated_cost_usd", "wall_s"):
         lines.append(f"| {field} | {cohorts['A'][field]} | {cohorts['B'][field]} |")
     for key in cohorts["A"]["tokens"]:
         lines.append(f"| {key} | {cohorts['A']['tokens'][key]} | {cohorts['B']['tokens'][key]} |")
+    lines += ["", f"Wilson 95% interval for each observed strict rate: **0%–{100*cohorts['A']['wilson_95'][1]:.1f}%**.",
+              "The fixed, historically studied seeds and budget-censored stops do not support a general reliability claim.",
+              f"Planner outcomes: A `{cohorts['A']['planner_statuses']}`; B `{cohorts['B']['planner_statuses']}`.",
+              "No `execute_planned_step` was dispatched, including after B's one `plan_found`. Direct authorized arm/gripper actions are distinct from planned-step execution.",
+              "A/5108 achieved a 57.33 mm lift and 0.606 s retained lift, but not placement. B completed seven target closures across six seeds, with no qualifying retained lift.",
+              "No sampled controller loss was latched. B's hold samples are closure-baseline reports without measured slip peaks; slip remains **unknown**, not zero.",
+              "No verified grasp recovery reached the retained-lift criterion. B/5110 re-established closure after failure, but did not establish retained lift.", ""]
     lines += ["", "**Budget accounting:** interrupted requests in A/5101 and A/5102 have no usage records.",
               "The operator approved a **$4 total reserve within the original $15 total** to continue the other seeds.",
               "Reported-token cost above excludes this reserve; the reserve is not a billing receipt.",
               "See `continuation-2/status.json` for reported cost plus reserved cost.", ""]
+    total_reported = sum(cohorts[e]["estimated_cost_usd"] for e in ("A", "B"))
+    lines += [f"Combined reported-token estimate: **${total_reported:.4f}**; with the approved reserve: "
+              f"**${total_reported+4:.4f} / $15**. Total session wall time: "
+              f"**{sum(cohorts[e]['wall_s'] for e in ('A', 'B'))/60:.2f} minutes**.",
+              f"There were {sum(r.get('inference_requests') or 0 for e in ('A', 'B') for r in cohorts[e]['trials'])} "
+              f"prepared inference requests and {sum(r.get('reported_responses') or 0 for e in ('A', 'B') for r in cohorts[e]['trials'])} "
+              "metered responses. The two interrupted requests remain unreconciled.", ""]
     lines += ["", "## Per-seed comparison", "",
               "| Seed | Baseline strict / physical | A strict / physical / replay | B strict / physical / replay |",
               "|---|---|---|---|"]
@@ -204,8 +232,20 @@ def main():
             else:
                 cells.append(" / ".join("PASS" if r[k] else "FAIL" for k in ("strict_success", "physical_success", "replay_passed")))
         lines.append(f"| {seed} | {'PASS' if seed == 5103 else 'FAIL'} / {'PASS' if seed in (5103, 5112) else 'FAIL'} | {' | '.join(cells)} |")
+    for e in ("A", "B"):
+        lines += ["", f"### Experiment {e}: per-seed measurements", "",
+                  "| Seed | Target closures | Retention s | Slip peak mm | Planner calls | Tokens | Est. USD | Wall s |",
+                  "|---|---:|---:|---|---:|---:|---:|---:|"]
+        for r in cohorts[e]["trials"]:
+            if "unavailable" in r:
+                continue
+            slip = r["holding"]["peak_translation_mm"]
+            lines.append(f"| {r['seed']} | {r['grasp_count']} | {r['metrics'].get('retention_s', 0):.3f} | "
+                         f"{'unknown' if slip is None else f'{slip:.3f}'} | {len(r['planning']['calls'])} | "
+                         f"{r['tokens']['total_tokens']} | {r['estimated_cost_usd']:.4f} | {r['wall_s']:.2f} |")
     lines += ["", "## Independent feasibility attempts", "",
               "These are credential-free reference runs, not autonomous successes. Interrupted attempts remain in the record.",
+              "The failed unaligned A/5111 and B/5111 approaches each exceeded the unchanged 3 mm penetration guard (3.044056 mm). Unaligned B/5112 had a regulated closure timeout with completed command unloading. All three failures replayed; see [preflight](preflight.md).",
               "", "| Attempt | Seed | Physical | Replay |", "|---|---|---|---|"]
     for r in reference_rows:
         lines.append(f"| {r['attempt']} | {r['seed']} | {r['physical_passed']} | {r['replay_passed']} |")
@@ -218,6 +258,8 @@ def main():
         "- Contact is not automatically a collision failure. Physical guard faults and controller faults are reported separately; sampled observations do not certify continuous clearance.",
         "- Costs are reported-token list-price estimates, not billing reconciliation. The allocation monitor is not a hard billing cap.",
         "- A/5101 and A/5102 were interrupted under external monitoring. With explicit operator approval, the other 22 trials use an optional host-side request-boundary allocation stop. Planning and physics are unchanged, but the execution budget control is not uniform across all trials.",
+        "- Remaining per-trial allocations were roughly $0.38–$0.42 after reserves, rather than the original baseline's $25 cohort allocation. All new sessions were cut short. These rates cannot isolate the effect of planning or V3 holding from the budget limit.",
+        "- Zero guard failures occurred over limited executed motion; repeated preview calls and early termination prevent interpreting this as improved collision safety.",
         "- These are historically studied layouts, including V3 tuning inputs, not unseen holdouts. One stochastic run per seed cannot establish general reliability.",
         "", "## Media", "",
         "Execution GIFs are rendered from recorded simulation states with the existing MuJoCo renderer. No generated or interpolated motion.", ""]
@@ -225,6 +267,23 @@ def main():
         gifs = sorted((a.root / f"live-{e}").glob("*/execution.gif"))
         for gif in gifs:
             lines.append(f"- [Experiment {e}, seed {gif.parent.name}]({gif.relative_to(a.root).as_posix()})")
+    reference_gif = a.root / "media/reference-B-5112/execution.gif"
+    if reference_gif.exists():
+        lines += ["", "### Successful physical reference — not autonomous", "",
+                  "The independent B/5112 reference completed grasp, transport, release and settling, and passed replay.",
+                  "![Credential-free B/5112 placement success](media/reference-B-5112/execution.gif)"]
+    if (a.root / "live-A/5108/execution.gif").exists():
+        lines += ["", "### Autonomous retained lift — task failed at budget limit", "",
+                  "![A/5108 retained lift, no completed placement](live-A/5108/execution.gif)"]
+    if (a.root / "live-B/5112/execution.gif").exists():
+        lines += ["", "### Autonomous rotated-payload failure", "",
+                  "![B/5112 failed trial](live-B/5112/execution.gif)"]
+    lines += ["", "## Recommended next steps", "",
+              "1. Keep this PR draft: the evidence validates reproducibility and exposes budget/control limitations, not autonomous reliability.",
+              "2. Retain the tested request-boundary budget gate and Linux-native journaling. Reconcile the two missing provider usage records before treating estimates as billed costs.",
+              "3. Reduce redundant preview/context overhead and test generic handling of `contact_review_required`, distinguishing intended grasp/support contact from unsafe motion without weakening guards.",
+              "4. Exercise `plan_found` → `execute_planned_step` → observe/replan in credential-free integration tests and improve generic agent tool use; no task-specific waypoints.",
+              "5. Preregister a fresh paired run with matched per-trial allocations adequate for complete sessions, informed by measured usage. Obtain approval before additional inference; preserve this run as budget-constrained evidence."]
     (a.root / "report.md").write_text("\n".join(lines) + "\n")
 
 

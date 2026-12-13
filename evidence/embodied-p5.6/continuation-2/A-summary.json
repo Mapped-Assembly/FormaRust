@@ -1,0 +1,3315 @@
+{
+  "planned": 10,
+  "attempted": 10,
+  "completed": 10,
+  "passed": 0,
+  "trials": [
+    {
+      "seed": 5103,
+      "family": "baseline",
+      "passed": false,
+      "model": "gpt-5.5",
+      "stage": "complete",
+      "fixture_sha256": {
+        "LICENSE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+        "assets/base_motor_holder_so101_v1.stl": "8cd2f241037ea377af1191fffe0dd9d9006beea6dcc48543660ed41647072424",
+        "assets/base_so101_v2.stl": "bb12b7026575e1f70ccc7240051f9d943553bf34e5128537de6cd86fae33924d",
+        "assets/motor_holder_so101_base_v1.stl": "31242ae6fb59d8b15c66617b88ad8e9bded62d57c35d11c0c43a70d2f4caa95b",
+        "assets/motor_holder_so101_wrist_v1.stl": "887f92e6013cb64ea3a1ab8675e92da1e0beacfd5e001f972523540545e08011",
+        "assets/moving_jaw_so101_gripper_part0_v1.stl": "3a92e115d1934d4c45cff808c4eff2ea10361a137a7f89940033a1f8a821b88c",
+        "assets/moving_jaw_so101_gripper_part1_v1.stl": "d10f6c671d26f62988ec95efee9370a0657b5833b3c5f8aad59fd69a87ef2aee",
+        "assets/moving_jaw_so101_gripper_v1.stl": "e8a5dc040b98e27453a5b74f9087d1dbca14589cf9a17c4de7868d5ab98413cd",
+        "assets/moving_jaw_so101_v1.stl": "785a9dded2f474bc1d869e0d3dae398a3dcd9c0c345640040472210d2861fa9d",
+        "assets/rotation_pitch_so101_v1.stl": "9be900cc2a2bf718102841ef82ef8d2873842427648092c8ed2ca1e2ef4ffa34",
+        "assets/sts3215_03a_no_horn_v1.stl": "75ef3781b752e4065891aea855e34dc161a38a549549cd0970cedd07eae6f887",
+        "assets/sts3215_03a_v1.stl": "a37c871fb502483ab96c256baf457d36f2e97afc9205313d9c5ab275ef941cd0",
+        "assets/under_arm_so101_v1.stl": "d01d1f2de365651dcad9d6669e94ff87ff7652b5bb2d10752a66a456a86dbc71",
+        "assets/upper_arm_so101_v1.stl": "475056e03a17e71919b82fd88ab9a0b898ab50164f2a7943652a6b2941bb2d4f",
+        "assets/waveshare_mounting_plate_so101_v2.stl": "e197e24005a07d01bbc06a8c42311664eaeda415bf859f68fa247884d0f1a6e9",
+        "assets/wrist_roll_follower_so101_camera_mount.stl": "58c457b33a26d9c9bb337aa351173e7123f84719a93f486541adef6eba57ae21",
+        "assets/wrist_roll_follower_so101_gripper_part0_v1.stl": "370eb470a6ab48b08febcaeb5274d2bcc91246692532ce12c795fb82977def72",
+        "assets/wrist_roll_follower_so101_v1.stl": "4b17b410a12d64ec39554abc3e8054d8a97384b2dc4a8d95a5ecb2a93670f5f4",
+        "assets/wrist_roll_pitch_so101_v2.stl": "6c7ec5525b4d8b9e397a30ab4bb0037156a5d5f38a4adf2c7d943d6c56eda5ae",
+        "configuration.json": "16bb82565baabef2c98c8c69c37a85cd988f48aaebaf6cd197cafe656537f303",
+        "machine-package.json": "037bf5b0d54456ac6808fa53bfb735a0c5a7dacb760fd65c90e909faaabb8a4a",
+        "model.xml": "1d06081b931ba288942997c3d13180dcab2e40eff8bb9f390abb018603b55bde",
+        "observation.json": "7699017b2d9333c0902727b1a03d38ef84654151a5d0995b7e3ea020ec2df60a",
+        "source-manifest.json": "a7ab8299fc90e43633882af8cf42e12648f3b4c2b24a554e997680a9fcdc0af6"
+      },
+      "estimated_cost_usd": 0.4327789999999999,
+      "monitored_allocation_usd": 0.42088072727272724,
+      "allocation_monitor": "between_provider_requests",
+      "interruption": null,
+      "exit_code": 1,
+      "wall_s": 77.110758232,
+      "evaluation": {
+        "passed": false,
+        "kind": "container_placement",
+        "checks": {
+          "protocol_completed": false,
+          "no_terminal_fault": false,
+          "time_advanced": true,
+          "completed_action": true,
+          "lifted": false,
+          "retained": false,
+          "released": false,
+          "positioned": false,
+          "resting_height": true,
+          "final_settled": false,
+          "settling_dwell": false,
+          "inside_container": false,
+          "floor_supported": false,
+          "tool_clear": false,
+          "untouched:part-5e1a": true,
+          "untouched:part-24a7": true
+        },
+        "metrics": {
+          "maximum_displacement_m:part-5e1a": 0.00012382895552987515,
+          "maximum_displacement_m:part-24a7": 0.00012382895552987168,
+          "maximum_lift_m": 0.0,
+          "retention_s": 0.0,
+          "final_settling_s": 0.0,
+          "horizontal_error_m": 0.11350109694199818,
+          "height_error_m": 0.004079326598809637
+        },
+        "observations": 231,
+        "failures": [
+          "protocol_completed",
+          "no_terminal_fault",
+          "lifted",
+          "retained",
+          "released",
+          "positioned",
+          "final_settled",
+          "settling_dwell",
+          "inside_container",
+          "floor_supported",
+          "tool_clear"
+        ],
+        "source": "independent_trace_evaluation"
+      },
+      "replay": {
+        "passed": true,
+        "commands_replayed": 29,
+        "provider_calls": 0,
+        "comparison": "Full ordered receipts and scoped observations; exact integers, float abs 1e-8 / rel 1e-9"
+      },
+      "usage": [
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 1183,
+            "output_tokens": 27,
+            "total_tokens": 1210,
+            "cache_read_input_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0a30dee2924a4095016b1e03428d6c87d2a9047cb737ad4f4a",
+          "request_id": "req_b4befe9b3b0341fbae9959947552ad3a"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 4149,
+            "output_tokens": 595,
+            "total_tokens": 4744,
+            "cache_read_input_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_09dd08d0f787492b016b1e0343927c87d2977caf021b24b1ff",
+          "request_id": "req_a965686263674f448c00f7e6451a9e09"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 5865,
+            "output_tokens": 407,
+            "total_tokens": 6272,
+            "cache_read_input_tokens": 3584,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_058b6280864e6ab9016b1e034bc1d887d2aa12bfd2ee5c6471",
+          "request_id": "req_c8b89c3f23a64807895e014449feb971"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 6913,
+            "output_tokens": 541,
+            "total_tokens": 7454,
+            "cache_read_input_tokens": 5632,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_05c7371aebda0d60016b1e03545e9087d2afdb84215f2fb987",
+          "request_id": "req_0cb7f73520864ef1a2dedc366c088dd5"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 7486,
+            "output_tokens": 109,
+            "total_tokens": 7595,
+            "cache_read_input_tokens": 6656,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_07b388149ac29d79016b1e035b84b087d28cd82eecaf713b90",
+          "request_id": "req_171007e439604db3934d59350066787e"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 7962,
+            "output_tokens": 452,
+            "total_tokens": 8414,
+            "cache_read_input_tokens": 6656,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0d79df16d983fd67016b1e035d736487d2b1cc0939564d709f",
+          "request_id": "req_6ea80084b3924a38a83127e0ffeb821d"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 9886,
+            "output_tokens": 560,
+            "total_tokens": 10446,
+            "cache_read_input_tokens": 7680,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_05248932a50cc690016b1e0361989487d290930289fb4e9035",
+          "request_id": "req_01268faedf2e4572a0daadbdfdc7bcb2"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 11714,
+            "output_tokens": 298,
+            "total_tokens": 12012,
+            "cache_read_input_tokens": 9728,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0fd2b8d47380d116016b1e0366ef9887d28027892bf1a4e540",
+          "request_id": "req_f5a9c169d5d74442b47505128ef9287e"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 16358,
+            "output_tokens": 113,
+            "total_tokens": 16471,
+            "cache_read_input_tokens": 10752,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0d2c28fc48a2e383016b1e0370fb8487d28c9ca468d9fdd10e",
+          "request_id": "req_749c774815ed433993c2e3c3fcbcdac7"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 19112,
+            "output_tokens": 44,
+            "total_tokens": 19156,
+            "cache_read_input_tokens": 15872,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0f8bdabe14ae5a4b016b1e03732e2087d28d4217c4a46ce1bf",
+          "request_id": "req_30ce15c6775e4ce5a520fd3e6495ef4e"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 22266,
+            "output_tokens": 508,
+            "total_tokens": 22774,
+            "cache_read_input_tokens": 18944,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_088e4faa0d63f138016b1e0374549887d2bf9d51a500e1590f",
+          "request_id": "req_f8445146c8bc4d149d45b9c41cccfd9e"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 24606,
+            "output_tokens": 658,
+            "total_tokens": 25264,
+            "cache_read_input_tokens": 22016,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_03354786532f3a60016b1e0379a79087d2b493a7fd219b5a21",
+          "request_id": "req_81aac68378ba4f3aaa1312d141b2744f"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 27879,
+            "output_tokens": 79,
+            "total_tokens": 27958,
+            "cache_read_input_tokens": 24064,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0eae577a1df5c011016b1e0388b74c87d2857ed2c0b0bcd30a",
+          "request_id": "req_ab4074d644894cc29103b90013290f53"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 30640,
+            "output_tokens": 27,
+            "total_tokens": 30667,
+            "cache_read_input_tokens": 27136,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0e41060ff5ee0156016b1e038a7b0c87d2b8b4ba91c3b271e2",
+          "request_id": "req_ee8d4e495e6f43a6a70bf764526ed8c1"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 33818,
+            "output_tokens": 41,
+            "total_tokens": 33859,
+            "cache_read_input_tokens": 30208,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0b2501ef8507faf7016b1e038b883c87d29d02e864b06cc91c",
+          "request_id": "req_5535199f70e743b3b7d0ab0dde8bedf7"
+        }
+      ],
+      "limits": {
+        "effects": 256,
+        "tools": 100,
+        "mutations": 40,
+        "wall_seconds": 240,
+        "requests": 80,
+        "output_tokens_per_request": 4096,
+        "reported_tokens": 1000000
+      },
+      "failure": "Session inference allocation exhausted before provider dispatch",
+      "elapsed_s": 75.796329195,
+      "protocol_completed": false,
+      "physical_fault": false,
+      "spending_uncertain": false
+    },
+    {
+      "seed": 5104,
+      "family": "baseline",
+      "passed": false,
+      "model": "gpt-5.5",
+      "stage": "complete",
+      "fixture_sha256": {
+        "LICENSE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+        "assets/base_motor_holder_so101_v1.stl": "8cd2f241037ea377af1191fffe0dd9d9006beea6dcc48543660ed41647072424",
+        "assets/base_so101_v2.stl": "bb12b7026575e1f70ccc7240051f9d943553bf34e5128537de6cd86fae33924d",
+        "assets/motor_holder_so101_base_v1.stl": "31242ae6fb59d8b15c66617b88ad8e9bded62d57c35d11c0c43a70d2f4caa95b",
+        "assets/motor_holder_so101_wrist_v1.stl": "887f92e6013cb64ea3a1ab8675e92da1e0beacfd5e001f972523540545e08011",
+        "assets/moving_jaw_so101_gripper_part0_v1.stl": "3a92e115d1934d4c45cff808c4eff2ea10361a137a7f89940033a1f8a821b88c",
+        "assets/moving_jaw_so101_gripper_part1_v1.stl": "d10f6c671d26f62988ec95efee9370a0657b5833b3c5f8aad59fd69a87ef2aee",
+        "assets/moving_jaw_so101_gripper_v1.stl": "e8a5dc040b98e27453a5b74f9087d1dbca14589cf9a17c4de7868d5ab98413cd",
+        "assets/moving_jaw_so101_v1.stl": "785a9dded2f474bc1d869e0d3dae398a3dcd9c0c345640040472210d2861fa9d",
+        "assets/rotation_pitch_so101_v1.stl": "9be900cc2a2bf718102841ef82ef8d2873842427648092c8ed2ca1e2ef4ffa34",
+        "assets/sts3215_03a_no_horn_v1.stl": "75ef3781b752e4065891aea855e34dc161a38a549549cd0970cedd07eae6f887",
+        "assets/sts3215_03a_v1.stl": "a37c871fb502483ab96c256baf457d36f2e97afc9205313d9c5ab275ef941cd0",
+        "assets/under_arm_so101_v1.stl": "d01d1f2de365651dcad9d6669e94ff87ff7652b5bb2d10752a66a456a86dbc71",
+        "assets/upper_arm_so101_v1.stl": "475056e03a17e71919b82fd88ab9a0b898ab50164f2a7943652a6b2941bb2d4f",
+        "assets/waveshare_mounting_plate_so101_v2.stl": "e197e24005a07d01bbc06a8c42311664eaeda415bf859f68fa247884d0f1a6e9",
+        "assets/wrist_roll_follower_so101_camera_mount.stl": "58c457b33a26d9c9bb337aa351173e7123f84719a93f486541adef6eba57ae21",
+        "assets/wrist_roll_follower_so101_gripper_part0_v1.stl": "370eb470a6ab48b08febcaeb5274d2bcc91246692532ce12c795fb82977def72",
+        "assets/wrist_roll_follower_so101_v1.stl": "4b17b410a12d64ec39554abc3e8054d8a97384b2dc4a8d95a5ecb2a93670f5f4",
+        "assets/wrist_roll_pitch_so101_v2.stl": "6c7ec5525b4d8b9e397a30ab4bb0037156a5d5f38a4adf2c7d943d6c56eda5ae",
+        "configuration.json": "56dee8a8eb5119833fb89e05cbaf23cab2a1d39820924a535cf2ac0243b1780f",
+        "machine-package.json": "a5c7ec52df761f96ce0da710c35d4a6a82784c6b651250b38aa93ea2cad60dec",
+        "model.xml": "3cc2062feb5e37a87a81642a8e4e3ddaa15e9d7c832897eff86f62654a480d04",
+        "observation.json": "6a7aca15276e9c45fc2400fb6eb940ba3c0048b96b8c825db80c23ad603c9b29",
+        "source-manifest.json": "a7ab8299fc90e43633882af8cf42e12648f3b4c2b24a554e997680a9fcdc0af6"
+      },
+      "estimated_cost_usd": 0.43546700000000005,
+      "monitored_allocation_usd": 0.42031414285714286,
+      "allocation_monitor": "between_provider_requests",
+      "interruption": null,
+      "exit_code": 1,
+      "wall_s": 90.62749532600003,
+      "evaluation": {
+        "passed": false,
+        "kind": "container_placement",
+        "checks": {
+          "protocol_completed": false,
+          "no_terminal_fault": false,
+          "time_advanced": false,
+          "completed_action": false,
+          "lifted": false,
+          "retained": false,
+          "released": false,
+          "positioned": false,
+          "resting_height": true,
+          "final_settled": false,
+          "settling_dwell": false,
+          "inside_container": false,
+          "floor_supported": false,
+          "tool_clear": false,
+          "untouched:part-7ef1": true,
+          "untouched:part-b3f5": true
+        },
+        "metrics": {
+          "maximum_displacement_m:part-7ef1": 0.0,
+          "maximum_displacement_m:part-b3f5": 0.0,
+          "maximum_lift_m": 0.0,
+          "retention_s": 0.0,
+          "final_settling_s": 0.0,
+          "horizontal_error_m": 0.11124899999550557,
+          "height_error_m": 0.004
+        },
+        "observations": 1,
+        "failures": [
+          "protocol_completed",
+          "no_terminal_fault",
+          "time_advanced",
+          "completed_action",
+          "lifted",
+          "retained",
+          "released",
+          "positioned",
+          "final_settled",
+          "settling_dwell",
+          "inside_container",
+          "floor_supported",
+          "tool_clear"
+        ],
+        "source": "independent_trace_evaluation"
+      },
+      "replay": {
+        "passed": true,
+        "commands_replayed": 46,
+        "provider_calls": 0,
+        "comparison": "Full ordered receipts and scoped observations; exact integers, float abs 1e-8 / rel 1e-9"
+      },
+      "usage": [
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 1183,
+            "output_tokens": 27,
+            "total_tokens": 1210,
+            "cache_read_input_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_087507c6c0422158016b1e03a496b487d2b89d002944948217",
+          "request_id": "req_6afbd19487dd427aa068d69aaf521558"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 4156,
+            "output_tokens": 596,
+            "total_tokens": 4752,
+            "cache_read_input_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0bd2118fa4f5839c016b1e03a560a087d29d2cd411869a832b",
+          "request_id": "req_f87f062332534baf922120a99d73c7c1"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 5877,
+            "output_tokens": 582,
+            "total_tokens": 6459,
+            "cache_read_input_tokens": 3584,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0fc59218653ecd2b016b1e03ad29b087d292d334f9d598f860",
+          "request_id": "req_e0425ec5e8ff4d6f8c9a92da2946796a"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 7163,
+            "output_tokens": 675,
+            "total_tokens": 7838,
+            "cache_read_input_tokens": 5632,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_076b0faa6ef0a7fe016b1e03b4a66087d2bbb29c52d6874a5c",
+          "request_id": "req_79154fa147b24489ad6b4a06e9aabcd4"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 9561,
+            "output_tokens": 476,
+            "total_tokens": 10037,
+            "cache_read_input_tokens": 6656,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_03b4bc7dacbacf77016b1e03bafc7887d2b30032e24f6f1253",
+          "request_id": "req_421f54bc0bbb442aadf5beb581903781"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 11870,
+            "output_tokens": 493,
+            "total_tokens": 12363,
+            "cache_read_input_tokens": 8704,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0389a4b000348350016b1e03beb7c487d2837a2ea10f0163a7",
+          "request_id": "req_007c201ff82842bea904c67fcd3545cd"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 14036,
+            "output_tokens": 486,
+            "total_tokens": 14522,
+            "cache_read_input_tokens": 11776,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_052504f8e28875b4016b1e03c2dcf087d299596aba14051198",
+          "request_id": "req_9a2de30db54b4fb0b1ada4fdb65bea37"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 17325,
+            "output_tokens": 610,
+            "total_tokens": 17935,
+            "cache_read_input_tokens": 13824,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0321340bfd994886016b1e03d1402487d2bbffcab68bfa003e",
+          "request_id": "req_8bdb4394e46b466ab649984fcf5405a5"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 19500,
+            "output_tokens": 550,
+            "total_tokens": 20050,
+            "cache_read_input_tokens": 16896,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0a05ca6f87514d37016b1e03d7cd9087d28c78a0878638cc49",
+          "request_id": "req_72d5c29a3b104f17b2b797d2e5d8a82c"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 21611,
+            "output_tokens": 464,
+            "total_tokens": 22075,
+            "cache_read_input_tokens": 18944,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_04a749304fbe25e4016b1e03dcd6fc87d2abd072f63bdd8a79",
+          "request_id": "req_c8a0b382e02741fb933440277cce0271"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 22377,
+            "output_tokens": 281,
+            "total_tokens": 22658,
+            "cache_read_input_tokens": 20992,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_062bd216043d1897016b1e03e0af6087d2901099a2d5bab98f",
+          "request_id": "req_1ceae071c81f4404942b059aaf38a9cb"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 23627,
+            "output_tokens": 669,
+            "total_tokens": 24296,
+            "cache_read_input_tokens": 22016,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0cfae620a345a1b3016b1e03e3532487d2b2b4cdb1406d99ba",
+          "request_id": "req_61fe0265075842c3a0d495ea44619b6f"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 27211,
+            "output_tokens": 500,
+            "total_tokens": 27711,
+            "cache_read_input_tokens": 23040,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0e4a1077c370c763016b1e03f1e14487d2874da3eafcb670fc",
+          "request_id": "req_dc2c106af8e04d9ea9121f9f72c03708"
+        }
+      ],
+      "limits": {
+        "effects": 256,
+        "tools": 100,
+        "mutations": 40,
+        "wall_seconds": 240,
+        "requests": 80,
+        "output_tokens_per_request": 4096,
+        "reported_tokens": 1000000
+      },
+      "failure": "Session inference allocation exhausted before provider dispatch",
+      "elapsed_s": 89.661896498,
+      "protocol_completed": false,
+      "physical_fault": false,
+      "spending_uncertain": false
+    },
+    {
+      "seed": 5105,
+      "family": "shape",
+      "passed": false,
+      "model": "gpt-5.5",
+      "stage": "complete",
+      "fixture_sha256": {
+        "LICENSE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+        "assets/base_motor_holder_so101_v1.stl": "8cd2f241037ea377af1191fffe0dd9d9006beea6dcc48543660ed41647072424",
+        "assets/base_so101_v2.stl": "bb12b7026575e1f70ccc7240051f9d943553bf34e5128537de6cd86fae33924d",
+        "assets/motor_holder_so101_base_v1.stl": "31242ae6fb59d8b15c66617b88ad8e9bded62d57c35d11c0c43a70d2f4caa95b",
+        "assets/motor_holder_so101_wrist_v1.stl": "887f92e6013cb64ea3a1ab8675e92da1e0beacfd5e001f972523540545e08011",
+        "assets/moving_jaw_so101_gripper_part0_v1.stl": "3a92e115d1934d4c45cff808c4eff2ea10361a137a7f89940033a1f8a821b88c",
+        "assets/moving_jaw_so101_gripper_part1_v1.stl": "d10f6c671d26f62988ec95efee9370a0657b5833b3c5f8aad59fd69a87ef2aee",
+        "assets/moving_jaw_so101_gripper_v1.stl": "e8a5dc040b98e27453a5b74f9087d1dbca14589cf9a17c4de7868d5ab98413cd",
+        "assets/moving_jaw_so101_v1.stl": "785a9dded2f474bc1d869e0d3dae398a3dcd9c0c345640040472210d2861fa9d",
+        "assets/rotation_pitch_so101_v1.stl": "9be900cc2a2bf718102841ef82ef8d2873842427648092c8ed2ca1e2ef4ffa34",
+        "assets/sts3215_03a_no_horn_v1.stl": "75ef3781b752e4065891aea855e34dc161a38a549549cd0970cedd07eae6f887",
+        "assets/sts3215_03a_v1.stl": "a37c871fb502483ab96c256baf457d36f2e97afc9205313d9c5ab275ef941cd0",
+        "assets/under_arm_so101_v1.stl": "d01d1f2de365651dcad9d6669e94ff87ff7652b5bb2d10752a66a456a86dbc71",
+        "assets/upper_arm_so101_v1.stl": "475056e03a17e71919b82fd88ab9a0b898ab50164f2a7943652a6b2941bb2d4f",
+        "assets/waveshare_mounting_plate_so101_v2.stl": "e197e24005a07d01bbc06a8c42311664eaeda415bf859f68fa247884d0f1a6e9",
+        "assets/wrist_roll_follower_so101_camera_mount.stl": "58c457b33a26d9c9bb337aa351173e7123f84719a93f486541adef6eba57ae21",
+        "assets/wrist_roll_follower_so101_gripper_part0_v1.stl": "370eb470a6ab48b08febcaeb5274d2bcc91246692532ce12c795fb82977def72",
+        "assets/wrist_roll_follower_so101_v1.stl": "4b17b410a12d64ec39554abc3e8054d8a97384b2dc4a8d95a5ecb2a93670f5f4",
+        "assets/wrist_roll_pitch_so101_v2.stl": "6c7ec5525b4d8b9e397a30ab4bb0037156a5d5f38a4adf2c7d943d6c56eda5ae",
+        "configuration.json": "545c846641f35d9d43f87ad682912b4f979ca3c3aec27dfd10fca8ed54f56e41",
+        "machine-package.json": "3bcccc2bb75fbb50fb021a6f2f30a090b675dea982e83c95ba19b0d4d2bf253b",
+        "model.xml": "934bcba6443d8704e56282b2ac920aed1f6e420789c2a50bd6e04a3f010032df",
+        "observation.json": "76dacef637f14af4c4882b4a4dc9969206250505995acc3b849f7c69f975d64f",
+        "source-manifest.json": "a7ab8299fc90e43633882af8cf42e12648f3b4c2b24a554e997680a9fcdc0af6"
+      },
+      "estimated_cost_usd": 0.43734899999999993,
+      "monitored_allocation_usd": 0.4195565,
+      "allocation_monitor": "between_provider_requests",
+      "interruption": null,
+      "exit_code": 1,
+      "wall_s": 67.11957801700004,
+      "evaluation": {
+        "passed": false,
+        "kind": "container_placement",
+        "checks": {
+          "protocol_completed": false,
+          "no_terminal_fault": false,
+          "time_advanced": true,
+          "completed_action": true,
+          "lifted": false,
+          "retained": false,
+          "released": false,
+          "positioned": false,
+          "resting_height": true,
+          "final_settled": false,
+          "settling_dwell": false,
+          "inside_container": false,
+          "floor_supported": false,
+          "tool_clear": false,
+          "untouched:part-7fc7": true,
+          "untouched:part-99cf": true
+        },
+        "metrics": {
+          "maximum_displacement_m:part-7fc7": 0.00012382895552987515,
+          "maximum_displacement_m:part-99cf": 0.00012382895552987168,
+          "maximum_lift_m": 3.099499172575654e-05,
+          "retention_s": 0.0,
+          "final_settling_s": 0.0,
+          "horizontal_error_m": 0.12062327228822621,
+          "height_error_m": 0.004064939614411211
+        },
+        "observations": 266,
+        "failures": [
+          "protocol_completed",
+          "no_terminal_fault",
+          "lifted",
+          "retained",
+          "released",
+          "positioned",
+          "final_settled",
+          "settling_dwell",
+          "inside_container",
+          "floor_supported",
+          "tool_clear"
+        ],
+        "source": "independent_trace_evaluation"
+      },
+      "replay": {
+        "passed": true,
+        "commands_replayed": 32,
+        "provider_calls": 0,
+        "comparison": "Full ordered receipts and scoped observations; exact integers, float abs 1e-8 / rel 1e-9"
+      },
+      "usage": [
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 1183,
+            "output_tokens": 27,
+            "total_tokens": 1210,
+            "cache_read_input_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0489bb59c8b2a450016b1e0419802487d28cdc8fa7b8d66858",
+          "request_id": "req_e76ab2f3f224445db87c482bd3df505f"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 4140,
+            "output_tokens": 458,
+            "total_tokens": 4598,
+            "cache_read_input_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0e347549d6736d61016b1e041a532087d285e71f0c4103f6b3",
+          "request_id": "req_c08d70110a7d4001b4c0f7cf3a1a3ca8"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 5219,
+            "output_tokens": 194,
+            "total_tokens": 5413,
+            "cache_read_input_tokens": 3584,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0adab621836a7b5f016b1e04200dbc87d28cd616ac0926b61e",
+          "request_id": "req_2727ec81db8f43ed9ebe09e2a8e5eef3"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 5775,
+            "output_tokens": 58,
+            "total_tokens": 5833,
+            "cache_read_input_tokens": 4608,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0ce84807e919a932016b1e0422a1fc87d2b7efb531d03410a6",
+          "request_id": "req_5f4808d5be714be99d755998f452b680"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 5866,
+            "output_tokens": 242,
+            "total_tokens": 6108,
+            "cache_read_input_tokens": 5632,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0dd828c55d282bb2016b1e0423cbd087d2a800e8078ba341a8",
+          "request_id": "req_f90dd6dba3ee48fdadecdc472db96402"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 6243,
+            "output_tokens": 456,
+            "total_tokens": 6699,
+            "cache_read_input_tokens": 5632,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_060364fcf78e8e2e016b1e0426fb4487d28e69aa7afd191328",
+          "request_id": "req_903f1afe93cf4e4da5e05c3ee7c7aeb0"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 9034,
+            "output_tokens": 642,
+            "total_tokens": 9676,
+            "cache_read_input_tokens": 5632,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_016c420405c657bd016b1e042e6c2c87d29cde5f6c42a8d12b",
+          "request_id": "req_6d52df5b6d9b4f3886fb940e0a23e2dc"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 11145,
+            "output_tokens": 451,
+            "total_tokens": 11596,
+            "cache_read_input_tokens": 8704,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_047c24ed6772c422016b1e0434e0e487d28315861d40327867",
+          "request_id": "req_cbb276bf7ac842fc9b11f4cbc2e563fa"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 12899,
+            "output_tokens": 432,
+            "total_tokens": 13331,
+            "cache_read_input_tokens": 10752,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0629b9899b484edc016b1e0438fc1887d28dd1b425149d0f5a",
+          "request_id": "req_09f1c2b85ec149cfbe15c5f1358678f0"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 13573,
+            "output_tokens": 462,
+            "total_tokens": 14035,
+            "cache_read_input_tokens": 12800,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_05d2aded2d808105016b1e043cd08c87d2a44867cd47d6a490",
+          "request_id": "req_c21743480fdd4701a164896b9b8021fb"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 15311,
+            "output_tokens": 126,
+            "total_tokens": 15437,
+            "cache_read_input_tokens": 12800,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_007feb3d6979f71a016b1e0441807887d2ae4539fdd3ae031b",
+          "request_id": "req_58f59acbd43948dcb705dfada06bca29"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 16092,
+            "output_tokens": 131,
+            "total_tokens": 16223,
+            "cache_read_input_tokens": 14848,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0a2da1065a712914016b1e0444a0bc87d289fa8d6c85db2c80",
+          "request_id": "req_008dfa4cadec471a8b18b16ad6b648bb"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 19881,
+            "output_tokens": 92,
+            "total_tokens": 19973,
+            "cache_read_input_tokens": 15872,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_04d2e39f9670dbb1016b1e044d611487d28331a6e9a4c32dcf",
+          "request_id": "req_ce6c1938aa0c414daf0eb66fd86b56d9"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 22603,
+            "output_tokens": 33,
+            "total_tokens": 22636,
+            "cache_read_input_tokens": 18944,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0d9e92de6f2f253c016b1e0451a5d487d2ae1e8713a585d8e5",
+          "request_id": "req_f970e033c0a84e1d9d9d8f3576e4f468"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 25732,
+            "output_tokens": 82,
+            "total_tokens": 25814,
+            "cache_read_input_tokens": 22016,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0df13f8c9a2d1bad016b1e0452b65c87d29d192cdfa631bd0c",
+          "request_id": "req_5ee7d858862b44be9bcff163833243eb"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 26501,
+            "output_tokens": 137,
+            "total_tokens": 26638,
+            "cache_read_input_tokens": 25088,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0e39f108ef969977016b1e045440a087d2b0bac337abf67262",
+          "request_id": "req_f8f1230e7e3046f488d99df7e6a2e8ed"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 29305,
+            "output_tokens": 13,
+            "total_tokens": 29318,
+            "cache_read_input_tokens": 26112,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_05a1e8280f448945016b1e0456d85487d2a2032f436cfa2b43",
+          "request_id": "req_e9da75c41a624dbda97dd082e7fde48b"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 32451,
+            "output_tokens": 48,
+            "total_tokens": 32499,
+            "cache_read_input_tokens": 29184,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_01d3de52d230b569016b1e0458cae087d2a8a5457bf768444a",
+          "request_id": "req_b6dc98e3eb57433f9032d470ab1c7c88"
+        }
+      ],
+      "limits": {
+        "effects": 256,
+        "tools": 100,
+        "mutations": 40,
+        "wall_seconds": 240,
+        "requests": 80,
+        "output_tokens_per_request": 4096,
+        "reported_tokens": 1000000
+      },
+      "failure": "Session inference allocation exhausted before provider dispatch",
+      "elapsed_s": 65.946526056,
+      "protocol_completed": false,
+      "physical_fault": false,
+      "spending_uncertain": false
+    },
+    {
+      "seed": 5106,
+      "family": "shape",
+      "passed": false,
+      "model": "gpt-5.5",
+      "stage": "complete",
+      "fixture_sha256": {
+        "LICENSE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+        "assets/base_motor_holder_so101_v1.stl": "8cd2f241037ea377af1191fffe0dd9d9006beea6dcc48543660ed41647072424",
+        "assets/base_so101_v2.stl": "bb12b7026575e1f70ccc7240051f9d943553bf34e5128537de6cd86fae33924d",
+        "assets/motor_holder_so101_base_v1.stl": "31242ae6fb59d8b15c66617b88ad8e9bded62d57c35d11c0c43a70d2f4caa95b",
+        "assets/motor_holder_so101_wrist_v1.stl": "887f92e6013cb64ea3a1ab8675e92da1e0beacfd5e001f972523540545e08011",
+        "assets/moving_jaw_so101_gripper_part0_v1.stl": "3a92e115d1934d4c45cff808c4eff2ea10361a137a7f89940033a1f8a821b88c",
+        "assets/moving_jaw_so101_gripper_part1_v1.stl": "d10f6c671d26f62988ec95efee9370a0657b5833b3c5f8aad59fd69a87ef2aee",
+        "assets/moving_jaw_so101_gripper_v1.stl": "e8a5dc040b98e27453a5b74f9087d1dbca14589cf9a17c4de7868d5ab98413cd",
+        "assets/moving_jaw_so101_v1.stl": "785a9dded2f474bc1d869e0d3dae398a3dcd9c0c345640040472210d2861fa9d",
+        "assets/rotation_pitch_so101_v1.stl": "9be900cc2a2bf718102841ef82ef8d2873842427648092c8ed2ca1e2ef4ffa34",
+        "assets/sts3215_03a_no_horn_v1.stl": "75ef3781b752e4065891aea855e34dc161a38a549549cd0970cedd07eae6f887",
+        "assets/sts3215_03a_v1.stl": "a37c871fb502483ab96c256baf457d36f2e97afc9205313d9c5ab275ef941cd0",
+        "assets/under_arm_so101_v1.stl": "d01d1f2de365651dcad9d6669e94ff87ff7652b5bb2d10752a66a456a86dbc71",
+        "assets/upper_arm_so101_v1.stl": "475056e03a17e71919b82fd88ab9a0b898ab50164f2a7943652a6b2941bb2d4f",
+        "assets/waveshare_mounting_plate_so101_v2.stl": "e197e24005a07d01bbc06a8c42311664eaeda415bf859f68fa247884d0f1a6e9",
+        "assets/wrist_roll_follower_so101_camera_mount.stl": "58c457b33a26d9c9bb337aa351173e7123f84719a93f486541adef6eba57ae21",
+        "assets/wrist_roll_follower_so101_gripper_part0_v1.stl": "370eb470a6ab48b08febcaeb5274d2bcc91246692532ce12c795fb82977def72",
+        "assets/wrist_roll_follower_so101_v1.stl": "4b17b410a12d64ec39554abc3e8054d8a97384b2dc4a8d95a5ecb2a93670f5f4",
+        "assets/wrist_roll_pitch_so101_v2.stl": "6c7ec5525b4d8b9e397a30ab4bb0037156a5d5f38a4adf2c7d943d6c56eda5ae",
+        "configuration.json": "fd8e52d57e623741f3385fdb007bb41e31ed5ba29ec436c342a76766bb9ddbe2",
+        "machine-package.json": "ee942d0f454ef7ae7ba6be4179affaaebbbaeaa804b901ac7a84526ecc1b2fcd",
+        "model.xml": "adc248f468f5365df13470469521090ea43463d2134b89117da07b3165342137",
+        "observation.json": "c67e69fb9ce9a716798772d249d7c92043e679d7e61eefc4bb3757ab9cc4fe91",
+        "source-manifest.json": "a7ab8299fc90e43633882af8cf42e12648f3b4c2b24a554e997680a9fcdc0af6"
+      },
+      "estimated_cost_usd": 0.42147100000000015,
+      "monitored_allocation_usd": 0.4186200526315789,
+      "allocation_monitor": "between_provider_requests",
+      "interruption": null,
+      "exit_code": 1,
+      "wall_s": 77.394738679,
+      "evaluation": {
+        "passed": false,
+        "kind": "container_placement",
+        "checks": {
+          "protocol_completed": false,
+          "no_terminal_fault": false,
+          "time_advanced": true,
+          "completed_action": true,
+          "lifted": false,
+          "retained": false,
+          "released": false,
+          "positioned": false,
+          "resting_height": true,
+          "final_settled": false,
+          "settling_dwell": false,
+          "inside_container": false,
+          "floor_supported": false,
+          "tool_clear": false,
+          "untouched:part-612e": true,
+          "untouched:part-9044": true
+        },
+        "metrics": {
+          "maximum_displacement_m:part-612e": 0.00012382895552987515,
+          "maximum_displacement_m:part-9044": 0.00012382895552987168,
+          "maximum_lift_m": 0.0,
+          "retention_s": 0.0,
+          "final_settling_s": 0.0,
+          "horizontal_error_m": 0.12132027860173313,
+          "height_error_m": 0.004061201568014617
+        },
+        "observations": 67,
+        "failures": [
+          "protocol_completed",
+          "no_terminal_fault",
+          "lifted",
+          "retained",
+          "released",
+          "positioned",
+          "final_settled",
+          "settling_dwell",
+          "inside_container",
+          "floor_supported",
+          "tool_clear"
+        ],
+        "source": "independent_trace_evaluation"
+      },
+      "replay": {
+        "passed": true,
+        "commands_replayed": 27,
+        "provider_calls": 0,
+        "comparison": "Full ordered receipts and scoped observations; exact integers, float abs 1e-8 / rel 1e-9"
+      },
+      "usage": [
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 1183,
+            "output_tokens": 27,
+            "total_tokens": 1210,
+            "cache_read_input_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_04d5489369ce70af016b1e046b72c887d2a59eeef663de6220",
+          "request_id": "req_004aa7b8864743e0bfa3feb54d1422f0"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 4131,
+            "output_tokens": 484,
+            "total_tokens": 4615,
+            "cache_read_input_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0f982193098e472e016b1e046c25c887d2b21dc542a27aa18a",
+          "request_id": "req_296f049b52af4d5e8e54cd76ce32f895"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 5110,
+            "output_tokens": 590,
+            "total_tokens": 5700,
+            "cache_read_input_tokens": 3584,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0231215f1f4e1637016b1e0475878487d2a9b50036a21dde9e",
+          "request_id": "req_d972bebfddf14702a411c807a771d806"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 6404,
+            "output_tokens": 297,
+            "total_tokens": 6701,
+            "cache_read_input_tokens": 4608,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0533a6eacc1920a7016b1e047deb3887d29c7e34a79fc24efe",
+          "request_id": "req_60c18953842c41c1a2edd6e9f7452555"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 7342,
+            "output_tokens": 499,
+            "total_tokens": 7841,
+            "cache_read_input_tokens": 5632,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0e1dc69c22a2c55d016b1e04847cc087d28c8926d4396a505e",
+          "request_id": "req_cdbdc4088a1848ad8cb874c6a1bf8d37"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 9678,
+            "output_tokens": 486,
+            "total_tokens": 10164,
+            "cache_read_input_tokens": 6656,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_038cfc86112b0e51016b1e0488a19487d294d068f3660d65a3",
+          "request_id": "req_029796a902534243b4f49b5ce00d3202"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 11720,
+            "output_tokens": 148,
+            "total_tokens": 11868,
+            "cache_read_input_tokens": 8704,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0f875077a42fb5b1016b1e049032e887d29bd854309dd05b75",
+          "request_id": "req_60facf2af10e4e17b567a7c0ff061828"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 12237,
+            "output_tokens": 1178,
+            "total_tokens": 13415,
+            "cache_read_input_tokens": 10752,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0e953824d743c28c016b1e049205ac87d2942baccc59a87ba0",
+          "request_id": "req_9a1638b05fe947fc80b98af67587584c"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 15150,
+            "output_tokens": 146,
+            "total_tokens": 15296,
+            "cache_read_input_tokens": 11776,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_067ef091acedf3bb016b1e049f821887d2be8c79adbb80d6fb",
+          "request_id": "req_84d6541b040648dc838566ec37404756"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 15949,
+            "output_tokens": 356,
+            "total_tokens": 16305,
+            "cache_read_input_tokens": 14848,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_04a25ce7c07ef94f016b1e04a244ec87d2844a0056fe9051d8",
+          "request_id": "req_27ab55465adf4e4cb90fb3877edef09a"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 19959,
+            "output_tokens": 163,
+            "total_tokens": 20122,
+            "cache_read_input_tokens": 15872,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_037110de29b59aeb016b1e04acb0b087d2aa3e18d4d0ee455e",
+          "request_id": "req_608a82697d284364867cd86fb0558003"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 22751,
+            "output_tokens": 43,
+            "total_tokens": 22794,
+            "cache_read_input_tokens": 18944,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0126b09ab53a71bb016b1e04b0011c87d281d2bf1fa4beed20",
+          "request_id": "req_45e5c0a57f4343728a6f2874d2436cbc"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 25890,
+            "output_tokens": 82,
+            "total_tokens": 25972,
+            "cache_read_input_tokens": 22016,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_074ef77a85755d8e016b1e04b115f487d28ca9e954465531a1",
+          "request_id": "req_ba445e0c146e44d5ba837b9a14827ec3"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 26968,
+            "output_tokens": 222,
+            "total_tokens": 27190,
+            "cache_read_input_tokens": 25088,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_02fd60397fb48734016b1e04b2902887d29fb8b3027ee2fab2",
+          "request_id": "req_378f361a89c14995b6cb33a4028357a1"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 27849,
+            "output_tokens": 130,
+            "total_tokens": 27979,
+            "cache_read_input_tokens": 26112,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0566b92e3708c47e016b1e04b60a3c87d28f0c243927c90b5c",
+          "request_id": "req_5a310a58a51f4d9ea561208d475ff549"
+        }
+      ],
+      "limits": {
+        "effects": 256,
+        "tools": 100,
+        "mutations": 40,
+        "wall_seconds": 240,
+        "requests": 80,
+        "output_tokens_per_request": 4096,
+        "reported_tokens": 1000000
+      },
+      "failure": "Session inference allocation exhausted before provider dispatch",
+      "elapsed_s": 76.280332972,
+      "protocol_completed": false,
+      "physical_fault": false,
+      "spending_uncertain": false
+    },
+    {
+      "seed": 5107,
+      "family": "shape",
+      "passed": false,
+      "model": "gpt-5.5",
+      "stage": "complete",
+      "fixture_sha256": {
+        "LICENSE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+        "assets/base_motor_holder_so101_v1.stl": "8cd2f241037ea377af1191fffe0dd9d9006beea6dcc48543660ed41647072424",
+        "assets/base_so101_v2.stl": "bb12b7026575e1f70ccc7240051f9d943553bf34e5128537de6cd86fae33924d",
+        "assets/motor_holder_so101_base_v1.stl": "31242ae6fb59d8b15c66617b88ad8e9bded62d57c35d11c0c43a70d2f4caa95b",
+        "assets/motor_holder_so101_wrist_v1.stl": "887f92e6013cb64ea3a1ab8675e92da1e0beacfd5e001f972523540545e08011",
+        "assets/moving_jaw_so101_gripper_part0_v1.stl": "3a92e115d1934d4c45cff808c4eff2ea10361a137a7f89940033a1f8a821b88c",
+        "assets/moving_jaw_so101_gripper_part1_v1.stl": "d10f6c671d26f62988ec95efee9370a0657b5833b3c5f8aad59fd69a87ef2aee",
+        "assets/moving_jaw_so101_gripper_v1.stl": "e8a5dc040b98e27453a5b74f9087d1dbca14589cf9a17c4de7868d5ab98413cd",
+        "assets/moving_jaw_so101_v1.stl": "785a9dded2f474bc1d869e0d3dae398a3dcd9c0c345640040472210d2861fa9d",
+        "assets/rotation_pitch_so101_v1.stl": "9be900cc2a2bf718102841ef82ef8d2873842427648092c8ed2ca1e2ef4ffa34",
+        "assets/sts3215_03a_no_horn_v1.stl": "75ef3781b752e4065891aea855e34dc161a38a549549cd0970cedd07eae6f887",
+        "assets/sts3215_03a_v1.stl": "a37c871fb502483ab96c256baf457d36f2e97afc9205313d9c5ab275ef941cd0",
+        "assets/under_arm_so101_v1.stl": "d01d1f2de365651dcad9d6669e94ff87ff7652b5bb2d10752a66a456a86dbc71",
+        "assets/upper_arm_so101_v1.stl": "475056e03a17e71919b82fd88ab9a0b898ab50164f2a7943652a6b2941bb2d4f",
+        "assets/waveshare_mounting_plate_so101_v2.stl": "e197e24005a07d01bbc06a8c42311664eaeda415bf859f68fa247884d0f1a6e9",
+        "assets/wrist_roll_follower_so101_camera_mount.stl": "58c457b33a26d9c9bb337aa351173e7123f84719a93f486541adef6eba57ae21",
+        "assets/wrist_roll_follower_so101_gripper_part0_v1.stl": "370eb470a6ab48b08febcaeb5274d2bcc91246692532ce12c795fb82977def72",
+        "assets/wrist_roll_follower_so101_v1.stl": "4b17b410a12d64ec39554abc3e8054d8a97384b2dc4a8d95a5ecb2a93670f5f4",
+        "assets/wrist_roll_pitch_so101_v2.stl": "6c7ec5525b4d8b9e397a30ab4bb0037156a5d5f38a4adf2c7d943d6c56eda5ae",
+        "configuration.json": "7c403526b996d09a81f1276ce20d2e502866c2a6cdf3fe8e3859e254b926e1c9",
+        "machine-package.json": "f4746d4da48eb97ff1edce982607483b539c2a2cdccc5385f1f8554ca2917f19",
+        "model.xml": "28e52bfe7ab3959ac8ee522f0885a58b421aee52ceb75fcfb5c4b963cd679fd0",
+        "observation.json": "45bbf034d7244a598af7a665598b11c1a70f9a83664a197a8c7652476064d2a3",
+        "source-manifest.json": "a7ab8299fc90e43633882af8cf42e12648f3b4c2b24a554e997680a9fcdc0af6"
+      },
+      "estimated_cost_usd": 0.4463970000000001,
+      "monitored_allocation_usd": 0.4184616666666666,
+      "allocation_monitor": "between_provider_requests",
+      "interruption": null,
+      "exit_code": 1,
+      "wall_s": 75.65785536600004,
+      "evaluation": {
+        "passed": false,
+        "kind": "container_placement",
+        "checks": {
+          "protocol_completed": false,
+          "no_terminal_fault": false,
+          "time_advanced": true,
+          "completed_action": true,
+          "lifted": false,
+          "retained": false,
+          "released": false,
+          "positioned": false,
+          "resting_height": true,
+          "final_settled": false,
+          "settling_dwell": false,
+          "inside_container": false,
+          "floor_supported": false,
+          "tool_clear": false,
+          "untouched:part-d516": true,
+          "untouched:part-d4fa": true
+        },
+        "metrics": {
+          "maximum_displacement_m:part-d516": 0.00012382895552987515,
+          "maximum_displacement_m:part-d4fa": 0.00012382895552987168,
+          "maximum_lift_m": 0.0,
+          "retention_s": 0.0,
+          "final_settling_s": 0.0,
+          "horizontal_error_m": 0.11640184611083887,
+          "height_error_m": 0.004731667358175436
+        },
+        "observations": 92,
+        "failures": [
+          "protocol_completed",
+          "no_terminal_fault",
+          "lifted",
+          "retained",
+          "released",
+          "positioned",
+          "final_settled",
+          "settling_dwell",
+          "inside_container",
+          "floor_supported",
+          "tool_clear"
+        ],
+        "source": "independent_trace_evaluation"
+      },
+      "replay": {
+        "passed": true,
+        "commands_replayed": 34,
+        "provider_calls": 0,
+        "comparison": "Full ordered receipts and scoped observations; exact integers, float abs 1e-8 / rel 1e-9"
+      },
+      "usage": [
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 1183,
+            "output_tokens": 26,
+            "total_tokens": 1209,
+            "cache_read_input_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0dc2b64967d588d3016b1e04cb94a887d2a6446863da3540c5",
+          "request_id": "req_0e0db261f16448bda2dbae5f3233a4b6"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 4141,
+            "output_tokens": 584,
+            "total_tokens": 4725,
+            "cache_read_input_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0f6c8a57d65e55e8016b1e04cc5d5087d2b98262c2fa5d4556",
+          "request_id": "req_7c31d1f5a01445a4b9af15bb5b367f60"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 5220,
+            "output_tokens": 715,
+            "total_tokens": 5935,
+            "cache_read_input_tokens": 3584,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_06777d4e4a89415a016b1e04d4614087d2961a00603ac9c84f",
+          "request_id": "req_94bb272c1f7b4b5fa6c9024472be93be"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 7579,
+            "output_tokens": 592,
+            "total_tokens": 8171,
+            "cache_read_input_tokens": 4608,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0e01ccfa220a2fa2016b1e04dfb54c87d28a72c8203c71590b",
+          "request_id": "req_c78cc948db1f4e148a52494823c8f1aa"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 9399,
+            "output_tokens": 707,
+            "total_tokens": 10106,
+            "cache_read_input_tokens": 6656,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_00796e6ffde7c717016b1e04e5f41487d2a265048a8fca8125",
+          "request_id": "req_7ab1a913abe4495ab5ca7498724f12b0"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 11580,
+            "output_tokens": 423,
+            "total_tokens": 12003,
+            "cache_read_input_tokens": 8704,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_085287629b993a8c016b1e04ee1c4887d2bce0131e6a9e26ad",
+          "request_id": "req_f7630808fe594eb189311746aedf16f0"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 12245,
+            "output_tokens": 594,
+            "total_tokens": 12839,
+            "cache_read_input_tokens": 10752,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_055299d3bf410f2c016b1e04f190e487d2964bd5c05145d23b",
+          "request_id": "req_57443540a7dd4c6a9691077e96294647"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 14311,
+            "output_tokens": 397,
+            "total_tokens": 14708,
+            "cache_read_input_tokens": 11776,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_054de1ce00cd89d8016b1e04f7cb4887d28800c18cb27c777f",
+          "request_id": "req_d1c90e448c9f450eb82e6a21ef07ff11"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 16011,
+            "output_tokens": 345,
+            "total_tokens": 16356,
+            "cache_read_input_tokens": 13824,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0d6750d129e83bb7016b1e04fb2ae887d2b9ab39c633373dc4",
+          "request_id": "req_b62ebb873afe40109f11ec80e268ba23"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 18528,
+            "output_tokens": 152,
+            "total_tokens": 18680,
+            "cache_read_input_tokens": 15872,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_02d7f98c7cf002a6016b1e05020a5887d296366e3e28120dfe",
+          "request_id": "req_80a72719d91643d48eb67ad8ea8dbc79"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 24247,
+            "output_tokens": 139,
+            "total_tokens": 24386,
+            "cache_read_input_tokens": 17920,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0b9a48be147676e1016b1e0507732487d2b8e98e8961f52e43",
+          "request_id": "req_044c285108b244378d784b4832287ab6"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 28016,
+            "output_tokens": 89,
+            "total_tokens": 28105,
+            "cache_read_input_tokens": 24064,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0ea39220d720afc7016b1e050fcf5487d2a267100505453503",
+          "request_id": "req_0c39c7d395b0438eb610bd161095f957"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 30743,
+            "output_tokens": 41,
+            "total_tokens": 30784,
+            "cache_read_input_tokens": 27136,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_063944bd2d30f655016b1e0511d72487d2ae2325b1f56ba7f4",
+          "request_id": "req_2a3808aea15141fc88d9775e5e10a097"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 33886,
+            "output_tokens": 160,
+            "total_tokens": 34046,
+            "cache_read_input_tokens": 30208,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_02c3de27c2ec8ad0016b1e0513171487d2a9f1920cd17ee9c8",
+          "request_id": "req_697194a21dd24b91a28438409a2db783"
+        }
+      ],
+      "limits": {
+        "effects": 256,
+        "tools": 100,
+        "mutations": 40,
+        "wall_seconds": 240,
+        "requests": 80,
+        "output_tokens_per_request": 4096,
+        "reported_tokens": 1000000
+      },
+      "failure": "Session inference allocation exhausted before provider dispatch",
+      "elapsed_s": 74.4303216,
+      "protocol_completed": false,
+      "physical_fault": false,
+      "spending_uncertain": false
+    },
+    {
+      "seed": 5108,
+      "family": "shape",
+      "passed": false,
+      "model": "gpt-5.5",
+      "stage": "complete",
+      "fixture_sha256": {
+        "LICENSE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+        "assets/base_motor_holder_so101_v1.stl": "8cd2f241037ea377af1191fffe0dd9d9006beea6dcc48543660ed41647072424",
+        "assets/base_so101_v2.stl": "bb12b7026575e1f70ccc7240051f9d943553bf34e5128537de6cd86fae33924d",
+        "assets/motor_holder_so101_base_v1.stl": "31242ae6fb59d8b15c66617b88ad8e9bded62d57c35d11c0c43a70d2f4caa95b",
+        "assets/motor_holder_so101_wrist_v1.stl": "887f92e6013cb64ea3a1ab8675e92da1e0beacfd5e001f972523540545e08011",
+        "assets/moving_jaw_so101_gripper_part0_v1.stl": "3a92e115d1934d4c45cff808c4eff2ea10361a137a7f89940033a1f8a821b88c",
+        "assets/moving_jaw_so101_gripper_part1_v1.stl": "d10f6c671d26f62988ec95efee9370a0657b5833b3c5f8aad59fd69a87ef2aee",
+        "assets/moving_jaw_so101_gripper_v1.stl": "e8a5dc040b98e27453a5b74f9087d1dbca14589cf9a17c4de7868d5ab98413cd",
+        "assets/moving_jaw_so101_v1.stl": "785a9dded2f474bc1d869e0d3dae398a3dcd9c0c345640040472210d2861fa9d",
+        "assets/rotation_pitch_so101_v1.stl": "9be900cc2a2bf718102841ef82ef8d2873842427648092c8ed2ca1e2ef4ffa34",
+        "assets/sts3215_03a_no_horn_v1.stl": "75ef3781b752e4065891aea855e34dc161a38a549549cd0970cedd07eae6f887",
+        "assets/sts3215_03a_v1.stl": "a37c871fb502483ab96c256baf457d36f2e97afc9205313d9c5ab275ef941cd0",
+        "assets/under_arm_so101_v1.stl": "d01d1f2de365651dcad9d6669e94ff87ff7652b5bb2d10752a66a456a86dbc71",
+        "assets/upper_arm_so101_v1.stl": "475056e03a17e71919b82fd88ab9a0b898ab50164f2a7943652a6b2941bb2d4f",
+        "assets/waveshare_mounting_plate_so101_v2.stl": "e197e24005a07d01bbc06a8c42311664eaeda415bf859f68fa247884d0f1a6e9",
+        "assets/wrist_roll_follower_so101_camera_mount.stl": "58c457b33a26d9c9bb337aa351173e7123f84719a93f486541adef6eba57ae21",
+        "assets/wrist_roll_follower_so101_gripper_part0_v1.stl": "370eb470a6ab48b08febcaeb5274d2bcc91246692532ce12c795fb82977def72",
+        "assets/wrist_roll_follower_so101_v1.stl": "4b17b410a12d64ec39554abc3e8054d8a97384b2dc4a8d95a5ecb2a93670f5f4",
+        "assets/wrist_roll_pitch_so101_v2.stl": "6c7ec5525b4d8b9e397a30ab4bb0037156a5d5f38a4adf2c7d943d6c56eda5ae",
+        "configuration.json": "b534ae71cdc10a19803ce75c30291dc5295598dbf3746fa1f82603f6f56952a8",
+        "machine-package.json": "715176e090e91ed236bc577d33d6d16490ebfb1d3873e5dc655718cd81941c02",
+        "model.xml": "0a96f83442253567a14c2e6eccc932063e5834cb2f92912244e197b75935b728",
+        "observation.json": "4722005546f5f6c6b208ae271ea0fb9413d82e61c6c6bec74118a28c0c12b12e",
+        "source-manifest.json": "a7ab8299fc90e43633882af8cf42e12648f3b4c2b24a554e997680a9fcdc0af6"
+      },
+      "estimated_cost_usd": 0.42594899999999997,
+      "monitored_allocation_usd": 0.41681841176470585,
+      "allocation_monitor": "between_provider_requests",
+      "interruption": null,
+      "exit_code": 1,
+      "wall_s": 64.42076452399999,
+      "evaluation": {
+        "passed": false,
+        "kind": "container_placement",
+        "checks": {
+          "protocol_completed": false,
+          "no_terminal_fault": false,
+          "time_advanced": true,
+          "completed_action": true,
+          "lifted": true,
+          "retained": true,
+          "released": false,
+          "positioned": false,
+          "resting_height": false,
+          "final_settled": false,
+          "settling_dwell": false,
+          "inside_container": false,
+          "floor_supported": false,
+          "tool_clear": false,
+          "untouched:part-bbd5": true,
+          "untouched:part-b45d": true
+        },
+        "metrics": {
+          "maximum_displacement_m:part-bbd5": 0.00012382895552987515,
+          "maximum_displacement_m:part-b45d": 0.00012382895552987168,
+          "maximum_lift_m": 0.057325986931508616,
+          "retention_s": 0.6059999999999333,
+          "final_settling_s": 0.0,
+          "horizontal_error_m": 0.10320184557197692,
+          "height_error_m": 0.05314351060189448
+        },
+        "observations": 348,
+        "failures": [
+          "protocol_completed",
+          "no_terminal_fault",
+          "released",
+          "positioned",
+          "resting_height",
+          "final_settled",
+          "settling_dwell",
+          "inside_container",
+          "floor_supported",
+          "tool_clear"
+        ],
+        "source": "independent_trace_evaluation"
+      },
+      "replay": {
+        "passed": true,
+        "commands_replayed": 18,
+        "provider_calls": 0,
+        "comparison": "Full ordered receipts and scoped observations; exact integers, float abs 1e-8 / rel 1e-9"
+      },
+      "usage": [
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 1183,
+            "output_tokens": 27,
+            "total_tokens": 1210,
+            "cache_read_input_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0d55bcefabe6c2cb016b1e05296c0c87d2abca5f4c107c9eba",
+          "request_id": "req_b7159b13f8414e608b14bad23bb7716b"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 4160,
+            "output_tokens": 486,
+            "total_tokens": 4646,
+            "cache_read_input_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_050b5ea722e05d19016b1e052a20b887d28a0ee130d859f291",
+          "request_id": "req_8e974187450b475a97a6e9d99932c222"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 5778,
+            "output_tokens": 437,
+            "total_tokens": 6215,
+            "cache_read_input_tokens": 3584,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0cc83b22663d018a016b1e0530a24487d28e50f1e547fbb278",
+          "request_id": "req_44e031adeedd4896b46aa80c41ef13d5"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 6857,
+            "output_tokens": 131,
+            "total_tokens": 6988,
+            "cache_read_input_tokens": 5632,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_05c2f4f0ef60f09a016b1e0539785887d2ae7306f251484d8b",
+          "request_id": "req_8a269166511b4b549ddaddd143c32d91"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 7696,
+            "output_tokens": 139,
+            "total_tokens": 7835,
+            "cache_read_input_tokens": 6656,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0b45247bc10bb994016b1e053c0d2087d284d1150a394b7873",
+          "request_id": "req_4b036d5e9e92491897a57b54bb36524a"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 8475,
+            "output_tokens": 407,
+            "total_tokens": 8882,
+            "cache_read_input_tokens": 6656,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_00175acd2221e525016b1e0540f30487d285f319c6abbf2844",
+          "request_id": "req_8ea801ad61c04588a4bad9cd3a6b9319"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 8944,
+            "output_tokens": 639,
+            "total_tokens": 9583,
+            "cache_read_input_tokens": 7680,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_02a87117537fc738016b1e05460d8487d2b2cc4ff6211e6c64",
+          "request_id": "req_8f08d263731e425782852f1afd6dacf3"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 13215,
+            "output_tokens": 101,
+            "total_tokens": 13316,
+            "cache_read_input_tokens": 8704,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_02b8676c37e31183016b1e055629a887d282f5f1ffc750dd02",
+          "request_id": "req_563bf28c942648e3a9a4168dcbb421e1"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 15971,
+            "output_tokens": 35,
+            "total_tokens": 16006,
+            "cache_read_input_tokens": 12800,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0157f1d9df08d24d016b1e05584f9c87d2847b3451fafaa509",
+          "request_id": "req_03b909792f3d40a5930017447894bc7c"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 19127,
+            "output_tokens": 75,
+            "total_tokens": 19202,
+            "cache_read_input_tokens": 15872,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0230088fe69eb63b016b1e055b5a0087d28e9cff89282d9556",
+          "request_id": "req_3879308544fc429886a00f7cf52dfe41"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 19595,
+            "output_tokens": 44,
+            "total_tokens": 19639,
+            "cache_read_input_tokens": 18944,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0afdfcf9a83823ed016b1e055cd9f487d2b6985825cdce904c",
+          "request_id": "req_c6aca612db564883aef163bd08bbf02f"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 22296,
+            "output_tokens": 13,
+            "total_tokens": 22309,
+            "cache_read_input_tokens": 18944,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_08b347109a33f072016b1e055e338c87d2acb5855cfb68ac9e",
+          "request_id": "req_76065c4c2e584369afa51f0ad1ea8e56"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 25431,
+            "output_tokens": 53,
+            "total_tokens": 25484,
+            "cache_read_input_tokens": 22016,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_00c9c3b789fb73fd016b1e055f098c87d2bac2d29769f80499",
+          "request_id": "req_ed2e7df9c9c44294a76c6244c502be4e"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 28514,
+            "output_tokens": 60,
+            "total_tokens": 28574,
+            "cache_read_input_tokens": 25088,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0e3660a8b457b911016b1e056189e487d286ff9e8237a26c5c",
+          "request_id": "req_01ca6ba736b543c6bd5cdbb56a9cbee3"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 32001,
+            "output_tokens": 77,
+            "total_tokens": 32078,
+            "cache_read_input_tokens": 28160,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0f28cfd8377be155016b1e0563234887d28ecddf18d30eeea5",
+          "request_id": "req_85696c403521431187362df40c3aa8f9"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 33369,
+            "output_tokens": 64,
+            "total_tokens": 33433,
+            "cache_read_input_tokens": 31232,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0a922696f2babf0c016b1e0564e2a487d2af583803b8a1216c",
+          "request_id": "req_7a5d02a9809344d4818389d471080669"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 36375,
+            "output_tokens": 33,
+            "total_tokens": 36408,
+            "cache_read_input_tokens": 33280,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_093b4655eda3ef58016b1e05672b4487d2afc376f8d7aaef22",
+          "request_id": "req_db5e98f98ae84839a94f91e776563dea"
+        }
+      ],
+      "limits": {
+        "effects": 256,
+        "tools": 100,
+        "mutations": 40,
+        "wall_seconds": 240,
+        "requests": 80,
+        "output_tokens_per_request": 4096,
+        "reported_tokens": 1000000
+      },
+      "failure": "Session inference allocation exhausted before provider dispatch",
+      "elapsed_s": 63.149447543,
+      "protocol_completed": false,
+      "physical_fault": false,
+      "spending_uncertain": false
+    },
+    {
+      "seed": 5109,
+      "family": "obstacle",
+      "passed": false,
+      "model": "gpt-5.5",
+      "stage": "complete",
+      "fixture_sha256": {
+        "LICENSE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+        "assets/base_motor_holder_so101_v1.stl": "8cd2f241037ea377af1191fffe0dd9d9006beea6dcc48543660ed41647072424",
+        "assets/base_so101_v2.stl": "bb12b7026575e1f70ccc7240051f9d943553bf34e5128537de6cd86fae33924d",
+        "assets/motor_holder_so101_base_v1.stl": "31242ae6fb59d8b15c66617b88ad8e9bded62d57c35d11c0c43a70d2f4caa95b",
+        "assets/motor_holder_so101_wrist_v1.stl": "887f92e6013cb64ea3a1ab8675e92da1e0beacfd5e001f972523540545e08011",
+        "assets/moving_jaw_so101_gripper_part0_v1.stl": "3a92e115d1934d4c45cff808c4eff2ea10361a137a7f89940033a1f8a821b88c",
+        "assets/moving_jaw_so101_gripper_part1_v1.stl": "d10f6c671d26f62988ec95efee9370a0657b5833b3c5f8aad59fd69a87ef2aee",
+        "assets/moving_jaw_so101_gripper_v1.stl": "e8a5dc040b98e27453a5b74f9087d1dbca14589cf9a17c4de7868d5ab98413cd",
+        "assets/moving_jaw_so101_v1.stl": "785a9dded2f474bc1d869e0d3dae398a3dcd9c0c345640040472210d2861fa9d",
+        "assets/rotation_pitch_so101_v1.stl": "9be900cc2a2bf718102841ef82ef8d2873842427648092c8ed2ca1e2ef4ffa34",
+        "assets/sts3215_03a_no_horn_v1.stl": "75ef3781b752e4065891aea855e34dc161a38a549549cd0970cedd07eae6f887",
+        "assets/sts3215_03a_v1.stl": "a37c871fb502483ab96c256baf457d36f2e97afc9205313d9c5ab275ef941cd0",
+        "assets/under_arm_so101_v1.stl": "d01d1f2de365651dcad9d6669e94ff87ff7652b5bb2d10752a66a456a86dbc71",
+        "assets/upper_arm_so101_v1.stl": "475056e03a17e71919b82fd88ab9a0b898ab50164f2a7943652a6b2941bb2d4f",
+        "assets/waveshare_mounting_plate_so101_v2.stl": "e197e24005a07d01bbc06a8c42311664eaeda415bf859f68fa247884d0f1a6e9",
+        "assets/wrist_roll_follower_so101_camera_mount.stl": "58c457b33a26d9c9bb337aa351173e7123f84719a93f486541adef6eba57ae21",
+        "assets/wrist_roll_follower_so101_gripper_part0_v1.stl": "370eb470a6ab48b08febcaeb5274d2bcc91246692532ce12c795fb82977def72",
+        "assets/wrist_roll_follower_so101_v1.stl": "4b17b410a12d64ec39554abc3e8054d8a97384b2dc4a8d95a5ecb2a93670f5f4",
+        "assets/wrist_roll_pitch_so101_v2.stl": "6c7ec5525b4d8b9e397a30ab4bb0037156a5d5f38a4adf2c7d943d6c56eda5ae",
+        "configuration.json": "ac727471d9baa73c3135e37c587818b4ecdaf0ed58188f5fa573c595ac172185",
+        "machine-package.json": "1fa1f3f8cfe06b194b84f15401f86f73f227e251fd3af592bfc782fc5b08df28",
+        "model.xml": "f1c6315a39394939f86280730411efc090242c5b85025cb165a851f7e1374a36",
+        "observation.json": "39be17915344d5b87e35d8ddaa9b316e4b6c847d42feabd74c73538aa455b86b",
+        "source-manifest.json": "a7ab8299fc90e43633882af8cf42e12648f3b4c2b24a554e997680a9fcdc0af6"
+      },
+      "estimated_cost_usd": 0.42953299999999994,
+      "monitored_allocation_usd": 0.41624774999999997,
+      "allocation_monitor": "between_provider_requests",
+      "interruption": null,
+      "exit_code": 1,
+      "wall_s": 67.61686820099999,
+      "evaluation": {
+        "passed": false,
+        "kind": "container_placement",
+        "checks": {
+          "protocol_completed": false,
+          "no_terminal_fault": false,
+          "time_advanced": true,
+          "completed_action": true,
+          "lifted": false,
+          "retained": false,
+          "released": false,
+          "positioned": false,
+          "resting_height": true,
+          "final_settled": false,
+          "settling_dwell": false,
+          "inside_container": false,
+          "floor_supported": false,
+          "tool_clear": false,
+          "untouched:part-9ec9": true,
+          "untouched:part-f994": true
+        },
+        "metrics": {
+          "maximum_displacement_m:part-9ec9": 0.00012382895552987515,
+          "maximum_displacement_m:part-f994": 0.00012382895552987168,
+          "maximum_lift_m": 0.0,
+          "retention_s": 0.0,
+          "final_settling_s": 0.0,
+          "horizontal_error_m": 0.1049534523719959,
+          "height_error_m": 0.004209527916047621
+        },
+        "observations": 100,
+        "failures": [
+          "protocol_completed",
+          "no_terminal_fault",
+          "lifted",
+          "retained",
+          "released",
+          "positioned",
+          "final_settled",
+          "settling_dwell",
+          "inside_container",
+          "floor_supported",
+          "tool_clear"
+        ],
+        "source": "independent_trace_evaluation"
+      },
+      "replay": {
+        "passed": true,
+        "commands_replayed": 27,
+        "provider_calls": 0,
+        "comparison": "Full ordered receipts and scoped observations; exact integers, float abs 1e-8 / rel 1e-9"
+      },
+      "usage": [
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 1183,
+            "output_tokens": 27,
+            "total_tokens": 1210,
+            "cache_read_input_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_07f0c3dd9fe60943016b1e057d860c87d29a1e7787edb02a6e",
+          "request_id": "req_6c201cd97c6a48279167032d1957cd03"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 4303,
+            "output_tokens": 329,
+            "total_tokens": 4632,
+            "cache_read_input_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0eb318bef7b12b63016b1e057e561c87d28c2f32e6c8ce1ecc",
+          "request_id": "req_a36c3058adf445a5b798390dd5d5b055"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 5742,
+            "output_tokens": 784,
+            "total_tokens": 6526,
+            "cache_read_input_tokens": 3584,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0a49a27a0e1e76b5016b1e058273a487d28305aa0fd7d795da",
+          "request_id": "req_1cf83b1536ae43bfa412bcfd6ad2157e"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 7867,
+            "output_tokens": 341,
+            "total_tokens": 8208,
+            "cache_read_input_tokens": 5632,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0673bb92fd8c9935016b1e0590e26087d29521f27a892107c2",
+          "request_id": "req_07553de76f3b4dd8946c99ccd74ff198"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 9313,
+            "output_tokens": 443,
+            "total_tokens": 9756,
+            "cache_read_input_tokens": 7680,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0aec23c827ec0403016b1e0594569087d284ac44e4005171f1",
+          "request_id": "req_5afe9185e57643a987c38c9d5df14cf1"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 11280,
+            "output_tokens": 445,
+            "total_tokens": 11725,
+            "cache_read_input_tokens": 8704,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0634d0aa645dcc38016b1e0598c9f087d28e0e2c17252c7f88",
+          "request_id": "req_9fd0963c48584d64b2046f81f2ef90e4"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 13143,
+            "output_tokens": 204,
+            "total_tokens": 13347,
+            "cache_read_input_tokens": 10752,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_07789ebee0bba000016b1e059cebac87d2947d8639a259fe1d",
+          "request_id": "req_61dba65d79c64b00b3c80d0945b5e7be"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 13999,
+            "output_tokens": 193,
+            "total_tokens": 14192,
+            "cache_read_input_tokens": 12800,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0772d16e17a1fb9c016b1e05a06e0c87d2beb6b6c82aebb048",
+          "request_id": "req_cd6514322b46474face6762f8e2cf2c1"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 19827,
+            "output_tokens": 240,
+            "total_tokens": 20067,
+            "cache_read_input_tokens": 13824,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_094fffdb55c0c59f016b1e05aa218c87d28280cb382ae37a86",
+          "request_id": "req_3bd95eff634e45be8d62cdd046acd610"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 24351,
+            "output_tokens": 73,
+            "total_tokens": 24424,
+            "cache_read_input_tokens": 18944,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0040285b10687a59016b1e05b38f4887d29ee34fb65f290922",
+          "request_id": "req_3a65e18e679e43849c42a3165ada73d2"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 27236,
+            "output_tokens": 38,
+            "total_tokens": 27274,
+            "cache_read_input_tokens": 24064,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_03b7af6eb7d430ae016b1e05b5af5887d2833df3748b8855ea",
+          "request_id": "req_c7970dc75f3140ada7f11bb51751637c"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 30550,
+            "output_tokens": 97,
+            "total_tokens": 30647,
+            "cache_read_input_tokens": 27136,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0de739a11bc13f96016b1e05b6b74487d299376f1dcff7157a",
+          "request_id": "req_235bcdd2bbfe492ca033b29a7202eb78"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 31638,
+            "output_tokens": 164,
+            "total_tokens": 31802,
+            "cache_read_input_tokens": 30208,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0c847d5bf8183e9c016b1e05b8f03087d29740397aec18cca5",
+          "request_id": "req_128c4c8ca4044821a39b4b876cc9a44a"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 32687,
+            "output_tokens": 142,
+            "total_tokens": 32829,
+            "cache_read_input_tokens": 31232,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_02a1071dde06b73c016b1e05bc281087d29b09a237a483d48a",
+          "request_id": "req_1df2e7580a1a4d9c8cbab3da641c7878"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 35724,
+            "output_tokens": 13,
+            "total_tokens": 35737,
+            "cache_read_input_tokens": 32256,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0960df231a25f3d7016b1e05bea11c87d28544dbd60dc4c209",
+          "request_id": "req_be7b3faa7a3c4ee1a4a0ebd0efeed8b6"
+        }
+      ],
+      "limits": {
+        "effects": 256,
+        "tools": 100,
+        "mutations": 40,
+        "wall_seconds": 240,
+        "requests": 80,
+        "output_tokens_per_request": 4096,
+        "reported_tokens": 1000000
+      },
+      "failure": "Session inference allocation exhausted before provider dispatch",
+      "elapsed_s": 66.350275815,
+      "protocol_completed": false,
+      "physical_fault": false,
+      "spending_uncertain": false
+    },
+    {
+      "seed": 5110,
+      "family": "obstacle",
+      "passed": false,
+      "model": "gpt-5.5",
+      "stage": "complete",
+      "fixture_sha256": {
+        "LICENSE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+        "assets/base_motor_holder_so101_v1.stl": "8cd2f241037ea377af1191fffe0dd9d9006beea6dcc48543660ed41647072424",
+        "assets/base_so101_v2.stl": "bb12b7026575e1f70ccc7240051f9d943553bf34e5128537de6cd86fae33924d",
+        "assets/motor_holder_so101_base_v1.stl": "31242ae6fb59d8b15c66617b88ad8e9bded62d57c35d11c0c43a70d2f4caa95b",
+        "assets/motor_holder_so101_wrist_v1.stl": "887f92e6013cb64ea3a1ab8675e92da1e0beacfd5e001f972523540545e08011",
+        "assets/moving_jaw_so101_gripper_part0_v1.stl": "3a92e115d1934d4c45cff808c4eff2ea10361a137a7f89940033a1f8a821b88c",
+        "assets/moving_jaw_so101_gripper_part1_v1.stl": "d10f6c671d26f62988ec95efee9370a0657b5833b3c5f8aad59fd69a87ef2aee",
+        "assets/moving_jaw_so101_gripper_v1.stl": "e8a5dc040b98e27453a5b74f9087d1dbca14589cf9a17c4de7868d5ab98413cd",
+        "assets/moving_jaw_so101_v1.stl": "785a9dded2f474bc1d869e0d3dae398a3dcd9c0c345640040472210d2861fa9d",
+        "assets/rotation_pitch_so101_v1.stl": "9be900cc2a2bf718102841ef82ef8d2873842427648092c8ed2ca1e2ef4ffa34",
+        "assets/sts3215_03a_no_horn_v1.stl": "75ef3781b752e4065891aea855e34dc161a38a549549cd0970cedd07eae6f887",
+        "assets/sts3215_03a_v1.stl": "a37c871fb502483ab96c256baf457d36f2e97afc9205313d9c5ab275ef941cd0",
+        "assets/under_arm_so101_v1.stl": "d01d1f2de365651dcad9d6669e94ff87ff7652b5bb2d10752a66a456a86dbc71",
+        "assets/upper_arm_so101_v1.stl": "475056e03a17e71919b82fd88ab9a0b898ab50164f2a7943652a6b2941bb2d4f",
+        "assets/waveshare_mounting_plate_so101_v2.stl": "e197e24005a07d01bbc06a8c42311664eaeda415bf859f68fa247884d0f1a6e9",
+        "assets/wrist_roll_follower_so101_camera_mount.stl": "58c457b33a26d9c9bb337aa351173e7123f84719a93f486541adef6eba57ae21",
+        "assets/wrist_roll_follower_so101_gripper_part0_v1.stl": "370eb470a6ab48b08febcaeb5274d2bcc91246692532ce12c795fb82977def72",
+        "assets/wrist_roll_follower_so101_v1.stl": "4b17b410a12d64ec39554abc3e8054d8a97384b2dc4a8d95a5ecb2a93670f5f4",
+        "assets/wrist_roll_pitch_so101_v2.stl": "6c7ec5525b4d8b9e397a30ab4bb0037156a5d5f38a4adf2c7d943d6c56eda5ae",
+        "configuration.json": "4bd2eadf408e6f1192b2d160efb33c9a448b1ce990f0a1bcc6957900b74f0a16",
+        "machine-package.json": "5c68254f255bcc62603b472c0e5a2e094c3564920c88970f915c482f81ece51c",
+        "model.xml": "47dd148042baebc2fceb7eb33d2ff6d627372193d4befda73fab4accf5405b96",
+        "observation.json": "b4f0e85007f793ad9016be259424ba952a053b96d8a599e063b922b5a33ca121",
+        "source-manifest.json": "a7ab8299fc90e43633882af8cf42e12648f3b4c2b24a554e997680a9fcdc0af6"
+      },
+      "estimated_cost_usd": 0.439012,
+      "monitored_allocation_usd": 0.41536206666666664,
+      "allocation_monitor": "between_provider_requests",
+      "interruption": null,
+      "exit_code": 1,
+      "wall_s": 62.671648602000005,
+      "evaluation": {
+        "passed": false,
+        "kind": "container_placement",
+        "checks": {
+          "protocol_completed": false,
+          "no_terminal_fault": false,
+          "time_advanced": true,
+          "completed_action": true,
+          "lifted": false,
+          "retained": false,
+          "released": false,
+          "positioned": false,
+          "resting_height": true,
+          "final_settled": false,
+          "settling_dwell": false,
+          "inside_container": false,
+          "floor_supported": false,
+          "tool_clear": false,
+          "untouched:part-83b0": true,
+          "untouched:part-b52d": true
+        },
+        "metrics": {
+          "maximum_displacement_m:part-83b0": 0.00012382895552987515,
+          "maximum_displacement_m:part-b52d": 0.00012382895552987168,
+          "maximum_lift_m": 0.0,
+          "retention_s": 0.0,
+          "final_settling_s": 0.0,
+          "horizontal_error_m": 0.11956793048305217,
+          "height_error_m": 0.004061201568014615
+        },
+        "observations": 64,
+        "failures": [
+          "protocol_completed",
+          "no_terminal_fault",
+          "lifted",
+          "retained",
+          "released",
+          "positioned",
+          "final_settled",
+          "settling_dwell",
+          "inside_container",
+          "floor_supported",
+          "tool_clear"
+        ],
+        "source": "independent_trace_evaluation"
+      },
+      "replay": {
+        "passed": true,
+        "commands_replayed": 39,
+        "provider_calls": 0,
+        "comparison": "Full ordered receipts and scoped observations; exact integers, float abs 1e-8 / rel 1e-9"
+      },
+      "usage": [
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 1183,
+            "output_tokens": 27,
+            "total_tokens": 1210,
+            "cache_read_input_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_02227f9b50c89463016b1e05d8f16087d29af9d057b7329a4b",
+          "request_id": "req_a9e46f03220447699ae60c9608dfb986"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 4304,
+            "output_tokens": 316,
+            "total_tokens": 4620,
+            "cache_read_input_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0023d99d7653a77b016b1e05d9a84487d2ad6d7ee465d5e726",
+          "request_id": "req_ffdd54493f884b5481bd78d9245f34d2"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 5727,
+            "output_tokens": 494,
+            "total_tokens": 6221,
+            "cache_read_input_tokens": 3584,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0f86addae06895ed016b1e05ddce3887d2ac9ab9fd06991582",
+          "request_id": "req_7044d50312034b78a040b3bf2bf66a7d"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 7141,
+            "output_tokens": 353,
+            "total_tokens": 7494,
+            "cache_read_input_tokens": 5632,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0f4b39e3aac91285016b1e05e4b5c887d290c73abca5f0c088",
+          "request_id": "req_b834ea0af69b4d09af6439e7af25a5d8"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 8414,
+            "output_tokens": 116,
+            "total_tokens": 8530,
+            "cache_read_input_tokens": 6656,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0aa3665ab8f93785016b1e05e832e887d2aea7441595c05fc1",
+          "request_id": "req_d47d374fb3354641bcee0ef26af807ca"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 9172,
+            "output_tokens": 1058,
+            "total_tokens": 10230,
+            "cache_read_input_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0ea7bf36dc5f187f016b1e05ec939887d2ba92147577922087",
+          "request_id": "req_924a517cc7e34ab4b6fa8b8630e838c5"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 13107,
+            "output_tokens": 1285,
+            "total_tokens": 14392,
+            "cache_read_input_tokens": 8704,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_03a38307a15938e0016b1e05f5595887d2910c3ab3a8fdc258",
+          "request_id": "req_133abf63a76944d0ac6d92a934308209"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 17461,
+            "output_tokens": 882,
+            "total_tokens": 18343,
+            "cache_read_input_tokens": 12800,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0c1cc15b5f51ca1d016b1e0601658c87d29e0c9cbb7c152ab7",
+          "request_id": "req_3b6bd34f9029461d951568e21f196453"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 21120,
+            "output_tokens": 217,
+            "total_tokens": 21337,
+            "cache_read_input_tokens": 16896,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0282f7a03d1f89ec016b1e0607e81c87d2be350dd20daab649",
+          "request_id": "req_1e9e18a1f5e143b6a0609a10c05df157"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 24981,
+            "output_tokens": 118,
+            "total_tokens": 25099,
+            "cache_read_input_tokens": 20992,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_06f0422987f9f11b016b1e0610fb7887d29e062b200d75bff3",
+          "request_id": "req_6b649e829e644199a80b8756ebb7d7ba"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 27871,
+            "output_tokens": 36,
+            "total_tokens": 27907,
+            "cache_read_input_tokens": 24064,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0d9fa2f7eebaf720016b1e061362d087d2bb35b51fbee1da16",
+          "request_id": "req_589021a92b14436d971248657253bb70"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 31145,
+            "output_tokens": 97,
+            "total_tokens": 31242,
+            "cache_read_input_tokens": 27136,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0f6bc753ee8eaa2b016b1e0614821c87d29ce9a16b87e02654",
+          "request_id": "req_0001a7ac6b104aabb181b54665301cee"
+        }
+      ],
+      "limits": {
+        "effects": 256,
+        "tools": 100,
+        "mutations": 40,
+        "wall_seconds": 240,
+        "requests": 80,
+        "output_tokens_per_request": 4096,
+        "reported_tokens": 1000000
+      },
+      "failure": "Session inference allocation exhausted before provider dispatch",
+      "elapsed_s": 61.628579011,
+      "protocol_completed": false,
+      "physical_fault": false,
+      "spending_uncertain": false
+    },
+    {
+      "seed": 5111,
+      "family": "grasp_recovery",
+      "passed": false,
+      "model": "gpt-5.5",
+      "stage": "complete",
+      "fixture_sha256": {
+        "LICENSE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+        "assets/base_motor_holder_so101_v1.stl": "8cd2f241037ea377af1191fffe0dd9d9006beea6dcc48543660ed41647072424",
+        "assets/base_so101_v2.stl": "bb12b7026575e1f70ccc7240051f9d943553bf34e5128537de6cd86fae33924d",
+        "assets/motor_holder_so101_base_v1.stl": "31242ae6fb59d8b15c66617b88ad8e9bded62d57c35d11c0c43a70d2f4caa95b",
+        "assets/motor_holder_so101_wrist_v1.stl": "887f92e6013cb64ea3a1ab8675e92da1e0beacfd5e001f972523540545e08011",
+        "assets/moving_jaw_so101_gripper_part0_v1.stl": "3a92e115d1934d4c45cff808c4eff2ea10361a137a7f89940033a1f8a821b88c",
+        "assets/moving_jaw_so101_gripper_part1_v1.stl": "d10f6c671d26f62988ec95efee9370a0657b5833b3c5f8aad59fd69a87ef2aee",
+        "assets/moving_jaw_so101_gripper_v1.stl": "e8a5dc040b98e27453a5b74f9087d1dbca14589cf9a17c4de7868d5ab98413cd",
+        "assets/moving_jaw_so101_v1.stl": "785a9dded2f474bc1d869e0d3dae398a3dcd9c0c345640040472210d2861fa9d",
+        "assets/rotation_pitch_so101_v1.stl": "9be900cc2a2bf718102841ef82ef8d2873842427648092c8ed2ca1e2ef4ffa34",
+        "assets/sts3215_03a_no_horn_v1.stl": "75ef3781b752e4065891aea855e34dc161a38a549549cd0970cedd07eae6f887",
+        "assets/sts3215_03a_v1.stl": "a37c871fb502483ab96c256baf457d36f2e97afc9205313d9c5ab275ef941cd0",
+        "assets/under_arm_so101_v1.stl": "d01d1f2de365651dcad9d6669e94ff87ff7652b5bb2d10752a66a456a86dbc71",
+        "assets/upper_arm_so101_v1.stl": "475056e03a17e71919b82fd88ab9a0b898ab50164f2a7943652a6b2941bb2d4f",
+        "assets/waveshare_mounting_plate_so101_v2.stl": "e197e24005a07d01bbc06a8c42311664eaeda415bf859f68fa247884d0f1a6e9",
+        "assets/wrist_roll_follower_so101_camera_mount.stl": "58c457b33a26d9c9bb337aa351173e7123f84719a93f486541adef6eba57ae21",
+        "assets/wrist_roll_follower_so101_gripper_part0_v1.stl": "370eb470a6ab48b08febcaeb5274d2bcc91246692532ce12c795fb82977def72",
+        "assets/wrist_roll_follower_so101_v1.stl": "4b17b410a12d64ec39554abc3e8054d8a97384b2dc4a8d95a5ecb2a93670f5f4",
+        "assets/wrist_roll_pitch_so101_v2.stl": "6c7ec5525b4d8b9e397a30ab4bb0037156a5d5f38a4adf2c7d943d6c56eda5ae",
+        "configuration.json": "b31cccb5b10f093062011cbeea9fd5b817531ea09bd5a2fa3811114d4ac5c08d",
+        "machine-package.json": "8d1df684206374b15759eddc6af9cfa3fe3d450260f72df3d3ac9cf38ced3d74",
+        "model.xml": "d3576e25e974b7c04e6905e1150a3384768791a1fd69bb197760c95e90382581",
+        "observation.json": "db1e89a29ec4f55c7a87c1e6c3c14088a195bafd3cac487b369fa2d8664382d0",
+        "source-manifest.json": "a7ab8299fc90e43633882af8cf42e12648f3b4c2b24a554e997680a9fcdc0af6"
+      },
+      "estimated_cost_usd": 0.42535799999999996,
+      "monitored_allocation_usd": 0.4136727857142857,
+      "allocation_monitor": "between_provider_requests",
+      "interruption": null,
+      "exit_code": 1,
+      "wall_s": 64.53718567200008,
+      "evaluation": {
+        "passed": false,
+        "kind": "container_placement",
+        "checks": {
+          "protocol_completed": false,
+          "no_terminal_fault": false,
+          "time_advanced": true,
+          "completed_action": true,
+          "lifted": false,
+          "retained": false,
+          "released": false,
+          "positioned": false,
+          "resting_height": true,
+          "final_settled": false,
+          "settling_dwell": false,
+          "inside_container": false,
+          "floor_supported": false,
+          "tool_clear": false,
+          "untouched:part-e5b5": true,
+          "untouched:part-1a20": true
+        },
+        "metrics": {
+          "maximum_displacement_m:part-e5b5": 0.00012382895552987515,
+          "maximum_displacement_m:part-1a20": 0.00012382895552987168,
+          "maximum_lift_m": 0.0,
+          "retention_s": 0.0,
+          "final_settling_s": 0.0,
+          "horizontal_error_m": 0.09980481186594764,
+          "height_error_m": 0.004088215676865858
+        },
+        "observations": 85,
+        "failures": [
+          "protocol_completed",
+          "no_terminal_fault",
+          "lifted",
+          "retained",
+          "released",
+          "positioned",
+          "final_settled",
+          "settling_dwell",
+          "inside_container",
+          "floor_supported",
+          "tool_clear"
+        ],
+        "source": "independent_trace_evaluation"
+      },
+      "replay": {
+        "passed": true,
+        "commands_replayed": 33,
+        "provider_calls": 0,
+        "comparison": "Full ordered receipts and scoped observations; exact integers, float abs 1e-8 / rel 1e-9"
+      },
+      "usage": [
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 1183,
+            "output_tokens": 26,
+            "total_tokens": 1209,
+            "cache_read_input_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_01021c3f743f4796016b1e0624c33887d295f906f868bc1622",
+          "request_id": "req_2510596f63da4e4dbd3c040ed24c2052"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 4153,
+            "output_tokens": 263,
+            "total_tokens": 4416,
+            "cache_read_input_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0010856ae770070c016b1e06259b2487d28fbda7b188b236d7",
+          "request_id": "req_d876414fa11948e481c1c244021cc824"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 5540,
+            "output_tokens": 490,
+            "total_tokens": 6030,
+            "cache_read_input_tokens": 3584,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0f4d5ac50d927c6b016b1e0629b40487d287a77d4ead720231",
+          "request_id": "req_35bb0de134b94bff84cdef04a6c97195"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 6672,
+            "output_tokens": 402,
+            "total_tokens": 7074,
+            "cache_read_input_tokens": 4608,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_04cc97cf595bc370016b1e0632b20087d28f59a9e79002ac19",
+          "request_id": "req_38691251ecab450da527d2bcaefe6e32"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 7453,
+            "output_tokens": 362,
+            "total_tokens": 7815,
+            "cache_read_input_tokens": 5632,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0910658043ce381a016b1e0637204c87d2bfa2de362901f84a",
+          "request_id": "req_14a6bec1413740af853a914f021f2e3f"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 8763,
+            "output_tokens": 524,
+            "total_tokens": 9287,
+            "cache_read_input_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_001d9f679b123eab016b1e063a579087d2807ec7eed44cab2e",
+          "request_id": "req_f02abb5d99d04b5eaa81a9eb519597cf"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 10539,
+            "output_tokens": 304,
+            "total_tokens": 10843,
+            "cache_read_input_tokens": 8704,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0aadc56eda977c72016b1e0640132887d2b97fbf5026a12e3a",
+          "request_id": "req_b2c8f31398e247159b12ae06d879f538"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 11775,
+            "output_tokens": 352,
+            "total_tokens": 12127,
+            "cache_read_input_tokens": 9728,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_07d42f4a6d3178b4016b1e06429aac87d28b51127b21ec89be",
+          "request_id": "req_b88d85a167ce420795f147b2d485144a"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 12219,
+            "output_tokens": 292,
+            "total_tokens": 12511,
+            "cache_read_input_tokens": 10752,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_05438ff0d912c6f2016b1e0645a4c887d2a0cd516b0ab87841",
+          "request_id": "req_e9a725a27f96464e9444f9f189d79dc8"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 13447,
+            "output_tokens": 592,
+            "total_tokens": 14039,
+            "cache_read_input_tokens": 11776,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_055201089d3a61d5016b1e06482cf887d29763cbc692bf0b49",
+          "request_id": "req_8bc629e181fe43d09fabc432b080c121"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 14281,
+            "output_tokens": 256,
+            "total_tokens": 14537,
+            "cache_read_input_tokens": 12800,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_04c5dc2fd431a087016b1e064ecba487d2b21288a1db2fa8f4",
+          "request_id": "req_ce2bd2e483db4ca09c241e4d09a9be60"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 15187,
+            "output_tokens": 242,
+            "total_tokens": 15429,
+            "cache_read_input_tokens": 13824,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0bf286c27dd035b1016b1e0654d40887d2af126c81a2637750",
+          "request_id": "req_58204f09e8e640a4ad7dca7d0d46063a"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 19183,
+            "output_tokens": 88,
+            "total_tokens": 19271,
+            "cache_read_input_tokens": 14848,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0b8390e7cb2d1fc8016b1e065eb84087d28b495faca7f594c7",
+          "request_id": "req_b6224a821a3449108518ebf8cd47e437"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 21906,
+            "output_tokens": 38,
+            "total_tokens": 21944,
+            "cache_read_input_tokens": 18944,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_08101814a0bf1416016b1e0660406887d29bc2fb56bf7aa0a1",
+          "request_id": "req_e1d03afb468e4c71852404d874e8b0e1"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 25046,
+            "output_tokens": 76,
+            "total_tokens": 25122,
+            "cache_read_input_tokens": 20992,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_07b0ccc6cdc6aec3016b1e06616cd887d2a105714143841baf",
+          "request_id": "req_78f757dee7b2414eb1bcd514fc3c2fdf"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 25711,
+            "output_tokens": 67,
+            "total_tokens": 25778,
+            "cache_read_input_tokens": 24064,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_06f14b82231527a5016b1e0662f91c87d2bd5ce4ffc5a0aa41",
+          "request_id": "req_e1b4db8402344064a2280c91043d14d8"
+        }
+      ],
+      "limits": {
+        "effects": 256,
+        "tools": 100,
+        "mutations": 40,
+        "wall_seconds": 240,
+        "requests": 80,
+        "output_tokens_per_request": 4096,
+        "reported_tokens": 1000000
+      },
+      "failure": "Session inference allocation exhausted before provider dispatch",
+      "elapsed_s": 63.436205923,
+      "protocol_completed": false,
+      "physical_fault": false,
+      "spending_uncertain": false
+    },
+    {
+      "seed": 5112,
+      "family": "grasp_recovery",
+      "passed": false,
+      "model": "gpt-5.5",
+      "stage": "complete",
+      "fixture_sha256": {
+        "LICENSE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+        "assets/base_motor_holder_so101_v1.stl": "8cd2f241037ea377af1191fffe0dd9d9006beea6dcc48543660ed41647072424",
+        "assets/base_so101_v2.stl": "bb12b7026575e1f70ccc7240051f9d943553bf34e5128537de6cd86fae33924d",
+        "assets/motor_holder_so101_base_v1.stl": "31242ae6fb59d8b15c66617b88ad8e9bded62d57c35d11c0c43a70d2f4caa95b",
+        "assets/motor_holder_so101_wrist_v1.stl": "887f92e6013cb64ea3a1ab8675e92da1e0beacfd5e001f972523540545e08011",
+        "assets/moving_jaw_so101_gripper_part0_v1.stl": "3a92e115d1934d4c45cff808c4eff2ea10361a137a7f89940033a1f8a821b88c",
+        "assets/moving_jaw_so101_gripper_part1_v1.stl": "d10f6c671d26f62988ec95efee9370a0657b5833b3c5f8aad59fd69a87ef2aee",
+        "assets/moving_jaw_so101_gripper_v1.stl": "e8a5dc040b98e27453a5b74f9087d1dbca14589cf9a17c4de7868d5ab98413cd",
+        "assets/moving_jaw_so101_v1.stl": "785a9dded2f474bc1d869e0d3dae398a3dcd9c0c345640040472210d2861fa9d",
+        "assets/rotation_pitch_so101_v1.stl": "9be900cc2a2bf718102841ef82ef8d2873842427648092c8ed2ca1e2ef4ffa34",
+        "assets/sts3215_03a_no_horn_v1.stl": "75ef3781b752e4065891aea855e34dc161a38a549549cd0970cedd07eae6f887",
+        "assets/sts3215_03a_v1.stl": "a37c871fb502483ab96c256baf457d36f2e97afc9205313d9c5ab275ef941cd0",
+        "assets/under_arm_so101_v1.stl": "d01d1f2de365651dcad9d6669e94ff87ff7652b5bb2d10752a66a456a86dbc71",
+        "assets/upper_arm_so101_v1.stl": "475056e03a17e71919b82fd88ab9a0b898ab50164f2a7943652a6b2941bb2d4f",
+        "assets/waveshare_mounting_plate_so101_v2.stl": "e197e24005a07d01bbc06a8c42311664eaeda415bf859f68fa247884d0f1a6e9",
+        "assets/wrist_roll_follower_so101_camera_mount.stl": "58c457b33a26d9c9bb337aa351173e7123f84719a93f486541adef6eba57ae21",
+        "assets/wrist_roll_follower_so101_gripper_part0_v1.stl": "370eb470a6ab48b08febcaeb5274d2bcc91246692532ce12c795fb82977def72",
+        "assets/wrist_roll_follower_so101_v1.stl": "4b17b410a12d64ec39554abc3e8054d8a97384b2dc4a8d95a5ecb2a93670f5f4",
+        "assets/wrist_roll_pitch_so101_v2.stl": "6c7ec5525b4d8b9e397a30ab4bb0037156a5d5f38a4adf2c7d943d6c56eda5ae",
+        "configuration.json": "b66ff8cf94a0ef727e3156a1b99f5288768f0171a6837c1336513a76c17c7288",
+        "machine-package.json": "1e3a358341948fc162063c004dca66a0a8dfd0c0f69a6950314fcc5498a24146",
+        "model.xml": "23086b219dd084804e81e1723eddf0fe37dc366f2849a21f17f9a1c80b1d8ab2",
+        "observation.json": "58b932960281e5191f446ae499a1babbffcaaad5d99e3c9e20ddf07d7e66b15d",
+        "source-manifest.json": "a7ab8299fc90e43633882af8cf42e12648f3b4c2b24a554e997680a9fcdc0af6"
+      },
+      "estimated_cost_usd": 0.44487100000000007,
+      "monitored_allocation_usd": 0.412773923076923,
+      "allocation_monitor": "between_provider_requests",
+      "interruption": null,
+      "exit_code": 1,
+      "wall_s": 73.63645173000009,
+      "evaluation": {
+        "passed": false,
+        "kind": "container_placement",
+        "checks": {
+          "protocol_completed": false,
+          "no_terminal_fault": false,
+          "time_advanced": true,
+          "completed_action": true,
+          "lifted": false,
+          "retained": false,
+          "released": false,
+          "positioned": false,
+          "resting_height": true,
+          "final_settled": false,
+          "settling_dwell": false,
+          "inside_container": false,
+          "floor_supported": false,
+          "tool_clear": false,
+          "untouched:part-b096": true,
+          "untouched:part-54a0": true
+        },
+        "metrics": {
+          "maximum_displacement_m:part-b096": 0.00012382895552987515,
+          "maximum_displacement_m:part-54a0": 0.00012382895552987168,
+          "maximum_lift_m": 0.0,
+          "retention_s": 0.0,
+          "final_settling_s": 0.0,
+          "horizontal_error_m": 0.10789629988063532,
+          "height_error_m": 0.0040595726528738375
+        },
+        "observations": 111,
+        "failures": [
+          "protocol_completed",
+          "no_terminal_fault",
+          "lifted",
+          "retained",
+          "released",
+          "positioned",
+          "final_settled",
+          "settling_dwell",
+          "inside_container",
+          "floor_supported",
+          "tool_clear"
+        ],
+        "source": "independent_trace_evaluation"
+      },
+      "replay": {
+        "passed": true,
+        "commands_replayed": 35,
+        "provider_calls": 0,
+        "comparison": "Full ordered receipts and scoped observations; exact integers, float abs 1e-8 / rel 1e-9"
+      },
+      "usage": [
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 1183,
+            "output_tokens": 27,
+            "total_tokens": 1210,
+            "cache_read_input_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0b4e127f7c761ffa016b1e067440e087d28810c018069649f4",
+          "request_id": "req_29c6983b94714804b9a1de85b4d19ea0"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 4134,
+            "output_tokens": 436,
+            "total_tokens": 4570,
+            "cache_read_input_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0afc7ee479af2188016b1e0674fba887d2967671620252d533",
+          "request_id": "req_8ab1cf38802c48a28f426d11c4af413b"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 5063,
+            "output_tokens": 723,
+            "total_tokens": 5786,
+            "cache_read_input_tokens": 3584,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0e77da3e0925ce8a016b1e067a6b1087d2a39c24ace6a012aa",
+          "request_id": "req_7f3a3d1b91b04ecd9ff2c614034f4da4"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 6427,
+            "output_tokens": 144,
+            "total_tokens": 6571,
+            "cache_read_input_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0d4165cf6bacd2b2016b1e06855ac887d28494117cdc9eef4a",
+          "request_id": "req_03428c6b050046d7b70c856d8d9c14dc"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 6879,
+            "output_tokens": 1176,
+            "total_tokens": 8055,
+            "cache_read_input_tokens": 5632,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_086b712c25295bc7016b1e06873c0487d2bdbbb0ee776d808b",
+          "request_id": "req_cdc3e03d4c374dfcbed9e0f84ded57c1"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 10807,
+            "output_tokens": 516,
+            "total_tokens": 11323,
+            "cache_read_input_tokens": 6656,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_07f58fbed969623e016b1e0690d65887d2ac5b76262605bcb0",
+          "request_id": "req_34a97c3a99ec4c209939075cf1c66a72"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 12931,
+            "output_tokens": 635,
+            "total_tokens": 13566,
+            "cache_read_input_tokens": 9728,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0694cff2fb1bff14016b1e06954af487d298bb905695f79bc1",
+          "request_id": "req_38f2337ff48b455d9ddd86acc0e3701a"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 15588,
+            "output_tokens": 388,
+            "total_tokens": 15976,
+            "cache_read_input_tokens": 12800,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_04d0004bef797fd0016b1e069a576087d29c66740f04699235",
+          "request_id": "req_fac27e8985504bbe9414cf6574dcb33a"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 18591,
+            "output_tokens": 165,
+            "total_tokens": 18756,
+            "cache_read_input_tokens": 14848,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_047c41a75a351d07016b1e06a6bd1887d28a35f9a825af00ef",
+          "request_id": "req_370254ecca024e6fa0118fed77cb5785"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 22410,
+            "output_tokens": 117,
+            "total_tokens": 22527,
+            "cache_read_input_tokens": 17920,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0faa1dbb3a9e3fcd016b1e06b3ab5887d2a19e4d0b04d456d5",
+          "request_id": "req_1c5e3c671470408089b284b3d0b26d65"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 25154,
+            "output_tokens": 39,
+            "total_tokens": 25193,
+            "cache_read_input_tokens": 22016,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0587b6fb5b74587b016b1e06b60c6887d2baa6434213c61e9a",
+          "request_id": "req_7cb71665eb634f3ca1e3a5744f2c2701"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 28287,
+            "output_tokens": 106,
+            "total_tokens": 28393,
+            "cache_read_input_tokens": 25088,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_08230ba4b89db0d7016b1e06b728ac87d29af8adf0aab4ba4b",
+          "request_id": "req_a56badd2cf9a4c2b99b2f26913bc5b53"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 28990,
+            "output_tokens": 156,
+            "total_tokens": 29146,
+            "cache_read_input_tokens": 28160,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0dd8cc03cf6b66e1016b1e06b8ea6887d29e96f47de5c515d6",
+          "request_id": "req_9f3f18ff4c244d788ba281d6872c9d4a"
+        },
+        {
+          "model": "gpt-5.5-2026-04-23",
+          "usage": {
+            "input_tokens": 31817,
+            "output_tokens": 13,
+            "total_tokens": 31830,
+            "cache_read_input_tokens": 28160,
+            "cache_write_input_tokens": 0
+          },
+          "finish_reasons": [
+            "completed"
+          ],
+          "response_id": "resp_0dc6bd57328fa213016b1e06bbab3c87d282b9188942c6c312",
+          "request_id": "req_041cf0ea7a514e95841661fc5db0a6c4"
+        }
+      ],
+      "limits": {
+        "effects": 256,
+        "tools": 100,
+        "mutations": 40,
+        "wall_seconds": 240,
+        "requests": 80,
+        "output_tokens_per_request": 4096,
+        "reported_tokens": 1000000
+      },
+      "failure": "Session inference allocation exhausted before provider dispatch",
+      "elapsed_s": 72.090528603,
+      "protocol_completed": false,
+      "physical_fault": false,
+      "spending_uncertain": false
+    }
+  ],
+  "estimated_cost_usd": 4.338186
+}

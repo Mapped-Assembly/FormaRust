@@ -1,0 +1,298 @@
+[
+  {
+    "seed": 5106,
+    "passed": true,
+    "failure": null,
+    "evaluation": {
+      "passed": true,
+      "kind": "container_placement",
+      "checks": {
+        "protocol_completed": true,
+        "no_terminal_fault": true,
+        "time_advanced": true,
+        "completed_action": true,
+        "lifted": true,
+        "retained": true,
+        "released": true,
+        "positioned": true,
+        "resting_height": true,
+        "final_settled": true,
+        "settling_dwell": true,
+        "inside_container": true,
+        "floor_supported": true,
+        "tool_clear": true,
+        "untouched:part-612e": true,
+        "untouched:part-9044": true
+      },
+      "metrics": {
+        "maximum_displacement_m:part-612e": 0.00012382895552987515,
+        "maximum_displacement_m:part-9044": 0.00012382895552987168,
+        "maximum_lift_m": 0.05507083011371075,
+        "retention_s": 3.090000000001032,
+        "final_settling_s": 5.135999999999992,
+        "horizontal_error_m": 0.0022109258081040397,
+        "height_error_m": 0.00012240313602928168
+      },
+      "observations": 902,
+      "failures": [],
+      "source": "independent_trace_evaluation"
+    }
+  },
+  {
+    "seed": 5107,
+    "passed": true,
+    "failure": null,
+    "evaluation": {
+      "passed": true,
+      "kind": "container_placement",
+      "checks": {
+        "protocol_completed": true,
+        "no_terminal_fault": true,
+        "time_advanced": true,
+        "completed_action": true,
+        "lifted": true,
+        "retained": true,
+        "released": true,
+        "positioned": true,
+        "resting_height": true,
+        "final_settled": true,
+        "settling_dwell": true,
+        "inside_container": true,
+        "floor_supported": true,
+        "tool_clear": true,
+        "untouched:part-d516": true,
+        "untouched:part-d4fa": true
+      },
+      "metrics": {
+        "maximum_displacement_m:part-d516": 0.00012382895552987515,
+        "maximum_displacement_m:part-d4fa": 0.00012382895552987168,
+        "maximum_lift_m": 0.05494350517379805,
+        "retention_s": 2.9780000000009945,
+        "final_settling_s": 4.94000000000038,
+        "horizontal_error_m": 0.0051914970119547885,
+        "height_error_m": 0.00012240313602927475
+      },
+      "observations": 874,
+      "failures": [],
+      "source": "independent_trace_evaluation"
+    }
+  },
+  {
+    "seed": 5108,
+    "passed": true,
+    "failure": null,
+    "evaluation": {
+      "passed": true,
+      "kind": "container_placement",
+      "checks": {
+        "protocol_completed": true,
+        "no_terminal_fault": true,
+        "time_advanced": true,
+        "completed_action": true,
+        "lifted": true,
+        "retained": true,
+        "released": true,
+        "positioned": true,
+        "resting_height": true,
+        "final_settled": true,
+        "settling_dwell": true,
+        "inside_container": true,
+        "floor_supported": true,
+        "tool_clear": true,
+        "untouched:part-bbd5": true,
+        "untouched:part-b45d": true
+      },
+      "metrics": {
+        "maximum_displacement_m:part-bbd5": 0.00012382895552987515,
+        "maximum_displacement_m:part-b45d": 0.00012382895552987168,
+        "maximum_lift_m": 0.05493014083004172,
+        "retention_s": 2.890000000000965,
+        "final_settling_s": 4.872000000000352,
+        "horizontal_error_m": 0.0023003469011384824,
+        "height_error_m": 0.00012240313602927475
+      },
+      "observations": 877,
+      "failures": [],
+      "source": "independent_trace_evaluation"
+    }
+  },
+  {
+    "seed": 5109,
+    "passed": true,
+    "failure": null,
+    "evaluation": {
+      "passed": true,
+      "kind": "container_placement",
+      "checks": {
+        "protocol_completed": true,
+        "no_terminal_fault": true,
+        "time_advanced": true,
+        "completed_action": true,
+        "lifted": true,
+        "retained": true,
+        "released": true,
+        "positioned": true,
+        "resting_height": true,
+        "final_settled": true,
+        "settling_dwell": true,
+        "inside_container": true,
+        "floor_supported": true,
+        "tool_clear": true,
+        "untouched:part-9ec9": true,
+        "untouched:part-f994": true
+      },
+      "metrics": {
+        "maximum_displacement_m:part-9ec9": 0.00012382895552987515,
+        "maximum_displacement_m:part-f994": 0.00012382895552987168,
+        "maximum_lift_m": 0.05486795971633322,
+        "retention_s": 2.770000000000925,
+        "final_settling_s": 4.7440000000006926,
+        "horizontal_error_m": 0.0007809806190621441,
+        "height_error_m": 0.00012240313602927128
+      },
+      "observations": 855,
+      "failures": [],
+      "source": "independent_trace_evaluation"
+    }
+  },
+  {
+    "seed": 5110,
+    "passed": true,
+    "failure": null,
+    "evaluation": {
+      "passed": true,
+      "kind": "container_placement",
+      "checks": {
+        "protocol_completed": true,
+        "no_terminal_fault": true,
+        "time_advanced": true,
+        "completed_action": true,
+        "lifted": true,
+        "retained": true,
+        "released": true,
+        "positioned": true,
+        "resting_height": true,
+        "final_settled": true,
+        "settling_dwell": true,
+        "inside_container": true,
+        "floor_supported": true,
+        "tool_clear": true,
+        "untouched:part-83b0": true,
+        "untouched:part-b52d": true
+      },
+      "metrics": {
+        "maximum_displacement_m:part-83b0": 0.00012382895552987515,
+        "maximum_displacement_m:part-b52d": 0.00012382895552987168,
+        "maximum_lift_m": 0.0548242658231069,
+        "retention_s": 3.1100000000010386,
+        "final_settling_s": 5.078000000000262,
+        "horizontal_error_m": 0.0008742099143066356,
+        "height_error_m": 0.0001224031360292574
+      },
+      "observations": 887,
+      "failures": [],
+      "source": "independent_trace_evaluation"
+    }
+  },
+  {
+    "seed": 5111,
+    "passed": false,
+    "failure": "{\"action_id\": \"arm_joints\", \"error\": \"EXECUTION at runtime: Physical penetration limit exceeded\", \"fault_diagnostic\": {\"action_id\": \"arm_joints\", \"code\": \"penetration_limit\", \"epoch\": \"so101-fixture\", \"fault_revision\": 1158, \"feedback_valid\": false, \"last_valid_revision\": 1157, \"last_valid_time_s\": 2.3079999999999674, \"message\": \"EXECUTION at runtime: Physical penetration limit exceeded\", \"penetration\": {\"known_violating_pair_count\": 1, \"limit_mm\": 3.0, \"measured_max_mm\": 3.0440560996227406, \"normal_force_semantics\": \"aggregate_pair_normal_force_n\", \"pair_telemetry_complete\": true, \"truncated\": false, \"violating_pairs\": [{\"geometry_pair\": [\"part-29de_geom\", \"table\"], \"normal_force_n\": 26.92259188442371, \"penetration_mm\": 3.0440560996227406, \"scoped_body_pair\": [\"part-29de\", null]}], \"withheld_pair_count\": 0}, \"request_id\": \"reference-7\", \"sample_time_s\": 2.309999999999967, \"source\": \"rejected_physics_sample\", \"version\": 1}, \"feedback_valid\": false, \"request_id\": \"reference-7\", \"runtime_revision\": 1158, \"status\": \"faulted\", \"time_s\": 2.3079999999999674}",
+    "evaluation": {
+      "passed": false,
+      "kind": "container_placement",
+      "checks": {
+        "protocol_completed": false,
+        "no_terminal_fault": false,
+        "time_advanced": true,
+        "completed_action": true,
+        "lifted": false,
+        "retained": false,
+        "released": false,
+        "positioned": false,
+        "resting_height": true,
+        "final_settled": false,
+        "settling_dwell": false,
+        "inside_container": false,
+        "floor_supported": false,
+        "tool_clear": false,
+        "untouched:part-e5b5": true,
+        "untouched:part-1a20": true
+      },
+      "metrics": {
+        "maximum_displacement_m:part-e5b5": 0.00012382895552987515,
+        "maximum_displacement_m:part-1a20": 0.00012382895552987168,
+        "maximum_lift_m": 0.0,
+        "retention_s": 0.0,
+        "final_settling_s": 0.0,
+        "horizontal_error_m": 0.0995957912016734,
+        "height_error_m": 0.005765921358774113
+      },
+      "observations": 117,
+      "failures": [
+        "protocol_completed",
+        "no_terminal_fault",
+        "lifted",
+        "retained",
+        "released",
+        "positioned",
+        "final_settled",
+        "settling_dwell",
+        "inside_container",
+        "floor_supported",
+        "tool_clear"
+      ],
+      "source": "independent_trace_evaluation"
+    }
+  },
+  {
+    "seed": 5112,
+    "passed": false,
+    "failure": "{\"action_id\": \"close_gripper\", \"closure_measurements\": {\"force_telemetry_complete\": true, \"includes_rejected_sample\": false, \"not_authoritative_state\": true, \"peak_sampled_jaw_force_n\": 5.59233699162869, \"peak_sampled_object_nonjaw_force_n\": 2.1558166401915733, \"peak_sampled_penetration_mm\": 1.1460095522960447, \"sample_count\": 7137}, \"contact_control\": {\"force_threshold_n\": 15.0, \"last_sample_bilateral\": false, \"last_sample_telemetry_complete\": true, \"mode\": \"regulated_position_servo\", \"opening_controls_applied\": true, \"peak_sampled_jaw_force_n\": 5.59233699162869, \"release_accepted_steps\": 1138, \"release_step_limit\": 1139, \"stable_grasp_verified\": false, \"timeout_release\": true, \"unknown_samples\": 0, \"unload_samples\": 0}, \"error\": \"Action timed out without satisfying physical completion conditions\", \"feedback_valid\": true, \"request_id\": \"reference-9\", \"runtime_revision\": 8738, \"status\": \"timed_out\", \"time_s\": 17.468000000001197}",
+    "evaluation": {
+      "passed": false,
+      "kind": "container_placement",
+      "checks": {
+        "protocol_completed": false,
+        "no_terminal_fault": true,
+        "time_advanced": true,
+        "completed_action": true,
+        "lifted": false,
+        "retained": false,
+        "released": false,
+        "positioned": false,
+        "resting_height": true,
+        "final_settled": false,
+        "settling_dwell": false,
+        "inside_container": false,
+        "floor_supported": false,
+        "tool_clear": false,
+        "untouched:part-b096": true,
+        "untouched:part-54a0": true
+      },
+      "metrics": {
+        "maximum_displacement_m:part-b096": 0.00012382895552987515,
+        "maximum_displacement_m:part-54a0": 0.00012382895552987168,
+        "maximum_lift_m": 0.0015088193217309993,
+        "retention_s": 0.0,
+        "final_settling_s": 0.0,
+        "horizontal_error_m": 0.10165320224745969,
+        "height_error_m": 0.004002243880350243
+      },
+      "observations": 876,
+      "failures": [
+        "protocol_completed",
+        "lifted",
+        "retained",
+        "released",
+        "positioned",
+        "final_settled",
+        "settling_dwell",
+        "inside_container",
+        "floor_supported",
+        "tool_clear"
+      ],
+      "source": "independent_trace_evaluation"
+    }
+  }
+]

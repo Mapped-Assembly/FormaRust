@@ -1,0 +1,11 @@
+{
+  "command": [
+    "/home/isayah/forma-p53-v3/venv/bin/python",
+    "/mnt/c/Users/isaya/code_projects/mapped-assembly/forma-rust/scripts/evaluate-embodied-session.py",
+    "/home/isayah/forma-p56-live-02/live-A/5112/session.stdout",
+    "/home/isayah/forma-p56-live-02/live-A/5112/goal.json",
+    "/home/isayah/forma-p56-live-02/live-A/5112/evaluation.json"
+  ],
+  "exit_code": 1,
+  "wall_s": 0.4017940329999874
+}

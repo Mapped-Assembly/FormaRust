@@ -1,0 +1,11 @@
+{
+  "command": [
+    "/home/isayah/forma-p53-v3/venv/bin/python",
+    "/mnt/c/Users/isaya/code_projects/mapped-assembly/forma-rust/scripts/evaluate-embodied-session.py",
+    "/mnt/c/Users/isaya/code_projects/mapped-assembly/forma-rust/evidence/embodied-p5.6/live-A/5101/session.stdout",
+    "/mnt/c/Users/isaya/code_projects/mapped-assembly/forma-rust/evidence/embodied-p5.6/live-A/5101/goal.json",
+    "/mnt/c/Users/isaya/code_projects/mapped-assembly/forma-rust/evidence/embodied-p5.6/live-A/5101/evaluation.json"
+  ],
+  "exit_code": 1,
+  "wall_s": 0.41768216400009806
+}

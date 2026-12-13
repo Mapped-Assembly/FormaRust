@@ -1,0 +1,1946 @@
+{
+  "A": {
+    "trials": [
+      {
+        "seed": 5101,
+        "strict_success": false,
+        "physical_success": false,
+        "replay_passed": true,
+        "faults": [],
+        "physical_guard_faults": [],
+        "collision_penetration_failures": [],
+        "other_terminal_faults": [],
+        "grasp_count": 0,
+        "failed_grasp_count": 0,
+        "recoveries": [],
+        "metrics": {
+          "maximum_displacement_m:part-82f2": 0.0,
+          "maximum_displacement_m:part-e445": 0.0,
+          "maximum_lift_m": 0.0,
+          "retention_s": 0.0,
+          "final_settling_s": 0.0,
+          "horizontal_error_m": 0.14218108172327287,
+          "height_error_m": 0.004
+        },
+        "evaluation_failures": [
+          "protocol_completed",
+          "time_advanced",
+          "completed_action",
+          "lifted",
+          "retained",
+          "released",
+          "positioned",
+          "final_settled",
+          "settling_dwell",
+          "inside_container",
+          "floor_supported"
+        ],
+        "planning": {
+          "calls": [],
+          "executions": [],
+          "replans": []
+        },
+        "tool_counts": {
+          "observe": 1,
+          "inspect_object": 4,
+          "check_grasp_feasibility": 14
+        },
+        "holding": {
+          "sample_count": 0,
+          "sampled_statuses": {},
+          "loss_observed": false,
+          "peak_translation_mm": null,
+          "peak_rotation_deg": null
+        },
+        "tokens": {
+          "input_tokens": 101178,
+          "cache_read_input_tokens": 81408,
+          "output_tokens": 2764,
+          "total_tokens": 103942
+        },
+        "inference_requests": 14,
+        "reported_responses": 13,
+        "estimated_cost_usd": 0.22247400000000003,
+        "wall_s": 70.29199491,
+        "recorded_simulation_s": 0.0,
+        "failure": "Session cancelled by operator",
+        "interruption": "monitor_error_operator_cancelled"
+      },
+      {
+        "seed": 5102,
+        "strict_success": false,
+        "physical_success": false,
+        "replay_passed": true,
+        "faults": [],
+        "physical_guard_faults": [],
+        "collision_penetration_failures": [],
+        "other_terminal_faults": [],
+        "grasp_count": 0,
+        "failed_grasp_count": 0,
+        "recoveries": [],
+        "metrics": {
+          "maximum_displacement_m:part-30a8": 0.00012382895552987515,
+          "maximum_displacement_m:part-8538": 0.00012382895552987168,
+          "maximum_lift_m": 0.0,
+          "retention_s": 0.0,
+          "final_settling_s": 0.0,
+          "horizontal_error_m": 0.1228316734397118,
+          "height_error_m": 0.004061201568014615
+        },
+        "evaluation_failures": [
+          "protocol_completed",
+          "lifted",
+          "retained",
+          "released",
+          "positioned",
+          "final_settled",
+          "settling_dwell",
+          "inside_container",
+          "floor_supported",
+          "tool_clear"
+        ],
+        "planning": {
+          "calls": [
+            {
+              "index": 35,
+              "status": "contact_review_required",
+              "physics_steps": 17030,
+              "selected_index": 0
+            }
+          ],
+          "executions": [],
+          "replans": []
+        },
+        "tool_counts": {
+          "observe": 2,
+          "inspect_object": 2,
+          "get_contacts": 1,
+          "get_capabilities": 1,
+          "check_grasp_feasibility": 26,
+          "check_reachability": 4,
+          "plan_trajectory": 1,
+          "move_end_effector": 1,
+          "check_trajectory_feasibility": 3
+        },
+        "holding": {
+          "sample_count": 0,
+          "sampled_statuses": {},
+          "loss_observed": false,
+          "peak_translation_mm": null,
+          "peak_rotation_deg": null
+        },
+        "tokens": {
+          "input_tokens": 311800,
+          "cache_read_input_tokens": 268800,
+          "output_tokens": 5625,
+          "total_tokens": 317425
+        },
+        "inference_requests": 20,
+        "reported_responses": 19,
+        "estimated_cost_usd": 0.5181500000000001,
+        "wall_s": 89.883769838,
+        "recorded_simulation_s": 1.0540000000000007,
+        "failure": "Session cancelled by operator",
+        "interruption": "allocation"
+      },
+      {
+        "seed": 5103,
+        "strict_success": false,
+        "physical_success": false,
+        "replay_passed": true,
+        "faults": [],
+        "physical_guard_faults": [],
+        "collision_penetration_failures": [],
+        "other_terminal_faults": [],
+        "grasp_count": 1,
+        "failed_grasp_count": 0,
+        "recoveries": [],
+        "metrics": {
+          "maximum_displacement_m:part-5e1a": 0.00012382895552987515,
+          "maximum_displacement_m:part-24a7": 0.00012382895552987168,
+          "maximum_lift_m": 0.0,
+          "retention_s": 0.0,
+          "final_settling_s": 0.0,
+          "horizontal_error_m": 0.11350109694199818,
+          "height_error_m": 0.004079326598809637
+        },
+        "evaluation_failures": [
+          "protocol_completed",
+          "no_terminal_fault",
+          "lifted",
+          "retained",
+          "released",
+          "positioned",
+          "final_settled",
+          "settling_dwell",
+          "inside_container",
+          "floor_supported",
+          "tool_clear"
+        ],
+        "planning": {
+          "calls": [
+            {
+              "index": 16,
+              "status": "contact_review_required",
+              "physics_steps": 18113,
+              "selected_index": 0
+            }
+          ],
+          "executions": [],
+          "replans": []
+        },
+        "tool_counts": {
+          "observe": 3,
+          "inspect_object": 2,
+          "get_contacts": 1,
+          "get_capabilities": 1,
+          "check_grasp_feasibility": 19,
+          "plan_trajectory": 1,
+          "check_trajectory_feasibility": 1,
+          "move_end_effector": 2,
+          "set_gripper": 1
+        },
+        "holding": {
+          "sample_count": 0,
+          "sampled_statuses": {},
+          "loss_observed": false,
+          "peak_translation_mm": null,
+          "peak_rotation_deg": null
+        },
+        "tokens": {
+          "input_tokens": 229837,
+          "cache_read_input_tokens": 188928,
+          "output_tokens": 4459,
+          "total_tokens": 234296
+        },
+        "inference_requests": 15,
+        "reported_responses": 15,
+        "estimated_cost_usd": 0.4327789999999999,
+        "wall_s": 77.110758232,
+        "recorded_simulation_s": 4.577999999999718,
+        "failure": "Session inference allocation exhausted before provider dispatch",
+        "interruption": null
+      },
+      {
+        "seed": 5104,
+        "strict_success": false,
+        "physical_success": false,
+        "replay_passed": true,
+        "faults": [],
+        "physical_guard_faults": [],
+        "collision_penetration_failures": [],
+        "other_terminal_faults": [],
+        "grasp_count": 0,
+        "failed_grasp_count": 0,
+        "recoveries": [],
+        "metrics": {
+          "maximum_displacement_m:part-7ef1": 0.0,
+          "maximum_displacement_m:part-b3f5": 0.0,
+          "maximum_lift_m": 0.0,
+          "retention_s": 0.0,
+          "final_settling_s": 0.0,
+          "horizontal_error_m": 0.11124899999550557,
+          "height_error_m": 0.004
+        },
+        "evaluation_failures": [
+          "protocol_completed",
+          "no_terminal_fault",
+          "time_advanced",
+          "completed_action",
+          "lifted",
+          "retained",
+          "released",
+          "positioned",
+          "final_settled",
+          "settling_dwell",
+          "inside_container",
+          "floor_supported",
+          "tool_clear"
+        ],
+        "planning": {
+          "calls": [
+            {
+              "index": 47,
+              "status": "contact_review_required",
+              "physics_steps": 17883,
+              "selected_index": 0
+            }
+          ],
+          "executions": [],
+          "replans": []
+        },
+        "tool_counts": {
+          "observe": 1,
+          "inspect_object": 2,
+          "get_contacts": 1,
+          "get_capabilities": 1,
+          "check_grasp_feasibility": 42,
+          "plan_trajectory": 1
+        },
+        "holding": {
+          "sample_count": 0,
+          "sampled_statuses": {},
+          "loss_observed": false,
+          "peak_translation_mm": null,
+          "peak_rotation_deg": null
+        },
+        "tokens": {
+          "input_tokens": 185497,
+          "cache_read_input_tokens": 152064,
+          "output_tokens": 6409,
+          "total_tokens": 191906
+        },
+        "inference_requests": 13,
+        "reported_responses": 13,
+        "estimated_cost_usd": 0.43546700000000005,
+        "wall_s": 90.62749532600003,
+        "recorded_simulation_s": 0.0,
+        "failure": "Session inference allocation exhausted before provider dispatch",
+        "interruption": null
+      },
+      {
+        "seed": 5105,
+        "strict_success": false,
+        "physical_success": false,
+        "replay_passed": true,
+        "faults": [],
+        "physical_guard_faults": [],
+        "collision_penetration_failures": [],
+        "other_terminal_faults": [],
+        "grasp_count": 1,
+        "failed_grasp_count": 0,
+        "recoveries": [],
+        "metrics": {
+          "maximum_displacement_m:part-7fc7": 0.00012382895552987515,
+          "maximum_displacement_m:part-99cf": 0.00012382895552987168,
+          "maximum_lift_m": 3.099499172575654e-05,
+          "retention_s": 0.0,
+          "final_settling_s": 0.0,
+          "horizontal_error_m": 0.12062327228822621,
+          "height_error_m": 0.004064939614411211
+        },
+        "evaluation_failures": [
+          "protocol_completed",
+          "no_terminal_fault",
+          "lifted",
+          "retained",
+          "released",
+          "positioned",
+          "final_settled",
+          "settling_dwell",
+          "inside_container",
+          "floor_supported",
+          "tool_clear"
+        ],
+        "planning": {
+          "calls": [
+            {
+              "index": 26,
+              "status": "contact_review_required",
+              "physics_steps": 18780,
+              "selected_index": 0
+            }
+          ],
+          "executions": [],
+          "replans": []
+        },
+        "tool_counts": {
+          "observe": 3,
+          "get_capabilities": 1,
+          "inspect_object": 2,
+          "check_reachability": 2,
+          "check_grasp_feasibility": 20,
+          "plan_trajectory": 1,
+          "move_end_effector": 2,
+          "check_trajectory_feasibility": 1,
+          "set_gripper": 1
+        },
+        "holding": {
+          "sample_count": 0,
+          "sampled_statuses": {},
+          "loss_observed": false,
+          "peak_translation_mm": null,
+          "peak_rotation_deg": null
+        },
+        "tokens": {
+          "input_tokens": 262953,
+          "cache_read_input_tokens": 222208,
+          "output_tokens": 4084,
+          "total_tokens": 267037
+        },
+        "inference_requests": 18,
+        "reported_responses": 18,
+        "estimated_cost_usd": 0.43734899999999993,
+        "wall_s": 67.11957801700004,
+        "recorded_simulation_s": 5.267999999999642,
+        "failure": "Session inference allocation exhausted before provider dispatch",
+        "interruption": null
+      },
+      {
+        "seed": 5106,
+        "strict_success": false,
+        "physical_success": false,
+        "replay_passed": true,
+        "faults": [],
+        "physical_guard_faults": [],
+        "collision_penetration_failures": [],
+        "other_terminal_faults": [],
+        "grasp_count": 0,
+        "failed_grasp_count": 0,
+        "recoveries": [],
+        "metrics": {
+          "maximum_displacement_m:part-612e": 0.00012382895552987515,
+          "maximum_displacement_m:part-9044": 0.00012382895552987168,
+          "maximum_lift_m": 0.0,
+          "retention_s": 0.0,
+          "final_settling_s": 0.0,
+          "horizontal_error_m": 0.12132027860173313,
+          "height_error_m": 0.004061201568014617
+        },
+        "evaluation_failures": [
+          "protocol_completed",
+          "no_terminal_fault",
+          "lifted",
+          "retained",
+          "released",
+          "positioned",
+          "final_settled",
+          "settling_dwell",
+          "inside_container",
+          "floor_supported",
+          "tool_clear"
+        ],
+        "planning": {
+          "calls": [
+            {
+              "index": 22,
+              "status": "contact_review_required",
+              "physics_steps": 17906,
+              "selected_index": 0
+            }
+          ],
+          "executions": [],
+          "replans": []
+        },
+        "tool_counts": {
+          "observe": 2,
+          "inspect_object": 2,
+          "get_contacts": 1,
+          "check_grasp_feasibility": 19,
+          "plan_trajectory": 1,
+          "move_end_effector": 1,
+          "check_trajectory_feasibility": 2
+        },
+        "holding": {
+          "sample_count": 0,
+          "sampled_statuses": {},
+          "loss_observed": false,
+          "peak_translation_mm": null,
+          "peak_rotation_deg": null
+        },
+        "tokens": {
+          "input_tokens": 212321,
+          "cache_read_input_tokens": 174592,
+          "output_tokens": 4851,
+          "total_tokens": 217172
+        },
+        "inference_requests": 15,
+        "reported_responses": 15,
+        "estimated_cost_usd": 0.42147100000000015,
+        "wall_s": 77.394738679,
+        "recorded_simulation_s": 1.314000000000001,
+        "failure": "Session inference allocation exhausted before provider dispatch",
+        "interruption": null
+      },
+      {
+        "seed": 5107,
+        "strict_success": false,
+        "physical_success": false,
+        "replay_passed": true,
+        "faults": [],
+        "physical_guard_faults": [],
+        "collision_penetration_failures": [],
+        "other_terminal_faults": [],
+        "grasp_count": 0,
+        "failed_grasp_count": 0,
+        "recoveries": [],
+        "metrics": {
+          "maximum_displacement_m:part-d516": 0.00012382895552987515,
+          "maximum_displacement_m:part-d4fa": 0.00012382895552987168,
+          "maximum_lift_m": 0.0,
+          "retention_s": 0.0,
+          "final_settling_s": 0.0,
+          "horizontal_error_m": 0.11640184611083887,
+          "height_error_m": 0.004731667358175436
+        },
+        "evaluation_failures": [
+          "protocol_completed",
+          "no_terminal_fault",
+          "lifted",
+          "retained",
+          "released",
+          "positioned",
+          "final_settled",
+          "settling_dwell",
+          "inside_container",
+          "floor_supported",
+          "tool_clear"
+        ],
+        "planning": {
+          "calls": [
+            {
+              "index": 30,
+              "status": "contact_review_required",
+              "physics_steps": 8561,
+              "selected_index": 0
+            },
+            {
+              "index": 31,
+              "status": "contact_review_required",
+              "physics_steps": 17546,
+              "selected_index": 0
+            }
+          ],
+          "executions": [],
+          "replans": []
+        },
+        "tool_counts": {
+          "observe": 2,
+          "inspect_object": 2,
+          "get_contacts": 1,
+          "check_grasp_feasibility": 25,
+          "check_reachability": 1,
+          "plan_trajectory": 2,
+          "move_end_effector": 2
+        },
+        "holding": {
+          "sample_count": 0,
+          "sampled_statuses": {},
+          "loss_observed": false,
+          "peak_translation_mm": null,
+          "peak_rotation_deg": null
+        },
+        "tokens": {
+          "input_tokens": 217089,
+          "cache_read_input_tokens": 175104,
+          "output_tokens": 4964,
+          "total_tokens": 222053
+        },
+        "inference_requests": 14,
+        "reported_responses": 14,
+        "estimated_cost_usd": 0.4463970000000001,
+        "wall_s": 75.65785536600004,
+        "recorded_simulation_s": 1.8020000000000014,
+        "failure": "Session inference allocation exhausted before provider dispatch",
+        "interruption": null
+      },
+      {
+        "seed": 5108,
+        "strict_success": false,
+        "physical_success": false,
+        "replay_passed": true,
+        "faults": [],
+        "physical_guard_faults": [],
+        "collision_penetration_failures": [],
+        "other_terminal_faults": [],
+        "grasp_count": 1,
+        "failed_grasp_count": 0,
+        "recoveries": [],
+        "metrics": {
+          "maximum_displacement_m:part-bbd5": 0.00012382895552987515,
+          "maximum_displacement_m:part-b45d": 0.00012382895552987168,
+          "maximum_lift_m": 0.057325986931508616,
+          "retention_s": 0.6059999999999333,
+          "final_settling_s": 0.0,
+          "horizontal_error_m": 0.10320184557197692,
+          "height_error_m": 0.05314351060189448
+        },
+        "evaluation_failures": [
+          "protocol_completed",
+          "no_terminal_fault",
+          "released",
+          "positioned",
+          "resting_height",
+          "final_settled",
+          "settling_dwell",
+          "inside_container",
+          "floor_supported",
+          "tool_clear"
+        ],
+        "planning": {
+          "calls": [
+            {
+              "index": 9,
+              "status": "contact_review_required",
+              "physics_steps": 20379,
+              "selected_index": 0
+            }
+          ],
+          "executions": [],
+          "replans": []
+        },
+        "tool_counts": {
+          "observe": 5,
+          "inspect_object": 2,
+          "get_capabilities": 1,
+          "get_contacts": 1,
+          "check_grasp_feasibility": 4,
+          "plan_trajectory": 1,
+          "move_end_effector": 3,
+          "check_trajectory_feasibility": 2,
+          "set_gripper": 1
+        },
+        "holding": {
+          "sample_count": 0,
+          "sampled_statuses": {},
+          "loss_observed": false,
+          "peak_translation_mm": null,
+          "peak_rotation_deg": null
+        },
+        "tokens": {
+          "input_tokens": 288987,
+          "cache_read_input_tokens": 245248,
+          "output_tokens": 2821,
+          "total_tokens": 291808
+        },
+        "inference_requests": 17,
+        "reported_responses": 17,
+        "estimated_cost_usd": 0.42594899999999997,
+        "wall_s": 64.42076452399999,
+        "recorded_simulation_s": 6.895999999999463,
+        "failure": "Session inference allocation exhausted before provider dispatch",
+        "interruption": null
+      },
+      {
+        "seed": 5109,
+        "strict_success": false,
+        "physical_success": false,
+        "replay_passed": true,
+        "faults": [],
+        "physical_guard_faults": [],
+        "collision_penetration_failures": [],
+        "other_terminal_faults": [],
+        "grasp_count": 0,
+        "failed_grasp_count": 0,
+        "recoveries": [],
+        "metrics": {
+          "maximum_displacement_m:part-9ec9": 0.00012382895552987515,
+          "maximum_displacement_m:part-f994": 0.00012382895552987168,
+          "maximum_lift_m": 0.0,
+          "retention_s": 0.0,
+          "final_settling_s": 0.0,
+          "horizontal_error_m": 0.1049534523719959,
+          "height_error_m": 0.004209527916047621
+        },
+        "evaluation_failures": [
+          "protocol_completed",
+          "no_terminal_fault",
+          "lifted",
+          "retained",
+          "released",
+          "positioned",
+          "final_settled",
+          "settling_dwell",
+          "inside_container",
+          "floor_supported",
+          "tool_clear"
+        ],
+        "planning": {
+          "calls": [
+            {
+              "index": 20,
+              "status": "contact_review_required",
+              "physics_steps": 18824,
+              "selected_index": 0
+            },
+            {
+              "index": 21,
+              "status": "contact_review_required",
+              "physics_steps": 17438,
+              "selected_index": 0
+            }
+          ],
+          "executions": [],
+          "replans": []
+        },
+        "tool_counts": {
+          "observe": 3,
+          "inspect_object": 2,
+          "get_capabilities": 1,
+          "get_contacts": 1,
+          "check_grasp_feasibility": 16,
+          "plan_trajectory": 2,
+          "check_trajectory_feasibility": 2,
+          "move_end_effector": 2
+        },
+        "holding": {
+          "sample_count": 0,
+          "sampled_statuses": {},
+          "loss_observed": false,
+          "peak_translation_mm": null,
+          "peak_rotation_deg": null
+        },
+        "tokens": {
+          "input_tokens": 268843,
+          "cache_read_input_tokens": 226816,
+          "output_tokens": 3533,
+          "total_tokens": 272376
+        },
+        "inference_requests": 15,
+        "reported_responses": 15,
+        "estimated_cost_usd": 0.42953299999999994,
+        "wall_s": 67.61686820099999,
+        "recorded_simulation_s": 1.9520000000000015,
+        "failure": "Session inference allocation exhausted before provider dispatch",
+        "interruption": null
+      },
+      {
+        "seed": 5110,
+        "strict_success": false,
+        "physical_success": false,
+        "replay_passed": true,
+        "faults": [],
+        "physical_guard_faults": [],
+        "collision_penetration_failures": [],
+        "other_terminal_faults": [],
+        "grasp_count": 0,
+        "failed_grasp_count": 0,
+        "recoveries": [],
+        "metrics": {
+          "maximum_displacement_m:part-83b0": 0.00012382895552987515,
+          "maximum_displacement_m:part-b52d": 0.00012382895552987168,
+          "maximum_lift_m": 0.0,
+          "retention_s": 0.0,
+          "final_settling_s": 0.0,
+          "horizontal_error_m": 0.11956793048305217,
+          "height_error_m": 0.004061201568014615
+        },
+        "evaluation_failures": [
+          "protocol_completed",
+          "no_terminal_fault",
+          "lifted",
+          "retained",
+          "released",
+          "positioned",
+          "final_settled",
+          "settling_dwell",
+          "inside_container",
+          "floor_supported",
+          "tool_clear"
+        ],
+        "planning": {
+          "calls": [
+            {
+              "index": 37,
+              "status": "contact_review_required",
+              "physics_steps": 17761,
+              "selected_index": 0
+            }
+          ],
+          "executions": [],
+          "replans": []
+        },
+        "tool_counts": {
+          "observe": 2,
+          "inspect_object": 2,
+          "get_contacts": 1,
+          "get_capabilities": 1,
+          "check_grasp_feasibility": 32,
+          "plan_trajectory": 1,
+          "move_end_effector": 1,
+          "check_trajectory_feasibility": 1
+        },
+        "holding": {
+          "sample_count": 0,
+          "sampled_statuses": {},
+          "loss_observed": false,
+          "peak_translation_mm": null,
+          "peak_rotation_deg": null
+        },
+        "tokens": {
+          "input_tokens": 171626,
+          "cache_read_input_tokens": 126464,
+          "output_tokens": 4999,
+          "total_tokens": 176625
+        },
+        "inference_requests": 12,
+        "reported_responses": 12,
+        "estimated_cost_usd": 0.439012,
+        "wall_s": 62.671648602000005,
+        "recorded_simulation_s": 1.2500000000000009,
+        "failure": "Session inference allocation exhausted before provider dispatch",
+        "interruption": null
+      },
+      {
+        "seed": 5111,
+        "strict_success": false,
+        "physical_success": false,
+        "replay_passed": true,
+        "faults": [],
+        "physical_guard_faults": [],
+        "collision_penetration_failures": [],
+        "other_terminal_faults": [],
+        "grasp_count": 0,
+        "failed_grasp_count": 0,
+        "recoveries": [],
+        "metrics": {
+          "maximum_displacement_m:part-e5b5": 0.00012382895552987515,
+          "maximum_displacement_m:part-1a20": 0.00012382895552987168,
+          "maximum_lift_m": 0.0,
+          "retention_s": 0.0,
+          "final_settling_s": 0.0,
+          "horizontal_error_m": 0.09980481186594764,
+          "height_error_m": 0.004088215676865858
+        },
+        "evaluation_failures": [
+          "protocol_completed",
+          "no_terminal_fault",
+          "lifted",
+          "retained",
+          "released",
+          "positioned",
+          "final_settled",
+          "settling_dwell",
+          "inside_container",
+          "floor_supported",
+          "tool_clear"
+        ],
+        "planning": {
+          "calls": [
+            {
+              "index": 30,
+              "status": "contact_review_required",
+              "physics_steps": 18856,
+              "selected_index": 0
+            }
+          ],
+          "executions": [],
+          "replans": []
+        },
+        "tool_counts": {
+          "observe": 2,
+          "inspect_object": 2,
+          "get_contacts": 1,
+          "get_capabilities": 1,
+          "check_grasp_feasibility": 25,
+          "plan_trajectory": 1,
+          "move_end_effector": 2,
+          "check_trajectory_feasibility": 1
+        },
+        "holding": {
+          "sample_count": 0,
+          "sampled_statuses": {},
+          "loss_observed": false,
+          "peak_translation_mm": null,
+          "peak_rotation_deg": null
+        },
+        "tokens": {
+          "input_tokens": 203058,
+          "cache_read_input_tokens": 160256,
+          "output_tokens": 4374,
+          "total_tokens": 207432
+        },
+        "inference_requests": 16,
+        "reported_responses": 16,
+        "estimated_cost_usd": 0.42535799999999996,
+        "wall_s": 64.53718567200008,
+        "recorded_simulation_s": 1.6560000000000012,
+        "failure": "Session inference allocation exhausted before provider dispatch",
+        "interruption": null
+      },
+      {
+        "seed": 5112,
+        "strict_success": false,
+        "physical_success": false,
+        "replay_passed": true,
+        "faults": [],
+        "physical_guard_faults": [],
+        "collision_penetration_failures": [],
+        "other_terminal_faults": [],
+        "grasp_count": 0,
+        "failed_grasp_count": 0,
+        "recoveries": [],
+        "metrics": {
+          "maximum_displacement_m:part-b096": 0.00012382895552987515,
+          "maximum_displacement_m:part-54a0": 0.00012382895552987168,
+          "maximum_lift_m": 0.0,
+          "retention_s": 0.0,
+          "final_settling_s": 0.0,
+          "horizontal_error_m": 0.10789629988063532,
+          "height_error_m": 0.0040595726528738375
+        },
+        "evaluation_failures": [
+          "protocol_completed",
+          "no_terminal_fault",
+          "lifted",
+          "retained",
+          "released",
+          "positioned",
+          "final_settled",
+          "settling_dwell",
+          "inside_container",
+          "floor_supported",
+          "tool_clear"
+        ],
+        "planning": {
+          "calls": [
+            {
+              "index": 30,
+              "status": "contact_review_required",
+              "physics_steps": 14550,
+              "selected_index": 0
+            }
+          ],
+          "executions": [],
+          "replans": []
+        },
+        "tool_counts": {
+          "observe": 3,
+          "inspect_object": 2,
+          "get_contacts": 1,
+          "check_grasp_feasibility": 26,
+          "plan_trajectory": 1,
+          "move_end_effector": 2,
+          "check_trajectory_feasibility": 1
+        },
+        "holding": {
+          "sample_count": 0,
+          "sampled_statuses": {},
+          "loss_observed": false,
+          "peak_translation_mm": null,
+          "peak_rotation_deg": null
+        },
+        "tokens": {
+          "input_tokens": 218261,
+          "cache_read_input_tokens": 174592,
+          "output_tokens": 4641,
+          "total_tokens": 222902
+        },
+        "inference_requests": 14,
+        "reported_responses": 14,
+        "estimated_cost_usd": 0.44487100000000007,
+        "wall_s": 73.63645173000009,
+        "recorded_simulation_s": 2.1899999999999804,
+        "failure": "Session inference allocation exhausted before provider dispatch",
+        "interruption": null
+      }
+    ],
+    "attempted": 12,
+    "completed": 12,
+    "strict_success": 0,
+    "physical_success": 0,
+    "replay_passed": 12,
+    "wilson_95": [
+      2.7755575615628914e-17,
+      0.24249400665524085
+    ],
+    "estimated_cost_usd": 5.07881,
+    "wall_s": 880.9691090970002,
+    "tokens": {
+      "input_tokens": 2671450,
+      "cache_read_input_tokens": 2196480,
+      "output_tokens": 53524,
+      "total_tokens": 2724974
+    },
+    "physical_guard_failures": 0,
+    "collision_penetration_failures": 0,
+    "other_terminal_failures": 0,
+    "grasp_successes": 3,
+    "seeds_with_grasp": 3,
+    "failed_grasps": 0,
+    "retained_lift_seeds": 1,
+    "verified_grasp_recoveries": 0,
+    "planner_calls": 13,
+    "executed_planned_steps": 0,
+    "planner_statuses": {
+      "contact_review_required": 13
+    },
+    "successful_replanned_steps": 0
+  },
+  "B": {
+    "trials": [
+      {
+        "seed": 5101,
+        "strict_success": false,
+        "physical_success": false,
+        "replay_passed": true,
+        "faults": [],
+        "physical_guard_faults": [],
+        "collision_penetration_failures": [],
+        "other_terminal_faults": [],
+        "grasp_count": 2,
+        "failed_grasp_count": 0,
+        "recoveries": [],
+        "metrics": {
+          "maximum_displacement_m:part-82f2": 0.00012382895552987515,
+          "maximum_displacement_m:part-e445": 0.00012382895552987168,
+          "maximum_lift_m": 0.0013718440192406894,
+          "retention_s": 0.0,
+          "final_settling_s": 0.0,
+          "horizontal_error_m": 0.13036749105591253,
+          "height_error_m": 0.002629038864379249
+        },
+        "evaluation_failures": [
+          "protocol_completed",
+          "no_terminal_fault",
+          "lifted",
+          "retained",
+          "released",
+          "positioned",
+          "final_settled",
+          "settling_dwell",
+          "inside_container",
+          "floor_supported",
+          "tool_clear"
+        ],
+        "planning": {
+          "calls": [
+            {
+              "index": 8,
+              "status": "contact_review_required",
+              "physics_steps": 18862,
+              "selected_index": 0
+            },
+            {
+              "index": 10,
+              "status": "contact_review_required",
+              "physics_steps": 13950,
+              "selected_index": 0
+            }
+          ],
+          "executions": [],
+          "replans": []
+        },
+        "tool_counts": {
+          "observe": 4,
+          "inspect_object": 2,
+          "get_contacts": 1,
+          "get_capabilities": 1,
+          "check_grasp_feasibility": 3,
+          "plan_trajectory": 2,
+          "check_trajectory_feasibility": 4,
+          "move_end_effector": 2,
+          "set_gripper": 2,
+          "check_reachability": 1
+        },
+        "holding": {
+          "sample_count": 2,
+          "sampled_statuses": {
+            "holding": 2
+          },
+          "loss_observed": false,
+          "peak_translation_mm": null,
+          "peak_rotation_deg": null
+        },
+        "tokens": {
+          "input_tokens": 336702,
+          "cache_read_input_tokens": 291328,
+          "output_tokens": 2108,
+          "total_tokens": 338810
+        },
+        "inference_requests": 15,
+        "reported_responses": 15,
+        "estimated_cost_usd": 0.435774,
+        "wall_s": 62.57777052200004,
+        "recorded_simulation_s": 9.73399999999992,
+        "failure": "Session inference allocation exhausted before provider dispatch",
+        "interruption": null
+      },
+      {
+        "seed": 5102,
+        "strict_success": false,
+        "physical_success": false,
+        "replay_passed": true,
+        "faults": [],
+        "physical_guard_faults": [],
+        "collision_penetration_failures": [],
+        "other_terminal_faults": [],
+        "grasp_count": 1,
+        "failed_grasp_count": 0,
+        "recoveries": [],
+        "metrics": {
+          "maximum_displacement_m:part-30a8": 0.00012382895552987515,
+          "maximum_displacement_m:part-8538": 0.00012382895552987168,
+          "maximum_lift_m": 0.0,
+          "retention_s": 0.0,
+          "final_settling_s": 0.0,
+          "horizontal_error_m": 0.12228354994626858,
+          "height_error_m": 0.004143582994764413
+        },
+        "evaluation_failures": [
+          "protocol_completed",
+          "no_terminal_fault",
+          "lifted",
+          "retained",
+          "released",
+          "positioned",
+          "final_settled",
+          "settling_dwell",
+          "inside_container",
+          "floor_supported",
+          "tool_clear"
+        ],
+        "planning": {
+          "calls": [
+            {
+              "index": 21,
+              "status": "contact_review_required",
+              "physics_steps": 17594,
+              "selected_index": 0
+            }
+          ],
+          "executions": [],
+          "replans": []
+        },
+        "tool_counts": {
+          "observe": 3,
+          "inspect_object": 2,
+          "get_capabilities": 1,
+          "get_contacts": 1,
+          "check_grasp_feasibility": 16,
+          "plan_trajectory": 1,
+          "move_end_effector": 2,
+          "check_trajectory_feasibility": 1,
+          "set_gripper": 1
+        },
+        "holding": {
+          "sample_count": 1,
+          "sampled_statuses": {
+            "holding": 1
+          },
+          "loss_observed": false,
+          "peak_translation_mm": null,
+          "peak_rotation_deg": null
+        },
+        "tokens": {
+          "input_tokens": 249996,
+          "cache_read_input_tokens": 209920,
+          "output_tokens": 3890,
+          "total_tokens": 253886
+        },
+        "inference_requests": 16,
+        "reported_responses": 16,
+        "estimated_cost_usd": 0.4220400000000001,
+        "wall_s": 68.4007705680001,
+        "recorded_simulation_s": 7.859999999999356,
+        "failure": "Session inference allocation exhausted before provider dispatch",
+        "interruption": null
+      },
+      {
+        "seed": 5103,
+        "strict_success": false,
+        "physical_success": false,
+        "replay_passed": true,
+        "faults": [],
+        "physical_guard_faults": [],
+        "collision_penetration_failures": [],
+        "other_terminal_faults": [],
+        "grasp_count": 1,
+        "failed_grasp_count": 0,
+        "recoveries": [],
+        "metrics": {
+          "maximum_displacement_m:part-5e1a": 0.00012382895552987515,
+          "maximum_displacement_m:part-24a7": 0.00012382895552987168,
+          "maximum_lift_m": 0.0013712238831380986,
+          "retention_s": 0.0,
+          "final_settling_s": 0.0,
+          "horizontal_error_m": 0.10220257842350673,
+          "height_error_m": 0.0026287761168619014
+        },
+        "evaluation_failures": [
+          "protocol_completed",
+          "no_terminal_fault",
+          "lifted",
+          "retained",
+          "released",
+          "positioned",
+          "final_settled",
+          "settling_dwell",
+          "inside_container",
+          "floor_supported",
+          "tool_clear"
+        ],
+        "planning": {
+          "calls": [
+            {
+              "index": 21,
+              "status": "contact_review_required",
+              "physics_steps": 18331,
+              "selected_index": 0
+            }
+          ],
+          "executions": [],
+          "replans": []
+        },
+        "tool_counts": {
+          "observe": 4,
+          "inspect_object": 2,
+          "get_contacts": 1,
+          "get_capabilities": 1,
+          "check_grasp_feasibility": 16,
+          "plan_trajectory": 1,
+          "move_end_effector": 2,
+          "check_trajectory_feasibility": 1,
+          "set_gripper": 1
+        },
+        "holding": {
+          "sample_count": 1,
+          "sampled_statuses": {
+            "holding": 1
+          },
+          "loss_observed": false,
+          "peak_translation_mm": null,
+          "peak_rotation_deg": null
+        },
+        "tokens": {
+          "input_tokens": 274733,
+          "cache_read_input_tokens": 229888,
+          "output_tokens": 3258,
+          "total_tokens": 277991
+        },
+        "inference_requests": 15,
+        "reported_responses": 15,
+        "estimated_cost_usd": 0.436909,
+        "wall_s": 84.72050498700014,
+        "recorded_simulation_s": 9.34399999999979,
+        "failure": "Session inference allocation exhausted before provider dispatch",
+        "interruption": null
+      },
+      {
+        "seed": 5104,
+        "strict_success": false,
+        "physical_success": false,
+        "replay_passed": true,
+        "faults": [],
+        "physical_guard_faults": [],
+        "collision_penetration_failures": [],
+        "other_terminal_faults": [],
+        "grasp_count": 0,
+        "failed_grasp_count": 0,
+        "recoveries": [],
+        "metrics": {
+          "maximum_displacement_m:part-7ef1": 0.00012382895552987515,
+          "maximum_displacement_m:part-b3f5": 0.00012382895552987168,
+          "maximum_lift_m": 0.0,
+          "retention_s": 0.0,
+          "final_settling_s": 0.0,
+          "horizontal_error_m": 0.11124899999541014,
+          "height_error_m": 0.004061201568014615
+        },
+        "evaluation_failures": [
+          "protocol_completed",
+          "no_terminal_fault",
+          "lifted",
+          "retained",
+          "released",
+          "positioned",
+          "final_settled",
+          "settling_dwell",
+          "inside_container",
+          "floor_supported",
+          "tool_clear"
+        ],
+        "planning": {
+          "calls": [
+            {
+              "index": 27,
+              "status": "contact_review_required",
+              "physics_steps": 17535,
+              "selected_index": 0
+            }
+          ],
+          "executions": [],
+          "replans": []
+        },
+        "tool_counts": {
+          "observe": 3,
+          "inspect_object": 2,
+          "get_contacts": 1,
+          "check_grasp_feasibility": 23,
+          "plan_trajectory": 1,
+          "move_end_effector": 2,
+          "check_trajectory_feasibility": 2
+        },
+        "holding": {
+          "sample_count": 0,
+          "sampled_statuses": {},
+          "loss_observed": false,
+          "peak_translation_mm": null,
+          "peak_rotation_deg": null
+        },
+        "tokens": {
+          "input_tokens": 233071,
+          "cache_read_input_tokens": 194048,
+          "output_tokens": 4528,
+          "total_tokens": 237599
+        },
+        "inference_requests": 15,
+        "reported_responses": 15,
+        "estimated_cost_usd": 0.4279790000000001,
+        "wall_s": 62.374285407000116,
+        "recorded_simulation_s": 1.8020000000000014,
+        "failure": "Session inference allocation exhausted before provider dispatch",
+        "interruption": null
+      },
+      {
+        "seed": 5105,
+        "strict_success": false,
+        "physical_success": false,
+        "replay_passed": true,
+        "faults": [],
+        "physical_guard_faults": [],
+        "collision_penetration_failures": [],
+        "other_terminal_faults": [],
+        "grasp_count": 1,
+        "failed_grasp_count": 0,
+        "recoveries": [],
+        "metrics": {
+          "maximum_displacement_m:part-7fc7": 0.00012382895552987515,
+          "maximum_displacement_m:part-99cf": 0.00012382895552987168,
+          "maximum_lift_m": 0.00011580428368080861,
+          "retention_s": 0.0,
+          "final_settling_s": 0.0,
+          "horizontal_error_m": 0.1203047106632871,
+          "height_error_m": 0.004038911546978857
+        },
+        "evaluation_failures": [
+          "protocol_completed",
+          "no_terminal_fault",
+          "lifted",
+          "retained",
+          "released",
+          "positioned",
+          "final_settled",
+          "settling_dwell",
+          "inside_container",
+          "floor_supported",
+          "tool_clear"
+        ],
+        "planning": {
+          "calls": [
+            {
+              "index": 21,
+              "status": "contact_review_required",
+              "physics_steps": 19041,
+              "selected_index": 0
+            }
+          ],
+          "executions": [],
+          "replans": []
+        },
+        "tool_counts": {
+          "observe": 3,
+          "inspect_object": 2,
+          "get_contacts": 1,
+          "get_capabilities": 1,
+          "check_grasp_feasibility": 16,
+          "plan_trajectory": 1,
+          "move_end_effector": 2,
+          "check_trajectory_feasibility": 1,
+          "set_gripper": 1
+        },
+        "holding": {
+          "sample_count": 1,
+          "sampled_statuses": {
+            "holding": 1
+          },
+          "loss_observed": false,
+          "peak_translation_mm": null,
+          "peak_rotation_deg": null
+        },
+        "tokens": {
+          "input_tokens": 240591,
+          "cache_read_input_tokens": 201216,
+          "output_tokens": 3766,
+          "total_tokens": 244357
+        },
+        "inference_requests": 15,
+        "reported_responses": 15,
+        "estimated_cost_usd": 0.4104630000000001,
+        "wall_s": 72.50689421099992,
+        "recorded_simulation_s": 13.022000000001018,
+        "failure": "Session inference allocation exhausted before provider dispatch",
+        "interruption": null
+      },
+      {
+        "seed": 5106,
+        "strict_success": false,
+        "physical_success": false,
+        "replay_passed": true,
+        "faults": [],
+        "physical_guard_faults": [],
+        "collision_penetration_failures": [],
+        "other_terminal_faults": [],
+        "grasp_count": 1,
+        "failed_grasp_count": 0,
+        "recoveries": [],
+        "metrics": {
+          "maximum_displacement_m:part-612e": 0.00012382895552987515,
+          "maximum_displacement_m:part-9044": 0.00012382895552987168,
+          "maximum_lift_m": 8.048202820182433e-05,
+          "retention_s": 0.0,
+          "final_settling_s": 0.0,
+          "horizontal_error_m": 0.11662216833557561,
+          "height_error_m": 0.003919517971798176
+        },
+        "evaluation_failures": [
+          "protocol_completed",
+          "no_terminal_fault",
+          "lifted",
+          "retained",
+          "released",
+          "positioned",
+          "final_settled",
+          "settling_dwell",
+          "inside_container",
+          "floor_supported",
+          "tool_clear"
+        ],
+        "planning": {
+          "calls": [
+            {
+              "index": 21,
+              "status": "contact_review_required",
+              "physics_steps": 17769,
+              "selected_index": 0
+            }
+          ],
+          "executions": [],
+          "replans": []
+        },
+        "tool_counts": {
+          "observe": 4,
+          "inspect_object": 2,
+          "get_contacts": 1,
+          "get_capabilities": 1,
+          "check_grasp_feasibility": 16,
+          "plan_trajectory": 1,
+          "check_trajectory_feasibility": 1,
+          "move_end_effector": 2,
+          "set_gripper": 1
+        },
+        "holding": {
+          "sample_count": 1,
+          "sampled_statuses": {
+            "holding": 1
+          },
+          "loss_observed": false,
+          "peak_translation_mm": null,
+          "peak_rotation_deg": null
+        },
+        "tokens": {
+          "input_tokens": 209713,
+          "cache_read_input_tokens": 168448,
+          "output_tokens": 3639,
+          "total_tokens": 213352
+        },
+        "inference_requests": 13,
+        "reported_responses": 13,
+        "estimated_cost_usd": 0.39971899999999994,
+        "wall_s": 60.69935212600012,
+        "recorded_simulation_s": 8.11799999999938,
+        "failure": "Session inference allocation exhausted before provider dispatch",
+        "interruption": null
+      },
+      {
+        "seed": 5107,
+        "strict_success": false,
+        "physical_success": false,
+        "replay_passed": true,
+        "faults": [],
+        "physical_guard_faults": [],
+        "collision_penetration_failures": [],
+        "other_terminal_faults": [],
+        "grasp_count": 0,
+        "failed_grasp_count": 0,
+        "recoveries": [],
+        "metrics": {
+          "maximum_displacement_m:part-d516": 0.00012382895552987515,
+          "maximum_displacement_m:part-d4fa": 0.00012382895552987168,
+          "maximum_lift_m": 0.0,
+          "retention_s": 0.0,
+          "final_settling_s": 0.0,
+          "horizontal_error_m": 0.1164295982600002,
+          "height_error_m": 0.004422196563387246
+        },
+        "evaluation_failures": [
+          "protocol_completed",
+          "no_terminal_fault",
+          "lifted",
+          "retained",
+          "released",
+          "positioned",
+          "final_settled",
+          "settling_dwell",
+          "inside_container",
+          "floor_supported",
+          "tool_clear"
+        ],
+        "planning": {
+          "calls": [
+            {
+              "index": 31,
+              "status": "contact_review_required",
+              "physics_steps": 19116,
+              "selected_index": 0
+            }
+          ],
+          "executions": [],
+          "replans": []
+        },
+        "tool_counts": {
+          "observe": 3,
+          "inspect_object": 2,
+          "get_contacts": 1,
+          "check_grasp_feasibility": 25,
+          "check_reachability": 2,
+          "plan_trajectory": 1,
+          "move_end_effector": 2,
+          "check_trajectory_feasibility": 1
+        },
+        "holding": {
+          "sample_count": 0,
+          "sampled_statuses": {},
+          "loss_observed": false,
+          "peak_translation_mm": null,
+          "peak_rotation_deg": null
+        },
+        "tokens": {
+          "input_tokens": 213432,
+          "cache_read_input_tokens": 174080,
+          "output_tokens": 4506,
+          "total_tokens": 217938
+        },
+        "inference_requests": 14,
+        "reported_responses": 14,
+        "estimated_cost_usd": 0.41898,
+        "wall_s": 78.32895640800007,
+        "recorded_simulation_s": 2.6999999999999242,
+        "failure": "Session inference allocation exhausted before provider dispatch",
+        "interruption": null
+      },
+      {
+        "seed": 5108,
+        "strict_success": false,
+        "physical_success": false,
+        "replay_passed": true,
+        "faults": [],
+        "physical_guard_faults": [],
+        "collision_penetration_failures": [],
+        "other_terminal_faults": [],
+        "grasp_count": 0,
+        "failed_grasp_count": 0,
+        "recoveries": [],
+        "metrics": {
+          "maximum_displacement_m:part-bbd5": 0.00012382895552987515,
+          "maximum_displacement_m:part-b45d": 0.00012382895552987168,
+          "maximum_lift_m": 0.0,
+          "retention_s": 0.0,
+          "final_settling_s": 0.0,
+          "horizontal_error_m": 0.10894700546554709,
+          "height_error_m": 0.004061201568014613
+        },
+        "evaluation_failures": [
+          "protocol_completed",
+          "no_terminal_fault",
+          "lifted",
+          "retained",
+          "released",
+          "positioned",
+          "final_settled",
+          "settling_dwell",
+          "inside_container",
+          "floor_supported",
+          "tool_clear"
+        ],
+        "planning": {
+          "calls": [
+            {
+              "index": 28,
+              "status": "contact_review_required",
+              "physics_steps": 14481,
+              "selected_index": 0
+            }
+          ],
+          "executions": [],
+          "replans": []
+        },
+        "tool_counts": {
+          "observe": 2,
+          "inspect_object": 2,
+          "get_capabilities": 1,
+          "check_grasp_feasibility": 24,
+          "plan_trajectory": 1,
+          "move_end_effector": 1,
+          "check_trajectory_feasibility": 4
+        },
+        "holding": {
+          "sample_count": 0,
+          "sampled_statuses": {},
+          "loss_observed": false,
+          "peak_translation_mm": null,
+          "peak_rotation_deg": null
+        },
+        "tokens": {
+          "input_tokens": 209059,
+          "cache_read_input_tokens": 171008,
+          "output_tokens": 4358,
+          "total_tokens": 213417
+        },
+        "inference_requests": 16,
+        "reported_responses": 16,
+        "estimated_cost_usd": 0.40649900000000005,
+        "wall_s": 64.368570998,
+        "recorded_simulation_s": 1.396000000000001,
+        "failure": "Session inference allocation exhausted before provider dispatch",
+        "interruption": null
+      },
+      {
+        "seed": 5109,
+        "strict_success": false,
+        "physical_success": false,
+        "replay_passed": true,
+        "faults": [],
+        "physical_guard_faults": [],
+        "collision_penetration_failures": [],
+        "other_terminal_faults": [],
+        "grasp_count": 0,
+        "failed_grasp_count": 0,
+        "recoveries": [],
+        "metrics": {
+          "maximum_displacement_m:part-9ec9": 0.00012382895552987515,
+          "maximum_displacement_m:part-f994": 0.00012382895552987168,
+          "maximum_lift_m": 0.0,
+          "retention_s": 0.0,
+          "final_settling_s": 0.0,
+          "horizontal_error_m": 0.10400389415776691,
+          "height_error_m": 0.004061201568014615
+        },
+        "evaluation_failures": [
+          "protocol_completed",
+          "no_terminal_fault",
+          "lifted",
+          "retained",
+          "released",
+          "positioned",
+          "final_settled",
+          "settling_dwell",
+          "inside_container",
+          "floor_supported",
+          "tool_clear"
+        ],
+        "planning": {
+          "calls": [
+            {
+              "index": 15,
+              "status": "contact_review_required",
+              "physics_steps": 17742,
+              "selected_index": 0
+            },
+            {
+              "index": 26,
+              "status": "plan_found",
+              "physics_steps": 3346,
+              "selected_index": 0
+            }
+          ],
+          "executions": [],
+          "replans": []
+        },
+        "tool_counts": {
+          "observe": 2,
+          "inspect_object": 3,
+          "get_contacts": 1,
+          "check_grasp_feasibility": 15,
+          "plan_trajectory": 2,
+          "move_end_effector": 1,
+          "check_trajectory_feasibility": 3
+        },
+        "holding": {
+          "sample_count": 0,
+          "sampled_statuses": {},
+          "loss_observed": false,
+          "peak_translation_mm": null,
+          "peak_rotation_deg": null
+        },
+        "tokens": {
+          "input_tokens": 230446,
+          "cache_read_input_tokens": 195072,
+          "output_tokens": 4485,
+          "total_tokens": 234931
+        },
+        "inference_requests": 15,
+        "reported_responses": 15,
+        "estimated_cost_usd": 0.408956,
+        "wall_s": 72.63078572799986,
+        "recorded_simulation_s": 1.270000000000001,
+        "failure": "Session inference allocation exhausted before provider dispatch",
+        "interruption": null
+      },
+      {
+        "seed": 5110,
+        "strict_success": false,
+        "physical_success": false,
+        "replay_passed": true,
+        "faults": [],
+        "physical_guard_faults": [],
+        "collision_penetration_failures": [],
+        "other_terminal_faults": [],
+        "grasp_count": 1,
+        "failed_grasp_count": 1,
+        "recoveries": [],
+        "metrics": {
+          "maximum_displacement_m:part-83b0": 0.00012382895552987515,
+          "maximum_displacement_m:part-b52d": 0.00012382895552987168,
+          "maximum_lift_m": 0.0013811211026609274,
+          "retention_s": 0.0,
+          "final_settling_s": 0.0,
+          "horizontal_error_m": 0.10852946094955879,
+          "height_error_m": 0.0026188788973390727
+        },
+        "evaluation_failures": [
+          "protocol_completed",
+          "no_terminal_fault",
+          "lifted",
+          "retained",
+          "released",
+          "positioned",
+          "final_settled",
+          "settling_dwell",
+          "inside_container",
+          "floor_supported",
+          "tool_clear"
+        ],
+        "planning": {
+          "calls": [
+            {
+              "index": 11,
+              "status": "contact_review_required",
+              "physics_steps": 17944,
+              "selected_index": 0
+            }
+          ],
+          "executions": [],
+          "replans": []
+        },
+        "tool_counts": {
+          "observe": 5,
+          "inspect_object": 2,
+          "get_capabilities": 1,
+          "get_contacts": 1,
+          "check_grasp_feasibility": 6,
+          "plan_trajectory": 1,
+          "move_end_effector": 2,
+          "check_trajectory_feasibility": 2,
+          "set_gripper": 2
+        },
+        "holding": {
+          "sample_count": 1,
+          "sampled_statuses": {
+            "holding": 1
+          },
+          "loss_observed": false,
+          "peak_translation_mm": null,
+          "peak_rotation_deg": null
+        },
+        "tokens": {
+          "input_tokens": 282009,
+          "cache_read_input_tokens": 240128,
+          "output_tokens": 2488,
+          "total_tokens": 284497
+        },
+        "inference_requests": 15,
+        "reported_responses": 15,
+        "estimated_cost_usd": 0.40410900000000005,
+        "wall_s": 56.90914178000003,
+        "recorded_simulation_s": 9.22399999999975,
+        "failure": "Session inference allocation exhausted before provider dispatch",
+        "interruption": null
+      },
+      {
+        "seed": 5111,
+        "strict_success": false,
+        "physical_success": false,
+        "replay_passed": true,
+        "faults": [],
+        "physical_guard_faults": [],
+        "collision_penetration_failures": [],
+        "other_terminal_faults": [],
+        "grasp_count": 0,
+        "failed_grasp_count": 0,
+        "recoveries": [],
+        "metrics": {
+          "maximum_displacement_m:part-e5b5": 0.00012382895552987515,
+          "maximum_displacement_m:part-1a20": 0.00012382895552987168,
+          "maximum_lift_m": 0.0,
+          "retention_s": 0.0,
+          "final_settling_s": 0.0,
+          "horizontal_error_m": 0.09981713279792048,
+          "height_error_m": 0.004061201568014617
+        },
+        "evaluation_failures": [
+          "protocol_completed",
+          "no_terminal_fault",
+          "lifted",
+          "retained",
+          "released",
+          "positioned",
+          "final_settled",
+          "settling_dwell",
+          "inside_container",
+          "floor_supported",
+          "tool_clear"
+        ],
+        "planning": {
+          "calls": [
+            {
+              "index": 28,
+              "status": "contact_review_required",
+              "physics_steps": 18835,
+              "selected_index": 0
+            }
+          ],
+          "executions": [],
+          "replans": []
+        },
+        "tool_counts": {
+          "observe": 1,
+          "inspect_object": 2,
+          "get_contacts": 1,
+          "check_grasp_feasibility": 24,
+          "plan_trajectory": 1,
+          "move_end_effector": 1
+        },
+        "holding": {
+          "sample_count": 0,
+          "sampled_statuses": {},
+          "loss_observed": false,
+          "peak_translation_mm": null,
+          "peak_rotation_deg": null
+        },
+        "tokens": {
+          "input_tokens": 172727,
+          "cache_read_input_tokens": 142336,
+          "output_tokens": 5439,
+          "total_tokens": 178166
+        },
+        "inference_requests": 16,
+        "reported_responses": 16,
+        "estimated_cost_usd": 0.386293,
+        "wall_s": 90.83798868900021,
+        "recorded_simulation_s": 1.1400000000000008,
+        "failure": "Session inference allocation exhausted before provider dispatch",
+        "interruption": null
+      },
+      {
+        "seed": 5112,
+        "strict_success": false,
+        "physical_success": false,
+        "replay_passed": true,
+        "faults": [],
+        "physical_guard_faults": [],
+        "collision_penetration_failures": [],
+        "other_terminal_faults": [],
+        "grasp_count": 0,
+        "failed_grasp_count": 1,
+        "recoveries": [],
+        "metrics": {
+          "maximum_displacement_m:part-b096": 0.00012382895552987515,
+          "maximum_displacement_m:part-54a0": 0.00012382895552987168,
+          "maximum_lift_m": 0.0,
+          "retention_s": 0.0,
+          "final_settling_s": 0.0,
+          "horizontal_error_m": 0.10450332855767461,
+          "height_error_m": 0.004059042420532451
+        },
+        "evaluation_failures": [
+          "protocol_completed",
+          "no_terminal_fault",
+          "lifted",
+          "retained",
+          "released",
+          "positioned",
+          "final_settled",
+          "settling_dwell",
+          "inside_container",
+          "floor_supported",
+          "tool_clear"
+        ],
+        "planning": {
+          "calls": [
+            {
+              "index": 9,
+              "status": "contact_review_required",
+              "physics_steps": 14830,
+              "selected_index": 0
+            }
+          ],
+          "executions": [],
+          "replans": []
+        },
+        "tool_counts": {
+          "observe": 4,
+          "inspect_object": 2,
+          "get_contacts": 1,
+          "check_grasp_feasibility": 9,
+          "plan_trajectory": 1,
+          "move_end_effector": 2,
+          "check_trajectory_feasibility": 1,
+          "set_gripper": 1
+        },
+        "holding": {
+          "sample_count": 0,
+          "sampled_statuses": {},
+          "loss_observed": false,
+          "peak_translation_mm": null,
+          "peak_rotation_deg": null
+        },
+        "tokens": {
+          "input_tokens": 232461,
+          "cache_read_input_tokens": 192000,
+          "output_tokens": 3042,
+          "total_tokens": 235503
+        },
+        "inference_requests": 15,
+        "reported_responses": 15,
+        "estimated_cost_usd": 0.38956499999999994,
+        "wall_s": 62.94461364200015,
+        "recorded_simulation_s": 16.47000000000175,
+        "failure": "Session inference allocation exhausted before provider dispatch",
+        "interruption": null
+      }
+    ],
+    "attempted": 12,
+    "completed": 12,
+    "strict_success": 0,
+    "physical_success": 0,
+    "replay_passed": 12,
+    "wilson_95": [
+      2.7755575615628914e-17,
+      0.24249400665524085
+    ],
+    "estimated_cost_usd": 4.947286,
+    "wall_s": 837.2996350660007,
+    "tokens": {
+      "input_tokens": 2884940,
+      "cache_read_input_tokens": 2409472,
+      "output_tokens": 45507,
+      "total_tokens": 2930447
+    },
+    "physical_guard_failures": 0,
+    "collision_penetration_failures": 0,
+    "other_terminal_failures": 0,
+    "grasp_successes": 7,
+    "seeds_with_grasp": 6,
+    "failed_grasps": 2,
+    "retained_lift_seeds": 0,
+    "verified_grasp_recoveries": 0,
+    "planner_calls": 14,
+    "executed_planned_steps": 0,
+    "planner_statuses": {
+      "contact_review_required": 13,
+      "plan_found": 1
+    },
+    "successful_replanned_steps": 0
+  }
+}

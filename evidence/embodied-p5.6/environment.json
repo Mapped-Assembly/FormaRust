@@ -1,0 +1,41 @@
+{
+  "execution_host": "Ubuntu on WSL2",
+  "python": "3.12.3",
+  "native_mujoco": "3.3.7",
+  "native_rust": "1.90.0",
+  "goose_rust": "1.95.0",
+  "initial_dev_commit": "4c8cf8b",
+  "runtime_and_agent_source": "Merged dev implementation, unchanged by P5.6",
+  "credential_handling": "Local configuration loaded into the child environment; no credential values retained",
+  "build_attempts": [
+    {
+      "path": "checks/build-native.log",
+      "outcome": "Initial shell lacked cargo in PATH; no compilation or provider request"
+    },
+    {
+      "path": "checks/build-20261213T012429Z",
+      "outcome": "Native build succeeded; Goose rejected Rust 1.90 because it requires 1.95"
+    },
+    {
+      "path": "checks/build-20261213T012531Z",
+      "outcome": "Native and Goose builds succeeded; wrapper subsequently reported an input-file error after its source was edited. No benchmark execution occurred in this wrapper."
+    }
+  ],
+  "pre_inference_launch_failures": [
+    {
+      "stage": "freeze",
+      "outcome": "Missing audit for an interrupted reference directory caused a FileNotFoundError. Gate fixed to skip incomplete proof while retaining the attempt. No inference."
+    },
+    {
+      "stage": "live credential assertion",
+      "outcome": "Key not exported in WSL execution environment; stopped before creating live output or making provider requests. Local credential subsequently passed privately to the process."
+    }
+  ],
+  "regressions": {
+    "path": "checks/regressions-20261213T012811Z",
+    "workspace_exit": 0,
+    "native_mujoco_exit": 0,
+    "goose_exit": 0,
+    "budget_monitor_exit": 0
+  }
+}

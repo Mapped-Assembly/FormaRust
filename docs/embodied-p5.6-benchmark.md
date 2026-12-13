@@ -109,6 +109,7 @@ preserves the earlier cohort views under `continuation-2/`.
 python scripts/render-embodied-p5.py "$RUN/live-A"
 python scripts/render-embodied-p5.py "$RUN/live-B"
 python scripts/report-embodied-p56.py "$RUN"
+python scripts/verify-embodied-p56-evidence.py "$RUN"
 python scripts/archive-embodied-p56.py "$RUN"
 ```
 
