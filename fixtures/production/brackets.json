@@ -1,0 +1,12 @@
+{
+  "machines": ["bench", "drill-press", "assembly-station"],
+  "stock": {"blank": 2, "fixture-plate": 1, "bushing": 1, "bolt": 2},
+  "goal": {"bracket": 2},
+  "state_limit": 256,
+  "operations": [
+    {"id":"fasten", "machine":"assembly-station", "inputs":{"drilled-blank":1,"bolt":1}, "outputs":{"bracket":1}},
+    {"id":"drill", "machine":"drill-press", "tools":{"jig":1}, "inputs":{"blank":1}, "outputs":{"drilled-blank":1}},
+    {"id":"assemble-jig", "machine":"bench", "inputs":{"fixture-plate":1,"bushing":1}, "outputs":{"jig":1}},
+    {"id":"buy-prefabricated", "machine":"supplier", "inputs":{"purchase-credit":1}, "outputs":{"bracket":1}}
+  ]
+}

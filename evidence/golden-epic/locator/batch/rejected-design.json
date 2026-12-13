@@ -1,0 +1,80 @@
+{
+  "simulation_only": true,
+  "geometry": {
+    "kind": "gravity_seated_rectangular_key",
+    "sockets_x_m": {
+      "left": -0.032,
+      "right": 0.032
+    },
+    "jaw_size_m": [
+      0.024,
+      0.112,
+      0.03
+    ],
+    "jaw_mass_kg": 0.026,
+    "lip_mass_kg": 0.003,
+    "lip_size_m": [
+      0.006,
+      0.112,
+      0.004
+    ],
+    "lip_underside_m": 0.013,
+    "key_size_m": [
+      0.018,
+      0.102,
+      0.011
+    ],
+    "key_mass_kg": 0.008,
+    "wall_height_m": 0.01,
+    "wall_thickness_m": 0.002,
+    "clearance_per_side_m": 0.00075
+  },
+  "inspection": {
+    "identity": {
+      "configuration_sha256": "f585958d66f92315edf78d89ce5aa488ea52ee61c81244c486aee56a25f18971",
+      "epoch": "gantry",
+      "runtime_revision": 24489,
+      "scene_revision": 0
+    },
+    "components": {
+      "bed": {
+        "shift_m": 0.0,
+        "angle_deg": 0.0
+      },
+      "stop-A": {
+        "shift_m": 3.3127426100276644e-16,
+        "angle_deg": 0.0,
+        "support_n": 0.39240000000000036
+      },
+      "stop-B": {
+        "shift_m": 0.0009892691158115644,
+        "angle_deg": 0.5467318996986218,
+        "support_n": 0.3897000611365321
+      }
+    }
+  },
+  "measurement": {
+    "time_s": 48.93600000001384,
+    "x_displacement_m": 0.0020941881419556663,
+    "x_error_m": 0.0020941881419644925,
+    "height_error_m": 4.064875324884601e-05,
+    "angle_deg": 0.08181334862057035,
+    "load_x_n": 0.5577462194716529,
+    "land_support_n": 0.09763321552598958,
+    "jaw_contact_n": 0.5507439412955762,
+    "deck_support_n": 0.3897000611365321
+  },
+  "max_angle_deg": 0.5,
+  "next_command": {
+    "command": {
+      "epoch": "gantry",
+      "expected_revision": 24489,
+      "op": "wait",
+      "record_observations": true,
+      "seconds": 0.6
+    },
+    "result": {},
+    "error": "Active tool lease required"
+  },
+  "products_credited": 0
+}

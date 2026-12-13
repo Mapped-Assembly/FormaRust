@@ -1,5 +1,6 @@
 //! Native MuJoCo ABI binding. All task decisions use forma-core::execution.
 mod camera;
+mod tooling;
 use forma_core::{
     execution::{Execution, Feedback, Physics},
     physics::{self, Binding},
@@ -633,9 +634,16 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     use std::io::{BufRead, Write};
 
     let vision = args.len() == 3 && args[2] == "--scoped-vision";
-    if args.len() != 2 && !vision {
+    let mut registry = if args.len() == 4 && args[2] == "--tool-certificate" {
+        Some(tooling::Registry::new(serde_json::from_slice(
+            &std::fs::read(&args[3])?,
+        )?)?)
+    } else {
+        None
+    };
+    if args.len() != 2 && !vision && registry.is_none() {
         return Err(
-            "Usage: forma-service interactive PACKAGE.json OBSERVATION_REQUEST.json [--scoped-vision]".into(),
+            "Usage: forma-service interactive PACKAGE.json OBSERVATION_REQUEST.json [--scoped-vision | --tool-certificate FILE]".into(),
         );
     }
     let package_path = Path::new(&args[0]);
@@ -683,7 +691,17 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
         }
         let response = (|| -> Result<Value, Box<dyn std::error::Error>> {
             let command: Value = serde_json::from_str(&line)?;
+            if let Some(tools) = &registry {
+                tools.authorize(&command)?;
+            }
             match command["op"].as_str() {
+                Some("tooling") => {
+                    let tools = registry.as_mut().ok_or("No host verification")?;
+                    request.identity.runtime_revision = execution.snapshot()["runtime_revision"]
+                        .as_u64()
+                        .ok_or("Missing revision")?;
+                    tools.handle(&command, &request.project_execution(&config, &execution)?)
+                }
                 Some("observe") => {
                     let snapshot = execution.snapshot();
                     request.identity.runtime_revision = snapshot["runtime_revision"]
@@ -1093,6 +1111,16 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                 _ => Err("Unknown interactive operation".into()),
             }
         })();
+        if let Some(tools) = registry.as_mut().filter(|t| t.active()) {
+            let mut sample = request.clone();
+            let current = execution.snapshot()["runtime_revision"]
+                .as_u64()
+                .and_then(|revision| {
+                    sample.identity.runtime_revision = revision;
+                    sample.project_execution(&config, &execution).ok()
+                });
+            tools.inspect(current.as_ref());
+        }
         let envelope = match response {
             Ok(result) => json!({"ok":true,"result":result}),
             Err(error) => {

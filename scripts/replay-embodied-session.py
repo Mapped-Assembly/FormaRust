@@ -4,8 +4,9 @@ from __future__ import annotations
 import argparse
 import json
 import math
-from pathlib import Path
 import subprocess
+from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 
@@ -34,11 +35,15 @@ def compare(a: Any, b: Any, path: str = "$") -> None:
         raise ValueError(f"{path}: {a!r} != {b!r}")
 
 
-def replay(binary: Path, fixture: Path, session: dict[str, Any]) -> dict[str, Any]:
+def replay(binary: Path, fixture: Path, session: dict[str, Any], *,
+           certificate: Path | None = None,
+           after_replay: Callable[[Callable], None] | None = None) -> dict[str, Any]:
     """Replay the ordered canonical protocol and compare every result."""
     commands = 0
     launch = [str(binary.resolve()), "interactive", str(fixture / "machine-package.json"),
               str(fixture / "observation.json")]
+    if certificate is not None:
+        launch.extend(["--tool-certificate", str(certificate)])
     if "vision" in session["trace"]:
         launch.append("--scoped-vision")
     with subprocess.Popen(
@@ -93,7 +98,10 @@ def replay(binary: Path, fixture: Path, session: dict[str, Any]) -> dict[str, An
                 reply = call({"op": "observe"})
                 compare(reply.get("ok"), False)
                 compare("runtime rejected request: " + json.dumps(reply.get("error"), ensure_ascii=False, separators=(",", ":")), session["final_error"])
-            return {"passed": True, "commands_replayed": commands, "provider_calls": 0,
+            replayed = commands
+            if after_replay is not None:
+                after_replay(call)
+            return {"passed": True, "commands_replayed": replayed, "provider_calls": 0,
                     "comparison": "Full ordered receipts and scoped observations; exact integers, float abs 1e-8 / rel 1e-9"}
         except (ValueError, KeyError, RuntimeError, AssertionError) as error:
             return {"passed": False, "commands_replayed": commands, "error": str(error), "provider_calls": 0}
