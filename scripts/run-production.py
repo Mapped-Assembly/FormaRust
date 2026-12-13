@@ -98,6 +98,7 @@ def run(
     *,
     measure: Callable[[Json, Json], tuple[Json, list[str]]] = inventory,
     catalog: Callable[[Json, Json], Json] = order,
+    load_test: Callable | None = None,
     destination: Callable[[Json, Json, str, list[str]], tuple[str, list[float], str]] = stack_destination,
 ) -> Json:
     """Ask Rust for one batch at a time and reconcile against a fresh observation."""
@@ -239,6 +240,8 @@ def run(
                 )
                 decisions.append({"request": request, "decision": answer, "identity": state["identity"]})
                 if answer["status"] == "complete":
+                    if load_test is not None:
+                        load_test(session, state, move, act, auth)
                     session["protocol_completed"] = True
                     break
                 if answer["status"] != "proposed":

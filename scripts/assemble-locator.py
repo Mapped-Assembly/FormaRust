@@ -39,8 +39,8 @@ def box(
         geom.set("mass", str(mass))
 
 
-def prepare(root: Path, source: Path) -> Json:
-    """Build the initial stock scene with the unchanged native gantry and guards."""
+def prepare(root: Path, source: Path, load: Json | None = None) -> Json:
+    """Build the initial stock scene with optional load instrumentation and native guards."""
     job = json.loads(source.read_text())
     base, join = job["base"], job["join"]
     if join["kind"] != "gravity_seated_rectangular_key" or len(join["sockets_x_m"]) != 2:
@@ -151,6 +151,35 @@ def prepare(root: Path, source: Path) -> Json:
             "support_geom": name + "_key",
             "pad_contacts": {"pad_a": [lips[0]], "pad_b": [lips[1]]},
         }
+    if load is not None:
+        job["load"] = load
+        # Short pads retain the original upper face under the lifting lips.
+        for name, asset in zip(("pad_a", "pad_b"), scene["assets"][:2], strict=True):
+            pad = world.find(f".//geom[@name='{name}']")
+            assert pad is not None
+            pad.set("size", ".01 .025 .005")
+            pad.set("pos", "0 0 .007")
+            asset["dimensions_xyz_m"][2] = 0.010
+            asset["source_digest"] = digest(ET.tostring(pad))
+        spec = job["downstream"]
+        size = [spec["blank_width_m"], load["blank_length_m"], spec["blank_height_m"]]
+        center = list(base["center_mjcf_m"])
+        center[2] += base["size_m"][2] / 2 + h + size[2] / 2
+        blank = ET.SubElement(world, "body", name="blank", pos=xyz(center))
+        ET.SubElement(blank, "freejoint", name="blank_joint")
+        box(blank, "spacer", size, [0, 0, 0], ".9 .9 .85 1", load["blank_mass_kg"])
+        ET.SubElement(blank, "site", name="pull_point", pos="0 0 0")
+        bind(blank, size)
+        ET.SubElement(world, "site", name="guide", pos=xyz(load["guide_mjcf_m"]))
+        cable = ET.SubElement(
+            ET.SubElement(xml.getroot(), "tendon"),
+            "spatial",
+            name="alignment",
+            stiffness=str(load["stiffness_n_m"]),
+            springlength=f"0 {load['slack_length_m']}",
+        )
+        for site in ("pull_point", "guide", "working_point"):
+            ET.SubElement(cable, "site", site=site)
     xml.write(folder / "model.xml")
     config["gripper_contact"]["objects"] = list(job["parts"])
     next(a for a in package["actions"] if a["handler"] == "grip")["completion"]["bilateral"]["objects"] = (

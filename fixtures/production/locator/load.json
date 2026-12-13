@@ -1,0 +1,18 @@
+{
+  "process": "Light +X alignment pull on a preloaded spacer, simulation only",
+  "blank_length_m": 0.032,
+  "blank_mass_kg": 0.020,
+  "guide_mjcf_m": [0.345, 0, 0.022],
+  "slack_length_m": 0.38,
+  "stiffness_n_m": 20,
+  "pull_tcp_scene_m": [0.051, 0.12, 0],
+  "load_x_n": [0.52, 0.64],
+  "dwell_s": 0.6,
+  "max_interval_s": 0.021,
+  "max_x_error_m": 0.0022,
+  "max_height_error_m": 0.0005,
+  "max_angle_deg": 1,
+  "min_jaw_contact_n": 0.1,
+  "min_land_support_n": 0.1,
+  "min_deck_support_n": 0.1
+}
