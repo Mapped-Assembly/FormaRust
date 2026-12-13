@@ -369,6 +369,8 @@ impl Physical {
     }
     fn start_scoped(binary: &str, package: &str, observation: &str, vision: bool) -> Result<Self> {
         let mut child = Command::new(binary)
+            .env_remove("OPENAI_API_KEY")
+            .env_remove("OPENROUTER_API_KEY")
             .args(["interactive", package, observation])
             .args(vision.then_some("--scoped-vision"))
             .stdin(Stdio::piped())
@@ -1506,7 +1508,13 @@ async fn run_generic(args: &[String], settle: bool, production: bool) -> Result<
     if objective.trim().is_empty() || objective.len() > 16384 {
         bail!("Invalid objective length");
     }
-    let key = std::env::var("OPENAI_API_KEY").context("live provider credential required")?;
+    let provider_name = std::env::var("FORMA_AGENT_PROVIDER").unwrap_or_else(|_| "openai".into());
+    let (endpoint, credential) = match provider_name.as_str() {
+        "openai" => ("https://api.openai.com", "OPENAI_API_KEY"),
+        "openrouter" => ("https://openrouter.ai", "OPENROUTER_API_KEY"),
+        _ => bail!("Unsupported provider"),
+    };
+    let key = std::env::var(credential).context("live provider credential required")?;
     let model = std::env::var("FORMA_REASONING_MODEL").context("set FORMA_REASONING_MODEL")?;
     if key.trim().is_empty() || model.trim().is_empty() {
         bail!("Missing provider configuration");
@@ -1514,18 +1522,24 @@ async fn run_generic(args: &[String], settle: bool, production: bool) -> Result<
     let inference_budget = std::env::var("FORMA_INFERENCE_ALLOCATION_USD")
         .ok()
         .map(|value| -> Result<InferenceBudget> {
-            if model != "gpt-5.5" {
+            if provider_name != "openai" || model != "gpt-5.5" {
                 bail!("Inference allocation pricing is pinned to gpt-5.5");
             }
             InferenceBudget::new(value.parse().context("Invalid inference allocation")?)
         })
         .transpose()?;
     let client = ApiClient::new_with_tls(
-        "https://api.openai.com".into(),
+        endpoint.into(),
         AuthMethod::BearerToken(key),
         Some(Default::default()),
     )?;
-    let provider: Arc<dyn Provider> = Arc::new(OpenAiProvider::new(client));
+    let provider: Arc<dyn Provider> = if provider_name == "openrouter" {
+        Arc::new(oi_kit_providers::openrouter::OpenRouterProvider::new(
+            client, None, None,
+        ))
+    } else {
+        Arc::new(OpenAiProvider::new(client))
+    };
     let physical = Arc::new(Mutex::new(Physical::start_scoped(
         binary, package, request, vision,
     )?));

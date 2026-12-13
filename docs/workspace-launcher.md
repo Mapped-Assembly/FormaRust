@@ -67,3 +67,10 @@ state; and shutdown cleanup. No agent/MCP host configuration is installed yet.
 Build with `scripts/package_demo.py --workspace-openforma-revision COMMIT` and an
 exact reviewed `--oi-revision`; the archive records component revisions. This is
 workstream 1 of OpenForma #107, extending FormaRust #14.
+
+## Optional embodied agent
+
+Bundles built with `--embodied-agent` include the SO-101 example, Goose
+runner and independent evaluator. Read [the agent guide](agent/README.md)
+in the distribution. Set the provider credentials and allowed model list on
+the host before startup. Opening the workspace never starts inference.

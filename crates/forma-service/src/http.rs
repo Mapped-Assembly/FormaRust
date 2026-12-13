@@ -157,6 +157,8 @@ pub fn router(
     let router = Router::new()
         .route("/health", get(health))
         .route("/v1/agent/machine", post(agent::open))
+        .route("/v1/agent/history", get(agent::history::list))
+        .route("/v1/agent/history/{id}", get(agent::history::get))
         .route("/v1/agent/sessions", post(agent::start))
         .route("/v1/agent/sessions/{id}", get(agent::status))
         .route("/v1/agent/sessions/{id}/control", post(agent::control))
