@@ -82,3 +82,26 @@ Live authorship, retained lifting, placement, transfer to withheld scenes,
 automated regression-based promotion and selective repair, adversarial
 isolation review, hard process memory limits and matched cost comparisons
 remain open. The test does not estimate savings from paid inference.
+
+## Experiment integration
+
+When the actual tool list includes `program`, the generic system prompt
+encourages local calculations, candidate evaluation, feedback branches and
+multiple authorized actions per invocation. Mandatory post-action observations
+remain inside the interpreter. No machine-specific strategy is added.
+
+With the existing private `FORMA_SESSION_JOURNAL` enabled, journal records
+include monotonic elapsed seconds. An `inference_request` event captures the
+prepared system prompt and actual tool schemas, without adding conversation
+content. Existing usage records can be joined to those boundaries to measure
+request-to-usage latency (including local integration overhead, not pure
+provider compute). Program execution start/end events and `elapsed_s` in the
+program result measure local invocation duration. Native request/response
+records share the same clock. These additions do not alter physical execution
+or request-boundary budgets.
+
+The offline authoring contract additionally verifies a scripted failed trial,
+revision, save, list, inspect and run through the real Goose tool loop. Set
+`FORMA_PROGRAM_CONTRACT` to retain the schema/prompt received by its mock
+provider. This is a synthetic infrastructure test, not independent model
+authorship or evidence of manipulation success.

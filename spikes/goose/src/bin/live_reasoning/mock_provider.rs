@@ -344,23 +344,42 @@ impl Provider for ProgramProvider {
     async fn stream(
         &self,
         _: &ModelConfig,
-        _: &str,
+        system_prompt: &str,
         messages: &[Message],
         tools: &[Tool],
     ) -> Result<MessageStream, ProviderError> {
         let turn = self.turn.fetch_add(1, Ordering::SeqCst);
         assert!(tools.iter().any(|t| t.name == "program"));
+        assert!(system_prompt.contains(programs::PROMPT));
+        if turn == 0 {
+            if let Some(path) = std::env::var_os("FORMA_PROGRAM_CONTRACT") {
+                std::fs::write(path, serde_json::to_vec_pretty(&json!({
+                    "source":"actual offline Goose provider callback",
+                    "provider_calls":0,"system_prompt":system_prompt,"tools":tools
+                })).unwrap()).unwrap();
+            }
+        }
         let history = serde_json::to_string(messages).unwrap();
-        let message = if turn == 2 {
+        let message = if turn == 6 {
             assert!(history.contains("program_saved"));
             Message::assistant().with_text("Trial recorded.")
         } else {
             let request = match turn {
-                0 => json!({"action":"trial","source":self.source}),
+                0 => json!({"action":"trial","source":json!({
+                    "version":1,"name":"failed synthetic probe","inputs":{},"output":"number",
+                    "body":[{"op":"require","test":false,"reason":"synthetic precondition"}],
+                    "result":0}).to_string()}),
                 1 => {
+                    assert!(history.contains("synthetic precondition"));
+                    json!({"action":"trial","source":self.source})
+                }
+                2 => {
                     assert!(history.contains(&self.hash));
                     json!({"action":"save","hash":self.hash})
                 }
+                3 => json!({"action":"list"}),
+                4 => json!({"action":"inspect","hash":self.hash}),
+                5 => json!({"action":"run","hash":self.hash}),
                 _ => panic!("unexpected model turn"),
             };
             Message::assistant().with_tool_request(
@@ -421,11 +440,22 @@ async fn offline_program_authoring() {
         .await
         .unwrap();
     let t = trace.lock().unwrap();
-    assert_eq!(t.inference_requests, 3);
-    assert_eq!(t.physical_calls.len(), 2);
+    assert_eq!(t.inference_requests, 7);
+    assert_eq!(t.physical_calls.len(), 4);
     assert!(t.observed_after_motion && !t.terminal);
+    assert!(t.timeline.iter().any(|event| event["tool"] == "program_trial" && event["completed"] == false));
+    assert!(t.timeline.iter().any(|event| event["tool"] == "program_run" && event["completed"] == true));
     assert_eq!(
         std::fs::read_to_string(dir.join(format!("{hash}.json"))).unwrap(),
         source
     );
+    if let Some(path) = std::env::var_os("FORMA_PROGRAM_CONTRACT") {
+        let output = std::path::PathBuf::from(path).with_extension("summary.json");
+        std::fs::write(output, serde_json::to_vec_pretty(&json!({
+            "provider_calls":0,"scripted_provider_callbacks":t.inference_requests,
+            "physical_calls":t.physical_calls.len(),"source_hash":hash,
+            "steps":["failed trial","revised trial","save","list","inspect","run"],
+            "autonomous_authorship":false
+        })).unwrap()).unwrap();
+    }
 }

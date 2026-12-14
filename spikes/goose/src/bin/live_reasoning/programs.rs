@@ -12,6 +12,8 @@ const SOURCE_BYTES: usize = 16_384;
 const STEPS: usize = 512;
 const MAX_DEPTH: usize = 12;
 
+pub(super) const PROMPT: &str = " When the program tool is available, prefer agent-authored programs for repeated calculations, candidate evaluation, or feedback-driven control. A program may perform multiple authorized actions in one invocation without a new model decision for every action. Reassess the fresh scoped state inside the program after each action; the interpreter supplies these observations and retains all authorization and physical guards. Use local variables, arithmetic, bounded loops, measured branches and pinned subprogram calls as needed. Inspect errors and partial progress before revising an unsuccessful program. Discover and inspect saved sources before reuse, bind inputs to current public observations, and save useful completed source versions for later sessions. A completed program or saved skill is not proof of physical task success.";
+
 pub(super) fn directory() -> Option<PathBuf> {
     std::env::var_os("FORMA_SKILL_DIR")
         .filter(|s| !s.is_empty())
@@ -489,7 +491,10 @@ async fn handle(session: &Session, dir: &Path, req: Request) -> Result<Value> {
     let inputs = serde_json::from_str(encoded)?;
     let exec = Execution { session, dir };
     let hash = digest(&source);
+    let started = std::time::Instant::now();
+    journal(&json!({"event":"program_execution_start","hash":hash,"action":req.action}))?;
     let result = exec.run(&source, inputs, 0).await;
+    let elapsed_s = started.elapsed().as_secs_f64();
     let mut trace = session.trace.lock().unwrap();
     // Internal reads have no corresponding provider message. Force a full snapshot
     // before another external decision so a delta can never reference a hidden base.
@@ -502,7 +507,9 @@ async fn handle(session: &Session, dir: &Path, req: Request) -> Result<Value> {
         .err()
         .map(|e| format!("{e:#}").chars().take(1024).collect::<String>());
     let report = json!({"hash":hash,"completed":result.is_ok(),"output":result.ok(),"error":error,
-        "steps_used_session":trace.program_steps,"verified":false});
+        "steps_used_session":trace.program_steps,"elapsed_s":elapsed_s,"verified":false});
+    journal(&json!({"event":"program_execution_end","hash":hash,
+        "completed":report["completed"],"elapsed_s":elapsed_s}))?;
     let mut entry = report.clone();
     entry["tool"] = json!(if req.action == "trial" {
         "program_trial"
@@ -694,5 +701,61 @@ mod tests {
             .await
             .is_err());
         assert_eq!(s.trace.lock().unwrap().observations, 0);
+    }
+
+    #[tokio::test]
+    #[cfg(unix)]
+    async fn program_physical_fault_stops_remaining_actions_and_observations() {
+        // Inject a native fault reply to test the interpreter boundary. The
+        // separate SO-101 regression exercises the real penetration guard.
+        let mut child = Command::new("cat")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap();
+        let input = child.stdin.take().unwrap();
+        let (sender, output) = std::sync::mpsc::channel();
+        let fault = json!({"code":"penetration_limit","fault_revision":1,"message":"test fault"});
+        sender
+            .send(Ok(
+                json!({"ok":true,"result":{"status":"faulted","feedback_valid":false,
+            "receipt":{"status":"faulted","fault_diagnostic":fault}}})
+                .to_string(),
+            ))
+            .unwrap();
+        let mut s = session();
+        s.physical = Some(Arc::new(Mutex::new(Physical {
+            child,
+            input,
+            output,
+            failed: false,
+            feedback_lost: false,
+            last_fault_diagnostic: None,
+        })));
+        {
+            let mut trace = s.trace.lock().unwrap();
+            trace.last_revision = Some(0);
+            trace.last_observation =
+                Some(json!({"observation":{"identity":{"epoch":"test","runtime_revision":0}}}));
+        }
+        let p = parse(&source(json!([
+            {"op":"tool","name":"wait","args":{"seconds":0.002}},
+            {"op":"tool","name":"wait","args":{"seconds":0.002}}
+        ])))
+        .unwrap();
+        let exec = Execution {
+            session: &s,
+            dir: Path::new("."),
+        };
+        let error = exec.block(&p.body, &mut json!({}), 0).await.unwrap_err();
+        assert!(format!("{error:#}").contains("terminal physical result"));
+        assert!(exec.block(&p.body, &mut json!({}), 0).await.is_err());
+        let trace = s.trace.lock().unwrap();
+        assert!(trace.terminal);
+        assert_eq!(trace.physical_calls.len(), 1);
+        assert_eq!(trace.observations, 0);
+        let mut physical = s.physical.as_ref().unwrap().lock().unwrap();
+        assert_eq!(physical.last_fault_diagnostic, Some(fault));
+        assert!(physical.final_observation().is_none());
     }
 }

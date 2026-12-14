@@ -63,7 +63,10 @@ pub(super) fn model_view(tool: &str, mut result: Value) -> Value {
         let o = &mut result["observation"];
         if let Some(objects) = o["objects"].as_object_mut() {
             for body in objects.values_mut() {
-                remove(body, &["source_digest", "cloud_version_id", "asset_version"]);
+                remove(
+                    body,
+                    &["source_digest", "cloud_version_id", "asset_version"],
+                );
             }
         }
         if let Some(forces) = o["normal_force_n"].as_object_mut() {
@@ -78,7 +81,10 @@ pub(super) fn model_view(tool: &str, mut result: Value) -> Value {
         }
         remove(&mut result, &["maximum_samples", "sampling"]);
         if result["dynamic"].is_object() {
-            remove(&mut result["dynamic"], &["integration_state_copy", "batches"]);
+            remove(
+                &mut result["dynamic"],
+                &["integration_state_copy", "batches"],
+            );
         }
     } else if tool == "plan_trajectory" {
         // The chosen route retains its measurements, including withheld counts.
