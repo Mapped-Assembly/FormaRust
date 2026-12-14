@@ -356,6 +356,7 @@ struct Physical {
     output: std::sync::mpsc::Receiver<std::io::Result<String>>,
     failed: bool,
     last_fault_diagnostic: Option<Value>,
+    feedback_lost: bool,
 }
 impl Drop for Physical {
     fn drop(&mut self) {
@@ -393,6 +394,7 @@ impl Physical {
             output,
             failed: false,
             last_fault_diagnostic: None,
+            feedback_lost: false,
         };
         if result.read()?["ready"] != true {
             bail!("native runtime not ready");
@@ -406,7 +408,18 @@ impl Physical {
             .context("Native runtime read deadline exceeded or process exited")??;
         Ok(serde_json::from_str(&line)?)
     }
+    /// A rejected physics sample cannot be followed by an authoritative read.
+    fn final_observation(&mut self) -> Option<Result<Value>> {
+        if self.feedback_lost || self.failed {
+            return None;
+        }
+        Some(self.call(json!({"op":"observe"})))
+    }
+
     fn call(&mut self, command: Value) -> Result<Value> {
+        if self.feedback_lost {
+            bail!("Native physics feedback is unavailable after a terminal fault");
+        }
         self.last_fault_diagnostic = None;
         journal(&json!({"event":"native_request","command":command}))?;
         if self.failed {
@@ -423,10 +436,16 @@ impl Physical {
             bail!("Malformed native reply");
         }
         self.failed = false;
-        self.last_fault_diagnostic = reply
-            .get("fault_diagnostic")
-            .filter(|v| !v.is_null())
-            .cloned();
+        // A successful transport can carry a failed action. Never treat a
+        // diagnostic in closure_preview as a live rejected sample.
+        let result = &reply["result"];
+        self.last_fault_diagnostic = result["receipt"]["fault_diagnostic"]
+            .as_object()
+            .or_else(|| reply["fault_diagnostic"].as_object())
+            .map(|value| Value::Object(value.clone()));
+        self.feedback_lost = self.last_fault_diagnostic.is_some()
+            || result["status"] == "faulted"
+            || result["feedback_valid"] == false;
         if reply["ok"] != true {
             bail!("runtime rejected request: {}", reply["error"]);
         }
@@ -637,7 +656,11 @@ fn physical_call(
         entry["fault_diagnostic"] = diagnostic.clone();
     }
     trace.timeline.push(entry.clone());
-    if mutation {
+    if mutation
+        && !result
+            .as_ref()
+            .is_ok_and(|r| r["status"] == "closure_declined")
+    {
         trace.physical_calls.push(entry);
         trace.observed_after_motion = false;
     }
@@ -997,14 +1020,14 @@ impl ToolBase for SetGripper {
         "set_gripper".into()
     }
     fn description() -> Option<Cow<'static, str>> {
-        Some("Execute a discovered gripper-only package action using its declared parameters/units. Bilateral contact does not prove stable grasp; inspect measurements after motion.".into())
+        Some("Execute a discovered gripper-only action with declared parameters/units. Closures are checked in isolation from current state. closure_declined means nothing moved. Reposition or change the proposal before retrying. Bilateral contact does not prove stable grasp; inspect measurements after motion.".into())
     }
 }
 impl AsyncTool<Session> for SetGripper {
     async fn invoke(session: &Session, input: MotionInput) -> Result<ToolResult, ErrorData> {
         let mut trace = session.trace.lock().unwrap();
         trace.consume(session, true)?;
-        let command = action_command(
+        let mut command = action_command(
             &mut trace,
             "set_gripper",
             &input.action_id,
@@ -1013,6 +1036,8 @@ impl AsyncTool<Session> for SetGripper {
         if let Some(reason) = recovery::closure(&trace, &command) {
             return Ok(recovery::decline(&mut trace, command, reason));
         }
+        // A distinct operation fails closed against older native hosts.
+        command["op"] = json!("checked_gripper");
         physical_call(session, &mut trace, "set_gripper", command, true)
     }
 }
@@ -1673,15 +1698,21 @@ async fn run_generic(args: &[String], settle: bool, production: bool) -> Result<
     cancel.cancel();
     drop(emitter);
     drain.abort();
-    let final_state = physical.lock().unwrap().call(json!({"op":"observe"}));
+    let (final_state, primary_fault) = {
+        let mut host = physical.lock().unwrap();
+        let state = host.final_observation();
+        (state, host.last_fault_diagnostic.clone())
+    };
     let trace = trace.lock().unwrap();
     let usage = runtime.usage.lock().unwrap().clone();
     let conversation = runtime.session.lock().unwrap().conversation.clone();
     let completed = matches!(&run, Ok(Ok(_)));
     if workspace.is_some() {
-        let failure = if run.is_err() || trace.exhausted {
+        let failure = if primary_fault.is_some() || final_state.is_none() {
+            Some("physical_fault")
+        } else if run.is_err() || trace.exhausted {
             Some("budget_exhausted")
-        } else if trace.terminal || final_state.is_err() {
+        } else if trace.terminal || final_state.as_ref().is_some_and(Result::is_err) {
             Some("physical_fault")
         } else if !completed {
             Some("provider_error")
@@ -1692,18 +1723,22 @@ async fn run_generic(args: &[String], settle: bool, production: bool) -> Result<
         };
         journal(&json!({"event":"outcome","failure":failure}))?;
     }
-    let protocol_completed =
-        completed && !trace.terminal && trace.observed_after_motion && final_state.is_ok();
+    let protocol_completed = completed
+        && !trace.terminal
+        && trace.observed_after_motion
+        && final_state.as_ref().is_some_and(Result::is_ok);
     println!(
         "{}",
         serde_json::to_string_pretty(&json!({
             "format":"forma.embodied-agent-session","version":1,"model":model,"objective":objective,"handoff":transfer,
-            "initial":initial,"final_state":final_state.as_ref().ok(),
-            "final_error":final_state.as_ref().err().map(ToString::to_string),
+            "initial":initial,"final_state":final_state.as_ref().and_then(|r| r.as_ref().ok()),
+            "primary_fault":primary_fault,
+            "final_error":final_state.as_ref().and_then(|r| r.as_ref().err()).map(ToString::to_string),
             "trace":&*trace,"limits":limits,"conversation":conversation,"usage":usage,
             "elapsed_s":started.elapsed().as_secs_f64(),"agent_run_completed":completed,
             "protocol_completed":protocol_completed,"goal_evaluation":"external_required",
-            "failure":match &run {Ok(Ok(_))=>None,Ok(Err(e))=>Some(e.to_string()),Err(_)=>Some("Session deadline exceeded".to_string())}
+            "failure":primary_fault.as_ref().and_then(|d|d["message"].as_str()).map(str::to_owned)
+                .or_else(||match &run {Ok(Ok(_))=>None,Ok(Err(e))=>Some(e.to_string()),Err(_)=>Some("Session deadline exceeded".to_string())})
         }))?
     );
     if !protocol_completed {
@@ -2012,6 +2047,41 @@ mod session_tests {
 
     #[test]
     #[cfg(unix)]
+    fn terminal_closure_keeps_primary_diagnostic_without_an_extra_observe() {
+        let mut child = Command::new("cat")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap();
+        let input = child.stdin.take().unwrap();
+        let (sender, output) = std::sync::mpsc::channel();
+        let mut host = Physical {
+            child,
+            input,
+            output,
+            failed: false,
+            feedback_lost: false,
+            last_fault_diagnostic: None,
+        };
+        let fault = json!({"code":"penetration_limit","fault_revision":42,"action_id":"close"});
+        let predicted = json!({"ok":true,"result":{"status":"closure_declined",
+                            "closure_preview":{"fault_diagnostic":fault}}});
+        let live = json!({"ok":true,"result":{"status":"faulted","feedback_valid":false,
+                    "receipt":{"status":"faulted","fault_diagnostic":fault}}});
+        for reply in [predicted, live] {
+            sender.send(Ok(reply.to_string())).unwrap();
+        }
+        let command = json!({"op":"checked_gripper"});
+        host.call(command.clone()).unwrap();
+        assert!(!host.feedback_lost && host.last_fault_diagnostic.is_none());
+        host.call(command).unwrap();
+        assert!(host.final_observation().is_none());
+        assert!(host.call(json!({"op":"observe"})).is_err());
+        assert_eq!(host.last_fault_diagnostic, Some(fault));
+    }
+
+    #[test]
+    #[cfg(unix)]
     fn transport_failure_becomes_terminal_without_retry() {
         let mut child = Command::new("sh")
             .args(["-c", "exit 0"])
@@ -2027,6 +2097,7 @@ mod session_tests {
             output,
             failed: false,
             last_fault_diagnostic: None,
+            feedback_lost: false,
         };
         assert!(physical.call(json!({"op":"observe"})).is_err());
         assert!(physical.failed);

@@ -6,6 +6,7 @@ import importlib.util
 import json
 from pathlib import Path
 import shutil
+import tempfile
 
 
 def digest(path):
@@ -31,7 +32,21 @@ def restore(source: Path, blobs: Path, fa: Path, hashes: dict[str, str]) -> None
         dest.write_bytes(data)
 
 
-def main():
+def regulate(fa: Path, fb: Path) -> None:
+    """Apply the same pinned contact policy to the workspace and cohort B."""
+    root = Path(__file__).resolve().parents[1]
+    spec = importlib.util.spec_from_file_location("regulated", root / "scripts/prepare-regulated-closure.py")
+    regulated = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(regulated)
+    package = json.loads((fa / "machine-package.json").read_text())
+    close = next(v for v in package["actions"] if v["handler"] == "grip")
+    hold = dict(minimum_hold_force_n=2, reference_body=close["completion"]["bilateral"]["jaw_groups"][0][0],
+                slip_warning_mm=2, slip_loss_mm=8, slip_warning_deg=10, slip_loss_deg=30, loss_dwell_s=.1)
+    regulated.prepare(fa, fb, close["action_id"], "open_gripper", 15, .4, 1, .65, hold)
+
+
+def main() -> None:
+    """Restore one workspace example or both benchmark cohorts."""
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("output", type=Path)
     p.add_argument("--workspace-example", action="store_true")
@@ -43,13 +58,14 @@ def main():
     if a.workspace_example:
         entry = next(row for row in frozen["fixtures"] if str(row["seed"]) == "5108")
         source = original / "fixtures/5108"
-        restore(source, blobs, a.output / "fixture", entry["fixture_sha256"])
+        a.output.mkdir(parents=True, exist_ok=False)
+        with tempfile.TemporaryDirectory() as tmp:
+            baseline = Path(tmp) / "legacy"
+            restore(source, blobs, baseline, entry["fixture_sha256"])
+            regulate(baseline, a.output / "fixture")
         for name in ("goal.json", "objective.txt"):
             shutil.copyfile(source / name, a.output / name)
         return
-    spec = importlib.util.spec_from_file_location("regulated", root / "scripts/prepare-regulated-closure.py")
-    regulated = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(regulated)
     a.output.mkdir(parents=True, exist_ok=False)
     rows = {"A": [], "B": []}
     for entry in frozen["fixtures"]:
@@ -58,11 +74,7 @@ def main():
         fa = a.output / "A" / seed / "fixture"
         restore(source, blobs, fa, entry["fixture_sha256"])
         fb = a.output / "B" / seed / "fixture"
-        package = json.loads((fa / "machine-package.json").read_text())
-        close = next(v for v in package["actions"] if v["handler"] == "grip")
-        hold = dict(minimum_hold_force_n=2, reference_body=close["completion"]["bilateral"]["jaw_groups"][0][0],
-                    slip_warning_mm=2, slip_loss_mm=8, slip_warning_deg=10, slip_loss_deg=30, loss_dwell_s=.1)
-        regulated.prepare(fa, fb, close["action_id"], "open_gripper", 15, .4, 1, .65, hold)
+        regulate(fa, fb)
         # Prove that the helper changed only policy and configuration pins.
         for name in ("configuration.json", "machine-package.json", "observation.json"):
             old, new = (json.loads((f / name).read_text()) for f in (fa, fb))

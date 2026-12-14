@@ -184,3 +184,43 @@ pair with a start request. Omitting both preserves the original OpenAI
 default. GET `/v1/agent/history` lists summaries. GET
 `/v1/agent/history/{id}` returns the archived event projection. The history
 API has no control or replay endpoint.
+
+## Checking immediate closure offline
+
+The packaged seed 5108 workspace uses the P5.6 cohort B contact-aware
+controller with its 2 N hold setting. Cohort A remains available for comparison.
+The runner requests a checked gripper action. An immediate close is simulated
+on a copy of the current state before dispatch. A predicted fault or incomplete
+forecast leaves the live state unchanged. A full grasp forecast can simulate
+opening and approaching first, so its result cannot authorize an immediate close.
+
+With a MuJoCo-enabled service in FORMA_TEST_BINARY, run the following from
+the repository root. The last command requires Python Playwright, Chromium
+and a built OpenIndustries checkout with the fault display.
+
+```bash
+work=$(mktemp -d)
+python3 scripts/prepare-embodied-p56.py "$work/trial" --workspace-example
+python3 scripts/check-so101-startup.py "$FORMA_TEST_BINARY" "$work/trial/fixture"
+python3 scripts/check-so101-closure.py "$FORMA_TEST_BINARY" "$work/trial/fixture" --fault-events "$work/events.json"
+python3 scripts/check-so101-fault-browser.py "$FORMA_TEST_BINARY" "$work/trial" ../OpenIndustries/dist "$work/events.json" "$work/browser"
+```
+
+The closure test uses the two archived P5.2 approaches. The legacy failure
+is declined before motion. An intentional low-level replay then checks the
+same diagnostic against the live 3 mm guard. The legacy reference and both
+contact-aware closes complete. The browser test feeds the recorded native
+events through an offline runner and checks the fault before and after restart.
+These checks cover closure only. Lift, retention and placement need separate
+measurements from an independently scored run.
+
+For the private #100 session, run the following on the original host.
+
+```bash
+python3 scripts/audit-so101-closure.py "$TRACE_DIR/agent-Q9UnQy/session.json" "$work/trial/goal.json" --revision 1131
+```
+
+This prints comparisons against the measured pre-close state and the original
+goal. Unknown fields appear as null. A recorded response preceding the close
+request establishes ordering in the saved conversation only. It cannot
+establish how the model interpreted that response. Keep the raw session private.

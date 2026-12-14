@@ -293,6 +293,79 @@ pub fn screen(
     }))
 }
 
+// A simulated-time bound alone is not a work bound for very small timesteps.
+struct Bounded<'a, P> {
+    inner: &'a mut P,
+    calls: usize,
+    exhausted: bool,
+}
+impl<P: crate::execution::Physics> crate::execution::Physics for Bounded<'_, P> {
+    fn step(
+        &mut self,
+        controls: &BTreeMap<String, f64>,
+    ) -> Result<crate::execution::Feedback, Error> {
+        if self.calls >= 10_000 {
+            self.exhausted = true;
+            return Err(Error::new(
+                "PREVIEW_BUDGET",
+                "scratch",
+                "Physics step budget exhausted",
+            ));
+        }
+        self.calls += 1;
+        self.inner.step(controls)
+    }
+}
+
+/// Evaluate the exact immediate close, without inserting an opening or arm motion.
+/// The caller supplies an isolated copy of the engine at this revision. The
+/// returned report is diagnostic only and must never serve as a reusable permit.
+pub fn immediate_closure<P: crate::execution::Physics>(
+    execution: &Execution,
+    request: &ObservationRequest,
+    action: &crate::execution::ActionRequest,
+    physics: &mut P,
+    geometry_bodies: &BTreeMap<String, String>,
+) -> Result<Value, Error> {
+    let mut fork = execution.fork_preview()?;
+    fork.dispatch_gripper(action.clone(), &request.scope.gripper_axes)?;
+    let mut bounded = Bounded {
+        inner: physics,
+        calls: 0,
+        exhausted: false,
+    };
+    let start = fork.time_s();
+    for _ in 0..750 {
+        if !fork.is_running()
+            || fork.time_s() - start >= 15.0 - 0.02
+            || fork.advance(0.02, &mut bounded).is_err()
+        {
+            break;
+        }
+    }
+    let snapshot = fork.snapshot();
+    let receipt = &snapshot["requests"][0];
+    let diagnostic = fork.scoped_fault_diagnostic_with_bodies(
+        &request.scope.geoms,
+        &request.scope.bodies,
+        geometry_bodies,
+    );
+    let status = if bounded.exhausted || fork.is_running() {
+        "preview_budget_exhausted"
+    } else if diagnostic.is_some() {
+        "predicted_physical_fault"
+    } else if receipt["status"] != "completed" || receipt["feedback_valid"] != true {
+        "preview_action_not_completed"
+    } else if receipt["closure_measurements"]["force_telemetry_complete"] != true {
+        "incomplete_contact_telemetry"
+    } else {
+        "completed_candidate_closure"
+    };
+    Ok(json!({"status":status,"preview_only":true,"executed":false,
+        "action":action,"physics_steps":bounded.calls,"fault_diagnostic":diagnostic,
+        "closure_measurements":receipt["closure_measurements"]}))
+}
+
 /// Simulate only the explicitly requested opening, reaching, and closing in a
 /// disposable physics fork. Uses the canonical scheduler, never a new controller.
 /// This is conditional on the current scene and proposal; it does not certify
@@ -306,29 +379,6 @@ pub fn dynamic_preview<P: crate::execution::Physics>(
     physics: &mut P,
     geometry_bodies: &BTreeMap<String, String>,
 ) -> Result<Value, Error> {
-    // A simulated-time bound alone is not a work bound for very small timesteps.
-    struct Bounded<'a, P> {
-        inner: &'a mut P,
-        calls: usize,
-        exhausted: bool,
-    }
-    impl<P: crate::execution::Physics> crate::execution::Physics for Bounded<'_, P> {
-        fn step(
-            &mut self,
-            controls: &BTreeMap<String, f64>,
-        ) -> Result<crate::execution::Feedback, Error> {
-            if self.calls >= 10_000 {
-                self.exhausted = true;
-                return Err(Error::new(
-                    "PREVIEW_BUDGET",
-                    "scratch",
-                    "Physics step budget exhausted",
-                ));
-            }
-            self.calls += 1;
-            self.inner.step(controls)
-        }
-    }
     let mut bounded = Bounded {
         inner: physics,
         calls: 0,

@@ -27,6 +27,7 @@ pub(super) struct Run {
     revised: bool,
     budget: Value,
     failure: Value,
+    fault: Option<Value>,
     started: Instant,
     _trace: Option<tempfile::TempDir>,
     worker: Option<std::thread::JoinHandle<()>>,
@@ -39,7 +40,7 @@ impl Run {
         let events = self.events.get(after..).unwrap_or_default();
         json!({"version":1,"session_id":self.id,"scene_id":self.scene,"revision":self.revision,
             "archived":false,"choice":self.choice,"history_error":self.history_error,"status":self.status,"pending":self.pending,"sequence":self.sequence,
-            "budget":self.budget,"failure":self.failure,"elapsed":self.started.elapsed().as_secs(),
+            "budget":self.budget,"failure":self.failure,"fault":self.fault,"elapsed":self.started.elapsed().as_secs(),
             "events":events,"cursor":self.events.len(),"evaluation":self.evaluation})
     }
 }
@@ -211,6 +212,7 @@ pub(super) async fn start(
         revised: false,
         budget: Value::Null,
         failure: Value::Null,
+        fault: None,
         started: Instant::now(),
         _trace: if archive.is_some() {
             let _ = dir.keep();
@@ -232,14 +234,18 @@ pub(super) async fn start(
                     if let Some(action) = run.pending.take() {
                         run.events.push(json!({"interrupted":action}));
                     }
-                    run.status = if run.status == "stopping" {
+                    run.status = if run.status == "stopping" && run.fault.is_none() {
                         run.failure = Value::Null;
                         "cancelled"
                     } else {
                         match result {
                             Ok((status, report)) => {
                                 run.evaluation = report;
-                                status
+                                if run.fault.is_some() {
+                                    "failed"
+                                } else {
+                                    status
+                                }
                             }
                             Err(_) => "failed",
                         }
@@ -352,7 +358,7 @@ impl Run {
     fn receive(&mut self, entry: &Value) {
         match entry["event"].as_str() {
             Some("budget") => self.budget = entry.clone(),
-            Some("outcome") => self.failure = entry["failure"].clone(),
+            Some("outcome") if self.fault.is_none() => self.failure = entry["failure"].clone(),
             Some("control")
                 if self.pending.is_some()
                     && entry["sequence"] == self.sequence
@@ -370,12 +376,50 @@ impl Run {
                 self.events.push(json!({"ack":entry["action"],"answer":entry["answer"],"objective":entry["objective"]}));
             }
             _ => {
+                // Older runners may still issue a final observe. Its rejection
+                // belongs in the raw journal and cannot supersede this fault.
+                if self.fault.is_some()
+                    && matches!(
+                        entry["event"].as_str(),
+                        Some("native_request" | "native_response")
+                    )
+                {
+                    return;
+                }
                 if let Some(event) = project(entry) {
+                    if self.fault.is_none() && event["fault"].is_object() {
+                        self.fault = Some(event["fault"].clone());
+                        self.failure = json!("physical_fault");
+                    }
                     self.events.push(event)
                 }
             }
         }
     }
+}
+
+// Never promote a hypothetical closure_preview fault to a live failure.
+// Only copy allowlisted fields from the native, already scope-filtered diagnostic.
+fn public_fault(reply: &Value) -> Option<Value> {
+    let result = &reply["result"];
+    let d = if reply["ok"] == false {
+        &reply["fault_diagnostic"]
+    } else if result["receipt"]["status"] == "faulted" || result["feedback_valid"] == false {
+        &result["receipt"]["fault_diagnostic"]
+    } else {
+        return None;
+    };
+    if !d.is_object() {
+        return None;
+    }
+    let p = &d["penetration"];
+    let pair = &p["violating_pairs"][0];
+    Some(json!({"code":d["code"], "action_id":d["action_id"],
+        "fault_revision":d["fault_revision"], "sample_time_s":d["sample_time_s"],
+        "last_valid_revision":d["last_valid_revision"], "last_valid_time_s":d["last_valid_time_s"],
+        "limit_mm":p["limit_mm"], "maximum_mm":p["measured_max_mm"],
+        "geometry_pair":pair["geometry_pair"],"scoped_body_pair":pair["scoped_body_pair"],
+        "pair_mm":pair["penetration_mm"], "normal_force_n":pair["normal_force_n"]}))
 }
 
 // Only expose native measurements and action names. Provider messages stay private.
@@ -387,11 +431,20 @@ fn project(entry: &Value) -> Option<Value> {
         "native_response" => {
             let reply = &entry["reply"];
             let result = &reply["result"];
-            let obs = result
-                .get("observation")
+            let obs = (result["feedback_valid"] != false)
+                .then(|| result.get("observation"))
+                .flatten()
                 .filter(|o| o.is_object())
                 .or_else(|| result["recorded_observations"].as_array()?.last());
-            Some(json!({"ok":reply["ok"],"receipt":result["receipt"]["status"],"observation":obs}))
+            let mut event =
+                json!({"ok":reply["ok"],"receipt":result["receipt"]["status"],"observation":obs});
+            if let Some(fault) = public_fault(reply) {
+                event["fault"] = fault;
+            }
+            if result["status"] == "closure_declined" {
+                event["declined"] = result["closure_preview"]["status"].clone();
+            }
+            Some(event)
         }
         _ => None,
     }

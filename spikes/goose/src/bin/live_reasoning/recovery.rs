@@ -188,8 +188,10 @@ pub(super) fn closure(trace: &Trace, cmd: &Value) -> Option<&'static str> {
         return None;
     }
     let previous = trace.physical_calls.iter().rev().find(|e| {
-        e["command"]["op"] == "set_gripper"
-            && (is_close(&e["command"]) || e["result"]["receipt"]["status"] == "completed")
+        matches!(
+            e["command"]["op"].as_str(),
+            Some("set_gripper" | "checked_gripper")
+        ) && (is_close(&e["command"]) || e["result"]["receipt"]["status"] == "completed")
     });
     if previous.is_some_and(|e| is_close(&e["command"])) {
         return Some("release_before_regrasp");

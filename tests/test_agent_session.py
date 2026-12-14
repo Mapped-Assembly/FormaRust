@@ -52,7 +52,11 @@ if mkdir "$FORMA_AGENT_TRIAL/first" 2>/dev/null; then
     echo '{"event":"control","sequence":2,"action":"revise","paused":true,"objective":"new"}' >> "$FORMA_SESSION_JOURNAL"
     exec sleep 30
 fi
-gzip -dc "$ARCHIVE/journal.jsonl.gz" >> "$FORMA_SESSION_JOURNAL"
+if test -f "$FORMA_AGENT_TRIAL/fault.jsonl"; then
+    cat "$FORMA_AGENT_TRIAL/fault.jsonl" >> "$FORMA_SESSION_JOURNAL"
+else
+    gzip -dc "$ARCHIVE/journal.jsonl.gz" >> "$FORMA_SESSION_JOURNAL"
+fi
 gzip -dc "$ARCHIVE/session.stdout.gz"
 exit 1
 """)
@@ -113,6 +117,35 @@ exit 1
                     self.assertNotIn("private-provider-data", json.dumps(result))
                     self.assertTrue(any(e.get("observation") for e in result["events"]))
                     self.assertEqual(client._request("GET", path + "?after=" + str(result["cursor"]))["events"], [])
+                    diagnostic = dict(code="penetration_limit", action_id="close_gripper",
+                                      fault_revision=11, last_valid_revision=10, sample_time_s=1.1,
+                                      last_valid_time_s=1.0, private="private-provider-data",
+                                      penetration=dict(limit_mm=3, measured_max_mm=3.01,
+                                                       violating_pairs=[dict(geometry_pair=["block", "table"],
+                                                                             normal_force_n=15)]))
+                    entries = [
+                        {"event": "native_response", "reply": {"ok": True, "result": {
+                            "status": "closure_declined", "closure_preview": {
+                                "status": "predicted_physical_fault", "fault_diagnostic": diagnostic}}}},
+                        {"event": "native_response", "reply": {"ok": True, "result": {
+                            "feedback_valid": False, "observation": {"time_s": 1.1},
+                            "recorded_observations": [{"time_s": 0.98}],
+                            "receipt": {"status": "faulted", "fault_diagnostic": diagnostic}}}},
+                        {"event": "native_request", "command": {"op": "observe"}},
+                        {"event": "native_response", "reply": {"ok": False, "error": "unavailable"}},
+                        {"event": "outcome", "failure": "provider_error"},
+                    ]
+                    (trial / "fault.jsonl").write_text("".join(json.dumps(e) + "\n" for e in entries))
+                    third = client._request("POST", BASE, request)
+                    fault = self.wait_for(client, BASE + "/" + third["session_id"], "failed", 3)
+                    self.assertEqual(fault["failure"], "physical_fault")
+                    self.assertEqual(fault["fault"]["geometry_pair"], ["block", "table"])
+                    self.assertEqual(fault["events"][1]["declined"], "predicted_physical_fault")
+                    self.assertNotIn("fault", fault["events"][1])
+                    self.assertEqual(fault["events"][-1]["observation"], {"time_s": 0.98})
+                    self.assertEqual(fault["events"][-1]["fault"], fault["fault"])
+                    self.assertEqual(fault["evaluation"], result["evaluation"])
+                    self.assertNotIn("private-provider-data", json.dumps(fault))
                 finally:
                     service.terminate()
                     service.wait(timeout=8)
@@ -121,7 +154,11 @@ exit 1
                     assert reopened.stdout
                     client = Client(json.loads(reopened.stdout.readline())["endpoint"])
                     history = client._request("GET", "/v1/agent/history")
-                    self.assertEqual([row["status"] for row in history["sessions"]], ["failed", "cancelled"])
+                    self.assertEqual([row["status"] for row in history["sessions"]], ["failed", "failed", "cancelled"])
+                    restored = client._request("GET", "/v1/agent/history/" + third["session_id"])
+                    self.assertEqual(restored["fault"], fault["fault"])
+                    self.assertEqual(restored["failure"], "physical_fault")
+                    self.assertEqual(restored["events"], fault["events"])
                     saved = client._request("GET", "/v1/agent/history/" + second["session_id"])
                     self.assertTrue(saved["archived"])
                     self.assertEqual(saved["choice"], machine["choices"][1])
