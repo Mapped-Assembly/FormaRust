@@ -327,3 +327,135 @@ async fn offline_provider_contract_controls() {
     assert_eq!(t.reported_tokens, 60);
     assert_eq!(t.physical_calls.len(), 1);
 }
+
+/// Synthetic tool contract only. No task solution or model is used here.
+struct ProgramProvider {
+    turn: AtomicUsize,
+    source: String,
+    hash: String,
+}
+
+#[async_trait]
+impl Provider for ProgramProvider {
+    fn get_name(&self) -> &str {
+        "offline-program"
+    }
+
+    async fn stream(
+        &self,
+        _: &ModelConfig,
+        system_prompt: &str,
+        messages: &[Message],
+        tools: &[Tool],
+    ) -> Result<MessageStream, ProviderError> {
+        let turn = self.turn.fetch_add(1, Ordering::SeqCst);
+        assert!(tools.iter().any(|t| t.name == "program"));
+        assert!(system_prompt.contains(programs::PROMPT));
+        if turn == 0 {
+            if let Some(path) = std::env::var_os("FORMA_PROGRAM_CONTRACT") {
+                std::fs::write(path, serde_json::to_vec_pretty(&json!({
+                    "source":"actual offline Goose provider callback",
+                    "provider_calls":0,"system_prompt":system_prompt,"tools":tools
+                })).unwrap()).unwrap();
+            }
+        }
+        let history = serde_json::to_string(messages).unwrap();
+        let message = if turn == 6 {
+            assert!(history.contains("program_saved"));
+            Message::assistant().with_text("Trial recorded.")
+        } else {
+            let request = match turn {
+                0 => json!({"action":"trial","source":json!({
+                    "version":1,"name":"failed synthetic probe","inputs":{},"output":"number",
+                    "body":[{"op":"require","test":false,"reason":"synthetic precondition"}],
+                    "result":0}).to_string()}),
+                1 => {
+                    assert!(history.contains("synthetic precondition"));
+                    json!({"action":"trial","source":self.source})
+                }
+                2 => {
+                    assert!(history.contains(&self.hash));
+                    json!({"action":"save","hash":self.hash})
+                }
+                3 => json!({"action":"list"}),
+                4 => json!({"action":"inspect","hash":self.hash}),
+                5 => json!({"action":"run","hash":self.hash}),
+                _ => panic!("unexpected model turn"),
+            };
+            Message::assistant().with_tool_request(
+                format!("program-{turn}"),
+                Ok(CallToolRequestParams::new("program")
+                    .with_arguments(request.as_object().unwrap().clone())),
+            )
+        };
+        Ok(stream_from_single_message(
+            message,
+            ProviderUsage::new("offline".into(), Usage::new(Some(1), Some(1), Some(2))),
+        ))
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires isolated FORMA_SKILL_DIR and native service"]
+async fn offline_program_authoring() {
+    use sha2::{Digest, Sha256};
+    let dir = programs::directory().unwrap();
+    assert!(!dir.exists() || std::fs::read_dir(&dir).unwrap().next().is_none());
+    let fixture = std::env::var("FORMA_TRAJECTORY_FIXTURE").unwrap();
+    let mut s = session();
+    s.physical = Some(Arc::new(Mutex::new(
+        Physical::start(
+            &std::env::var("FORMA_TEST_BINARY").unwrap(),
+            &format!("{fixture}/machine-package.json"),
+            &format!("{fixture}/observation.json"),
+        )
+        .unwrap(),
+    )));
+    s.conversation.push(
+        Message::user()
+            .with_text("Test local control.")
+            .with_generated_id(),
+    );
+    let source=json!({"version":1,"name":"probe","inputs":{},"output":"number",
+        "body":[{"op":"repeat","count":2,"body":[{"op":"tool","name":"wait","args":{"seconds":0.02}}]}],
+        "result":"$/state/observation/time_s"}).to_string();
+    let hash = format!("{:x}", Sha256::digest(source.as_bytes()));
+    let provider = Arc::new(ProgramProvider {
+        turn: AtomicUsize::new(0),
+        source: source.clone(),
+        hash: hash.clone(),
+    });
+    let cancel = CancellationToken::new();
+    let machine = generic_machine(provider.clone(), "offline", s.limits, false, cancel.clone());
+    let trace = s.trace.clone();
+    let runtime = Runtime {
+        session: Mutex::new(s),
+        usage: Mutex::new(vec![]),
+        effects: Mutex::new(0),
+    };
+    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+    let emitter = Emitter::new(tx, cancel);
+    machine
+        .run(&runtime, "embodied-probe", &emitter)
+        .await
+        .unwrap();
+    let t = trace.lock().unwrap();
+    assert_eq!(t.inference_requests, 7);
+    assert_eq!(t.physical_calls.len(), 4);
+    assert!(t.observed_after_motion && !t.terminal);
+    assert!(t.timeline.iter().any(|event| event["tool"] == "program_trial" && event["completed"] == false));
+    assert!(t.timeline.iter().any(|event| event["tool"] == "program_run" && event["completed"] == true));
+    assert_eq!(
+        std::fs::read_to_string(dir.join(format!("{hash}.json"))).unwrap(),
+        source
+    );
+    if let Some(path) = std::env::var_os("FORMA_PROGRAM_CONTRACT") {
+        let output = std::path::PathBuf::from(path).with_extension("summary.json");
+        std::fs::write(output, serde_json::to_vec_pretty(&json!({
+            "provider_calls":0,"scripted_provider_callbacks":t.inference_requests,
+            "physical_calls":t.physical_calls.len(),"source_hash":hash,
+            "steps":["failed trial","revised trial","save","list","inspect","run"],
+            "autonomous_authorship":false
+        })).unwrap()).unwrap();
+    }
+}

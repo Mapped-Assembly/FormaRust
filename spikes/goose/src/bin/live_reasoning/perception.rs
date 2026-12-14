@@ -11,9 +11,10 @@ fn same_keys(a: &Value, b: &Value) -> bool {
 
 fn same_except_revision(a: &Value, b: &Value) -> bool {
     same_keys(a, b)
-        && a.as_object().unwrap().iter().all(|(key, value)| {
-            key == "runtime_revision" || b.get(key) == Some(value)
-        })
+        && a.as_object()
+            .unwrap()
+            .iter()
+            .all(|(key, value)| key == "runtime_revision" || b.get(key) == Some(value))
 }
 
 /// A delta cannot span a change of scene, coordinate system, permissions or scope.
@@ -35,7 +36,11 @@ fn compatible(previous: &Value, current: &Value) -> bool {
         && old["scene_revision"].is_u64()
         && same_except_revision(old, new)
         && same_keys(previous, current)
-        && current.as_object().unwrap().keys().all(|k| k == "observation" || k == "capabilities")
+        && current
+            .as_object()
+            .unwrap()
+            .keys()
+            .all(|k| k == "observation" || k == "capabilities")
         && same_except_revision(&previous["capabilities"], &current["capabilities"])
         && current["capabilities"]["actions"].is_array()
         && previous["capabilities"]["runtime_revision"] == from
@@ -76,10 +81,18 @@ pub(super) fn project(
                     delta["observation"][field][id] = item.clone();
                 }
             }
-        } else if matches!(field.as_str(), "identity" | "time_s" | "normal_force_n"
-            | "zero_normal_forces_omitted" | "contact_pair_force_n" | "contact_pairs"
-            | "grasp_hold" | "grasped_object" | "gripper_contact_force_n")
-            || old != value
+        } else if matches!(
+            field.as_str(),
+            "identity"
+                | "time_s"
+                | "normal_force_n"
+                | "zero_normal_forces_omitted"
+                | "contact_pair_force_n"
+                | "contact_pairs"
+                | "grasp_hold"
+                | "grasped_object"
+                | "gripper_contact_force_n"
+        ) || old != value
         {
             delta["observation"][field] = value.clone();
         }
@@ -94,12 +107,19 @@ pub(super) fn project(
 /// Independent consumer for lossless reconstruction checks in unit and native tests.
 #[cfg(test)]
 pub(super) fn reconstruct(mut base: Value, mut packet: Value) -> Value {
-    let header = packet.as_object_mut().unwrap().remove("perception").unwrap();
+    let header = packet
+        .as_object_mut()
+        .unwrap()
+        .remove("perception")
+        .unwrap();
     if header["kind"] == "snapshot" {
         return packet;
     }
     assert_eq!(header["kind"], "delta");
-    assert_eq!(header["base_revision"], base["observation"]["identity"]["runtime_revision"]);
+    assert_eq!(
+        header["base_revision"],
+        base["observation"]["identity"]["runtime_revision"]
+    );
     for (key, value) in packet["observation"].as_object().unwrap() {
         if key == "objects" || key == "axes" {
             for (id, item) in value.as_object().unwrap() {
@@ -141,7 +161,10 @@ mod tests {
         let d = project(Some(&a), &b, 2, false);
         assert_eq!(d["perception"]["kind"], "delta");
         assert!(d["observation"]["objects"].get("y").is_none());
-        assert_eq!(reconstruct(model_view("observe", a), d), model_view("observe", b));
+        assert_eq!(
+            reconstruct(model_view("observe", a), d),
+            model_view("observe", b)
+        );
     }
 
     #[test]
@@ -160,16 +183,28 @@ mod tests {
         ] {
             let mut b = a.clone();
             *b["observation"].pointer_mut(path).unwrap() = value;
-            assert_eq!(project(Some(&a), &b, 2, false)["perception"]["kind"], "snapshot");
+            assert_eq!(
+                project(Some(&a), &b, 2, false)["perception"]["kind"],
+                "snapshot"
+            );
         }
         let mut restricted = a.clone();
         restricted["capabilities"]["actions"] = json!([{"action_id":"move"}]);
-        assert_eq!(project(Some(&a), &restricted, 2, false)["perception"]["kind"], "snapshot");
+        assert_eq!(
+            project(Some(&a), &restricted, 2, false)["perception"]["kind"],
+            "snapshot"
+        );
         for (seq, force) in [(1, false), (2, true), (9, false)] {
-            assert_eq!(project(Some(&a), &a, seq, force)["perception"]["kind"], "snapshot");
+            assert_eq!(
+                project(Some(&a), &a, seq, force)["perception"]["kind"],
+                "snapshot"
+            );
         }
         let d = project(Some(&a), &a, 3, false);
         assert_eq!(d["perception"]["base_sequence"], 2);
-        assert_eq!(d["observation"]["contact_pairs"], a["observation"]["contact_pairs"]);
+        assert_eq!(
+            d["observation"]["contact_pairs"],
+            a["observation"]["contact_pairs"]
+        );
     }
 }

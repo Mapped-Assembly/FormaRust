@@ -83,22 +83,30 @@ mod answer_tests {
     #[test]
     fn reasoning_metadata_is_not_displayed() {
         let reply = Message::assistant()
-            .with_content(MessageContentBlock::thinking("private fixture", "signature"))
+            .with_content(MessageContentBlock::thinking(
+                "private fixture",
+                "signature",
+            ))
             .with_content(MessageContentBlock::redacted_thinking("opaque fixture"))
             .with_text("No confirmed grasp is measured.");
-        assert_eq!(answer_text(&reply).unwrap(), "No confirmed grasp is measured.");
+        assert_eq!(
+            answer_text(&reply).unwrap(),
+            "No confirmed grasp is measured."
+        );
     }
 
     #[test]
     fn empty_or_action_bearing_answers_are_rejected() {
-        let private_only = Message::assistant()
-            .with_content(MessageContentBlock::thinking("private fixture", ""));
+        let private_only =
+            Message::assistant().with_content(MessageContentBlock::thinking("private fixture", ""));
         assert!(answer_text(&private_only).is_err());
         assert!(answer_text(&Message::assistant().with_text("  ")).is_err());
-        let action = Message::assistant().with_text("Moving now.").with_tool_request(
-            "unexpected",
-            Ok(rmcp::model::CallToolRequestParams::new("move")),
-        );
+        let action = Message::assistant()
+            .with_text("Moving now.")
+            .with_tool_request(
+                "unexpected",
+                Ok(rmcp::model::CallToolRequestParams::new("move")),
+            );
         assert!(answer_text(&action).is_err());
     }
 }
@@ -137,6 +145,7 @@ pub(super) async fn run(
             if command.sequence != sequence {
                 bail!("Invalid control sequence")
             }
+            session.trace.lock().unwrap().program_control_sequence = sequence;
             // A UI read never satisfies the motion agent's post-action observation gate.
             session
                 .trace

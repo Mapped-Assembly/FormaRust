@@ -13,6 +13,7 @@ oi-kit-provider-types = "=0.1.0-alpha.15"
 oi-kit-providers = { version = "=0.1.0-alpha.15", features = ["rustls-tls"] }
 forma-core = { path = "../../crates/forma-core" }
 anyhow = "1"
+sha2 = "0.10"
 async-trait = "0.1"
 rmcp = { version = "=3.9.0", default-features = false, features = ["schemars", "server"] }
 schemars = "1"
