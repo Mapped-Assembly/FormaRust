@@ -494,27 +494,8 @@ fn grasp_feasibility(
     result["epoch"] = json!(goal.epoch);
     result["ik"] = solved;
     if goal.dynamic {
-        let dynamic_data = Scratch(unsafe { mj_makeData(engine.model) });
-        if dynamic_data.0.is_null() {
-            return Err(err("Cannot allocate dynamic preview state"));
-        }
-        // Copy all integration state, including controls, velocities and solver warm start.
-        unsafe {
-            mj_copyData(dynamic_data.0, engine.model, engine.data);
-        }
-        let m = unsafe { &*engine.model };
-        let geometry_bodies = (0..m.ngeom as usize)
-            .map(|id| {
-                (
-                    engine.name(5, id),
-                    engine.name(1, unsafe { *m.geom_bodyid.add(id) } as usize),
-                )
-            })
-            .collect();
-        let mut fork = PreviewEngine {
-            engine,
-            scratch: dynamic_data,
-        };
+        let mut fork = engine.preview_copy()?;
+        let geometry_bodies = geometry_names(engine);
         result["dynamic"] = forma_core::grasp::dynamic_preview(
             execution,
             config,
@@ -530,6 +511,21 @@ fn grasp_feasibility(
 }
 
 impl Engine {
+    fn preview_copy(&self) -> Result<PreviewEngine<'_>, Error> {
+        let data = unsafe { mj_makeData(self.model) };
+        if data.is_null() {
+            return Err(err("Cannot allocate preview scratch state"));
+        }
+        // Preserve integration state including velocities, controls and solver warm start.
+        unsafe {
+            mj_copyData(data, self.model, self.data);
+        }
+        Ok(PreviewEngine {
+            engine: self,
+            scratch: Scratch(data),
+        })
+    }
+
     fn step_data(&self, data: *mut mjData, controls: &BTreeMap<String, f64>) -> Feedback {
         unsafe {
             for b in &self.bindings {
@@ -605,21 +601,25 @@ pub fn execute(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-/// Project diagnostic-only rejected-step measurements to the trusted geometry scope.
-fn scoped_fault(
-    engine: &Engine,
-    request: &forma_core::observation::ObservationRequest,
-    execution: &Execution,
-) -> Option<Value> {
+fn geometry_names(engine: &Engine) -> std::collections::BTreeMap<String, String> {
     let m = unsafe { &*engine.model };
-    let geometry_bodies = (0..m.ngeom as usize)
+    (0..m.ngeom as usize)
         .map(|id| {
             (
                 engine.name(5, id),
                 engine.name(1, unsafe { *m.geom_bodyid.add(id) } as usize),
             )
         })
-        .collect();
+        .collect()
+}
+
+/// Project diagnostic-only rejected-step measurements to the trusted geometry scope.
+fn scoped_fault(
+    engine: &Engine,
+    request: &forma_core::observation::ObservationRequest,
+    execution: &Execution,
+) -> Option<Value> {
+    let geometry_bodies = geometry_names(engine);
     execution.scoped_fault_diagnostic_with_bodies(
         &request.scope.geoms,
         &request.scope.bodies,
@@ -840,28 +840,8 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                     } else {
                         None
                     };
-                    let fresh = || {
-                        let data = unsafe { mj_makeData(engine.model) };
-                        if data.is_null() {
-                            return Err(err("Cannot allocate trajectory scratch state"));
-                        }
-                        unsafe {
-                            mj_copyData(data, engine.model, engine.data);
-                        }
-                        Ok(PreviewEngine {
-                            engine: &engine,
-                            scratch: Scratch(data),
-                        })
-                    };
-                    let m = unsafe { &*engine.model };
-                    let geometry_bodies = (0..m.ngeom as usize)
-                        .map(|id| {
-                            (
-                                engine.name(5, id),
-                                engine.name(1, unsafe { *m.geom_bodyid.add(id) } as usize),
-                            )
-                        })
-                        .collect();
+                    let fresh = || engine.preview_copy();
+                    let geometry_bodies = geometry_names(&engine);
                     let mut result = if command["op"] == "plan_trajectory" {
                         forma_core::planning::plan(
                             &execution,
@@ -906,7 +886,10 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                     result["runtime_revision"] = snapshot["runtime_revision"].clone();
                     Ok(result)
                 }
-                Some("dispatch") | Some("move_end_effector") | Some("set_gripper") => {
+                Some("dispatch")
+                | Some("move_end_effector")
+                | Some("set_gripper")
+                | Some("checked_gripper") => {
                     let mut action: ActionRequest =
                         serde_json::from_value(command["action"].clone())?;
                     let cartesian = command["op"] == "move_end_effector";
@@ -982,7 +965,42 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                     } else if cartesian_requests.contains_key(&action.request_id) {
                         return Err("Request ID belongs to Cartesian operation".into());
                     }
-                    let receipt = if command["op"] == "set_gripper" {
+                    // A checked close is one synchronous transaction. There is no
+                    // externally supplied preview, cached permit or intervening writer.
+                    let checked = command["op"] == "checked_gripper";
+                    let mut forecast = None;
+                    if checked {
+                        let caps = execution.interactive_capabilities()?;
+                        let is_grip = caps["actions"].as_array().is_some_and(|actions| {
+                            actions.iter().any(|a| {
+                                a["action_id"] == action.action_id && a["handler"] == "grip"
+                            })
+                        });
+                        let duplicate =
+                            execution.snapshot()["requests"]
+                                .as_array()
+                                .is_some_and(|rows| {
+                                    rows.iter().any(|r| r["request_id"] == action.request_id)
+                                });
+                        // dispatch_gripper validates exact idempotent retries and rejects ID collisions.
+                        if is_grip && !duplicate {
+                            let mut scratch = engine.preview_copy()?;
+                            let preview = forma_core::grasp::immediate_closure(
+                                &execution,
+                                &request,
+                                &action,
+                                &mut scratch,
+                                &geometry_names(&engine),
+                            )?;
+                            if preview["status"] != "completed_candidate_closure" {
+                                return Ok(json!({"status":"closure_declined","executed":false,
+                                    "closure_preview":preview, "observe_required":true,
+                                    "guidance":"No motion occurred. Inspect the prediction and measured state, reposition or change the command before retrying, or stop if uncertain."}));
+                            }
+                            forecast = Some(preview);
+                        }
+                    }
+                    let receipt = if checked || command["op"] == "set_gripper" {
                         execution.dispatch_gripper(action.clone(), &request.scope.gripper_axes)?
                     } else {
                         execution.dispatch(action.clone())?
@@ -1096,13 +1114,17 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                         scoped_receipt["fault_diagnostic"] =
                             json!(scoped_fault(&engine, &request, &execution));
                     }
-                    Ok(json!({"receipt":scoped_receipt,"status":snapshot["status"],
+                    let mut response = json!({"receipt":scoped_receipt,"status":snapshot["status"],
                         "observation":observation,"feedback_valid":current["feedback_valid"],
                         "completion":completion,
                         "recorded_observations":recorded_observations,
                         "cartesian_error_m":cartesian_error_m,
                         "cartesian_direction_error":cartesian_direction_error,
-                        "cartesian_verified":if cartesian {Some(current["status"]=="completed" && cartesian_error_m.is_some_and(|v|v<=0.002) && (command["tool_z_scene"].is_null() || cartesian_direction_error.is_some_and(|v|v<=0.03)))} else {None}}))
+                        "cartesian_verified":if cartesian {Some(current["status"]=="completed" && cartesian_error_m.is_some_and(|v|v<=0.002) && (command["tool_z_scene"].is_null() || cartesian_direction_error.is_some_and(|v|v<=0.03)))} else {None}});
+                    if let Some(preview) = forecast {
+                        response["closure_preview"] = preview;
+                    }
+                    Ok(response)
                 }
                 Some("cancel") => {
                     execution.cancel();

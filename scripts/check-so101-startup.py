@@ -6,7 +6,7 @@ import subprocess
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("binary", type=Path)
-parser.add_argument("fixture", type=Path, help="Unmodified seed-5108 fixture directory")
+parser.add_argument("fixture", type=Path, help="Packaged seed-5108 fixture directory")
 args = parser.parse_args()
 results = []
 for settled in (False, True):

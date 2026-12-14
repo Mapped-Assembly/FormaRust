@@ -29,6 +29,8 @@ on:
       - 'scripts/run-embodied-p5.py'
       - 'scripts/prepare-embodied-p56.py'
       - 'scripts/check-so101-startup.py'
+      - 'scripts/check-so101-closure.py'
+      - 'scripts/prepare-regulated-closure.py'
       - 'scripts/test-embodied-p5-budget.py'
       - 'scripts/replay-embodied-session.py'
       - 'scripts/evaluate-embodied-session.py'
@@ -84,6 +86,7 @@ jobs:
           cargo test --locked --manifest-path spikes/goose/Cargo.toml --bin live_reasoning rejected_commands_preserve_state -- --ignored
           python scripts/prepare-embodied-p56.py /tmp/so101-startup --workspace-example
           python scripts/check-so101-startup.py "$FORMA_TEST_BINARY" /tmp/so101-startup/fixture
+          python scripts/check-so101-closure.py "$FORMA_TEST_BINARY" /tmp/so101-startup/fixture
           cargo test --locked --manifest-path spikes/goose/Cargo.toml --bin live_reasoning replan_from_observations -- --ignored
           python scripts/replay-embodied-session.py "$FORMA_TEST_BINARY" "$FORMA_TRAJECTORY_FIXTURE" "$FORMA_PLAN_RECORD" /tmp/plan-replay.json
       - name: Assemble and replay the unverified twin-stop locator
