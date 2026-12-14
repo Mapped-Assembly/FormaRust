@@ -68,3 +68,23 @@ Use the summary command documented in `embodied-p13-workspace.md` after the
 manual attempt. It reports usage, tool categories, mutation attempts, completed
 receipts, simulation time, maximum lift, retention and independent evaluation.
 Keep #98 open for review of actual live results.
+
+## Installed readiness
+
+- Built via `scripts/package_demo.py --embodied-agent` at runtime commit
+  `367a669`; subsequent commits change documentation/summary reporting only.
+- OpenIndustries dev: `cbbce2bd8eda71f21aea7392487f0ff89500be24`.
+- OpenForma dev: `237a3b4f265a4673629c54da375970d70bc8cd9f`, wheel 0.4.7.
+- Archive SHA-256:
+  `d57eff8d348563d0ae6f7b2969443f27d66e880bc595b9c0f696a9240823ffa8`.
+- Fresh WSL installation: `/home/isayah/forma-98/project`; separate cache and
+  client installation. Launched with installed `forma start`.
+- Verified the actual service environment has the four settings above, and
+  a host credential is present without exposing it.
+- Package, observation scope, independent goal and objective match the prior
+  5108 bundle. Existing projects and private traces remain preserved.
+- Chromium readiness check: original objective, OpenAI gpt-5.5, enabled
+  Start session, no browser errors and no session-start POST.
+- [Ready for manual start](../evidence/embodied-p13/live/98-ready.png).
+  This is readiness evidence, not a paid run or physical outcome.
+- Private run evidence will be under `/home/isayah/forma-98/private/agent-*`.
