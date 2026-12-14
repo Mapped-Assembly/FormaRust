@@ -15,7 +15,9 @@ spec = importlib.util.spec_from_file_location(
     "scorer", Path(__file__).with_name("evaluate-embodied-session.py"))
 scorer = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(scorer)
-evaluation = scorer.evaluate(session, json.loads(args.goal.read_text()))
+revised = any(entry["tool"] == "objective_boundary" for entry in trace["timeline"])
+evaluation = (None if revised else
+              scorer.evaluate(session, json.loads(args.goal.read_text())))
 counts = Counter(entry["tool"] for entry in trace["timeline"])
 categories = Counter()
 for tool, count in counts.items():
@@ -35,6 +37,7 @@ print(json.dumps({
     "output_tokens": budget.get("output_tokens"),
     "estimated_cost_usd": budget.get("estimated_cost_usd"),
     "reported_tokens": trace["reported_tokens"],
+    "total_tool_attempts": trace["tool_attempts"],
     "tools_by_name": counts,
     "tools_by_category": categories,
     "physical_mutation_attempts": trace["mutation_attempts"],
@@ -44,7 +47,9 @@ print(json.dumps({
     "simulation_time_s": samples[-1]["time_s"],
     "elapsed_s": session.get("elapsed_s"),
     "independent_evaluation": evaluation,
+    "evaluation_withheld_for_revised_objective": revised,
     "notes": ["Completed receipt does not imply successful grasp or placement.",
+              "Per-name categories cover timeline entries; total attempts also include controls and pre-dispatch failures.",
               "Evaluator metrics include maximum lift and measured retention.",
               "Estimated cost excludes any unreported interrupted-request usage."],
 }, indent=2))
