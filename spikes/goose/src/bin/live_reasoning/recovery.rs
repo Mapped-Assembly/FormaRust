@@ -10,6 +10,20 @@ pub(super) fn window(history: &Conversation) -> Option<Conversation> {
     }
     for i in (4..messages.len() - 4).rev() {
         let response = &messages[i];
+        // Host observations are inserted only at complete inference boundaries.
+        // A full snapshot is a valid new base for all later delta observations.
+        if serde_json::from_str::<Value>(&response.as_concat_text())
+            .ok()
+            .filter(|v| v["source"] == "host_observation")
+            .and_then(|v| serde_json::from_str::<Value>(v["observation_json"].as_str()?).ok())
+            .is_some_and(|v| {
+                v["perception"]["kind"] == "snapshot" && v["observation"]["identity"].is_object()
+            })
+        {
+            let retained =
+                std::iter::once(messages[0].clone()).chain(messages[i..].iter().cloned());
+            return working_conversation(retained);
+        }
         let request = &messages[i - 1];
         if !response.is_tool_response()
             || !request.is_tool_call()
@@ -31,10 +45,78 @@ pub(super) fn window(history: &Conversation) -> Option<Conversation> {
         if snapshot {
             let retained =
                 std::iter::once(messages[0].clone()).chain(messages[i - 1..].iter().cloned());
-            return Conversation::new(retained).ok();
+            return working_conversation(retained);
         }
     }
     None
+}
+
+fn working_conversation(messages: impl IntoIterator<Item = Message>) -> Option<Conversation> {
+    let mut retained: Vec<Message> = Vec::new();
+    for message in messages {
+        // Coalesce adjacent user observations/replies only in the provider copy.
+        // Keep all content and tool IDs; normal validation still rejects bad pairs.
+        if let Some(last) = retained
+            .last_mut()
+            .filter(|last| last.role == message.role && message.role == Message::user().role)
+        {
+            last.content.extend(message.content);
+        } else {
+            retained.push(message);
+        }
+    }
+    Conversation::new(retained).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rmcp::model::{CallToolRequestParams, CallToolResult, ContentBlock};
+
+    #[test]
+    fn host_snapshots_compact_only_at_complete_exchanges_and_keep_delta_bases() {
+        let mut history = Conversation::empty();
+        history.push(Message::user().with_text("Original objective"));
+        for n in 0..6 {
+            history.push(
+                Message::user().with_text(
+                    json!({
+                        "source":"host_observation",
+                        "observation_json": json!({
+                            "perception":{"kind":if n % 2 == 0 {"snapshot"} else {"delta"},
+                                "sequence":n,"base_sequence":n-1},
+                            "observation":{"identity":{"runtime_revision":n}}
+                        }).to_string()
+                    })
+                    .to_string(),
+                ),
+            );
+            history.push(Message::assistant().with_tool_request(
+                format!("wait-{n}"),
+                Ok(CallToolRequestParams::new("wait").with_arguments(Default::default())),
+            ));
+            history.push(Message::user().with_tool_response(
+                format!("wait-{n}"),
+                Ok(CallToolResult::success(vec![ContentBlock::text(
+                    "completed",
+                )])),
+            ));
+        }
+        let compact = window(&history).expect("host snapshot is a compaction boundary");
+        assert!(compact.messages().len() < history.messages().len());
+        let text = compact.messages()[0].as_concat_text();
+        assert!(text.starts_with("Original objective\n"));
+        let first: Value = serde_json::from_str(text.split_once('\n').unwrap().1).unwrap();
+        let base: Value =
+            serde_json::from_str(first["observation_json"].as_str().unwrap()).unwrap();
+        assert_eq!(base["perception"]["kind"], "snapshot");
+        assert!(compact.messages().last().unwrap().is_tool_response());
+        history.push(Message::assistant().with_tool_request(
+            "pending",
+            Ok(CallToolRequestParams::new("wait").with_arguments(Default::default())),
+        ));
+        assert!(window(&history).is_none());
+    }
 }
 
 /// Only an explicit native preview can authorize a direct Cartesian override.

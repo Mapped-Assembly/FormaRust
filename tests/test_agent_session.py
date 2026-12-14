@@ -33,7 +33,11 @@ class AgentSessionTest(unittest.TestCase):
             runner = trial / "replay"
             runner.write_text("""#!/bin/sh
 set -eu
-test "$1" = --session
+if test "${FORMA_AGENT_SETTLED_START:-}" = 1; then
+    test "$1" = --settled-session
+else
+    test "$1" = --session
+fi
 test -s "$5"
 if test "$FORMA_AGENT_PROVIDER" = openrouter; then
     test "$FORMA_REASONING_MODEL" = org/test

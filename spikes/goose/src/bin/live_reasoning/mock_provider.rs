@@ -28,16 +28,8 @@ impl Provider for Offline {
         assert!(has_tool("observe") && has_tool("wait") && !has_tool("capture_image"));
         let last = serde_json::to_string(messages.last().unwrap()).unwrap();
         let message = match turn {
-            0 | 2 => {
-                if turn == 2 {
-                    assert!(last.contains("observe_required"));
-                }
-                Message::assistant().with_tool_request(
-                    format!("read-{turn}"),
-                    Ok(CallToolRequestParams::new("observe").with_arguments(Default::default())),
-                )
-            }
-            1 => {
+            0 => {
+                assert!(last.contains("host_observation"));
                 assert!(last.contains("snapshot") && last.contains("runtime_revision"));
                 let args = json!({"seconds":0.02}).as_object().unwrap().clone();
                 Message::assistant().with_tool_request(
@@ -45,7 +37,8 @@ impl Provider for Offline {
                     Ok(CallToolRequestParams::new("wait").with_arguments(args)),
                 )
             }
-            3 => {
+            1 => {
+                assert!(last.contains("host_observation"));
                 assert!(last.contains("delta") && last.contains("base_revision"));
                 Message::assistant().with_text("Observation received.")
             }
@@ -63,7 +56,7 @@ impl Provider for Offline {
 async fn offline_provider_contract() {
     let binary = std::env::var("FORMA_TEST_BINARY").unwrap();
     let fixture = std::env::var("FORMA_TRAJECTORY_FIXTURE").unwrap();
-    for limit in [4, 1] {
+    for limit in [2, 1] {
         let mut s = session();
         s.limits.requests = limit;
         s.conversation.push(
@@ -103,7 +96,7 @@ async fn offline_provider_contract() {
         assert_eq!(trace.reported_tokens, 12 * limit as u64);
         if limit == 1 {
             assert!(result.is_err() && trace.terminal);
-            assert!(trace.physical_calls.is_empty());
+            assert_eq!(trace.physical_calls.len(), 1);
         } else {
             result.unwrap();
             assert!(trace.observed_after_motion && !trace.terminal);
@@ -173,8 +166,8 @@ async fn offline_provider_contract_handoff() {
         revision = state.last_revision.unwrap();
     }
     let state = trace.lock().unwrap();
-    assert_eq!(state.reported_tokens, 96);
-    assert_eq!(state.inference_requests, 8);
+    assert_eq!(state.reported_tokens, 48);
+    assert_eq!(state.inference_requests, 4);
     assert_eq!(state.timeline.len(), 6);
 }
 
@@ -241,7 +234,7 @@ impl Provider for Interruptible {
             }
             _ => {
                 if turn == 3 {
-                    assert_eq!(messages[0].as_concat_text(), "New objective");
+                    assert!(messages[0].as_concat_text().starts_with("New objective\n"));
                     assert!(!serde_json::to_string(messages)
                         .unwrap()
                         .contains("superseded"));
@@ -322,6 +315,7 @@ async fn offline_provider_contract_controls() {
             .collect::<Vec<_>>(),
         [
             "observe",
+            "observe",
             "objective_boundary",
             "observe",
             "wait",
@@ -329,7 +323,7 @@ async fn offline_provider_contract_controls() {
         ]
     );
     assert_eq!(t.mutation_attempts, 1);
-    assert_eq!(t.inference_requests, 7);
-    assert_eq!(t.reported_tokens, 84);
+    assert_eq!(t.inference_requests, 5);
+    assert_eq!(t.reported_tokens, 60);
     assert_eq!(t.physical_calls.len(), 1);
 }
