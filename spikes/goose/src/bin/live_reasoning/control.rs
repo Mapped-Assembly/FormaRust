@@ -1,7 +1,28 @@
 //! Workspace interaction at completed Goose step boundaries. No second simulation.
 use super::*;
 use oi_kit_agent::operation::RunStatus;
+use oi_kit_provider_types::conversation::message::MessageContentBlock;
 use std::path::Path;
+
+fn answer_text(reply: &Message) -> Result<String> {
+    // Reasoning models may return private metadata beside the public answer.
+    // Never display that metadata or accept action-bearing/non-text output.
+    if !reply.content.iter().all(|block| {
+        matches!(
+            block,
+            MessageContentBlock::Text(_)
+                | MessageContentBlock::Thinking(_)
+                | MessageContentBlock::RedactedThinking(_)
+        )
+    }) {
+        bail!("Expected a text answer")
+    }
+    let text = reply.as_concat_text();
+    if text.trim().is_empty() {
+        bail!("Expected a text answer")
+    }
+    Ok(text)
+}
 
 #[derive(Deserialize)]
 struct Control {
@@ -46,15 +67,40 @@ async fn answer(
     runtime
         .apply_effects(session, &mut [Effect::Usage(usage)], emitter)
         .await?;
-    let text = reply.as_concat_text();
-    if !reply.has_only_text_content() || text.trim().is_empty() {
-        bail!("Expected a text answer")
-    }
+    telemetry(session, &session.trace.lock().unwrap())?;
+    let text = answer_text(&reply)?;
     messages.push(reply);
     if messages.len() > 6 {
         messages.drain(..2);
     }
     Ok(text)
+}
+
+#[cfg(test)]
+mod answer_tests {
+    use super::*;
+
+    #[test]
+    fn reasoning_metadata_is_not_displayed() {
+        let reply = Message::assistant()
+            .with_content(MessageContentBlock::thinking("private fixture", "signature"))
+            .with_content(MessageContentBlock::redacted_thinking("opaque fixture"))
+            .with_text("No confirmed grasp is measured.");
+        assert_eq!(answer_text(&reply).unwrap(), "No confirmed grasp is measured.");
+    }
+
+    #[test]
+    fn empty_or_action_bearing_answers_are_rejected() {
+        let private_only = Message::assistant()
+            .with_content(MessageContentBlock::thinking("private fixture", ""));
+        assert!(answer_text(&private_only).is_err());
+        assert!(answer_text(&Message::assistant().with_text("  ")).is_err());
+        let action = Message::assistant().with_text("Moving now.").with_tool_request(
+            "unexpected",
+            Ok(rmcp::model::CallToolRequestParams::new("move")),
+        );
+        assert!(answer_text(&action).is_err());
+    }
 }
 
 /// Same step/apply cycle as StateMachine::run. Intercept only between completed
