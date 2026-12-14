@@ -27,6 +27,34 @@ browser receives the configured choices and never needs credentials. The
 chosen provider receives the objective, questions and simulated measurements.
 Missing configuration leaves the scene editor and recorded history available.
 
+For the stationary SO-101 example, opt into native initialization with
+`FORMA_AGENT_SETTLED_START=1` in the host environment before `forma start`.
+Only this exact value selects `--settled-session`; the browser cannot opt in.
+The existing bounded native settle runs before inference and remains in replay
+evidence. Use it only for stationary scenes, not moving-start tasks.
+
+The host supplies the ordinary scoped observation before the first inference
+and after actions/waits or rejected actions that consume its revision. These
+reads count against the same tool budget and retain full native replay evidence.
+They do not authorize a second action queued in the same model reply. Explicit
+`observe` remains available; snapshots and deltas retain their normal base chain.
+
+For the issue #98 comparable retry, set `FORMA_INFERENCE_ALLOCATION_USD=0.20`
+and select OpenAI `gpt-5.5`. This is a request-boundary allocation, not a prepaid
+hard cap: a completed in-flight response can cross it. Other limits are unchanged.
+Opening the workspace does not start paid inference.
+
+After a completed session, export measurements without the provider transcript:
+
+```sh
+python3 scripts/summarize-embodied-cost.py /private/agent-ID/session.json /bundle/agent/goal.json
+```
+
+The summary includes request/token/cost counters, categorized tools, mutation
+attempts, completed receipts, simulation time and independent lift/retention/final
+evaluation. Interrupted sessions may have only `events.jsonl`; preserve that
+partial evidence and do not treat missing final usage or evaluation as zero.
+
 Select **SO-101 agent** in the service workspace. **Session history** reads
 saved attempts from the project's `.forma/agent-history` directory. Use the
 event slider to inspect earlier measured poses. The viewer does not execute

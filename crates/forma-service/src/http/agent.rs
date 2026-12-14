@@ -416,7 +416,13 @@ fn execute(
         .choice
         .configure(&mut command);
     command
-        .arg("--session")
+        .arg(
+            if std::env::var("FORMA_AGENT_SETTLED_START").as_deref() == Ok("1") {
+                "--settled-session"
+            } else {
+                "--session"
+            },
+        )
         .arg(std::env::current_exe()?)
         .arg(root.join("fixture/machine-package.json"))
         .arg(root.join("fixture/observation.json"))

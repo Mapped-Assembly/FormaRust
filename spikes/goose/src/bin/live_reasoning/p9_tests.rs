@@ -214,7 +214,14 @@ async fn rejected_commands_preserve_state_and_permit_measured_regrasp() {
     .await
     .unwrap();
     assert!(declined.result_json.contains("exact_preview_required"));
-    assert_eq!(read(&s).await, initial);
+    assert!(s.trace.lock().unwrap().last_revision.is_none());
+    let refreshed = Prompt
+        .prepare(&s, &s.conversation, InferenceInput::default())
+        .await
+        .unwrap();
+    assert_eq!(refreshed.additional_messages.len(), 1);
+    assert!(refreshed.additional_messages[0].as_concat_text().contains("host_observation"));
+    assert_eq!(s.trace.lock().unwrap().last_observation.as_ref().unwrap()["observation"], initial);
     move_to(&s, above).await;
     move_to(&s, serde_json::from_value(cube.clone()).unwrap()).await;
     assert_eq!(jaws(&s, true).await["receipt"]["status"], "completed");
