@@ -1,0 +1,80 @@
+{
+  "test": "A",
+  "session_id": "cf173a60-6daf-47e1-9b85-779414ff1e27",
+  "displayed_outcome": "Budget Exhausted",
+  "evaluation_matches_rerun_and_ui": true,
+  "all_displayed_observations_match_native": true,
+  "displayed_observations": 24,
+  "evaluation": {
+    "passed": false,
+    "kind": "container_placement",
+    "checks": {
+      "protocol_completed": false,
+      "no_terminal_fault": false,
+      "time_advanced": true,
+      "completed_action": true,
+      "lifted": false,
+      "retained": false,
+      "released": false,
+      "positioned": false,
+      "resting_height": true,
+      "final_settled": false,
+      "settling_dwell": false,
+      "inside_container": false,
+      "floor_supported": false,
+      "tool_clear": false,
+      "untouched:part-bbd5": true,
+      "untouched:part-b45d": true
+    },
+    "metrics": {
+      "maximum_displacement_m:part-bbd5": 0.00012382895552987515,
+      "maximum_displacement_m:part-b45d": 0.00012382895552987168,
+      "maximum_lift_m": 0.0001975829702440656,
+      "retention_s": 0.0,
+      "final_settling_s": 0.0,
+      "horizontal_error_m": 0.10868504954329052,
+      "height_error_m": 0.00406120156801461
+    },
+    "observations": 1088,
+    "failures": [
+      "protocol_completed",
+      "no_terminal_fault",
+      "lifted",
+      "retained",
+      "released",
+      "positioned",
+      "final_settled",
+      "settling_dwell",
+      "inside_container",
+      "floor_supported",
+      "tool_clear"
+    ],
+    "source": "independent_trace_evaluation"
+  },
+  "budget": {
+    "allocation": {
+      "allocation_usd": 2.0,
+      "cached_input_tokens": 911872,
+      "estimated_cost_usd": 1.316666,
+      "input_tokens": 1004428,
+      "long_context": false,
+      "output_tokens": 13265
+    },
+    "event": "budget",
+    "limits": {
+      "effects": 256,
+      "mutations": 40,
+      "output_tokens_per_request": 4096,
+      "reported_tokens": 1000000,
+      "requests": 80,
+      "tools": 100,
+      "wall_seconds": 240
+    },
+    "mutations": 11,
+    "requests": 57,
+    "tokens": 1017693,
+    "tools": 89
+  },
+  "elapsed_s": 194.01340031,
+  "final_simulation_time_s": 21.68599999999886
+}

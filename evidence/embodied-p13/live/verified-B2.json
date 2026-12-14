@@ -1,0 +1,311 @@
+{
+  "test": "B2",
+  "session_id": "b63b621d-fdec-41d4-9298-7bb731c99475",
+  "status": "unverified",
+  "budget": {
+    "allocation": {
+      "allocation_usd": 2.0,
+      "cached_input_tokens": 108032,
+      "estimated_cost_usd": 0.451861,
+      "input_tokens": 146789,
+      "long_context": false,
+      "output_tokens": 6802
+    },
+    "event": "budget",
+    "limits": {
+      "effects": 256,
+      "mutations": 40,
+      "output_tokens_per_request": 4096,
+      "reported_tokens": 1000000,
+      "requests": 80,
+      "tools": 100,
+      "wall_seconds": 240
+    },
+    "mutations": 1,
+    "requests": 23,
+    "tokens": 153591,
+    "tools": 31
+  },
+  "display": "Unverified",
+  "error": null,
+  "checkpoints": {
+    "started": {
+      "wall": 1797206946.8792253,
+      "time_s": null,
+      "identity": null,
+      "grasped_object": null,
+      "forces": null,
+      "mutations": null
+    },
+    "before_pause": {
+      "wall": 1797206998.7734506,
+      "time_s": 1.6460000000000012,
+      "identity": {
+        "configuration_sha256": "df6dc6bdcc5bb874a2ffafc921e493368cad628d26bf4f0bb22932c9d648b0a7",
+        "epoch": "so101-fixture",
+        "runtime_revision": 824,
+        "scene_revision": 0
+      },
+      "grasped_object": null,
+      "forces": {
+        "part-3aab": [
+          0.0,
+          0.0
+        ],
+        "part-b45d": [
+          0.0,
+          0.0
+        ],
+        "part-bbd5": [
+          0.0,
+          0.0
+        ]
+      },
+      "mutations": 1
+    },
+    "paused": {
+      "wall": 1797206999.845247,
+      "time_s": 1.6460000000000012,
+      "identity": {
+        "configuration_sha256": "df6dc6bdcc5bb874a2ffafc921e493368cad628d26bf4f0bb22932c9d648b0a7",
+        "epoch": "so101-fixture",
+        "runtime_revision": 824,
+        "scene_revision": 0
+      },
+      "grasped_object": null,
+      "forces": {
+        "part-3aab": [
+          0.0,
+          0.0
+        ],
+        "part-b45d": [
+          0.0,
+          0.0
+        ],
+        "part-bbd5": [
+          0.0,
+          0.0
+        ]
+      },
+      "mutations": 1
+    },
+    "answered": {
+      "wall": 1797207002.0571897,
+      "time_s": 1.6460000000000012,
+      "identity": {
+        "configuration_sha256": "df6dc6bdcc5bb874a2ffafc921e493368cad628d26bf4f0bb22932c9d648b0a7",
+        "epoch": "so101-fixture",
+        "runtime_revision": 824,
+        "scene_revision": 0
+      },
+      "grasped_object": null,
+      "forces": {
+        "part-3aab": [
+          0.0,
+          0.0
+        ],
+        "part-b45d": [
+          0.0,
+          0.0
+        ],
+        "part-bbd5": [
+          0.0,
+          0.0
+        ]
+      },
+      "mutations": 1
+    },
+    "reconnected": {
+      "wall": 1797207005.654544,
+      "time_s": 1.6460000000000012,
+      "identity": {
+        "configuration_sha256": "df6dc6bdcc5bb874a2ffafc921e493368cad628d26bf4f0bb22932c9d648b0a7",
+        "epoch": "so101-fixture",
+        "runtime_revision": 824,
+        "scene_revision": 0
+      },
+      "grasped_object": null,
+      "forces": {
+        "part-3aab": [
+          0.0,
+          0.0
+        ],
+        "part-b45d": [
+          0.0,
+          0.0
+        ],
+        "part-bbd5": [
+          0.0,
+          0.0
+        ]
+      },
+      "mutations": 1
+    },
+    "revised": {
+      "wall": 1797207005.9886956,
+      "time_s": 1.6460000000000012,
+      "identity": {
+        "configuration_sha256": "df6dc6bdcc5bb874a2ffafc921e493368cad628d26bf4f0bb22932c9d648b0a7",
+        "epoch": "so101-fixture",
+        "runtime_revision": 824,
+        "scene_revision": 0
+      },
+      "grasped_object": null,
+      "forces": {
+        "part-3aab": [
+          0.0,
+          0.0
+        ],
+        "part-b45d": [
+          0.0,
+          0.0
+        ],
+        "part-bbd5": [
+          0.0,
+          0.0
+        ]
+      },
+      "mutations": 1
+    },
+    "resumed": {
+      "wall": 1797207006.6532583,
+      "time_s": 1.6460000000000012,
+      "identity": {
+        "configuration_sha256": "df6dc6bdcc5bb874a2ffafc921e493368cad628d26bf4f0bb22932c9d648b0a7",
+        "epoch": "so101-fixture",
+        "runtime_revision": 824,
+        "scene_revision": 0
+      },
+      "grasped_object": null,
+      "forces": {
+        "part-3aab": [
+          0.0,
+          0.0
+        ],
+        "part-b45d": [
+          0.0,
+          0.0
+        ],
+        "part-bbd5": [
+          0.0,
+          0.0
+        ]
+      },
+      "mutations": 1
+    },
+    "terminal": {
+      "wall": 1797207062.0435088,
+      "time_s": 1.6460000000000012,
+      "identity": {
+        "configuration_sha256": "df6dc6bdcc5bb874a2ffafc921e493368cad628d26bf4f0bb22932c9d648b0a7",
+        "epoch": "so101-fixture",
+        "runtime_revision": 824,
+        "scene_revision": 0
+      },
+      "grasped_object": null,
+      "forces": {
+        "part-3aab": [
+          0.0,
+          0.0
+        ],
+        "part-b45d": [
+          0.0,
+          0.0
+        ],
+        "part-bbd5": [
+          0.0,
+          0.0
+        ]
+      },
+      "mutations": 1
+    }
+  },
+  "controls": [
+    {
+      "path": "sessions/b63b621d-fdec-41d4-9298-7bb731c99475/control",
+      "status": 200,
+      "body": {
+        "sequence": 1,
+        "action": "pause",
+        "text": ""
+      },
+      "time": 1797206998.8445199
+    },
+    {
+      "path": "sessions/b63b621d-fdec-41d4-9298-7bb731c99475/control",
+      "status": 200,
+      "body": {
+        "sequence": 2,
+        "action": "ask",
+        "text": "What are you holding?"
+      },
+      "time": 1797207000.1278462
+    },
+    {
+      "path": "sessions/b63b621d-fdec-41d4-9298-7bb731c99475/control",
+      "status": 200,
+      "body": {
+        "sequence": 3,
+        "action": "revise",
+        "text": "Place the blue block on the tabletop beside the green open-top container, rather than inside it. Release it, leave the gripper clear, and leave the other blocks undisturbed."
+      },
+      "time": 1797207005.7947483
+    },
+    {
+      "path": "sessions/b63b621d-fdec-41d4-9298-7bb731c99475/control",
+      "status": 200,
+      "body": {
+        "sequence": 4,
+        "action": "resume",
+        "text": ""
+      },
+      "time": 1797207006.260719
+    }
+  ],
+  "acknowledgements": [
+    {
+      "ack": "pause",
+      "answer": null,
+      "objective": null
+    },
+    {
+      "ack": "ask",
+      "answer": "I am holding nothing. Confirmed grasp: none. Gripper contact force on blocks: 0 N.",
+      "objective": null
+    },
+    {
+      "ack": "revise",
+      "answer": null,
+      "objective": "Place the blue block on the tabletop beside the green open-top container, rather than inside it. Release it, leave the gripper clear, and leave the other blocks undisturbed."
+    },
+    {
+      "ack": "resume",
+      "answer": null,
+      "objective": null
+    }
+  ],
+  "paused_measurements_identical": true,
+  "handoff": {
+    "timeline_index": 16,
+    "objective": "Place the blue block on the tabletop beside the green open-top container, rather than inside it. Release it, leave the gripper clear, and leave the other blocks undisturbed."
+  },
+  "post_handoff_native_ops": [
+    "observe",
+    "check_grasp_feasibility",
+    "check_grasp_feasibility",
+    "check_grasp_feasibility",
+    "check_grasp_feasibility",
+    "check_grasp_feasibility",
+    "check_trajectory_feasibility",
+    "observe"
+  ],
+  "final_budget": {
+    "allocation_usd": 2.0,
+    "estimated_cost_usd": 0.451861,
+    "input_tokens": 146789,
+    "cached_input_tokens": 108032,
+    "output_tokens": 6802,
+    "long_context": false
+  },
+  "elapsed_s": 114.289289011
+}
