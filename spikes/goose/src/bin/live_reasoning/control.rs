@@ -137,6 +137,7 @@ pub(super) async fn run(
             if command.sequence != sequence {
                 bail!("Invalid control sequence")
             }
+            session.trace.lock().unwrap().program_control_sequence = sequence;
             // A UI read never satisfies the motion agent's post-action observation gate.
             session
                 .trace

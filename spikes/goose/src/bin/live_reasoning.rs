@@ -42,6 +42,8 @@ mod control;
 mod perception;
 #[path = "live_reasoning/production.rs"]
 mod production;
+#[path = "live_reasoning/programs.rs"]
+mod programs;
 #[path = "live_reasoning/recovery.rs"]
 mod recovery;
 #[path = "live_reasoning/vision.rs"]
@@ -60,6 +62,10 @@ struct Session {
 }
 #[derive(Default, Serialize)]
 struct Trace {
+    #[serde(skip)]
+    program_control_sequence: u64,
+    #[serde(skip)]
+    program_steps: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
     vision: Option<vision::Vision>,
     observations: usize,
@@ -1226,6 +1232,9 @@ impl InferenceRequestPreparer<Session> for Prompt {
 #[tokio::main]
 async fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().is_some_and(|a| a == "--program-only") {
+        return programs::standalone(&args[1..]).await;
+    }
     if let Some(mode @ ("--session" | "--settled-session" | "--production-session")) =
         args.first().map(String::as_str)
     {
@@ -1489,6 +1498,11 @@ fn configured_machine(
         .with_async_tool::<MoveEndEffector>()
         .with_async_tool::<SetGripper>()
         .with_async_tool::<Wait>();
+    let tools = if !production && programs::directory().is_some() {
+        tools.with_async_tool::<programs::ProgramTool>()
+    } else {
+        tools
+    };
     let tools = if production {
         tools.with_async_tool::<production::Plan>()
     } else {

@@ -7,6 +7,7 @@ on:
       - 'crates/forma-service/src/physics/**'
       - 'crates/forma-service/src/physics.rs'
       - 'scripts/check-embodied-vision.py'
+      - 'scripts/check-agent-programs.py'
       - 'scripts/validate-embodied-p57.py'
       - 'scripts/embodied_p8.py'
       - 'scripts/p8_baseline.py'
@@ -83,8 +84,11 @@ jobs:
           python scripts/prepare-trajectory-validation.py /tmp/planning
           export FORMA_TEST_BINARY="$PWD/$FORMA_TEST_BINARY"
           cargo test --locked --manifest-path spikes/goose/Cargo.toml --bin live_reasoning offline_provider_contract -- --ignored
+          FORMA_SKILL_DIR="$(mktemp -d)" cargo test --locked --manifest-path spikes/goose/Cargo.toml --bin live_reasoning offline_program_authoring -- --ignored
+          cargo build --locked --manifest-path spikes/goose/Cargo.toml --bin live_reasoning
           cargo test --locked --manifest-path spikes/goose/Cargo.toml --bin live_reasoning rejected_commands_preserve_state -- --ignored
           python scripts/prepare-embodied-p56.py /tmp/so101-startup --workspace-example
+          python scripts/check-agent-programs.py spikes/goose/target/debug/live_reasoning "$FORMA_TEST_BINARY" /tmp/planning/fixtures /tmp/so101-startup/fixture /tmp/program-check
           python scripts/check-so101-startup.py "$FORMA_TEST_BINARY" /tmp/so101-startup/fixture
           python scripts/check-so101-closure.py "$FORMA_TEST_BINARY" /tmp/so101-startup/fixture
           cargo test --locked --manifest-path spikes/goose/Cargo.toml --bin live_reasoning replan_from_observations -- --ignored
