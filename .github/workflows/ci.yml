@@ -21,6 +21,8 @@ jobs:
           cargo build --locked -p forma-service
           python -m pip install ./python
           python -m unittest discover -s tests -v
+      - name: Test workspace discovery and dashboard port recovery
+        run: python scripts/check-workspace-bootstrap.py
       - name: Run the installed CLI boundary
         run: |
           cargo run --locked -p forma-service -- import-oi room-table < fixtures/room-table.oi.json > /tmp/scene.json
