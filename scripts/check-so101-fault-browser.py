@@ -61,7 +61,7 @@ def main() -> None:
                         endpoint = json.loads(service.stdout.readline())["endpoint"]
                         page = browser.new_page(viewport={"width": 1440, "height": 1100})
                         page.set_default_timeout(15000)
-                        page.goto(f"{origin}/?runtime=rust&endpoint={endpoint}")
+                        page.goto(f"{origin}/?runtime=rust&agent=so101&endpoint={endpoint}")
                         page.get_by_role("button", name="SO-101 agent", exact=True).click()
                         if archive:
                             page.get_by_label("Session history").select_option(index=1)

@@ -55,7 +55,9 @@ attempts, completed receipts, simulation time and independent lift/retention/fin
 evaluation. Interrupted sessions may have only `events.jsonl`; preserve that
 partial evidence and do not treat missing final usage or evaluation as zero.
 
-Select **SO-101 agent** in the service workspace. **Session history** reads
+Append `?agent=so101` to the workspace URL, or `&agent=so101` if the URL
+already has a query string. This reveals the launcher without starting a session.
+Select **SO-101 agent**. **Session history** reads
 saved attempts from the project's `.forma/agent-history` directory. Use the
 event slider to inspect earlier measured poses. The viewer does not execute
 archived commands. A refresh reconnects to the current live attempt using
@@ -92,7 +94,7 @@ target/debug/forma-service serve --port 18313 --allow-origin http://127.0.0.1:51
 
 In a second terminal, from OpenIndustries, run `npm ci` and
 `npx vite --host 127.0.0.1`. Open
-[the service workspace](http://127.0.0.1:5173/?runtime=rust&endpoint=http://127.0.0.1:18313).
+[the service workspace](http://127.0.0.1:5173/?runtime=rust&agent=so101&endpoint=http://127.0.0.1:18313).
 Select **SO-101 agent**. Review the objective and choose **Start session**.
 The viewport displays measured body envelopes for the observed gripper jaws,
 parts and destination. The scope omits the rest of the robot. The display
