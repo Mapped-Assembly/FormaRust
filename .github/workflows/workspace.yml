@@ -8,6 +8,7 @@ on:
       - 'scripts/run-forma.py'
       - 'scripts/forma_bootstrap.py'
       - 'docs/workspace-launcher.md'
+      - '.github/actions/checkout-workspace-ui/**'
       - '.github/workflows/workspace.yml'
 concurrency:
   group: workspace-${{ github.ref }}
@@ -20,11 +21,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with:
-          repository: Mapped-Assembly/OpenIndustries
-          ref: 81567a4a6eb2454e8828aace669dd8a1df358773
-          path: consumer
+      - uses: ./.github/actions/checkout-workspace-ui
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
