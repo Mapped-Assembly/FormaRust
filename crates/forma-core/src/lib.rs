@@ -9,6 +9,7 @@ mod frames;
 pub mod grasp;
 pub mod ik;
 pub mod jobs;
+pub mod lifecycle;
 pub mod observation;
 pub mod oi;
 pub mod physics;

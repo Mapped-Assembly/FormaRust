@@ -4,6 +4,8 @@ Browser execution and editing now share the Rust core through [WASM bindings](do
 
 Shared ownership and migration status: [scene authority](docs/scene-authority.md).
 
+[Trace physical inventory](docs/entity-lifecycle.md) from opening stock through processing, packing and dispatch with `forma-service audit-lifecycle`.
+
 Shared Rust scene-editing core for OpenIndustries and OpenForma. This first slice
 implements validated contracts, an OI importer, authoritative scene edits,
 and a local HTTP service, durable snapshots and an installed OI/Python demo. CAD
