@@ -10,7 +10,7 @@ import sys
 from typing import Any
 from uuid import NAMESPACE_URL, uuid5
 
-SUPPORTED_OPENFORMA = "0.4.3+assetjobs.1"
+from ._identity import CLIENT_VERSION, SUPPORTED_OPENFORMA
 
 
 class AdapterError(RuntimeError):
@@ -21,14 +21,32 @@ class AdapterError(RuntimeError):
         self.code = code
 
 
-def author(request: dict[str, Any], workspace: Path) -> dict[str, Any]:
-    """Map a validated job to native OpenForma authoring and a verified result reference."""
+def check_authoring() -> dict[str, str]:
+    """Verify the installed distributions and imports without opening a workspace."""
+    recovery = "Use the matching client and OpenForma wheels in a fresh environment."
     try:
         installed = version("openforma")
     except PackageNotFoundError as error:
-        raise AdapterError("DEPENDENCY_MISSING", "Install the supported OpenForma authoring wheel in the configured Python environment") from error
-    if installed != SUPPORTED_OPENFORMA:
-        raise AdapterError("DEPENDENCY_VERSION", f"Expected openforma=={SUPPORTED_OPENFORMA}; found {installed}. See docs/openforma-adapter.md")
+        raise AdapterError("DEPENDENCY_MISSING", f"Expected openforma=={SUPPORTED_OPENFORMA}, found no installation. {recovery}") from error
+    try:
+        client = version("forma-rust-client")
+        import forma_core
+        imported = getattr(forma_core, "__version__", None)
+        if client != CLIENT_VERSION or installed != SUPPORTED_OPENFORMA or imported != SUPPORTED_OPENFORMA:
+            raise AdapterError("DEPENDENCY_VERSION",
+                               f"Expected forma-rust-client=={CLIENT_VERSION} and openforma=={SUPPORTED_OPENFORMA}, "
+                               f"found client {client}, OpenForma metadata {installed}, imported {imported}. {recovery}")
+        from forma_core.assets.local_authoring import author_solid_asset
+        import cadquery
+    except (ImportError, OSError) as error:
+        raise AdapterError("DEPENDENCY_MISSING", f"Expected openforma=={SUPPORTED_OPENFORMA}, found {installed}. "
+                           f"Native authoring import failed ({error}). {recovery}") from error
+    return {"client": client, "expected": SUPPORTED_OPENFORMA, "installed": installed, "imported": imported}
+
+
+def author(request: dict[str, Any], workspace: Path) -> dict[str, Any]:
+    """Map a validated job to native OpenForma authoring and a verified result reference."""
+    check_authoring()
     from forma_core.assets.local_authoring import author_solid_asset
 
     operation = request["request"]
@@ -58,8 +76,18 @@ def author(request: dict[str, Any], workspace: Path) -> dict[str, Any]:
 def main() -> None:
     """Read one job from stdin and return a bounded JSON result/error on stdout."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--workspace", type=Path, required=True)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--workspace", type=Path)
+    mode.add_argument("--check", action="store_true", help="Verify installed authoring compatibility and exit")
     args = parser.parse_args()
+    if args.check:
+        try:
+            with redirect_stdout(sys.stderr):
+                report = check_authoring()
+        except AdapterError as error:
+            sys.exit(f"{error.code}: {error}")
+        print(json.dumps(report))
+        return
     try:
         data = sys.stdin.buffer.read(65537)
         if len(data) > 65536:

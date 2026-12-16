@@ -8,7 +8,7 @@ Extract `forma-demo-linux-x86_64.tar.gz`, then from its parent directory:
 
 ```sh
 python3 -m venv .venv
-.venv/bin/pip install --no-index --find-links forma-demo/wheels forma-rust-client==0.1.0
+.venv/bin/pip install --no-index forma-demo/wheels/forma_rust_client-*.whl
 .venv/bin/forma-demo --bundle ./forma-demo --data-dir ./scene-data
 ```
 

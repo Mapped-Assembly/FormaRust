@@ -1,0 +1,76 @@
+# Reproduce the v1 portability matrix
+
+This is the automated scene, planning and EcoIR subset of the
+[December 16 audit](https://github.com/Mapped-Assembly/FormaRust/issues/108#issuecomment-7779812318).
+Use Linux or Windows x86_64, Python 3.12, stable Rust, Node 22 or 24 and npm.
+Run from the FormaRust root. The first run downloads the platform workspace
+(OpenForma 0.4.8, 643 MB Linux or 479 MB Windows) and open-industries 0.3.0 (34 MB).
+
+```bash
+npm ci --ignore-scripts --prefix scripts/portability
+(cd scripts/portability && npx playwright install chromium)
+python -m unittest discover -s scripts/portability -v
+python scripts/portability/run.py
+```
+
+Use `--workspace PATH --npm PATH` with both original archives to avoid downloading
+them. With the Cargo and npm caches primed, set `CARGO_NET_OFFLINE=true` to keep
+the build offline. Set `CHROME_PATH` to use an existing compatible Chromium.
+The workflow uploads `target/portability/matrix.json` and `matrix.md` or a
+`difference.txt` on failure. A mismatch fails the job even if the final states agree.
+
+## How to read the evidence
+
+Each platform reports seven capabilities × seven execution paths. The denominator
+includes every cell, including gaps. Only verified local execution counts in the
+numerator. A successful v1 run verifies three local pairs out of 49 for that
+platform. This measures this suite's coverage, not overall ecosystem support.
+
+| Probe | Rust service | Installed Python | Node and Chromium, both builds |
+| --- | --- | --- | --- |
+| Scene and history | Verified | Remote-only via HTTP | Experimental private bindings |
+| Advisory production | Verified proposal | Blocked | Unsupported |
+| Water and tracer | Verified CLI | Remote-only via HTTP | Unsupported |
+
+Python in-process editing is unsupported. Blocked includes pairs without a test
+in this suite. The connected workspace, simulated motion, inventory scheduling
+and complete scene archive rows stay blocked here. Keep using the independent
+[workspace](https://github.com/Mapped-Assembly/FormaRust/issues/104),
+[machine](https://github.com/Mapped-Assembly/FormaRust/issues/105) and
+[archive](https://github.com/Mapped-Assembly/FormaRust/issues/106) gates.
+Other target families are listed separately and have no execution evidence here.
+
+For a cell, look up `matrix.rows[capability][host]` and the corresponding
+`baseline.hosts` adapter. The run command, OS, toolchain, evidence URL and
+candidate SHA apply to the whole report. `passed` lists observed pairs.
+`baseline.artifacts` pins the outer archives, `payloads` records actual component
+bytes and hashes. The native service, Python client and workspace WASM use
+`baseline.workspace_refs`. The npm binding has independent provenance in
+`baseline.npm_source`. Its original Rust commit is unknown.
+See [client versions](openforma-adapter.md#client-compatibility-for-110) for new builds.
+
+## Replay contract
+
+The runner checks both archive sizes and hashes before extraction, verifies
+the manifest and fixture digests and copies only the required files to a fresh
+temporary consumer. It runs the candidate Rust editor example as a reference.
+The installed wheel drives the release binary through public loopback HTTP,
+saves revision 5, stops the process and reopens from disk with a new process.
+Node evaluates the generated module with codecs and no network APIs or imports.
+Chromium loads only in-memory assets and goes offline before editing. Both use
+the generated Scene binding directly. Neither certifies a public headless SDK.
+
+Compare the opening scene, each of five edits including undo/redo, a retry of
+the first ID, a changed duplicate and a stale command. Require the original
+receipt on retry, the exact two rejection codes, unchanged snapshots and an
+identical reopened scene. Object keys are unordered, arrays ordered, numbers
+exact. The frozen trace digest uses sorted compact Python JSON. The released
+WASM binding exposes errors as text, so only its leading Rust code is compared.
+The advisory proposal is compared with the pinned route and expected stock.
+EcoIR requires CLI/HTTP equality and no scene mutation. No physics claim follows.
+
+Keep [baseline-v1.json](../scripts/portability/baseline-v1.json) when adopting
+a newer release. Introduce a new reviewed baseline and retain the previous
+evidence. Future production replays can consume the independent
+[workcell](https://github.com/Mapped-Assembly/OpenForma/pull/125) and
+[resource](https://github.com/Mapped-Assembly/OpenIndustries/pull/184) fixtures.
