@@ -95,6 +95,15 @@ impl Job {
     }
 }
 
+/// A finite queue of measured transfers. The support body is shared by the line.
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Pipeline {
+    following: Vec<String>,
+    pub support: String,
+    pub minimum_support_n: f64,
+}
+
 // Only Execution can supply a completion. Run JSON has no evidence or clock override.
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -103,6 +112,7 @@ pub(crate) struct Transfer {
     job: String,
     #[serde(default)]
     parallel: Vec<String>,
+    pub pipeline: Option<Pipeline>,
     #[serde(skip)]
     digest: String,
 }
@@ -122,6 +132,18 @@ impl Transfer {
         if ids.len() > 16 {
             return Err(failure("LIMIT", "factory.parallel"));
         }
+        if let Some(line) = &binding.pipeline {
+            if !binding.parallel.is_empty()
+                || line.following.is_empty()
+                || ids.len() != binding.project.jobs.len()
+                || ids.iter().collect::<BTreeSet<_>>().len() != ids.len()
+                || !line.minimum_support_n.is_finite()
+                || line.minimum_support_n <= 0.
+            {
+                return Err(failure("BINDING", "factory.pipeline"));
+            }
+        }
+        let mut previous = BTreeMap::new();
         let mut bodies = vec![];
         let mut carriers = BTreeSet::new();
         for name in &ids {
@@ -135,26 +157,57 @@ impl Transfer {
                 id,
                 carrier,
                 evidence,
-                ..
+                to,
             } = &mut job.action
             else {
                 return Err(failure("TRANSFER", &job.id));
             };
             if (ids.len() == 1 && task["machine_id"].as_str() != Some(carrier.as_str()))
-                || !carriers.insert(carrier.clone())
-                || bodies.contains(id)
+                || (binding.pipeline.is_none()
+                    && (!carriers.insert(carrier.clone())
+                        || bodies.contains(id)
+                        || !job.after.is_empty()))
                 || job.resource != *carrier
                 || evidence != "mujoco"
                 || job.duration != 0
-                || !job.after.is_empty()
                 || job.arrival != 0
             {
                 return Err(failure("BINDING", &job.id));
+            }
+            if binding.pipeline.is_some() {
+                // Reuse a drive only under an exclusive reservation. A second
+                // leg must consume the actual destination of its predecessor.
+                if binding.project.resources.get(carrier) != Some(&1)
+                    || previous
+                        .insert(id.clone(), (job.id.clone(), to.clone()))
+                        .is_some_and(|(prior, at)| !job.after.contains(&prior) || job.at != at)
+                {
+                    return Err(failure("HANDOFF", name));
+                }
             }
             *evidence = format!("mujoco/{}/{}", binding.digest, job.id);
             bodies.push(id.clone());
         }
         let mut ends: BTreeMap<_, _> = ids.iter().map(|id| (id.clone(), None)).collect();
+        if binding.pipeline.is_some() {
+            // Validate reachability on a disposable projection. Only live
+            // receipts supply end times to the actual execution.
+            for tick in 0..=ids.len() as u32 {
+                let state = binding.project_at(tick, &ends)?;
+                if state["status"] == "complete" {
+                    return Ok((binding, bodies));
+                }
+                if state["status"] != "awaiting_feedback" {
+                    return Err(failure("RESERVATION", "factory.pipeline"));
+                }
+                for (id, end) in &mut ends {
+                    if state["running"].get(id).is_some() {
+                        *end = Some(tick + 1);
+                    }
+                }
+            }
+            return Err(failure("RESERVATION", "factory.pipeline"));
+        }
         let opening = binding.project_at(0, &ends)?;
         for id in ids {
             if opening["running"].get(&id).is_none() {
@@ -167,9 +220,23 @@ impl Transfer {
         Ok((binding, bodies))
     }
 
+    pub(crate) fn carrier(&self, id: &str) -> &str {
+        &self
+            .project
+            .jobs
+            .iter()
+            .find(|j| j.id == id)
+            .expect("validated job")
+            .resource
+    }
+
     pub(crate) fn ids(&self) -> Vec<String> {
         std::iter::once(&self.job)
-            .chain(&self.parallel)
+            .chain(
+                self.pipeline
+                    .as_ref()
+                    .map_or(&self.parallel, |line| &line.following),
+            )
             .cloned()
             .collect()
     }
@@ -195,11 +262,15 @@ impl Transfer {
         let terminal = matches!(status, "faulted" | "cancelled" | "completed");
         let until = if terminal {
             u32::MAX
+        } else if self.pipeline.is_some() && elapsed > 0. {
+            // All jobs here are receipt-gated. Include the just-completed
+            // measurement even when the solver clock is between milliseconds.
+            tick
         } else {
             (elapsed * 1000.0 + 1e-7).floor() as u32
         };
         let mut ends = BTreeMap::from([(self.job.clone(), accepted.then_some(tick))]);
-        if !self.parallel.is_empty() {
+        if self.pipeline.is_some() || !self.parallel.is_empty() {
             for id in self.ids() {
                 let finish = receipts
                     .iter()
@@ -225,7 +296,7 @@ impl Transfer {
                 state["status"] = json!("reconciliation_required");
             }
         }
-        if !self.parallel.is_empty() {
+        if self.pipeline.is_some() || !self.parallel.is_empty() {
             state["gates"] = json!(ends);
             state["run_sha256"] = json!(self.digest);
             return state;
@@ -390,6 +461,9 @@ fn simulate(mut run: Run, gate: Option<&BTreeMap<String, Option<u32>>>) -> Resul
             locked.extend(keys.clone());
             *used += 1;
             active.insert(j.id.clone(), (end, j));
+            if end.is_some_and(|tick| tick <= t) {
+                return Err(failure("TIME", &j.id));
+            }
             if let Some(tick) = end {
                 times.insert(tick);
             }

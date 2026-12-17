@@ -336,10 +336,58 @@ struct Clearance {
     target: f64,
 }
 
+/// Measurements local to one reservation, independent of earlier travel.
+#[derive(Clone)]
+struct Leg {
+    xyz: [String; 3],
+    origin: [f64; 3],
+    drive: String,
+    support: String,
+    minimum_support: f64,
+    travel_key: String,
+    started: f64,
+    peak: f64,
+    travel: f64,
+}
+
+impl Leg {
+    fn position(&self, f: &Feedback) -> Result<[f64; 3], Error> {
+        let mut xyz = [0.; 3];
+        for (v, key) in xyz.iter_mut().zip(&self.xyz) {
+            *v = *f
+                .observations
+                .get(key)
+                .ok_or_else(|| fail("Missing transfer position"))?;
+        }
+        Ok(xyz)
+    }
+
+    fn settled(&mut self, f: &Feedback) -> Result<bool, Error> {
+        if observed(f, "body_contact_pairs_complete") != Some(1.)
+            || observed(f, "contact_pairs_complete") != Some(1.)
+        {
+            return Err(fail("Incomplete transfer contacts"));
+        }
+        let force = observed(f, &self.drive).ok_or_else(|| fail("Missing driver contact"))?;
+        self.peak = self.peak.max(force);
+        self.travel = self
+            .position(f)?
+            .into_iter()
+            .zip(self.origin)
+            .map(|(v, start)| (v - start).powi(2))
+            .sum::<f64>()
+            .sqrt();
+        Ok(self.peak > 0.
+            && force == 0.
+            && observed(f, &self.support).is_some_and(|v| v >= self.minimum_support))
+    }
+}
+
 /// Rust-owned execution state, shared by native and WASM hosts.
 #[derive(Clone)]
 pub struct Execution {
     lanes: BTreeMap<String, Execution>,
+    leg: Option<Leg>,
     factory: Option<crate::factory::Transfer>,
     clearances: Vec<(String, Clearance)>,
     recovery: Option<Value>,
@@ -730,6 +778,7 @@ impl Execution {
             "ready"
         };
         let mut clearances = Vec::new();
+        let mut legs = BTreeMap::new();
         let factory = if task.get("factory").is_some() {
             let (binding, bodies) = crate::factory::Transfer::bind(task, package)?;
             let ids = binding.ids();
@@ -748,9 +797,12 @@ impl Execution {
                 if parallel
                     && (completion.contact_control.is_some()
                         || completion.bilateral.is_some()
-                        || targets
-                            .keys()
-                            .any(|axis| owners.insert(axis.clone(), index).is_some()))
+                        || targets.keys().any(|axis| {
+                            owners.insert(axis.clone(), index).is_some_and(|old| {
+                                binding.pipeline.is_none()
+                                    || binding.carrier(&ids[old]) != binding.carrier(&ids[index])
+                            })
+                        }))
                 {
                     return Err(fail("Expected independent position actuators"));
                 }
@@ -778,6 +830,41 @@ impl Execution {
                     || !bound("angular_speed_rad_s", "lte").is_some_and(|x| x > 0.0)
                 {
                     return Err(fail("Expected payload displacement and settling gates"));
+                }
+                if let Some(line) = &binding.pipeline {
+                    let id = &ids[index];
+                    let driver = binding.carrier(id);
+                    let contact = |other: &str| {
+                        crate::observation::contact_key(&body, other).replacen(
+                            "contact:",
+                            "body_contact:",
+                            1,
+                        )
+                    };
+                    if driver == line.support
+                        || driver == body
+                        || line.support == body
+                        || last.action_id != *id
+                        || targets.is_empty()
+                        || observed(&initial, &contact(driver)).is_none()
+                        || observed(&initial, &contact(&line.support)).is_none()
+                    {
+                        return Err(fail("Invalid pipeline action or contact participant"));
+                    }
+                    legs.insert(
+                        id.clone(),
+                        Leg {
+                            xyz: ["x", "y", "z"].map(|axis| format!("body:{body}:{axis}_mm")),
+                            origin: [0.; 3],
+                            drive: contact(driver),
+                            support: contact(&line.support),
+                            minimum_support: line.minimum_support_n,
+                            travel_key: format!("body:{body}:travel_mm"),
+                            started: 0.,
+                            peak: 0.,
+                            travel: 0.,
+                        },
+                    );
                 }
                 if let Some(raw) = config.get("transfer_clearances") {
                     let options: Vec<Clearance> =
@@ -832,6 +919,7 @@ impl Execution {
         };
         let mut result = Self {
             lanes: BTreeMap::new(),
+            leg: None,
             factory,
             clearances,
             recovery: None,
@@ -874,11 +962,17 @@ impl Execution {
                     lane.actions.push(action.clone());
                     lane.clearances
                         .retain(|(_, option)| option.job.as_ref() == Some(&id));
-                    lane.begin();
+                    if let Some(leg) = legs.remove(&id) {
+                        lane.leg = Some(leg);
+                        lane.status = "pending".into();
+                    } else {
+                        lane.begin();
+                    }
                     result.lanes.insert(id, lane);
                 }
             }
         }
+        result.admit_reserved()?;
         Ok(result)
     }
     /// Fork the scheduler for a disposable, non-authoritative physics experiment.
@@ -1411,6 +1505,38 @@ impl Execution {
         true
     }
 
+    // Reproject only at admission and receipt boundaries. Pipeline projects
+    // contain exclusively physical jobs, so the clock alone cannot free a slot.
+    fn admit_reserved(&mut self) -> Result<(), Error> {
+        let Some(binding) = self.factory.as_ref().filter(|b| b.pipeline.is_some()) else {
+            return Ok(());
+        };
+        let state = binding.snapshot("running", self.feedback.time_s, &self.receipts);
+        let active = state["running"]
+            .as_object()
+            .ok_or_else(|| fail("Invalid pipeline reservations"))?;
+        for id in active.keys() {
+            let lane = self
+                .lanes
+                .get_mut(id)
+                .ok_or_else(|| fail("Unknown transfer"))?;
+            if lane.status != "pending" {
+                continue;
+            }
+            let leg = lane
+                .leg
+                .as_mut()
+                .ok_or_else(|| fail("Missing transfer contract"))?;
+            leg.origin = leg.position(&self.feedback)?;
+            leg.started = self.feedback.time_s;
+            lane.controls.clone_from(&self.controls);
+            lane.feedback = self.feedback.clone();
+            lane.status = "running".into();
+            lane.begin();
+        }
+        Ok(())
+    }
+
     fn tick<P: Physics>(&mut self, physics: &mut P) -> Result<(), Error> {
         if self.lanes.is_empty() {
             let fraction = self.command();
@@ -1430,6 +1556,7 @@ impl Execution {
             }
         }
         self.sample(physics)?;
+        let previous = self.current;
         for (job, fraction) in fractions {
             let lane = self.lanes.get_mut(&job).unwrap();
             lane.feedback = self.feedback.clone();
@@ -1440,9 +1567,17 @@ impl Execution {
             if lane.status == "completed" {
                 let mut receipt = lane.receipts[0].clone();
                 receipt["job"] = json!(job);
+                if let Some(leg) = &lane.leg {
+                    receipt["leg"] = json!({"start_s":leg.started, "origin_mm":leg.origin,
+                        "displacement_mm":leg.travel, "peak_contact_n":leg.peak,
+                        "support_n":observed(&lane.feedback,&leg.support)});
+                }
                 self.receipts.push(receipt);
                 self.current += 1;
             }
+        }
+        if self.current != previous {
+            self.admit_reserved()?;
         }
         if self.lanes.values().all(|l| l.status != "running") {
             if self.current != self.lanes.len() {
@@ -1553,25 +1688,35 @@ impl Execution {
                     })
                 })
         });
-        let matches = (if regulated {
-            regulated_match && self.release.is_none()
-        } else {
-            fraction >= 1.0
-        }) && (c.bilateral.is_none() || candidate.is_some())
+        let settled = match &mut self.leg {
+            Some(leg) => leg.settled(&self.feedback)?,
+            None => true,
+        };
+        let matches = settled
+            && (if regulated {
+                regulated_match && self.release.is_none()
+            } else {
+                fraction >= 1.0
+            })
+            && (c.bilateral.is_none() || candidate.is_some())
             && (!c.positions
                 || targets
                     .iter()
                     .all(|(id, v)| (self.feedback.positions[id] - v).abs() <= c.tolerance))
             && c.conditions.iter().all(|p| {
-                observed(&self.feedback, &p.observation).is_some_and(|v| {
-                    match p.operator.as_str() {
-                        "gte" => v >= p.value,
-                        "lte" => v <= p.value,
-                        "gt" => v > p.value,
-                        "lt" => v < p.value,
-                        "eq" => v == p.value,
-                        _ => false,
-                    }
+                // A later leg may return toward the initial position. Evaluate
+                // displacement from admission, preserving raw engine readings.
+                let value = match &self.leg {
+                    Some(leg) if p.observation == leg.travel_key => Some(leg.travel),
+                    _ => observed(&self.feedback, &p.observation),
+                };
+                value.is_some_and(|v| match p.operator.as_str() {
+                    "gte" => v >= p.value,
+                    "lte" => v <= p.value,
+                    "gt" => v > p.value,
+                    "lt" => v < p.value,
+                    "eq" => v == p.value,
+                    _ => false,
                 })
             });
         if !matches {
