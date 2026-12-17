@@ -2,6 +2,8 @@
 
 Browser execution and editing now share the Rust core through [WASM bindings](docs/browser-runtime.md). The supported position-servo task path runs MuJoCo locally without the OF HTTP runtime. Other native adapters and authoring have not yet migrated.
 
+See the [mobile navigation preview](docs/navigation.md) for read-only pathfinding from MuJoCo geometry.
+
 See the [portability matrix and replay commands](docs/portability.md).
 
 Shared ownership and migration status: [scene authority](docs/scene-authority.md).
