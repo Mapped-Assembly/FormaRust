@@ -65,6 +65,7 @@ jobs:
           python scripts/html/verify_pipeline.py "$RUNNER_TEMP/parity/bin/forma-service" dist/parity/pipeline
           python scripts/html/verify_stream.py "$RUNNER_TEMP/parity/bin/forma-service" dist/parity/stream
           python scripts/html/verify_rolling.py "$RUNNER_TEMP/parity/bin/forma-service" dist/parity/rolling
+          python scripts/html/verify_paths.py "$RUNNER_TEMP/parity/bin/forma-service" dist/parity/paths
           python scripts/html/verify_transfer.py "$RUNNER_TEMP/parity" target/debug/examples/html_manifest "$chromium" dist/parity
           python scripts/html/verify_workcell.py "$RUNNER_TEMP/parity" target/debug/examples/html_manifest "$chromium" dist/parity
           python scripts/html/verify.py "$RUNNER_TEMP/parity" target/debug/examples/html_manifest "$chromium" dist/parity
@@ -97,6 +98,7 @@ jobs:
             dist/parity/pipeline/
             dist/parity/stream/
             dist/parity/rolling/
+            dist/parity/paths/
             dist/parity/Shared-Workcell.html
             dist/parity/Factory-Transfer.html
             dist/parity/factory.html

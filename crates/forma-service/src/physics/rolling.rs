@@ -20,6 +20,21 @@ enum Command {
         lot: String,
         destination: String,
     },
+    Route {
+        id: u64,
+        slots: Vec<String>,
+        lot: String,
+        destination: String,
+    },
+    Withdraw {
+        id: u64,
+        delivery: u64,
+    },
+    Zone {
+        id: u64,
+        zone: String,
+        closed: bool,
+    },
     Advance {
         id: u64,
         steps: u32,
@@ -28,7 +43,11 @@ enum Command {
 impl Command {
     fn id(&self) -> u64 {
         match self {
-            Self::Supply { id, .. } | Self::Advance { id, .. } => *id,
+            Self::Withdraw { id, .. }
+            | Self::Route { id, .. }
+            | Self::Zone { id, .. }
+            | Self::Supply { id, .. }
+            | Self::Advance { id, .. } => *id,
         }
     }
     fn apply(
@@ -36,6 +55,10 @@ impl Command {
         line: &mut Rolling<Engine>,
     ) -> std::result::Result<Vec<Value>, forma_core::Error> {
         match self {
+            Self::Withdraw { delivery, .. } => {
+                line.withdraw(delivery)?;
+                Ok(vec![])
+            }
             Self::Supply {
                 id,
                 slot,
@@ -50,6 +73,26 @@ impl Command {
                         destination,
                     },
                 )?;
+                Ok(vec![])
+            }
+            Self::Route {
+                id,
+                slots,
+                lot,
+                destination,
+            } => {
+                line.route(
+                    slots,
+                    Delivery {
+                        sequence: id,
+                        lot,
+                        destination,
+                    },
+                )?;
+                Ok(vec![])
+            }
+            Self::Zone { zone, closed, .. } => {
+                line.set_zone(&zone, closed)?;
                 Ok(vec![])
             }
             Self::Advance { steps, .. } => line.advance(steps),
