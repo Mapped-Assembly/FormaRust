@@ -129,3 +129,46 @@ and `factory.ledger.history.events` for committed locations.
 All stock exists at startup. The line replenishes from that stock in
 one persistent world until depleted or blocked. This fixture has no
 external restocking, recycling of finished bodies or automatic jam repair.
+
+## External deliveries in one native world
+
+The native MuJoCo service accepts repeated deliveries over standard input.
+Use the pipeline suite above or generate and test a line directly.
+
+```sh
+python scripts/html/verify_stream.py "$BUNDLE/bin/forma-service" dist/parity/stream
+line=dist/parity/stream/clear
+"$BUNDLE/bin/forma-service" stream "$line/machine-package.json" "$line/task.json" <<'END'
+{"sequence":1,"lot":"supplier-a","destination":"truck-1"}
+{"sequence":2,"lot":"supplier-b","destination":"truck-2"}
+END
+```
+
+Read one readiness line, then write one JSON object and read one result
+per delivery. Keep stdin open to continue. EOF ends the session. A request
+supplies the complete fixed manifest advertised in `slots`. Each slot must
+be a free payload body used by the pipeline. The incoming manifest label
+is `lot`. The positive sequence number identifies a delivery within this
+process. Malformed, repeated or skipped requests return `rejected` without
+consuming the next number or stepping physics.
+
+The solver pauses while awaiting input. The existing 16-transfer limit
+applies per batch. Each successful batch must finish all measured transfers,
+retract the drives under rate limits and settle at neutral with supported
+outfeed for 180 ms. Retraction times out after 30 simulated seconds.
+A jam or failed return requires reconciliation and exits with status 1.
+Queued deliveries cannot replace stranded loads.
+
+Dispatch and receipt model an external logistics boundary. The last retired
+poses remain frozen until the next request. At that boundary the host reuses
+only the retired free-joint slots at the model's initial supply poses with
+zero incoming velocities. The machine state and MuJoCo clock persist.
+There is no simulated truck, mid-cycle refill or automatic crash recovery.
+
+Save stdout as JSON Lines for the complete history. Each response contains
+a lifecycle ledger with sequence-qualified identities, a slot-level execution
+report, final boundary measurements and absolute solver start and end times.
+Ticks and execution feedback are delivery-relative. Replay each ledger with
+`audit-lifecycle`. Each digest covers the compact result before inserting
+the digest field and links to the previous accepted segment. The process
+retains the current cycle and chain head. Restarting opens a new session.

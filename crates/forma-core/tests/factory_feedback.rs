@@ -256,3 +256,57 @@ fn reject_ambiguous_or_unreachable_pipeline() {
         );
     }
 }
+
+impl forma_core::execution::stream::SupplyWorld for Samples {
+    fn current(&self) -> Feedback {
+        self.read(self.previous, false)
+    }
+    fn supply(
+        &mut self,
+        slots: &[forma_core::lifecycle::Opening],
+    ) -> Result<Feedback, forma_core::Error> {
+        assert_eq!(slots.len(), 1);
+        Ok(self.current())
+    }
+}
+
+#[test]
+fn supply_is_ordered_and_faults_latch_before_slot_reuse() {
+    use forma_core::execution::stream::{Delivery, Stream};
+    let delivery = |sequence| Delivery {
+        sequence,
+        lot: "source".into(),
+        destination: "truck".into(),
+    };
+    for defect in ["", "held"] {
+        let (pkg, mut task, cfg) = round_trip();
+        task["factory"]["project"]["initial"]
+            .as_array_mut()
+            .unwrap()
+            .truncate(1);
+        let engine = Samples {
+            time: 0.,
+            previous: 0.,
+            defect,
+        };
+        let mut session = Stream::new(pkg, task, cfg, 0.01, engine).unwrap();
+        assert!(session.deliver(delivery(2)).is_err());
+        let first = session.deliver(delivery(1)).unwrap();
+        assert!(session.deliver(delivery(1)).is_err());
+        if defect == "held" {
+            assert!(session.blocked());
+            assert_eq!(first["status"], "reconciliation_required");
+            assert!(session.deliver(delivery(2)).is_err());
+            assert!(first["ledger"]["active"]["1/carton"].is_object());
+        } else {
+            assert_eq!(first["status"], "dispatched");
+            let second = session.deliver(delivery(2)).unwrap();
+            assert_eq!(first["digest"], second["previous"]);
+            assert_eq!(first["end_s"], second["start_s"]);
+            assert_eq!(
+                second["ledger"]["history"]["events"][0]["action"]["entity"]["id"],
+                "2/carton"
+            );
+        }
+    }
+}
