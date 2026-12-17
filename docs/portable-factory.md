@@ -97,9 +97,43 @@ updates the ledger only. The carton stays in the model. This example has no
 automatic recovery, hardware control or second physical machine.
 
 With the live HTML bundle, manifest helper, Playwright and Chromium available,
-generate the three offline cases and compare them with native execution.
+generate the offline cases and compare them with native execution.
 
 ```bash
 cargo test -p forma-core --test factory_feedback
 python scripts/html/verify_transfer.py "$BUNDLE" target/debug/examples/html_manifest "$CHROMIUM" dist/parity
 ```
+
+## Bounded recovery in simulation
+
+A machine configuration may declare up to 16 authorized clearance options.
+Each names an obstruction body, a separate machine axis and an absolute
+setpoint in the axis units. The model author must establish which setpoints
+are safe and sufficient for the load. The configuration hash covers the list.
+
+```json
+"transfer_clearances": [
+  {"obstacle":"barrier","axis":"lift","target":75},
+  {"obstacle":"barrier","axis":"lift","target":50}
+]
+```
+
+At the final transfer timeout, Rust checks for an unfinished axis movement
+after the commanded trajectory ended and positive measured contact between
+the payload and a listed obstacle. It chooses the shortest eligible command
+that leaves time for dwell, breaking ties by declaration order. The original
+drive stays commanded. The auxiliary axis moves under its rate limit in the
+same simulation. A successful receipt requires the auxiliary target and every
+original completion condition. No new attempt is allowed after a second
+timeout. Faults in the physics engine never trigger a retry.
+
+Inspect the report's `recovery.feedback` for the observed pose at timeout.
+The inventory station remains the last confirmed one until verification.
+An unsuccessful transfer stays reserved for review. The clearance options
+are specific to simulated machines that can tolerate continued drive force.
+This policy does not infer collision-free paths or authorize hardware use.
+
+The verifier adds three ten-carton scenarios. The third carton is simulated
+in MuJoCo. Nine independent virtual shipments share a bypass resource.
+The movable barrier permits all ten orders to finish. A jammed barrier or
+missed load leaves one carton reserved while the other nine ship.
