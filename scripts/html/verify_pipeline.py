@@ -16,8 +16,8 @@ SOURCE = Path(__file__).resolve().parents[2] / "fixtures/feedback-transfer"
 
 def generate(folder: Path, count: int, jam: int | None = None) -> None:
     """Index two feed combs past stocked rows. A receiver pushes each free load sideways."""
-    if not 3 <= count <= 8:
-        raise ValueError("Expected three to eight cartons")
+    if not 2 <= count <= 8:
+        raise ValueError("Expected two to eight cartons")
     folder.mkdir(parents=True, exist_ok=True)
     package = json.loads((SOURCE / "machine-package.json").read_bytes())
     config = json.loads((SOURCE / "configuration.json").read_bytes())

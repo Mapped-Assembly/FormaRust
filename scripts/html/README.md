@@ -172,3 +172,59 @@ Ticks and execution feedback are delivery-relative. Replay each ledger with
 `audit-lifecycle`. Each digest covers the compact result before inserting
 the digest field and links to the previous accepted segment. The process
 retains the current cycle and chain head. Restarting opens a new session.
+
+## Rolling deliveries and native crash recovery
+
+Use `rolling` when each reusable free body has its own independent
+pipeline, carrier bodies and actuators. Each task in the array binds one
+opening entity and its route. All routes share a pinned package, support
+geometry, configuration, solver and clock. Up to 16 routes are allowed.
+Shared drives, shared clearance policies and multi-load routes remain
+outside this mode. Existing `stream` commands retain whole-batch behavior.
+
+Generate the two-route fixture and run the restart tests in a fresh directory.
+
+```sh
+service="$BUNDLE/bin/forma-service"
+out=$(mktemp -d)
+python scripts/html/verify_rolling.py "$service" "$out"
+line="$out/clear"
+"$service" rolling new "$line/machine-package.json" "$line/tasks.json" "$out/session" <<'END'
+{"id":1,"op":"supply","slot":"carton0","lot":"A","destination":"truck"}
+{"id":2,"op":"advance","steps":1100}
+{"id":3,"op":"supply","slot":"carton1","lot":"B","destination":"truck"}
+{"id":4,"op":"advance","steps":1450}
+END
+"$service" rolling resume "$line/machine-package.json" "$line/tasks.json" "$out/session" <<'END'
+{"id":5,"op":"supply","slot":"carton0","lot":"C","destination":"truck"}
+{"id":6,"op":"advance","steps":3000}
+END
+```
+
+At command 5 the first slot accepts another delivery while the second
+receiver is running. A refill checks for contact on a scratch copy before
+replacing a retired free body at its pinned inlet. Neither the world clock
+nor the other slot advances during exchange. After verified transfer, each
+slot must return home and hold its outfeed pose under the stream rules.
+A jam blocks the world for reconciliation, including after restart.
+
+### Command and recovery semantics
+
+- Read the initial ready line, then issue one JSON command per line. Use
+  contiguous integer IDs starting at 1. The supply ID qualifies the entity
+  identity. Rejected commands consume no ID. An advance runs 1–10000 shared
+  steps, stopping early if idle or blocked.
+- Use a fresh directory for new and the same directory for resume. One
+  writer holds the journal lock. Commit files contain the command, slot
+  state, receipts, previous digest and a hash of MuJoCo integration state.
+  The service syncs before acknowledgement. On Unix it also syncs the
+  directory. Store the journal on persistent local storage.
+- A restart re-executes the committed commands from the pinned starting
+  model, checks every record byte for byte and emits no historical shipments.
+  Uncommitted steps roll back. Retry the last command verbatim after a lost
+  response. A duplicate response contains the cached result. Consumers must
+  deduplicate external effects by session and delivery ID.
+- Recovery cost and disk use grow with the journal. Use the same build and
+  solver environment for deterministic replay. A mismatch or missing
+  acknowledged record stops recovery. This protocol covers the simulation
+  and its inventory. It cannot roll back independently operated hardware.
