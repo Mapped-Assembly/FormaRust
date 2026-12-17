@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Project {
     version: u32,
@@ -17,7 +17,7 @@ struct Project {
     resources: BTreeMap<String, u32>,
     jobs: Vec<Job>,
 }
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Job {
     id: String,
@@ -32,7 +32,7 @@ struct Job {
     #[serde(default)]
     arrival: u32,
 }
-#[derive(Deserialize, Serialize, PartialEq)]
+#[derive(Clone, Deserialize, Serialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 struct Input {
     id: String,
@@ -40,14 +40,14 @@ struct Input {
     expected_revision: u32,
     change: Change,
 }
-#[derive(Deserialize, Serialize, PartialEq)]
+#[derive(Clone, Deserialize, Serialize, PartialEq)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 enum Change {
     Hold { resource: String },
     Resume { resource: String },
     Cancel { job: String },
 }
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Run {
     project: Project,
@@ -57,7 +57,7 @@ struct Run {
 }
 
 fn failure(code: &str, path: &str) -> Error {
-    Error::new(code, path, "Invalid virtual factory request")
+    Error::new(code, path, "Invalid factory request")
 }
 
 impl Job {
@@ -95,7 +95,111 @@ impl Job {
     }
 }
 
-fn simulate(mut run: Run) -> Result<Value, Error> {
+// Only Execution can supply a completion. Run JSON has no evidence or clock override.
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Transfer {
+    project: Project,
+    job: String,
+    #[serde(skip)]
+    digest: String,
+}
+
+impl Transfer {
+    pub(crate) fn bind(task: &Value, package: &Value) -> Result<(Self, String), Error> {
+        use sha2::{Digest, Sha256};
+        let mut binding: Self = serde_json::from_value(task["factory"].clone())
+            .map_err(|e| Error::new("SCHEMA", "task.factory", &e.to_string()))?;
+        binding.digest = format!(
+            "{:x}",
+            Sha256::digest(
+                serde_json::to_vec(&(task, package)).map_err(|_| failure("SCHEMA", "task"))?
+            )
+        );
+        let job = binding
+            .project
+            .jobs
+            .iter_mut()
+            .find(|j| j.id == binding.job)
+            .ok_or_else(|| failure("BINDING", "factory.job"))?;
+        let Action::Transfer {
+            id,
+            carrier,
+            evidence,
+            ..
+        } = &mut job.action
+        else {
+            return Err(failure("TRANSFER", &job.id));
+        };
+        if task["machine_id"].as_str() != Some(carrier.as_str())
+            || job.resource != *carrier
+            || evidence != "mujoco"
+            || job.duration != 0
+            || !job.after.is_empty()
+            || job.arrival != 0
+        {
+            return Err(failure("BINDING", &job.id));
+        }
+        *evidence = format!("mujoco/{}/{}", binding.digest, job.id);
+        let body = id.clone();
+        let opening = binding.project_at(0, None)?;
+        if opening["running"].get(&binding.job).is_none() {
+            return Err(failure("RESERVATION", &binding.job));
+        }
+        // Validate both branches before starting any physics. No projected results are persisted.
+        for end in [None, Some(1)] {
+            binding.project_at(u32::MAX, end)?;
+        }
+        Ok((binding, body))
+    }
+
+    fn project_at(&self, until: u32, end: Option<u32>) -> Result<Value, Error> {
+        simulate(
+            Run {
+                project: self.project.clone(),
+                until,
+                inputs: vec![],
+            },
+            Some((&self.job, end)),
+        )
+    }
+
+    pub(crate) fn snapshot(&self, status: &str, elapsed: f64, receipts: &[Value]) -> Value {
+        // Factory time is integer milliseconds. Never backdate an accepted measurement.
+        let tick = (elapsed * 1000.0 - 1e-7).ceil().max(1.0) as u32;
+        let accepted = status == "completed"
+            && receipts
+                .last()
+                .is_some_and(|r| r["status"] == "completed" && r["time_s"] == elapsed);
+        let terminal = matches!(status, "faulted" | "cancelled" | "completed");
+        let until = if terminal {
+            u32::MAX
+        } else {
+            (elapsed * 1000.0 + 1e-7).floor() as u32
+        };
+        let mut state = match self.project_at(until, accepted.then_some(tick)) {
+            Ok(s) => s,
+            Err(e) => return json!({"status":"reconciliation_required","error":e}),
+        };
+        if terminal {
+            // Drain independent virtual work in event order, without advancing MuJoCo.
+            let last = state["receipts"]
+                .as_array()
+                .and_then(|v| v.last())
+                .and_then(|v| v["tick"].as_u64())
+                .unwrap_or(0);
+            state["tick"] = json!(last.max(tick.into()));
+            if !accepted {
+                state["status"] = json!("reconciliation_required");
+            }
+        }
+        state["gate"] = json!({"job":self.job,"run_sha256":self.digest,"machine_status":status,
+            "receipt_index":if accepted {receipts.len().checked_sub(1)}else{None}});
+        state
+    }
+}
+
+fn simulate(mut run: Run, gate: Option<(&str, Option<u32>)>) -> Result<Value, Error> {
     let p = &mut run.project;
     if p.version != 1 {
         return Err(failure("SCHEMA", "project.version"));
@@ -115,11 +219,15 @@ fn simulate(mut run: Run) -> Result<Value, Error> {
     let mut ids = BTreeSet::new();
     for j in &p.jobs {
         identifier(&j.id, "job.id")?;
-        if !ids.insert(j.id.clone()) || !p.resources.contains_key(&j.resource) || j.duration == 0 {
+        let bound = gate.is_some_and(|(id, _)| id == j.id);
+        if !ids.insert(j.id.clone())
+            || !p.resources.contains_key(&j.resource)
+            || (j.duration == 0 && !bound)
+        {
             return Err(failure("JOB", &j.id));
         }
         if let Action::Transfer { evidence, .. } = &j.action {
-            if !evidence.starts_with("virtual/") {
+            if !bound && !evidence.starts_with("virtual/") {
                 return Err(failure("VIRTUAL_ONLY", &j.id));
             }
         }
@@ -140,7 +248,7 @@ fn simulate(mut run: Run) -> Result<Value, Error> {
     let mut pending = ids.clone();
     let mut finished = BTreeSet::new();
     let mut held = BTreeSet::new();
-    let mut active: BTreeMap<String, (u32, &Job)> = BTreeMap::new();
+    let mut active: BTreeMap<String, (Option<u32>, &Job)> = BTreeMap::new();
     let mut receipts = Vec::new();
     let mut controls = BTreeMap::new();
     let mut times = BTreeSet::from([0]);
@@ -175,7 +283,7 @@ fn simulate(mut run: Run) -> Result<Value, Error> {
         // Completed work commits before commands on the same boundary, in ID order.
         let due: Vec<_> = active
             .iter()
-            .filter(|(_, v)| v.0 == t)
+            .filter(|(_, v)| v.0 == Some(t))
             .map(|(k, _)| k.clone())
             .collect();
         for id in due {
@@ -234,15 +342,25 @@ fn simulate(mut run: Run) -> Result<Value, Error> {
                 }
                 return Err(e);
             }
-            let end = t
-                .checked_add(j.duration)
-                .ok_or_else(|| failure("TIME", &j.id))?;
+            let end = match gate {
+                Some((id, finish)) if id == j.id => finish,
+                _ => Some(
+                    t.checked_add(j.duration)
+                        .ok_or_else(|| failure("TIME", &j.id))?,
+                ),
+            };
             pending.remove(&j.id);
             locked.extend(keys.clone());
             *used += 1;
             active.insert(j.id.clone(), (end, j));
-            times.insert(end);
-            receipts.push(json!({"tick":t,"job":j.id,"event":"started","until":end,"locks":keys}));
+            if let Some(tick) = end {
+                times.insert(tick);
+            }
+            // A replay cannot retroactively add a predicted end to a physical start.
+            let planned_end = end.filter(|_| j.duration > 0);
+            receipts.push(
+                json!({"tick":t,"job":j.id,"event":"started","until":planned_end,"locks":keys}),
+            );
         }
     }
     let running: BTreeMap<_, _> = active
@@ -256,7 +374,7 @@ fn simulate(mut run: Run) -> Result<Value, Error> {
         .collect();
     let next_tick = active
         .values()
-        .map(|(end, _)| *end)
+        .filter_map(|(end, _)| *end)
         .chain(
             p.jobs
                 .iter()
@@ -266,6 +384,8 @@ fn simulate(mut run: Run) -> Result<Value, Error> {
         .min();
     let status = if next_tick.is_some() {
         "running"
+    } else if !active.is_empty() {
+        "awaiting_feedback"
     } else if !pending.is_empty() {
         "waiting"
     } else if finished.len() != ids.len() {
@@ -274,7 +394,7 @@ fn simulate(mut run: Run) -> Result<Value, Error> {
         "complete"
     };
     Ok(json!({
-        "version":1, "mode":"virtual", "tick":run.until, "status":status, "next_tick":next_tick,
+        "version":1, "mode":if gate.is_some(){"mujoco_transfer"}else{"virtual"}, "tick":run.until, "status":status, "next_tick":next_tick,
         "input_revision":controls.len(), "held":held, "running":running, "pending":pending,
         "completed":finished, "receipts":receipts, "ledger":ledger
     }))
@@ -284,7 +404,7 @@ fn simulate(mut run: Run) -> Result<Value, Error> {
 pub fn run_json(input: &str) -> String {
     let result = serde_json::from_str::<Run>(input)
         .map_err(|e| Error::new("SCHEMA", "request", &e.to_string()))
-        .and_then(simulate);
+        .and_then(|run| simulate(run, None));
     match result {
         Ok(snapshot) => json!({"snapshot":snapshot}),
         Err(e) => json!({"error":e}),

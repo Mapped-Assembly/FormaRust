@@ -1,0 +1,95 @@
+{
+  "format": "forma.machine-package",
+  "version": 1,
+  "definition": {
+    "machine_id": "shuttle",
+    "axes": [
+      {
+        "axis_id": "slide",
+        "label": "Pusher",
+        "unit": "mm",
+        "minimum": 0.0,
+        "maximum": 150.0,
+        "neutral": 0.0,
+        "max_rate": 100.0
+      }
+    ]
+  },
+  "adapter": {
+    "configuration_sha256": "4ca156ebc9caf9cbbcf0b3a37d4e415c519f905b0ce54a61fda32b8f8f688016"
+  },
+  "actions": [
+    {
+      "action_id": "move",
+      "handler": "move",
+      "parameters": {
+        "position": {
+          "minimum": 0,
+          "maximum": 150
+        }
+      },
+      "parameter_axes": {
+        "position": "slide"
+      },
+      "targets": {},
+      "rates": {
+        "slide": 65
+      },
+      "tool_parameters": [],
+      "completion": {
+        "source": "simulated",
+        "positions": true,
+        "tolerance": 0.25,
+        "conditions": [
+          {
+            "observation": "body:carton:x_mm",
+            "operator": "gte",
+            "value": 120
+          },
+          {
+            "observation": "body:carton:x_mm",
+            "operator": "lte",
+            "value": 126
+          },
+          {
+            "observation": "body:carton:y_mm",
+            "operator": "gte",
+            "value": -3
+          },
+          {
+            "observation": "body:carton:y_mm",
+            "operator": "lte",
+            "value": 3
+          },
+          {
+            "observation": "body:carton:z_mm",
+            "operator": "gte",
+            "value": 13
+          },
+          {
+            "observation": "body:carton:z_mm",
+            "operator": "lte",
+            "value": 17
+          },
+          {
+            "observation": "body:carton:travel_mm",
+            "operator": "gte",
+            "value": 90
+          },
+          {
+            "observation": "body:carton:linear_speed_m_s",
+            "operator": "lte",
+            "value": 0.005
+          },
+          {
+            "observation": "body:carton:angular_speed_rad_s",
+            "operator": "lte",
+            "value": 0.1
+          }
+        ],
+        "dwell_s": 0.18,
+        "timeout_s": 3.5
+      }
+    }
+  ]
+}

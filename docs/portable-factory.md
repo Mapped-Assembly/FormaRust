@@ -75,3 +75,31 @@ The suite compares native, DOM-free Node and offline Chromium results including
 rejections. The current examples exercise virtual operations only. Hardware
 feedback, production persistence, shifts, continuous replenishment, partial
 reservations, general scene export and live robot recovery remain separate work.
+
+## Connecting one transfer to live MuJoCo
+
+The live machine compiler accepts a factory binding in the task. See
+`fixtures/feedback-transfer/task.json`. The bound job starts at tick zero,
+reserves the machine and carton, and uses zero duration with evidence
+`mujoco`. Only the machine execution path can complete it. The virtual
+factory entry point rejects this binding. One tick represents one millisecond.
+
+The final action checks the actuator and the free carton's travel, position
+on all three axes, linear speed and angular speed through a settling interval.
+Try the missed-carton case. The pusher reaches its target while the carton
+stays put. A fault or cancellation retains the reservation for reconciliation.
+The ledger records the last confirmed station. Check the measured pose before
+attempting recovery.
+
+Independent virtual jobs can progress during the transfer. At termination the
+scheduler advances remaining runnable virtual jobs to completion. Dispatch
+updates the ledger only. The carton stays in the model. This example has no
+automatic recovery, hardware control or second physical machine.
+
+With the live HTML bundle, manifest helper, Playwright and Chromium available,
+generate the three offline cases and compare them with native execution.
+
+```bash
+cargo test -p forma-core --test factory_feedback
+python scripts/html/verify_transfer.py "$BUNDLE" target/debug/examples/html_manifest "$CHROMIUM" dist/parity
+```

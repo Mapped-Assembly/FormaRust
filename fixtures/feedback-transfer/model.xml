@@ -1,0 +1,15 @@
+<mujoco model="transfer">
+  <option timestep="0.002"/>
+  <worldbody>
+    <geom name="bed" type="box" pos=".06 0 -.005" size=".104 .05 .005" rgba=".20 .32 .35 1"/>
+    <body name="pusher" pos="0 0 .014">
+      <joint name="slide" type="slide" axis="1 0 0" range="0 .15"/>
+      <geom name="face" type="box" size=".008 .024 .012" mass=".5" rgba=".4 .76 .98 1"/>
+    </body>
+    <body name="carton" pos=".028 0 .015">
+      <freejoint/>
+      <geom name="box" type="box" size=".015 .015 .015" mass=".08" rgba=".99 .7 .22 1"/>
+    </body>
+  </worldbody>
+  <actuator><position name="drive" joint="slide" kp="1600" kv="60" forcelimited="true" forcerange="-8 8" ctrllimited="true" ctrlrange="0 .15"/></actuator>
+</mujoco>
