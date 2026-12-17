@@ -95,7 +95,14 @@ function factoryView(s){
   label.style.color=done?'#88eed0':fault?'#ffae8a':'#b3c3cb';
   row.append(j.id,label);return row;
  }));
- $('audit').textContent=JSON.stringify(f,null,2);
+ $('audit').textContent=JSON.stringify({...f,recovery:s.recovery},null,2);
+ if(s.recovery){
+  const r=s.recovery;
+  $('note').textContent=r.outcome==='verified'?'Clearance confirmed. Transfer verified.':
+    r.outcome==='escalated'?'Transfer held for review. Independent shipments can continue.':
+    'Contact with '+r.obstacle+' detected. Adjusting '+r.axis+' and checking the load.';
+  return;
+ }
  $('note').textContent=f.status==='reconciliation_required'?
   'Transfer unconfirmed. The load stays reserved for review. Reset starts a new simulation.':
   'MuJoCo simulates the transfer. Other jobs use virtual time. Dispatch changes the ledger only.';

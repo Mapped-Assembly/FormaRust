@@ -325,10 +325,21 @@ struct ReleaseWindow {
     accepted: u64,
 }
 
+// A machine-authorized clearance capability, pinned with the physics configuration.
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Clearance {
+    obstacle: String,
+    axis: String,
+    target: f64,
+}
+
 /// Rust-owned execution state, shared by native and WASM hosts.
 #[derive(Clone)]
 pub struct Execution {
     factory: Option<crate::factory::Transfer>,
+    clearances: Vec<(String, Clearance)>,
+    recovery: Option<Value>,
     limits: Value,
     interactive: Option<Interactive>,
     actions: Vec<(Action, Map)>,
@@ -715,6 +726,7 @@ impl Execution {
         } else {
             "ready"
         };
+        let mut clearances = Vec::new();
         let factory = if task.get("factory").is_some() {
             let (binding, body) = crate::factory::Transfer::bind(task, package)?;
             let completion = &actions
@@ -744,12 +756,45 @@ impl Execution {
             {
                 return Err(fail("Expected payload displacement and settling gates"));
             }
+            if let Some(raw) = config.get("transfer_clearances") {
+                let options: Vec<Clearance> =
+                    serde_json::from_value(raw.clone()).map_err(decode)?;
+                let (last, targets) = actions.last().unwrap();
+                if options.len() > 16
+                    || completion.contact_control.is_some()
+                    || completion.bilateral.is_some()
+                    || interactive.is_some()
+                {
+                    return Err(fail("Unsupported transfer clearance policy"));
+                }
+                for option in options {
+                    let axis = axes
+                        .iter()
+                        .find(|a| a.axis_id == option.axis)
+                        .ok_or_else(|| fail("Unknown clearance axis"))?;
+                    if targets.contains_key(&option.axis)
+                        || last.rates.get(&option.axis).is_some_and(|rate| {
+                            !rate.is_finite() || *rate <= 0.0 || *rate > axis.max_rate
+                        })
+                        || !(axis.minimum..=axis.maximum).contains(&option.target)
+                        || option.obstacle == body
+                        || !initial
+                            .observations
+                            .contains_key(&format!("body:{}:x_mm", option.obstacle))
+                    {
+                        return Err(fail("Invalid clearance capability"));
+                    }
+                    clearances.push((body.clone(), option));
+                }
+            }
             Some(binding)
         } else {
             None
         };
         let mut result = Self {
             factory,
+            clearances,
+            recovery: None,
             limits: config["physical_limits"].clone(),
             interactive,
             axes,
@@ -1251,6 +1296,64 @@ impl Execution {
         }
     }
 
+    // Only a final action timeout may spend the single recovery attempt.
+    // Preserve the running physics world, original targets and all completion gates.
+    fn try_clearance(&mut self) -> bool {
+        if self.current + 1 != self.actions.len()
+            || self.clearances.is_empty()
+            || self.recovery.is_some()
+        {
+            return false;
+        }
+        let (action, targets) = &self.actions[self.current];
+        let c = &action.completion;
+        let f = &self.feedback;
+        let stalled = targets
+            .iter()
+            .any(|(id, goal)| (f.positions[id] - goal).abs() > c.tolerance);
+        let best = self
+            .clearances
+            .iter()
+            .filter_map(|(body, option)| {
+                let mut pair = [body, &option.obstacle];
+                pair.sort();
+                let key = format!("body_contact:{}", serde_json::to_string(&pair).ok()?);
+                let force = observed(f, &key)?;
+                let axis = self.axes.iter().find(|a| a.axis_id == option.axis)?;
+                let rate = action.rates.get(&option.axis).unwrap_or(&axis.max_rate);
+                let seconds = (self.controls[&option.axis] - option.target).abs() / rate;
+                if !stalled
+                    || self.elapsed < self.duration
+                    || force <= 0.
+                    || seconds + c.dwell_s >= c.timeout_s
+                    || (f.positions[&option.axis] - option.target).abs() <= c.tolerance
+                    || seconds == 0.
+                {
+                    return None;
+                }
+                Some((seconds, option, force))
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0));
+        let (seconds, option, force) = match best {
+            Some(choice) => choice,
+            None => {
+                self.recovery = Some(
+                    json!({"decision":"escalate","reason":if stalled {"no_feasible_clearance"} else {"payload_unconfirmed"},"feedback":f}),
+                );
+                return false;
+            }
+        };
+        self.recovery = Some(
+            json!({"decision":"clear","axis":option.axis,"target":option.target,
+            "obstacle":option.obstacle,"force_n":force,"command_s":seconds,"feedback":f}),
+        );
+        self.actions[self.current]
+            .1
+            .insert(option.axis.clone(), option.target);
+        self.begin();
+        true
+    }
+
     fn tick<P: Physics>(&mut self, physics: &mut P) -> Result<(), Error> {
         self.elapsed += self.timestep;
         let (_, targets) = &self.actions[self.current];
@@ -1426,6 +1529,9 @@ impl Execution {
                 self.status = "waiting_for_action".into();
                 self.error = Some(message.into());
                 self.finish_request("timed_out", Some(message.into()));
+                return Ok(());
+            }
+            if self.try_clearance() {
                 return Ok(());
             }
             return Err(fail(
@@ -1866,6 +1972,14 @@ impl Execution {
     /// Immutable execution report. Display code cannot advance or mutate it.
     pub fn snapshot(&self) -> Value {
         let mut report = json!({"status":self.status,"action_index":self.current,"action_count":self.actions.len(),"feedback":self.feedback,"receipts":self.receipts,"error":self.error});
+        if let Some(decision) = &self.recovery {
+            report["recovery"] = decision.clone();
+            report["recovery"]["outcome"] = json!(match self.status.as_str() {
+                "completed" => "verified",
+                "faulted" | "cancelled" => "escalated",
+                _ => "pending",
+            });
+        }
         if let Some(binding) = &self.factory {
             report["factory"] =
                 binding.snapshot(&self.status, self.feedback.time_s, &self.receipts);
