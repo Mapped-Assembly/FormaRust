@@ -61,6 +61,7 @@ jobs:
           chromium=$(cd consumer && node -p "require('@playwright/test').chromium.executablePath()")
           mkdir -p "$RUNNER_TEMP/parity"
           tar xzf dist/forma-workspace-linux-x86_64.tar.gz -C "$RUNNER_TEMP/parity" --strip-components=1 forma-demo/bin/forma-service forma-demo/lib forma-demo/runtime forma-demo/licenses/mujoco forma-demo/manifest.json --wildcards 'forma-demo/wheels/forma_rust_client-*.whl'
+          python scripts/html/verify_physical.py "$RUNNER_TEMP/parity/bin/forma-service" dist/parity/physical
           python scripts/html/verify_transfer.py "$RUNNER_TEMP/parity" target/debug/examples/html_manifest "$chromium" dist/parity
           python scripts/html/verify_workcell.py "$RUNNER_TEMP/parity" target/debug/examples/html_manifest "$chromium" dist/parity
           python scripts/html/verify.py "$RUNNER_TEMP/parity" target/debug/examples/html_manifest "$chromium" dist/parity
@@ -89,6 +90,7 @@ jobs:
             dist/parity/results.json
             dist/parity/transfer-results.json
             dist/parity/workcell-results.json
+            dist/parity/physical/
             dist/parity/Shared-Workcell.html
             dist/parity/Factory-Transfer.html
             dist/parity/factory.html

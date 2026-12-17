@@ -578,9 +578,20 @@ impl Physics for PreviewEngine<'_> {
 }
 /// Execute a saved package with the exact task engine exported through WASM.
 pub fn execute(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
+    // A controlled interruption uses the same terminal path as an operator cancel.
+    let (args, cancel_ms) = match args {
+        [rest @ .., flag, value] if flag == "--cancel-after-ms" => {
+            let ms = value.parse::<u32>()?;
+            if ms == 0 || ms % 20 != 0 {
+                return Err("Cancellation requires a positive multiple of 20 ms".into());
+            }
+            (rest, Some(ms))
+        }
+        _ => (args, None),
+    };
     if !(2..=3).contains(&args.len()) {
         return Err(
-            "Usage: forma-service execute PACKAGE.json TASK.json [OBSERVATION_REQUEST.json]".into(),
+            "Usage: forma-service execute PACKAGE.json TASK.json [OBSERVATION_REQUEST.json] [--cancel-after-ms MS]".into(),
         );
     }
     let package_path = Path::new(&args[0]);
@@ -597,7 +608,13 @@ pub fn execute(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     execution.start()?;
     let start = std::time::Instant::now();
     let mut failure = None;
+    let mut elapsed_ms = 0_u64;
     while execution.snapshot()["status"] == "running" {
+        if cancel_ms.map(u64::from) == Some(elapsed_ms) {
+            execution.cancel();
+            break;
+        }
+        elapsed_ms += 20;
         if let Err(error) = execution.advance(0.02, &mut engine) {
             failure = Some(error);
             break;
@@ -617,6 +634,9 @@ pub fn execute(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     report["host"] = json!("native-rust");
     report["wall_seconds"] = json!(start.elapsed().as_secs_f64());
     println!("{}", serde_json::to_string_pretty(&report)?);
+    if report["status"] == "cancelled" {
+        return Err("Execution cancelled".into());
+    }
     if let Some(error) = failure {
         return Err(error.into());
     }
