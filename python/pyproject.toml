@@ -1,19 +1,23 @@
 [build-system]
-requires = ["setuptools>=61"]
+requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "forma-rust-client"
-version = "0.1.0"
+dynamic = ["version", "optional-dependencies"]
 description = "Typed Python HTTP client for the local FormaRust scene service"
 requires-python = ">=3.10"
+
+[tool.setuptools.dynamic]
+version = {attr = "forma_client._identity.CLIENT_VERSION"}
+optional-dependencies.authoring = {file = ["forma_client/openforma.txt"]}
 
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["forma_client*"]
 
 [tool.setuptools.package-data]
-forma_client = ["py.typed"]
+forma_client = ["py.typed", "openforma.txt"]
 
 
 [project.scripts]

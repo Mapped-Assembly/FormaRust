@@ -9,3 +9,4 @@ __pycache__/
 /bindings/browser/node_modules/
 /bindings/browser/test-fixtures/
 /spikes/goose/target/
+/scripts/portability/node_modules/

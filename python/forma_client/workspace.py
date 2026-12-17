@@ -133,13 +133,10 @@ def start_workspace(workspace: Path, bundle: Path, *, port: int = 0, ui_port: in
         if not (bundle / name).is_file():
             raise ValueError('Incomplete workspace bundle: missing ' + name)
     # Check the same isolated environment used by the existing authoring bridge.
-    check = subprocess.run([sys.executable, '-I', '-c',
-        'from importlib.metadata import version; from forma_client.authoring import SUPPORTED_OPENFORMA; '
-        'assert version("openforma")==SUPPORTED_OPENFORMA; '
-        'from forma_core.assets.local_authoring import author_solid_asset; import cadquery'],
-        capture_output=True, text=True, timeout=30)
+    check = subprocess.run([sys.executable, '-I', '-m', 'forma_client.authoring', '--check'],
+                           capture_output=True, text=True, timeout=30)
     if check.returncode:
-        raise ValueError('Compatible OpenForma/native authoring is unavailable; use the reviewed workspace bundle environment')
+        raise ValueError('Compatible OpenForma/native authoring is unavailable. ' + check.stderr.strip()[-2000:])
     metadata = workspace / '.forma'
     metadata.mkdir(parents=True, exist_ok=True)
     with (metadata / 'launcher.lock').open('a+') as lock:

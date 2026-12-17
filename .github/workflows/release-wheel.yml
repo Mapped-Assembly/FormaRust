@@ -5,6 +5,7 @@ on:
     paths:
       - 'python/**'
       - 'scripts/package_demo.py'
+      - 'scripts/check-client-wheels.py'
       - 'scripts/run-forma.py'
       - 'scripts/workspace-mcp.ts'
       - 'scripts/installed-distribution-test.py'
@@ -35,6 +36,8 @@ jobs:
           node-version: '22'
       - name: Build the public OpenForma wheel from the companion release pipeline
         run: python -m pip wheel --no-deps --wheel-dir release-wheels 'https://github.com/Mapped-Assembly/OpenForma/archive/a6256c2386ef33f5e87fa159b10af553f209f91d.zip'
+      - name: Distinguish standalone and bundled clients and reject mismatched authoring
+        run: python scripts/check-client-wheels.py release-wheels/*.whl
       - name: Build workspace archive with native authoring and dashboard
         run: |
           pip install mujoco==3.3.7 patchelf

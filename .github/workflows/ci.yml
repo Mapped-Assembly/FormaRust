@@ -33,3 +33,41 @@ jobs:
           cargo run --locked -p forma-core --example edit_scene > /tmp/edited.json
           cargo run --locked -p forma-service -- validate < /tmp/edited.json > /tmp/edited-reloaded.json
           diff /tmp/edited.json /tmp/edited-reloaded.json
+  portability:
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/dev'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: scripts/portability/package-lock.json
+      - run: python -m unittest discover -s scripts/portability -v
+      - name: Prime the locked offline test dependencies
+        working-directory: scripts/portability
+        run: |
+          npm ci --ignore-scripts
+          npx playwright install chromium
+      - name: Compare native editor, installed service, Node and offline Chromium
+        run: python scripts/portability/run.py
+      - name: Summarize tested pairs
+        shell: bash
+        run: cat target/portability/matrix.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: portability-${{ matrix.os }}
+          path: target/portability/
+          if-no-files-found: warn

@@ -2,14 +2,48 @@
 
 The Rust service can now execute queued asset jobs through the installed OpenForma API. Rust retains job lifecycle/retry/cancellation authority; OpenForma owns declarative compilation, native CAD exports and immutable local asset versions. No geometry is generated in Rust or substituted by the renderer.
 
+## Client compatibility for [#110](https://github.com/Mapped-Assembly/FormaRust/issues/110)
+
+The standard-library HTTP client requires no OpenForma installation. Each client
+wheel declares its exact optional `authoring` dependency in `Requires-Dist`.
+Use the complete version including its local suffix or the specific wheel file.
+A plain `==0.1.0` requirement allows multiple local builds.
+
+| Build or workflow | Client version for new builds | Exact OpenForma pin |
+| --- | --- | --- |
+| Standalone, HTTP demo and installed adapter CI | `0.1.0+openforma.0.4.3.local.assetjobs.1` | `0.4.3+assetjobs.1` from `f8eb4751` |
+| FormaRust workspace, distribution and release-wheel CI | `0.1.0+openforma.0.4.5` | `0.4.5` from `a6256c23` |
+| Workspace packaged with the OpenForma 0.4.8 release wheel | `0.1.0+openforma.0.4.8` | `0.4.8` |
+
+The historical OpenForma 0.4.8 Linux workspace and standalone clients both
+reported `0.1.0`. Keep those artifacts pinned by digest in the [audit baseline](https://github.com/Mapped-Assembly/FormaRust/issues/108#issuecomment-7779812318).
+For new packages, `scripts/package_demo.py` records `python_client.version`,
+`openforma_version` and the wheel SHA-256 in the bundle manifest. The bootstrap
+verifies the digest and installs the exact client and OpenForma pair offline.
+
+Run `python -I -m forma_client.authoring --check` using the intended interpreter
+before starting a workspace. The check reports the expected, installed and
+imported versions and checks native authoring imports. Failure leaves the
+project untouched. Create a fresh environment using the matching bundle if
+versions disagree. Keep the existing workspace and installed environment intact.
+
+Test the wheel metadata and mismatched installation with
+`python scripts/check-client-wheels.py /path/to/openforma-0.4.8-py3-none-any.whl`.
+For a matching pair, set `FORMA_SERVICE_BIN` to the absolute service binary
+path and run `python -m unittest discover -s tests -p test_workspace.py -v`
+from the repository in the installed authoring environment. Both workspace
+tests must run with native dependencies. Keep the [OpenForma installed release check](https://github.com/Mapped-Assembly/OpenForma/issues/119)
+and offline restart acceptance separate.
+
 ## Install and start
 
 Tested on Linux x86_64, Debian 13, Python 3.12. The minimum adapter Python is 3.11 (OpenForma requirement). Supported preview: `openforma==0.4.3+assetjobs.1`, `formacad==0.2.5`, CadQuery 2.8.0 and cadquery-ocp 7.9.3.1.1. OpenForma's new API is in [PR #103](https://github.com/Mapped-Assembly/OpenForma/pull/103); the released 0.4.3 does not contain it. The preview is not published to PyPI. Install its pinned source archive directly, or install a wheel built from that commit:
 
 ```sh
 python3 -m venv .venv
-.venv/bin/pip install 'https://github.com/Mapped-Assembly/OpenForma/archive/0763f588a5656934e459d5dfade1a55fa4875f22.zip' 'cadquery==2.8.0' 'cadquery-ocp==7.9.3.1.1'
-.venv/bin/pip install /path/to/forma_rust_client-0.1.0-py3-none-any.whl
+.venv/bin/pip install 'https://github.com/Mapped-Assembly/OpenForma/archive/f8eb4751bf34f507223ad4146de57e5e7e9a7f78.zip' 'cadquery==2.8.0' 'cadquery-ocp==7.9.3.1.1'
+.venv/bin/pip install /path/to/forma_rust_client-0.1.0+openforma.0.4.3.local.assetjobs.1-py3-none-any.whl
+.venv/bin/python -I -m forma_client.authoring --check
 forma-service serve --data-dir ./scene-data \
   --openforma-python "$PWD/.venv/bin/python" \
   --asset-workspace ./forma-workspace --authoring-timeout 300
