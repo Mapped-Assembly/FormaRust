@@ -520,3 +520,49 @@ pub fn prepare_model(config: &str, xml: &str) -> Result<String, JsValue> {
     serde_json::to_string(&forma_core::physics::prepare(&c, xml).map_err(js_error)?)
         .map_err(js_error)
 }
+
+/// Audit recorded inventory, including hidden contents, without a physics engine.
+#[wasm_bindgen]
+pub fn audit_lifecycle(input: &str) -> Result<String, JsValue> {
+    forma_core::lifecycle::audit_json(input).map_err(js_error)
+}
+
+/// Rust-owned physical inventory for an opted-in simulation.
+#[wasm_bindgen]
+pub struct Lifecycle {
+    ledger: forma_core::lifecycle::Ledger,
+}
+
+#[wasm_bindgen]
+impl Lifecycle {
+    /// Start from an opening manifest with no events, or replay saved history.
+    #[wasm_bindgen(constructor)]
+    pub fn new(history: &str) -> Result<Lifecycle, JsValue> {
+        let history = serde_json::from_str(history).map_err(js_error)?;
+        let ledger = forma_core::lifecycle::Ledger::replay(history).map_err(js_error)?;
+        Ok(Self { ledger })
+    }
+
+    /// Commit one validated operation, returning the revision as a BigInt.
+    pub fn apply(&mut self, event: &str) -> Result<u64, JsValue> {
+        let event = serde_json::from_str(event).map_err(js_error)?;
+        self.ledger.apply(event).map_err(js_error)
+    }
+
+    /// Compare the host's full physical inventory with the current revision.
+    pub fn verify(&self, observed: &str) -> Result<(), JsValue> {
+        let observed: Vec<_> = serde_json::from_str(observed).map_err(js_error)?;
+        self.ledger.verify(&observed).map_err(js_error)
+    }
+
+    /// Return all contributing IDs, including the requested identity.
+    pub fn lineage(&self, id: &str) -> Result<String, JsValue> {
+        let ids = self.ledger.lineage(id).map_err(js_error)?;
+        serde_json::to_string(&ids).map_err(js_error)
+    }
+
+    /// Export history, active locations and the index of all identities.
+    pub fn snapshot(&self) -> Result<String, JsValue> {
+        serde_json::to_string(&self.ledger).map_err(js_error)
+    }
+}

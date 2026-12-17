@@ -1,0 +1,51 @@
+{
+  "history": {
+    "version": 1,
+    "initial": [
+      {"at":"mill","source":"lot-08","entity":{"id":"yarn","components":[{"material":"cotton","unit":"mg","quantity":5000000}]}},
+      {"at":"mill","source":"rack-2","entity":{"id":"core","components":[{"material":"tube","unit":"piece","quantity":1}]}},
+      {"at":"mill","source":"spool-7","entity":{"id":"film","components":[{"material":"polymer","unit":"mm","quantity":6000}]}},
+      {"at":"mill","source":"tray-1","entity":{"id":"label","components":[{"material":"sticker","unit":"piece","quantity":1}]}},
+      {"at":"mill","source":"stack-4","entity":{"id":"pallet","components":[{"material":"wood-pallet","unit":"piece","quantity":1}]}}
+    ],
+    "events": [
+      {"operation":"receipt","expected_revision":0,"tick":1,"at":"mill","action":{
+        "kind":"receive","delivery":"truck-5/line-1","entity":{"id":"blank","components":[{"material":"cardboard","unit":"piece","quantity":1}]}
+      }},
+      {"operation":"cut","expected_revision":1,"tick":20,"at":"mill","action":{
+        "kind":"transform","process":"weave-and-trim","inputs":["yarn"],"outputs":[
+          {"id":"cloth","components":[{"material":"cotton","unit":"mg","quantity":4900000}]},
+          {"id":"trim","components":[{"material":"cotton","unit":"mg","quantity":100000}]}
+        ]
+      }},
+      {"operation":"wrap","expected_revision":2,"tick":40,"at":"mill","action":{
+        "kind":"transform","process":"wind-wrap-label","inputs":["cloth","core","film","label"],"outputs":[
+          {"id":"roll","components":[
+            {"material":"cotton","unit":"mg","quantity":4900000},
+            {"material":"tube","unit":"piece","quantity":1},
+            {"material":"polymer","unit":"mm","quantity":2000},
+            {"material":"sticker","unit":"piece","quantity":1}
+          ]},
+          {"id":"remainder","components":[{"material":"polymer","unit":"mm","quantity":4000}]}
+        ]
+      }},
+      {"operation":"fold","expected_revision":3,"tick":41,"at":"mill","action":{
+        "kind":"transform","process":"form-carton","inputs":["blank"],"outputs":[
+          {"id":"box","components":[{"material":"cardboard","unit":"piece","quantity":1}]}
+        ]
+      }},
+      {"operation":"pack","expected_revision":4,"tick":50,"at":"mill","action":{"kind":"pack","id":"roll","container":"box"}},
+      {"operation":"load","expected_revision":5,"tick":51,"at":"mill","action":{"kind":"pack","id":"box","container":"pallet"}},
+      {"operation":"transport","expected_revision":6,"tick":60,"at":"mill","action":{
+        "kind":"transfer","id":"pallet","to":"dock","carrier":"forklift-3","evidence":"scripted/transfer-1"
+      }},
+      {"operation":"ship","expected_revision":7,"tick":65,"at":"dock","action":{
+        "kind":"dispatch","id":"pallet","reason":"shipment","destination":"truck-9/manifest-3"
+      }},
+      {"operation":"recycle","expected_revision":8,"tick":66,"at":"mill","action":{
+        "kind":"dispatch","id":"trim","reason":"disposal","destination":"recycling-4"
+      }}
+    ]
+  },
+  "observed": [{"id":"remainder","location":{"at":"mill"}}]
+}
