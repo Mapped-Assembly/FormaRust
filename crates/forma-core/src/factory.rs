@@ -101,12 +101,14 @@ impl Job {
 pub(crate) struct Transfer {
     project: Project,
     job: String,
+    #[serde(default)]
+    parallel: Vec<String>,
     #[serde(skip)]
     digest: String,
 }
 
 impl Transfer {
-    pub(crate) fn bind(task: &Value, package: &Value) -> Result<(Self, String), Error> {
+    pub(crate) fn bind(task: &Value, package: &Value) -> Result<(Self, Vec<String>), Error> {
         use sha2::{Digest, Sha256};
         let mut binding: Self = serde_json::from_value(task["factory"].clone())
             .map_err(|e| Error::new("SCHEMA", "task.factory", &e.to_string()))?;
@@ -116,51 +118,70 @@ impl Transfer {
                 serde_json::to_vec(&(task, package)).map_err(|_| failure("SCHEMA", "task"))?
             )
         );
-        let job = binding
-            .project
-            .jobs
-            .iter_mut()
-            .find(|j| j.id == binding.job)
-            .ok_or_else(|| failure("BINDING", "factory.job"))?;
-        let Action::Transfer {
-            id,
-            carrier,
-            evidence,
-            ..
-        } = &mut job.action
-        else {
-            return Err(failure("TRANSFER", &job.id));
-        };
-        if task["machine_id"].as_str() != Some(carrier.as_str())
-            || job.resource != *carrier
-            || evidence != "mujoco"
-            || job.duration != 0
-            || !job.after.is_empty()
-            || job.arrival != 0
-        {
-            return Err(failure("BINDING", &job.id));
+        let ids = binding.ids();
+        if ids.len() > 16 {
+            return Err(failure("LIMIT", "factory.parallel"));
         }
-        *evidence = format!("mujoco/{}/{}", binding.digest, job.id);
-        let body = id.clone();
-        let opening = binding.project_at(0, None)?;
-        if opening["running"].get(&binding.job).is_none() {
-            return Err(failure("RESERVATION", &binding.job));
+        let mut bodies = vec![];
+        let mut carriers = BTreeSet::new();
+        for name in &ids {
+            let job = binding
+                .project
+                .jobs
+                .iter_mut()
+                .find(|j| &j.id == name)
+                .ok_or_else(|| failure("BINDING", "factory.job"))?;
+            let Action::Transfer {
+                id,
+                carrier,
+                evidence,
+                ..
+            } = &mut job.action
+            else {
+                return Err(failure("TRANSFER", &job.id));
+            };
+            if (ids.len() == 1 && task["machine_id"].as_str() != Some(carrier.as_str()))
+                || !carriers.insert(carrier.clone())
+                || bodies.contains(id)
+                || job.resource != *carrier
+                || evidence != "mujoco"
+                || job.duration != 0
+                || !job.after.is_empty()
+                || job.arrival != 0
+            {
+                return Err(failure("BINDING", &job.id));
+            }
+            *evidence = format!("mujoco/{}/{}", binding.digest, job.id);
+            bodies.push(id.clone());
         }
-        // Validate both branches before starting any physics. No projected results are persisted.
-        for end in [None, Some(1)] {
-            binding.project_at(u32::MAX, end)?;
+        let mut ends: BTreeMap<_, _> = ids.iter().map(|id| (id.clone(), None)).collect();
+        let opening = binding.project_at(0, &ends)?;
+        for id in ids {
+            if opening["running"].get(&id).is_none() {
+                return Err(failure("RESERVATION", &id));
+            }
         }
-        Ok((binding, body))
+        binding.project_at(u32::MAX, &ends)?;
+        ends.values_mut().for_each(|end| *end = Some(1));
+        binding.project_at(u32::MAX, &ends)?;
+        Ok((binding, bodies))
     }
 
-    fn project_at(&self, until: u32, end: Option<u32>) -> Result<Value, Error> {
+    pub(crate) fn ids(&self) -> Vec<String> {
+        std::iter::once(&self.job)
+            .chain(&self.parallel)
+            .cloned()
+            .collect()
+    }
+
+    fn project_at(&self, until: u32, ends: &BTreeMap<String, Option<u32>>) -> Result<Value, Error> {
         simulate(
             Run {
                 project: self.project.clone(),
                 until,
                 inputs: vec![],
             },
-            Some((&self.job, end)),
+            Some(ends),
         )
     }
 
@@ -177,7 +198,18 @@ impl Transfer {
         } else {
             (elapsed * 1000.0 + 1e-7).floor() as u32
         };
-        let mut state = match self.project_at(until, accepted.then_some(tick)) {
+        let mut ends = BTreeMap::from([(self.job.clone(), accepted.then_some(tick))]);
+        if !self.parallel.is_empty() {
+            for id in self.ids() {
+                let finish = receipts
+                    .iter()
+                    .find(|r| r["job"] == id && r["status"] == "completed")
+                    .and_then(|r| r["time_s"].as_f64())
+                    .map(|time| (time * 1000. - 1e-7).ceil().max(1.) as u32);
+                ends.insert(id, finish);
+            }
+        }
+        let mut state = match self.project_at(until, &ends) {
             Ok(s) => s,
             Err(e) => return json!({"status":"reconciliation_required","error":e}),
         };
@@ -193,13 +225,18 @@ impl Transfer {
                 state["status"] = json!("reconciliation_required");
             }
         }
+        if !self.parallel.is_empty() {
+            state["gates"] = json!(ends);
+            state["run_sha256"] = json!(self.digest);
+            return state;
+        }
         state["gate"] = json!({"job":self.job,"run_sha256":self.digest,"machine_status":status,
             "receipt_index":if accepted {receipts.len().checked_sub(1)}else{None}});
         state
     }
 }
 
-fn simulate(mut run: Run, gate: Option<(&str, Option<u32>)>) -> Result<Value, Error> {
+fn simulate(mut run: Run, gate: Option<&BTreeMap<String, Option<u32>>>) -> Result<Value, Error> {
     let p = &mut run.project;
     if p.version != 1 {
         return Err(failure("SCHEMA", "project.version"));
@@ -219,7 +256,7 @@ fn simulate(mut run: Run, gate: Option<(&str, Option<u32>)>) -> Result<Value, Er
     let mut ids = BTreeSet::new();
     for j in &p.jobs {
         identifier(&j.id, "job.id")?;
-        let bound = gate.is_some_and(|(id, _)| id == j.id);
+        let bound = gate.is_some_and(|ends| ends.contains_key(&j.id));
         if !ids.insert(j.id.clone())
             || !p.resources.contains_key(&j.resource)
             || (j.duration == 0 && !bound)
@@ -342,8 +379,8 @@ fn simulate(mut run: Run, gate: Option<(&str, Option<u32>)>) -> Result<Value, Er
                 }
                 return Err(e);
             }
-            let end = match gate {
-                Some((id, finish)) if id == j.id => finish,
+            let end = match gate.and_then(|ends| ends.get(&j.id)) {
+                Some(finish) => *finish,
                 _ => Some(
                     t.checked_add(j.duration)
                         .ok_or_else(|| failure("TIME", &j.id))?,

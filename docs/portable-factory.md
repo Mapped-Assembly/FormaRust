@@ -137,3 +137,39 @@ The verifier adds three ten-carton scenarios. The third carton is simulated
 in MuJoCo. Nine independent virtual shipments share a bypass resource.
 The movable barrier permits all ten orders to finish. A jammed barrier or
 missed load leaves one carton reserved while the other nine ship.
+
+## Concurrent physical transfers
+
+One machine package can describe a composite workcell. Put every machine,
+payload and actuator in one MJCF model. In the task, keep the first transfer
+ID in `factory.job` and place additional transfer IDs in `factory.parallel`.
+For example, `"job":"move1","parallel":["move2","move3"]` binds the three
+task actions to those jobs in order. The task machine ID identifies the cell.
+Each job names its own resource as its carrier. Every clearance option must
+name its owning job in `job`.
+
+Rust requires distinct carriers, payloads and controlled axes, including
+clearance axes. Each action must verify its own payload. A parallel group
+supports 2–16 position-controlled transfers ready at tick zero. All must
+acquire their reservations before the first step. Single-transfer tasks
+retain their original sequential semantics.
+
+Each tick combines actuator commands, steps the world once, validates the
+sample and evaluates active controllers against that same sample. A finished
+controller keeps its last commanded setpoints. A local timeout can trigger
+one clearance attempt. Unconfirmed loads stay reserved. Other controllers
+can finish and release their own dependent jobs. A global engine or physical
+limit error stops the entire group. The final group status is faulted if
+any transfer remains unconfirmed. Inspect `machines` by job ID and
+`factory.gates` for per-job receipt times in milliseconds or null.
+
+Run the installed bundle test with the same prerequisites as above.
+
+```bash
+python scripts/html/verify_workcell.py "$BUNDLE" target/debug/examples/html_manifest "$CHROMIUM" dist/parity
+```
+
+The offline examples use separate shuttle lanes. Every carton moves in
+MuJoCo. Dispatch is a virtual ledger operation that leaves the body in the
+model. These examples do not implement physical handoffs, repeated feeding
+or collision avoidance between machines sharing a travel path.
