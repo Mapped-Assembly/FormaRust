@@ -97,7 +97,16 @@ for folder in sorted(args.suite.iterdir()):
         move([source[0],args.height,source[2]])
         mutate("wait",seconds=.6)
         move([target[0],args.height,target[2]])
+        # Keep the drop short while leaving the opening jaws room above the floor.
+        # Native Z is scene Y. Release one payload half-height above rest.
+        resting_y = target[1] + goal["resting_center_offset_m"]
+        release_y = resting_y + goal["object_half_native_m"][2]
+        if release_y < args.height:
+            move([target[0], release_y, target[2]])
         mutate("set_gripper","open_gripper")
+        if release_y < args.height:
+            # Clear the rim vertically before traversing back to the source.
+            move([target[0], args.height, target[2]])
         move([source[0],args.height,source[2]])
         mutate("wait",seconds=1.0)
         session["protocol_completed"] = True
