@@ -5,6 +5,7 @@ pub mod dependencies;
 pub mod eco;
 pub mod edit;
 pub mod execution;
+pub mod factory;
 mod frames;
 pub mod grasp;
 pub mod html;
