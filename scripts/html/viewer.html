@@ -10,8 +10,13 @@ output{font:500 32px monospace}meter{display:block;width:100%;height:28px;accent
 pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}summary{cursor:pointer;padding:14px 0}#status{color:#ffd08b}
 #line{margin-top:18px}#cell{width:100%;display:block;background:radial-gradient(ellipse,#284447,#142022);border-radius:12px;margin:10px 0}
 #queue{display:flex;flex-wrap:wrap;gap:7px}#queue div{flex:1;background:#203336;border-radius:8px;padding:10px;text-transform:capitalize;overflow-wrap:anywhere}
-#queue small{display:block;font:11px monospace;margin-top:5px}#note{font-size:13px;line-height:1.4}
+#queue small{text-transform:none;display:block;font:11px monospace;margin-top:5px}#note{font-size:13px;line-height:1.4}
 @media(max-width:560px){main{padding:17px}article{padding:14px;margin:10px 0}h1{font-size:27px}button{padding:11px}#info{overflow-wrap:anywhere}}
+body.multi #axes{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+body.multi output{font-size:20px}body.multi #axes p{margin:5px}
+body.multi #queue{display:grid;grid-template-columns:repeat(auto-fit,minmax(94px,1fr))}
+body.multi #queue div{font-size:13px}body.multi #events{overflow-wrap:anywhere}
+body.multi nav{position:sticky;bottom:0;padding:10px 0;background:#101719}
 </style>
 <main><header>FORMA / LIVE WORKCELL <span id=engine>Offline · WASM</span></header>
 <h1>Machine cycle</h1>
@@ -46,7 +51,7 @@ function drawBoxes(model,frame){
  const bodies=new Map(frame.bodies.map(b=>[b.index,b]));
  const rotate=(m,v)=>[0,1,2].map(i=>m[i*3]*v[0]+m[i*3+1]*v[1]+m[i*3+2]*v[2]);
  const add=(a,b)=>a.map((x,i)=>x+b[i]);
- const project=([x,y,z])=>[.94*x+.34*y,.18*x-.50*y-.85*z,.29*x-.8*y+.53*z];
+ const project=binding?.parallel?.length>4?([x,y,z])=>[y+.14*x,.85*x-.65*z,.6*x+.8*z]:([x,y,z])=>[.94*x+.34*y,.18*x-.50*y-.85*z,.29*x-.8*y+.53*z];
  const faces=[],all=[];
  for(const g of model.geoms){
   if(g.type!==6)continue;
@@ -84,6 +89,22 @@ function factoryView(s){
  if(f.error)throw Error(f.error.message);
  drawBoxes(sim.model,sim.frame());
  if(!binding)throw Error('Unexpected factory state');
+ if(s.machines){
+  const machines=Object.entries(s.machines);
+  $('load').textContent=s.receipts.length+' / '+machines.length+' verified';
+  const jobs=binding.project.jobs;
+  $('queue').replaceChildren(...jobs.filter(j=>s.machines[j.id]).map(j=>{
+   const m=s.machines[j.id],row=document.createElement('div'),label=document.createElement('small');
+   const x=s.feedback.observations['body:'+j.action.id+':x_mm'];
+   const held=['faulted','cancelled'].includes(m.status),done=m.status==='completed';
+   label.textContent=(held?'HELD':done?'VERIFIED':m.recovery?'CLEARING':m.status.toUpperCase())+' · '+x.toFixed(1)+"\u00a0mm";
+   label.style.color=held?'#ffae8a':done?'#88eed0':'#b3c3cb';
+   row.append(j.resource,label);return row;
+  }));
+  $('note').textContent='Blue pushers move amber loads. Red barriers can block a lane. Dispatch is virtual. '+f.completed.length+' of '+jobs.length+' jobs complete.';
+  $('audit').textContent=JSON.stringify({...f,machines:s.machines},null,2);
+  return;
+ }
  const jobs=binding.project.jobs,load=jobs.find(j=>j.id===binding.job).action.id;
  const x=s.feedback.observations['body:'+load+':x_mm'];
  $('load').textContent=load+' · X '+x.toFixed(2)+' mm';
@@ -125,6 +146,7 @@ async function load(){
  const c=data.cases[+select.value],files=new Map(Object.entries(c.files).map(([k,v])=>[k,bytes(v)]));
  const json=k=>JSON.parse(decode(c.files[k]));
  binding=json('task.json').factory;
+ document.body.classList.toggle('multi',!!binding?.parallel?.length);
  document.querySelector('h1').textContent=binding?.project.name??'Machine cycle';
  $('manifest').textContent=JSON.stringify([json('task.json'),c.manifest],null,2);
  $('axes').replaceChildren();gauges=json('configuration.json').definition.axes.map(a=>{

@@ -329,6 +329,8 @@ struct ReleaseWindow {
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Clearance {
+    #[serde(default)]
+    job: Option<String>,
     obstacle: String,
     axis: String,
     target: f64,
@@ -337,6 +339,7 @@ struct Clearance {
 /// Rust-owned execution state, shared by native and WASM hosts.
 #[derive(Clone)]
 pub struct Execution {
+    lanes: BTreeMap<String, Execution>,
     factory: Option<crate::factory::Transfer>,
     clearances: Vec<(String, Clearance)>,
     recovery: Option<Value>,
@@ -728,63 +731,99 @@ impl Execution {
         };
         let mut clearances = Vec::new();
         let factory = if task.get("factory").is_some() {
-            let (binding, body) = crate::factory::Transfer::bind(task, package)?;
-            let completion = &actions
-                .last()
-                .ok_or_else(|| fail("No transfer action"))?
-                .0
-                .completion;
-            // Reuse the action's validated dwell and live observations. A servo position
-            // alone cannot prove that the declared inventory entity moved or settled.
-            let bound = |field: &str, op: &str| {
-                completion
-                    .conditions
-                    .iter()
-                    .find(|c| c.observation == format!("body:{body}:{field}") && c.operator == op)
-                    .map(|c| c.value)
-            };
-            for axis in ["x_mm", "y_mm", "z_mm"] {
-                if !matches!((bound(axis,"gte"),bound(axis,"lte")),(Some(lo),Some(hi)) if lo<hi) {
-                    return Err(fail("Expected payload destination bounds"));
-                }
+            let (binding, bodies) = crate::factory::Transfer::bind(task, package)?;
+            let ids = binding.ids();
+            let parallel = ids.len() > 1;
+            if parallel && (actions.len() != ids.len() || interactive.is_some()) {
+                return Err(fail("Expected one transfer action per parallel job"));
             }
-            if !completion.positions
-                || completion.dwell_s <= 0.0
-                || !bound("travel_mm", "gte").is_some_and(|x| x > 0.0)
-                || !bound("linear_speed_m_s", "lte").is_some_and(|x| x > 0.0)
-                || !bound("angular_speed_rad_s", "lte").is_some_and(|x| x > 0.0)
-            {
-                return Err(fail("Expected payload displacement and settling gates"));
-            }
-            if let Some(raw) = config.get("transfer_clearances") {
-                let options: Vec<Clearance> =
-                    serde_json::from_value(raw.clone()).map_err(decode)?;
-                let (last, targets) = actions.last().unwrap();
-                if options.len() > 16
-                    || completion.contact_control.is_some()
-                    || completion.bilateral.is_some()
-                    || interactive.is_some()
+            let mut owners = BTreeMap::new();
+            for (index, body) in bodies.into_iter().enumerate() {
+                let (last, targets) = if parallel {
+                    &actions[index]
+                } else {
+                    actions.last().ok_or_else(|| fail("No transfer action"))?
+                };
+                let completion = &last.completion;
+                if parallel
+                    && (completion.contact_control.is_some()
+                        || completion.bilateral.is_some()
+                        || targets
+                            .keys()
+                            .any(|axis| owners.insert(axis.clone(), index).is_some()))
                 {
-                    return Err(fail("Unsupported transfer clearance policy"));
+                    return Err(fail("Expected independent position actuators"));
                 }
-                for option in options {
-                    let axis = axes
+                // Reuse the action's validated dwell and live observations. A servo position
+                // alone cannot prove that the declared inventory entity moved or settled.
+                let bound = |field: &str, op: &str| {
+                    completion
+                        .conditions
                         .iter()
-                        .find(|a| a.axis_id == option.axis)
-                        .ok_or_else(|| fail("Unknown clearance axis"))?;
-                    if targets.contains_key(&option.axis)
-                        || last.rates.get(&option.axis).is_some_and(|rate| {
-                            !rate.is_finite() || *rate <= 0.0 || *rate > axis.max_rate
+                        .find(|c| {
+                            c.observation == format!("body:{body}:{field}") && c.operator == op
                         })
-                        || !(axis.minimum..=axis.maximum).contains(&option.target)
-                        || option.obstacle == body
-                        || !initial
-                            .observations
-                            .contains_key(&format!("body:{}:x_mm", option.obstacle))
+                        .map(|c| c.value)
+                };
+                for axis in ["x_mm", "y_mm", "z_mm"] {
+                    if !matches!((bound(axis,"gte"),bound(axis,"lte")),(Some(lo),Some(hi)) if lo<hi)
                     {
-                        return Err(fail("Invalid clearance capability"));
+                        return Err(fail("Expected payload destination bounds"));
                     }
-                    clearances.push((body.clone(), option));
+                }
+                if !completion.positions
+                    || completion.dwell_s <= 0.0
+                    || !bound("travel_mm", "gte").is_some_and(|x| x > 0.0)
+                    || !bound("linear_speed_m_s", "lte").is_some_and(|x| x > 0.0)
+                    || !bound("angular_speed_rad_s", "lte").is_some_and(|x| x > 0.0)
+                {
+                    return Err(fail("Expected payload displacement and settling gates"));
+                }
+                if let Some(raw) = config.get("transfer_clearances") {
+                    let options: Vec<Clearance> =
+                        serde_json::from_value(raw.clone()).map_err(decode)?;
+
+                    if options.len() > 16
+                        || completion.contact_control.is_some()
+                        || completion.bilateral.is_some()
+                        || interactive.is_some()
+                    {
+                        return Err(fail("Unsupported transfer clearance policy"));
+                    }
+                    for option in options {
+                        if parallel && option.job.is_none()
+                            || option.job.as_ref().is_some_and(|id| !ids.contains(id))
+                        {
+                            return Err(fail("Unknown clearance owner"));
+                        }
+                        if option.job.as_ref().is_some_and(|id| id != &ids[index]) {
+                            continue;
+                        }
+                        if owners
+                            .insert(option.axis.clone(), index)
+                            .is_some_and(|old| old != index)
+                        {
+                            return Err(fail("Shared clearance axis"));
+                        }
+
+                        let axis = axes
+                            .iter()
+                            .find(|a| a.axis_id == option.axis)
+                            .ok_or_else(|| fail("Unknown clearance axis"))?;
+                        if targets.contains_key(&option.axis)
+                            || last.rates.get(&option.axis).is_some_and(|rate| {
+                                !rate.is_finite() || *rate <= 0.0 || *rate > axis.max_rate
+                            })
+                            || !(axis.minimum..=axis.maximum).contains(&option.target)
+                            || option.obstacle == body
+                            || !initial
+                                .observations
+                                .contains_key(&format!("body:{}:x_mm", option.obstacle))
+                        {
+                            return Err(fail("Invalid clearance capability"));
+                        }
+                        clearances.push((body.clone(), option));
+                    }
                 }
             }
             Some(binding)
@@ -792,6 +831,7 @@ impl Execution {
             None
         };
         let mut result = Self {
+            lanes: BTreeMap::new(),
             factory,
             clearances,
             recovery: None,
@@ -821,6 +861,23 @@ impl Execution {
         result.validate_feedback(&result.feedback)?;
         if result.interactive.is_none() {
             result.begin();
+        }
+        if let Some(binding) = &result.factory {
+            let ids = binding.ids();
+            if ids.len() > 1 {
+                let mut template = result.clone();
+                template.factory = None;
+                template.actions.clear();
+                template.status = "running".into();
+                for (id, action) in ids.into_iter().zip(&result.actions) {
+                    let mut lane = template.clone();
+                    lane.actions.push(action.clone());
+                    lane.clearances
+                        .retain(|(_, option)| option.job.as_ref() == Some(&id));
+                    lane.begin();
+                    result.lanes.insert(id, lane);
+                }
+            }
         }
         Ok(result)
     }
@@ -1355,6 +1412,48 @@ impl Execution {
     }
 
     fn tick<P: Physics>(&mut self, physics: &mut P) -> Result<(), Error> {
+        if self.lanes.is_empty() {
+            let fraction = self.command();
+            self.sample(physics)?;
+            return self.consume(fraction);
+        }
+        // Combine disjoint commands before the only physics step. All controllers
+        // receive the same validated sample, even when their deadlines differ.
+        let mut fractions = BTreeMap::new();
+        for (job, lane) in &mut self.lanes {
+            if lane.status != "running" {
+                continue;
+            }
+            fractions.insert(job.clone(), lane.command());
+            for axis in lane.actions[0].1.keys() {
+                self.controls.insert(axis.clone(), lane.controls[axis]);
+            }
+        }
+        self.sample(physics)?;
+        for (job, fraction) in fractions {
+            let lane = self.lanes.get_mut(&job).unwrap();
+            lane.feedback = self.feedback.clone();
+            if let Err(error) = lane.consume(fraction) {
+                lane.status = "faulted".into();
+                lane.error = Some(error.to_string());
+            }
+            if lane.status == "completed" {
+                let mut receipt = lane.receipts[0].clone();
+                receipt["job"] = json!(job);
+                self.receipts.push(receipt);
+                self.current += 1;
+            }
+        }
+        if self.lanes.values().all(|l| l.status != "running") {
+            if self.current != self.lanes.len() {
+                return Err(fail("Unconfirmed transfers require reconciliation"));
+            }
+            self.status = "completed".into();
+        }
+        Ok(())
+    }
+
+    fn command(&mut self) -> f64 {
         self.elapsed += self.timestep;
         let (_, targets) = &self.actions[self.current];
         let fraction = if self.duration == 0.0 {
@@ -1363,7 +1462,7 @@ impl Execution {
             (self.elapsed / self.duration).min(1.0)
         };
         let action = &self.actions[self.current].0;
-        let regulated = action.completion.contact_control.is_some();
+
         if let Some(policy) = &action.completion.contact_control {
             if self.elapsed >= action.completion.timeout_s && self.release.is_none() {
                 self.release = Some(self.release_window(action, policy));
@@ -1377,7 +1476,14 @@ impl Execution {
                 );
             }
         }
-        self.sample(physics)?;
+        fraction
+    }
+    fn consume(&mut self, fraction: f64) -> Result<(), Error> {
+        let regulated = self.actions[self.current]
+            .0
+            .completion
+            .contact_control
+            .is_some();
         if let Some(window) = &mut self.release {
             window.accepted += 1;
         }
@@ -1969,16 +2075,31 @@ impl Execution {
         }
         Ok(&self.feedback)
     }
+    fn recovery_report(&self, status: &str) -> Value {
+        let Some(mut report) = self.recovery.clone() else {
+            return Value::Null;
+        };
+        report["outcome"] = json!(match status {
+            "completed" => "verified",
+            "faulted" | "cancelled" => "escalated",
+            _ => "pending",
+        });
+        report
+    }
+
     /// Immutable execution report. Display code cannot advance or mutate it.
     pub fn snapshot(&self) -> Value {
         let mut report = json!({"status":self.status,"action_index":self.current,"action_count":self.actions.len(),"feedback":self.feedback,"receipts":self.receipts,"error":self.error});
-        if let Some(decision) = &self.recovery {
-            report["recovery"] = decision.clone();
-            report["recovery"]["outcome"] = json!(match self.status.as_str() {
-                "completed" => "verified",
-                "faulted" | "cancelled" => "escalated",
-                _ => "pending",
-            });
+        if self.recovery.is_some() {
+            report["recovery"] = self.recovery_report(&self.status);
+        }
+        for (id, lane) in &self.lanes {
+            let status = if lane.status == "running" {
+                &self.status
+            } else {
+                &lane.status
+            };
+            report["machines"][id] = json!({"status":status,"error":lane.error,"recovery":lane.recovery_report(status),"time_s":lane.feedback.time_s});
         }
         if let Some(binding) = &self.factory {
             report["factory"] =
