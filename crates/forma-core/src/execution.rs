@@ -328,6 +328,7 @@ struct ReleaseWindow {
 /// Rust-owned execution state, shared by native and WASM hosts.
 #[derive(Clone)]
 pub struct Execution {
+    factory: Option<crate::factory::Transfer>,
     limits: Value,
     interactive: Option<Interactive>,
     actions: Vec<(Action, Map)>,
@@ -714,7 +715,41 @@ impl Execution {
         } else {
             "ready"
         };
+        let factory = if task.get("factory").is_some() {
+            let (binding, body) = crate::factory::Transfer::bind(task, package)?;
+            let completion = &actions
+                .last()
+                .ok_or_else(|| fail("No transfer action"))?
+                .0
+                .completion;
+            // Reuse the action's validated dwell and live observations. A servo position
+            // alone cannot prove that the declared inventory entity moved or settled.
+            let bound = |field: &str, op: &str| {
+                completion
+                    .conditions
+                    .iter()
+                    .find(|c| c.observation == format!("body:{body}:{field}") && c.operator == op)
+                    .map(|c| c.value)
+            };
+            for axis in ["x_mm", "y_mm", "z_mm"] {
+                if !matches!((bound(axis,"gte"),bound(axis,"lte")),(Some(lo),Some(hi)) if lo<hi) {
+                    return Err(fail("Expected payload destination bounds"));
+                }
+            }
+            if !completion.positions
+                || completion.dwell_s <= 0.0
+                || !bound("travel_mm", "gte").is_some_and(|x| x > 0.0)
+                || !bound("linear_speed_m_s", "lte").is_some_and(|x| x > 0.0)
+                || !bound("angular_speed_rad_s", "lte").is_some_and(|x| x > 0.0)
+            {
+                return Err(fail("Expected payload displacement and settling gates"));
+            }
+            Some(binding)
+        } else {
+            None
+        };
         let mut result = Self {
+            factory,
             limits: config["physical_limits"].clone(),
             interactive,
             axes,
@@ -1831,6 +1866,10 @@ impl Execution {
     /// Immutable execution report. Display code cannot advance or mutate it.
     pub fn snapshot(&self) -> Value {
         let mut report = json!({"status":self.status,"action_index":self.current,"action_count":self.actions.len(),"feedback":self.feedback,"receipts":self.receipts,"error":self.error});
+        if let Some(binding) = &self.factory {
+            report["factory"] =
+                binding.snapshot(&self.status, self.feedback.time_s, &self.receipts);
+        }
         if let Some(held) = self.grasp_hold_report() {
             report["grasp_hold"] = held.clone();
         }

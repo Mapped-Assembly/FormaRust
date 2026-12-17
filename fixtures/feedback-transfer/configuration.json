@@ -1,0 +1,33 @@
+{
+  "format": "forma.mujoco-joints",
+  "version": 1,
+  "definition": {
+    "machine_id": "shuttle",
+    "axes": [
+      {
+        "axis_id": "slide",
+        "label": "Pusher",
+        "unit": "mm",
+        "minimum": 0.0,
+        "maximum": 150.0,
+        "neutral": 0.0,
+        "max_rate": 100.0
+      }
+    ]
+  },
+  "model": "model.xml",
+  "artifacts": [
+    {
+      "path": "model.xml",
+      "sha256": "dee1c3f98b2a960f6b9a41969dc0bbc0e4e266ad3bd4ef6a39a372ddc7a25d92"
+    }
+  ],
+  "bindings": {
+    "slide": {
+      "joint": "slide",
+      "actuator": "drive",
+      "control": "position"
+    }
+  },
+  "physical_limits": null
+}

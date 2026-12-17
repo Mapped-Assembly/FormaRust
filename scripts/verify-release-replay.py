@@ -14,9 +14,12 @@ def read(path: Path) -> Any:
 
 
 def verify(host: str, output: Path) -> None:
-    """Compare all 21 cases with the corresponding original engine results."""
+    """Compare both hosts against the recorded MuJoCo 4.1.0 outcomes."""
     root = Path(__file__).resolve().parents[1] / "evidence/embodied-p5.3-v3/raw/experiments"
-    old = read(root / f"{host}-v3/summary.json.gz")
+    # V3 used native 3.3.7 and WASM 4.1.0 (see the V3 report). Both hosts
+    # now use 4.1.0. Only failure-5111 differs between the archived outcomes:
+    # closure times out on 4.1.0 and lift and retention must stay unattempted.
+    old = read(root / "wasm-v3/summary.json.gz")
     baseline = {case["id"]: case for case in old}
     rows = read(output / "summary.json")
     if len(baseline) != 21 or sorted(case["id"] for case in rows) != sorted(baseline):

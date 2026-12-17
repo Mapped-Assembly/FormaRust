@@ -1,0 +1,111 @@
+{
+  "format": "forma.native-runtime-task",
+  "version": 1,
+  "machine_id": "shuttle",
+  "configuration_sha256": "4ca156ebc9caf9cbbcf0b3a37d4e415c519f905b0ce54a61fda32b8f8f688016",
+  "actions": [
+    {
+      "action_id": "move",
+      "parameters": {
+        "position": 100
+      }
+    }
+  ],
+  "factory": {
+    "job": "transfer",
+    "project": {
+      "version": 1,
+      "name": "Transfer and dispatch",
+      "resources": {
+        "shuttle": 1,
+        "packing": 1,
+        "outbound": 1
+      },
+      "initial": [
+        {
+          "at": "infeed",
+          "source": "lot-carton",
+          "entity": {
+            "id": "carton",
+            "components": [
+              {
+                "material": "carton",
+                "unit": "piece",
+                "quantity": 1
+              }
+            ]
+          }
+        },
+        {
+          "at": "infeed",
+          "source": "lot-blank",
+          "entity": {
+            "id": "blank",
+            "components": [
+              {
+                "material": "blank",
+                "unit": "piece",
+                "quantity": 1
+              }
+            ]
+          }
+        }
+      ],
+      "jobs": [
+        {
+          "id": "transfer",
+          "at": "infeed",
+          "resource": "shuttle",
+          "duration": 0,
+          "action": {
+            "kind": "transfer",
+            "id": "carton",
+            "to": "dock",
+            "carrier": "shuttle",
+            "evidence": "mujoco"
+          }
+        },
+        {
+          "id": "prepare",
+          "at": "infeed",
+          "resource": "packing",
+          "duration": 850,
+          "action": {
+            "kind": "transform",
+            "process": "fold",
+            "inputs": [
+              "blank"
+            ],
+            "outputs": [
+              {
+                "id": "spare",
+                "components": [
+                  {
+                    "material": "blank",
+                    "unit": "piece",
+                    "quantity": 1
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "dispatch",
+          "at": "dock",
+          "after": [
+            "transfer"
+          ],
+          "resource": "outbound",
+          "duration": 350,
+          "action": {
+            "kind": "dispatch",
+            "id": "carton",
+            "destination": "truck-3",
+            "reason": "shipment"
+          }
+        }
+      ]
+    }
+  }
+}

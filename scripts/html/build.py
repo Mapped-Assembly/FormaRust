@@ -62,6 +62,9 @@ def compile_html(bundle: Path, validator: Path, projects: list[Path]) -> str:
             report = json.loads(result.stdout)
             if report.get("status") not in ("completed", "faulted"):
                 raise ValueError(f"{project}: native preflight failed")
+            if "factory" in json.loads((Path(tmp) / "task.json").read_bytes()):
+                if report.get("factory", {}).get("mode") != "mujoco_transfer":
+                    raise ValueError(f"{project}: install a runtime with factory feedback support")
             keys = sorted(report["feedback"]["observations"])
             manifest = json.loads(subprocess.check_output(
                 [validator.resolve(), *sorted(files)],
