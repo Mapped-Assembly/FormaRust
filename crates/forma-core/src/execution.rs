@@ -1,4 +1,5 @@
 //! Single-owner machine execution. Physics bindings only exchange controls and observations.
+pub mod stream;
 use crate::Error;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};

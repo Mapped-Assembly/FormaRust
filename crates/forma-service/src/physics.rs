@@ -1,4 +1,6 @@
 //! Native MuJoCo ABI binding. All task decisions use forma-core::execution.
+mod supply;
+pub use supply::stream;
 mod camera;
 mod tooling;
 use forma_core::{
