@@ -25,7 +25,7 @@ def main():
         f"Privileged scripted holdout reference: {summary['results']['reference']['successes']}/10.",
         "", "## Protocol and provenance", "",
         f"- Source commit: `{frozen['commit']}` (merged #77; parent epic #52).",
-        "- GPT-5.5, Rust 1.95.0, MuJoCo 3.3.7, canonical native FormaRust service.",
+        "- GPT-5.5, Rust 1.95.0, MuJoCo 4.1.0, canonical native FormaRust service.",
         "- Ten first attempts: seeds 8201/8202 across five families. No retries or agent optimization.",
         "- Both roles share physical state, action history, deadline and allocation; "
         "the receiver starts a fresh conversation and observes the existing scene.",

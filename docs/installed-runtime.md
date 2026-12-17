@@ -7,7 +7,7 @@ tree, then replaces OI's development binding with that build before bundling its
 ## Contents and build requirements
 
 - `bin/forma-service[.exe]`: scene authority, CAD adapter, physical execution and EcoIR.
-- `lib/libmujoco.so.3.3.7` on Linux; `bin/mujoco.dll` on Windows.
+- `lib/libmujoco.so.4.1.0` on Linux; `bin/mujoco.dll` on Windows.
 - `ui/`: production OI dashboard including Rust and MuJoCo WASM and worker assets.
 - `runtime/`: the same binding and locked MuJoCo npm dependency for headless parity.
 - Existing `bin/node`, MCP adapter, bootstrap, launchers, fixtures and offline wheels.
@@ -16,7 +16,7 @@ tree, then replaces OI's development binding with that build before bundling its
 - Native MuJoCo distribution licenses.
 
 Builders need Rust's WASM target, wasm-bindgen-cli 0.2.108, Node 22, Python 3.12,
-`mujoco==3.3.7`, and Linux `patchelf`. Windows additionally needs the pinned
+`mujoco==4.1.0`, and Linux `patchelf`. Windows additionally needs the pinned
 MuJoCo SDK import library through `MUJOCO_DYNAMIC_LINK_DIR`; the release workflow
 downloads and checksum-verifies that SDK. These are **build** requirements only.
 
@@ -54,11 +54,17 @@ the complete installed acceptance matrix is satisfied.
 
 ## Numerical parity scope
 
-The pinned native engine is MuJoCo 3.3.7; the existing npm WASM engine is 4.1.0.
-Both use the same Rust execution core. Successful action IDs, status, observation
-keys and declared position gates must agree. Collision rejection uses the existing
-fixture bounds (no completion receipts, slide below 12 mm and positive contact
-penetration). Contact equilibria are not bit-identical across these engine
-versions: the installed regression observed 10.587540 mm native versus 10.296136 mm
-WASM. No physical constraint, task timeout or completion gate is relaxed.
-Full cross-engine numerical identity is not claimed.
+Both hosts pin MuJoCo 4.1.0. The native service checks the linked ABI
+before loading a model and reports the engine's own version string. The
+browser package pins the same version and the build rejects mismatched pins.
+
+Run `node scripts/test-execution.mjs` after building both bindings. Receipts,
+terminal states, observed positions and collision rejection must agree on
+successful and faulted runs. The blocked transfer must retain only its index
+receipt. The final position tolerance remains 0.2 in the declared axis unit.
+
+The native module uses a small allowlist of C functions and their generated
+type dependencies. To regenerate the declarations, install bindgen-cli 0.71.1
+and libclang, then run `bash scripts/generate-mujoco-ffi.sh /path/to/mujoco/include`
+followed by `cargo fmt --all`. Bindgen emits compile-time layout assertions for
+the 64-bit ABI. Regenerate and check these when upgrading the SDK.

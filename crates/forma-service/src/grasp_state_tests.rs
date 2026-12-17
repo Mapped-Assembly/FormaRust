@@ -1,7 +1,7 @@
 use super::*;
 fn state(model: *const mjModel, data: *const mjData) -> Vec<f64> {
     unsafe {
-        let spec = mjtState::mjSTATE_INTEGRATION as u32;
+        let spec = mjtState_mjSTATE_INTEGRATION as i32;
         let mut values = vec![0.0; mj_stateSize(model, spec) as usize];
         mj_getState(model, data, values.as_mut_ptr(), spec);
         values

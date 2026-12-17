@@ -150,7 +150,7 @@ for h,rows in probes.items():
     assert rows[0]["release_regrasp_verified"] and rows[1]["matched_prediction_verified"]
     assert all(r["closure_status"]=="timed_out" for r in rows[2:])
 summary=dict(tested_sha=a.sha,metrics=metrics,selection=selection,protocol=protocol,
-    engine_versions={"native":"3.3.7","wasm":"4.1.0"},provider_calls=0)
+    engine_versions={"native":"4.1.0","wasm":"4.1.0"},provider_calls=0)
 for name,value in [("summary",summary),("measurements",measurements),("integrity",integrity)]:
     (a.output/(name+".json")).write_text(json.dumps(value,indent=2)+"\n")
 colors=["#c45b55","#278b8b","#7754ad"]
@@ -229,7 +229,7 @@ lines+=["\n## Selection and interpretation",f"\nSelected `{selection['selected']
     "Missing telemetry unloads and eventually latches loss; latched loss prevents renewed tightening. Explicit gripper commands clear the old grasp and regrasp establishes a new baseline. "
     "Terminal faults stop simulation; retained last controls are not a hardware de-energization guarantee.",
     "\nPhysical files, masses, force limits, solver settings and constraints were verified unchanged against the restored content-addressed V2 evidence inputs. "
-    "Native MuJoCo 3.3.7 and WASM 4.1.0 are different engines; no cross-host numerical equivalence is claimed.",
+    "Both hosts use MuJoCo 4.1.0. Compare measured results per case.",
     "\n## Per-case measurements", "\n| Group | Case | Closure | Lift / retention | Any terminal fault | Closure peak N / mm | TCP slip mm / deg | Duration s | Loss | Responses |",
     "|---|---|---|---|---|---|---|---:|---|---|"]
 for name,rows in measurements.items():

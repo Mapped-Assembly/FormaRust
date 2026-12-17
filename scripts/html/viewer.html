@@ -1,0 +1,67 @@
+<!doctype html><html lang="en"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>Forma | Workcell</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101719;color:#eef6f4;font:16px system-ui}main{max-width:840px;margin:auto;padding:5vh 5vw}
+header,section,nav{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+header,b,summary{color:#88eed0;font:600 13px monospace;letter-spacing:1px}h1{font-size:clamp(32px,6vw,56px);letter-spacing:-2px;margin:.55em 0}
+select,button{font:inherit;background:#263538;color:inherit;border:1px solid #435053;padding:12px 16px;border-radius:9px;cursor:pointer}button:first-child{background:#94f0cd;color:#102327;font-weight:bold;flex:1}
+button:disabled{opacity:.45}article{background:#1a2629;padding:24px;border-radius:16px;margin:18px 0}
+output{font:500 32px monospace}meter{display:block;width:100%;height:28px;accent-color:#86ebc5}p,small{color:#adbfbd;line-height:1.5}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}summary{cursor:pointer;padding:14px 0}#status{color:#ffd08b}
+</style>
+<main><header>FORMA / LIVE WORKCELL <span id=engine>Offline · WASM</span></header>
+<h1>Machine cycle</h1>
+<section><select aria-label="Project" id=cases></select><b id=status>Loading</b></section>
+<article><section><b>AXIS FEEDBACK</b><span id=clock></span></section><div id=axes></div></article>
+<nav><button id=run disabled>Run cycle</button><button id=pause disabled>Pause</button><button id=reset disabled>Reset</button></nav>
+<p id=info></p><div id=events></div>
+<small>Live simulated motion. Each project starts at its declared neutral state. Switching projects resets the machine. Receipts come from the Rust controller.</small>
+<details><summary>Task and build manifest</summary><pre id=manifest></pre></details>
+<details><summary>MuJoCo notices</summary><pre id=licenses></pre></details></main>
+<script type=module>
+const $=id=>document.getElementById(id), data=/*DATA*/, m=data.modules;
+$('licenses').textContent=(/*LICENSES*/).join('\n');
+const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)), decode=s=>new TextDecoder().decode(bytes(s));
+const url=src=>URL.createObjectURL(new Blob([src],{type:'text/javascript'}));
+const adapter=decode(m.adapter).replaceAll('./pkg/forma_wasm.js',url(decode(m.glue)))
+.replace('./integration-state.js',url(decode(m.integration))).replace('@mujoco/mujoco',url(decode(m.engine)))
+.replace('await loadMujoco()', 'await loadMujoco({locateFile:p=>p,wasmBinary:globalThis.mjBytes})');
+globalThis.mjBytes=bytes(m.physics);
+let sim, playing=false, timer, gauges=[], openRuntime;
+const select=$('cases');
+data.cases.forEach((c,i)=>select.add(new Option(c.label,i)));
+function stop(){clearTimeout(timer);playing=false;$('pause').disabled=true}
+function error(e){stop();$('status').textContent='Unavailable';$('info').textContent=String(e);$('run').disabled=true;console.error(e)}
+function paint(){
+ const s=sim.snapshot(), f=s.feedback;
+ window.report={...s,engine_version:sim.engineVersion};
+ $('status').textContent=s.status.toUpperCase();
+ $('clock').textContent=f.time_s.toFixed(3)+' s';
+ for(const [a,o,g] of gauges){const v=f.positions[a.axis_id];o.textContent=v.toFixed(3)+' '+a.unit;g.value=v}
+ $('events').replaceChildren(...s.receipts.map((r,i)=>{const p=document.createElement('p');p.textContent='✓ '+(i+1)+'  '+r.action_id+' · '+r.time_s.toFixed(3)+' s · '+JSON.stringify(r.positions);return p}));
+ $('info').textContent=s.error?JSON.stringify(s.error):s.receipts.length+' / '+s.action_count+' actions confirmed';
+ if(['completed','faulted','cancelled'].includes(s.status)){stop();$('run').disabled=true}
+}
+async function load(){
+ stop();select.disabled=$('run').disabled=$('reset').disabled=true;
+ $('status').textContent='Loading';sim?.dispose();sim=null;
+ const c=data.cases[+select.value],files=new Map(Object.entries(c.files).map(([k,v])=>[k,bytes(v)]));
+ const json=k=>JSON.parse(decode(c.files[k]));
+ $('manifest').textContent=JSON.stringify([json('task.json'),c.manifest],null,2);
+ $('axes').replaceChildren();gauges=json('configuration.json').definition.axes.map(a=>{
+ const p=document.createElement('p'),o=document.createElement('output'),g=document.createElement('meter');
+ p.textContent=a.label+'  /  '+a.minimum+' – '+a.maximum+' '+a.unit;g.min=a.minimum;g.max=a.maximum;
+ $('axes').append(p,o,g);return [a,o,g]});
+ sim=await openRuntime(files,'machine-package.json','task.json',{module_or_path:bytes(m.rust)});
+ $('engine').textContent='MuJoCo '+sim.engineVersion+' · WASM';
+ select.disabled=$('run').disabled=$('reset').disabled=false;$('run').textContent='Run cycle';paint();
+}
+function tick(){
+ try{try{sim.advance(.02)}catch(e){if(sim.snapshot().status!=='faulted')throw e}
+ paint();if(playing)timer=setTimeout(tick,20)}catch(e){error(e)}
+}
+$('run').onclick=()=>{try{sim.start();playing=true;$('run').disabled=true;$('pause').disabled=false;tick()}catch(e){error(e)}};
+$('pause').onclick=()=>{stop();sim.pause();$('run').disabled=false;$('run').textContent='Resume';paint()};
+select.onchange=$('reset').onclick=()=>load().catch(error);
+try{({openRuntime}=await import(url(adapter)));await load()}catch(e){error(e)}
+</script></html>

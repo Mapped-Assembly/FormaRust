@@ -16,7 +16,7 @@ cargo build --locked -p forma-service --features mujoco
 python scripts/test-so101-manipulation.py target/debug/forma-service /tmp/so101-forma /tmp/so101-reference.json
 ```
 
-The Python preparation step requires mujoco==3.3.7 and uses it only for compiled model metadata. Native Rust owns every physics step. Preserve logs and report failed attempts. The reference sequence is intentionally scripted to isolate the physical integration from model behavior; it is not evidence of general-purpose agents.
+The Python preparation step requires mujoco==4.1.0 and uses it only for compiled model metadata. Native Rust owns every physics step. Preserve logs and report failed attempts. The reference sequence is intentionally scripted to isolate the physical integration from model behavior; it is not evidence of general-purpose agents.
 
 ## Protocol
 

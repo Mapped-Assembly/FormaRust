@@ -6,7 +6,15 @@ use forma_core::{
     physics::{self, Binding},
     Error,
 };
-use mujoco_rs::mujoco_c::*;
+#[allow(
+    non_camel_case_types,
+    non_snake_case,
+    non_upper_case_globals,
+    dead_code,
+    clippy::all
+)]
+mod ffi;
+use ffi::*;
 use serde_json::{json, Value};
 use std::{
     collections::BTreeMap,
@@ -14,6 +22,13 @@ use std::{
     path::Path,
     ptr, slice,
 };
+
+fn engine_version() -> &'static str {
+    // MuJoCo owns this immutable, null-terminated version string.
+    unsafe { CStr::from_ptr(mj_versionString()) }
+        .to_str()
+        .expect("MuJoCo version is ASCII")
+}
 
 fn err(message: impl ToString) -> Error {
     Error::new("MUJOCO", "native", &message.to_string())
@@ -68,8 +83,8 @@ impl Drop for Vfs {
 impl Engine {
     /// Load only hash-pinned input through the core's shared MJCF resolver.
     fn new(root: &Path, config: &Value) -> Result<Self, Error> {
-        if unsafe { mj_version() } != 337 {
-            return Err(err("Native binding requires MuJoCo 3.3.7 ABI"));
+        if unsafe { mj_version() } != mjVERSION_HEADER as i32 {
+            return Err(err("Native binding requires MuJoCo 4.1.0 ABI"));
         }
         let root = root.canonicalize().map_err(err)?;
         let mut files = BTreeMap::new();
@@ -167,6 +182,7 @@ impl Engine {
             }
         }
     }
+    /// Normalize 4.1 boolean flags to the numeric arrays used by the WASM adapter.
     /// Copy immutable model descriptors across the common validation boundary.
     fn metadata(&self) -> Value {
         unsafe {
@@ -186,7 +202,9 @@ impl Engine {
             field!(jnt_type, nj);
             field!(jnt_qposadr, nj);
             field!(jnt_dofadr, nj);
-            field!(jnt_limited, nj);
+            value["jnt_limited"] = json!((0..nj)
+                .map(|i| u8::from(*m.jnt_limited.add(i)))
+                .collect::<Vec<_>>());
             field!(jnt_range, nj * 2);
             field!(actuator_trntype, nu);
             field!(actuator_trnid, nu * 2);
@@ -196,9 +214,13 @@ impl Engine {
             field!(actuator_gainprm, nu * 10);
             field!(actuator_biasprm, nu * 10);
             field!(actuator_gear, nu * 6);
-            field!(actuator_ctrllimited, nu);
+            value["actuator_ctrllimited"] = json!((0..nu)
+                .map(|i| u8::from(*m.actuator_ctrllimited.add(i)))
+                .collect::<Vec<_>>());
             field!(actuator_ctrlrange, nu * 2);
-            field!(actuator_forcelimited, nu);
+            value["actuator_forcelimited"] = json!((0..nu)
+                .map(|i| u8::from(*m.actuator_forcelimited.add(i)))
+                .collect::<Vec<_>>());
             field!(actuator_forcerange, nu * 2);
             value
         }
@@ -300,7 +322,7 @@ impl Engine {
             let mut joints = vec![];
             for j in 0..m.njnt as usize {
                 let kind = *m.jnt_type.add(j);
-                if *m.jnt_limited.add(j) != 0 && [2, 3].contains(&kind) {
+                if *m.jnt_limited.add(j) && [2, 3].contains(&kind) {
                     joints.push([
                         *d.qpos.add(*m.jnt_qposadr.add(j) as usize),
                         *m.jnt_range.add(j * 2),
@@ -473,7 +495,7 @@ fn grasp_feasibility(
         let mut contacts = Vec::with_capacity(count.min(4096));
         for i in 0..count.min(4096) {
             let c = &*d.contact.add(i);
-            if c.geom.iter().any(|g| *g < 0 || *g >= m.ngeom) || !c.dist.is_finite() {
+            if c.geom.iter().any(|g| *g < 0 || i64::from(*g) >= m.ngeom) || !c.dist.is_finite() {
                 complete = false;
                 continue;
             }
@@ -591,7 +613,7 @@ pub fn execute(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
             report["observation"] = Value::Null;
         }
     }
-    report["engine_version"] = json!("3.3.7");
+    report["engine_version"] = json!(engine_version());
     report["host"] = json!("native-rust");
     report["wall_seconds"] = json!(start.elapsed().as_secs_f64());
     println!("{}", serde_json::to_string_pretty(&report)?);
@@ -680,7 +702,7 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     writeln!(
         stdout,
         "{}",
-        json!({"ready":true,"host":"native-rust","engine_version":"3.3.7"})
+        json!({"ready":true,"host":"native-rust","engine_version":engine_version()})
     )?;
     stdout.flush()?;
     let mut cartesian_requests: BTreeMap<String, (Value, ActionRequest)> = BTreeMap::new();

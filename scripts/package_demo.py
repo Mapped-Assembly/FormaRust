@@ -100,17 +100,20 @@ def main() -> None:
     # The wheel is a build-time source of the pinned engine, not a user runtime.
     from importlib.metadata import distribution
     mujoco = distribution("mujoco")
-    if mujoco.version != "3.3.7":
-        parser.error("Packaging requires the pinned build dependency mujoco==3.3.7")
+    if mujoco.version != "4.1.0":
+        parser.error("Packaging requires the pinned build dependency mujoco==4.1.0")
+    wasm_pin = json.loads((ROOT / "bindings/browser/package.json").read_text())["dependencies"]["@mujoco/mujoco"]
+    if wasm_pin != mujoco.version:
+        parser.error("Native and browser MuJoCo versions must match")
     engine = Path(mujoco.locate_file("mujoco"))
     with tempfile.TemporaryDirectory() as link_directory:
         link = Path(link_directory)
         if os.name == "nt":
-            # mujoco-rs links against the import library supplied by the SDK.
+            # The native service links against the import library supplied by the SDK.
             if not os.environ.get("MUJOCO_DYNAMIC_LINK_DIR"):
-                parser.error("Windows builds require MUJOCO_DYNAMIC_LINK_DIR containing the MuJoCo 3.3.7 SDK import library")
+                parser.error("Windows builds require MUJOCO_DYNAMIC_LINK_DIR containing the MuJoCo 4.1.0 SDK import library")
         else:
-            shutil.copy2(engine / "libmujoco.so.3.3.7", link / "libmujoco.so")
+            shutil.copy2(engine / "libmujoco.so.4.1.0", link / "libmujoco.so")
             os.environ["MUJOCO_DYNAMIC_LINK_DIR"] = str(link)
         run("cargo", "build", "--locked", "--release", "-p", "forma-service", "--features", "mujoco")
     if args.embodied_agent:
@@ -145,7 +148,7 @@ def main() -> None:
             shutil.copy2(engine / "mujoco.dll", bundle / "bin/mujoco.dll")
         else:
             (bundle / "lib").mkdir()
-            shutil.copy2(engine / "libmujoco.so.3.3.7", bundle / "lib/libmujoco.so.3.3.7")
+            shutil.copy2(engine / "libmujoco.so.4.1.0", bundle / "lib/libmujoco.so.4.1.0")
             run("patchelf", "--set-rpath", "$ORIGIN/../lib", str(bundle / "bin/forma-service"))
         # Keep the exact bindings for installed headless parity acceptance too.
         shutil.copytree(ROOT / "bindings/browser", bundle / "runtime",
@@ -189,7 +192,7 @@ def main() -> None:
         manifest["runtime"] = {
             "forma_revision": run("git", "rev-parse", "HEAD"),
             "native_features": ["mujoco"], "native_mujoco": mujoco.version,
-            "wasm_mujoco_package": json.loads((ROOT / "bindings/browser/package.json").read_text())["dependencies"]["@mujoco/mujoco"],
+            "wasm_mujoco_package": wasm_pin,
             "wasm_bindgen": run("wasm-bindgen", "--version"),
             "node": run("node", "--version"),
             "wasm_sha256": wasm_digest,

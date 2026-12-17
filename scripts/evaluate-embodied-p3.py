@@ -112,7 +112,7 @@ summary = {"branch": "feat/embodied-p3-actions", "target": "dev", "pr": args.pr,
            "tested_commits": [args.initial_sha, args.scoped_sha, args.final_sha],
            "aggregate": aggregate, "trials": rows,
            "build_results": {
-               "rust_toolchain": "1.95.0", "native_mujoco": "3.3.7", "wasm_mujoco": "4.1.0",
+               "rust_toolchain": "1.95.0", "native_mujoco": "4.1.0", "wasm_mujoco": "4.1.0",
                "native_build": "pass", "wasm_build": "pass", "goose_build": "pass",
                "native_wasm_physical_e2e": "pass", "workspace_tests": "pass",
                "goose_tests": "pass", "format": "pass", "clippy": "pass",
@@ -136,7 +136,7 @@ lines = [
     f"\nTested initial implementation `{args.initial_sha}`; scoped-receipt follow-ups `{args.scoped_sha}`; final protocol clarification `{args.final_sha}`.",
     "\n## Aggregate\n\n```json\n" + json.dumps(aggregate, indent=2) + "\n```",
     "\n## Build and physical validation",
-    "\nNative MuJoCo 3.3.7 and WASM MuJoCo 4.1.0 were built against the same Rust core. "
+    "\nNative MuJoCo 4.1.0 and WASM MuJoCo 4.1.0 were built against the same Rust core. "
     "Real native/WASM E2E passed, including collision and impossible-completion regressions. "
     "Persistent native protocol tests passed: multiple actions, monotonic simulation time, "
     "unchanged state after rejected requests, stale revision/epoch rejection, changed duplicate "

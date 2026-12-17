@@ -1,0 +1,100 @@
+//! Experimental standalone HTML target for pinned live machine tasks.
+use crate::{
+    execution::{Execution, Feedback},
+    Error,
+};
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
+
+/// Produce a deterministic live manifest from a verified package and runtime.
+/// Host I/O must hash the actual files and check engine compatibility first.
+pub fn live_manifest(
+    files: &BTreeMap<String, Vec<u8>>,
+    runtime: &Value,
+    observation_names: &[String],
+) -> Result<Value, Error> {
+    let invalid =
+        |path: &str| Error::new("HTML_INPUT", path, "Missing or invalid live target input");
+    let read = |path: &str| files.get(path).ok_or_else(|| invalid(path));
+    let parse =
+        |path: &str| serde_json::from_slice::<Value>(read(path)?).map_err(|_| invalid(path));
+    let cfg = parse("configuration.json")?;
+    let pkg = parse("machine-package.json")?;
+    let task = parse("task.json")?;
+    for key in [
+        "forma_revision",
+        "native_mujoco",
+        "wasm_mujoco_package",
+        "wasm_sha256",
+    ] {
+        if runtime[key].as_str().is_none_or(str::is_empty) {
+            return Err(invalid(key));
+        }
+    }
+    for asset in cfg["artifacts"]
+        .as_array()
+        .ok_or_else(|| invalid("artifacts"))?
+    {
+        let path = asset["path"]
+            .as_str()
+            .ok_or_else(|| invalid("artifacts.path"))?;
+        crate::physics::verify_asset(
+            path,
+            read(path)?,
+            asset["sha256"].as_str().ok_or_else(|| invalid(path))?,
+        )?;
+    }
+    let model = cfg["model"].as_str().ok_or_else(|| invalid("model"))?;
+    let xml = xmltree::Element::parse(read(model)?.as_slice()).map_err(|_| invalid(model))?;
+    let dt = xml
+        .get_child("option")
+        .and_then(|e| e.attributes.get("timestep"))
+        .ok_or_else(|| invalid("option.timestep"))?
+        .parse::<f64>()
+        .map_err(|_| invalid("option.timestep"))?;
+    let axes = cfg["definition"]["axes"]
+        .as_array()
+        .ok_or_else(|| invalid("axes"))?;
+    let mut positions = BTreeMap::new();
+    let mut units = BTreeMap::new();
+    for axis in axes {
+        let id = axis["axis_id"]
+            .as_str()
+            .ok_or_else(|| invalid("axis_id"))?
+            .to_owned();
+        positions.insert(
+            id.clone(),
+            axis["neutral"].as_f64().ok_or_else(|| invalid("neutral"))?,
+        );
+        units.insert(id, axis["unit"].as_str().ok_or_else(|| invalid("unit"))?);
+    }
+    Execution::new(
+        &pkg,
+        &task,
+        &cfg,
+        dt,
+        Feedback {
+            time_s: 0.,
+            positions: positions.clone(),
+            // Only the observation schema is needed to validate invocation bindings.
+            observations: observation_names
+                .iter()
+                .map(|key| (key.clone(), 0.))
+                .collect(),
+            fault: None,
+            joints: vec![],
+        },
+    )?;
+    let hashes: BTreeMap<_, _> = files
+        .iter()
+        .map(|(k, v)| (k, format!("{:x}", Sha256::digest(v))))
+        .collect();
+    let digest = format!(
+        "{:x}",
+        Sha256::digest(serde_json::to_vec(&hashes).map_err(|_| invalid("files"))?)
+    );
+    Ok(
+        json!({"format":"forma.html.experimental","version":1,"mode":"live","machine":task["machine_id"],"source_sha256":digest,"files":hashes,"runtime":runtime,"initial_axes":positions,"units":units,"timestep_s":dt,"seed":null,"requires":["WebAssembly","ES modules","blob URLs"],"recording":null}),
+    )
+}

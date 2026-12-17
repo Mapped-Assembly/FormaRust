@@ -6,7 +6,7 @@ original P5 seeds 5101–5112. It does not change runtime physics or scoring.
 
 ## Preparation and physical preflight
 
-Use the existing native MuJoCo 3.3.7 setup, Python MuJoCo and Pillow for rendering,
+Use the existing native MuJoCo 4.1.0 setup, Python MuJoCo and Pillow for rendering,
 and Rust 1.95 for Goose. Set `MUJOCO_DYNAMIC_LINK_DIR`, `LD_LIBRARY_PATH`,
 and optionally `CARGO_TARGET_DIR`; activate the Python environment. The
 credential-free build and regression wrappers are:

@@ -33,7 +33,7 @@ def main() -> None:
             prepare(frozen / f"{seed}-{family}", seed, family)
     manifest = {
         "commit": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
-        "model": "gpt-5.5", "mujoco": "3.3.7",
+        "model": "gpt-5.5", "mujoco": "4.1.0",
         "rustc": subprocess.check_output(["rustc", "+1.95.0", "--version"], text=True).strip(),
         "allocation_per_case_usd": 2,
         "nominal_total_usd": 20,

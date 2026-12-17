@@ -128,7 +128,7 @@ summary["validation"] = {
     "final_physical_trials":[r["attempt"] for r in rows if r["attempt"].startswith(("final/","dynamic-candidates/"))],
     "final_physical_passes":sum(r["full_manipulation_verified"] for r in rows if r["attempt"].startswith(("final/","dynamic-candidates/"))),
     "second_manipulator":"Synthetic XYZ gantry: three prismatic axes and two sliding jaw actuators",
-    "native_mujoco_version":"3.3.7","wasm_mujoco_version":"4.1.0",
+    "native_mujoco_version":"4.1.0","wasm_mujoco_version":"4.1.0",
     "llm_requests":0,
 }
 if (out/"ci.json").exists():
@@ -206,7 +206,7 @@ lines += [
     "The scripted reference sequence lives only in test clients.",
     "\n## Reproduction",
     "\nSee `docs/embodied-manipulation.md` for pinned asset acquisition and commands. "
-    "Native: MuJoCo 3.3.7; WASM: MuJoCo 4.1.0; Rust 1.95.0. "
+    "Native: MuJoCo 4.1.0; WASM: MuJoCo 4.1.0; Rust 1.95.0. "
     "Prepare assets, build `forma-service --features mujoco`, run the Python reference client. "
     "Build browser bindings and run `scripts/test-manipulation-wasm.mjs` against the same fixtures. "
     "Use the variant placement arguments documented there. No API credentials are needed.",

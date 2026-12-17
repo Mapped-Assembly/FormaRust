@@ -36,7 +36,11 @@ async function execute(folder,packageName='machine-package.json',taskName='task.
  let wasmReport;
  try{sim.start();for(let i=0;i<10000&&sim.snapshot().status==='running';i++){try{sim.advance(.02);}catch(error){assert.equal(sim.snapshot().status,'faulted',String(error));}}wasmReport={...sim.snapshot(),engine_version:sim.engineVersion};}
  finally{sim.dispose();}
+ assert.equal(nativeReport.engine_version,'4.1.0');
+ assert.equal(wasmReport.engine_version,nativeReport.engine_version);
  assert.equal(wasmReport.status,nativeReport.status);
+ for(const [axis,value] of Object.entries(nativeReport.feedback.positions))
+  assert(Math.abs(wasmReport.feedback.positions[axis]-value)<.2,`Final ${axis}: native/WASM disagreement`);
  assert.deepEqual(wasmReport.receipts.map(r=>r.action_id),nativeReport.receipts.map(r=>r.action_id));
  for(let i=0;i<nativeReport.receipts.length;i++){
   for(const [axis,value] of Object.entries(nativeReport.receipts[i].positions))
@@ -64,13 +68,10 @@ async function execute(folder,packageName='machine-package.json',taskName='task.
    for(const [axis,value] of Object.entries(nativeReport.receipts[i].positions))
     assert(Math.abs(browserReport.receipts[i].positions[axis]-value)<.2,`Browser receipt ${i}, ${axis}`);
   }
-  // MuJoCo 3.3.7 (native) and the existing 4.1.0 WASM engine have different
-  // contact equilibria. Faulted runs must satisfy the fixture's rejection
-  // bounds below, not an invented successful-position tolerance.
-  if(nativeReport.status==='completed'){
-   for(const [axis,value] of Object.entries(nativeReport.feedback.positions))
-    assert(Math.abs(browserReport.feedback.positions[axis]-value)<.2,`Browser physical mismatch: ${axis}: ${browserReport.feedback.positions[axis]} vs ${value}`);
-  }else assert.equal(browserReport.error?.replace(/^Error: /,''),nativeReport.error);
+  for(const [axis,value] of Object.entries(nativeReport.feedback.positions))
+   assert(Math.abs(browserReport.feedback.positions[axis]-value)<.2,`Browser physical mismatch: ${axis}`);
+  if(nativeReport.status==='faulted')assert.equal(browserReport.error?.replace(/^Error: /,''),nativeReport.error);
+
  }
  return {native:nativeReport,wasm:wasmReport,...browserReport?{browser:browserReport}:{}};
 }
@@ -94,20 +95,12 @@ try {
  const cell=join(temp,'indexing-cell');
  const {mkdir}=await import('node:fs/promises');
  await mkdir(cell);
- const model='<mujoco><compiler angle="radian"/><option timestep="0.002"/><worldbody><body name="index_table" pos="0 0 .3"><joint name="turn" type="hinge" axis="0 0 1" range="-1.57 1.57"/><geom name="table" type="box" size=".08 .04 .02" mass="1"/></body><body name="transfer" pos=".5 0 .3"><joint name="feed" type="slide" axis="0 1 0" range="0 .15"/><geom name="carriage" type="box" size=".04 .04 .02" mass="1"/></body></worldbody><actuator><position name="turn_motor" joint="turn" kp="20" kv="1" ctrllimited="true" ctrlrange="-1.57 1.57"/><position name="feed_motor" joint="feed" kp="1000" kv="40" ctrllimited="true" ctrlrange="0 .15"/></actuator></mujoco>';
- const definition={machine_id:'indexing-cell',axes:[
-  {axis_id:'azimuth',label:'Index angle',unit:'degree',minimum:-80,maximum:80,neutral:0,max_rate:60},
-  {axis_id:'feed',label:'Transfer',unit:'mm',minimum:0,maximum:150,neutral:0,max_rate:100}
- ]};
- const cellConfig={format:'forma.mujoco-joints',version:1,definition,model:'model.xml',artifacts:[{path:'model.xml',sha256:hash(model)}],bindings:{azimuth:{joint:'turn',actuator:'turn_motor',control:'position'},feed:{joint:'feed',actuator:'feed_motor',control:'position'}},physical_limits:null};
- const cellPin=hash(JSON.stringify(canonical(cellConfig)));
- const action=(action_id,targets,conditions=[])=>({action_id,handler:'move',parameters:{},parameter_axes:{},targets,rates:{azimuth:60,feed:100},tool_parameters:[],completion:{source:'simulated',positions:true,tolerance:.2,conditions,dwell_s:.1,timeout_s:4}});
- const cellPackage={format:'forma.machine-package',version:1,definition,adapter:{configuration_sha256:cellPin},actions:[
-  action('index',{azimuth:45}),
-  action('transfer',{feed:70},[{observation:'body:transfer:y_mm',operator:'gte',value:69}]),
-  action('return',{azimuth:-30,feed:0})
- ]};
- const cellTask={format:'forma.native-runtime-task',version:1,machine_id:definition.machine_id,configuration_sha256:cellPin,actions:['index','transfer','return'].map(action_id=>({action_id,parameters:{}}))};
+ const source=join(root,'fixtures','indexing-cell');
+ const loadCell=async name=>JSON.parse(await readFile(join(source,name),'utf8'));
+ const model=await readFile(join(source,'model.xml'),'utf8');
+ const cellConfig=await loadCell('configuration.json');
+ const cellPackage=await loadCell('machine-package.json');
+ const cellTask=await loadCell('task.json');
  for(const [name,data] of Object.entries({'configuration.json':cellConfig,'machine-package.json':cellPackage,'task.json':cellTask}))await writeFile(join(cell,name),JSON.stringify(data));
  await writeFile(join(cell,'model.xml'),model);
  const indexed=await execute(cell);
@@ -131,7 +124,22 @@ try {
   assert(Math.abs(report.feedback.positions.azimuth-45)<=.2);
   assert(report.feedback.observations['body:transfer:y_mm']<200);
  }
- Object.assign(evidence,{indexingCell:indexed,impossibleFeedback:gated});
+ // Keep the indexing receipt when real contact blocks the second action.
+ const obstacle=model.replace('<worldbody>','<worldbody><geom name="wall" type="box" pos=".5 .06 .3" size=".1 .01 .1"/>');
+ const blockedPackage=await loadCell('machine-package.json');
+ cellConfig.artifacts[0].sha256=hash(obstacle);
+ blockedPackage.adapter.configuration_sha256=cellTask.configuration_sha256=hash(JSON.stringify(canonical(cellConfig)));
+ for(const [name,data] of Object.entries({'configuration.json':cellConfig,'machine-package.json':blockedPackage,'task.json':cellTask}))
+  await writeFile(join(cell,name),JSON.stringify(data));
+ await writeFile(join(cell,'model.xml'),obstacle);
+ const jammed=await execute(cell);
+ for(const report of Object.values(jammed)){
+  assert.equal(report.status,'faulted');
+  assert.deepEqual(report.receipts.map(r=>r.action_id),['index']);
+  assert(report.feedback.positions.feed<12);
+  assert(report.feedback.observations.max_penetration_mm>0);
+ }
+ Object.assign(evidence,{indexingCell:indexed,impossibleFeedback:gated,blockedTransfer:jammed});
  if(process.argv[2]){const folder=resolve(process.argv[2]);for(const [p,t] of [['machine-package.json','task-grip-margin.json'],['machine-package-lane-b.json','task-lane-b.json']]){const result=await execute(folder,p,t);assert.equal(result.native.status,'completed');assert.equal(result.native.receipts.length,11);console.log(JSON.stringify({package:p,...result}));}}
  if(page){
   assert.deepEqual(errors,[]);
