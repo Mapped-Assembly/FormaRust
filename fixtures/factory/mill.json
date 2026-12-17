@@ -1,0 +1,302 @@
+{
+  "version": 1,
+  "name": "Textile mill",
+  "initial": [
+    {
+      "at": "mill",
+      "source": "lot-08",
+      "entity": {
+        "id": "yarn",
+        "components": [
+          {
+            "material": "cotton",
+            "unit": "mg",
+            "quantity": 5000000
+          }
+        ]
+      }
+    },
+    {
+      "at": "mill",
+      "source": "rack-2",
+      "entity": {
+        "id": "core",
+        "components": [
+          {
+            "material": "tube",
+            "unit": "piece",
+            "quantity": 1
+          }
+        ]
+      }
+    },
+    {
+      "at": "mill",
+      "source": "spool-7",
+      "entity": {
+        "id": "film",
+        "components": [
+          {
+            "material": "polymer",
+            "unit": "mm",
+            "quantity": 6000
+          }
+        ]
+      }
+    },
+    {
+      "at": "mill",
+      "source": "tray-1",
+      "entity": {
+        "id": "label",
+        "components": [
+          {
+            "material": "sticker",
+            "unit": "piece",
+            "quantity": 1
+          }
+        ]
+      }
+    },
+    {
+      "at": "mill",
+      "source": "stack-4",
+      "entity": {
+        "id": "pallet",
+        "components": [
+          {
+            "material": "wood-pallet",
+            "unit": "piece",
+            "quantity": 1
+          }
+        ]
+      }
+    }
+  ],
+  "resources": {
+    "Inbound": 1,
+    "Loom": 1,
+    "Finishing": 1,
+    "Packing": 1,
+    "Forklift": 1,
+    "Dispatch": 1
+  },
+  "jobs": [
+    {
+      "id": "receipt",
+      "at": "mill",
+      "resource": "Inbound",
+      "duration": 3,
+      "after": [],
+      "action": {
+        "kind": "receive",
+        "delivery": "truck-5/line-1",
+        "entity": {
+          "id": "blank",
+          "components": [
+            {
+              "material": "cardboard",
+              "unit": "piece",
+              "quantity": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cut",
+      "at": "mill",
+      "resource": "Loom",
+      "duration": 8,
+      "after": [],
+      "action": {
+        "kind": "transform",
+        "process": "weave-and-trim",
+        "inputs": [
+          "yarn"
+        ],
+        "outputs": [
+          {
+            "id": "cloth",
+            "components": [
+              {
+                "material": "cotton",
+                "unit": "mg",
+                "quantity": 4900000
+              }
+            ]
+          },
+          {
+            "id": "trim",
+            "components": [
+              {
+                "material": "cotton",
+                "unit": "mg",
+                "quantity": 100000
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "wrap",
+      "at": "mill",
+      "resource": "Finishing",
+      "duration": 5,
+      "after": [
+        "cut"
+      ],
+      "action": {
+        "kind": "transform",
+        "process": "wind-wrap-label",
+        "inputs": [
+          "cloth",
+          "core",
+          "film",
+          "label"
+        ],
+        "outputs": [
+          {
+            "id": "roll",
+            "components": [
+              {
+                "material": "cotton",
+                "unit": "mg",
+                "quantity": 4900000
+              },
+              {
+                "material": "tube",
+                "unit": "piece",
+                "quantity": 1
+              },
+              {
+                "material": "polymer",
+                "unit": "mm",
+                "quantity": 2000
+              },
+              {
+                "material": "sticker",
+                "unit": "piece",
+                "quantity": 1
+              }
+            ]
+          },
+          {
+            "id": "remainder",
+            "components": [
+              {
+                "material": "polymer",
+                "unit": "mm",
+                "quantity": 4000
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "fold",
+      "at": "mill",
+      "resource": "Packing",
+      "duration": 5,
+      "after": [
+        "receipt"
+      ],
+      "action": {
+        "kind": "transform",
+        "process": "form-carton",
+        "inputs": [
+          "blank"
+        ],
+        "outputs": [
+          {
+            "id": "box",
+            "components": [
+              {
+                "material": "cardboard",
+                "unit": "piece",
+                "quantity": 1
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "pack",
+      "at": "mill",
+      "resource": "Packing",
+      "duration": 3,
+      "after": [
+        "wrap",
+        "fold"
+      ],
+      "action": {
+        "kind": "pack",
+        "id": "roll",
+        "container": "box"
+      }
+    },
+    {
+      "id": "load",
+      "at": "mill",
+      "resource": "Packing",
+      "duration": 2,
+      "after": [
+        "pack"
+      ],
+      "action": {
+        "kind": "pack",
+        "id": "box",
+        "container": "pallet"
+      }
+    },
+    {
+      "id": "transport",
+      "at": "mill",
+      "resource": "Forklift",
+      "duration": 5,
+      "after": [
+        "load"
+      ],
+      "action": {
+        "kind": "transfer",
+        "id": "pallet",
+        "to": "dock",
+        "carrier": "forklift-3",
+        "evidence": "virtual/transport"
+      }
+    },
+    {
+      "id": "ship",
+      "at": "dock",
+      "resource": "Dispatch",
+      "duration": 3,
+      "after": [
+        "transport"
+      ],
+      "action": {
+        "kind": "dispatch",
+        "id": "pallet",
+        "reason": "shipment",
+        "destination": "truck-9/manifest-3"
+      }
+    },
+    {
+      "id": "recycle",
+      "at": "mill",
+      "resource": "Forklift",
+      "duration": 4,
+      "after": [
+        "cut"
+      ],
+      "action": {
+        "kind": "dispatch",
+        "id": "trim",
+        "reason": "disposal",
+        "destination": "recycling-4"
+      }
+    }
+  ]
+}

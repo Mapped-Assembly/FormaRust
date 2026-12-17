@@ -566,3 +566,9 @@ impl Lifecycle {
         serde_json::to_string(&self.ledger).map_err(js_error)
     }
 }
+
+/// Run the portable virtual scheduler without a DOM, service or physics adapter.
+#[wasm_bindgen]
+pub fn factory(input: &str) -> String {
+    forma_core::factory::run_json(input)
+}

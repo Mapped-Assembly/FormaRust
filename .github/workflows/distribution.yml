@@ -9,6 +9,7 @@ on:
       - 'scripts/test-execution.mjs'
       - 'scripts/html/**'
       - 'fixtures/indexing-cell/**'
+      - 'fixtures/factory/**'
       - 'bindings/browser/**'
       - 'crates/**'
       - 'scripts/run-forma.py'
@@ -58,8 +59,11 @@ jobs:
           cargo build --locked -p forma-core --example html_manifest
           chromium=$(cd consumer && node -p "require('@playwright/test').chromium.executablePath()")
           mkdir -p "$RUNNER_TEMP/parity"
-          tar xzf dist/forma-workspace-linux-x86_64.tar.gz -C "$RUNNER_TEMP/parity" --strip-components=1 forma-demo/bin/forma-service forma-demo/lib forma-demo/runtime forma-demo/licenses/mujoco forma-demo/manifest.json
+          tar xzf dist/forma-workspace-linux-x86_64.tar.gz -C "$RUNNER_TEMP/parity" --strip-components=1 forma-demo/bin/forma-service forma-demo/lib forma-demo/runtime forma-demo/licenses/mujoco forma-demo/manifest.json --wildcards 'forma-demo/wheels/forma_rust_client-*.whl'
           python scripts/html/verify.py "$RUNNER_TEMP/parity" target/debug/examples/html_manifest "$chromium" dist/parity
+          python -m pip install --no-index --no-deps "$RUNNER_TEMP"/parity/wheels/forma_rust_client-*.whl
+          forma-factory --bundle "$RUNNER_TEMP/parity" --output dist/parity/factory.html fixtures/factory/*.json
+          python scripts/html/verify_factory.py "$RUNNER_TEMP/parity" "$chromium"
       - name: Fresh offline install, edit, save and restart
         working-directory: consumer
         env:
@@ -80,4 +84,5 @@ jobs:
           path: |
             consumer/test-results/installed-workspace/
             dist/parity/results.json
+            dist/parity/factory.html
           if-no-files-found: warn

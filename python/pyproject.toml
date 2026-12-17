@@ -17,8 +17,9 @@ where = ["."]
 include = ["forma_client*"]
 
 [tool.setuptools.package-data]
-forma_client = ["py.typed", "openforma.txt"]
+forma_client = ["py.typed", "openforma.txt", "factory.html"]
 
 
 [project.scripts]
 forma-demo = "forma_client.demo:main"
+forma-factory = "forma_client.factory:main"

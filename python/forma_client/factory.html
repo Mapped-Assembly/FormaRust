@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>Forma · Factory floor</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f4ef;color:#172c2c;font:15px system-ui}
+main{max-width:1090px;margin:auto;padding:24px}header,nav,.row,.controls{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+header{border-bottom:1px solid #cdd6d1;padding-bottom:18px}strong{font-size:19px;letter-spacing:-.7px}
+small,b,summary{font:600 12px ui-monospace,monospace;letter-spacing:.04em}small{color:#526766}
+button,select,.file{background:white;border:1px solid #ced8d2;border-radius:9px;padding:11px 14px;cursor:pointer;color:inherit;font:600 14px system-ui}
+button:hover,.file:hover{border-color:#287c70}button:disabled{opacity:.5;cursor:default}
+#run{background:#c6f185;color:#17372d;border-color:transparent;min-width:105px}
+h1{font-size:clamp(28px,5vw,46px);letter-spacing:-.055em;margin:0}h2{font-size:18px;margin:0;letter-spacing:-.04em}
+nav{margin:24px 0 16px}.controls{background:#143a39;padding:17px;border-radius:15px;color:white}.controls button,.controls select{color:#172c2c}
+#clock{font:500 27px monospace}.controls .row{justify-content:flex-start}
+section,details{background:white;border:1px solid #dce2db;border-radius:16px;padding:19px;min-width:0}
+.grid{display:grid;grid-template-columns:1.8fr 1fr;gap:14px;margin:14px 0}
+#jobs{margin-top:14px}.job{display:grid;grid-template-columns:132px 1fr 82px;align-items:center;border-top:1px solid #edf0eb;padding:9px 0;gap:12px}
+.job span{font-weight:600;font-size:14px;overflow-wrap:anywhere}.job small{display:block;font-size:11px;margin-top:2px}
+.track{background:#eff2ee;height:13px;overflow:hidden;border-radius:5px}.fill{height:100%;background:#108676;border-radius:5px}
+.active{color:#096e66}.done{color:#5d7368}.done .fill{background:#a4c7af}.queued{color:#71807a}
+.job b{text-align:right;font-size:11px}.station{border-bottom:1px solid #e8ede8;padding:10px 0}.station button{font-size:12px;padding:8px 10px}
+.held{background:#fff2cb;color:#805109}p{font-size:13px;color:#526766;line-height:1.55}
+#log{max-height:218px;overflow:auto}.event{padding:9px 0;border-top:1px solid #e6eae7;font-size:14px}.event small{display:inline-block;min-width:60px}
+summary{cursor:pointer}details{margin:14px 0}pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:300px;overflow:auto}
+#alert{color:#a93922}.tag{background:#dae7e0;padding:6px 9px;border-radius:7px}footer{margin:18px 0}
+@media(max-width:720px){main{padding:13px}.grid{grid-template-columns:1fr}.job{grid-template-columns:115px 1fr 64px;gap:6px}section,details{padding:14px}.controls{padding:12px}.controls .row:last-child{width:100%;gap:6px}.controls button,.controls select{padding:10px;flex:1}#run{min-width:72px}nav{margin-top:16px}header{padding:6px 0 12px}.station{padding:7px 0}}
+</style>
+<main>
+<header><strong>▰ &nbsp;Forma / Factory floor</strong><small class=tag>VIRTUAL · OFFLINE</small></header>
+<nav><h1 id=title>Factory floor</h1><select aria-label="Choose project" id=project></select></nav>
+<div class=controls><div class=row><span id=clock>000</span> ticks &nbsp; <b id=status>LOADING</b></div>
+<div class=row><button id=run disabled>Run</button><button id=step disabled>Next</button><button id=reset>Reset</button><select id=speed aria-label="Playback speed"><option value=1>1×</option><option value=2>2×</option><option value=4>4×</option><option value=8>8×</option></select></div></div>
+<div id=alert role=alert></div>
+<div class=grid>
+<section><div class=row><h2>Production queue</h2><small id=progress></small></div><div id=jobs></div></section>
+<section><h2>Station controls</h2><p>Hold a station to block new starts. Active jobs finish. Resume to release the queue.</p><div id=stations></div><p id=tip></p></section>
+</div>
+<section><div class=row><h2>Run history</h2><small id=stock></small></div><p>Newest events first · Timed operations with conserved inventory. No robot physics or sensor feedback.</p><div id=log></div></section>
+<details><summary>Inventory, reservations and lineage</summary><pre id=ledger></pre></details>
+<details><summary>Project and runtime manifest</summary><pre id=manifest></pre></details>
+<footer class=row><button id=save>Save run</button><label class=file>Restore run<input type=file hidden id=restore accept=".json"></label></footer>
+</main>
+<script type=application/json id=payload>/*DATA*/</script>
+<script type=module>
+const data=JSON.parse(document.getElementById("payload").textContent);
+const $=id=>document.getElementById(id);
+function node(tag,text,cls=''){const n=document.createElement(tag);n.className=cls;n.textContent=text;return n}
+const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+let core,project,snapshot,inputs=[],timer=null;
+function stop(){clearTimeout(timer);timer=null;$('run').textContent='Run'}
+function fail(e){stop();$('alert').textContent=String(e)}
+function apply(tick,commands=inputs){
+ const reply=JSON.parse(core.factory(JSON.stringify({project,until:tick,inputs:commands})));
+ if(reply.error)throw Error(reply.error.code+' · '+reply.error.path);
+ snapshot=reply.snapshot;inputs=commands;render();
+}
+function render(){
+ const s=snapshot;
+ $('alert').textContent='';$('clock').textContent=String(s.tick).padStart(3,'0');
+ $('status').textContent=s.status.toUpperCase();
+ $('progress').textContent=s.completed.length+' / '+project.jobs.length+' COMPLETE';
+ $('run').disabled=$('step').disabled=s.next_tick===null;
+ if(s.next_tick===null)stop();
+ $('jobs').replaceChildren();
+ for(const j of project.jobs){
+  const live=Object.hasOwn(s.running,j.id)?s.running[j.id]:null,done=s.completed.includes(j.id);
+  const label=node('span',j.id);label.append(node('small',j.resource));
+  const row=node('div','', 'job '+(done?'done':live?'active':'queued'));
+  const track=node('div','','track'),fill=node('div','','fill');
+  fill.style.width=(done?100:live?100*(1-(live.until-s.tick)/j.duration):0)+'%';track.append(fill);
+  row.append(label,track,node('b',done?'DONE':live?'RUNNING':s.pending.includes(j.id)?'QUEUED':'STOPPED'));
+  $('jobs').append(row);
+ }
+ $('stations').replaceChildren();
+ for(const [resource,capacity] of Object.entries(project.resources)){
+  const held=s.held.includes(resource),count=Object.values(s.running).filter(j=>j.resource===resource).length;
+  const btn=node('button',held?'Resume':'Hold',held?'held':'');btn.disabled=s.status==='complete';
+  btn.setAttribute('aria-label',btn.textContent+' '+resource);
+  btn.onclick=()=>{try{
+   const i=s.input_revision;
+   apply(s.tick+1,[...inputs,{id:'control-'+i,expected_revision:i,tick:s.tick+1,change:{op:held?'resume':'hold',resource}}]);
+  }catch(e){fail(e)}};
+  const row=node('div','','row station');row.append(node('span',resource),node('small',count+' / '+capacity),btn);$('stations').append(row);
+ }
+ $('tip').textContent=s.status==='waiting'?'Waiting for a station or material. Resume a held station to continue.':'Controls apply on the next tick. Next advances to the next event.';
+ $('stock').textContent=Object.keys(s.ledger.active).length+' ACTIVE LOTS';
+ $('log').replaceChildren(...s.receipts.slice().reverse().map(r=>{
+  const el=node('div','','event');el.append(node('small','T+'+r.tick),r.input?r.input.change.op+' · '+(r.input.change.resource??r.input.change.job):r.job+' · '+r.event);return el;
+ }));
+ $('ledger').textContent=JSON.stringify({running:s.running,...s.ledger},null,2);
+}
+function start(index,tick=0,commands=[]){
+ stop();const prev=project,c=data.cases[index];project=c.project;
+ try{apply(tick,commands)}catch(e){project=prev;throw e}
+ $('project').value=index;$('title').textContent=project.name;
+ $('manifest').textContent=JSON.stringify({...data.manifest,project_sha256:c.digest,project},null,2);
+}
+function play(){
+ try{apply(snapshot.tick+1);
+ if(snapshot.next_tick!==null){$('run').textContent='Pause';timer=setTimeout(play,650/Number($('speed').value))}
+ }catch(e){fail(e)}
+}
+try{
+ const url=URL.createObjectURL(new Blob([bytes(data.modules.glue)],{type:'text/javascript'}));
+ core=await import(url);URL.revokeObjectURL(url);
+ await core.default({module_or_path:bytes(data.modules.wasm)});
+ if(typeof core.factory!=='function')throw Error('Missing factory WASM binding');
+ data.cases.forEach((c,i)=>$('project').add(new Option(c.project.name,i)));
+ start(0);
+ $('project').onchange=()=>start(+$('project').value);
+ $('reset').onclick=()=>start(+$('project').value);
+ $('run').onclick=()=>timer===null?play():stop();
+ $('step').onclick=()=>{stop();apply(snapshot.next_tick)};
+ $('save').onclick=()=>{
+  stop();const a=node('a',''),state={digest:data.cases[+$('project').value].digest,tick:snapshot.tick,inputs};
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(state)],{type:'application/json'}));a.download='factory-run.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+ };
+ $('restore').onchange=async e=>{try{
+  stop();const r=JSON.parse(await e.target.files[0].text()),i=data.cases.findIndex(c=>c.digest===r.digest);
+  if(i<0||!Number.isInteger(r.tick)||!Array.isArray(r.inputs))throw Error('Run does not match an embedded project');
+  start(i,r.tick,r.inputs);
+ }catch(err){fail(err)}finally{e.target.value=''}};
+}catch(e){fail(e)}
+</script></html>

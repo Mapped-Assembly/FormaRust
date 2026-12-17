@@ -1,0 +1,186 @@
+{
+  "version": 1,
+  "name": "Outbound warehouse",
+  "initial": [],
+  "resources": {
+    "Inbound": 2,
+    "Forklift": 1,
+    "Dispatch": 1
+  },
+  "jobs": [
+    {
+      "id": "receive-north",
+      "priority": 1,
+      "arrival": 0,
+      "at": "dock",
+      "resource": "Inbound",
+      "duration": 4,
+      "after": [],
+      "action": {
+        "kind": "receive",
+        "delivery": "truck/north",
+        "entity": {
+          "id": "north",
+          "components": [
+            {
+              "material": "housing",
+              "unit": "piece",
+              "quantity": 8
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "move-north",
+      "priority": 1,
+      "arrival": 0,
+      "at": "dock",
+      "resource": "Forklift",
+      "duration": 6,
+      "after": [
+        "receive-north"
+      ],
+      "action": {
+        "kind": "transfer",
+        "id": "north",
+        "to": "bay",
+        "carrier": "forklift",
+        "evidence": "virtual/north"
+      }
+    },
+    {
+      "id": "ship-north",
+      "priority": 1,
+      "arrival": 0,
+      "at": "bay",
+      "resource": "Dispatch",
+      "duration": 4,
+      "after": [
+        "move-north"
+      ],
+      "action": {
+        "kind": "dispatch",
+        "id": "north",
+        "reason": "shipment",
+        "destination": "order/north"
+      }
+    },
+    {
+      "id": "receive-express",
+      "priority": 5,
+      "arrival": 0,
+      "at": "dock",
+      "resource": "Inbound",
+      "duration": 4,
+      "after": [],
+      "action": {
+        "kind": "receive",
+        "delivery": "truck/express",
+        "entity": {
+          "id": "express",
+          "components": [
+            {
+              "material": "housing",
+              "unit": "piece",
+              "quantity": 8
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "move-express",
+      "priority": 5,
+      "arrival": 0,
+      "at": "dock",
+      "resource": "Forklift",
+      "duration": 6,
+      "after": [
+        "receive-express"
+      ],
+      "action": {
+        "kind": "transfer",
+        "id": "express",
+        "to": "bay",
+        "carrier": "forklift",
+        "evidence": "virtual/express"
+      }
+    },
+    {
+      "id": "ship-express",
+      "priority": 5,
+      "arrival": 0,
+      "at": "bay",
+      "resource": "Dispatch",
+      "duration": 4,
+      "after": [
+        "move-express"
+      ],
+      "action": {
+        "kind": "dispatch",
+        "id": "express",
+        "reason": "shipment",
+        "destination": "order/express"
+      }
+    },
+    {
+      "id": "receive-west",
+      "priority": 1,
+      "arrival": 2,
+      "at": "dock",
+      "resource": "Inbound",
+      "duration": 4,
+      "after": [],
+      "action": {
+        "kind": "receive",
+        "delivery": "truck/west",
+        "entity": {
+          "id": "west",
+          "components": [
+            {
+              "material": "housing",
+              "unit": "piece",
+              "quantity": 8
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "move-west",
+      "priority": 1,
+      "arrival": 2,
+      "at": "dock",
+      "resource": "Forklift",
+      "duration": 6,
+      "after": [
+        "receive-west"
+      ],
+      "action": {
+        "kind": "transfer",
+        "id": "west",
+        "to": "bay",
+        "carrier": "forklift",
+        "evidence": "virtual/west"
+      }
+    },
+    {
+      "id": "ship-west",
+      "priority": 1,
+      "arrival": 2,
+      "at": "bay",
+      "resource": "Dispatch",
+      "duration": 4,
+      "after": [
+        "move-west"
+      ],
+      "action": {
+        "kind": "dispatch",
+        "id": "west",
+        "reason": "shipment",
+        "destination": "order/west"
+      }
+    }
+  ]
+}

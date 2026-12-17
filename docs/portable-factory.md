@@ -1,0 +1,77 @@
+# Virtual factory runs
+
+This experimental v1 target runs finite, declarative jobs in Rust. The mill
+and warehouse fixtures are independent examples. They reuse the lifecycle
+ledger from #119. No deployed OpenIndustries or OpenForma inventory is changed.
+
+## Run offline
+
+Use a trusted bundle built from this branch and its matching Python wheel.
+The compiler needs the bundle locally. The resulting HTML contains only the
+factory inputs, viewer and Rust WASM binding. No MuJoCo or network is required
+to open it. The existing live machine compiler remains in scripts/html.
+
+```bash
+python -m pip install --no-index --no-deps "$BUNDLE"/wheels/forma_rust_client-*.whl
+forma-factory --bundle "$BUNDLE" --output factory.html fixtures/factory/*.json
+```
+
+Python callers can import `compile_factory` from `forma_client.factory` and
+pass a bundle Path and a sequence of project Paths. The API returns HTML.
+The native service preflights each project with no operator interventions.
+A normal run must finish. A missing or corrupt runtime, unknown input field
+or invalid project fails the build. Treat bundles as executable code.
+
+Try holding Packing before starting the mill. The loom and recycling continue.
+When the remaining jobs are waiting, save the run, reopen the file, restore
+the JSON and resume Packing. A hold prevents new starts. Active jobs finish.
+Next jumps to an arrival or completion. Run advances one simulation tick per
+step. Changing playback speed changes only the delay between steps.
+
+## Execution contract
+
+The native command `forma-service factory` reads a JSON object on stdin.
+The generated WASM binding exports `factory(json)` with the same response.
+Both return a snapshot or a structured error. For a headless fixture run:
+
+```bash
+jq '{project: ., until: 26, inputs: []}' fixtures/factory/mill.json | "$BUNDLE/bin/forma-service" factory
+```
+
+A project names its version, initial ledger stock, resource capacities and jobs.
+Each job declares an ID, resource, positive duration, station, lifecycle action,
+optional arrival tick, dependencies and signed priority. Higher priorities
+start first, with ID as the tie-breaker. Simultaneous completions commit in
+ID order before operator commands and new starts. Every action must pass a
+ledger preview before it can reserve its entity IDs and one capacity slot.
+Quantities use exact pieces, milligrams or millimeters. To split a lot, supply
+a balanced transform with a new ID for every output, including the remainder.
+Transfer evidence must start with `virtual/`. No physical measurement is inferred.
+
+The optional input log uses unique command IDs, nondecreasing ticks and
+zero-based expected command revisions. For example:
+
+```json
+[
+  {"id":"pause","tick":1,"expected_revision":0,"change":{"op":"hold","resource":"Packing"}},
+  {"id":"go","tick":30,"expected_revision":1,"change":{"op":"resume","resource":"Packing"}}
+]
+```
+
+A cancel change takes a job ID in the `job` field and releases reservations
+without committing an effect. A dependent job waits for actual completion.
+Retries with identical content are ignored. Changed retries, stale revisions
+and time reversal return errors. Each snapshot is reconstructed from the
+project and log up to the inclusive requested tick. Save files bind commands
+to the project digest. This provides deterministic replay for small projects,
+with no shared database or transactional guarantees between independent hosts.
+The initial bounds are 256 jobs, 512 input entries and 1024 opening lots.
+
+## Verification and limits
+
+Run `cargo test -p forma-core --test factory`. After installing the client wheel
+and Python Playwright, run `python scripts/html/verify_factory.py "$BUNDLE" "$CHROMIUM"`.
+The suite compares native, DOM-free Node and offline Chromium results including
+rejections. The current examples exercise virtual operations only. Hardware
+feedback, production persistence, shifts, continuous replenishment, partial
+reservations, general scene export and live robot recovery remain separate work.
