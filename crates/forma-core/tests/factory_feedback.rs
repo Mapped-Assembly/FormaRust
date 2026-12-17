@@ -310,3 +310,47 @@ fn supply_is_ordered_and_faults_latch_before_slot_reuse() {
         }
     }
 }
+
+impl forma_core::execution::stream::rolling::RollingWorld for Samples {
+    fn preview_supply(
+        &self,
+        _: &[forma_core::lifecycle::Opening],
+    ) -> Result<Feedback, forma_core::Error> {
+        let mut sample = self.read(0., false);
+        if self.defect == "obstructed" {
+            sample
+                .observations
+                .insert(r#"body_contact:["carton","other_machine"]"#.into(), 1.);
+        }
+        Ok(sample)
+    }
+}
+
+#[test]
+fn rolling_rejects_obstructed_inlet_without_consuming_delivery_or_time() {
+    use forma_core::execution::stream::{rolling::Rolling, Delivery};
+    let (pkg, mut task, cfg) = round_trip();
+    task["factory"]["project"]["initial"]
+        .as_array_mut()
+        .unwrap()
+        .truncate(1);
+    let engine = Samples {
+        time: 0.,
+        previous: 0.,
+        defect: "obstructed",
+    };
+    let mut line = Rolling::new(pkg, vec![task], cfg, 0.01, engine).unwrap();
+    let opening = line.snapshot();
+    let e = line
+        .supply(
+            "carton",
+            Delivery {
+                sequence: 1,
+                lot: "source".into(),
+                destination: "truck".into(),
+            },
+        )
+        .unwrap_err();
+    assert!(e.to_string().contains("obstructed"));
+    assert_eq!(line.snapshot(), opening);
+}

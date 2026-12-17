@@ -1544,6 +1544,12 @@ impl Execution {
             self.sample(physics)?;
             return self.consume(fraction);
         }
+        let fractions = self.prepare_lanes();
+        self.sample(physics)?;
+        self.finish_lanes(fractions)
+    }
+
+    fn prepare_lanes(&mut self) -> Map {
         // Combine disjoint commands before the only physics step. All controllers
         // receive the same validated sample, even when their deadlines differ.
         let mut fractions = BTreeMap::new();
@@ -1556,7 +1562,10 @@ impl Execution {
                 self.controls.insert(axis.clone(), lane.controls[axis]);
             }
         }
-        self.sample(physics)?;
+        fractions
+    }
+
+    fn finish_lanes(&mut self, fractions: Map) -> Result<(), Error> {
         let previous = self.current;
         for (job, fraction) in fractions {
             let lane = self.lanes.get_mut(&job).unwrap();
@@ -2058,6 +2067,10 @@ impl Execution {
                 return Err(error);
             }
         };
+        self.accept_sample(feedback)
+    }
+
+    fn accept_sample(&mut self, feedback: Feedback) -> Result<(), Error> {
         let validation = self.validate_feedback(&feedback);
         // Diagnostic measurements only; rejected samples never become authoritative state.
         if self.status == "running" {

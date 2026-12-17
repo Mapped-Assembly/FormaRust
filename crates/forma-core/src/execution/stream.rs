@@ -1,4 +1,5 @@
 //! Bounded, externally supplied pipeline cycles in a persistent physics world.
+pub mod rolling;
 use super::{fail, Execution, Feedback, Map, Physics};
 use crate::lifecycle::{Action, Event, Exit, Ledger, Opening};
 use crate::{identifier, Error};
@@ -103,24 +104,7 @@ impl<W: SupplyWorld> Stream<W> {
         if self.next != Some(request.sequence) || request.sequence == u64::MAX {
             return Err(fail("Unexpected delivery sequence"));
         }
-        identifier(&request.lot, "lot")?;
-        identifier(&request.destination, "destination")?;
-        let qualify = |id: &str| format!("{}/{}", request.sequence, id);
-        let mut ledger = Ledger::new(vec![])?;
-        for (i, slot) in self.slots.iter().enumerate() {
-            let mut entity = slot.entity.clone();
-            entity.id = qualify(&entity.id);
-            ledger.apply(Event {
-                operation: format!("receive/{i}"),
-                expected_revision: i as u64,
-                tick: 0,
-                at: slot.at.clone(),
-                action: Action::Receive {
-                    delivery: format!("{}/{i}/{}", request.sequence, request.lot),
-                    entity,
-                },
-            })?;
-        }
+        let ledger = request.receive(&self.slots)?;
         self.next = None;
         let mut initial = self.world.supply(&self.slots)?;
         let start = initial.time_s;
@@ -143,6 +127,76 @@ impl<W: SupplyWorld> Stream<W> {
             }
         }
         let report = run.snapshot();
+        let mut error = run.error.clone();
+        if run.status == "completed" && report["factory"]["status"] == "complete" {
+            if let Err(e) = run.home(&mut engine, &self.slots) {
+                error = Some(e.to_string())
+            }
+        }
+        let sequence = request.sequence;
+        let result = SessionResult {
+            request,
+            ledger,
+            report,
+            start,
+            error,
+        }
+        .finish(&run, &self.slots, &self.previous)?;
+        if result["status"] == "dispatched" {
+            self.clock = start + run.feedback.time_s;
+            self.previous = result["digest"].as_str().unwrap().to_owned();
+            self.next = Some(sequence + 1);
+        }
+        Ok(result)
+    }
+
+    /// A faulted line must be reconciled before any further exchange.
+    pub fn blocked(&self) -> bool {
+        self.next.is_none()
+    }
+}
+
+impl Delivery {
+    fn receive(&self, slots: &[Opening]) -> Result<Ledger, Error> {
+        identifier(&self.lot, "lot")?;
+        identifier(&self.destination, "destination")?;
+        let qualify = |id: &str| format!("{}/{}", self.sequence, id);
+        let mut ledger = Ledger::new(vec![])?;
+        for (i, slot) in slots.iter().enumerate() {
+            let mut entity = slot.entity.clone();
+            entity.id = qualify(&entity.id);
+            ledger.apply(Event {
+                operation: format!("receive/{i}"),
+                expected_revision: i as u64,
+                tick: 0,
+                at: slot.at.clone(),
+                action: Action::Receive {
+                    delivery: format!("{}/{i}/{}", self.sequence, self.lot),
+                    entity,
+                },
+            })?;
+        }
+        Ok(ledger)
+    }
+}
+
+struct SessionResult {
+    request: Delivery,
+    ledger: Ledger,
+    report: Value,
+    start: f64,
+    error: Option<String>,
+}
+impl SessionResult {
+    fn finish(self, run: &Execution, slots: &[Opening], previous: &str) -> Result<Value, Error> {
+        let Self {
+            request,
+            mut ledger,
+            report,
+            start,
+            error,
+        } = self;
+        let qualify = |id: &str| format!("{}/{}", request.sequence, id);
         let events: Vec<Event> =
             serde_json::from_value(report["factory"]["ledger"]["history"]["events"].clone())
                 .map_err(|_| fail("Missing transfer history"))?;
@@ -155,29 +209,24 @@ impl<W: SupplyWorld> Stream<W> {
             event.expected_revision = ledger.history().events.len() as u64;
             ledger.apply(event)?;
         }
-        let mut error = run.error.clone();
-        if run.status == "completed" && report["factory"]["status"] == "complete" {
-            match run.home(&mut engine, &self.slots) {
-                Ok(()) => {
-                    for (i, slot) in self.slots.iter().enumerate() {
-                        let id = qualify(&slot.entity.id);
-                        let at = report["factory"]["ledger"]["active"][&slot.entity.id]["at"]
-                            .as_str()
-                            .ok_or_else(|| fail("Missing dispatch location"))?;
-                        ledger.apply(Event {
-                            operation: format!("dispatch/{i}"),
-                            expected_revision: ledger.history().events.len() as u64,
-                            tick: (run.feedback.time_s * 1000.).ceil() as u64,
-                            at: at.into(),
-                            action: Action::Dispatch {
-                                id,
-                                reason: Exit::Shipment,
-                                destination: request.destination.clone(),
-                            },
-                        })?;
-                    }
-                }
-                Err(e) => error = Some(e.to_string()),
+        if error.is_none() && run.status == "completed" && report["factory"]["status"] == "complete"
+        {
+            for (i, slot) in slots.iter().enumerate() {
+                let id = qualify(&slot.entity.id);
+                let at = report["factory"]["ledger"]["active"][&slot.entity.id]["at"]
+                    .as_str()
+                    .ok_or_else(|| fail("Missing dispatch location"))?;
+                ledger.apply(Event {
+                    operation: format!("dispatch/{i}"),
+                    expected_revision: ledger.history().events.len() as u64,
+                    tick: (run.feedback.time_s * 1000.).ceil() as u64,
+                    at: at.into(),
+                    action: Action::Dispatch {
+                        id,
+                        reason: Exit::Shipment,
+                        destination: request.destination.clone(),
+                    },
+                })?;
             }
         }
         let cleared = ledger.active().is_empty();
@@ -187,23 +236,13 @@ impl<W: SupplyWorld> Stream<W> {
             "reconciliation_required"
         };
         let mut result = json!({
-            "status":status, "delivery":request, "previous":self.previous,
+            "status":status, "delivery":request, "previous":previous,
             "start_s":start, "end_s":start+run.feedback.time_s,
             "ledger":ledger, "execution":report, "boundary":run.feedback, "error":error
         });
         let digest = format!("{:x}", Sha256::digest(result.to_string()));
         result["digest"] = json!(digest);
-        if cleared {
-            self.clock = start + run.feedback.time_s;
-            self.previous = digest;
-            self.next = Some(request.sequence + 1);
-        }
         Ok(result)
-    }
-
-    /// A faulted line must be reconciled before any further exchange.
-    pub fn blocked(&self) -> bool {
-        self.next.is_none()
     }
 }
 
@@ -212,11 +251,18 @@ impl Execution {
     // overwriting an occupied machine or a load displaced during retraction.
     fn home<P: Physics>(&mut self, world: &mut P, slots: &[Opening]) -> Result<(), Error> {
         let end = self.feedback.time_s;
-        let line = self
-            .factory
-            .as_ref()
-            .and_then(|b| b.pipeline.clone())
-            .ok_or_else(|| fail("Missing pipeline"))?;
+        let poses = self.outfeed(slots)?;
+        let mut dwell = 0.;
+        while self.feedback.time_s - end < 30. {
+            self.retract();
+            self.sample(world)?;
+            if self.settled_at_home(slots, &poses, None, &mut dwell)? {
+                return Ok(());
+            }
+        }
+        Err(fail("Failed to return home with supported outfeed"))
+    }
+    fn outfeed(&self, slots: &[Opening]) -> Result<Map, Error> {
         // Compare with the final credited pose for each body. Earlier
         // deliveries may have waited while another receiver was running.
         let mut poses = Map::new();
@@ -242,56 +288,69 @@ impl Execution {
                 poses.insert(key, value);
             }
         }
-        let mut dwell = 0.;
-        while self.feedback.time_s - end < 30. {
-            for axis in &self.axes {
-                let v = self.controls.get_mut(&axis.axis_id).unwrap();
-                let limit = axis.max_rate * self.timestep;
-                *v += (axis.neutral - *v).clamp(-limit, limit);
-            }
-            self.sample(world)?;
-            let f = &self.feedback;
-            if f.observations.get("body_contact_pairs_complete") != Some(&1.) {
-                return Err(fail("Incomplete boundary contacts"));
-            }
-            let mut settled = self.axes.iter().all(|a| {
+        Ok(poses)
+    }
+    fn retract(&mut self) {
+        for axis in &self.axes {
+            let v = self.controls.get_mut(&axis.axis_id).unwrap();
+            let limit = axis.max_rate * self.timestep;
+            *v += (axis.neutral - *v).clamp(-limit, limit);
+        }
+    }
+    fn settled_at_home(
+        &self,
+        slots: &[Opening],
+        poses: &Map,
+        owned: Option<&BTreeSet<String>>,
+        dwell: &mut f64,
+    ) -> Result<bool, Error> {
+        let line = self
+            .factory
+            .as_ref()
+            .and_then(|b| b.pipeline.as_ref())
+            .ok_or_else(|| fail("Missing pipeline"))?;
+        let f = &self.feedback;
+        if f.observations.get("body_contact_pairs_complete") != Some(&1.) {
+            return Err(fail("Incomplete boundary contacts"));
+        }
+        let mut settled = self
+            .axes
+            .iter()
+            .filter(|a| owned.is_none_or(|ids| ids.contains(&a.axis_id)))
+            .all(|a| {
                 (f.positions[&a.axis_id] - a.neutral).abs() <= 0.25
                     && (self.controls[&a.axis_id] - a.neutral).abs() < 1e-8
             });
-            for slot in slots {
-                let id = &slot.entity.id;
-                for axis in ["x", "y", "z"] {
-                    let key = format!("body:{id}:{axis}_mm");
-                    if !f
-                        .observations
-                        .get(&key)
-                        .zip(poses.get(&key))
-                        .is_some_and(|(a, b)| (a - b).abs() <= 1.)
-                    {
-                        return Err(fail("Payload moved during retraction"));
-                    }
-                }
-                let support = crate::observation::contact_key(id, &line.support).replacen(
-                    "contact:",
-                    "body_contact:",
-                    1,
-                );
-                settled &= f
+        for slot in slots {
+            let id = &slot.entity.id;
+            for axis in ["x", "y", "z"] {
+                let key = format!("body:{id}:{axis}_mm");
+                if !f
                     .observations
-                    .get(&support)
-                    .is_some_and(|v| *v >= line.minimum_support_n)
-                    && f.observations
-                        .get(&format!("body:{id}:linear_speed_m_s"))
-                        .is_some_and(|v| *v <= 0.005)
-                    && f.observations
-                        .get(&format!("body:{id}:angular_speed_rad_s"))
-                        .is_some_and(|v| *v <= 0.1);
+                    .get(&key)
+                    .zip(poses.get(&key))
+                    .is_some_and(|(a, b)| (a - b).abs() <= 1.)
+                {
+                    return Err(fail("Payload moved during retraction"));
+                }
             }
-            dwell = if settled { dwell + self.timestep } else { 0. };
-            if dwell >= 0.18 {
-                return Ok(());
-            }
+            let support = crate::observation::contact_key(id, &line.support).replacen(
+                "contact:",
+                "body_contact:",
+                1,
+            );
+            settled &= f
+                .observations
+                .get(&support)
+                .is_some_and(|v| *v >= line.minimum_support_n)
+                && f.observations
+                    .get(&format!("body:{id}:linear_speed_m_s"))
+                    .is_some_and(|v| *v <= 0.005)
+                && f.observations
+                    .get(&format!("body:{id}:angular_speed_rad_s"))
+                    .is_some_and(|v| *v <= 0.1);
         }
-        Err(fail("Failed to return home with supported outfeed"))
+        *dwell = if settled { *dwell + self.timestep } else { 0. };
+        Ok(*dwell >= 0.18)
     }
 }

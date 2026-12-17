@@ -1,7 +1,11 @@
 //! New deliveries replace only retired free-body slots, never the world.
-use super::{err, ffi::mj_forward, Engine, Error, Feedback};
+use super::{
+    err,
+    ffi::{mjData, mj_forward},
+    Engine, Error, Feedback,
+};
 use forma_core::{
-    execution::stream::{Stream, SupplyWorld},
+    execution::stream::{rolling::RollingWorld, Stream, SupplyWorld},
     lifecycle::Opening,
 };
 use serde_json::{json, Value};
@@ -16,7 +20,20 @@ impl SupplyWorld for Engine {
         self.feedback()
     }
     fn supply(&mut self, slots: &[Opening]) -> Result<Feedback, Error> {
-        // SAFETY: model and data are live, exclusively owned by this engine.
+        self.place(self.data, slots)
+    }
+}
+
+impl RollingWorld for Engine {
+    fn preview_supply(&self, slots: &[Opening]) -> Result<Feedback, Error> {
+        let preview = self.preview_copy()?;
+        self.place(preview.scratch.0, slots)
+    }
+}
+
+impl Engine {
+    fn place(&self, data: *mut mjData, slots: &[Opening]) -> Result<Feedback, Error> {
+        // SAFETY: both callers supply exclusive data for this same live model.
         // Resolve all free joints before writing any slot. A free joint owns
         // seven pose coordinates and six independent velocity coordinates.
         unsafe {
@@ -45,16 +62,16 @@ impl SupplyWorld for Engine {
                 }
                 addresses.push((q as usize, v as usize));
             }
-            let d = &mut *self.data;
+            let d = &mut *data;
             for (q, v) in addresses {
                 ptr::copy_nonoverlapping(m.qpos0.add(q), d.qpos.add(q), 7);
                 for field in [d.qvel, d.qacc_warmstart] {
                     ptr::write_bytes(field.add(v), 0, 6);
                 }
             }
-            mj_forward(self.model, self.data);
+            mj_forward(self.model, data);
         }
-        Ok(self.feedback())
+        Ok(self.feedback_for(data))
     }
 }
 
