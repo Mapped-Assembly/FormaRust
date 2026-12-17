@@ -46,7 +46,7 @@ def confusion(rows,mode="dynamic",labels="actual"):
     c.update(accuracy=(c["tp"]+c["tn"])/scored if scored else None,coverage=scored/c["total"])
     return c
 
-summary={"tested_sha":a.sha,"provider_requests":0,"engine_versions":{"native":"3.3.7","wasm":"4.1.0"},
+summary={"tested_sha":a.sha,"provider_requests":0,"engine_versions":{"native":"4.1.0","wasm":"4.1.0"},
          "metrics":{},"latency":{},"deterministic_fresh_runtime_replays":{}}
 for host in ["native","wasm"]:
     original=groups[host+"-original"]
@@ -158,7 +158,7 @@ lines+=["\n## Latency",
  "\n- Frozen-world geometry flags all successful SO-101 references: object motion under closure is essential. Do not gate live execution solely on this heuristic.",
  "- A completed simulated closure does not establish lift, retention, placement, real-world success or a collision-free general trajectory.",
  "- Forecasts apply to their defined opening/reaching/closing sequence and current state; immediate closure can have a different result.",
- "- Native 3.3.7 and WASM 4.1.0 are different pinned MuJoCo engines. Exact cross-host numerical parity is not claimed. Per-case JSON retains both measurements and host-specific outcomes.",
+ "- Both hosts use MuJoCo 4.1.0. Exact cross-host numerical parity is not claimed. Per-case JSON retains both measurements and host-specific outcomes.",
  "- Local IK failures, unavailable host state-copy support, preview budget exhaustion and incomplete actions remain unknown rather than safe. No additional model inference was used to resolve them.",
  "\n[Full evidence](https://github.com/Mapped-Assembly/FormaRust/tree/feat/embodied-grasp-feasibility/evidence/embodied-p5.2) · [Reproduction and semantics](https://github.com/Mapped-Assembly/FormaRust/blob/feat/embodied-grasp-feasibility/docs/embodied-p5.2-grasp-feasibility.md)",
  "\n## Example actual prediction JSON\n\n```json\n"+

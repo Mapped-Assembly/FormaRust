@@ -21,9 +21,4 @@ sha2 = "0.10"
 uuid = { version = "1.29.3", features = ["v4"] }
 
 [features]
-mujoco = ["dep:mujoco-rs", "dep:base64", "dep:png"]
-
-[dependencies.mujoco-rs]
-version = "=2.3.5"
-default-features = false
-optional = true
+mujoco = ["dep:base64", "dep:png"]

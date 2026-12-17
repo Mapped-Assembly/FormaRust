@@ -78,7 +78,7 @@ for name,rows in groups.items():
         ("held_out",lambda r:r.get("split")=="held_out")]}
     if name.endswith("matched"):assert all(r.get("matched_prediction_verified") for r in rows)
 summary=dict(tested_sha=a.sha,metrics=metrics,selection=selection,provider_calls=0,
-    engine_versions={"native":"3.3.7","wasm":"4.1.0"},frozen_fixtures_verified=12)
+    engine_versions={"native":"4.1.0","wasm":"4.1.0"},frozen_fixtures_verified=12)
 negative={host:json.loads((a.raw/f"{host}-negative/summary.json").read_text()) for host in ["native","wasm"]}
 for host,rows in negative.items():
     for r in rows:
@@ -229,7 +229,7 @@ lines+=["\n## Residual commands and defects corrected",
     "\nReal empty-space gantry negative regressions: both original and matched proposals timed out on both hosts after 12.832 s of closure/release. Both applied declared opening controls, remained valid for a subsequent 0.2 s idle wait, and reported zero jaw force; no closure, lift or retention success was claimed. These two cases per host are separate from the 21-case evaluation.",
     "\n## Constraints and limitations",
     "\nAll twelve frozen fixture hashes were verified. Derived configurations differ only by policy, and machine/observation pins are repinned by `prepare-regulated-closure.py`; physical files are byte-identical. Physical limits, actuator force limits, masses, geometry, solver settings and timestep were unchanged. No robot/object-specific runtime coordinates or logic were introduced.",
-    "\nNative MuJoCo 3.3.7 and WASM 4.1.0 remain different engine versions. Outcomes and numerical differences are retained per host. Force thresholds are feedback thresholds, not hard force caps; peaks can overshoot. Regulation stops after closure completion. Subsequent transport can lose contact or trigger a physical guard. Successful closure alone must not be reported as a successful lift or autonomous improvement.",
+    "\nBoth hosts use MuJoCo 4.1.0. Outcomes and numerical differences are retained per host. Force thresholds are feedback thresholds, not hard force caps; peaks can overshoot. Regulation stops after closure completion. Subsequent transport can lose contact or trigger a physical guard. Successful closure alone must not be reported as a successful lift or autonomous improvement.",
     "\n## Comparison charts and actual-state GIFs",
     "\nCharts are calculated directly from measured JSON. GIFs render recorded joint/body poses through MuJoCo without stepping or interpolating new trajectories; ended clips hold their final valid frame and do not fabricate a fault state.",
     "\n![Measured closure comparison](media/closure-comparison.png)",

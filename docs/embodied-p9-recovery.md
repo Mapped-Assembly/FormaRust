@@ -55,7 +55,7 @@ layouts on known task families and demonstrate scripted feasibility only.
 ## Reproduce
 
 Use the Linux native build in [goose-spike.yml](../.github/workflows/goose-spike.yml)
-with Rust 1.95.0 and MuJoCo 3.3.7. Keep the library directory on LD_LIBRARY_PATH.
+with Rust 1.95.0 and MuJoCo 4.1.0. Keep the library directory on LD_LIBRARY_PATH.
 Run from the repository root with fresh output directories.
 
 ```sh

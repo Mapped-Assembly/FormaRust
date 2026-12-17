@@ -45,7 +45,7 @@ the stock ledger against observations and requires successful native replay.
 
 ## Reproduce
 
-Use the native Linux build and MuJoCo 3.3.7 library setup in
+Use the native Linux build and MuJoCo 4.1.0 library setup in
 [goose-spike.yml](../.github/workflows/goose-spike.yml). From the repository
 root, choose a fresh output directory.
 

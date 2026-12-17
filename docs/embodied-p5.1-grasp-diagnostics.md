@@ -49,7 +49,7 @@ commands do not step physics and are skipped in this physical comparison.
 
 ## Cross-host limitation
 
-The existing native pin is MuJoCo **3.3.7**; the browser pin is **4.1.0**.
+The original P5.1 native pin was MuJoCo **3.3.7**; the browser pin was **4.1.0**.
 Do not claim numerically identical cross-host trajectories, forces or fault
 times: the SO-101 replays demonstrate differences. The test reports
 `exact_native_parity: false` and the measured deltas independently of its

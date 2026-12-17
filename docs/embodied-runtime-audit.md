@@ -24,7 +24,7 @@ No NYCRoboGarden files need modification for this epic.
 | [native physics](../crates/forma-service/src/physics.rs) | Private MuJoCo Engine, actual positions, numeric body positions/travel, per-geom normal force, max penetration, joint excursions, fault | CLI creates engine per run and drives task to terminal state; no persistent action session exposed; no TCP pose, orientation, pair contacts or object grasp state in Feedback |
 | [WASM binding](../crates/forma-wasm/src/lib.rs) | Same Execution, thin host physics callback, lifecycle and snapshots | No incremental action API |
 | [HTTP contract](http.md) | Workspace/session identity, scene revision, structured errors, runtime-owner detach | No robot action endpoint; scene command is not physics command; detach is not execution |
-| [browser runtime](browser-runtime.md) | Single runtime and read-only display; verified model inputs | Native 3.3.7 vs browser 4.1.0 MuJoCo; no bitwise parity promise; legacy OF IK not migrated |
+| [browser runtime](browser-runtime.md) | Single runtime and read-only display; verified model inputs | Native and browser MuJoCo 4.1.0; no bitwise parity promise; legacy OF IK not migrated |
 | [Goose spike](../spikes/goose/README.md) | Optional provider integration experiment | Tool execution, cancellation, live inference and compatibility not established by merge alone |
 
 Existing tests in [execution.rs](../crates/forma-core/tests/execution.rs) cover uninterrupted dwell, pause/cancel, timeout and bad pins/parameters. They use mock physics, not a live robot benchmark.

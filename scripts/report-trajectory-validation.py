@@ -29,7 +29,7 @@ def digest(path):return hashlib.sha256(path.read_bytes()).hexdigest()
 provenance=dict(tested_sha=a.sha,normalized_runtime_sources_match_build=source_hashes,
     native_binary_sha256=digest(build/"target/debug/forma-service"),
     wasm_sha256=digest(build/"bindings/browser/pkg/forma_wasm_bg.wasm"),
-    provider_calls=0,selected_attempt=a.attempt,engine_versions=dict(native="3.3.7",wasm="4.1.0"))
+    provider_calls=0,selected_attempt=a.attempt,engine_versions=dict(native="4.1.0",wasm="4.1.0"))
 (a.output/"provenance.json").write_text(json.dumps(provenance,indent=2)+"\n")
 rows=[r for host in ["native","wasm"] for r in json.loads((a.root/a.attempt/host/"summary.json").read_text())]
 metrics=[];totals={}
@@ -88,7 +88,7 @@ frames[0].save(media/"obstacle-vs-alternative.gif",save_all=True,append_images=f
 
 report=[f"# P5.4 — generic trajectory feasibility\n\nTested implementation: `{a.sha}`. No inference or provider calls.\n",
  "## Scope and interpretation\n",
- "Matched forecast and ordinary execution begin at the same integration state. Native MuJoCo is 3.3.7; WASM is 4.1.0. Cross-engine numerical equality is not claimed. "
+ "Matched forecast and ordinary execution begin at the same integration state. Native MuJoCo is 4.1.0; WASM is 4.1.0. Cross-engine numerical equality is not claimed. "
  "An adverse outcome is a terminal fault, noncompleted action, or latched grasp loss. Contact changes alone are advisory, not a collision-intent classifier. "
  "Budget exhaustion is indeterminate; unreachable IK and authorization rejections are separate from binary prediction accuracy. These are exploratory fixtures and recorded P5 cases, not an independent held-out benchmark.\n",
  "## Prediction results\n\n|Host|Matched|TP|TN|FP|FN|Accuracy|Indeterminate|Authorization rejection|IK rejection|\n|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|\n"]

@@ -17,7 +17,7 @@ Use Python 3.12, Node 22 and a fresh output directory. No provider key is used.
 git clone https://github.com/Mapped-Assembly/OpenIndustries.git ../oi
 git -C ../oi checkout --detach 913e87c1904422943eefc66c38aff8325384f48b
 npm ci --ignore-scripts --prefix ../oi
-python -m pip install mujoco==3.3.7 Pillow playwright
+python -m pip install mujoco==4.1.0 Pillow playwright
 python -m playwright install --with-deps chromium --only-shell
 python scripts/prepare-embodied-p56.py /tmp/p7-prepared
 python scripts/test-embodied-playback.py /tmp/p7-prepared

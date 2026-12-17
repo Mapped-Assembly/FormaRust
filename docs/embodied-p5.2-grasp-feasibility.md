@@ -99,7 +99,7 @@ the physical guard will fault. Both its interference-only and broader
 non-candidate warning rates are reported.
 
 Do not conflate the original native labels, contemporaneous host continuation,
-and matched-proposal outcomes. The existing engine pins differ: native MuJoCo
+and matched-proposal outcomes. The original measurements used native MuJoCo
 3.3.7 and WASM MuJoCo 4.1.0. Numerical differences and host-specific outcomes are
 retained. These tests establish conditional simulation prediction, not an
 autonomous task-success rate or real-world grasp guarantee.

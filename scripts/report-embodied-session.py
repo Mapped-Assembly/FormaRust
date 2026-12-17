@@ -184,7 +184,7 @@ for r in rows:
                   f"\n![{name}](https://github.com/Mapped-Assembly/FormaRust/raw/refs/heads/feat/embodied-p4-session/evidence/embodied-agent-session/{name}/execution.gif)"]
 lines += [
     "\n## Physical validity",
-    "\nThe pinned P3 SO-101 fixture uses native MuJoCo 3.3.7, real mesh collisions, contacts, friction "
+    "\nThe pinned P3 SO-101 fixture uses native MuJoCo 4.1.0, real mesh collisions, contacts, friction "
     "and gravity. Initial variant placements are authored before startup. No teleportation, attachments, "
     "welds, live pose writes or weakened validation were used. Penetration and joint guards remain unchanged. "
     "Every evaluator/replay invocation is independent of inference and uses the preserved command stream.",

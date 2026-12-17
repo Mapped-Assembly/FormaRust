@@ -21,7 +21,7 @@ PR #97's question fix is already in this base.
 
 ## Offline verification
 
-Linux/WSL Ubuntu, Rust 1.95.0, MuJoCo 3.3.7:
+Linux/WSL Ubuntu, Rust 1.95.0, MuJoCo 4.1.0:
 
 - `cargo test --locked --workspace --features forma-service/mujoco`: passed.
 - `cargo test --locked --manifest-path spikes/goose/Cargo.toml`: passed;

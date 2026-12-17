@@ -9,7 +9,7 @@ program is unverified and should be inspected before use.
 
 ## Offline reproduction
 
-Use the native Rust and MuJoCo 3.3.7 environment from the Goose CI workflow.
+Use the native Rust and MuJoCo 4.1.0 environment from the Goose CI workflow.
 From the repository root on Linux, with the MuJoCo dynamic library available
 at build and runtime, run the following commands.
 

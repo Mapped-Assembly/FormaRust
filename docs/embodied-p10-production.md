@@ -31,7 +31,7 @@ distinct-state budget was reached before a conclusion.
 ## Assemble a modular weight
 
 Build with the native library setup from the [Linux Goose workflow](../.github/workflows/goose-spike.yml)
-and MuJoCo 3.3.7. Use a new output directory per order.
+and MuJoCo 4.1.0. Use a new output directory per order.
 
 ```sh
 cargo build --locked --release -p forma-service --features mujoco

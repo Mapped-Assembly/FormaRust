@@ -75,11 +75,11 @@ jobs:
           MUJOCO_DYNAMIC_LINK_DIR: /tmp/forma-mujoco
           LD_LIBRARY_PATH: /tmp/forma-mujoco
         run: |
-          pip install mujoco==3.3.7
+          pip install mujoco==4.1.0
           mkdir -p /tmp/forma-mujoco
-          lib=$(python -c "import mujoco,pathlib;print(pathlib.Path(mujoco.__file__).parent/'libmujoco.so.3.3.7')")
+          lib=$(python -c "import mujoco,pathlib;print(pathlib.Path(mujoco.__file__).parent/'libmujoco.so.4.1.0')")
           ln -s "$lib" /tmp/forma-mujoco/libmujoco.so
-          ln -s "$lib" /tmp/forma-mujoco/libmujoco.so.3.3.7
+          ln -s "$lib" /tmp/forma-mujoco/libmujoco.so.4.1.0
           cargo build --locked --release -p forma-service --features mujoco
           python scripts/prepare-trajectory-validation.py /tmp/planning
           export FORMA_TEST_BINARY="$PWD/$FORMA_TEST_BINARY"
@@ -255,7 +255,7 @@ jobs:
       - name: Install the OI viewer and headless capture dependencies
         run: |
           npm ci --ignore-scripts --prefix oi-consumer
-          python -m pip install mujoco==3.3.7 Pillow playwright
+          python -m pip install mujoco==4.1.0 Pillow playwright
           python -m playwright install --with-deps chromium --only-shell
       - name: Re-score 24 trials and capture the held-lift trial offline
         run: |

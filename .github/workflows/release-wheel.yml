@@ -40,7 +40,7 @@ jobs:
         run: python scripts/check-client-wheels.py release-wheels/*.whl
       - name: Build workspace archive with native authoring and dashboard
         run: |
-          pip install mujoco==3.3.7 patchelf
+          pip install mujoco==4.1.0 patchelf
           cargo install wasm-bindgen-cli --version 0.2.108 --locked
           python scripts/package_demo.py --oi consumer --oi-revision "$(git -C consumer rev-parse HEAD)" --workspace-openforma-revision a6256c2386ef33f5e87fa159b10af553f209f91d --openforma-wheel release-wheels/*.whl --openforma-version 0.4.5 --output dist/forma-workspace-linux-x86_64.tar.gz
       - name: Automatic install and real MCP onboarding

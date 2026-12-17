@@ -30,7 +30,7 @@ the private rubric, scripted commands, or the other conversation.
 ## Run
 
 Use the build and dynamic library setup in the Linux native job in
-[goose-spike.yml](../.github/workflows/goose-spike.yml) with MuJoCo 3.3.7.
+[goose-spike.yml](../.github/workflows/goose-spike.yml) with MuJoCo 4.1.0.
 Choose unused output directories. Run from the repository root.
 
 ```sh
