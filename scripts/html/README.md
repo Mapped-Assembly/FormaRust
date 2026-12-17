@@ -72,3 +72,60 @@ checkpoint restore. Each trial directory retains pinned inputs, the raw
 report, stderr and a per-carton table. The audit mutates a copy of the
 open report to test rejection of missing, duplicate, stale, unsupported,
 still-loaded or misattributed evidence. These checks never write inventory.
+
+## Physical handoffs and automatic replenishment
+
+Run from the repository root with the installed MuJoCo service. The fixture
+generator uses the Python standard library. The service owns every step,
+reservation and inventory change.
+
+```sh
+python scripts/html/verify_pipeline.py "$BUNDLE/bin/forma-service" dist/parity/pipeline
+```
+
+Two indexing feeders push free cartons along X. A receiver on each row
+then pushes the same carton along Y on a shared support deck. The two
+logical buffer slots alternate. While one receiver moves, the next feeder
+can stage a carton. Reusing a slot depends on the previous receiver's
+measured completion. A fixed stop in the receiver path fills the buffer,
+leaving later stock untouched. A timeout requires reconciliation.
+
+The suite runs five and eight cartons to exhaustion and repeats the
+five-carton trial with the second or third receiver blocked. Each folder
+contains the generated MJCF, pinned configuration, machine package, task,
+report and stderr. To replay a trial, pass its machine-package.json and
+task.json to `forma-service execute`. Jam trials exit 1 with a JSON report.
+
+### Contract
+
+Set `factory.job` to the first transfer and declare the remaining bindings
+in task action order. For example, a single two-stage handoff uses
+
+```json
+{
+  "following": ["unload0"],
+  "support": "deck",
+  "minimum_support_n": 0.7
+}
+```
+
+Place this object in `factory.pipeline` and omit `factory.parallel`.
+Each action ID matches the corresponding job ID. Existing project
+dependencies and exclusive resources determine concurrency. All jobs
+must be zero-duration, feedback-gated transfers present at time zero.
+Each carrier names its capacity-one resource and MuJoCo body. Each
+entity names a free payload body in this example. A later transfer of
+the same entity must depend directly on the earlier job and start at
+its destination. An actuator may be reused under the same reservation
+resource. The existing limit of 16 physical transfers applies.
+
+For each admitted leg, Rust records the measured origin and requires
+positive driver contact followed by zero driver force, support at or above
+the declared threshold and the action's position, motion and dwell gates.
+The travel condition uses displacement from the leg origin. Raw feedback
+retains model-relative travel. Inspect `receipts[].leg` for local evidence
+and `factory.ledger.history.events` for committed locations.
+
+All stock exists at startup. The line replenishes from that stock in
+one persistent world until depleted or blocked. This fixture has no
+external restocking, recycling of finished bodies or automatic jam repair.
