@@ -14,7 +14,9 @@ from xml.etree import ElementTree as ET
 SOURCE = Path(__file__).resolve().parents[2] / "fixtures/feedback-transfer"
 
 
-def generate(folder: Path, count: int, jam: int | None = None) -> None:
+def generate(
+    folder: Path, count: int, jam: int | None = None, *, independent: bool = False
+) -> None:
     """Index two feed combs past stocked rows. A receiver pushes each free load sideways."""
     if not 2 <= count <= 8:
         raise ValueError("Expected two to eight cartons")
@@ -113,10 +115,11 @@ def generate(folder: Path, count: int, jam: int | None = None) -> None:
             }
         )
 
-    feeders = [drive(f"feed{i}", "1 0 0", "0 0 .014") for i in range(2)]
+    width = count if independent else 2
+    feeders = [drive(f"feed{i}", "1 0 0", "0 0 .014") for i in range(width)]
     for i in range(count):
         y = i * 200
-        step = i // 2
+        step = i // width
         item = f"carton{i}"
         ET.SubElement(
             deck,
@@ -127,7 +130,7 @@ def generate(folder: Path, count: int, jam: int | None = None) -> None:
             size=".15 .095 .005",
         )
         ET.SubElement(
-            feeders[i % 2],
+            feeders[i % width],
             "geom",
             name=f"finger{i}",
             type="box",
@@ -171,7 +174,7 @@ def generate(folder: Path, count: int, jam: int | None = None) -> None:
             deps.append(f"unload{i - 2}")
         transfer(
             f"load{i}",
-            f"feed{i % 2}",
+            f"feed{i % width}",
             item,
             "stock",
             f"slot{i % 2}",

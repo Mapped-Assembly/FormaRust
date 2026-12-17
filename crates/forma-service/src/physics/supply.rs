@@ -25,6 +25,13 @@ impl SupplyWorld for Engine {
 }
 
 impl RollingWorld for Engine {
+    fn preview_motion(
+        &self,
+        controls: &std::collections::BTreeMap<String, f64>,
+    ) -> Result<Feedback, Error> {
+        let preview = self.preview_copy()?;
+        Ok(self.step_data(preview.scratch.0, controls))
+    }
     fn preview_supply(&self, slots: &[Opening]) -> Result<Feedback, Error> {
         let preview = self.preview_copy()?;
         self.place(preview.scratch.0, slots)

@@ -228,3 +228,54 @@ A jam blocks the world for reconciliation, including after restart.
   solver environment for deterministic replay. A mismatch or missing
   acknowledged record stops recovery. This protocol covers the simulation
   and its inventory. It cannot roll back independently operated hardware.
+
+## Shared paths in rolling mode
+
+To coordinate a crossing, add a top-level `path_zones` array to **every**
+task in the rolling tasks file. Name each exclusive physical area used by
+that route, including the return stroke. For example, specify
+`["intersection", "aisle"]` for both crossing routes and `["bypass"]`
+for a separate inlet. Each list accepts 1–32 distinct names. Omitting
+the field on all tasks keeps the independent-drive behavior above.
+
+Rust reserves the entire set of zones, target axes and carrier bodies at
+admission. No waiting delivery holds a partial reservation, so listing
+resources in opposite orders cannot create circular waits. Reservations
+last through supported outfeed and retraction. A jam keeps the owner and
+blocks the world for reconciliation. This conservative policy can reduce
+throughput when routes overlap only briefly.
+
+Run the installed native checks and try closing the intersection.
+
+```sh
+service="$BUNDLE/bin/forma-service"
+out=$(mktemp -d)
+python scripts/html/verify_paths.py "$service" "$out"
+line="$out/crossing"
+"$service" rolling new "$line/machine-package.json" "$line/tasks.json" "$out/session" <<'END'
+{"id":1,"op":"zone","zone":"intersection","closed":true}
+{"id":2,"op":"route","slots":["carton0","carton2"],"lot":"A","destination":"truck"}
+{"id":3,"op":"supply","slot":"carton1","lot":"B","destination":"truck"}
+{"id":4,"op":"zone","zone":"intersection","closed":false}
+{"id":5,"op":"advance","steps":4000}
+END
+```
+
+- A route request lists eligible physical slots in preference order.
+  Their stock components must match. The example sends A through carton2
+  and queues B until the crossing opens. The selected route stays fixed
+  once a payload enters the model. A single-slot supply still rejects
+  direct attempts to refill an occupied slot.
+- Inspect `state.paths` for owners, closures, waiting requests and their
+  latest blocking reasons. A committed request may still be waiting outside
+  the world. The queue is bounded by the slot count. Admission runs on
+  requests, advances and releases in delivery order. Older waiters have
+  priority on their first open choice. Unrelated work can proceed.
+- Close only unowned zones. To withdraw delivery 3 while it waits, replace
+  command 4 with `{"id":4,"op":"withdraw","delivery":3}`. This leaves
+  active reservations alone. Resume uses the existing command journal.
+- Coordinated native runs preview each step on a MuJoCo copy. The interlock
+  stops before predicted positive contact between registered payloads or
+  carriers outside a common active reservation. It adds solver cost and
+  covers only these modeled participants over one step. Route declarations
+  remain necessary. This is simulation logic, with no hardware safety claim.

@@ -12,12 +12,12 @@ from typing import Any
 from verify_pipeline import generate
 
 
-def fixture(folder: Path, jam: int | None = None) -> None:
-    """Split the two-row fixture into independent routes in the same world."""
-    generate(folder, 2, jam)
+def fixture(folder: Path, jam: int | None = None, *, count: int = 2) -> None:
+    """Split the indexed fixture into independent routes in the same world."""
+    generate(folder, count, jam, independent=True)
     original = json.loads((folder / "task.json").read_bytes())
     tasks = []
-    for i in range(2):
+    for i in range(count):
         task = deepcopy(original)
         f = task["factory"]
         project = f["project"]
