@@ -16,9 +16,9 @@ from playwright.sync_api import sync_playwright
 from verify_transfer import SOURCE, scenario
 
 
-def generate(folder: Path, modes: list[str]) -> Path:
+def generate(folder: Path, modes: list[str], *, paired: bool = False) -> Path:
     """Assemble independently named shuttles into one model and one inventory."""
-    folder.mkdir()
+    folder.mkdir(exist_ok=True)
     package = json.loads((SOURCE / "machine-package.json").read_bytes())
     config = json.loads((SOURCE / "configuration.json").read_bytes())
     task = json.loads((SOURCE / "task.json").read_bytes())
@@ -37,12 +37,26 @@ def generate(folder: Path, modes: list[str]) -> Path:
     motors = ET.SubElement(model, "actuator")
     for i, mode in enumerate(modes, 1):
         with TemporaryDirectory() as tmp:
-            src = scenario(Path(tmp) / "lane", gate=mode != "open", stuck=mode == "jam")
+            src = scenario(
+                Path(tmp) / "lane",
+                gate=paired or mode != "open",
+                stuck=mode == "jam",
+                raised=mode == "miss",
+            )
             local = json.loads((src / "configuration.json").read_bytes())
             action = json.loads((src / "machine-package.json").read_bytes())["actions"][
                 0
             ]
             tree = ET.parse(src / "model.xml")
+        if paired:
+            # Limit thrust while retaining braking authority. The free carton
+            # coasts away from the face and settles on the bed.
+            tree.find("actuator/position[@name='drive']").attrib.update(
+                kv="12", forcerange="-8 1.5"
+            )
+        if paired and mode in ("open", "miss"):
+            # Keep the same actuator and clearance policy, outside the stroke.
+            tree.find("worldbody/body[@name='barrier']").set("pos", ".20 0 .021")
         offset = (i - 1) * 120
         job, resource, item = f"move{i}", f"shuttle{i}", f"carton{i}"
         for node in tree.iter():
@@ -64,6 +78,8 @@ def generate(folder: Path, modes: list[str]) -> Path:
                 binding[attr] += str(i)
             config["bindings"][axis["axis_id"]] = binding
         for option in local.get("transfer_clearances", []):
+            if paired and option["target"] != 50:
+                continue
             option.update(job=job, axis=f"lift{i}", obstacle=f"barrier{i}")
             config["transfer_clearances"].append(option)
         action.update(
@@ -76,6 +92,22 @@ def generate(folder: Path, modes: list[str]) -> Path:
             condition["observation"] = key
             if key.endswith(":y_mm"):
                 condition["value"] += offset
+        if paired:
+            # Require support and zero pusher force throughout the Rust dwell.
+            action["completion"]["conditions"].append(
+                {
+                    "observation": f'contact:["box{i}","face{i}"]',
+                    "operator": "eq",
+                    "value": 0,
+                }
+            )
+            action["completion"]["conditions"].append(
+                {
+                    "observation": f'contact:["bed{i}","box{i}"]',
+                    "operator": "gte",
+                    "value": 0.7,
+                }
+            )
         package["actions"].append(action)
         task["actions"].append({"action_id": job, "parameters": {"position": 100}})
         project["resources"][resource] = 1
