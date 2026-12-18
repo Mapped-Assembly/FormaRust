@@ -1,0 +1,468 @@
+{
+  "axes": {
+    "spread": [
+      750,
+      180
+    ],
+    "rollL": [
+      750,
+      180
+    ],
+    "seatL": [
+      150,
+      65
+    ],
+    "rollR": [
+      750,
+      180
+    ],
+    "seatR": [
+      150,
+      65
+    ],
+    "proof": [
+      65,
+      35
+    ]
+  },
+  "units": {
+    "kit": "portal",
+    "pinA": "stakeL",
+    "pinB": "stakeR"
+  },
+  "goal": {
+    "secured": 1
+  },
+  "capabilities": [
+    {
+      "axis": "spread",
+      "machine": "C",
+      "stroke": 588,
+      "inputs": {
+        "kit": 1
+      },
+      "outputs": {
+        "open": 1
+      },
+      "during": [
+        [
+          "body:portal:y_mm",
+          208,
+          212
+        ],
+        [
+          "body:fold5:y_mm",
+          -32,
+          -8
+        ],
+        [
+          "body:fold5:z_mm",
+          270,
+          310
+        ],
+        [
+          "body:fold9:y_mm",
+          158,
+          170
+        ],
+        [
+          "push",
+          "sill",
+          1
+        ]
+      ],
+      "after": [
+        [
+          "body:portal:y_mm",
+          208,
+          212
+        ],
+        [
+          "body:fold5:y_mm",
+          -32,
+          -8
+        ],
+        [
+          "body:fold5:z_mm",
+          270,
+          310
+        ],
+        [
+          "body:fold9:y_mm",
+          158,
+          170
+        ],
+        [
+          "body:spread:y_mm",
+          -486,
+          -484
+        ]
+      ],
+      "contact": [
+        "push",
+        "sill"
+      ]
+    },
+    {
+      "axis": "seatL",
+      "machine": "L",
+      "tools": {
+        "open": 1
+      },
+      "carrier": {
+        "axis": "rollL",
+        "stroke": 470
+      },
+      "stroke": 122,
+      "inputs": {
+        "pinA": 1
+      },
+      "outputs": {
+        "setL": 1
+      },
+      "approach": [
+        [
+          "body:rollL:y_mm",
+          209,
+          211
+        ],
+        [
+          "body:ramL:z_mm",
+          159,
+          161
+        ],
+        [
+          "body:stakeL:z_mm",
+          109,
+          111
+        ]
+      ],
+      "during": [
+        [
+          "body:stakeL:z_mm",
+          12.5,
+          15.5
+        ],
+        [
+          "pinL",
+          "bankL-1",
+          8
+        ],
+        [
+          "pinL",
+          "bankL1",
+          8
+        ],
+        [
+          "dieL",
+          "headL",
+          3
+        ]
+      ],
+      "after": [
+        [
+          "body:stakeL:z_mm",
+          12.5,
+          15.5
+        ],
+        [
+          "pinL",
+          "bankL-1",
+          8
+        ],
+        [
+          "pinL",
+          "bankL1",
+          8
+        ],
+        [
+          "body:rollL:y_mm",
+          209,
+          211
+        ],
+        [
+          "body:ramL:z_mm",
+          159,
+          161
+        ]
+      ],
+      "depart": [
+        [
+          "body:stakeL:z_mm",
+          12.5,
+          15.5
+        ],
+        [
+          "pinL",
+          "bankL-1",
+          8
+        ],
+        [
+          "pinL",
+          "bankL1",
+          8
+        ],
+        [
+          "body:rollL:y_mm",
+          -261,
+          -259
+        ]
+      ],
+      "contact": [
+        "dieL",
+        "headL"
+      ]
+    },
+    {
+      "axis": "seatR",
+      "machine": "R",
+      "tools": {
+        "open": 1
+      },
+      "carrier": {
+        "axis": "rollR",
+        "stroke": 470
+      },
+      "stroke": 122,
+      "inputs": {
+        "pinB": 1
+      },
+      "outputs": {
+        "setR": 1
+      },
+      "approach": [
+        [
+          "body:rollR:y_mm",
+          209,
+          211
+        ],
+        [
+          "body:ramR:z_mm",
+          159,
+          161
+        ],
+        [
+          "body:stakeR:z_mm",
+          109,
+          111
+        ]
+      ],
+      "during": [
+        [
+          "body:stakeR:z_mm",
+          12.5,
+          15.5
+        ],
+        [
+          "pinR",
+          "bankR-1",
+          8
+        ],
+        [
+          "pinR",
+          "bankR1",
+          8
+        ],
+        [
+          "dieR",
+          "headR",
+          3
+        ]
+      ],
+      "after": [
+        [
+          "body:stakeR:z_mm",
+          12.5,
+          15.5
+        ],
+        [
+          "pinR",
+          "bankR-1",
+          8
+        ],
+        [
+          "pinR",
+          "bankR1",
+          8
+        ],
+        [
+          "body:rollR:y_mm",
+          209,
+          211
+        ],
+        [
+          "body:ramR:z_mm",
+          159,
+          161
+        ]
+      ],
+      "depart": [
+        [
+          "body:stakeR:z_mm",
+          12.5,
+          15.5
+        ],
+        [
+          "pinR",
+          "bankR-1",
+          8
+        ],
+        [
+          "pinR",
+          "bankR1",
+          8
+        ],
+        [
+          "body:rollR:y_mm",
+          -261,
+          -259
+        ]
+      ],
+      "contact": [
+        "dieR",
+        "headR"
+      ]
+    },
+    {
+      "axis": "proof",
+      "machine": "bench",
+      "stroke": 49.2,
+      "inputs": {
+        "setL": 1,
+        "setR": 1,
+        "open": 1
+      },
+      "outputs": {
+        "secured": 1
+      },
+      "during": [
+        [
+          "body:portal:y_mm",
+          208,
+          212
+        ],
+        [
+          "body:fold5:y_mm",
+          -32,
+          -8
+        ],
+        [
+          "body:fold5:z_mm",
+          270,
+          310
+        ],
+        [
+          "body:fold9:y_mm",
+          158,
+          170
+        ],
+        [
+          "body:stakeL:z_mm",
+          12.5,
+          15.5
+        ],
+        [
+          "pinL",
+          "bankL-1",
+          8
+        ],
+        [
+          "pinL",
+          "bankL1",
+          8
+        ],
+        [
+          "body:stakeR:z_mm",
+          12.5,
+          15.5
+        ],
+        [
+          "pinR",
+          "bankR-1",
+          8
+        ],
+        [
+          "pinR",
+          "bankR1",
+          8
+        ],
+        [
+          "jack",
+          "sill",
+          12
+        ],
+        [
+          "toeL0",
+          "headL",
+          1
+        ],
+        [
+          "toeR0",
+          "headR",
+          1
+        ]
+      ],
+      "after": [
+        [
+          "body:portal:y_mm",
+          208,
+          212
+        ],
+        [
+          "body:fold5:y_mm",
+          -32,
+          -8
+        ],
+        [
+          "body:fold5:z_mm",
+          270,
+          310
+        ],
+        [
+          "body:fold9:y_mm",
+          158,
+          170
+        ],
+        [
+          "body:stakeL:z_mm",
+          12.5,
+          15.5
+        ],
+        [
+          "pinL",
+          "bankL-1",
+          8
+        ],
+        [
+          "pinL",
+          "bankL1",
+          8
+        ],
+        [
+          "body:stakeR:z_mm",
+          12.5,
+          15.5
+        ],
+        [
+          "pinR",
+          "bankR-1",
+          8
+        ],
+        [
+          "pinR",
+          "bankR1",
+          8
+        ],
+        [
+          "body:portal:z_mm",
+          -0.3,
+          0.3
+        ]
+      ],
+      "contact": [
+        "jack",
+        "sill"
+      ]
+    }
+  ]
+}
