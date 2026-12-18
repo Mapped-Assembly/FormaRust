@@ -193,6 +193,10 @@
     <geom name="crate0" pos="0.025 -0.705 .105" size=".041 .04 .105" rgba=".89 .27 .10 1" />
     <geom name="crate1" pos="-0.39 -0.025 .105" size=".041 .04 .105" rgba=".89 .27 .10 1" />
     <geom name="crate2" pos="0.39 -0.025 .105" size=".041 .04 .105" rgba=".89 .27 .10 1" />
+    <body name="barrier" pos="-0.48 -0.705 0.11">
+      <joint name="slideGate" type="slide" axis="1 0 0" range="-0.01 0.35" />
+      <geom name="movingBox" pos="0 0 0" size="0.041 0.04 0.105" rgba=".76 .15 .43 1" mass="1" />
+    </body>
   </worldbody>
   <equality>
     <connect body1="fold9" body2="portal" anchor="0 0.048 0" solref=".003 1" />
@@ -207,5 +211,6 @@
     <position name="spreadX" joint="spreadX" kp="12000" kv="420" forcerange="-32 32" />
     <position name="rollLX" joint="rollLX" kp="12000" kv="420" forcerange="-32 32" />
     <position name="rollRX" joint="rollRX" kp="12000" kv="420" forcerange="-32 32" />
+    <position name="slideGate" joint="slideGate" kp="12000" kv="190" forcerange="-60 60" />
   </actuator>
 </mujoco>

@@ -12,7 +12,8 @@
     "stakeR": 94,
     "portal": 355,
     "fold5": 175,
-    "fold9": 315
+    "fold9": 315,
+    "barrier": 325
   },
   "rotation_rad": {
     "spread-1-1": 30,
@@ -37,5 +38,32 @@
     "fold7": 0.65,
     "fold8": 0.65,
     "fold9": 0.65
+  },
+  "coordination": {
+    "overlap_s": [
+      [
+        "spread",
+        "barrier",
+        0.25
+      ],
+      [
+        "rollL",
+        "rollR",
+        1
+      ]
+    ],
+    "crossing_mm": [
+      [
+        "spread",
+        -120,
+        170
+      ]
+    ],
+    "forbidden_geoms": [
+      "movingBox",
+      "crate0",
+      "crate1",
+      "crate2"
+    ]
   }
 }

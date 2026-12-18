@@ -35,6 +35,10 @@
     "rollRX": [
       350,
       230
+    ],
+    "slideGate": [
+      340,
+      400
     ]
   },
   "units": {
@@ -554,5 +558,14 @@
     "spreadX": -350,
     "rollLX": -350,
     "rollRX": -350
+  },
+  "traffic": {
+    "body": "barrier",
+    "axis": "slideGate",
+    "default": "close",
+    "commands": {
+      "close": 330,
+      "open": 0
+    }
   }
 }

@@ -13,6 +13,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from embodied_p8 import Json, digest, save
+from live_travel import companion, navigate, position, transit_action
 from physical_sandboxes import HOST, LIMIT, public_order
 from planar_travel import check_clearance, compile_routes
 
@@ -69,10 +70,12 @@ def prepare(root: Path, folder: Path, spec: Json) -> None:
         for key, (maximum, rate) in spec["axes"].items()
     ]
     definition = {"machine_id": "workcell", "axes": axes}
-    actions = []
+    actions = [transit_action(spec)] if "traffic" in spec else []
     for op in spec["capabilities"]:
         key = op["axis"]
         for mode, axis, target in phases(op):
+            if "traffic" in spec and "axes" in op.get("carrier", {}) and mode not in ("during", "after"):
+                continue
             press = mode == "during"
             actions.append(
                 {
@@ -240,7 +243,7 @@ def validate(result: Json, op: Json, mode: str) -> None:
                     raise ValueError("Body outside declared bounds")
 
 
-def run(binary: Path, root: Path, output: Path, seed: int = 0) -> Json:
+def run(binary: Path, root: Path, output: Path, seed: int = 0, control: Path | None = None) -> Json:
     """Replan after each verified stroke and release, in one continuous engine."""
     spec = json.loads((root / "cell.json").read_text())
     compile_routes(ET.parse(root / "cell.xml"), spec)
@@ -279,6 +282,7 @@ def run(binary: Path, root: Path, output: Path, seed: int = 0) -> Json:
     bindings = {digest(f"{seed}:op:{op['axis']}".encode()): op for op in spec["capabilities"]}
     timeline = []
     session = {"trace": {"timeline": timeline}, "decisions": [], "protocol_completed": False}
+    session["travel"] = []
     cmd = [
         str(binary),
         "interactive",
@@ -299,6 +303,24 @@ def run(binary: Path, root: Path, output: Path, seed: int = 0) -> Json:
             timeline.append({"command": command, "result": result, "tool": command["op"]})
             return result
 
+        def dispatch(action: str, parameters: Json) -> Json:
+            """Dispatch against the latest measured native revision."""
+            ident = (timeline[-1]["result"]["observation"] if timeline else obs)["identity"]
+            return call(
+                {
+                    "op": "dispatch",
+                    "record_observations": True,
+                    "action": {
+                        "action_id": action,
+                        "request_id": f"run-{len(timeline)}",
+                        "parameters": parameters,
+                        "epoch": ident["epoch"],
+                        "expected_revision": ident["runtime_revision"],
+                    },
+                }
+            )
+
+        staged = None
         try:
             session["engine"] = json.loads(child.stdout.readline())
             session["initial"] = call({"op": "observe"})
@@ -321,26 +343,32 @@ def run(binary: Path, root: Path, output: Path, seed: int = 0) -> Json:
                 action_id = answer["route"][0]
                 op = bindings[action_id]
                 public = next(o for o in order["operations"] if o["id"] == action_id)
-                for mode, _, _ in phases(op):
-                    action = op["axis"] + "-" + mode
-                    ident = obs["identity"]
-                    result = call(
-                        {
-                            "op": "dispatch",
-                            "record_observations": True,
-                            "action": {
-                                "action_id": action,
-                                "request_id": f"run-{len(timeline)}",
-                                "parameters": {},
-                                "epoch": ident["epoch"],
-                                "expected_revision": ident["runtime_revision"],
-                            },
-                        }
+                live = "traffic" in spec and "axes" in op.get("carrier", {})
+                if staged is not None and action_id != staged:
+                    raise ValueError("Production plan changed while a carrier was staged")
+                if live and staged is None:
+                    batch = [op]
+                    if companion(order, answer["route"], bindings):
+                        staged = answer["route"][1]
+                        batch.append(bindings[staged])
+                    obs = navigate(
+                        spec, batch, "approach", obs, session["travel"], dispatch, validate, control
                     )
+                elif staged is not None:
+                    travel = op["carrier"]
+                    if math.dist(position(obs, travel["body"]), travel["goal_mm"]) > 1:
+                        raise ValueError("Staged carrier left its dock")
+                    staged = None
+                for mode, _, _ in phases(op):
+                    if live and mode not in ("during", "after"):
+                        continue
+                    result = dispatch(op["axis"] + "-" + mode, {})
                     validate(result, op, mode)
                     if "axes" in op.get("carrier", {}):
                         check_clearance(op["carrier"], result["recorded_observations"], obs)
                     obs = result["observation"]
+                if live:
+                    obs = navigate(spec, [op], "depart", obs, session["travel"], dispatch, validate, control)
                 output_id = next(iter(public["outputs"]))
                 members = [body for k in public["inputs"] for body in lots.pop(k)]
                 if output_id in lots:
@@ -362,6 +390,7 @@ def run(binary: Path, root: Path, output: Path, seed: int = 0) -> Json:
         "passed": session["protocol_completed"] and replay["passed"] and not session.get("failure"),
         "engine": session.get("engine"),
         "lots": lots,
+        "travel": session["travel"],
         "routes_mm": {
             op["axis"]: op["carrier"]["path"]
             for op in spec["capabilities"]
@@ -398,8 +427,9 @@ if __name__ == "__main__":
     parser.add_argument("root", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--control", type=Path, help="Barrier command file or - for interactive prompts")
     args = parser.parse_args()
-    report = run(args.binary.resolve(), args.root, args.output, args.seed)
+    report = run(args.binary.resolve(), args.root, args.output, args.seed, args.control)
     print(json.dumps(report))
     if not report["passed"]:
         raise SystemExit(1)
