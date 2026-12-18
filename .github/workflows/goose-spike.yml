@@ -15,6 +15,9 @@ on:
       - 'scripts/check-embodied-p9.py'
       - 'scripts/run-embodied-p9.py'
       - 'scripts/run-production.py'
+      - 'fixtures/assembly/**'
+      - 'scripts/servo_assembly.py'
+      - 'scripts/check_servo_assembly.py'
       - 'scripts/physical_sandboxes.py'
       - 'scripts/test_physical_sandboxes.py'
       - 'scripts/assemble-locator.py'
@@ -145,6 +148,17 @@ jobs:
         with:
           name: golden-epic-spacer-batch
           path: /tmp/spacers/
+          retention-days: 14
+      - name: Prove native assembly and reject a disconnected anchor
+        if: runner.os == 'Linux'
+        env:
+          LD_LIBRARY_PATH: /tmp/forma-mujoco
+        run: python scripts/check_servo_assembly.py target/release/forma-service fixtures/assembly /tmp/assembly
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os == 'Linux'
+        with:
+          name: native-assembly
+          path: /tmp/assembly/
           retention-days: 14
       - name: Run three opaque orders in fresh native sessions and verify replay
         if: runner.os == 'Linux'

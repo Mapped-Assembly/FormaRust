@@ -1,0 +1,116 @@
+<mujoco model="field-cell">
+  <compiler angle="radian" />
+  <option timestep=".001" integrator="implicitfast" iterations="80" cone="elliptic" />
+  <default>
+    <geom type="box" friction=".33 .003 .0001" solref=".004 1" solimp=".95 .99 .001" density="120" />
+  </default>
+  <worldbody>
+    <geom name="ground" pos="0 0 -0.015" size="0.46 0.93 0.015" rgba=".28 .35 .39 1" />
+    <body name="frameL" pos="-0.16 -0.52 0">
+      <freejoint />
+      <geom name="soleL" pos="0 0 0.006" size="0.04 0.18 0.006" rgba=".33 .43 .53 1" />
+      <geom name="postL-1" pos="0 -0.145 0.12" size="0.008 0.011 0.108" rgba=".1 .52 .78 1" />
+      <geom name="postL1" pos="0 0.145 0.12" size="0.008 0.011 0.108" rgba=".1 .52 .78 1" />
+      <geom name="panelL" pos="0 0 0.12" size="0.002 0.134 0.101" rgba=".45 .71 .74 1" />
+      <geom name="beamL" pos="0 0 0.234" size="0.023 0.18 0.006" rgba=".33 .43 .53 1" />
+      <geom name="channelL" pos="-0.023 0 0.248" size="0.004 0.18 0.02" rgba=".1 .52 .78 1" />
+      <geom name="lipL" pos="-0.009 0 0.261" size="0.011 0.18 0.006" rgba=".1 .52 .78 1" />
+      <geom name="endL" pos="0 -0.185 0.247" size="0.017 0.005 0.007" rgba=".98 .52 .11 1" />
+    </body>
+    <geom name="stopL" pos="-0.16 0.191 0.007" size="0.034 0.011 0.007" rgba="0.5 0.58 0.65 1" />
+    <geom name="guideL-1" pos="-0.205 0 0.006" size="0.004 0.207 0.006" rgba=".33 .43 .53 1" />
+    <geom name="guideL1" pos="-0.115 0 0.006" size="0.004 0.207 0.006" rgba=".33 .43 .53 1" />
+    <body name="feedL" pos="-0.16 -0.738 0.009">
+      <joint name="feedL" type="slide" axis="0 1 0" damping="2" range="-0.01 0.56" />
+      <geom name="feedL" pos="0 0 0" size="0.029 0.018 0.007" rgba=".98 .52 .11 1" mass=".4" />
+      <geom name="carriageL" pos="-0.102 -0.012 0.045" size="0.033 0.049 0.016" rgba=".92 .49 .10 1" mass="0" />
+      <geom name="drivearmL" pos="-0.05 -0.014 0.040" size="0.055 0.015 0.009" rgba=".57 .66 .75 1" mass="0" />
+      <geom name="toolL" pos="0 -0.014 0.02" size="0.015 0.012 0.014" rgba=".92 .49 .10 1" mass="0" />
+    </body>
+    <body name="dogL" pos="-0.252 0 0.021">
+      <joint name="railL" type="slide" axis="1 0 0" range="0 .061" frictionloss="1.1" damping="5" />
+      <geom name="barL" pos="0 0 0" size="0.014 0.16 0.007" rgba=".92 .22 .08 1" mass=".12" />
+    </body>
+    <body name="lockL" pos="-0.301 0 0.021">
+      <joint name="lockL" type="slide" axis="1 0 0" damping="2" range="-0.01 0.098" />
+      <geom name="lockL" pos="0 0 0" size="0.012 0.142 0.006" rgba=".1 .67 .54 1" mass=".4" />
+    </body>
+    <geom name="standL" pos="-0.15 0.506 0.12" size="0.022 0.322 0.12" rgba=".33 .43 .53 1" />
+    <body name="frameR" pos="0.16 -0.52 0">
+      <freejoint />
+      <geom name="soleR" pos="0 0 0.006" size="0.04 0.18 0.006" rgba=".33 .43 .53 1" />
+      <geom name="postR-1" pos="0 -0.145 0.12" size="0.008 0.011 0.108" rgba=".1 .52 .78 1" />
+      <geom name="postR1" pos="0 0.145 0.12" size="0.008 0.011 0.108" rgba=".1 .52 .78 1" />
+      <geom name="panelR" pos="0 0 0.12" size="0.002 0.134 0.101" rgba=".45 .71 .74 1" />
+      <geom name="beamR" pos="0 0 0.234" size="0.023 0.18 0.006" rgba=".33 .43 .53 1" />
+      <geom name="channelR" pos="0.023 0 0.248" size="0.004 0.18 0.02" rgba=".1 .52 .78 1" />
+      <geom name="lipR" pos="0.009 0 0.261" size="0.011 0.18 0.006" rgba=".1 .52 .78 1" />
+      <geom name="endR" pos="0 -0.185 0.247" size="0.017 0.005 0.007" rgba=".98 .52 .11 1" />
+    </body>
+    <geom name="stopR" pos="0.16 0.191 0.007" size="0.034 0.011 0.007" rgba="0.5 0.58 0.65 1" />
+    <geom name="guideR-1" pos="0.115 0 0.006" size="0.004 0.207 0.006" rgba=".33 .43 .53 1" />
+    <geom name="guideR1" pos="0.205 0 0.006" size="0.004 0.207 0.006" rgba=".33 .43 .53 1" />
+    <body name="feedR" pos="0.16 -0.738 0.009">
+      <joint name="feedR" type="slide" axis="0 1 0" damping="2" range="-0.01 0.56" />
+      <geom name="feedR" pos="0 0 0" size="0.029 0.018 0.007" rgba=".98 .52 .11 1" mass=".4" />
+      <geom name="carriageR" pos="0.102 -0.012 0.045" size="0.033 0.049 0.016" rgba=".92 .49 .10 1" mass="0" />
+      <geom name="drivearmR" pos="0.05 -0.014 0.040" size="0.055 0.015 0.009" rgba=".57 .66 .75 1" mass="0" />
+      <geom name="toolR" pos="0 -0.014 0.02" size="0.015 0.012 0.014" rgba=".92 .49 .10 1" mass="0" />
+    </body>
+    <body name="dogR" pos="0.252 0 0.021">
+      <joint name="railR" type="slide" axis="-1 0 0" range="0 .061" frictionloss="1.1" damping="5" />
+      <geom name="barR" pos="0 0 0" size="0.014 0.16 0.007" rgba=".92 .22 .08 1" mass=".12" />
+    </body>
+    <body name="lockR" pos="0.301 0 0.021">
+      <joint name="lockR" type="slide" axis="-1 0 0" damping="2" range="-0.01 0.098" />
+      <geom name="lockR" pos="0 0 0" size="0.012 0.142 0.006" rgba=".1 .67 .54 1" mass=".4" />
+    </body>
+    <geom name="standR" pos="0.15 0.506 0.12" size="0.022 0.322 0.12" rgba=".33 .43 .53 1" />
+    <body name="roof" pos="0 0.51 0.24">
+      <freejoint />
+      <geom name="edgeL" pos="-0.15 0 0.006" size="0.026 0.18 0.006" rgba=".98 .52 .11 1" />
+      <geom name="slopeL" pos="-0.065 0 0.051" size="0.076 0.18 0.005" rgba=".93 .77 .45 1" euler="0 -0.5 0" />
+      <geom name="edgeR" pos="0.15 0 0.006" size="0.026 0.18 0.006" rgba=".98 .52 .11 1" />
+      <geom name="slopeR" pos="0.065 0 0.051" size="0.076 0.18 0.005" rgba=".93 .77 .45 1" euler="0 0.5 0" />
+      <geom name="ridge" pos="0 0 0.077" size="0.017 0.18 0.009" rgba=".98 .52 .11 1" />
+    </body>
+    <body name="cap" pos="0 0.741 0.318">
+      <joint name="cap" type="slide" axis="0 -1 0" damping="2" range="-0.01 0.565" />
+      <geom name="cap" pos="0 0 0" size="0.021 0.02 0.007" rgba=".1 .52 .78 1" mass=".4" />
+      <geom name="yoke" pos="0 0 0.133" size="0.27 0.019 0.012" rgba=".15 .23 .33 1" mass="0" />
+      <geom name="mast" pos="0 0 0.069" size="0.013 0.012 0.063" rgba=".57 .66 .75 1" mass="0" />
+      <geom name="head" pos="0 0 0.145" size="0.044 0.029 0.02" rgba=".13 .75 .63 1" mass="0" />
+    </body>
+    <body name="proof" pos="0 0 0.037">
+      <joint name="proof" type="slide" axis="0 0 1" damping="2" range="-0.01 0.285" />
+      <geom name="proof" pos="0 0 0" size="0.012 0.12 0.013" rgba=".92 .22 .08 1" mass=".4" />
+    </body>
+    <geom name="trackL" pos="-0.262 -0.51 0.018" size="0.015 0.345 0.018" rgba=".15 .23 .33 1" mass="0" />
+    <geom name="socketL" pos="-0.38 0 0.031" size="0.048 0.158 0.031" rgba=".15 .23 .33 1" mass="0" />
+    <geom name="sockettopL" pos="-0.38 0 0.065" size="0.043 0.15 0.004" rgba=".13 .75 .63 1" mass="0" />
+    <geom name="fixtureL-1" pos="-0.241 -0.156 0.006" size="0.03 0.009 0.006" rgba=".57 .66 .75 1" mass="0" />
+    <geom name="linerL-1" pos="-0.38 -0.084 0.038" size="0.075 0.012 0.009" rgba=".57 .66 .75 1" mass="0" />
+    <geom name="fixtureL1" pos="-0.241 0.156 0.006" size="0.03 0.009 0.006" rgba=".57 .66 .75 1" mass="0" />
+    <geom name="linerL1" pos="-0.38 0.084 0.038" size="0.075 0.012 0.009" rgba=".57 .66 .75 1" mass="0" />
+    <geom name="postrailL" pos="-0.24 0.8 0.204" size="0.019 0.019 0.204" rgba=".15 .23 .33 1" mass="0" />
+    <geom name="railL" pos="-0.24 0.486 0.423" size="0.016 0.347 0.014" rgba=".57 .66 .75 1" mass="0" />
+    <geom name="trackR" pos="0.262 -0.51 0.018" size="0.015 0.345 0.018" rgba=".15 .23 .33 1" mass="0" />
+    <geom name="socketR" pos="0.38 0 0.031" size="0.048 0.158 0.031" rgba=".15 .23 .33 1" mass="0" />
+    <geom name="sockettopR" pos="0.38 0 0.065" size="0.043 0.15 0.004" rgba=".13 .75 .63 1" mass="0" />
+    <geom name="fixtureR-1" pos="0.241 -0.156 0.006" size="0.03 0.009 0.006" rgba=".57 .66 .75 1" mass="0" />
+    <geom name="linerR-1" pos="0.38 -0.084 0.038" size="0.075 0.012 0.009" rgba=".57 .66 .75 1" mass="0" />
+    <geom name="fixtureR1" pos="0.241 0.156 0.006" size="0.03 0.009 0.006" rgba=".57 .66 .75 1" mass="0" />
+    <geom name="linerR1" pos="0.38 0.084 0.038" size="0.075 0.012 0.009" rgba=".57 .66 .75 1" mass="0" />
+    <geom name="postrailR" pos="0.24 0.8 0.204" size="0.019 0.019 0.204" rgba=".15 .23 .33 1" mass="0" />
+    <geom name="railR" pos="0.24 0.486 0.423" size="0.016 0.347 0.014" rgba=".57 .66 .75 1" mass="0" />
+    <geom name="jackbase" pos="0 0 0.009" size="0.04 0.134 0.009" rgba=".15 .23 .33 1" mass="0" />
+  </worldbody>
+  <actuator>
+    <position name="feedL" joint="feedL" kp="8000" kv="95" forcerange="-40 40" />
+    <position name="lockL" joint="lockL" kp="8000" kv="95" forcerange="-25 25" />
+    <position name="feedR" joint="feedR" kp="8000" kv="95" forcerange="-40 40" />
+    <position name="lockR" joint="lockR" kp="8000" kv="95" forcerange="-25 25" />
+    <position name="cap" joint="cap" kp="8000" kv="95" forcerange="-35 35" />
+    <position name="proof" joint="proof" kp="8000" kv="95" forcerange="-26 26" />
+  </actuator>
+</mujoco>
