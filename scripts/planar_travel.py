@@ -75,6 +75,21 @@ def compile_routes(xml: ET.ElementTree, spec: Json) -> None:
     """Resolve declared static world boxes and compile reversible carrier moves."""
     fixed = {g.attrib["name"]: g for g in xml.findall("worldbody/geom")}
     bases = {b.attrib["name"]: b for b in xml.findall("worldbody/body")}
+    if "traffic" in spec:
+        gate = spec["traffic"]
+        base = bases[gate["body"]]
+        gate["origin_mm"] = vector(base, "pos")[:2]
+        (geom,) = base.findall("geom")
+        (joint,) = base.findall("joint")
+        if (
+            geom.get("type", "box") != "box"
+            or vector(geom, "pos") != [0, 0, 0]
+            or joint.get("type") != "slide"
+            or joint.get("name") != gate["axis"]
+            or joint.get("axis") != "1 0 0"
+        ):
+            raise ValueError("Expected centered X-slide barrier")
+        gate["half_mm"] = vector(geom, "size")[:2]
     for op in spec["capabilities"]:
         travel = op.get("carrier", {})
         if "axes" not in travel:
@@ -117,6 +132,7 @@ def compile_routes(xml: ET.ElementTree, spec: Json) -> None:
             u, v, _ = vector(geom, "size")
             boxes.append((a - u - half_x, b - v - half_y, a + u + half_x, b + v + half_y))
         inflated = [(a - pad, b - pad, c + pad, d + pad) for a, b, c, d in boxes]
+        travel["reachable"] = tuple(bounds)
         path = route(start, goal, tuple(bounds), inflated)
         if len(path) < 2:
             raise ValueError("Carrier requires nonzero travel")

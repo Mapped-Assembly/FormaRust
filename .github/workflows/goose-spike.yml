@@ -17,6 +17,8 @@ on:
       - 'scripts/run-production.py'
       - 'fixtures/assembly/**'
       - 'fixtures/mobile/**'
+      - 'scripts/live_travel.py'
+      - 'scripts/test_live_travel.py'
       - 'scripts/planar_travel.py'
       - 'scripts/test_planar_travel.py'
       - 'scripts/servo_assembly.py'
@@ -165,7 +167,9 @@ jobs:
           retention-days: 14
       - name: Check unobstructed, shifted and blocked planar paths
         if: runner.os == 'Linux'
-        run: python scripts/test_planar_travel.py
+        run: |
+          python scripts/test_planar_travel.py
+          python scripts/test_live_travel.py
       - name: Verify mobile deployment, rolling travel and anchor reactions
         if: runner.os == 'Linux'
         env:

@@ -1,4 +1,4 @@
-# P1.3 mobile deployment with static obstacle avoidance
+# P1.4 mobile deployment with a moving barrier
 
 This scale experiment starts with a pleated canopy kit and two separate stakes. The kit includes a fixed rear support, a guided front portal, a sill, forked feet and a fabric strip assembly attached at both ends. Both stakes start 10 mm into prepared pilot slots. All parts, three robots and a separate test jack exist at reset.
 
@@ -8,11 +8,26 @@ Use the [native Linux build instructions](../../docs/physical-sandboxes.md) with
 
 ```sh
 python scripts/test_planar_travel.py
+python scripts/test_live_travel.py
 python scripts/servo_assembly.py target/release/forma-service fixtures/mobile /tmp/one-mobile --seed 0
 python scripts/check_servo_assembly.py target/release/forma-service fixtures/mobile /tmp/mobile
 ```
 
 Inspect report.json and session.json.gz in each output. The suite runs two successful orders and a fault injection. Every run must reproduce in a fresh native session.
+
+## Operate the barrier
+
+Run the native session with operator prompts in a terminal.
+
+```sh
+python scripts/servo_assembly.py target/release/forma-service fixtures/mobile /tmp/operator --control -
+```
+
+Type `close` at the first prompt. Press Enter to hold that setting. Type `open` at the third prompt to retract the barrier while the center carrier continues around the opposite side. To compare with an unobstructed left detour, keep the barrier open from the beginning. End of input and unknown commands stop the trial. A command that would sweep through a reserved leg or parked robot is rejected.
+
+For external control, pass a file path in place of `-` and atomically replace the file with one of the two command names. Without an operator source the fixture defaults to `close`. The physical slide starts open. The named command selects a bounded position target and the actuator moves concurrently with carrier travel. It never writes a body pose.
+
+The controller polls once per leg. It waits for each native receipt before revising the next move. An operator cannot interrupt a stroke or an active leg. The default trial closes the barrier during the first leg and forces a route change before the second.
 
 ## What moves
 
@@ -27,13 +42,17 @@ The center robot pushes the sill to spread the canopy from 100 to 460 mm. The fe
 
 The shared Python adapter reads the home pose and declared obstacle boxes from the native MJCF. Each planar carrier supplies two world-aligned slide axes, a docking point, allowed center bounds, conservative half extents including the tool, and a clearance margin in mm. No waypoints are stored in the fixture.
 
-Before launching FormaRust, the adapter intersects travel bounds with joint command limits and expands each static rectangle by the carrier half extents plus 16 mm of clearance. Dijkstra search on the resulting coordinate grid minimizes travel distance, then turns. Search accepts up to 24 obstacles. A blocked endpoint or disconnected grid fails before dispatch. The report stores the computed approach paths in routes_mm. Departures reverse them.
+Before launching FormaRust, the adapter intersects travel bounds with joint command limits and expands each static rectangle by the carrier half extents plus 16 mm of clearance. Dijkstra search on the resulting coordinate grid minimizes travel distance, then turns. Search accepts up to 24 obstacles. A blocked endpoint or disconnected grid fails before dispatch. The report stores the initial static paths in routes_mm. The travel array records the measured barrier center, updated plans, targets and simulation time for each dispatch. Both outbound and return routes are recomputed using the confirmed waypoint and current barrier position.
 
 Every leg requires native position feedback and measured XY arrival within 1 mm for 0.5 seconds. The adapter checks swept rectangles between recorded samples against the physical footprint and rejects observed obstacle contacts before crediting an operation. The extra planning margin absorbs tracking error. This check uses sampled data and does not guarantee continuous collision detection.
 
-All three direct approaches intersect crates. To reproduce a different route, copy the fixture to a fresh directory and change only the X position of crate0 from 0.025 to -0.025 m in cell.xml. Run the single-trial command against that directory with the same seed. The center detour changes sides. The unit suite also widens that crate to seal the corridor.
+The fixture reserves the moving barrier as an additional box. Only declared axis-aligned obstacles participate. The dynamic controller supports a single centered box on an X slide. It assumes open space for the tool stroke beyond the dock.
 
-Travel is serial and uses a known static map. Only listed world boxes participate in search. The model assumes fixed headings, independent working areas and open space for the tool stroke beyond each dock. Dynamic obstacles, live replanning and simultaneous traffic remain outside this trial.
+## Coordination
+
+The host may stage the next two planner-selected carriers in one multi-axis dispatch when the inputs and tools are ready, drives are distinct and the inflated work areas are disjoint. It withholds inventory credit until each operation completes its own stroke, release and return. A changed plan or a staged robot leaving its dock stops execution. The press strokes remain serial. There is no shared-lane negotiation or autonomous adversary.
+
+The fixture checks that the gate and a robot move together for at least 0.25 seconds, that both side robots move together for at least one second, and that the center carrier crosses from the left to the right. The evaluator computes overlap from sampled horizontal movement above 20 mm/s and rejects observed contacts with the gate or crates.
 
 ## Reuse and acceptance
 
