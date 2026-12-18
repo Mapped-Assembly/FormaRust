@@ -1,0 +1,14 @@
+{
+  "machines": ["driver", "hoist", "winch"],
+  "stock": {"anchor": 2, "frame": 1, "fly": 1, "line": 1},
+  "goal": {"shelter": 1},
+  "state_limit": 256,
+  "operations": [
+    {"id":"cover", "machine":"winch", "inputs":{"raised":1,"fly":1}, "outputs":{"shelter":1}},
+    {"id":"divert", "machine":"driver", "inputs":{"anchor":1}, "outputs":{"spare":1}},
+    {"id":"haul", "machine":"winch", "inputs":{"rigged":1}, "outputs":{"raised":1}},
+    {"id":"lift", "machine":"hoist", "inputs":{"base":1,"frame":1}, "outputs":{"raised":1}},
+    {"id":"secure", "machine":"driver", "inputs":{"anchor":2}, "outputs":{"base":1}},
+    {"id":"rig", "machine":"winch", "inputs":{"base":1,"frame":1,"line":1}, "outputs":{"rigged":1}}
+  ]
+}
