@@ -58,6 +58,8 @@ def transit_action(spec: Json) -> Json:
     """Expose only declared planar drives and one bounded environment actuator."""
     axes = {axis for op in spec["capabilities"] for axis in op.get("carrier", {}).get("axes", [])}
     axes.add(spec["traffic"]["axis"])
+    if "lateral" in spec["traffic"]:
+        axes.add(spec["traffic"]["lateral"])
     limits = {
         k: {"minimum": spec.get("minimum", {}).get(k, 0), "maximum": spec["axes"][k][0]} for k in sorted(axes)
     }
@@ -119,6 +121,43 @@ def command_for_leg(gate: Json, control: Path | None, previous: float, now: floa
     return command
 
 
+def occupied(
+    t: Json, gate: Json, load: Point, driver: Point | None, shift: float
+) -> list[tuple[float, float, float, float]]:
+    """Conservatively include the possible swept range of a single positive-X push."""
+    items = [(load, gate["half_mm"])]
+    if driver is not None:
+        items.append((driver, gate["half_driver_mm"]))
+    pad = t["clearance_mm"]
+    boxes = [(a - pad, b - pad, c + pad, d + pad) for a, b, c, d in t["blocked"]]
+    for (x, y), half in items:
+        w, h = [a + b + t["clearance_mm"] for a, b in zip(t["half_mm"], half, strict=True)]
+        boxes.append((x - w, y - h, x + w + shift, y + h))
+    return boxes
+
+
+def red_choice(carriers: list[Json], gate: Json, obs: Json, previous: float) -> str:
+    """Maximize shortest-path distance from observed positions to public docks without seeing blue plans."""
+
+    def cost(shift: float) -> float:
+        """Estimate extra travel if the load advances with the bumper."""
+        total = 0.0
+        for t in carriers:
+            current = tuple(round(x, 1) for x in position(obs, t["body"]))
+            boxes = occupied(t, gate, position(obs, gate["body"]), position(obs, gate["driver"]), shift)
+            try:
+                path = route(current, tuple(t["goal_mm"]), t["reachable"], boxes)
+            except ValueError:
+                return -math.inf
+            total += sum(math.dist(a, b) for a, b in itertools.pairwise(path))
+        return total
+
+    return max(
+        (k for k, v in gate["commands"].items() if v >= previous),
+        key=lambda k: (cost(gate["commands"][k] - previous), -gate["commands"][k]),
+    )
+
+
 def navigate(
     spec: Json,
     ops: list[Json],
@@ -147,17 +186,35 @@ def navigate(
             home = t["path"][0]
             current = tuple(x + targets[k] for x, k in zip(home, t["axes"], strict=True))
             goal = t["path"][-1] if mode == "approach" else home
-            w, h = [a + b for a, b in zip(t["half_mm"], gate["half_mm"], strict=True)]
-            x, y = before
-            pad = t["clearance_mm"]
-            dynamic = (x - w, y - h, x + w, y + h)
-            boxes = [(a - pad, b - pad, c + pad, d + pad) for a, b, c, d in [*t["blocked"], dynamic]]
+            driver = position(obs, gate["driver"]) if "driver" in gate else None
+            reserve = max(gate["commands"].values()) - targets[gate["axis"]] if gate.get("protect") else 0
+            boxes = occupied(t, gate, before, driver, reserve)
             plans[name] = route(current, goal, t["reachable"], boxes)
         if all(len(path) == 1 for path in plans.values()):
             return obs
-        command = command_for_leg(gate, control, targets[gate["axis"]], obs["time_s"])
+        previous = targets[gate["axis"]]
+        if driver is not None and control is None:
+            command = red_choice(carriers, gate, obs, previous)
+        else:
+            command = command_for_leg(gate, control, previous, obs["time_s"])
         targets[gate["axis"]] = gate["commands"][command]
         end = (gate["origin_mm"][0] + targets[gate["axis"]], gate["origin_mm"][1])
+        if driver is not None:
+            end = (before[0] + max(0, targets[gate["axis"]] - previous), before[1])
+            driver_end = (gate["driver_origin_mm"][0] + targets[gate["axis"]], gate["driver_origin_mm"][1])
+            for candidate in spec["capabilities"]:
+                other = candidate.get("carrier", {})
+                if "axes" in other:
+                    path = plans.get(other["body"], [position(obs, other["body"])])
+                    if not relative_clear(
+                        other,
+                        path[0],
+                        path[min(1, len(path) - 1)],
+                        {"half_mm": gate["half_driver_mm"]},
+                        driver,
+                        driver_end,
+                    ):
+                        raise ValueError("Conflicting carrier reservations")
         for t in carriers:
             path = plans[t["body"]]
             point = path[min(1, len(path) - 1)]

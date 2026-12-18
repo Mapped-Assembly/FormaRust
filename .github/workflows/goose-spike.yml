@@ -17,6 +17,8 @@ on:
       - 'scripts/run-production.py'
       - 'fixtures/assembly/**'
       - 'fixtures/mobile/**'
+      - 'scripts/contested.py'
+      - 'scripts/test_contested.py'
       - 'scripts/live_travel.py'
       - 'scripts/test_live_travel.py'
       - 'scripts/planar_travel.py'
@@ -170,6 +172,7 @@ jobs:
         run: |
           python scripts/test_planar_travel.py
           python scripts/test_live_travel.py
+          python scripts/test_contested.py
       - name: Verify mobile deployment, rolling travel and anchor reactions
         if: runner.os == 'Linux'
         env:
@@ -180,6 +183,25 @@ jobs:
         with:
           name: native-mobile
           path: /tmp/mobile/
+          retention-days: 14
+      - name: Verify competing teams against one simulated deadline
+        if: runner.os == 'Linux'
+        env:
+          LD_LIBRARY_PATH: /tmp/forma-mujoco
+        run: |
+          python scripts/contested.py target/release/forma-service fixtures/mobile /tmp/matches/reactive
+          python scripts/contested.py target/release/forma-service fixtures/mobile /tmp/matches/protected --protect
+          python - <<'PYTHON'
+          import json, pathlib
+          for trial, team in [('reactive', 'red'), ('protected', 'blue')]:
+              result = json.loads((pathlib.Path('/tmp/matches') / trial / 'match.json').read_text())
+              assert result['winner'] == team and result['load_motion_mm'] >= 150, result
+          PYTHON
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os == 'Linux'
+        with:
+          name: native-contest
+          path: /tmp/matches/
           retention-days: 14
       - name: Run three opaque orders in fresh native sessions and verify replay
         if: runner.os == 'Linux'

@@ -1,0 +1,85 @@
+{
+  "remove": "barrier",
+  "deadline_s": 50,
+  "traffic": {
+    "body": "cargo",
+    "driver": "rival",
+    "axis": "slideGate",
+    "lateral": "rivalY",
+    "half_driver_mm": [
+      100,
+      76
+    ],
+    "contact": [
+      "bumper",
+      "load"
+    ],
+    "commands": {
+      "hold": 0,
+      "advance": 190
+    },
+    "default": "hold",
+    "min_displacement_mm": 150
+  },
+  "axes": {
+    "slideGate": [
+      350,
+      230
+    ],
+    "rivalY": [
+      350,
+      180
+    ]
+  },
+  "minimum": {
+    "rivalY": -350,
+    "slideGate": -350
+  },
+  "servo": {
+    "kp": 12000,
+    "kv": 420,
+    "forcerange": "-32 32"
+  },
+  "opponent_geoms": [
+    "rivalDeck",
+    "rivalPack",
+    "rival-1-1",
+    "rival-11",
+    "rival1-1",
+    "rival11",
+    "bumper",
+    "load"
+  ],
+  "blue_geoms": [
+    "spreadDeck",
+    "spreadPack",
+    "spread-1-1",
+    "spread-11",
+    "spread1-1",
+    "spread11",
+    "push",
+    "rollLDeck",
+    "rollLPack",
+    "rollL-1-1",
+    "rollL-11",
+    "rollL1-1",
+    "rollL11",
+    "towerL",
+    "shaftL",
+    "dieL",
+    "armL",
+    "rollRDeck",
+    "rollRPack",
+    "rollR-1-1",
+    "rollR-11",
+    "rollR1-1",
+    "rollR11",
+    "towerR",
+    "shaftR",
+    "dieR",
+    "armR"
+  ],
+  "recovery_docks_mm": {
+    "spread": -485
+  }
+}

@@ -59,3 +59,28 @@ The fixture checks that the gate and a robot move together for at least 0.25 sec
 The [shared assembly adapter](../assembly/README.md) binds optional carrier axes to an operation. It executes guarded approach, stroke, withdrawal and departure phases. A declared tool requirement reserves a resource without consuming it. Here either press needs the opened kit. The unchanged FormaRust planner receives opaque identifiers and chooses the order. Only verified operations update the lot ledger. Travel parameters and test thresholds are fixture data.
 
 The suite measures displacement from the opening observation and integrates sampled angular speeds. It checks travel of all three bases, all twelve casters, the portal, fabric and stakes. Native guards require engagement during pressing and separation on withdrawal. The proof requires at least 12 N at the jack, 1 N on each inner fork tine, 8 N normal compression on each soil face and bounded pose and depth for 0.5 seconds. It also verifies release. Removing contact between one stake and the portal must fail the proof even when both stakes appear seated.
+
+## P1.5 contested deployment
+
+The optional match overlay replaces the moving barrier with a fourth mobile base and a free 600 g crate. Both teams use the same native clock, contact solver, 32 N propulsion limits and rolling base design. Red can hold or advance its bumper in a shared corridor. It has no actuator on the crate. The overlay supplies the available commands, geometry, scoring probes and 50 second deadline.
+
+Use the same build as above and separate output folders for each trial.
+
+```sh
+python scripts/test_contested.py
+python scripts/contested.py target/release/forma-service fixtures/mobile /tmp/reactive
+python scripts/contested.py target/release/forma-service fixtures/mobile /tmp/reserved --protect
+python scripts/contested.py target/release/forma-service fixtures/mobile /tmp/manual --control -
+```
+
+The local challenger estimates which available forward displacement maximizes shortest-path distance from observed carrier positions to public docks. It has access to the public geometry and active carrier set. It receives no blue waypoints or score probes. It breaks ties in favor of less movement. Blue either routes around current poses or uses `--protect` to reserve the potential sweep of the pushing robot and load from the start. Checkpoints, independent approaches and tool execution use the shared adapter.
+
+The interactive command `advance` drives the robot forward. A subsequent `hold` returns it to its origin while leaving the passive crate in place. Hold from reset for a no-push control. Enter retains the current command. Operator commands override red at travel boundaries.
+
+Blue wins if the verified build, load test and release finish by the deadline. Late runs continue to completion to measure recovery. Red wins for a verified late finish. A failed build, missing replay, absent push evidence after an advance or observed cross-team contact invalidates the match. The deadline is a simulation benchmark parameter. It is not a real-world safety or productivity target.
+
+Inspect match.json for the winner, elapsed and wall times, peak sampled bumper reaction, displacement, first-contact-to-dock time and inference accounting. The generated world, native package, session and report are saved beside it. An autonomous red win here means delay by a single physical push. The fixture does not model unrestricted pursuit or theft of installed components.
+
+### Optional model tactics
+
+With FIREWORKS_API_KEY set, pass `--fireworks-model MODEL_ID` for two paid calls, one per team. Both receive anonymous opening geometry. Blue chooses current occupancy or a conservative reservation. Red selects a displacement command. The host validates the indices, then FormaRust plans operations and the adapter handles motion locally. Neither team sees the other's selection. These are opening tactics only. Invalid responses abort the model trial without a local substitute. Supply `--usd-per-million INPUT OUTPUT` for a cost estimate using the selected model's rates. Without rates, cost is unknown. The local policy uses no inference.
