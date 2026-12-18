@@ -99,6 +99,9 @@ def run(
     measure: Callable[[Json, Json], tuple[Json, list[str]]] = inventory,
     catalog: Callable[[Json, Json], Json] = order,
     load_test: Callable | None = None,
+    batch: Callable | None = None,
+    policy: Callable[[Json], Json] | None = None,
+    action_limit: int | None = None,
     destination: Callable[[Json, Json, str, list[str]], tuple[str, list[float], str]] = stack_destination,
 ) -> Json:
     """Ask Rust for one batch at a time and reconcile against a fresh observation."""
@@ -203,7 +206,7 @@ def run(
             key, land, surface = destination(state, job, operation, occupied)
             part = job["parts"][key]
             source = position(state, key)
-            travel = max(land[1], source[1]) + job["lift_clearance_m"]
+            travel = max(job.get("transit_height_m", 0), max(land[1], source[1]) + job["lift_clearance_m"])
             allowed = {frozenset(pair) for pair in state["contact_pairs"]}
             allowed.update(frozenset((pad, part["geom"])) for pad in ("pad_a", "pad_b"))
             for pad, surfaces in part.get("pad_contacts", {}).items():
@@ -230,10 +233,11 @@ def run(
             state = session["initial"]["observation"]
             cartesian = session["initial"]["capabilities"]["cartesian"]["action_id"]
             act(dict(auth(), op="wait", seconds=0.2))
-            for _ in range(len(job["parts"]) + 1):
+            limit = len(job["parts"]) if action_limit is None else action_limit
+            for index in range(limit + 1):
                 stock, occupied = measure(state, job)
                 request = catalog(job, stock)
-                answer = json.loads(
+                answer = policy(request) if policy else json.loads(
                     subprocess.check_output(
                         [str(binary), "plan-production"], input=json.dumps(request), text=True, timeout=10
                     )
@@ -247,7 +251,13 @@ def run(
                 if answer["status"] != "proposed":
                     session["failure"] = answer["status"]
                     break
-                transfer(answer["route"][0], occupied)
+                if index == limit:
+                    session["failure"] = "action_limit"
+                    break
+                if batch is None:
+                    transfer(answer["route"][0], occupied)
+                else:
+                    batch(answer["route"][0], transfer, lambda: state, session)
                 actual, _ = measure(state, job)
                 if actual != answer["expected"]:
                     raise RuntimeError("Inventory reconciliation failed")
