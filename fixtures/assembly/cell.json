@@ -1,0 +1,358 @@
+{
+  "axes": {
+    "feedL": [
+      550,
+      180
+    ],
+    "lockL": [
+      88,
+      60
+    ],
+    "feedR": [
+      550,
+      180
+    ],
+    "lockR": [
+      88,
+      60
+    ],
+    "cap": [
+      555,
+      125
+    ],
+    "proof": [
+      275,
+      100
+    ]
+  },
+  "goal": {
+    "tested": 1
+  },
+  "capabilities": [
+    {
+      "axis": "proof",
+      "machine": "load-cell",
+      "stroke": 266.4,
+      "inputs": {
+        "joined": 1
+      },
+      "outputs": {
+        "tested": 1
+      },
+      "during": [
+        [
+          "barL",
+          "soleL",
+          5
+        ],
+        [
+          "lipL",
+          "edgeL",
+          5
+        ],
+        [
+          "body:frameL:z_mm",
+          0.8,
+          3.2
+        ],
+        [
+          "body:frameL:x_mm",
+          -162,
+          -158
+        ],
+        [
+          "barR",
+          "soleR",
+          5
+        ],
+        [
+          "lipR",
+          "edgeR",
+          5
+        ],
+        [
+          "body:frameR:z_mm",
+          0.8,
+          3.2
+        ],
+        [
+          "body:frameR:x_mm",
+          158,
+          162
+        ],
+        [
+          "proof",
+          "ridge",
+          19
+        ],
+        [
+          "body:roof:z_mm",
+          243,
+          247
+        ]
+      ],
+      "after": [
+        [
+          "ground",
+          "soleL",
+          0.5
+        ],
+        [
+          "beamL",
+          "edgeL",
+          0.2
+        ],
+        [
+          "body:dogL:x_mm",
+          -192.2,
+          -189.8
+        ],
+        [
+          "body:frameL:z_mm",
+          -1,
+          1
+        ],
+        [
+          "body:frameL:y_mm",
+          -2,
+          2
+        ],
+        [
+          "ground",
+          "soleR",
+          0.5
+        ],
+        [
+          "beamR",
+          "edgeR",
+          0.2
+        ],
+        [
+          "body:dogR:x_mm",
+          189.8,
+          192.2
+        ],
+        [
+          "body:frameR:z_mm",
+          -1,
+          1
+        ],
+        [
+          "body:frameR:y_mm",
+          -2,
+          2
+        ],
+        [
+          "body:roof:y_mm",
+          -3,
+          3
+        ],
+        [
+          "body:roof:z_mm",
+          239,
+          241
+        ]
+      ],
+      "contact": [
+        "proof",
+        "ridge"
+      ]
+    },
+    {
+      "axis": "cap",
+      "machine": "C",
+      "stroke": 541.0,
+      "inputs": {
+        "top": 1,
+        "L-locked": 1,
+        "R-locked": 1
+      },
+      "outputs": {
+        "joined": 1
+      },
+      "during": [
+        [
+          "body:roof:y_mm",
+          -3,
+          3
+        ]
+      ],
+      "after": [
+        [
+          "body:roof:y_mm",
+          -3,
+          3
+        ],
+        [
+          "edgeL",
+          "beamL",
+          0.2
+        ],
+        [
+          "edgeR",
+          "beamR",
+          0.2
+        ]
+      ],
+      "contact": [
+        "cap",
+        "ridge"
+      ]
+    },
+    {
+      "axis": "lockR",
+      "machine": "R",
+      "stroke": 84.6,
+      "inputs": {
+        "R-seated": 1,
+        "R-dog": 1
+      },
+      "outputs": {
+        "R-locked": 1
+      },
+      "during": [
+        [
+          "lockR",
+          "barR",
+          0.3
+        ]
+      ],
+      "after": [
+        [
+          "body:dogR:x_mm",
+          189.8,
+          192.2
+        ],
+        [
+          "body:frameR:y_mm",
+          -2,
+          2
+        ]
+      ],
+      "contact": [
+        "lockR",
+        "barR"
+      ]
+    },
+    {
+      "axis": "feedR",
+      "machine": "R",
+      "stroke": 540.6,
+      "inputs": {
+        "R-wall": 1
+      },
+      "outputs": {
+        "R-seated": 1
+      },
+      "during": [
+        [
+          "feedR",
+          "soleR",
+          0.3
+        ],
+        [
+          "stopR",
+          "soleR",
+          0.3
+        ]
+      ],
+      "after": [
+        [
+          "body:frameR:y_mm",
+          -1.6,
+          1.6
+        ],
+        [
+          "ground",
+          "soleR",
+          0.25
+        ]
+      ],
+      "contact": [
+        "feedR",
+        "soleR"
+      ]
+    },
+    {
+      "axis": "lockL",
+      "machine": "L",
+      "stroke": 84.6,
+      "inputs": {
+        "L-seated": 1,
+        "L-dog": 1
+      },
+      "outputs": {
+        "L-locked": 1
+      },
+      "during": [
+        [
+          "lockL",
+          "barL",
+          0.3
+        ]
+      ],
+      "after": [
+        [
+          "body:dogL:x_mm",
+          -192.2,
+          -189.8
+        ],
+        [
+          "body:frameL:y_mm",
+          -2,
+          2
+        ]
+      ],
+      "contact": [
+        "lockL",
+        "barL"
+      ]
+    },
+    {
+      "axis": "feedL",
+      "machine": "L",
+      "stroke": 540.6,
+      "inputs": {
+        "L-wall": 1
+      },
+      "outputs": {
+        "L-seated": 1
+      },
+      "during": [
+        [
+          "feedL",
+          "soleL",
+          0.3
+        ],
+        [
+          "stopL",
+          "soleL",
+          0.3
+        ]
+      ],
+      "after": [
+        [
+          "body:frameL:y_mm",
+          -1.6,
+          1.6
+        ],
+        [
+          "ground",
+          "soleL",
+          0.25
+        ]
+      ],
+      "contact": [
+        "feedL",
+        "soleL"
+      ]
+    }
+  ],
+  "units": {
+    "L-wall": "frameL",
+    "R-wall": "frameR",
+    "top": "roof",
+    "L-dog": "dogL",
+    "R-dog": "dogR"
+  }
+}

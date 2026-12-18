@@ -1,0 +1,347 @@
+"""Plan and verify single-stroke operations in a pinned native workcell."""
+
+from __future__ import annotations
+
+import argparse
+import gzip
+import itertools
+import json
+import shutil
+import subprocess
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+from embodied_p8 import Json, digest, save
+from physical_sandboxes import HOST, LIMIT, public_order
+
+
+def predicates(rows: list[list]) -> list[Json]:
+    """Compile contact minima and scalar intervals into native dwell guards."""
+    result = []
+    for a, b, bound in rows:
+        if isinstance(b, str):
+            key = "contact:" + json.dumps(sorted((a, b)), separators=(",", ":"))
+            result.append({"observation": key, "operator": "gte", "value": bound})
+        else:
+            result.extend(
+                [
+                    {"observation": a, "operator": "gte", "value": b},
+                    {"observation": a, "operator": "lte", "value": bound},
+                ]
+            )
+    return result
+
+
+def prepare(root: Path, folder: Path, spec: Json) -> None:
+    """Generate a machine package and observation scope for named linear actuators."""
+    folder.mkdir(parents=True)
+    shutil.copyfile(root / "cell.xml", folder / "model.xml")
+    xml = ET.parse(folder / "model.xml")
+    axes = [
+        {"axis_id": key, "minimum": 0, "maximum": maximum, "max_rate": rate, "unit": "mm", "neutral": 0}
+        for key, (maximum, rate) in spec["axes"].items()
+    ]
+    definition = {"machine_id": "workcell", "axes": axes}
+    actions = []
+    for op in spec["capabilities"]:
+        key = op["axis"]
+        for mode in ("during", "after"):
+            press = mode == "during"
+            actions.append(
+                {
+                    "action_id": key + "-" + mode,
+                    "handler": "move",
+                    "parameters": {},
+                    "parameter_axes": {},
+                    "tool_parameters": [],
+                    "targets": {key: op["stroke"] if press else 0},
+                    "rates": {},
+                    "completion": {
+                        "source": "simulated",
+                        "positions": True,
+                        "tolerance": 3.5 if press else 0.8,
+                        "conditions": predicates(op[mode]),
+                        "dwell_s": 0.5,
+                        "timeout_s": 8,
+                    },
+                }
+            )
+    config = {
+        "format": "forma.mujoco-joints",
+        "version": 1,
+        "definition": definition,
+        "model": "model.xml",
+        "artifacts": [{"path": "model.xml", "sha256": digest((folder / "model.xml").read_bytes())}],
+        "bindings": {k: {"joint": k, "actuator": k, "control": "position"} for k in spec["axes"]},
+        "physical_limits": {
+            "penetration_mm": 2,
+            "joint_linear_mm": 1,
+            "joint_angular_degree": 1,
+            "check_gravity_at_neutral": True,
+        },
+        "interactive_actions": [a["action_id"] for a in actions],
+    }
+    pin = digest(json.dumps(config, sort_keys=True, separators=(",", ":")).encode())
+    save(folder / "configuration.json", config)
+    save(
+        folder / "machine-package.json",
+        {
+            "format": "forma.machine-package",
+            "version": 1,
+            "definition": definition,
+            "adapter": {"configuration_sha256": pin},
+            "actions": actions,
+        },
+    )
+    assets, instances = [], []
+    for body in xml.findall("worldbody/body"):
+        key = body.attrib["name"]
+        pos = list(map(float, body.attrib["pos"].split()))
+        spans = [0.0, 0.0, 0.0]
+        for geom in body.findall("geom"):
+            for i, (p, h) in enumerate(
+                zip(geom.attrib["pos"].split(), geom.attrib["size"].split(), strict=True)
+            ):
+                spans[i] = max(spans[i], 2 * (abs(float(p)) + float(h)))
+        assets.append(
+            {
+                "id": key + "-asset",
+                "source_digest": digest(ET.tostring(body)),
+                "dimensions_xyz_m": spans,
+                "project_revision": None,
+            }
+        )
+        instances.append(
+            {
+                "id": key,
+                "name": key,
+                "visible": True,
+                "asset_id": key + "-asset",
+                "parent_id": None,
+                "cloud_version_id": None,
+                "transform": {"translation_m": [pos[0], pos[2], -pos[1]], "rotation_xyz_deg": [0, 0, 0]},
+            }
+        )
+    scene = {
+        "schema_version": "0.1.0",
+        "id": "cell",
+        "revision": 0,
+        "coordinates": {"units": "m", "up_axis": "Y", "handedness": "right"},
+        "room_width_depth_height_m": [3, 3, 3],
+        "assets": assets,
+        "instances": instances,
+        "regions": [],
+        "source_oi": None,
+    }
+    request = {
+        "identity": {
+            "epoch": "trial",
+            "runtime_revision": 0,
+            "scene_revision": 0,
+            "configuration_sha256": pin,
+        },
+        "scene": scene,
+        "frame": {
+            "model_frame": "model",
+            "scene_frame": "scene",
+            "rotation": [[1, 0, 0], [0, 0, 1], [0, -1, 0]],
+            "translation_m": [0, 0, 0],
+        },
+        "scope": {
+            "bodies": {o["id"]: o["id"] for o in instances},
+            "axes": list(spec["axes"]),
+            "geoms": [g.attrib["name"] for g in xml.findall("worldbody//geom")],
+        },
+    }
+    save(folder / "observation.json", request)
+
+
+def validate(result: Json, op: Json, mode: str) -> None:
+    """Check measured contact, contiguous dwell and independent feedback on a stroke."""
+    receipt = result["receipt"]
+    if receipt["status"] != "completed" or not result["feedback_valid"]:
+        raise ValueError(f"{receipt['action_id']}: {receipt['status']} {receipt['error']}")
+    samples = result["recorded_observations"]
+    if not samples or not result["completion"] or result["completion"]["dwell_s"] < 0.499:
+        raise ValueError("Missing physical dwell")
+
+    def force(o: Json, a: str, b: str) -> float:
+        """Read a geometry-pair reaction irrespective of engine contact ordering."""
+        return sum(
+            v
+            for pair, v in zip(o["contact_pairs"], o["contact_pair_force_n"], strict=True)
+            if set(pair) == {a, b}
+        )
+
+    if mode == "during" and not any(force(s, *op["contact"]) > 0.01 for s in samples):
+        raise ValueError("Stroke never engaged its workpiece")
+    tail = [s for s in samples if samples[-1]["time_s"] - s["time_s"] <= 0.5]
+    if tail[-1]["time_s"] - tail[0]["time_s"] < 0.46 or any(
+        not 0 < b["time_s"] - a["time_s"] <= 0.021 for a, b in itertools.pairwise(tail)
+    ):
+        raise ValueError("Incomplete dwell samples")
+    for s in tail:
+        if mode == "after" and force(s, *op["contact"]) > 0.01:
+            raise ValueError("Tool still touching workpiece")
+        for a, b, c in op[mode]:
+            if isinstance(b, str):
+                if not force(s, a, b) >= c:
+                    raise ValueError("Support reaction below minimum")
+            else:
+                _, name, axis = a.split(":")
+                x, y, z = s["objects"][name]["body_origin_scene_m"]
+                value = {"x_mm": x * 1000, "y_mm": -z * 1000, "z_mm": y * 1000}[axis]
+                if not b <= value <= c:
+                    raise ValueError("Body outside declared bounds")
+
+
+def run(binary: Path, root: Path, output: Path, seed: int = 0) -> Json:
+    """Replan after each verified stroke and release, in one continuous engine."""
+    spec = json.loads((root / "cell.json").read_text())
+    for op in spec["capabilities"]:
+        if (
+            not op["during"]
+            or not op["after"]
+            or len(op["outputs"]) != 1
+            or set(op["inputs"].values()) != {1}
+            or set(op["outputs"].values()) != {1}
+        ):
+            raise ValueError("Require guarded strokes with one unit per resource and a single output")
+    folder = output / "fixture"
+    prepare(root, folder, spec)
+    lots = {digest(f"{seed}:resource:{k}".encode()): [v] for k, v in spec["units"].items()}
+    if len(set(spec["units"].values())) != len(lots):
+        raise ValueError("Duplicate opening body")
+    operations = [
+        {"id": o["axis"], "machine": o["machine"], "inputs": o["inputs"], "outputs": o["outputs"]}
+        for o in spec["capabilities"]
+    ]
+    order = public_order(
+        {
+            "machines": sorted({o["machine"] for o in operations}),
+            "stock": dict.fromkeys(spec["units"], 1),
+            "goal": spec["goal"],
+            "operations": operations,
+        },
+        seed,
+    )
+    bindings = {digest(f"{seed}:op:{op['axis']}".encode()): op for op in spec["capabilities"]}
+    timeline = []
+    session = {"trace": {"timeline": timeline}, "decisions": [], "protocol_completed": False}
+    cmd = [
+        str(binary),
+        "interactive",
+        str(folder / "machine-package.json"),
+        str(folder / "observation.json"),
+    ]
+    with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as child:
+        assert child.stdin and child.stdout
+
+        def call(command: Json) -> Json:
+            """Persist the exact request and scoped response for native replay."""
+            child.stdin.write(json.dumps(command) + "\n")
+            child.stdin.flush()
+            reply = json.loads(child.stdout.readline())
+            if not reply["ok"]:
+                raise RuntimeError(reply["error"])
+            result = reply["result"]
+            timeline.append({"command": command, "result": result, "tool": command["op"]})
+            return result
+
+        try:
+            session["engine"] = json.loads(child.stdout.readline())
+            session["initial"] = call({"op": "observe"})
+            timeline.clear()
+            obs = session["initial"]["observation"]
+            if not set(spec["units"].values()) <= obs["objects"].keys():
+                raise ValueError("Missing opening body")
+            for i in range(LIMIT + 1):
+                answer = json.loads(
+                    subprocess.check_output(
+                        [str(binary), "plan-production"], input=json.dumps(order), text=True, timeout=10
+                    )
+                )
+                session["decisions"].append({"request": order, "decision": answer})
+                if answer["status"] == "complete":
+                    session["protocol_completed"] = True
+                    break
+                if answer["status"] != "proposed" or i == LIMIT:
+                    raise ValueError("No bounded route")
+                action_id = answer["route"][0]
+                op = bindings[action_id]
+                public = next(o for o in order["operations"] if o["id"] == action_id)
+                for mode in ("during", "after"):
+                    action = op["axis"] + "-" + mode
+                    ident = obs["identity"]
+                    result = call(
+                        {
+                            "op": "dispatch",
+                            "record_observations": True,
+                            "action": {
+                                "action_id": action,
+                                "request_id": f"run-{len(timeline)}",
+                                "parameters": {},
+                                "epoch": ident["epoch"],
+                                "expected_revision": ident["runtime_revision"],
+                            },
+                        }
+                    )
+                    validate(result, op, mode)
+                    obs = result["observation"]
+                output_id = next(iter(public["outputs"]))
+                members = [body for k in public["inputs"] for body in lots.pop(k)]
+                if output_id in lots:
+                    raise ValueError("Duplicate output")
+                lots[output_id] = members
+                stock = dict.fromkeys(lots, 1)
+                if stock != answer["expected"]:
+                    raise ValueError("Inventory mismatch")
+                order = order | {"stock": stock}
+            session["final_state"] = call({"op": "observe"})
+        except (ValueError, RuntimeError) as exc:
+            session["failure"] = str(exc)
+        finally:
+            child.kill()
+    with gzip.open(output / "session.json.gz", "wt", compresslevel=1) as stream:
+        json.dump(session, stream, allow_nan=False)
+    replay = HOST["P8"]["REPLAY"](binary, folder, session) if "initial" in session else {"passed": False}
+    result = {
+        "passed": session["protocol_completed"] and replay["passed"] and not session.get("failure"),
+        "engine": session.get("engine"),
+        "lots": lots,
+        "replay": replay,
+        "failure": session.get("failure"),
+        "spec_sha256": digest((root / "cell.json").read_bytes()),
+        "reactions": [
+            {
+                "action": e["command"]["action"]["action_id"],
+                "time_s": e["result"]["observation"]["time_s"],
+                "newtons": [
+                    [a, b, f]
+                    for (a, b), f in zip(
+                        e["result"]["observation"]["contact_pairs"],
+                        e["result"]["observation"]["contact_pair_force_n"],
+                        strict=True,
+                    )
+                ],
+            }
+            for e in timeline
+            if e["tool"] == "dispatch" and e["result"].get("observation")
+        ],
+        "actions": [e["command"]["action"]["action_id"] for e in timeline if e["tool"] == "dispatch"],
+    }
+    save(output / "report.json", result)
+    return result
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("binary", type=Path)
+    parser.add_argument("root", type=Path)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--seed", type=int, default=0)
+    args = parser.parse_args()
+    report = run(args.binary.resolve(), args.root, args.output, args.seed)
+    print(json.dumps(report))
+    if not report["passed"]:
+        raise SystemExit(1)
