@@ -6,6 +6,7 @@ import argparse
 import gzip
 import itertools
 import json
+import math
 import shutil
 import subprocess
 import xml.etree.ElementTree as ET
@@ -32,6 +33,17 @@ def predicates(rows: list[list]) -> list[Json]:
     return result
 
 
+def phases(op: Json) -> list[tuple[str, str, float]]:
+    """Bracket a tool stroke with optional carrier travel and return."""
+    key = op["axis"]
+    steps = [("during", key, op["stroke"]), ("after", key, 0.0)]
+    if "carrier" in op:
+        travel = op["carrier"]
+        steps.insert(0, ("approach", travel["axis"], travel["stroke"]))
+        steps.append(("depart", travel["axis"], 0.0))
+    return steps
+
+
 def prepare(root: Path, folder: Path, spec: Json) -> None:
     """Generate a machine package and observation scope for named linear actuators."""
     folder.mkdir(parents=True)
@@ -45,7 +57,7 @@ def prepare(root: Path, folder: Path, spec: Json) -> None:
     actions = []
     for op in spec["capabilities"]:
         key = op["axis"]
-        for mode in ("during", "after"):
+        for mode, axis, target in phases(op):
             press = mode == "during"
             actions.append(
                 {
@@ -54,7 +66,7 @@ def prepare(root: Path, folder: Path, spec: Json) -> None:
                     "parameters": {},
                     "parameter_axes": {},
                     "tool_parameters": [],
-                    "targets": {key: op["stroke"] if press else 0},
+                    "targets": {axis: target},
                     "rates": {},
                     "completion": {
                         "source": "simulated",
@@ -94,14 +106,27 @@ def prepare(root: Path, folder: Path, spec: Json) -> None:
         },
     )
     assets, instances = [], []
-    for body in xml.findall("worldbody/body"):
+    bodies = xml.findall("worldbody//body")
+    parents = {child: parent.attrib["name"] for parent in bodies for child in parent.findall("body")}
+    for body in bodies:
+        # This box/cylinder adapter uses MJCF radians and longitudinal folds.
+        rx, ry, rz = map(float, body.get("euler", "0 0 0").split())
+        if ry or rz or any(k in body.attrib for k in ("quat", "axisangle", "xyaxes", "zaxis")):
+            raise ValueError("Unsupported body rotation in scene metadata")
+
         key = body.attrib["name"]
         pos = list(map(float, body.attrib["pos"].split()))
         spans = [0.0, 0.0, 0.0]
         for geom in body.findall("geom"):
-            for i, (p, h) in enumerate(
-                zip(geom.attrib["pos"].split(), geom.attrib["size"].split(), strict=True)
-            ):
+            half = geom.attrib["size"].split()
+            if geom.get("type") == "cylinder":
+                radius, length = map(float, half)
+                tilt = list(map(float, geom.get("euler", "0 0 0").split()))
+                if tilt[0] or tilt[2]:
+                    raise ValueError("Cylinder metadata requires a Y-axis rotation")
+                sin, cos = abs(math.sin(tilt[1])), abs(math.cos(tilt[1]))
+                half = [radius * cos + length * sin, radius, radius * sin + length * cos]
+            for i, (p, h) in enumerate(zip(geom.attrib["pos"].split(), half, strict=True)):
                 spans[i] = max(spans[i], 2 * (abs(float(p)) + float(h)))
         assets.append(
             {
@@ -117,9 +142,12 @@ def prepare(root: Path, folder: Path, spec: Json) -> None:
                 "name": key,
                 "visible": True,
                 "asset_id": key + "-asset",
-                "parent_id": None,
+                "parent_id": parents.get(key),
                 "cloud_version_id": None,
-                "transform": {"translation_m": [pos[0], pos[2], -pos[1]], "rotation_xyz_deg": [0, 0, 0]},
+                "transform": {
+                    "translation_m": [pos[0], pos[2], -pos[1]],
+                    "rotation_xyz_deg": [math.degrees(rx), 0, 0],
+                },
             }
         )
     scene = {
@@ -181,7 +209,7 @@ def validate(result: Json, op: Json, mode: str) -> None:
     ):
         raise ValueError("Incomplete dwell samples")
     for s in tail:
-        if mode == "after" and force(s, *op["contact"]) > 0.01:
+        if mode in ("after", "depart", "approach") and force(s, *op["contact"]) > 0.01:
             raise ValueError("Tool still touching workpiece")
         for a, b, c in op[mode]:
             if isinstance(b, str):
@@ -200,8 +228,7 @@ def run(binary: Path, root: Path, output: Path, seed: int = 0) -> Json:
     spec = json.loads((root / "cell.json").read_text())
     for op in spec["capabilities"]:
         if (
-            not op["during"]
-            or not op["after"]
+            any(not op[mode] for mode, _, _ in phases(op))
             or len(op["outputs"]) != 1
             or set(op["inputs"].values()) != {1}
             or set(op["outputs"].values()) != {1}
@@ -213,7 +240,13 @@ def run(binary: Path, root: Path, output: Path, seed: int = 0) -> Json:
     if len(set(spec["units"].values())) != len(lots):
         raise ValueError("Duplicate opening body")
     operations = [
-        {"id": o["axis"], "machine": o["machine"], "inputs": o["inputs"], "outputs": o["outputs"]}
+        {
+            "id": o["axis"],
+            "machine": o["machine"],
+            "tools": o.get("tools", {}),
+            "inputs": o["inputs"],
+            "outputs": o["outputs"],
+        }
         for o in spec["capabilities"]
     ]
     order = public_order(
@@ -270,7 +303,7 @@ def run(binary: Path, root: Path, output: Path, seed: int = 0) -> Json:
                 action_id = answer["route"][0]
                 op = bindings[action_id]
                 public = next(o for o in order["operations"] if o["id"] == action_id)
-                for mode in ("during", "after"):
+                for mode, _, _ in phases(op):
                     action = op["axis"] + "-" + mode
                     ident = obs["identity"]
                     result = call(

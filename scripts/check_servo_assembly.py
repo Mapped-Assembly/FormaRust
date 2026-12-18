@@ -3,12 +3,42 @@
 from __future__ import annotations
 
 import argparse
+import gzip
 import json
+import math
 import shutil
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from servo_assembly import run
+
+
+def check_motion(path: Path, travel_mm: dict[str, float], rotation_rad: dict[str, float]) -> None:
+    """Check peak displacement and accumulated angular travel from measured native samples."""
+    if not (travel_mm or rotation_rad):
+        return
+    with gzip.open(path / "session.json.gz", "rt") as stream:
+        session = json.load(stream)
+    start = session["initial"]["observation"]
+    previous = start["time_s"]
+    travel = dict.fromkeys(travel_mm, 0.0)
+    rotation = dict.fromkeys(rotation_rad, 0.0)
+    for event in session["trace"]["timeline"]:
+        for sample in event["result"].get("recorded_observations", []):
+            dt = sample["time_s"] - previous
+            previous = sample["time_s"]
+            if not 0 <= dt <= 0.021:
+                raise ValueError("Gap in measured motion")
+            for name in travel:
+                origin = start["objects"][name]["body_origin_scene_m"]
+                pos = sample["objects"][name]["body_origin_scene_m"]
+                travel[name] = max(travel[name], 1000 * math.dist(origin, pos))
+            for name in rotation:
+                rotation[name] += dt * sample["objects"][name]["angular_speed_rad_s"]
+    for observed, required in [(travel, travel_mm), (rotation, rotation_rad)]:
+        for name, minimum in required.items():
+            if not observed[name] >= minimum:
+                raise ValueError(f"Insufficient motion for {name}: {observed[name]} < {minimum}")
 
 
 def check(binary: Path, root: Path, output: Path) -> None:
@@ -20,6 +50,7 @@ def check(binary: Path, root: Path, output: Path) -> None:
         result = run(binary, root, output / str(seed), seed)
         if not result["passed"] or list(map(sorted, result["lots"].values())) != [sorted(units.values())]:
             raise ValueError(result)
+        check_motion(output / str(seed), test.get("travel_mm", {}), test.get("rotation_rad", {}))
         routes.add(tuple(result["actions"]))
     if len(routes) < 2:
         raise ValueError("Expected different valid routes after relabeling")

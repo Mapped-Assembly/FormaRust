@@ -1,0 +1,205 @@
+<mujoco model="canopy">
+  <compiler angle="radian" />
+  <option timestep="0.001" integrator="implicitfast" iterations="60" cone="elliptic" impratio="50" />
+  <default>
+    <geom type="box" solref=".004 1" solimp=".95 .99 .001" friction=".45 .001 .0001" density="250" />
+  </default>
+  <worldbody>
+    <geom name="bed0" pos="-0.438 -0.11 -0.07" size="0.172 0.59 0.07" rgba=".52 .42 .31 1" />
+    <geom name="bed1" pos="-0.1225 -0.11 -0.07" size="0.0875 0.59 0.07" rgba=".52 .42 .31 1" />
+    <geom name="bed2" pos="0.1225 -0.11 -0.07" size="0.0875 0.59 0.07" rgba=".52 .42 .31 1" />
+    <geom name="bed3" pos="0.438 -0.11 -0.07" size="0.172 0.59 0.07" rgba=".52 .42 .31 1" />
+    <geom name="soil00" pos="-0.24 -0.26 -0.07" size="0.03 0.44 0.07" rgba=".52 .42 .31 1" />
+    <geom name="soil01" pos="-0.24 0.36 -0.07" size="0.03 0.12 0.07" rgba=".52 .42 .31 1" />
+    <geom name="soil10" pos="0 -0.26 -0.07" size="0.035 0.44 0.07" rgba=".52 .42 .31 1" />
+    <geom name="soil11" pos="0 0.36 -0.07" size="0.035 0.12 0.07" rgba=".52 .42 .31 1" />
+    <geom name="soil20" pos="0.24 -0.26 -0.07" size="0.03 0.44 0.07" rgba=".52 .42 .31 1" />
+    <geom name="soil21" pos="0.24 0.36 -0.07" size="0.03 0.12 0.07" rgba=".52 .42 .31 1" />
+    <geom name="rear-1" pos="-0.173 -0.26 0.15" size="0.009 0.009 0.15" rgba=".12 .46 .72 1" />
+    <geom name="rear1" pos="0.173 -0.26 0.15" size="0.009 0.009 0.15" rgba=".12 .46 .72 1" />
+    <geom name="header" pos="0 -0.26 0.3" size="0.182 0.01 0.008" rgba=".56 .65 .69 1" />
+    <body name="portal" pos="0 -0.15 0">
+      <joint name="glide" type="slide" axis="0 1 0" frictionloss="1.4" damping="3" />
+      <joint name="lift" type="slide" axis="0 0 1" damping="4" />
+      <geom name="sill" pos="0 0 0.057" size="0.18 0.009 0.012" rgba=".12 .46 .72 1" mass="0.13" />
+      <geom name="batten" pos="0 0 0.293" size="0.18 0.008 0.007" rgba=".56 .65 .69 1" mass="0.06" />
+      <geom name="legL" pos="-0.173 0 0.15" size="0.007 0.007 0.15" rgba=".12 .46 .72 1" mass="0.05" />
+      <geom name="footL" pos="-0.193 0 0.006" size="0.016 0.026 0.006" rgba=".08 .15 .2 1" mass="0.035" />
+      <geom name="toeL0" pos="-0.221 0 0.008" size="0.012 0.022 0.006" rgba=".98 .56 .08 1" mass="0.018" />
+      <geom name="toeL1" pos="-0.259 0 0.008" size="0.012 0.022 0.006" rgba=".98 .56 .08 1" mass="0.018" />
+      <geom name="heelL" pos="-0.24 -0.017 0.008" size="0.029 0.005 0.006" rgba=".98 .56 .08 1" mass="0.01" />
+      <geom name="legR" pos="0.173 0 0.15" size="0.007 0.007 0.15" rgba=".12 .46 .72 1" mass="0.05" />
+      <geom name="footR" pos="0.193 0 0.006" size="0.016 0.026 0.006" rgba=".08 .15 .2 1" mass="0.035" />
+      <geom name="toeR0" pos="0.221 0 0.008" size="0.012 0.022 0.006" rgba=".98 .56 .08 1" mass="0.018" />
+      <geom name="toeR1" pos="0.259 0 0.008" size="0.012 0.022 0.006" rgba=".98 .56 .08 1" mass="0.018" />
+      <geom name="heelR" pos="0.24 -0.017 0.008" size="0.029 0.005 0.006" rgba=".98 .56 .08 1" mass="0.01" />
+    </body>
+    <geom name="stopL" pos="-0.19 0.242 0.008" size="0.018 0.006 0.008" rgba=".56 .65 .69 1" />
+    <geom name="stopR" pos="0.19 0.242 0.008" size="0.018 0.006 0.008" rgba=".56 .65 .69 1" />
+    <body name="fold0" pos="0 -0.25 0.3" euler="1.360925735 0 0">
+      <joint type="hinge" name="crease0" axis="1 0 0" damping="0.00025" stiffness="0.004" />
+      <geom name="strip0" pos="0 0.024 0" size="0.166 0.024 0.00045" rgba=".24 .83 .76 1" mass="0.004" />
+      <body name="fold1" pos="0 0.048 0" euler="-2.721851469 0 0">
+        <joint type="hinge" name="crease1" axis="1 0 0" damping="0.00025" stiffness="0.004" />
+        <geom name="strip1" pos="0 0.024 0" size="0.166 0.024 0.00045" rgba=".12 .7 .63 1" mass="0.004" />
+        <body name="fold2" pos="0 0.048 0" euler="2.721851469 0 0">
+          <joint type="hinge" name="crease2" axis="1 0 0" damping="0.00025" stiffness="0.004" />
+          <geom name="strip2" pos="0 0.024 0" size="0.166 0.024 0.00045" rgba=".24 .83 .76 1" mass="0.004" />
+          <body name="fold3" pos="0 0.048 0" euler="-2.721851469 0 0">
+            <joint type="hinge" name="crease3" axis="1 0 0" damping="0.00025" stiffness="0.004" />
+            <geom name="strip3" pos="0 0.024 0" size="0.166 0.024 0.00045" rgba=".12 .7 .63 1" mass="0.004" />
+            <body name="fold4" pos="0 0.048 0" euler="2.721851469 0 0">
+              <joint type="hinge" name="crease4" axis="1 0 0" damping="0.00025" stiffness="0.004" />
+              <geom name="strip4" pos="0 0.024 0" size="0.166 0.024 0.00045" rgba=".24 .83 .76 1" mass="0.004" />
+              <body name="fold5" pos="0 0.048 0" euler="-2.721851469 0 0">
+                <joint type="hinge" name="crease5" axis="1 0 0" damping="0.00025" stiffness="0.004" />
+                <geom name="strip5" pos="0 0.024 0" size="0.166 0.024 0.00045" rgba=".12 .7 .63 1" mass="0.004" />
+                <body name="fold6" pos="0 0.048 0" euler="2.721851469 0 0">
+                  <joint type="hinge" name="crease6" axis="1 0 0" damping="0.00025" stiffness="0.004" />
+                  <geom name="strip6" pos="0 0.024 0" size="0.166 0.024 0.00045" rgba=".24 .83 .76 1" mass="0.004" />
+                  <body name="fold7" pos="0 0.048 0" euler="-2.721851469 0 0">
+                    <joint type="hinge" name="crease7" axis="1 0 0" damping="0.00025" stiffness="0.004" />
+                    <geom name="strip7" pos="0 0.024 0" size="0.166 0.024 0.00045" rgba=".12 .7 .63 1" mass="0.004" />
+                    <body name="fold8" pos="0 0.048 0" euler="2.721851469 0 0">
+                      <joint type="hinge" name="crease8" axis="1 0 0" damping="0.00025" stiffness="0.004" />
+                      <geom name="strip8" pos="0 0.024 0" size="0.166 0.024 0.00045" rgba=".24 .83 .76 1" mass="0.004" />
+                      <body name="fold9" pos="0 0.048 0" euler="-2.721851469 0 0">
+                        <joint type="hinge" name="crease9" axis="1 0 0" damping="0.00025" stiffness="0.004" />
+                        <geom name="strip9" pos="0 0.024 0" size="0.166 0.024 0.00045" rgba=".12 .7 .63 1" mass="0.004" />
+                      </body>
+                    </body>
+                  </body>
+                </body>
+              </body>
+            </body>
+          </body>
+        </body>
+      </body>
+    </body>
+    <body name="spread" pos="0 -0.485 0.025">
+      <joint name="spread" type="slide" axis="0 1 0" range="-0.01 0.76" />
+      <joint name="spreadZ" type="slide" axis="0 0 1" damping="8" />
+      <joint name="spreadX" type="slide" axis="1 0 0" damping="10" />
+      <geom name="spreadDeck" pos="0 0 0.018" size="0.055 0.073 0.019" rgba=".98 .56 .08 1" mass="4" />
+      <geom name="spreadPack" pos="0 -0.02 0.046" size="0.043 0.043 0.01" rgba=".08 .15 .2 1" mass="0.2" />
+      <body name="spread-1-1" pos="-0.066 -0.05 0">
+        <joint name="spread-1-1" type="hinge" axis="1 0 0" damping="0.0002" />
+        <geom name="spread-1-1" pos="0 0 0" size="0.025 0.009" rgba=".08 .15 .2 1" type="cylinder" euler="0 1.570796327 0" mass="0.06" />
+      </body>
+      <body name="spread-11" pos="-0.066 0.05 0">
+        <joint name="spread-11" type="hinge" axis="1 0 0" damping="0.0002" />
+        <geom name="spread-11" pos="0 0 0" size="0.025 0.009" rgba=".08 .15 .2 1" type="cylinder" euler="0 1.570796327 0" mass="0.06" />
+      </body>
+      <body name="spread1-1" pos="0.066 -0.05 0">
+        <joint name="spread1-1" type="hinge" axis="1 0 0" damping="0.0002" />
+        <geom name="spread1-1" pos="0 0 0" size="0.025 0.009" rgba=".08 .15 .2 1" type="cylinder" euler="0 1.570796327 0" mass="0.06" />
+      </body>
+      <body name="spread11" pos="0.066 0.05 0">
+        <joint name="spread11" type="hinge" axis="1 0 0" damping="0.0002" />
+        <geom name="spread11" pos="0 0 0" size="0.025 0.009" rgba=".08 .15 .2 1" type="cylinder" euler="0 1.570796327 0" mass="0.06" />
+      </body>
+      <geom name="push" pos="0 0.086 0.032" size="0.046 0.013 0.017" rgba=".56 .65 .69 1" mass="0.05" />
+    </body>
+    <body name="rollL" pos="-0.39 -0.26 0.025">
+      <joint name="rollL" type="slide" axis="0 1 0" range="-0.01 0.76" />
+      <joint name="rollLZ" type="slide" axis="0 0 1" damping="8" />
+      <joint name="rollLX" type="slide" axis="1 0 0" damping="10" />
+      <geom name="rollLDeck" pos="0 0 0.018" size="0.055 0.073 0.019" rgba=".12 .46 .72 1" mass="4" />
+      <geom name="rollLPack" pos="0 -0.02 0.046" size="0.043 0.043 0.01" rgba=".08 .15 .2 1" mass="0.2" />
+      <body name="rollL-1-1" pos="-0.066 -0.05 0">
+        <joint name="rollL-1-1" type="hinge" axis="1 0 0" damping="0.0002" />
+        <geom name="rollL-1-1" pos="0 0 0" size="0.025 0.009" rgba=".08 .15 .2 1" type="cylinder" euler="0 1.570796327 0" mass="0.06" />
+      </body>
+      <body name="rollL-11" pos="-0.066 0.05 0">
+        <joint name="rollL-11" type="hinge" axis="1 0 0" damping="0.0002" />
+        <geom name="rollL-11" pos="0 0 0" size="0.025 0.009" rgba=".08 .15 .2 1" type="cylinder" euler="0 1.570796327 0" mass="0.06" />
+      </body>
+      <body name="rollL1-1" pos="0.066 -0.05 0">
+        <joint name="rollL1-1" type="hinge" axis="1 0 0" damping="0.0002" />
+        <geom name="rollL1-1" pos="0 0 0" size="0.025 0.009" rgba=".08 .15 .2 1" type="cylinder" euler="0 1.570796327 0" mass="0.06" />
+      </body>
+      <body name="rollL11" pos="0.066 0.05 0">
+        <joint name="rollL11" type="hinge" axis="1 0 0" damping="0.0002" />
+        <geom name="rollL11" pos="0 0 0" size="0.025 0.009" rgba=".08 .15 .2 1" type="cylinder" euler="0 1.570796327 0" mass="0.06" />
+      </body>
+      <geom name="towerL" pos="0 0 0.102" size="0.018 0.019 0.066" rgba=".56 .65 .69 1" mass="0.12" />
+      <body name="ramL" pos="0.15 0 0.135">
+        <joint name="seatL" type="slide" axis="0 0 -1" range="-0.01 0.16" />
+        <geom name="shaftL" pos="0 0 0.076" size="0.004 0.004 0.085" rgba=".56 .65 .69 1" mass="0.16" />
+        <geom name="dieL" pos="0 0 -0.012" size="0.014 0.013 0.003" rgba=".08 .15 .2 1" mass="0.02" />
+      </body>
+      <geom name="armL" pos="0.082 0 0.157" size="0.064 0.014 0.009" rgba=".98 .56 .08 1" mass="0.09" />
+    </body>
+    <body name="stakeL" pos="-0.24 0.21 0.11">
+      <joint name="depthL" type="slide" axis="0 0 1" damping="0.5" />
+      <geom name="headL" pos="0 0 0.005" size="0.031 0.014 0.005" rgba=".9 .22 .1 1" mass="0.04" />
+      <geom name="pinL" pos="0 0 -0.06" size="0.006 0.006 0.06" rgba=".56 .65 .69 1" mass="0.04" />
+    </body>
+    <body name="bankL-1" pos="-0.255 0.21 -0.06">
+      <joint name="bankL-1" type="slide" axis="1 0 0" stiffness="10000" springref="0.001" damping="38" />
+      <geom name="bankL-1" pos="0 0 0" size="0.009 0.022 0.059" rgba=".38 .28 .19 1" mass="0.12" friction=".8 .001 .0001" />
+    </body>
+    <body name="bankL1" pos="-0.225 0.21 -0.06">
+      <joint name="bankL1" type="slide" axis="1 0 0" stiffness="10000" springref="-0.001" damping="38" />
+      <geom name="bankL1" pos="0 0 0" size="0.009 0.022 0.059" rgba=".38 .28 .19 1" mass="0.12" friction=".8 .001 .0001" />
+    </body>
+    <body name="rollR" pos="0.39 -0.26 0.025">
+      <joint name="rollR" type="slide" axis="0 1 0" range="-0.01 0.76" />
+      <joint name="rollRZ" type="slide" axis="0 0 1" damping="8" />
+      <joint name="rollRX" type="slide" axis="1 0 0" damping="10" />
+      <geom name="rollRDeck" pos="0 0 0.018" size="0.055 0.073 0.019" rgba=".12 .46 .72 1" mass="4" />
+      <geom name="rollRPack" pos="0 -0.02 0.046" size="0.043 0.043 0.01" rgba=".08 .15 .2 1" mass="0.2" />
+      <body name="rollR-1-1" pos="-0.066 -0.05 0">
+        <joint name="rollR-1-1" type="hinge" axis="1 0 0" damping="0.0002" />
+        <geom name="rollR-1-1" pos="0 0 0" size="0.025 0.009" rgba=".08 .15 .2 1" type="cylinder" euler="0 1.570796327 0" mass="0.06" />
+      </body>
+      <body name="rollR-11" pos="-0.066 0.05 0">
+        <joint name="rollR-11" type="hinge" axis="1 0 0" damping="0.0002" />
+        <geom name="rollR-11" pos="0 0 0" size="0.025 0.009" rgba=".08 .15 .2 1" type="cylinder" euler="0 1.570796327 0" mass="0.06" />
+      </body>
+      <body name="rollR1-1" pos="0.066 -0.05 0">
+        <joint name="rollR1-1" type="hinge" axis="1 0 0" damping="0.0002" />
+        <geom name="rollR1-1" pos="0 0 0" size="0.025 0.009" rgba=".08 .15 .2 1" type="cylinder" euler="0 1.570796327 0" mass="0.06" />
+      </body>
+      <body name="rollR11" pos="0.066 0.05 0">
+        <joint name="rollR11" type="hinge" axis="1 0 0" damping="0.0002" />
+        <geom name="rollR11" pos="0 0 0" size="0.025 0.009" rgba=".08 .15 .2 1" type="cylinder" euler="0 1.570796327 0" mass="0.06" />
+      </body>
+      <geom name="towerR" pos="0 0 0.102" size="0.018 0.019 0.066" rgba=".56 .65 .69 1" mass="0.12" />
+      <body name="ramR" pos="-0.15 0 0.135">
+        <joint name="seatR" type="slide" axis="0 0 -1" range="-0.01 0.16" />
+        <geom name="shaftR" pos="0 0 0.076" size="0.004 0.004 0.085" rgba=".56 .65 .69 1" mass="0.16" />
+        <geom name="dieR" pos="0 0 -0.012" size="0.014 0.013 0.003" rgba=".08 .15 .2 1" mass="0.02" />
+      </body>
+      <geom name="armR" pos="-0.082 0 0.157" size="0.064 0.014 0.009" rgba=".98 .56 .08 1" mass="0.09" />
+    </body>
+    <body name="stakeR" pos="0.24 0.21 0.11">
+      <joint name="depthR" type="slide" axis="0 0 1" damping="0.5" />
+      <geom name="headR" pos="0 0 0.005" size="0.031 0.014 0.005" rgba=".9 .22 .1 1" mass="0.04" />
+      <geom name="pinR" pos="0 0 -0.06" size="0.006 0.006 0.06" rgba=".56 .65 .69 1" mass="0.04" />
+    </body>
+    <body name="bankR-1" pos="0.225 0.21 -0.06">
+      <joint name="bankR-1" type="slide" axis="1 0 0" stiffness="10000" springref="0.001" damping="38" />
+      <geom name="bankR-1" pos="0 0 0" size="0.009 0.022 0.059" rgba=".38 .28 .19 1" mass="0.12" friction=".8 .001 .0001" />
+    </body>
+    <body name="bankR1" pos="0.255 0.21 -0.06">
+      <joint name="bankR1" type="slide" axis="1 0 0" stiffness="10000" springref="-0.001" damping="38" />
+      <geom name="bankR1" pos="0 0 0" size="0.009 0.022 0.059" rgba=".38 .28 .19 1" mass="0.12" friction=".8 .001 .0001" />
+    </body>
+    <body name="tester" pos="0 0.21 -0.014">
+      <joint name="proof" type="slide" axis="0 0 1" range="-0.01 0.075" />
+      <geom name="jack" pos="0 0 0" size="0.029 0.018 0.012" rgba=".9 .22 .1 1" mass="0.25" />
+    </body>
+  </worldbody>
+  <equality>
+    <connect body1="fold9" body2="portal" anchor="0 0.048 0" solref=".003 1" />
+  </equality>
+  <actuator>
+    <position name="spread" joint="spread" kp="12000" kv="420" forcerange="-32 32" />
+    <position name="rollL" joint="rollL" kp="12000" kv="420" forcerange="-32 32" />
+    <position name="seatL" joint="seatL" kp="14000" kv="95" forcerange="-32 32" />
+    <position name="rollR" joint="rollR" kp="12000" kv="420" forcerange="-32 32" />
+    <position name="seatR" joint="seatR" kp="14000" kv="95" forcerange="-32 32" />
+    <position name="proof" joint="proof" kp="9000" kv="90" forcerange="-19 19" />
+  </actuator>
+</mujoco>
