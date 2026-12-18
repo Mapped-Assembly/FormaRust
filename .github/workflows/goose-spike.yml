@@ -15,6 +15,8 @@ on:
       - 'scripts/check-embodied-p9.py'
       - 'scripts/run-embodied-p9.py'
       - 'scripts/run-production.py'
+      - 'scripts/physical_sandboxes.py'
+      - 'scripts/test_physical_sandboxes.py'
       - 'scripts/assemble-locator.py'
       - 'scripts/bridge_tooling.py'
       - 'scripts/check-bridge.py'
@@ -143,6 +145,20 @@ jobs:
         with:
           name: golden-epic-spacer-batch
           path: /tmp/spacers/
+          retention-days: 14
+      - name: Run three opaque orders in fresh native sessions and verify replay
+        if: runner.os == 'Linux'
+        env:
+          LD_LIBRARY_PATH: /tmp/forma-mujoco
+        run: |
+          python scripts/test_physical_sandboxes.py
+          python scripts/physical_sandboxes.py target/release/forma-service /tmp/forma-p1 \
+            fixtures/production/{shelter,freight,brackets}.json --seed 0
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os == 'Linux'
+        with:
+          name: sandbox-physical-traces
+          path: /tmp/forma-p1/
           retention-days: 14
       - name: Assemble and verify the P10 modular weight without inference
         if: runner.os == 'Linux'
