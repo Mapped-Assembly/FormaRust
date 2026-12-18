@@ -14,6 +14,7 @@ from pathlib import Path
 
 from embodied_p8 import Json, digest, save
 from physical_sandboxes import HOST, LIMIT, public_order
+from planar_travel import check_clearance, compile_routes
 
 
 def predicates(rows: list[list]) -> list[Json]:
@@ -39,6 +40,13 @@ def phases(op: Json) -> list[tuple[str, str, float]]:
     steps = [("during", key, op["stroke"]), ("after", key, 0.0)]
     if "carrier" in op:
         travel = op["carrier"]
+        if "axes" in travel:
+            home = travel["path"][0]
+            dock = travel["path"][-1]
+            if key in travel["axes"]:
+                idx = travel["axes"].index(key)
+                steps[-1] = ("after", key, dock[idx] - home[idx])
+            return travel["approach"] + steps + travel["depart"]
         steps.insert(0, ("approach", travel["axis"], travel["stroke"]))
         steps.append(("depart", travel["axis"], 0.0))
     return steps
@@ -50,7 +58,14 @@ def prepare(root: Path, folder: Path, spec: Json) -> None:
     shutil.copyfile(root / "cell.xml", folder / "model.xml")
     xml = ET.parse(folder / "model.xml")
     axes = [
-        {"axis_id": key, "minimum": 0, "maximum": maximum, "max_rate": rate, "unit": "mm", "neutral": 0}
+        {
+            "axis_id": key,
+            "minimum": spec.get("minimum", {}).get(key, 0),
+            "maximum": maximum,
+            "max_rate": rate,
+            "unit": "mm",
+            "neutral": 0,
+        }
         for key, (maximum, rate) in spec["axes"].items()
     ]
     definition = {"machine_id": "workcell", "axes": axes}
@@ -119,6 +134,8 @@ def prepare(root: Path, folder: Path, spec: Json) -> None:
         spans = [0.0, 0.0, 0.0]
         for geom in body.findall("geom"):
             half = geom.attrib["size"].split()
+            if geom.get("type") == "sphere":
+                half = half * 3
             if geom.get("type") == "cylinder":
                 radius, length = map(float, half)
                 tilt = list(map(float, geom.get("euler", "0 0 0").split()))
@@ -209,7 +226,7 @@ def validate(result: Json, op: Json, mode: str) -> None:
     ):
         raise ValueError("Incomplete dwell samples")
     for s in tail:
-        if mode in ("after", "depart", "approach") and force(s, *op["contact"]) > 0.01:
+        if mode != "during" and force(s, *op["contact"]) > 0.01:
             raise ValueError("Tool still touching workpiece")
         for a, b, c in op[mode]:
             if isinstance(b, str):
@@ -226,6 +243,7 @@ def validate(result: Json, op: Json, mode: str) -> None:
 def run(binary: Path, root: Path, output: Path, seed: int = 0) -> Json:
     """Replan after each verified stroke and release, in one continuous engine."""
     spec = json.loads((root / "cell.json").read_text())
+    compile_routes(ET.parse(root / "cell.xml"), spec)
     for op in spec["capabilities"]:
         if (
             any(not op[mode] for mode, _, _ in phases(op))
@@ -320,6 +338,8 @@ def run(binary: Path, root: Path, output: Path, seed: int = 0) -> Json:
                         }
                     )
                     validate(result, op, mode)
+                    if "axes" in op.get("carrier", {}):
+                        check_clearance(op["carrier"], result["recorded_observations"], obs)
                     obs = result["observation"]
                 output_id = next(iter(public["outputs"]))
                 members = [body for k in public["inputs"] for body in lots.pop(k)]
@@ -342,6 +362,11 @@ def run(binary: Path, root: Path, output: Path, seed: int = 0) -> Json:
         "passed": session["protocol_completed"] and replay["passed"] and not session.get("failure"),
         "engine": session.get("engine"),
         "lots": lots,
+        "routes_mm": {
+            op["axis"]: op["carrier"]["path"]
+            for op in spec["capabilities"]
+            if "axes" in op.get("carrier", {})
+        },
         "replay": replay,
         "failure": session.get("failure"),
         "spec_sha256": digest((root / "cell.json").read_bytes()),

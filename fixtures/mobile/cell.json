@@ -1,8 +1,8 @@
 {
   "axes": {
     "spread": [
-      750,
-      180
+      1090,
+      220
     ],
     "rollL": [
       750,
@@ -23,6 +23,18 @@
     "proof": [
       65,
       35
+    ],
+    "spreadX": [
+      350,
+      230
+    ],
+    "rollLX": [
+      350,
+      230
+    ],
+    "rollRX": [
+      350,
+      230
     ]
   },
   "units": {
@@ -37,7 +49,7 @@
     {
       "axis": "spread",
       "machine": "C",
-      "stroke": 588,
+      "stroke": 1043,
       "inputs": {
         "kit": 1
       },
@@ -101,7 +113,34 @@
       "contact": [
         "push",
         "sill"
-      ]
+      ],
+      "carrier": {
+        "body": "spread",
+        "axes": [
+          "spreadX",
+          "spread"
+        ],
+        "goal_mm": [
+          0,
+          -485
+        ],
+        "half_mm": [
+          92,
+          100
+        ],
+        "clearance_mm": 16,
+        "bounds_mm": [
+          -280,
+          -960,
+          280,
+          -440
+        ],
+        "obstacles": [
+          "crate0",
+          "crate1",
+          "crate2"
+        ]
+      }
     },
     {
       "axis": "seatL",
@@ -110,8 +149,31 @@
         "open": 1
       },
       "carrier": {
-        "axis": "rollL",
-        "stroke": 470
+        "body": "rollL",
+        "axes": [
+          "rollLX",
+          "rollL"
+        ],
+        "goal_mm": [
+          -390,
+          210
+        ],
+        "half_mm": [
+          165,
+          76
+        ],
+        "clearance_mm": 16,
+        "bounds_mm": [
+          -697,
+          -280,
+          -360,
+          230
+        ],
+        "obstacles": [
+          "crate0",
+          "crate1",
+          "crate2"
+        ]
       },
       "stroke": 122,
       "inputs": {
@@ -220,8 +282,31 @@
         "open": 1
       },
       "carrier": {
-        "axis": "rollR",
-        "stroke": 470
+        "body": "rollR",
+        "axes": [
+          "rollRX",
+          "rollR"
+        ],
+        "goal_mm": [
+          390,
+          210
+        ],
+        "half_mm": [
+          165,
+          76
+        ],
+        "clearance_mm": 16,
+        "bounds_mm": [
+          360,
+          -280,
+          697,
+          230
+        ],
+        "obstacles": [
+          "crate0",
+          "crate1",
+          "crate2"
+        ]
       },
       "stroke": 122,
       "inputs": {
@@ -464,5 +549,10 @@
         "sill"
       ]
     }
-  ]
+  ],
+  "minimum": {
+    "spreadX": -350,
+    "rollLX": -350,
+    "rollRX": -350
+  }
 }
