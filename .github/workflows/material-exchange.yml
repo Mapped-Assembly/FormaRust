@@ -1,0 +1,54 @@
+name: Shared material exchange
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/material-exchange.yml'
+      - 'fixtures/teams/**'
+      - 'scripts/*material_exchange.py'
+      - 'scripts/servo_assembly.py'
+      - 'scripts/planar_travel.py'
+      - 'scripts/live_travel.py'
+      - 'scripts/physical_sandboxes.py'
+      - 'scripts/embodied_p8.py'
+      - 'crates/forma-service/src/physics/**'
+      - 'crates/forma-service/src/physics.rs'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  exchange:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [default, split, short, broken]
+    env:
+      MUJOCO_DYNAMIC_LINK_DIR: /tmp/forma-mujoco
+      LD_LIBRARY_PATH: /tmp/forma-mujoco
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: '1.95.0'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python scripts/test_material_exchange.py
+      - name: Build the native service
+        run: |
+          pip install mujoco==4.1.0
+          mkdir -p /tmp/forma-mujoco
+          lib=$(python -c "import mujoco,pathlib;print(pathlib.Path(mujoco.__file__).parent/'libmujoco.so.4.1.0')")
+          ln -s "$lib" /tmp/forma-mujoco/libmujoco.so
+          ln -s "$lib" /tmp/forma-mujoco/libmujoco.so.4.1.0
+          cargo build --locked --release -p forma-service --features mujoco
+      - run: python scripts/check_material_exchange.py target/release/forma-service fixtures/teams /tmp/exchange --case ${{ matrix.scenario }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: material-${{ matrix.scenario }}
+          path: /tmp/exchange/
+          retention-days: 7
