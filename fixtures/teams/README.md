@@ -74,3 +74,22 @@ The referee checks offer indices, tests hidden obstacles, arbitrates shared rese
 Inspect `team_history` in the session or report for decisions including holds and vetoed proposals. Compare each timestamp with `exchange` for the actual grants. The checker reconstructs observations from native frames, reruns the policy, and checks that every grant was requested. These evaluator logs contain both teams' private data.
 
 This is deterministic strategy selection for material handlers. Sensing is radial with shared team observations, perfect in-range measurements and no visual occlusion. The process boundary separates policy inputs for trusted code. It provides no operating-system sandbox. Builder navigation and safety arbitration retain global observations.
+
+## Language model strategies (P1.9)
+
+Use Python 3.11+, the native service above and a fresh output directory. For local inference, download [Qwen2.5-1.5B-Instruct Q4_K_M](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf) into the working directory. The tested SHA-256 is `6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e`.
+
+```sh
+python -m pip install llama-cpp-python==0.3.16
+python scripts/run_team_llm.py run target/release/forma-service fixtures/teams /tmp/llm-open \
+  --case adaptive --gguf qwen2.5-1.5b-instruct-q4_k_m.gguf
+python scripts/run_team_llm.py audit /tmp/llm-open
+```
+
+For hosted inference, set FIREWORKS_API_KEY in the environment and replace the GGUF option with `--fireworks-model "$MODEL_ID"`. This sends each team's scoped prompt to Fireworks and may incur charges. Use `--max-calls` to set the limit per team (default 8, range 1–32). Invalid replies, provider errors and exhausted budgets stop the trial. Forced holds cost no calls. Regular fixture checks remain offline.
+
+Both teams use the same weights in separate requests from the same physical snapshot. Each sees local aliases, move gains and gaps, observed reversals, its remaining allowances and its own last strategy and verified completion count. The model picks a compatible batch, a single move or a voluntary hold. The menu supports up to 26 options. Local decoding uses ChatML and greedy single-token letter scores. The referee checks reservations and hidden collisions before FormaRust and MuJoCo execute and verify motion. The fixture selects the world and seed. Neither team receives case names or expected outcomes.
+
+Inspect `team_history` for prompt hashes, options, labels, usage and local scores. The live run replays native commands without inference. The separate audit checks saved replay status, reconstructs private decisions and compares grants with dispatches. It requires neither weights nor credentials. Logs contain both private views.
+
+In seed 1 trials, Qwen2.5-1.5B switched between batch and single moves on both teams in the adaptive case. Qwen2.5-0.5B chose batches throughout its actionable turns in adaptive and sighted. These runs demonstrate bounded strategic choices. They do not measure win rate or train the models.

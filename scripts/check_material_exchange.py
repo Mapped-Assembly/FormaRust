@@ -12,6 +12,7 @@ from pathlib import Path
 from embodied_p8 import Json
 from live_travel import position
 from servo_assembly import run
+from team_llm import Recorded, Strategy
 from team_observation import Team
 from team_policy import decide
 
@@ -40,6 +41,17 @@ def variant(root: Path, output: Path, case: Json) -> None:
     (output / "cell.json").write_text(json.dumps(spec))
 
 
+def scenario(test: Json, name: str) -> Json:
+    """Apply shared limits and optional per-case overrides without exposing expectations."""
+    case = test["variants"][name]
+    if "materials" not in test:
+        return case
+    return case | {
+        "materials": test["materials"] | ({"sensor_mm": case["sensor_mm"]} if "sensor_mm" in case else {}),
+        "budgets": test["budgets"] | case.get("budgets", {}),
+    }
+
+
 def verify_private(session: Json, cfg: Json, case: Json) -> None:
     """Reconstruct private observations and check grants against pre-arbitration intents."""
     frames = [session["initial"]["observation"]] + [
@@ -49,6 +61,10 @@ def verify_private(session: Json, cfg: Json, case: Json) -> None:
     rounds = {e["time_s"]: e for e in session["exchange"]}
     teams = {t["id"]: t for t in cfg["teams"]}
     observers = {k: Team(cfg["sensor_mm"][k]) for k in teams}
+    receipts = {k: Recorded({}) for k in teams}
+    if "team_call_limit" in session:
+        for k in teams:
+            observers[k].strategy = Strategy(receipts[k], session["team_call_limit"])
     credits = {k: t["budget"] for k, t in teams.items()}
     strategies = {k: set() for k in teams}
     history = session["team_history"]
@@ -66,8 +82,13 @@ def verify_private(session: Json, cfg: Json, case: Json) -> None:
             if not 0 <= allowance <= min(credits[key], cfg["per_trip"]):
                 raise ValueError("Invalid local allowance")
             view, options = sensor.observe(teams[key], cfg, frame, credits[key], allowance)
-            choice = decide(view)
-            if record != {"view": view, "decision": choice}:
+            if sensor.strategy is not None:
+                receipts[key].record = record
+                expected = sensor.strategy.choose(view)
+            else:
+                expected = {"view": view, "decision": decide(view)}
+            choice = expected["decision"]
+            if record != expected:
                 raise ValueError("Private decision replay mismatch")
             strategies[key].add(choice["strategy"])
             if not event:
@@ -80,8 +101,12 @@ def verify_private(session: Json, cfg: Json, case: Json) -> None:
                 if token not in intents:
                     raise ValueError("Unrequested dispatch")
                 intents.remove(token)
+                if sensor.strategy is not None:
+                    sensor.strategy.confirm()
                 credits[key] -= 1
                 sensor.placed[grant["load"]] = position(by_time[event["release_s"]], grant["load"])[0]
+    if "team_call_limit" in session:
+        return
     if "unseen" in case:
         key = case["unseen"]
         if strategies[key] != {"hold"} or any(e["teams"][key]["view"]["visible"] for e in history):
@@ -215,12 +240,7 @@ if __name__ == "__main__":
             continue
         dest = args.output / name
         source = dest / "world"
-        if args.continuous or args.private:
-            case = case | {
-                "materials": test["materials"]
-                | ({"sensor_mm": case["sensor_mm"]} if "sensor_mm" in case else {}),
-                "budgets": test["budgets"] | case.get("budgets", {}),
-            }
+        case = scenario(test, name)
         variant(args.root, source, case)
         run(args.binary.resolve(), source, dest, case["seed"])
         verify(dest, json.loads((source / "cell.json").read_text()), case, test["probe"])
