@@ -1,0 +1,80 @@
+name: Native construction
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/construction.yml'
+      - '.github/actions/native-service/**'
+      - 'Cargo.lock'
+      - 'Cargo.toml'
+      - 'crates/forma-core/**'
+      - 'crates/forma-service/src/physics/**'
+      - 'crates/forma-service/src/physics.rs'
+      - 'scripts/embodied_p8.py'
+      - 'scripts/p8_baseline.py'
+      - 'scripts/run-embodied-p8.py'
+      - 'scripts/run-embodied-p5.py'
+      - 'scripts/prepare-gantry-manipulation.py'
+      - 'scripts/replay-embodied-session.py'
+      - 'scripts/evaluate-embodied-session.py'
+      - 'scripts/run-production.py'
+      - 'scripts/physical_sandboxes.py'
+      - 'scripts/servo_assembly.py'
+      - 'scripts/planar_travel.py'
+      - 'scripts/live_travel.py'
+      - 'fixtures/assembly/**'
+      - 'fixtures/mobile/**'
+      - 'scripts/contested.py'
+      - 'scripts/test_contested.py'
+      - 'scripts/test_live_travel.py'
+      - 'scripts/test_planar_travel.py'
+      - 'scripts/check_servo_assembly.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  construction:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: '1.95.0'
+      - uses: ./.github/actions/native-service
+      - name: Prove native assembly and reject a disconnected anchor
+        run: python scripts/check_servo_assembly.py target/release/forma-service fixtures/assembly /tmp/assembly
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-assembly
+          path: /tmp/assembly/
+          retention-days: 14
+      - name: Check unobstructed, shifted and blocked planar paths
+        run: |
+          python scripts/test_planar_travel.py
+          python scripts/test_live_travel.py
+          python scripts/test_contested.py
+      - name: Verify mobile deployment, rolling travel and anchor reactions
+        run: python scripts/check_servo_assembly.py target/release/forma-service fixtures/mobile /tmp/mobile
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-mobile
+          path: /tmp/mobile/
+          retention-days: 14
+      - name: Verify competing teams against one simulated deadline
+        run: |
+          python scripts/contested.py target/release/forma-service fixtures/mobile /tmp/matches/reactive
+          python scripts/contested.py target/release/forma-service fixtures/mobile /tmp/matches/protected --protect
+          python - <<'PYTHON'
+          import json, pathlib
+          for trial, team in [('reactive', 'red'), ('protected', 'blue')]:
+              result = json.loads((pathlib.Path('/tmp/matches') / trial / 'match.json').read_text())
+              assert result['winner'] == team and result['load_motion_mm'] >= 150, result
+          PYTHON
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-contest
+          path: /tmp/matches/
+          retention-days: 14
