@@ -9,6 +9,7 @@ from embodied_p8 import Json
 from live_travel import position, relative_clear, transit_action
 from material_exchange import action, bids, execute, refresh, reserve, verify_contacts
 from planar_travel import clear
+from team_llm import Model, Strategy
 from team_observation import Team
 
 
@@ -48,6 +49,8 @@ class Contest:
         log: list[Json],
         dispatch: Callable[[str, Json], Json],
         validate: Callable[[Json, Json, str], None],
+        model: Model | None = None,
+        call_limit: int = 8,
     ) -> None:
         """Use immutable resource identities and one shared native command stream."""
         self.spec = spec
@@ -65,7 +68,10 @@ class Contest:
             ranges = self.cfg["sensor_mm"]
             if set(ranges) != set(self.remaining):
                 raise ValueError("Every team needs its own sensor range")
-            self.private = {key: Team(radius) for key, radius in ranges.items()}
+            self.private = {
+                key: Team(radius, Strategy(model, call_limit) if model is not None else None)
+                for key, radius in ranges.items()
+            }
         self.neutral = dict.fromkeys(action(spec)["parameters"], 0.0)
         self.limit = self.cfg["per_trip"]
         if type(self.limit) is not int or self.limit < 1:
@@ -137,7 +143,10 @@ class Contest:
         for g in grants:
             self.allowance[g["team"]] -= 1
             if self.private:
-                self.private[g["team"]].placed[g["load"]] = g["settled"]
+                owner = self.private[g["team"]]
+                owner.placed[g["load"]] = g["settled"]
+                if owner.strategy is not None:
+                    owner.strategy.confirm()
         self.teams = self.teams[1:] + self.teams[:1]
         event["release_s"] = end["time_s"]
         refresh(self.spec, end)

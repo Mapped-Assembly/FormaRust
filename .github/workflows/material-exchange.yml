@@ -27,6 +27,9 @@ on:
       - 'scripts/team_observation.py'
       - 'scripts/team_policy.py'
       - 'scripts/test_team_policy.py'
+      - 'scripts/team_llm.py'
+      - 'scripts/test_team_llm.py'
+      - 'scripts/run_team_llm.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -42,6 +45,7 @@ jobs:
       - uses: ./.github/actions/native-service
       - run: python scripts/test_material_exchange.py
       - run: python scripts/test_team_policy.py
+      - run: python scripts/test_team_llm.py
       - name: Bundle the service and its pinned shared library
         run: |
           mkdir /tmp/exchange-runtime

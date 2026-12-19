@@ -11,15 +11,17 @@ from pathlib import Path
 from embodied_p8 import Json
 from live_travel import position
 from material_exchange import bids
+from team_llm import Strategy
 
 
 class Team:
     """Keep only one team's sensor history and its own confirmed placements."""
 
-    def __init__(self, radius: float) -> None:
+    def __init__(self, radius: float, strategy: Strategy | None = None) -> None:
         """Configure a finite shared sensing range for cooperating handlers."""
         if type(radius) not in (float, int) or not math.isfinite(radius) or radius <= 0:
             raise ValueError("Invalid sensor range")
+        self.strategy = strategy
         self.radius = radius
         self.aliases: dict[str, str] = {}
         self.placed: dict[str, float] = {}
@@ -72,6 +74,9 @@ class Team:
     ) -> tuple[Json, list[Json]]:
         """Run the shared policy on JSON alone and accept only authorized offer indices."""
         view, options = self.observe(team, cfg, obs, credits, allowance)
+        if self.strategy is not None:
+            record = self.strategy.choose(view)
+            return record, [options[i] for i in record["decision"]["choices"]]
         try:
             response = json.loads(
                 subprocess.check_output(

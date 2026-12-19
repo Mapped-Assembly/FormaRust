@@ -18,6 +18,7 @@ from embodied_p8 import Json, digest, save
 from live_travel import companion, navigate, position, transit_action
 from physical_sandboxes import HOST, LIMIT, public_order
 from planar_travel import check_clearance, compile_routes
+from team_llm import Model
 
 
 def predicates(rows: list[list]) -> list[Json]:
@@ -252,9 +253,20 @@ def validate(result: Json, op: Json, mode: str) -> None:
                     raise ValueError("Body outside declared bounds")
 
 
-def run(binary: Path, root: Path, output: Path, seed: int = 0, control: Path | None = None) -> Json:
+def run(
+    binary: Path,
+    root: Path,
+    output: Path,
+    seed: int = 0,
+    control: Path | None = None,
+    *,
+    model: Model | None = None,
+    call_limit: int = 8,
+) -> Json:
     """Replan after each verified stroke and release, in one continuous engine."""
     spec = json.loads((root / "cell.json").read_text())
+    if model is not None and "sensor_mm" not in spec.get("materials", {}):
+        raise ValueError("Model strategies require private observations")
     compile_routes(ET.parse(root / "cell.xml"), spec)
     for op in spec["capabilities"]:
         if (
@@ -341,7 +353,9 @@ def run(binary: Path, root: Path, output: Path, seed: int = 0, control: Path | N
             if "materials" in spec:
                 session["exchange"] = []
                 if "per_trip" in spec["materials"]:
-                    contest = Contest(spec, session["exchange"], dispatch, validate)
+                    contest = Contest(spec, session["exchange"], dispatch, validate, model, call_limit)
+                    if model is not None:
+                        session["team_call_limit"] = call_limit
                     if contest.private:
                         session["team_history"] = contest.history
                 else:

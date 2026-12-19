@@ -1,0 +1,100 @@
+"""Run one private material contest with live model decisions and native replay."""
+
+from __future__ import annotations
+
+import argparse
+import gzip
+import json
+from pathlib import Path
+
+from check_material_exchange import scenario, variant, verify_private
+from embodied_p8 import Json, digest
+from servo_assembly import run
+from team_llm import Fireworks, Local
+
+
+def audit(output: Path) -> Json:
+    """Rebuild private prompts and match grants to recorded, replayed native pushes."""
+    with gzip.open(output / "session.json.gz", "rt") as f:
+        session = json.load(f)
+    report = json.loads((output / "report.json").read_text())
+    source = (output / "world/cell.json").read_bytes()
+    if digest(source) != report["spec_sha256"]:
+        raise ValueError("Mismatched world")
+    cfg = json.loads(source)["materials"]
+    if not report["replay"]["passed"] or "team_call_limit" not in session:
+        raise ValueError("Missing native replay or model mode")
+    if session["team_history"] != report["team_history"] or session["exchange"] != report["exchange"]:
+        raise ValueError("Report and session disagree")
+    verify_private(session, cfg, {})
+    axes = {a["axes"][0] for t in cfg["teams"] for a in t["agents"]}
+    expected = {
+        event["time_s"]: {g["axis"]: g["stroke"] for g in event["grants"]} for event in session["exchange"]
+    }
+    previous = session["initial"]["observation"]
+    for row in session["trace"]["timeline"]:
+        if row["tool"] != "dispatch":
+            continue
+        action = row["command"]["action"]
+        motion = {k: v for k, v in action["parameters"].items() if k in axes and v != 0}
+        if motion != expected.pop(previous["time_s"], {}):
+            raise ValueError("Native motion and grants disagree")
+        previous = row["result"]["observation"]
+    if expected:
+        raise ValueError("Missing native dispatch")
+    result = {}
+    for t in cfg["teams"]:
+        key = t["id"]
+        entries = [step["teams"][key] for step in session["team_history"]]
+        calls = [e for e in entries if "inference" in e]
+        result[key] = {
+            "calls": len(calls),
+            "strategies": [e["decision"]["strategy"] for e in calls],
+            "tokens": sum(
+                e["inference"]["prompt_tokens"] + e["inference"]["completion_tokens"] for e in calls
+            ),
+        }
+    return result
+
+
+def main() -> None:
+    """Choose a provider explicitly. Never spend credits from a fixture setting."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    modes = parser.add_subparsers(dest="command", required=True)
+    check = modes.add_parser(
+        "audit", help="Check saved model receipts without inference or a service process"
+    )
+    check.add_argument("output", type=Path)
+    live = modes.add_parser("run", help="Execute a live model trial in a fresh directory")
+    live.add_argument("binary", type=Path)
+    live.add_argument("root", type=Path, help="Fixture with private.json, cell.json and cell.xml")
+    live.add_argument("output", type=Path)
+    live.add_argument("--case", required=True)
+    provider = live.add_mutually_exclusive_group(required=True)
+    provider.add_argument("--gguf", type=Path)
+    provider.add_argument("--fireworks-model")
+    live.add_argument(
+        "--max-calls", type=int, default=8, choices=range(1, 33), metavar="1..32", help="Per team"
+    )
+    args = parser.parse_args()
+    if args.command == "audit":
+        print(json.dumps(audit(args.output)))
+        return
+    test = json.loads((args.root / "private.json").read_text())
+    if args.case not in test["variants"]:
+        parser.error("Unknown case")
+    case = scenario(test, args.case)
+    source = args.output / "world"
+    model = Local(args.gguf) if args.gguf else Fireworks(args.fireworks_model)
+    variant(args.root, source, case)
+    report = run(
+        args.binary.resolve(), source, args.output, case["seed"], model=model, call_limit=args.max_calls
+    )
+    print(json.dumps({k: report[k] for k in ("passed", "failure", "replay")}))
+    if not report["passed"]:
+        raise SystemExit(1)
+    print(json.dumps(audit(args.output)))
+
+
+if __name__ == "__main__":
+    main()
