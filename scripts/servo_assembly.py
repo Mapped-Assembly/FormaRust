@@ -76,6 +76,8 @@ def prepare(root: Path, folder: Path, spec: Json) -> None:
     if "materials" in spec:
         material_exchange.verify_model(spec["materials"], xml)
         actions.append(material_exchange.action(spec))
+        if "sensor_mm" in spec["materials"] and "per_trip" not in spec["materials"]:
+            raise ValueError("Private sensing requires continuous exchange")
         if "per_trip" in spec["materials"]:
             actions.append(joint_action(spec))
     for op in spec["capabilities"]:
@@ -340,6 +342,8 @@ def run(binary: Path, root: Path, output: Path, seed: int = 0, control: Path | N
                 session["exchange"] = []
                 if "per_trip" in spec["materials"]:
                     contest = Contest(spec, session["exchange"], dispatch, validate)
+                    if contest.private:
+                        session["team_history"] = contest.history
                 else:
                     obs = material_exchange.exchange(spec, obs, session["exchange"], dispatch, validate)
             for i in range(LIMIT + 1):
@@ -410,6 +414,7 @@ def run(binary: Path, root: Path, output: Path, seed: int = 0, control: Path | N
         "lots": lots,
         "travel": session["travel"],
         "exchange": session.get("exchange", []),
+        "team_history": session.get("team_history", []),
         "routes_mm": {
             op["axis"]: op["carrier"]["path"]
             for op in spec["capabilities"]

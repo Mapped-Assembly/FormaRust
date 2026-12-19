@@ -9,6 +9,7 @@ from embodied_p8 import Json
 from live_travel import position, relative_clear, transit_action
 from material_exchange import action, bids, execute, refresh, reserve, verify_contacts
 from planar_travel import clear
+from team_observation import Team
 
 
 def joint_action(spec: Json) -> Json:
@@ -58,6 +59,13 @@ class Contest:
         self.remaining = {t["id"]: t["budget"] for t in self.teams}
         self.carriers = [o["carrier"] for o in spec["capabilities"] if "axes" in o.get("carrier", {})]
         self.items = self.cfg["loads"] + [a for t in self.teams for a in t["agents"]]
+        self.private: dict[str, Team] = {}
+        self.history: list[Json] = []
+        if "sensor_mm" in self.cfg:
+            ranges = self.cfg["sensor_mm"]
+            if set(ranges) != set(self.remaining):
+                raise ValueError("Every team needs its own sensor range")
+            self.private = {key: Team(radius) for key, radius in ranges.items()}
         self.neutral = dict.fromkeys(action(spec)["parameters"], 0.0)
         self.limit = self.cfg["per_trip"]
         if type(self.limit) is not int or self.limit < 1:
@@ -72,12 +80,23 @@ class Contest:
         """Defer unsafe candidates, interrupt conflicting legs and overlap disjoint work."""
         if len(self.log) >= self.cfg["round_limit"]:
             return None
-        proposals = [
-            [b for b in bids(t, self.cfg, obs) if safe(b, self.carriers, obs, {})]
-            if self.allowance[t["id"]]
-            else []
-            for t in self.teams
-        ]
+        proposals = []
+        decisions = {}
+        for t in self.teams:
+            key = t["id"]
+            if self.private:
+                record, selected = self.private[key].propose(
+                    t, self.cfg, obs, self.remaining[key], self.allowance[key]
+                )
+                decisions[key] = record
+                # The referee may veto but never substitute another team's choice.
+                approved = {(b["agent"], b["load"]) for b in bids(t, self.cfg, obs)}
+                candidates = [b for b in selected if (b["agent"], b["load"]) in approved]
+            else:
+                candidates = bids(t, self.cfg, obs) if self.allowance[key] else []
+            proposals.append([b for b in candidates if safe(b, self.carriers, obs, {})])
+        if self.private:
+            self.history.append({"time_s": obs["time_s"], "teams": decisions})
         grants = reserve(proposals, self.allowance)
         if not grants:
             return None
@@ -117,6 +136,8 @@ class Contest:
         end = execute(self.cfg, grants, self.neutral, self.remaining, obs, checked, self.validate, joint)
         for g in grants:
             self.allowance[g["team"]] -= 1
+            if self.private:
+                self.private[g["team"]].placed[g["load"]] = g["settled"]
         self.teams = self.teams[1:] + self.teams[:1]
         event["release_s"] = end["time_s"]
         refresh(self.spec, end)

@@ -12,6 +12,8 @@ from pathlib import Path
 from embodied_p8 import Json
 from live_travel import position
 from servo_assembly import run
+from team_observation import Team
+from team_policy import decide
 
 
 def variant(root: Path, output: Path, case: Json) -> None:
@@ -38,19 +40,72 @@ def variant(root: Path, output: Path, case: Json) -> None:
     (output / "cell.json").write_text(json.dumps(spec))
 
 
+def verify_private(session: Json, cfg: Json, case: Json) -> None:
+    """Reconstruct private observations and check grants against pre-arbitration intents."""
+    frames = [session["initial"]["observation"]] + [
+        e["result"]["observation"] for e in session["trace"]["timeline"] if e["tool"] == "dispatch"
+    ]
+    by_time = {f["time_s"]: f for f in frames}
+    rounds = {e["time_s"]: e for e in session["exchange"]}
+    teams = {t["id"]: t for t in cfg["teams"]}
+    observers = {k: Team(cfg["sensor_mm"][k]) for k in teams}
+    credits = {k: t["budget"] for k, t in teams.items()}
+    strategies = {k: set() for k in teams}
+    history = session["team_history"]
+    if not history or not rounds.keys() <= {r["time_s"] for r in history}:
+        raise ValueError("Missing private decisions")
+    for step in history:
+        time = step["time_s"]
+        frame = by_time[time]
+        if step["teams"].keys() != teams.keys():
+            raise ValueError("Incomplete simultaneous decision")
+        event = rounds.get(time)
+        for key, record in step["teams"].items():
+            sensor = observers[key]
+            allowance = record["view"]["allowance"]
+            if not 0 <= allowance <= min(credits[key], cfg["per_trip"]):
+                raise ValueError("Invalid local allowance")
+            view, options = sensor.observe(teams[key], cfg, frame, credits[key], allowance)
+            choice = decide(view)
+            if record != {"view": view, "decision": choice}:
+                raise ValueError("Private decision replay mismatch")
+            strategies[key].add(choice["strategy"])
+            if not event:
+                continue
+            intents = {(options[i]["agent"], options[i]["load"]) for i in choice["choices"]}
+            for grant in event["grants"]:
+                if grant["team"] != key:
+                    continue
+                token = (grant["agent"], grant["load"])
+                if token not in intents:
+                    raise ValueError("Unrequested dispatch")
+                intents.remove(token)
+                credits[key] -= 1
+                sensor.placed[grant["load"]] = position(by_time[event["release_s"]], grant["load"])[0]
+    if "unseen" in case:
+        key = case["unseen"]
+        if strategies[key] != {"hold"} or any(e["teams"][key]["view"]["visible"] for e in history):
+            raise ValueError("Out-of-range team acquired a target")
+    elif any(not {"advance", "probe"} <= modes for modes in strategies.values()):
+        raise ValueError(f"Missing autonomous strategy switch {strategies}")
+    print("Private decisions", len(history), strategies)
+
+
 def verify(folder: Path, spec: Json, case: Json, probe: str) -> None:
     """Independently count physical motions, shared loads, team overlap and detours."""
     report = json.loads((folder / "report.json").read_text())
     if not report["replay"]["passed"]:
         raise ValueError("Native replay failed")
+    with gzip.open(folder / "session.json.gz", "rt") as stream:
+        session = json.load(stream)
+    if "sensor_mm" in spec["materials"]:
+        verify_private(session, spec["materials"], case)
     if "failure" in case:
         if report["passed"] or report["failure"] != case["failure"]:
             raise ValueError("Unexpected negative-control result")
         return
     if not report["passed"]:
         raise ValueError(report["failure"])
-    with gzip.open(folder / "session.json.gz", "rt") as stream:
-        session = json.load(stream)
     cfg = spec["materials"]
     previous = session["initial"]["observation"]
     owners = {a["bumper"]: t["id"] for t in cfg["teams"] for a in t["agents"]}
@@ -149,17 +204,21 @@ if __name__ == "__main__":
     parser.add_argument("root", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--case")
-    parser.add_argument("--continuous", action="store_true")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--continuous", action="store_true")
+    modes.add_argument("--private", action="store_true")
     args = parser.parse_args()
-    test = json.loads((args.root / ("continuous.json" if args.continuous else "check.json")).read_text())
+    file = "private.json" if args.private else "continuous.json" if args.continuous else "check.json"
+    test = json.loads((args.root / file).read_text())
     for name, case in test["variants"].items():
         if args.case and name != args.case:
             continue
         dest = args.output / name
         source = dest / "world"
-        if args.continuous:
+        if args.continuous or args.private:
             case = case | {
-                "materials": test["materials"],
+                "materials": test["materials"]
+                | ({"sensor_mm": case["sensor_mm"]} if "sensor_mm" in case else {}),
                 "budgets": test["budgets"] | case.get("budgets", {}),
             }
         variant(args.root, source, case)
