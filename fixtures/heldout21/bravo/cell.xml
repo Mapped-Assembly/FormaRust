@@ -1,0 +1,47 @@
+<mujoco model="Sample mailer packing jig">
+  <option timestep=".001" integrator="implicitfast" cone="elliptic"/>
+  <default>
+    <geom type="box" solref=".004 1" solimp=".95 .99 .001"/>
+    <joint type="slide" damping="2"/>
+    <position kp="8000" kv="95" forcelimited="true" forcerange="-30 30"/>
+  </default>
+  <worldbody>
+    <geom name="index_stop" pos=".054 .068 .020" size=".008 .005 .012" rgba=".25 .27 .30 1"/>
+    <body name="sample_tray" pos="0 .024 .020">
+      <joint name="tray_guide" axis="1 0 0" frictionloss="1"/>
+      <geom name="tray" pos="0 0 0" size=".018 .014 .008" mass=".080" rgba=".17 .49 .71 1"/>
+    </body>
+    <body name="leaflet_pack" pos="0 -.023 .020">
+      <joint name="leaflet_guide" axis="1 0 0" frictionloss="1"/>
+      <geom name="leaflets" pos="0 0 0" size=".015 .009 .006" mass=".045" rgba=".92 .82 .54 1"/>
+    </body>
+    <body name="keeper" pos=".054 0 .020">
+      <joint name="keeper_guide" axis="0 1 0" frictionloss="2"/>
+      <geom name="datum" pos="0 0 0" size=".006 .037 .010" mass=".100" rgba=".25 .60 .45 1"/>
+      <geom name="bridge" pos="-.024 0 .012" size=".027 .0035 .002" mass=".020" rgba=".25 .60 .45 1"/>
+      <geom name="catch" pos="-.047 0 .001" size=".004 .0035 .009" mass=".010" rgba=".25 .60 .45 1"/>
+    </body>
+    <body name="sample_ram" pos="-.028 .024 .020">
+      <joint name="load_tray" axis="1 0 0" range="-.01 .0455" limited="true"/>
+      <geom name="sample_face" pos="0 0 0" size=".006 .009 .006" mass=".15" rgba=".84 .36 .19 1"/>
+    </body>
+    <body name="paper_ram" pos="-.025 -.023 .020">
+      <joint name="load_leaflet" axis="1 0 0" range="-.01 .0485" limited="true"/>
+      <geom name="paper_face" pos="0 0 0" size=".006 .006 .004" mass=".15" rgba=".84 .36 .19 1"/>
+    </body>
+    <body name="upper_ram" pos=".054 -.047 .025">
+      <joint name="upper_lock" axis="0 1 0" range="-.01 .0415" limited="true"/>
+      <geom name="upper_face" pos="0 0 0" size=".005 .006 .004" mass=".15" rgba=".84 .36 .19 1"/>
+    </body>
+    <body name="lower_ram" pos=".054 -.047 .015">
+      <joint name="lower_lock" axis="0 1 0" range="-.01 .0415" limited="true"/>
+      <geom name="lower_face" pos="0 0 0" size=".005 .006 .004" mass=".15" rgba=".84 .36 .19 1"/>
+    </body>
+  </worldbody>
+  <actuator>
+    <position name="load_tray" joint="load_tray"/>
+    <position name="load_leaflet" joint="load_leaflet"/>
+    <position name="upper_lock" joint="upper_lock"/>
+    <position name="lower_lock" joint="lower_lock"/>
+  </actuator>
+</mujoco>

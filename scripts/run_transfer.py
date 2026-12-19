@@ -15,6 +15,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import counterfactual
 from embodied_p8 import Json, digest, save
 from servo_assembly import phases, run, validate, withdraw
 from team_llm import Local, Recorded
@@ -57,7 +58,14 @@ def verify_travel(session: Json, minimum: Json) -> None:
 
 
 def audit(
-    out: Path, seed: int, missing: bool, model_hash: str, minimum: Json, *, outage: Json | None = None
+    out: Path,
+    seed: int,
+    missing: bool,
+    model_hash: str,
+    minimum: Json,
+    *,
+    outage: Json | None = None,
+    lookahead: bool = False,
 ) -> Json:
     """Reconstruct every choice and verify measured work including negative controls."""
     report = json.loads((out / "report.json").read_text())
@@ -84,13 +92,19 @@ def audit(
     alternatives = 0
     motions = iter(r for r in session["trace"]["timeline"] if r["tool"] == "dispatch")
     interruption = None
+    stranded = False
     for index, row in enumerate(session["decisions"], 1):
-        if complete or row["request"] != order:
+        if complete or stranded or row["request"] != order:
             raise ValueError("Wrong inventory or extra decision")
         recorded.record = row["decision"]
-        decision = select(order, bindings, leader, staged)
+        decision = (
+            counterfactual.plan(order, leader) if lookahead else select(order, bindings, leader, staged)
+        )
         if recorded.record != decision | {"history_index": 0}:
             raise ValueError("Wrong production decision")
+        stranded = decision["status"] == "stranded"
+        if stranded:
+            continue
         complete = decision["status"] == "complete"
         if complete:
             continue
@@ -108,7 +122,12 @@ def audit(
             if not motion or motion["command"]["action"]["action_id"] != op["axis"] + "-" + mode:
                 raise ValueError("Wrong physical action")
             validate(motion["result"], op, mode)
-        order = order | {"stock": decision["expected"]}
+        # Preserve native lot insertion order when rebuilding the prompt aliases.
+        op = next(item for item in order["operations"] if item["id"] == route[0])
+        stock = {k: v for k, v in order["stock"].items() if k not in op["inputs"]} | op["outputs"]
+        if stock != decision["expected"]:
+            raise ValueError("Wrong predicted stock")
+        order = order | {"stock": stock}
         if outage and index == outage["after"]:
             order = withdraw(order, bindings, outage["disable"])
             interruption = {
@@ -120,11 +139,16 @@ def audit(
         raise ValueError("Outage receipt mismatch")
     if next(motions, None) or complete != session["protocol_completed"] or report["passed"] != complete:
         raise ValueError("Unexpected completion state")
-    verify_lots(report, spec, seed)
+    verify_lots(report if not stranded else report | {"production": report["production"][:-1]}, spec, seed)
     if complete:
         verify_travel(session, minimum)
     failure = session.get("failure")
-    if (
+    if lookahead and not (complete or stranded):
+        raise ValueError("Missing terminal decision")
+    if stranded:
+        if failure != "No feasible continuation":
+            raise ValueError("Invalid stop")
+    elif (
         (complete and missing)
         or (not complete and not missing and not outage)
         or (

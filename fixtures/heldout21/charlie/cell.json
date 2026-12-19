@@ -1,0 +1,300 @@
+{
+  "axes": {
+    "leftFeed": [
+      35,
+      100
+    ],
+    "rightFeed": [
+      35,
+      100
+    ],
+    "sink": [
+      27,
+      100
+    ],
+    "main": [
+      34,
+      100
+    ],
+    "spare": [
+      34,
+      100
+    ]
+  },
+  "units": {
+    "leftBlank": "left",
+    "rightBlank": "right",
+    "depthGauge": "gauge",
+    "lockingBar": "lock"
+  },
+  "goal": {
+    "cartridge": 1
+  },
+  "capabilities": [
+    {
+      "axis": "leftFeed",
+      "machine": "leftInserter",
+      "stroke": 30.5,
+      "inputs": {
+        "leftBlank": 1
+      },
+      "outputs": {
+        "leftSet": 1
+      },
+      "tools": {
+        "depthGauge": 1
+      },
+      "contact": [
+        "leftFeedFace",
+        "leftFace"
+      ],
+      "during": [
+        [
+          "leftFeedFace",
+          "leftFace",
+          1
+        ],
+        [
+          "body:left:y_mm",
+          49,
+          51
+        ],
+        [
+          "body:gauge:z_mm",
+          19,
+          21
+        ]
+      ],
+      "after": [
+        [
+          "body:left:y_mm",
+          49,
+          51
+        ],
+        [
+          "body:gauge:z_mm",
+          19,
+          21
+        ]
+      ]
+    },
+    {
+      "axis": "rightFeed",
+      "machine": "rightInserter",
+      "stroke": 30.5,
+      "inputs": {
+        "rightBlank": 1
+      },
+      "outputs": {
+        "rightSet": 1
+      },
+      "tools": {
+        "depthGauge": 1
+      },
+      "contact": [
+        "rightFeedFace",
+        "rightFace"
+      ],
+      "during": [
+        [
+          "rightFeedFace",
+          "rightFace",
+          1
+        ],
+        [
+          "body:right:y_mm",
+          49,
+          51
+        ],
+        [
+          "body:gauge:z_mm",
+          19,
+          21
+        ]
+      ],
+      "after": [
+        [
+          "body:right:y_mm",
+          49,
+          51
+        ],
+        [
+          "body:gauge:z_mm",
+          19,
+          21
+        ]
+      ]
+    },
+    {
+      "axis": "sink",
+      "machine": "GaugePress",
+      "stroke": 22.5,
+      "inputs": {
+        "depthGauge": 1
+      },
+      "outputs": {
+        "gaugeParked": 1
+      },
+      "tools": {},
+      "contact": [
+        "sinkFace",
+        "gaugeFace"
+      ],
+      "during": [
+        [
+          "sinkFace",
+          "gaugeFace",
+          1
+        ],
+        [
+          "body:gauge:z_mm",
+          3,
+          5
+        ]
+      ],
+      "after": [
+        [
+          "body:gauge:z_mm",
+          3,
+          5
+        ]
+      ]
+    },
+    {
+      "axis": "main",
+      "machine": "mainCloser",
+      "stroke": 29.5,
+      "inputs": {
+        "leftSet": 1,
+        "rightSet": 1,
+        "gaugeParked": 1,
+        "lockingBar": 1
+      },
+      "outputs": {
+        "cartridge": 1
+      },
+      "tools": {},
+      "contact": [
+        "mainFace",
+        "lockFace"
+      ],
+      "during": [
+        [
+          "mainFace",
+          "lockFace",
+          1
+        ],
+        [
+          "body:lock:z_mm",
+          19,
+          21
+        ],
+        [
+          "body:left:y_mm",
+          49,
+          51
+        ],
+        [
+          "body:right:y_mm",
+          49,
+          51
+        ],
+        [
+          "body:gauge:z_mm",
+          3,
+          5
+        ]
+      ],
+      "after": [
+        [
+          "body:lock:z_mm",
+          19,
+          21
+        ],
+        [
+          "body:left:y_mm",
+          49,
+          51
+        ],
+        [
+          "body:right:y_mm",
+          49,
+          51
+        ],
+        [
+          "body:gauge:z_mm",
+          3,
+          5
+        ]
+      ]
+    },
+    {
+      "axis": "spare",
+      "machine": "spareCloser",
+      "stroke": 29.5,
+      "inputs": {
+        "leftSet": 1,
+        "rightSet": 1,
+        "gaugeParked": 1,
+        "lockingBar": 1
+      },
+      "outputs": {
+        "cartridge": 1
+      },
+      "tools": {},
+      "contact": [
+        "spareFace",
+        "lockFace"
+      ],
+      "during": [
+        [
+          "spareFace",
+          "lockFace",
+          1
+        ],
+        [
+          "body:lock:z_mm",
+          19,
+          21
+        ],
+        [
+          "body:left:y_mm",
+          49,
+          51
+        ],
+        [
+          "body:right:y_mm",
+          49,
+          51
+        ],
+        [
+          "body:gauge:z_mm",
+          3,
+          5
+        ]
+      ],
+      "after": [
+        [
+          "body:lock:z_mm",
+          19,
+          21
+        ],
+        [
+          "body:left:y_mm",
+          49,
+          51
+        ],
+        [
+          "body:right:y_mm",
+          49,
+          51
+        ],
+        [
+          "body:gauge:z_mm",
+          3,
+          5
+        ]
+      ]
+    }
+  ]
+}
