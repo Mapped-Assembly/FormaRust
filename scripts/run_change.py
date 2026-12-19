@@ -15,6 +15,7 @@ from change_policy import MODES, calibrate, select, update
 from commit_machine import instrument
 from commit_policy import motion
 from embodied_p8 import Json, digest, save
+from probe_memory import propose
 from risk_policy import RiskPolicy
 from run_commitment import cases, objective, score_press
 from run_exploration import (
@@ -58,6 +59,7 @@ def execute(
     provider: Model,
     records: list[Json] | None,
     prices: Json | None = None,
+    skills: Json | None = None,
 ) -> Json:
     """Present one job at a time, changing only the private dispatch table between jobs."""
     policy = RiskPolicy(prices) if prices is not None else None
@@ -101,9 +103,17 @@ def execute(
             if not records or i >= len(records):
                 raise ValueError("Missing calibration")
             provider.record = records[i]["action"]
-        action = calibrate(prompt, tested, team) | {"kind": "calibrate"}
+        action = (
+            calibrate(prompt, tested, team) | {"kind": "calibrate"}
+            if skills is None
+            else propose(prompt, tested, team, skills)
+        )
         tested.append(action["control"])
-        apply(action)
+        sample = apply(action)
+        if skills is not None:
+            sample["confirmed"] = motion(start, sample["held"]) == motion(start, start | view["targets"])
+            if sample["confirmed"]:
+                break
     for j, (goal, rotation) in enumerate(zip(stream["jobs"], stream["rotate"], strict=True)):
         bindings = {k: bindings[keys[(i + rotation) % len(keys)]] for i, k in enumerate(keys)}
         target, _, _, index = objective(layout | {"goal": goal, "conflict": False}, initial["observation"])
@@ -158,6 +168,7 @@ def trial(
     gguf: Path | None,
     records: list[Json] | None = None,
     prices: Json | None = None,
+    skills: Json | None = None,
 ) -> list[Json]:
     """Use real calibration replies once per layout and replay them in matched runs."""
     dest = folder(root, layout, stream, mode)
@@ -181,6 +192,7 @@ def trial(
             provider=provider,
             records=records,
             prices=prices,
+            skills=skills,
         ),
     )
     print(dest.name, session["outcomes"], flush=True)
@@ -207,7 +219,13 @@ def batch(root: Path, binary: Path, data: Json, gguf: Path | None, jobs: int) ->
 
 
 def inspect_run(
-    dest: Path, layout: Json, stream: Json, mode: str, live: bool, prices: Json | None = None
+    dest: Path,
+    layout: Json,
+    stream: Json,
+    mode: str,
+    live: bool,
+    prices: Json | None = None,
+    skills: Json | None = None,
 ) -> Json:
     """Reconstruct the policy and physical score from native receipts, without inference."""
     with TemporaryDirectory() as tmp:
@@ -229,12 +247,15 @@ def inspect_run(
             provider=provider,
             records=session["history"],
             prices=prices,
+            skills=skills,
         ),
     )
     if live:
         replies = [s["action"]["inference"] for s in run["history"] if "inference" in s["action"]]
-        if len(replies) != 2 or any(
-            r["provider"] != "gguf" or r["model"] != FREEZE["weights"] for r in replies
+        if (
+            (skills is None and len(replies) != 2)
+            or len(replies) > 2
+            or any(r["provider"] != "gguf" or r["model"] != FREEZE["weights"] for r in replies)
         ):
             raise ValueError("Invalid calibration receipts")
     return run | {"commands": session["replay"]["commands_replayed"]}
