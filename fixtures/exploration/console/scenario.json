@@ -1,0 +1,7 @@
+{
+  "goals": [
+    {"body": "cueBar", "at": [-52, 0, 35]},
+    {"body": "talkKey", "at": [0, -37, 35]},
+    {"body": "cueBar", "at": [-52, 0, 35]}
+  ]
+}

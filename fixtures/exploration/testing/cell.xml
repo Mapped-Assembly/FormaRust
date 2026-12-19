@@ -1,0 +1,51 @@
+<mujoco model="Three-face control travel gauge">
+  <compiler angle="radian" autolimits="true"/>
+  <option timestep=".001" integrator="implicitfast" cone="elliptic" gravity="0 0 0"/>
+  <default>
+    <geom type="box" solref=".004 1" solimp=".95 .99 .001" rgba=".23 .29 .36 1"/>
+    <joint type="slide" damping="10" frictionloss="0"/>
+    <position kp="8000" kv="95" forcerange="-30 30"/>
+    <default class="sample">
+      <joint stiffness="250" damping="15" springref="0"/>
+      <geom mass=".15"/>
+    </default>
+    <default class="ram">
+      <geom mass=".3" rgba=".78 .83 .88 1"/>
+    </default>
+  </default>
+  <worldbody>
+    <body name="fixture" pos="0 0 0">
+      <geom name="anvil" pos="0 0 0" size=".030 .025 .020"/>
+      <geom name="foot" pos="0 0 -.024" size=".040 .034 .004" rgba=".12 .16 .21 1"/>
+    </body>
+    <body name="crown" pos=".006 .003 .039" childclass="sample">
+      <joint name="crown_travel" axis="0 0 -1"/>
+      <geom name="crown_key" pos="0 0 0" size=".013 .013 .005" rgba=".94 .51 .12 1"/>
+    </body>
+    <body name="trigger" pos="-.048 .004 .002" childclass="sample">
+      <joint name="trigger_travel" axis="1 0 0"/>
+      <geom name="trigger_key" pos="0 0 0" size=".006 .007 .015" rgba=".09 .66 .61 1"/>
+    </body>
+    <body name="bar" pos=".002 -.046 -.003" childclass="sample">
+      <joint name="bar_travel" axis="0 1 0"/>
+      <geom name="bar_key" pos="0 0 0" size=".023 .005 .006" rgba=".39 .55 .93 1"/>
+    </body>
+    <body name="upper_ram" pos=".006 .003 .056" childclass="ram">
+      <joint name="downfeed" axis="0 0 -1" range="-.010 .0315"/>
+      <geom name="upper_tip" pos="0 0 0" size=".009 .009 .006"/>
+    </body>
+    <body name="left_ram" pos="-.065 .004 .002" childclass="ram">
+      <joint name="crossfeed" axis="1 0 0" range="-.010 .0285"/>
+      <geom name="left_tip" pos="0 0 0" size=".006 .005 .011"/>
+    </body>
+    <body name="front_ram" pos=".002 -.061 -.003" childclass="ram">
+      <joint name="infeed" axis="0 1 0" range="-.010 .0315"/>
+      <geom name="front_tip" pos="0 0 0" size=".017 .006 .004"/>
+    </body>
+  </worldbody>
+  <actuator>
+    <position name="downfeed" joint="downfeed"/>
+    <position name="crossfeed" joint="crossfeed"/>
+    <position name="infeed" joint="infeed"/>
+  </actuator>
+</mujoco>
