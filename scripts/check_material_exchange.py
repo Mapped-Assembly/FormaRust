@@ -12,7 +12,8 @@ from pathlib import Path
 from embodied_p8 import Json
 from live_travel import position
 from servo_assembly import run
-from team_llm import Recorded, Strategy
+from team_llm import Recorded
+from team_objectives import strategy_for
 from team_observation import Team
 from team_plans import Planner
 from team_policy import decide
@@ -67,11 +68,9 @@ def verify_private(session: Json, cfg: Json, case: Json) -> None:
         memory = session.get("initial_memory")
         if memory is not None and memory.keys() != teams.keys():
             raise ValueError("Missing team history")
-        for k in teams:
-            observers[k].strategy = (
-                Strategy(receipts[k], session["team_call_limit"])
-                if memory is None
-                else Planner(receipts[k], session["team_call_limit"], memory[k])
+        for k, team in teams.items():
+            observers[k].strategy = strategy_for(
+                team, receipts[k], session["team_call_limit"], memory, session.get("objectives", False)
             )
     credits = {k: t["budget"] for k, t in teams.items()}
     strategies = {k: set() for k in teams}

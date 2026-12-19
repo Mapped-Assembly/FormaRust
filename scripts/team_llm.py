@@ -15,8 +15,12 @@ from embodied_p8 import Json
 SYSTEM = "Pick one plan. Maximize durable progress while conserving credits under opposition. Answer only with the plan letter."
 
 
-def instruction(steps: int) -> str:
+def instruction(steps: int, purpose: str = "inference") -> str:
     """Keep the original single-turn protocol for existing sessions."""
+    if purpose == "assignment":
+        return f"Schedule work toward your objective. Output exactly {steps} letters, one per capability in order, without separators."
+    if purpose == "discovery":
+        return "Select one capability query to help reach the objective. Return only its letter."
     if steps == 1:
         return SYSTEM
     return (
@@ -80,7 +84,7 @@ def prompt(view: Json, previous: Json | None, options: list[Json]) -> str:
 class Model(Protocol):
     """One bounded, stateless strategic inference."""
 
-    def __call__(self, text: str, labels: str, steps: int = 1) -> Json:
+    def __call__(self, text: str, labels: str, steps: int = 1, *, purpose: str = "inference") -> Json:
         """Return the selected label and usage."""
         ...
 
@@ -96,12 +100,12 @@ class Local:
             self.model = hashlib.file_digest(f, "sha256").hexdigest()
         self.net = Llama(model_path=str(path), n_ctx=2048, n_threads=3, n_threads_batch=3, verbose=False)
 
-    def __call__(self, text: str, labels: str, steps: int = 1) -> Json:
+    def __call__(self, text: str, labels: str, steps: int = 1, *, purpose: str = "inference") -> Json:
         """Score only permitted replies, with a fresh context on every invocation."""
         import numpy as np
         from llama_cpp import LogitsProcessorList
 
-        message = f"<|im_start|>system\n{instruction(steps)}<|im_end|>\n<|im_start|>user\n{text}<|im_end|>\n<|im_start|>assistant\n"
+        message = f"<|im_start|>system\n{instruction(steps, purpose)}<|im_end|>\n<|im_start|>user\n{text}<|im_end|>\n<|im_start|>assistant\n"
         allowed = {}
         for letter in labels:
             (token,) = self.net.tokenize(letter.encode(), add_bos=False)
@@ -147,14 +151,14 @@ class Fireworks:
         if not self.key or not model.strip():
             raise ValueError("Fireworks model and FIREWORKS_API_KEY required")
 
-    def __call__(self, text: str, labels: str, steps: int = 1) -> Json:
+    def __call__(self, text: str, labels: str, steps: int = 1, *, purpose: str = "inference") -> Json:
         """Accept only valid labels and retain only token counts from provider metadata."""
         data = {
             "model": self.model,
             "temperature": 0,
             "max_tokens": 8,
             "messages": [
-                {"role": "system", "content": instruction(steps)},
+                {"role": "system", "content": instruction(steps, purpose)},
                 {"role": "user", "content": text},
             ],
         }
@@ -233,9 +237,9 @@ class Recorded:
         """Supply the evaluator's current receipt for offline replay."""
         self.record = record
 
-    def __call__(self, text: str, labels: str, steps: int = 1) -> Json:
+    def __call__(self, text: str, labels: str, steps: int = 1, *, purpose: str = "inference") -> Json:
         """Return only the model response fields so replay must reconstruct the request."""
-        reply = self.record.get("inference", {})
+        reply = self.record.get("discovery" if purpose == "discovery" else "inference", {})
         if reply.get("provider") == "gguf":
             scores = reply.get("scores")
             rows = [scores] if steps == 1 else scores

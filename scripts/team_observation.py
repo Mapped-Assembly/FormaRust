@@ -12,6 +12,7 @@ from embodied_p8 import Json
 from live_travel import position
 from material_exchange import bids
 from team_llm import Strategy
+from team_objectives import Coordinator
 
 
 class Team:
@@ -67,6 +68,8 @@ class Team:
                 for b in options
             ],
         }
+        if isinstance(self.strategy, Coordinator):
+            view["roster"] = list(own.values())
         return view, options
 
     def propose(

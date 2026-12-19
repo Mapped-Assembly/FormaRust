@@ -15,6 +15,7 @@ from check_material_exchange import verify_private
 from continuous_exchange import Contest
 from embodied_p8 import Json
 from team_llm import Fireworks, Recorded, Strategy
+from team_objectives import Coordinator
 from team_plans import KEEP, Planner, read_memory, save_memory
 from test_team_policy import scene
 
@@ -269,6 +270,92 @@ class PlanningTests(unittest.TestCase):
             self.assertEqual(team.choose(view())["pending"], "BA")
             self.assertEqual(team.choose(view())["step"], "B")
             client.assert_called_once()
+
+
+class ObjectiveTests(unittest.TestCase):
+    """Exercise the private query and scheduling protocol without model weights."""
+
+    def setUp(self) -> None:
+        """Give each actor a different visible capability."""
+        self.state = view() | {"roster": ["a0", "a1"], "visible": {"m0": [30, 0], "m1": [20, 0]}}
+
+    def test_scope_and_replay(self) -> None:
+        """A one-actor query cannot assign the other actor even if its offer comes first."""
+        model = Mock(side_effect=[response("C"), response("A")])
+        team = Coordinator(model, 2, [], 100)
+        record = team.choose(self.state)
+        self.assertEqual(record["decision"]["choices"], [1])
+        discovery, assignment = [c.args[0] for c in model.call_args_list]
+        self.assertNotIn("m0", discovery)
+        self.assertNotIn("a0", assignment)
+        self.assertIn("a1 can move m1", assignment)
+        self.assertEqual(Coordinator(Recorded(record), 2, [], 100).choose(self.state), record)
+        self.assertNotEqual(Coordinator(Recorded(record), 2, [], -50).choose(self.state), record)
+        record["discovery"]["label"] = "Z"
+        with self.assertRaises(ValueError):
+            Coordinator(Recorded(record), 2, [], 100).choose(self.state)
+
+    def test_dependencies(self) -> None:
+        """The same live capabilities can support serial or parallel model choices."""
+        for answer, choices in [("AA", [0, 1]), ("BA", [1]), ("AD", [0]), ("DD", [])]:
+            model = Mock(side_effect=[response("A"), response(answer)])
+            team = Coordinator(model, 2, [], 100)
+            self.assertEqual(team.choose(self.state)["decision"]["choices"], choices)
+            if answer == "BA":
+                team.confirm()
+                swapped = self.state | {"offers": self.state["offers"][::-1]}
+                self.assertEqual(team.choose(swapped)["decision"]["choices"], [1])
+                self.assertEqual(model.call_count, 2)
+
+    def test_replan(self) -> None:
+        """Never send a dependent step after a veto, lost capability or newly observed reversal."""
+        for reason in ("incomplete", "capabilities changed", "new reversal"):
+            model = Mock(
+                side_effect=[
+                    response("A"),
+                    response("AB"),
+                    response("D" if reason == "capabilities changed" else "DD"),
+                ]
+            )
+            team = Coordinator(model, 3, [], 100)
+            team.choose(self.state)
+            update = deepcopy(self.state)
+            if reason != "incomplete":
+                team.confirm()
+            if reason == "capabilities changed":
+                update["offers"].pop()
+            if reason == "new reversal":
+                update["reversed"] = ["m0"]
+            record = team.choose(update)
+            self.assertEqual(record["trigger"], reason)
+            self.assertFalse(record["decision"]["choices"])
+
+    def test_conflict(self) -> None:
+        """Reject actor collisions and repeated effects instead of silently repairing them."""
+        for field in ("actor", "load"):
+            state = deepcopy(self.state)
+            state["offers"][1][field] = state["offers"][0][field]
+            model = Mock(side_effect=[response("A"), response("AA")])
+            with self.assertRaises(ValueError):
+                Coordinator(model, 2, [], 100).choose(state)
+
+    def test_shared_budget(self) -> None:
+        """Idle turns cost nothing and the discovery call counts against the limit."""
+        model = Mock(return_value=response("A"))
+        team = Coordinator(model, 1, [], 100)
+        team.choose(self.state | {"allowance": 0})
+        model.assert_not_called()
+        with self.assertRaisesRegex(ValueError, "budget"):
+            team.choose(self.state)
+        model.assert_called_once()
+
+    def test_alternative_executors(self) -> None:
+        """Choose a different actor for the same effect without changing the objective."""
+        self.state["offers"][1]["load"] = "m0"
+        for answer, actor in [("AD", "a0"), ("DA", "a1")]:
+            model = Mock(side_effect=[response("A"), response(answer)])
+            record = Coordinator(model, 2, [], 100).choose(self.state)
+            self.assertEqual(record["waves"], [[{"actor": actor, "load": "m0"}]])
 
 
 if __name__ == "__main__":

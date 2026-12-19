@@ -264,9 +264,12 @@ def run(
     model: Model | None = None,
     call_limit: int = 8,
     memory: Json | None = None,
+    objectives: bool = False,
 ) -> Json:
     """Replan after each verified stroke and release, in one continuous engine."""
     spec = json.loads((root / "cell.json").read_text())
+    if objectives and memory is None:
+        memory = {t["id"]: [] for t in spec.get("materials", {}).get("teams", [])}
     if memory is not None and (model is None or "per_trip" not in spec.get("materials", {})):
         raise ValueError("Planning requires continuous model decisions")
     if model is not None and "sensor_mm" not in spec.get("materials", {}):
@@ -358,9 +361,11 @@ def run(
                 session["exchange"] = []
                 if "per_trip" in spec["materials"]:
                     contest = Contest(
-                        spec, session["exchange"], dispatch, validate, model, call_limit, memory
+                        spec, session["exchange"], dispatch, validate, model, call_limit, memory, objectives
                     )
                     if memory is not None:
+                        if objectives:
+                            session["objectives"] = True
                         session["initial_memory"] = memory
                         session["final_memory"] = {
                             k: t.strategy.memory
