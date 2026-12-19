@@ -3,49 +3,77 @@ on:
   pull_request:
     paths:
       - '.github/workflows/material-exchange.yml'
-      - 'fixtures/teams/**'
-      - 'scripts/*material_exchange.py'
+      - '.github/actions/native-service/**'
+      - 'Cargo.lock'
+      - 'Cargo.toml'
+      - 'crates/forma-core/**'
+      - 'crates/forma-service/src/physics/**'
+      - 'crates/forma-service/src/physics.rs'
+      - 'scripts/embodied_p8.py'
+      - 'scripts/p8_baseline.py'
+      - 'scripts/run-embodied-p8.py'
+      - 'scripts/run-embodied-p5.py'
+      - 'scripts/prepare-gantry-manipulation.py'
+      - 'scripts/replay-embodied-session.py'
+      - 'scripts/evaluate-embodied-session.py'
+      - 'scripts/run-production.py'
+      - 'scripts/physical_sandboxes.py'
       - 'scripts/servo_assembly.py'
       - 'scripts/planar_travel.py'
       - 'scripts/live_travel.py'
-      - 'scripts/physical_sandboxes.py'
-      - 'scripts/embodied_p8.py'
-      - 'crates/forma-service/src/physics/**'
-      - 'crates/forma-service/src/physics.rs'
+      - 'fixtures/teams/**'
+      - 'scripts/*material_exchange.py'
+      - 'scripts/continuous_exchange.py'
   workflow_dispatch:
-
 permissions:
   contents: read
-
 jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: '1.95.0'
+      - uses: ./.github/actions/native-service
+      - run: python scripts/test_material_exchange.py
+      - name: Bundle the service and its pinned shared library
+        run: |
+          mkdir /tmp/exchange-runtime
+          cp target/release/forma-service /tmp/forma-mujoco/libmujoco.so.4.1.0 /tmp/exchange-runtime/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: exchange-runtime
+          path: /tmp/exchange-runtime/
+          retention-days: 1
   exchange:
+    needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
         scenario: [default, split, short, broken]
+        include:
+          - {scenario: live, options: --continuous}
+          - {scenario: limited, options: --continuous}
+          - {scenario: narrow, options: --continuous}
+          - {scenario: stall, options: --continuous}
+          - {scenario: fault, options: --continuous}
     env:
-      MUJOCO_DYNAMIC_LINK_DIR: /tmp/forma-mujoco
-      LD_LIBRARY_PATH: /tmp/forma-mujoco
+      LD_LIBRARY_PATH: /tmp/exchange-runtime
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: '1.95.0'
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python scripts/test_material_exchange.py
-      - name: Build the native service
-        run: |
-          pip install mujoco==4.1.0
-          mkdir -p /tmp/forma-mujoco
-          lib=$(python -c "import mujoco,pathlib;print(pathlib.Path(mujoco.__file__).parent/'libmujoco.so.4.1.0')")
-          ln -s "$lib" /tmp/forma-mujoco/libmujoco.so
-          ln -s "$lib" /tmp/forma-mujoco/libmujoco.so.4.1.0
-          cargo build --locked --release -p forma-service --features mujoco
-      - run: python scripts/check_material_exchange.py target/release/forma-service fixtures/teams /tmp/exchange --case ${{ matrix.scenario }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: exchange-runtime
+          path: /tmp/exchange-runtime
+      - run: chmod +x /tmp/exchange-runtime/forma-service
+      - run: python scripts/check_material_exchange.py /tmp/exchange-runtime/forma-service fixtures/teams /tmp/exchange ${{ matrix.options }} --case ${{ matrix.scenario }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:

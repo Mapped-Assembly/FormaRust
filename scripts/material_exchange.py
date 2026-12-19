@@ -195,28 +195,51 @@ def exchange(
         log.append(
             {"time_s": obs["time_s"], "remaining": remaining.copy(), "proposals": proposals, "grants": grants}
         )
-        targets = neutral | {g["axis"]: g["stroke"] for g in grants}
-        for phase, params in [("during", targets), ("after", neutral)]:
-            result = dispatch("transfer", params)
-            verify_contacts(cfg, grants, obs, result["recorded_observations"], phase)
-            for g in grants:
-                tol = cfg["tolerance_mm"]
-                guards = [[f"body:{g['load']}:x_mm", g["goal"] - tol, g["goal"] + tol]]
-                validate(result, {"contact": g["contact"], phase: guards}, phase)
-                if phase == "after":
-                    x = position(result["observation"], g["load"])[0]
-                    if abs(x - g["start"]) < cfg["min_delta_mm"] - tol:
-                        raise ValueError("Unverified material displacement")
-                    g["settled"] = x
-                    remaining[g["team"]] -= 1
-            obs = result["observation"]
+        obs = execute(cfg, grants, neutral, remaining, obs, dispatch, validate)
         teams = teams[1:] + teams[:1]
+    refresh(spec, obs)
+    return obs
+
+
+def execute(
+    cfg: Json,
+    grants: list[Json],
+    neutral: Json,
+    remaining: dict[str, int],
+    obs: Json,
+    dispatch: Callable[[str, Json], Json],
+    validate: Callable[[Json, Json, str], None],
+    joint: Json | None = None,
+) -> Json:
+    """Verify a standalone or concurrent push and retract before crediting the release."""
+    targets = neutral | {g["axis"]: g["stroke"] for g in grants}
+    for phase, params in [("during", targets), ("after", neutral)]:
+        result = joint if phase == "during" and joint is not None else dispatch("transfer", params)
+        verify_contacts(cfg, grants, obs, result["recorded_observations"], phase)
+        for g in grants:
+            tol = cfg["tolerance_mm"]
+            guards = [[f"body:{g['load']}:x_mm", g["goal"] - tol, g["goal"] + tol]]
+            validate(result, {"contact": g["contact"], phase: guards}, phase)
+            if phase == "after":
+                x = position(result["observation"], g["load"])[0]
+                if abs(x - g["start"]) < cfg["min_delta_mm"] - tol:
+                    raise ValueError("Unverified material displacement")
+                g["settled"] = x
+                remaining[g["team"]] -= 1
+        obs = result["observation"]
+    return obs
+
+
+def refresh(spec: Json, obs: Json) -> None:
+    """Replace stale dynamic footprints while preserving the original static obstacles."""
+    cfg = spec["materials"]
+    teams = cfg["teams"]
     for op in spec["capabilities"]:
         t = op.get("carrier", {})
         if "axes" not in t:
             continue
+        t["blocked"] = t.setdefault("static_boxes", t["blocked"]).copy()
         for item in cfg["loads"] + [a for team in teams for a in team["agents"]]:
             x, y = position(obs, item["body"])
             w, h = [a + b for a, b in zip(item["half_mm"], t["half_mm"], strict=True)]
             t["blocked"].append((x - w, y - h, x + w, y + h))
-    return obs

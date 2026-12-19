@@ -2,8 +2,9 @@
 
 import unittest
 
+from continuous_exchange import Contest, safe
 from embodied_p8 import Json
-from material_exchange import bids, reserve, verify_contacts
+from material_exchange import bids, refresh, reserve, verify_contacts
 
 
 def sample(x: float, force: float = 0) -> Json:
@@ -56,6 +57,43 @@ class MaterialTests(unittest.TestCase):
         self.assertEqual(reserve([[a], [b]], {"t": 1, "u": 1}), [a, b])
         self.assertEqual(reserve([[a, b | {"team": "t"}]], {"t": 1}), [a])
         self.assertEqual(reserve([[a]], {"t": 0}), [])
+
+    def test_carrier_reservations(self) -> None:
+        """Allow a stationary hold but veto a crossing leg and an occupied start."""
+        carrier = {"body": "q", "half_mm": [10, 10]}
+        bid = {"box": [150, -20, 180, 20]}
+        self.assertTrue(safe(bid, [carrier], sample(0.1), {}))
+        self.assertFalse(safe(bid, [carrier], sample(0.16), {}))
+        self.assertFalse(safe(bid, [carrier], sample(0.1), {"q": [(100, 0), (220, 0)]}))
+        self.assertTrue(safe(bid, [carrier], sample(0.1), {"q": [(100, 0), (100, 50)]}))
+
+    def test_dynamic_replacement(self) -> None:
+        """Repeated observations must drop old positions and preserve fixed walls."""
+        wall = (1, 2, 3, 4)
+        carrier = {"axes": ["r", "s"], "half_mm": [5, 5], "blocked": [wall]}
+        spec = {"materials": self.cfg, "capabilities": [{"carrier": carrier}]}
+        refresh(spec, sample(0.1))
+        refresh(spec, sample(0.2))
+        self.assertEqual(carrier["blocked"], [wall, (185, -15, 215, 15), (-15, -15, 15, 15)])
+
+    def test_hold_and_sweeps(self) -> None:
+        """Reject uncommanded drift and crossings between measured endpoints."""
+        self.cfg.update(per_trip=1, round_limit=2, tolerance_mm=5)
+        self.team["budget"] = 1
+        spec = {
+            "materials": self.cfg,
+            "capabilities": [{"carrier": {"axes": ["r", "s"], "body": "p", "half_mm": [5, 5]}}],
+            "axes": {"a": [300, 1], "b": [300, 1]},
+            "minimum": {"a": 0, "b": 0},
+        }
+        contest = Contest(spec, [], lambda *_: {}, lambda *_: None)
+        contest.items = self.cfg["loads"]
+        end = sample(0.1)
+        end["objects"]["p"]["body_origin_scene_m"] = [0.2, 0, 0]
+        with self.assertRaisesRegex(ValueError, "drifted"):
+            contest.check_sweeps(sample(0.1), {"recorded_observations": [end]}, False)
+        with self.assertRaisesRegex(ValueError, "conflict"):
+            contest.check_sweeps(sample(0.1), {"recorded_observations": [end]}, True)
 
     def test_contact(self) -> None:
         """Static pressure, drifting stock and unauthorized touches cannot score."""

@@ -1,0 +1,12 @@
+{
+  "probe": "spread",
+  "materials": {"round_limit": 10, "per_trip": 2},
+  "budgets": {"west": 6, "east": 6},
+  "variants": {
+    "live": {"seed": 1, "moves": 12, "detour": true, "overlap": true},
+    "narrow": {"seed": 1, "moves": 12, "detour": false, "overlap": true, "bounds": {"spread": [-110, -1010, 110, -395]}},
+    "limited": {"seed": 1, "moves": 4, "detour": true, "overlap": true, "budgets": {"east": 1}},
+    "stall": {"seed": 1, "bounds": {"spread": [-110, -1010, 110, -395]}, "budgets": {"east": 1}, "failure": "No safe material recovery"},
+    "fault": {"seed": 1, "exclude": ["east0", "unit0"], "failure": "Missing assigned contact during displacement"}
+  }
+}
