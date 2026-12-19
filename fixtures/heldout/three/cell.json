@@ -1,0 +1,233 @@
+{
+  "axes": {
+    "east": [
+      44.5,
+      100
+    ],
+    "north": [
+      44.5,
+      100
+    ],
+    "upper": [
+      44.5,
+      100
+    ],
+    "right": [
+      44.5,
+      100
+    ]
+  },
+  "units": {
+    "blank": "slug",
+    "east_guide": "guide"
+  },
+  "goal": {
+    "seated": 1
+  },
+  "capabilities": [
+    {
+      "axis": "east",
+      "machine": "west_press",
+      "stroke": 34.5,
+      "inputs": {
+        "blank": 1
+      },
+      "outputs": {
+        "east_aligned": 1
+      },
+      "tools": {
+        "east_guide": 1
+      },
+      "contact": [
+        "west_tip",
+        "stock"
+      ],
+      "during": [
+        [
+          "west_tip",
+          "stock",
+          1
+        ],
+        [
+          "stock",
+          "east_fence",
+          1
+        ],
+        [
+          "body:slug:x_mm",
+          29,
+          31
+        ],
+        [
+          "body:slug:y_mm",
+          -1,
+          1
+        ]
+      ],
+      "after": [
+        [
+          "body:slug:x_mm",
+          29,
+          31
+        ],
+        [
+          "body:slug:y_mm",
+          -1,
+          1
+        ]
+      ]
+    },
+    {
+      "axis": "north",
+      "machine": "south_press",
+      "stroke": 34.5,
+      "inputs": {
+        "blank": 1
+      },
+      "outputs": {
+        "north_aligned": 1
+      },
+      "tools": {},
+      "contact": [
+        "south_tip",
+        "stock"
+      ],
+      "during": [
+        [
+          "south_tip",
+          "stock",
+          1
+        ],
+        [
+          "stock",
+          "north_fence",
+          1
+        ],
+        [
+          "body:slug:x_mm",
+          -1,
+          1
+        ],
+        [
+          "body:slug:y_mm",
+          29,
+          31
+        ]
+      ],
+      "after": [
+        [
+          "body:slug:x_mm",
+          -1,
+          1
+        ],
+        [
+          "body:slug:y_mm",
+          29,
+          31
+        ]
+      ]
+    },
+    {
+      "axis": "upper",
+      "machine": "upper_press",
+      "stroke": 34.5,
+      "inputs": {
+        "north_aligned": 1
+      },
+      "outputs": {
+        "seated": 1
+      },
+      "tools": {
+        "east_guide": 1
+      },
+      "contact": [
+        "upper_tip",
+        "stock"
+      ],
+      "during": [
+        [
+          "upper_tip",
+          "stock",
+          1
+        ],
+        [
+          "stock",
+          "east_fence",
+          1
+        ],
+        [
+          "body:slug:x_mm",
+          29,
+          31
+        ],
+        [
+          "body:slug:y_mm",
+          29,
+          31
+        ]
+      ],
+      "after": [
+        [
+          "body:slug:x_mm",
+          29,
+          31
+        ],
+        [
+          "body:slug:y_mm",
+          29,
+          31
+        ]
+      ]
+    },
+    {
+      "axis": "right",
+      "machine": "right_press",
+      "stroke": 34.5,
+      "inputs": {
+        "east_aligned": 1
+      },
+      "outputs": {
+        "seated": 1
+      },
+      "tools": {},
+      "contact": [
+        "right_tip",
+        "stock"
+      ],
+      "during": [
+        [
+          "right_tip",
+          "stock",
+          1
+        ],
+        [
+          "stock",
+          "north_fence",
+          1
+        ],
+        [
+          "body:slug:x_mm",
+          29,
+          31
+        ],
+        [
+          "body:slug:y_mm",
+          29,
+          31
+        ]
+      ],
+      "after": [
+        [
+          "body:slug:x_mm",
+          29,
+          31
+        ],
+        [
+          "body:slug:y_mm",
+          29,
+          31
+        ]
+      ]
+    }
+  ]
+}

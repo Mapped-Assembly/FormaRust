@@ -16,7 +16,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from embodied_p8 import Json, digest, save
-from servo_assembly import phases, run, validate
+from servo_assembly import phases, run, validate, withdraw
 from team_llm import Local, Recorded
 from team_objectives import Coordinator
 from team_production import catalog, ready, select, verify_lots
@@ -56,7 +56,9 @@ def verify_travel(session: Json, minimum: Json) -> None:
             raise ValueError("Insufficient net body travel")
 
 
-def audit(out: Path, seed: int, missing: bool, model_hash: str, minimum: Json) -> Json:
+def audit(
+    out: Path, seed: int, missing: bool, model_hash: str, minimum: Json, *, outage: Json | None = None
+) -> Json:
     """Reconstruct every choice and verify measured work including negative controls."""
     report = json.loads((out / "report.json").read_text())
     with gzip.open(out / "session.json.gz", "rt") as stream:
@@ -81,7 +83,8 @@ def audit(out: Path, seed: int, missing: bool, model_hash: str, minimum: Json) -
     tokens = 0
     alternatives = 0
     motions = iter(r for r in session["trace"]["timeline"] if r["tool"] == "dispatch")
-    for row in session["decisions"]:
+    interruption = None
+    for index, row in enumerate(session["decisions"], 1):
         if complete or row["request"] != order:
             raise ValueError("Wrong inventory or extra decision")
         recorded.record = row["decision"]
@@ -106,18 +109,31 @@ def audit(out: Path, seed: int, missing: bool, model_hash: str, minimum: Json) -
                 raise ValueError("Wrong physical action")
             validate(motion["result"], op, mode)
         order = order | {"stock": decision["expected"]}
+        if outage and index == outage["after"]:
+            order = withdraw(order, bindings, outage["disable"])
+            interruption = {
+                "after": index,
+                "disable": outage["disable"],
+                "time_s": motion["result"]["observation"]["time_s"],
+            }
+    if session.get("outage") != interruption:
+        raise ValueError("Outage receipt mismatch")
     if next(motions, None) or complete != session["protocol_completed"] or report["passed"] != complete:
         raise ValueError("Unexpected completion state")
     verify_lots(report, spec, seed)
     if complete:
         verify_travel(session, minimum)
     failure = session.get("failure")
-    if complete == missing or (
-        missing
-        and (
-            failure != "No ready production assignment"
-            or ready(order)
-            or all(order["stock"].get(k, 0) >= n for k, n in order["goal"].items())
+    if (
+        (complete and missing)
+        or (not complete and not missing and not outage)
+        or (
+            not complete
+            and (
+                failure != "No ready production assignment"
+                or ready(order)
+                or all(order["stock"].get(k, 0) >= n for k, n in order["goal"].items())
+            )
         )
     ):
         raise ValueError(f"Unexpected trial result: {failure}")
