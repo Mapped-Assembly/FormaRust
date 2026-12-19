@@ -34,12 +34,12 @@ def decide(
     need = motion(start, start | view["targets"])
     if not need:
         raise ValueError("Missing motion objective")
+    if any(row["action"]["kind"] == "work" for row in history):
+        return {"kind": "stop", "reason": "spent"}
     tried = {}
     candidate = None
     for row in history:
         action = row["action"]
-        if action["kind"] == "work":
-            return {"kind": "stop", "reason": "spent"}
         if motion(start, row["before"]) or motion(start, row["released"]):
             raise ValueError("Unrecovered probe")
         key = action["control"]
