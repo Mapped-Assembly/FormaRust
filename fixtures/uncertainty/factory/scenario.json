@@ -1,0 +1,7 @@
+{
+  "omit": "northBlank",
+  "events": [
+    {"after": 1, "disable": [], "reclassify": {"from": "ungraded", "to": "registered"}},
+    {"after": 1, "disable": [], "reclassify": {"from": "ungraded", "to": "offsetLot"}}
+  ]
+}

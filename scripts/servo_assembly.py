@@ -19,10 +19,12 @@ from embodied_p8 import Json, digest, save
 from live_travel import companion, navigate, position, transit_action
 from physical_sandboxes import HOST, LIMIT
 from planar_travel import check_clearance, compile_routes
+from production_event import reveal
 from team_llm import Model
 from team_objectives import Coordinator
 from team_plans import Planner
 from team_production import catalog, select
+from uncertain_policy import decide
 
 
 def predicates(rows: list[list]) -> list[Json]:
@@ -295,9 +297,13 @@ def run(
     production_model: Model | None = None,
     outage: Json | None = None,
     lookahead: bool = False,
+    policy: str | None = None,
+    event: Json | None = None,
 ) -> Json:
     """Replan after each verified stroke and release, in one continuous engine."""
     spec = json.loads((root / "cell.json").read_text())
+    if (policy is None) != (event is None) or (policy and (lookahead or outage or production_model is None)):
+        raise ValueError("Expected isolated uncertainty trial")
     if lookahead and production_model is None:
         raise ValueError("Lookahead requires standalone production")
     if outage and (production_model is None or not 0 < outage["after"] < LIMIT):
@@ -320,7 +326,11 @@ def run(
         ):
             raise ValueError("Require guarded strokes with one unit per resource and a single output")
     folder = output / "fixture"
-    prepare(root, folder, spec if production_model is None else spec | {"capabilities": reachable(spec)})
+    available = spec
+    if event and "reclassify" in event:
+        # Include actuator guards for the alternate inspection result, without spawning inventory.
+        available = spec | {"units": spec["units"] | {event["reclassify"]["to"]: None}}
+    prepare(root, folder, spec if production_model is None else spec | {"capabilities": reachable(available)})
     lots = {digest(f"{seed}:resource:{k}".encode()): [v] for k, v in spec["units"].items()}
     if len(set(spec["units"].values())) != len(lots):
         raise ValueError("Duplicate opening body")
@@ -409,7 +419,9 @@ def run(
                     raise ValueError("Production requires a coordinator")
                 session["production_seed"] = seed
             for i in range(LIMIT + 1):
-                if leader is not None:
+                if policy and leader is not None:
+                    answer = decide(order, leader, policy, i)
+                elif leader is not None:
                     answer = (
                         counterfactual.plan(order, leader)
                         if lookahead
@@ -423,6 +435,8 @@ def run(
                         )
                     )
                 session["decisions"].append({"request": order, "decision": answer})
+                if answer["status"] == "exhausted":
+                    raise ValueError("Action budget exhausted")
                 if answer["status"] == "stranded":
                     raise ValueError("No feasible continuation")
                 if answer["status"] == "complete":
@@ -472,6 +486,9 @@ def run(
                 if stock != answer["expected"]:
                     raise ValueError("Inventory mismatch")
                 order = order | {"stock": stock}
+                if event and i + 1 == event["after"]:
+                    order = reveal(order, bindings, event, seed, lots)
+                    session["event"] = event | {"time_s": obs["time_s"]}
                 if outage and i + 1 == outage["after"]:
                     order = withdraw(order, bindings, outage["disable"])
                     session["outage"] = {

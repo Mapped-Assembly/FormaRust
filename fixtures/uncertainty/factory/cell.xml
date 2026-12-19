@@ -1,0 +1,50 @@
+<mujoco model="Split datum fixture">
+  <option timestep=".001" integrator="implicitfast" cone="elliptic"/>
+  <default>
+    <geom type="box" solref=".004 1" solimp=".95 .99 .001" mass=".3"/>
+    <joint type="slide" damping="10"/>
+    <position kp="8000" kv="95" forcerange="-30 30"/>
+  </default>
+  <worldbody>
+    <geom name="southLimit" pos=".030 .003 .010" size=".004 .001 .005"/>
+    <geom name="northLimit" pos=".030 .005 .010" size=".004 .001 .005"/>
+    <geom name="offsetLimit" pos="0 .020 .010" size=".004 .002 .005"/>
+
+    <body name="southJaw" pos=".030 -.017 .010">
+      <joint name="southGuide" axis="0 1 0" frictionloss="1.2"/>
+      <geom name="southFace" pos="0 0 0" size=".005 .007 .006"/>
+    </body>
+    <body name="northJaw" pos=".030 .025 .010">
+      <joint name="northGuide" axis="0 -1 0" frictionloss="1.2"/>
+      <geom name="northFace" pos="0 0 0" size=".005 .007 .006"/>
+    </body>
+    <body name="shoe" pos="0 0 .010">
+      <joint name="crossGuide" axis="0 1 0" frictionloss="1.2"/>
+      <joint name="feedGuide" axis="1 0 0" frictionloss="1.2"/>
+      <geom name="shoeFace" pos="0 0 0" size=".005 .010 .006"/>
+    </body>
+
+    <body name="southRam" pos=".030 -.032 .010">
+      <joint name="south" axis="0 1 0" range="-.01 .0265"/>
+      <geom name="southTip" pos="0 0 0" size=".004 .005 .005"/>
+    </body>
+    <body name="northRam" pos=".030 .040 .010">
+      <joint name="north" axis="0 -1 0" range="-.01 .0265"/>
+      <geom name="northTip" pos="0 0 0" size=".004 .005 .005"/>
+    </body>
+    <body name="trimRam" pos="0 -.018 .010">
+      <joint name="trim" axis="0 1 0" range="-.01 .0225"/>
+      <geom name="trimTip" pos="0 0 0" size=".004 .005 .005"/>
+    </body>
+    <body name="seatRam" pos="-.013 .004 .010">
+      <joint name="seat" axis="1 0 0" range="-.01 .0345"/>
+      <geom name="seatTip" pos="0 0 0" size=".005 .009 .005"/>
+    </body>
+  </worldbody>
+  <actuator>
+    <position name="south" joint="south" ctrlrange="-.01 .0265"/>
+    <position name="north" joint="north" ctrlrange="-.01 .0265"/>
+    <position name="trim" joint="trim" ctrlrange="-.01 .0225"/>
+    <position name="seat" joint="seat" ctrlrange="-.01 .0345"/>
+  </actuator>
+</mujoco>
