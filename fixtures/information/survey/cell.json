@@ -1,0 +1,66 @@
+{
+  "axes": {
+    "unlock": [24.5, 100],
+    "sight": [22.5, 100],
+    "key_east": [30.5, 100],
+    "key_west": [30.5, 100],
+    "set_east": [30.5, 100],
+    "set_west": [30.5, 100]
+  },
+  "units": {
+    "travel_lock": "bolt",
+    "stowed_scope": "telescope",
+    "blank_key": "index",
+    "unsurveyed": "shoe"
+  },
+  "inspection": {
+    "axes": ["sight"],
+    "source": "unsurveyed",
+    "outcomes": ["west_error", "east_error", "out_of_range"]
+  },
+  "goal": {"registered": 1},
+  "capabilities": [
+    {
+      "axis": "unlock", "machine": "bolt_press", "stroke": 24.5,
+      "inputs": {"travel_lock": 1}, "outputs": {"clear": 1}, "tools": {},
+      "contact": ["bolt_tip", "bolt_face"],
+      "during": [["bolt_tip", "bolt_face", 1], ["body:bolt:x_mm", 17, 19]],
+      "after": [["body:bolt:x_mm", 17, 19]]
+    },
+    {
+      "axis": "sight", "machine": "survey_head", "stroke": 22.5,
+      "inputs": {"stowed_scope": 1}, "outputs": {"sighted": 1}, "tools": {"clear": 1, "unsurveyed": 1},
+      "contact": ["scope_tip", "scope_face"],
+      "during": [["scope_tip", "scope_face", 1], ["body:telescope:y_mm", 15, 17]],
+      "after": [["body:telescope:y_mm", 15, 17]]
+    },
+    {
+      "axis": "key_east", "machine": "east_key_press", "stroke": 30.5,
+      "inputs": {"blank_key": 1}, "outputs": {"east_key": 1}, "tools": {},
+      "contact": ["east_key_tip", "index_face"],
+      "during": [["east_key_tip", "index_face", 1], ["body:index:x_mm", 11, 13]],
+      "after": [["body:index:x_mm", 11, 13]]
+    },
+    {
+      "axis": "key_west", "machine": "west_key_press", "stroke": 30.5,
+      "inputs": {"blank_key": 1}, "outputs": {"west_key": 1}, "tools": {},
+      "contact": ["west_key_tip", "index_face"],
+      "during": [["west_key_tip", "index_face", 1], ["body:index:x_mm", -13, -11]],
+      "after": [["body:index:x_mm", -13, -11]]
+    },
+    {
+      "axis": "set_east", "machine": "east_jack", "stroke": 30.5,
+      "inputs": {"west_error": 1, "east_key": 1}, "outputs": {"registered": 1}, "tools": {"sighted": 1},
+      "contact": ["east_jack_tip", "shoe_face"],
+      "during": [["east_jack_tip", "shoe_face", 1], ["body:shoe:x_mm", 11, 13]],
+      "after": [["body:shoe:x_mm", 11, 13], ["body:index:x_mm", 11, 13]]
+    },
+    {
+      "axis": "set_west", "machine": "west_jack", "stroke": 30.5,
+      "inputs": {"east_error": 1, "west_key": 1}, "outputs": {"registered": 1}, "tools": {"sighted": 1},
+      "contact": ["west_jack_tip", "shoe_face"],
+      "during": [["west_jack_tip", "shoe_face", 1], ["body:shoe:x_mm", -13, -11]],
+      "after": [["body:shoe:x_mm", -13, -11], ["body:index:x_mm", -13, -11]]
+    }
+  ]
+}

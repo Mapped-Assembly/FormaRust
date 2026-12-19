@@ -1,0 +1,54 @@
+<mujoco model="Reversible guide repair">
+  <compiler angle="radian"/>
+  <option timestep=".001" integrator="implicitfast" cone="elliptic"/>
+  <default>
+    <geom type="box" solref=".004 1" solimp=".95 .99 .001"/>
+    <joint type="slide" damping="10"/>
+    <position kp="8000" kv="95" forcerange="-30 30" forcelimited="true"/>
+  </default>
+  <worldbody>
+    <body name="fork" pos="0 0 0" gravcomp="1">
+      <joint name="fork_clamp" axis="0 0 1" frictionloss="30"/>
+      <geom name="front_rail" pos="0 -.015 0" size=".036 .002 .006"/>
+      <geom name="back_rail" pos="0 .015 0" size=".036 .002 .006"/>
+      <geom name="east_front" pos=".020 -.009 0" size=".002 .003 .006"/>
+      <geom name="east_back" pos=".020 .009 0" size=".002 .003 .006"/>
+      <geom name="west_front" pos="-.020 -.009 0" size=".002 .003 .006"/>
+      <geom name="west_back" pos="-.020 .009 0" size=".002 .003 .006"/>
+    </body>
+    <body name="guide" pos="0 0 0">
+      <joint name="guide_slide" axis="1 0 0" frictionloss="1.2"/>
+      <geom name="guide_block" pos="0 0 0" size=".010 .012 .005" mass=".3"/>
+    </body>
+    <body name="long_witness" pos="-.030 -.035 0">
+      <joint name="long_slide" axis="0 1 0" frictionloss="1.2"/>
+      <geom name="long_pin_face" pos="0 0 0" size=".004 .005 .004" mass=".3"/>
+    </body>
+    <body name="short_witness" pos=".030 -.031 0">
+      <joint name="short_slide" axis="0 1 0" frictionloss="1.2"/>
+      <geom name="short_pin_face" pos="0 0 0" size=".004 .005 .004" mass=".3"/>
+    </body>
+    <body name="long_tool" pos="-.030 -.048 0">
+      <joint name="press_long" axis="0 1 0" limited="true" range="-.010 .0275"/>
+      <geom name="long_ram" pos="0 0 0" size=".003 .005 .003" mass=".3"/>
+    </body>
+    <body name="short_tool" pos=".030 -.044 0">
+      <joint name="press_short" axis="0 1 0" limited="true" range="-.010 .0235"/>
+      <geom name="short_ram" pos="0 0 0" size=".003 .005 .003" mass=".3"/>
+    </body>
+    <body name="west_tool" pos="-.025 0 0">
+      <joint name="seat_east" axis="1 0 0" limited="true" range="-.010 .0305"/>
+      <geom name="west_ram" pos="0 0 0" size=".004 .004 .004" mass=".3"/>
+    </body>
+    <body name="east_tool" pos=".025 0 0">
+      <joint name="seat_west" axis="-1 0 0" limited="true" range="-.010 .0305"/>
+      <geom name="east_ram" pos="0 0 0" size=".004 .004 .004" mass=".3"/>
+    </body>
+  </worldbody>
+  <actuator>
+    <position name="press_long" joint="press_long" ctrlrange="-.010 .0275" ctrllimited="true"/>
+    <position name="press_short" joint="press_short" ctrlrange="-.010 .0235" ctrllimited="true"/>
+    <position name="seat_east" joint="seat_east" ctrlrange="-.010 .0305" ctrllimited="true"/>
+    <position name="seat_west" joint="seat_west" ctrlrange="-.010 .0305" ctrllimited="true"/>
+  </actuator>
+</mujoco>

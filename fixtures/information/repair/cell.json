@@ -1,0 +1,66 @@
+{
+  "axes": {
+    "press_long": [27.5, 100],
+    "press_short": [23.5, 100],
+    "seat_east": [30.5, 100],
+    "seat_west": [30.5, 100]
+  },
+  "units": {
+    "unchecked_fork": "fork",
+    "long_pin": "long_witness",
+    "short_pin": "short_witness",
+    "floating_guide": "guide"
+  },
+  "inspection": {
+    "axes": ["press_long", "press_short"],
+    "source": "unchecked_fork",
+    "outcomes": ["east_datum", "west_datum", "fractured_fork"]
+  },
+  "goal": {"restored_guide": 1},
+  "capabilities": [
+    {
+      "axis": "press_long",
+      "machine": "long_gauge",
+      "stroke": 17.5,
+      "inputs": {"long_pin": 1},
+      "outputs": {"long_pin_set": 1},
+      "tools": {},
+      "contact": ["long_ram", "long_pin_face"],
+      "during": [["long_ram", "long_pin_face", 1], ["body:long_witness:y_mm", -22.5, -21.5]],
+      "after": [["body:long_witness:y_mm", -22.5, -21.5]]
+    },
+    {
+      "axis": "press_short",
+      "machine": "short_gauge",
+      "stroke": 13.5,
+      "inputs": {"short_pin": 1},
+      "outputs": {"short_pin_set": 1},
+      "tools": {},
+      "contact": ["short_ram", "short_pin_face"],
+      "during": [["short_ram", "short_pin_face", 1], ["body:short_witness:y_mm", -22.5, -21.5]],
+      "after": [["body:short_witness:y_mm", -22.5, -21.5]]
+    },
+    {
+      "axis": "seat_east",
+      "machine": "west_press",
+      "stroke": 20.5,
+      "inputs": {"east_datum": 1, "floating_guide": 1},
+      "outputs": {"restored_guide": 1},
+      "tools": {},
+      "contact": ["west_ram", "guide_block"],
+      "during": [["west_ram", "guide_block", 1], ["body:guide:x_mm", 7.5, 8.5]],
+      "after": [["body:guide:x_mm", 7.5, 8.5]]
+    },
+    {
+      "axis": "seat_west",
+      "machine": "east_press",
+      "stroke": 20.5,
+      "inputs": {"west_datum": 1, "floating_guide": 1},
+      "outputs": {"restored_guide": 1},
+      "tools": {},
+      "contact": ["east_ram", "guide_block"],
+      "during": [["east_ram", "guide_block", 1], ["body:guide:x_mm", -8.5, -7.5]],
+      "after": [["body:guide:x_mm", -8.5, -7.5]]
+    }
+  ]
+}
