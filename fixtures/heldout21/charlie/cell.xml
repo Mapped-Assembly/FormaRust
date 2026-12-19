@@ -1,0 +1,54 @@
+<mujoco model="Twin terminal cartridge">
+  <option timestep=".001" integrator="implicitfast" cone="elliptic" />
+  <default>
+    <geom type="box" solref=".004 1" solimp=".95 .99 .001" density="5000" />
+  </default>
+  <worldbody>
+    <geom name="gaugeSeat" pos="0 0.064 -0.004" size="0.02 0.004 0.002" rgba=".32 .38 .44 1" />
+    <body name="gauge" pos="0 0.064 0.02">
+      <joint name="gauge" type="slide" axis="0 0 -1" frictionloss="2" solreffriction=".002 1" solimpfriction=".9999 .9999 .001" damping="2" />
+      <geom name="gaugeFace" pos="0 0 0" size="0.02 0.004 0.006" rgba=".83 .61 .16 1" />
+    </body>
+    <body name="lock" pos="0 0.0356 0.043">
+      <joint name="lock" type="slide" axis="0 0 -1" frictionloss="2" solreffriction=".002 1" solimpfriction=".9999 .9999 .001" damping="2" />
+      <geom name="lockFace" pos="0 0 0" size="0.025 0.004 0.004" rgba=".24 .63 .43 1" />
+    </body>
+    <geom name="leftSeat" pos="-0.022 0.0356 0.014" size="0.002 0.004 0.002" rgba=".32 .38 .44 1" />
+    <body name="left" pos="-0.014 0.026 0.02">
+      <joint name="left" type="slide" axis="0 1 0" frictionloss="2" solreffriction=".002 1" solimpfriction=".9999 .9999 .001" damping="2" />
+      <geom name="leftFace" pos="0 0 0" size="0.005 0.01 0.005" rgba=".79 .38 .19 1" />
+    </body>
+    <body name="leftFeed" pos="-0.014 0.005 0.02">
+      <joint name="leftFeed" type="slide" axis="0 1 0" range="-0.01 0.041" />
+      <geom name="leftFeedFace" pos="0 0 0" size="0.004 0.006 0.004" rgba=".16 .45 .7 1" />
+    </body>
+    <geom name="rightSeat" pos="0.022 0.0356 0.014" size="0.002 0.004 0.002" rgba=".32 .38 .44 1" />
+    <body name="right" pos="0.014 0.026 0.02">
+      <joint name="right" type="slide" axis="0 1 0" frictionloss="2" solreffriction=".002 1" solimpfriction=".9999 .9999 .001" damping="2" />
+      <geom name="rightFace" pos="0 0 0" size="0.005 0.01 0.005" rgba=".79 .38 .19 1" />
+    </body>
+    <body name="rightFeed" pos="0.014 0.005 0.02">
+      <joint name="rightFeed" type="slide" axis="0 1 0" range="-0.01 0.041" />
+      <geom name="rightFeedFace" pos="0 0 0" size="0.004 0.006 0.004" rgba=".16 .45 .7 1" />
+    </body>
+    <body name="sink" pos="0 0.064 0.037">
+      <joint name="sink" type="slide" axis="0 0 -1" range="-0.01 0.033" />
+      <geom name="sinkFace" pos="0 0 0" size="0.012 0.003 0.006" rgba=".16 .45 .7 1" />
+    </body>
+    <body name="main" pos="-0.01 0.0356 0.058">
+      <joint name="main" type="slide" axis="0 0 -1" range="-0.01 0.04" />
+      <geom name="mainFace" pos="0 0 0" size="0.006 0.003 0.006" rgba=".16 .45 .7 1" />
+    </body>
+    <body name="spare" pos="0.01 0.0356 0.058">
+      <joint name="spare" type="slide" axis="0 0 -1" range="-0.01 0.04" />
+      <geom name="spareFace" pos="0 0 0" size="0.006 0.003 0.006" rgba=".16 .45 .7 1" />
+    </body>
+  </worldbody>
+  <actuator>
+    <position name="leftFeed" joint="leftFeed" kp="8000" kv="95" forcerange="-30 30" ctrlrange="-0.01 0.041" />
+    <position name="rightFeed" joint="rightFeed" kp="8000" kv="95" forcerange="-30 30" ctrlrange="-0.01 0.041" />
+    <position name="sink" joint="sink" kp="8000" kv="95" forcerange="-30 30" ctrlrange="-0.01 0.033" />
+    <position name="main" joint="main" kp="8000" kv="95" forcerange="-30 30" ctrlrange="-0.01 0.04" />
+    <position name="spare" joint="spare" kp="8000" kv="95" forcerange="-30 30" ctrlrange="-0.01 0.04" />
+  </actuator>
+</mujoco>

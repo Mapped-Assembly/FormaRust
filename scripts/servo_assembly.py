@@ -12,6 +12,7 @@ import subprocess
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+import counterfactual
 import material_exchange
 from continuous_exchange import Contest, joint_action
 from embodied_p8 import Json, digest, save
@@ -293,9 +294,12 @@ def run(
     objectives: bool = False,
     production_model: Model | None = None,
     outage: Json | None = None,
+    lookahead: bool = False,
 ) -> Json:
     """Replan after each verified stroke and release, in one continuous engine."""
     spec = json.loads((root / "cell.json").read_text())
+    if lookahead and production_model is None:
+        raise ValueError("Lookahead requires standalone production")
     if outage and (production_model is None or not 0 < outage["after"] < LIMIT):
         raise ValueError("Invalid production outage")
     if production_model is not None and (model is not None or objectives or "materials" in spec):
@@ -406,7 +410,11 @@ def run(
                 session["production_seed"] = seed
             for i in range(LIMIT + 1):
                 if leader is not None:
-                    answer = select(order, bindings, leader, staged)
+                    answer = (
+                        counterfactual.plan(order, leader)
+                        if lookahead
+                        else select(order, bindings, leader, staged)
+                    )
                     answer["history_index"] = len(contest.history) if contest else 0
                 else:
                     answer = json.loads(
@@ -415,6 +423,8 @@ def run(
                         )
                     )
                 session["decisions"].append({"request": order, "decision": answer})
+                if answer["status"] == "stranded":
+                    raise ValueError("No feasible continuation")
                 if answer["status"] == "complete":
                     session["protocol_completed"] = True
                     break

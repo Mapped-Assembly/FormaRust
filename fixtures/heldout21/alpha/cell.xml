@@ -1,0 +1,72 @@
+<mujoco model="Louver cassette">
+  <option timestep=".001" integrator="implicitfast" cone="elliptic" />
+  <default>
+    <geom type="box" solref=".004 1" solimp=".95 .99 .001" friction=".35 .005 .0001" density="3800" />
+  </default>
+  <worldbody>
+    <geom name="bed" pos=".100 .050 -.004" size=".112 .080 .004" rgba=".22 .29 .35 1" />
+    <geom name="end_stop" pos=".202 .108 .012" size=".005 .007 .010" rgba=".22 .29 .35 1" />
+    <geom name="rib_0" pos="0.028 .050 .012" size=".008 .044 .009" rgba=".22 .29 .35 1" />
+    <geom name="rib_1" pos="0.076 .050 .012" size=".008 .044 .009" rgba=".22 .29 .35 1" />
+    <geom name="rib_2" pos="0.124 .050 .012" size=".008 .044 .009" rgba=".22 .29 .35 1" />
+    <geom name="rib_3" pos="0.172 .050 .012" size=".008 .044 .009" rgba=".22 .29 .35 1" />
+    <body name="header" pos=".100 .108 .012">
+      <joint type="slide" name="header" axis="1 0 0" damping="15" frictionloss="1.2" />
+      <geom name="beam" pos="0 0 0" size=".075 .004 .010" rgba=".96 .60 .16 1" />
+      <geom name="west_pad" pos="-0.048 -.008 0" size=".005 .004 .009" rgba=".96 .60 .16 1" />
+      <geom name="middle_pad" pos="0.0 -.008 0" size=".005 .004 .009" rgba=".96 .60 .16 1" />
+      <geom name="east_pad" pos="0.048 -.008 0" size=".005 .004 .009" rgba=".96 .60 .16 1" />
+    </body>
+    <body name="west" pos="0.052 .030 .012">
+      <joint type="slide" name="west" axis="0 1 0" damping="15" frictionloss="1.2" />
+      <geom name="west_leaf" pos="0 0 0" size=".014 .030 .010" rgba=".17 .64 .59 1" />
+      <geom name="west_fin0" pos="0 -0.021 .012" size=".013 .002 .002" rgba=".63 .87 .82 1" />
+      <geom name="west_fin1" pos="0 -0.007 .012" size=".013 .002 .002" rgba=".63 .87 .82 1" />
+      <geom name="west_fin2" pos="0 0.007 .012" size=".013 .002 .002" rgba=".63 .87 .82 1" />
+      <geom name="west_fin3" pos="0 0.021 .012" size=".013 .002 .002" rgba=".63 .87 .82 1" />
+    </body>
+    <body name="middle" pos="0.1 .030 .012">
+      <joint type="slide" name="middle" axis="0 1 0" damping="15" frictionloss="1.2" />
+      <geom name="middle_leaf" pos="0 0 0" size=".014 .030 .010" rgba=".39 .75 .81 1" />
+      <geom name="middle_fin0" pos="0 -0.021 .012" size=".013 .002 .002" rgba=".63 .87 .82 1" />
+      <geom name="middle_fin1" pos="0 -0.007 .012" size=".013 .002 .002" rgba=".63 .87 .82 1" />
+      <geom name="middle_fin2" pos="0 0.007 .012" size=".013 .002 .002" rgba=".63 .87 .82 1" />
+      <geom name="middle_fin3" pos="0 0.021 .012" size=".013 .002 .002" rgba=".63 .87 .82 1" />
+    </body>
+    <body name="east" pos="0.148 .030 .012">
+      <joint type="slide" name="east" axis="0 1 0" damping="15" frictionloss="1.2" />
+      <geom name="east_leaf" pos="0 0 0" size=".014 .030 .010" rgba=".17 .64 .59 1" />
+      <geom name="east_fin0" pos="0 -0.021 .012" size=".013 .002 .002" rgba=".63 .87 .82 1" />
+      <geom name="east_fin1" pos="0 -0.007 .012" size=".013 .002 .002" rgba=".63 .87 .82 1" />
+      <geom name="east_fin2" pos="0 0.007 .012" size=".013 .002 .002" rgba=".63 .87 .82 1" />
+      <geom name="east_fin3" pos="0 0.021 .012" size=".013 .002 .002" rgba=".63 .87 .82 1" />
+    </body>
+    <body name="west_ram" pos="0.052 -.010 .012">
+      <joint type="slide" name="west_ram" axis="0 1 0" damping="15" range="-.01 .056" />
+      <geom name="west_ram_shoe" pos="0 0 0" size=".005 .005 .009" mass=".30" rgba=".78 .35 .23 1" />
+    </body>
+    <body name="east_ram" pos="0.148 -.010 .012">
+      <joint type="slide" name="east_ram" axis="0 1 0" damping="15" range="-.01 .056" />
+      <geom name="east_ram_shoe" pos="0 0 0" size=".005 .005 .009" mass=".30" rgba=".78 .35 .23 1" />
+    </body>
+    <body name="main_ram" pos="0.093 -.010 .012">
+      <joint type="slide" name="main_ram" axis="0 1 0" damping="15" range="-.01 .056" />
+      <geom name="main_ram_shoe" pos="0 0 0" size=".005 .005 .009" mass=".30" rgba=".78 .35 .23 1" />
+    </body>
+    <body name="spare_ram" pos="0.107 -.010 .012">
+      <joint type="slide" name="spare_ram" axis="0 1 0" damping="15" range="-.01 .056" />
+      <geom name="spare_ram_shoe" pos="0 0 0" size=".005 .005 .009" mass=".30" rgba=".78 .35 .23 1" />
+    </body>
+    <body name="latch_ram" pos=".015 .108 .012">
+      <joint type="slide" name="latch_ram" axis="1 0 0" damping="15" range="-.01 .042" />
+      <geom name="latch_ram_shoe" pos="0 0 0" size=".005 .003 .009" mass=".30" rgba=".78 .35 .23 1" />
+    </body>
+  </worldbody>
+  <actuator>
+    <position name="west_ram" joint="west_ram" kp="8000" kv="95" forcerange="-30 30" />
+    <position name="east_ram" joint="east_ram" kp="8000" kv="95" forcerange="-30 30" />
+    <position name="main_ram" joint="main_ram" kp="8000" kv="95" forcerange="-30 30" />
+    <position name="spare_ram" joint="spare_ram" kp="8000" kv="95" forcerange="-30 30" />
+    <position name="latch_ram" joint="latch_ram" kp="8000" kv="95" forcerange="-30 30" />
+  </actuator>
+</mujoco>
