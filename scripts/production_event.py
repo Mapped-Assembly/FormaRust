@@ -22,7 +22,7 @@ def reveal(order: Json, bindings: Json, event: Json, seed: int, lots: Json) -> J
     if "reclassify" in event:
         change = event["reclassify"]
         old, new = (resource(seed, change[k]) for k in ("from", "to"))
-        if "after" not in event:
+        if "inspection" in updated:
             pending = updated.pop("inspection")
             if old != pending["source"] or new not in pending["outcomes"]:
                 raise ValueError("Undeclared reading")

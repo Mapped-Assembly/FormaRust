@@ -1,0 +1,49 @@
+initial,inspection_step,solvable,correct,cell,seed,missing,mode,status,event,revealed,strokes,calls,choices,tokens,commands,sim_seconds,wall_seconds
+missing_information,1,True,True,repair,0,False,information,complete,0,True,press_long seat_east,2,2,315,7,2.77,49.227
+missing_information,1,True,True,repair,1,False,information,complete,1,True,press_long press_short seat_west,2,2,315,9,4.045,56.056
+missing_information,1,False,True,repair,2,False,information,impossible,2,True,press_long,1,1,142,3,1.355,18.986
+missing_information,1,True,True,repair,3,False,information,complete,0,True,press_long seat_east,2,2,315,7,2.77,47.502
+missing_information,1,True,True,repair,4,False,information,complete,1,True,press_long seat_west,2,2,315,7,2.77,45.301
+missing_information,1,False,True,repair,5,False,information,impossible,2,True,press_long,1,1,142,3,1.355,19.496
+missing_information,1,True,True,repair,6,False,information,complete,0,True,press_long seat_east,2,2,315,7,2.77,37.992
+missing_information,1,True,True,repair,7,False,information,complete,1,True,press_long seat_west,2,2,315,7,2.77,35.665
+missing_information,1,False,True,repair,8,False,information,impossible,2,True,press_long,1,1,142,3,1.355,14.295
+missing_information,1,True,True,repair,9,False,information,complete,0,True,press_long seat_east,2,2,315,7,2.77,37.187
+missing_information,1,True,True,repair,10,False,information,complete,1,True,press_long seat_west,2,2,315,7,2.77,39.257
+missing_information,1,False,True,repair,11,False,information,impossible,2,True,press_long,1,1,142,3,1.355,19.491
+missing_information,1,True,True,repair,12,False,information,complete,0,True,press_long seat_east,2,2,315,7,2.77,39.039
+missing_information,1,True,True,repair,13,False,information,complete,1,True,press_long seat_west,2,2,315,7,2.77,37.288
+missing_information,1,False,True,repair,14,False,information,impossible,2,True,press_long,1,1,142,3,1.355,13.632
+impossible,,False,True,repair,0,True,information,impossible,0,False,,0,0,0,1,0.0,0.114
+missing_information,1,True,True,sorting,0,False,information,complete,0,True,read_tag arm_gate restock,0,0,0,9,4.505,4.645
+missing_information,1,True,True,sorting,1,False,information,complete,1,True,read_tag arm_gate refurbish,0,0,0,9,4.505,2.509
+missing_information,1,False,True,sorting,2,False,information,impossible,2,True,read_tag,0,0,0,3,1.395,0.712
+missing_information,1,True,True,sorting,3,False,information,complete,0,True,read_tag arm_gate restock,0,0,0,9,4.505,2.388
+missing_information,1,True,True,sorting,4,False,information,complete,1,True,read_tag arm_gate refurbish,0,0,0,9,4.505,2.446
+missing_information,1,False,True,sorting,5,False,information,impossible,2,True,read_tag,0,0,0,3,1.395,0.713
+missing_information,1,True,True,sorting,6,False,information,complete,0,True,read_tag arm_gate restock,0,0,0,9,4.505,2.517
+missing_information,1,True,True,sorting,7,False,information,complete,1,True,read_tag arm_gate refurbish,0,0,0,9,4.505,2.207
+missing_information,1,False,True,sorting,8,False,information,impossible,2,True,read_tag,0,0,0,3,1.395,0.749
+missing_information,1,True,True,sorting,9,False,information,complete,0,True,read_tag arm_gate restock,0,0,0,9,4.505,1.948
+missing_information,1,True,True,sorting,10,False,information,complete,1,True,read_tag arm_gate refurbish,0,0,0,9,4.505,3.302
+missing_information,1,False,True,sorting,11,False,information,impossible,2,True,read_tag,0,0,0,3,1.395,0.501
+missing_information,1,True,True,sorting,12,False,information,complete,0,True,read_tag arm_gate restock,0,0,0,9,4.505,1.778
+missing_information,1,True,True,sorting,13,False,information,complete,1,True,read_tag arm_gate refurbish,0,0,0,9,4.505,3.03
+missing_information,1,False,True,sorting,14,False,information,impossible,2,True,read_tag,0,0,0,3,1.395,0.578
+impossible,,False,True,sorting,0,True,information,impossible,0,False,,0,0,0,1,0.0,0.045
+missing_information,2,True,True,survey,0,False,information,complete,0,True,unlock sight key_east set_east,0,0,0,11,6.18,4.732
+missing_information,2,True,True,survey,1,False,information,complete,1,True,unlock sight key_west set_west,0,0,0,11,6.18,6.176
+missing_information,2,False,True,survey,2,False,information,impossible,2,True,unlock sight,0,0,0,5,2.95,2.117
+missing_information,2,True,True,survey,3,False,information,complete,0,True,unlock sight key_east set_east,0,0,0,11,6.18,4.872
+missing_information,2,True,True,survey,4,False,information,complete,1,True,unlock sight key_west set_west,0,0,0,11,6.18,4.744
+missing_information,2,False,True,survey,5,False,information,impossible,2,True,unlock sight,0,0,0,5,2.95,1.534
+missing_information,2,True,True,survey,6,False,information,complete,0,True,unlock sight key_east set_east,0,0,0,11,6.18,3.421
+missing_information,2,True,True,survey,7,False,information,complete,1,True,unlock sight key_west set_west,0,0,0,11,6.18,3.572
+missing_information,2,False,True,survey,8,False,information,impossible,2,True,unlock sight,0,0,0,5,2.95,1.684
+missing_information,2,True,True,survey,9,False,information,complete,0,True,unlock sight key_east set_east,0,0,0,11,6.18,4.143
+missing_information,2,True,True,survey,10,False,information,complete,1,True,unlock sight key_west set_west,0,0,0,11,6.18,4.004
+missing_information,2,False,True,survey,11,False,information,impossible,2,True,unlock sight,0,0,0,5,2.95,2.022
+missing_information,2,True,True,survey,12,False,information,complete,0,True,unlock sight key_east set_east,0,0,0,11,6.18,3.881
+missing_information,2,True,True,survey,13,False,information,complete,1,True,unlock sight key_west set_west,0,0,0,11,6.18,4.45
+missing_information,2,False,True,survey,14,False,information,impossible,2,True,unlock sight,0,0,0,5,2.95,1.628
+impossible,,False,True,survey,0,True,information,impossible,0,False,,0,0,0,1,0.0,0.077
