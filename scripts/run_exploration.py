@@ -101,6 +101,37 @@ def opening(cell: Path, obs: Json, index: int, reverse: bool) -> tuple[Json, Jso
     return view, bindings, bodies
 
 
+def stroke(
+    call: Callable[[Json], Json],
+    timeline: list[Json],
+    obs: Json,
+    sample: Json,
+    bodies: Json,
+    prefix: str,
+    op: Json,
+) -> Json:
+    """Dispatch and record one guarded press and release in the current native session."""
+    for phase, stage in (("during", "held"), ("after", "released")):
+        ident = obs["identity"]
+        command = {
+            "op": "dispatch",
+            "record_observations": True,
+            "action": {
+                "action_id": prefix + "-" + phase,
+                "request_id": f"run-{len(timeline)}",
+                "parameters": {},
+                "epoch": ident["epoch"],
+                "expected_revision": ident["runtime_revision"],
+            },
+        }
+        result = call(command)
+        validate(result, op, phase)
+        timeline.append({"command": command, "result": result, "tool": "dispatch"})
+        obs = result["observation"]
+        sample[stage] = {k: position(obs, name) for k, name in bodies.items()}
+    return obs
+
+
 def execute(
     cell: Path,
     variants: Json,
@@ -133,25 +164,11 @@ def execute(
         control = action["control"]
         prefix = bindings[control]["axis"] + "-" + action["kind"]
         op = variants[prefix]
-        sample = {"action": action, "before": {k: position(obs, name) for k, name in bodies.items()}}
-        for phase, stage in (("during", "held"), ("after", "released")):
-            ident = obs["identity"]
-            command = {
-                "op": "dispatch",
-                "record_observations": True,
-                "action": {
-                    "action_id": prefix + "-" + phase,
-                    "request_id": f"run-{len(timeline)}",
-                    "parameters": {},
-                    "epoch": ident["epoch"],
-                    "expected_revision": ident["runtime_revision"],
-                },
-            }
-            result = call(command)
-            validate(result, op, phase)
-            timeline.append({"command": command, "result": result, "tool": "dispatch"})
-            obs = result["observation"]
-            sample[stage] = {k: position(obs, name) for k, name in bodies.items()}
+        sample = {
+            "action": action,
+            "before": {k: position(obs, name) for k, name in bodies.items()},
+        }
+        obs = stroke(call, timeline, obs, sample, bodies, prefix, op)
         history.append(sample)
         if any(math.dist(sample["released"][k], point) > 0.5 for k, point in view["positions"].items()):
             raise ValueError("Residual motion")
@@ -159,7 +176,11 @@ def execute(
             target = view["goals"][len(work)]
             work.append(
                 all(
-                    math.dist(point, target["at"] if k == target["object"] else view["positions"][k]) <= 0.5
+                    math.dist(
+                        point,
+                        target["at"] if k == target["object"] else view["positions"][k],
+                    )
+                    <= 0.5
                     for k, point in sample["held"].items()
                 )
             )
@@ -183,6 +204,16 @@ def native(cell: Path, folder: Path, binary: Path, index: int, reverse: bool, mo
     """Drive one continuous native workcell and replay every command independently."""
     fixture = folder / "fixture"
     variants = package(cell, fixture)
+    return run_native(
+        folder,
+        binary,
+        lambda call: execute(cell, variants, index, reverse, model, call),
+    )
+
+
+def run_native(folder: Path, binary: Path, interact: Callable[[Callable[[Json], Json]], Json]) -> Json:
+    """Run and independently replay a prepared machine package."""
+    fixture = folder / "fixture"
     cmd = [
         str(binary),
         "interactive",
@@ -204,7 +235,7 @@ def native(cell: Path, folder: Path, binary: Path, index: int, reverse: bool, mo
                     raise RuntimeError(response["error"])
                 return response["result"]
 
-            session = execute(cell, variants, index, reverse, model, call)
+            session = interact(call)
         finally:
             child.kill()
     session["replay"] = HOST["P8"]["REPLAY"](binary, fixture, session)
@@ -247,7 +278,12 @@ def trial(root: Path, binary: Path, gguf: Path | None, name: str, index: int, re
 
 
 def reconstruct(
-    cell: Path, dest: Path, index: int, reverse: bool, session: Json, first: bool = False
+    cell: Path,
+    dest: Path,
+    index: int,
+    reverse: bool,
+    session: Json,
+    first: bool = False,
 ) -> Json:
     """Regenerate the native package and replay model decisions from the measured trace."""
     with TemporaryDirectory() as tmp:
@@ -255,6 +291,15 @@ def reconstruct(
         variants = package(cell, folder)
         if any(p.read_bytes() != (dest / "fixture" / p.name).read_bytes() for p in folder.iterdir()):
             raise ValueError("Native fixture drift")
+    provider = Witness(["A"] * FREEZE["calls"]) if first else Recorded({})
+    return audit_session(
+        session,
+        lambda receive: execute(cell, variants, index, reverse, provider, receive, session["decisions"]),
+    )
+
+
+def audit_session(session: Json, interact: Callable[[Callable[[Json], Json]], Json]) -> Json:
+    """Reconstruct the entire session command by command from archived receipts."""
     events = iter(
         [
             {"command": {"op": "observe"}, "result": session["initial"]},
@@ -270,8 +315,7 @@ def reconstruct(
             raise ValueError("Unexpected native command")
         return row["result"]
 
-    provider = Witness(["A"] * FREEZE["calls"]) if first else Recorded({})
-    expected = execute(cell, variants, index, reverse, provider, receive, session["decisions"])
+    expected = interact(receive)
     replay = session["replay"]
     if (
         next(events, None)
@@ -377,7 +421,13 @@ def summarize(root: Path, seals: Json, audit: bool, first: bool = False) -> None
     for name in seals:
         for reverse in (False, True):
             group = [r for r in rows if r["cell"] == name and r["reverse"] == reverse]
-            print(name, "control" if reverse else "work", sum(r["passed"] for r in group), "/", len(group))
+            print(
+                name,
+                "control" if reverse else "work",
+                sum(r["passed"] for r in group),
+                "/",
+                len(group),
+            )
 
 
 def main() -> None:
@@ -402,7 +452,13 @@ def main() -> None:
             return
         with ProcessPoolExecutor(max_workers=args.jobs) as pool:
             tasks = [
-                pool.submit(trial, root, binary, args.gguf.resolve() if args.gguf else None, *case)
+                pool.submit(
+                    trial,
+                    root,
+                    binary,
+                    args.gguf.resolve() if args.gguf else None,
+                    *case,
+                )
                 for case in cases(seals)
             ]
             for task in tasks:
