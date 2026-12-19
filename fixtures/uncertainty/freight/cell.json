@@ -1,0 +1,215 @@
+{
+  "axes": {
+    "unlockNorth": [
+      41.5,
+      100
+    ],
+    "unlockWest": [
+      46.5,
+      100
+    ],
+    "east": [
+      46.5,
+      100
+    ],
+    "west": [
+      46.5,
+      100
+    ],
+    "north": [
+      30.5,
+      100
+    ]
+  },
+  "units": {
+    "shipment": "crate",
+    "northLock": "crossbar",
+    "westLock": "bolt"
+  },
+  "goal": {
+    "rail": 1
+  },
+  "capabilities": [
+    {
+      "axis": "unlockNorth",
+      "machine": "junction",
+      "stroke": 36.5,
+      "inputs": {
+        "northLock": 1
+      },
+      "outputs": {
+        "northClear": 1
+      },
+      "tools": {},
+      "contact": [
+        "unlockNorthFace",
+        "crossbarFace"
+      ],
+      "during": [
+        [
+          "unlockNorthFace",
+          "crossbarFace",
+          1
+        ],
+        [
+          "body:crossbar:x_mm",
+          23,
+          25
+        ]
+      ],
+      "after": [
+        [
+          "body:crossbar:x_mm",
+          23,
+          25
+        ]
+      ]
+    },
+    {
+      "axis": "unlockWest",
+      "machine": "junction",
+      "stroke": 41.5,
+      "inputs": {
+        "westLock": 1
+      },
+      "outputs": {
+        "westClear": 1
+      },
+      "tools": {},
+      "contact": [
+        "unlockWestFace",
+        "boltFace"
+      ],
+      "during": [
+        [
+          "unlockWestFace",
+          "boltFace",
+          1
+        ],
+        [
+          "body:bolt:y_mm",
+          -25,
+          -23
+        ]
+      ],
+      "after": [
+        [
+          "body:bolt:y_mm",
+          -25,
+          -23
+        ]
+      ]
+    },
+    {
+      "axis": "east",
+      "machine": "junction",
+      "stroke": 41.5,
+      "inputs": {
+        "shipment": 1,
+        "northClear": 1,
+        "westClear": 1
+      },
+      "outputs": {
+        "rail": 1
+      },
+      "tools": {},
+      "contact": [
+        "eastFace",
+        "crateFace"
+      ],
+      "during": [
+        [
+          "eastFace",
+          "crateFace",
+          1
+        ],
+        [
+          "body:crate:x_mm",
+          17,
+          19
+        ]
+      ],
+      "after": [
+        [
+          "body:crate:x_mm",
+          17,
+          19
+        ]
+      ]
+    },
+    {
+      "axis": "west",
+      "machine": "junction",
+      "stroke": 41.5,
+      "inputs": {
+        "shipment": 1,
+        "northClear": 1,
+        "westClear": 1
+      },
+      "outputs": {
+        "air": 1
+      },
+      "tools": {},
+      "contact": [
+        "westFace",
+        "crateFace"
+      ],
+      "during": [
+        [
+          "westFace",
+          "crateFace",
+          1
+        ],
+        [
+          "body:crate:x_mm",
+          -19,
+          -17
+        ]
+      ],
+      "after": [
+        [
+          "body:crate:x_mm",
+          -19,
+          -17
+        ]
+      ]
+    },
+    {
+      "axis": "north",
+      "machine": "junction",
+      "stroke": 25.5,
+      "inputs": {
+        "shipment": 1,
+        "northClear": 1,
+        "westClear": 1
+      },
+      "outputs": {
+        "courier": 1
+      },
+      "tools": {},
+      "contact": [
+        "northFace",
+        "crateFace"
+      ],
+      "during": [
+        [
+          "northFace",
+          "crateFace",
+          1
+        ],
+        [
+          "body:crate:y_mm",
+          17,
+          19
+        ]
+      ],
+      "after": [
+        [
+          "body:crate:y_mm",
+          17,
+          19
+        ]
+      ]
+    }
+  ]
+}

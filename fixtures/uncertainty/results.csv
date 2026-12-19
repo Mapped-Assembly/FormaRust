@@ -1,0 +1,100 @@
+cell,seed,missing,mode,status,event,revealed,strokes,calls,choices,tokens,commands,sim_seconds,wall_seconds
+factory,0,False,llm,complete,0,True,south north seat,1,1,139,9,4.165,45.86
+factory,0,False,deterministic,stranded,0,False,,0,0,0,1,0.0,0.117
+factory,0,False,hybrid,stranded,0,False,,0,0,0,1,0.0,22.888
+factory,1,False,llm,complete,1,True,south trim north seat,2,2,278,11,5.42,36.885
+factory,1,False,deterministic,stranded,1,False,,0,0,0,1,0.0,0.118
+factory,1,False,hybrid,stranded,1,False,,0,0,0,1,0.0,0.141
+factory,2,False,llm,complete,0,True,south north seat,1,1,139,9,4.165,21.0
+factory,2,False,deterministic,stranded,0,False,,0,0,0,1,0.0,0.096
+factory,2,False,hybrid,stranded,0,False,,0,0,0,1,0.0,0.171
+factory,3,False,llm,complete,1,True,south trim north seat,2,2,278,11,5.42,31.411
+factory,3,False,deterministic,stranded,1,False,,0,0,0,1,0.0,0.084
+factory,3,False,hybrid,stranded,1,False,,0,0,0,1,0.0,0.104
+factory,4,False,llm,complete,0,True,south north seat,1,1,139,9,4.165,18.309
+factory,4,False,deterministic,stranded,0,False,,0,0,0,1,0.0,0.083
+factory,4,False,hybrid,stranded,0,False,,0,0,0,1,0.0,0.093
+factory,5,False,llm,complete,1,True,south trim north seat,2,2,278,11,5.42,32.831
+factory,5,False,deterministic,stranded,1,False,,0,0,0,1,0.0,0.091
+factory,5,False,hybrid,stranded,1,False,,0,0,0,1,0.0,0.101
+factory,6,False,llm,complete,0,True,south north seat,1,1,139,9,4.165,22.467
+factory,6,False,deterministic,stranded,0,False,,0,0,0,1,0.0,0.09
+factory,6,False,hybrid,stranded,0,False,,0,0,0,1,0.0,0.138
+factory,7,False,llm,complete,1,True,south trim north seat,2,2,278,11,5.42,36.249
+factory,7,False,deterministic,stranded,1,False,,0,0,0,1,0.0,0.137
+factory,7,False,hybrid,stranded,1,False,,0,0,0,1,0.0,0.132
+factory,8,False,llm,complete,0,True,south north seat,1,1,139,9,4.165,19.971
+factory,8,False,deterministic,stranded,0,False,,0,0,0,1,0.0,0.168
+factory,8,False,hybrid,stranded,0,False,,0,0,0,1,0.0,0.303
+factory,9,False,llm,complete,1,True,south north trim seat,2,2,278,11,5.42,37.023
+factory,9,False,deterministic,stranded,1,False,,0,0,0,1,0.0,0.528
+factory,9,False,hybrid,stranded,1,False,,0,0,0,1,0.0,0.133
+factory,1,True,llm,stranded,1,True,south trim,0,0,0,5,2.59,2.546
+factory,1,True,deterministic,stranded,1,False,,0,0,0,1,0.0,0.108
+factory,1,True,hybrid,stranded,1,False,,0,0,0,1,0.0,0.116
+field,0,False,llm,stranded,0,True,seat east,2,2,307,5,3.276,38.853
+field,0,False,deterministic,complete,0,True,seat north bed_long,0,1,0,9,4.817,4.321
+field,0,False,hybrid,complete,0,True,seat north bed_long,1,1,214,9,4.817,26.201
+field,1,False,llm,complete,1,True,seat east bed_short,2,2,307,9,4.817,45.11
+field,1,False,deterministic,complete,1,True,seat east bed_short,0,1,0,9,4.817,6.175
+field,1,False,hybrid,complete,1,True,seat east bed_short,1,1,214,9,4.817,32.281
+field,2,False,llm,stranded,0,True,seat east,2,2,307,5,3.276,38.245
+field,2,False,deterministic,complete,0,True,seat north bed_long,0,1,0,9,4.817,4.868
+field,2,False,hybrid,complete,0,True,seat north bed_long,1,1,214,9,4.817,31.401
+field,3,False,llm,complete,1,True,seat east bed_short,2,2,307,9,4.817,37.103
+field,3,False,deterministic,complete,1,True,seat east bed_short,0,1,0,9,4.817,7.648
+field,3,False,hybrid,complete,1,True,seat east bed_short,1,1,214,9,4.817,26.456
+field,4,False,llm,stranded,0,True,east seat,1,1,166,5,3.276,17.723
+field,4,False,deterministic,complete,0,True,seat north bed_long,0,1,0,9,4.817,4.574
+field,4,False,hybrid,complete,0,True,seat north bed_long,1,1,214,9,4.817,26.167
+field,5,False,llm,complete,1,True,east seat bed_short,1,1,166,9,4.817,21.548
+field,5,False,deterministic,complete,1,True,seat east bed_short,0,1,0,9,4.817,3.473
+field,5,False,hybrid,complete,1,True,seat east bed_short,1,1,214,9,4.817,22.716
+field,6,False,llm,complete,0,True,north seat bed_long,1,1,166,9,4.817,20.801
+field,6,False,deterministic,complete,0,True,seat north bed_long,0,1,0,9,4.817,3.83
+field,6,False,hybrid,complete,0,True,north seat bed_long,1,1,214,9,4.817,24.412
+field,7,False,llm,stranded,1,True,north seat,1,1,166,5,3.276,18.102
+field,7,False,deterministic,complete,1,True,seat east bed_short,0,1,0,9,4.817,4.8
+field,7,False,hybrid,stranded,1,True,north,1,1,214,3,1.735,25.539
+field,8,False,llm,complete,0,True,seat north bed_long,2,2,307,9,4.817,41.411
+field,8,False,deterministic,complete,0,True,seat north bed_long,0,1,0,9,4.817,4.698
+field,8,False,hybrid,complete,0,True,north seat bed_long,1,1,214,9,4.817,21.835
+field,9,False,llm,stranded,1,True,seat north,2,2,307,5,3.276,35.192
+field,9,False,deterministic,complete,1,True,seat east bed_short,0,1,0,9,4.817,4.367
+field,9,False,hybrid,stranded,1,True,north,1,1,214,3,1.735,22.204
+field,1,True,llm,stranded,1,True,seat,0,0,0,3,1.541,0.854
+field,1,True,deterministic,stranded,1,False,,0,0,0,1,0.0,0.088
+field,1,True,hybrid,stranded,1,False,,0,0,0,1,0.0,0.077
+freight,0,False,llm,complete,0,True,unlockWest unlockNorth west,2,2,305,9,5.405,28.867
+freight,0,False,deterministic,complete,0,True,unlockWest unlockNorth west,0,1,0,9,5.405,3.533
+freight,0,False,hybrid,complete,0,True,unlockWest unlockNorth west,1,1,194,9,5.405,21.888
+freight,1,False,llm,complete,1,True,unlockWest unlockNorth north,2,2,305,9,5.085,34.858
+freight,1,False,deterministic,complete,1,True,unlockWest unlockNorth north,0,1,0,9,5.085,3.389
+freight,1,False,hybrid,complete,1,True,unlockWest unlockNorth north,1,1,194,9,5.085,18.222
+freight,2,False,llm,complete,0,True,unlockNorth unlockWest west,2,2,305,9,5.405,38.662
+freight,2,False,deterministic,complete,0,True,unlockNorth unlockWest west,0,1,0,9,5.405,3.02
+freight,2,False,hybrid,complete,0,True,unlockWest unlockNorth west,1,1,194,9,5.405,19.138
+freight,3,False,llm,complete,1,True,unlockNorth unlockWest north,2,2,305,9,5.085,32.419
+freight,3,False,deterministic,complete,1,True,unlockNorth unlockWest north,0,1,0,9,5.085,6.269
+freight,3,False,hybrid,complete,1,True,unlockWest unlockNorth north,1,1,194,9,5.085,26.395
+freight,4,False,llm,complete,0,True,unlockWest unlockNorth west,2,2,305,9,5.405,32.559
+freight,4,False,deterministic,complete,0,True,unlockWest unlockNorth west,0,1,0,9,5.405,4.271
+freight,4,False,hybrid,complete,0,True,unlockWest unlockNorth west,1,1,194,9,5.405,21.361
+freight,5,False,llm,complete,1,True,unlockWest unlockNorth north,2,2,305,9,5.085,30.653
+freight,5,False,deterministic,complete,1,True,unlockWest unlockNorth north,0,1,0,9,5.085,3.945
+freight,5,False,hybrid,complete,1,True,unlockWest unlockNorth north,1,1,194,9,5.085,24.006
+freight,6,False,llm,complete,0,True,unlockWest unlockNorth west,2,2,305,9,5.405,33.85
+freight,6,False,deterministic,complete,0,True,unlockNorth unlockWest west,0,1,0,9,5.405,5.674
+freight,6,False,hybrid,complete,0,True,unlockWest unlockNorth west,1,1,194,9,5.405,24.493
+freight,7,False,llm,complete,1,True,unlockWest unlockNorth north,2,2,305,9,5.085,34.299
+freight,7,False,deterministic,complete,1,True,unlockNorth unlockWest north,0,1,0,9,5.085,3.831
+freight,7,False,hybrid,complete,1,True,unlockWest unlockNorth north,1,1,194,9,5.085,21.011
+freight,8,False,llm,complete,0,True,unlockNorth unlockWest west,2,2,305,9,5.405,32.073
+freight,8,False,deterministic,complete,0,True,unlockNorth unlockWest west,0,1,0,9,5.405,3.749
+freight,8,False,hybrid,complete,0,True,unlockWest unlockNorth west,1,1,194,9,5.405,23.467
+freight,9,False,llm,stranded,1,True,unlockNorth unlockWest east,2,2,305,7,5.405,34.573
+freight,9,False,deterministic,complete,1,True,unlockNorth unlockWest north,0,1,0,9,5.085,4.889
+freight,9,False,hybrid,complete,1,True,unlockWest unlockNorth north,1,1,194,9,5.085,28.653
+freight,1,True,llm,stranded,1,True,unlockWest unlockNorth,1,1,160,5,3.57,12.408
+freight,1,True,deterministic,stranded,1,False,,0,0,0,1,0.0,0.069
+freight,1,True,hybrid,stranded,1,False,,0,0,0,1,0.0,0.146

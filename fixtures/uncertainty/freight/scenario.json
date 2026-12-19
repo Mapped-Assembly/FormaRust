@@ -1,0 +1,7 @@
+{
+  "omit": "shipment",
+  "events": [
+    {"after": 1, "disable": ["east"], "goal": {"air": 1}},
+    {"after": 1, "disable": ["west"], "goal": {"courier": 1}}
+  ]
+}

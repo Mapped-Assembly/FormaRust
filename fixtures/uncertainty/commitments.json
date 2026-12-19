@@ -1,0 +1,17 @@
+{
+  "factory": {
+    "cell.json": "9c7a77c05177b167c4a90e07e68505d0e4be217b0c2b8a38cdccd26509e6b2a3",
+    "cell.xml": "63a627ef1d0a0514830594673cd3ecdf922e6bec85791f186281466bff429dbb",
+    "scenario.json": "6f6cf99bd26128de4c662bed6cecc4029146f719963f8589e90f3b19017dd4e0"
+  },
+  "field": {
+    "cell.json": "f3733b816af97feb3913ebba3262d9d93c2ca1c349a99104c2cb8bed2d7535dd",
+    "cell.xml": "910f29ffdc1caaa28174e1654b705f21b15fadfc0b1beaf7cf028c2cea471d93",
+    "scenario.json": "ca2095f21a15dd0f7b1b4d4d8dde3048eb2f2690bea07fe02f1a977c18bda81a"
+  },
+  "freight": {
+    "cell.json": "df9c79cc1aab662d937fcbd338e1b82489721f67b5f28b2d353b9ca144558ab7",
+    "cell.xml": "83a45cdcd94a394c612cf12f81351341aea995cdef2f848853e52e604d594b98",
+    "scenario.json": "14c18549f82d3c7cc304b481d9c027c9bb876f27b8154170bb6742f49f80136b"
+  }
+}

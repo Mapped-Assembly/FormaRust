@@ -1,0 +1,53 @@
+{
+  "axes": {
+    "seat": [36.5, 100],
+    "east": [46.5, 100],
+    "north": [46.5, 100],
+    "bed_short": [36.5, 100],
+    "bed_long": [36.5, 100]
+  },
+  "units": {
+    "sole_plate": "plate",
+    "loose_head": "head",
+    "short_arm": "short_bracket",
+    "long_arm": "long_bracket"
+  },
+  "goal": {"pump_base": 1},
+  "capabilities": [
+    {
+      "axis": "seat", "machine": "corner_press", "stroke": 26.5,
+      "inputs": {"loose_head": 1}, "outputs": {"mounted_head": 1}, "tools": {},
+      "contact": ["head_tip", "head_block"],
+      "during": [["head_tip", "head_block", 1], ["head_block", "corner_post", 1], ["body:head:z_mm", 9, 11]],
+      "after": [["body:head:z_mm", 9, 11]]
+    },
+    {
+      "axis": "east", "machine": "west_jack", "stroke": 36.5,
+      "inputs": {"sole_plate": 1}, "outputs": {"east_pad": 1}, "tools": {},
+      "contact": ["west_tip", "slab"],
+      "during": [["west_tip", "slab", 1], ["slab", "east_abutment", 1], ["body:plate:x_mm", 29, 31]],
+      "after": [["body:plate:x_mm", 29, 31]]
+    },
+    {
+      "axis": "north", "machine": "south_jack", "stroke": 36.5,
+      "inputs": {"sole_plate": 1}, "outputs": {"north_pad": 1}, "tools": {},
+      "contact": ["south_tip", "slab"],
+      "during": [["south_tip", "slab", 1], ["slab", "north_abutment", 1], ["body:plate:y_mm", 29, 31]],
+      "after": [["body:plate:y_mm", 29, 31]]
+    },
+    {
+      "axis": "bed_short", "machine": "short_press", "stroke": 26.5,
+      "inputs": {"short_arm": 1, "mounted_head": 1, "east_pad": 1}, "outputs": {"pump_base": 1}, "tools": {},
+      "contact": ["short_tip", "short_foot"],
+      "during": [["short_tip", "short_foot", 1], ["short_foot", "slab", 1], ["body:short_bracket:z_mm", 8, 10]],
+      "after": [["body:short_bracket:z_mm", 8, 10], ["body:head:z_mm", 9, 11], ["body:plate:x_mm", 29, 31]]
+    },
+    {
+      "axis": "bed_long", "machine": "long_press", "stroke": 26.5,
+      "inputs": {"long_arm": 1, "mounted_head": 1, "north_pad": 1}, "outputs": {"pump_base": 1}, "tools": {},
+      "contact": ["long_tip", "long_foot"],
+      "during": [["long_tip", "long_foot", 1], ["long_foot", "slab", 1], ["body:long_bracket:z_mm", 8, 10]],
+      "after": [["body:long_bracket:z_mm", 8, 10], ["body:head:z_mm", 9, 11], ["body:plate:y_mm", 29, 31]]
+    }
+  ]
+}

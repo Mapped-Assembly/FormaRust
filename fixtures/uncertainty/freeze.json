@@ -1,0 +1,36 @@
+{
+  "base": "4c95b0ef7780afa78a0b28e15484251c4415576f",
+  "policy": {
+    "scripts/team_llm.py": "1bd27f3807cb45c091f245b5a9b38156483731a426d73317e6bddcc893fbffc1",
+    "scripts/team_objectives.py": "80199b57e59206c3a73f3886c0598f9601120d24132feb47533eca10b0c1c64d",
+    "scripts/team_observation.py": "a7b28250152c440295cc992ededb2e2d31b739ac76f8e8f1c9e71dc702c0eb17",
+    "scripts/team_plans.py": "3660bbd6cfadd95107ade2c3f1388aadd4464ae93015744f4e5de9465f25a5cf",
+    "scripts/team_policy.py": "26d1398b1b0f5951c423a39d46b7ffe792486cb3ff01c6cb54fd98c2df78940f",
+    "scripts/team_production.py": "d6683cadc832e577d46d72a5e0c584e5fa7c8649b3f078f9830796c666313ce1",
+    "scripts/physical_sandboxes.py": "955dfc19131ffdc0fe3d39a562d8af2871013c6f78a9eb8cf2b8168773374f00",
+    "scripts/embodied_p8.py": "5b8cb74b9edfe37eaed6d77e115305c5f1e7ddedf54d7797e45187960bfb58be",
+    "scripts/counterfactual.py": "202be0de738051a3c639afce6741d6dd2b04e9777e6d074476be5b05682f12ee",
+    "scripts/uncertain_policy.py": "1181c3437e4f17b4c4eba814f314dbaa89a8f7b2f701ea70c69cd9938f74999d"
+  },
+  "model": "Qwen2.5-1.5B-Instruct Q4_K_M",
+  "weights": "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e",
+  "calls": 8,
+  "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+  ],
+  "modes": [
+    "llm",
+    "deterministic",
+    "hybrid"
+  ],
+  "actions": 8
+}
