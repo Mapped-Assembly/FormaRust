@@ -28,6 +28,7 @@ on:
       - 'scripts/team_policy.py'
       - 'scripts/test_team_policy.py'
       - 'scripts/team_llm.py'
+      - 'scripts/team_plans.py'
       - 'scripts/test_team_llm.py'
       - 'scripts/run_team_llm.py'
   workflow_dispatch:

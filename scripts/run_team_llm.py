@@ -11,6 +11,7 @@ from check_material_exchange import scenario, variant, verify_private
 from embodied_p8 import Json, digest
 from servo_assembly import run
 from team_llm import Fireworks, Local
+from team_plans import read_memory, save_memory
 
 
 def audit(output: Path) -> Json:
@@ -26,6 +27,9 @@ def audit(output: Path) -> Json:
         raise ValueError("Missing native replay or model mode")
     if session["team_history"] != report["team_history"] or session["exchange"] != report["exchange"]:
         raise ValueError("Report and session disagree")
+    for field in ("initial_memory", "final_memory"):
+        if session.get(field) != report.get(field):
+            raise ValueError("Memory and session disagree")
     verify_private(session, cfg, {})
     axes = {a["axes"][0] for t in cfg["teams"] for a in t["agents"]}
     expected = {
@@ -54,6 +58,13 @@ def audit(output: Path) -> Json:
                 e["inference"]["prompt_tokens"] + e["inference"]["completion_tokens"] for e in calls
             ),
         }
+        if "initial_memory" in session:
+            result[key].update(
+                plans=[e["inference"]["label"] for e in calls],
+                triggers=[e["trigger"] for e in calls],
+                steps=[e["step"] for e in entries if "step" in e],
+                prior=len(session["initial_memory"][key]),
+            )
     return result
 
 
@@ -76,10 +87,15 @@ def main() -> None:
     live.add_argument(
         "--max-calls", type=int, default=8, choices=range(1, 33), metavar="1..32", help="Per team"
     )
+    live.add_argument(
+        "--memory", type=Path, help="Enable three-step plans and load/save private histories here"
+    )
     args = parser.parse_args()
     if args.command == "audit":
         print(json.dumps(audit(args.output)))
         return
+    if args.memory is not None and args.memory.resolve().is_relative_to(args.output.resolve()):
+        parser.error("Keep persistent memory outside the trial output")
     test = json.loads((args.root / "private.json").read_text())
     if args.case not in test["variants"]:
         parser.error("Unknown case")
@@ -87,13 +103,25 @@ def main() -> None:
     source = args.output / "world"
     model = Local(args.gguf) if args.gguf else Fireworks(args.fireworks_model)
     variant(args.root, source, case)
+    memory = None
+    if args.memory is not None:
+        teams = json.loads((source / "cell.json").read_text())["materials"]["teams"]
+        memory = read_memory(args.memory, {t["id"] for t in teams})
     report = run(
-        args.binary.resolve(), source, args.output, case["seed"], model=model, call_limit=args.max_calls
+        args.binary.resolve(),
+        source,
+        args.output,
+        case["seed"],
+        model=model,
+        call_limit=args.max_calls,
+        memory=memory,
     )
     print(json.dumps({k: report[k] for k in ("passed", "failure", "replay")}))
     if not report["passed"]:
         raise SystemExit(1)
     print(json.dumps(audit(args.output)))
+    if args.memory is not None:
+        save_memory(args.memory, report["final_memory"])
 
 
 if __name__ == "__main__":

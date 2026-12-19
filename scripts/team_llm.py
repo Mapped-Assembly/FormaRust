@@ -15,6 +15,16 @@ from embodied_p8 import Json
 SYSTEM = "Pick one plan. Maximize durable progress while conserving credits under opposition. Answer only with the plan letter."
 
 
+def instruction(steps: int) -> str:
+    """Keep the original single-turn protocol for existing sessions."""
+    if steps == 1:
+        return SYSTEM
+    return (
+        "Plan durable progress under opposition while conserving credits. "
+        f"Return exactly {steps} consecutive letters, one per actionable turn, no separators."
+    )
+
+
 def plans(view: Json) -> list[Json]:
     """Offer compatible parallel work, individual probes and the option to conserve credits."""
     capacity = min(view["credits"], view["allowance"])
@@ -40,7 +50,7 @@ def plans(view: Json) -> list[Json]:
     return result
 
 
-def prompt(view: Json, previous: Json | None, options: list[Json]) -> str:
+def observations(view: Json, previous: Json | None = None) -> list[str]:
     """Describe only local opportunities and the last verified private outcome."""
     lines = [f"Credits remaining: {view['credits']}. Move limit now: {view['allowance']}."]
     if previous:
@@ -50,6 +60,12 @@ def prompt(view: Json, previous: Json | None, options: list[Json]) -> str:
         lines.append(
             f"Move {i}: {item['actor']} on {item['load']}, gain {item['gain']:.1f}, gap {item['gap']:.1f}, {state}."
         )
+    return lines
+
+
+def prompt(view: Json, previous: Json | None, options: list[Json]) -> str:
+    """Present the current single-turn menu."""
+    lines = observations(view, previous)
     for letter, option in enumerate(options):
         moves = ", ".join(map(str, option["choices"]))
         description = {
@@ -64,13 +80,13 @@ def prompt(view: Json, previous: Json | None, options: list[Json]) -> str:
 class Model(Protocol):
     """One bounded, stateless strategic inference."""
 
-    def __call__(self, text: str, labels: str) -> Json:
+    def __call__(self, text: str, labels: str, steps: int = 1) -> Json:
         """Return the selected label and usage."""
         ...
 
 
 class Local:
-    """One-token constrained decoding for a local ChatML instruction model."""
+    """Constrained decoding for a local ChatML instruction model."""
 
     def __init__(self, path: Path) -> None:
         """Load GGUF weights once and fingerprint them for the trace."""
@@ -80,23 +96,24 @@ class Local:
             self.model = hashlib.file_digest(f, "sha256").hexdigest()
         self.net = Llama(model_path=str(path), n_ctx=2048, n_threads=3, n_threads_batch=3, verbose=False)
 
-    def __call__(self, text: str, labels: str) -> Json:
+    def __call__(self, text: str, labels: str, steps: int = 1) -> Json:
         """Score only permitted replies, with a fresh context on every invocation."""
         import numpy as np
         from llama_cpp import LogitsProcessorList
 
-        message = f"<|im_start|>system\n{SYSTEM}<|im_end|>\n<|im_start|>user\n{text}<|im_end|>\n<|im_start|>assistant\n"
+        message = f"<|im_start|>system\n{instruction(steps)}<|im_end|>\n<|im_start|>user\n{text}<|im_end|>\n<|im_start|>assistant\n"
         allowed = {}
         for letter in labels:
             (token,) = self.net.tokenize(letter.encode(), add_bos=False)
             allowed[letter] = token
-        scores = {}
+        scores = []
 
         def restrict(_ids: np.ndarray, raw: np.ndarray) -> np.ndarray:
             """Mask tokens outside the action menu before greedy sampling."""
             masked = np.full_like(raw, -np.inf)
+            scores.append({})
             for letter, token in allowed.items():
-                scores[letter] = float(raw[token])
+                scores[-1][letter] = float(raw[token])
                 masked[token] = raw[token]
             return masked
 
@@ -105,18 +122,18 @@ class Local:
             prompt=message,
             temperature=0,
             repeat_penalty=1.0,
-            max_tokens=1,
+            max_tokens=steps,
             logits_processor=LogitsProcessorList([restrict]),
         )
-        if not scores or not all(map(math.isfinite, scores.values())):
+        if len(scores) != steps or not all(math.isfinite(v) for row in scores for v in row.values()):
             raise ValueError("Invalid model logits")
         return {
             "provider": "gguf",
             "model": self.model,
             "label": response["choices"][0]["text"],
-            "scores": scores,
+            "scores": scores[0] if steps == 1 else scores,
             "prompt_tokens": response["usage"]["prompt_tokens"],
-            "completion_tokens": 1,
+            "completion_tokens": steps,
         }
 
 
@@ -130,13 +147,16 @@ class Fireworks:
         if not self.key or not model.strip():
             raise ValueError("Fireworks model and FIREWORKS_API_KEY required")
 
-    def __call__(self, text: str, labels: str) -> Json:
-        """Accept a single valid label and retain only token counts from provider metadata."""
+    def __call__(self, text: str, labels: str, steps: int = 1) -> Json:
+        """Accept only valid labels and retain only token counts from provider metadata."""
         data = {
             "model": self.model,
             "temperature": 0,
             "max_tokens": 8,
-            "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": text}],
+            "messages": [
+                {"role": "system", "content": instruction(steps)},
+                {"role": "user", "content": text},
+            ],
         }
         req = urllib.request.Request(
             "https://api.fireworks.ai/inference/v1/chat/completions",
@@ -150,8 +170,8 @@ class Fireworks:
             usage = reply["usage"]
             counts = {k: usage[k] for k in ("prompt_tokens", "completion_tokens")}
             if (
-                len(label) != 1
-                or label not in labels
+                len(label) != steps
+                or any(c not in labels for c in label)
                 or any(type(n) is not int or n < 0 for n in counts.values())
             ):
                 raise ValueError
@@ -213,15 +233,25 @@ class Recorded:
         """Supply the evaluator's current receipt for offline replay."""
         self.record = record
 
-    def __call__(self, text: str, labels: str) -> Json:
+    def __call__(self, text: str, labels: str, steps: int = 1) -> Json:
         """Return only the model response fields so replay must reconstruct the request."""
         reply = self.record.get("inference", {})
         if reply.get("provider") == "gguf":
-            scores = reply.get("scores", {})
+            scores = reply.get("scores")
+            rows = [scores] if steps == 1 else scores
+            answer = reply.get("label")
             if (
-                set(scores) != set(labels)
-                or any(not math.isfinite(v) for v in scores.values())
-                or scores.get(reply.get("label")) != max(scores.values())
+                not isinstance(rows, list)
+                or len(rows) != steps
+                or not isinstance(answer, str)
+                or len(answer) != steps
+                or any(
+                    not isinstance(row, dict)
+                    or set(row) != set(labels)
+                    or any(type(v) not in (int, float) or not math.isfinite(v) for v in row.values())
+                    or row.get(letter) != max(row.values())
+                    for row, letter in zip(rows, answer, strict=True)
+                )
             ):
                 raise ValueError("Inconsistent model scores")
         elif reply.get("provider") != "fireworks":

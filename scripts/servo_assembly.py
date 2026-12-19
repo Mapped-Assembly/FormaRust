@@ -19,6 +19,7 @@ from live_travel import companion, navigate, position, transit_action
 from physical_sandboxes import HOST, LIMIT, public_order
 from planar_travel import check_clearance, compile_routes
 from team_llm import Model
+from team_plans import Planner
 
 
 def predicates(rows: list[list]) -> list[Json]:
@@ -262,9 +263,12 @@ def run(
     *,
     model: Model | None = None,
     call_limit: int = 8,
+    memory: Json | None = None,
 ) -> Json:
     """Replan after each verified stroke and release, in one continuous engine."""
     spec = json.loads((root / "cell.json").read_text())
+    if memory is not None and (model is None or "per_trip" not in spec.get("materials", {})):
+        raise ValueError("Planning requires continuous model decisions")
     if model is not None and "sensor_mm" not in spec.get("materials", {}):
         raise ValueError("Model strategies require private observations")
     compile_routes(ET.parse(root / "cell.xml"), spec)
@@ -353,7 +357,16 @@ def run(
             if "materials" in spec:
                 session["exchange"] = []
                 if "per_trip" in spec["materials"]:
-                    contest = Contest(spec, session["exchange"], dispatch, validate, model, call_limit)
+                    contest = Contest(
+                        spec, session["exchange"], dispatch, validate, model, call_limit, memory
+                    )
+                    if memory is not None:
+                        session["initial_memory"] = memory
+                        session["final_memory"] = {
+                            k: t.strategy.memory
+                            for k, t in contest.private.items()
+                            if isinstance(t.strategy, Planner)
+                        }
                     if model is not None:
                         session["team_call_limit"] = call_limit
                     if contest.private:
@@ -428,6 +441,11 @@ def run(
         "lots": lots,
         "travel": session["travel"],
         "exchange": session.get("exchange", []),
+        **(
+            {"initial_memory": session["initial_memory"], "final_memory": session["final_memory"]}
+            if "initial_memory" in session
+            else {}
+        ),
         "team_history": session.get("team_history", []),
         "routes_mm": {
             op["axis"]: op["carrier"]["path"]

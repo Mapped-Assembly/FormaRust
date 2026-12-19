@@ -14,6 +14,7 @@ from live_travel import position
 from servo_assembly import run
 from team_llm import Recorded, Strategy
 from team_observation import Team
+from team_plans import Planner
 from team_policy import decide
 
 
@@ -63,8 +64,15 @@ def verify_private(session: Json, cfg: Json, case: Json) -> None:
     observers = {k: Team(cfg["sensor_mm"][k]) for k in teams}
     receipts = {k: Recorded({}) for k in teams}
     if "team_call_limit" in session:
+        memory = session.get("initial_memory")
+        if memory is not None and memory.keys() != teams.keys():
+            raise ValueError("Missing team history")
         for k in teams:
-            observers[k].strategy = Strategy(receipts[k], session["team_call_limit"])
+            observers[k].strategy = (
+                Strategy(receipts[k], session["team_call_limit"])
+                if memory is None
+                else Planner(receipts[k], session["team_call_limit"], memory[k])
+            )
     credits = {k: t["budget"] for k, t in teams.items()}
     strategies = {k: set() for k in teams}
     history = session["team_history"]
@@ -93,11 +101,12 @@ def verify_private(session: Json, cfg: Json, case: Json) -> None:
             strategies[key].add(choice["strategy"])
             if not event:
                 continue
-            intents = {(options[i]["agent"], options[i]["load"]) for i in choice["choices"]}
+            fields = ("agent", "load", "axis", "stroke")
+            intents = {tuple(options[i][field] for field in fields) for i in choice["choices"]}
             for grant in event["grants"]:
                 if grant["team"] != key:
                     continue
-                token = (grant["agent"], grant["load"])
+                token = tuple(grant[field] for field in fields)
                 if token not in intents:
                     raise ValueError("Unrequested dispatch")
                 intents.remove(token)
@@ -106,6 +115,10 @@ def verify_private(session: Json, cfg: Json, case: Json) -> None:
                 credits[key] -= 1
                 sensor.placed[grant["load"]] = position(by_time[event["release_s"]], grant["load"])[0]
     if "team_call_limit" in session:
+        if memory is not None and session.get("final_memory") != {
+            k: t.strategy.memory for k, t in observers.items() if isinstance(t.strategy, Planner)
+        }:
+            raise ValueError("Memory replay mismatch")
         return
     if "unseen" in case:
         key = case["unseen"]
