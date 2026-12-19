@@ -1,0 +1,64 @@
+cell,stream,policy,pulse_hits,pulses,final,perfect,probes,reasons,mismatch_jobs,commands
+console,stable,adaptive,4,4,complete,True,0,,,18
+console,stable,always,4,4,complete,True,5,routine routine routine routine routine,,28
+console,stable,cache,4,4,complete,True,0,,,18
+console,early,adaptive,3,4,complete,False,3,unknown unknown contradiction,1,24
+console,early,always,4,4,complete,True,7,routine unknown unknown routine routine routine routine,1,32
+console,early,cache,0,4,wrong_commit,False,0,,1 2 3 4,18
+console,middle,adaptive,3,4,complete,False,3,unknown unknown contradiction,3,24
+console,middle,always,4,4,complete,True,6,routine routine routine unknown unknown routine,3,30
+console,middle,cache,2,4,wrong_commit,False,0,,3 4,18
+console,twice,adaptive,3,4,complete,False,5,unknown unknown unknown unknown contradiction,2 4,28
+console,twice,always,4,4,complete,True,9,routine routine unknown unknown routine routine unknown unknown routine,2 4,36
+console,twice,cache,1,4,wrong_commit,False,0,,2 3 4,18
+console,blind,adaptive,4,4,wrong_commit,False,0,,,18
+console,blind,always,4,4,complete,True,6,routine routine routine routine routine unknown,5,30
+console,blind,cache,4,4,wrong_commit,False,0,,,18
+console,older,adaptive,4,4,complete,True,1,age,,20
+console,older,always,4,4,complete,True,5,routine routine routine routine routine,,28
+console,older,cache,4,4,complete,True,0,,,18
+console,older-blind,adaptive,4,4,complete,True,2,age unknown,5,22
+console,older-blind,always,4,4,complete,True,6,routine routine routine routine routine unknown,5,30
+console,older-blind,cache,4,4,wrong_commit,False,0,,,18
+gates,stable,adaptive,4,4,complete,True,0,,,18
+gates,stable,always,4,4,complete,True,5,routine routine routine routine routine,,28
+gates,stable,cache,4,4,complete,True,0,,,18
+gates,early,adaptive,3,4,complete,False,3,unknown unknown contradiction,1,24
+gates,early,always,4,4,complete,True,7,routine unknown unknown routine routine routine routine,1,32
+gates,early,cache,0,4,wrong_commit,False,0,,1 2 3 4,18
+gates,middle,adaptive,3,4,complete,False,1,unknown,3,20
+gates,middle,always,4,4,complete,True,6,routine routine routine unknown routine routine,3,30
+gates,middle,cache,2,4,wrong_commit,False,0,,3 4,18
+gates,twice,adaptive,3,4,complete,False,4,unknown unknown unknown contradiction,2 4,26
+gates,twice,always,4,4,complete,True,8,routine routine unknown routine routine unknown unknown routine,2 4,34
+gates,twice,cache,1,4,wrong_commit,False,0,,2 3 4,18
+gates,blind,adaptive,4,4,wrong_commit,False,0,,,18
+gates,blind,always,4,4,complete,True,6,routine routine routine routine routine unknown,5,30
+gates,blind,cache,4,4,wrong_commit,False,0,,,18
+gates,older,adaptive,4,4,complete,True,1,age,,20
+gates,older,always,4,4,complete,True,5,routine routine routine routine routine,,28
+gates,older,cache,4,4,complete,True,0,,,18
+gates,older-blind,adaptive,4,4,complete,True,2,age unknown,5,22
+gates,older-blind,always,4,4,complete,True,6,routine routine routine routine routine unknown,5,30
+gates,older-blind,cache,4,4,wrong_commit,False,0,,,18
+testing,stable,adaptive,4,4,complete,True,0,,,18
+testing,stable,always,4,4,complete,True,5,routine routine routine routine routine,,28
+testing,stable,cache,4,4,complete,True,0,,,18
+testing,early,adaptive,3,4,complete,False,3,unknown unknown contradiction,1,24
+testing,early,always,4,4,complete,True,7,routine unknown unknown routine routine routine routine,1,32
+testing,early,cache,0,4,wrong_commit,False,0,,1 2 3 4,18
+testing,middle,adaptive,3,4,complete,False,1,unknown,3,20
+testing,middle,always,4,4,complete,True,6,routine routine routine unknown routine routine,3,30
+testing,middle,cache,2,4,wrong_commit,False,0,,3 4,18
+testing,twice,adaptive,3,4,complete,False,4,unknown contradiction unknown unknown,2 5,26
+testing,twice,always,4,4,complete,True,8,routine routine unknown unknown routine routine unknown routine,2 4,34
+testing,twice,cache,1,4,wrong_commit,False,0,,2 3 4,18
+testing,blind,adaptive,4,4,wrong_commit,False,0,,,18
+testing,blind,always,4,4,complete,True,6,routine routine routine routine routine unknown,5,30
+testing,blind,cache,4,4,wrong_commit,False,0,,,18
+testing,older,adaptive,4,4,complete,True,1,age,,20
+testing,older,always,4,4,complete,True,5,routine routine routine routine routine,,28
+testing,older,cache,4,4,complete,True,0,,,18
+testing,older-blind,adaptive,4,4,complete,True,2,age unknown,5,22
+testing,older-blind,always,4,4,complete,True,6,routine routine routine routine routine unknown,5,30
+testing,older-blind,cache,4,4,wrong_commit,False,0,,,18
