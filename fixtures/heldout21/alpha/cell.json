@@ -1,0 +1,288 @@
+{
+  "axes": {
+    "west_ram": [
+      46,
+      100
+    ],
+    "east_ram": [
+      46,
+      100
+    ],
+    "main_ram": [
+      46,
+      100
+    ],
+    "spare_ram": [
+      46,
+      100
+    ],
+    "latch_ram": [
+      32,
+      100
+    ]
+  },
+  "units": {
+    "west_blank": "west",
+    "east_blank": "east",
+    "middle_blank": "middle",
+    "loose_header": "header"
+  },
+  "goal": {
+    "cassette": 1,
+    "header_latched": 1
+  },
+  "capabilities": [
+    {
+      "axis": "west_ram",
+      "machine": "west_ram_station",
+      "stroke": 42.5,
+      "inputs": {
+        "west_blank": 1
+      },
+      "outputs": {
+        "west_seated": 1
+      },
+      "tools": {
+        "loose_header": 1
+      },
+      "contact": [
+        "west_ram_shoe",
+        "west_leaf"
+      ],
+      "during": [
+        [
+          "west_ram_shoe",
+          "west_leaf",
+          1
+        ],
+        [
+          "west_leaf",
+          "west_pad",
+          1
+        ],
+        [
+          "body:west:y_mm",
+          65,
+          67
+        ]
+      ],
+      "after": [
+        [
+          "body:west:y_mm",
+          65,
+          67
+        ]
+      ]
+    },
+    {
+      "axis": "east_ram",
+      "machine": "east_ram_station",
+      "stroke": 42.5,
+      "inputs": {
+        "east_blank": 1
+      },
+      "outputs": {
+        "east_seated": 1
+      },
+      "tools": {
+        "loose_header": 1
+      },
+      "contact": [
+        "east_ram_shoe",
+        "east_leaf"
+      ],
+      "during": [
+        [
+          "east_ram_shoe",
+          "east_leaf",
+          1
+        ],
+        [
+          "east_leaf",
+          "east_pad",
+          1
+        ],
+        [
+          "body:east:y_mm",
+          65,
+          67
+        ]
+      ],
+      "after": [
+        [
+          "body:east:y_mm",
+          65,
+          67
+        ]
+      ]
+    },
+    {
+      "axis": "main_ram",
+      "machine": "main_ram_station",
+      "stroke": 42.5,
+      "inputs": {
+        "middle_blank": 1,
+        "west_seated": 1,
+        "east_seated": 1
+      },
+      "outputs": {
+        "cassette": 1
+      },
+      "tools": {
+        "loose_header": 1
+      },
+      "contact": [
+        "main_ram_shoe",
+        "middle_leaf"
+      ],
+      "during": [
+        [
+          "main_ram_shoe",
+          "middle_leaf",
+          1
+        ],
+        [
+          "middle_leaf",
+          "middle_pad",
+          1
+        ],
+        [
+          "body:middle:y_mm",
+          65,
+          67
+        ],
+        [
+          "body:west:y_mm",
+          65,
+          67
+        ],
+        [
+          "body:east:y_mm",
+          65,
+          67
+        ]
+      ],
+      "after": [
+        [
+          "body:middle:y_mm",
+          65,
+          67
+        ],
+        [
+          "body:west:y_mm",
+          65,
+          67
+        ],
+        [
+          "body:east:y_mm",
+          65,
+          67
+        ]
+      ]
+    },
+    {
+      "axis": "spare_ram",
+      "machine": "spare_ram_station",
+      "stroke": 42.5,
+      "inputs": {
+        "middle_blank": 1,
+        "west_seated": 1,
+        "east_seated": 1
+      },
+      "outputs": {
+        "cassette": 1
+      },
+      "tools": {
+        "loose_header": 1
+      },
+      "contact": [
+        "spare_ram_shoe",
+        "middle_leaf"
+      ],
+      "during": [
+        [
+          "spare_ram_shoe",
+          "middle_leaf",
+          1
+        ],
+        [
+          "middle_leaf",
+          "middle_pad",
+          1
+        ],
+        [
+          "body:middle:y_mm",
+          65,
+          67
+        ],
+        [
+          "body:west:y_mm",
+          65,
+          67
+        ],
+        [
+          "body:east:y_mm",
+          65,
+          67
+        ]
+      ],
+      "after": [
+        [
+          "body:middle:y_mm",
+          65,
+          67
+        ],
+        [
+          "body:west:y_mm",
+          65,
+          67
+        ],
+        [
+          "body:east:y_mm",
+          65,
+          67
+        ]
+      ]
+    },
+    {
+      "axis": "latch_ram",
+      "machine": "latch_ram_station",
+      "stroke": 28.5,
+      "inputs": {
+        "loose_header": 1
+      },
+      "outputs": {
+        "header_latched": 1
+      },
+      "tools": {},
+      "contact": [
+        "latch_ram_shoe",
+        "beam"
+      ],
+      "during": [
+        [
+          "latch_ram_shoe",
+          "beam",
+          1
+        ],
+        [
+          "beam",
+          "end_stop",
+          1
+        ],
+        [
+          "body:header:x_mm",
+          121,
+          123
+        ]
+      ],
+      "after": [
+        [
+          "body:header:x_mm",
+          121,
+          123
+        ]
+      ]
+    }
+  ]
+}

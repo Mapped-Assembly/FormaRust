@@ -5,9 +5,10 @@ from __future__ import annotations
 import json
 import unittest
 from copy import deepcopy
+from pathlib import Path
 from unittest.mock import patch
 
-from run_heldout import CELLS, FREEZE, fingerprint, paths, verify_policy
+from run_heldout import CELLS, FREEZE, NEW_CELLS, fingerprint, paths, verify_policy
 from servo_assembly import withdraw
 from team_production import catalog
 
@@ -26,10 +27,15 @@ class ChallengeTests(unittest.TestCase):
 
     def test_seals(self) -> None:
         """Every committed case has a reachable failure and a reachable goal."""
-        seals = json.loads((CELLS / "commitments.json").read_text())
+        for cells in (CELLS, NEW_CELLS):
+            self.check_suite(cells)
+
+    def check_suite(self, cells: Path) -> None:
+        """Verify each world against the committed experiment."""
+        seals = json.loads((cells / "commitments.json").read_text())
         self.assertEqual(len(seals), 3)
         for name, expected in seals.items():
-            cell = CELLS / name
+            cell = cells / name
             self.assertEqual(fingerprint(cell), expected)
             spec = json.loads((cell / "cell.json").read_text())
             event = json.loads((cell / "scenario.json").read_text())
