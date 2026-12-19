@@ -1,0 +1,58 @@
+<mujoco model="returns_cross_slide">
+  <option timestep=".001" integrator="implicitfast" cone="elliptic"/>
+  <default>
+    <geom type="box" solref=".004 1" solimp=".95 .99 .001" mass=".3"/>
+    <joint type="slide" damping="10"/>
+    <position kp="8000" kv="95" forcelimited="true" forcerange="-30 30"/>
+  </default>
+  <worldbody>
+    <body name="tab" pos="0 -.090 .020">
+      <joint name="tab_feed" axis="1 0 0" frictionloss="1.2"/>
+      <geom name="tab_face" pos="0 0 0" size=".010 .010 .008"/>
+    </body>
+    <geom name="reader_stop" pos=".028 -.090 .020" size=".004 .012 .010"/>
+    <body name="reader" pos="-.020 -.090 .020">
+      <joint name="read_tag" axis="1 0 0" limited="true" range="-.010 .0295"/>
+      <geom name="reader_tip" pos="0 0 0" size=".006 .007 .007"/>
+    </body>
+
+    <body name="permit" pos="0 .090 .020">
+      <joint name="permit_x" axis="1 0 0" frictionloss="1.2"/>
+      <joint name="permit_y" axis="0 1 0" frictionloss="1.2"/>
+      <geom name="permit_face" pos="0 0 0" size=".010 .010 .008"/>
+    </body>
+    <geom name="validation_stop" pos=".032 .090 .020" size=".004 .012 .010"/>
+    <geom name="cancellation_stop" pos="0 .122 .020" size=".012 .004 .010"/>
+    <body name="validator" pos="-.020 .090 .020">
+      <joint name="arm_gate" axis="1 0 0" limited="true" range="-.010 .0335"/>
+      <geom name="validator_tip" pos="0 0 0" size=".006 .007 .007"/>
+    </body>
+    <body name="canceller" pos="0 .070 .020">
+      <joint name="void_pass" axis="0 1 0" limited="true" range="-.010 .0335"/>
+      <geom name="cancel_tip" pos="0 0 0" size=".007 .006 .007"/>
+    </body>
+
+    <body name="parcel" pos="0 0 .020">
+      <joint name="parcel_x" axis="1 0 0" frictionloss="1.2"/>
+      <joint name="parcel_y" axis="0 1 0" frictionloss="1.2"/>
+      <geom name="parcel_face" pos="0 0 0" size=".010 .010 .008"/>
+    </body>
+    <geom name="stock_stop" pos=".040 0 .020" size=".004 .012 .010"/>
+    <geom name="repair_stop" pos="0 .040 .020" size=".012 .004 .010"/>
+    <body name="stock_ram" pos="-.020 0 .020">
+      <joint name="restock" axis="1 0 0" limited="true" range="-.010 .0415"/>
+      <geom name="stock_tip" pos="0 0 0" size=".006 .007 .007"/>
+    </body>
+    <body name="repair_ram" pos="0 -.020 .020">
+      <joint name="refurbish" axis="0 1 0" limited="true" range="-.010 .0415"/>
+      <geom name="repair_tip" pos="0 0 0" size=".007 .006 .007"/>
+    </body>
+  </worldbody>
+  <actuator>
+    <position name="read_tag" joint="read_tag"/>
+    <position name="arm_gate" joint="arm_gate"/>
+    <position name="void_pass" joint="void_pass"/>
+    <position name="restock" joint="restock"/>
+    <position name="refurbish" joint="refurbish"/>
+  </actuator>
+</mujoco>

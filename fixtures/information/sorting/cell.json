@@ -1,0 +1,58 @@
+{
+  "axes": {
+    "read_tag": [25, 100],
+    "arm_gate": [30, 100],
+    "void_pass": [30, 100],
+    "restock": [36, 100],
+    "refurbish": [36, 100]
+  },
+  "units": {
+    "ungraded_return": "parcel",
+    "scan_tab": "tab",
+    "dispatch_pass": "permit"
+  },
+  "inspection": {
+    "axes": ["read_tag"],
+    "source": "ungraded_return",
+    "outcomes": ["unopened", "repairable", "condemned"]
+  },
+  "goal": {"sorted": 1},
+  "capabilities": [
+    {
+      "axis": "read_tag", "machine": "tag_reader", "stroke": 19.5,
+      "inputs": {"scan_tab": 1}, "outputs": {"spent_tab": 1},
+      "tools": {"ungraded_return": 1},
+      "contact": ["reader_tip", "tab_face"],
+      "during": [["reader_tip", "tab_face", 1], ["body:tab:x_mm", 13, 15]],
+      "after": [["body:tab:x_mm", 13, 15]]
+    },
+    {
+      "axis": "arm_gate", "machine": "pass_validator", "stroke": 23.5,
+      "inputs": {"dispatch_pass": 1}, "outputs": {"armed_pass": 1}, "tools": {},
+      "contact": ["validator_tip", "permit_face"],
+      "during": [["validator_tip", "permit_face", 1], ["body:permit:x_mm", 17, 19]],
+      "after": [["body:permit:x_mm", 17, 19]]
+    },
+    {
+      "axis": "void_pass", "machine": "pass_canceller", "stroke": 23.5,
+      "inputs": {"dispatch_pass": 1}, "outputs": {"voided_pass": 1}, "tools": {},
+      "contact": ["cancel_tip", "permit_face"],
+      "during": [["cancel_tip", "permit_face", 1], ["body:permit:y_mm", 107, 109]],
+      "after": [["body:permit:y_mm", 107, 109]]
+    },
+    {
+      "axis": "restock", "machine": "stock_lane", "stroke": 31.5,
+      "inputs": {"unopened": 1, "armed_pass": 1}, "outputs": {"sorted": 1}, "tools": {},
+      "contact": ["stock_tip", "parcel_face"],
+      "during": [["stock_tip", "parcel_face", 1], ["body:parcel:x_mm", 25, 27]],
+      "after": [["body:parcel:x_mm", 25, 27], ["body:parcel:y_mm", -1, 1]]
+    },
+    {
+      "axis": "refurbish", "machine": "repair_lane", "stroke": 31.5,
+      "inputs": {"repairable": 1, "armed_pass": 1}, "outputs": {"sorted": 1}, "tools": {},
+      "contact": ["repair_tip", "parcel_face"],
+      "during": [["repair_tip", "parcel_face", 1], ["body:parcel:y_mm", 25, 27]],
+      "after": [["body:parcel:y_mm", 25, 27], ["body:parcel:x_mm", -1, 1]]
+    }
+  ]
+}

@@ -22,8 +22,48 @@ def reveal(order: Json, bindings: Json, event: Json, seed: int, lots: Json) -> J
     if "reclassify" in event:
         change = event["reclassify"]
         old, new = (resource(seed, change[k]) for k in ("from", "to"))
+        if "after" not in event:
+            pending = updated.pop("inspection")
+            if old != pending["source"] or new not in pending["outcomes"]:
+                raise ValueError("Undeclared reading")
         if old not in lots or new in lots:
             raise ValueError("Invalid inspection input")
         lots[new] = lots.pop(old)
         updated["stock"] = dict.fromkeys(lots, 1)
     return updated
+
+
+def public_inspection(spec: Json, bindings: Json, seed: int) -> Json:
+    """Encode possible readings and observation actions without selecting an outcome."""
+    probe = spec["inspection"]
+    axes = set(probe["axes"])
+    ids = [key for key, op in bindings.items() if op["axis"] in axes]
+    outcomes = probe["outcomes"]
+    source = probe["source"]
+    if (
+        not ids
+        or len(ids) != len(axes)
+        or source not in spec["units"]
+        or set(outcomes).intersection(spec["units"])
+        or len(outcomes) != len(set(outcomes))
+        or any(
+            source in op["inputs"]
+            or (set(outcomes).intersection(op["outputs"]) and not set(outcomes).intersection(op["inputs"]))
+            for op in bindings.values()
+        )
+    ):
+        raise ValueError("Invalid inspection contract")
+    return {
+        "inspection": {
+            "operations": ids,
+            "source": resource(seed, source),
+            "outcomes": [resource(seed, k) for k in outcomes],
+        }
+    }
+
+
+def due(order: Json, event: Json, key: str, step: int) -> bool:
+    """Trigger once on a released probe, or at a legacy scheduled boundary."""
+    if "after" in event:
+        return step == event["after"]
+    return key in order.get("inspection", {}).get("operations", [])

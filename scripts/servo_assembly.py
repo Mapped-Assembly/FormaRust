@@ -16,10 +16,11 @@ import counterfactual
 import material_exchange
 from continuous_exchange import Contest, joint_action
 from embodied_p8 import Json, digest, save
+from information_policy import classify
 from live_travel import companion, navigate, position, transit_action
 from physical_sandboxes import HOST, LIMIT
 from planar_travel import check_clearance, compile_routes
-from production_event import reveal
+from production_event import due, public_inspection, reveal
 from team_llm import Model
 from team_objectives import Coordinator
 from team_plans import Planner
@@ -327,7 +328,10 @@ def run(
             raise ValueError("Require guarded strokes with one unit per resource and a single output")
     folder = output / "fixture"
     available = spec
-    if event and "reclassify" in event:
+    if "inspection" in spec:
+        # Bind every declared outcome identically. The actual reading is still private.
+        available = spec | {"units": spec["units"] | dict.fromkeys(spec["inspection"]["outcomes"])}
+    elif event and "reclassify" in event:
         # Include actuator guards for the alternate inspection result, without spawning inventory.
         available = spec | {"units": spec["units"] | {event["reclassify"]["to"]: None}}
     prepare(root, folder, spec if production_model is None else spec | {"capabilities": reachable(available)})
@@ -335,6 +339,8 @@ def run(
     if len(set(spec["units"].values())) != len(lots):
         raise ValueError("Duplicate opening body")
     order, bindings = catalog(spec, seed)
+    if "inspection" in spec:
+        order.update(public_inspection(spec, bindings, seed))
     producer = spec.get("materials", {}).get("producer") if objectives else None
     timeline = []
     session = {"trace": {"timeline": timeline}, "decisions": [], "protocol_completed": False}
@@ -420,7 +426,11 @@ def run(
                 session["production_seed"] = seed
             for i in range(LIMIT + 1):
                 if policy and leader is not None:
-                    answer = decide(order, leader, policy, i)
+                    answer = (
+                        classify(order, leader, i)
+                        if policy == "information"
+                        else decide(order, leader, policy, i)
+                    )
                 elif leader is not None:
                     answer = (
                         counterfactual.plan(order, leader)
@@ -435,6 +445,8 @@ def run(
                         )
                     )
                 session["decisions"].append({"request": order, "decision": answer})
+                if answer["status"] == "impossible":
+                    raise ValueError("Impossible under declared capabilities")
                 if answer["status"] == "exhausted":
                     raise ValueError("Action budget exhausted")
                 if answer["status"] == "stranded":
@@ -486,7 +498,7 @@ def run(
                 if stock != answer["expected"]:
                     raise ValueError("Inventory mismatch")
                 order = order | {"stock": stock}
-                if event and i + 1 == event["after"]:
+                if event and due(order, event, action_id, i + 1):
                     order = reveal(order, bindings, event, seed, lots)
                     session["event"] = event | {"time_s": obs["time_s"]}
                 if outage and i + 1 == outage["after"]:
