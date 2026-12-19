@@ -15,6 +15,8 @@ generation and active physics remain outside this slice.
 
 ## Run
 
+[Run the embodied agent end to end](fixtures/e2e/README.md) across three native MuJoCo machines, then audit its actions and shared memory offline.
+
 Install a stable Rust toolchain with Cargo, rustfmt and Clippy, then:
 
 ```bash
