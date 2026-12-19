@@ -12,6 +12,7 @@ import subprocess
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+import material_exchange
 from embodied_p8 import Json, digest, save
 from live_travel import companion, navigate, position, transit_action
 from physical_sandboxes import HOST, LIMIT, public_order
@@ -71,6 +72,9 @@ def prepare(root: Path, folder: Path, spec: Json) -> None:
     ]
     definition = {"machine_id": "workcell", "axes": axes}
     actions = [transit_action(spec)] if "traffic" in spec else []
+    if "materials" in spec:
+        material_exchange.verify_model(spec["materials"], xml)
+        actions.append(material_exchange.action(spec))
     for op in spec["capabilities"]:
         key = op["axis"]
         for mode, axis, target in phases(op):
@@ -328,6 +332,9 @@ def run(binary: Path, root: Path, output: Path, seed: int = 0, control: Path | N
             obs = session["initial"]["observation"]
             if not set(spec["units"].values()) <= obs["objects"].keys():
                 raise ValueError("Missing opening body")
+            if "materials" in spec:
+                session["exchange"] = []
+                obs = material_exchange.exchange(spec, obs, session["exchange"], dispatch, validate)
             for i in range(LIMIT + 1):
                 answer = json.loads(
                     subprocess.check_output(
@@ -391,6 +398,7 @@ def run(binary: Path, root: Path, output: Path, seed: int = 0, control: Path | N
         "engine": session.get("engine"),
         "lots": lots,
         "travel": session["travel"],
+        "exchange": session.get("exchange", []),
         "routes_mm": {
             op["axis"]: op["carrier"]["path"]
             for op in spec["capabilities"]

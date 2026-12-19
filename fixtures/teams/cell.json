@@ -1,0 +1,703 @@
+{
+  "axes": {
+    "spread": [
+      1120,
+      220
+    ],
+    "rollL": [
+      750,
+      180
+    ],
+    "seatL": [
+      150,
+      65
+    ],
+    "rollR": [
+      750,
+      180
+    ],
+    "seatR": [
+      150,
+      65
+    ],
+    "proof": [
+      65,
+      35
+    ],
+    "spreadX": [
+      350,
+      230
+    ],
+    "rollLX": [
+      350,
+      230
+    ],
+    "rollRX": [
+      350,
+      230
+    ],
+    "slideGate": [
+      340,
+      400
+    ],
+    "west0slideGate": [
+      680,
+      230
+    ],
+    "west0rivalY": [
+      340,
+      230
+    ],
+    "west1slideGate": [
+      680,
+      230
+    ],
+    "west1rivalY": [
+      340,
+      230
+    ],
+    "east0slideGate": [
+      680,
+      230
+    ],
+    "east0rivalY": [
+      340,
+      230
+    ],
+    "east1slideGate": [
+      680,
+      230
+    ],
+    "east1rivalY": [
+      340,
+      230
+    ]
+  },
+  "units": {
+    "kit": "portal",
+    "pinA": "stakeL",
+    "pinB": "stakeR"
+  },
+  "goal": {
+    "secured": 1
+  },
+  "capabilities": [
+    {
+      "axis": "spread",
+      "machine": "C",
+      "stroke": 1103,
+      "inputs": {
+        "kit": 1
+      },
+      "outputs": {
+        "open": 1
+      },
+      "during": [
+        [
+          "body:portal:y_mm",
+          208,
+          212
+        ],
+        [
+          "body:fold5:y_mm",
+          -32,
+          -8
+        ],
+        [
+          "body:fold5:z_mm",
+          270,
+          310
+        ],
+        [
+          "body:fold9:y_mm",
+          158,
+          170
+        ],
+        [
+          "push",
+          "sill",
+          1
+        ]
+      ],
+      "after": [
+        [
+          "body:portal:y_mm",
+          208,
+          212
+        ],
+        [
+          "body:fold5:y_mm",
+          -32,
+          -8
+        ],
+        [
+          "body:fold5:z_mm",
+          270,
+          310
+        ],
+        [
+          "body:fold9:y_mm",
+          158,
+          170
+        ],
+        [
+          "body:spread:y_mm",
+          -416,
+          -414
+        ]
+      ],
+      "contact": [
+        "push",
+        "sill"
+      ],
+      "carrier": {
+        "body": "spread",
+        "axes": [
+          "spreadX",
+          "spread"
+        ],
+        "goal_mm": [
+          0,
+          -415
+        ],
+        "half_mm": [
+          92,
+          100
+        ],
+        "clearance_mm": 16,
+        "bounds_mm": [
+          -280,
+          -1010,
+          280,
+          -395
+        ],
+        "obstacles": [
+          "crate1",
+          "crate2"
+        ]
+      }
+    },
+    {
+      "axis": "seatL",
+      "machine": "L",
+      "tools": {
+        "open": 1
+      },
+      "carrier": {
+        "body": "rollL",
+        "axes": [
+          "rollLX",
+          "rollL"
+        ],
+        "goal_mm": [
+          -390,
+          210
+        ],
+        "half_mm": [
+          165,
+          76
+        ],
+        "clearance_mm": 16,
+        "bounds_mm": [
+          -697,
+          -280,
+          -360,
+          230
+        ],
+        "obstacles": [
+          "crate1",
+          "crate2"
+        ]
+      },
+      "stroke": 122,
+      "inputs": {
+        "pinA": 1
+      },
+      "outputs": {
+        "setL": 1
+      },
+      "approach": [
+        [
+          "body:rollL:y_mm",
+          209,
+          211
+        ],
+        [
+          "body:ramL:z_mm",
+          159,
+          161
+        ],
+        [
+          "body:stakeL:z_mm",
+          109,
+          111
+        ]
+      ],
+      "during": [
+        [
+          "body:stakeL:z_mm",
+          12.5,
+          15.5
+        ],
+        [
+          "pinL",
+          "bankL-1",
+          8
+        ],
+        [
+          "pinL",
+          "bankL1",
+          8
+        ],
+        [
+          "dieL",
+          "headL",
+          3
+        ]
+      ],
+      "after": [
+        [
+          "body:stakeL:z_mm",
+          12.5,
+          15.5
+        ],
+        [
+          "pinL",
+          "bankL-1",
+          8
+        ],
+        [
+          "pinL",
+          "bankL1",
+          8
+        ],
+        [
+          "body:rollL:y_mm",
+          209,
+          211
+        ],
+        [
+          "body:ramL:z_mm",
+          159,
+          161
+        ]
+      ],
+      "depart": [
+        [
+          "body:stakeL:z_mm",
+          12.5,
+          15.5
+        ],
+        [
+          "pinL",
+          "bankL-1",
+          8
+        ],
+        [
+          "pinL",
+          "bankL1",
+          8
+        ],
+        [
+          "body:rollL:y_mm",
+          -201,
+          -199
+        ]
+      ],
+      "contact": [
+        "dieL",
+        "headL"
+      ]
+    },
+    {
+      "axis": "seatR",
+      "machine": "R",
+      "tools": {
+        "open": 1
+      },
+      "carrier": {
+        "body": "rollR",
+        "axes": [
+          "rollRX",
+          "rollR"
+        ],
+        "goal_mm": [
+          390,
+          210
+        ],
+        "half_mm": [
+          165,
+          76
+        ],
+        "clearance_mm": 16,
+        "bounds_mm": [
+          360,
+          -280,
+          697,
+          230
+        ],
+        "obstacles": [
+          "crate1",
+          "crate2"
+        ]
+      },
+      "stroke": 122,
+      "inputs": {
+        "pinB": 1
+      },
+      "outputs": {
+        "setR": 1
+      },
+      "approach": [
+        [
+          "body:rollR:y_mm",
+          209,
+          211
+        ],
+        [
+          "body:ramR:z_mm",
+          159,
+          161
+        ],
+        [
+          "body:stakeR:z_mm",
+          109,
+          111
+        ]
+      ],
+      "during": [
+        [
+          "body:stakeR:z_mm",
+          12.5,
+          15.5
+        ],
+        [
+          "pinR",
+          "bankR-1",
+          8
+        ],
+        [
+          "pinR",
+          "bankR1",
+          8
+        ],
+        [
+          "dieR",
+          "headR",
+          3
+        ]
+      ],
+      "after": [
+        [
+          "body:stakeR:z_mm",
+          12.5,
+          15.5
+        ],
+        [
+          "pinR",
+          "bankR-1",
+          8
+        ],
+        [
+          "pinR",
+          "bankR1",
+          8
+        ],
+        [
+          "body:rollR:y_mm",
+          209,
+          211
+        ],
+        [
+          "body:ramR:z_mm",
+          159,
+          161
+        ]
+      ],
+      "depart": [
+        [
+          "body:stakeR:z_mm",
+          12.5,
+          15.5
+        ],
+        [
+          "pinR",
+          "bankR-1",
+          8
+        ],
+        [
+          "pinR",
+          "bankR1",
+          8
+        ],
+        [
+          "body:rollR:y_mm",
+          -201,
+          -199
+        ]
+      ],
+      "contact": [
+        "dieR",
+        "headR"
+      ]
+    },
+    {
+      "axis": "proof",
+      "machine": "bench",
+      "stroke": 49.2,
+      "inputs": {
+        "setL": 1,
+        "setR": 1,
+        "open": 1
+      },
+      "outputs": {
+        "secured": 1
+      },
+      "during": [
+        [
+          "body:portal:y_mm",
+          208,
+          212
+        ],
+        [
+          "body:fold5:y_mm",
+          -32,
+          -8
+        ],
+        [
+          "body:fold5:z_mm",
+          270,
+          310
+        ],
+        [
+          "body:fold9:y_mm",
+          158,
+          170
+        ],
+        [
+          "body:stakeL:z_mm",
+          12.5,
+          15.5
+        ],
+        [
+          "pinL",
+          "bankL-1",
+          8
+        ],
+        [
+          "pinL",
+          "bankL1",
+          8
+        ],
+        [
+          "body:stakeR:z_mm",
+          12.5,
+          15.5
+        ],
+        [
+          "pinR",
+          "bankR-1",
+          8
+        ],
+        [
+          "pinR",
+          "bankR1",
+          8
+        ],
+        [
+          "jack",
+          "sill",
+          12
+        ],
+        [
+          "toeL0",
+          "headL",
+          1
+        ],
+        [
+          "toeR0",
+          "headR",
+          1
+        ]
+      ],
+      "after": [
+        [
+          "body:portal:y_mm",
+          208,
+          212
+        ],
+        [
+          "body:fold5:y_mm",
+          -32,
+          -8
+        ],
+        [
+          "body:fold5:z_mm",
+          270,
+          310
+        ],
+        [
+          "body:fold9:y_mm",
+          158,
+          170
+        ],
+        [
+          "body:stakeL:z_mm",
+          12.5,
+          15.5
+        ],
+        [
+          "pinL",
+          "bankL-1",
+          8
+        ],
+        [
+          "pinL",
+          "bankL1",
+          8
+        ],
+        [
+          "body:stakeR:z_mm",
+          12.5,
+          15.5
+        ],
+        [
+          "pinR",
+          "bankR-1",
+          8
+        ],
+        [
+          "pinR",
+          "bankR1",
+          8
+        ],
+        [
+          "body:portal:z_mm",
+          -0.3,
+          0.3
+        ]
+      ],
+      "contact": [
+        "jack",
+        "sill"
+      ]
+    }
+  ],
+  "minimum": {
+    "spreadX": -350,
+    "rollLX": -350,
+    "rollRX": -350,
+    "west0slideGate": -680,
+    "west0rivalY": -340,
+    "west1slideGate": -680,
+    "west1rivalY": -340,
+    "east0slideGate": -680,
+    "east0rivalY": -340,
+    "east1slideGate": -680,
+    "east1rivalY": -340
+  },
+  "traffic": {
+    "body": "barrier",
+    "axis": "slideGate",
+    "default": "open",
+    "commands": {
+      "close": 330,
+      "open": 0
+    }
+  },
+  "materials": {
+    "round_limit": 8,
+    "teams": [
+      {
+        "id": "west",
+        "goal_x_mm": 0,
+        "budget": 3,
+        "agents": [
+          {
+            "body": "west0",
+            "axes": [
+              "west0slideGate",
+              "west0rivalY"
+            ],
+            "face": 1,
+            "reach_mm": 99,
+            "bumper": "west0bumper",
+            "half_mm": [
+              100,
+              76
+            ]
+          },
+          {
+            "body": "west1",
+            "axes": [
+              "west1slideGate",
+              "west1rivalY"
+            ],
+            "face": 1,
+            "reach_mm": 99,
+            "bumper": "west1bumper",
+            "half_mm": [
+              100,
+              76
+            ]
+          }
+        ]
+      },
+      {
+        "id": "east",
+        "goal_x_mm": -280,
+        "budget": 3,
+        "agents": [
+          {
+            "body": "east0",
+            "axes": [
+              "east0slideGate",
+              "east0rivalY"
+            ],
+            "face": -1,
+            "reach_mm": 99,
+            "bumper": "east0bumper",
+            "half_mm": [
+              100,
+              76
+            ]
+          },
+          {
+            "body": "east1",
+            "axes": [
+              "east1slideGate",
+              "east1rivalY"
+            ],
+            "face": -1,
+            "reach_mm": 99,
+            "bumper": "east1bumper",
+            "half_mm": [
+              100,
+              76
+            ]
+          }
+        ]
+      }
+    ],
+    "loads": [
+      {
+        "body": "unit0",
+        "geom": "case0",
+        "half_mm": [
+          41,
+          40
+        ]
+      },
+      {
+        "body": "unit1",
+        "geom": "case1",
+        "half_mm": [
+          41,
+          40
+        ]
+      }
+    ],
+    "tolerance_mm": 7,
+    "min_delta_mm": 25
+  }
+}

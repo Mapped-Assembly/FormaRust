@@ -1,0 +1,40 @@
+{
+  "variants": {
+    "default": {
+      "seed": 0,
+      "moves": 6,
+      "concurrent": true,
+      "cross_team": false,
+      "detour": false
+    },
+    "split": {
+      "seed": 1,
+      "positions": {
+        "unit1": "-0.055 -0.595 .037"
+      },
+      "moves": 6,
+      "concurrent": false,
+      "cross_team": true,
+      "detour": true
+    },
+    "short": {
+      "seed": 1,
+      "budgets": {
+        "east": 2
+      },
+      "moves": 5,
+      "concurrent": true,
+      "cross_team": false,
+      "detour": true
+    },
+    "broken": {
+      "seed": 1,
+      "exclude": [
+        "west0",
+        "unit0"
+      ],
+      "failure": "Missing assigned contact during displacement"
+    }
+  },
+  "probe": "spread"
+}
