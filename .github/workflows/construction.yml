@@ -19,6 +19,12 @@ on:
       - 'scripts/run-production.py'
       - 'scripts/physical_sandboxes.py'
       - 'scripts/servo_assembly.py'
+      - 'scripts/run_transfer.py'
+      - 'scripts/test_transfer.py'
+      - 'scripts/team_production.py'
+      - 'fixtures/production/trials.json'
+      - 'fixtures/freight/**'
+      - 'fixtures/manufacturing/**'
       - 'scripts/planar_travel.py'
       - 'scripts/live_travel.py'
       - 'fixtures/assembly/**'
@@ -41,6 +47,8 @@ jobs:
         with:
           toolchain: '1.95.0'
       - uses: ./.github/actions/native-service
+      - name: Exercise public production cells with an offline test double
+        run: FORMA_TRANSFER_BINARY=target/release/forma-service python scripts/test_transfer.py
       - name: Prove native assembly and reject a disconnected anchor
         run: python scripts/check_servo_assembly.py target/release/forma-service fixtures/assembly /tmp/assembly
       - uses: actions/upload-artifact@v4
