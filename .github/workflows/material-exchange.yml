@@ -30,6 +30,8 @@ on:
       - 'scripts/team_llm.py'
       - 'scripts/team_plans.py'
       - 'scripts/team_objectives.py'
+      - 'scripts/team_production.py'
+      - 'scripts/test_team_production.py'
       - 'scripts/test_team_llm.py'
       - 'scripts/run_team_llm.py'
   workflow_dispatch:
@@ -48,6 +50,7 @@ jobs:
       - run: python scripts/test_material_exchange.py
       - run: python scripts/test_team_policy.py
       - run: python scripts/test_team_llm.py
+      - run: python scripts/test_team_production.py
       - name: Bundle the service and its pinned shared library
         run: |
           mkdir /tmp/exchange-runtime

@@ -13,10 +13,11 @@ from embodied_p8 import Json
 from live_travel import position
 from servo_assembly import run
 from team_llm import Recorded
-from team_objectives import strategy_for
+from team_objectives import Coordinator, strategy_for
 from team_observation import Team
 from team_plans import Planner
 from team_policy import decide
+from team_production import reconstruct
 
 
 def variant(root: Path, output: Path, case: Json) -> None:
@@ -54,7 +55,7 @@ def scenario(test: Json, name: str) -> Json:
     }
 
 
-def verify_private(session: Json, cfg: Json, case: Json) -> None:
+def verify_private(session: Json, cfg: Json, case: Json, spec: Json | None = None) -> None:
     """Reconstruct private observations and check grants against pre-arbitration intents."""
     frames = [session["initial"]["observation"]] + [
         e["result"]["observation"] for e in session["trace"]["timeline"] if e["tool"] == "dispatch"
@@ -70,14 +71,34 @@ def verify_private(session: Json, cfg: Json, case: Json) -> None:
             raise ValueError("Missing team history")
         for k, team in teams.items():
             observers[k].strategy = strategy_for(
-                team, receipts[k], session["team_call_limit"], memory, session.get("objectives", False)
+                team,
+                receipts[k],
+                session["team_call_limit"],
+                memory,
+                session.get("objectives", False),
+                cfg.get("producer"),
             )
     credits = {k: t["budget"] for k, t in teams.items()}
     strategies = {k: set() for k in teams}
     history = session["team_history"]
     if not history or not rounds.keys() <= {r["time_s"] for r in history}:
         raise ValueError("Missing private decisions")
-    for step in history:
+    producer = cfg.get("producer")
+    production = iter(())
+    if producer is not None and session.get("objectives"):
+        leader = observers[producer].strategy
+        if spec is None or not isinstance(leader, Coordinator):
+            raise ValueError("Missing production audit context")
+        production = reconstruct(session, spec, leader, receipts[producer])
+    boundary = next(production, None)
+    for index in range(len(history) + 1):
+        while boundary == index:
+            boundary = next(production, None)
+        if index == len(history):
+            if boundary is not None:
+                raise ValueError("Out-of-order production receipt")
+            break
+        step = history[index]
         time = step["time_s"]
         frame = by_time[time]
         if step["teams"].keys() != teams.keys():

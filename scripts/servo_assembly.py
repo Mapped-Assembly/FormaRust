@@ -16,10 +16,12 @@ import material_exchange
 from continuous_exchange import Contest, joint_action
 from embodied_p8 import Json, digest, save
 from live_travel import companion, navigate, position, transit_action
-from physical_sandboxes import HOST, LIMIT, public_order
+from physical_sandboxes import HOST, LIMIT
 from planar_travel import check_clearance, compile_routes
 from team_llm import Model
+from team_objectives import Coordinator
 from team_plans import Planner
+from team_production import catalog, select
 
 
 def predicates(rows: list[list]) -> list[Json]:
@@ -288,26 +290,8 @@ def run(
     lots = {digest(f"{seed}:resource:{k}".encode()): [v] for k, v in spec["units"].items()}
     if len(set(spec["units"].values())) != len(lots):
         raise ValueError("Duplicate opening body")
-    operations = [
-        {
-            "id": o["axis"],
-            "machine": o["machine"],
-            "tools": o.get("tools", {}),
-            "inputs": o["inputs"],
-            "outputs": o["outputs"],
-        }
-        for o in spec["capabilities"]
-    ]
-    order = public_order(
-        {
-            "machines": sorted({o["machine"] for o in operations}),
-            "stock": dict.fromkeys(spec["units"], 1),
-            "goal": spec["goal"],
-            "operations": operations,
-        },
-        seed,
-    )
-    bindings = {digest(f"{seed}:op:{op['axis']}".encode()): op for op in spec["capabilities"]}
+    order, bindings = catalog(spec, seed)
+    producer = spec.get("materials", {}).get("producer") if objectives else None
     timeline = []
     session = {"trace": {"timeline": timeline}, "decisions": [], "protocol_completed": False}
     session["travel"] = []
@@ -378,12 +362,23 @@ def run(
                         session["team_history"] = contest.history
                 else:
                     obs = material_exchange.exchange(spec, obs, session["exchange"], dispatch, validate)
+            if producer is not None:
+                if not contest or producer not in contest.private:
+                    raise ValueError("Unknown producer")
+                leader = contest.private[producer].strategy
+                if not isinstance(leader, Coordinator):
+                    raise ValueError("Production requires a coordinator")
+                session["production_seed"] = seed
             for i in range(LIMIT + 1):
-                answer = json.loads(
-                    subprocess.check_output(
-                        [str(binary), "plan-production"], input=json.dumps(order), text=True, timeout=10
+                if producer is not None:
+                    answer = select(order, bindings, leader, staged)
+                    answer["history_index"] = len(contest.history)
+                else:
+                    answer = json.loads(
+                        subprocess.check_output(
+                            [str(binary), "plan-production"], input=json.dumps(order), text=True, timeout=10
+                        )
                     )
-                )
                 session["decisions"].append({"request": order, "decision": answer})
                 if answer["status"] == "complete":
                     session["protocol_completed"] = True
@@ -441,6 +436,7 @@ def run(
         json.dump(session, stream, allow_nan=False)
     replay = HOST["P8"]["REPLAY"](binary, folder, session) if "initial" in session else {"passed": False}
     result = {
+        **({"production": session["decisions"]} if "production_seed" in session else {}),
         "passed": session["protocol_completed"] and replay["passed"] and not session.get("failure"),
         "engine": session.get("engine"),
         "lots": lots,

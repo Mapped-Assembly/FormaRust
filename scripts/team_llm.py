@@ -17,6 +17,8 @@ SYSTEM = "Pick one plan. Maximize durable progress while conserving credits unde
 
 def instruction(steps: int, purpose: str = "inference") -> str:
     """Keep the original single-turn protocol for existing sessions."""
+    if purpose == "production":
+        return "Choose a production assignment from public capabilities. Return only its letter."
     if purpose == "assignment":
         return f"Schedule work toward your objective. Output exactly {steps} letters, one per capability in order, without separators."
     if purpose == "discovery":

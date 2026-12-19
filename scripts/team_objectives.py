@@ -18,6 +18,7 @@ class Coordinator(Planner):
     def __init__(self, model: Model, limit: int, memory: list[Json], goal: float) -> None:
         """Keep only the owner's target and episode-local capability handles."""
         super().__init__(model, limit, memory)
+        self.mission = ""
         self.goal = goal
         self.queue: list[list[tuple[str, str]]] = []
         self.catalog: set[tuple[str, str]] = set()
@@ -50,7 +51,8 @@ class Coordinator(Planner):
         ]
         text = "\n".join(
             [
-                f"Maximize items at x={self.goal} mm. {len(view['visible'])} visible items, {view['credits']} credits.",
+                self.mission
+                + f"Maximize items at x={self.goal} mm. {len(view['visible'])} visible items, {view['credits']} credits.",
                 "Choose which robots to query for current and future capabilities. Each query costs one call.",
                 *menu,
             ]
@@ -75,7 +77,7 @@ class Coordinator(Planner):
         ]
         text = "\n".join(
             [
-                f"Objective: maximize visible items at x={self.goal} mm and keep them there.",
+                self.mission + f"Objective: maximize visible items at x={self.goal} mm and keep them there.",
                 f"Credits {view['credits']}, concurrent limit {view['allowance']}. One credit per move.",
                 "Prior outcomes (E means assigned work, D wait):",
                 *history,
@@ -180,12 +182,21 @@ class Coordinator(Planner):
         }
 
 
-def strategy_for(team: Json, model: Model, limit: int, memory: Json | None, objectives: bool) -> Strategy:
+def strategy_for(
+    team: Json, model: Model, limit: int, memory: Json | None, objectives: bool, producer: str | None = None
+) -> Strategy:
     """Build the same private policy for live execution and receipt reconstruction."""
     if objectives:
         if memory is None:
             raise ValueError("Missing objective history")
-        return Coordinator(model, limit, memory[team["id"]], team["goal_x_mm"])
+        coordinator = Coordinator(model, limit, memory[team["id"]], team["goal_x_mm"])
+        if producer is not None:
+            coordinator.mission = (
+                "Complete production by clearing travel lanes. "
+                if team["id"] == producer
+                else "Prevent production by obstructing travel lanes. "
+            )
+        return coordinator
     if memory is not None:
         return Planner(model, limit, memory[team["id"]])
     return Strategy(model, limit)
