@@ -24,6 +24,9 @@ on:
       - 'fixtures/teams/**'
       - 'scripts/*material_exchange.py'
       - 'scripts/continuous_exchange.py'
+      - 'scripts/team_observation.py'
+      - 'scripts/team_policy.py'
+      - 'scripts/test_team_policy.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -38,6 +41,7 @@ jobs:
           toolchain: '1.95.0'
       - uses: ./.github/actions/native-service
       - run: python scripts/test_material_exchange.py
+      - run: python scripts/test_team_policy.py
       - name: Bundle the service and its pinned shared library
         run: |
           mkdir /tmp/exchange-runtime
@@ -61,6 +65,10 @@ jobs:
           - {scenario: narrow, options: --continuous}
           - {scenario: stall, options: --continuous}
           - {scenario: fault, options: --continuous}
+          - {scenario: adaptive, options: --private}
+          - {scenario: offset, options: --private}
+          - {scenario: sighted, options: --private}
+          - {scenario: blind, options: --private}
     env:
       LD_LIBRARY_PATH: /tmp/exchange-runtime
     steps:

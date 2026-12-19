@@ -1,0 +1,63 @@
+{
+  "probe": "spread",
+  "materials": {
+    "round_limit": 12,
+    "per_trip": 2,
+    "sensor_mm": {
+      "west": 330,
+      "east": 395
+    }
+  },
+  "budgets": {
+    "west": 6,
+    "east": 6
+  },
+  "variants": {
+    "adaptive": {
+      "seed": 1,
+      "moves": 12,
+      "detour": true,
+      "overlap": true
+    },
+    "offset": {
+      "seed": 1,
+      "positions": {
+        "unit1": "-0.020 -0.595 .037"
+      },
+      "moves": 12,
+      "detour": true,
+      "overlap": true
+    },
+    "blind": {
+      "seed": 1,
+      "sensor_mm": {
+        "west": 330,
+        "east": 300
+      },
+      "bounds": {
+        "spread": [
+          -110,
+          -1010,
+          110,
+          -395
+        ]
+      },
+      "unseen": "east",
+      "failure": "No safe material recovery"
+    },
+    "sighted": {
+      "seed": 1,
+      "bounds": {
+        "spread": [
+          -110,
+          -1010,
+          110,
+          -395
+        ]
+      },
+      "moves": 12,
+      "detour": false,
+      "overlap": true
+    }
+  }
+}

@@ -49,3 +49,28 @@ Disjoint moves use one multi-axis native command. The controller checks measured
 Inspect `exchange` in the report for each proposal, grant, interrupted plan, release time and replacement route. An empty path means the geometric search found no route. Compare with `travel` for the actual resumed leg. The checker counts concurrent motion only when a moving load has positive bumper force while a builder is also moving.
 
 Decisions occur at travel boundaries. In-flight servo commands and tool strokes run to completion. This mode retains centralized reservations, fixed-facing pushes, observed state and deterministic goals. It does not model strategic learning or arbitrary mid-stroke preemption.
+
+## Private team decisions (P1.8)
+
+```sh
+python scripts/test_team_policy.py
+python scripts/check_material_exchange.py target/release/forma-service fixtures/teams /tmp/private --private
+```
+
+Use a fresh directory. Add `--case adaptive`, `--case offset`, `--case sighted` or `--case blind` for one trial. The last two have the same corridor, opening poses, seed and budgets. Only the second team's sensing radius changes from 395 to 300 mm. The shorter range leaves both displaced loads unseen and the route blocked.
+
+Set `materials.sensor_mm` to a map of every team ID to its positive finite radius in millimeters. This requires the continuous exchange mode. Omitting the map preserves the full-state P1.7 policy.
+
+At each eligible decision, each team shares current XY readings within range of any of its handlers. The host assigns local aliases on first sight. It remembers that team's verified release positions and flags a reversal only when the load is visible again and has moved horizontally by at least the minimum push distance. Unseen loads cannot be targeted from memory.
+
+Each team runs the same Python decision function in a fresh process. Its JSON input contains visible loads, local opportunities, reversal flags and its own credits and trip allowance. Opponent goals, budgets, machine names, motion plans and global state are excluded. Both teams decide against the same observation before any move is executed.
+
+- **Advance** selects compatible actor and load pairs up to the available allowance. Fresh opportunities rank first, then progress toward the team's target minus 15% of approach distance.
+- **Probe** limits the team to its first choice if the allocation would include a reversed placement. This preserves credits for another observation.
+- **Hold** spends nothing when the team lacks an opportunity or permission to move.
+
+The referee checks offer indices, tests hidden obstacles, arbitrates shared reservations and controls the drives. It can reject a proposal without replacing it. Only physically verified releases update private placement memory. The service still owns MuJoCo stepping, feedback, production planning and replay.
+
+Inspect `team_history` in the session or report for decisions including holds and vetoed proposals. Compare each timestamp with `exchange` for the actual grants. The checker reconstructs observations from native frames, reruns the policy, and checks that every grant was requested. These evaluator logs contain both teams' private data.
+
+This is deterministic strategy selection for material handlers. Sensing is radial with shared team observations, perfect in-range measurements and no visual occlusion. The process boundary separates policy inputs for trusted code. It provides no operating-system sandbox. Builder navigation and safety arbitration retain global observations.
