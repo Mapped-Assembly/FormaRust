@@ -1,0 +1,22 @@
+cell,permutation,reverse,passed,status,probes,work,first_hit,calls,tokens,commands,sim_seconds,wall_seconds
+console,0,False,True,complete,c0 c1,c0 c1 c0,True,0,0,12,6.714,3.823
+console,1,False,True,complete,c0 c1 c2,c0 c2 c0,True,0,0,14,7.897,5.207
+console,2,False,True,complete,c0 c1,c1 c0 c1,False,0,0,12,6.714,4.416
+console,3,False,True,complete,c0 c1 c2,c2 c0 c2,False,0,0,14,7.897,7.452
+console,4,False,True,complete,c0 c1 c2,c1 c2 c1,False,0,0,14,7.897,5.494
+console,5,False,True,complete,c0 c1 c2,c2 c1 c2,False,0,0,14,7.897,4.542
+console,0,True,True,unresolved,c0 c1 c2,,False,0,0,8,3.579,2.977
+gates,0,False,True,complete,c0 c1,c0 c1 c0,True,0,0,12,6.661,6.065
+gates,1,False,True,complete,c0 c1 c2,c0 c2 c0,True,0,0,14,7.853,9.807
+gates,2,False,True,complete,c0 c1,c1 c0 c1,False,0,0,12,6.661,5.424
+gates,3,False,True,complete,c0 c1 c2,c2 c0 c2,False,0,0,14,7.853,7.224
+gates,4,False,True,complete,c0 c1 c2,c1 c2 c1,False,0,0,14,7.853,7.888
+gates,5,False,True,complete,c0 c1 c2,c2 c1 c2,False,0,0,14,7.853,6.503
+gates,0,True,True,unresolved,c0 c1 c2,,False,0,0,8,3.546,1.855
+testing,0,False,True,complete,c0 c1,c0 c1 c0,True,0,0,12,6.775,5.475
+testing,1,False,True,complete,c0 c1 c2,c0 c2 c0,True,0,0,14,7.968,6.606
+testing,2,False,True,complete,c0 c1,c1 c0 c1,False,0,0,12,6.775,4.312
+testing,3,False,True,complete,c0 c1 c2,c2 c0 c2,False,0,0,14,7.968,6.347
+testing,4,False,True,complete,c0 c1 c2,c1 c2 c1,False,0,0,14,7.968,5.608
+testing,5,False,True,complete,c0 c1 c2,c2 c1 c2,False,0,0,14,7.968,5.555
+testing,0,True,True,unresolved,c0 c1 c2,,False,0,0,8,3.609,2.801
