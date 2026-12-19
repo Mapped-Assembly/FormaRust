@@ -121,3 +121,27 @@ Each step binds to the team's current visible offers. With no legal moves the qu
 The trusted host stores up to eight recent outcomes per team, including tactic, requested and completed counts and how many offers were reversed at decision time. Only that team's rows enter its next prompt. New matches reset aliases, pending plans, physical state and budgets. Team IDs must remain stable. Use a separate file for each roster or experiment and one writer per file. The CLI atomically replaces it after successful construction, native replay and offline audit. A failed match keeps its evidence in the output directory and leaves the previous file intact.
 
 Inspect `team_history` for plan numbers, steps and pending letters. Only fresh calls include `inference` and a trigger. Compare `final_memory` with the next run's `initial_memory`. The audit reconstructs decisions from the saved opening history and native frames without reading today's memory file or calling a model. The host can see both histories. These records provide context for frozen weights and must be excluded from independent cold-start trials.
+
+## Objective decomposition and capability discovery (P1.11)
+
+Use the model setup from P1.9. Run from the repository root with a fresh output path.
+
+```sh
+runs=$(mktemp -d)
+python scripts/run_team_llm.py run target/release/forma-service fixtures/teams "$runs/match" \
+  --case adaptive --gguf qwen2.5-1.5b-instruct-q4_k_m.gguf \
+  --objectives --memory "$runs/teams.json"
+python scripts/run_team_llm.py audit "$runs/match"
+```
+
+With `--objectives`, each team tries to place and keep as many visible items as possible at its own declared `goal_x_mm`. Omit `--memory` to start cold and keep outcomes only in the match evidence. Without `--objectives`, the earlier modes remain available.
+
+1. At the first actionable turn, the model sees its own objective, credits, visible item count and robot aliases. It requests a live capability feed for one robot or the full team. It can query again if the roster changes or only unselected robots have offers.
+2. The host projects current feasible actor and item pairs from private observations. The model sees the selected feed, positions, gains, approach gaps, reversals and bounded private history. It assigns each pair to wave A, B or C or omits it with D. For example, BA requests the second pair first, then the first pair. AA requests both together. There is no scene-authored sequence.
+3. The referee checks the current allowance, hidden obstacles and reservations. Each requested pair must still be visible and eligible. A lost assignment, new capability, newly observed reversal or incomplete grant invalidates queued work. Verified releases gate the next wave. FormaRust and MuJoCo retain motion, contacts and construction execution.
+
+Discovery and assignment share the per-team call limit. The protocol supports up to 25 robot aliases and eight offers per scheduling request. Malformed answers, duplicate item assignments and conflicting simultaneous actor assignments fail closed. The host can split a wave to honor the current allowance.
+
+Inspect `team_history` for `discovery`, `subscribed`, `objective`, ordered `waves` and selected offer indices. Compare assignments with `exchange.grants` to distinguish proposals from physical work. E denotes an assignment in outcome memory. The audit replays both model decisions from receipts without live inference.
+
+This mode covers material placement through the shared handler interface. The construction robots still use the production planner. An agent can only schedule capabilities exposed by its world. It cannot invent drives, create resources, or certify its own success.

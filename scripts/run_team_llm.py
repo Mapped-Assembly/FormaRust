@@ -65,6 +65,14 @@ def audit(output: Path) -> Json:
                 steps=[e["step"] for e in entries if "step" in e],
                 prior=len(session["initial_memory"][key]),
             )
+        if session.get("objectives"):
+            queries = [e["discovery"] for e in entries if "discovery" in e]
+            result[key]["calls"] += len(queries)
+            result[key]["tokens"] += sum(q["prompt_tokens"] + q["completion_tokens"] for q in queries)
+            result[key]["queries"] = [q["label"] for q in queries]
+            result[key]["assignments"] = [
+                e["waves"][0][: len(e["decision"]["choices"])] for e in entries if e["decision"]["choices"]
+            ]
     return result
 
 
@@ -89,6 +97,9 @@ def main() -> None:
     )
     live.add_argument(
         "--memory", type=Path, help="Enable three-step plans and load/save private histories here"
+    )
+    live.add_argument(
+        "--objectives", action="store_true", help="Assign visible capabilities to waves of work"
     )
     args = parser.parse_args()
     if args.command == "audit":
@@ -115,6 +126,7 @@ def main() -> None:
         model=model,
         call_limit=args.max_calls,
         memory=memory,
+        objectives=args.objectives,
     )
     print(json.dumps({k: report[k] for k in ("passed", "failure", "replay")}))
     if not report["passed"]:

@@ -9,9 +9,9 @@ from embodied_p8 import Json
 from live_travel import position, relative_clear, transit_action
 from material_exchange import action, bids, execute, refresh, reserve, verify_contacts
 from planar_travel import clear
-from team_llm import Model, Strategy
+from team_llm import Model
+from team_objectives import strategy_for
 from team_observation import Team
-from team_plans import Planner
 
 
 def joint_action(spec: Json) -> Json:
@@ -53,6 +53,7 @@ class Contest:
         model: Model | None = None,
         call_limit: int = 8,
         memory: Json | None = None,
+        objectives: bool = False,
     ) -> None:
         """Use immutable resource identities and one shared native command stream."""
         self.spec = spec
@@ -66,21 +67,20 @@ class Contest:
         self.items = self.cfg["loads"] + [a for t in self.teams for a in t["agents"]]
         self.private: dict[str, Team] = {}
         self.history: list[Json] = []
+        if objectives and (model is None or memory is None or "sensor_mm" not in self.cfg):
+            raise ValueError("Objectives require private model teams")
         if "sensor_mm" in self.cfg:
             ranges = self.cfg["sensor_mm"]
             if set(ranges) != set(self.remaining):
                 raise ValueError("Every team needs its own sensor range")
             if memory is not None and (model is None or memory.keys() != ranges.keys()):
                 raise ValueError("Missing planner or memory")
-            for key, radius in ranges.items():
-                strategy = None
-                if model is not None:
-                    strategy = (
-                        Strategy(model, call_limit)
-                        if memory is None
-                        else Planner(model, call_limit, memory[key])
-                    )
-                self.private[key] = Team(radius, strategy)
+            for team in self.teams:
+                key = team["id"]
+                strategy = (
+                    strategy_for(team, model, call_limit, memory, objectives) if model is not None else None
+                )
+                self.private[key] = Team(ranges[key], strategy)
         self.neutral = dict.fromkeys(action(spec)["parameters"], 0.0)
         self.limit = self.cfg["per_trip"]
         if type(self.limit) is not int or self.limit < 1:

@@ -29,7 +29,7 @@ def validate(rows: list[Json]) -> None:
             not isinstance(row, dict)
             or set(row) != {"step", "requested", "completed", "reversed"}
             or not isinstance(row["step"], str)
-            or row["step"] not in TACTICS
+            or (row["step"] not in TACTICS and row["step"] != "E")
             or any(type(row[k]) is not int for k in ("requested", "completed", "reversed"))
             or not 0 <= row["completed"] <= row["requested"] <= 25
             or not 0 <= row["reversed"] <= 25
