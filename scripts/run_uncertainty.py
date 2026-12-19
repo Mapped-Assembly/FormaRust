@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import argparse
+import csv
 import gzip
+import io
 import json
 import random
 import time
@@ -281,11 +283,22 @@ def evaluate(root: Path, name: str, seed: int, missing: bool, mode: str) -> Json
     }
 
 
+def measurements(rows: list[Json]) -> str:
+    """Export one compact row per trial, including controls and pre-event stops."""
+    output = io.StringIO()
+    writer = csv.DictWriter(output, fieldnames=list(rows[0]), lineterminator="\n")
+    writer.writeheader()
+    for row in rows:
+        writer.writerow(row | {"strokes": " ".join(row["strokes"])})
+    return output.getvalue()
+
+
 def main() -> None:
     """Run the matched protocol or independently audit archived evidence."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--gguf", type=Path)
+    parser.add_argument("--csv", type=Path, help="Export audited trial measurements")
     parser.add_argument("--jobs", type=int, default=1)
     parser.add_argument("--binary", type=Path, default=Path("target/release/forma-service"))
     group = parser.add_mutually_exclusive_group()
@@ -314,6 +327,9 @@ def main() -> None:
             raise ValueError("Changed summary")
     else:
         save(root / "summary.json", summary)
+    if args.csv:
+        with args.csv.open("x", newline="") as stream:
+            stream.write(measurements(rows))
     for mode in MODES:
         for name in seals:
             selected = [r for r in rows if r["mode"] == mode and r["cell"] == name and not r["missing"]]
