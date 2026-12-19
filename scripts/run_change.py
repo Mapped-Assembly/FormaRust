@@ -15,6 +15,7 @@ from change_policy import MODES, calibrate, select, update
 from commit_machine import instrument
 from commit_policy import motion
 from embodied_p8 import Json, digest, save
+from risk_policy import RiskPolicy
 from run_commitment import cases, objective, score_press
 from run_exploration import (
     CELLS,
@@ -56,8 +57,10 @@ def execute(
     variants: Json,
     provider: Model,
     records: list[Json] | None,
+    prices: Json | None = None,
 ) -> Json:
     """Present one job at a time, changing only the private dispatch table between jobs."""
+    policy = RiskPolicy(prices) if prices is not None else None
     initial = call({"op": "observe"})
     obs = initial["observation"]
     view, bindings, bodies, _ = objective(layout | {"goal": stream["jobs"][0], "conflict": False}, obs)
@@ -73,12 +76,17 @@ def execute(
         kind = "work" if action["kind"] == "work" else "probe"
         prefix = bindings[action["control"]]["axis"] + "-" + kind
         sample = {"action": action, "before": {k: position(obs, v) for k, v in bodies.items()}}
+        before = obs["time_s"]
         obs = stroke(call, timeline, obs, sample, bodies, prefix, variants[prefix])
         history.append(sample)
         if kind == "probe":
             if motion(start, sample["released"]):
                 raise ValueError("Probe left a physical mark")
-            sample["mismatch"] = update(memory, sample, mode)
+            sample["mismatch"] = update(memory, sample, "adaptive" if policy else mode)
+        if policy:
+            policy.observe(
+                action["control"], action["kind"], sample.get("mismatch", False), obs["time_s"] - before
+            )
         return sample
 
     primary = next(iter(view["targets"]))
@@ -103,7 +111,11 @@ def execute(
         last = j == len(stream["jobs"]) - 1
         tested = []
         while True:
-            action = select(memory, need, last, tested, mode)
+            action = (
+                policy.decide(memory, need, last, tested)
+                if policy
+                else select(memory, need, last, tested, mode)
+            )
             if action["kind"] == "stop":
                 outcomes.append("unresolved")
                 break
@@ -145,11 +157,12 @@ def trial(
     mode: str,
     gguf: Path | None,
     records: list[Json] | None = None,
+    prices: Json | None = None,
 ) -> list[Json]:
     """Use real calibration replies once per layout and replay them in matched runs."""
     dest = folder(root, layout, stream, mode)
     variants = instrument(CELLS / layout["cell"], dest / "fixture", layout["scales"])
-    if gguf is None:
+    if gguf is None and (records is None or prices is None):
         provider = Witness(["A", "A"])
     elif records is not None:
         provider = Recorded({})
@@ -167,6 +180,7 @@ def trial(
             variants=variants,
             provider=provider,
             records=records,
+            prices=prices,
         ),
     )
     print(dest.name, session["outcomes"], flush=True)
@@ -192,7 +206,9 @@ def batch(root: Path, binary: Path, data: Json, gguf: Path | None, jobs: int) ->
             task.result()
 
 
-def inspect_run(dest: Path, layout: Json, stream: Json, mode: str, live: bool) -> Json:
+def inspect_run(
+    dest: Path, layout: Json, stream: Json, mode: str, live: bool, prices: Json | None = None
+) -> Json:
     """Reconstruct the policy and physical score from native receipts, without inference."""
     with TemporaryDirectory() as tmp:
         path = Path(tmp) / "fixture"
@@ -212,6 +228,7 @@ def inspect_run(dest: Path, layout: Json, stream: Json, mode: str, live: bool) -
             variants=variants,
             provider=provider,
             records=session["history"],
+            prices=prices,
         ),
     )
     if live:
