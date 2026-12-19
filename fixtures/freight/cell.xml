@@ -1,0 +1,29 @@
+<mujoco model="freight">
+  <option timestep=".001" integrator="implicitfast" iterations="80" cone="elliptic"/>
+  <default><geom type="box" friction=".35 .003 .0001" solref=".004 1" solimp=".95 .99 .001"/></default>
+  <worldbody>
+    <geom name="deck" pos="0 0 -.01" size=".32 .25 .01"/>
+    <geom name="stop0" pos=".15 -0.08 .035" size=".01 .06 .035"/>
+    <body name="crate0" pos="-.12 -0.08 .04">
+      <freejoint/>
+      <geom name="crate0Skin" pos="0 0 0" size=".04 .045 .04" mass=".5"/>
+    </body>
+    <body name="push0" pos="-.19 -0.08 .04">
+      <joint name="push0" type="slide" axis="1 0 0" range="-.01 .28" damping="2"/>
+      <geom name="push0Tip" pos="0 0 0" size=".01 .034 .03" mass=".2"/>
+    </body>
+    <geom name="stop1" pos=".15 0.08 .035" size=".01 .06 .035"/>
+    <body name="crate1" pos="-.12 0.08 .04">
+      <freejoint/>
+      <geom name="crate1Skin" pos="0 0 0" size=".04 .045 .04" mass=".5"/>
+    </body>
+    <body name="push1" pos="-.19 0.08 .04">
+      <joint name="push1" type="slide" axis="1 0 0" range="-.01 .28" damping="2"/>
+      <geom name="push1Tip" pos="0 0 0" size=".01 .034 .03" mass=".2"/>
+    </body>
+  </worldbody>
+  <actuator>
+    <position name="push0" joint="push0" kp="8000" kv="95" forcerange="-30 30"/>
+    <position name="push1" joint="push1" kp="8000" kv="95" forcerange="-30 30"/>
+  </actuator>
+</mujoco>

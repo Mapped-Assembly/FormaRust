@@ -1,0 +1,44 @@
+<mujoco model="manufacturing">
+  <option timestep=".001" integrator="implicitfast" iterations="80" cone="elliptic"/>
+  <default><geom type="box" friction=".35 .003 .0001" solref=".004 1" solimp=".95 .99 .001"/></default>
+  <worldbody>
+    <body name="plate" pos="0 0 0">
+      <geom name="base" pos="0 0 .005" size=".09 .16 .005"/>
+      <geom name="jaw00" pos="-0.025 -0.08 .037" size=".014 .031 .027"/>
+      <geom name="jaw01" pos="0.025 -0.08 .037" size=".014 .031 .027"/>
+      <geom name="guide00" pos="0 -0.101 .037" size=".011 .01 .027"/>
+      <geom name="guide01" pos="0 -0.059 .037" size=".011 .01 .027"/>
+      <geom name="jaw10" pos="-0.025 0.08 .037" size=".014 .031 .027"/>
+      <geom name="jaw11" pos="0.025 0.08 .037" size=".014 .031 .027"/>
+      <geom name="guide10" pos="0 0.059 .037" size=".011 .01 .027"/>
+      <geom name="guide11" pos="0 0.101 .037" size=".011 .01 .027"/>
+    </body>
+    <body name="pin0" pos="0 -0.08 .085">
+      <joint name="fit0" type="slide" axis="0 0 -1" range="-.005 .05" frictionloss="2" damping="5"/>
+      <geom name="pin0Skin" type="cylinder" pos="0 0 0" size=".01 .03" mass=".08"/>
+    </body>
+    <body name="press0" pos="0 -0.08 .145">
+      <joint name="press0" type="slide" axis="0 0 -1" range="-.01 .28" damping="2"/>
+      <geom name="press0Tip" pos="-.005 0 0" size=".004 .006 .01" mass=".2"/>
+    </body>
+    <body name="pin1" pos="0 0.08 .085">
+      <joint name="fit1" type="slide" axis="0 0 -1" range="-.005 .05" frictionloss="2" damping="5"/>
+      <geom name="pin1Skin" type="cylinder" pos="0 0 0" size=".01 .03" mass=".08"/>
+    </body>
+    <body name="press1" pos="0 0.08 .145">
+      <joint name="press1" type="slide" axis="0 0 -1" range="-.01 .28" damping="2"/>
+      <geom name="press1Tip" pos="-.005 0 0" size=".004 .006 .01" mass=".2"/>
+    </body>
+    <body name="gauge" pos="0 0 .135">
+      <joint name="gauge" type="slide" axis="0 0 -1" range="-.01 .08" damping="2"/>
+      <geom name="bridge" pos=".015 0 0" size=".005 .086 .004" mass=".2"/>
+      <geom name="probe0" pos=".006 -.08 0" size=".004 .006 .01" mass=".05"/>
+      <geom name="probe1" pos=".006 .08 0" size=".004 .006 .01" mass=".05"/>
+    </body>
+  </worldbody>
+  <actuator>
+    <position name="press0" joint="press0" kp="8000" kv="95" forcerange="-30 30"/>
+    <position name="press1" joint="press1" kp="8000" kv="95" forcerange="-30 30"/>
+    <position name="gauge" joint="gauge" kp="8000" kv="95" forcerange="-30 30"/>
+  </actuator>
+</mujoco>

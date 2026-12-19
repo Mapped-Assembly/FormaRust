@@ -256,6 +256,22 @@ def validate(result: Json, op: Json, mode: str) -> None:
                     raise ValueError("Body outside declared bounds")
 
 
+def reachable(spec: Json) -> list[Json]:
+    """Do not bind physical guards on parts that no available operation can supply."""
+    available = set(spec["units"])
+    pending = list(spec["capabilities"])
+    enabled = []
+    while pending:
+        batch = [op for op in pending if (op["inputs"].keys() | op.get("tools", {}).keys()) <= available]
+        if not batch:
+            break
+        for op in batch:
+            available.update(op["outputs"])
+            pending.remove(op)
+        enabled.extend(batch)
+    return enabled
+
+
 def run(
     binary: Path,
     root: Path,
@@ -267,9 +283,12 @@ def run(
     call_limit: int = 8,
     memory: Json | None = None,
     objectives: bool = False,
+    production_model: Model | None = None,
 ) -> Json:
     """Replan after each verified stroke and release, in one continuous engine."""
     spec = json.loads((root / "cell.json").read_text())
+    if production_model is not None and (model is not None or objectives or "materials" in spec):
+        raise ValueError("Standalone production requires an uncontested cell")
     if objectives and memory is None:
         memory = {t["id"]: [] for t in spec.get("materials", {}).get("teams", [])}
     if memory is not None and (model is None or "per_trip" not in spec.get("materials", {})):
@@ -286,7 +305,7 @@ def run(
         ):
             raise ValueError("Require guarded strokes with one unit per resource and a single output")
     folder = output / "fixture"
-    prepare(root, folder, spec)
+    prepare(root, folder, spec if production_model is None else spec | {"capabilities": reachable(spec)})
     lots = {digest(f"{seed}:resource:{k}".encode()): [v] for k, v in spec["units"].items()}
     if len(set(spec["units"].values())) != len(lots):
         raise ValueError("Duplicate opening body")
@@ -362,7 +381,12 @@ def run(
                         session["team_history"] = contest.history
                 else:
                     obs = material_exchange.exchange(spec, obs, session["exchange"], dispatch, validate)
-            if producer is not None:
+            leader = None
+            if production_model is not None:
+                leader = Coordinator(production_model, call_limit, [], 0)
+                session["production_seed"] = seed
+                session["team_call_limit"] = call_limit
+            elif producer is not None:
                 if not contest or producer not in contest.private:
                     raise ValueError("Unknown producer")
                 leader = contest.private[producer].strategy
@@ -370,9 +394,9 @@ def run(
                     raise ValueError("Production requires a coordinator")
                 session["production_seed"] = seed
             for i in range(LIMIT + 1):
-                if producer is not None:
+                if leader is not None:
                     answer = select(order, bindings, leader, staged)
-                    answer["history_index"] = len(contest.history)
+                    answer["history_index"] = len(contest.history) if contest else 0
                 else:
                     answer = json.loads(
                         subprocess.check_output(
