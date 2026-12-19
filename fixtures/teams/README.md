@@ -93,3 +93,31 @@ Both teams use the same weights in separate requests from the same physical snap
 Inspect `team_history` for prompt hashes, options, labels, usage and local scores. The live run replays native commands without inference. The separate audit checks saved replay status, reconstructs private decisions and compares grants with dispatches. It requires neither weights nor credentials. Logs contain both private views.
 
 In seed 1 trials, Qwen2.5-1.5B switched between batch and single moves on both teams in the adaptive case. Qwen2.5-0.5B chose batches throughout its actionable turns in adaptive and sighted. These runs demonstrate bounded strategic choices. They do not measure win rate or train the models.
+
+## Multi-step planning and persistent memory (P1.10)
+
+Pass `--memory` with either model provider to enable planning. Use a fresh directory for each match and the same memory file for successive matches. Omit the flag for the single-turn P1.9 baseline.
+
+```sh
+runs=$(mktemp -d)
+for match in cold warm; do
+  python scripts/run_team_llm.py run target/release/forma-service fixtures/teams "$runs/$match" \
+    --case adaptive --gguf qwen2.5-1.5b-instruct-q4_k_m.gguf --memory "$runs/teams.json" || exit 1
+done
+python scripts/run_team_llm.py audit "$runs/warm"
+```
+
+Each team asks for three tactics in order, in one independent completion. The model can repeat or combine any of the following.
+
+| Letter | Intent at the next actionable turn |
+| --- | --- |
+| A | Request the compatible batch within the current allowance, or one move if only one fits |
+| B | Request the highest-gain move |
+| C | Request the shortest approach |
+| D | Voluntarily hold |
+
+Each step binds to the team's current visible offers. With no legal moves the queue pauses. A newly observed reversal or an incomplete grant invalidates the remaining steps. The next actionable turn requests a replacement. The referee retains collision checks and exclusive reservations. Only verified releases count as completed moves.
+
+The trusted host stores up to eight recent outcomes per team, including tactic, requested and completed counts and how many offers were reversed at decision time. Only that team's rows enter its next prompt. New matches reset aliases, pending plans, physical state and budgets. Team IDs must remain stable. Use a separate file for each roster or experiment and one writer per file. The CLI atomically replaces it after successful construction, native replay and offline audit. A failed match keeps its evidence in the output directory and leaves the previous file intact.
+
+Inspect `team_history` for plan numbers, steps and pending letters. Only fresh calls include `inference` and a trigger. Compare `final_memory` with the next run's `initial_memory`. The audit reconstructs decisions from the saved opening history and native frames without reading today's memory file or calling a model. The host can see both histories. These records provide context for frozen weights and must be excluded from independent cold-start trials.

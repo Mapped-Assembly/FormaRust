@@ -11,6 +11,7 @@ from material_exchange import action, bids, execute, refresh, reserve, verify_co
 from planar_travel import clear
 from team_llm import Model, Strategy
 from team_observation import Team
+from team_plans import Planner
 
 
 def joint_action(spec: Json) -> Json:
@@ -51,6 +52,7 @@ class Contest:
         validate: Callable[[Json, Json, str], None],
         model: Model | None = None,
         call_limit: int = 8,
+        memory: Json | None = None,
     ) -> None:
         """Use immutable resource identities and one shared native command stream."""
         self.spec = spec
@@ -68,10 +70,17 @@ class Contest:
             ranges = self.cfg["sensor_mm"]
             if set(ranges) != set(self.remaining):
                 raise ValueError("Every team needs its own sensor range")
-            self.private = {
-                key: Team(radius, Strategy(model, call_limit) if model is not None else None)
-                for key, radius in ranges.items()
-            }
+            if memory is not None and (model is None or memory.keys() != ranges.keys()):
+                raise ValueError("Missing planner or memory")
+            for key, radius in ranges.items():
+                strategy = None
+                if model is not None:
+                    strategy = (
+                        Strategy(model, call_limit)
+                        if memory is None
+                        else Planner(model, call_limit, memory[key])
+                    )
+                self.private[key] = Team(radius, strategy)
         self.neutral = dict.fromkeys(action(spec)["parameters"], 0.0)
         self.limit = self.cfg["per_trip"]
         if type(self.limit) is not int or self.limit < 1:
