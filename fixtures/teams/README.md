@@ -145,3 +145,25 @@ Discovery and assignment share the per-team call limit. The protocol supports up
 Inspect `team_history` for `discovery`, `subscribed`, `objective`, ordered `waves` and selected offer indices. Compare assignments with `exchange.grants` to distinguish proposals from physical work. E denotes an assignment in outcome memory. The audit replays both model decisions from receipts without live inference.
 
 This mode covers material placement through the shared handler interface. The construction robots still use the production planner. An agent can only schedule capabilities exposed by its world. It cannot invent drives, create resources, or certify its own success.
+
+## Opposing production objectives (P1.12)
+
+Use the model setup from P1.9 and a fresh output directory.
+
+```sh
+runs=$(mktemp -d)
+python scripts/run_team_llm.py run target/release/forma-service fixtures/teams "$runs/match" \
+  --case adaptive --gguf qwen2.5-1.5b-instruct-q4_k_m.gguf \
+  --production --memory "$runs/teams.json"
+python scripts/run_team_llm.py audit "$runs/match"
+```
+
+The `producer` field in `private.json` names the team responsible for the world's declared goal. In this fixture Blue controls the construction capabilities and clears the lane. Red tries to prevent completion by placing movable stock in the lane. The fixture declares target positions, machine bindings and physical prerequisites. Neither a build sequence nor team names appear in the policy.
+
+The producer receives an anonymous catalog of machines, consumed inputs, reusable tools and outputs, plus verified inventory and the requested final inventory. At each production decision the host works backward from missing outputs and filters out unavailable operations. The LLM selects a ready operation or a pair of independent operations for joint approach. The second operation must still be ready after the first verified release. Both teams continue to discover and schedule material moves during travel. Red sees only its own mission and private handler observations.
+
+The model never supplies drive positions. Travel planning, reservations, MuJoCo contact checks, release, dwell and body identity remain authoritative. Inspect `production` in the report alongside `team_history` and `exchange`. A production receipt includes its boundary in the material history. The audit reconstructs interleaved calls, checks the chosen operations against native strokes and follows consumed bodies into the final lots.
+
+Production mode implies `--objectives` and defaults to 16 calls per team across discovery, handling and production. Other modes retain eight. Use `--max-calls` to override either. A missing tool, exhausted budget or blocked route stops the run. A failed trial does not publish memory. Try `--case blind` with a fresh directory for the restricted-sensing negative control.
+
+This is a bounded single-unit production interface. The catalog supports at most 24 operations and 26 current choices. The planner cannot invent new machine skills, change a robot's physical mounting or guarantee a solution after a poor choice. Only eligible tasks can be reordered. The default runner without `--production` retains the original production planner.

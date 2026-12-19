@@ -12,6 +12,7 @@ from embodied_p8 import Json, digest
 from servo_assembly import run
 from team_llm import Fireworks, Local
 from team_plans import read_memory, save_memory
+from team_production import verify_lots
 
 
 def audit(output: Path) -> Json:
@@ -22,7 +23,8 @@ def audit(output: Path) -> Json:
     source = (output / "world/cell.json").read_bytes()
     if digest(source) != report["spec_sha256"]:
         raise ValueError("Mismatched world")
-    cfg = json.loads(source)["materials"]
+    spec = json.loads(source)
+    cfg = spec["materials"]
     if not report["replay"]["passed"] or "team_call_limit" not in session:
         raise ValueError("Missing native replay or model mode")
     if session["team_history"] != report["team_history"] or session["exchange"] != report["exchange"]:
@@ -30,7 +32,11 @@ def audit(output: Path) -> Json:
     for field in ("initial_memory", "final_memory"):
         if session.get(field) != report.get(field):
             raise ValueError("Memory and session disagree")
-    verify_private(session, cfg, {})
+    if "producer" in cfg and (
+        not session.get("objectives") or report.get("production") != session["decisions"]
+    ):
+        raise ValueError("Missing production decisions")
+    verify_private(session, cfg, {}, spec)
     axes = {a["axes"][0] for t in cfg["teams"] for a in t["agents"]}
     expected = {
         event["time_s"]: {g["axis"]: g["stroke"] for g in event["grants"]} for event in session["exchange"]
@@ -73,6 +79,13 @@ def audit(output: Path) -> Json:
             result[key]["assignments"] = [
                 e["waves"][0][: len(e["decision"]["choices"])] for e in entries if e["decision"]["choices"]
             ]
+    if "producer" in cfg:
+        verify_lots(report, spec, session["production_seed"])
+        owner = result[cfg["producer"]]
+        calls = [r["decision"]["inference"] for r in session["decisions"] if "inference" in r["decision"]]
+        owner["production_calls"] = len(calls)
+        owner["calls"] += len(calls)
+        owner["tokens"] += sum(c["prompt_tokens"] + c["completion_tokens"] for c in calls)
     return result
 
 
@@ -93,7 +106,7 @@ def main() -> None:
     provider.add_argument("--gguf", type=Path)
     provider.add_argument("--fireworks-model")
     live.add_argument(
-        "--max-calls", type=int, default=8, choices=range(1, 33), metavar="1..32", help="Per team"
+        "--max-calls", type=int, default=None, choices=range(1, 33), metavar="1..32", help="Per team"
     )
     live.add_argument(
         "--memory", type=Path, help="Enable three-step plans and load/save private histories here"
@@ -101,6 +114,7 @@ def main() -> None:
     live.add_argument(
         "--objectives", action="store_true", help="Assign visible capabilities to waves of work"
     )
+    live.add_argument("--production", action="store_true", help="Enable opposing production objectives")
     args = parser.parse_args()
     if args.command == "audit":
         print(json.dumps(audit(args.output)))
@@ -111,6 +125,11 @@ def main() -> None:
     if args.case not in test["variants"]:
         parser.error("Unknown case")
     case = scenario(test, args.case)
+    if args.production:
+        if not isinstance(test.get("producer"), str) or not test["producer"]:
+            parser.error("Declare a producer team in private.json")
+        args.objectives = True
+        case["materials"] = case.get("materials", {}) | {"producer": test["producer"]}
     source = args.output / "world"
     model = Local(args.gguf) if args.gguf else Fireworks(args.fireworks_model)
     variant(args.root, source, case)
@@ -124,7 +143,7 @@ def main() -> None:
         args.output,
         case["seed"],
         model=model,
-        call_limit=args.max_calls,
+        call_limit=args.max_calls or (16 if args.production else 8),
         memory=memory,
         objectives=args.objectives,
     )

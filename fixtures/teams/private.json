@@ -1,4 +1,5 @@
 {
+  "producer": "east",
   "probe": "spread",
   "materials": {
     "round_limit": 12,

@@ -78,7 +78,9 @@ class Contest:
             for team in self.teams:
                 key = team["id"]
                 strategy = (
-                    strategy_for(team, model, call_limit, memory, objectives) if model is not None else None
+                    strategy_for(team, model, call_limit, memory, objectives, self.cfg.get("producer"))
+                    if model is not None
+                    else None
                 )
                 self.private[key] = Team(ranges[key], strategy)
         self.neutral = dict.fromkeys(action(spec)["parameters"], 0.0)
