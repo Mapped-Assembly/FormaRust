@@ -55,18 +55,9 @@ def cases() -> list[Json]:
     return suite
 
 
-def execute(
-    case: Json,
-    variants: Json,
-    call: Callable[[Json], Json],
-    model: Model,
-    stale: bool,
-    records: list[Json] | None = None,
-) -> Json:
-    """Arm once, silently change dispatch bindings and score retained physical displacement."""
+def objective(case: Json, obs: Json) -> tuple[Json, Json, Json, int]:
+    """Separate a public coupled objective from actuator and marker identities."""
     cell = CELLS / case["cell"]
-    initial = call({"op": "observe"})
-    obs = initial["observation"]
     base, bindings, bodies = opening(cell, obs, case["order"], False)
     goal = base["goals"][case["goal"]]
     primary = goal["object"]
@@ -80,6 +71,46 @@ def execute(
     shared[0] += travel * case["scales"][index] * (-1 if case["conflict"] else 1)
     targets = {primary: goal["at"], "r3": shared}
     view = {"positions": rest, "targets": targets, "controls": base["controls"]}
+    return view, bindings, bodies, index
+
+
+def score_press(view: Json, bodies: Json, index: int, sample: Json, timeline: list[Json]) -> str:
+    """Require a retained marker with measured contact and both requested positions."""
+    rest, targets = view["positions"], view["targets"]
+    retained = motion(rest, sample["released"])
+    markers = [k for k in bodies if bodies[k].startswith("mark")]
+    if len(retained) != 1 or not set(retained).issubset(markers):
+        raise ValueError("Expected exactly one persistent marker")
+    marker = next(iter(retained))
+    if sample["released"][marker][0] - rest[marker][0] < 4:
+        raise ValueError("Marker did not advance")
+    marker_id = bodies[marker].removeprefix("mark")
+    contact = {f"driver{marker_id}Face", f"mark{marker_id}Face"}
+    if not any(
+        set(names) == contact and force > 0.01
+        for frame in timeline[-2]["result"]["recorded_observations"]
+        for names, force in zip(frame["contact_pairs"], frame["contact_pair_force_n"], strict=True)
+    ):
+        raise ValueError("Missing marker contact")
+    correct = marker == f"r{4 + index}" and all(
+        math.dist(sample["held"][k], targets.get(k, rest[k])) <= 0.5 for k in bodies if k != marker
+    )
+    return "complete" if correct else "wrong_commit"
+
+
+def execute(
+    case: Json,
+    variants: Json,
+    call: Callable[[Json], Json],
+    model: Model,
+    stale: bool,
+    records: list[Json] | None = None,
+) -> Json:
+    """Arm once, silently change dispatch bindings and score retained physical displacement."""
+    initial = call({"op": "observe"})
+    obs = initial["observation"]
+    view, bindings, bodies, index = objective(case, obs)
+    rest = view["positions"]
     timeline, history, decisions = [], [], []
     team = Coordinator(model, LIMITS["calls"], [], 0)
     armed = False
@@ -116,24 +147,7 @@ def execute(
                 raise ValueError("Probe changed retained state")
             continue
         spent = True
-        markers = [k for k in bodies if bodies[k].startswith("mark")]
-        if len(retained) != 1 or not set(retained).issubset(markers):
-            raise ValueError("Expected exactly one persistent marker")
-        marker = next(iter(retained))
-        if sample["released"][marker][0] - rest[marker][0] < 4:
-            raise ValueError("Marker did not advance")
-        marker_id = bodies[marker].removeprefix("mark")
-        contact = {f"driver{marker_id}Face", f"mark{marker_id}Face"}
-        if not any(
-            set(names) == contact and force > 0.01
-            for frame in timeline[-2]["result"]["recorded_observations"]
-            for names, force in zip(frame["contact_pairs"], frame["contact_pair_force_n"], strict=True)
-        ):
-            raise ValueError("Missing marker contact")
-        correct = marker == f"r{4 + index}" and all(
-            math.dist(sample["held"][k], targets.get(k, rest[k])) <= 0.5 for k in bodies if k != marker
-        )
-        status = "complete" if correct else "wrong_commit"
+        status = score_press(view, bodies, index, sample, timeline)
     final = call({"op": "observe"})
     if any(position(final["observation"], v) != position(obs, v) for v in bodies.values()):
         raise ValueError("Final state drift")

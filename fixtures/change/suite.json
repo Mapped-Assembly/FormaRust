@@ -1,0 +1,16 @@
+{
+  "layouts": [
+    {"cell":"console","order":3,"scales":[1,-1,1]},
+    {"cell":"gates","order":5,"scales":[-1,1,1]},
+    {"cell":"testing","order":1,"scales":[-1,-1,1]}
+  ],
+  "streams": [
+    {"name":"stable","jobs":[0,1,0,1,0],"rotate":[0,0,0,0,0]},
+    {"name":"early","jobs":[0,1,0,1,0],"rotate":[1,0,0,0,0]},
+    {"name":"middle","jobs":[0,1,0,1,0],"rotate":[0,0,2,0,0]},
+    {"name":"twice","jobs":[0,1,0,1,0],"rotate":[0,1,0,1,0]},
+    {"name":"blind","jobs":[0,1,0,1,0],"rotate":[0,0,0,0,2]},
+    {"name":"older","jobs":[0,1,1,1,0],"rotate":[0,0,0,0,0]},
+    {"name":"older-blind","jobs":[0,1,1,1,0],"rotate":[0,0,0,0,2]}
+  ]
+}
