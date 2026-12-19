@@ -7,9 +7,13 @@ import math
 import sys
 from collections.abc import Callable
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from embodied_p8 import Json
-from planar_travel import Point, check_clearance, clear, route
+from planar_travel import NoRoute, Point, check_clearance, clear, route
+
+if TYPE_CHECKING:
+    from continuous_exchange import Contest
 
 
 def position(obs: Json, body: str) -> Point:
@@ -167,6 +171,7 @@ def navigate(
     dispatch: Callable[[str, Json], Json],
     validate: Callable[[Json, Json, str], None],
     control: Path | None,
+    contest: Contest | None = None,
 ) -> Json:
     """Execute one leg at a time, replanning from measured obstacle poses before each dispatch."""
     gate = spec["traffic"]
@@ -178,6 +183,9 @@ def navigate(
         for key, value, home in zip(t["axes"], position(obs, t["body"]), t["path"][0], strict=True):
             if abs(value - home - targets[key]) > 1:
                 raise ValueError("Unconfirmed carrier start")
+    pending = None
+    if contest:
+        contest.begin(obs)
     for _ in range(32):
         before = position(obs, gate["body"])
         plans = {}
@@ -189,9 +197,29 @@ def navigate(
             driver = position(obs, gate["driver"]) if "driver" in gate else None
             reserve = max(gate["commands"].values()) - targets[gate["axis"]] if gate.get("protect") else 0
             boxes = occupied(t, gate, before, driver, reserve)
-            plans[name] = route(current, goal, t["reachable"], boxes)
+            try:
+                plans[name] = route(current, goal, t["reachable"], boxes)
+            except NoRoute:
+                if not contest:
+                    raise
+                plans[name] = []
         if all(len(path) == 1 for path in plans.values()):
             return obs
+        event = None
+        resumed = pending is not None
+        if pending is not None:
+            pending["replanned"] = plans
+            pending = None
+        # Every recovered route gets one protected leg before another challenge.
+        blocked = any(not path for path in plans.values())
+        if contest and (blocked or not resumed):
+            event = contest.choose(obs, plans, mode)
+            if event and event["interrupt"]:
+                obs, _ = contest.perform(event, obs)
+                pending = event
+                continue
+            if blocked:
+                raise NoRoute("No safe material recovery")
         previous = targets[gate["axis"]]
         if driver is not None and control is None:
             command = red_choice(carriers, gate, obs, previous)
@@ -243,7 +271,14 @@ def navigate(
                 "targets": targets.copy(),
             }
         )
-        result = dispatch("transit", targets.copy())
+        if contest and event:
+            released, result = contest.perform(event, obs, targets.copy())
+            assert result is not None
+        else:
+            result = dispatch("transit", targets.copy())
+            if contest:
+                contest.guard(obs, result)
+            released = result["observation"]
         samples = result["recorded_observations"]
         for op, t in zip(ops, carriers, strict=True):
             path = plans[t["body"]]
@@ -265,5 +300,5 @@ def navigate(
                     position(newer, gate["body"]),
                 ):
                     raise ValueError("Measured moving obstacle conflict")
-        obs = result["observation"]
+        obs = released
     raise ValueError("Travel leg budget exhausted")

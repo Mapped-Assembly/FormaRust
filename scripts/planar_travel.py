@@ -13,6 +13,10 @@ Point = tuple[float, float]
 Box = tuple[float, float, float, float]
 
 
+class NoRoute(ValueError):
+    """A valid search space is obstructed and may become reachable after a move."""
+
+
 def clear(a: Point, b: Point, obstacles: list[Box]) -> bool:
     """Conservatively test the entire swept axis-aligned rectangle, including endpoints."""
     return all(
@@ -63,7 +67,7 @@ def route(start: Point, goal: Point, bounds: Box, obstacles: list[Box]) -> list[
                 heapq.heappush(
                     queue, (distance + abs(values[j] - values[i]), legs + turn, q, axis, prefix + [q])
                 )
-    raise ValueError("No collision-free planar route")
+    raise NoRoute("No collision-free planar route")
 
 
 def vector(element: ET.Element, name: str) -> list[float]:

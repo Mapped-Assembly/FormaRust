@@ -5,6 +5,7 @@ on:
       - '.github/workflows/material-exchange.yml'
       - 'fixtures/teams/**'
       - 'scripts/*material_exchange.py'
+      - 'scripts/continuous_exchange.py'
       - 'scripts/servo_assembly.py'
       - 'scripts/planar_travel.py'
       - 'scripts/live_travel.py'
@@ -25,6 +26,12 @@ jobs:
       fail-fast: false
       matrix:
         scenario: [default, split, short, broken]
+        include:
+          - {scenario: live, options: --continuous}
+          - {scenario: limited, options: --continuous}
+          - {scenario: narrow, options: --continuous}
+          - {scenario: stall, options: --continuous}
+          - {scenario: fault, options: --continuous}
     env:
       MUJOCO_DYNAMIC_LINK_DIR: /tmp/forma-mujoco
       LD_LIBRARY_PATH: /tmp/forma-mujoco
@@ -45,7 +52,7 @@ jobs:
           ln -s "$lib" /tmp/forma-mujoco/libmujoco.so
           ln -s "$lib" /tmp/forma-mujoco/libmujoco.so.4.1.0
           cargo build --locked --release -p forma-service --features mujoco
-      - run: python scripts/check_material_exchange.py target/release/forma-service fixtures/teams /tmp/exchange --case ${{ matrix.scenario }}
+      - run: python scripts/check_material_exchange.py target/release/forma-service fixtures/teams /tmp/exchange ${{ matrix.options }} --case ${{ matrix.scenario }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:

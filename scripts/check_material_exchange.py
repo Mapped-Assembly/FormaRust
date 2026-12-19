@@ -17,6 +17,11 @@ from servo_assembly import run
 def variant(root: Path, output: Path, case: Json) -> None:
     """Change only declared opening poses, budgets or a fault contact."""
     spec = json.loads((root / "cell.json").read_text())
+    spec["materials"].update(case.get("materials", {}))
+    for op in spec["capabilities"]:
+        t = op.get("carrier", {})
+        if t.get("body") in case.get("bounds", {}):
+            t["bounds_mm"] = case["bounds"][t["body"]]
     tree = ET.parse(root / "cell.xml")
     for name, pos in case.get("positions", {}).items():
         body = tree.find(f"worldbody/body[@name='{name}']")
@@ -40,7 +45,7 @@ def verify(folder: Path, spec: Json, case: Json, probe: str) -> None:
         raise ValueError("Native replay failed")
     if "failure" in case:
         if report["passed"] or report["failure"] != case["failure"]:
-            raise ValueError("Missing-contact control was not rejected as expected")
+            raise ValueError("Unexpected negative-control result")
         return
     if not report["passed"]:
         raise ValueError(report["failure"])
@@ -52,6 +57,8 @@ def verify(folder: Path, spec: Json, case: Json, probe: str) -> None:
     by_load = {load["body"]: set() for load in cfg["loads"]}
     budgets = {t["id"]: t["budget"] for t in cfg["teams"]}
     overlap = {True: 0.0, False: 0.0}
+    carriers = {op["carrier"]["body"] for op in spec["capabilities"] if "axes" in op.get("carrier", {})}
+    joint_s = 0.0
     count = 0
     detour = False
     origin = position(previous, probe)[0]
@@ -77,6 +84,8 @@ def verify(folder: Path, spec: Json, case: Json, probe: str) -> None:
                                 if k in owners:
                                     contacts[body].add(owners[k])
                                     moving[body] = owners[k]
+            if moving and any(math.dist(position(previous, c), position(sample, c)) > 0.1 for c in carriers):
+                joint_s += dt
             if len(moving) > 1:
                 overlap[len(set(moving.values())) > 1] += dt
             detour |= abs(position(sample, probe)[0] - origin) > 100
@@ -92,7 +101,12 @@ def verify(folder: Path, spec: Json, case: Json, probe: str) -> None:
                 budgets[team] -= 1
                 by_load[body].add(team)
                 count += 1
-    if count != case["moves"] or min(budgets.values()) < 0 or any(len(v) < 2 for v in by_load.values()):
+    if count != case["moves"] or min(budgets.values()) < 0 or set().union(*by_load.values()) != set(budgets):
+        raise ValueError("Unexpected movement or team attribution")
+    if "per_trip" in cfg:
+        verify_live(report, case, joint_s, detour)
+        return
+    if any(len(v) < 2 for v in by_load.values()):
         raise ValueError("Shared material motion or budget mismatch")
     if (
         detour != case["detour"]
@@ -103,19 +117,51 @@ def verify(folder: Path, spec: Json, case: Json, probe: str) -> None:
     print(folder.name, count, overlap, detour)
 
 
+def verify_live(report: Json, case: Json, joint_s: float, detour: bool) -> None:
+    """Require interrupted plans, physically resumed travel and work after assembly begins."""
+    events = report["exchange"]
+    stops = [e for e in events if e["interrupt"]]
+    first_release = next(r["time_s"] for r in report["reactions"] if r["action"].endswith("-after"))
+    if not any(e["time_s"] >= first_release for e in events):
+        raise ValueError("No challenge after process release")
+    if not any(e["planned"] != e["replanned"] for e in stops):
+        raise ValueError("No changed route")
+    for e in stops:
+        if any(not path for path in e["replanned"].values()):
+            continue
+        if not any(t["start_s"] == e["release_s"] and t["plans"] == e["replanned"] for t in report["travel"]):
+            raise ValueError("Replanned travel never resumed")
+    recovered = any(any(not p for p in e["planned"].values()) and all(e["replanned"].values()) for e in stops)
+    if (
+        recovered != bool(case.get("bounds"))
+        or detour != case["detour"]
+        or (joint_s > 0.1) != case["overlap"]
+    ):
+        raise ValueError(
+            f"Unexpected recovery, detour or simultaneous motion {recovered}, {detour}, {joint_s}"
+        )
+    print(len(stops), "interruptions,", joint_s, "seconds joint motion")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
     parser.add_argument("root", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--case")
+    parser.add_argument("--continuous", action="store_true")
     args = parser.parse_args()
-    test = json.loads((args.root / "check.json").read_text())
+    test = json.loads((args.root / ("continuous.json" if args.continuous else "check.json")).read_text())
     for name, case in test["variants"].items():
         if args.case and name != args.case:
             continue
         dest = args.output / name
         source = dest / "world"
+        if args.continuous:
+            case = case | {
+                "materials": test["materials"],
+                "budgets": test["budgets"] | case.get("budgets", {}),
+            }
         variant(args.root, source, case)
         run(args.binary.resolve(), source, dest, case["seed"])
         verify(dest, json.loads((source / "cell.json").read_text()), case, test["probe"])

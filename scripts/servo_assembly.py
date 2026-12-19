@@ -13,6 +13,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import material_exchange
+from continuous_exchange import Contest, joint_action
 from embodied_p8 import Json, digest, save
 from live_travel import companion, navigate, position, transit_action
 from physical_sandboxes import HOST, LIMIT, public_order
@@ -75,6 +76,8 @@ def prepare(root: Path, folder: Path, spec: Json) -> None:
     if "materials" in spec:
         material_exchange.verify_model(spec["materials"], xml)
         actions.append(material_exchange.action(spec))
+        if "per_trip" in spec["materials"]:
+            actions.append(joint_action(spec))
     for op in spec["capabilities"]:
         key = op["axis"]
         for mode, axis, target in phases(op):
@@ -332,9 +335,13 @@ def run(binary: Path, root: Path, output: Path, seed: int = 0, control: Path | N
             obs = session["initial"]["observation"]
             if not set(spec["units"].values()) <= obs["objects"].keys():
                 raise ValueError("Missing opening body")
+            contest = None
             if "materials" in spec:
                 session["exchange"] = []
-                obs = material_exchange.exchange(spec, obs, session["exchange"], dispatch, validate)
+                if "per_trip" in spec["materials"]:
+                    contest = Contest(spec, session["exchange"], dispatch, validate)
+                else:
+                    obs = material_exchange.exchange(spec, obs, session["exchange"], dispatch, validate)
             for i in range(LIMIT + 1):
                 answer = json.loads(
                     subprocess.check_output(
@@ -359,7 +366,7 @@ def run(binary: Path, root: Path, output: Path, seed: int = 0, control: Path | N
                         staged = answer["route"][1]
                         batch.append(bindings[staged])
                     obs = navigate(
-                        spec, batch, "approach", obs, session["travel"], dispatch, validate, control
+                        spec, batch, "approach", obs, session["travel"], dispatch, validate, control, contest
                     )
                 elif staged is not None:
                     travel = op["carrier"]
@@ -370,12 +377,16 @@ def run(binary: Path, root: Path, output: Path, seed: int = 0, control: Path | N
                     if live and mode not in ("during", "after"):
                         continue
                     result = dispatch(op["axis"] + "-" + mode, {})
+                    if contest:
+                        contest.guard(obs, result)
                     validate(result, op, mode)
                     if "axes" in op.get("carrier", {}):
                         check_clearance(op["carrier"], result["recorded_observations"], obs)
                     obs = result["observation"]
                 if live:
-                    obs = navigate(spec, [op], "depart", obs, session["travel"], dispatch, validate, control)
+                    obs = navigate(
+                        spec, [op], "depart", obs, session["travel"], dispatch, validate, control, contest
+                    )
                 output_id = next(iter(public["outputs"]))
                 members = [body for k in public["inputs"] for body in lots.pop(k)]
                 if output_id in lots:
