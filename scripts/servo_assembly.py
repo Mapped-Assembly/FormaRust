@@ -96,7 +96,7 @@ def prepare(root: Path, folder: Path, spec: Json) -> None:
             press = mode == "during"
             actions.append(
                 {
-                    "action_id": key + "-" + mode,
+                    "action_id": op.get("action_prefix", key) + "-" + mode,
                     "handler": "move",
                     "parameters": {},
                     "parameter_axes": {},

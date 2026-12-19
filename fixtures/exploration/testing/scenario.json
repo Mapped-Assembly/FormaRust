@@ -1,0 +1,7 @@
+{
+  "goals": [
+    {"body": "crown", "at": [6, 3, 25]},
+    {"body": "trigger", "at": [-36, 4, 2]},
+    {"body": "crown", "at": [6, 3, 25]}
+  ]
+}

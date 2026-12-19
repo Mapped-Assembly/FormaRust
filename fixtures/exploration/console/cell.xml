@@ -1,0 +1,54 @@
+<mujoco model="Dubbing booth console">
+  <option timestep=".001" integrator="implicitfast" cone="elliptic" gravity="0 0 0"/>
+  <default>
+    <geom type="box" solref=".004 1" solimp=".95 .99 .001"/>
+    <default class="key">
+      <joint type="slide" stiffness="250" springref="0" damping="15" frictionloss="0"/>
+      <geom mass=".15"/>
+    </default>
+    <default class="press">
+      <joint type="slide" damping="10" limited="true"/>
+      <geom mass=".30" rgba=".70 .76 .82 1"/>
+      <position kp="8000" kv="95" forcelimited="true" forcerange="-30 30"/>
+    </default>
+  </default>
+  <worldbody>
+    <geom name="plinth" pos="0 0 .005" size=".075 .062 .005" rgba=".12 .15 .19 1"/>
+    <geom name="housing" pos=".0065 .0055 .0275" size=".0435 .0295 .0175" rgba=".22 .26 .32 1"/>
+    <geom name="sideSeat" pos="-.041 0 .035" size=".004 .021 .009" rgba=".40 .44 .50 1"/>
+    <geom name="frontSeat" pos="0 -.028 .035" size=".013 .004 .010" rgba=".40 .44 .50 1"/>
+    <geom name="upperSeat" pos=".024 .009 .049" size=".018 .008 .004" rgba=".40 .44 .50 1"/>
+
+    <body name="sideRam" pos="-.081 0 .035" childclass="press">
+      <joint name="inward" axis="1 0 0" range="-.010 .0275"/>
+      <geom name="sidePad" pos="0 0 0" size=".006 .014 .006"/>
+    </body>
+    <body name="cueBar" pos="-.064 0 .035" childclass="key">
+      <joint name="cueTravel" axis="1 0 0"/>
+      <geom name="cueFace" pos="0 0 0" size=".007 .022 .011" rgba=".98 .67 .12 1"/>
+    </body>
+
+    <body name="frontRam" pos="0 -.069 .035" childclass="press">
+      <joint name="forward" axis="0 1 0" range="-.010 .0325"/>
+      <geom name="frontPad" pos="0 0 0" size=".009 .006 .009"/>
+    </body>
+    <body name="talkKey" pos="0 -.053 .035" childclass="key">
+      <joint name="talkTravel" axis="0 1 0"/>
+      <geom name="talkFace" pos="0 0 0" size=".015 .005 .015" rgba=".12 .72 .66 1"/>
+    </body>
+
+    <body name="upperRam" pos=".024 .009 .086" childclass="press">
+      <joint name="downward" axis="0 0 -1" range="-.010 .0285"/>
+      <geom name="upperPad" pos="0 0 0" size=".014 .005 .006"/>
+    </body>
+    <body name="muteStrip" pos=".024 .009 .072" childclass="key">
+      <joint name="muteTravel" axis="0 0 -1"/>
+      <geom name="muteFace" pos="0 0 0" size=".020 .009 .005" rgba=".88 .23 .22 1"/>
+    </body>
+  </worldbody>
+  <actuator>
+    <position class="press" name="inward" joint="inward" ctrllimited="true" ctrlrange="-.010 .0275"/>
+    <position class="press" name="forward" joint="forward" ctrllimited="true" ctrlrange="-.010 .0325"/>
+    <position class="press" name="downward" joint="downward" ctrllimited="true" ctrlrange="-.010 .0285"/>
+  </actuator>
+</mujoco>

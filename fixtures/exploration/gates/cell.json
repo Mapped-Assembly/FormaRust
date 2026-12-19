@@ -1,0 +1,18 @@
+{
+  "axes": {
+    "blue": [17.5, 100],
+    "amber": [22.5, 100],
+    "red": [18.5, 100]
+  },
+  "capabilities": [
+    {"axis":"blue", "tip":"blueRam", "body":"blueShutter",
+     "contact":["blueFace","blueBlade"], "probe":6, "stroke":17.5,
+     "during":[["blueFace","blueBlade",1],["blueBlade","blueStop",1],["body:blueShutter:x_mm",-77.4,-76.6]]},
+    {"axis":"amber", "tip":"amberRam", "body":"amberShutter",
+     "contact":["amberFace","amberBlade"], "probe":7, "stroke":22.5,
+     "during":[["amberFace","amberBlade",1],["amberBlade","amberStop",1],["body:amberShutter:y_mm",16.6,17.4]]},
+    {"axis":"red", "tip":"redRam", "body":"redShutter",
+     "contact":["redFace","redBlade"], "probe":8, "stroke":18.5,
+     "during":[["redFace","redBlade",1],["redBlade","redStop",1],["body:redShutter:x_mm",77.6,78.4]]}
+  ]
+}
