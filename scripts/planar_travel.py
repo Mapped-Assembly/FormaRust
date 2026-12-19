@@ -80,16 +80,23 @@ def compile_routes(xml: ET.ElementTree, spec: Json) -> None:
         base = bases[gate["body"]]
         gate["origin_mm"] = vector(base, "pos")[:2]
         (geom,) = base.findall("geom")
-        (joint,) = base.findall("joint")
-        if (
-            geom.get("type", "box") != "box"
-            or vector(geom, "pos") != [0, 0, 0]
-            or joint.get("type") != "slide"
-            or joint.get("name") != gate["axis"]
-            or joint.get("axis") != "1 0 0"
-        ):
-            raise ValueError("Expected centered X-slide barrier")
-        gate["half_mm"] = vector(geom, "size")[:2]
+        if "driver" in gate:
+            # A free load has no actuator. Only the opposing carrier accepts targets.
+            if base.find("freejoint") is None or geom.get("type") != "box":
+                raise ValueError("Expected a passive box")
+            gate["half_mm"] = vector(geom, "size")[:2]
+            gate["driver_origin_mm"] = vector(bases[gate["driver"]], "pos")[:2]
+        else:
+            (joint,) = base.findall("joint")
+            if (
+                geom.get("type", "box") != "box"
+                or vector(geom, "pos") != [0, 0, 0]
+                or joint.get("type") != "slide"
+                or joint.get("name") != gate["axis"]
+                or joint.get("axis") != "1 0 0"
+            ):
+                raise ValueError("Expected centered X-slide barrier")
+            gate["half_mm"] = vector(geom, "size")[:2]
     for op in spec["capabilities"]:
         travel = op.get("carrier", {})
         if "axes" not in travel:
