@@ -20,6 +20,9 @@ on:
       - 'scripts/physical_sandboxes.py'
       - 'scripts/servo_assembly.py'
       - 'scripts/run_transfer.py'
+      - 'scripts/run_heldout.py'
+      - 'scripts/test_heldout.py'
+      - 'fixtures/heldout/**'
       - 'scripts/test_transfer.py'
       - 'scripts/team_production.py'
       - 'fixtures/production/trials.json'
@@ -47,6 +50,10 @@ jobs:
         with:
           toolchain: '1.95.0'
       - uses: ./.github/actions/native-service
+      - name: Verify frozen policy, commitments and physical challenge paths
+        run: |
+          python scripts/test_heldout.py
+          python scripts/run_heldout.py /tmp/challenge-check --preflight
       - name: Exercise public production cells with an offline test double
         run: FORMA_TRANSFER_BINARY=target/release/forma-service python scripts/test_transfer.py
       - name: Prove native assembly and reject a disconnected anchor

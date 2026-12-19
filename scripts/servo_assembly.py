@@ -272,6 +272,14 @@ def reachable(spec: Json) -> list[Json]:
     return enabled
 
 
+def withdraw(order: Json, bindings: Json, axis: str) -> Json:
+    """Remove an unavailable drive from the public catalog without altering stock."""
+    remaining = [op for op in order["operations"] if bindings[op["id"]]["axis"] != axis]
+    if len(remaining) != len(order["operations"]) - 1:
+        raise ValueError("Unknown or repeated withdrawal")
+    return order | {"operations": remaining}
+
+
 def run(
     binary: Path,
     root: Path,
@@ -284,9 +292,12 @@ def run(
     memory: Json | None = None,
     objectives: bool = False,
     production_model: Model | None = None,
+    outage: Json | None = None,
 ) -> Json:
     """Replan after each verified stroke and release, in one continuous engine."""
     spec = json.loads((root / "cell.json").read_text())
+    if outage and (production_model is None or not 0 < outage["after"] < LIMIT):
+        raise ValueError("Invalid production outage")
     if production_model is not None and (model is not None or objectives or "materials" in spec):
         raise ValueError("Standalone production requires an uncontested cell")
     if objectives and memory is None:
@@ -451,6 +462,13 @@ def run(
                 if stock != answer["expected"]:
                     raise ValueError("Inventory mismatch")
                 order = order | {"stock": stock}
+                if outage and i + 1 == outage["after"]:
+                    order = withdraw(order, bindings, outage["disable"])
+                    session["outage"] = {
+                        "after": i + 1,
+                        "disable": outage["disable"],
+                        "time_s": obs["time_s"],
+                    }
             session["final_state"] = call({"op": "observe"})
         except (ValueError, RuntimeError) as exc:
             session["failure"] = str(exc)

@@ -1,0 +1,42 @@
+{
+  "axes": {"side":[46.5,100],"index":[46.5,100],"west":[46.5,100],"east":[46.5,100],"release":[81.5,100]},
+  "units": {"bundle_in":"pallet","parcel_in":"crate","gauge_bar":"bar"},
+  "goal": {"bundle_parked":1,"parcel_parked":1,"bar_dispatched":1},
+  "capabilities": [
+    {
+      "axis":"index","machine":"infeed","stroke":36.5,
+      "inputs":{"parcel_in":1},"outputs":{"parcel_indexed":1},"tools":{},
+      "contact":["shoe","parcel"],
+      "during":[["shoe","parcel",1],["parcel","eastFence",1],["body:crate:x_mm",29,31]],
+      "after":[["body:crate:x_mm",29,31],["body:crate:y_mm",-1,1]]
+    },
+    {
+      "axis":"west","machine":"westRam","stroke":36.5,
+      "inputs":{"parcel_indexed":1},"outputs":{"parcel_parked":1},"tools":{"gauge_bar":1},
+      "contact":["westTip","parcel"],
+      "during":[["westTip","parcel",1],["parcel","datum",1],["body:crate:y_mm",29,31]],
+      "after":[["body:crate:x_mm",29,31],["body:crate:y_mm",29,31]]
+    },
+    {
+      "axis":"east","machine":"eastRam","stroke":36.5,
+      "inputs":{"parcel_indexed":1},"outputs":{"parcel_parked":1},"tools":{"gauge_bar":1},
+      "contact":["eastTip","parcel"],
+      "during":[["eastTip","parcel",1],["parcel","datum",1],["body:crate:y_mm",29,31]],
+      "after":[["body:crate:x_mm",29,31],["body:crate:y_mm",29,31]]
+    },
+    {
+      "axis":"side","machine":"sideRam","stroke":36.5,
+      "inputs":{"bundle_in":1},"outputs":{"bundle_parked":1},"tools":{"gauge_bar":1},
+      "contact":["sideTip","bundle"],
+      "during":[["sideTip","bundle",1],["bundle","datum",1],["body:pallet:y_mm",29,31]],
+      "after":[["body:pallet:y_mm",29,31]]
+    },
+    {
+      "axis":"release","machine":"outfeed","stroke":71.5,
+      "inputs":{"gauge_bar":1},"outputs":{"bar_dispatched":1},"tools":{},
+      "contact":["ejector","datum"],
+      "during":[["ejector","datum",1],["datum","dispatchFence",1],["body:bar:x_mm",114,116]],
+      "after":[["body:bar:x_mm",114,116]]
+    }
+  ]
+}
