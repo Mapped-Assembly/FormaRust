@@ -29,7 +29,7 @@ function hasSolverWarning(state){
 }
 
 /** Load a complete pinned package from a Map of relative filenames to bytes. */
-export async function openRuntime(files, packagePath='machine-package.json', taskPath='task.json', wasmOptions, diagnosticObserver) {
+export async function openRuntime(files, packagePath='machine-package.json', taskPath='task.json', wasmOptions, diagnosticObserver, resume) {
  await init(wasmOptions);
  const json=path=>JSON.parse(new TextDecoder().decode(files.get(path)));
   const pkg=json(packagePath),task=taskPath?json(taskPath):null,config=json('configuration.json');
@@ -122,6 +122,27 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
    runtime=task?new Runtime(text(packagePath),text(taskPath),text('configuration.json'),model.opt.timestep,JSON.stringify(feedback()),step):
      Runtime.interactive(text(packagePath),text('configuration.json'),text('observation.json'),model.opt.timestep,JSON.stringify(feedback()),step,
       JSON.stringify(Object.fromEntries(geomNames.map((g,i)=>[g,bodyNames[model.geom_bodyid[i]]]))));
+   // Only restore into a newly validated machine. Forward derives the display
+   // frame without stepping. Reinstall the saved solver state before resuming.
+   if(resume){
+    const {manifest,checkpoint}=resume;
+    const saved=JSON.parse(checkpoint),values=saved.integration;
+    const spec=mj.mjtState.mjSTATE_INTEGRATION.value;
+    if(!task||task.factory||mj.mj_versionString()!=='4.1.0'||spec!==32767||
+       !Array.isArray(values)||values.length!==mj.mj_stateSize(model,spec)||!values.every(Number.isFinite))
+      throw Error('Incompatible MuJoCo integration state');
+    mj.mj_setState(model,data,values,spec);
+    mj.mj_forward(model,data);
+    if(data.ncon)throw Error('Contact checkpoint unsupported');
+    mj.mj_setState(model,data,values,spec);
+    const actual=integrationState(mj,model,data);
+    if(!actual||actual.values.some((x,i)=>x!==values[i]))throw Error('Incomplete integration restore');
+    for(const b of bindings){
+     if(Math.abs(data.ctrl[b.a]-saved.controls[b.id]*b.factor)>1e-10)
+      throw Error('Controller and actuator disagree');
+    }
+    runtime.restore_dwell(JSON.stringify(manifest),checkpoint,JSON.stringify(feedback()));
+   }
    const pin=pkg.adapter.configuration_sha256,meshes={},geoms=[],bodies=[];
   for(let i=1;i<model.nbody;i++)bodies.push({index:i,parent:model.body_parentid[i],name:bodyNames[i]});
   for(let i=0;i<model.ngeom;i++){
@@ -163,6 +184,13 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
   return {
    model:{format:'forma.physics-scene',units:'mm',up_axis:'Z',handedness:'right',configuration_sha256:pin,bodies,meshes,geoms},
     engineVersion:mj.mj_versionString(),
+    // A bounded external load on one simulated axis, never a commanded pose.
+    ...(resume?{applyLoad(axis,value){
+     const b=bindings.find(b=>b.id===axis);
+     if(!b||JSON.parse(runtime.snapshot()).status!=='paused'||
+        !Number.isFinite(value)||Math.abs(value)>5)throw Error('Invalid simulation load');
+     data.qfrc_applied[b.d]+=value;
+    }}:{}),
     integrationState:()=>integrationState(mj,model,data),
    start:()=>runtime.start(),pause:()=>runtime.pause(),cancel:()=>runtime.cancel(),advance:seconds=>runtime.advance(seconds),snapshot:()=>JSON.parse(runtime.snapshot()),
     faultDiagnostic:()=>JSON.parse(runtime.fault_diagnostic()),

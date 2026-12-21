@@ -1,4 +1,5 @@
 //! Native MuJoCo ABI binding. All task decisions use forma-core::execution.
+mod checkpoint;
 mod rolling;
 pub use rolling::rolling;
 mod supply;
@@ -582,6 +583,18 @@ impl Physics for PreviewEngine<'_> {
 }
 /// Execute a saved package with the exact task engine exported through WASM.
 pub fn execute(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
+    let (args, pause) = match args {
+        [package, task, flag, number] if flag == "--pause-in-action" => {
+            let root = Path::new(package).parent().ok_or("Missing project")?;
+            if root.join("machine-package.json") != Path::new(package)
+                || root.join("task.json") != Path::new(task)
+            {
+                return Err("Use machine-package.json and task.json in the same project".into());
+            }
+            (&args[..2], Some(number.parse::<usize>()?))
+        }
+        _ => (args, None),
+    };
     // A controlled interruption uses the same terminal path as an operator cancel.
     let (args, cancel_ms) = match args {
         [rest @ .., flag, value] if flag == "--cancel-after-ms" => {
@@ -609,6 +622,9 @@ pub fn execute(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     let mut engine = Engine::new(root, &config)?;
     let dt = unsafe { (*engine.model).opt.timestep };
     let mut execution = Execution::new(&package, &task, &config, dt, engine.feedback())?;
+    if let Some(number) = pause {
+        return checkpoint::capture(root, &config, execution, &mut engine, number);
+    }
     execution.start()?;
     let start = std::time::Instant::now();
     let mut failure = None;

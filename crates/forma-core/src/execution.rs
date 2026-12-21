@@ -1,6 +1,8 @@
 //! Single-owner machine execution. Physics bindings only exchange controls and observations.
+mod checkpoint;
 pub mod stream;
 use crate::Error;
+pub use checkpoint::DwellCheckpoint;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};

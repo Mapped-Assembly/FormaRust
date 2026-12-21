@@ -36,7 +36,10 @@ export interface RuntimeHandle {
  frame():{provenance:'simulated-ground-truth';configuration_sha256:string;time_s:number;bodies:{index:number;position_mm:number[];rotation:number[]}[]};
 }
 /** Direct host binding, also usable for headless benchmarking. */
-export function openRuntime(files:Map<string,Uint8Array>,packagePath?:string,taskPath?:string|null,wasmOptions?:unknown):Promise<RuntimeHandle & {
+export function openRuntime(files:Map<string,Uint8Array>,packagePath?:string,taskPath?:string|null,wasmOptions?:unknown,
+ diagnosticObserver?:(feedback:ExecutionSnapshot['feedback'])=>void,
+ resume?:{manifest:Record<string,unknown>;checkpoint:string}):Promise<RuntimeHandle & {
+ applyLoad?(axis:string,value:number):void;
  advance(seconds:number):void; observe(request:unknown):unknown;
  /** Advance an idle stationary scene once at revision zero and measure convergence. */
  settle(epoch:string,revision:number):{

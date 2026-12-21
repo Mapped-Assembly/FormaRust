@@ -32,6 +32,74 @@ on 4.1.0 the feed settles at 10.48304 mm in both runs. Both fault after
 indexing and suppress return. The independent Python probe checks steady
 contact only.
 
+## Resume a native dwell offline (#166)
+
+Use a Linux bundle built from this revision. The existing exporter packages
+one live simulation when given a one-based action number. For example,
+
+```sh
+python scripts/html/build.py --bundle "$BUNDLE" --pause-in-action 2 \
+  --output Forma-Resume.html fixtures/indexing-cell
+```
+
+The Rust process runs to the midpoint of the requested action's first
+sustained dwell and waits while the exporter writes the file. Opening the
+file via `file://` needs only Chromium. Check the paused tick and receipt,
+then press **Resume**. **Reopen save** restores the same boundary. Select
+**Transfer** and apply −5 N before resuming to hold the carriage short of
+its target. This changes a real MuJoCo input. The controller must withhold
+both the transfer and return receipts.
+
+Supported boundaries are ticks inside a later simulated position move's
+dwell (at least two timesteps), after one or more completed actions, with
+no active contacts. Requests outside this scope fail explicitly. Interactive,
+factory, regulated contact and hardware sessions are excluded. The example
+has no random input or inventory. The guided journal and simulation use
+separate fixtures in this milestone. See [guided recovery](../../docs/guided.md#open-the-interrupted-turn-offline).
+
+The live manifest pins project files, runtime modules and the serialized
+`forma.execution.dwell` v1 checkpoint. Rust restores completed receipts,
+control interpolation, action/timeout clocks and dwell onset into a newly
+validated task. The browser installs MuJoCo 4.1.0's full integration state,
+derives the visual frame without a step and reinstalls the solver warm start.
+Module and asset hashes detect mismatches within a trusted export. They do
+not authenticate arbitrary HTML. Open files only from trusted sources.
+
+### Reproduce from source
+
+Use Linux x86-64, Rust stable with wasm32-unknown-unknown, wasm-bindgen-cli
+0.2.108, Node 22 and Python 3.12. In a fresh virtual environment run
+
+```sh
+python -m pip install mujoco-core==4.1.0 playwright
+python -m playwright install chromium
+mkdir -p target/mujoco
+export MUJOCO_DYNAMIC_LINK_DIR="$PWD/target/mujoco"
+export LD_LIBRARY_PATH="$MUJOCO_DYNAMIC_LINK_DIR:${LD_LIBRARY_PATH:-}"
+lib=$(python -c 'from importlib.metadata import distribution; print(distribution("mujoco-core").locate_file("mujoco/libmujoco.so.4.1.0"))')
+ln -sf "$lib" target/mujoco/libmujoco.so.4.1.0
+ln -sf "$lib" target/mujoco/libmujoco.so
+cargo build --locked -p forma-service --features mujoco
+bash scripts/build-browser.sh
+npm ci --prefix bindings/browser --ignore-scripts
+python scripts/html/verify_resume.py both target/handoff
+```
+
+The verifier records an uninterrupted native reference, writes a separate
+paused HTML, sends SIGKILL, waits for termination and removes the staged
+machine. Use `capture` and `verify` instead of `both` to split the hosts.
+The receiving test harness reads reference.json outside the page and places
+only Forma-Resume.html in a clean directory with a fresh browser profile
+and networking disabled. The page uses no Python, local service or sidecar.
+The test requires exact tick, action sequence, counts and status, time and
+dwell differences below 1e-8 s and position differences below 0.2 mm or
+degrees. It also checks a changed load, altered model, damaged checkpoint,
+inconsistent tick and incompatible runtime. See resume-results.json for
+the file hash, restore latency and observations. The local trial restored
+tick 934 in 1.17 s (12,711,648 bytes, Chromium 131 on Linux), confirmed
+transfer at tick 959 and finished at tick 1699. The loaded run stopped at
+65 mm with only the original index receipt. Sizes and latency vary by build.
+
 ## Ten-carton verification (#124)
 
 Run the headless suite from the repository root with the installed MuJoCo

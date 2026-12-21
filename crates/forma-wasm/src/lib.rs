@@ -395,6 +395,22 @@ impl Runtime {
             preview_request: None,
         })
     }
+    /// Restore a checked single-machine continuation before the first WASM tick.
+    pub fn restore_dwell(
+        &mut self,
+        manifest: &str,
+        checkpoint: &str,
+        feedback: &str,
+    ) -> Result<(), JsValue> {
+        self.execution
+            .restore_dwell(
+                &serde_json::from_str(manifest).map_err(js_error)?,
+                serde_json::from_str(checkpoint).map_err(js_error)?,
+                serde_json::from_str(feedback).map_err(js_error)?,
+            )
+            .map_err(js_error)
+    }
+
     /// Resume the Rust-owned simulation clock.
     pub fn start(&mut self) -> Result<(), JsValue> {
         self.execution.start().map_err(js_error)

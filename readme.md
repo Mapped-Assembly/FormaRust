@@ -2,6 +2,8 @@
 
 Browser execution and editing now share the Rust core through [WASM bindings](docs/browser-runtime.md). The supported position-servo task path runs MuJoCo locally without the OF HTTP runtime. The guided CLI also supports mechanical part authoring and STEP export.
 
+[Resume a running simulation offline](scripts/html/README.md#resume-a-native-dwell-offline-166) from a standalone HTML file. The indexing-cell example restores a paused native MuJoCo dwell in Rust/WASM, including its completed receipts.
+
 See the [portability matrix and replay commands](docs/portability.md).
 
 Shared ownership and migration status: [scene authority](docs/scene-authority.md).
