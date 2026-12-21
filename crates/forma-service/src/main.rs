@@ -123,6 +123,9 @@ async fn serve(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
 /// Preserve the existing import/validation CLI while exposing the service.
 async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().is_some_and(|s| s == "studio") {
+        return guided::studio::serve(&args[1..]).await;
+    }
     if args.first().is_some_and(|s| s == "guided") {
         return guided::cli(&args[1..]);
     }

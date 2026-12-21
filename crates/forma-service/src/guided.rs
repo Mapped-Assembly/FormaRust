@@ -1,6 +1,7 @@
 //! Local-only guided CLI. Never send inference to a host named by an imported file.
 mod cad;
 mod frame;
+pub(crate) mod studio;
 use forma_core::guided::{Outcome, Run};
 use fs2::FileExt;
 use serde_json::{json, Value};
@@ -189,6 +190,30 @@ fn infer(port: u16, model: &str, timeout: u64, action: &Value) -> Result<Outcome
             "List physical pieces only. Through-cuts and openings are features removed from those pieces. Use one part per dimensioned plate. {instructions}"
         ));
     }
+    // A common small-model failure is claiming the introductory sentence
+    // instead of the measured part. Restrict one repair to dimensioned lines.
+    if action["kind"] == "decompose" && action["findings"].as_array().is_some_and(|v| v.len() == 1)
+    {
+        let node =
+            &mut action["response_schema"]["properties"]["components"]["items"]["properties"];
+        if let Some(lines) = node
+            .get_mut("source")
+            .and_then(|v| v["enum"].as_array_mut())
+        {
+            let measured: Vec<_> = lines
+                .iter()
+                .filter(|s| {
+                    s.as_str()
+                        .is_some_and(|s| s.to_lowercase().matches("mm").count() >= 3)
+                })
+                .cloned()
+                .collect();
+            if measured.len() >= 2 && measured.len() < lines.len() {
+                *lines = measured;
+                action["instructions"]=json!("List one component per measured sentence in order. Copy that exact sentence and the material stated there. Use the mounting directions in the brief. Only list physical parts, never openings.");
+            }
+        }
+    }
     let extra = (action["task_id"] == "select_domains").then(|| local_selection(&mut action));
     let repair = (extra.is_some() && action["findings"].as_array().is_some_and(|f| !f.is_empty()))
         .then(|| repair_schema(&mut action));
@@ -276,7 +301,16 @@ fn infer(port: u16, model: &str, timeout: u64, action: &Value) -> Result<Outcome
 pub(crate) fn drive(
     run: &mut Run,
     args: &[String],
+    persist: impl FnMut(&Run) -> Result<()>,
+) -> Result<()> {
+    drive_with(run, args, persist, |_| {})
+}
+
+fn drive_with(
+    run: &mut Run,
+    args: &[String],
     mut persist: impl FnMut(&Run) -> Result<()>,
+    prepare: impl Fn(&mut Value),
 ) -> Result<()> {
     if !(2..=4).contains(&args.len()) {
         return Err("run needs PORT MODEL [TIMEOUT_SECONDS [CALLS]]".into());
@@ -309,6 +343,7 @@ pub(crate) fn drive(
             break;
         }
         let mut action = turn["next_action"].clone();
+        prepare(&mut action);
         let failures = action["findings"].as_array().unwrap().len();
         if failures > 0 {
             std::thread::sleep(Duration::from_millis(250 << (failures - 1).min(4)));

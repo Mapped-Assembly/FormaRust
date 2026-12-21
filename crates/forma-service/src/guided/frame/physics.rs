@@ -1,5 +1,6 @@
 //! Generate a standalone machine from a completed, verified CAD journal.
 use super::{digest, read_file, Assembly, Planner, Result, Run, Session};
+use forma_core::guided::cad::constraints::Motion;
 use serde_json::{json, Value};
 use std::{fs, path::Path};
 
@@ -7,7 +8,22 @@ pub(in crate::guided) fn export(args: &[String]) -> Result<()> {
     let [source, cad, output] = args else {
         return Err("Expected guided physics SOURCE.json CAD_DIR NEW_MACHINE_DIR".into());
     };
-    let dir = Path::new(cad);
+    let report = compile(
+        Path::new(source),
+        Path::new(cad),
+        Path::new(output),
+        Motion::Inspection,
+    )?;
+    println!("{report}");
+    Ok(())
+}
+
+pub(in crate::guided) fn compile(
+    source: &Path,
+    dir: &Path,
+    dest: &Path,
+    motion: Motion,
+) -> Result<Value> {
     let path = dir.join("frame.json");
     let turn: Value = serde_json::from_slice(&fs::read(source)?)?;
     let run = Run::restore(&turn)?;
@@ -42,12 +58,12 @@ pub(in crate::guided) fn export(args: &[String]) -> Result<()> {
     {
         return Err("Assembly STEP mismatch".into());
     }
-    let (xml, mut report) = assembly.rotary_model()?;
+    let (xml, mut report) = assembly.motion_model(motion)?;
     report["assembly_sha256"] = json!(journal.assembly_sha256);
     report["source_sha256"] = json!(journal.source_sha256);
     report["features_and_mates"] = json!(session.accepted);
     report["component_sha256"] = json!(journal.files);
-    let dest = Path::new(output);
+
     if dest.try_exists()? {
         return Err("Use a new machine output directory".into());
     }
@@ -66,24 +82,51 @@ pub(in crate::guided) fn export(args: &[String]) -> Result<()> {
         fs::write(tmp.path().join(path), &bytes)?;
         artifacts.push(json!({"path":path,"sha256":digest(&bytes)}));
     }
-    let machine = "cad-rotary";
-    let definition = json!({"machine_id":machine,"axes":[{"axis_id":"yaw","label":"Spindle","unit":"degree",
-        "minimum":-100,"maximum":100,"neutral":0,"max_rate":60}]});
+    let machine = match motion {
+        Motion::Inspection => "cad-rotary",
+        Motion::Index => "cad-index",
+        Motion::Linear => "cad-linear",
+    };
+    let slide = motion == Motion::Linear;
+    let (axis, label, unit, joint) = if slide {
+        ("x", "Carriage", "mm", "guide")
+    } else {
+        ("yaw", "Spindle", "degree", "spindle")
+    };
+    let limit = if slide {
+        report["travel_limit"].as_f64().unwrap() as i32
+    } else {
+        100
+    };
+    let rate = if slide { limit } else { 60 };
+    let definition = json!({"machine_id":machine,"axes":[{"axis_id":axis,"label":label,"unit":unit,
+        "minimum":-limit,"maximum":limit,"neutral":0,"max_rate":rate}]});
     let cfg = json!({"format":"forma.mujoco-joints","version":1,"definition":definition,
         "model":"model.xml","artifacts":artifacts,"cad_source_sha256":journal.source_sha256,
-        "bindings":{"yaw":{"joint":"spindle","actuator":"drive","control":"position"}},"physical_limits":null});
+        "bindings":{(axis):{"joint":joint,"actuator":"drive","control":"position"}},"physical_limits":null});
     let pin = digest(&serde_json::to_vec(&cfg)?);
     let mut moves = vec![];
     let mut calls = vec![];
-    for (id, angle) in [
-        ("index_left", -60),
-        ("inspect", 0),
-        ("index_right", 75),
-        ("return", 0),
-    ] {
+    let stroke = limit * 9 / 10;
+    let sequence = if slide {
+        [
+            ("extend", stroke),
+            ("center", 0),
+            ("retract", -stroke),
+            ("return", 0),
+        ]
+    } else {
+        [
+            ("index_left", -60),
+            ("inspect", 0),
+            ("index_right", 75),
+            ("return", 0),
+        ]
+    };
+    for (id, angle) in sequence {
         moves.push(
             json!({"action_id":id,"handler":"move","parameters":{},"parameter_axes":{},
-            "targets":{"yaw":angle},"rates":{"yaw":60},"tool_parameters":[],
+            "targets":{(axis):angle},"rates":{(axis):rate},"tool_parameters":[],
             "completion":{"source":"simulated","positions":true,"tolerance":0.15,"conditions":[],
                           "dwell_s":0.2,"timeout_s":4}}),
         );
@@ -101,6 +144,5 @@ pub(in crate::guided) fn export(args: &[String]) -> Result<()> {
         fs::write(tmp.path().join(name), serde_json::to_vec_pretty(&value)?)?;
     }
     fs::rename(tmp.path(), dest)?;
-    println!("{report}");
-    Ok(())
+    Ok(report)
 }

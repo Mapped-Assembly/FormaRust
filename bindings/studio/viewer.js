@@ -1,0 +1,315 @@
+// Studio orthographic CAD viewer. Render only runtime material cells and a reference grid.
+export function makeViewer(canvas) {
+  const gl = canvas.getContext('webgl2', {
+    alpha: false,
+    antialias: true,
+    preserveDrawingBuffer: false,
+  });
+  if (!gl) throw Error('WebGL 2 is required. Enable hardware acceleration and reopen this file.');
+  const vertex = `#version 300 es
+ layout(location=0) in vec3 corner;
+ layout(location=1) in vec3 normal;
+ layout(location=2) in vec3 centre;
+ layout(location=3) in vec3 halfsize;
+ layout(location=4) in vec4 paint;
+ layout(location=5) in mat3 rotation;
+ uniform mat4 view,light;
+ out vec4 col;
+ out vec3 pos,N,L;
+ void main(){
+  float b=min(min(halfsize.x,halfsize.y),halfsize.z);
+  float bevel=paint.w<0.?0.:min(2.7,b*.2);
+  pos=centre+rotation*((halfsize-bevel)*corner+bevel*normal);
+  N=rotation*normal;col=paint;L=(light*vec4(pos,1)).xyz*.5+.5;
+  gl_Position=view*vec4(pos,1);
+ }`;
+  const frag = `#version 300 es
+ precision highp float;
+ precision highp sampler2DShadow;
+ uniform sampler2DShadow shadow;
+ in vec3 pos,N,L;
+ in vec4 col;
+ uniform vec3 eye,sun;
+ out vec4 color;
+ void main(){
+   vec3 n=normalize(N);float incidence=max(0.,dot(sun,n));
+   float shade=1.;
+   if(incidence>.01 && max(abs(L.x-.5),abs(L.y-.5))<.495){
+    float d=L.z-.00017-.00022*(1.-incidence);
+    shade=0.;
+    for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++)
+     shade+=texture(shadow,vec3(L.xy+vec2(i,j)*.00069,d))/9.;
+   }
+   vec3 diffuse=col.rgb;float hemi=clamp(n.z*.5+.5,0.,1.);
+   vec3 light=mix(vec3(.31,.35,.43),vec3(.63,.71,.79),hemi)+vec3(.58,.54,.49)*incidence*shade;
+   float spec=pow(max(0.,dot(normalize(eye+sun),n)),32.)*.24*shade;
+   float edge=pow(1.-abs(dot(eye,n)),4.)*.11;
+   float rim=pow(max(dot(normalize(vec3(.4,.8,.5)),n),0.),3.)*.145;
+   vec3 rgb=diffuse*light+vec3(.77,.88,.99)*(edge+rim+spec);
+   if(col.a>1.5)rgb=diffuse*1.08;
+   if(col.a< -1.5){
+    vec2 q=pos.xy/100.;
+    vec2 g=abs(fract(q-.5)-.5)/fwidth(q);
+    float line=1.-min(min(g.x,g.y),1.);
+    float ao=smoothstep(0.,230.,length(max(abs(pos.xy)-vec2(505.,220.),vec2(0.))));
+    rgb=mix(vec3(.043,.057,.074),vec3(.12,.15,.19),ao)*(.59+.41*shade);
+    rgb+=vec3(.045,.057,.061)*line;
+    rgb*=1.-.36*smoothstep(400.,1350.,length(pos.xy));
+   }
+   color=vec4(rgb,1);
+ }`;
+  function program(fs) {
+    const prog = gl.createProgram();
+    for (const [t, code] of [
+      [gl.VERTEX_SHADER, vertex],
+      [gl.FRAGMENT_SHADER, fs],
+    ]) {
+      let sh = gl.createShader(t);
+      gl.shaderSource(sh, code);
+      gl.compileShader(sh);
+      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(sh));
+      gl.attachShader(prog, sh);
+    }
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(prog));
+    return prog;
+  }
+  const main = program(frag),
+    shadow = program('#version 300 es\nprecision highp float; void main(){}');
+  const mesh = [],
+    inst = gl.createBuffer(),
+    quad = [0, 1, 2, 0, 2, 3];
+  const vec = (k, s) => [0, 1, 2].map((i) => (k === i ? s : 0));
+  for (let k = 0; k < 3; k++)
+    for (const sign of [-1, 1]) {
+      const points = [
+        [1, 1],
+        [-1, 1],
+        [-1, -1],
+        [1, -1],
+      ].map(([a, b]) => {
+        let p = vec(k, sign);
+        p[(k + 1) % 3] = a;
+        p[(k + 2) % 3] = b;
+        return p;
+      });
+      for (const i of quad) mesh.push(...points[i], ...vec(k, sign));
+    }
+  for (let k = 0; k < 3; k++)
+    for (const a of [-1, 1])
+      for (const b of [-1, 1]) {
+        for (const i of quad) {
+          const j = (k + 1) % 3,
+            l = (k + 2) % 3,
+            p = vec(k, i < 2 ? 1 : -1);
+          p[j] = a;
+          p[l] = b;
+          mesh.push(...p, ...(i === 0 || i === 3 ? vec(j, a) : vec(l, b)));
+        }
+      }
+  for (const a of [-1, 1])
+    for (const b of [-1, 1])
+      for (const c of [-1, 1])
+        for (let k = 0; k < 3; k++) mesh.push(a, b, c, ...vec(k, [a, b, c][k]));
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(mesh), gl.STATIC_DRAW);
+  for (let i = 0; i < 2; i++) {
+    gl.enableVertexAttribArray(i);
+    gl.vertexAttribPointer(i, 3, gl.FLOAT, false, 24, i * 12);
+  }
+  gl.bindBuffer(gl.ARRAY_BUFFER, inst);
+  [0, 3, 6, 10, 13, 16].forEach((offset, i) => {
+    gl.enableVertexAttribArray(i + 2);
+    gl.vertexAttribPointer(i + 2, i === 2 ? 4 : 3, gl.FLOAT, false, 76, offset * 4);
+    gl.vertexAttribDivisor(i + 2, 1);
+  });
+  const depth = gl.createTexture(),
+    fb = gl.createFramebuffer(),
+    size = 1536;
+  gl.bindTexture(gl.TEXTURE_2D, depth);
+  gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, size, size);
+  for (const [key, v] of [
+    [gl.TEXTURE_MIN_FILTER, gl.LINEAR],
+    [gl.TEXTURE_MAG_FILTER, gl.LINEAR],
+    [gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE],
+    [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE],
+    [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE],
+  ])
+    gl.texParameteri(gl.TEXTURE_2D, key, v);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, depth, 0);
+  gl.drawBuffers([gl.NONE]);
+  gl.readBuffer(gl.NONE);
+  gl.enable(gl.DEPTH_TEST);
+  gl.depthFunc(gl.LEQUAL);
+  const mul = (m, p) =>
+    [0, 1, 2].map((i) => m[3 * i] * p[0] + m[3 * i + 1] * p[1] + m[3 * i + 2] * p[2]);
+  const plus = (a, b) => a.map((x, i) => x + b[i]),
+    dot = (a, b) => a.reduce((s, v, i) => s + v * b[i], 0);
+  let model,
+    frame,
+    dirty = true,
+    az = 0.48,
+    el = 0.58,
+    zoom = 1,
+    pan = [0, 0],
+    focusZ = 0,
+    factor,
+    selected;
+  function build(m, home) {
+    model = m;
+    frame = home;
+    dirty = true;
+    selected = null;
+    let radius = 1,
+      lo = Infinity,
+      hi = -Infinity;
+    for (const g of m.geoms) {
+      if (g.type !== 6) throw Error('Expected CAD boxes');
+      const body = home.bodies.find((b) => b.index === g.body);
+      const p = plus(body.position_mm, mul(body.rotation, g.position_mm)),
+        h = g.size_mm;
+      radius = Math.max(radius, Math.hypot(Math.abs(p[0]) + h[0], Math.abs(p[1]) + h[1]));
+      lo = Math.min(lo, p[2] - h[2]);
+      hi = Math.max(hi, p[2] + h[2]);
+    }
+    factor = 960 / Math.max(2 * radius, hi - lo);
+    focusZ = ((lo + hi) * factor) / 2;
+    floor = lo * factor - 2;
+  }
+  let floor = 0;
+  function camera(a, e, focus, w, h) {
+    const A = Math.cos(a),
+      B = Math.sin(a),
+      C = Math.cos(e),
+      D = Math.sin(e),
+      eye = [B * C, -A * C, D];
+    const axes = [[A, B, 0], [-B * D, A * D, C], eye],
+      scales = [2 / w, 2 / h, -1 / 4000];
+    const rows = axes.map((v, k) => [...v, -dot(v, focus)].map((t) => t * scales[k]));
+    return {
+      eye,
+      matrix: new Float32Array(
+        [0, 1, 2, 3].flatMap((i) => [rows[0][i], rows[1][i], rows[2][i], i === 3 ? 1 : 0]),
+      ),
+    };
+  }
+  const lamp = camera(-0.64, 1.07, [0, 0, 100], 1940, 1940);
+  function draw() {
+    if (!frame || !dirty || !model) return;
+    dirty = false;
+    const ratio = Math.min(devicePixelRatio, 1.75, 1700 / canvas.clientWidth);
+    const W = Math.max(1, Math.round(canvas.clientWidth * ratio)),
+      H = Math.max(1, Math.round(canvas.clientHeight * ratio));
+    if (canvas.width !== W || canvas.height !== H) {
+      canvas.width = W;
+      canvas.height = H;
+    }
+    const index = Object.fromEntries(frame.bodies.map((b) => [b.index, b]));
+    const out = [0, 0, floor - 2, 12000, 12000, 2, 0.1, 0.1, 0.1, -2, 1, 0, 0, 0, 1, 0, 0, 0, 1];
+    for (const g of model.geoms) {
+      const b = index[g.body],
+        R = b.rotation;
+      const center = plus(b.position_mm, mul(R, g.position_mm)).map((v) => v * factor);
+      const color = selected === g.body ? [1, 0.5, 0.19] : g.color.slice(0, 3);
+      out.push(
+        ...center,
+        ...g.size_mm.map((v) => v * factor),
+        ...color,
+        -1,
+        R[0],
+        R[3],
+        R[6],
+        R[1],
+        R[4],
+        R[7],
+        R[2],
+        R[5],
+        R[8],
+      );
+    }
+    gl.bindBuffer(gl.ARRAY_BUFFER, inst);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(out), gl.DYNAMIC_DRAW);
+    let focus = [0, 0, focusZ];
+    const span = Math.max(1280, (1080 * W) / H) / zoom;
+    const worldPerPx = span / canvas.clientWidth;
+    const A = Math.cos(az),
+      B = Math.sin(az),
+      C = Math.cos(el),
+      D = Math.sin(el);
+    focus = plus(
+      focus,
+      [-A * pan[0] - B * D * pan[1], -B * pan[0] + A * D * pan[1], C * pan[1]].map(
+        (v) => v * worldPerPx,
+      ),
+    );
+    const cam = camera(az, el, focus, span, (span * H) / W);
+    for (const program of [shadow, main]) {
+      const sh = program === shadow;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, sh ? fb : null);
+      gl.viewport(0, 0, sh ? size : W, sh ? size : H);
+      gl.clearColor(0.07, 0.09, 0.12, 1);
+      gl.clear(gl.DEPTH_BUFFER_BIT | gl.COLOR_BUFFER_BIT);
+      gl.useProgram(program);
+      gl.uniformMatrix4fv(
+        gl.getUniformLocation(program, 'view'),
+        false,
+        sh ? lamp.matrix : cam.matrix,
+      );
+      if (!sh) {
+        gl.uniformMatrix4fv(gl.getUniformLocation(program, 'light'), false, lamp.matrix);
+        gl.uniform3fv(gl.getUniformLocation(program, 'eye'), cam.eye);
+        gl.uniform3fv(gl.getUniformLocation(program, 'sun'), lamp.eye);
+      }
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, mesh.length / 6, out.length / 19);
+    }
+  }
+  let last = null;
+  canvas.onpointerdown = (e) => {
+    canvas.setPointerCapture(e.pointerId);
+    last = e;
+  };
+  canvas.onpointermove = (e) => {
+    if (!last || !canvas.hasPointerCapture(e.pointerId)) return;
+    const dx = e.clientX - last.clientX,
+      dy = e.clientY - last.clientY;
+    if (e.shiftKey || e.buttons === 2) {
+      pan[0] += dx;
+      pan[1] += dy;
+    } else {
+      az -= dx * 0.007;
+      el = Math.max(0.04, Math.min(1.57, el + dy * 0.007));
+    }
+    dirty = true;
+    last = e;
+  };
+  canvas.oncontextmenu = (e) => e.preventDefault();
+  function scale(v) {
+    zoom = Math.max(0.55, Math.min(4, zoom * v));
+    dirty = true;
+  }
+  canvas.onwheel = (e) => {
+    e.preventDefault();
+    scale(Math.exp(-e.deltaY * 0.001));
+  };
+  new ResizeObserver(() => (dirty = true)).observe(canvas);
+  return {
+    build,
+    draw,
+    scale,
+    frame: (f) => {
+      frame = f;
+      dirty = true;
+    },
+    select: (name) => {
+      selected = model.bodies.find((b) => b.name === name)?.index;
+      dirty = true;
+    },
+    view: (name) => {
+      zoom = 1;
+      pan = [0, 0];
+      [az, el] = name === 'top' ? [0, 1.57] : [0.48, 0.58];
+      dirty = true;
+    },
+  };
+}

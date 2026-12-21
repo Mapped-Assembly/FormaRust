@@ -1,0 +1,141 @@
+{
+  "model": "Qwen/Qwen2.5-1.5B-Instruct-GGUF",
+  "gguf": "qwen2.5-1.5b-instruct-q4_k_m.gguf",
+  "llama_cpp": "f9e6c2572",
+  "browser": "headless Chromium",
+  "host": "Linux x86_64",
+  "driver": "scripts/verify-studio.py with --native and both --case values",
+  "independent_step_validation": "scripts/html/verify_cad.py check_step passed on both assemblies using OCP",
+  "runs": [
+    {
+      "brief": "Design a mechanical linear positioning stage. Start with a solid steel base 260 mm wide, 110 mm high and 16 mm thick. Mount an aluminum carriage 100 mm wide, 80 mm high and 22 mm thick on the top face of the base with a shallow rectangular pocket. Centre the carriage on the base.",
+      "motion": "linear",
+      "sizes_mm": [
+        [
+          260.0,
+          110.0,
+          16.0
+        ],
+        [
+          100.0,
+          80.0,
+          22.0
+        ]
+      ],
+      "mass_kg": 4.037660000000001,
+      "assembly_sha256": "640a68b2aea08a25d87d699e7da54beeac6442bbd869915f69f7ea00b8bc5804",
+      "journal": [
+        "select_domains",
+        "select_domains",
+        "context/mechanical",
+        "decompose/mechanical",
+        "decompose/mechanical",
+        "component/base",
+        "component/carriage",
+        "feature/base",
+        "feature/carriage"
+      ],
+      "axis": "x",
+      "measured": [
+        64.00006735700907,
+        -6.735700906672842e-05,
+        -64.00006735700907,
+        6.735700906672842e-05
+      ],
+      "max_native_delta": 0.0,
+      "seconds": 4.695999999999705,
+      "engine": "4.1.0"
+    },
+    {
+      "brief": "Build a small mechanical rotary indexing table. Use a stationary steel base and a smaller rectangular aluminum turntable centered on the top face of the base. Rotate the turntable around a vertical bearing.",
+      "motion": "index",
+      "sizes_mm": [
+        [
+          100.0,
+          100.0,
+          5.0
+        ],
+        [
+          75.0,
+          75.0,
+          5.0
+        ]
+      ],
+      "mass_kg": 0.4684375,
+      "assembly_sha256": "eb2685cb1551f275df1134da2455962b9b62f78d19499f461553cc1e7cd053b4",
+      "journal": [
+        "select_domains",
+        "context/mechanical",
+        "context/electrical",
+        "decompose/mechanical",
+        "component/base",
+        "component/turntable",
+        "feature/base",
+        "feature/turntable"
+      ],
+      "axis": "yaw",
+      "measured": [
+        -60.00006396860224,
+        6.396860221996152e-05,
+        75.00006396860225,
+        -6.396860221996134e-05
+      ],
+      "max_native_delta": 0.0,
+      "seconds": 5.627999999999602,
+      "engine": "4.1.0"
+    }
+  ],
+  "recovery": {
+    "method": "Terminated Studio and llama-server during carriage inference. Restarted both and clicked Resume build.",
+    "unchanged": [
+      "source.json bytes",
+      "base STEP bytes",
+      "base STEP mtime"
+    ],
+    "attempts": [
+      {
+        "model": "qwen-local",
+        "outcome": {
+          "answer": {
+            "features": [],
+            "mates": {}
+          }
+        },
+        "task": "feature/base"
+      },
+      {
+        "model": "qwen-local",
+        "outcome": "interrupted",
+        "task": "feature/carriage"
+      },
+      {
+        "model": "qwen-local",
+        "outcome": {
+          "answer": {
+            "features": [
+              {
+                "depth_mm": 5.5,
+                "height_mm": 40.0,
+                "kind": "pocket",
+                "offset_mm": [
+                  0.0,
+                  0.0
+                ],
+                "width_mm": 50.0
+              }
+            ],
+            "mates": {
+              "base": {
+                "child_face": "bottom",
+                "parent_face": "top"
+              }
+            }
+          }
+        },
+        "task": "feature/carriage"
+      }
+    ],
+    "assembly_sha256": "640a68b2aea08a25d87d699e7da54beeac6442bbd869915f69f7ea00b8bc5804",
+    "verified_actions": 4
+  }
+}

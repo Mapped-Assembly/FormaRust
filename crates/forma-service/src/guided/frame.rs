@@ -218,6 +218,18 @@ fn publish(path: &Path, text: &str, cached: Option<&str>, tracked: bool) -> Resu
 }
 
 pub(super) fn export(profile: &str, args: &[String]) -> Result<()> {
+    println!(
+        "{}",
+        serde_json::to_string_pretty(&assemble(profile, args, |_, _| {})?)?
+    );
+    Ok(())
+}
+
+pub(super) fn assemble(
+    profile: &str,
+    args: &[String],
+    prepare: impl Fn(usize, &mut Value),
+) -> Result<Value> {
     let [source, output, port, model, rest @ ..] = args else {
         return Err("Expected FILE OUTPUT_DIR PORT MODEL [CALLS]".into());
     };
@@ -255,7 +267,7 @@ pub(super) fn export(profile: &str, args: &[String]) -> Result<()> {
         while files.len() < session.accepted.len() {
             files.push(session.materialize(dir, &path, files.len())?);
         }
-        let Some(action) = session.frame.pending() else {
+        let Some(mut action) = session.frame.pending() else {
             let dest = dir.join("assembly.step");
             let cached = read_file(&dest)?;
             let expected = session.journal.assembly_sha256.as_ref();
@@ -279,9 +291,9 @@ pub(super) fn export(profile: &str, args: &[String]) -> Result<()> {
         if calls == 0 {
             break;
         }
+        prepare(session.accepted.len(), &mut action);
         session.feature(&path, port, model, action)?;
         calls -= 1;
     }
-    println!("{}", serde_json::to_string_pretty(&session.snapshot()?)?);
-    Ok(())
+    session.snapshot()
 }

@@ -1,5 +1,7 @@
 # FormaRust
 
+[Open Forma Studio locally](docs/studio.md) to describe a machine in a blank browser workspace, generate STEP with a local model and Rust, and simulate its moving parts in the browser.
+
 Browser execution and editing now share the Rust core through [WASM bindings](docs/browser-runtime.md). The supported position-servo task path runs MuJoCo locally without the OF HTTP runtime. The guided CLI also supports mechanical part authoring and STEP export.
 
 [Resume a running simulation offline](scripts/html/README.md#resume-a-native-dwell-offline-166) from a standalone HTML file. The indexing-cell example restores a paused native MuJoCo dwell in Rust/WASM, including its completed receipts.

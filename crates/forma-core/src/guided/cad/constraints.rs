@@ -4,6 +4,7 @@ mod geometry;
 mod rotary;
 use super::{cross, step, sub, Component, Point, Run};
 use geometry::{Block, Feature, Kind, Shape};
+pub use rotary::Motion;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -479,6 +480,34 @@ mod tests {
     }
     fn plain(mates: Value) -> Value {
         json!({"mates":mates,"features":[]})
+    }
+
+    #[test]
+    fn stage_uses_moving_mass_and_rejects_side_mounts() {
+        let mut a = scene(vec![
+            part("bed", [200., 100., 10.], &[]),
+            part("table", [80., 60., 20.], &["bed"]),
+        ]);
+        a.accept(&plain(json!({}))).unwrap();
+        a.accept(&plain(json!({"bed":{"parent_face":"top"}})))
+            .unwrap();
+        let (xml, r) = a.motion_model(Motion::Linear).unwrap();
+        assert!(xml.contains("type=\"slide\""));
+        assert_eq!(r["travel_limit"], 54.);
+        assert!((r["moving_mass_kg"].as_f64().unwrap() - 0.7536).abs() < 1e-9);
+        let (xml, r) = a.motion_model(Motion::Index).unwrap();
+        assert!(xml.contains("type=\"hinge\""));
+        assert!(
+            r["moving_inertia_z_kg_m2"].as_f64().unwrap() < r["inertia_z_kg_m2"].as_f64().unwrap()
+        );
+        let mut side = scene(vec![
+            part("bed", [200., 100., 10.], &[]),
+            part("table", [80., 60., 20.], &["bed"]),
+        ]);
+        side.accept(&plain(json!({}))).unwrap();
+        side.accept(&plain(json!({"bed":{"parent_face":"front"}})))
+            .unwrap();
+        assert!(side.motion_model(Motion::Linear).is_err());
     }
 
     #[test]
