@@ -1,0 +1,15 @@
+{
+  "base": "fa53b26e9d42c6dcb0ae374b4b3545fb059b4500",
+  "price": "precision",
+  "stream": "middle",
+  "files": {
+    "scripts/probe_memory.py": "472c50077a5b8a36af2370effa8e9eb30b704f61dd2da729854d012882ee81c3",
+    "scripts/run_change.py": "37f1808adfd4c7fcbbf1a661c56b074d8318c1313d84b85038e532cb85a74994",
+    "scripts/run_e2e.py": "38a7a3201f790a7744aed4a5e617b342489b0a25301ddb00a9662f243f2eea07",
+    "scripts/run_exploration.py": "0ddfdaac77da89f8a2e115bf52ddf03d9f1ad8c7820bb49b8287b08bc6d0d4fd",
+    "scripts/run_commitment.py": "61366c776e479760154aac7c13d0cc0dc3689f415acb3253624ddf62c52aeeed",
+    "scripts/run_risk.py": "92860089376da13111f7069cecae9b4aedbfaec8443c1072f3c4383dbe043375",
+    "scripts/servo_assembly.py": "de2c68d27bbaff3c835830f64c2ebe0f3dbf26aee8198518d5460d3e94bd50b6",
+    "fixtures/risk/freeze.json": "5da6302b4ed78c8a7177890ec96a3a05657d7bc490abc8703cb728badc7a8166"
+  }
+}

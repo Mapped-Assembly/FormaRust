@@ -32,9 +32,344 @@ fn js_error(e: impl std::fmt::Display) -> JsValue {
 pub struct Runtime {
     execution: Execution,
     engine: Engine,
+    config: serde_json::Value,
+    diagnostic_scope: Option<std::collections::BTreeSet<String>>,
+    diagnostic_bodies: std::collections::BTreeMap<String, String>,
+    geometry_bodies: std::collections::BTreeMap<String, String>,
+    preview_request: Option<serde_json::Value>,
 }
 #[wasm_bindgen]
 impl Runtime {
+    /// Construct the same persistent, host-authorized execution authority as native.
+    pub fn interactive(
+        package: &str,
+        config: &str,
+        request: &str,
+        timestep: f64,
+        initial: &str,
+        step: js_sys::Function,
+        geometry_bodies: &str,
+    ) -> Result<Runtime, JsValue> {
+        let package = serde_json::from_str(package).map_err(js_error)?;
+        let config: serde_json::Value = serde_json::from_str(config).map_err(js_error)?;
+        let request: forma_core::observation::ObservationRequest =
+            serde_json::from_str(request).map_err(js_error)?;
+        let initial = serde_json::from_str(initial).map_err(js_error)?;
+        request.project(&config, &initial).map_err(js_error)?;
+        let allowed = config["interactive_actions"]
+            .as_array()
+            .ok_or_else(|| js_error("Missing action authorization"))?
+            .iter()
+            .map(|v| {
+                v.as_str()
+                    .map(str::to_string)
+                    .ok_or_else(|| js_error("Invalid action authorization"))
+            })
+            .collect::<Result<_, _>>()?;
+        let execution = Execution::interactive(
+            &package,
+            &config,
+            timestep,
+            initial,
+            request.identity.epoch.clone(),
+            request.scope.axes.clone(),
+            allowed,
+        )
+        .map_err(js_error)?;
+        request
+            .validate_manipulation_capabilities(
+                &execution.interactive_capabilities().map_err(js_error)?,
+            )
+            .map_err(js_error)?;
+        Ok(Self {
+            execution,
+            engine: Engine(step),
+            config,
+            diagnostic_scope: Some(request.scope.geoms.clone()),
+            diagnostic_bodies: request.scope.bodies.clone(),
+            geometry_bodies: serde_json::from_str(geometry_bodies).map_err(js_error)?,
+            preview_request: Some(serde_json::to_value(&request).map_err(js_error)?),
+        })
+    }
+    /// Dispatch a revision-checked package action through the shared scheduler.
+    pub fn dispatch(&mut self, action: &str) -> Result<String, JsValue> {
+        let receipt = self
+            .execution
+            .dispatch(serde_json::from_str(action).map_err(js_error)?)
+            .map_err(js_error)?;
+        self.finish_dispatch(receipt)
+    }
+    /// Dispatch only an action whose targets are within the host's gripper scope.
+    pub fn set_gripper(&mut self, action: &str, request: &str) -> Result<String, JsValue> {
+        let request: forma_core::observation::ObservationRequest =
+            serde_json::from_str(request).map_err(js_error)?;
+        let receipt = self
+            .execution
+            .dispatch_gripper(
+                serde_json::from_str(action).map_err(js_error)?,
+                &request.scope.gripper_axes,
+            )
+            .map_err(js_error)?;
+        self.finish_dispatch(receipt)
+    }
+    fn finish_dispatch(&mut self, receipt: serde_json::Value) -> Result<String, JsValue> {
+        if receipt["status"] == "accepted" {
+            while self.execution.snapshot()["status"] == "running" {
+                if self.execution.advance(0.02, &mut self.engine).is_err() {
+                    break;
+                }
+            }
+        }
+        let snapshot = self.execution.snapshot();
+        let current = snapshot["requests"]
+            .as_array()
+            .and_then(|r| r.iter().find(|r| r["request_id"] == receipt["request_id"]))
+            .ok_or_else(|| js_error("Missing request receipt"))?;
+        let mut receipt = current.clone();
+        receipt
+            .as_object_mut()
+            .ok_or_else(|| js_error("Invalid receipt"))?
+            .remove("feedback");
+        if receipt["status"] == "faulted" {
+            receipt["fault_diagnostic"] = self.diagnostic_value();
+        }
+        serde_json::to_string(&receipt).map_err(js_error)
+    }
+    fn diagnostic_value(&self) -> serde_json::Value {
+        match &self.diagnostic_scope {
+            Some(scope) => self
+                .execution
+                .scoped_fault_diagnostic_with_bodies(
+                    scope,
+                    &self.diagnostic_bodies,
+                    &self.geometry_bodies,
+                )
+                .unwrap_or_default(),
+            None => self
+                .execution
+                .fault_diagnostic()
+                .cloned()
+                .unwrap_or_default(),
+        }
+    }
+    /// Read the retained diagnostic without advancing or resuming the engine.
+    pub fn fault_diagnostic(&self) -> String {
+        self.diagnostic_value().to_string()
+    }
+    /// Explicitly initialize a stationary interactive scene before its first action.
+    pub fn settle(&mut self, epoch: &str, revision: u64) -> Result<String, JsValue> {
+        let scope = self
+            .diagnostic_scope
+            .as_ref()
+            .ok_or_else(|| js_error("Missing interactive scope"))?;
+        forma_core::planning::settle(
+            &mut self.execution,
+            epoch,
+            revision,
+            scope,
+            &mut self.engine,
+            |_| Ok(()),
+        )
+        .map(|result| result.to_string())
+        .map_err(js_error)
+    }
+    /// Hold current actuator controls for a bounded, revision-checked physics interval.
+    pub fn wait(&mut self, epoch: &str, revision: u64, seconds: f64) -> Result<(), JsValue> {
+        let snapshot = self.execution.snapshot();
+        if snapshot["epoch"] != epoch || snapshot["runtime_revision"].as_u64() != Some(revision) {
+            return Err(js_error("Stale wait request"));
+        }
+        self.execution
+            .wait(seconds, &mut self.engine)
+            .map_err(js_error)
+    }
+    /// Use the shared model-independent solver with a disposable host scratch FK callback.
+    pub fn check_reachability(
+        &self,
+        request: &str,
+        goal: &str,
+        fk: js_sys::Function,
+    ) -> Result<String, JsValue> {
+        if self.execution.snapshot()["status"] != "waiting_for_action" {
+            return Err(js_error("Runtime not idle"));
+        }
+        let request = serde_json::from_str(request).map_err(js_error)?;
+        let goal: serde_json::Value = serde_json::from_str(goal).map_err(js_error)?;
+        let result = forma_core::ik::solve_scoped(
+            &self.config,
+            &request,
+            self.execution.observation_feedback().map_err(js_error)?,
+            serde_json::from_value(goal["position_scene_m"].clone()).map_err(js_error)?,
+            serde_json::from_value(goal["tool_z_scene"].clone()).map_err(js_error)?,
+            |q| {
+                let value = fk
+                    .call1(
+                        &JsValue::NULL,
+                        &JsValue::from_str(&serde_json::to_string(q).unwrap()),
+                    )
+                    .map_err(|e| Error::new("IK", "scratch", &format!("{e:?}")))?;
+                let value: serde_json::Value = serde_json::from_str(
+                    &value
+                        .as_string()
+                        .ok_or_else(|| Error::new("IK", "scratch", "Missing pose"))?,
+                )
+                .map_err(|e| Error::new("IK", "scratch", &e.to_string()))?;
+                Ok(forma_core::ik::Pose {
+                    position: serde_json::from_value(value["position"].clone())
+                        .map_err(|e| Error::new("IK", "scratch", &e.to_string()))?,
+                    tool_z: serde_json::from_value(value["tool_z"].clone())
+                        .map_err(|e| Error::new("IK", "scratch", &e.to_string()))?,
+                })
+            },
+        )
+        .map_err(js_error)?;
+        serde_json::to_string(&result).map_err(js_error)
+    }
+    /// Forecast one movement, or search candidates with a host reset callback.
+    pub fn check_trajectory_feasibility(
+        &self,
+        request: &str,
+        goal: &str,
+        fk: js_sys::Function,
+        step: js_sys::Function,
+        reset: Option<js_sys::Function>,
+    ) -> Result<String, JsValue> {
+        let request: forma_core::observation::ObservationRequest =
+            serde_json::from_str(request).map_err(js_error)?;
+        if self.preview_request.as_ref() != Some(&serde_json::to_value(&request).map_err(js_error)?)
+        {
+            return Err(js_error("Preview scope must match trusted runtime scope"));
+        }
+        let goal: forma_core::trajectory::TrajectoryGoal =
+            serde_json::from_str(goal).map_err(js_error)?;
+        forma_core::trajectory::validate_goal(&self.execution, &self.config, &request, &goal)
+            .map_err(js_error)?;
+        let solved = if let Some(position) = goal.position_scene_m {
+            match forma_core::ik::solve_scoped(
+            &self.config, &request, self.execution.observation_feedback().map_err(js_error)?,
+            position, goal.tool_z_scene,
+            |q| {
+                let input = serde_json::to_string(q).map_err(|e|Error::new("IK","scratch",&e.to_string()))?;
+                let raw = fk.call1(&JsValue::NULL,&JsValue::from_str(&input))
+                    .map_err(|e|Error::new("IK","scratch",&format!("{e:?}")))?;
+                let raw = raw.as_string().ok_or_else(||Error::new("IK","scratch","Missing pose"))?;
+                let pose: serde_json::Value = serde_json::from_str(&raw)
+                    .map_err(|e|Error::new("IK","scratch",&e.to_string()))?;
+                Ok(forma_core::ik::Pose{
+                    position:serde_json::from_value(pose["position"].clone()).map_err(|e|Error::new("IK","scratch",&e.to_string()))?,
+                    tool_z:serde_json::from_value(pose["tool_z"].clone()).map_err(|e|Error::new("IK","scratch",&e.to_string()))?,
+                })
+            },
+        ) {
+            Ok(solved)=>Some(solved),
+            Err(error) if error.code=="IK"=>return Ok(serde_json::json!({"status":"ik_not_established","executed":false,"preview_only":true,"path_verified":false,"runtime_revision":goal.expected_revision,"reason":error.message}).to_string()),
+            Err(error)=>return Err(js_error(error)),
+            }
+        } else {
+            None
+        };
+
+        let result = if let Some(reset) = reset {
+            forma_core::planning::plan(
+                &self.execution,
+                &self.config,
+                &request,
+                &goal,
+                solved.as_ref(),
+                &self.geometry_bodies,
+                || {
+                    reset.call0(&JsValue::NULL).map_err(|_| {
+                        Error::new("PHYSICS", "plan", "Cannot reset disposable state")
+                    })?;
+                    Ok(Engine(step.clone()))
+                },
+            )
+        } else {
+            forma_core::trajectory::preview(
+                &self.execution,
+                &self.config,
+                &request,
+                &goal,
+                solved.as_ref(),
+                &mut Engine(step),
+                &self.geometry_bodies,
+            )
+        }
+        .map_err(js_error)?;
+        Ok(result.to_string())
+    }
+    /// Evaluate an authorized grasp with trusted disposable host callbacks.
+    pub fn check_grasp_feasibility(
+        &self,
+        request: &str,
+        goal: &str,
+        fk: js_sys::Function,
+        collision: js_sys::Function,
+        step: Option<js_sys::Function>,
+    ) -> Result<String, JsValue> {
+        let request: forma_core::observation::ObservationRequest =
+            serde_json::from_str(request).map_err(js_error)?;
+        if self.preview_request.as_ref() != Some(&serde_json::to_value(&request).map_err(js_error)?)
+        {
+            return Err(js_error("Preview scope must match trusted runtime scope"));
+        }
+        let goal: forma_core::grasp::GraspGoal = serde_json::from_str(goal).map_err(js_error)?;
+        let preview = forma_core::grasp::prepare(&self.execution, &self.config, &request, &goal)
+            .map_err(js_error)?;
+        let solved = match forma_core::ik::solve_scoped(
+            &self.config, &request, self.execution.observation_feedback().map_err(js_error)?,
+            goal.position_scene_m, goal.tool_z_scene,
+            |q| {
+                let input = serde_json::to_string(q).map_err(|e|Error::new("IK","scratch",&e.to_string()))?;
+                let raw = fk.call1(&JsValue::NULL,&JsValue::from_str(&input))
+                    .map_err(|e|Error::new("IK","scratch",&format!("{e:?}")))?;
+                let raw = raw.as_string().ok_or_else(||Error::new("IK","scratch","Missing pose"))?;
+                let pose: serde_json::Value = serde_json::from_str(&raw)
+                    .map_err(|e|Error::new("IK","scratch",&e.to_string()))?;
+                Ok(forma_core::ik::Pose{
+                    position:serde_json::from_value(pose["position"].clone()).map_err(|e|Error::new("IK","scratch",&e.to_string()))?,
+                    tool_z:serde_json::from_value(pose["tool_z"].clone()).map_err(|e|Error::new("IK","scratch",&e.to_string()))?,
+                })
+            },
+        ) {
+            Ok(solved)=>solved,
+            Err(error) if error.code=="IK"=>return Ok(serde_json::json!({"status":"ik_not_established","executed":false,"dynamic_grasp_verified":false,"path_verified":false,"runtime_revision":goal.expected_revision,"reason":error.message}).to_string()),
+            Err(error)=>return Err(js_error(error)),
+        };
+        let targets = serde_json::from_value(solved["targets"].clone()).map_err(js_error)?;
+        let mut result = forma_core::grasp::screen(&preview, &targets, |q| {
+            let input = serde_json::to_string(q)
+                .map_err(|e| Error::new("GRASP_FEASIBILITY", "scratch", &e.to_string()))?;
+            let raw = collision
+                .call1(&JsValue::NULL, &JsValue::from_str(&input))
+                .map_err(|e| Error::new("GRASP_FEASIBILITY", "scratch", &format!("{e:?}")))?;
+            serde_json::from_str(&raw.as_string().ok_or_else(|| {
+                Error::new("GRASP_FEASIBILITY", "scratch", "Missing collision sample")
+            })?)
+            .map_err(|e| Error::new("GRASP_FEASIBILITY", "scratch", &e.to_string()))
+        })
+        .map_err(js_error)?;
+        result["runtime_revision"] = serde_json::json!(goal.expected_revision);
+        result["epoch"] = serde_json::json!(goal.epoch);
+        result["ik"] = solved;
+        if goal.dynamic {
+            result["dynamic"] = if let Some(step) = step {
+                forma_core::grasp::dynamic_preview(
+                    &self.execution,
+                    &self.config,
+                    &request,
+                    &goal,
+                    &targets,
+                    &mut Engine(step),
+                    &self.geometry_bodies,
+                )
+                .map_err(js_error)?
+            } else {
+                serde_json::json!({"status":"unavailable","executed":false,"dynamic_grasp_verified":false,"reason":"Host did not supply an isolated integration-state copy"})
+            };
+        }
+        Ok(result.to_string())
+    }
     /// Construct a validated paused runtime around a low-level MuJoCo stepping binding.
     #[wasm_bindgen(constructor)]
     pub fn new(
@@ -53,6 +388,11 @@ impl Runtime {
             execution: Execution::new(&package, &task, &config, timestep, initial)
                 .map_err(js_error)?,
             engine: Engine(step),
+            config,
+            diagnostic_scope: None,
+            diagnostic_bodies: Default::default(),
+            geometry_bodies: Default::default(),
+            preview_request: None,
         })
     }
     /// Resume the Rust-owned simulation clock.
@@ -73,9 +413,38 @@ impl Runtime {
             .advance(seconds, &mut self.engine)
             .map_err(js_error)
     }
+    /// Project current physics feedback using a trusted host observation request.
+    pub fn observe(&self, request: &str) -> Result<String, JsValue> {
+        let mut request: forma_core::observation::ObservationRequest =
+            serde_json::from_str(request).map_err(js_error)?;
+        if let Some(revision) = self.execution.snapshot()["runtime_revision"].as_u64() {
+            request.identity.runtime_revision = revision;
+        }
+        let observation = request
+            .project_execution(&self.config, &self.execution)
+            .map_err(js_error)?;
+        serde_json::to_string(&observation).map_err(js_error)
+    }
     /// Read authoritative state, including completion receipts.
     pub fn snapshot(&self) -> String {
-        self.execution.snapshot().to_string()
+        let mut snapshot = self.execution.snapshot();
+        if self.diagnostic_scope.is_some() && snapshot["status"] == "faulted" {
+            snapshot["fault_diagnostic"] = self.diagnostic_value();
+            snapshot["feedback_valid"] = serde_json::json!(false);
+            snapshot.as_object_mut().unwrap().remove("feedback");
+            for key in ["requests", "receipts"] {
+                if let Some(receipts) = snapshot[key].as_array_mut() {
+                    for receipt in receipts {
+                        receipt.as_object_mut().unwrap().remove("feedback");
+                        receipt.as_object_mut().unwrap().remove("observations");
+                        if receipt.get("fault_diagnostic").is_some() {
+                            receipt["fault_diagnostic"] = self.diagnostic_value();
+                        }
+                    }
+                }
+            }
+        }
+        snapshot.to_string()
     }
 }
 
@@ -150,4 +519,56 @@ pub fn prepare_model(config: &str, xml: &str) -> Result<String, JsValue> {
     let c = serde_json::from_str(config).map_err(js_error)?;
     serde_json::to_string(&forma_core::physics::prepare(&c, xml).map_err(js_error)?)
         .map_err(js_error)
+}
+
+/// Audit recorded inventory, including hidden contents, without a physics engine.
+#[wasm_bindgen]
+pub fn audit_lifecycle(input: &str) -> Result<String, JsValue> {
+    forma_core::lifecycle::audit_json(input).map_err(js_error)
+}
+
+/// Rust-owned physical inventory for an opted-in simulation.
+#[wasm_bindgen]
+pub struct Lifecycle {
+    ledger: forma_core::lifecycle::Ledger,
+}
+
+#[wasm_bindgen]
+impl Lifecycle {
+    /// Start from an opening manifest with no events, or replay saved history.
+    #[wasm_bindgen(constructor)]
+    pub fn new(history: &str) -> Result<Lifecycle, JsValue> {
+        let history = serde_json::from_str(history).map_err(js_error)?;
+        let ledger = forma_core::lifecycle::Ledger::replay(history).map_err(js_error)?;
+        Ok(Self { ledger })
+    }
+
+    /// Commit one validated operation, returning the revision as a BigInt.
+    pub fn apply(&mut self, event: &str) -> Result<u64, JsValue> {
+        let event = serde_json::from_str(event).map_err(js_error)?;
+        self.ledger.apply(event).map_err(js_error)
+    }
+
+    /// Compare the host's full physical inventory with the current revision.
+    pub fn verify(&self, observed: &str) -> Result<(), JsValue> {
+        let observed: Vec<_> = serde_json::from_str(observed).map_err(js_error)?;
+        self.ledger.verify(&observed).map_err(js_error)
+    }
+
+    /// Return all contributing IDs, including the requested identity.
+    pub fn lineage(&self, id: &str) -> Result<String, JsValue> {
+        let ids = self.ledger.lineage(id).map_err(js_error)?;
+        serde_json::to_string(&ids).map_err(js_error)
+    }
+
+    /// Export history, active locations and the index of all identities.
+    pub fn snapshot(&self) -> Result<String, JsValue> {
+        serde_json::to_string(&self.ledger).map_err(js_error)
+    }
+}
+
+/// Run the portable virtual scheduler without a DOM, service or physics adapter.
+#[wasm_bindgen]
+pub fn factory(input: &str) -> String {
+    forma_core::factory::run_json(input)
 }

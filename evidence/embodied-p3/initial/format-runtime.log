@@ -1,0 +1,278 @@
+Diff in /tmp/forma-p3/crates/forma-core/src/execution.rs:218:
+         allowed_axes: std::collections::BTreeSet<String>,
+         allowed_actions: std::collections::BTreeSet<String>,
+     ) -> Result<Self, Error> {
+[31m-        if epoch.trim().is_empty() || epoch.len() > 128 || allowed_axes.is_empty()
+(B[m[32m+        if epoch.trim().is_empty()
+(B[m[32m+            || epoch.len() > 128
+(B[m[32m+            || allowed_axes.is_empty()
+(B[m             || allowed_actions.is_empty()
+         {
+             return Err(fail("Invalid interactive authorization"));
+Diff in /tmp/forma-p3/crates/forma-core/src/execution.rs:230:
+             "actions": []
+         });
+         let session = Interactive {
+[31m-            epoch, revision: 0, definitions: vec![], requests: BTreeMap::new(),
+(B[m[31m-            active: None, allowed_axes, allowed_actions,
+(B[m[32m+            epoch,
+(B[m[32m+            revision: 0,
+(B[m[32m+            definitions: vec![],
+(B[m[32m+            requests: BTreeMap::new(),
+(B[m[32m+            active: None,
+(B[m[32m+            allowed_axes,
+(B[m[32m+            allowed_actions,
+(B[m         };
+         Self::construct(package, &task, config, timestep, initial, Some(session))
+     }
+Diff in /tmp/forma-p3/crates/forma-core/src/execution.rs:303:
+             actions.push(validate_invocation(&definitions, &axes, &initial, call)?);
+         }
+         if let Some(session) = interactive.as_mut() {
+[31m-            if session.allowed_axes.iter().any(|id| !axes.iter().any(|a| &a.axis_id == id))
+(B[m[31m-                || session.allowed_actions.iter().any(|id| definitions.iter().filter(|a| &a.action_id == id).count() != 1)
+(B[m[32m+            if session
+(B[m[32m+                .allowed_axes
+(B[m[32m+                .iter()
+(B[m[32m+                .any(|id| !axes.iter().any(|a| &a.axis_id == id))
+(B[m[32m+                || session
+(B[m[32m+                    .allowed_actions
+(B[m[32m+                    .iter()
+(B[m[32m+                    .any(|id| definitions.iter().filter(|a| &a.action_id == id).count() != 1)
+(B[m             {
+                 return Err(fail("Unknown or ambiguous authorized capability"));
+             }
+Diff in /tmp/forma-p3/crates/forma-core/src/execution.rs:311:
+[31m-            for action in definitions.iter().filter(|a| session.allowed_actions.contains(&a.action_id)) {
+(B[m[31m-                let parameters = action.parameters.iter().map(|(id,p)| (id.clone(), p.minimum)).collect();
+(B[m[31m-                let validated = validate_invocation(&definitions, &axes, &initial, Invocation {
+(B[m[31m-                    action_id: action.action_id.clone(), parameters,
+(B[m[31m-                })?;
+(B[m[31m-                if validated.1.keys().any(|id| !session.allowed_axes.contains(id))
+(B[m[31m-                    || !action.completion.positions || action.completion.timeout_s > 30.0
+(B[m[32m+            for action in definitions
+(B[m[32m+                .iter()
+(B[m[32m+                .filter(|a| session.allowed_actions.contains(&a.action_id))
+(B[m[32m+            {
+(B[m[32m+                let parameters = action
+(B[m[32m+                    .parameters
+(B[m[32m+                    .iter()
+(B[m[32m+                    .map(|(id, p)| (id.clone(), p.minimum))
+(B[m[32m+                    .collect();
+(B[m[32m+                let validated = validate_invocation(
+(B[m[32m+                    &definitions,
+(B[m[32m+                    &axes,
+(B[m[32m+                    &initial,
+(B[m[32m+                    Invocation {
+(B[m[32m+                        action_id: action.action_id.clone(),
+(B[m[32m+                        parameters,
+(B[m[32m+                    },
+(B[m[32m+                )?;
+(B[m[32m+                if validated
+(B[m[32m+                    .1
+(B[m[32m+                    .keys()
+(B[m[32m+                    .any(|id| !session.allowed_axes.contains(id))
+(B[m[32m+                    || !action.completion.positions
+(B[m[32m+                    || action.completion.timeout_s > 30.0
+(B[m                 {
+                     return Err(fail("Unsupported or unauthorized interactive capability"));
+                 }
+Diff in /tmp/forma-p3/crates/forma-core/src/execution.rs:321:
+             }
+             session.definitions = definitions;
+         }
+[31m-        let status = if interactive.is_some() { "waiting_for_action" } else { "ready" };
+(B[m[32m+        let status = if interactive.is_some() {
+(B[m[32m+            "waiting_for_action"
+(B[m[32m+        } else {
+(B[m[32m+            "ready"
+(B[m[32m+        };
+(B[m         let mut result = Self {
+             limits: config["physical_limits"].clone(),
+             interactive,
+Diff in /tmp/forma-p3/crates/forma-core/src/execution.rs:349:
+     /// Discover the host-authorized package actions and their parameter constraints.
+     /// This reports declared capabilities; individual invocations still require validation.
+     pub fn interactive_capabilities(&self) -> Result<Value, Error> {
+[31m-        let session = self.interactive.as_ref().ok_or_else(|| fail("Not interactive"))?;
+(B[m[32m+        let session = self
+(B[m[32m+            .interactive
+(B[m[32m+            .as_ref()
+(B[m[32m+            .ok_or_else(|| fail("Not interactive"))?;
+(B[m         let actions: Vec<Value> = session.definitions.iter()
+             .filter(|a| session.allowed_actions.contains(&a.action_id))
+             .map(|a| json!({
+Diff in /tmp/forma-p3/crates/forma-core/src/execution.rs:364:
+     /// Accept one authorized action on the existing engine. Exact retries return
+     /// the original/current request receipt without stepping or dispatching twice.
+     pub fn dispatch(&mut self, request: ActionRequest) -> Result<Value, Error> {
+[31m-        let session = self.interactive.as_ref().ok_or_else(|| fail("Not interactive"))?;
+(B[m[31m-        if request.epoch != session.epoch || request.request_id.trim().is_empty()
+(B[m[31m-            || request.request_id.len() > 128 || request.parameters.values().any(|v| !v.is_finite())
+(B[m[32m+        let session = self
+(B[m[32m+            .interactive
+(B[m[32m+            .as_ref()
+(B[m[32m+            .ok_or_else(|| fail("Not interactive"))?;
+(B[m[32m+        if request.epoch != session.epoch
+(B[m[32m+            || request.request_id.trim().is_empty()
+(B[m[32m+            || request.request_id.len() > 128
+(B[m[32m+            || request.parameters.values().any(|v| !v.is_finite())
+(B[m         {
+             return Err(fail("Invalid action identity or parameters"));
+         }
+Diff in /tmp/forma-p3/crates/forma-core/src/execution.rs:376:
+             }
+             return Err(fail("Request ID reused with different payload"));
+         }
+[31m-        if self.status != "waiting_for_action" || request.expected_revision != session.revision
+(B[m[31m-            || session.requests.len() >= 256 || session.revision == u64::MAX
+(B[m[32m+        if self.status != "waiting_for_action"
+(B[m[32m+            || request.expected_revision != session.revision
+(B[m[32m+            || session.requests.len() >= 256
+(B[m[32m+            || session.revision == u64::MAX
+(B[m         {
+[31m-            return Err(fail("Runtime busy, terminal, stale or action budget exhausted"));
+(B[m[32m+            return Err(fail(
+(B[m[32m+                "Runtime busy, terminal, stale or action budget exhausted",
+(B[m[32m+            ));
+(B[m         }
+         if !session.allowed_actions.contains(&request.action_id) {
+             return Err(fail("Action not authorized"));
+Diff in /tmp/forma-p3/crates/forma-core/src/execution.rs:386:
+         }
+[31m-        let action = validate_invocation(&session.definitions, &self.axes, &self.feedback, Invocation {
+(B[m[31m-            action_id: request.action_id.clone(), parameters: request.parameters.clone(),
+(B[m[31m-        })?;
+(B[m[32m+        let action = validate_invocation(
+(B[m[32m+            &session.definitions,
+(B[m[32m+            &self.axes,
+(B[m[32m+            &self.feedback,
+(B[m[32m+            Invocation {
+(B[m[32m+                action_id: request.action_id.clone(),
+(B[m[32m+                parameters: request.parameters.clone(),
+(B[m[32m+            },
+(B[m[32m+        )?;
+(B[m         if !action.0.completion.positions || action.0.completion.timeout_s > 30.0 {
+[31m-            return Err(fail("Interactive action requires measured position completion and a bounded timeout"));
+(B[m[32m+            return Err(fail(
+(B[m[32m+                "Interactive action requires measured position completion and a bounded timeout",
+(B[m[32m+            ));
+(B[m         }
+         if action.1.keys().any(|id| !session.allowed_axes.contains(id)) {
+             return Err(fail("Action targets unauthorized axis"));
+Diff in /tmp/forma-p3/crates/forma-core/src/execution.rs:404:
+         let receipt = json!({"request_id":request.request_id,"action_id":request.action_id,
+             "status":"accepted","runtime_revision":session.revision,"time_s":self.feedback.time_s});
+         session.active = Some(request.request_id.clone());
+[31m-        session.requests.insert(request.request_id.clone(), (request, receipt.clone()));
+(B[m[32m+        session
+(B[m[32m+            .requests
+(B[m[32m+            .insert(request.request_id.clone(), (request, receipt.clone()));
+(B[m         Ok(receipt)
+     }
+ 
+Diff in /tmp/forma-p3/crates/forma-core/src/execution.rs:624:
+         if let Some(session) = &self.interactive {
+             report["epoch"] = json!(session.epoch);
+             report["runtime_revision"] = json!(session.revision);
+[31m-            report["requests"] = json!(session.requests.values().map(|(_, receipt)| receipt).collect::<Vec<_>>());
+(B[m[32m+            report["requests"] = json!(session
+(B[m[32m+                .requests
+(B[m[32m+                .values()
+(B[m[32m+                .map(|(_, receipt)| receipt)
+(B[m[32m+                .collect::<Vec<_>>());
+(B[m             report["feedback_valid"] = json!(self.status != "faulted");
+         }
+         report
+Diff in /tmp/forma-p3/crates/forma-core/tests/execution.rs:150:
+     assert_eq!(runtime.snapshot()["status"], "waiting_for_action");
+     let time = engine.time;
+     let steps = engine.steps;
+[31m-    assert_eq!(runtime.dispatch(first.clone()).unwrap()["status"], "completed");
+(B[m[32m+    assert_eq!(
+(B[m[32m+        runtime.dispatch(first.clone()).unwrap()["status"],
+(B[m[32m+        "completed"
+(B[m[32m+    );
+(B[m     assert!(runtime.dispatch(request("stale", 0, 2.0)).is_err());
+     assert!(runtime.dispatch(request("first", 0, 2.0)).is_err());
+     runtime.advance(0.1, &mut engine).unwrap();
+Diff in /tmp/forma-p3/crates/forma-core/tests/execution.rs:166:
+     assert_eq!(runtime.snapshot()["receipts"].as_array().unwrap().len(), 2);
+     runtime.cancel();
+     let revision = runtime.snapshot()["runtime_revision"].as_u64().unwrap();
+[31m-    assert!(runtime.dispatch(request("after-cancel", revision, 3.0)).is_err());
+(B[m[32m+    assert!(runtime
+(B[m[32m+        .dispatch(request("after-cancel", revision, 3.0))
+(B[m[32m+        .is_err());
+(B[m }
+ 
+Diff in /tmp/forma-p3/crates/forma-service/src/physics.rs:369:
+     use std::io::{BufRead, Write};
+ 
+     if args.len() != 2 {
+[31m-        return Err("Usage: forma-service interactive PACKAGE.json OBSERVATION_REQUEST.json".into());
+(B[m[32m+        return Err(
+(B[m[32m+            "Usage: forma-service interactive PACKAGE.json OBSERVATION_REQUEST.json".into(),
+(B[m[32m+        );
+(B[m     }
+     let package_path = Path::new(&args[0]);
+     let root = package_path.parent().unwrap_or(Path::new("."));
+Diff in /tmp/forma-p3/crates/forma-service/src/physics.rs:380:
+         .as_array()
+         .ok_or("Configuration must explicitly authorize interactive_actions")?
+         .iter()
+[31m-        .map(|v| v.as_str().map(str::to_owned).ok_or("Invalid action authorization"))
+(B[m[32m+        .map(|v| {
+(B[m[32m+            v.as_str()
+(B[m[32m+                .map(str::to_owned)
+(B[m[32m+                .ok_or("Invalid action authorization")
+(B[m[32m+        })
+(B[m         .collect::<Result<std::collections::BTreeSet<_>, _>>()?;
+     let mut engine = Engine::new(root, &config)?;
+     let dt = unsafe { (*engine.model).opt.timestep };
+Diff in /tmp/forma-p3/crates/forma-service/src/physics.rs:397:
+     request.project(&config, execution.observation_feedback()?)?;
+     let stdin = std::io::stdin();
+     let mut stdout = std::io::stdout().lock();
+[31m-    writeln!(stdout, "{}", json!({"ready":true,"host":"native-rust","engine_version":"3.3.7"}))?;
+(B[m[32m+    writeln!(
+(B[m[32m+        stdout,
+(B[m[32m+        "{}",
+(B[m[32m+        json!({"ready":true,"host":"native-rust","engine_version":"3.3.7"})
+(B[m[32m+    )?;
+(B[m     stdout.flush()?;
+     for line in stdin.lock().lines() {
+         let line = line?;
+Diff in /tmp/forma-p3/crates/forma-service/src/physics.rs:410:
+                 Some("observe") => {
+                     let snapshot = execution.snapshot();
+                     request.identity.runtime_revision = snapshot["runtime_revision"]
+[31m-                        .as_u64().ok_or("Missing runtime revision")?;
+(B[m[31m-                    let observation = request.project(&config, execution.observation_feedback()?)?;
+(B[m[31m-                    Ok(json!({"observation":observation,"capabilities":execution.interactive_capabilities()?}))
+(B[m[32m+                        .as_u64()
+(B[m[32m+                        .ok_or("Missing runtime revision")?;
+(B[m[32m+                    let observation =
+(B[m[32m+                        request.project(&config, execution.observation_feedback()?)?;
+(B[m[32m+                    Ok(
+(B[m[32m+                        json!({"observation":observation,"capabilities":execution.interactive_capabilities()?}),
+(B[m[32m+                    )
+(B[m                 }
+                 Some("capabilities") => Ok(execution.interactive_capabilities()?),
+                 Some("dispatch") => {
+Diff in /tmp/forma-p3/crates/forma-service/src/physics.rs:427:
+                         }
+                     }
+                     let snapshot = execution.snapshot();
+[31m-                    let current = snapshot["requests"].as_array()
+(B[m[31m-                        .and_then(|items| items.iter().find(|r| r["request_id"] == receipt["request_id"]))
+(B[m[32m+                    let current = snapshot["requests"]
+(B[m[32m+                        .as_array()
+(B[m[32m+                        .and_then(|items| {
+(B[m[32m+                            items
+(B[m[32m+                                .iter()
+(B[m[32m+                                .find(|r| r["request_id"] == receipt["request_id"])
+(B[m[32m+                        })
+(B[m                         .ok_or("Missing request receipt")?;
+                     Ok(json!({"receipt":current,"status":snapshot["status"]}))
+                 }

@@ -1,0 +1,22 @@
+{
+  "tested_sha": "0089da93bfb572d20f5c3530faa02b820f8dca5c",
+  "normalized_sources_match_build": {
+    "crates/forma-core/src/execution.rs": "f665ce6feaeddc7530f13a15dd268fc855ddd75eb601dadf8b4c37badc73fb01",
+    "crates/forma-core/src/observation.rs": "a01c43a7cd8afa8f21cc59e262d33b75432969225b0753835e62d17816aa2342",
+    "crates/forma-service/src/physics.rs": "76ac85063f9b5e78e5e4ff263a522fd2296e05722e76b2fe40a86844bf16ccba",
+    "crates/forma-wasm/src/lib.rs": "1b16c7c53b3d18e5ab98b84cec94c4f5a2b8683d7f323db37aa73543240ece6c",
+    "bindings/browser/index.js": "bc777eb3c230f80f120196ffbcba10f55f317468672b674149503acf0106136a"
+  },
+  "native_binary_sha256": "1f0491f4691f86e125336b9703d95b2bebf619039faa94f3e005444fb7598261",
+  "wasm_sha256": "82312b9e276b954155cc0706d2aff07c95b2ea6918ad01c77848addad44020c1",
+  "provider_calls": 0,
+  "engine_versions": {
+    "native": "3.3.7",
+    "wasm": "4.1.0"
+  },
+  "protocol_times": {
+    "protocol.json": "2026-12-10T18:04:05.121936+00:00",
+    "selection.json": "2026-12-10T18:06:25.134450+00:00",
+    "v3.json": "2026-12-10T18:06:25.134634+00:00"
+  }
+}

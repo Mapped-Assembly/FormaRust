@@ -1,0 +1,16 @@
+    Checking forma-core v0.1.0 (/tmp/forma61/crates/forma-core)
+    Checking forma-service v0.1.0 (/tmp/forma61/crates/forma-service)
+    Checking forma-wasm v0.1.0 (/tmp/forma61/crates/forma-wasm)
+error: float literals must have an integer part
+   --> crates/forma-core/tests/fault-diagnostics.rs:180:104
+    |
+180 |         sample.observations.insert(format!("penetration_pair_mm:[\"a{i:02}\",\"b\"]"),4.0+f64::from(i)*.1);
+    |                                                                                                        ^^
+    |
+help: must have an integer part
+    |
+180 |         sample.observations.insert(format!("penetration_pair_mm:[\"a{i:02}\",\"b\"]"),4.0+f64::from(i)*0.1);
+    |                                                                                                        +
+
+error: could not compile `forma-core` (test "fault-diagnostics") due to 1 previous error
+warning: build failed, waiting for other jobs to finish...

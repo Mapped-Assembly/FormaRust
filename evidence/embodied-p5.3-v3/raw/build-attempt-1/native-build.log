@@ -1,0 +1,14 @@
+   Compiling pkg-config v0.3.34
+   Compiling paste v1.0.15
+   Compiling tokio v1.54.1
+   Compiling serde v1.0.229
+   Compiling bytemuck v1.25.2
+   Compiling mujoco-rs v2.3.5+mj-3.3.7
+   Compiling serde_urlencoded v0.7.1
+   Compiling forma-core v0.1.0 (/home/isayah/forma-p53-v3/repo/crates/forma-core)
+   Compiling hyper v1.13.0
+   Compiling tower v0.5.3
+   Compiling hyper-util v0.1.21
+   Compiling axum v0.8.9
+   Compiling forma-service v0.1.0 (/home/isayah/forma-p53-v3/repo/crates/forma-service)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 10.82s

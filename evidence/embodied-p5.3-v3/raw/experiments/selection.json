@@ -1,0 +1,18 @@
+{
+  "selected": "hold-2n",
+  "scores": {
+    "hold-2n": [
+      -1,
+      0,
+      -3,
+      "hold-2n"
+    ],
+    "hold-5n": [
+      -1,
+      2,
+      -1,
+      "hold-5n"
+    ]
+  },
+  "rule": "Native tuning only: most retained lifts, then fewest terminal faults across all phases, then most closures, then lexical policy name."
+}

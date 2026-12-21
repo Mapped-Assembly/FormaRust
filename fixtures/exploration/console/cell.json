@@ -1,0 +1,20 @@
+{
+  "axes": {"inward": [27.5, 100], "forward": [32.5, 100], "downward": [28.5, 100]},
+  "capabilities": [
+    {
+      "axis": "inward", "tip": "sideRam", "body": "cueBar",
+      "contact": ["sidePad", "cueFace"], "probe": 7, "stroke": 17.5,
+      "during": [["sidePad", "cueFace", 1], ["cueFace", "sideSeat", 1], ["body:cueBar:x_mm", -52.4, -51.6]]
+    },
+    {
+      "axis": "forward", "tip": "frontRam", "body": "talkKey",
+      "contact": ["frontPad", "talkFace"], "probe": 8, "stroke": 22.5,
+      "during": [["frontPad", "talkFace", 1], ["talkFace", "frontSeat", 1], ["body:talkKey:y_mm", -37.4, -36.6]]
+    },
+    {
+      "axis": "downward", "tip": "upperRam", "body": "muteStrip",
+      "contact": ["upperPad", "muteFace"], "probe": 6, "stroke": 18.5,
+      "during": [["upperPad", "muteFace", 1], ["muteFace", "upperSeat", 1], ["body:muteStrip:z_mm", 57.6, 58.4]]
+    }
+  ]
+}

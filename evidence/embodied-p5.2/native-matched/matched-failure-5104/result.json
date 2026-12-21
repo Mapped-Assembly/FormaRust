@@ -1,0 +1,1086 @@
+{
+  "id": "matched-failure-5104",
+  "expected": "physical_fault",
+  "passed": true,
+  "latency_s": 0.4552653980208561,
+  "goal": {
+    "epoch": "so101-fixture",
+    "expected_revision": 1166,
+    "object_id": "part-8a07",
+    "position_scene_m": [
+      0.21729316158354683,
+      0.03481805693056787,
+      -0.01799623241974608
+    ],
+    "tool_z_scene": null,
+    "open_action_id": "open_gripper",
+    "open_parameters": {},
+    "close_action_id": "close_gripper",
+    "close_parameters": {
+      "position": -5.0
+    },
+    "dynamic": true
+  },
+  "prediction": {
+    "contact_telemetry_complete": true,
+    "dynamic": {
+      "batches": 135,
+      "dynamic_grasp_verified": false,
+      "executed": false,
+      "integration_state_copy": "mj_copyData",
+      "limitations": [
+        "conditional isolated simulation",
+        "no lift or retention test",
+        "not a collision-free path or real-world certificate"
+      ],
+      "live_state_changed": false,
+      "maximum_batches": 750,
+      "maximum_physics_steps": 10000,
+      "maximum_simulated_seconds": 15.0,
+      "path_verified": false,
+      "physics_steps": 1327,
+      "preview_only": true,
+      "simulated_seconds": 2.6519999999997084,
+      "stages": [
+        {
+          "fault_diagnostic": null,
+          "preview_time_s": 0.20199999999997775,
+          "stage": "opening",
+          "status": "completed",
+          "target_contact_completed": false
+        },
+        {
+          "fault_diagnostic": null,
+          "preview_time_s": 0.4039999999999555,
+          "stage": "reaching",
+          "status": "completed",
+          "target_contact_completed": false
+        },
+        {
+          "fault_diagnostic": {
+            "action_id": "close_gripper",
+            "code": "penetration_limit",
+            "epoch": "so101-fixture",
+            "fault_revision": 2496,
+            "feedback_valid": false,
+            "last_valid_revision": 2495,
+            "last_valid_time_s": 4.979999999999674,
+            "message": "EXECUTION at runtime: Physical penetration limit exceeded",
+            "penetration": {
+              "known_violating_pair_count": 1,
+              "limit_mm": 3.0,
+              "measured_max_mm": 3.0285687578314664,
+              "normal_force_semantics": "aggregate_pair_normal_force_n",
+              "pair_telemetry_complete": true,
+              "truncated": false,
+              "violating_pairs": [
+                {
+                  "geometry_pair": [
+                    "part-8a07_geom",
+                    "table"
+                  ],
+                  "normal_force_n": 14.68341318024753,
+                  "penetration_mm": 3.0285687578314664,
+                  "scoped_body_pair": [
+                    "part-8a07",
+                    null
+                  ]
+                }
+              ],
+              "withheld_pair_count": 0
+            },
+            "request_id": "preview-2",
+            "sample_time_s": 4.981999999999673,
+            "source": "rejected_physics_sample",
+            "version": 1
+          },
+          "preview_time_s": 2.6519999999997084,
+          "stage": "closing",
+          "status": "faulted",
+          "target_contact_completed": false
+        }
+      ],
+      "status": "predicted_physical_fault"
+    },
+    "dynamic_grasp_verified": false,
+    "epoch": "so101-fixture",
+    "executed": false,
+    "first_bilateral_fraction": null,
+    "first_excess": {
+      "distance_m": -0.0030614624713456062,
+      "geometry_pair": [
+        "fixture_geom_43",
+        "part-8a07_geom"
+      ],
+      "geometry_pair_withheld": false,
+      "penetration_mm": 3.0614624713456062,
+      "sample_index": 148
+    },
+    "first_robot_interference": null,
+    "ik": {
+      "direction_error": 0.0,
+      "executed": false,
+      "path_verified": false,
+      "position_error_m": 0.0,
+      "reachable": true,
+      "targets": {
+        "elbow_flex": 23.520945633299338,
+        "shoulder_lift": -5.304859726231704,
+        "shoulder_pan": -2.0068050244130458,
+        "wrist_flex": 71.82377071533699,
+        "wrist_roll": 86.87720250046718
+      }
+    },
+    "last_sample_sides": [
+      false,
+      true
+    ],
+    "limitations": [
+      "object poses frozen",
+      "no dynamics or force prediction",
+      "no approach trajectory validation",
+      "first bilateral overlap is a candidate, not a stable grasp"
+    ],
+    "maximum_sampled_penetration_mm": 3.0614624713456062,
+    "maximum_samples": 181,
+    "object_environment_overlap_mm": 0.06120156801461482,
+    "open_pose_target_overlap": false,
+    "path_verified": false,
+    "penetration_limit_mm": 3.0,
+    "runtime_revision": 1166,
+    "samples": 149,
+    "sampling": "frozen_world_kinematic_closure",
+    "sides_seen": [
+      false,
+      true
+    ],
+    "status": "geometric_interference"
+  },
+  "read_only_observation": true,
+  "repeat_identical": true,
+  "invalid_query_rejections": [
+    {
+      "change": {
+        "expected_revision": 1167
+      },
+      "error": "GRASP_FEASIBILITY at preview: Stale grasp query or runtime not idle"
+    },
+    {
+      "change": {
+        "epoch": "invalid"
+      },
+      "error": "GRASP_FEASIBILITY at preview: Stale grasp query or runtime not idle"
+    },
+    {
+      "change": {
+        "object_id": "not-authorized"
+      },
+      "error": "GRASP_FEASIBILITY at preview: Object outside authorized scope"
+    },
+    {
+      "change": {
+        "open_action_id": "not-authorized"
+      },
+      "error": "EXECUTION at runtime: Runtime not idle or action not authorized"
+    },
+    {
+      "change": {
+        "close_parameters": {
+          "not-a-parameter": 1
+        }
+      },
+      "error": "EXECUTION at runtime: Missing parameter"
+    }
+  ],
+  "actual": {
+    "ok": true,
+    "result": {
+      "cartesian_direction_error": null,
+      "cartesian_error_m": null,
+      "cartesian_verified": null,
+      "completion": null,
+      "feedback_valid": false,
+      "observation": null,
+      "receipt": {
+        "action_id": "close_gripper",
+        "error": "EXECUTION at runtime: Physical penetration limit exceeded",
+        "fault_diagnostic": {
+          "action_id": "close_gripper",
+          "code": "penetration_limit",
+          "epoch": "so101-fixture",
+          "fault_revision": 2496,
+          "feedback_valid": false,
+          "last_valid_revision": 2495,
+          "last_valid_time_s": 4.979999999999674,
+          "message": "EXECUTION at runtime: Physical penetration limit exceeded",
+          "penetration": {
+            "known_violating_pair_count": 1,
+            "limit_mm": 3.0,
+            "measured_max_mm": 3.0285687578314664,
+            "normal_force_semantics": "aggregate_pair_normal_force_n",
+            "pair_telemetry_complete": true,
+            "truncated": false,
+            "violating_pairs": [
+              {
+                "geometry_pair": [
+                  "part-8a07_geom",
+                  "table"
+                ],
+                "normal_force_n": 14.68341318024753,
+                "penetration_mm": 3.0285687578314664,
+                "scoped_body_pair": [
+                  "part-8a07",
+                  null
+                ]
+              }
+            ],
+            "withheld_pair_count": 0
+          },
+          "request_id": "matched-2",
+          "sample_time_s": 4.981999999999673,
+          "source": "rejected_physics_sample",
+          "version": 1
+        },
+        "feedback_valid": false,
+        "request_id": "matched-2",
+        "runtime_revision": 2496,
+        "status": "faulted",
+        "time_s": 4.979999999999674
+      },
+      "recorded_observations": [],
+      "status": "faulted"
+    }
+  },
+  "matched_stages": [
+    {
+      "ok": true,
+      "result": {
+        "cartesian_direction_error": null,
+        "cartesian_error_m": null,
+        "cartesian_verified": null,
+        "completion": {
+          "action_id": "open_gripper",
+          "contact_object": null,
+          "dwell_s": 0.19999999999997797,
+          "status": "completed",
+          "time_s": 2.529999999999943
+        },
+        "feedback_valid": true,
+        "observation": {
+          "axes": {
+            "elbow_flex": {
+              "max_rate": 30.0,
+              "maximum": 96.82986737710912,
+              "minimum": -96.82986737710912,
+              "position": 23.520968544793735,
+              "unit": "degree"
+            },
+            "gripper": {
+              "max_rate": 45.0,
+              "maximum": 99.99999702094436,
+              "minimum": -9.999832398418258,
+              "position": 84.99979883022114,
+              "unit": "degree"
+            },
+            "shoulder_lift": {
+              "max_rate": 30.0,
+              "maximum": 100.00000275052231,
+              "minimum": -100.00000275052231,
+              "position": -5.304868752481035,
+              "unit": "degree"
+            },
+            "shoulder_pan": {
+              "max_rate": 30.0,
+              "maximum": 109.99987525598623,
+              "minimum": -109.99987525598623,
+              "position": -2.0068044088388723,
+              "unit": "degree"
+            },
+            "wrist_flex": {
+              "max_rate": 30.0,
+              "maximum": 94.99984017946129,
+              "minimum": -94.99984017946129,
+              "position": 71.82378891548838,
+              "unit": "degree"
+            },
+            "wrist_roll": {
+              "max_rate": 30.0,
+              "maximum": 162.78912971598044,
+              "minimum": -157.21086991836626,
+              "position": 86.87720053687069,
+              "unit": "degree"
+            }
+          },
+          "capabilities": {
+            "motion_tools": [],
+            "read_tools": [
+              "observe",
+              "inspect_object",
+              "get_capabilities",
+              "get_contacts"
+            ]
+          },
+          "contact_pair_force_n": [
+            0.24525000000000075,
+            0.24525000000000002,
+            0.19619999999999999
+          ],
+          "contact_pairs": [
+            [
+              "part-7ef1_geom",
+              "table"
+            ],
+            [
+              "part-8a07_geom",
+              "table"
+            ],
+            [
+              "part-b3f5_geom",
+              "table"
+            ]
+          ],
+          "frame": {
+            "model_frame": "mujoco-world",
+            "rotation": [
+              [
+                1.0,
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                -1.0,
+                0.0
+              ]
+            ],
+            "scene_frame": "scene-world",
+            "translation_m": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "grasped_object": null,
+          "gripper": {
+            "gripper": {
+              "max_rate": 45.0,
+              "maximum": 99.99999702094436,
+              "minimum": -9.999832398418258,
+              "position": 84.99979883022114,
+              "unit": "degree"
+            }
+          },
+          "gripper_contact_force_n": {
+            "part-7ef1": [
+              0.0,
+              0.0
+            ],
+            "part-8a07": [
+              0.0,
+              0.0
+            ],
+            "part-b3f5": [
+              0.0,
+              0.0
+            ]
+          },
+          "identity": {
+            "configuration_sha256": "7548e14aa06bb4d19185480082a1dab09c791fd33134ab38f9d36efafb3a45a0",
+            "epoch": "so101-fixture",
+            "runtime_revision": 1268,
+            "scene_revision": 0
+          },
+          "normal_force_n": {
+            "bin_floor": 0.0,
+            "bin_x_neg": 0.0,
+            "bin_x_pos": 0.0,
+            "bin_y_neg": 0.0,
+            "bin_y_pos": 0.0,
+            "camera_box1": 0.0,
+            "camera_box2": 0.0,
+            "fixed_jaw_box1": 0.0,
+            "fixed_jaw_box2": 0.0,
+            "fixed_jaw_box3": 0.0,
+            "fixed_jaw_box4": 0.0,
+            "fixed_jaw_box5": 0.0,
+            "fixed_jaw_box6": 0.0,
+            "fixed_jaw_box7": 0.0,
+            "fixed_jaw_sph_tip1": 0.0,
+            "fixed_jaw_sph_tip2": 0.0,
+            "fixed_jaw_sph_tip3": 0.0,
+            "fixture_geom_0": 0.0,
+            "fixture_geom_1": 0.0,
+            "fixture_geom_10": 0.0,
+            "fixture_geom_11": 0.0,
+            "fixture_geom_12": 0.0,
+            "fixture_geom_13": 0.0,
+            "fixture_geom_14": 0.0,
+            "fixture_geom_15": 0.0,
+            "fixture_geom_16": 0.0,
+            "fixture_geom_17": 0.0,
+            "fixture_geom_18": 0.0,
+            "fixture_geom_19": 0.0,
+            "fixture_geom_2": 0.0,
+            "fixture_geom_20": 0.0,
+            "fixture_geom_21": 0.0,
+            "fixture_geom_22": 0.0,
+            "fixture_geom_23": 0.0,
+            "fixture_geom_24": 0.0,
+            "fixture_geom_3": 0.0,
+            "fixture_geom_30": 0.0,
+            "fixture_geom_36": 0.0,
+            "fixture_geom_4": 0.0,
+            "fixture_geom_41": 0.0,
+            "fixture_geom_42": 0.0,
+            "fixture_geom_43": 0.0,
+            "fixture_geom_5": 0.0,
+            "fixture_geom_6": 0.0,
+            "fixture_geom_7": 0.0,
+            "fixture_geom_8": 0.0,
+            "fixture_geom_9": 0.0,
+            "moving_jaw_box1": 0.0,
+            "moving_jaw_box2": 0.0,
+            "moving_jaw_box3": 0.0,
+            "moving_jaw_sph_tip1": 0.0,
+            "moving_jaw_sph_tip2": 0.0,
+            "moving_jaw_sph_tip3": 0.0,
+            "part-7ef1_geom": 0.24525000000000075,
+            "part-8a07_geom": 0.24525000000000002,
+            "part-b3f5_geom": 0.19619999999999999,
+            "table": 0.6867000000000008,
+            "wrist_camera_lens": 0.0,
+            "wrist_camera_pcb": 0.0
+          },
+          "objects": {
+            "fixed-jaw": {
+              "angular_speed_rad_s": 2.0932625318656486e-09,
+              "asset_id": "fixed-jaw-asset",
+              "asset_version": null,
+              "body_origin_scene_m": [
+                0.21632657102560965,
+                0.13294601515263182,
+                -0.006041327184374768
+              ],
+              "cloud_version_id": null,
+              "dimensions_xyz_m": [
+                0.07,
+                0.12,
+                0.04
+              ],
+              "linear_speed_m_s": 3.1028273189958786e-10,
+              "name": "fixed-jaw",
+              "rotation_scene_xyzw": [
+                -0.516584071872017,
+                0.4828592821197489,
+                0.4824879827024938,
+                0.5169073001096092
+              ],
+              "source_digest": "1382da65c4e5714a7cb3124b63f8474be3613648194bda1840318e2bccbbc1f8"
+            },
+            "moving-jaw": {
+              "angular_speed_rad_s": 2.0934572438582955e-09,
+              "asset_id": "moving-jaw-asset",
+              "asset_version": null,
+              "body_origin_scene_m": [
+                0.19892965605810486,
+                0.1095575910826168,
+                -0.02747422174237951
+              ],
+              "cloud_version_id": null,
+              "dimensions_xyz_m": [
+                0.04,
+                0.1,
+                0.04
+              ],
+              "linear_speed_m_s": 3.3405358090917223e-10,
+              "name": "moving-jaw",
+              "rotation_scene_xyzw": [
+                0.4613279324926613,
+                0.5031145612981062,
+                0.49351921122962245,
+                0.5389722303228174
+              ],
+              "source_digest": "8e7422a678c83c140a1c0ccf8e818a5710ef5cf4905743d0d44ecbe5ed804086"
+            },
+            "part-7ef1": {
+              "angular_speed_rad_s": 0.0,
+              "asset_id": "part-7ef1-asset",
+              "asset_version": null,
+              "body_origin_scene_m": [
+                0.27,
+                0.014938798431985385,
+                -0.1
+              ],
+              "cloud_version_id": null,
+              "dimensions_xyz_m": [
+                0.03,
+                0.03,
+                0.03
+              ],
+              "linear_speed_m_s": 2.660239214623757e-16,
+              "name": "orange block",
+              "rotation_scene_xyzw": [
+                -0.7071067811865475,
+                0.0,
+                0.0,
+                0.7071067811865476
+              ],
+              "source_digest": "266776526d4ae63a3eb1cb8691363d34380c73800ad62fcb34a2b1f6212e0064"
+            },
+            "part-8a07": {
+              "angular_speed_rad_s": 5.734817482620205e-16,
+              "asset_id": "part-8a07-asset",
+              "asset_version": null,
+              "body_origin_scene_m": [
+                0.2174,
+                0.014938798431985385,
+                -0.017999999999903742
+              ],
+              "cloud_version_id": null,
+              "dimensions_xyz_m": [
+                0.03,
+                0.03,
+                0.03
+              ],
+              "linear_speed_m_s": 2.461786819257411e-16,
+              "name": "blue block",
+              "rotation_scene_xyzw": [
+                -0.7071067811865475,
+                -2.721124831236614e-19,
+                -6.243254145807216e-19,
+                0.7071067811865476
+              ],
+              "source_digest": "e998026f79b6c3a1a8099c56a14ea1fb52d0e77b85c470d24eaf223f27d0550b"
+            },
+            "part-b3f5": {
+              "angular_speed_rad_s": 1.3511777698573645e-15,
+              "asset_id": "part-b3f5-asset",
+              "asset_version": null,
+              "body_origin_scene_m": [
+                0.285,
+                0.012938798431985385,
+                0.1200000000000103
+              ],
+              "cloud_version_id": null,
+              "dimensions_xyz_m": [
+                0.026,
+                0.026,
+                0.026
+              ],
+              "linear_speed_m_s": 2.5089571445698333e-16,
+              "name": "purple block",
+              "rotation_scene_xyzw": [
+                -0.7071067811865475,
+                1.1330322859528073e-18,
+                -1.132996438230454e-18,
+                0.7071067811865476
+              ],
+              "source_digest": "976d1da4e9ff2c546f1f0ccd2c039f0d5211304df5df38f7c7700e227ea8c23a"
+            },
+            "target": {
+              "angular_speed_rad_s": 0.0,
+              "asset_id": "target-asset",
+              "asset_version": null,
+              "body_origin_scene_m": [
+                0.2029,
+                0.0,
+                0.0923
+              ],
+              "cloud_version_id": null,
+              "dimensions_xyz_m": [
+                0.09000000000000001,
+                0.044,
+                0.09000000000000001
+              ],
+              "linear_speed_m_s": 0.0,
+              "name": "green open-top container",
+              "rotation_scene_xyzw": [
+                -0.7071067811865475,
+                0.0,
+                0.0,
+                0.7071067811865476
+              ],
+              "source_digest": "3d616f0b8921279607e72fd248a8fe53a648600a48f22c82f7bbbed13a9e26e3"
+            }
+          },
+          "scene_id": "so101-manipulation",
+          "source": "simulated_feedback",
+          "tcp_rotation_scene_xyzw": [
+            -0.516584071872017,
+            0.4828592821197489,
+            0.4824879827024938,
+            0.5169073001096092
+          ],
+          "tcp_scene_m": [
+            0.21729304600251814,
+            0.034818027483664776,
+            -0.017996226395913813
+          ],
+          "time_s": 2.529999999999943,
+          "version": 1
+        },
+        "receipt": {
+          "action_id": "open_gripper",
+          "error": null,
+          "feedback_valid": true,
+          "request_id": "matched-0",
+          "runtime_revision": 1268,
+          "status": "completed",
+          "time_s": 2.529999999999943
+        },
+        "recorded_observations": [],
+        "status": "waiting_for_action"
+      }
+    },
+    {
+      "ok": true,
+      "result": {
+        "cartesian_direction_error": null,
+        "cartesian_error_m": null,
+        "cartesian_verified": null,
+        "completion": {
+          "action_id": "arm_joints",
+          "contact_object": null,
+          "dwell_s": 0.19999999999997797,
+          "status": "completed",
+          "time_s": 2.7319999999999207
+        },
+        "feedback_valid": true,
+        "observation": {
+          "axes": {
+            "elbow_flex": {
+              "max_rate": 30.0,
+              "maximum": 96.82986737710912,
+              "minimum": -96.82986737710912,
+              "position": 23.540078084700216,
+              "unit": "degree"
+            },
+            "gripper": {
+              "max_rate": 45.0,
+              "maximum": 99.99999702094436,
+              "minimum": -9.999832398418258,
+              "position": 84.99979883926729,
+              "unit": "degree"
+            },
+            "shoulder_lift": {
+              "max_rate": 30.0,
+              "maximum": 100.00000275052231,
+              "minimum": -100.00000275052231,
+              "position": -5.282835874549596,
+              "unit": "degree"
+            },
+            "shoulder_pan": {
+              "max_rate": 30.0,
+              "maximum": 109.99987525598623,
+              "minimum": -109.99987525598623,
+              "position": -2.006805014190924,
+              "unit": "degree"
+            },
+            "wrist_flex": {
+              "max_rate": 30.0,
+              "maximum": 94.99984017946129,
+              "minimum": -94.99984017946129,
+              "position": 71.82340610541088,
+              "unit": "degree"
+            },
+            "wrist_roll": {
+              "max_rate": 30.0,
+              "maximum": 162.78912971598044,
+              "minimum": -157.21086991836626,
+              "position": 86.87720196289173,
+              "unit": "degree"
+            }
+          },
+          "capabilities": {
+            "motion_tools": [],
+            "read_tools": [
+              "observe",
+              "inspect_object",
+              "get_capabilities",
+              "get_contacts"
+            ]
+          },
+          "contact_pair_force_n": [
+            0.2452499999999999,
+            0.24525000000000002,
+            0.1962
+          ],
+          "contact_pairs": [
+            [
+              "part-7ef1_geom",
+              "table"
+            ],
+            [
+              "part-8a07_geom",
+              "table"
+            ],
+            [
+              "part-b3f5_geom",
+              "table"
+            ]
+          ],
+          "frame": {
+            "model_frame": "mujoco-world",
+            "rotation": [
+              [
+                1.0,
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                -1.0,
+                0.0
+              ]
+            ],
+            "scene_frame": "scene-world",
+            "translation_m": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "grasped_object": null,
+          "gripper": {
+            "gripper": {
+              "max_rate": 45.0,
+              "maximum": 99.99999702094436,
+              "minimum": -9.999832398418258,
+              "position": 84.99979883926729,
+              "unit": "degree"
+            }
+          },
+          "gripper_contact_force_n": {
+            "part-7ef1": [
+              0.0,
+              0.0
+            ],
+            "part-8a07": [
+              0.0,
+              0.0
+            ],
+            "part-b3f5": [
+              0.0,
+              0.0
+            ]
+          },
+          "identity": {
+            "configuration_sha256": "7548e14aa06bb4d19185480082a1dab09c791fd33134ab38f9d36efafb3a45a0",
+            "epoch": "so101-fixture",
+            "runtime_revision": 1370,
+            "scene_revision": 0
+          },
+          "normal_force_n": {
+            "bin_floor": 0.0,
+            "bin_x_neg": 0.0,
+            "bin_x_pos": 0.0,
+            "bin_y_neg": 0.0,
+            "bin_y_pos": 0.0,
+            "camera_box1": 0.0,
+            "camera_box2": 0.0,
+            "fixed_jaw_box1": 0.0,
+            "fixed_jaw_box2": 0.0,
+            "fixed_jaw_box3": 0.0,
+            "fixed_jaw_box4": 0.0,
+            "fixed_jaw_box5": 0.0,
+            "fixed_jaw_box6": 0.0,
+            "fixed_jaw_box7": 0.0,
+            "fixed_jaw_sph_tip1": 0.0,
+            "fixed_jaw_sph_tip2": 0.0,
+            "fixed_jaw_sph_tip3": 0.0,
+            "fixture_geom_0": 0.0,
+            "fixture_geom_1": 0.0,
+            "fixture_geom_10": 0.0,
+            "fixture_geom_11": 0.0,
+            "fixture_geom_12": 0.0,
+            "fixture_geom_13": 0.0,
+            "fixture_geom_14": 0.0,
+            "fixture_geom_15": 0.0,
+            "fixture_geom_16": 0.0,
+            "fixture_geom_17": 0.0,
+            "fixture_geom_18": 0.0,
+            "fixture_geom_19": 0.0,
+            "fixture_geom_2": 0.0,
+            "fixture_geom_20": 0.0,
+            "fixture_geom_21": 0.0,
+            "fixture_geom_22": 0.0,
+            "fixture_geom_23": 0.0,
+            "fixture_geom_24": 0.0,
+            "fixture_geom_3": 0.0,
+            "fixture_geom_30": 0.0,
+            "fixture_geom_36": 0.0,
+            "fixture_geom_4": 0.0,
+            "fixture_geom_41": 0.0,
+            "fixture_geom_42": 0.0,
+            "fixture_geom_43": 0.0,
+            "fixture_geom_5": 0.0,
+            "fixture_geom_6": 0.0,
+            "fixture_geom_7": 0.0,
+            "fixture_geom_8": 0.0,
+            "fixture_geom_9": 0.0,
+            "moving_jaw_box1": 0.0,
+            "moving_jaw_box2": 0.0,
+            "moving_jaw_box3": 0.0,
+            "moving_jaw_sph_tip1": 0.0,
+            "moving_jaw_sph_tip2": 0.0,
+            "moving_jaw_sph_tip3": 0.0,
+            "part-7ef1_geom": 0.2452499999999999,
+            "part-8a07_geom": 0.24525000000000002,
+            "part-b3f5_geom": 0.1962,
+            "table": 0.6867,
+            "wrist_camera_lens": 0.0,
+            "wrist_camera_pcb": 0.0
+          },
+          "objects": {
+            "fixed-jaw": {
+              "angular_speed_rad_s": 2.269710671124674e-05,
+              "asset_id": "fixed-jaw-asset",
+              "asset_version": null,
+              "body_origin_scene_m": [
+                0.21630045064146106,
+                0.13284616268198862,
+                -0.006040413811849745
+              ],
+              "cloud_version_id": null,
+              "dimensions_xyz_m": [
+                0.07,
+                0.12,
+                0.04
+              ],
+              "linear_speed_m_s": 3.32203304999455e-06,
+              "name": "fixed-jaw",
+              "rotation_scene_xyzw": [
+                -0.5164188239836714,
+                0.483048904002669,
+                0.4822981985482348,
+                0.5170723375450186
+              ],
+              "source_digest": "1382da65c4e5714a7cb3124b63f8474be3613648194bda1840318e2bccbbc1f8"
+            },
+            "moving-jaw": {
+              "angular_speed_rad_s": 2.2697478467339723e-05,
+              "asset_id": "moving-jaw-asset",
+              "asset_version": null,
+              "body_origin_scene_m": [
+                0.19888691105103884,
+                0.1094695789926525,
+                -0.027472725258547707
+              ],
+              "cloud_version_id": null,
+              "dimensions_xyz_m": [
+                0.04,
+                0.1,
+                0.04
+              ],
+              "linear_speed_m_s": 3.462353918210403e-06,
+              "name": "moving-jaw",
+              "rotation_scene_xyzw": [
+                0.4615000441945433,
+                0.5029566949053711,
+                0.49332131322498557,
+                0.5391533679541246
+              ],
+              "source_digest": "8e7422a678c83c140a1c0ccf8e818a5710ef5cf4905743d0d44ecbe5ed804086"
+            },
+            "part-7ef1": {
+              "angular_speed_rad_s": 0.0,
+              "asset_id": "part-7ef1-asset",
+              "asset_version": null,
+              "body_origin_scene_m": [
+                0.27,
+                0.014938798431985385,
+                -0.1
+              ],
+              "cloud_version_id": null,
+              "dimensions_xyz_m": [
+                0.03,
+                0.03,
+                0.03
+              ],
+              "linear_speed_m_s": 2.904488280041283e-16,
+              "name": "orange block",
+              "rotation_scene_xyzw": [
+                -0.7071067811865475,
+                0.0,
+                0.0,
+                0.7071067811865476
+              ],
+              "source_digest": "266776526d4ae63a3eb1cb8691363d34380c73800ad62fcb34a2b1f6212e0064"
+            },
+            "part-8a07": {
+              "angular_speed_rad_s": 3.93826922106371e-16,
+              "asset_id": "part-8a07-asset",
+              "asset_version": null,
+              "body_origin_scene_m": [
+                0.2174,
+                0.014938798431985385,
+                -0.017999999999903742
+              ],
+              "cloud_version_id": null,
+              "dimensions_xyz_m": [
+                0.03,
+                0.03,
+                0.03
+              ],
+              "linear_speed_m_s": 2.4376760505638053e-16,
+              "name": "blue block",
+              "rotation_scene_xyzw": [
+                -0.7071067811865475,
+                -2.0639792901660984e-18,
+                1.1675414021646639e-18,
+                0.7071067811865476
+              ],
+              "source_digest": "e998026f79b6c3a1a8099c56a14ea1fb52d0e77b85c470d24eaf223f27d0550b"
+            },
+            "part-b3f5": {
+              "angular_speed_rad_s": 1.061671224326586e-15,
+              "asset_id": "part-b3f5-asset",
+              "asset_version": null,
+              "body_origin_scene_m": [
+                0.285,
+                0.012938798431985385,
+                0.1200000000000103
+              ],
+              "cloud_version_id": null,
+              "dimensions_xyz_m": [
+                0.026,
+                0.026,
+                0.026
+              ],
+              "linear_speed_m_s": 2.4805363706932266e-16,
+              "name": "purple block",
+              "rotation_scene_xyzw": [
+                -0.7071067811865475,
+                1.7217104680088554e-19,
+                -1.7213519908027006e-19,
+                0.7071067811865476
+              ],
+              "source_digest": "976d1da4e9ff2c546f1f0ccd2c039f0d5211304df5df38f7c7700e227ea8c23a"
+            },
+            "target": {
+              "angular_speed_rad_s": 0.0,
+              "asset_id": "target-asset",
+              "asset_version": null,
+              "body_origin_scene_m": [
+                0.2029,
+                0.0,
+                0.0923
+              ],
+              "cloud_version_id": null,
+              "dimensions_xyz_m": [
+                0.09000000000000001,
+                0.044,
+                0.09000000000000001
+              ],
+              "linear_speed_m_s": 0.0,
+              "name": "green open-top container",
+              "rotation_scene_xyzw": [
+                -0.7071067811865475,
+                0.0,
+                0.0,
+                0.7071067811865476
+              ],
+              "source_digest": "3d616f0b8921279607e72fd248a8fe53a648600a48f22c82f7bbbed13a9e26e3"
+            }
+          },
+          "scene_id": "so101-manipulation",
+          "source": "simulated_feedback",
+          "tcp_rotation_scene_xyzw": [
+            -0.5164188239836714,
+            0.483048904002669,
+            0.4822981985482348,
+            0.5170723375450186
+          ],
+          "tcp_scene_m": [
+            0.21719716045865542,
+            0.034717214910020305,
+            -0.01799286852500613
+          ],
+          "time_s": 2.7319999999999207,
+          "version": 1
+        },
+        "receipt": {
+          "action_id": "arm_joints",
+          "error": null,
+          "feedback_valid": true,
+          "request_id": "matched-1",
+          "runtime_revision": 1370,
+          "status": "completed",
+          "time_s": 2.7319999999999207
+        },
+        "recorded_observations": [],
+        "status": "waiting_for_action"
+      }
+    },
+    {
+      "ok": true,
+      "result": {
+        "cartesian_direction_error": null,
+        "cartesian_error_m": null,
+        "cartesian_verified": null,
+        "completion": null,
+        "feedback_valid": false,
+        "observation": null,
+        "receipt": {
+          "action_id": "close_gripper",
+          "error": "EXECUTION at runtime: Physical penetration limit exceeded",
+          "fault_diagnostic": {
+            "action_id": "close_gripper",
+            "code": "penetration_limit",
+            "epoch": "so101-fixture",
+            "fault_revision": 2496,
+            "feedback_valid": false,
+            "last_valid_revision": 2495,
+            "last_valid_time_s": 4.979999999999674,
+            "message": "EXECUTION at runtime: Physical penetration limit exceeded",
+            "penetration": {
+              "known_violating_pair_count": 1,
+              "limit_mm": 3.0,
+              "measured_max_mm": 3.0285687578314664,
+              "normal_force_semantics": "aggregate_pair_normal_force_n",
+              "pair_telemetry_complete": true,
+              "truncated": false,
+              "violating_pairs": [
+                {
+                  "geometry_pair": [
+                    "part-8a07_geom",
+                    "table"
+                  ],
+                  "normal_force_n": 14.68341318024753,
+                  "penetration_mm": 3.0285687578314664,
+                  "scoped_body_pair": [
+                    "part-8a07",
+                    null
+                  ]
+                }
+              ],
+              "withheld_pair_count": 0
+            },
+            "request_id": "matched-2",
+            "sample_time_s": 4.981999999999673,
+            "source": "rejected_physics_sample",
+            "version": 1
+          },
+          "feedback_valid": false,
+          "request_id": "matched-2",
+          "runtime_revision": 2496,
+          "status": "faulted",
+          "time_s": 4.979999999999674
+        },
+        "recorded_observations": [],
+        "status": "faulted"
+      }
+    }
+  ],
+  "matched_fault_diagnostic_exact": true
+}

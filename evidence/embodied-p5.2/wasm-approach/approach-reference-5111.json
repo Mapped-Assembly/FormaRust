@@ -1,0 +1,288 @@
+{
+  "id": "approach-reference-5111",
+  "expected": "completed",
+  "passed": true,
+  "trace": [
+    {
+      "command": {
+        "op": "set_gripper",
+        "record_observations": true,
+        "action": {
+          "action_id": "open_gripper",
+          "parameters": {},
+          "epoch": "so101-fixture",
+          "expected_revision": 0,
+          "request_id": "reference-1"
+        }
+      },
+      "receipt": {
+        "action_id": "open_gripper",
+        "error": null,
+        "feedback_valid": true,
+        "request_id": "reference-1",
+        "runtime_revision": 102,
+        "status": "completed",
+        "time_s": 0.20200000000000015
+      }
+    },
+    {
+      "command": {
+        "op": "move_end_effector",
+        "record_observations": true,
+        "position_scene_m": [
+          0.2086,
+          0.07,
+          -0.0167
+        ],
+        "tool_z_scene": [
+          0,
+          1,
+          0
+        ],
+        "action": {
+          "action_id": "arm_joints",
+          "parameters": {},
+          "epoch": "so101-fixture",
+          "expected_revision": 102,
+          "request_id": "reference-4"
+        }
+      },
+      "receipt": {
+        "action_id": "arm_joints",
+        "error": null,
+        "feedback_valid": true,
+        "request_id": "reference-4",
+        "runtime_revision": 738,
+        "status": "completed",
+        "time_s": 1.472000000000001
+      }
+    },
+    {
+      "command": {
+        "op": "dispatch",
+        "record_observations": true,
+        "action": {
+          "action_id": "arm_joints",
+          "parameters": {
+            "shoulder_pan": -1.6714178331929777,
+            "shoulder_lift": -12.321626217819615,
+            "elbow_flex": 15.986753713710254,
+            "wrist_flex": 86.37355999717514,
+            "wrist_roll": 128.14480303484515
+          },
+          "epoch": "so101-fixture",
+          "expected_revision": 738,
+          "request_id": "reference-6"
+        }
+      },
+      "receipt": {
+        "action_id": "arm_joints",
+        "error": null,
+        "feedback_valid": true,
+        "request_id": "reference-6",
+        "runtime_revision": 1762,
+        "status": "completed",
+        "time_s": 3.517999999999834
+      }
+    },
+    {
+      "command": {
+        "op": "move_end_effector",
+        "record_observations": true,
+        "position_scene_m": [
+          0.2086,
+          0.07,
+          -0.0167
+        ],
+        "tool_z_scene": [
+          0,
+          1,
+          0
+        ],
+        "action": {
+          "action_id": "arm_joints",
+          "parameters": {},
+          "epoch": "so101-fixture",
+          "expected_revision": 1762,
+          "request_id": "reference-9"
+        }
+      },
+      "receipt": {
+        "action_id": "arm_joints",
+        "error": null,
+        "feedback_valid": true,
+        "request_id": "reference-9",
+        "runtime_revision": 1957,
+        "status": "completed",
+        "time_s": 3.9059999999997914
+      }
+    }
+  ],
+  "engine": "4.1.0",
+  "preview_origin": "before_final_approach",
+  "prediction": {
+    "contact_telemetry_complete": true,
+    "dynamic": {
+      "batches": 211,
+      "dynamic_grasp_verified": false,
+      "executed": false,
+      "limitations": [
+        "conditional isolated simulation",
+        "no lift or retention test",
+        "not a collision-free path or real-world certificate"
+      ],
+      "live_state_changed": false,
+      "maximum_batches": 750,
+      "maximum_physics_steps": 10000,
+      "maximum_simulated_seconds": 15,
+      "path_verified": false,
+      "physics_steps": 2095,
+      "preview_only": true,
+      "simulated_seconds": 4.189999999999582,
+      "stages": [
+        {
+          "fault_diagnostic": null,
+          "preview_time_s": 0.2019999999999782,
+          "stage": "opening",
+          "status": "completed",
+          "target_contact_completed": false
+        },
+        {
+          "fault_diagnostic": null,
+          "preview_time_s": 1.4699999999998385,
+          "stage": "reaching",
+          "status": "completed",
+          "target_contact_completed": false
+        },
+        {
+          "fault_diagnostic": null,
+          "preview_time_s": 4.189999999999582,
+          "stage": "closing",
+          "status": "completed",
+          "target_contact_completed": true
+        }
+      ],
+      "status": "completed_candidate_closure",
+      "integration_state_copy": "mjSTATE_INTEGRATION"
+    },
+    "dynamic_grasp_verified": false,
+    "epoch": "so101-fixture",
+    "executed": false,
+    "first_bilateral_fraction": null,
+    "first_excess": {
+      "distance_m": -0.0031926075324326723,
+      "geometry_pair": [
+        "moving_jaw_box3",
+        "part-29de_geom"
+      ],
+      "geometry_pair_withheld": false,
+      "penetration_mm": 3.1926075324326724,
+      "sample_index": 141
+    },
+    "first_robot_interference": null,
+    "ik": {
+      "direction_error": 0.000001261660698398282,
+      "executed": false,
+      "path_verified": false,
+      "position_error_m": 0.0000013672437691550067,
+      "reachable": true,
+      "targets": {
+        "elbow_flex": 29.17277821249113,
+        "shoulder_lift": -1.6592977342541773,
+        "shoulder_pan": -2.369438524858869,
+        "wrist_flex": 62.48644723392985,
+        "wrist_roll": 128.71700778726893
+      }
+    },
+    "last_sample_sides": [
+      false,
+      true
+    ],
+    "limitations": [
+      "object poses frozen",
+      "no dynamics or force prediction",
+      "no approach trajectory validation",
+      "first bilateral overlap is a candidate, not a stable grasp"
+    ],
+    "maximum_sampled_penetration_mm": 3.1926075324326724,
+    "maximum_samples": 171,
+    "object_environment_overlap_mm": 0.061201568022742,
+    "open_pose_target_overlap": false,
+    "path_verified": false,
+    "penetration_limit_mm": 3,
+    "runtime_revision": 1957,
+    "samples": 142,
+    "sampling": "frozen_world_kinematic_closure",
+    "sides_seen": [
+      false,
+      true
+    ],
+    "status": "geometric_interference"
+  },
+  "latency_s": 1.5458593420000106,
+  "goal": {
+    "epoch": "so101-fixture",
+    "expected_revision": 1957,
+    "object_id": "part-29de",
+    "position_scene_m": [
+      0.2086,
+      0.013,
+      -0.0167
+    ],
+    "tool_z_scene": [
+      0,
+      1,
+      0
+    ],
+    "open_action_id": "open_gripper",
+    "open_parameters": {},
+    "close_action_id": "close_gripper",
+    "close_parameters": {
+      "position": 0
+    },
+    "dynamic": true
+  },
+  "read_only_full_state": true,
+  "repeat_identical": true,
+  "invalid_query_rejections": 5,
+  "matched_stages": [
+    {
+      "action_id": "open_gripper",
+      "error": null,
+      "feedback_valid": true,
+      "request_id": "matched-0",
+      "runtime_revision": 2059,
+      "status": "completed",
+      "time_s": 4.10799999999977
+    },
+    {
+      "action_id": "arm_joints",
+      "error": null,
+      "feedback_valid": true,
+      "request_id": "matched-1",
+      "runtime_revision": 2694,
+      "status": "completed",
+      "time_s": 5.37599999999963
+    },
+    {
+      "action_id": "close_gripper",
+      "error": null,
+      "feedback_valid": true,
+      "request_id": "matched-2",
+      "runtime_revision": 4055,
+      "status": "completed",
+      "time_s": 8.095999999999373
+    }
+  ],
+  "actual": {
+    "action_id": "close_gripper",
+    "error": null,
+    "feedback_valid": true,
+    "request_id": "matched-2",
+    "runtime_revision": 4055,
+    "status": "completed",
+    "time_s": 8.095999999999373
+  },
+  "matched_completed_closure": true,
+  "actual_diagnostic": null
+}

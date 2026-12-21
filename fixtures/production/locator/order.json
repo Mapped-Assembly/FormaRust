@@ -1,0 +1,40 @@
+{
+  "id": "twin-stop-locator",
+  "machine": "gantry-manipulation",
+  "base": {"id": "bed", "center_mjcf_m": [0.245, 0, 0.003], "size_m": [0.14, 0.08, 0.006]},
+  "stops": {
+    "stop-A": {"source_xy_m": [0.13, 0.108], "rgba": "0.96 0.42 0.09 1"},
+    "stop-B": {"source_xy_m": [0.13, -0.108], "rgba": "0.06 0.53 0.68 1"}
+  },
+  "join": {
+    "kind": "gravity_seated_rectangular_key",
+    "sockets_x_m": {"left": -0.032, "right": 0.032},
+    "jaw_size_m": [0.024, 0.052, 0.030],
+    "jaw_mass_kg": 0.026,
+    "lip_mass_kg": 0.003,
+    "lip_size_m": [0.006, 0.052, 0.004],
+    "lip_underside_m": 0.013,
+    "key_size_m": [0.018, 0.042, 0.011],
+    "key_mass_kg": 0.008,
+    "wall_height_m": 0.010,
+    "wall_thickness_m": 0.002,
+    "clearance_per_side_m": 0.00075
+  },
+  "lift_clearance_m": 0.075,
+  "acceptance": {
+    "max_center_error_m": 0.0005,
+    "max_angle_deg": 0.5,
+    "max_speed_m_s": 0.001,
+    "max_angular_speed_rad_s": 0.01,
+    "support_tolerance_n": 0.025,
+    "dwell_s": 0.5,
+    "min_withdrawal_m": 0.05
+  },
+  "downstream": {
+    "product": "38 mm wide spacer blank for an alignment operation",
+    "blank_width_m": 0.038,
+    "blank_height_m": 0.012,
+    "entry": "Slide along the open ends of the land below the lifting lips.",
+    "function": "Limit lateral travel along the base X axis while the blank rests on the central land."
+  }
+}

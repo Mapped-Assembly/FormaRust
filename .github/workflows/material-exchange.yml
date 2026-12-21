@@ -1,0 +1,99 @@
+name: Shared material exchange
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/material-exchange.yml'
+      - '.github/actions/native-service/**'
+      - 'Cargo.lock'
+      - 'Cargo.toml'
+      - 'crates/forma-core/**'
+      - 'crates/forma-service/src/physics/**'
+      - 'crates/forma-service/src/physics.rs'
+      - 'scripts/embodied_p8.py'
+      - 'scripts/p8_baseline.py'
+      - 'scripts/run-embodied-p8.py'
+      - 'scripts/run-embodied-p5.py'
+      - 'scripts/prepare-gantry-manipulation.py'
+      - 'scripts/replay-embodied-session.py'
+      - 'scripts/evaluate-embodied-session.py'
+      - 'scripts/run-production.py'
+      - 'scripts/physical_sandboxes.py'
+      - 'scripts/servo_assembly.py'
+      - 'scripts/planar_travel.py'
+      - 'scripts/live_travel.py'
+      - 'fixtures/teams/**'
+      - 'scripts/*material_exchange.py'
+      - 'scripts/continuous_exchange.py'
+      - 'scripts/team_observation.py'
+      - 'scripts/team_policy.py'
+      - 'scripts/test_team_policy.py'
+      - 'scripts/team_llm.py'
+      - 'scripts/team_plans.py'
+      - 'scripts/team_objectives.py'
+      - 'scripts/team_production.py'
+      - 'scripts/test_team_production.py'
+      - 'scripts/test_team_llm.py'
+      - 'scripts/run_team_llm.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: '1.95.0'
+      - uses: ./.github/actions/native-service
+      - run: python scripts/test_material_exchange.py
+      - run: python scripts/test_team_policy.py
+      - run: python scripts/test_team_llm.py
+      - run: python scripts/test_team_production.py
+      - name: Bundle the service and its pinned shared library
+        run: |
+          mkdir /tmp/exchange-runtime
+          cp target/release/forma-service /tmp/forma-mujoco/libmujoco.so.4.1.0 /tmp/exchange-runtime/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: exchange-runtime
+          path: /tmp/exchange-runtime/
+          retention-days: 1
+  exchange:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [default, split, short, broken]
+        include:
+          - {scenario: live, options: --continuous}
+          - {scenario: limited, options: --continuous}
+          - {scenario: narrow, options: --continuous}
+          - {scenario: stall, options: --continuous}
+          - {scenario: fault, options: --continuous}
+          - {scenario: adaptive, options: --private}
+          - {scenario: offset, options: --private}
+          - {scenario: sighted, options: --private}
+          - {scenario: blind, options: --private}
+    env:
+      LD_LIBRARY_PATH: /tmp/exchange-runtime
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: exchange-runtime
+          path: /tmp/exchange-runtime
+      - run: chmod +x /tmp/exchange-runtime/forma-service
+      - run: python scripts/check_material_exchange.py /tmp/exchange-runtime/forma-service fixtures/teams /tmp/exchange ${{ matrix.options }} --case ${{ matrix.scenario }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: material-${{ matrix.scenario }}
+          path: /tmp/exchange/
+          retention-days: 7

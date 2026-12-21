@@ -1,0 +1,1 @@
+Move the orange cube onto the green target, release it, and leave the gripper clear of the cube.

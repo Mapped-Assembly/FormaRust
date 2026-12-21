@@ -1,0 +1,54 @@
+<mujoco model="Freight junction">
+  <option timestep=".001" integrator="implicitfast" cone="elliptic" />
+  <default>
+    <geom type="box" solref=".004 1" solimp=".95 .99 .001" mass=".30" />
+    <joint type="slide" damping="10" />
+  </default>
+  <worldbody>
+    <body name="crate" pos="0 0 0.01">
+      <joint name="crate0" axis="1 0 0" frictionloss="1.2" />
+      <joint name="crate1" axis="0 1 0" frictionloss="1.2" />
+      <geom name="crateFace" size="0.015 0.015 0.008" pos="0 0 0" rgba=".89 .60 .14 1" />
+    </body>
+    <body name="crossbar" pos="0 0.024 0.01">
+      <joint name="crossbar0" axis="1 0 0" frictionloss="1.2" />
+      <geom name="crossbarFace" size="0.005 0.003 0.008" pos="0 0 0" rgba=".70 .31 .22 1" />
+    </body>
+    <body name="bolt" pos="-0.024 0 0.01">
+      <joint name="bolt0" axis="0 1 0" frictionloss="1.2" />
+      <geom name="boltFace" size="0.003 0.005 0.008" pos="0 0 0" rgba=".70 .31 .22 1" />
+    </body>
+    <geom name="eastBufferFace" size="0.003 0.003 0.008" pos="0.036 0.01 0.01" rgba=".23 .28 .32 1" />
+    <geom name="westBufferFace" size="0.003 0.003 0.008" pos="-0.036 0.01 0.01" rgba=".23 .28 .32 1" />
+    <geom name="northBufferFace" size="0.003 0.003 0.008" pos="0.01 0.036 0.01" rgba=".23 .28 .32 1" />
+    <geom name="barStopFace" size="0.003 0.003 0.008" pos="0.032 0.024 0.01" rgba=".23 .28 .32 1" />
+    <geom name="boltStopFace" size="0.003 0.003 0.008" pos="-0.024 -0.032 0.01" rgba=".23 .28 .32 1" />
+    <body name="unlockNorth" pos="-0.019 0.024 0.01">
+      <joint name="unlockNorth" axis="1 0 0" range="-.01 0.0465" />
+      <geom name="unlockNorthFace" size="0.003 0.003 0.008" pos="0 0 0" rgba=".14 .55 .61 1" />
+    </body>
+    <body name="unlockWest" pos="-0.026 0.024 0.01">
+      <joint name="unlockWest" axis="0 -1 0" range="-.01 0.0515" />
+      <geom name="unlockWestFace" size="0.003 0.003 0.008" pos="0 0 0" rgba=".14 .55 .61 1" />
+    </body>
+    <body name="east" pos="-0.04 0 0.01">
+      <joint name="east" axis="1 0 0" range="-.01 0.0515" />
+      <geom name="eastFace" size="0.003 0.003 0.008" pos="0 0 0" rgba=".14 .55 .61 1" />
+    </body>
+    <body name="west" pos="0.04 0 0.01">
+      <joint name="west" axis="-1 0 0" range="-.01 0.0515" />
+      <geom name="westFace" size="0.003 0.003 0.008" pos="0 0 0" rgba=".14 .55 .61 1" />
+    </body>
+    <body name="north" pos="0 -0.024 0.01">
+      <joint name="north" axis="0 1 0" range="-.01 0.0355" />
+      <geom name="northFace" size="0.003 0.003 0.008" pos="0 0 0" rgba=".14 .55 .61 1" />
+    </body>
+  </worldbody>
+  <actuator>
+    <position name="unlockNorth" joint="unlockNorth" kp="8000" kv="95" forcerange="-30 30" />
+    <position name="unlockWest" joint="unlockWest" kp="8000" kv="95" forcerange="-30 30" />
+    <position name="east" joint="east" kp="8000" kv="95" forcerange="-30 30" />
+    <position name="west" joint="west" kp="8000" kv="95" forcerange="-30 30" />
+    <position name="north" joint="north" kp="8000" kv="95" forcerange="-30 30" />
+  </actuator>
+</mujoco>

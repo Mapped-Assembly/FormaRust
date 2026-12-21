@@ -1,0 +1,19 @@
+Processing ./python
+  Installing build dependencies: started
+  Installing build dependencies: finished with status 'done'
+  Getting requirements to build wheel: started
+  Getting requirements to build wheel: finished with status 'done'
+  Preparing metadata (pyproject.toml): started
+  Preparing metadata (pyproject.toml): finished with status 'done'
+Building wheels for collected packages: forma-rust-client
+  Building wheel for forma-rust-client (pyproject.toml): started
+  Building wheel for forma-rust-client (pyproject.toml): finished with status 'done'
+  Created wheel for forma-rust-client: filename=forma_rust_client-0.1.0-py3-none-any.whl size=19155 sha256=fa60de72739d37a9b7eacd32e4e3ea2772d80aa48220088b0c5cfca84d2cdad4
+  Stored in directory: /tmp/pip-ephem-wheel-cache-e829czew/wheels/2e/c9/d5/b540a9038ca97eb83f57330c35de74e60af9351f70099572da
+Successfully built forma-rust-client
+Installing collected packages: forma-rust-client
+  Attempting uninstall: forma-rust-client
+    Found existing installation: forma-rust-client 0.1.0
+    Uninstalling forma-rust-client-0.1.0:
+      Successfully uninstalled forma-rust-client-0.1.0
+Successfully installed forma-rust-client-0.1.0

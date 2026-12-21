@@ -1,4 +1,5 @@
 //! Local HTTP protocol over one authoritative Editor per loaded scene.
+mod agent;
 pub(crate) mod artifacts;
 mod eco;
 mod executor;
@@ -39,6 +40,7 @@ struct Session {
 }
 #[derive(Clone)]
 struct AppState {
+    agent: agent::Slot,
     scenes: Arc<Mutex<HashMap<String, Session>>>,
     origins: Vec<String>,
     hosts: Vec<String>,
@@ -127,12 +129,13 @@ pub fn router(
     store: Option<crate::storage::Store>,
     jobs: Jobs,
     executor: Option<ExecutorConfig>,
-) -> (Router, Option<std::thread::JoinHandle<()>>) {
+) -> (Router, Option<std::thread::JoinHandle<()>>, impl FnOnce()) {
     let workspace_id = store
         .as_ref()
         .map(|s| s.workspace_id.clone())
         .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
     let state = AppState {
+        agent: Default::default(),
         workspace_id,
         session_id: uuid::Uuid::new_v4().to_string(),
         scenes: Arc::new(Mutex::new(HashMap::new())),
@@ -150,8 +153,16 @@ pub fn router(
         hosts: vec![format!("127.0.0.1:{port}"), format!("localhost:{port}")],
     };
     let worker = executor.map(|config| executor::spawn(state.clone(), config));
+    let agent_slot = state.agent.clone();
     let router = Router::new()
         .route("/health", get(health))
+        .route("/v1/agent/machine", post(agent::open))
+        .route("/v1/agent/history", get(agent::history::list))
+        .route("/v1/agent/history/{id}", get(agent::history::get))
+        .route("/v1/agent/sessions", post(agent::start))
+        .route("/v1/agent/sessions/{id}", get(agent::status))
+        .route("/v1/agent/sessions/{id}/control", post(agent::control))
+        .route("/v1/agent/sessions/{id}/cancel", post(agent::cancel))
         .route("/v1/capabilities", get(capabilities))
         .route("/v1/eco/evaluate", post(eco::evaluate))
         .route(
@@ -205,7 +216,7 @@ pub fn router(
         .layer(DefaultBodyLimit::max(MAX_BODY))
         .layer(middleware::from_fn_with_state(state.clone(), browser_guard))
         .with_state(state);
-    (router, worker)
+    (router, worker, move || agent::shutdown(agent_slot))
 }
 
 async fn browser_guard(State(state): State<AppState>, request: Request, next: Next) -> Response {
@@ -498,6 +509,7 @@ async fn apply(
     }
     let mut scenes = state.scenes.lock().map_err(|_| poisoned())?;
     ensure_recovered(&state)?;
+    agent::allow_write(&state, &id)?;
     let session = scenes.get_mut(&id).ok_or_else(missing)?;
     if let Some(store) = &state.store {
         if store

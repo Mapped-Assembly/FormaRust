@@ -1,0 +1,142 @@
+[
+  {
+    "index": 5,
+    "tool": "check_reachability",
+    "command": {
+      "op": "check_reachability",
+      "position_scene_m": [
+        0.2147,
+        0.055,
+        -0.0234
+      ],
+      "tool_z_scene": [
+        0.0,
+        1.0,
+        0.0
+      ]
+    },
+    "receipt": {},
+    "completion": null,
+    "error": null,
+    "status": null,
+    "cartesian_error_m": null
+  },
+  {
+    "index": 6,
+    "tool": "move_end_effector",
+    "command": {
+      "op": "move_end_effector",
+      "record_observations": true,
+      "action": {
+        "request_id": "agent-1",
+        "epoch": "so101-fixture",
+        "expected_revision": 0,
+        "action_id": "arm_joints",
+        "parameters": {}
+      },
+      "position_scene_m": [
+        0.2147,
+        0.055,
+        -0.0234
+      ],
+      "tool_z_scene": [
+        0.0,
+        1.0,
+        0.0
+      ]
+    },
+    "receipt": {
+      "action_id": "arm_joints",
+      "error": null,
+      "feedback_valid": true,
+      "request_id": "agent-1",
+      "runtime_revision": 584,
+      "status": "completed",
+      "time_s": 1.1660000000000008
+    },
+    "completion": {
+      "action_id": "arm_joints",
+      "contact_object": null,
+      "dwell_s": 0.20000000000000007,
+      "status": "completed",
+      "time_s": 1.1660000000000008
+    },
+    "error": null,
+    "status": "waiting_for_action",
+    "cartesian_error_m": 0.00021982438860590137
+  },
+  {
+    "index": 8,
+    "tool": "move_end_effector",
+    "command": {
+      "op": "move_end_effector",
+      "record_observations": true,
+      "action": {
+        "request_id": "agent-2",
+        "epoch": "so101-fixture",
+        "expected_revision": 584,
+        "action_id": "arm_joints",
+        "parameters": {}
+      },
+      "position_scene_m": [
+        0.2147,
+        0.034,
+        -0.0234
+      ],
+      "tool_z_scene": [
+        0.0,
+        1.0,
+        0.0
+      ]
+    },
+    "receipt": {
+      "action_id": "arm_joints",
+      "error": null,
+      "feedback_valid": true,
+      "request_id": "agent-2",
+      "runtime_revision": 883,
+      "status": "completed",
+      "time_s": 1.7620000000000013
+    },
+    "completion": {
+      "action_id": "arm_joints",
+      "contact_object": null,
+      "dwell_s": 0.20000000000000018,
+      "status": "completed",
+      "time_s": 1.7620000000000013
+    },
+    "error": null,
+    "status": "waiting_for_action",
+    "cartesian_error_m": 0.00014643889273697504
+  },
+  {
+    "index": 10,
+    "tool": "set_gripper",
+    "command": {
+      "op": "set_gripper",
+      "record_observations": true,
+      "action": {
+        "request_id": "agent-3",
+        "epoch": "so101-fixture",
+        "expected_revision": 883,
+        "action_id": "close_gripper",
+        "parameters": {
+          "position": -9.0
+        }
+      }
+    },
+    "receipt": {
+      "action_id": "close_gripper",
+      "error": "EXECUTION at runtime: Physical penetration limit exceeded",
+      "feedback_valid": false,
+      "request_id": "agent-3",
+      "runtime_revision": 2003,
+      "status": "faulted",
+      "time_s": 3.9979999999997813
+    },
+    "completion": null,
+    "error": null,
+    "status": "faulted",
+    "cartesian_error_m": null
+  }
+]

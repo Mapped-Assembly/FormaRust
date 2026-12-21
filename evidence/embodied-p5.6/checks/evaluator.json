@@ -1,0 +1,15 @@
+{
+  "passed": true,
+  "checks": {
+    "real_canonical_positive": true,
+    "outside": true,
+    "above_rim": true,
+    "intersects_floor": true,
+    "missing_support": true,
+    "unknown_support": true,
+    "tool_not_clear": true,
+    "tilted_corner_intersects_wall": true,
+    "disturbed_distractor": true,
+    "missing_dense_samples": true
+  }
+}

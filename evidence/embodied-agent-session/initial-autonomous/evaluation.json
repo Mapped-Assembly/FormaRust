@@ -1,0 +1,27 @@
+{
+  "passed": true,
+  "kind": "object_placement",
+  "checks": {
+    "protocol_completed": true,
+    "no_terminal_fault": true,
+    "time_advanced": true,
+    "completed_action": true,
+    "lifted": true,
+    "retained": true,
+    "released": true,
+    "positioned": true,
+    "resting_height": true,
+    "final_settled": true,
+    "settling_dwell": true
+  },
+  "metrics": {
+    "maximum_lift_m": 0.05155977081454538,
+    "retention_s": 2.6599999999999353,
+    "final_settling_s": 3.450000000001152,
+    "horizontal_error_m": 0.0017725421896885455,
+    "height_error_m": 6.12015680146339e-05
+  },
+  "observations": 673,
+  "failures": [],
+  "source": "independent_trace_evaluation"
+}

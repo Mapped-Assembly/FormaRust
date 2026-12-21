@@ -1,0 +1,254 @@
+{
+  "simulation_only": true,
+  "certificate": {
+    "instance": "twin-stop-locator",
+    "identity": {
+      "configuration_sha256": "2a30c07512df042e8be04e307f7a8129f15baa8d2a05803db1b9b6fc3fee902c",
+      "epoch": "gantry",
+      "runtime_revision": 21171,
+      "scene_revision": 0
+    },
+    "verification_sha256": "1d9d774181184eeb4aa1cbc733817e0d58c62b3e72c23c746bcbd337b9b05eba",
+    "components": {
+      "bed": {
+        "angular_speed_rad_s": 0.0,
+        "asset_id": "bed-asset",
+        "asset_version": null,
+        "body_origin_scene_m": [
+          0.245,
+          0.003,
+          0.0
+        ],
+        "cloud_version_id": null,
+        "dimensions_xyz_m": [
+          0.14,
+          0.08,
+          0.016
+        ],
+        "linear_speed_m_s": 0.0,
+        "name": "bed",
+        "rotation_scene_xyzw": [
+          -0.7071067811865475,
+          0.0,
+          0.0,
+          0.7071067811865476
+        ],
+        "source_digest": "151757d91b87b3e507e2e9192a61f3b91ebb82b043b0db04563e44469d8f860f"
+      },
+      "stop-A": {
+        "angular_speed_rad_s": 7.567976838023238e-16,
+        "asset_id": "stop-A-asset",
+        "asset_version": null,
+        "body_origin_scene_m": [
+          0.2129999971595004,
+          0.031920227705778,
+          1.497191730422352e-09
+        ],
+        "cloud_version_id": null,
+        "dimensions_xyz_m": [
+          0.036000000000000004,
+          0.052,
+          0.043
+        ],
+        "linear_speed_m_s": 1.3902703693188225e-15,
+        "name": "stop-A",
+        "rotation_scene_xyzw": [
+          -0.7071067811865476,
+          -1.2110022946682784e-16,
+          -1.2420109457190254e-16,
+          0.7071067811865476
+        ],
+        "source_digest": "7810d2f0bba9556917d4529f85ae13cb6b5f9018642cd528d1dabc6e07cd39ec",
+        "support": [
+          "bed_deck",
+          "stop-A_key"
+        ]
+      },
+      "stop-B": {
+        "angular_speed_rad_s": 7.287565480627102e-16,
+        "asset_id": "stop-B-asset",
+        "asset_version": null,
+        "body_origin_scene_m": [
+          0.27699999464459757,
+          0.03192022770577798,
+          -1.1762789623900585e-09
+        ],
+        "cloud_version_id": null,
+        "dimensions_xyz_m": [
+          0.036000000000000004,
+          0.052,
+          0.043
+        ],
+        "linear_speed_m_s": 1.4322969051635796e-15,
+        "name": "stop-B",
+        "rotation_scene_xyzw": [
+          -0.7071067811865474,
+          1.8073582304010214e-16,
+          1.8175330246066036e-16,
+          0.7071067811865477
+        ],
+        "source_digest": "c912b3aa52cf22d1a41c9cd960699ae192ee24d1d1797ed3e5a00b746b97ada2",
+        "support": [
+          "bed_deck",
+          "stop-B_key"
+        ]
+      }
+    },
+    "min_support_n": 0.1,
+    "max_shift_m": 0.00125,
+    "max_angle_deg": 0.5,
+    "parked_tcp_scene_m": [
+      0.12,
+      0.12,
+      0
+    ],
+    "limits": {
+      "direction": "+X",
+      "load_x_n": [
+        0.52,
+        0.64
+      ],
+      "dwell_s": 0.6,
+      "max_angle_deg": 1,
+      "max_x_error_m": 0.0022,
+      "max_height_error_m": 0.0005,
+      "blank_mass_kg": 0.02,
+      "size_m": [
+        0.038,
+        0.032,
+        0.012
+      ]
+    },
+    "operation": {
+      "id": "align-spacer",
+      "machine": "gantry-manipulation",
+      "inputs": {
+        "blank": 1
+      },
+      "tools": {
+        "twin-stop-locator": 1
+      },
+      "outputs": {
+        "aligned": 1
+      }
+    }
+  },
+  "events": {
+    "before_registration": "No compatible free tool selected for first batch",
+    "wrong_record": "Unverified, stale, duplicate or invalid tooling transition",
+    "stale_revision": "Stale tooling request",
+    "registered": {
+      "identity": {
+        "configuration_sha256": "2a30c07512df042e8be04e307f7a8129f15baa8d2a05803db1b9b6fc3fee902c",
+        "epoch": "gantry",
+        "runtime_revision": 21171,
+        "scene_revision": 0
+      },
+      "instance": "twin-stop-locator",
+      "limits": {
+        "blank_mass_kg": 0.02,
+        "direction": "+X",
+        "dwell_s": 0.6,
+        "load_x_n": [
+          0.52,
+          0.64
+        ],
+        "max_angle_deg": 1,
+        "max_height_error_m": 0.0005,
+        "max_x_error_m": 0.0022,
+        "size_m": [
+          0.038,
+          0.032,
+          0.012
+        ]
+      },
+      "verification_sha256": "1d9d774181184eeb4aa1cbc733817e0d58c62b3e72c23c746bcbd337b9b05eba"
+    },
+    "duplicate": "Unverified, stale, duplicate or invalid tooling transition",
+    "still_loaded": "Unverified, stale, duplicate or invalid tooling transition",
+    "parked": {
+      "identity": {
+        "configuration_sha256": "2a30c07512df042e8be04e307f7a8129f15baa8d2a05803db1b9b6fc3fee902c",
+        "epoch": "gantry",
+        "runtime_revision": 22136,
+        "scene_revision": 0
+      },
+      "tcp_scene_m": [
+        0.11999997601851632,
+        0.11960759986155549,
+        2.1371163808976663e-38
+      ],
+      "contacts": [
+        [
+          "bed_deck",
+          "stop-A_key"
+        ],
+        [
+          "bed_deck",
+          "stop-B_key"
+        ],
+        [
+          "land",
+          "spacer"
+        ],
+        [
+          "right_x-1",
+          "spacer"
+        ]
+      ],
+      "forces_n": [
+        0.3924000000000002,
+        0.39239999999997877,
+        0.13066097155983733,
+        0.06553902846573102
+      ]
+    },
+    "unloaded": {
+      "released": "twin-stop-locator"
+    },
+    "incompatible": "No compatible free tool selected for first batch",
+    "duplicate_stock": "Verified tools and operations are registry-owned",
+    "selected": {
+      "available": false,
+      "decision": {
+        "expected": {
+          "aligned": 1,
+          "twin-stop-locator": 1
+        },
+        "route": [
+          "align-spacer"
+        ],
+        "status": "proposed"
+      }
+    },
+    "busy": "No compatible free tool selected for first batch",
+    "old_lease": "Unverified, stale, duplicate or invalid tooling transition",
+    "released": {
+      "released": "twin-stop-locator"
+    },
+    "reusable": {
+      "available": true,
+      "decision": {
+        "expected": {
+          "aligned": 1,
+          "twin-stop-locator": 1
+        },
+        "route": [
+          "align-spacer"
+        ],
+        "status": "proposed"
+      }
+    },
+    "damage": {
+      "invalidated": true
+    },
+    "after_damage": "No compatible free tool selected for first batch",
+    "reregister": "Unverified, stale, duplicate or invalid tooling transition"
+  },
+  "replay": {
+    "passed": true,
+    "commands_replayed": 62,
+    "provider_calls": 0,
+    "comparison": "Full ordered receipts and scoped observations; exact integers, float abs 1e-8 / rel 1e-9"
+  }
+}

@@ -1,0 +1,351 @@
+{
+  "seed": 5101,
+  "passed": true,
+  "receipts": [
+    {
+      "action_id": "arm_joints",
+      "error": null,
+      "feedback_valid": true,
+      "request_id": "agent-1",
+      "runtime_revision": 880,
+      "status": "completed",
+      "time_s": 1.7580000000000013
+    },
+    {
+      "action_id": "arm_joints",
+      "error": null,
+      "feedback_valid": true,
+      "request_id": "agent-2",
+      "runtime_revision": 1402,
+      "status": "completed",
+      "time_s": 2.7999999999999132
+    },
+    {
+      "action_id": "close_gripper",
+      "error": "EXECUTION at runtime: Physical penetration limit exceeded",
+      "fault_diagnostic": {
+        "action_id": "close_gripper",
+        "code": "penetration_limit",
+        "epoch": "so101-fixture",
+        "fault_revision": 2530,
+        "feedback_valid": false,
+        "last_valid_revision": 2529,
+        "last_valid_time_s": 5.051999999999666,
+        "message": "EXECUTION at runtime: Physical penetration limit exceeded",
+        "penetration": {
+          "known_violating_pair_count": 1,
+          "limit_mm": 3,
+          "measured_max_mm": 3.0387327505739874,
+          "normal_force_semantics": "aggregate_pair_normal_force_n",
+          "pair_telemetry_complete": true,
+          "truncated": false,
+          "violating_pairs": [
+            {
+              "geometry_pair": [
+                "part-b76b_geom",
+                "table"
+              ],
+              "normal_force_n": 13.865266741851872,
+              "penetration_mm": 3.0387327505739874,
+              "scoped_body_pair": [
+                "part-b76b",
+                null
+              ]
+            }
+          ],
+          "withheld_pair_count": 0
+        },
+        "request_id": "agent-3",
+        "sample_time_s": 5.053999999999665,
+        "source": "rejected_physics_sample",
+        "version": 1
+      },
+      "feedback_valid": false,
+      "request_id": "agent-3",
+      "runtime_revision": 2530,
+      "status": "faulted",
+      "time_s": 5.051999999999666
+    }
+  ],
+  "engine_version": "4.1.0",
+  "final_frame": {
+    "provenance": "simulated-ground-truth",
+    "configuration_sha256": "8ad51f5689fb50880126075d75c1bed49bcb448cfa06c5ff2bbd88d7205e8a46",
+    "time_s": 5.053999999999665,
+    "bodies": [
+      {
+        "index": 1,
+        "position_mm": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          1
+        ]
+      },
+      {
+        "index": 2,
+        "position_mm": [
+          38.835300000000004,
+          0,
+          62.4
+        ],
+        "rotation": [
+          -0.9877713341937131,
+          -0.15590956142960485,
+          0,
+          -0.15590956142960485,
+          0.9877713341937131,
+          0,
+          0,
+          0,
+          -1
+        ]
+      },
+      {
+        "index": 3,
+        "position_mm": [
+          71.71244212431957,
+          -13.314760952315003,
+          116.6
+        ],
+        "rotation": [
+          0.057676468916342816,
+          -0.9860860173373165,
+          -0.15590956142960488,
+          0.009103638324243768,
+          -0.15564355147076636,
+          0.9877713341937132,
+          -0.9982938188241994,
+          -0.05839050691162473,
+          0
+        ]
+      },
+      {
+        "index": 4,
+        "position_mm": [
+          92.83021050385172,
+          -9.981538077293665,
+          230.61286937856562
+        ],
+        "rotation": [
+          -0.9408422144104702,
+          0.3008457017110776,
+          -0.15590956142960488,
+          -0.14850228179878303,
+          0.04748540455473216,
+          0.987771334193713,
+          0.3045701887640307,
+          0.9524898950205415,
+          -1.6653345369377348e-16
+        ]
+      },
+      {
+        "index": 5,
+        "position_mm": [
+          221.31422287672174,
+          10.298343841046773,
+          194.4792983684047
+        ],
+        "rotation": [
+          -0.9877656868287747,
+          -0.0033401464798043234,
+          -0.15590956142960496,
+          -0.1559086700510437,
+          -0.0005272078210306064,
+          0.987771334193713,
+          -0.0033814976849178835,
+          0.9999942827203595,
+          -1.1102230246251565e-16
+        ]
+      },
+      {
+        "index": 6,
+        "position_mm": [
+          218.6963427647619,
+          28.20921738781794,
+          133.3796476941907
+        ],
+        "rotation": [
+          -0.05140833859228133,
+          -0.9986721314549007,
+          -0.0033401464798043165,
+          0.9986776541202904,
+          -0.0514068595880629,
+          -0.0005272078210307046,
+          0.0003548013172575647,
+          -0.0033628325290411664,
+          0.9999942827203597
+        ]
+      },
+      {
+        "index": 7,
+        "position_mm": [
+          218.6963427647619,
+          28.20921738781794,
+          133.3796476941907
+        ],
+        "rotation": [
+          -0.05140833859228133,
+          -0.9986721314549007,
+          -0.0033401464798043165,
+          0.9986776541202904,
+          -0.0514068595880629,
+          -0.0005272078210307046,
+          0.0003548013172575647,
+          -0.0033628325290411664,
+          0.9999942827203597
+        ]
+      },
+      {
+        "index": 8,
+        "position_mm": [
+          198.96101768147312,
+          47.428393703804346,
+          109.92372721359693
+        ],
+        "rotation": [
+          -0.051295214829640834,
+          0.004772294092589446,
+          0.9986721314549005,
+          0.986210163395429,
+          -0.1573113104733852,
+          0.051406859588062626,
+          0.15734775038475002,
+          0.987537531846886,
+          0.0033628325290410155
+        ]
+      },
+      {
+        "index": 9,
+        "position_mm": [
+          200.8,
+          -101.3,
+          0
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          1
+        ]
+      },
+      {
+        "index": 10,
+        "position_mm": [
+          270,
+          100,
+          14.938798432876697
+        ],
+        "rotation": [
+          1,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          1
+        ]
+      },
+      {
+        "index": 11,
+        "position_mm": [
+          218.70492854993697,
+          36.91027612410033,
+          14.066914063717185
+        ],
+        "rotation": [
+          0.9999082343590986,
+          0.005877381799112288,
+          0.01220570538957199,
+          -0.004149388803372513,
+          0.9905546690487428,
+          -0.13705557339376473,
+          -0.012895946395205353,
+          0.1369923501839524,
+          0.9904881577069202
+        ]
+      },
+      {
+        "index": 12,
+        "position_mm": [
+          284.99999996971695,
+          -120.00000011884481,
+          12.938798431985402
+        ],
+        "rotation": [
+          0.9999999999999984,
+          8.015457381551797e-8,
+          3.788742631728448e-14,
+          -8.015457381551797e-8,
+          0.9999999999999984,
+          1.515687413650504e-13,
+          -3.7887414168356494e-14,
+          -1.5156874440190043e-13,
+          1.0000000000000016
+        ]
+      }
+    ]
+  },
+  "diagnostic": {
+    "action_id": "close_gripper",
+    "code": "penetration_limit",
+    "epoch": "so101-fixture",
+    "fault_revision": 2530,
+    "feedback_valid": false,
+    "last_valid_revision": 2529,
+    "last_valid_time_s": 5.051999999999666,
+    "message": "EXECUTION at runtime: Physical penetration limit exceeded",
+    "penetration": {
+      "known_violating_pair_count": 1,
+      "limit_mm": 3,
+      "measured_max_mm": 3.0387327505739874,
+      "normal_force_semantics": "aggregate_pair_normal_force_n",
+      "pair_telemetry_complete": true,
+      "truncated": false,
+      "violating_pairs": [
+        {
+          "geometry_pair": [
+            "part-b76b_geom",
+            "table"
+          ],
+          "normal_force_n": 13.865266741851872,
+          "penetration_mm": 3.0387327505739874,
+          "scoped_body_pair": [
+            "part-b76b",
+            null
+          ]
+        }
+      ],
+      "withheld_pair_count": 0
+    },
+    "request_id": "agent-3",
+    "sample_time_s": 5.053999999999665,
+    "source": "rejected_physics_sample",
+    "version": 1
+  },
+  "exact_native_parity": false,
+  "native_delta": {
+    "sample_time_s": 0.015999999999998238,
+    "penetration_mm": 0.00880508779035205,
+    "normal_force_n": -0.3261205456071252
+  },
+  "terminal_enforced": true,
+  "numeric_tolerance_relative": 0.000001
+}

@@ -9,8 +9,24 @@ export interface PhysicsModel {
 /** Read-only report of Rust-owned task progression. */
 export interface ExecutionSnapshot {
  status:string; action_index:number; action_count:number; error:string|null;
- feedback:{time_s:number;positions:Record<string,number>;observations:Record<string,number>};
+  feedback:{time_s:number;positions:Record<string,number>;observations:Record<string,number>};
  receipts:Record<string,unknown>[];
+}
+/** Host-scoped proposal; it does not authorize a live action. */
+export interface GraspGoal {
+ epoch:string; expected_revision:number; object_id:string;
+ position_scene_m:[number,number,number]; tool_z_scene?:[number,number,number]|null;
+ open_action_id:string; open_parameters:Record<string,number>;
+ close_action_id:string; close_parameters:Record<string,number>; dynamic?:boolean;
+}
+export interface GraspFeasibility {
+ status:'ik_not_established'|'indeterminate'|'geometric_interference'|'bilateral_geometry_candidate'|'no_bilateral_contact_found';
+ executed:false; dynamic_grasp_verified:false; path_verified:false; runtime_revision:number;
+ dynamic?:{
+  status:'unavailable'|'predicted_physical_fault'|'completed_candidate_closure'|'preview_budget_exhausted'|'preview_action_not_completed'|'target_contact_not_established';
+  executed:false; dynamic_grasp_verified:false; [key:string]:unknown;
+ };
+ [key:string]:unknown;
 }
 /** Local display/control handle; no model state mutations are exposed. */
 export interface RuntimeHandle {
@@ -20,7 +36,20 @@ export interface RuntimeHandle {
  frame():{provenance:'simulated-ground-truth';configuration_sha256:string;time_s:number;bodies:{index:number;position_mm:number[];rotation:number[]}[]};
 }
 /** Direct host binding, also usable for headless benchmarking. */
-export function openRuntime(files:Map<string,Uint8Array>,packagePath?:string,taskPath?:string,wasmOptions?:unknown):Promise<RuntimeHandle & {advance(seconds:number):void}>;
+export function openRuntime(files:Map<string,Uint8Array>,packagePath?:string,taskPath?:string|null,wasmOptions?:unknown):Promise<RuntimeHandle & {
+ advance(seconds:number):void; observe(request:unknown):unknown;
+ /** Advance an idle stationary scene once at revision zero and measure convergence. */
+ settle(epoch:string,revision:number):{
+  status:'settled'|'settling_inconclusive'; epoch:string; runtime_revision:number;
+  physics_steps:number; elapsed_s:number; steady_s:number; controls_maintained:true;
+  support_candidates:[string,string][];
+ };
+ checkGraspFeasibility(goal:GraspGoal):GraspFeasibility;
+ checkTrajectoryFeasibility(goal:TrajectoryGoal):TrajectoryFeasibility;
+ planTrajectory(goal:TrajectoryGoal):TrajectoryPlan;
+ /** Copied engine integration state for trusted host diagnostics, not agent authority. */
+ integrationState():{spec:number;values:number[]}|null;
+}>;
 /** Execute in a browser worker, independent of viewport frame rate. */
 export function openWorkerRuntime(files:Map<string,Uint8Array>,packagePath:string,taskPath:string):Promise<RuntimeHandle>;
 /** Bind the existing core editor; all commits and history remain in Rust. */
@@ -28,3 +57,45 @@ export function openScene(document:unknown,id:string):Promise<Scene>;
 
 /** Initialize WASM before handling synchronous editor input. */
 export function sceneFactory():Promise<(document:unknown,id:string)=>Scene>;
+
+/** Revision-pinned authorized package motion or Cartesian proposal. */
+export interface TrajectoryGoal {
+ epoch:string;
+ expected_revision:number;
+ action_id:string;
+ parameters?:Record<string,number>;
+ position_scene_m?:[number,number,number];
+ tool_z_scene?:[number,number,number];
+}
+/** Advisory sampled forecast; never a continuous clearance certificate. */
+export interface TrajectoryFeasibility {
+ status:string;
+ executed:false;
+ preview_only:true;
+ path_verified:false;
+ runtime_revision?:number;
+ epoch?:string;
+ physics_steps?:number;
+ contact_changes?:unknown[];
+ predicted_grasp_loss?:boolean;
+}
+
+/** Disposable bounded search. Re-observe and replan after each dispatch. */
+export interface TrajectoryPlan {
+ status:'plan_found'|'contact_review_required'|'planning_budget_exhausted'|'no_plan_found'|'unavailable'|'ik_not_established';
+ executed:false;
+ preview_only:true;
+ path_verified:false;
+ epoch?:string;
+ runtime_revision?:number;
+ next_action?:{action_id:string;epoch:string;expected_revision:number;parameters:Record<string,number>}|null;
+ selected_index?:number|null;
+ candidates?:Array<{status:string;physics_steps:number;legs:Array<{
+  status:string;parameters:Record<string,number>;physics_steps:number;
+  contacts:unknown[];fault_code:string|null;predicted_grasp_loss:boolean;
+ }>}>;
+ physics_steps?:number;
+ maximum_physics_steps?:number;
+ maximum_candidates?:number;
+ budget_exhausted?:boolean;
+}

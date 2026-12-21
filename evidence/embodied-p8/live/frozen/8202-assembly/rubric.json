@@ -1,0 +1,10 @@
+{
+  "seed": 8202,
+  "family": "assembly",
+  "first": "part-c41a",
+  "other": "part-d4f2",
+  "stack": true,
+  "team": false,
+  "load": false,
+  "configuration_sha256": "027eb7b65201fcaa3d49e56e0baa6fa57ce38b355fd0ad44299f437ed722b160"
+}

@@ -1,0 +1,5 @@
+[
+  {"cell": "assembly", "omit": "top", "minimum_mm": {"frameL": 510, "frameR": 510, "dogL": 55, "dogR": 55, "roof": 500}},
+  {"cell": "freight", "omit": "crate1", "minimum_mm": {"crate0": 215, "crate1": 215}},
+  {"cell": "manufacturing", "omit": "pin1", "minimum_mm": {"pin0": 44, "pin1": 44}}
+]

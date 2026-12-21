@@ -82,6 +82,20 @@ def main() -> None:
                     'Content-Type':'application/json','X-Forma-Workspace':ready['identity']['workspace_id'],
                     'X-Forma-Session':ready['identity']['session_id']}),timeout=30) as response:
                     return json.load(response)
+            if json.loads((bundle/'manifest.json').read_text()).get('embodied_agent'):
+                machine = post('/v1/agent/machine', {})
+                assert machine['scene_id'] == 'so101-manipulation' and machine['session_id'] is None
+                suffix = '.exe' if os.name == 'nt' else ''
+                trial = bundle / 'agent/fixture'
+                assert (bundle / 'agent/evaluate.py').is_file()
+                probe = subprocess.run([str(bundle / ('bin/live_reasoning'+suffix)), '--session'],
+                    cwd=root, env=env, capture_output=True, text=True, timeout=20)
+                assert 'usage: live_reasoning' in probe.stderr, probe.stderr
+                feedback = subprocess.run([str(bundle / ('bin/forma-service'+suffix)), 'interactive',
+                    str(trial/'machine-package.json'), str(trial/'observation.json')], cwd=root,
+                    env=env, input=json.dumps({'op':'observe'})+chr(10), text=True,
+                    capture_output=True, timeout=60, check=True)
+                assert json.loads(feedback.stdout.splitlines()[1])['result']['observation']['source']=='simulated_feedback'
             eco=bundle/'fixtures/eco'
             scene=json.loads((eco/'scene.json').read_text())
             post('/v1/scenes',{'format':'native','document':scene})

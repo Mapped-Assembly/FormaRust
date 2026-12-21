@@ -1,0 +1,1 @@
+{"passed": true, "provider_calls": 0, "checks": ["cached token arithmetic", "long-context multiplier", "incomplete journal line", "allocation cancellation"]}

@@ -1,0 +1,468 @@
+Diff in /tmp/forma65/crates/forma-core/src/execution.rs:79:
+     fn validate(&self, contact: &BilateralContact) -> bool {
+         self.maximum_force_n.is_finite()
+             && self.maximum_force_n > contact.minimum_force_n
+[31m-            && [self.approach_rate_fraction, self.unload_rate_fraction,
+(B[m[31m-                self.penetration_stop_fraction].iter()
+(B[m[31m-                .all(|v| v.is_finite() && *v > 0.0 && *v <= 1.0)
+(B[m[32m+            && [
+(B[m[32m+                self.approach_rate_fraction,
+(B[m[32m+                self.unload_rate_fraction,
+(B[m[32m+                self.penetration_stop_fraction,
+(B[m[32m+            ]
+(B[m[32m+            .iter()
+(B[m[32m+            .all(|v| v.is_finite() && *v > 0.0 && *v <= 1.0)
+(B[m             && self.penetration_stop_fraction < 1.0
+             && !self.opening_targets.is_empty()
+[31m-            && self.opening_targets.values().all(|v|v.is_finite())
+(B[m[32m+            && self.opening_targets.values().all(|v| v.is_finite())
+(B[m     }
+ }
+ 
+Diff in /tmp/forma65/crates/forma-core/src/execution.rs:310:
+         contact.validate(initial)?;
+     }
+     if c.contact_control.as_ref().is_some_and(|policy| {
+[31m-        c.bilateral.as_ref().is_none_or(|contact| !policy.validate(contact))
+(B[m[32m+        c.bilateral
+(B[m[32m+            .as_ref()
+(B[m[32m+            .is_none_or(|contact| !policy.validate(contact))
+(B[m     }) {
+[31m-        return Err(fail("Invalid contact-control policy or missing bilateral contract"));
+(B[m[32m+        return Err(fail(
+(B[m[32m+            "Invalid contact-control policy or missing bilateral contract",
+(B[m[32m+        ));
+(B[m     }
+     if (a.handler != "move" && !contact_completion(&a))
+         || (c.bilateral.is_some() && !contact_completion(&a))
+Diff in /tmp/forma65/crates/forma-core/src/execution.rs:368:
+     if let Some(policy) = &c.contact_control {
+         if policy.opening_targets.keys().ne(targets.keys())
+             || policy.opening_targets.iter().any(|(id, value)| {
+[31m-                axes.iter().find(|a| &a.axis_id == id).is_none_or(|a| *value < a.minimum || *value > a.maximum)
+(B[m[32m+                axes.iter()
+(B[m[32m+                    .find(|a| &a.axis_id == id)
+(B[m[32m+                    .is_none_or(|a| *value < a.minimum || *value > a.maximum)
+(B[m             })
+         {
+             return Err(fail("Contact policy opening axes or bounds invalid"));
+Diff in /tmp/forma65/crates/forma-core/src/execution.rs:480:
+             let pinned = &config["contact_control"][&action.action_id];
+             if let Some(policy) = &action.completion.contact_control {
+                 if serde_json::to_value(policy).map_err(decode)? != *pinned
+[31m-                    || config["physical_limits"]["penetration_mm"].as_f64().is_none_or(|v| !v.is_finite() || v <= 0.0)
+(B[m[32m+                    || config["physical_limits"]["penetration_mm"]
+(B[m[32m+                        .as_f64()
+(B[m[32m+                        .is_none_or(|v| !v.is_finite() || v <= 0.0)
+(B[m                 {
+[31m-                    return Err(fail("Contact policy must be configuration-pinned with physical limits"));
+(B[m[32m+                    return Err(fail(
+(B[m[32m+                        "Contact policy must be configuration-pinned with physical limits",
+(B[m[32m+                    ));
+(B[m                 }
+             } else if !pinned.is_null() {
+                 return Err(fail("Pinned contact policy missing from action"));
+Diff in /tmp/forma65/crates/forma-core/src/execution.rs:897:
+         }
+         Ok(())
+     }
+[31m-    fn regulated_contact_state(&self, contract: &BilateralContact, policy: &ContactControl) -> (bool, bool, bool) {
+(B[m[32m+    fn regulated_contact_state(
+(B[m[32m+        &self,
+(B[m[32m+        contract: &BilateralContact,
+(B[m[32m+        policy: &ContactControl,
+(B[m[32m+    ) -> (bool, bool, bool) {
+(B[m         let forces = contract.forces(&self.feedback);
+         let observations = &self.feedback.observations;
+         let complete = observations.get("body_contact_pairs_complete") == Some(&1.0)
+Diff in /tmp/forma65/crates/forma-core/src/execution.rs:904:
+             && observations.get("contact_pairs_complete") == Some(&1.0)
+[31m-            && forces.values().all(|f| f.is_some_and(|f| f.iter().all(|v| v.is_finite() && *v >= 0.0)));
+(B[m[31m-        let depth = observations.get("max_penetration_mm").copied()
+(B[m[32m+            && forces
+(B[m[32m+                .values()
+(B[m[32m+                .all(|f| f.is_some_and(|f| f.iter().all(|v| v.is_finite() && *v >= 0.0)));
+(B[m[32m+        let depth = observations
+(B[m[32m+            .get("max_penetration_mm")
+(B[m[32m+            .copied()
+(B[m             .zip(self.limits["penetration_mm"].as_f64())
+[31m-            .filter(|(p,l)|p.is_finite() && *p>=0.0 && l.is_finite() && *l>0.0);
+(B[m[31m-        let mut overload = forces.values().flatten().any(|f|f.iter().any(|v|*v>policy.maximum_force_n));
+(B[m[32m+            .filter(|(p, l)| p.is_finite() && *p >= 0.0 && l.is_finite() && *l > 0.0);
+(B[m[32m+        let mut overload = forces
+(B[m[32m+            .values()
+(B[m[32m+            .flatten()
+(B[m[32m+            .any(|f| f.iter().any(|v| *v > policy.maximum_force_n));
+(B[m         // Contacts with a support, obstacle, another jaw, or any noneligible
+         // body are not authorized grasp contacts. Do not tighten into them.
+         for (key, force) in observations {
+Diff in /tmp/forma65/crates/forma-core/src/execution.rs:913:
+[31m-            let Some(encoded)=key.strip_prefix("body_contact:") else {continue};
+(B[m[31m-            let Ok(pair)=serde_json::from_str::<[String;2]>(encoded) else {continue};
+(B[m[31m-            if *force>0.0 && pair.iter().any(|b|contract.jaw_groups.iter().any(|g|g.contains(b)))
+(B[m[31m-                && !pair.iter().any(|b|contract.objects.contains(b)) {
+(B[m[31m-                overload=true;
+(B[m[32m+            let Some(encoded) = key.strip_prefix("body_contact:") else {
+(B[m[32m+                continue;
+(B[m[32m+            };
+(B[m[32m+            let Ok(pair) = serde_json::from_str::<[String; 2]>(encoded) else {
+(B[m[32m+                continue;
+(B[m[32m+            };
+(B[m[32m+            if *force > 0.0
+(B[m[32m+                && pair
+(B[m[32m+                    .iter()
+(B[m[32m+                    .any(|b| contract.jaw_groups.iter().any(|g| g.contains(b)))
+(B[m[32m+                && !pair.iter().any(|b| contract.objects.contains(b))
+(B[m[32m+            {
+(B[m[32m+                overload = true;
+(B[m             }
+         }
+[31m-        let count=forces.values().flatten().filter(|f|f.iter().all(|v|*v>=contract.minimum_force_n)).count();
+(B[m[31m-        let touched=forces.values().flatten().filter(|f|f.iter().any(|v|*v>=contract.minimum_force_n)).count();
+(B[m[31m-        let unload=overload || count>1 || touched>1 || depth.is_some_and(|(p,l)|p>=l*policy.penetration_stop_fraction);
+(B[m[31m-        let known=complete && depth.is_some();
+(B[m[31m-        (known,unload,known && !unload && count==1)
+(B[m[32m+        let count = forces
+(B[m[32m+            .values()
+(B[m[32m+            .flatten()
+(B[m[32m+            .filter(|f| f.iter().all(|v| *v >= contract.minimum_force_n))
+(B[m[32m+            .count();
+(B[m[32m+        let touched = forces
+(B[m[32m+            .values()
+(B[m[32m+            .flatten()
+(B[m[32m+            .filter(|f| f.iter().any(|v| *v >= contract.minimum_force_n))
+(B[m[32m+            .count();
+(B[m[32m+        let unload = overload
+(B[m[32m+            || count > 1
+(B[m[32m+            || touched > 1
+(B[m[32m+            || depth.is_some_and(|(p, l)| p >= l * policy.penetration_stop_fraction);
+(B[m[32m+        let known = complete && depth.is_some();
+(B[m[32m+        (known, unload, known && !unload && count == 1)
+(B[m     }
+ 
+     // A regulated closure uses bounded position-servo increments and measured
+Diff in /tmp/forma65/crates/forma-core/src/execution.rs:928:
+     // forces. Both hosts execute this same policy through the Physics boundary.
+     fn regulated_controls(&mut self) {
+         let (action, targets) = &self.actions[self.current];
+[31m-        let policy = action.completion.contact_control.as_ref().expect("policy checked");
+(B[m[31m-        let contract = action.completion.bilateral.as_ref().expect("contract validated");
+(B[m[32m+        let policy = action
+(B[m[32m+            .completion
+(B[m[32m+            .contact_control
+(B[m[32m+            .as_ref()
+(B[m[32m+            .expect("policy checked");
+(B[m[32m+        let contract = action
+(B[m[32m+            .completion
+(B[m[32m+            .bilateral
+(B[m[32m+            .as_ref()
+(B[m[32m+            .expect("contract validated");
+(B[m         let (complete, unload, bilateral) = self.regulated_contact_state(contract, policy);
+         // Unload toward the declared opening control, never beyond that side.
+         // No guessed mapping of a jaw to a particular actuator is required.
+Diff in /tmp/forma65/crates/forma-core/src/execution.rs:936:
+         for (id, target) in targets {
+             let start = policy.opening_targets[id];
+             let current = self.controls[id];
+[31m-            let axis = self.axes.iter().find(|a| a.axis_id == *id).expect("axis validated");
+(B[m[32m+            let axis = self
+(B[m[32m+                .axes
+(B[m[32m+                .iter()
+(B[m[32m+                .find(|a| a.axis_id == *id)
+(B[m[32m+                .expect("axis validated");
+(B[m             let rate = *action.rates.get(id).unwrap_or(&axis.max_rate);
+             let closing_direction = (*target - start).signum();
+             let beyond_target = (current - *target) * closing_direction > 0.0;
+Diff in /tmp/forma65/crates/forma-core/src/execution.rs:948:
+                 (*target, policy.approach_rate_fraction)
+             };
+             let delta = rate * fraction * self.timestep;
+[31m-            let next = current + (goal-current).clamp(-delta, delta);
+(B[m[31m-            self.controls.insert(id.clone(), next.clamp(axis.minimum,axis.maximum));
+(B[m[32m+            let next = current + (goal - current).clamp(-delta, delta);
+(B[m[32m+            self.controls
+(B[m[32m+                .insert(id.clone(), next.clamp(axis.minimum, axis.maximum));
+(B[m         }
+     }
+ 
+Diff in /tmp/forma65/crates/forma-core/src/execution.rs:961:
+         } else {
+             (self.elapsed / self.duration).min(1.0)
+         };
+[31m-        let regulated = self.actions[self.current].0.completion.contact_control.is_some();
+(B[m[32m+        let regulated = self.actions[self.current]
+(B[m[32m+            .0
+(B[m[32m+            .completion
+(B[m[32m+            .contact_control
+(B[m[32m+            .is_some();
+(B[m         if regulated {
+             self.regulated_controls();
+         } else {
+Diff in /tmp/forma65/crates/forma-core/src/execution.rs:994:
+             let (known, unload, bilateral) = self.regulated_contact_state(contract, policy);
+             // No native body identities are exposed through this control summary.
+             // Counts and maxima are measured evidence, not a stability guarantee.
+[31m-            let peak = contract.forces(&self.feedback).values().flatten()
+(B[m[31m-                .flat_map(|f| f.iter().copied()).filter(|v|v.is_finite()).fold(0.0_f64,f64::max);
+(B[m[32m+            let peak = contract
+(B[m[32m+                .forces(&self.feedback)
+(B[m[32m+                .values()
+(B[m[32m+                .flatten()
+(B[m[32m+                .flat_map(|f| f.iter().copied())
+(B[m[32m+                .filter(|v| v.is_finite())
+(B[m[32m+                .fold(0.0_f64, f64::max);
+(B[m             let old = self.closure_summary.as_ref();
+[31m-            let previous = old.and_then(|v|v["peak_sampled_jaw_force_n"].as_f64()).unwrap_or(0.0);
+(B[m[31m-            let warning_steps = old.and_then(|v|v["unload_samples"].as_u64()).unwrap_or(0);
+(B[m[31m-            let unknown_steps = old.and_then(|v|v["unknown_samples"].as_u64()).unwrap_or(0);
+(B[m[32m+            let previous = old
+(B[m[32m+                .and_then(|v| v["peak_sampled_jaw_force_n"].as_f64())
+(B[m[32m+                .unwrap_or(0.0);
+(B[m[32m+            let warning_steps = old.and_then(|v| v["unload_samples"].as_u64()).unwrap_or(0);
+(B[m[32m+            let unknown_steps = old.and_then(|v| v["unknown_samples"].as_u64()).unwrap_or(0);
+(B[m             self.closure_summary = Some(json!({
+                 "mode":"regulated_position_servo",
+                 "peak_sampled_jaw_force_n":previous.max(peak),
+Diff in /tmp/forma65/crates/forma-core/src/execution.rs:1015:
+             let contract = c.bilateral.as_ref().expect("contract validated");
+             self.regulated_contact_state(contract, policy).2 && candidate.is_some()
+         });
+[31m-        let matches = (if regulated { regulated_match } else { fraction >= 1.0 })
+(B[m[31m-            && (c.bilateral.is_none() || candidate.is_some())
+(B[m[32m+        let matches = (if regulated {
+(B[m[32m+            regulated_match
+(B[m[32m+        } else {
+(B[m[32m+            fraction >= 1.0
+(B[m[32m+        }) && (c.bilateral.is_none() || candidate.is_some())
+(B[m             && (!c.positions
+                 || targets
+                     .iter()
+Diff in /tmp/forma65/crates/forma-core/tests/contact-control.rs:10:
+         positions: BTreeMap::from([("jaw".into(), 0.0)]),
+         observations: BTreeMap::from([
+             ("max_penetration_mm".into(), depth),
+[31m-            ("contact_pairs_complete".into(), f64::from(u8::from(complete))),
+(B[m[31m-            ("body_contact_pairs_complete".into(), f64::from(u8::from(complete))),
+(B[m[32m+            (
+(B[m[32m+                "contact_pairs_complete".into(),
+(B[m[32m+                f64::from(u8::from(complete)),
+(B[m[32m+            ),
+(B[m[32m+            (
+(B[m[32m+                "body_contact_pairs_complete".into(),
+(B[m[32m+                f64::from(u8::from(complete)),
+(B[m[32m+            ),
+(B[m             ("body:left:x_mm".into(), 0.0),
+             ("body:right:x_mm".into(), 0.0),
+             ("body:part:x_mm".into(), 0.0),
+Diff in /tmp/forma65/crates/forma-core/tests/contact-control.rs:37:
+     if regulated {
+         config["contact_control"] = json!({"close":policy});
+         completion["contact_control"] = policy;
+[31m-        if mismatched {completion["contact_control"]["maximum_force_n"]=json!(4.0);}
+(B[m[32m+        if mismatched {
+(B[m[32m+            completion["contact_control"]["maximum_force_n"] = json!(4.0);
+(B[m[32m+        }
+(B[m     }
+[31m-    let pin = format!("{:x}",Sha256::digest(serde_json::to_vec(&config).unwrap()));
+(B[m[32m+    let pin = format!("{:x}", Sha256::digest(serde_json::to_vec(&config).unwrap()));
+(B[m     let package = json!({"format":"forma.machine-package","version":1,"definition":definition,
+         "adapter":{"configuration_sha256":pin},"actions":[{
+         "action_id":"close","handler":"grip","parameters":{},"parameter_axes":{},
+Diff in /tmp/forma65/crates/forma-core/tests/contact-control.rs:46:
+         "targets":{"jaw":0.0},"rates":{"jaw":10.0},"tool_parameters":[],
+         "completion":completion}]});
+[31m-    Execution::interactive(&package,&config,0.01,feedback(0.0,[0.0;2],0.0,true),
+(B[m[31m-        "epoch".into(),BTreeSet::from(["jaw".into()]),BTreeSet::from(["close".into()]))
+(B[m[32m+    Execution::interactive(
+(B[m[32m+        &package,
+(B[m[32m+        &config,
+(B[m[32m+        0.01,
+(B[m[32m+        feedback(0.0, [0.0; 2], 0.0, true),
+(B[m[32m+        "epoch".into(),
+(B[m[32m+        BTreeSet::from(["jaw".into()]),
+(B[m[32m+        BTreeSet::from(["close".into()]),
+(B[m[32m+    )
+(B[m }
+ fn start(runtime: &mut Execution) {
+[31m-    runtime.dispatch(ActionRequest{request_id:"close-1".into(),epoch:"epoch".into(),
+(B[m[31m-        expected_revision:0,action_id:"close".into(),parameters:BTreeMap::new()}).unwrap();
+(B[m[32m+    runtime
+(B[m[32m+        .dispatch(ActionRequest {
+(B[m[32m+            request_id: "close-1".into(),
+(B[m[32m+            epoch: "epoch".into(),
+(B[m[32m+            expected_revision: 0,
+(B[m[32m+            action_id: "close".into(),
+(B[m[32m+            parameters: BTreeMap::new(),
+(B[m[32m+        })
+(B[m[32m+        .unwrap();
+(B[m }
+ struct Engine {
+     time: f64,
+Diff in /tmp/forma65/crates/forma-core/tests/contact-control.rs:57:
+[31m-    forces: [f64;2],
+(B[m[31m-    depth:f64,
+(B[m[31m-    complete:bool,
+(B[m[31m-    controls:Vec<f64>,
+(B[m[32m+    forces: [f64; 2],
+(B[m[32m+    depth: f64,
+(B[m[32m+    complete: bool,
+(B[m[32m+    controls: Vec<f64>,
+(B[m }
+ impl Engine {
+[31m-    fn new()->Self {Self{time:0.0,forces:[0.0;2],depth:0.0,complete:true,controls:vec![]}}
+(B[m[32m+    fn new() -> Self {
+(B[m[32m+        Self {
+(B[m[32m+            time: 0.0,
+(B[m[32m+            forces: [0.0; 2],
+(B[m[32m+            depth: 0.0,
+(B[m[32m+            complete: true,
+(B[m[32m+            controls: vec![],
+(B[m[32m+        }
+(B[m[32m+    }
+(B[m }
+ impl Physics for Engine {
+[31m-    fn step(&mut self, controls:&BTreeMap<String,f64>)->Result<Feedback,Error>{
+(B[m[31m-        self.time+=0.01;
+(B[m[32m+    fn step(&mut self, controls: &BTreeMap<String, f64>) -> Result<Feedback, Error> {
+(B[m[32m+        self.time += 0.01;
+(B[m         self.controls.push(controls["jaw"]);
+[31m-        Ok(feedback(self.time,self.forces,self.depth,self.complete))
+(B[m[32m+        Ok(feedback(self.time, self.forces, self.depth, self.complete))
+(B[m     }
+ }
+ #[test]
+Diff in /tmp/forma65/crates/forma-core/tests/contact-control.rs:73:
+ fn holds_bilateral_contact_before_fixed_endpoint() {
+[31m-    let mut runtime=build(true,false).unwrap();
+(B[m[32m+    let mut runtime = build(true, false).unwrap();
+(B[m     start(&mut runtime);
+[31m-    let mut engine=Engine::new();
+(B[m[31m-    runtime.advance(0.05,&mut engine).unwrap();
+(B[m[31m-    engine.forces=[0.5,0.5];
+(B[m[31m-    runtime.advance(0.01,&mut engine).unwrap();
+(B[m[31m-    let held=*engine.controls.last().unwrap();
+(B[m[31m-    runtime.advance(0.05,&mut engine).unwrap();
+(B[m[31m-    assert!(held>0.0);
+(B[m[31m-    assert_eq!(*engine.controls.last().unwrap(),held);
+(B[m[31m-    let snapshot=runtime.snapshot();
+(B[m[31m-    assert_eq!(snapshot["requests"][0]["status"],"completed");
+(B[m[31m-    assert_eq!(snapshot["requests"][0]["contact_control"]["last_sample_bilateral"],true);
+(B[m[32m+    let mut engine = Engine::new();
+(B[m[32m+    runtime.advance(0.05, &mut engine).unwrap();
+(B[m[32m+    engine.forces = [0.5, 0.5];
+(B[m[32m+    runtime.advance(0.01, &mut engine).unwrap();
+(B[m[32m+    let held = *engine.controls.last().unwrap();
+(B[m[32m+    runtime.advance(0.05, &mut engine).unwrap();
+(B[m[32m+    assert!(held > 0.0);
+(B[m[32m+    assert_eq!(*engine.controls.last().unwrap(), held);
+(B[m[32m+    let snapshot = runtime.snapshot();
+(B[m[32m+    assert_eq!(snapshot["requests"][0]["status"], "completed");
+(B[m[32m+    assert_eq!(
+(B[m[32m+        snapshot["requests"][0]["contact_control"]["last_sample_bilateral"],
+(B[m[32m+        true
+(B[m[32m+    );
+(B[m }
+ #[test]
+ fn unloads_on_force_penetration_and_missing_telemetry() {
+Diff in /tmp/forma65/crates/forma-core/tests/contact-control.rs:90:
+[31m-    let mut runtime=build(true,false).unwrap();
+(B[m[32m+    let mut runtime = build(true, false).unwrap();
+(B[m     start(&mut runtime);
+[31m-    let mut engine=Engine::new();
+(B[m[31m-    runtime.advance(0.1,&mut engine).unwrap();
+(B[m[31m-    engine.forces=[3.0,0.0];
+(B[m[31m-    runtime.advance(0.01,&mut engine).unwrap();
+(B[m[31m-    let before=*engine.controls.last().unwrap();
+(B[m[31m-    runtime.advance(0.01,&mut engine).unwrap();
+(B[m[31m-    assert!(*engine.controls.last().unwrap()>before);
+(B[m[31m-    engine.forces=[0.0;2];engine.depth=2.5;
+(B[m[31m-    runtime.advance(0.02,&mut engine).unwrap();
+(B[m[31m-    let after=*engine.controls.last().unwrap();
+(B[m[31m-    assert!(after>=before);
+(B[m[31m-    engine.depth=0.0;engine.complete=false;
+(B[m[31m-    runtime.advance(0.02,&mut engine).unwrap();
+(B[m[31m-    assert!(*engine.controls.last().unwrap()>=after);
+(B[m[31m-    assert!(engine.controls.windows(2).all(|w|(w[1]-w[0]).abs()<=0.10000001));
+(B[m[32m+    let mut engine = Engine::new();
+(B[m[32m+    runtime.advance(0.1, &mut engine).unwrap();
+(B[m[32m+    engine.forces = [3.0, 0.0];
+(B[m[32m+    runtime.advance(0.01, &mut engine).unwrap();
+(B[m[32m+    let before = *engine.controls.last().unwrap();
+(B[m[32m+    runtime.advance(0.01, &mut engine).unwrap();
+(B[m[32m+    assert!(*engine.controls.last().unwrap() > before);
+(B[m[32m+    engine.forces = [0.0; 2];
+(B[m[32m+    engine.depth = 2.5;
+(B[m[32m+    runtime.advance(0.02, &mut engine).unwrap();
+(B[m[32m+    let after = *engine.controls.last().unwrap();
+(B[m[32m+    assert!(after >= before);
+(B[m[32m+    engine.depth = 0.0;
+(B[m[32m+    engine.complete = false;
+(B[m[32m+    runtime.advance(0.02, &mut engine).unwrap();
+(B[m[32m+    assert!(*engine.controls.last().unwrap() >= after);
+(B[m[32m+    assert!(engine
+(B[m[32m+        .controls
+(B[m[32m+        .windows(2)
+(B[m[32m+        .all(|w| (w[1] - w[0]).abs() <= 0.10000001));
+(B[m }
+ #[test]
+ fn hard_guard_remains_terminal() {
+Diff in /tmp/forma65/crates/forma-core/tests/contact-control.rs:110:
+[31m-    let mut runtime=build(true,false).unwrap();
+(B[m[32m+    let mut runtime = build(true, false).unwrap();
+(B[m     start(&mut runtime);
+[31m-    let mut engine=Engine::new();engine.depth=3.01;
+(B[m[31m-    assert!(runtime.advance(0.01,&mut engine).is_err());
+(B[m[31m-    assert_eq!(runtime.snapshot()["status"],"faulted");
+(B[m[32m+    let mut engine = Engine::new();
+(B[m[32m+    engine.depth = 3.01;
+(B[m[32m+    assert!(runtime.advance(0.01, &mut engine).is_err());
+(B[m[32m+    assert_eq!(runtime.snapshot()["status"], "faulted");
+(B[m     assert!(runtime.observation_feedback().is_err());
+ }
+ #[test]
+Diff in /tmp/forma65/crates/forma-core/tests/contact-control.rs:118:
+ fn legacy_closure_still_reaches_fixed_target_before_completion() {
+[31m-    let mut runtime=build(false,false).unwrap();
+(B[m[32m+    let mut runtime = build(false, false).unwrap();
+(B[m     start(&mut runtime);
+[31m-    let mut engine=Engine::new();engine.forces=[0.5;2];
+(B[m[31m-    runtime.advance(0.1,&mut engine).unwrap();
+(B[m[31m-    assert_eq!(runtime.snapshot()["status"],"running");
+(B[m[31m-    assert!((*engine.controls.last().unwrap()-9.0).abs()<1e-9);
+(B[m[32m+    let mut engine = Engine::new();
+(B[m[32m+    engine.forces = [0.5; 2];
+(B[m[32m+    runtime.advance(0.1, &mut engine).unwrap();
+(B[m[32m+    assert_eq!(runtime.snapshot()["status"], "running");
+(B[m[32m+    assert!((*engine.controls.last().unwrap() - 9.0).abs() < 1e-9);
+(B[m }
+ #[test]
+ fn unpinned_policy_is_rejected() {
+Diff in /tmp/forma65/crates/forma-core/tests/contact-control.rs:128:
+[31m-    assert!(build(true,true).is_err());
+(B[m[32m+    assert!(build(true, true).is_err());
+(B[m }
+ #[test]
+ fn empty_grasp_times_out_without_claiming_success() {
+Diff in /tmp/forma65/crates/forma-core/tests/contact-control.rs:132:
+[31m-    let mut runtime=build(true,false).unwrap();
+(B[m[32m+    let mut runtime = build(true, false).unwrap();
+(B[m     start(&mut runtime);
+[31m-    let mut engine=Engine::new();
+(B[m[31m-    for _ in 0..21 {runtime.advance(0.1,&mut engine).unwrap();}
+(B[m[31m-    let snapshot=runtime.snapshot();
+(B[m[31m-    assert_eq!(snapshot["status"],"waiting_for_action");
+(B[m[31m-    assert_eq!(snapshot["requests"][0]["status"],"timed_out");
+(B[m[31m-    assert_eq!(snapshot["requests"][0]["contact_control"]["last_sample_bilateral"],false);
+(B[m[32m+    let mut engine = Engine::new();
+(B[m[32m+    for _ in 0..21 {
+(B[m[32m+        runtime.advance(0.1, &mut engine).unwrap();
+(B[m[32m+    }
+(B[m[32m+    let snapshot = runtime.snapshot();
+(B[m[32m+    assert_eq!(snapshot["status"], "waiting_for_action");
+(B[m[32m+    assert_eq!(snapshot["requests"][0]["status"], "timed_out");
+(B[m[32m+    assert_eq!(
+(B[m[32m+        snapshot["requests"][0]["contact_control"]["last_sample_bilateral"],
+(B[m[32m+        false
+(B[m[32m+    );
+(B[m }
+ 

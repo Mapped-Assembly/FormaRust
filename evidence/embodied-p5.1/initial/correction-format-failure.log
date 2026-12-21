@@ -1,0 +1,11 @@
+error: float literals must have an integer part
+   --> /tmp/forma61/crates/forma-core/tests/fault-diagnostics.rs:180:104
+    |
+180 |         sample.observations.insert(format!("penetration_pair_mm:[\"a{i:02}\",\"b\"]"),4.0+f64::from(i)*.1);
+    |                                                                                                        ^^
+    |
+help: must have an integer part
+    |
+180 |         sample.observations.insert(format!("penetration_pair_mm:[\"a{i:02}\",\"b\"]"),4.0+f64::from(i)*0.1);
+    |                                                                                                        +
+

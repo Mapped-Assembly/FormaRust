@@ -1,0 +1,23 @@
+[package]
+name = "forma-goose-spike"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.95"
+publish = false
+
+[workspace]
+
+[dependencies]
+oi-kit-agent = "=0.1.0-alpha.15"
+oi-kit-provider-types = "=0.1.0-alpha.15"
+oi-kit-providers = { version = "=0.1.0-alpha.15", features = ["rustls-tls"] }
+forma-core = { path = "../../crates/forma-core" }
+anyhow = "1"
+sha2 = "0.10"
+async-trait = "0.1"
+rmcp = { version = "=3.9.0", default-features = false, features = ["schemars", "server"] }
+schemars = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time", "signal"] }
+tokio-util = "0.7"

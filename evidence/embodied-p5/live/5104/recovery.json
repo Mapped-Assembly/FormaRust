@@ -1,0 +1,36 @@
+{
+  "attempts": [
+    {
+      "failed_index": 6,
+      "kind": "IK_rejection",
+      "failure": "runtime rejected request: \"IK at manipulation: No IK solution found within bounded local search\"",
+      "retry_index": 11,
+      "retry_command": {
+        "op": "move_end_effector",
+        "record_observations": true,
+        "action": {
+          "request_id": "agent-1",
+          "epoch": "so101-fixture",
+          "expected_revision": 0,
+          "action_id": "arm_joints",
+          "parameters": {}
+        },
+        "position_scene_m": [
+          0.2174,
+          0.07,
+          -0.018
+        ],
+        "tool_z_scene": [
+          0.0,
+          1.0,
+          0.0
+        ]
+      },
+      "retry_status": "completed",
+      "retry_action_completed": true,
+      "overall_task_succeeded": false,
+      "observed_failure_feedback": false
+    }
+  ],
+  "unrecovered": []
+}

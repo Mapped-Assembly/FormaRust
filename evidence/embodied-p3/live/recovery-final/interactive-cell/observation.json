@@ -1,0 +1,161 @@
+{
+  "scene": {
+    "schema_version": "0.1.0",
+    "id": "observation-cell",
+    "revision": 0,
+    "coordinates": {
+      "units": "m",
+      "up_axis": "Y",
+      "handedness": "right"
+    },
+    "room_width_depth_height_m": [
+      3,
+      3,
+      3
+    ],
+    "assets": [
+      {
+        "id": "stage-asset",
+        "source_digest": "4157e74cab3ecc68eee8764f324269d0ebeb45218724e4faf02ad6f9f0a03ebb",
+        "dimensions_xyz_m": [
+          0.1,
+          0.1,
+          0.04
+        ],
+        "project_revision": null
+      },
+      {
+        "id": "payload-asset",
+        "source_digest": "722cae809192f4c3c6e68958bae04ac328017ee9a238932f120465d911a60c0b",
+        "dimensions_xyz_m": [
+          0.1,
+          0.1,
+          0.1
+        ],
+        "project_revision": null
+      },
+      {
+        "id": "hidden-asset",
+        "source_digest": "cbfbaf1ce86ddef4361589cd60f4b816df9a177f8e86d0938d32a838835fe47e",
+        "dimensions_xyz_m": [
+          0.04,
+          0.04,
+          0.04
+        ],
+        "project_revision": null
+      }
+    ],
+    "instances": [
+      {
+        "id": "stage-object",
+        "name": "stage-object",
+        "asset_id": "stage-asset",
+        "cloud_version_id": null,
+        "parent_id": null,
+        "transform": {
+          "translation_m": [
+            0,
+            0,
+            0
+          ],
+          "rotation_xyz_deg": [
+            0,
+            0,
+            0
+          ]
+        },
+        "visible": true
+      },
+      {
+        "id": "payload-object",
+        "name": "payload-object",
+        "asset_id": "payload-asset",
+        "cloud_version_id": null,
+        "parent_id": null,
+        "transform": {
+          "translation_m": [
+            0,
+            0,
+            0
+          ],
+          "rotation_xyz_deg": [
+            0,
+            0,
+            0
+          ]
+        },
+        "visible": true
+      },
+      {
+        "id": "hidden-object",
+        "name": "hidden-object",
+        "asset_id": "hidden-asset",
+        "cloud_version_id": null,
+        "parent_id": null,
+        "transform": {
+          "translation_m": [
+            0,
+            0,
+            0
+          ],
+          "rotation_xyz_deg": [
+            0,
+            0,
+            0
+          ]
+        },
+        "visible": true
+      }
+    ],
+    "regions": [],
+    "source_oi": null
+  },
+  "identity": {
+    "epoch": "e2e-fixture",
+    "runtime_revision": 0,
+    "scene_revision": 0,
+    "configuration_sha256": "7bfb15b3a0e01a359abb64b04eaf39d292a1d3336a2eb3282cf5ab48ba0fb81b"
+  },
+  "frame": {
+    "model_frame": "mujoco-world",
+    "scene_frame": "scene-world",
+    "rotation": [
+      [
+        1,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        1
+      ],
+      [
+        0,
+        -1,
+        0
+      ]
+    ],
+    "translation_m": [
+      0,
+      0,
+      0
+    ]
+  },
+  "scope": {
+    "bodies": {
+      "stage-object": "stage",
+      "payload-object": "payload"
+    },
+    "axes": [
+      "slide"
+    ],
+    "geoms": [
+      "floor",
+      "payload_geom",
+      "stage_geom"
+    ],
+    "tcp_site": "tcp",
+    "gripper_axes": []
+  }
+}

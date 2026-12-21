@@ -5,11 +5,13 @@ on:
     paths:
       - 'python/**'
       - 'scripts/package_demo.py'
+      - 'scripts/check-client-wheels.py'
       - 'scripts/run-forma.py'
       - 'scripts/workspace-mcp.ts'
       - 'scripts/installed-distribution-test.py'
       - 'scripts/forma_bootstrap.py'
       - 'docs/workspace-launcher.md'
+      - '.github/actions/checkout-workspace-ui/**'
       - '.github/workflows/release-wheel.yml'
 concurrency:
   group: release-wheel-${{ github.ref }}
@@ -22,11 +24,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with:
-          repository: Mapped-Assembly/OpenIndustries
-          ref: a9922160d3cc319d51690c6d2fdf454073e18360
-          path: consumer
+      - uses: ./.github/actions/checkout-workspace-ui
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
@@ -37,12 +35,14 @@ jobs:
         with:
           node-version: '22'
       - name: Build the public OpenForma wheel from the companion release pipeline
-        run: python -m pip wheel --no-deps --wheel-dir release-wheels 'https://github.com/Mapped-Assembly/OpenForma/archive/a6256c2386ef33f5e87fa159b10af553f209f91d.zip'
+        run: python -m pip wheel --no-deps --wheel-dir release-wheels 'https://github.com/Mapped-Assembly/OpenForma/archive/26666335db42d6e5e7db6eb48f1e1bb6f542c906.zip'
+      - name: Distinguish standalone and bundled clients and reject mismatched authoring
+        run: python scripts/check-client-wheels.py release-wheels/*.whl
       - name: Build workspace archive with native authoring and dashboard
         run: |
-          pip install mujoco==3.3.7 patchelf
+          pip install mujoco==4.1.0 patchelf
           cargo install wasm-bindgen-cli --version 0.2.108 --locked
-          python scripts/package_demo.py --oi consumer --oi-revision "$(git -C consumer rev-parse HEAD)" --workspace-openforma-revision a6256c2386ef33f5e87fa159b10af553f209f91d --openforma-wheel release-wheels/*.whl --openforma-version 0.4.5 --output dist/forma-workspace-linux-x86_64.tar.gz
+          python scripts/package_demo.py --oi consumer --oi-revision "$(git -C consumer rev-parse HEAD)" --workspace-openforma-revision 26666335db42d6e5e7db6eb48f1e1bb6f542c906 --openforma-wheel release-wheels/*.whl --openforma-version 0.4.9 --output dist/forma-workspace-linux-x86_64.tar.gz
       - name: Automatic install and real MCP onboarding
         run: python scripts/installed-distribution-test.py dist/forma-workspace-linux-x86_64.tar.gz
       - name: Install browser for acceptance only

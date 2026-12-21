@@ -1,0 +1,11 @@
+name: Check out the installed workspace dashboard
+description: Use the same discovery-compatible OpenIndustries revision for packaging and browser acceptance.
+runs:
+  using: composite
+  steps:
+    - uses: actions/checkout@v4
+      with:
+        repository: Mapped-Assembly/OpenIndustries
+        ref: 473481ee8a9e8c55fcc21e8499709bb57f01e5b5
+        path: consumer
+        persist-credentials: false

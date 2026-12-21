@@ -1,0 +1,1 @@
+{"format":"forma.native-runtime-task","version":1,"machine_id":"indexing-cell","configuration_sha256":"01c30260ac3104d04679156f97f7005202cb9f1be07e3cef2d4c1d4c32b00977","actions":[{"action_id":"index","parameters":{}},{"action_id":"transfer","parameters":{}},{"action_id":"return","parameters":{}}]}

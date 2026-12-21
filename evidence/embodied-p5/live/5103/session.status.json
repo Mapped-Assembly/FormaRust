@@ -1,0 +1,12 @@
+{
+  "command": [
+    "/tmp/forma-p3-goose-target/debug/live_reasoning",
+    "--session",
+    "/tmp/forma57/target/debug/forma-service",
+    "/tmp/forma60-evidence/live/5103/fixture/machine-package.json",
+    "/tmp/forma60-evidence/live/5103/fixture/observation.json",
+    "/tmp/forma60-evidence/live/5103/objective.txt"
+  ],
+  "exit_code": 0,
+  "wall_s": 84.94463824201375
+}

@@ -1,0 +1,16 @@
+{
+  "attempts": ["A-01", "B-01"],
+  "reason": "Outer background shell was configured with a 120-second timeout and terminated the credential-free reference wrapper",
+  "exit_code": 143,
+  "completed_seed_summaries_at_interruption": {
+    "A-01": [5101, 5102, 5103, 5104, 5105, 5106, 5107],
+    "B-01": [5101, 5102, 5103, 5104, 5105]
+  },
+  "continuation": {
+    "A-02": "5108 through 5112, with a 1800-second outer timeout",
+    "B-02": "5106 through 5112, with a 1800-second outer timeout"
+  },
+  "audits": "All completed recordings in A-01 and B-01 are independently evaluated and replayed with --audit-only",
+  "missing_recordings": "Any partial directory without session.json remains an interrupted attempt, not a physical success or replay pass",
+  "provider_requests": 0
+}

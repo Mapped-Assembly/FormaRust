@@ -1,0 +1,37 @@
+{
+  "attempts": [
+    {
+      "failed_index": 8,
+      "kind": "failed_grasp",
+      "failure": {
+        "action_id": "close_gripper",
+        "error": "Action timed out without satisfying physical completion conditions",
+        "feedback_valid": true,
+        "request_id": "agent-3",
+        "runtime_revision": 6483,
+        "status": "timed_out",
+        "time_s": 12.962000000000998
+      },
+      "retry_index": 10,
+      "retry_command": {
+        "op": "set_gripper",
+        "record_observations": true,
+        "action": {
+          "request_id": "agent-4",
+          "epoch": "so101-fixture",
+          "expected_revision": 6483,
+          "action_id": "open_gripper",
+          "parameters": {}
+        }
+      },
+      "retry_status": "completed",
+      "retry_action_completed": true,
+      "overall_task_succeeded": false,
+      "observed_failure_feedback": true,
+      "subsequent_regrasp_index": 14,
+      "subsequent_retained_lift_s": 1.9759999999989049,
+      "grasp_recovery_verified": true
+    }
+  ],
+  "unrecovered": []
+}

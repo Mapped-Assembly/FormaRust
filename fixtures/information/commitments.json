@@ -1,0 +1,17 @@
+{
+  "repair": {
+    "cell.json": "651828b90ad5b79dfbaab6a4d03cd0a18851b0ae4ec848eca7c62d7542a3d2fd",
+    "cell.xml": "05d3dcac7282bae8b8c2d39536bfc6ea7e65f1acba3334bd9faf85458ff14b36",
+    "scenario.json": "96fca420d61af876de0c0e6e9aca2a366cecde9d4800fb9e85c45688ab0d85e8"
+  },
+  "sorting": {
+    "cell.json": "4661c32c2222b69f19ad06106b4b31a1b11e666dd07056e04bad27dccf18b2cc",
+    "cell.xml": "801fbed5fd57127a0c9bfae7de8996e271db38a394d9821d78a7c040b49c38d3",
+    "scenario.json": "814439ec52cb1b698f18a0b556e45d069fef22d6f8fc250dd8953cc1fe523882"
+  },
+  "survey": {
+    "cell.json": "a271dcbe933d4e069f20e51478d6ec9137007367875f1f1fb3f657ae951333fb",
+    "cell.xml": "4075e39abd25375d3efcca03cdfb99094f9245395cb39ff9f3ca6abe1d28b512",
+    "scenario.json": "8862298d0a4e983b306d17974cd73c47b65b8eb0e9ef53a0412444a69b85e29d"
+  }
+}

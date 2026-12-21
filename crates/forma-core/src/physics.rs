@@ -250,6 +250,14 @@ pub fn prepare(config: &Value, xml: &str) -> Result<PreparedModel, Error> {
                 return Err(error("Unpinned MJCF dependency"));
             }
             let extension = key.rsplit_once('.').map_or("", |(_, e)| e);
+            // MuJoCo infers an unnamed asset's name from its original filename.
+            // Preserve that identity when rewriting the file to a verified VFS key.
+            let stem = file.rsplit('/').next().unwrap_or(file);
+            let stem = stem
+                .rsplit_once('.')
+                .map_or(stem, |(name, _)| name)
+                .to_string();
+            e.attributes.entry("name".into()).or_insert(stem);
             let name = format!("asset_{}.{}", assets.len(), extension);
             assets.insert(name.clone(), key);
             e.attributes.insert("file".into(), name);

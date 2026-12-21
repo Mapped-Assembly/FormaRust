@@ -1,0 +1,15 @@
+{
+  "model": "gpt-5.5",
+  "objective": "Move the orange cube onto the green target, release it, and leave the gripper clear of the cube.",
+  "fixture": "/tmp/forma58-variant",
+  "exit_code": 0,
+  "wall_s": 82.4780326950131,
+  "command": [
+    "/tmp/forma-p3-goose-target/debug/live_reasoning",
+    "--session",
+    "/tmp/forma57/target/debug/forma-service",
+    "/tmp/forma58-variant/machine-package.json",
+    "/tmp/forma58-variant/observation.json",
+    "/tmp/forma58-evidence/varied-placement/objective.txt"
+  ]
+}

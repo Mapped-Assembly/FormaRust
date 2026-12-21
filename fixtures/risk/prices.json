@@ -1,0 +1,5 @@
+{
+  "rush": {"inspection": 1, "delay_per_s": 3, "failure": 5, "scrap": 2},
+  "scarce": {"inspection": 1, "delay_per_s": 3, "failure": 5, "scrap": 90},
+  "precision": {"inspection": 1, "delay_per_s": 0.5, "failure": 35, "scrap": 90}
+}

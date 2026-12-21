@@ -1,0 +1,9 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.18s
+     Running unittests src/bin/live_reasoning.rs (/home/isayah/forma-p53-v3/repo/target/debug/deps/live_reasoning-5af7c5bebba2e17f)
+
+running 2 tests
+test session_tests::real_runtime_tools_recover_only_after_observation ... ok
+test session_tests::predicted_collision_keeps_live_goose_session_usable ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 8 filtered out; finished in 0.65s
+

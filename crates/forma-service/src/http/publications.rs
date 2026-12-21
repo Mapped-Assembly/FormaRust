@@ -57,6 +57,7 @@ fn transact(state: &AppState, id: &str, request: Publication, check_only: bool) 
     if runtime.recovery_required {
         return Err(job_recovery_required());
     }
+    agent::allow_write(state, id)?;
     let session = scenes.get_mut(id).ok_or_else(missing)?;
     let scene = session.editor.scene();
     let fail = |code: &str, path: &str, msg: &str| {

@@ -1,0 +1,18 @@
+{
+  "tested_sha": "794a2c344a50fd9efad9a546131604556e744b3b",
+  "normalized_runtime_sources_match_build": {
+    "crates/forma-core/src/execution.rs": "a475f3543e808f9218fae9ea3b0432c2fabc1d1bb78b798fe13ee7dc394c567a",
+    "crates/forma-core/src/trajectory.rs": "16abff5bea5e7f2fe99a96a9947e0ffb471b2948363c7c5acbdd202b8b196f3e",
+    "crates/forma-service/src/physics.rs": "bdb1202203cb4a86823f4976b1b838fb3056bb4597d4a2a87d0a13f32cfbf421",
+    "crates/forma-wasm/src/lib.rs": "e3734deec234150018f5ea438726ad38a29b4fd3a05b94dafcfa6b32493cd635",
+    "bindings/browser/index.js": "18c32626f9a8f8655cf32760ccd9e4b1b01c1f9c57b63daaf18e687dde8bf13b"
+  },
+  "native_binary_sha256": "c60fd9a61e8052dcda5809d4a1fc834ff35966abdf41ee2769c62b1b089b92ef",
+  "wasm_sha256": "064c5d994923c8be5a9e1ce10d72f692235227cd1f081e6c295243b24ed174af",
+  "provider_calls": 0,
+  "selected_attempt": "attempt-4",
+  "engine_versions": {
+    "native": "3.3.7",
+    "wasm": "4.1.0"
+  }
+}

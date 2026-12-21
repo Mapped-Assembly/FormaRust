@@ -1,0 +1,233 @@
+{
+  "freeze": {
+    "base": "dec644ea6ae119214b937165a1de3491ebc6dea3",
+    "policy": {
+      "scripts/team_llm.py": "1bd27f3807cb45c091f245b5a9b38156483731a426d73317e6bddcc893fbffc1",
+      "scripts/team_objectives.py": "80199b57e59206c3a73f3886c0598f9601120d24132feb47533eca10b0c1c64d",
+      "scripts/team_observation.py": "a7b28250152c440295cc992ededb2e2d31b739ac76f8e8f1c9e71dc702c0eb17",
+      "scripts/team_plans.py": "3660bbd6cfadd95107ade2c3f1388aadd4464ae93015744f4e5de9465f25a5cf",
+      "scripts/team_policy.py": "26d1398b1b0f5951c423a39d46b7ffe792486cb3ff01c6cb54fd98c2df78940f",
+      "scripts/team_production.py": "d6683cadc832e577d46d72a5e0c584e5fa7c8649b3f078f9830796c666313ce1",
+      "scripts/physical_sandboxes.py": "955dfc19131ffdc0fe3d39a562d8af2871013c6f78a9eb8cf2b8168773374f00",
+      "scripts/embodied_p8.py": "5b8cb74b9edfe37eaed6d77e115305c5f1e7ddedf54d7797e45187960bfb58be",
+      "scripts/counterfactual.py": "202be0de738051a3c639afce6741d6dd2b04e9777e6d074476be5b05682f12ee"
+    },
+    "model": "Qwen2.5-1.5B-Instruct Q4_K_M",
+    "weights": "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e",
+    "calls": 8,
+    "seeds": [
+      0,
+      1
+    ]
+  },
+  "commitments": {
+    "one": {
+      "cell.json": "e8edc0ebef37ecf5b1c27631354bb73f9d7dd2c69a9b5fbd7308b21703e8f116",
+      "cell.xml": "60bc529bccbbe7f059f05be1b14aab6a87a2f21af5c19fd256fd1d03fe56bb36",
+      "scenario.json": "dcc2f989a4cf7ea9ccf4c7d8489d56e338989e98aa32117ed0054d61fb912b72"
+    },
+    "three": {
+      "cell.json": "1dc85f6713ce6d6fed948e765751e114d66b51094fd9191af51ce33d834a41f4",
+      "cell.xml": "3db4401c36419aa1122206be981ca7c936faeb43db085931ecd1857837b7942f",
+      "scenario.json": "ef09ee78c7ff395401262245dc2c8a487e9818c428ecb68f08d9ce0e68bbae4f"
+    },
+    "two": {
+      "cell.json": "45480a6aef1c23a283af9f2c09844ff968f59eaf56a77aa21379492dc85e40b9",
+      "cell.xml": "fefc08dd8751e293f29bc0ba3ed8688429039c19ff20fe1c7b170eef61a1c00f",
+      "scenario.json": "f666eb1e74b13ebb6dd024e59d89d4d03980baf89603eeeee7cf7dec46857af6"
+    }
+  },
+  "trials": [
+    {
+      "seed": 0,
+      "missing": false,
+      "completed": true,
+      "failure": null,
+      "calls": 3,
+      "choices_with_alternatives": 0,
+      "tokens": 361,
+      "commands": 9,
+      "sim_seconds": 6.502000000000506,
+      "pruned": 1,
+      "cell": "one",
+      "outage": {
+        "after": 1,
+        "disable": "north",
+        "time_s": 1.9339999999998978
+      },
+      "strokes": [
+        "seat-during",
+        "park-during",
+        "south-during"
+      ],
+      "wall_seconds": 9.083979114991962
+    },
+    {
+      "seed": 1,
+      "missing": false,
+      "completed": true,
+      "failure": null,
+      "calls": 3,
+      "choices_with_alternatives": 0,
+      "tokens": 361,
+      "commands": 9,
+      "sim_seconds": 6.502000000000506,
+      "pruned": 1,
+      "cell": "one",
+      "outage": {
+        "after": 1,
+        "disable": "north",
+        "time_s": 1.9339999999998978
+      },
+      "strokes": [
+        "seat-during",
+        "park-during",
+        "south-during"
+      ],
+      "wall_seconds": 7.382546435997938
+    },
+    {
+      "seed": 1,
+      "missing": true,
+      "completed": false,
+      "failure": "No feasible continuation",
+      "calls": 0,
+      "choices_with_alternatives": 0,
+      "tokens": 0,
+      "commands": 1,
+      "sim_seconds": null,
+      "pruned": 2,
+      "cell": "one",
+      "outage": null,
+      "strokes": [],
+      "wall_seconds": 1.70377367400215
+    },
+    {
+      "seed": 0,
+      "missing": false,
+      "completed": true,
+      "failure": null,
+      "calls": 2,
+      "choices_with_alternatives": 1,
+      "tokens": 251,
+      "commands": 7,
+      "sim_seconds": 3.387999999999738,
+      "pruned": 0,
+      "cell": "three",
+      "outage": {
+        "after": 1,
+        "disable": "upper",
+        "time_s": 1.6939999999999242
+      },
+      "strokes": [
+        "east-during",
+        "right-during"
+      ],
+      "wall_seconds": 5.430612165000639
+    },
+    {
+      "seed": 1,
+      "missing": false,
+      "completed": false,
+      "failure": "No feasible continuation",
+      "calls": 1,
+      "choices_with_alternatives": 1,
+      "tokens": 142,
+      "commands": 3,
+      "sim_seconds": null,
+      "pruned": 0,
+      "cell": "three",
+      "outage": {
+        "after": 1,
+        "disable": "upper",
+        "time_s": 1.6939999999999242
+      },
+      "strokes": [
+        "north-during"
+      ],
+      "wall_seconds": 4.967924756987486
+    },
+    {
+      "seed": 1,
+      "missing": true,
+      "completed": false,
+      "failure": "No feasible continuation",
+      "calls": 0,
+      "choices_with_alternatives": 0,
+      "tokens": 0,
+      "commands": 1,
+      "sim_seconds": null,
+      "pruned": 1,
+      "cell": "three",
+      "outage": null,
+      "strokes": [],
+      "wall_seconds": 3.7776648479921278
+    },
+    {
+      "seed": 0,
+      "missing": false,
+      "completed": true,
+      "failure": null,
+      "calls": 4,
+      "choices_with_alternatives": 2,
+      "tokens": 568,
+      "commands": 11,
+      "sim_seconds": 7.636000000000885,
+      "pruned": 3,
+      "cell": "two",
+      "outage": {
+        "after": 1,
+        "disable": "west",
+        "time_s": 1.7339999999999198
+      },
+      "strokes": [
+        "index-during",
+        "east-during",
+        "side-during",
+        "release-during"
+      ],
+      "wall_seconds": 23.639357719002874
+    },
+    {
+      "seed": 1,
+      "missing": false,
+      "completed": true,
+      "failure": null,
+      "calls": 4,
+      "choices_with_alternatives": 1,
+      "tokens": 549,
+      "commands": 11,
+      "sim_seconds": 7.636000000000885,
+      "pruned": 3,
+      "cell": "two",
+      "outage": {
+        "after": 1,
+        "disable": "west",
+        "time_s": 1.7339999999999198
+      },
+      "strokes": [
+        "side-during",
+        "index-during",
+        "east-during",
+        "release-during"
+      ],
+      "wall_seconds": 10.074641971004894
+    },
+    {
+      "seed": 1,
+      "missing": true,
+      "completed": false,
+      "failure": "No feasible continuation",
+      "calls": 0,
+      "choices_with_alternatives": 0,
+      "tokens": 0,
+      "commands": 1,
+      "sim_seconds": null,
+      "pruned": 1,
+      "cell": "two",
+      "outage": null,
+      "strokes": [],
+      "wall_seconds": 2.3869476129912073
+    }
+  ]
+}

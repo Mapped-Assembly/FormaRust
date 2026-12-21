@@ -1,0 +1,250 @@
+{
+  "scene": {
+    "schema_version": "0.1.0",
+    "id": "so101-manipulation",
+    "revision": 0,
+    "coordinates": {
+      "units": "m",
+      "up_axis": "Y",
+      "handedness": "right"
+    },
+    "room_width_depth_height_m": [
+      2,
+      2,
+      2
+    ],
+    "assets": [
+      {
+        "id": "cube-asset",
+        "source_digest": "ec5c6e6831de04909cb71f0947f8c6cf7395de2f67d8d0bd9c629ebf2aed3fc7",
+        "dimensions_xyz_m": [
+          0.03,
+          0.03,
+          0.03
+        ],
+        "project_revision": null
+      },
+      {
+        "id": "target-asset",
+        "source_digest": "5a99ed0ffbd4202a750993d2ad2820c4886660597c26e675e9621a7d25a37c7a",
+        "dimensions_xyz_m": [
+          0.07,
+          0.001,
+          0.07
+        ],
+        "project_revision": null
+      },
+      {
+        "id": "fixed-jaw-asset",
+        "source_digest": "d7e48de727fc414297bc115ff17ff13d15ef8c59a5f51c4542495d7aac883d1d",
+        "dimensions_xyz_m": [
+          0.07,
+          0.12,
+          0.04
+        ],
+        "project_revision": null
+      },
+      {
+        "id": "moving-jaw-asset",
+        "source_digest": "e13ae0c20795c5844e7a078d76ecb9796d72cb76ab15eb205bad09b2795ae336",
+        "dimensions_xyz_m": [
+          0.04,
+          0.1,
+          0.04
+        ],
+        "project_revision": null
+      }
+    ],
+    "instances": [
+      {
+        "id": "cube",
+        "name": "cube",
+        "asset_id": "cube-asset",
+        "cloud_version_id": null,
+        "parent_id": null,
+        "transform": {
+          "translation_m": [
+            0,
+            0,
+            0
+          ],
+          "rotation_xyz_deg": [
+            0,
+            0,
+            0
+          ]
+        },
+        "visible": true
+      },
+      {
+        "id": "target",
+        "name": "target",
+        "asset_id": "target-asset",
+        "cloud_version_id": null,
+        "parent_id": null,
+        "transform": {
+          "translation_m": [
+            0,
+            0,
+            0
+          ],
+          "rotation_xyz_deg": [
+            0,
+            0,
+            0
+          ]
+        },
+        "visible": true
+      },
+      {
+        "id": "fixed-jaw",
+        "name": "fixed-jaw",
+        "asset_id": "fixed-jaw-asset",
+        "cloud_version_id": null,
+        "parent_id": null,
+        "transform": {
+          "translation_m": [
+            0,
+            0,
+            0
+          ],
+          "rotation_xyz_deg": [
+            0,
+            0,
+            0
+          ]
+        },
+        "visible": true
+      },
+      {
+        "id": "moving-jaw",
+        "name": "moving-jaw",
+        "asset_id": "moving-jaw-asset",
+        "cloud_version_id": null,
+        "parent_id": null,
+        "transform": {
+          "translation_m": [
+            0,
+            0,
+            0
+          ],
+          "rotation_xyz_deg": [
+            0,
+            0,
+            0
+          ]
+        },
+        "visible": true
+      }
+    ],
+    "regions": [],
+    "source_oi": null
+  },
+  "identity": {
+    "epoch": "so101-fixture",
+    "runtime_revision": 0,
+    "scene_revision": 0,
+    "configuration_sha256": "7e0c4bf22bd8efbd612d9286b74a01d37892933a2c7006616f6fd2fe9da4e124"
+  },
+  "frame": {
+    "model_frame": "mujoco-world",
+    "scene_frame": "scene-world",
+    "rotation": [
+      [
+        1,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        1
+      ],
+      [
+        0,
+        -1,
+        0
+      ]
+    ],
+    "translation_m": [
+      0,
+      0,
+      0
+    ]
+  },
+  "scope": {
+    "bodies": {
+      "cube": "task_cube",
+      "target": "target_zone",
+      "fixed-jaw": "gripper",
+      "moving-jaw": "moving_jaw_so101_v1"
+    },
+    "axes": [
+      "shoulder_pan",
+      "shoulder_lift",
+      "elbow_flex",
+      "wrist_flex",
+      "wrist_roll",
+      "gripper"
+    ],
+    "geoms": [
+      "table",
+      "fixture_geom_0",
+      "fixture_geom_1",
+      "fixture_geom_2",
+      "fixture_geom_3",
+      "fixture_geom_4",
+      "fixture_geom_5",
+      "fixture_geom_6",
+      "fixture_geom_7",
+      "fixture_geom_8",
+      "fixture_geom_9",
+      "fixture_geom_10",
+      "fixture_geom_11",
+      "fixture_geom_12",
+      "fixture_geom_13",
+      "fixture_geom_14",
+      "fixture_geom_15",
+      "fixture_geom_16",
+      "fixture_geom_17",
+      "fixture_geom_18",
+      "fixture_geom_19",
+      "fixture_geom_20",
+      "fixture_geom_21",
+      "fixture_geom_22",
+      "fixture_geom_23",
+      "fixture_geom_24",
+      "fixed_jaw_box1",
+      "fixed_jaw_box2",
+      "fixed_jaw_sph_tip1",
+      "fixed_jaw_sph_tip2",
+      "fixed_jaw_sph_tip3",
+      "fixture_geom_30",
+      "fixed_jaw_box3",
+      "fixed_jaw_box4",
+      "fixed_jaw_box5",
+      "fixed_jaw_box6",
+      "fixed_jaw_box7",
+      "fixture_geom_36",
+      "wrist_camera_pcb",
+      "wrist_camera_lens",
+      "camera_box1",
+      "camera_box2",
+      "fixture_geom_41",
+      "fixture_geom_42",
+      "fixture_geom_43",
+      "moving_jaw_box1",
+      "moving_jaw_sph_tip1",
+      "moving_jaw_sph_tip2",
+      "moving_jaw_sph_tip3",
+      "moving_jaw_box2",
+      "moving_jaw_box3",
+      "task_cube",
+      "target_zone"
+    ],
+    "tcp_site": "manipulation_tcp",
+    "gripper_axes": [
+      "gripper"
+    ]
+  }
+}

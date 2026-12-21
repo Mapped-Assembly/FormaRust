@@ -1,0 +1,24 @@
+{
+  "axes": {
+    "downfeed": [21.5, 100],
+    "crossfeed": [18.5, 100],
+    "infeed": [21.5, 100]
+  },
+  "capabilities": [
+    {
+      "axis": "downfeed", "tip": "upper_ram", "body": "crown",
+      "contact": ["upper_tip", "crown_key"], "probe": 9, "stroke": 21.5,
+      "during": [["upper_tip", "crown_key", 1], ["crown_key", "anvil", 1], ["body:crown:z_mm", 24.6, 25.4]]
+    },
+    {
+      "axis": "crossfeed", "tip": "left_ram", "body": "trigger",
+      "contact": ["left_tip", "trigger_key"], "probe": 8, "stroke": 18.5,
+      "during": [["left_tip", "trigger_key", 1], ["trigger_key", "anvil", 1], ["body:trigger:x_mm", -36.4, -35.6]]
+    },
+    {
+      "axis": "infeed", "tip": "front_ram", "body": "bar",
+      "contact": ["front_tip", "bar_key"], "probe": 7, "stroke": 21.5,
+      "during": [["front_tip", "bar_key", 1], ["bar_key", "anvil", 1], ["body:bar:y_mm", -30.4, -29.6]]
+    }
+  ]
+}

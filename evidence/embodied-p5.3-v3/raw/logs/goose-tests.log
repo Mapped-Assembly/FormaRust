@@ -1,0 +1,30 @@
+   Compiling forma-goose-spike v0.1.0 (/home/isayah/forma-p53-v3/repo/spikes/goose)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.84s
+     Running unittests src/lib.rs (spikes/goose/target/debug/deps/forma_goose_spike-eaa79493c4e76a9c)
+
+running 1 test
+test tests::canonical_error_is_preserved ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/bin/live_reasoning.rs (spikes/goose/target/debug/deps/live_reasoning-9d09e132e061be2d)
+
+running 9 tests
+test session_tests::deadline_prevents_dispatch_and_stale_identity_is_consumed_once ... ok
+test session_tests::real_runtime_tools_recover_only_after_observation ... ignored, requires FORMA_TEST_BINARY and FORMA_TEST_FIXTURE
+test session_tests::grasp_query_uses_observed_identity_without_consuming_motion_authorization ... ok
+test session_tests::rejected_mutation_budget_is_terminal_and_never_increments_mutations ... ok
+test session_tests::inference_and_reported_token_budgets_stop_before_provider_dispatch ... ok
+test session_tests::grasp_tool_schema_has_no_host_identity_override_and_defaults_to_geometry ... ok
+test session_tests::tool_budget_cannot_be_bypassed_with_read_only_calls ... ok
+test session_tests::contact_tool_preserves_latched_hold_and_unknown_evidence ... ok
+test session_tests::transport_failure_becomes_terminal_without_retry ... ok
+
+test result: ok. 8 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests forma_goose_spike
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

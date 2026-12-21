@@ -1,0 +1,4 @@
+    Checking bytemuck v1.25.2
+    Checking mujoco-rs v2.3.5+mj-3.3.7
+    Checking forma-service v0.1.0 (/home/isayah/forma-p53-v3/repo/crates/forma-service)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.72s

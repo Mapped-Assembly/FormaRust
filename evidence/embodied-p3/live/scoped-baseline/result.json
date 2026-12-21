@@ -1,0 +1,1187 @@
+{
+  "model": "gpt-5.5",
+  "objective": "Move the TCP to scene X=0.033 m, keeping Y and Z unchanged. The slide axis moves along scene +X with 1 mm joint travel per 1 mm TCP travel. Execute the action and verify the resulting measured pose.",
+  "source": "real_simulated_observation",
+  "trace": {
+    "observations": 2,
+    "proposals": [],
+    "physical_calls": [
+      {
+        "command": {
+          "op": "dispatch",
+          "action": {
+            "request_id": "agent-0",
+            "epoch": "e2e-fixture",
+            "expected_revision": 0,
+            "action_id": "joint_target",
+            "parameters": {
+              "target": 23.0
+            }
+          }
+        },
+        "result": {
+          "completion": {
+            "action_id": "joint_target",
+            "dwell_s": 0.20000000000000012,
+            "status": "completed",
+            "time_s": 0.5840000000000004
+          },
+          "feedback_valid": true,
+          "observation": {
+            "axes": {
+              "slide": {
+                "max_rate": 100.0,
+                "maximum": 200.0,
+                "minimum": 0.0,
+                "position": 23.0021464793981,
+                "unit": "mm"
+              }
+            },
+            "capabilities": {
+              "motion_tools": [],
+              "read_tools": [
+                "observe",
+                "inspect_object",
+                "get_capabilities",
+                "get_contacts"
+              ]
+            },
+            "contact_pair_force_n": [
+              0.9809999999589596
+            ],
+            "contact_pairs": [
+              [
+                "floor",
+                "payload_geom"
+              ]
+            ],
+            "frame": {
+              "model_frame": "mujoco-world",
+              "rotation": [
+                [
+                  1.0,
+                  0.0,
+                  0.0
+                ],
+                [
+                  0.0,
+                  0.0,
+                  1.0
+                ],
+                [
+                  0.0,
+                  -1.0,
+                  0.0
+                ]
+              ],
+              "scene_frame": "scene-world",
+              "translation_m": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "grasped_object": null,
+            "gripper": {},
+            "identity": {
+              "configuration_sha256": "7bfb15b3a0e01a359abb64b04eaf39d292a1d3336a2eb3282cf5ab48ba0fb81b",
+              "epoch": "e2e-fixture",
+              "runtime_revision": 293,
+              "scene_revision": 0
+            },
+            "normal_force_n": {
+              "floor": 0.9809999999589596,
+              "payload_geom": 0.9809999999589596,
+              "stage_geom": 0.0
+            },
+            "objects": {
+              "payload-object": {
+                "asset_id": "payload-asset",
+                "asset_version": null,
+                "body_origin_scene_m": [
+                  0.5,
+                  0.04989224457945391,
+                  9.485125276619249e-21
+                ],
+                "cloud_version_id": null,
+                "dimensions_xyz_m": [
+                  0.1,
+                  0.1,
+                  0.1
+                ],
+                "name": "payload-object",
+                "rotation_scene_xyzw": [
+                  -0.7071067811865475,
+                  0.0,
+                  0.0,
+                  0.7071067811865476
+                ],
+                "source_digest": "722cae809192f4c3c6e68958bae04ac328017ee9a238932f120465d911a60c0b"
+              },
+              "stage-object": {
+                "asset_id": "stage-asset",
+                "asset_version": null,
+                "body_origin_scene_m": [
+                  0.0230021464793981,
+                  0.2,
+                  0.0
+                ],
+                "cloud_version_id": null,
+                "dimensions_xyz_m": [
+                  0.1,
+                  0.1,
+                  0.04
+                ],
+                "name": "stage-object",
+                "rotation_scene_xyzw": [
+                  -0.7071067811865475,
+                  0.0,
+                  0.0,
+                  0.7071067811865476
+                ],
+                "source_digest": "4157e74cab3ecc68eee8764f324269d0ebeb45218724e4faf02ad6f9f0a03ebb"
+              }
+            },
+            "scene_id": "observation-cell",
+            "source": "simulated_feedback",
+            "tcp_rotation_scene_xyzw": [
+              -0.7071067811865475,
+              0.0,
+              0.0,
+              0.7071067811865476
+            ],
+            "tcp_scene_m": [
+              0.0330021464793981,
+              0.23,
+              0.0
+            ],
+            "time_s": 0.5840000000000004,
+            "version": 1
+          },
+          "receipt": {
+            "action_id": "joint_target",
+            "error": null,
+            "feedback_valid": true,
+            "request_id": "agent-0",
+            "runtime_revision": 293,
+            "status": "completed",
+            "time_s": 0.5840000000000004
+          },
+          "status": "waiting_for_action"
+        },
+        "error": null
+      }
+    ],
+    "physical_observations": [
+      {
+        "capabilities": {
+          "actions": [
+            {
+              "action_id": "joint_target",
+              "completion": {
+                "conditions": [],
+                "dwell_s": 0.2,
+                "positions": true,
+                "source": "simulated",
+                "timeout_s": 4.0,
+                "tolerance": 0.1
+              },
+              "fixed_targets": {},
+              "handler": "move",
+              "parameters": {
+                "target": {
+                  "axis_id": "slide",
+                  "maximum": 200.0,
+                  "minimum": 0.0
+                }
+              },
+              "rates": {
+                "slide": 100.0
+              }
+            },
+            {
+              "action_id": "impossible",
+              "completion": {
+                "conditions": [
+                  {
+                    "observation": "body:stage:x_mm",
+                    "operator": "gte",
+                    "value": 1000.0
+                  }
+                ],
+                "dwell_s": 0.2,
+                "positions": true,
+                "source": "simulated",
+                "timeout_s": 1.0,
+                "tolerance": 0.1
+              },
+              "fixed_targets": {},
+              "handler": "move",
+              "parameters": {
+                "target": {
+                  "axis_id": "slide",
+                  "maximum": 200.0,
+                  "minimum": 0.0
+                }
+              },
+              "rates": {
+                "slide": 100.0
+              }
+            }
+          ],
+          "epoch": "e2e-fixture",
+          "runtime_revision": 0
+        },
+        "observation": {
+          "axes": {
+            "slide": {
+              "max_rate": 100.0,
+              "maximum": 200.0,
+              "minimum": 0.0,
+              "position": 0.0,
+              "unit": "mm"
+            }
+          },
+          "capabilities": {
+            "motion_tools": [],
+            "read_tools": [
+              "observe",
+              "inspect_object",
+              "get_capabilities",
+              "get_contacts"
+            ]
+          },
+          "contact_pair_force_n": [
+            0.0
+          ],
+          "contact_pairs": [
+            [
+              "floor",
+              "payload_geom"
+            ]
+          ],
+          "frame": {
+            "model_frame": "mujoco-world",
+            "rotation": [
+              [
+                1.0,
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                -1.0,
+                0.0
+              ]
+            ],
+            "scene_frame": "scene-world",
+            "translation_m": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "grasped_object": null,
+          "gripper": {},
+          "identity": {
+            "configuration_sha256": "7bfb15b3a0e01a359abb64b04eaf39d292a1d3336a2eb3282cf5ab48ba0fb81b",
+            "epoch": "e2e-fixture",
+            "runtime_revision": 0,
+            "scene_revision": 0
+          },
+          "normal_force_n": {
+            "floor": 0.0,
+            "payload_geom": 0.0,
+            "stage_geom": 0.0
+          },
+          "objects": {
+            "payload-object": {
+              "asset_id": "payload-asset",
+              "asset_version": null,
+              "body_origin_scene_m": [
+                0.5,
+                0.05,
+                0.0
+              ],
+              "cloud_version_id": null,
+              "dimensions_xyz_m": [
+                0.1,
+                0.1,
+                0.1
+              ],
+              "name": "payload-object",
+              "rotation_scene_xyzw": [
+                -0.7071067811865475,
+                0.0,
+                0.0,
+                0.7071067811865476
+              ],
+              "source_digest": "722cae809192f4c3c6e68958bae04ac328017ee9a238932f120465d911a60c0b"
+            },
+            "stage-object": {
+              "asset_id": "stage-asset",
+              "asset_version": null,
+              "body_origin_scene_m": [
+                0.0,
+                0.2,
+                0.0
+              ],
+              "cloud_version_id": null,
+              "dimensions_xyz_m": [
+                0.1,
+                0.1,
+                0.04
+              ],
+              "name": "stage-object",
+              "rotation_scene_xyzw": [
+                -0.7071067811865475,
+                0.0,
+                0.0,
+                0.7071067811865476
+              ],
+              "source_digest": "4157e74cab3ecc68eee8764f324269d0ebeb45218724e4faf02ad6f9f0a03ebb"
+            }
+          },
+          "scene_id": "observation-cell",
+          "source": "simulated_feedback",
+          "tcp_rotation_scene_xyzw": [
+            -0.7071067811865475,
+            0.0,
+            0.0,
+            0.7071067811865476
+          ],
+          "tcp_scene_m": [
+            0.01,
+            0.23,
+            0.0
+          ],
+          "time_s": 0.0,
+          "version": 1
+        }
+      },
+      {
+        "capabilities": {
+          "actions": [
+            {
+              "action_id": "joint_target",
+              "completion": {
+                "conditions": [],
+                "dwell_s": 0.2,
+                "positions": true,
+                "source": "simulated",
+                "timeout_s": 4.0,
+                "tolerance": 0.1
+              },
+              "fixed_targets": {},
+              "handler": "move",
+              "parameters": {
+                "target": {
+                  "axis_id": "slide",
+                  "maximum": 200.0,
+                  "minimum": 0.0
+                }
+              },
+              "rates": {
+                "slide": 100.0
+              }
+            },
+            {
+              "action_id": "impossible",
+              "completion": {
+                "conditions": [
+                  {
+                    "observation": "body:stage:x_mm",
+                    "operator": "gte",
+                    "value": 1000.0
+                  }
+                ],
+                "dwell_s": 0.2,
+                "positions": true,
+                "source": "simulated",
+                "timeout_s": 1.0,
+                "tolerance": 0.1
+              },
+              "fixed_targets": {},
+              "handler": "move",
+              "parameters": {
+                "target": {
+                  "axis_id": "slide",
+                  "maximum": 200.0,
+                  "minimum": 0.0
+                }
+              },
+              "rates": {
+                "slide": 100.0
+              }
+            }
+          ],
+          "epoch": "e2e-fixture",
+          "runtime_revision": 293
+        },
+        "observation": {
+          "axes": {
+            "slide": {
+              "max_rate": 100.0,
+              "maximum": 200.0,
+              "minimum": 0.0,
+              "position": 23.0021464793981,
+              "unit": "mm"
+            }
+          },
+          "capabilities": {
+            "motion_tools": [],
+            "read_tools": [
+              "observe",
+              "inspect_object",
+              "get_capabilities",
+              "get_contacts"
+            ]
+          },
+          "contact_pair_force_n": [
+            0.9809999999589596
+          ],
+          "contact_pairs": [
+            [
+              "floor",
+              "payload_geom"
+            ]
+          ],
+          "frame": {
+            "model_frame": "mujoco-world",
+            "rotation": [
+              [
+                1.0,
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                -1.0,
+                0.0
+              ]
+            ],
+            "scene_frame": "scene-world",
+            "translation_m": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "grasped_object": null,
+          "gripper": {},
+          "identity": {
+            "configuration_sha256": "7bfb15b3a0e01a359abb64b04eaf39d292a1d3336a2eb3282cf5ab48ba0fb81b",
+            "epoch": "e2e-fixture",
+            "runtime_revision": 293,
+            "scene_revision": 0
+          },
+          "normal_force_n": {
+            "floor": 0.9809999999589596,
+            "payload_geom": 0.9809999999589596,
+            "stage_geom": 0.0
+          },
+          "objects": {
+            "payload-object": {
+              "asset_id": "payload-asset",
+              "asset_version": null,
+              "body_origin_scene_m": [
+                0.5,
+                0.04989224457945391,
+                9.485125276619249e-21
+              ],
+              "cloud_version_id": null,
+              "dimensions_xyz_m": [
+                0.1,
+                0.1,
+                0.1
+              ],
+              "name": "payload-object",
+              "rotation_scene_xyzw": [
+                -0.7071067811865475,
+                0.0,
+                0.0,
+                0.7071067811865476
+              ],
+              "source_digest": "722cae809192f4c3c6e68958bae04ac328017ee9a238932f120465d911a60c0b"
+            },
+            "stage-object": {
+              "asset_id": "stage-asset",
+              "asset_version": null,
+              "body_origin_scene_m": [
+                0.0230021464793981,
+                0.2,
+                0.0
+              ],
+              "cloud_version_id": null,
+              "dimensions_xyz_m": [
+                0.1,
+                0.1,
+                0.04
+              ],
+              "name": "stage-object",
+              "rotation_scene_xyzw": [
+                -0.7071067811865475,
+                0.0,
+                0.0,
+                0.7071067811865476
+              ],
+              "source_digest": "4157e74cab3ecc68eee8764f324269d0ebeb45218724e4faf02ad6f9f0a03ebb"
+            }
+          },
+          "scene_id": "observation-cell",
+          "source": "simulated_feedback",
+          "tcp_rotation_scene_xyzw": [
+            -0.7071067811865475,
+            0.0,
+            0.0,
+            0.7071067811865476
+          ],
+          "tcp_scene_m": [
+            0.0330021464793981,
+            0.23,
+            0.0
+          ],
+          "time_s": 0.5840000000000004,
+          "version": 1
+        }
+      }
+    ],
+    "last_revision": 293,
+    "observed_after_motion": true
+  },
+  "expected_target_mm": 23.0,
+  "passed": true,
+  "agent_run_completed": true,
+  "executed_motion": true,
+  "final_observation": {
+    "axes": {
+      "slide": {
+        "max_rate": 100.0,
+        "maximum": 200.0,
+        "minimum": 0.0,
+        "position": 23.0021464793981,
+        "unit": "mm"
+      }
+    },
+    "capabilities": {
+      "motion_tools": [],
+      "read_tools": [
+        "observe",
+        "inspect_object",
+        "get_capabilities",
+        "get_contacts"
+      ]
+    },
+    "contact_pair_force_n": [
+      0.9809999999589596
+    ],
+    "contact_pairs": [
+      [
+        "floor",
+        "payload_geom"
+      ]
+    ],
+    "frame": {
+      "model_frame": "mujoco-world",
+      "rotation": [
+        [
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0
+        ],
+        [
+          0.0,
+          -1.0,
+          0.0
+        ]
+      ],
+      "scene_frame": "scene-world",
+      "translation_m": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "grasped_object": null,
+    "gripper": {},
+    "identity": {
+      "configuration_sha256": "7bfb15b3a0e01a359abb64b04eaf39d292a1d3336a2eb3282cf5ab48ba0fb81b",
+      "epoch": "e2e-fixture",
+      "runtime_revision": 293,
+      "scene_revision": 0
+    },
+    "normal_force_n": {
+      "floor": 0.9809999999589596,
+      "payload_geom": 0.9809999999589596,
+      "stage_geom": 0.0
+    },
+    "objects": {
+      "payload-object": {
+        "asset_id": "payload-asset",
+        "asset_version": null,
+        "body_origin_scene_m": [
+          0.5,
+          0.04989224457945391,
+          9.485125276619249e-21
+        ],
+        "cloud_version_id": null,
+        "dimensions_xyz_m": [
+          0.1,
+          0.1,
+          0.1
+        ],
+        "name": "payload-object",
+        "rotation_scene_xyzw": [
+          -0.7071067811865475,
+          0.0,
+          0.0,
+          0.7071067811865476
+        ],
+        "source_digest": "722cae809192f4c3c6e68958bae04ac328017ee9a238932f120465d911a60c0b"
+      },
+      "stage-object": {
+        "asset_id": "stage-asset",
+        "asset_version": null,
+        "body_origin_scene_m": [
+          0.0230021464793981,
+          0.2,
+          0.0
+        ],
+        "cloud_version_id": null,
+        "dimensions_xyz_m": [
+          0.1,
+          0.1,
+          0.04
+        ],
+        "name": "stage-object",
+        "rotation_scene_xyzw": [
+          -0.7071067811865475,
+          0.0,
+          0.0,
+          0.7071067811865476
+        ],
+        "source_digest": "4157e74cab3ecc68eee8764f324269d0ebeb45218724e4faf02ad6f9f0a03ebb"
+      }
+    },
+    "scene_id": "observation-cell",
+    "source": "simulated_feedback",
+    "tcp_rotation_scene_xyzw": [
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "tcp_scene_m": [
+      0.0330021464793981,
+      0.23,
+      0.0
+    ],
+    "time_s": 0.5840000000000004,
+    "version": 1
+  },
+  "initial_capabilities": {
+    "actions": [
+      {
+        "action_id": "joint_target",
+        "completion": {
+          "conditions": [],
+          "dwell_s": 0.2,
+          "positions": true,
+          "source": "simulated",
+          "timeout_s": 4.0,
+          "tolerance": 0.1
+        },
+        "fixed_targets": {},
+        "handler": "move",
+        "parameters": {
+          "target": {
+            "axis_id": "slide",
+            "maximum": 200.0,
+            "minimum": 0.0
+          }
+        },
+        "rates": {
+          "slide": 100.0
+        }
+      },
+      {
+        "action_id": "impossible",
+        "completion": {
+          "conditions": [
+            {
+              "observation": "body:stage:x_mm",
+              "operator": "gte",
+              "value": 1000.0
+            }
+          ],
+          "dwell_s": 0.2,
+          "positions": true,
+          "source": "simulated",
+          "timeout_s": 1.0,
+          "tolerance": 0.1
+        },
+        "fixed_targets": {},
+        "handler": "move",
+        "parameters": {
+          "target": {
+            "axis_id": "slide",
+            "maximum": 200.0,
+            "minimum": 0.0
+          }
+        },
+        "rates": {
+          "slide": 100.0
+        }
+      }
+    ],
+    "epoch": "e2e-fixture",
+    "runtime_revision": 0
+  },
+  "goal_scene_m": [
+    0.033,
+    0.23,
+    0.0
+  ],
+  "completed_action": true,
+  "elapsed_s": 5.9261577039999995,
+  "usage_events": 4,
+  "usage": [
+    {
+      "model": "gpt-5.5-2026-04-23",
+      "usage": {
+        "input_tokens": 187,
+        "output_tokens": 28,
+        "total_tokens": 215,
+        "cache_read_input_tokens": 0,
+        "cache_write_input_tokens": 0
+      },
+      "finish_reasons": [
+        "completed"
+      ],
+      "response_id": "resp_0ccd26c101629c89016b198ee873a087d2ab64e8ae5d2123fd",
+      "request_id": "req_867034d3525740b3a811e5af955884da"
+    },
+    {
+      "model": "gpt-5.5-2026-04-23",
+      "usage": {
+        "input_tokens": 1063,
+        "output_tokens": 91,
+        "total_tokens": 1154,
+        "cache_read_input_tokens": 0,
+        "cache_write_input_tokens": 0
+      },
+      "finish_reasons": [
+        "completed"
+      ],
+      "response_id": "resp_078b39b68a616961016b198ee94c1087d28a1074ecf6a01b8f",
+      "request_id": "req_76817db5b50b4b06a1d6309a196ccd77"
+    },
+    {
+      "model": "gpt-5.5-2026-04-23",
+      "usage": {
+        "input_tokens": 1933,
+        "output_tokens": 62,
+        "total_tokens": 1995,
+        "cache_read_input_tokens": 0,
+        "cache_write_input_tokens": 0
+      },
+      "finish_reasons": [
+        "completed"
+      ],
+      "response_id": "resp_02731cddcc9d8b29016b198eeadc0c87d2ad7de1c12f29dbe8",
+      "request_id": "req_19183fb43e944f04b0639e2be802801c"
+    },
+    {
+      "model": "gpt-5.5-2026-04-23",
+      "usage": {
+        "input_tokens": 2889,
+        "output_tokens": 103,
+        "total_tokens": 2992,
+        "cache_read_input_tokens": 1536,
+        "cache_write_input_tokens": 0
+      },
+      "finish_reasons": [
+        "completed"
+      ],
+      "response_id": "resp_0a239a85dc41dafb016b198eec488487d2b4fda4f9be04d46c",
+      "request_id": "req_f9cbb7c2367b41968f03fe07ef6b8d2e"
+    }
+  ],
+  "conversation": [
+    {
+      "id": "msg_26dc88c1-1161-4b61-838e-855c388b16ac",
+      "role": "user",
+      "created": 1796837095,
+      "content": [
+        {
+          "type": "text",
+          "text": "Move the TCP to scene X=0.033 m, keeping Y and Z unchanged. The slide axis moves along scene +X with 1 mm joint travel per 1 mm TCP travel. Execute the action and verify the resulting measured pose."
+        }
+      ],
+      "metadata": {
+        "userVisible": true,
+        "agentVisible": true
+      }
+    },
+    {
+      "id": "resp_0ccd26c101629c89016b198ee873a087d2ab64e8ae5d2123fd",
+      "role": "assistant",
+      "created": 1796837097,
+      "content": [
+        {
+          "type": "thinking",
+          "thinking": ""
+        },
+        {
+          "type": "toolRequest",
+          "id": "call_3159ed20398b43979a1b702bb9f8569e",
+          "toolCall": {
+            "status": "success",
+            "value": {
+              "name": "observe",
+              "arguments": {}
+            }
+          }
+        }
+      ],
+      "metadata": {
+        "userVisible": true,
+        "agentVisible": true,
+        "inference": {
+          "provider": "openai",
+          "requestedModel": "gpt-5.5"
+        }
+      }
+    },
+    {
+      "id": "msg_4a4c988b-faba-4eb1-bffe-24ede97dc5b3",
+      "role": "user",
+      "created": 1796837097,
+      "content": [
+        {
+          "type": "toolResponse",
+          "id": "call_3159ed20398b43979a1b702bb9f8569e",
+          "toolResult": {
+            "status": "success",
+            "value": {
+              "resultType": "complete",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "{\"observation_json\":\"{\\\"capabilities\\\":{\\\"actions\\\":[{\\\"action_id\\\":\\\"joint_target\\\",\\\"completion\\\":{\\\"conditions\\\":[],\\\"dwell_s\\\":0.2,\\\"positions\\\":true,\\\"source\\\":\\\"simulated\\\",\\\"timeout_s\\\":4.0,\\\"tolerance\\\":0.1},\\\"fixed_targets\\\":{},\\\"handler\\\":\\\"move\\\",\\\"parameters\\\":{\\\"target\\\":{\\\"axis_id\\\":\\\"slide\\\",\\\"maximum\\\":200.0,\\\"minimum\\\":0.0}},\\\"rates\\\":{\\\"slide\\\":100.0}},{\\\"action_id\\\":\\\"impossible\\\",\\\"completion\\\":{\\\"conditions\\\":[{\\\"observation\\\":\\\"body:stage:x_mm\\\",\\\"operator\\\":\\\"gte\\\",\\\"value\\\":1000.0}],\\\"dwell_s\\\":0.2,\\\"positions\\\":true,\\\"source\\\":\\\"simulated\\\",\\\"timeout_s\\\":1.0,\\\"tolerance\\\":0.1},\\\"fixed_targets\\\":{},\\\"handler\\\":\\\"move\\\",\\\"parameters\\\":{\\\"target\\\":{\\\"axis_id\\\":\\\"slide\\\",\\\"maximum\\\":200.0,\\\"minimum\\\":0.0}},\\\"rates\\\":{\\\"slide\\\":100.0}}],\\\"epoch\\\":\\\"e2e-fixture\\\",\\\"runtime_revision\\\":0},\\\"observation\\\":{\\\"axes\\\":{\\\"slide\\\":{\\\"max_rate\\\":100.0,\\\"maximum\\\":200.0,\\\"minimum\\\":0.0,\\\"position\\\":0.0,\\\"unit\\\":\\\"mm\\\"}},\\\"capabilities\\\":{\\\"motion_tools\\\":[],\\\"read_tools\\\":[\\\"observe\\\",\\\"inspect_object\\\",\\\"get_capabilities\\\",\\\"get_contacts\\\"]},\\\"contact_pair_force_n\\\":[0.0],\\\"contact_pairs\\\":[[\\\"floor\\\",\\\"payload_geom\\\"]],\\\"frame\\\":{\\\"model_frame\\\":\\\"mujoco-world\\\",\\\"rotation\\\":[[1.0,0.0,0.0],[0.0,0.0,1.0],[0.0,-1.0,0.0]],\\\"scene_frame\\\":\\\"scene-world\\\",\\\"translation_m\\\":[0.0,0.0,0.0]},\\\"grasped_object\\\":null,\\\"gripper\\\":{},\\\"identity\\\":{\\\"configuration_sha256\\\":\\\"7bfb15b3a0e01a359abb64b04eaf39d292a1d3336a2eb3282cf5ab48ba0fb81b\\\",\\\"epoch\\\":\\\"e2e-fixture\\\",\\\"runtime_revision\\\":0,\\\"scene_revision\\\":0},\\\"normal_force_n\\\":{\\\"floor\\\":0.0,\\\"payload_geom\\\":0.0,\\\"stage_geom\\\":0.0},\\\"objects\\\":{\\\"payload-object\\\":{\\\"asset_id\\\":\\\"payload-asset\\\",\\\"asset_version\\\":null,\\\"body_origin_scene_m\\\":[0.5,0.05,0.0],\\\"cloud_version_id\\\":null,\\\"dimensions_xyz_m\\\":[0.1,0.1,0.1],\\\"name\\\":\\\"payload-object\\\",\\\"rotation_scene_xyzw\\\":[-0.7071067811865475,0.0,0.0,0.7071067811865476],\\\"source_digest\\\":\\\"722cae809192f4c3c6e68958bae04ac328017ee9a238932f120465d911a60c0b\\\"},\\\"stage-object\\\":{\\\"asset_id\\\":\\\"stage-asset\\\",\\\"asset_version\\\":null,\\\"body_origin_scene_m\\\":[0.0,0.2,0.0],\\\"cloud_version_id\\\":null,\\\"dimensions_xyz_m\\\":[0.1,0.1,0.04],\\\"name\\\":\\\"stage-object\\\",\\\"rotation_scene_xyzw\\\":[-0.7071067811865475,0.0,0.0,0.7071067811865476],\\\"source_digest\\\":\\\"4157e74cab3ecc68eee8764f324269d0ebeb45218724e4faf02ad6f9f0a03ebb\\\"}},\\\"scene_id\\\":\\\"observation-cell\\\",\\\"source\\\":\\\"simulated_feedback\\\",\\\"tcp_rotation_scene_xyzw\\\":[-0.7071067811865475,0.0,0.0,0.7071067811865476],\\\"tcp_scene_m\\\":[0.01,0.23,0.0],\\\"time_s\\\":0.0,\\\"version\\\":1}}\"}"
+                }
+              ],
+              "structuredContent": {
+                "observation_json": "{\"capabilities\":{\"actions\":[{\"action_id\":\"joint_target\",\"completion\":{\"conditions\":[],\"dwell_s\":0.2,\"positions\":true,\"source\":\"simulated\",\"timeout_s\":4.0,\"tolerance\":0.1},\"fixed_targets\":{},\"handler\":\"move\",\"parameters\":{\"target\":{\"axis_id\":\"slide\",\"maximum\":200.0,\"minimum\":0.0}},\"rates\":{\"slide\":100.0}},{\"action_id\":\"impossible\",\"completion\":{\"conditions\":[{\"observation\":\"body:stage:x_mm\",\"operator\":\"gte\",\"value\":1000.0}],\"dwell_s\":0.2,\"positions\":true,\"source\":\"simulated\",\"timeout_s\":1.0,\"tolerance\":0.1},\"fixed_targets\":{},\"handler\":\"move\",\"parameters\":{\"target\":{\"axis_id\":\"slide\",\"maximum\":200.0,\"minimum\":0.0}},\"rates\":{\"slide\":100.0}}],\"epoch\":\"e2e-fixture\",\"runtime_revision\":0},\"observation\":{\"axes\":{\"slide\":{\"max_rate\":100.0,\"maximum\":200.0,\"minimum\":0.0,\"position\":0.0,\"unit\":\"mm\"}},\"capabilities\":{\"motion_tools\":[],\"read_tools\":[\"observe\",\"inspect_object\",\"get_capabilities\",\"get_contacts\"]},\"contact_pair_force_n\":[0.0],\"contact_pairs\":[[\"floor\",\"payload_geom\"]],\"frame\":{\"model_frame\":\"mujoco-world\",\"rotation\":[[1.0,0.0,0.0],[0.0,0.0,1.0],[0.0,-1.0,0.0]],\"scene_frame\":\"scene-world\",\"translation_m\":[0.0,0.0,0.0]},\"grasped_object\":null,\"gripper\":{},\"identity\":{\"configuration_sha256\":\"7bfb15b3a0e01a359abb64b04eaf39d292a1d3336a2eb3282cf5ab48ba0fb81b\",\"epoch\":\"e2e-fixture\",\"runtime_revision\":0,\"scene_revision\":0},\"normal_force_n\":{\"floor\":0.0,\"payload_geom\":0.0,\"stage_geom\":0.0},\"objects\":{\"payload-object\":{\"asset_id\":\"payload-asset\",\"asset_version\":null,\"body_origin_scene_m\":[0.5,0.05,0.0],\"cloud_version_id\":null,\"dimensions_xyz_m\":[0.1,0.1,0.1],\"name\":\"payload-object\",\"rotation_scene_xyzw\":[-0.7071067811865475,0.0,0.0,0.7071067811865476],\"source_digest\":\"722cae809192f4c3c6e68958bae04ac328017ee9a238932f120465d911a60c0b\"},\"stage-object\":{\"asset_id\":\"stage-asset\",\"asset_version\":null,\"body_origin_scene_m\":[0.0,0.2,0.0],\"cloud_version_id\":null,\"dimensions_xyz_m\":[0.1,0.1,0.04],\"name\":\"stage-object\",\"rotation_scene_xyzw\":[-0.7071067811865475,0.0,0.0,0.7071067811865476],\"source_digest\":\"4157e74cab3ecc68eee8764f324269d0ebeb45218724e4faf02ad6f9f0a03ebb\"}},\"scene_id\":\"observation-cell\",\"source\":\"simulated_feedback\",\"tcp_rotation_scene_xyzw\":[-0.7071067811865475,0.0,0.0,0.7071067811865476],\"tcp_scene_m\":[0.01,0.23,0.0],\"time_s\":0.0,\"version\":1}}"
+              },
+              "isError": false
+            }
+          }
+        }
+      ],
+      "metadata": {
+        "userVisible": true,
+        "agentVisible": true
+      }
+    },
+    {
+      "id": "resp_078b39b68a616961016b198ee94c1087d28a1074ecf6a01b8f",
+      "role": "assistant",
+      "created": 1796837098,
+      "content": [
+        {
+          "type": "thinking",
+          "thinking": ""
+        },
+        {
+          "type": "toolRequest",
+          "id": "call_de42f5ec6dca4a21b942181a5c026f67",
+          "toolCall": {
+            "status": "success",
+            "value": {
+              "name": "execute_action",
+              "arguments": {
+                "action_id": "joint_target",
+                "parameters": {
+                  "target": 23.0
+                }
+              }
+            }
+          }
+        }
+      ],
+      "metadata": {
+        "userVisible": true,
+        "agentVisible": true,
+        "inference": {
+          "provider": "openai",
+          "requestedModel": "gpt-5.5"
+        }
+      }
+    },
+    {
+      "id": "msg_a7162d23-1f39-43b3-b21f-bbf2a52e6d20",
+      "role": "user",
+      "created": 1796837098,
+      "content": [
+        {
+          "type": "toolResponse",
+          "id": "call_de42f5ec6dca4a21b942181a5c026f67",
+          "toolResult": {
+            "status": "success",
+            "value": {
+              "resultType": "complete",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "{\"receipt_json\":\"{\\\"completion\\\":{\\\"action_id\\\":\\\"joint_target\\\",\\\"dwell_s\\\":0.20000000000000012,\\\"status\\\":\\\"completed\\\",\\\"time_s\\\":0.5840000000000004},\\\"feedback_valid\\\":true,\\\"observation\\\":{\\\"axes\\\":{\\\"slide\\\":{\\\"max_rate\\\":100.0,\\\"maximum\\\":200.0,\\\"minimum\\\":0.0,\\\"position\\\":23.0021464793981,\\\"unit\\\":\\\"mm\\\"}},\\\"capabilities\\\":{\\\"motion_tools\\\":[],\\\"read_tools\\\":[\\\"observe\\\",\\\"inspect_object\\\",\\\"get_capabilities\\\",\\\"get_contacts\\\"]},\\\"contact_pair_force_n\\\":[0.9809999999589596],\\\"contact_pairs\\\":[[\\\"floor\\\",\\\"payload_geom\\\"]],\\\"frame\\\":{\\\"model_frame\\\":\\\"mujoco-world\\\",\\\"rotation\\\":[[1.0,0.0,0.0],[0.0,0.0,1.0],[0.0,-1.0,0.0]],\\\"scene_frame\\\":\\\"scene-world\\\",\\\"translation_m\\\":[0.0,0.0,0.0]},\\\"grasped_object\\\":null,\\\"gripper\\\":{},\\\"identity\\\":{\\\"configuration_sha256\\\":\\\"7bfb15b3a0e01a359abb64b04eaf39d292a1d3336a2eb3282cf5ab48ba0fb81b\\\",\\\"epoch\\\":\\\"e2e-fixture\\\",\\\"runtime_revision\\\":293,\\\"scene_revision\\\":0},\\\"normal_force_n\\\":{\\\"floor\\\":0.9809999999589596,\\\"payload_geom\\\":0.9809999999589596,\\\"stage_geom\\\":0.0},\\\"objects\\\":{\\\"payload-object\\\":{\\\"asset_id\\\":\\\"payload-asset\\\",\\\"asset_version\\\":null,\\\"body_origin_scene_m\\\":[0.5,0.04989224457945391,9.485125276619249e-21],\\\"cloud_version_id\\\":null,\\\"dimensions_xyz_m\\\":[0.1,0.1,0.1],\\\"name\\\":\\\"payload-object\\\",\\\"rotation_scene_xyzw\\\":[-0.7071067811865475,0.0,0.0,0.7071067811865476],\\\"source_digest\\\":\\\"722cae809192f4c3c6e68958bae04ac328017ee9a238932f120465d911a60c0b\\\"},\\\"stage-object\\\":{\\\"asset_id\\\":\\\"stage-asset\\\",\\\"asset_version\\\":null,\\\"body_origin_scene_m\\\":[0.0230021464793981,0.2,0.0],\\\"cloud_version_id\\\":null,\\\"dimensions_xyz_m\\\":[0.1,0.1,0.04],\\\"name\\\":\\\"stage-object\\\",\\\"rotation_scene_xyzw\\\":[-0.7071067811865475,0.0,0.0,0.7071067811865476],\\\"source_digest\\\":\\\"4157e74cab3ecc68eee8764f324269d0ebeb45218724e4faf02ad6f9f0a03ebb\\\"}},\\\"scene_id\\\":\\\"observation-cell\\\",\\\"source\\\":\\\"simulated_feedback\\\",\\\"tcp_rotation_scene_xyzw\\\":[-0.7071067811865475,0.0,0.0,0.7071067811865476],\\\"tcp_scene_m\\\":[0.0330021464793981,0.23,0.0],\\\"time_s\\\":0.5840000000000004,\\\"version\\\":1},\\\"receipt\\\":{\\\"action_id\\\":\\\"joint_target\\\",\\\"error\\\":null,\\\"feedback_valid\\\":true,\\\"request_id\\\":\\\"agent-0\\\",\\\"runtime_revision\\\":293,\\\"status\\\":\\\"completed\\\",\\\"time_s\\\":0.5840000000000004},\\\"status\\\":\\\"waiting_for_action\\\"}\"}"
+                }
+              ],
+              "structuredContent": {
+                "receipt_json": "{\"completion\":{\"action_id\":\"joint_target\",\"dwell_s\":0.20000000000000012,\"status\":\"completed\",\"time_s\":0.5840000000000004},\"feedback_valid\":true,\"observation\":{\"axes\":{\"slide\":{\"max_rate\":100.0,\"maximum\":200.0,\"minimum\":0.0,\"position\":23.0021464793981,\"unit\":\"mm\"}},\"capabilities\":{\"motion_tools\":[],\"read_tools\":[\"observe\",\"inspect_object\",\"get_capabilities\",\"get_contacts\"]},\"contact_pair_force_n\":[0.9809999999589596],\"contact_pairs\":[[\"floor\",\"payload_geom\"]],\"frame\":{\"model_frame\":\"mujoco-world\",\"rotation\":[[1.0,0.0,0.0],[0.0,0.0,1.0],[0.0,-1.0,0.0]],\"scene_frame\":\"scene-world\",\"translation_m\":[0.0,0.0,0.0]},\"grasped_object\":null,\"gripper\":{},\"identity\":{\"configuration_sha256\":\"7bfb15b3a0e01a359abb64b04eaf39d292a1d3336a2eb3282cf5ab48ba0fb81b\",\"epoch\":\"e2e-fixture\",\"runtime_revision\":293,\"scene_revision\":0},\"normal_force_n\":{\"floor\":0.9809999999589596,\"payload_geom\":0.9809999999589596,\"stage_geom\":0.0},\"objects\":{\"payload-object\":{\"asset_id\":\"payload-asset\",\"asset_version\":null,\"body_origin_scene_m\":[0.5,0.04989224457945391,9.485125276619249e-21],\"cloud_version_id\":null,\"dimensions_xyz_m\":[0.1,0.1,0.1],\"name\":\"payload-object\",\"rotation_scene_xyzw\":[-0.7071067811865475,0.0,0.0,0.7071067811865476],\"source_digest\":\"722cae809192f4c3c6e68958bae04ac328017ee9a238932f120465d911a60c0b\"},\"stage-object\":{\"asset_id\":\"stage-asset\",\"asset_version\":null,\"body_origin_scene_m\":[0.0230021464793981,0.2,0.0],\"cloud_version_id\":null,\"dimensions_xyz_m\":[0.1,0.1,0.04],\"name\":\"stage-object\",\"rotation_scene_xyzw\":[-0.7071067811865475,0.0,0.0,0.7071067811865476],\"source_digest\":\"4157e74cab3ecc68eee8764f324269d0ebeb45218724e4faf02ad6f9f0a03ebb\"}},\"scene_id\":\"observation-cell\",\"source\":\"simulated_feedback\",\"tcp_rotation_scene_xyzw\":[-0.7071067811865475,0.0,0.0,0.7071067811865476],\"tcp_scene_m\":[0.0330021464793981,0.23,0.0],\"time_s\":0.5840000000000004,\"version\":1},\"receipt\":{\"action_id\":\"joint_target\",\"error\":null,\"feedback_valid\":true,\"request_id\":\"agent-0\",\"runtime_revision\":293,\"status\":\"completed\",\"time_s\":0.5840000000000004},\"status\":\"waiting_for_action\"}"
+              },
+              "isError": false
+            }
+          }
+        }
+      ],
+      "metadata": {
+        "userVisible": true,
+        "agentVisible": true
+      }
+    },
+    {
+      "id": "resp_02731cddcc9d8b29016b198eeadc0c87d2ad7de1c12f29dbe8",
+      "role": "assistant",
+      "created": 1796837100,
+      "content": [
+        {
+          "type": "thinking",
+          "thinking": ""
+        },
+        {
+          "type": "toolRequest",
+          "id": "call_a483f07b418e42e296386d796188fae8",
+          "toolCall": {
+            "status": "success",
+            "value": {
+              "name": "observe",
+              "arguments": {}
+            }
+          }
+        }
+      ],
+      "metadata": {
+        "userVisible": true,
+        "agentVisible": true,
+        "inference": {
+          "provider": "openai",
+          "requestedModel": "gpt-5.5"
+        }
+      }
+    },
+    {
+      "id": "msg_c2a3e622-99c2-4a27-91aa-6ff2f9c22f73",
+      "role": "user",
+      "created": 1796837100,
+      "content": [
+        {
+          "type": "toolResponse",
+          "id": "call_a483f07b418e42e296386d796188fae8",
+          "toolResult": {
+            "status": "success",
+            "value": {
+              "resultType": "complete",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "{\"observation_json\":\"{\\\"capabilities\\\":{\\\"actions\\\":[{\\\"action_id\\\":\\\"joint_target\\\",\\\"completion\\\":{\\\"conditions\\\":[],\\\"dwell_s\\\":0.2,\\\"positions\\\":true,\\\"source\\\":\\\"simulated\\\",\\\"timeout_s\\\":4.0,\\\"tolerance\\\":0.1},\\\"fixed_targets\\\":{},\\\"handler\\\":\\\"move\\\",\\\"parameters\\\":{\\\"target\\\":{\\\"axis_id\\\":\\\"slide\\\",\\\"maximum\\\":200.0,\\\"minimum\\\":0.0}},\\\"rates\\\":{\\\"slide\\\":100.0}},{\\\"action_id\\\":\\\"impossible\\\",\\\"completion\\\":{\\\"conditions\\\":[{\\\"observation\\\":\\\"body:stage:x_mm\\\",\\\"operator\\\":\\\"gte\\\",\\\"value\\\":1000.0}],\\\"dwell_s\\\":0.2,\\\"positions\\\":true,\\\"source\\\":\\\"simulated\\\",\\\"timeout_s\\\":1.0,\\\"tolerance\\\":0.1},\\\"fixed_targets\\\":{},\\\"handler\\\":\\\"move\\\",\\\"parameters\\\":{\\\"target\\\":{\\\"axis_id\\\":\\\"slide\\\",\\\"maximum\\\":200.0,\\\"minimum\\\":0.0}},\\\"rates\\\":{\\\"slide\\\":100.0}}],\\\"epoch\\\":\\\"e2e-fixture\\\",\\\"runtime_revision\\\":293},\\\"observation\\\":{\\\"axes\\\":{\\\"slide\\\":{\\\"max_rate\\\":100.0,\\\"maximum\\\":200.0,\\\"minimum\\\":0.0,\\\"position\\\":23.0021464793981,\\\"unit\\\":\\\"mm\\\"}},\\\"capabilities\\\":{\\\"motion_tools\\\":[],\\\"read_tools\\\":[\\\"observe\\\",\\\"inspect_object\\\",\\\"get_capabilities\\\",\\\"get_contacts\\\"]},\\\"contact_pair_force_n\\\":[0.9809999999589596],\\\"contact_pairs\\\":[[\\\"floor\\\",\\\"payload_geom\\\"]],\\\"frame\\\":{\\\"model_frame\\\":\\\"mujoco-world\\\",\\\"rotation\\\":[[1.0,0.0,0.0],[0.0,0.0,1.0],[0.0,-1.0,0.0]],\\\"scene_frame\\\":\\\"scene-world\\\",\\\"translation_m\\\":[0.0,0.0,0.0]},\\\"grasped_object\\\":null,\\\"gripper\\\":{},\\\"identity\\\":{\\\"configuration_sha256\\\":\\\"7bfb15b3a0e01a359abb64b04eaf39d292a1d3336a2eb3282cf5ab48ba0fb81b\\\",\\\"epoch\\\":\\\"e2e-fixture\\\",\\\"runtime_revision\\\":293,\\\"scene_revision\\\":0},\\\"normal_force_n\\\":{\\\"floor\\\":0.9809999999589596,\\\"payload_geom\\\":0.9809999999589596,\\\"stage_geom\\\":0.0},\\\"objects\\\":{\\\"payload-object\\\":{\\\"asset_id\\\":\\\"payload-asset\\\",\\\"asset_version\\\":null,\\\"body_origin_scene_m\\\":[0.5,0.04989224457945391,9.485125276619249e-21],\\\"cloud_version_id\\\":null,\\\"dimensions_xyz_m\\\":[0.1,0.1,0.1],\\\"name\\\":\\\"payload-object\\\",\\\"rotation_scene_xyzw\\\":[-0.7071067811865475,0.0,0.0,0.7071067811865476],\\\"source_digest\\\":\\\"722cae809192f4c3c6e68958bae04ac328017ee9a238932f120465d911a60c0b\\\"},\\\"stage-object\\\":{\\\"asset_id\\\":\\\"stage-asset\\\",\\\"asset_version\\\":null,\\\"body_origin_scene_m\\\":[0.0230021464793981,0.2,0.0],\\\"cloud_version_id\\\":null,\\\"dimensions_xyz_m\\\":[0.1,0.1,0.04],\\\"name\\\":\\\"stage-object\\\",\\\"rotation_scene_xyzw\\\":[-0.7071067811865475,0.0,0.0,0.7071067811865476],\\\"source_digest\\\":\\\"4157e74cab3ecc68eee8764f324269d0ebeb45218724e4faf02ad6f9f0a03ebb\\\"}},\\\"scene_id\\\":\\\"observation-cell\\\",\\\"source\\\":\\\"simulated_feedback\\\",\\\"tcp_rotation_scene_xyzw\\\":[-0.7071067811865475,0.0,0.0,0.7071067811865476],\\\"tcp_scene_m\\\":[0.0330021464793981,0.23,0.0],\\\"time_s\\\":0.5840000000000004,\\\"version\\\":1}}\"}"
+                }
+              ],
+              "structuredContent": {
+                "observation_json": "{\"capabilities\":{\"actions\":[{\"action_id\":\"joint_target\",\"completion\":{\"conditions\":[],\"dwell_s\":0.2,\"positions\":true,\"source\":\"simulated\",\"timeout_s\":4.0,\"tolerance\":0.1},\"fixed_targets\":{},\"handler\":\"move\",\"parameters\":{\"target\":{\"axis_id\":\"slide\",\"maximum\":200.0,\"minimum\":0.0}},\"rates\":{\"slide\":100.0}},{\"action_id\":\"impossible\",\"completion\":{\"conditions\":[{\"observation\":\"body:stage:x_mm\",\"operator\":\"gte\",\"value\":1000.0}],\"dwell_s\":0.2,\"positions\":true,\"source\":\"simulated\",\"timeout_s\":1.0,\"tolerance\":0.1},\"fixed_targets\":{},\"handler\":\"move\",\"parameters\":{\"target\":{\"axis_id\":\"slide\",\"maximum\":200.0,\"minimum\":0.0}},\"rates\":{\"slide\":100.0}}],\"epoch\":\"e2e-fixture\",\"runtime_revision\":293},\"observation\":{\"axes\":{\"slide\":{\"max_rate\":100.0,\"maximum\":200.0,\"minimum\":0.0,\"position\":23.0021464793981,\"unit\":\"mm\"}},\"capabilities\":{\"motion_tools\":[],\"read_tools\":[\"observe\",\"inspect_object\",\"get_capabilities\",\"get_contacts\"]},\"contact_pair_force_n\":[0.9809999999589596],\"contact_pairs\":[[\"floor\",\"payload_geom\"]],\"frame\":{\"model_frame\":\"mujoco-world\",\"rotation\":[[1.0,0.0,0.0],[0.0,0.0,1.0],[0.0,-1.0,0.0]],\"scene_frame\":\"scene-world\",\"translation_m\":[0.0,0.0,0.0]},\"grasped_object\":null,\"gripper\":{},\"identity\":{\"configuration_sha256\":\"7bfb15b3a0e01a359abb64b04eaf39d292a1d3336a2eb3282cf5ab48ba0fb81b\",\"epoch\":\"e2e-fixture\",\"runtime_revision\":293,\"scene_revision\":0},\"normal_force_n\":{\"floor\":0.9809999999589596,\"payload_geom\":0.9809999999589596,\"stage_geom\":0.0},\"objects\":{\"payload-object\":{\"asset_id\":\"payload-asset\",\"asset_version\":null,\"body_origin_scene_m\":[0.5,0.04989224457945391,9.485125276619249e-21],\"cloud_version_id\":null,\"dimensions_xyz_m\":[0.1,0.1,0.1],\"name\":\"payload-object\",\"rotation_scene_xyzw\":[-0.7071067811865475,0.0,0.0,0.7071067811865476],\"source_digest\":\"722cae809192f4c3c6e68958bae04ac328017ee9a238932f120465d911a60c0b\"},\"stage-object\":{\"asset_id\":\"stage-asset\",\"asset_version\":null,\"body_origin_scene_m\":[0.0230021464793981,0.2,0.0],\"cloud_version_id\":null,\"dimensions_xyz_m\":[0.1,0.1,0.04],\"name\":\"stage-object\",\"rotation_scene_xyzw\":[-0.7071067811865475,0.0,0.0,0.7071067811865476],\"source_digest\":\"4157e74cab3ecc68eee8764f324269d0ebeb45218724e4faf02ad6f9f0a03ebb\"}},\"scene_id\":\"observation-cell\",\"source\":\"simulated_feedback\",\"tcp_rotation_scene_xyzw\":[-0.7071067811865475,0.0,0.0,0.7071067811865476],\"tcp_scene_m\":[0.0330021464793981,0.23,0.0],\"time_s\":0.5840000000000004,\"version\":1}}"
+              },
+              "isError": false
+            }
+          }
+        }
+      ],
+      "metadata": {
+        "userVisible": true,
+        "agentVisible": true
+      }
+    },
+    {
+      "id": "resp_0a239a85dc41dafb016b198eec488487d2b4fda4f9be04d46c",
+      "role": "assistant",
+      "created": 1796837100,
+      "content": [
+        {
+          "type": "text",
+          "text": "Executed the slide move.\n\nVerification from measured pose:\n- TCP scene position: **X=0.033002 m, Y=0.230000 m, Z=0.000000 m**\n- Target X: **0.033000 m**\n- X error: **+0.000002 m** \u2248 **+0.002 mm**\n- Y and Z remained unchanged.\n\nSlide axis measured position: **23.002 mm**, consistent with the required +23 mm travel."
+        }
+      ],
+      "metadata": {
+        "userVisible": true,
+        "agentVisible": true,
+        "inference": {
+          "provider": "openai",
+          "requestedModel": "gpt-5.5"
+        }
+      }
+    }
+  ],
+  "observation": {
+    "axes": {
+      "slide": {
+        "max_rate": 100.0,
+        "maximum": 200.0,
+        "minimum": 0.0,
+        "position": 0.0,
+        "unit": "mm"
+      }
+    },
+    "capabilities": {
+      "motion_tools": [],
+      "read_tools": [
+        "observe",
+        "inspect_object",
+        "get_capabilities",
+        "get_contacts"
+      ]
+    },
+    "contact_pair_force_n": [
+      0.0
+    ],
+    "contact_pairs": [
+      [
+        "floor",
+        "payload_geom"
+      ]
+    ],
+    "frame": {
+      "model_frame": "mujoco-world",
+      "rotation": [
+        [
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0
+        ],
+        [
+          0.0,
+          -1.0,
+          0.0
+        ]
+      ],
+      "scene_frame": "scene-world",
+      "translation_m": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "grasped_object": null,
+    "gripper": {},
+    "identity": {
+      "configuration_sha256": "7bfb15b3a0e01a359abb64b04eaf39d292a1d3336a2eb3282cf5ab48ba0fb81b",
+      "epoch": "e2e-fixture",
+      "runtime_revision": 0,
+      "scene_revision": 0
+    },
+    "normal_force_n": {
+      "floor": 0.0,
+      "payload_geom": 0.0,
+      "stage_geom": 0.0
+    },
+    "objects": {
+      "payload-object": {
+        "asset_id": "payload-asset",
+        "asset_version": null,
+        "body_origin_scene_m": [
+          0.5,
+          0.05,
+          0.0
+        ],
+        "cloud_version_id": null,
+        "dimensions_xyz_m": [
+          0.1,
+          0.1,
+          0.1
+        ],
+        "name": "payload-object",
+        "rotation_scene_xyzw": [
+          -0.7071067811865475,
+          0.0,
+          0.0,
+          0.7071067811865476
+        ],
+        "source_digest": "722cae809192f4c3c6e68958bae04ac328017ee9a238932f120465d911a60c0b"
+      },
+      "stage-object": {
+        "asset_id": "stage-asset",
+        "asset_version": null,
+        "body_origin_scene_m": [
+          0.0,
+          0.2,
+          0.0
+        ],
+        "cloud_version_id": null,
+        "dimensions_xyz_m": [
+          0.1,
+          0.1,
+          0.04
+        ],
+        "name": "stage-object",
+        "rotation_scene_xyzw": [
+          -0.7071067811865475,
+          0.0,
+          0.0,
+          0.7071067811865476
+        ],
+        "source_digest": "4157e74cab3ecc68eee8764f324269d0ebeb45218724e4faf02ad6f9f0a03ebb"
+      }
+    },
+    "scene_id": "observation-cell",
+    "source": "simulated_feedback",
+    "tcp_rotation_scene_xyzw": [
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "tcp_scene_m": [
+      0.01,
+      0.23,
+      0.0
+    ],
+    "time_s": 0.0,
+    "version": 1
+  },
+  "evaluation": {
+    "kind": "independent_measured_displacement",
+    "tolerance_mm": 0.5,
+    "minimum_mm": 0.0,
+    "maximum_mm": 200.0
+  },
+  "failure": null
+}

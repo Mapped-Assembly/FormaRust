@@ -1,0 +1,498 @@
+[
+  {
+    "seed": 10002,
+    "grams": 25,
+    "configuration_sha256": "73c30715cf213707acb6653404ec350c31940c6a77fc1bfbb0762bdcf531e87d",
+    "decisions": [
+      {
+        "request": {
+          "machines": [
+            "gantry-manipulation"
+          ],
+          "state_limit": 256,
+          "stock": {
+            "part-c7a3": 1,
+            "part-7441": 1
+          },
+          "goal": {
+            "load_g": 25
+          },
+          "operations": [
+            {
+              "id": "part-c7a3",
+              "machine": "gantry-manipulation",
+              "inputs": {
+                "part-c7a3": 1
+              },
+              "outputs": {
+                "load_g": 50
+              }
+            },
+            {
+              "id": "part-7441",
+              "machine": "gantry-manipulation",
+              "inputs": {
+                "part-7441": 1
+              },
+              "outputs": {
+                "load_g": 25
+              }
+            }
+          ]
+        },
+        "decision": {
+          "status": "proposed",
+          "route": [
+            "part-7441"
+          ],
+          "expected": {
+            "load_g": 25,
+            "part-c7a3": 1
+          }
+        },
+        "identity": {
+          "configuration_sha256": "73c30715cf213707acb6653404ec350c31940c6a77fc1bfbb0762bdcf531e87d",
+          "epoch": "gantry",
+          "runtime_revision": 100,
+          "scene_revision": 0
+        }
+      },
+      {
+        "request": {
+          "machines": [
+            "gantry-manipulation"
+          ],
+          "state_limit": 256,
+          "stock": {
+            "part-c7a3": 1,
+            "load_g": 25
+          },
+          "goal": {
+            "load_g": 25
+          },
+          "operations": [
+            {
+              "id": "part-c7a3",
+              "machine": "gantry-manipulation",
+              "inputs": {
+                "part-c7a3": 1
+              },
+              "outputs": {
+                "load_g": 50
+              }
+            },
+            {
+              "id": "part-7441",
+              "machine": "gantry-manipulation",
+              "inputs": {
+                "part-7441": 1
+              },
+              "outputs": {
+                "load_g": 25
+              }
+            }
+          ]
+        },
+        "decision": {
+          "status": "complete"
+        },
+        "identity": {
+          "configuration_sha256": "73c30715cf213707acb6653404ec350c31940c6a77fc1bfbb0762bdcf531e87d",
+          "epoch": "gantry",
+          "runtime_revision": 8714,
+          "scene_revision": 0
+        }
+      }
+    ],
+    "mode": "production_planner",
+    "session_sha256": "6d017d5577a6271d795577881cc9cf57eaf7ecde666182e4600c24aec74f63ca",
+    "failure": null,
+    "replay": {
+      "passed": true,
+      "commands_replayed": 31,
+      "provider_calls": 0,
+      "comparison": "Full ordered receipts and scoped observations; exact integers, float abs 1e-8 / rel 1e-9"
+    },
+    "evaluation": {
+      "passed": true,
+      "assembled": [
+        "part-7441"
+      ],
+      "stock": {
+        "part-c7a3": 1,
+        "load_g": 25
+      },
+      "measured_load_n": 0.24524999999999986
+    }
+  },
+  {
+    "seed": 10002,
+    "grams": 50,
+    "configuration_sha256": "73c30715cf213707acb6653404ec350c31940c6a77fc1bfbb0762bdcf531e87d",
+    "decisions": [
+      {
+        "request": {
+          "machines": [
+            "gantry-manipulation"
+          ],
+          "state_limit": 256,
+          "stock": {
+            "part-c7a3": 1,
+            "part-7441": 1
+          },
+          "goal": {
+            "load_g": 50
+          },
+          "operations": [
+            {
+              "id": "part-c7a3",
+              "machine": "gantry-manipulation",
+              "inputs": {
+                "part-c7a3": 1
+              },
+              "outputs": {
+                "load_g": 50
+              }
+            },
+            {
+              "id": "part-7441",
+              "machine": "gantry-manipulation",
+              "inputs": {
+                "part-7441": 1
+              },
+              "outputs": {
+                "load_g": 25
+              }
+            }
+          ]
+        },
+        "decision": {
+          "status": "proposed",
+          "route": [
+            "part-c7a3"
+          ],
+          "expected": {
+            "load_g": 50,
+            "part-7441": 1
+          }
+        },
+        "identity": {
+          "configuration_sha256": "73c30715cf213707acb6653404ec350c31940c6a77fc1bfbb0762bdcf531e87d",
+          "epoch": "gantry",
+          "runtime_revision": 100,
+          "scene_revision": 0
+        }
+      },
+      {
+        "request": {
+          "machines": [
+            "gantry-manipulation"
+          ],
+          "state_limit": 256,
+          "stock": {
+            "part-7441": 1,
+            "load_g": 50
+          },
+          "goal": {
+            "load_g": 50
+          },
+          "operations": [
+            {
+              "id": "part-c7a3",
+              "machine": "gantry-manipulation",
+              "inputs": {
+                "part-c7a3": 1
+              },
+              "outputs": {
+                "load_g": 50
+              }
+            },
+            {
+              "id": "part-7441",
+              "machine": "gantry-manipulation",
+              "inputs": {
+                "part-7441": 1
+              },
+              "outputs": {
+                "load_g": 25
+              }
+            }
+          ]
+        },
+        "decision": {
+          "status": "complete"
+        },
+        "identity": {
+          "configuration_sha256": "73c30715cf213707acb6653404ec350c31940c6a77fc1bfbb0762bdcf531e87d",
+          "epoch": "gantry",
+          "runtime_revision": 8390,
+          "scene_revision": 0
+        }
+      }
+    ],
+    "mode": "production_planner",
+    "session_sha256": "bd4b3074160e3a1ff1facd61207d8cf613485e97d85e44eddbeb2fc5c621884f",
+    "failure": null,
+    "replay": {
+      "passed": true,
+      "commands_replayed": 31,
+      "provider_calls": 0,
+      "comparison": "Full ordered receipts and scoped observations; exact integers, float abs 1e-8 / rel 1e-9"
+    },
+    "evaluation": {
+      "passed": true,
+      "assembled": [
+        "part-c7a3"
+      ],
+      "stock": {
+        "part-7441": 1,
+        "load_g": 50
+      },
+      "measured_load_n": 0.49049999999999994
+    }
+  },
+  {
+    "seed": 10001,
+    "grams": 75,
+    "configuration_sha256": "102a90e252b32976cbefa7abf7b6bf6a3e9c4723c5cddf0240392b9745fa2d0e",
+    "decisions": [
+      {
+        "request": {
+          "machines": [
+            "gantry-manipulation"
+          ],
+          "state_limit": 256,
+          "stock": {
+            "part-b66b": 1,
+            "part-2007": 1
+          },
+          "goal": {
+            "load_g": 75
+          },
+          "operations": [
+            {
+              "id": "part-b66b",
+              "machine": "gantry-manipulation",
+              "inputs": {
+                "part-b66b": 1
+              },
+              "outputs": {
+                "load_g": 25
+              }
+            },
+            {
+              "id": "part-2007",
+              "machine": "gantry-manipulation",
+              "inputs": {
+                "part-2007": 1
+              },
+              "outputs": {
+                "load_g": 50
+              }
+            }
+          ]
+        },
+        "decision": {
+          "status": "proposed",
+          "route": [
+            "part-2007",
+            "part-b66b"
+          ],
+          "expected": {
+            "load_g": 50,
+            "part-b66b": 1
+          }
+        },
+        "identity": {
+          "configuration_sha256": "102a90e252b32976cbefa7abf7b6bf6a3e9c4723c5cddf0240392b9745fa2d0e",
+          "epoch": "gantry",
+          "runtime_revision": 100,
+          "scene_revision": 0
+        }
+      },
+      {
+        "request": {
+          "machines": [
+            "gantry-manipulation"
+          ],
+          "state_limit": 256,
+          "stock": {
+            "part-b66b": 1,
+            "load_g": 50
+          },
+          "goal": {
+            "load_g": 75
+          },
+          "operations": [
+            {
+              "id": "part-b66b",
+              "machine": "gantry-manipulation",
+              "inputs": {
+                "part-b66b": 1
+              },
+              "outputs": {
+                "load_g": 25
+              }
+            },
+            {
+              "id": "part-2007",
+              "machine": "gantry-manipulation",
+              "inputs": {
+                "part-2007": 1
+              },
+              "outputs": {
+                "load_g": 50
+              }
+            }
+          ]
+        },
+        "decision": {
+          "status": "proposed",
+          "route": [
+            "part-b66b"
+          ],
+          "expected": {
+            "load_g": 75
+          }
+        },
+        "identity": {
+          "configuration_sha256": "102a90e252b32976cbefa7abf7b6bf6a3e9c4723c5cddf0240392b9745fa2d0e",
+          "epoch": "gantry",
+          "runtime_revision": 8090,
+          "scene_revision": 0
+        }
+      },
+      {
+        "request": {
+          "machines": [
+            "gantry-manipulation"
+          ],
+          "state_limit": 256,
+          "stock": {
+            "load_g": 75
+          },
+          "goal": {
+            "load_g": 75
+          },
+          "operations": [
+            {
+              "id": "part-b66b",
+              "machine": "gantry-manipulation",
+              "inputs": {
+                "part-b66b": 1
+              },
+              "outputs": {
+                "load_g": 25
+              }
+            },
+            {
+              "id": "part-2007",
+              "machine": "gantry-manipulation",
+              "inputs": {
+                "part-2007": 1
+              },
+              "outputs": {
+                "load_g": 50
+              }
+            }
+          ]
+        },
+        "decision": {
+          "status": "complete"
+        },
+        "identity": {
+          "configuration_sha256": "102a90e252b32976cbefa7abf7b6bf6a3e9c4723c5cddf0240392b9745fa2d0e",
+          "epoch": "gantry",
+          "runtime_revision": 17317,
+          "scene_revision": 0
+        }
+      }
+    ],
+    "mode": "production_planner",
+    "session_sha256": "dc65a437b36a0d82273ade608b6c61a9481a7b72f8cda719399b45a5978ef7e2",
+    "failure": null,
+    "replay": {
+      "passed": true,
+      "commands_replayed": 57,
+      "provider_calls": 0,
+      "comparison": "Full ordered receipts and scoped observations; exact integers, float abs 1e-8 / rel 1e-9"
+    },
+    "evaluation": {
+      "passed": true,
+      "assembled": [
+        "part-2007",
+        "part-b66b"
+      ],
+      "stock": {
+        "load_g": 75
+      },
+      "measured_load_n": 0.7357500000000115
+    }
+  },
+  {
+    "seed": 10002,
+    "grams": 40,
+    "configuration_sha256": "73c30715cf213707acb6653404ec350c31940c6a77fc1bfbb0762bdcf531e87d",
+    "decisions": [
+      {
+        "request": {
+          "machines": [
+            "gantry-manipulation"
+          ],
+          "state_limit": 256,
+          "stock": {
+            "part-c7a3": 1,
+            "part-7441": 1
+          },
+          "goal": {
+            "load_g": 40
+          },
+          "operations": [
+            {
+              "id": "part-c7a3",
+              "machine": "gantry-manipulation",
+              "inputs": {
+                "part-c7a3": 1
+              },
+              "outputs": {
+                "load_g": 50
+              }
+            },
+            {
+              "id": "part-7441",
+              "machine": "gantry-manipulation",
+              "inputs": {
+                "part-7441": 1
+              },
+              "outputs": {
+                "load_g": 25
+              }
+            }
+          ]
+        },
+        "decision": {
+          "status": "unreachable"
+        },
+        "identity": {
+          "configuration_sha256": "73c30715cf213707acb6653404ec350c31940c6a77fc1bfbb0762bdcf531e87d",
+          "epoch": "gantry",
+          "runtime_revision": 100,
+          "scene_revision": 0
+        }
+      }
+    ],
+    "mode": "production_planner",
+    "session_sha256": "7b4c1abb89e17f32d83b7589038bf6464a3ae866864a2994802ce6f648e174d0",
+    "failure": "unreachable",
+    "replay": {
+      "passed": true,
+      "commands_replayed": 5,
+      "provider_calls": 0,
+      "comparison": "Full ordered receipts and scoped observations; exact integers, float abs 1e-8 / rel 1e-9"
+    },
+    "evaluation": {
+      "passed": false,
+      "error": "unreachable"
+    }
+  }
+]

@@ -1,0 +1,68 @@
+{
+  "attempts": [
+    {
+      "failed_index": 7,
+      "kind": "IK_rejection",
+      "failure": "runtime rejected request: \"IK at manipulation: No IK solution found within bounded local search\"",
+      "retry_index": 9,
+      "retry_command": {
+        "op": "move_end_effector",
+        "record_observations": true,
+        "action": {
+          "request_id": "agent-1",
+          "epoch": "so101-fixture",
+          "expected_revision": 0,
+          "action_id": "arm_joints",
+          "parameters": {}
+        },
+        "position_scene_m": [
+          0.2165,
+          0.08,
+          -0.0238
+        ],
+        "tool_z_scene": [
+          0.0,
+          1.0,
+          0.0
+        ]
+      },
+      "retry_status": "completed",
+      "retry_action_completed": true,
+      "overall_task_succeeded": false,
+      "observed_failure_feedback": false
+    },
+    {
+      "failed_index": 13,
+      "kind": "failed_grasp",
+      "failure": {
+        "action_id": "close_gripper",
+        "error": "Action timed out without satisfying physical completion conditions",
+        "feedback_valid": true,
+        "request_id": "agent-3",
+        "runtime_revision": 7297,
+        "status": "timed_out",
+        "time_s": 14.588000000001541
+      },
+      "retry_index": 16,
+      "retry_command": {
+        "op": "set_gripper",
+        "record_observations": true,
+        "action": {
+          "request_id": "agent-4",
+          "epoch": "so101-fixture",
+          "expected_revision": 7297,
+          "action_id": "open_gripper",
+          "parameters": {}
+        }
+      },
+      "retry_status": "completed",
+      "retry_action_completed": true,
+      "overall_task_succeeded": false,
+      "observed_failure_feedback": true,
+      "subsequent_regrasp_index": 20,
+      "subsequent_retained_lift_s": 2.675999999998517,
+      "grasp_recovery_verified": true
+    }
+  ],
+  "unrecovered": []
+}

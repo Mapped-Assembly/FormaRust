@@ -1,0 +1,168 @@
+<!doctype html><html lang="en"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>Forma | Workcell</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101719;color:#eef6f4;font:16px system-ui}main{max-width:840px;margin:auto;padding:5vh 5vw}
+header,section,nav{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+header,b,summary{color:#88eed0;font:600 13px monospace;letter-spacing:1px}h1{font-size:clamp(32px,6vw,56px);letter-spacing:-2px;margin:.55em 0}
+select,button{font:inherit;background:#263538;color:inherit;border:1px solid #435053;padding:12px 16px;border-radius:9px;cursor:pointer}button:first-child{background:#94f0cd;color:#102327;font-weight:bold;flex:1}
+button:disabled{opacity:.45}article{background:#1a2629;padding:24px;border-radius:16px;margin:18px 0}
+output{font:500 32px monospace}meter{display:block;width:100%;height:28px;accent-color:#86ebc5}p,small{color:#adbfbd;line-height:1.5}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}summary{cursor:pointer;padding:14px 0}#status{color:#ffd08b}
+#line{margin-top:18px}#cell{width:100%;display:block;background:radial-gradient(ellipse,#284447,#142022);border-radius:12px;margin:10px 0}
+#queue{display:flex;flex-wrap:wrap;gap:7px}#queue div{flex:1;background:#203336;border-radius:8px;padding:10px;text-transform:capitalize;overflow-wrap:anywhere}
+#queue small{text-transform:none;display:block;font:11px monospace;margin-top:5px}#note{font-size:13px;line-height:1.4}
+@media(max-width:560px){main{padding:17px}article{padding:14px;margin:10px 0}h1{font-size:27px}button{padding:11px}#info{overflow-wrap:anywhere}}
+body.multi #axes{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+body.multi output{font-size:20px}body.multi #axes p{margin:5px}
+body.multi #queue{display:grid;grid-template-columns:repeat(auto-fit,minmax(94px,1fr))}
+body.multi #queue div{font-size:13px}body.multi #events{overflow-wrap:anywhere}
+body.multi nav{position:sticky;bottom:0;padding:10px 0;background:#101719}
+</style>
+<main><header>FORMA / LIVE WORKCELL <span id=engine>Offline · WASM</span></header>
+<h1>Machine cycle</h1>
+<section><select aria-label="Project" id=cases></select><b id=status>Loading</b></section>
+<div id=line hidden><section><b>LIVE TRANSFER</b><span id=load></span></section>
+<canvas id=cell width=1080 height=456 aria-label="Simulated box geometry"></canvas>
+<div id=queue></div><p id=note></p>
+<details><summary>Factory ledger and receipts</summary><pre id=audit></pre></details></div>
+<article><section><b>AXIS FEEDBACK</b><span id=clock></span></section><div id=axes></div></article>
+<nav><button id=run disabled>Run cycle</button><button id=pause disabled>Pause</button><button id=reset disabled>Reset</button></nav>
+<p id=info></p><div id=events></div>
+<small>Live simulated motion. Each project starts at its declared neutral state. Switching projects resets the machine. Receipts come from the Rust controller.</small>
+<details><summary>Task and build manifest</summary><pre id=manifest></pre></details>
+<details><summary>MuJoCo notices</summary><pre id=licenses></pre></details></main>
+<script type=module>
+const $=id=>document.getElementById(id), data=/*DATA*/, m=data.modules;
+$('licenses').textContent=(/*LICENSES*/).join('\n');
+const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)), decode=s=>new TextDecoder().decode(bytes(s));
+const url=src=>URL.createObjectURL(new Blob([src],{type:'text/javascript'}));
+const adapter=decode(m.adapter).replaceAll('./pkg/forma_wasm.js',url(decode(m.glue)))
+.replace('./integration-state.js',url(decode(m.integration))).replace('@mujoco/mujoco',url(decode(m.engine)))
+.replace('await loadMujoco()', 'await loadMujoco({locateFile:p=>p,wasmBinary:globalThis.mjBytes})');
+globalThis.mjBytes=bytes(m.physics);
+let binding=null, playing=false, sim, timer, gauges=[], openRuntime;
+const select=$('cases');
+data.cases.forEach((c,i)=>select.add(new Option(c.label,i)));
+function stop(){clearTimeout(timer);playing=false;$('pause').disabled=true}
+function error(e){stop();$('status').textContent='Unavailable';$('info').textContent=String(e);$('run').disabled=true;console.error(e)}
+// Render oriented box geometry directly from the model and live MuJoCo frame.
+function drawBoxes(model,frame){
+ const canvas=$('cell'),ctx=canvas.getContext('2d'),W=canvas.width,H=canvas.height;
+ const bodies=new Map(frame.bodies.map(b=>[b.index,b]));
+ const rotate=(m,v)=>[0,1,2].map(i=>m[i*3]*v[0]+m[i*3+1]*v[1]+m[i*3+2]*v[2]);
+ const add=(a,b)=>a.map((x,i)=>x+b[i]);
+ const project=binding?.parallel?.length>4?([x,y,z])=>[y+.14*x,.85*x-.65*z,.6*x+.8*z]:([x,y,z])=>[.94*x+.34*y,.18*x-.50*y-.85*z,.29*x-.8*y+.53*z];
+ const faces=[],all=[];
+ for(const g of model.geoms){
+  if(g.type!==6)continue;
+  const [w,x,y,z]=g.quaternion,b=bodies.get(g.body);
+  const local=[1-2*(y*y+z*z),2*(x*y-z*w),2*(x*z+y*w),2*(x*y+z*w),1-2*(x*x+z*z),2*(y*z-x*w),2*(x*z-y*w),2*(y*z+x*w),1-2*(x*x+y*y)];
+  const corners=Array.from({length:8},(_,k)=>{
+   const p=add(g.position_mm,rotate(local,g.size_mm.map((v,i)=>k&(1<<i)?v:-v)));
+   return project(b?add(b.position_mm,rotate(b.rotation,p)):p);
+  });
+  all.push(...corners);
+  const depth=corners.reduce((s,p)=>s+p[2],0)/8;
+  for(const ids of [[0,1,3,2],[4,6,7,5],[0,4,5,1],[2,3,7,6],[0,2,6,4],[1,5,7,3]]){
+   const pts=ids.map(i=>corners[i]),[a,c,d]=pts;
+   const area=(c[0]-a[0])*(d[1]-a[1])-(c[1]-a[1])*(d[0]-a[0]);
+   if(area<=0)continue;
+   const shade=ids.every(i=>i>=4) ? 1.08 : ids.every(i=>i&1) ? .65 : .86;
+   faces.push({pts,depth,color:'rgb('+g.color.slice(0,3).map(v=>Math.round(v*shade*255)).join(',')+')'});
+  }
+ }
+ if(!all.length)return;
+ const xs=all.map(p=>p[0]),ys=all.map(p=>p[1]);
+ const xmin=Math.min(...xs),xmax=Math.max(...xs),ymin=Math.min(...ys),ymax=Math.max(...ys);
+ const scale=Math.min(W*.9/(xmax-xmin),H*.83/(ymax-ymin));
+ ctx.clearRect(0,0,W,H);
+ for(const f of faces.sort((a,b)=>a.depth-b.depth)){
+  ctx.beginPath();
+  for(const [x,y] of f.pts)ctx.lineTo(W/2+(x-(xmin+xmax)/2)*scale,H/2+(y-(ymin+ymax)/2)*scale);
+  ctx.closePath();ctx.fillStyle=f.color;ctx.fill();ctx.strokeStyle='#e0ffff33';ctx.lineWidth=1.4;ctx.stroke();
+ }
+}
+function factoryView(s){
+ const f=s.factory;
+ $('line').hidden=!f;
+ if(!f){if(binding)throw Error('Missing factory feedback adapter');return;}
+ if(f.error)throw Error(f.error.message);
+ drawBoxes(sim.model,sim.frame());
+ if(!binding)throw Error('Unexpected factory state');
+ if(s.machines){
+  const machines=Object.entries(s.machines);
+  $('load').textContent=s.receipts.length+' / '+machines.length+' verified';
+  const jobs=binding.project.jobs;
+  $('queue').replaceChildren(...jobs.filter(j=>s.machines[j.id]).map(j=>{
+   const m=s.machines[j.id],row=document.createElement('div'),label=document.createElement('small');
+   const x=s.feedback.observations['body:'+j.action.id+':x_mm'];
+   const held=['faulted','cancelled'].includes(m.status),done=m.status==='completed';
+   label.textContent=(held?'HELD':done?'VERIFIED':m.recovery?'CLEARING':m.status.toUpperCase())+' · '+x.toFixed(1)+"\u00a0mm";
+   label.style.color=held?'#ffae8a':done?'#88eed0':'#b3c3cb';
+   row.append(j.resource,label);return row;
+  }));
+  $('note').textContent='Blue pushers move amber loads. Red barriers can block a lane. Dispatch is virtual. '+f.completed.length+' of '+jobs.length+' jobs complete.';
+  $('audit').textContent=JSON.stringify({...f,machines:s.machines},null,2);
+  return;
+ }
+ const jobs=binding.project.jobs,load=jobs.find(j=>j.id===binding.job).action.id;
+ const x=s.feedback.observations['body:'+load+':x_mm'];
+ $('load').textContent=load+' · X '+x.toFixed(2)+' mm';
+ $('queue').replaceChildren(...jobs.map(j=>{
+  const row=document.createElement('div'),label=document.createElement('small');
+  const active=Object.hasOwn(f.running,j.id),done=f.completed.includes(j.id);
+  const fault=active&&f.status==='reconciliation_required';
+  label.textContent=done?'DONE':fault?'HELD':active?'ACTIVE':'WAITING';
+  label.style.color=done?'#88eed0':fault?'#ffae8a':'#b3c3cb';
+  row.append(j.id,label);return row;
+ }));
+ $('audit').textContent=JSON.stringify({...f,recovery:s.recovery},null,2);
+ if(s.recovery){
+  const r=s.recovery;
+  $('note').textContent=r.outcome==='verified'?'Clearance confirmed. Transfer verified.':
+    r.outcome==='escalated'?'Transfer held for review. Independent shipments can continue.':
+    'Contact with '+r.obstacle+' detected. Adjusting '+r.axis+' and checking the load.';
+  return;
+ }
+ $('note').textContent=f.status==='reconciliation_required'?
+  'Transfer unconfirmed. The load stays reserved for review. Reset starts a new simulation.':
+  'MuJoCo simulates the transfer. Other jobs use virtual time. Dispatch changes the ledger only.';
+}
+
+function paint(){
+ const s=sim.snapshot(), f=s.feedback;
+ factoryView(s);
+ window.report={...s,engine_version:sim.engineVersion};
+ $('status').textContent=s.status.toUpperCase();
+ $('clock').textContent=f.time_s.toFixed(3)+' s';
+ for(const [a,o,g] of gauges){const v=f.positions[a.axis_id];o.textContent=v.toFixed(3)+' '+a.unit;g.value=v}
+ $('events').replaceChildren(...s.receipts.map((r,i)=>{const p=document.createElement('p');p.textContent='✓ '+(i+1)+'  '+r.action_id+' · '+r.time_s.toFixed(3)+' s · '+JSON.stringify(r.positions);return p}));
+ $('info').textContent=s.error?JSON.stringify(s.error):s.receipts.length+' / '+s.action_count+' actions confirmed';
+ if(['completed','faulted','cancelled'].includes(s.status)){stop();$('run').disabled=true}
+}
+async function load(){
+ stop();select.disabled=$('run').disabled=$('reset').disabled=true;
+ $('status').textContent='Loading';sim?.dispose();sim=null;
+ const c=data.cases[+select.value],files=new Map(Object.entries(c.files).map(([k,v])=>[k,bytes(v)]));
+ const json=k=>JSON.parse(decode(c.files[k]));
+ binding=json('task.json').factory;
+ document.body.classList.toggle('multi',!!binding?.parallel?.length);
+ document.querySelector('h1').textContent=binding?.project.name??'Machine cycle';
+ $('manifest').textContent=JSON.stringify([json('task.json'),c.manifest],null,2);
+ $('axes').replaceChildren();gauges=json('configuration.json').definition.axes.map(a=>{
+ const p=document.createElement('p'),o=document.createElement('output'),g=document.createElement('meter');
+ p.textContent=a.label+'  /  '+a.minimum+' – '+a.maximum+' '+a.unit;g.min=a.minimum;g.max=a.maximum;
+ $('axes').append(p,o,g);return [a,o,g]});
+ sim=await openRuntime(files,'machine-package.json','task.json',{module_or_path:bytes(m.rust)});
+ $('engine').textContent='MuJoCo '+sim.engineVersion+' · WASM';
+ select.disabled=$('run').disabled=$('reset').disabled=false;$('run').textContent='Run cycle';paint();
+}
+function tick(){
+ try{try{sim.advance(.02)}catch(e){if(sim.snapshot().status!=='faulted')throw e}
+ paint();if(playing)timer=setTimeout(tick,20)}catch(e){error(e)}
+}
+$('run').onclick=()=>{try{sim.start();playing=true;$('run').disabled=true;$('pause').disabled=false;tick()}catch(e){error(e)}};
+$('pause').onclick=()=>{stop();sim.pause();$('run').disabled=false;$('run').textContent='Resume';paint()};
+select.onchange=$('reset').onclick=()=>load().catch(error);
+try{({openRuntime}=await import(url(adapter)));await load()}catch(e){error(e)}
+</script></html>

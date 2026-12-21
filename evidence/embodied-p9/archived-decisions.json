@@ -1,0 +1,176 @@
+[
+  {
+    "case": "8201-assembly",
+    "prefix_bytes": 10422106,
+    "window_bytes": 5065224,
+    "compacted_prefixes": 26,
+    "declines": []
+  },
+  {
+    "case": "8201-counterweight",
+    "prefix_bytes": 4412170,
+    "window_bytes": 3556078,
+    "compacted_prefixes": 4,
+    "declines": [
+      {
+        "index": 5,
+        "reason": "exact_preview_required"
+      },
+      {
+        "index": 7,
+        "reason": "exact_preview_required"
+      }
+    ]
+  },
+  {
+    "case": "8201-handoff",
+    "prefix_bytes": 8160992,
+    "window_bytes": 6001521,
+    "compacted_prefixes": 13,
+    "declines": [
+      {
+        "index": 61,
+        "reason": "exact_preview_required"
+      }
+    ]
+  },
+  {
+    "case": "8201-selection",
+    "prefix_bytes": 4265538,
+    "window_bytes": 3254328,
+    "compacted_prefixes": 5,
+    "declines": []
+  },
+  {
+    "case": "8201-team_stack",
+    "prefix_bytes": 7697342,
+    "window_bytes": 6009911,
+    "compacted_prefixes": 9,
+    "declines": [
+      {
+        "index": 18,
+        "reason": "exact_preview_required"
+      },
+      {
+        "index": 61,
+        "reason": "release_before_regrasp"
+      }
+    ]
+  },
+  {
+    "case": "8202-assembly",
+    "prefix_bytes": 7882699,
+    "window_bytes": 3741609,
+    "compacted_prefixes": 21,
+    "declines": [
+      {
+        "index": 6,
+        "reason": "exact_preview_required"
+      },
+      {
+        "index": 8,
+        "reason": "exact_preview_required"
+      },
+      {
+        "index": 12,
+        "reason": "exact_preview_required"
+      },
+      {
+        "index": 16,
+        "reason": "exact_preview_required"
+      },
+      {
+        "index": 18,
+        "reason": "exact_preview_required"
+      },
+      {
+        "index": 22,
+        "reason": "exact_preview_required"
+      },
+      {
+        "index": 24,
+        "reason": "exact_preview_required"
+      },
+      {
+        "index": 26,
+        "reason": "exact_preview_required"
+      },
+      {
+        "index": 30,
+        "reason": "exact_preview_required"
+      },
+      {
+        "index": 34,
+        "reason": "exact_preview_required"
+      },
+      {
+        "index": 36,
+        "reason": "exact_preview_required"
+      },
+      {
+        "index": 40,
+        "reason": "exact_preview_required"
+      }
+    ]
+  },
+  {
+    "case": "8202-counterweight",
+    "prefix_bytes": 4318448,
+    "window_bytes": 3488760,
+    "compacted_prefixes": 4,
+    "declines": [
+      {
+        "index": 22,
+        "reason": "exact_preview_required"
+      }
+    ]
+  },
+  {
+    "case": "8202-handoff",
+    "prefix_bytes": 11162068,
+    "window_bytes": 6860148,
+    "compacted_prefixes": 28,
+    "declines": [
+      {
+        "index": 9,
+        "reason": "exact_preview_required"
+      },
+      {
+        "index": 30,
+        "reason": "exact_preview_required"
+      }
+    ]
+  },
+  {
+    "case": "8202-selection",
+    "prefix_bytes": 4803836,
+    "window_bytes": 3904964,
+    "compacted_prefixes": 4,
+    "declines": [
+      {
+        "index": 7,
+        "reason": "exact_preview_required"
+      },
+      {
+        "index": 23,
+        "reason": "exact_preview_required"
+      }
+    ]
+  },
+  {
+    "case": "8202-team_stack",
+    "prefix_bytes": 10199175,
+    "window_bytes": 6925729,
+    "compacted_prefixes": 18,
+    "declines": [
+      {
+        "index": 54,
+        "reason": "exact_preview_required"
+      },
+      {
+        "index": 67,
+        "reason": "exact_preview_required"
+      }
+    ]
+  }
+]

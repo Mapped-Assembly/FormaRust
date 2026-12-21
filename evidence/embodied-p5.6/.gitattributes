@@ -1,0 +1,2 @@
+* -text
+checks/** whitespace=-blank-at-eof,cr-at-eol

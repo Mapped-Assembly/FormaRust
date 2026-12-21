@@ -1,0 +1,22 @@
+{
+  "tested_sha": "781ed81bc8160de65ab5037fd8b11dac9a142510",
+  "source_matches_build": {
+    "crates/forma-core/src/execution.rs": "d37f0379216908d172eb326ffa7a80487be361823a87f9e74eb1827b689f9bb5",
+    "crates/forma-core/src/grasp.rs": "2bf0d1ce4c4da2bfa344f39669d151bb8a4a277bb1195ba9bc7c824979a18e6d",
+    "crates/forma-core/tests/contact-control.rs": "c0ec0f515f5cbab512ec1fcf2c6244eb0cc0eba95eda953a13a6e8be11e55b4f",
+    "crates/forma-core/tests/grasp-feasibility.rs": "c4d6a8462b950d50cb6eecffaa04659533ebcdb6fe5f2c0181f2ab4e1b2a22e4",
+    "crates/forma-service/src/grasp_state_tests.rs": "536e4edcb9634ce991fb817ec2a655c9ccf3186992384829626e1dac85499494",
+    "crates/forma-service/src/physics.rs": "70b7d0caa3eb808f4f5f5693915d4b31ba13e46b5154a8dff367da93d7f8d7e5",
+    "crates/forma-wasm/src/lib.rs": "0db28910cca6ad3a1f07a781f84a9d2b97b54d5ca4cca24837eda0a407470657",
+    "bindings/browser/index.js": "9449e03124fb3b0739b2516bef77505b970bd1b29570cb0c961a191d8f79d52c",
+    "bindings/browser/integration-state.js": "1dbd55ebeefa75d4113e61b24b809f22c0da01c0ce8ac1cdd69ce1636f24d0fb"
+  },
+  "native_binary_sha256": "64736092ed0f482e046bcd9e10be389ecb6d0eb395ae405a51c301432da14937",
+  "wasm_sha256": "74798a324c41bc9e89c2663f50b9485fbb5442d7a5d3d952f2084199e80a14cb",
+  "provider_calls": 0,
+  "protocol_file_times": {
+    "protocol.json": "2026-12-10T05:36:00.551216+00:00",
+    "selection.json": "2026-12-10T05:38:48.510871+00:00",
+    "selected-cases.json": "2026-12-10T05:38:48.511154+00:00"
+  }
+}

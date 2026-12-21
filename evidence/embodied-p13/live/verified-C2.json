@@ -1,0 +1,201 @@
+{
+  "test": "C2",
+  "session_id": "1cdc256a-8cf4-4244-b8de-4e48bcd36bbf",
+  "status": "cancelled",
+  "budget": {
+    "allocation": {
+      "allocation_usd": 2.0,
+      "cached_input_tokens": 0,
+      "estimated_cost_usd": 0.033745,
+      "input_tokens": 4619,
+      "long_context": false,
+      "output_tokens": 355
+    },
+    "event": "budget",
+    "limits": {
+      "effects": 256,
+      "mutations": 40,
+      "output_tokens_per_request": 4096,
+      "reported_tokens": 1000000,
+      "requests": 80,
+      "tools": 100,
+      "wall_seconds": 240
+    },
+    "mutations": 0,
+    "requests": 3,
+    "tokens": 4974,
+    "tools": 3
+  },
+  "display": "Cancelled",
+  "error": null,
+  "checkpoints": {
+    "started": {
+      "wall": 1797207136.22319,
+      "time_s": null,
+      "identity": null,
+      "grasped_object": null,
+      "forces": null,
+      "mutations": null
+    },
+    "paused": {
+      "wall": 1797207143.4252915,
+      "time_s": 0.0,
+      "identity": {
+        "configuration_sha256": "df6dc6bdcc5bb874a2ffafc921e493368cad628d26bf4f0bb22932c9d648b0a7",
+        "epoch": "so101-fixture",
+        "runtime_revision": 0,
+        "scene_revision": 0
+      },
+      "grasped_object": null,
+      "forces": {
+        "part-3aab": [
+          0.0,
+          0.0
+        ],
+        "part-b45d": [
+          0.0,
+          0.0
+        ],
+        "part-bbd5": [
+          0.0,
+          0.0
+        ]
+      },
+      "mutations": 0
+    },
+    "pending": {
+      "wall": 1797207143.6565564,
+      "time_s": 0.0,
+      "identity": {
+        "configuration_sha256": "df6dc6bdcc5bb874a2ffafc921e493368cad628d26bf4f0bb22932c9d648b0a7",
+        "epoch": "so101-fixture",
+        "runtime_revision": 0,
+        "scene_revision": 0
+      },
+      "grasped_object": null,
+      "forces": {
+        "part-3aab": [
+          0.0,
+          0.0
+        ],
+        "part-b45d": [
+          0.0,
+          0.0
+        ],
+        "part-bbd5": [
+          0.0,
+          0.0
+        ]
+      },
+      "mutations": 0
+    },
+    "terminal": {
+      "wall": 1797207144.3121798,
+      "time_s": 0.0,
+      "identity": {
+        "configuration_sha256": "df6dc6bdcc5bb874a2ffafc921e493368cad628d26bf4f0bb22932c9d648b0a7",
+        "epoch": "so101-fixture",
+        "runtime_revision": 0,
+        "scene_revision": 0
+      },
+      "grasped_object": null,
+      "forces": {
+        "part-3aab": [
+          0.0,
+          0.0
+        ],
+        "part-b45d": [
+          0.0,
+          0.0
+        ],
+        "part-bbd5": [
+          0.0,
+          0.0
+        ]
+      },
+      "mutations": 0
+    },
+    "after_cancel": {
+      "wall": 1797207147.4932978,
+      "time_s": 0.0,
+      "identity": {
+        "configuration_sha256": "df6dc6bdcc5bb874a2ffafc921e493368cad628d26bf4f0bb22932c9d648b0a7",
+        "epoch": "so101-fixture",
+        "runtime_revision": 0,
+        "scene_revision": 0
+      },
+      "grasped_object": null,
+      "forces": {
+        "part-3aab": [
+          0.0,
+          0.0
+        ],
+        "part-b45d": [
+          0.0,
+          0.0
+        ],
+        "part-bbd5": [
+          0.0,
+          0.0
+        ]
+      },
+      "mutations": 0
+    }
+  },
+  "controls": [
+    {
+      "path": "sessions/1cdc256a-8cf4-4244-b8de-4e48bcd36bbf/control",
+      "status": 200,
+      "body": {
+        "sequence": 1,
+        "action": "pause",
+        "text": ""
+      },
+      "time": 1797207138.455313
+    },
+    {
+      "path": "sessions/1cdc256a-8cf4-4244-b8de-4e48bcd36bbf/control",
+      "status": 200,
+      "body": {
+        "sequence": 2,
+        "action": "ask",
+        "text": "What are you holding?"
+      },
+      "time": 1797207143.5558348
+    },
+    {
+      "path": "sessions/1cdc256a-8cf4-4244-b8de-4e48bcd36bbf/cancel",
+      "status": 200,
+      "body": {},
+      "time": 1797207143.9063182
+    }
+  ],
+  "usage_records_at_cancel": 2,
+  "pending_requests": 3,
+  "pending_action": "ask",
+  "unchanged_after_cancel": true,
+  "journal_events": [
+    "native_request",
+    "native_response",
+    "budget",
+    "usage",
+    "message",
+    "budget",
+    "native_request",
+    "native_response",
+    "message",
+    "budget",
+    "usage",
+    "message",
+    "budget",
+    "native_request",
+    "native_response",
+    "budget",
+    "budget",
+    "control",
+    "native_request",
+    "native_response",
+    "budget",
+    "budget"
+  ]
+}

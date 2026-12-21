@@ -1,0 +1,318 @@
+{
+  "scene": {
+    "schema_version": "0.1.0",
+    "id": "so101-manipulation",
+    "revision": 0,
+    "coordinates": {
+      "units": "m",
+      "up_axis": "Y",
+      "handedness": "right"
+    },
+    "room_width_depth_height_m": [
+      2,
+      2,
+      2
+    ],
+    "assets": [
+      {
+        "id": "fixed-jaw-asset",
+        "source_digest": "9804083a01c96f9d86f396ada38fdee87d09d5cb32e055d0147108041872a190",
+        "dimensions_xyz_m": [
+          0.07,
+          0.12,
+          0.04
+        ],
+        "project_revision": null
+      },
+      {
+        "id": "moving-jaw-asset",
+        "source_digest": "4ffc57c825b2f82bfa7f01eeca5ea867aa097828b2372d21c92e54e3ca122484",
+        "dimensions_xyz_m": [
+          0.04,
+          0.1,
+          0.04
+        ],
+        "project_revision": null
+      },
+      {
+        "id": "part-82f2-asset",
+        "source_digest": "28419f0693047ab128ca18c84e8917e87b46f64b9f15cfc6e2aeeac8f8f2d265",
+        "dimensions_xyz_m": [
+          0.03,
+          0.03,
+          0.03
+        ],
+        "project_revision": null
+      },
+      {
+        "id": "part-b76b-asset",
+        "source_digest": "b148be896caec88c4cb6ed9611a6c8f74433eb31a85b048b3ba2efd87095af2c",
+        "dimensions_xyz_m": [
+          0.03,
+          0.03,
+          0.03
+        ],
+        "project_revision": null
+      },
+      {
+        "id": "part-e445-asset",
+        "source_digest": "1b40b033c4219ce8b5dfe480846196c2e7cb7889521096503595ddb97d1528c4",
+        "dimensions_xyz_m": [
+          0.026,
+          0.026,
+          0.026
+        ],
+        "project_revision": null
+      },
+      {
+        "id": "target-asset",
+        "source_digest": "d6fc2165a35f7db399b0a49be566d4cc219a38cc8ac854a86098706423971360",
+        "dimensions_xyz_m": [
+          0.09000000000000001,
+          0.044,
+          0.09000000000000001
+        ],
+        "project_revision": null
+      }
+    ],
+    "instances": [
+      {
+        "id": "fixed-jaw",
+        "name": "fixed-jaw",
+        "asset_id": "fixed-jaw-asset",
+        "cloud_version_id": null,
+        "parent_id": null,
+        "transform": {
+          "translation_m": [
+            0,
+            0,
+            0
+          ],
+          "rotation_xyz_deg": [
+            0,
+            0,
+            0
+          ]
+        },
+        "visible": true
+      },
+      {
+        "id": "moving-jaw",
+        "name": "moving-jaw",
+        "asset_id": "moving-jaw-asset",
+        "cloud_version_id": null,
+        "parent_id": null,
+        "transform": {
+          "translation_m": [
+            0,
+            0,
+            0
+          ],
+          "rotation_xyz_deg": [
+            0,
+            0,
+            0
+          ]
+        },
+        "visible": true
+      },
+      {
+        "id": "part-82f2",
+        "name": "blue block",
+        "asset_id": "part-82f2-asset",
+        "cloud_version_id": null,
+        "parent_id": null,
+        "transform": {
+          "translation_m": [
+            0,
+            0,
+            0
+          ],
+          "rotation_xyz_deg": [
+            0,
+            0,
+            0
+          ]
+        },
+        "visible": true
+      },
+      {
+        "id": "part-b76b",
+        "name": "orange block",
+        "asset_id": "part-b76b-asset",
+        "cloud_version_id": null,
+        "parent_id": null,
+        "transform": {
+          "translation_m": [
+            0,
+            0,
+            0
+          ],
+          "rotation_xyz_deg": [
+            0,
+            0,
+            0
+          ]
+        },
+        "visible": true
+      },
+      {
+        "id": "part-e445",
+        "name": "purple block",
+        "asset_id": "part-e445-asset",
+        "cloud_version_id": null,
+        "parent_id": null,
+        "transform": {
+          "translation_m": [
+            0,
+            0,
+            0
+          ],
+          "rotation_xyz_deg": [
+            0,
+            0,
+            0
+          ]
+        },
+        "visible": true
+      },
+      {
+        "id": "target",
+        "name": "green open-top container",
+        "asset_id": "target-asset",
+        "cloud_version_id": null,
+        "parent_id": null,
+        "transform": {
+          "translation_m": [
+            0,
+            0,
+            0
+          ],
+          "rotation_xyz_deg": [
+            0,
+            0,
+            0
+          ]
+        },
+        "visible": true
+      }
+    ],
+    "regions": [],
+    "source_oi": null
+  },
+  "identity": {
+    "epoch": "so101-fixture",
+    "runtime_revision": 0,
+    "scene_revision": 0,
+    "configuration_sha256": "addb4337b3de34b24fd3acb01456d2f04ead39c91a78190f5664be1b27ce7ebc"
+  },
+  "frame": {
+    "model_frame": "mujoco-world",
+    "scene_frame": "scene-world",
+    "rotation": [
+      [
+        1,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        1
+      ],
+      [
+        0,
+        -1,
+        0
+      ]
+    ],
+    "translation_m": [
+      0,
+      0,
+      0
+    ]
+  },
+  "scope": {
+    "bodies": {
+      "fixed-jaw": "gripper",
+      "moving-jaw": "moving_jaw_so101_v1",
+      "part-82f2": "part-82f2",
+      "part-b76b": "part-b76b",
+      "part-e445": "part-e445",
+      "target": "target_zone"
+    },
+    "axes": [
+      "shoulder_pan",
+      "shoulder_lift",
+      "elbow_flex",
+      "wrist_flex",
+      "wrist_roll",
+      "gripper"
+    ],
+    "geoms": [
+      "table",
+      "fixture_geom_0",
+      "fixture_geom_1",
+      "fixture_geom_2",
+      "fixture_geom_3",
+      "fixture_geom_4",
+      "fixture_geom_5",
+      "fixture_geom_6",
+      "fixture_geom_7",
+      "fixture_geom_8",
+      "fixture_geom_9",
+      "fixture_geom_10",
+      "fixture_geom_11",
+      "fixture_geom_12",
+      "fixture_geom_13",
+      "fixture_geom_14",
+      "fixture_geom_15",
+      "fixture_geom_16",
+      "fixture_geom_17",
+      "fixture_geom_18",
+      "fixture_geom_19",
+      "fixture_geom_20",
+      "fixture_geom_21",
+      "fixture_geom_22",
+      "fixture_geom_23",
+      "fixture_geom_24",
+      "fixed_jaw_box1",
+      "fixed_jaw_box2",
+      "fixed_jaw_sph_tip1",
+      "fixed_jaw_sph_tip2",
+      "fixed_jaw_sph_tip3",
+      "fixture_geom_30",
+      "fixed_jaw_box3",
+      "fixed_jaw_box4",
+      "fixed_jaw_box5",
+      "fixed_jaw_box6",
+      "fixed_jaw_box7",
+      "fixture_geom_36",
+      "wrist_camera_pcb",
+      "wrist_camera_lens",
+      "camera_box1",
+      "camera_box2",
+      "fixture_geom_41",
+      "fixture_geom_42",
+      "fixture_geom_43",
+      "moving_jaw_box1",
+      "moving_jaw_sph_tip1",
+      "moving_jaw_sph_tip2",
+      "moving_jaw_sph_tip3",
+      "moving_jaw_box2",
+      "moving_jaw_box3",
+      "bin_floor",
+      "bin_x_neg",
+      "bin_y_neg",
+      "bin_x_pos",
+      "bin_y_pos",
+      "part-82f2_geom",
+      "part-b76b_geom",
+      "part-e445_geom"
+    ],
+    "tcp_site": "manipulation_tcp",
+    "gripper_axes": [
+      "gripper"
+    ]
+  }
+}

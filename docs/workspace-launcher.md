@@ -33,9 +33,18 @@ libraries. The separate articulated demo remains an explicitly selected example.
 - `.forma/logs/<launch-id>/`: logs for each invocation.
 - `forma-workspace/assets/<asset-id>/vN/`: immutable native asset versions.
 
-Ports default to ephemeral available ports. `--port` and `--ui-port` choose explicit
-ports; an occupied requested port fails without touching the other listener.
+The first launch chooses an available dashboard port and subsequent launches reuse
+that workspace URL from `.forma/services.json`. `--ui-port` can explicitly change it;
+an occupied dashboard port fails without silently changing the address. The Rust
+API can use an ephemeral port on each launch; `--port` chooses an explicit port.
 `--no-browser` prints the dashboard URL for headless/WSL usage.
+
+The dashboard reads `/.well-known/forma-workspace` from its own origin to discover
+the current endpoint, scene and workspace identity. This response is not cached and
+contains no credentials. Opening the bare workspace URL automatically connects;
+endpoint query parameters, a Connect step and browser-stored addresses are not
+required. Connection only reads workspace state; starting agent inference remains
+an explicit action.
 
 A second start for the same workspace reports the existing verified endpoint and
 exits. It never creates another scene authority or stops the first launcher.
@@ -67,3 +76,10 @@ state; and shutdown cleanup. No agent/MCP host configuration is installed yet.
 Build with `scripts/package_demo.py --workspace-openforma-revision COMMIT` and an
 exact reviewed `--oi-revision`; the archive records component revisions. This is
 workstream 1 of OpenForma #107, extending FormaRust #14.
+
+## Optional embodied agent
+
+Bundles built with `--embodied-agent` include the SO-101 example, Goose
+runner and independent evaluator. Read [the agent guide](agent/README.md)
+in the distribution. Set the provider credentials and allowed model list on
+the host before startup. Opening the workspace never starts inference.

@@ -1,0 +1,189 @@
+{
+  "tested_sha": "b1803f5edf3b924f053d2a56423874ae3db8a105",
+  "provider_requests": 0,
+  "engine_versions": {
+    "native": "3.3.7",
+    "wasm": "4.1.0"
+  },
+  "metrics": {
+    "native": {
+      "dynamic_vs_frozen_labels": {
+        "tp": 8,
+        "tn": 11,
+        "fp": 1,
+        "fn": 0,
+        "unknown": 0,
+        "total": 20,
+        "accuracy": 0.95,
+        "coverage": 1.0
+      },
+      "dynamic_vs_same_host_continuation": {
+        "tp": 8,
+        "tn": 11,
+        "fp": 1,
+        "fn": 0,
+        "unknown": 0,
+        "total": 20,
+        "accuracy": 0.95,
+        "coverage": 1.0
+      },
+      "geometry_warning_vs_frozen_labels": {
+        "tp": 7,
+        "tn": 0,
+        "fp": 12,
+        "fn": 1,
+        "unknown": 0,
+        "total": 20,
+        "accuracy": 0.35,
+        "coverage": 1.0
+      },
+      "dynamic_vs_matched_proposal": {
+        "tp": 9,
+        "tn": 11,
+        "fp": 0,
+        "fn": 0,
+        "unknown": 0,
+        "total": 20,
+        "accuracy": 1.0,
+        "coverage": 1.0
+      },
+      "dynamic_before_approach_vs_matched": {
+        "tp": 8,
+        "tn": 12,
+        "fp": 0,
+        "fn": 0,
+        "unknown": 0,
+        "total": 20,
+        "accuracy": 1.0,
+        "coverage": 1.0
+      },
+      "gantry": {
+        "tp": 0,
+        "tn": 2,
+        "fp": 0,
+        "fn": 0,
+        "unknown": 3,
+        "total": 5,
+        "accuracy": 1.0,
+        "coverage": 0.4
+      }
+    },
+    "wasm": {
+      "dynamic_vs_frozen_labels": {
+        "tp": 8,
+        "tn": 11,
+        "fp": 1,
+        "fn": 0,
+        "unknown": 0,
+        "total": 20,
+        "accuracy": 0.95,
+        "coverage": 1.0
+      },
+      "dynamic_vs_same_host_continuation": {
+        "tp": 9,
+        "tn": 11,
+        "fp": 0,
+        "fn": 0,
+        "unknown": 0,
+        "total": 20,
+        "accuracy": 1.0,
+        "coverage": 1.0
+      },
+      "geometry_warning_vs_frozen_labels": {
+        "tp": 7,
+        "tn": 0,
+        "fp": 12,
+        "fn": 1,
+        "unknown": 0,
+        "total": 20,
+        "accuracy": 0.35,
+        "coverage": 1.0
+      },
+      "dynamic_vs_matched_proposal": {
+        "tp": 9,
+        "tn": 11,
+        "fp": 0,
+        "fn": 0,
+        "unknown": 0,
+        "total": 20,
+        "accuracy": 1.0,
+        "coverage": 1.0
+      },
+      "dynamic_before_approach_vs_matched": {
+        "tp": 9,
+        "tn": 11,
+        "fp": 0,
+        "fn": 0,
+        "unknown": 0,
+        "total": 20,
+        "accuracy": 1.0,
+        "coverage": 1.0
+      },
+      "gantry": {
+        "tp": 0,
+        "tn": 2,
+        "fp": 0,
+        "fn": 0,
+        "unknown": 3,
+        "total": 5,
+        "accuracy": 1.0,
+        "coverage": 0.4
+      }
+    }
+  },
+  "latency": {
+    "native-original": {
+      "min_s": 0.4522019859869033,
+      "median_s": 0.5845138174772728,
+      "p95_s": 0.6304827859858051,
+      "max_s": 0.6805851819808595
+    },
+    "native-matched": {
+      "min_s": 0.4552653980208561,
+      "median_s": 0.5913931864779443,
+      "p95_s": 0.6503998330445029,
+      "max_s": 0.6878448140341789
+    },
+    "native-approach": {
+      "min_s": 0.5494262779830024,
+      "median_s": 0.7534324415028095,
+      "p95_s": 0.796878140012268,
+      "max_s": 0.8200933840125799
+    },
+    "native-gantry": {
+      "min_s": 0.0011175969848409295,
+      "median_s": 0.11149284901330248,
+      "p95_s": 1.008225861005485,
+      "max_s": 1.008225861005485
+    },
+    "wasm-original": {
+      "min_s": 0.8496433560000005,
+      "median_s": 1.0885597344999987,
+      "p95_s": 1.2081339189999998,
+      "max_s": 1.2864981579999948
+    },
+    "wasm-matched": {
+      "min_s": 0.8632619040000027,
+      "median_s": 1.1225110200000055,
+      "p95_s": 1.2620831629999958,
+      "max_s": 1.2712035249999971
+    },
+    "wasm-approach": {
+      "min_s": 1.0076601859999974,
+      "median_s": 1.4401678889999965,
+      "p95_s": 1.5551030889999966,
+      "max_s": 1.5762445390000066
+    },
+    "wasm-gantry": {
+      "min_s": 0.0028241909999997005,
+      "median_s": 0.2992486089999998,
+      "p95_s": 2.7419789469999998,
+      "max_s": 2.7419789469999998
+    }
+  },
+  "deterministic_fresh_runtime_replays": {
+    "native": 20,
+    "wasm": 20
+  },
+  "frozen_fixtures_verified": 12
+}

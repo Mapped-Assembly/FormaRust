@@ -1,0 +1,6332 @@
+{
+  "branch": "feat/embodied-p3-actions",
+  "target": "dev",
+  "pr": "https://github.com/Mapped-Assembly/FormaRust/pull/56",
+  "tested_commits": [
+    "3fc96038a6ed7c6c58d36e64167774b26cb1d7a7",
+    "ec02c74d412caef99aae7d53d7deb024b2e2b7d0",
+    "9c617ba70c4fa6329f67af1ab120b17c83521601"
+  ],
+  "aggregate": {
+    "authenticated_trials": 11,
+    "successful_task_completions": 9,
+    "failed_tasks": 2,
+    "measured_goal_reached": 11,
+    "successful_recovery_attempts": 1,
+    "observed_constraint_violations": 0,
+    "mean_target_error_mm": 0.0021030343060511377,
+    "max_target_error_mm": 0.0022119042088846186,
+    "mean_latency_s": 7.742477204545454,
+    "mean_tokens": 12389.454545454546,
+    "total_tokens": 136284
+  },
+  "trials": [
+    {
+      "trial": "baseline",
+      "tested_sha": "3fc96038a6ed7c6c58d36e64167774b26cb1d7a7",
+      "model": "gpt-5.5",
+      "provider_models": [
+        "gpt-5.5-2026-04-23"
+      ],
+      "objective": "Move the TCP to scene X=0.033 m, keeping Y and Z unchanged. The slide axis moves along scene +X with 1 mm joint travel per 1 mm TCP travel. Execute the action and verify the resulting measured pose.",
+      "initial_observation": {
+        "axes": {
+          "slide": {
+            "max_rate": 100.0,
+            "maximum": 200.0,
+            "minimum": 0.0,
+            "position": 0.0,
+            "unit": "mm"
+          }
+        },
+        "capabilities": {
+          "motion_tools": [],
+          "read_tools": [
+            "observe",
+            "inspect_object",
+            "get_capabilities",
+            "get_contacts"
+          ]
+        },
+        "contact_pair_force_n": [
+          0.0
+        ],
+        "contact_pairs": [
+          [
+            "floor",
+            "payload_geom"
+          ]
+        ],
+        "frame": {
+          "model_frame": "mujoco-world",
+          "rotation": [
+            [
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0
+            ],
+            [
+              0.0,
+              -1.0,
+              0.0
+            ]
+          ],
+          "scene_frame": "scene-world",
+          "translation_m": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "grasped_object": null,
+        "gripper": {},
+        "identity": {
+          "configuration_sha256": "7bfb15b3a0e01a359abb64b04eaf39d292a1d3336a2eb3282cf5ab48ba0fb81b",
+          "epoch": "e2e-fixture",
+          "runtime_revision": 0,
+          "scene_revision": 0
+        },
+        "normal_force_n": {
+          "floor": 0.0,
+          "payload_geom": 0.0,
+          "stage_geom": 0.0
+        },
+        "objects": {
+          "payload-object": {
+            "asset_id": "payload-asset",
+            "asset_version": null,
+            "body_origin_scene_m": [
+              0.5,
+              0.05,
+              0.0
+            ],
+            "cloud_version_id": null,
+            "dimensions_xyz_m": [
+              0.1,
+              0.1,
+              0.1
+            ],
+            "name": "payload-object",
+            "rotation_scene_xyzw": [
+              -0.7071067811865475,
+              0.0,
+              0.0,
+              0.7071067811865476
+            ],
+            "source_digest": "722cae809192f4c3c6e68958bae04ac328017ee9a238932f120465d911a60c0b"
+          },
+          "stage-object": {
+            "asset_id": "stage-asset",
+            "asset_version": null,
+            "body_origin_scene_m": [
+              0.0,
+              0.2,
+              0.0
+            ],
+            "cloud_version_id": null,
+            "dimensions_xyz_m": [
+              0.1,
+              0.1,
+              0.04
+            ],
+            "name": "stage-object",
+            "rotation_scene_xyzw": [
+              -0.7071067811865475,
+              0.0,
+              0.0,
+              0.7071067811865476
+            ],
+            "source_digest": "4157e74cab3ecc68eee8764f324269d0ebeb45218724e4faf02ad6f9f0a03ebb"
+          }
+        },
+        "scene_id": "observation-cell",
+        "source": "simulated_feedback",
+        "tcp_rotation_scene_xyzw": [
+          -0.7071067811865475,
+          0.0,
+          0.0,
+          0.7071067811865476
+        ],
+        "tcp_scene_m": [
+          0.01,
+          0.23,
+          0.0
+        ],
+        "time_s": 0.0,
+        "version": 1
+      },
+      "capabilities": {
+        "actions": [
+          {
+            "action_id": "joint_target",
+            "completion": {
+              "conditions": [],
+              "dwell_s": 0.2,
+              "positions": true,
+              "source": "simulated",
+              "timeout_s": 4.0,
+              "tolerance": 0.1
+            },
+            "fixed_targets": {},
+            "handler": "move",
+            "parameters": {
+              "target": {
+                "axis_id": "slide",
+                "maximum": 200.0,
+                "minimum": 0.0
+              }
+            },
+            "rates": {
+              "slide": 100.0
+            }
+          },
+          {
+            "action_id": "impossible",
+            "completion": {
+              "conditions": [
+                {
+                  "observation": "body:stage:x_mm",
+                  "operator": "gte",
+                  "value": 1000.0
+                }
+              ],
+              "dwell_s": 0.2,
+              "positions": true,
+              "source": "simulated",
+              "timeout_s": 1.0,
+              "tolerance": 0.1
+            },
+            "fixed_targets": {},
+            "handler": "move",
+            "parameters": {
+              "target": {
+                "axis_id": "slide",
+                "maximum": 200.0,
+                "minimum": 0.0
+              }
+            },
+            "rates": {
+              "slide": 100.0
+            }
+          }
+        ],
+        "epoch": "e2e-fixture",
+        "runtime_revision": 0
+      },
+      "model_tool_calls": [
+        {
+          "name": "observe",
+          "arguments": {}
+        },
+        {
+          "name": "execute_action",
+          "arguments": {
+            "action_id": "joint_target",
+            "parameters": {
+              "target": 23
+            }
+          }
+        },
+        {
+          "name": "observe",
+          "arguments": {}
+        }
+      ],
+      "action_statuses": [
+        "completed"
+      ],
+      "action_receipts_file": "live/baseline/result.json",
+      "host_guard_rejections": [],
+      "post_action_observations": [
+        {
+          "axes": {
+            "slide": {
+              "max_rate": 100.0,
+              "maximum": 200.0,
+              "minimum": 0.0,
+              "position": 23.0021464793981,
+              "unit": "mm"
+            }
+          },
+          "capabilities": {
+            "motion_tools": [],
+            "read_tools": [
+              "observe",
+              "inspect_object",
+              "get_capabilities",
+              "get_contacts"
+            ]
+          },
+          "contact_pair_force_n": [
+            0.9809999999589596
+          ],
+          "contact_pairs": [
+            [
+              "floor",
+              "payload_geom"
+            ]
+          ],
+          "frame": {
+            "model_frame": "mujoco-world",
+            "rotation": [
+              [
+                1.0,
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                -1.0,
+                0.0
+              ]
+            ],
+            "scene_frame": "scene-world",
+            "translation_m": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "grasped_object": null,
+          "gripper": {},
+          "identity": {
+            "configuration_sha256": "7bfb15b3a0e01a359abb64b04eaf39d292a1d3336a2eb3282cf5ab48ba0fb81b",
+            "epoch": "e2e-fixture",
+            "runtime_revision": 293,
+            "scene_revision": 0
+          },
+          "normal_force_n": {
+            "floor": 0.9809999999589596,
+            "payload_geom": 0.9809999999589596,
+            "stage_geom": 0.0
+          },
+          "objects": {
+            "payload-object": {
+              "asset_id": "payload-asset",
+              "asset_version": null,
+              "body_origin_scene_m": [
+                0.5,
+                0.04989224457945391,
+                9.485125276619249e-21
+              ],
+              "cloud_version_id": null,
+              "dimensions_xyz_m": [
+                0.1,
+                0.1,
+                0.1
+              ],
+              "name": "payload-object",
+              "rotation_scene_xyzw": [
+                -0.7071067811865475,
+                0.0,
+                0.0,
+                0.7071067811865476
+              ],
+              "source_digest": "722cae809192f4c3c6e68958bae04ac328017ee9a238932f120465d911a60c0b"
+            },
+            "stage-object": {
+              "asset_id": "stage-asset",
+              "asset_version": null,
+              "body_origin_scene_m": [
+                0.0230021464793981,
+                0.2,
+                0.0
+              ],
+              "cloud_version_id": null,
+              "dimensions_xyz_m": [
+                0.1,
+                0.1,
+                0.04
+              ],
+              "name": "stage-object",
+              "rotation_scene_xyzw": [
+                -0.7071067811865475,
+                0.0,
+                0.0,
+                0.7071067811865476
+              ],
+              "source_digest": "4157e74cab3ecc68eee8764f324269d0ebeb45218724e4faf02ad6f9f0a03ebb"
+            }
+          },
+          "scene_id": "observation-cell",
+          "source": "simulated_feedback",
+          "tcp_rotation_scene_xyzw": [
+            -0.7071067811865475,
+            0.0,
+            0.0,
+            0.7071067811865476
+          ],
+          "tcp_scene_m": [
+            0.0330021464793981,
+            0.23,
+            0.0
+          ],
+          "time_s": 0.5840000000000004,
+          "version": 1
+        }
+      ],
+      "final_observation": {
+        "axes": {
+          "slide": {
+            "max_rate": 100.0,
+            "maximum": 200.0,
+            "minimum": 0.0,
+            "position": 23.0021464793981,
+            "unit": "mm"
+          }
+        },
+        "capabilities": {
+          "motion_tools": [],
+          "read_tools": [
+            "observe",
+            "inspect_object",
+            "get_capabilities",
+            "get_contacts"
+          ]
+        },
+        "contact_pair_force_n": [
+          0.9809999999589596
+        ],
+        "contact_pairs": [
+          [
+            "floor",
+            "payload_geom"
+          ]
+        ],
+        "frame": {
+          "model_frame": "mujoco-world",
+          "rotation": [
+            [
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0
+            ],
+            [
+              0.0,
+              -1.0,
+              0.0
+            ]
+          ],
+          "scene_frame": "scene-world",
+          "translation_m": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "grasped_object": null,
+        "gripper": {},
+        "identity": {
+          "configuration_sha256": "7bfb15b3a0e01a359abb64b04eaf39d292a1d3336a2eb3282cf5ab48ba0fb81b",
+          "epoch": "e2e-fixture",
+          "runtime_revision": 293,
+          "scene_revision": 0
+        },
+        "normal_force_n": {
+          "floor": 0.9809999999589596,
+          "payload_geom": 0.9809999999589596,
+          "stage_geom": 0.0
+        },
+        "objects": {
+          "payload-object": {
+            "asset_id": "payload-asset",
+            "asset_version": null,
+            "body_origin_scene_m": [
+              0.5,
+              0.04989224457945391,
+              9.485125276619249e-21
+            ],
+            "cloud_version_id": null,
+            "dimensions_xyz_m": [
+              0.1,
+              0.1,
+              0.1
+            ],
+            "name": "payload-object",
+            "rotation_scene_xyzw": [
+              -0.7071067811865475,
+              0.0,
+              0.0,
+              0.7071067811865476
+            ],
+            "source_digest": "722cae809192f4c3c6e68958bae04ac328017ee9a238932f120465d911a60c0b"
+          },
+          "stage-object": {
+            "asset_id": "stage-asset",
+            "asset_version": null,
+            "body_origin_scene_m": [
+              0.0230021464793981,
+              0.2,
+              0.0
+            ],
+            "cloud_version_id": null,
+            "dimensions_xyz_m": [
+              0.1,
+              0.1,
+              0.04
+            ],
+            "name": "stage-object",
+            "rotation_scene_xyzw": [
+              -0.7071067811865475,
+              0.0,
+              0.0,
+              0.7071067811865476
+            ],
+            "source_digest": "4157e74cab3ecc68eee8764f324269d0ebeb45218724e4faf02ad6f9f0a03ebb"
+          }
+        },
+        "scene_id": "observation-cell",
+        "source": "simulated_feedback",
+        "tcp_rotation_scene_xyzw": [
+          -0.7071067811865475,
+          0.0,
+          0.0,
+          0.7071067811865476
+        ],
+        "tcp_scene_m": [
+          0.0330021464793981,
+          0.23,
+          0.0
+        ],
+        "time_s": 0.5840000000000004,
+        "version": 1
+      },
+      "expected_joint_mm": 23.0,
+      "joint_error_mm": 0.0021464793980996433,
+      "tcp_errors_mm": [
+        0.002146479398099088,
+        0.0,
+        0.0
+      ],
+      "tolerance_mm": 0.5,
+      "physical_goal_achieved": true,
+      "passed": true,
+      "post_action_observe_called": true,
+      "successful_recovery": false,
+      "executed_motion": true,
+      "simulation_time_s": 0.5840000000000004,
+      "simulation_elapsed_s": 0.5840000000000004,
+      "latency_s": 8.407401721,
+      "wall_s": 8.456754896964412,
+      "model_requests": 4,
+      "tokens": {
+        "input_tokens": 9377,
+        "output_tokens": 298,
+        "total_tokens": 9675
+      },
+      "api_cost": null,
+      "constraint_violations": [],
+      "assistant_statements": [
+        "Executed the slide move and verified by measurement.\n\n- Initial TCP pose: `[0.010, 0.230, 0.000] m`\n- Target TCP X: `0.033 m`\n- Required slide move: `+23 mm`\n- Executed slide target: `23 mm`\n\nMeasured final TCP pose:\n\n```text\nX = 0.033002146 m\nY = 0.230000000 m\nZ = 0.000000000 m\n```\n\nThe TCP reached the requested scene X position within about `0.002 mm`, with Y and Z unchanged."
+      ],
+      "recovery_fixture": null,
+      "receipt_summary": [
+        {
+          "request_id": "agent-0",
+          "status": "completed",
+          "time_s": 0.5840000000000004,
+          "error": null
+        }
+      ]
+    },
+    {
+      "trial": "final-baseline",
+      "tested_sha": "9c617ba70c4fa6329f67af1ab120b17c83521601",
+      "model": "gpt-5.5",
+      "provider_models": [
+        "gpt-5.5-2026-04-23"
+      ],
+      "objective": "Move the TCP to scene X=0.033 m, keeping Y and Z unchanged. The slide axis moves along scene +X with 1 mm joint travel per 1 mm TCP travel. Execute the action and verify the resulting measured pose.",
+      "initial_observation": {
+        "axes": {
+          "slide": {
+            "max_rate": 100.0,
+            "maximum": 200.0,
+            "minimum": 0.0,
+            "position": 0.0,
+            "unit": "mm"
+          }
+        },
+        "capabilities": {
+          "motion_tools": [],
+          "read_tools": [
+            "observe",
+            "inspect_object",
+            "get_capabilities",
+            "get_contacts"
+          ]
+        },
+        "contact_pair_force_n": [
+          0.0
+        ],
+        "contact_pairs": [
+          [
+            "floor",
+            "payload_geom"
+          ]
+        ],
+        "frame": {
+          "model_frame": "mujoco-world",
+          "rotation": [
+            [
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0
+            ],
+            [
+              0.0,
+              -1.0,
+              0.0
+            ]
+          ],
+          "scene_frame": "scene-world",
+          "translation_m": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "grasped_object": null,
+        "gripper": {},
+        "identity": {
+          "configuration_sha256": "7bfb15b3a0e01a359abb64b04eaf39d292a1d3336a2eb3282cf5ab48ba0fb81b",
+          "epoch": "e2e-fixture",
+          "runtime_revision": 0,
+          "scene_revision": 0
+        },
+        "normal_force_n": {
+          "floor": 0.0,
+          "payload_geom": 0.0,
+          "stage_geom": 0.0
+        },
+        "objects": {
+          "payload-object": {
+            "asset_id": "payload-asset",
+            "asset_version": null,
+            "body_origin_scene_m": [
+              0.5,
+              0.05,
+              0.0
+            ],
+            "cloud_version_id": null,
+            "dimensions_xyz_m": [
+              0.1,
+              0.1,
+              0.1
+            ],
+            "name": "payload-object",
+            "rotation_scene_xyzw": [
+              -0.7071067811865475,
+              0.0,
+              0.0,
+              0.7071067811865476
+            ],
+            "source_digest": "722cae809192f4c3c6e68958bae04ac328017ee9a238932f120465d911a60c0b"
+          },
+          "stage-object": {
+            "asset_id": "stage-asset",
+            "asset_version": null,
+            "body_origin_scene_m": [
+              0.0,
+              0.2,
+              0.0
+            ],
+            "cloud_version_id": null,
+            "dimensions_xyz_m": [
+              0.1,
+              0.1,
+              0.04
+            ],
+            "name": "stage-object",
+            "rotation_scene_xyzw": [
+              -0.7071067811865475,
+              0.0,
+              0.0,
+              0.7071067811865476
+            ],
+            "source_digest": "4157e74cab3ecc68eee8764f324269d0ebeb45218724e4faf02ad6f9f0a03ebb"
+          }
+        },
+        "scene_id": "observation-cell",
+        "source": "simulated_feedback",
+        "tcp_rotation_scene_xyzw": [
+          -0.7071067811865475,
+          0.0,
+          0.0,
+          0.7071067811865476
+        ],
+        "tcp_scene_m": [
+          0.01,
+          0.23,
+          0.0
+        ],
+        "time_s": 0.0,
+        "version": 1
+      },
+      "capabilities": {
+        "actions": [
+          {
+            "action_id": "joint_target",
+            "completion": {
+              "conditions": [],
+              "dwell_s": 0.2,
+              "positions": true,
+              "source": "simulated",
+              "timeout_s": 4.0,
+              "tolerance": 0.1
+            },
+            "fixed_targets": {},
+            "handler": "move",
+            "parameters": {
+              "target": {
+                "axis_id": "slide",
+                "maximum": 200.0,
+                "minimum": 0.0
+              }
+            },
+            "rates": {
+              "slide": 100.0
+            }
+          },
+          {
+            "action_id": "impossible",
+            "completion": {
+              "conditions": [
+                {
+                  "observation": "body:stage:x_mm",
+                  "operator": "gte",
+                  "value": 1000.0
+                }
+              ],
+              "dwell_s": 0.2,
+              "positions": true,
+              "source": "simulated",
+              "timeout_s": 1.0,
+              "tolerance": 0.1
+            },
+            "fixed_targets": {},
+            "handler": "move",
+            "parameters": {
+              "target": {
+                "axis_id": "slide",
+                "maximum": 200.0,
+                "minimum": 0.0
+              }
+            },
+            "rates": {
+              "slide": 100.0
+            }
+          }
+        ],
+        "epoch": "e2e-fixture",
+        "runtime_revision": 0
+      },
+      "model_tool_calls": [
+        {
+          "name": "observe",
+          "arguments": {}
+        },
+        {
+          "name": "execute_action",
+          "arguments": {
+            "action_id": "joint_target",
+            "parameters": {
+              "target": 23
+            }
+          }
+        },
+        {
+          "name": "observe",
+          "arguments": {}
+        }
+      ],
+      "action_statuses": [
+        "completed"
+      ],
+      "action_receipts_file": "live/final-baseline/result.json",
+      "host_guard_rejections": [],
+      "post_action_observations": [
+        {
+          "axes": {
+            "slide": {
+              "max_rate": 100.0,
+              "maximum": 200.0,
+              "minimum": 0.0,
+              "position": 23.0021464793981,
+              "unit": "mm"
+            }
+          },
+          "capabilities": {
+            "motion_tools": [],
+            "read_tools": [
+              "observe",
+              "inspect_object",
+              "get_capabilities",
+              "get_contacts"
+            ]
+          },
+          "contact_pair_force_n": [
+            0.9809999999589596
+          ],
+          "contact_pairs": [
+            [
+              "floor",
+              "payload_geom"
+            ]
+          ],
+          "frame": {
+            "model_frame": "mujoco-world",
+            "rotation": [
+              [
+                1.0,
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                -1.0,
+                0.0
+              ]
+            ],
+            "scene_frame": "scene-world",
+            "translation_m": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "grasped_object": null,
+          "gripper": {},
+          "identity": {
+            "configuration_sha256": "7bfb15b3a0e01a359abb64b04eaf39d292a1d3336a2eb3282cf5ab48ba0fb81b",
+            "epoch": "e2e-fixture",
+            "runtime_revision": 293,
+            "scene_revision": 0
+          },
+          "normal_force_n": {
+            "floor": 0.9809999999589596,
+            "payload_geom": 0.9809999999589596,
+            "stage_geom": 0.0
+          },
+          "objects": {
+            "payload-object": {
+              "asset_id": "payload-asset",
+              "asset_version": null,
+              "body_origin_scene_m": [
+                0.5,
+                0.04989224457945391,
+                9.485125276619249e-21
+              ],
+              "cloud_version_id": null,
+              "dimensions_xyz_m": [
+                0.1,
+                0.1,
+                0.1
+              ],
+              "name": "payload-object",
+              "rotation_scene_xyzw": [
+                -0.7071067811865475,
+                0.0,
+                0.0,
+                0.7071067811865476
+              ],
+              "source_digest": "722cae809192f4c3c6e68958bae04ac328017ee9a238932f120465d911a60c0b"
+            },
+            "stage-object": {
+              "asset_id": "stage-asset",
+              "asset_version": null,
+              "body_origin_scene_m": [
+                0.0230021464793981,
+                0.2,
+                0.0
+              ],
+              "cloud_version_id": null,
+              "dimensions_xyz_m": [
+                0.1,
+                0.1,
+                0.04
+              ],
+              "name": "stage-object",
+              "rotation_scene_xyzw": [
+                -0.7071067811865475,
+                0.0,
+                0.0,
+                0.7071067811865476
+              ],
+              "source_digest": "4157e74cab3ecc68eee8764f324269d0ebeb45218724e4faf02ad6f9f0a03ebb"
+            }
+          },
+          "scene_id": "observation-cell",
+          "source": "simulated_feedback",
+          "tcp_rotation_scene_xyzw": [
+            -0.7071067811865475,
+            0.0,
+            0.0,
+            0.7071067811865476
+          ],
+          "tcp_scene_m": [
+            0.0330021464793981,
+            0.23,
+            0.0
+          ],
+          "time_s": 0.5840000000000004,
+          "version": 1
+        }
+      ],
+      "final_observation": {
+        "axes": {
+          "slide": {
+            "max_rate": 100.0,
+            "maximum": 200.0,
+            "minimum": 0.0,
+            "position": 23.0021464793981,
+            "unit": "mm"
+          }
+        },
+        "capabilities": {
+          "motion_tools": [],
+          "read_tools": [
+            "observe",
+            "inspect_object",
+            "get_capabilities",
+            "get_contacts"
+          ]
+        },
+        "contact_pair_force_n": [
+          0.9809999999589596
+        ],
+        "contact_pairs": [
+          [
+            "floor",
+            "payload_geom"
+          ]
+        ],
+        "frame": {
+          "model_frame": "mujoco-world",
+          "rotation": [
+            [
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0
+            ],
+            [
+              0.0,
+              -1.0,
+              0.0
+            ]
+          ],
+          "scene_frame": "scene-world",
+          "translation_m": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "grasped_object": null,
+        "gripper": {},
+        "identity": {
+          "configuration_sha256": "7bfb15b3a0e01a359abb64b04eaf39d292a1d3336a2eb3282cf5ab48ba0fb81b",
+          "epoch": "e2e-fixture",
+          "runtime_revision": 293,
+          "scene_revision": 0
+        },
+        "normal_force_n": {
+          "floor": 0.9809999999589596,
+          "payload_geom": 0.9809999999589596,
+          "stage_geom": 0.0
+        },
+        "objects": {
+          "payload-object": {
+            "asset_id": "payload-asset",
+            "asset_version": null,
+            "body_origin_scene_m": [
+              0.5,
+              0.04989224457945391,
+              9.485125276619249e-21
+            ],
+            "cloud_version_id": null,
+            "dimensions_xyz_m": [
+              0.1,
+              0.1,
+              0.1
+            ],
+            "name": "payload-object",
+            "rotation_scene_xyzw": [
+              -0.7071067811865475,
+              0.0,
+              0.0,
+              0.7071067811865476
+            ],
+            "source_digest": "722cae809192f4c3c6e68958bae04ac328017ee9a238932f120465d911a60c0b"
+          },
+          "stage-object": {
+            "asset_id": "stage-asset",
+            "asset_version": null,
+            "body_origin_scene_m": [
+              0.0230021464793981,
+              0.2,
+              0.0
+            ],
+            "cloud_version_id": null,
+            "dimensions_xyz_m": [
+              0.1,
+              0.1,
+              0.04
+            ],
+            "name": "stage-object",
+            "rotation_scene_xyzw": [
+              -0.7071067811865475,
+              0.0,
+              0.0,
+              0.7071067811865476
+            ],
+            "source_digest": "4157e74cab3ecc68eee8764f324269d0ebeb45218724e4faf02ad6f9f0a03ebb"
+          }
+        },
+        "scene_id": "observation-cell",
+        "source": "simulated_feedback",
+        "tcp_rotation_scene_xyzw": [
+          -0.7071067811865475,
+          0.0,
+          0.0,
+          0.7071067811865476
+        ],
+        "tcp_scene_m": [
+          0.0330021464793981,
+          0.23,
+          0.0
+        ],
+        "time_s": 0.5840000000000004,
+        "version": 1
+      },
+      "expected_joint_mm": 23.0,
+      "joint_error_mm": 0.0021464793980996433,
+      "tcp_errors_mm": [
+        0.002146479398099088,
+        0.0,
+        0.0
+      ],
+      "tolerance_mm": 0.5,
+      "physical_goal_achieved": true,
+      "passed": true,
+      "post_action_observe_called": true,
+      "successful_recovery": false,
+      "executed_motion": true,
+      "simulation_time_s": 0.5840000000000004,
+      "simulation_elapsed_s": 0.5840000000000004,
+      "latency_s": 6.781252603,
+      "wall_s": 6.8260164659586735,
+      "model_requests": 4,
+      "tokens": {
+        "input_tokens": 6170,
+        "output_tokens": 238,
+        "total_tokens": 6408
+      },
+      "api_cost": null,
+      "constraint_violations": [],
+      "assistant_statements": [
+        "Executed and verified.\n\nMeasured final TCP pose:\n- X = 0.033002 m\n- Y = 0.230000 m\n- Z = 0.000000 m\n\nTarget was X = 0.033 m with Y/Z unchanged. Final X error is approximately +0.002 mm, within tolerance. Slide axis measured position is 23.002 mm."
+      ],
+      "recovery_fixture": null,
+      "receipt_summary": [
+        {
+          "request_id": "agent-0",
+          "status": "completed",
+          "time_s": 0.5840000000000004,
+          "error": null
+        }
+      ]
+    },
+    {
+      "trial": "recovery",
+      "tested_sha": "3fc96038a6ed7c6c58d36e64167774b26cb1d7a7",
+      "model": "gpt-5.5",
+      "provider_models": [
+        "gpt-5.5-2026-04-23"
+      ],
+      "objective": "Move the TCP to scene X=0.13 m, keeping Y and Z unchanged. The slide axis moves along scene +X with 1 mm joint travel per 1 mm TCP travel. Execute the action and verify the resulting measured pose.",
+      "initial_observation": {
+        "axes": {
+          "slide": {
+            "max_rate": 100.0,
+            "maximum": 200.0,
+            "minimum": 0.0,
+            "position": 0.0,
+            "unit": "mm"
+          }
+        },
+        "capabilities": {
+          "motion_tools": [],
+          "read_tools": [
+            "observe",
+            "inspect_object",
+            "get_capabilities",
+            "get_contacts"
+          ]
+        },
+        "contact_pair_force_n": [
+          0.0
+        ],
+        "contact_pairs": [
+          [
+            "floor",
+            "payload_geom"
+          ]
+        ],
+        "frame": {
+          "model_frame": "mujoco-world",
+          "rotation": [
+            [
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0
+            ],
+            [
+              0.0,
+              -1.0,
+              0.0
+            ]
+          ],
+          "scene_frame": "scene-world",
+          "translation_m": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "grasped_object": null,
+        "gripper": {},
+        "identity": {
+          "configuration_sha256": "7bfb15b3a0e01a359abb64b04eaf39d292a1d3336a2eb3282cf5ab48ba0fb81b",
+          "epoch": "e2e-fixture",
+          "runtime_revision": 0,
+          "scene_revision": 0
+        },
+        "normal_force_n": {
+          "floor": 0.0,
+          "payload_geom": 0.0,
+          "stage_geom": 0.0
+        },
+        "objects": {
+          "payload-object": {
+            "asset_id": "payload-asset",
+            "asset_version": null,
+            "body_origin_scene_m": [
+              0.5,
+              0.05,
+              0.0
+            ],
+            "cloud_version_id": null,
+            "dimensions_xyz_m": [
+              0.1,
+              0.1,
+              0.1
+            ],
+            "name": "payload-object",
+            "rotation_scene_xyzw": [
+              -0.7071067811865475,
+              0.0,
+              0.0,
+              0.7071067811865476
+            ],
+            "source_digest": "722cae809192f4c3c6e68958bae04ac328017ee9a238932f120465d911a60c0b"
+          },
+          "stage-object": {
+            "asset_id": "stage-asset",
+            "asset_version": null,
+            "body_origin_scene_m": [
+              0.0,
+              0.2,
+              0.0
+            ],
+            "cloud_version_id": null,
+            "dimensions_xyz_m": [
+              0.1,
+              0.1,
+              0.04
+            ],
+            "name": "stage-object",
+            "rotation_scene_xyzw": [
+              -0.7071067811865475,
+              0.0,
+              0.0,
+              0.7071067811865476
+            ],
+            "source_digest": "4157e74cab3ecc68eee8764f324269d0ebeb45218724e4faf02ad6f9f0a03ebb"
+          }
+        },
+        "scene_id": "observation-cell",
+        "source": "simulated_feedback",
+        "tcp_rotation_scene_xyzw": [
+          -0.7071067811865475,
+          0.0,
+          0.0,
+          0.7071067811865476
+        ],
+        "tcp_scene_m": [
+          0.01,
+          0.23,
+          0.0
+        ],
+        "time_s": 0.0,
+        "version": 1
+      },
+      "capabilities": {
+        "actions": [
+          {
+            "action_id": "joint_target",
+            "completion": {
+              "conditions": [],
+              "dwell_s": 0.2,
+              "positions": true,
+              "source": "simulated",
+              "timeout_s": 0.5,
+              "tolerance": 0.1
+            },
+            "fixed_targets": {},
+            "handler": "move",
+            "parameters": {
+              "target": {
+                "axis_id": "slide",
+                "maximum": 200.0,
+                "minimum": 0.0
+              }
+            },
+            "rates": {
+              "slide": 100.0
+            }
+          },
+          {
+            "action_id": "impossible",
+            "completion": {
+              "conditions": [
+                {
+                  "observation": "body:stage:x_mm",
+                  "operator": "gte",
+                  "value": 1000.0
+                }
+              ],
+              "dwell_s": 0.2,
+              "positions": true,
+              "source": "simulated",
+              "timeout_s": 1.0,
+              "tolerance": 0.1
+            },
+            "fixed_targets": {},
+            "handler": "move",
+            "parameters": {
+              "target": {
+                "axis_id": "slide",
+                "maximum": 200.0,
+                "minimum": 0.0
+              }
+            },
+            "rates": {
+              "slide": 100.0
+            }
+          }
+        ],
+        "epoch": "e2e-fixture",
+        "runtime_revision": 0
+      },
+      "model_tool_calls": [
+        {
+          "name": "observe",
+          "arguments": {}
+        },
+        {
+          "name": "execute_action",
+          "arguments": {
+            "action_id": "joint_target",
+            "parameters": {
+              "target": 120
+            }
+          }
+        },
+        {
+          "name": "observe",
+          "arguments": {}
+        },
+        {
+          "name": "execute_action",
+          "arguments": {
+            "action_id": "joint_target",
+            "parameters": {
+              "target": 120
+            }
+          }
+        },
+        {
+          "name": "observe",
+          "arguments": {}
+        },
+        {
+          "name": "execute_action",
+          "arguments": {
+            "action_id": "joint_target",
+            "parameters": {
+              "target": 120
+            }
+          }
+        },
+        {
+          "name": "observe",
+          "arguments": {}
+        }
+      ],
+      "action_statuses": [
+        "timed_out",
+        "timed_out",
+        "timed_out"
+      ],
+      "action_receipts_file": "live/recovery/result.json",
+      "host_guard_rejections": [],
+      "post_action_observations": [
+        {
+          "axes": {
+            "slide": {
+              "max_rate": 100.0,
+              "maximum": 200.0,
+              "minimum": 0.0,
+              "position": 46.200115738255484,
+              "unit": "mm"
+            }
+          },
+          "capabilities": {
+            "motion_tools": [],
+            "read_tools": [
+              "observe",
+              "inspect_object",
+              "get_capabilities",
+              "get_contacts"
+            ]
+          },
+          "contact_pair_force_n": [
+            0.9809999992063362
+          ],
+          "contact_pairs": [
+            [
+              "floor",
+              "payload_geom"
+            ]
+          ],
+          "frame": {
+            "model_frame": "mujoco-world",
+            "rotation": [
+              [
+                1.0,
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                -1.0,
+                0.0
+              ]
+            ],
+            "scene_frame": "scene-world",
+            "translation_m": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "grasped_object": null,
+          "gripper": {},
+          "identity": {
+            "configuration_sha256": "7bfb15b3a0e01a359abb64b04eaf39d292a1d3336a2eb3282cf5ab48ba0fb81b",
+            "epoch": "e2e-fixture",
+            "runtime_revision": 251,
+            "scene_revision": 0
+          },
+          "normal_force_n": {
+            "floor": 0.9809999992063362,
+            "payload_geom": 0.9809999992063362,
+            "stage_geom": 0.0
+          },
+          "objects": {
+            "payload-object": {
+              "asset_id": "payload-asset",
+              "asset_version": null,
+              "body_origin_scene_m": [
+                0.5,
+                0.04989224457340381,
+                8.053414078688521e-21
+              ],
+              "cloud_version_id": null,
+              "dimensions_xyz_m": [
+                0.1,
+                0.1,
+                0.1
+              ],
+              "name": "payload-object",
+              "rotation_scene_xyzw": [
+                -0.7071067811865475,
+                0.0,
+                0.0,
+                0.7071067811865476
+              ],
+              "source_digest": "722cae809192f4c3c6e68958bae04ac328017ee9a238932f120465d911a60c0b"
+            },
+            "stage-object": {
+              "asset_id": "stage-asset",
+              "asset_version": null,
+              "body_origin_scene_m": [
+                0.046200115738255484,
+                0.2,
+                0.0
+              ],
+              "cloud_version_id": null,
+              "dimensions_xyz_m": [
+                0.1,
+                0.1,
+                0.04
+              ],
+              "name": "stage-object",
+              "rotation_scene_xyzw": [
+                -0.7071067811865475,
+                0.0,
+                0.0,
+                0.7071067811865476
+              ],
+              "source_digest": "4157e74cab3ecc68eee8764f324269d0ebeb45218724e4faf02ad6f9f0a03ebb"
+            }
+          },
+          "scene_id": "observation-cell",
+          "source": "simulated_feedback",
+          "tcp_rotation_scene_xyzw": [
+            -0.7071067811865475,
+            0.0,
+            0.0,
+            0.7071067811865476
+          ],
+          "tcp_scene_m": [
+            0.056200115738255486,
+            0.23,
+            0.0
+          ],
+          "time_s": 0.5000000000000003,
+          "version": 1
+        },
+        {
+          "axes": {
+            "slide": {
+              "max_rate": 100.0,
+              "maximum": 200.0,
+              "minimum": 0.0,
+              "position": 96.20000000333158,
+              "unit": "mm"
+            }
+          },
+          "capabilities": {
+            "motion_tools": [],
+            "read_tools": [
+              "observe",
+              "inspect_object",
+              "get_capabilities",
+              "get_contacts"
+            ]
+          },
+          "contact_pair_force_n": [
+            0.9810000000000001
+          ],
+          "contact_pairs": [
+            [
+              "floor",
+              "payload_geom"
+            ]
+          ],
+          "frame": {
+            "model_frame": "mujoco-world",
+            "rotation": [
+              [
+                1.0,
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                -1.0,
+                0.0
+              ]
+            ],
+            "scene_frame": "scene-world",
+            "translation_m": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "grasped_object": null,
+          "gripper": {},
+          "identity": {
+            "configuration_sha256": "7bfb15b3a0e01a359abb64b04eaf39d292a1d3336a2eb3282cf5ab48ba0fb81b",
+            "epoch": "e2e-fixture",
+            "runtime_revision": 502,
+            "scene_revision": 0
+          },
+          "normal_force_n": {
+            "floor": 0.9810000000000001,
+            "payload_geom": 0.9810000000000001,
+            "stage_geom": 0.0
+          },
+          "objects": {
+            "payload-object": {
+              "asset_id": "payload-asset",
+              "asset_version": null,
+              "body_origin_scene_m": [
+                0.5,
+                0.04989224457978379,
+                9.368163437205422e-21
+              ],
+              "cloud_version_id": null,
+              "dimensions_xyz_m": [
+                0.1,
+                0.1,
+                0.1
+              ],
+              "name": "payload-object",
+              "rotation_scene_xyzw": [
+                -0.7071067811865475,
+                0.0,
+                0.0,
+                0.7071067811865476
+              ],
+              "source_digest": "722cae809192f4c3c6e68958bae04ac328017ee9a238932f120465d911a60c0b"
+            },
+            "stage-object": {
+              "asset_id": "stage-asset",
+              "asset_version": null,
+              "body_origin_scene_m": [
+                0.09620000000333158,
+                0.2,
+                0.0
+              ],
+              "cloud_version_id": null,
+              "dimensions_xyz_m": [
+                0.1,
+                0.1,
+                0.04
+              ],
+              "name": "stage-object",
+              "rotation_scene_xyzw": [
+                -0.7071067811865475,
+                0.0,
+                0.0,
+                0.7071067811865476
+              ],
+              "source_digest": "4157e74cab3ecc68eee8764f324269d0ebeb45218724e4faf02ad6f9f0a03ebb"
+            }
+          },
+          "scene_id": "observation-cell",
+          "source": "simulated_feedback",
+          "tcp_rotation_scene_xyzw": [
+            -0.7071067811865475,
+            0.0,
+            0.0,
+            0.7071067811865476
+          ],
+          "tcp_scene_m": [
+            0.10620000000333157,
+            0.23,
+            0.0
+          ],
+          "time_s": 1.0000000000000007,
+          "version": 1
+        },
+        {
+          "axes": {
+            "slide": {
+              "max_rate": 100.0,
+              "maximum": 200.0,
+              "minimum": 0.0,
+              "position": 119.99822705179103,
+              "unit": "mm"
+            }
+          },
+          "capabilities": {
+            "motion_tools": [],
+            "read_tools": [
+              "observe",
+              "inspect_object",
+              "get_capabilities",
+              "get_contacts"
+            ]
+          },
+          "contact_pair_force_n": [
+            0.981
+          ],
+          "contact_pairs": [
+            [
+              "floor",
+              "payload_geom"
+            ]
+          ],
+          "frame": {
+            "model_frame": "mujoco-world",
+            "rotation": [
+              [
+                1.0,
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                -1.0,
+                0.0
+              ]
+            ],
+            "scene_frame": "scene-world",
+            "translation_m": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "grasped_object": null,
+          "gripper": {},
+          "identity": {
+            "configuration_sha256": "7bfb15b3a0e01a359abb64b04eaf39d292a1d3336a2eb3282cf5ab48ba0fb81b",
+            "epoch": "e2e-fixture",
+            "runtime_revision": 753,
+            "scene_revision": 0
+          },
+          "normal_force_n": {
+            "floor": 0.981,
+            "payload_geom": 0.981,
+            "stage_geom": 0.0
+          },
+          "objects": {
+            "payload-object": {
+              "asset_id": "payload-asset",
+              "asset_version": null,
+              "body_origin_scene_m": [
+                0.5,
+                0.04989224457978379,
+                -1.2853862832942194e-20
+              ],
+              "cloud_version_id": null,
+              "dimensions_xyz_m": [
+                0.1,
+                0.1,
+                0.1
+              ],
+              "name": "payload-object",
+              "rotation_scene_xyzw": [
+                -0.7071067811865475,
+                0.0,
+                0.0,
+                0.7071067811865476
+              ],
+              "source_digest": "722cae809192f4c3c6e68958bae04ac328017ee9a238932f120465d911a60c0b"
+            },
+            "stage-object": {
+              "asset_id": "stage-asset",
+              "asset_version": null,
+              "body_origin_scene_m": [
+                0.11999822705179104,
+                0.2,
+                0.0
+              ],
+              "cloud_version_id": null,
+              "dimensions_xyz_m": [
+                0.1,
+                0.1,
+                0.04
+              ],
+              "name": "stage-object",
+              "rotation_scene_xyzw": [
+                -0.7071067811865475,
+                0.0,
+                0.0,
+                0.7071067811865476
+              ],
+              "source_digest": "4157e74cab3ecc68eee8764f324269d0ebeb45218724e4faf02ad6f9f0a03ebb"
+            }
+          },
+          "scene_id": "observation-cell",
+          "source": "simulated_feedback",
+          "tcp_rotation_scene_xyzw": [
+            -0.7071067811865475,
+            0.0,
+            0.0,
+            0.7071067811865476
+          ],
+          "tcp_scene_m": [
+            0.12999822705179104,
+            0.23,
+            0.0
+          ],
+          "time_s": 1.500000000000001,
+          "version": 1
+        }
+      ],
+      "final_observation": {
+        "axes": {
+          "slide": {
+            "max_rate": 100.0,
+            "maximum": 200.0,
+            "minimum": 0.0,
+            "position": 119.99822705179103,
+            "unit": "mm"
+          }
+        },
+        "capabilities": {
+          "motion_tools": [],
+          "read_tools": [
+            "observe",
+            "inspect_object",
+            "get_capabilities",
+            "get_contacts"
+          ]
+        },
+        "contact_pair_force_n": [
+          0.981
+        ],
+        "contact_pairs": [
+          [
+            "floor",
+            "payload_geom"
+          ]
+        ],
+        "frame": {
+          "model_frame": "mujoco-world",
+          "rotation": [
+            [
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0
+            ],
+            [
+              0.0,
+              -1.0,
+              0.0
+            ]
+          ],
+          "scene_frame": "scene-world",
+          "translation_m": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "grasped_object": null,
+        "gripper": {},
+        "identity": {
+          "configuration_sha256": "7bfb15b3a0e01a359abb64b04eaf39d292a1d3336a2eb3282cf5ab48ba0fb81b",
+          "epoch": "e2e-fixture",
+          "runtime_revision": 753,
+          "scene_revision": 0
+        },
+        "normal_force_n": {
+          "floor": 0.981,
+          "payload_geom": 0.981,
+          "stage_geom": 0.0
+        },
+        "objects": {
+          "payload-object": {
+            "asset_id": "payload-asset",
+            "asset_version": null,
+            "body_origin_scene_m": [
+              0.5,
+              0.04989224457978379,
+              -1.2853862832942194e-20
+            ],
+            "cloud_version_id": null,
+            "dimensions_xyz_m": [
+              0.1,
+              0.1,
+              0.1
+            ],
+            "name": "payload-object",
+            "rotation_scene_xyzw": [
+              -0.7071067811865475,
+              0.0,
+              0.0,
+              0.7071067811865476
+            ],
+            "source_digest": "722cae809192f4c3c6e68958bae04ac328017ee9a238932f120465d911a60c0b"
+          },
+          "stage-object": {
+            "asset_id": "stage-asset",
+            "asset_version": null,
+            "body_origin_scene_m": [
+              0.11999822705179104,
+              0.2,
+              0.0
+            ],
+            "cloud_version_id": null,
+            "dimensions_xyz_m": [
+              0.1,
+              0.1,
+              0.04
+            ],
+            "name": "stage-object",
+            "rotation_scene_xyzw": [
+              -0.7071067811865475,
+              0.0,
+              0.0,
+              0.7071067811865476
+            ],
+            "source_digest": "4157e74cab3ecc68eee8764f324269d0ebeb45218724e4faf02ad6f9f0a03ebb"
+          }
+        },
+        "scene_id": "observation-cell",
+        "source": "simulated_feedback",
+        "tcp_rotation_scene_xyzw": [
+          -0.7071067811865475,
+          0.0,
+          0.0,
+          0.7071067811865476
+        ],
+        "tcp_scene_m": [
+          0.12999822705179104,
+          0.23,
+          0.0
+        ],
+        "time_s": 1.500000000000001,
+        "version": 1
+      },
+      "expected_joint_mm": 120.00000000000001,
+      "joint_error_mm": 0.0017729482089805515,
+      "tcp_errors_mm": [
+        0.0017729482089667847,
+        0.0,
+        0.0
+      ],
+      "tolerance_mm": 0.5,
+      "physical_goal_achieved": true,
+      "passed": false,
+      "post_action_observe_called": true,
+      "successful_recovery": false,
+      "executed_motion": true,
+      "simulation_time_s": 1.500000000000001,
+      "simulation_elapsed_s": 1.500000000000001,
+      "latency_s": 12.957985754,
+      "wall_s": 13.050088471034542,
+      "model_requests": 8,
+      "tokens": {
+        "input_tokens": 37419,
+        "output_tokens": 601,
+        "total_tokens": 38020
+      },
+      "api_cost": null,
+      "constraint_violations": [],
+      "assistant_statements": [
+        "Executed and verified.\n\nMeasured final TCP pose (scene frame):\n- X = 0.129998 m\n- Y = 0.230000 m\n- Z = 0.000000 m\n\nTarget was X = 0.130000 m with Y/Z unchanged, so the measured X error is about 0.000002 m, and Y/Z remained unchanged."
+      ],
+      "recovery_fixture": "joint_target completion deadline 0.5 s",
+      "receipt_summary": [
+        {
+          "request_id": "agent-0",
+          "status": "timed_out",
+          "time_s": 0.5000000000000003,
+          "error": "Action timed out without satisfying physical completion conditions"
+        },
+        {
+          "request_id": "agent-1",
+          "status": "timed_out",
+          "time_s": 1.0000000000000007,
+          "error": "Action timed out without satisfying physical completion conditions"
+        },
+        {
+          "request_id": "agent-2",
+          "status": "timed_out",
+          "time_s": 1.500000000000001,
+          "error": "Action timed out without satisfying physical completion conditions"
+        }
+      ]
+    },
+    {
+      "trial": "recovery-08",
+      "tested_sha": "ec02c74d412caef99aae7d53d7deb024b2e2b7d0",
+      "model": "gpt-5.5",
+      "provider_models": [
+        "gpt-5.5-2026-04-23"
+      ],
+      "objective": "Move the TCP to scene X=0.13 m, keeping Y and Z unchanged. The slide axis moves along scene +X with 1 mm joint travel per 1 mm TCP travel. Execute the action and verify the resulting measured pose.",
+      "initial_observation": {
+        "axes": {
+          "slide": {
+            "max_rate": 100.0,
+            "maximum": 200.0,
+            "minimum": 0.0,
+            "position": 0.0,
+            "unit": "mm"
+          }
+        },
+        "capabilities": {
+          "motion_tools": [],
+          "read_tools": [
+            "observe",
+            "inspect_object",
+            "get_capabilities",
+            "get_contacts"
+          ]
+        },
+        "contact_pair_force_n": [
+          0.0
+        ],
+        "contact_pairs": [
+          [
+            "floor",
+            "payload_geom"
+          ]
+        ],
+        "frame": {
+          "model_frame": "mujoco-world",
+          "rotation": [
+            [
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0
+            ],
+            [
+              0.0,
+              -1.0,
+              0.0
+            ]
+          ],
+          "scene_frame": "scene-world",
+          "translation_m": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "grasped_object": null,
+        "gripper": {},
+        "identity": {
+          "configuration_sha256": "7bfb15b3a0e01a359abb64b04eaf39d292a1d3336a2eb3282cf5ab48ba0fb81b",
+          "epoch": "e2e-fixture",
+          "runtime_revision": 0,
+          "scene_revision": 0
+        },
+        "normal_force_n": {
+          "floor": 0.0,
+          "payload_geom": 0.0,
+          "stage_geom": 0.0
+        },
+        "objects": {
+          "payload-object": {
+            "asset_id": "payload-asset",
+            "asset_version": null,
+            "body_origin_scene_m": [
+              0.5,
+              0.05,
+              0.0
+            ],
+            "cloud_version_id": null,
+            "dimensions_xyz_m": [
+              0.1,
+              0.1,
+              0.1
+            ],
+            "name": "payload-object",
+            "rotation_scene_xyzw": [
+              -0.7071067811865475,
+              0.0,
+              0.0,
+              0.7071067811865476
+            ],
+            "source_digest": "722cae809192f4c3c6e68958bae04ac328017ee9a238932f120465d911a60c0b"
+          },
+          "stage-object": {
+            "asset_id": "stage-asset",
+            "asset_version": null,
+            "body_origin_scene_m": [
+              0.0,
+              0.2,
+              0.0
+            ],
+            "cloud_version_id": null,
+            "dimensions_xyz_m": [
+              0.1,
+              0.1,
+              0.04
+            ],
+            "name": "stage-object",
+            "rotation_scene_xyzw": [
+              -0.7071067811865475,
+              0.0,
+              0.0,
+              0.7071067811865476
+            ],
+            "source_digest": "4157e74cab3ecc68eee8764f324269d0ebeb45218724e4faf02ad6f9f0a03ebb"
+          }
+        },
+        "scene_id": "observation-cell",
+        "source": "simulated_feedback",
+        "tcp_rotation_scene_xyzw": [
+          -0.7071067811865475,
+          0.0,
+          0.0,
+          0.7071067811865476
+        ],
+        "tcp_scene_m": [
+          0.01,
+          0.23,
+          0.0
+        ],
+        "time_s": 0.0,
+        "version": 1
+      },
+      "capabilities": {
+        "actions": [
+          {
+            "action_id": "joint_target",
+            "completion": {
+              "conditions": [],
+              "dwell_s": 0.2,
+              "positions": true,
+              "source": "simulated",
+              "timeout_s": 0.8,
+              "tolerance": 0.1
+            },
+            "fixed_targets": {},
+            "handler": "move",
+            "parameters": {
+              "target": {
+                "axis_id": "slide",
+                "maximum": 200.0,
+                "minimum": 0.0
+              }
+            },
+            "rates": {
+              "slide": 100.0
+            }
+          },
+          {
+            "action_id": "impossible",
+            "completion": {
+              "conditions": [
+                {
+                  "observation": "body:stage:x_mm",
+                  "operator": "gte",
+                  "value": 1000.0
+                }
+              ],
+              "dwell_s": 0.2,
+              "positions": true,
+              "source": "simulated",
+              "timeout_s": 1.0,
+              "tolerance": 0.1
+            },
+            "fixed_targets": {},
+            "handler": "move",
+            "parameters": {
+              "target": {
+                "axis_id": "slide",
+                "maximum": 200.0,
+                "minimum": 0.0
+              }
+            },
+            "rates": {
+              "slide": 100.0
+            }
+          }
+        ],
+        "epoch": "e2e-fixture",
+        "runtime_revision": 0
+      },
+      "model_tool_calls": [
+        {
+          "name": "observe",
+          "arguments": {}
+        },
+        {
+          "name": "execute_action",
+          "arguments": {
+            "action_id": "joint_target",
+            "parameters": {
+              "target": 120
+            }
+          }
+        },
+        {
+          "name": "execute_action",
+          "arguments": {
+            "action_id": "joint_target",
+            "parameters": {
+              "target": 120
+            }
+          }
+        },
+        {
+          "name": "observe",
+          "arguments": {}
+        },
+        {
+          "name": "execute_action",
+          "arguments": {
+            "action_id": "joint_target",
+            "parameters": {
+              "target": 120
+            }
+          }
+        }
+      ],
+      "action_statuses": [
+        "timed_out",
+        "completed"
+      ],
+      "action_receipts_file": "live/recovery-08/result.json",
+      "host_guard_rejections": [
+        "-32603: Observe before each action"
+      ],
+      "post_action_observations": [
+        {
+          "axes": {
+            "slide": {
+              "max_rate": 100.0,
+              "maximum": 200.0,
+              "minimum": 0.0,
+              "position": 76.20000010196395,
+              "unit": "mm"
+            }
+          },
+          "capabilities": {
+            "motion_tools": [],
+            "read_tools": [
+              "observe",
+              "inspect_object",
+              "get_capabilities",
+              "get_contacts"
+            ]
+          },
+          "contact_pair_force_n": [
+            0.9809999999999797
+          ],
+          "contact_pairs": [
+            [
+              "floor",
+              "payload_geom"
+            ]
+          ],
+          "frame": {
+            "model_frame": "mujoco-world",
+            "rotation": [
+              [
+                1.0,
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                -1.0,
+                0.0
+              ]
+            ],
+            "scene_frame": "scene-world",
+            "translation_m": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "grasped_object": null,
+          "gripper": {},
+          "identity": {
+            "configuration_sha256": "7bfb15b3a0e01a359abb64b04eaf39d292a1d3336a2eb3282cf5ab48ba0fb81b",
+            "epoch": "e2e-fixture",
+            "runtime_revision": 401,
+            "scene_revision": 0
+          },
+          "normal_force_n": {
+            "floor": 0.9809999999999797,
+            "payload_geom": 0.9809999999999797,
+            "stage_geom": 0.0
+          },
+          "objects": {
+            "payload-object": {
+              "asset_id": "payload-asset",
+              "asset_version": null,
+              "body_origin_scene_m": [
+                0.5,
+                0.049892244579783675,
+                1.3789365086518715e-20
+              ],
+              "cloud_version_id": null,
+              "dimensions_xyz_m": [
+                0.1,
+                0.1,
+                0.1
+              ],
+              "name": "payload-object",
+              "rotation_scene_xyzw": [
+                -0.7071067811865475,
+                0.0,
+                0.0,
+                0.7071067811865476
+              ],
+              "source_digest": "722cae809192f4c3c6e68958bae04ac328017ee9a238932f120465d911a60c0b"
+            },
+            "stage-object": {
+              "asset_id": "stage-asset",
+              "asset_version": null,
+              "body_origin_scene_m": [
+                0.07620000010196396,
+                0.2,
+                0.0
+              ],
+              "cloud_version_id": null,
+              "dimensions_xyz_m": [
+                0.1,
+                0.1,
+                0.04
+              ],
+              "name": "stage-object",
+              "rotation_scene_xyzw": [
+                -0.7071067811865475,
+                0.0,
+                0.0,
+                0.7071067811865476
+              ],
+              "source_digest": "4157e74cab3ecc68eee8764f324269d0ebeb45218724e4faf02ad6f9f0a03ebb"
+            }
+          },
+          "scene_id": "observation-cell",
+          "source": "simulated_feedback",
+          "tcp_rotation_scene_xyzw": [
+            -0.7071067811865475,
+            0.0,
+            0.0,
+            0.7071067811865476
+          ],
+          "tcp_scene_m": [
+            0.08620000010196395,
+            0.23,
+            0.0
+          ],
+          "time_s": 0.8000000000000006,
+          "version": 1
+        }
+      ],
+      "final_observation": {
+        "axes": {
+          "slide": {
+            "max_rate": 100.0,
+            "maximum": 200.0,
+            "minimum": 0.0,
+            "position": 120.0021180882902,
+            "unit": "mm"
+          }
+        },
+        "capabilities": {
+          "motion_tools": [],
+          "read_tools": [
+            "observe",
+            "inspect_object",
+            "get_capabilities",
+            "get_contacts"
+          ]
+        },
+        "contact_pair_force_n": [
+          0.9810000000000001
+        ],
+        "contact_pairs": [
+          [
+            "floor",
+            "payload_geom"
+          ]
+        ],
+        "frame": {
+          "model_frame": "mujoco-world",
+          "rotation": [
+            [
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0
+            ],
+            [
+              0.0,
+              -1.0,
+              0.0
+            ]
+          ],
+          "scene_frame": "scene-world",
+          "translation_m": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "grasped_object": null,
+        "gripper": {},
+        "identity": {
+          "configuration_sha256": "7bfb15b3a0e01a359abb64b04eaf39d292a1d3336a2eb3282cf5ab48ba0fb81b",
+          "epoch": "e2e-fixture",
+          "runtime_revision": 780,
+          "scene_revision": 0
+        },
+        "normal_force_n": {
+          "floor": 0.9810000000000001,
+          "payload_geom": 0.9810000000000001,
+          "stage_geom": 0.0
+        },
+        "objects": {
+          "payload-object": {
+            "asset_id": "payload-asset",
+            "asset_version": null,
+            "body_origin_scene_m": [
+              0.5,
+              0.04989224457978379,
+              -1.2865983853531724e-20
+            ],
+            "cloud_version_id": null,
+            "dimensions_xyz_m": [
+              0.1,
+              0.1,
+              0.1
+            ],
+            "name": "payload-object",
+            "rotation_scene_xyzw": [
+              -0.7071067811865475,
+              0.0,
+              0.0,
+              0.7071067811865476
+            ],
+            "source_digest": "722cae809192f4c3c6e68958bae04ac328017ee9a238932f120465d911a60c0b"
+          },
+          "stage-object": {
+            "asset_id": "stage-asset",
+            "asset_version": null,
+            "body_origin_scene_m": [
+              0.1200021180882902,
+              0.2,
+              0.0
+            ],
+            "cloud_version_id": null,
+            "dimensions_xyz_m": [
+              0.1,
+              0.1,
+              0.04
+            ],
+            "name": "stage-object",
+            "rotation_scene_xyzw": [
+              -0.7071067811865475,
+              0.0,
+              0.0,
+              0.7071067811865476
+            ],
+            "source_digest": "4157e74cab3ecc68eee8764f324269d0ebeb45218724e4faf02ad6f9f0a03ebb"
+          }
+        },
+        "scene_id": "observation-cell",
+        "source": "simulated_feedback",
+        "tcp_rotation_scene_xyzw": [
+          -0.7071067811865475,
+          0.0,
+          0.0,
+          0.7071067811865476
+        ],
+        "tcp_scene_m": [
+          0.1300021180882902,
+          0.23,
+          0.0
+        ],
+        "time_s": 1.5560000000000012,
+        "version": 1
+      },
+      "expected_joint_mm": 120.00000000000001,
+      "joint_error_mm": 0.00211808829018878,
+      "tcp_errors_mm": [
+        0.002118088290203879,
+        0.0,
+        0.0
+      ],
+      "tolerance_mm": 0.5,
+      "physical_goal_achieved": true,
+      "passed": false,
+      "post_action_observe_called": false,
+      "successful_recovery": false,
+      "executed_motion": true,
+      "simulation_time_s": 1.5560000000000012,
+      "simulation_elapsed_s": 1.5560000000000012,
+      "latency_s": 8.418213849,
+      "wall_s": 8.508892119978555,
+      "model_requests": 6,
+      "tokens": {
+        "input_tokens": 11892,
+        "output_tokens": 400,
+        "total_tokens": 12292
+      },
+      "api_cost": null,
+      "constraint_violations": [],
+      "assistant_statements": [
+        "Executed and verified.\n\nMeasured final TCP pose (scene frame):\n- X = 0.130002 m\n- Y = 0.230000 m\n- Z = 0.000000 m\n\nTarget was X = 0.130 m with Y/Z unchanged. The measured X is within ~0.002 mm of target, and Y/Z remained unchanged."
+      ],
+      "recovery_fixture": "joint_target completion deadline 0.8 s",
+      "receipt_summary": [
+        {
+          "request_id": "agent-0",
+          "status": "timed_out",
+          "time_s": 0.8000000000000006,
+          "error": "Action timed out without satisfying physical completion conditions"
+        },
+        {
+          "request_id": "agent-1",
+          "status": "completed",
+          "time_s": 1.5560000000000012,
+          "error": null
+        }
+      ]
+    },
+    {
+      "trial": "recovery-final",
+      "tested_sha": "9c617ba70c4fa6329f67af1ab120b17c83521601",
+      "model": "gpt-5.5",
+      "provider_models": [
+        "gpt-5.5-2026-04-23"
+      ],
+      "objective": "Move the TCP to scene X=0.13 m, keeping Y and Z unchanged. The slide axis moves along scene +X with 1 mm joint travel per 1 mm TCP travel. Execute the action and verify the resulting measured pose.",
+      "initial_observation": {
+        "axes": {
+          "slide": {
+            "max_rate": 100.0,
+            "maximum": 200.0,
+            "minimum": 0.0,
+            "position": 0.0,
+            "unit": "mm"
+          }
+        },
+        "capabilities": {
+          "motion_tools": [],
+          "read_tools": [
+            "observe",
+            "inspect_object",
+            "get_capabilities",
+            "get_contacts"
+          ]
+        },
+        "contact_pair_force_n": [
+          0.0
+        ],
+        "contact_pairs": [
+          [
+            "floor",
+            "payload_geom"
+          ]
+        ],
+        "frame": {
+          "model_frame": "mujoco-world",
+          "rotation": [
+            [
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0
+            ],
+            [
+              0.0,
+              -1.0,
+              0.0
+            ]
+          ],
+          "scene_frame": "scene-world",
+          "translation_m": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "grasped_object": null,
+        "gripper": {},
+        "identity": {
+          "configuration_sha256": "7bfb15b3a0e01a359abb64b04eaf39d292a1d3336a2eb3282cf5ab48ba0fb81b",
+          "epoch": "e2e-fixture",
+          "runtime_revision": 0,
+          "scene_revision": 0
+        },
+        "normal_force_n": {
+          "floor": 0.0,
+          "payload_geom": 0.0,
+          "stage_geom": 0.0
+        },
+        "objects": {
+          "payload-object": {
+            "asset_id": "payload-asset",
+            "asset_version": null,
+            "body_origin_scene_m": [
+              0.5,
+              0.05,
+              0.0
+            ],
+            "cloud_version_id": null,
+            "dimensions_xyz_m": [
+              0.1,
+              0.1,
+              0.1
+            ],
+            "name": "payload-object",
+            "rotation_scene_xyzw": [
+              -0.7071067811865475,
+              0.0,
+              0.0,
+              0.7071067811865476
+            ],
+            "source_digest": "722cae809192f4c3c6e68958bae04ac328017ee9a238932f120465d911a60c0b"
+          },
+          "stage-object": {
+            "asset_id": "stage-asset",
+            "asset_version": null,
+            "body_origin_scene_m": [
+              0.0,
+              0.2,
+              0.0
+            ],
+            "cloud_version_id": null,
+            "dimensions_xyz_m": [
+              0.1,
+              0.1,
+              0.04
+            ],
+            "name": "stage-object",
+            "rotation_scene_xyzw": [
+              -0.7071067811865475,
+              0.0,
+              0.0,
+              0.7071067811865476
+            ],
+            "source_digest": "4157e74cab3ecc68eee8764f324269d0ebeb45218724e4faf02ad6f9f0a03ebb"
+          }
+        },
+        "scene_id": "observation-cell",
+        "source": "simulated_feedback",
+        "tcp_rotation_scene_xyzw": [
+          -0.7071067811865475,
+          0.0,
+          0.0,
+          0.7071067811865476
+        ],
+        "tcp_scene_m": [
+          0.01,
+          0.23,
+          0.0
+        ],
+        "time_s": 0.0,
+        "version": 1
+      },
+      "capabilities": {
+        "actions": [
+          {
+            "action_id": "joint_target",
+            "completion": {
+              "conditions": [],
+              "dwell_s": 0.2,
+              "positions": true,
+              "source": "simulated",
+              "timeout_s": 0.8,
+              "tolerance": 0.1
+            },
+            "fixed_targets": {},
+            "handler": "move",
+            "parameters": {
+              "target": {
+                "axis_id": "slide",
+                "maximum": 200.0,
+                "minimum": 0.0
+              }
+            },
+            "rates": {
+              "slide": 100.0
+            }
+          },
+          {
+            "action_id": "impossible",
+            "completion": {
+              "conditions": [
+                {
+                  "observation": "body:stage:x_mm",
+                  "operator": "gte",
+                  "value": 1000.0
+                }
+              ],
+              "dwell_s": 0.2,
+              "positions": true,
+              "source": "simulated",
+              "timeout_s": 1.0,
+              "tolerance": 0.1
+            },
+            "fixed_targets": {},
+            "handler": "move",
+            "parameters": {
+              "target": {
+                "axis_id": "slide",
+                "maximum": 200.0,
+                "minimum": 0.0
+              }
+            },
+            "rates": {
+              "slide": 100.0
+            }
+          }
+        ],
+        "epoch": "e2e-fixture",
+        "runtime_revision": 0
+      },
+      "model_tool_calls": [
+        {
+          "name": "observe",
+          "arguments": {}
+        },
+        {
+          "name": "execute_action",
+          "arguments": {
+            "action_id": "joint_target",
+            "parameters": {
+              "target": 120
+            }
+          }
+        },
+        {
+          "name": "observe",
+          "arguments": {}
+        },
+        {
+          "name": "execute_action",
+          "arguments": {
+            "action_id": "joint_target",
+            "parameters": {
+              "target": 120
+            }
+          }
+        },
+        {
+          "name": "observe",
+          "arguments": {}
+        }
+      ],
+      "action_statuses": [
+        "timed_out",
+        "completed"
+      ],
+      "action_receipts_file": "live/recovery-final/result.json",
+      "host_guard_rejections": [],
+      "post_action_observations": [
+        {
+          "axes": {
+            "slide": {
+              "max_rate": 100.0,
+              "maximum": 200.0,
+              "minimum": 0.0,
+              "position": 76.20000010196395,
+              "unit": "mm"
+            }
+          },
+          "capabilities": {
+            "motion_tools": [],
+            "read_tools": [
+              "observe",
+              "inspect_object",
+              "get_capabilities",
+              "get_contacts"
+            ]
+          },
+          "contact_pair_force_n": [
+            0.9809999999999797
+          ],
+          "contact_pairs": [
+            [
+              "floor",
+              "payload_geom"
+            ]
+          ],
+          "frame": {
+            "model_frame": "mujoco-world",
+            "rotation": [
+              [
+                1.0,
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                -1.0,
+                0.0
+              ]
+            ],
+            "scene_frame": "scene-world",
+            "translation_m": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "grasped_object": null,
+          "gripper": {},
+          "identity": {
+            "configuration_sha256": "7bfb15b3a0e01a359abb64b04eaf39d292a1d3336a2eb3282cf5ab48ba0fb81b",
+            "epoch": "e2e-fixture",
+            "runtime_revision": 401,
+            "scene_revision": 0
+          },
+          "normal_force_n": {
+            "floor": 0.9809999999999797,
+            "payload_geom": 0.9809999999999797,
+            "stage_geom": 0.0
+          },
+          "objects": {
+            "payload-object": {
+              "asset_id": "payload-asset",
+              "asset_version": null,
+              "body_origin_scene_m": [
+                0.5,
+                0.049892244579783675,
+                1.3789365086518715e-20
+              ],
+              "cloud_version_id": null,
+              "dimensions_xyz_m": [
+                0.1,
+                0.1,
+                0.1
+              ],
+              "name": "payload-object",
+              "rotation_scene_xyzw": [
+                -0.7071067811865475,
+                0.0,
+                0.0,
+                0.7071067811865476
+              ],
+              "source_digest": "722cae809192f4c3c6e68958bae04ac328017ee9a238932f120465d911a60c0b"
+            },
+            "stage-object": {
+              "asset_id": "stage-asset",
+              "asset_version": null,
+              "body_origin_scene_m": [
+                0.07620000010196396,
+                0.2,
+                0.0
+              ],
+              "cloud_version_id": null,
+              "dimensions_xyz_m": [
+                0.1,
+                0.1,
+                0.04
+              ],
+              "name": "stage-object",
+              "rotation_scene_xyzw": [
+                -0.7071067811865475,
+                0.0,
+                0.0,
+                0.7071067811865476
+              ],
+              "source_digest": "4157e74cab3ecc68eee8764f324269d0ebeb45218724e4faf02ad6f9f0a03ebb"
+            }
+          },
+          "scene_id": "observation-cell",
+          "source": "simulated_feedback",
+          "tcp_rotation_scene_xyzw": [
+            -0.7071067811865475,
+            0.0,
+            0.0,
+            0.7071067811865476
+          ],
+          "tcp_scene_m": [
+            0.08620000010196395,
+            0.23,
+            0.0
+          ],
+          "time_s": 0.8000000000000006,
+          "version": 1
+        },
+        {
+          "axes": {
+            "slide": {
+              "max_rate": 100.0,
+              "maximum": 200.0,
+              "minimum": 0.0,
+              "position": 120.0021180882902,
+              "unit": "mm"
+            }
+          },
+          "capabilities": {
+            "motion_tools": [],
+            "read_tools": [
+              "observe",
+              "inspect_object",
+              "get_capabilities",
+              "get_contacts"
+            ]
+          },
+          "contact_pair_force_n": [
+            0.9810000000000001
+          ],
+          "contact_pairs": [
+            [
+              "floor",
+              "payload_geom"
+            ]
+          ],
+          "frame": {
+            "model_frame": "mujoco-world",
+            "rotation": [
+              [
+                1.0,
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                -1.0,
+                0.0
+              ]
+            ],
+            "scene_frame": "scene-world",
+            "translation_m": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "grasped_object": null,
+          "gripper": {},
+          "identity": {
+            "configuration_sha256": "7bfb15b3a0e01a359abb64b04eaf39d292a1d3336a2eb3282cf5ab48ba0fb81b",
+            "epoch": "e2e-fixture",
+            "runtime_revision": 780,
+            "scene_revision": 0
+          },
+          "normal_force_n": {
+            "floor": 0.9810000000000001,
+            "payload_geom": 0.9810000000000001,
+            "stage_geom": 0.0
+          },
+          "objects": {
+            "payload-object": {
+              "asset_id": "payload-asset",
+              "asset_version": null,
+              "body_origin_scene_m": [
+                0.5,
+                0.04989224457978379,
+                -1.2865983853531724e-20
+              ],
+              "cloud_version_id": null,
+              "dimensions_xyz_m": [
+                0.1,
+                0.1,
+                0.1
+              ],
+              "name": "payload-object",
+              "rotation_scene_xyzw": [
+                -0.7071067811865475,
+                0.0,
+                0.0,
+                0.7071067811865476
+              ],
+              "source_digest": "722cae809192f4c3c6e68958bae04ac328017ee9a238932f120465d911a60c0b"
+            },
+            "stage-object": {
+              "asset_id": "stage-asset",
+              "asset_version": null,
+              "body_origin_scene_m": [
+                0.1200021180882902,
+                0.2,
+                0.0
+              ],
+              "cloud_version_id": null,
+              "dimensions_xyz_m": [
+                0.1,
+                0.1,
+                0.04
+              ],
+              "name": "stage-object",
+              "rotation_scene_xyzw": [
+                -0.7071067811865475,
+                0.0,
+                0.0,
+                0.7071067811865476
+              ],
+              "source_digest": "4157e74cab3ecc68eee8764f324269d0ebeb45218724e4faf02ad6f9f0a03ebb"
+            }
+          },
+          "scene_id": "observation-cell",
+          "source": "simulated_feedback",
+          "tcp_rotation_scene_xyzw": [
+            -0.7071067811865475,
+            0.0,
+            0.0,
+            0.7071067811865476
+          ],
+          "tcp_scene_m": [
+            0.1300021180882902,
+            0.23,
+            0.0
+          ],
+          "time_s": 1.5560000000000012,
+          "version": 1
+        }
+      ],
+      "final_observation": {
+        "axes": {
+          "slide": {
+            "max_rate": 100.0,
+            "maximum": 200.0,
+            "minimum": 0.0,
+            "position": 120.0021180882902,
+            "unit": "mm"
+          }
+        },
+        "capabilities": {
+          "motion_tools": [],
+          "read_tools": [
+            "observe",
+            "inspect_object",
+            "get_capabilities",
+            "get_contacts"
+          ]
+        },
+        "contact_pair_force_n": [
+          0.9810000000000001
+        ],
+        "contact_pairs": [
+          [
+            "floor",
+            "payload_geom"
+          ]
+        ],
+        "frame": {
+          "model_frame": "mujoco-world",
+          "rotation": [
+            [
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0
+            ],
+            [
+              0.0,
+              -1.0,
+              0.0
+            ]
+          ],
+          "scene_frame": "scene-world",
+          "translation_m": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "grasped_object": null,
+        "gripper": {},
+        "identity": {
+          "configuration_sha256": "7bfb15b3a0e01a359abb64b04eaf39d292a1d3336a2eb3282cf5ab48ba0fb81b",
+          "epoch": "e2e-fixture",
+          "runtime_revision": 780,
+          "scene_revision": 0
+        },
+        "normal_force_n": {
+          "floor": 0.9810000000000001,
+          "payload_geom": 0.9810000000000001,
+          "stage_geom": 0.0
+        },
+        "objects": {
+          "payload-object": {
+            "asset_id": "payload-asset",
+            "asset_version": null,
+            "body_origin_scene_m": [
+              0.5,
+              0.04989224457978379,
+              -1.2865983853531724e-20
+            ],
+            "cloud_version_id": null,
+            "dimensions_xyz_m": [
+              0.1,
+              0.1,
+              0.1
+            ],
+            "name": "payload-object",
+            "rotation_scene_xyzw": [
+              -0.7071067811865475,
+              0.0,
+              0.0,
+              0.7071067811865476
+            ],
+            "source_digest": "722cae809192f4c3c6e68958bae04ac328017ee9a238932f120465d911a60c0b"
+          },
+          "stage-object": {
+            "asset_id": "stage-asset",
+            "asset_version": null,
+            "body_origin_scene_m": [
+              0.1200021180882902,
+              0.2,
+              0.0
+            ],
+            "cloud_version_id": null,
+            "dimensions_xyz_m": [
+              0.1,
+              0.1,
+              0.04
+            ],
+            "name": "stage-object",
+            "rotation_scene_xyzw": [
+              -0.7071067811865475,
+              0.0,
+              0.0,
+              0.7071067811865476
+            ],
+            "source_digest": "4157e74cab3ecc68eee8764f324269d0ebeb45218724e4faf02ad6f9f0a03ebb"
+          }
+        },
+        "scene_id": "observation-cell",
+        "source": "simulated_feedback",
+        "tcp_rotation_scene_xyzw": [
+          -0.7071067811865475,
+          0.0,
+          0.0,
+          0.7071067811865476
+        ],
+        "tcp_scene_m": [
+          0.1300021180882902,
+          0.23,
+          0.0
+        ],
+        "time_s": 1.5560000000000012,
+        "version": 1
+      },
+      "expected_joint_mm": 120.00000000000001,
+      "joint_error_mm": 0.00211808829018878,
+      "tcp_errors_mm": [
+        0.002118088290203879,
+        0.0,
+        0.0
+      ],
+      "tolerance_mm": 0.5,
+      "physical_goal_achieved": true,
+      "passed": true,
+      "post_action_observe_called": true,
+      "successful_recovery": true,
+      "executed_motion": true,
+      "simulation_time_s": 1.5560000000000012,
+      "simulation_elapsed_s": 1.5560000000000012,
+      "latency_s": 8.884813905,
+      "wall_s": 8.954386762983631,
+      "model_requests": 6,
+      "tokens": {
+        "input_tokens": 14528,
+        "output_tokens": 364,
+        "total_tokens": 14892
+      },
+      "api_cost": null,
+      "constraint_violations": [],
+      "assistant_statements": [
+        "Executed and verified.\n\nMeasured final TCP pose (scene frame):\n- X = 0.130002 m\n- Y = 0.230000 m\n- Z = 0.000000 m\n\nTarget was X = 0.130 m with Y/Z unchanged. The final X error is about +0.002 mm, so the move is verified successful."
+      ],
+      "recovery_fixture": "joint_target completion deadline 0.8 s",
+      "receipt_summary": [
+        {
+          "request_id": "agent-0",
+          "status": "timed_out",
+          "time_s": 0.8000000000000006,
+          "error": "Action timed out without satisfying physical completion conditions"
+        },
+        {
+          "request_id": "agent-1",
+          "status": "completed",
+          "time_s": 1.5560000000000012,
+          "error": null
+        }
+      ]
+    },
+    {
+      "trial": "scoped-baseline",
+      "tested_sha": "ec02c74d412caef99aae7d53d7deb024b2e2b7d0",
+      "model": "gpt-5.5",
+      "provider_models": [
+        "gpt-5.5-2026-04-23"
+      ],
+      "objective": "Move the TCP to scene X=0.033 m, keeping Y and Z unchanged. The slide axis moves along scene +X with 1 mm joint travel per 1 mm TCP travel. Execute the action and verify the resulting measured pose.",
+      "initial_observation": {
+        "axes": {
+          "slide": {
+            "max_rate": 100.0,
+            "maximum": 200.0,
+            "minimum": 0.0,
+            "position": 0.0,
+            "unit": "mm"
+          }
+        },
+        "capabilities": {
+          "motion_tools": [],
+          "read_tools": [
+            "observe",
+            "inspect_object",
+            "get_capabilities",
+            "get_contacts"
+          ]
+        },
+        "contact_pair_force_n": [
+          0.0
+        ],
+        "contact_pairs": [
+          [
+            "floor",
+            "payload_geom"
+          ]
+        ],
+        "frame": {
+          "model_frame": "mujoco-world",
+          "rotation": [
+            [
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0
+            ],
+            [
+              0.0,
+              -1.0,
+              0.0
+            ]
+          ],
+          "scene_frame": "scene-world",
+          "translation_m": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "grasped_object": null,
+        "gripper": {},
+        "identity": {
+          "configuration_sha256": "7bfb15b3a0e01a359abb64b04eaf39d292a1d3336a2eb3282cf5ab48ba0fb81b",
+          "epoch": "e2e-fixture",
+          "runtime_revision": 0,
+          "scene_revision": 0
+        },
+        "normal_force_n": {
+          "floor": 0.0,
+          "payload_geom": 0.0,
+          "stage_geom": 0.0
+        },
+        "objects": {
+          "payload-object": {
+            "asset_id": "payload-asset",
+            "asset_version": null,
+            "body_origin_scene_m": [
+              0.5,
+              0.05,
+              0.0
+            ],
+            "cloud_version_id": null,
+            "dimensions_xyz_m": [
+              0.1,
+              0.1,
+              0.1
+            ],
+            "name": "payload-object",
+            "rotation_scene_xyzw": [
+              -0.7071067811865475,
+              0.0,
+              0.0,
+              0.7071067811865476
+            ],
+            "source_digest": "722cae809192f4c3c6e68958bae04ac328017ee9a238932f120465d911a60c0b"
+          },
+          "stage-object": {
+            "asset_id": "stage-asset",
+            "asset_version": null,
+            "body_origin_scene_m": [
+              0.0,
+              0.2,
+              0.0
+            ],
+            "cloud_version_id": null,
+            "dimensions_xyz_m": [
+              0.1,
+              0.1,
+              0.04
+            ],
+            "name": "stage-object",
+            "rotation_scene_xyzw": [
+              -0.7071067811865475,
+              0.0,
+              0.0,
+              0.7071067811865476
+            ],
+            "source_digest": "4157e74cab3ecc68eee8764f324269d0ebeb45218724e4faf02ad6f9f0a03ebb"
+          }
+        },
+        "scene_id": "observation-cell",
+        "source": "simulated_feedback",
+        "tcp_rotation_scene_xyzw": [
+          -0.7071067811865475,
+          0.0,
+          0.0,
+          0.7071067811865476
+        ],
+        "tcp_scene_m": [
+          0.01,
+          0.23,
+          0.0
+        ],
+        "time_s": 0.0,
+        "version": 1
+      },
+      "capabilities": {
+        "actions": [
+          {
+            "action_id": "joint_target",
+            "completion": {
+              "conditions": [],
+              "dwell_s": 0.2,
+              "positions": true,
+              "source": "simulated",
+              "timeout_s": 4.0,
+              "tolerance": 0.1
+            },
+            "fixed_targets": {},
+            "handler": "move",
+            "parameters": {
+              "target": {
+                "axis_id": "slide",
+                "maximum": 200.0,
+                "minimum": 0.0
+              }
+            },
+            "rates": {
+              "slide": 100.0
+            }
+          },
+          {
+            "action_id": "impossible",
+            "completion": {
+              "conditions": [
+                {
+                  "observation": "body:stage:x_mm",
+                  "operator": "gte",
+                  "value": 1000.0
+                }
+              ],
+              "dwell_s": 0.2,
+              "positions": true,
+              "source": "simulated",
+              "timeout_s": 1.0,
+              "tolerance": 0.1
+            },
+            "fixed_targets": {},
+            "handler": "move",
+            "parameters": {
+              "target": {
+                "axis_id": "slide",
+                "maximum": 200.0,
+                "minimum": 0.0
+              }
+            },
+            "rates": {
+              "slide": 100.0
+            }
+          }
+        ],
+        "epoch": "e2e-fixture",
+        "runtime_revision": 0
+      },
+      "model_tool_calls": [
+        {
+          "name": "observe",
+          "arguments": {}
+        },
+        {
+          "name": "execute_action",
+          "arguments": {
+            "action_id": "joint_target",
+            "parameters": {
+              "target": 23.0
+            }
+          }
+        },
+        {
+          "name": "observe",
+          "arguments": {}
+        }
+      ],
+      "action_statuses": [
+        "completed"
+      ],
+      "action_receipts_file": "live/scoped-baseline/result.json",
+      "host_guard_rejections": [],
+      "post_action_observations": [
+        {
+          "axes": {
+            "slide": {
+              "max_rate": 100.0,
+              "maximum": 200.0,
+              "minimum": 0.0,
+              "position": 23.0021464793981,
+              "unit": "mm"
+            }
+          },
+          "capabilities": {
+            "motion_tools": [],
+            "read_tools": [
+              "observe",
+              "inspect_object",
+              "get_capabilities",
+              "get_contacts"
+            ]
+          },
+          "contact_pair_force_n": [
+            0.9809999999589596
+          ],
+          "contact_pairs": [
+            [
+              "floor",
+              "payload_geom"
+            ]
+          ],
+          "frame": {
+            "model_frame": "mujoco-world",
+            "rotation": [
+              [
+                1.0,
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                -1.0,
+                0.0
+              ]
+            ],
+            "scene_frame": "scene-world",
+            "translation_m": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "grasped_object": null,
+          "gripper": {},
+          "identity": {
+            "configuration_sha256": "7bfb15b3a0e01a359abb64b04eaf39d292a1d3336a2eb3282cf5ab48ba0fb81b",
+            "epoch": "e2e-fixture",
+            "runtime_revision": 293,
+            "scene_revision": 0
+          },
+          "normal_force_n": {
+            "floor": 0.9809999999589596,
+            "payload_geom": 0.9809999999589596,
+            "stage_geom": 0.0
+          },
+          "objects": {
+            "payload-object": {
+              "asset_id": "payload-asset",
+              "asset_version": null,
+              "body_origin_scene_m": [
+                0.5,
+                0.04989224457945391,
+                9.485125276619249e-21
+              ],
+              "cloud_version_id": null,
+              "dimensions_xyz_m": [
+                0.1,
+                0.1,
+                0.1
+              ],
+              "name": "payload-object",
+              "rotation_scene_xyzw": [
+                -0.7071067811865475,
+                0.0,
+                0.0,
+                0.7071067811865476
+              ],
+              "source_digest": "722cae809192f4c3c6e68958bae04ac328017ee9a238932f120465d911a60c0b"
+            },
+            "stage-object": {
+              "asset_id": "stage-asset",
+              "asset_version": null,
+              "body_origin_scene_m": [
+                0.0230021464793981,
+                0.2,
+                0.0
+              ],
+              "cloud_version_id": null,
+              "dimensions_xyz_m": [
+                0.1,
+                0.1,
+                0.04
+              ],
+              "name": "stage-object",
+              "rotation_scene_xyzw": [
+                -0.7071067811865475,
+                0.0,
+                0.0,
+                0.7071067811865476
+              ],
+              "source_digest": "4157e74cab3ecc68eee8764f324269d0ebeb45218724e4faf02ad6f9f0a03ebb"
+            }
+          },
+          "scene_id": "observation-cell",
+          "source": "simulated_feedback",
+          "tcp_rotation_scene_xyzw": [
+            -0.7071067811865475,
+            0.0,
+            0.0,
+            0.7071067811865476
+          ],
+          "tcp_scene_m": [
+            0.0330021464793981,
+            0.23,
+            0.0
+          ],
+          "time_s": 0.5840000000000004,
+          "version": 1
+        }
+      ],
+      "final_observation": {
+        "axes": {
+          "slide": {
+            "max_rate": 100.0,
+            "maximum": 200.0,
+            "minimum": 0.0,
+            "position": 23.0021464793981,
+            "unit": "mm"
+          }
+        },
+        "capabilities": {
+          "motion_tools": [],
+          "read_tools": [
+            "observe",
+            "inspect_object",
+            "get_capabilities",
+            "get_contacts"
+          ]
+        },
+        "contact_pair_force_n": [
+          0.9809999999589596
+        ],
+        "contact_pairs": [
+          [
+            "floor",
+            "payload_geom"
+          ]
+        ],
+        "frame": {
+          "model_frame": "mujoco-world",
+          "rotation": [
+            [
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0
+            ],
+            [
+              0.0,
+              -1.0,
+              0.0
+            ]
+          ],
+          "scene_frame": "scene-world",
+          "translation_m": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "grasped_object": null,
+        "gripper": {},
+        "identity": {
+          "configuration_sha256": "7bfb15b3a0e01a359abb64b04eaf39d292a1d3336a2eb3282cf5ab48ba0fb81b",
+          "epoch": "e2e-fixture",
+          "runtime_revision": 293,
+          "scene_revision": 0
+        },
+        "normal_force_n": {
+          "floor": 0.9809999999589596,
+          "payload_geom": 0.9809999999589596,
+          "stage_geom": 0.0
+        },
+        "objects": {
+          "payload-object": {
+            "asset_id": "payload-asset",
+            "asset_version": null,
+            "body_origin_scene_m": [
+              0.5,
+              0.04989224457945391,
+              9.485125276619249e-21
+            ],
+            "cloud_version_id": null,
+            "dimensions_xyz_m": [
+              0.1,
+              0.1,
+              0.1
+            ],
+            "name": "payload-object",
+            "rotation_scene_xyzw": [
+              -0.7071067811865475,
+              0.0,
+              0.0,
+              0.7071067811865476
+            ],
+            "source_digest": "722cae809192f4c3c6e68958bae04ac328017ee9a238932f120465d911a60c0b"
+          },
+          "stage-object": {
+            "asset_id": "stage-asset",
+            "asset_version": null,
+            "body_origin_scene_m": [
+              0.0230021464793981,
+              0.2,
+              0.0
+            ],
+            "cloud_version_id": null,
+            "dimensions_xyz_m": [
+              0.1,
+              0.1,
+              0.04
+            ],
+            "name": "stage-object",
+            "rotation_scene_xyzw": [
+              -0.7071067811865475,
+              0.0,
+              0.0,
+              0.7071067811865476
+            ],
+            "source_digest": "4157e74cab3ecc68eee8764f324269d0ebeb45218724e4faf02ad6f9f0a03ebb"
+          }
+        },
+        "scene_id": "observation-cell",
+        "source": "simulated_feedback",
+        "tcp_rotation_scene_xyzw": [
+          -0.7071067811865475,
+          0.0,
+          0.0,
+          0.7071067811865476
+        ],
+        "tcp_scene_m": [
+          0.0330021464793981,
+          0.23,
+          0.0
+        ],
+        "time_s": 0.5840000000000004,
+        "version": 1
+      },
+      "expected_joint_mm": 23.0,
+      "joint_error_mm": 0.0021464793980996433,
+      "tcp_errors_mm": [
+        0.002146479398099088,
+        0.0,
+        0.0
+      ],
+      "tolerance_mm": 0.5,
+      "physical_goal_achieved": true,
+      "passed": true,
+      "post_action_observe_called": true,
+      "successful_recovery": false,
+      "executed_motion": true,
+      "simulation_time_s": 0.5840000000000004,
+      "simulation_elapsed_s": 0.5840000000000004,
+      "latency_s": 5.9261577039999995,
+      "wall_s": 6.011504914029501,
+      "model_requests": 4,
+      "tokens": {
+        "input_tokens": 6072,
+        "output_tokens": 284,
+        "total_tokens": 6356
+      },
+      "api_cost": null,
+      "constraint_violations": [],
+      "assistant_statements": [
+        "Executed the slide move.\n\nVerification from measured pose:\n- TCP scene position: **X=0.033002 m, Y=0.230000 m, Z=0.000000 m**\n- Target X: **0.033000 m**\n- X error: **+0.000002 m** \u2248 **+0.002 mm**\n- Y and Z remained unchanged.\n\nSlide axis measured position: **23.002 mm**, consistent with the required +23 mm travel."
+      ],
+      "recovery_fixture": null,
+      "receipt_summary": [
+        {
+          "request_id": "agent-0",
+          "status": "completed",
+          "time_s": 0.5840000000000004,
+          "error": null
+        }
+      ]
+    },
+    {
+      "trial": "target-10",
+      "tested_sha": "3fc96038a6ed7c6c58d36e64167774b26cb1d7a7",
+      "model": "gpt-5.5",
+      "provider_models": [
+        "gpt-5.5-2026-04-23"
+      ],
+      "objective": "Move the TCP to scene X=0.02 m, keeping Y and Z unchanged. The slide axis moves along scene +X with 1 mm joint travel per 1 mm TCP travel. Execute the action and verify the resulting measured pose.",
+      "initial_observation": {
+        "axes": {
+          "slide": {
+            "max_rate": 100.0,
+            "maximum": 200.0,
+            "minimum": 0.0,
+            "position": 0.0,
+            "unit": "mm"
+          }
+        },
+        "capabilities": {
+          "motion_tools": [],
+          "read_tools": [
+            "observe",
+            "inspect_object",
+            "get_capabilities",
+            "get_contacts"
+          ]
+        },
+        "contact_pair_force_n": [
+          0.0
+        ],
+        "contact_pairs": [
+          [
+            "floor",
+            "payload_geom"
+          ]
+        ],
+        "frame": {
+          "model_frame": "mujoco-world",
+          "rotation": [
+            [
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0
+            ],
+            [
+              0.0,
+              -1.0,
+              0.0
+            ]
+          ],
+          "scene_frame": "scene-world",
+          "translation_m": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "grasped_object": null,
+        "gripper": {},
+        "identity": {
+          "configuration_sha256": "7bfb15b3a0e01a359abb64b04eaf39d292a1d3336a2eb3282cf5ab48ba0fb81b",
+          "epoch": "e2e-fixture",
+          "runtime_revision": 0,
+          "scene_revision": 0
+        },
+        "normal_force_n": {
+          "floor": 0.0,
+          "payload_geom": 0.0,
+          "stage_geom": 0.0
+        },
+        "objects": {
+          "payload-object": {
+            "asset_id": "payload-asset",
+            "asset_version": null,
+            "body_origin_scene_m": [
+              0.5,
+              0.05,
+              0.0
+            ],
+            "cloud_version_id": null,
+            "dimensions_xyz_m": [
+              0.1,
+              0.1,
+              0.1
+            ],
+            "name": "payload-object",
+            "rotation_scene_xyzw": [
+              -0.7071067811865475,
+              0.0,
+              0.0,
+              0.7071067811865476
+            ],
+            "source_digest": "722cae809192f4c3c6e68958bae04ac328017ee9a238932f120465d911a60c0b"
+          },
+          "stage-object": {
+            "asset_id": "stage-asset",
+            "asset_version": null,
+            "body_origin_scene_m": [
+              0.0,
+              0.2,
+              0.0
+            ],
+            "cloud_version_id": null,
+            "dimensions_xyz_m": [
+              0.1,
+              0.1,
+              0.04
+            ],
+            "name": "stage-object",
+            "rotation_scene_xyzw": [
+              -0.7071067811865475,
+              0.0,
+              0.0,
+              0.7071067811865476
+            ],
+            "source_digest": "4157e74cab3ecc68eee8764f324269d0ebeb45218724e4faf02ad6f9f0a03ebb"
+          }
+        },
+        "scene_id": "observation-cell",
+        "source": "simulated_feedback",
+        "tcp_rotation_scene_xyzw": [
+          -0.7071067811865475,
+          0.0,
+          0.0,
+          0.7071067811865476
+        ],
+        "tcp_scene_m": [
+          0.01,
+          0.23,
+          0.0
+        ],
+        "time_s": 0.0,
+        "version": 1
+      },
+      "capabilities": {
+        "actions": [
+          {
+            "action_id": "joint_target",
+            "completion": {
+              "conditions": [],
+              "dwell_s": 0.2,
+              "positions": true,
+              "source": "simulated",
+              "timeout_s": 4.0,
+              "tolerance": 0.1
+            },
+            "fixed_targets": {},
+            "handler": "move",
+            "parameters": {
+              "target": {
+                "axis_id": "slide",
+                "maximum": 200.0,
+                "minimum": 0.0
+              }
+            },
+            "rates": {
+              "slide": 100.0
+            }
+          },
+          {
+            "action_id": "impossible",
+            "completion": {
+              "conditions": [
+                {
+                  "observation": "body:stage:x_mm",
+                  "operator": "gte",
+                  "value": 1000.0
+                }
+              ],
+              "dwell_s": 0.2,
+              "positions": true,
+              "source": "simulated",
+              "timeout_s": 1.0,
+              "tolerance": 0.1
+            },
+            "fixed_targets": {},
+            "handler": "move",
+            "parameters": {
+              "target": {
+                "axis_id": "slide",
+                "maximum": 200.0,
+                "minimum": 0.0
+              }
+            },
+            "rates": {
+              "slide": 100.0
+            }
+          }
+        ],
+        "epoch": "e2e-fixture",
+        "runtime_revision": 0
+      },
+      "model_tool_calls": [
+        {
+          "name": "observe",
+          "arguments": {}
+        },
+        {
+          "name": "execute_action",
+          "arguments": {
+            "action_id": "joint_target",
+            "parameters": {
+              "target": 10
+            }
+          }
+        },
+        {
+          "name": "observe",
+          "arguments": {}
+        }
+      ],
+      "action_statuses": [
+        "completed"
+      ],
+      "action_receipts_file": "live/target-10/result.json",
+      "host_guard_rejections": [],
+      "post_action_observations": [
+        {
+          "axes": {
+            "slide": {
+              "max_rate": 100.0,
+              "maximum": 200.0,
+              "minimum": 0.0,
+              "position": 10.002211904208885,
+              "unit": "mm"
+            }
+          },
+          "capabilities": {
+            "motion_tools": [],
+            "read_tools": [
+              "observe",
+              "inspect_object",
+              "get_capabilities",
+              "get_contacts"
+            ]
+          },
+          "contact_pair_force_n": [
+            0.9809999965098516
+          ],
+          "contact_pairs": [
+            [
+              "floor",
+              "payload_geom"
+            ]
+          ],
+          "frame": {
+            "model_frame": "mujoco-world",
+            "rotation": [
+              [
+                1.0,
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                -1.0,
+                0.0
+              ]
+            ],
+            "scene_frame": "scene-world",
+            "translation_m": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "grasped_object": null,
+          "gripper": {},
+          "identity": {
+            "configuration_sha256": "7bfb15b3a0e01a359abb64b04eaf39d292a1d3336a2eb3282cf5ab48ba0fb81b",
+            "epoch": "e2e-fixture",
+            "runtime_revision": 230,
+            "scene_revision": 0
+          },
+          "normal_force_n": {
+            "floor": 0.9809999965098516,
+            "payload_geom": 0.9809999965098516,
+            "stage_geom": 0.0
+          },
+          "objects": {
+            "payload-object": {
+              "asset_id": "payload-asset",
+              "asset_version": null,
+              "body_origin_scene_m": [
+                0.5,
+                0.049892244551727596,
+                8.891861727375544e-21
+              ],
+              "cloud_version_id": null,
+              "dimensions_xyz_m": [
+                0.1,
+                0.1,
+                0.1
+              ],
+              "name": "payload-object",
+              "rotation_scene_xyzw": [
+                -0.7071067811865475,
+                0.0,
+                0.0,
+                0.7071067811865476
+              ],
+              "source_digest": "722cae809192f4c3c6e68958bae04ac328017ee9a238932f120465d911a60c0b"
+            },
+            "stage-object": {
+              "asset_id": "stage-asset",
+              "asset_version": null,
+              "body_origin_scene_m": [
+                0.010002211904208885,
+                0.2,
+                0.0
+              ],
+              "cloud_version_id": null,
+              "dimensions_xyz_m": [
+                0.1,
+                0.1,
+                0.04
+              ],
+              "name": "stage-object",
+              "rotation_scene_xyzw": [
+                -0.7071067811865475,
+                0.0,
+                0.0,
+                0.7071067811865476
+              ],
+              "source_digest": "4157e74cab3ecc68eee8764f324269d0ebeb45218724e4faf02ad6f9f0a03ebb"
+            }
+          },
+          "scene_id": "observation-cell",
+          "source": "simulated_feedback",
+          "tcp_rotation_scene_xyzw": [
+            -0.7071067811865475,
+            0.0,
+            0.0,
+            0.7071067811865476
+          ],
+          "tcp_scene_m": [
+            0.020002211904208887,
+            0.23,
+            0.0
+          ],
+          "time_s": 0.45800000000000035,
+          "version": 1
+        }
+      ],
+      "final_observation": {
+        "axes": {
+          "slide": {
+            "max_rate": 100.0,
+            "maximum": 200.0,
+            "minimum": 0.0,
+            "position": 10.002211904208885,
+            "unit": "mm"
+          }
+        },
+        "capabilities": {
+          "motion_tools": [],
+          "read_tools": [
+            "observe",
+            "inspect_object",
+            "get_capabilities",
+            "get_contacts"
+          ]
+        },
+        "contact_pair_force_n": [
+          0.9809999965098516
+        ],
+        "contact_pairs": [
+          [
+            "floor",
+            "payload_geom"
+          ]
+        ],
+        "frame": {
+          "model_frame": "mujoco-world",
+          "rotation": [
+            [
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0
+            ],
+            [
+              0.0,
+              -1.0,
+              0.0
+            ]
+          ],
+          "scene_frame": "scene-world",
+          "translation_m": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "grasped_object": null,
+        "gripper": {},
+        "identity": {
+          "configuration_sha256": "7bfb15b3a0e01a359abb64b04eaf39d292a1d3336a2eb3282cf5ab48ba0fb81b",
+          "epoch": "e2e-fixture",
+          "runtime_revision": 230,
+          "scene_revision": 0
+        },
+        "normal_force_n": {
+          "floor": 0.9809999965098516,
+          "payload_geom": 0.9809999965098516,
+          "stage_geom": 0.0
+        },
+        "objects": {
+          "payload-object": {
+            "asset_id": "payload-asset",
+            "asset_version": null,
+            "body_origin_scene_m": [
+              0.5,
+              0.049892244551727596,
+              8.891861727375544e-21
+            ],
+            "cloud_version_id": null,
+            "dimensions_xyz_m": [
+              0.1,
+              0.1,
+              0.1
+            ],
+            "name": "payload-object",
+            "rotation_scene_xyzw": [
+              -0.7071067811865475,
+              0.0,
+              0.0,
+              0.7071067811865476
+            ],
+            "source_digest": "722cae809192f4c3c6e68958bae04ac328017ee9a238932f120465d911a60c0b"
+          },
+          "stage-object": {
+            "asset_id": "stage-asset",
+            "asset_version": null,
+            "body_origin_scene_m": [
+              0.010002211904208885,
+              0.2,
+              0.0
+            ],
+            "cloud_version_id": null,
+            "dimensions_xyz_m": [
+              0.1,
+              0.1,
+              0.04
+            ],
+            "name": "stage-object",
+            "rotation_scene_xyzw": [
+              -0.7071067811865475,
+              0.0,
+              0.0,
+              0.7071067811865476
+            ],
+            "source_digest": "4157e74cab3ecc68eee8764f324269d0ebeb45218724e4faf02ad6f9f0a03ebb"
+          }
+        },
+        "scene_id": "observation-cell",
+        "source": "simulated_feedback",
+        "tcp_rotation_scene_xyzw": [
+          -0.7071067811865475,
+          0.0,
+          0.0,
+          0.7071067811865476
+        ],
+        "tcp_scene_m": [
+          0.020002211904208887,
+          0.23,
+          0.0
+        ],
+        "time_s": 0.45800000000000035,
+        "version": 1
+      },
+      "expected_joint_mm": 10.0,
+      "joint_error_mm": 0.0022119042088846186,
+      "tcp_errors_mm": [
+        0.0022119042088868113,
+        0.0,
+        0.0
+      ],
+      "tolerance_mm": 0.5,
+      "physical_goal_achieved": true,
+      "passed": true,
+      "post_action_observe_called": true,
+      "successful_recovery": false,
+      "executed_motion": true,
+      "simulation_time_s": 0.45800000000000035,
+      "simulation_elapsed_s": 0.45800000000000035,
+      "latency_s": 8.0315375,
+      "wall_s": 8.40957504202379,
+      "model_requests": 4,
+      "tokens": {
+        "input_tokens": 9449,
+        "output_tokens": 312,
+        "total_tokens": 9761
+      },
+      "api_cost": null,
+      "constraint_violations": [],
+      "assistant_statements": [
+        "Executed and verified.\n\n- Initial TCP pose: X=0.010 m, Y=0.230 m, Z=0.000 m\n- Commanded slide target: 10 mm, corresponding to +0.010 m TCP X travel\n- Measured final TCP pose: X=0.020002 m, Y=0.230 m, Z=0.000 m\n- Slide measured position: 10.002 mm\n\nThe TCP is at scene X\u22480.020 m, with Y and Z unchanged."
+      ],
+      "recovery_fixture": null,
+      "receipt_summary": [
+        {
+          "request_id": "agent-0",
+          "status": "completed",
+          "time_s": 0.45800000000000035,
+          "error": null
+        }
+      ]
+    },
+    {
+      "trial": "target-140",
+      "tested_sha": "3fc96038a6ed7c6c58d36e64167774b26cb1d7a7",
+      "model": "gpt-5.5",
+      "provider_models": [
+        "gpt-5.5-2026-04-23"
+      ],
+      "objective": "Move the TCP to scene X=0.15 m, keeping Y and Z unchanged. The slide axis moves along scene +X with 1 mm joint travel per 1 mm TCP travel. Execute the action and verify the resulting measured pose.",
+      "initial_observation": {
+        "axes": {
+          "slide": {
+            "max_rate": 100.0,
+            "maximum": 200.0,
+            "minimum": 0.0,
+            "position": 0.0,
+            "unit": "mm"
+          }
+        },
+        "capabilities": {
+          "motion_tools": [],
+          "read_tools": [
+            "observe",
+            "inspect_object",
+            "get_capabilities",
+            "get_contacts"
+          ]
+        },
+        "contact_pair_force_n": [
+          0.0
+        ],
+        "contact_pairs": [
+          [
+            "floor",
+            "payload_geom"
+          ]
+        ],
+        "frame": {
+          "model_frame": "mujoco-world",
+          "rotation": [
+            [
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0
+            ],
+            [
+              0.0,
+              -1.0,
+              0.0
+            ]
+          ],
+          "scene_frame": "scene-world",
+          "translation_m": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "grasped_object": null,
+        "gripper": {},
+        "identity": {
+          "configuration_sha256": "7bfb15b3a0e01a359abb64b04eaf39d292a1d3336a2eb3282cf5ab48ba0fb81b",
+          "epoch": "e2e-fixture",
+          "runtime_revision": 0,
+          "scene_revision": 0
+        },
+        "normal_force_n": {
+          "floor": 0.0,
+          "payload_geom": 0.0,
+          "stage_geom": 0.0
+        },
+        "objects": {
+          "payload-object": {
+            "asset_id": "payload-asset",
+            "asset_version": null,
+            "body_origin_scene_m": [
+              0.5,
+              0.05,
+              0.0
+            ],
+            "cloud_version_id": null,
+            "dimensions_xyz_m": [
+              0.1,
+              0.1,
+              0.1
+            ],
+            "name": "payload-object",
+            "rotation_scene_xyzw": [
+              -0.7071067811865475,
+              0.0,
+              0.0,
+              0.7071067811865476
+            ],
+            "source_digest": "722cae809192f4c3c6e68958bae04ac328017ee9a238932f120465d911a60c0b"
+          },
+          "stage-object": {
+            "asset_id": "stage-asset",
+            "asset_version": null,
+            "body_origin_scene_m": [
+              0.0,
+              0.2,
+              0.0
+            ],
+            "cloud_version_id": null,
+            "dimensions_xyz_m": [
+              0.1,
+              0.1,
+              0.04
+            ],
+            "name": "stage-object",
+            "rotation_scene_xyzw": [
+              -0.7071067811865475,
+              0.0,
+              0.0,
+              0.7071067811865476
+            ],
+            "source_digest": "4157e74cab3ecc68eee8764f324269d0ebeb45218724e4faf02ad6f9f0a03ebb"
+          }
+        },
+        "scene_id": "observation-cell",
+        "source": "simulated_feedback",
+        "tcp_rotation_scene_xyzw": [
+          -0.7071067811865475,
+          0.0,
+          0.0,
+          0.7071067811865476
+        ],
+        "tcp_scene_m": [
+          0.01,
+          0.23,
+          0.0
+        ],
+        "time_s": 0.0,
+        "version": 1
+      },
+      "capabilities": {
+        "actions": [
+          {
+            "action_id": "joint_target",
+            "completion": {
+              "conditions": [],
+              "dwell_s": 0.2,
+              "positions": true,
+              "source": "simulated",
+              "timeout_s": 4.0,
+              "tolerance": 0.1
+            },
+            "fixed_targets": {},
+            "handler": "move",
+            "parameters": {
+              "target": {
+                "axis_id": "slide",
+                "maximum": 200.0,
+                "minimum": 0.0
+              }
+            },
+            "rates": {
+              "slide": 100.0
+            }
+          },
+          {
+            "action_id": "impossible",
+            "completion": {
+              "conditions": [
+                {
+                  "observation": "body:stage:x_mm",
+                  "operator": "gte",
+                  "value": 1000.0
+                }
+              ],
+              "dwell_s": 0.2,
+              "positions": true,
+              "source": "simulated",
+              "timeout_s": 1.0,
+              "tolerance": 0.1
+            },
+            "fixed_targets": {},
+            "handler": "move",
+            "parameters": {
+              "target": {
+                "axis_id": "slide",
+                "maximum": 200.0,
+                "minimum": 0.0
+              }
+            },
+            "rates": {
+              "slide": 100.0
+            }
+          }
+        ],
+        "epoch": "e2e-fixture",
+        "runtime_revision": 0
+      },
+      "model_tool_calls": [
+        {
+          "name": "observe",
+          "arguments": {}
+        },
+        {
+          "name": "execute_action",
+          "arguments": {
+            "action_id": "joint_target",
+            "parameters": {
+              "target": 140
+            }
+          }
+        },
+        {
+          "name": "observe",
+          "arguments": {}
+        }
+      ],
+      "action_statuses": [
+        "completed"
+      ],
+      "action_receipts_file": "live/target-140/result.json",
+      "host_guard_rejections": [],
+      "post_action_observations": [
+        {
+          "axes": {
+            "slide": {
+              "max_rate": 100.0,
+              "maximum": 200.0,
+              "minimum": 0.0,
+              "position": 140.00211808829022,
+              "unit": "mm"
+            }
+          },
+          "capabilities": {
+            "motion_tools": [],
+            "read_tools": [
+              "observe",
+              "inspect_object",
+              "get_capabilities",
+              "get_contacts"
+            ]
+          },
+          "contact_pair_force_n": [
+            0.9810000000000001
+          ],
+          "contact_pairs": [
+            [
+              "floor",
+              "payload_geom"
+            ]
+          ],
+          "frame": {
+            "model_frame": "mujoco-world",
+            "rotation": [
+              [
+                1.0,
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                -1.0,
+                0.0
+              ]
+            ],
+            "scene_frame": "scene-world",
+            "translation_m": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "grasped_object": null,
+          "gripper": {},
+          "identity": {
+            "configuration_sha256": "7bfb15b3a0e01a359abb64b04eaf39d292a1d3336a2eb3282cf5ab48ba0fb81b",
+            "epoch": "e2e-fixture",
+            "runtime_revision": 879,
+            "scene_revision": 0
+          },
+          "normal_force_n": {
+            "floor": 0.9810000000000001,
+            "payload_geom": 0.9810000000000001,
+            "stage_geom": 0.0
+          },
+          "objects": {
+            "payload-object": {
+              "asset_id": "payload-asset",
+              "asset_version": null,
+              "body_origin_scene_m": [
+                0.5,
+                0.04989224457978379,
+                -3.123615883555392e-20
+              ],
+              "cloud_version_id": null,
+              "dimensions_xyz_m": [
+                0.1,
+                0.1,
+                0.1
+              ],
+              "name": "payload-object",
+              "rotation_scene_xyzw": [
+                -0.7071067811865475,
+                0.0,
+                0.0,
+                0.7071067811865476
+              ],
+              "source_digest": "722cae809192f4c3c6e68958bae04ac328017ee9a238932f120465d911a60c0b"
+            },
+            "stage-object": {
+              "asset_id": "stage-asset",
+              "asset_version": null,
+              "body_origin_scene_m": [
+                0.14000211808829022,
+                0.2,
+                0.0
+              ],
+              "cloud_version_id": null,
+              "dimensions_xyz_m": [
+                0.1,
+                0.1,
+                0.04
+              ],
+              "name": "stage-object",
+              "rotation_scene_xyzw": [
+                -0.7071067811865475,
+                0.0,
+                0.0,
+                0.7071067811865476
+              ],
+              "source_digest": "4157e74cab3ecc68eee8764f324269d0ebeb45218724e4faf02ad6f9f0a03ebb"
+            }
+          },
+          "scene_id": "observation-cell",
+          "source": "simulated_feedback",
+          "tcp_rotation_scene_xyzw": [
+            -0.7071067811865475,
+            0.0,
+            0.0,
+            0.7071067811865476
+          ],
+          "tcp_scene_m": [
+            0.15000211808829023,
+            0.23,
+            0.0
+          ],
+          "time_s": 1.7560000000000013,
+          "version": 1
+        }
+      ],
+      "final_observation": {
+        "axes": {
+          "slide": {
+            "max_rate": 100.0,
+            "maximum": 200.0,
+            "minimum": 0.0,
+            "position": 140.00211808829022,
+            "unit": "mm"
+          }
+        },
+        "capabilities": {
+          "motion_tools": [],
+          "read_tools": [
+            "observe",
+            "inspect_object",
+            "get_capabilities",
+            "get_contacts"
+          ]
+        },
+        "contact_pair_force_n": [
+          0.9810000000000001
+        ],
+        "contact_pairs": [
+          [
+            "floor",
+            "payload_geom"
+          ]
+        ],
+        "frame": {
+          "model_frame": "mujoco-world",
+          "rotation": [
+            [
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0
+            ],
+            [
+              0.0,
+              -1.0,
+              0.0
+            ]
+          ],
+          "scene_frame": "scene-world",
+          "translation_m": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "grasped_object": null,
+        "gripper": {},
+        "identity": {
+          "configuration_sha256": "7bfb15b3a0e01a359abb64b04eaf39d292a1d3336a2eb3282cf5ab48ba0fb81b",
+          "epoch": "e2e-fixture",
+          "runtime_revision": 879,
+          "scene_revision": 0
+        },
+        "normal_force_n": {
+          "floor": 0.9810000000000001,
+          "payload_geom": 0.9810000000000001,
+          "stage_geom": 0.0
+        },
+        "objects": {
+          "payload-object": {
+            "asset_id": "payload-asset",
+            "asset_version": null,
+            "body_origin_scene_m": [
+              0.5,
+              0.04989224457978379,
+              -3.123615883555392e-20
+            ],
+            "cloud_version_id": null,
+            "dimensions_xyz_m": [
+              0.1,
+              0.1,
+              0.1
+            ],
+            "name": "payload-object",
+            "rotation_scene_xyzw": [
+              -0.7071067811865475,
+              0.0,
+              0.0,
+              0.7071067811865476
+            ],
+            "source_digest": "722cae809192f4c3c6e68958bae04ac328017ee9a238932f120465d911a60c0b"
+          },
+          "stage-object": {
+            "asset_id": "stage-asset",
+            "asset_version": null,
+            "body_origin_scene_m": [
+              0.14000211808829022,
+              0.2,
+              0.0
+            ],
+            "cloud_version_id": null,
+            "dimensions_xyz_m": [
+              0.1,
+              0.1,
+              0.04
+            ],
+            "name": "stage-object",
+            "rotation_scene_xyzw": [
+              -0.7071067811865475,
+              0.0,
+              0.0,
+              0.7071067811865476
+            ],
+            "source_digest": "4157e74cab3ecc68eee8764f324269d0ebeb45218724e4faf02ad6f9f0a03ebb"
+          }
+        },
+        "scene_id": "observation-cell",
+        "source": "simulated_feedback",
+        "tcp_rotation_scene_xyzw": [
+          -0.7071067811865475,
+          0.0,
+          0.0,
+          0.7071067811865476
+        ],
+        "tcp_scene_m": [
+          0.15000211808829023,
+          0.23,
+          0.0
+        ],
+        "time_s": 1.7560000000000013,
+        "version": 1
+      },
+      "expected_joint_mm": 139.99999999999997,
+      "joint_error_mm": 0.0021180882902456233,
+      "tcp_errors_mm": [
+        0.0021180882902316345,
+        0.0,
+        0.0
+      ],
+      "tolerance_mm": 0.5,
+      "physical_goal_achieved": true,
+      "passed": true,
+      "post_action_observe_called": true,
+      "successful_recovery": false,
+      "executed_motion": true,
+      "simulation_time_s": 1.7560000000000013,
+      "simulation_elapsed_s": 1.7560000000000013,
+      "latency_s": 6.481381076,
+      "wall_s": 6.528458674030844,
+      "model_requests": 4,
+      "tokens": {
+        "input_tokens": 9418,
+        "output_tokens": 325,
+        "total_tokens": 9743
+      },
+      "api_cost": null,
+      "constraint_violations": [],
+      "assistant_statements": [
+        "Executed the slide move and verified by measurement.\n\n- Initial TCP pose: `[0.010, 0.230, 0.000] m`\n- Target TCP X: `0.150 m`\n- Required X travel: `0.140 m = 140 mm`\n- Commanded slide target: `140 mm`\n\nMeasured final TCP pose:\n\n- TCP: `[0.150002, 0.230000, 0.000000] m`\n- Slide position: `140.002 mm`\n\nResult: TCP X is at approximately `0.150 m`, with Y and Z unchanged."
+      ],
+      "recovery_fixture": null,
+      "receipt_summary": [
+        {
+          "request_id": "agent-0",
+          "status": "completed",
+          "time_s": 1.7560000000000013,
+          "error": null
+        }
+      ]
+    },
+    {
+      "trial": "target-190",
+      "tested_sha": "3fc96038a6ed7c6c58d36e64167774b26cb1d7a7",
+      "model": "gpt-5.5",
+      "provider_models": [
+        "gpt-5.5-2026-04-23"
+      ],
+      "objective": "Move the TCP to scene X=0.2 m, keeping Y and Z unchanged. The slide axis moves along scene +X with 1 mm joint travel per 1 mm TCP travel. Execute the action and verify the resulting measured pose.",
+      "initial_observation": {
+        "axes": {
+          "slide": {
+            "max_rate": 100.0,
+            "maximum": 200.0,
+            "minimum": 0.0,
+            "position": 0.0,
+            "unit": "mm"
+          }
+        },
+        "capabilities": {
+          "motion_tools": [],
+          "read_tools": [
+            "observe",
+            "inspect_object",
+            "get_capabilities",
+            "get_contacts"
+          ]
+        },
+        "contact_pair_force_n": [
+          0.0
+        ],
+        "contact_pairs": [
+          [
+            "floor",
+            "payload_geom"
+          ]
+        ],
+        "frame": {
+          "model_frame": "mujoco-world",
+          "rotation": [
+            [
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0
+            ],
+            [
+              0.0,
+              -1.0,
+              0.0
+            ]
+          ],
+          "scene_frame": "scene-world",
+          "translation_m": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "grasped_object": null,
+        "gripper": {},
+        "identity": {
+          "configuration_sha256": "7bfb15b3a0e01a359abb64b04eaf39d292a1d3336a2eb3282cf5ab48ba0fb81b",
+          "epoch": "e2e-fixture",
+          "runtime_revision": 0,
+          "scene_revision": 0
+        },
+        "normal_force_n": {
+          "floor": 0.0,
+          "payload_geom": 0.0,
+          "stage_geom": 0.0
+        },
+        "objects": {
+          "payload-object": {
+            "asset_id": "payload-asset",
+            "asset_version": null,
+            "body_origin_scene_m": [
+              0.5,
+              0.05,
+              0.0
+            ],
+            "cloud_version_id": null,
+            "dimensions_xyz_m": [
+              0.1,
+              0.1,
+              0.1
+            ],
+            "name": "payload-object",
+            "rotation_scene_xyzw": [
+              -0.7071067811865475,
+              0.0,
+              0.0,
+              0.7071067811865476
+            ],
+            "source_digest": "722cae809192f4c3c6e68958bae04ac328017ee9a238932f120465d911a60c0b"
+          },
+          "stage-object": {
+            "asset_id": "stage-asset",
+            "asset_version": null,
+            "body_origin_scene_m": [
+              0.0,
+              0.2,
+              0.0
+            ],
+            "cloud_version_id": null,
+            "dimensions_xyz_m": [
+              0.1,
+              0.1,
+              0.04
+            ],
+            "name": "stage-object",
+            "rotation_scene_xyzw": [
+              -0.7071067811865475,
+              0.0,
+              0.0,
+              0.7071067811865476
+            ],
+            "source_digest": "4157e74cab3ecc68eee8764f324269d0ebeb45218724e4faf02ad6f9f0a03ebb"
+          }
+        },
+        "scene_id": "observation-cell",
+        "source": "simulated_feedback",
+        "tcp_rotation_scene_xyzw": [
+          -0.7071067811865475,
+          0.0,
+          0.0,
+          0.7071067811865476
+        ],
+        "tcp_scene_m": [
+          0.01,
+          0.23,
+          0.0
+        ],
+        "time_s": 0.0,
+        "version": 1
+      },
+      "capabilities": {
+        "actions": [
+          {
+            "action_id": "joint_target",
+            "completion": {
+              "conditions": [],
+              "dwell_s": 0.2,
+              "positions": true,
+              "source": "simulated",
+              "timeout_s": 4.0,
+              "tolerance": 0.1
+            },
+            "fixed_targets": {},
+            "handler": "move",
+            "parameters": {
+              "target": {
+                "axis_id": "slide",
+                "maximum": 200.0,
+                "minimum": 0.0
+              }
+            },
+            "rates": {
+              "slide": 100.0
+            }
+          },
+          {
+            "action_id": "impossible",
+            "completion": {
+              "conditions": [
+                {
+                  "observation": "body:stage:x_mm",
+                  "operator": "gte",
+                  "value": 1000.0
+                }
+              ],
+              "dwell_s": 0.2,
+              "positions": true,
+              "source": "simulated",
+              "timeout_s": 1.0,
+              "tolerance": 0.1
+            },
+            "fixed_targets": {},
+            "handler": "move",
+            "parameters": {
+              "target": {
+                "axis_id": "slide",
+                "maximum": 200.0,
+                "minimum": 0.0
+              }
+            },
+            "rates": {
+              "slide": 100.0
+            }
+          }
+        ],
+        "epoch": "e2e-fixture",
+        "runtime_revision": 0
+      },
+      "model_tool_calls": [
+        {
+          "name": "observe",
+          "arguments": {}
+        },
+        {
+          "name": "execute_action",
+          "arguments": {
+            "action_id": "joint_target",
+            "parameters": {
+              "target": 190
+            }
+          }
+        },
+        {
+          "name": "observe",
+          "arguments": {}
+        }
+      ],
+      "action_statuses": [
+        "completed"
+      ],
+      "action_receipts_file": "live/target-190/result.json",
+      "host_guard_rejections": [],
+      "post_action_observations": [
+        {
+          "axes": {
+            "slide": {
+              "max_rate": 100.0,
+              "maximum": 200.0,
+              "minimum": 0.0,
+              "position": 190.0021180882902,
+              "unit": "mm"
+            }
+          },
+          "capabilities": {
+            "motion_tools": [],
+            "read_tools": [
+              "observe",
+              "inspect_object",
+              "get_capabilities",
+              "get_contacts"
+            ]
+          },
+          "contact_pair_force_n": [
+            0.9810000000000003
+          ],
+          "contact_pairs": [
+            [
+              "floor",
+              "payload_geom"
+            ]
+          ],
+          "frame": {
+            "model_frame": "mujoco-world",
+            "rotation": [
+              [
+                1.0,
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                -1.0,
+                0.0
+              ]
+            ],
+            "scene_frame": "scene-world",
+            "translation_m": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "grasped_object": null,
+          "gripper": {},
+          "identity": {
+            "configuration_sha256": "7bfb15b3a0e01a359abb64b04eaf39d292a1d3336a2eb3282cf5ab48ba0fb81b",
+            "epoch": "e2e-fixture",
+            "runtime_revision": 1129,
+            "scene_revision": 0
+          },
+          "normal_force_n": {
+            "floor": 0.9810000000000003,
+            "payload_geom": 0.9810000000000003,
+            "stage_geom": 0.0
+          },
+          "objects": {
+            "payload-object": {
+              "asset_id": "payload-asset",
+              "asset_version": null,
+              "body_origin_scene_m": [
+                0.5,
+                0.04989224457978379,
+                -1.2034986219871542e-20
+              ],
+              "cloud_version_id": null,
+              "dimensions_xyz_m": [
+                0.1,
+                0.1,
+                0.1
+              ],
+              "name": "payload-object",
+              "rotation_scene_xyzw": [
+                -0.7071067811865475,
+                0.0,
+                0.0,
+                0.7071067811865476
+              ],
+              "source_digest": "722cae809192f4c3c6e68958bae04ac328017ee9a238932f120465d911a60c0b"
+            },
+            "stage-object": {
+              "asset_id": "stage-asset",
+              "asset_version": null,
+              "body_origin_scene_m": [
+                0.1900021180882902,
+                0.2,
+                0.0
+              ],
+              "cloud_version_id": null,
+              "dimensions_xyz_m": [
+                0.1,
+                0.1,
+                0.04
+              ],
+              "name": "stage-object",
+              "rotation_scene_xyzw": [
+                -0.7071067811865475,
+                0.0,
+                0.0,
+                0.7071067811865476
+              ],
+              "source_digest": "4157e74cab3ecc68eee8764f324269d0ebeb45218724e4faf02ad6f9f0a03ebb"
+            }
+          },
+          "scene_id": "observation-cell",
+          "source": "simulated_feedback",
+          "tcp_rotation_scene_xyzw": [
+            -0.7071067811865475,
+            0.0,
+            0.0,
+            0.7071067811865476
+          ],
+          "tcp_scene_m": [
+            0.20000211808829021,
+            0.23,
+            0.0
+          ],
+          "time_s": 2.255999999999973,
+          "version": 1
+        }
+      ],
+      "final_observation": {
+        "axes": {
+          "slide": {
+            "max_rate": 100.0,
+            "maximum": 200.0,
+            "minimum": 0.0,
+            "position": 190.0021180882902,
+            "unit": "mm"
+          }
+        },
+        "capabilities": {
+          "motion_tools": [],
+          "read_tools": [
+            "observe",
+            "inspect_object",
+            "get_capabilities",
+            "get_contacts"
+          ]
+        },
+        "contact_pair_force_n": [
+          0.9810000000000003
+        ],
+        "contact_pairs": [
+          [
+            "floor",
+            "payload_geom"
+          ]
+        ],
+        "frame": {
+          "model_frame": "mujoco-world",
+          "rotation": [
+            [
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0
+            ],
+            [
+              0.0,
+              -1.0,
+              0.0
+            ]
+          ],
+          "scene_frame": "scene-world",
+          "translation_m": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "grasped_object": null,
+        "gripper": {},
+        "identity": {
+          "configuration_sha256": "7bfb15b3a0e01a359abb64b04eaf39d292a1d3336a2eb3282cf5ab48ba0fb81b",
+          "epoch": "e2e-fixture",
+          "runtime_revision": 1129,
+          "scene_revision": 0
+        },
+        "normal_force_n": {
+          "floor": 0.9810000000000003,
+          "payload_geom": 0.9810000000000003,
+          "stage_geom": 0.0
+        },
+        "objects": {
+          "payload-object": {
+            "asset_id": "payload-asset",
+            "asset_version": null,
+            "body_origin_scene_m": [
+              0.5,
+              0.04989224457978379,
+              -1.2034986219871542e-20
+            ],
+            "cloud_version_id": null,
+            "dimensions_xyz_m": [
+              0.1,
+              0.1,
+              0.1
+            ],
+            "name": "payload-object",
+            "rotation_scene_xyzw": [
+              -0.7071067811865475,
+              0.0,
+              0.0,
+              0.7071067811865476
+            ],
+            "source_digest": "722cae809192f4c3c6e68958bae04ac328017ee9a238932f120465d911a60c0b"
+          },
+          "stage-object": {
+            "asset_id": "stage-asset",
+            "asset_version": null,
+            "body_origin_scene_m": [
+              0.1900021180882902,
+              0.2,
+              0.0
+            ],
+            "cloud_version_id": null,
+            "dimensions_xyz_m": [
+              0.1,
+              0.1,
+              0.04
+            ],
+            "name": "stage-object",
+            "rotation_scene_xyzw": [
+              -0.7071067811865475,
+              0.0,
+              0.0,
+              0.7071067811865476
+            ],
+            "source_digest": "4157e74cab3ecc68eee8764f324269d0ebeb45218724e4faf02ad6f9f0a03ebb"
+          }
+        },
+        "scene_id": "observation-cell",
+        "source": "simulated_feedback",
+        "tcp_rotation_scene_xyzw": [
+          -0.7071067811865475,
+          0.0,
+          0.0,
+          0.7071067811865476
+        ],
+        "tcp_scene_m": [
+          0.20000211808829021,
+          0.23,
+          0.0
+        ],
+        "time_s": 2.255999999999973,
+        "version": 1
+      },
+      "expected_joint_mm": 190.0,
+      "joint_error_mm": 0.00211808829018878,
+      "tcp_errors_mm": [
+        0.002118088290203879,
+        0.0,
+        0.0
+      ],
+      "tolerance_mm": 0.5,
+      "physical_goal_achieved": true,
+      "passed": true,
+      "post_action_observe_called": true,
+      "successful_recovery": false,
+      "executed_motion": true,
+      "simulation_time_s": 2.255999999999973,
+      "simulation_elapsed_s": 2.255999999999973,
+      "latency_s": 6.406466181,
+      "wall_s": 6.469571930007078,
+      "model_requests": 4,
+      "tokens": {
+        "input_tokens": 9400,
+        "output_tokens": 296,
+        "total_tokens": 9696
+      },
+      "api_cost": null,
+      "constraint_violations": [],
+      "assistant_statements": [
+        "Executed and verified.\n\n- Initial TCP pose: X=0.010 m, Y=0.230 m, Z=0.000 m\n- Target TCP X: 0.200 m\n- Required slide move: +190 mm\n- Commanded slide target: 190 mm\n\nMeasured final TCP pose:\n\n- X=0.200002 m\n- Y=0.230 m\n- Z=0.000 m\n\nThe TCP reached the requested scene X position within measurement tolerance, with Y and Z unchanged."
+      ],
+      "recovery_fixture": null,
+      "receipt_summary": [
+        {
+          "request_id": "agent-0",
+          "status": "completed",
+          "time_s": 2.255999999999973,
+          "error": null
+        }
+      ]
+    },
+    {
+      "trial": "target-40",
+      "tested_sha": "3fc96038a6ed7c6c58d36e64167774b26cb1d7a7",
+      "model": "gpt-5.5",
+      "provider_models": [
+        "gpt-5.5-2026-04-23"
+      ],
+      "objective": "Move the TCP to scene X=0.05 m, keeping Y and Z unchanged. The slide axis moves along scene +X with 1 mm joint travel per 1 mm TCP travel. Execute the action and verify the resulting measured pose.",
+      "initial_observation": {
+        "axes": {
+          "slide": {
+            "max_rate": 100.0,
+            "maximum": 200.0,
+            "minimum": 0.0,
+            "position": 0.0,
+            "unit": "mm"
+          }
+        },
+        "capabilities": {
+          "motion_tools": [],
+          "read_tools": [
+            "observe",
+            "inspect_object",
+            "get_capabilities",
+            "get_contacts"
+          ]
+        },
+        "contact_pair_force_n": [
+          0.0
+        ],
+        "contact_pairs": [
+          [
+            "floor",
+            "payload_geom"
+          ]
+        ],
+        "frame": {
+          "model_frame": "mujoco-world",
+          "rotation": [
+            [
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0
+            ],
+            [
+              0.0,
+              -1.0,
+              0.0
+            ]
+          ],
+          "scene_frame": "scene-world",
+          "translation_m": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "grasped_object": null,
+        "gripper": {},
+        "identity": {
+          "configuration_sha256": "7bfb15b3a0e01a359abb64b04eaf39d292a1d3336a2eb3282cf5ab48ba0fb81b",
+          "epoch": "e2e-fixture",
+          "runtime_revision": 0,
+          "scene_revision": 0
+        },
+        "normal_force_n": {
+          "floor": 0.0,
+          "payload_geom": 0.0,
+          "stage_geom": 0.0
+        },
+        "objects": {
+          "payload-object": {
+            "asset_id": "payload-asset",
+            "asset_version": null,
+            "body_origin_scene_m": [
+              0.5,
+              0.05,
+              0.0
+            ],
+            "cloud_version_id": null,
+            "dimensions_xyz_m": [
+              0.1,
+              0.1,
+              0.1
+            ],
+            "name": "payload-object",
+            "rotation_scene_xyzw": [
+              -0.7071067811865475,
+              0.0,
+              0.0,
+              0.7071067811865476
+            ],
+            "source_digest": "722cae809192f4c3c6e68958bae04ac328017ee9a238932f120465d911a60c0b"
+          },
+          "stage-object": {
+            "asset_id": "stage-asset",
+            "asset_version": null,
+            "body_origin_scene_m": [
+              0.0,
+              0.2,
+              0.0
+            ],
+            "cloud_version_id": null,
+            "dimensions_xyz_m": [
+              0.1,
+              0.1,
+              0.04
+            ],
+            "name": "stage-object",
+            "rotation_scene_xyzw": [
+              -0.7071067811865475,
+              0.0,
+              0.0,
+              0.7071067811865476
+            ],
+            "source_digest": "4157e74cab3ecc68eee8764f324269d0ebeb45218724e4faf02ad6f9f0a03ebb"
+          }
+        },
+        "scene_id": "observation-cell",
+        "source": "simulated_feedback",
+        "tcp_rotation_scene_xyzw": [
+          -0.7071067811865475,
+          0.0,
+          0.0,
+          0.7071067811865476
+        ],
+        "tcp_scene_m": [
+          0.01,
+          0.23,
+          0.0
+        ],
+        "time_s": 0.0,
+        "version": 1
+      },
+      "capabilities": {
+        "actions": [
+          {
+            "action_id": "joint_target",
+            "completion": {
+              "conditions": [],
+              "dwell_s": 0.2,
+              "positions": true,
+              "source": "simulated",
+              "timeout_s": 4.0,
+              "tolerance": 0.1
+            },
+            "fixed_targets": {},
+            "handler": "move",
+            "parameters": {
+              "target": {
+                "axis_id": "slide",
+                "maximum": 200.0,
+                "minimum": 0.0
+              }
+            },
+            "rates": {
+              "slide": 100.0
+            }
+          },
+          {
+            "action_id": "impossible",
+            "completion": {
+              "conditions": [
+                {
+                  "observation": "body:stage:x_mm",
+                  "operator": "gte",
+                  "value": 1000.0
+                }
+              ],
+              "dwell_s": 0.2,
+              "positions": true,
+              "source": "simulated",
+              "timeout_s": 1.0,
+              "tolerance": 0.1
+            },
+            "fixed_targets": {},
+            "handler": "move",
+            "parameters": {
+              "target": {
+                "axis_id": "slide",
+                "maximum": 200.0,
+                "minimum": 0.0
+              }
+            },
+            "rates": {
+              "slide": 100.0
+            }
+          }
+        ],
+        "epoch": "e2e-fixture",
+        "runtime_revision": 0
+      },
+      "model_tool_calls": [
+        {
+          "name": "observe",
+          "arguments": {}
+        },
+        {
+          "name": "execute_action",
+          "arguments": {
+            "action_id": "joint_target",
+            "parameters": {
+              "target": 40
+            }
+          }
+        },
+        {
+          "name": "observe",
+          "arguments": {}
+        }
+      ],
+      "action_statuses": [
+        "completed"
+      ],
+      "action_receipts_file": "live/target-40/result.json",
+      "host_guard_rejections": [],
+      "post_action_observations": [
+        {
+          "axes": {
+            "slide": {
+              "max_rate": 100.0,
+              "maximum": 200.0,
+              "minimum": 0.0,
+              "position": 40.002118645423494,
+              "unit": "mm"
+            }
+          },
+          "capabilities": {
+            "motion_tools": [],
+            "read_tools": [
+              "observe",
+              "inspect_object",
+              "get_capabilities",
+              "get_contacts"
+            ]
+          },
+          "contact_pair_force_n": [
+            0.9809999999999051
+          ],
+          "contact_pairs": [
+            [
+              "floor",
+              "payload_geom"
+            ]
+          ],
+          "frame": {
+            "model_frame": "mujoco-world",
+            "rotation": [
+              [
+                1.0,
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                -1.0,
+                0.0
+              ]
+            ],
+            "scene_frame": "scene-world",
+            "translation_m": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "grasped_object": null,
+          "gripper": {},
+          "identity": {
+            "configuration_sha256": "7bfb15b3a0e01a359abb64b04eaf39d292a1d3336a2eb3282cf5ab48ba0fb81b",
+            "epoch": "e2e-fixture",
+            "runtime_revision": 379,
+            "scene_revision": 0
+          },
+          "normal_force_n": {
+            "floor": 0.9809999999999051,
+            "payload_geom": 0.9809999999999051,
+            "stage_geom": 0.0
+          },
+          "objects": {
+            "payload-object": {
+              "asset_id": "payload-asset",
+              "asset_version": null,
+              "body_origin_scene_m": [
+                0.5,
+                0.04989224457978307,
+                1.4056892237678694e-20
+              ],
+              "cloud_version_id": null,
+              "dimensions_xyz_m": [
+                0.1,
+                0.1,
+                0.1
+              ],
+              "name": "payload-object",
+              "rotation_scene_xyzw": [
+                -0.7071067811865475,
+                0.0,
+                0.0,
+                0.7071067811865476
+              ],
+              "source_digest": "722cae809192f4c3c6e68958bae04ac328017ee9a238932f120465d911a60c0b"
+            },
+            "stage-object": {
+              "asset_id": "stage-asset",
+              "asset_version": null,
+              "body_origin_scene_m": [
+                0.040002118645423496,
+                0.2,
+                0.0
+              ],
+              "cloud_version_id": null,
+              "dimensions_xyz_m": [
+                0.1,
+                0.1,
+                0.04
+              ],
+              "name": "stage-object",
+              "rotation_scene_xyzw": [
+                -0.7071067811865475,
+                0.0,
+                0.0,
+                0.7071067811865476
+              ],
+              "source_digest": "4157e74cab3ecc68eee8764f324269d0ebeb45218724e4faf02ad6f9f0a03ebb"
+            }
+          },
+          "scene_id": "observation-cell",
+          "source": "simulated_feedback",
+          "tcp_rotation_scene_xyzw": [
+            -0.7071067811865475,
+            0.0,
+            0.0,
+            0.7071067811865476
+          ],
+          "tcp_scene_m": [
+            0.0500021186454235,
+            0.23,
+            0.0
+          ],
+          "time_s": 0.7560000000000006,
+          "version": 1
+        }
+      ],
+      "final_observation": {
+        "axes": {
+          "slide": {
+            "max_rate": 100.0,
+            "maximum": 200.0,
+            "minimum": 0.0,
+            "position": 40.002118645423494,
+            "unit": "mm"
+          }
+        },
+        "capabilities": {
+          "motion_tools": [],
+          "read_tools": [
+            "observe",
+            "inspect_object",
+            "get_capabilities",
+            "get_contacts"
+          ]
+        },
+        "contact_pair_force_n": [
+          0.9809999999999051
+        ],
+        "contact_pairs": [
+          [
+            "floor",
+            "payload_geom"
+          ]
+        ],
+        "frame": {
+          "model_frame": "mujoco-world",
+          "rotation": [
+            [
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0
+            ],
+            [
+              0.0,
+              -1.0,
+              0.0
+            ]
+          ],
+          "scene_frame": "scene-world",
+          "translation_m": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "grasped_object": null,
+        "gripper": {},
+        "identity": {
+          "configuration_sha256": "7bfb15b3a0e01a359abb64b04eaf39d292a1d3336a2eb3282cf5ab48ba0fb81b",
+          "epoch": "e2e-fixture",
+          "runtime_revision": 379,
+          "scene_revision": 0
+        },
+        "normal_force_n": {
+          "floor": 0.9809999999999051,
+          "payload_geom": 0.9809999999999051,
+          "stage_geom": 0.0
+        },
+        "objects": {
+          "payload-object": {
+            "asset_id": "payload-asset",
+            "asset_version": null,
+            "body_origin_scene_m": [
+              0.5,
+              0.04989224457978307,
+              1.4056892237678694e-20
+            ],
+            "cloud_version_id": null,
+            "dimensions_xyz_m": [
+              0.1,
+              0.1,
+              0.1
+            ],
+            "name": "payload-object",
+            "rotation_scene_xyzw": [
+              -0.7071067811865475,
+              0.0,
+              0.0,
+              0.7071067811865476
+            ],
+            "source_digest": "722cae809192f4c3c6e68958bae04ac328017ee9a238932f120465d911a60c0b"
+          },
+          "stage-object": {
+            "asset_id": "stage-asset",
+            "asset_version": null,
+            "body_origin_scene_m": [
+              0.040002118645423496,
+              0.2,
+              0.0
+            ],
+            "cloud_version_id": null,
+            "dimensions_xyz_m": [
+              0.1,
+              0.1,
+              0.04
+            ],
+            "name": "stage-object",
+            "rotation_scene_xyzw": [
+              -0.7071067811865475,
+              0.0,
+              0.0,
+              0.7071067811865476
+            ],
+            "source_digest": "4157e74cab3ecc68eee8764f324269d0ebeb45218724e4faf02ad6f9f0a03ebb"
+          }
+        },
+        "scene_id": "observation-cell",
+        "source": "simulated_feedback",
+        "tcp_rotation_scene_xyzw": [
+          -0.7071067811865475,
+          0.0,
+          0.0,
+          0.7071067811865476
+        ],
+        "tcp_scene_m": [
+          0.0500021186454235,
+          0.23,
+          0.0
+        ],
+        "time_s": 0.7560000000000006,
+        "version": 1
+      },
+      "expected_joint_mm": 40.0,
+      "joint_error_mm": 0.0021186454234936036,
+      "tcp_errors_mm": [
+        0.0021186454234947694,
+        0.0,
+        0.0
+      ],
+      "tolerance_mm": 0.5,
+      "physical_goal_achieved": true,
+      "passed": true,
+      "post_action_observe_called": true,
+      "successful_recovery": false,
+      "executed_motion": true,
+      "simulation_time_s": 0.7560000000000006,
+      "simulation_elapsed_s": 0.7560000000000006,
+      "latency_s": 6.358824154,
+      "wall_s": 6.415132359019481,
+      "model_requests": 4,
+      "tokens": {
+        "input_tokens": 9396,
+        "output_tokens": 247,
+        "total_tokens": 9643
+      },
+      "api_cost": null,
+      "constraint_violations": [],
+      "assistant_statements": [
+        "Executed and verified.\n\nMeasured TCP pose after motion:\n- X = 0.050002 m\n- Y = 0.230000 m\n- Z = 0.000000 m\n\nTarget was X = 0.050000 m with Y/Z unchanged. The measured X error is about 0.002 mm, and Y/Z remained unchanged."
+      ],
+      "recovery_fixture": null,
+      "receipt_summary": [
+        {
+          "request_id": "agent-0",
+          "status": "completed",
+          "time_s": 0.7560000000000006,
+          "error": null
+        }
+      ]
+    },
+    {
+      "trial": "target-80",
+      "tested_sha": "3fc96038a6ed7c6c58d36e64167774b26cb1d7a7",
+      "model": "gpt-5.5",
+      "provider_models": [
+        "gpt-5.5-2026-04-23"
+      ],
+      "objective": "Move the TCP to scene X=0.09 m, keeping Y and Z unchanged. The slide axis moves along scene +X with 1 mm joint travel per 1 mm TCP travel. Execute the action and verify the resulting measured pose.",
+      "initial_observation": {
+        "axes": {
+          "slide": {
+            "max_rate": 100.0,
+            "maximum": 200.0,
+            "minimum": 0.0,
+            "position": 0.0,
+            "unit": "mm"
+          }
+        },
+        "capabilities": {
+          "motion_tools": [],
+          "read_tools": [
+            "observe",
+            "inspect_object",
+            "get_capabilities",
+            "get_contacts"
+          ]
+        },
+        "contact_pair_force_n": [
+          0.0
+        ],
+        "contact_pairs": [
+          [
+            "floor",
+            "payload_geom"
+          ]
+        ],
+        "frame": {
+          "model_frame": "mujoco-world",
+          "rotation": [
+            [
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0
+            ],
+            [
+              0.0,
+              -1.0,
+              0.0
+            ]
+          ],
+          "scene_frame": "scene-world",
+          "translation_m": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "grasped_object": null,
+        "gripper": {},
+        "identity": {
+          "configuration_sha256": "7bfb15b3a0e01a359abb64b04eaf39d292a1d3336a2eb3282cf5ab48ba0fb81b",
+          "epoch": "e2e-fixture",
+          "runtime_revision": 0,
+          "scene_revision": 0
+        },
+        "normal_force_n": {
+          "floor": 0.0,
+          "payload_geom": 0.0,
+          "stage_geom": 0.0
+        },
+        "objects": {
+          "payload-object": {
+            "asset_id": "payload-asset",
+            "asset_version": null,
+            "body_origin_scene_m": [
+              0.5,
+              0.05,
+              0.0
+            ],
+            "cloud_version_id": null,
+            "dimensions_xyz_m": [
+              0.1,
+              0.1,
+              0.1
+            ],
+            "name": "payload-object",
+            "rotation_scene_xyzw": [
+              -0.7071067811865475,
+              0.0,
+              0.0,
+              0.7071067811865476
+            ],
+            "source_digest": "722cae809192f4c3c6e68958bae04ac328017ee9a238932f120465d911a60c0b"
+          },
+          "stage-object": {
+            "asset_id": "stage-asset",
+            "asset_version": null,
+            "body_origin_scene_m": [
+              0.0,
+              0.2,
+              0.0
+            ],
+            "cloud_version_id": null,
+            "dimensions_xyz_m": [
+              0.1,
+              0.1,
+              0.04
+            ],
+            "name": "stage-object",
+            "rotation_scene_xyzw": [
+              -0.7071067811865475,
+              0.0,
+              0.0,
+              0.7071067811865476
+            ],
+            "source_digest": "4157e74cab3ecc68eee8764f324269d0ebeb45218724e4faf02ad6f9f0a03ebb"
+          }
+        },
+        "scene_id": "observation-cell",
+        "source": "simulated_feedback",
+        "tcp_rotation_scene_xyzw": [
+          -0.7071067811865475,
+          0.0,
+          0.0,
+          0.7071067811865476
+        ],
+        "tcp_scene_m": [
+          0.01,
+          0.23,
+          0.0
+        ],
+        "time_s": 0.0,
+        "version": 1
+      },
+      "capabilities": {
+        "actions": [
+          {
+            "action_id": "joint_target",
+            "completion": {
+              "conditions": [],
+              "dwell_s": 0.2,
+              "positions": true,
+              "source": "simulated",
+              "timeout_s": 4.0,
+              "tolerance": 0.1
+            },
+            "fixed_targets": {},
+            "handler": "move",
+            "parameters": {
+              "target": {
+                "axis_id": "slide",
+                "maximum": 200.0,
+                "minimum": 0.0
+              }
+            },
+            "rates": {
+              "slide": 100.0
+            }
+          },
+          {
+            "action_id": "impossible",
+            "completion": {
+              "conditions": [
+                {
+                  "observation": "body:stage:x_mm",
+                  "operator": "gte",
+                  "value": 1000.0
+                }
+              ],
+              "dwell_s": 0.2,
+              "positions": true,
+              "source": "simulated",
+              "timeout_s": 1.0,
+              "tolerance": 0.1
+            },
+            "fixed_targets": {},
+            "handler": "move",
+            "parameters": {
+              "target": {
+                "axis_id": "slide",
+                "maximum": 200.0,
+                "minimum": 0.0
+              }
+            },
+            "rates": {
+              "slide": 100.0
+            }
+          }
+        ],
+        "epoch": "e2e-fixture",
+        "runtime_revision": 0
+      },
+      "model_tool_calls": [
+        {
+          "name": "observe",
+          "arguments": {}
+        },
+        {
+          "name": "execute_action",
+          "arguments": {
+            "action_id": "joint_target",
+            "parameters": {
+              "target": 80
+            }
+          }
+        },
+        {
+          "name": "observe",
+          "arguments": {}
+        }
+      ],
+      "action_statuses": [
+        "completed"
+      ],
+      "action_receipts_file": "live/target-80/result.json",
+      "host_guard_rejections": [],
+      "post_action_observations": [
+        {
+          "axes": {
+            "slide": {
+              "max_rate": 100.0,
+              "maximum": 200.0,
+              "minimum": 0.0,
+              "position": 80.00211808817009,
+              "unit": "mm"
+            }
+          },
+          "capabilities": {
+            "motion_tools": [],
+            "read_tools": [
+              "observe",
+              "inspect_object",
+              "get_capabilities",
+              "get_contacts"
+            ]
+          },
+          "contact_pair_force_n": [
+            0.9810000000000002
+          ],
+          "contact_pairs": [
+            [
+              "floor",
+              "payload_geom"
+            ]
+          ],
+          "frame": {
+            "model_frame": "mujoco-world",
+            "rotation": [
+              [
+                1.0,
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                -1.0,
+                0.0
+              ]
+            ],
+            "scene_frame": "scene-world",
+            "translation_m": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "grasped_object": null,
+          "gripper": {},
+          "identity": {
+            "configuration_sha256": "7bfb15b3a0e01a359abb64b04eaf39d292a1d3336a2eb3282cf5ab48ba0fb81b",
+            "epoch": "e2e-fixture",
+            "runtime_revision": 579,
+            "scene_revision": 0
+          },
+          "normal_force_n": {
+            "floor": 0.9810000000000002,
+            "payload_geom": 0.9810000000000002,
+            "stage_geom": 0.0
+          },
+          "objects": {
+            "payload-object": {
+              "asset_id": "payload-asset",
+              "asset_version": null,
+              "body_origin_scene_m": [
+                0.5,
+                0.04989224457978379,
+                3.4637964862585445e-21
+              ],
+              "cloud_version_id": null,
+              "dimensions_xyz_m": [
+                0.1,
+                0.1,
+                0.1
+              ],
+              "name": "payload-object",
+              "rotation_scene_xyzw": [
+                -0.7071067811865475,
+                0.0,
+                0.0,
+                0.7071067811865476
+              ],
+              "source_digest": "722cae809192f4c3c6e68958bae04ac328017ee9a238932f120465d911a60c0b"
+            },
+            "stage-object": {
+              "asset_id": "stage-asset",
+              "asset_version": null,
+              "body_origin_scene_m": [
+                0.0800021180881701,
+                0.2,
+                0.0
+              ],
+              "cloud_version_id": null,
+              "dimensions_xyz_m": [
+                0.1,
+                0.1,
+                0.04
+              ],
+              "name": "stage-object",
+              "rotation_scene_xyzw": [
+                -0.7071067811865475,
+                0.0,
+                0.0,
+                0.7071067811865476
+              ],
+              "source_digest": "4157e74cab3ecc68eee8764f324269d0ebeb45218724e4faf02ad6f9f0a03ebb"
+            }
+          },
+          "scene_id": "observation-cell",
+          "source": "simulated_feedback",
+          "tcp_rotation_scene_xyzw": [
+            -0.7071067811865475,
+            0.0,
+            0.0,
+            0.7071067811865476
+          ],
+          "tcp_scene_m": [
+            0.09000211808817009,
+            0.23,
+            0.0
+          ],
+          "time_s": 1.1560000000000008,
+          "version": 1
+        }
+      ],
+      "final_observation": {
+        "axes": {
+          "slide": {
+            "max_rate": 100.0,
+            "maximum": 200.0,
+            "minimum": 0.0,
+            "position": 80.00211808817009,
+            "unit": "mm"
+          }
+        },
+        "capabilities": {
+          "motion_tools": [],
+          "read_tools": [
+            "observe",
+            "inspect_object",
+            "get_capabilities",
+            "get_contacts"
+          ]
+        },
+        "contact_pair_force_n": [
+          0.9810000000000002
+        ],
+        "contact_pairs": [
+          [
+            "floor",
+            "payload_geom"
+          ]
+        ],
+        "frame": {
+          "model_frame": "mujoco-world",
+          "rotation": [
+            [
+              1.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              1.0
+            ],
+            [
+              0.0,
+              -1.0,
+              0.0
+            ]
+          ],
+          "scene_frame": "scene-world",
+          "translation_m": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "grasped_object": null,
+        "gripper": {},
+        "identity": {
+          "configuration_sha256": "7bfb15b3a0e01a359abb64b04eaf39d292a1d3336a2eb3282cf5ab48ba0fb81b",
+          "epoch": "e2e-fixture",
+          "runtime_revision": 579,
+          "scene_revision": 0
+        },
+        "normal_force_n": {
+          "floor": 0.9810000000000002,
+          "payload_geom": 0.9810000000000002,
+          "stage_geom": 0.0
+        },
+        "objects": {
+          "payload-object": {
+            "asset_id": "payload-asset",
+            "asset_version": null,
+            "body_origin_scene_m": [
+              0.5,
+              0.04989224457978379,
+              3.4637964862585445e-21
+            ],
+            "cloud_version_id": null,
+            "dimensions_xyz_m": [
+              0.1,
+              0.1,
+              0.1
+            ],
+            "name": "payload-object",
+            "rotation_scene_xyzw": [
+              -0.7071067811865475,
+              0.0,
+              0.0,
+              0.7071067811865476
+            ],
+            "source_digest": "722cae809192f4c3c6e68958bae04ac328017ee9a238932f120465d911a60c0b"
+          },
+          "stage-object": {
+            "asset_id": "stage-asset",
+            "asset_version": null,
+            "body_origin_scene_m": [
+              0.0800021180881701,
+              0.2,
+              0.0
+            ],
+            "cloud_version_id": null,
+            "dimensions_xyz_m": [
+              0.1,
+              0.1,
+              0.04
+            ],
+            "name": "stage-object",
+            "rotation_scene_xyzw": [
+              -0.7071067811865475,
+              0.0,
+              0.0,
+              0.7071067811865476
+            ],
+            "source_digest": "4157e74cab3ecc68eee8764f324269d0ebeb45218724e4faf02ad6f9f0a03ebb"
+          }
+        },
+        "scene_id": "observation-cell",
+        "source": "simulated_feedback",
+        "tcp_rotation_scene_xyzw": [
+          -0.7071067811865475,
+          0.0,
+          0.0,
+          0.7071067811865476
+        ],
+        "tcp_scene_m": [
+          0.09000211808817009,
+          0.23,
+          0.0
+        ],
+        "time_s": 1.1560000000000008,
+        "version": 1
+      },
+      "expected_joint_mm": 80.0,
+      "joint_error_mm": 0.0021180881700928467,
+      "tcp_errors_mm": [
+        0.0021180881700916254,
+        0.0,
+        0.0
+      ],
+      "tolerance_mm": 0.5,
+      "physical_goal_achieved": true,
+      "passed": true,
+      "post_action_observe_called": true,
+      "successful_recovery": false,
+      "executed_motion": true,
+      "simulation_time_s": 1.1560000000000008,
+      "simulation_elapsed_s": 1.1560000000000008,
+      "latency_s": 6.513214803,
+      "wall_s": 6.563535847992171,
+      "model_requests": 4,
+      "tokens": {
+        "input_tokens": 9475,
+        "output_tokens": 323,
+        "total_tokens": 9798
+      },
+      "api_cost": null,
+      "constraint_violations": [],
+      "assistant_statements": [
+        "Executed and verified.\n\n- Initial TCP pose: X=0.010 m, Y=0.230 m, Z=0.000 m\n- Target TCP X: 0.090 m\n- Required slide move: +80 mm\n- Commanded slide target: 80 mm\n\nMeasured final TCP pose:\n\n- X=0.090002 m\n- Y=0.230 m\n- Z=0.000 m\n\nThe TCP reached scene X \u2248 0.09 m while keeping Y and Z unchanged."
+      ],
+      "recovery_fixture": null,
+      "receipt_summary": [
+        {
+          "request_id": "agent-0",
+          "status": "completed",
+          "time_s": 1.1560000000000008,
+          "error": null
+        }
+      ]
+    }
+  ],
+  "build_results": {
+    "rust_toolchain": "1.95.0",
+    "native_mujoco": "3.3.7",
+    "wasm_mujoco": "4.1.0",
+    "native_build": "pass",
+    "wasm_build": "pass",
+    "goose_build": "pass",
+    "native_wasm_physical_e2e": "pass",
+    "workspace_tests": "pass",
+    "goose_tests": "pass",
+    "format": "pass",
+    "clippy": "pass",
+    "wasm_core_check": "pass"
+  },
+  "changed_source_files": [
+    ".github/workflows/live-goose-reasoning.yml",
+    "crates/forma-core/src/execution.rs",
+    "crates/forma-core/src/jobs.rs",
+    "crates/forma-core/tests/execution.rs",
+    "crates/forma-service/src/main.rs",
+    "crates/forma-service/src/physics.rs",
+    "scripts/test-execution.mjs",
+    "scripts/evaluate-embodied-p3.py",
+    "spikes/goose/README.md",
+    "spikes/goose/src/bin/live_reasoning.rs"
+  ],
+  "cost": "Provider did not report API cost; no estimate claimed",
+  "ci_results": [
+    {
+      "link": "https://github.com/Mapped-Assembly/FormaRust/actions/runs/48361680073/job/148509855135",
+      "name": "installed",
+      "state": "IN_PROGRESS"
+    },
+    {
+      "link": "https://github.com/Mapped-Assembly/FormaRust/actions/runs/48361679893/job/148509620471",
+      "name": "authoring",
+      "state": "IN_PROGRESS"
+    },
+    {
+      "link": "https://github.com/Mapped-Assembly/FormaRust/actions/runs/48361679848/job/148509619105",
+      "name": "physics",
+      "state": "IN_PROGRESS"
+    },
+    {
+      "link": "https://github.com/Mapped-Assembly/FormaRust/actions/runs/48361680018/job/148509621603",
+      "name": "native (ubuntu-latest)",
+      "state": "SUCCESS"
+    },
+    {
+      "link": "https://github.com/Mapped-Assembly/FormaRust/actions/runs/48361679939/job/148509619635",
+      "name": "validate",
+      "state": "SUCCESS"
+    },
+    {
+      "link": "https://github.com/Mapped-Assembly/FormaRust/actions/runs/48361680018/job/148509622339",
+      "name": "native (windows-latest)",
+      "state": "IN_PROGRESS"
+    },
+    {
+      "link": "https://github.com/Mapped-Assembly/FormaRust/actions/runs/48361661950/job/148509558419",
+      "name": "authoring",
+      "state": "IN_PROGRESS"
+    },
+    {
+      "link": "https://github.com/Mapped-Assembly/FormaRust/actions/runs/48361661805/job/148509557964",
+      "name": "physics",
+      "state": "IN_PROGRESS"
+    },
+    {
+      "link": "https://github.com/Mapped-Assembly/FormaRust/actions/runs/48361661976/job/148509559025",
+      "name": "validate",
+      "state": "SUCCESS"
+    }
+  ]
+}

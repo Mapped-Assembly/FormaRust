@@ -1,0 +1,10 @@
+{
+  "seed": 8201,
+  "family": "assembly",
+  "first": "part-6afe",
+  "other": "part-2b2f",
+  "stack": true,
+  "team": false,
+  "load": false,
+  "configuration_sha256": "32dcdb799ed7ddd71fde2e8a34539e950cfd968ee3a85451718bfd5965950057"
+}

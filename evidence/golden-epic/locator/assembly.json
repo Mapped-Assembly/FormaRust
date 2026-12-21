@@ -1,0 +1,198 @@
+{
+  "id": "twin-stop-locator",
+  "assembly_passed": true,
+  "functional_status": "unverified",
+  "available_as_tool": false,
+  "session_sha256": "3ecbf45ea0164a760bbb1524388b3c640ebeff1c3a53d52ff625b2d948892152",
+  "order_sha256": "24f8d4fd703342ac57403f635ea247c902c72c217412301b941193a48b428089",
+  "assembly": {
+    "identity": {
+      "configuration_sha256": "c6df0a76ebfb5f53be5f722026fec00f94fe17acf18e9c108fcf6eb03b8e933a",
+      "epoch": "gantry",
+      "runtime_revision": 17943,
+      "scene_revision": 0
+    },
+    "time_s": 35.84999999999785,
+    "settled_s": 0.5200000000006355,
+    "bed": {
+      "angular_speed_rad_s": 0.0,
+      "asset_id": "bed-asset",
+      "asset_version": null,
+      "body_origin_scene_m": [
+        0.245,
+        0.003,
+        0.0
+      ],
+      "cloud_version_id": null,
+      "dimensions_xyz_m": [
+        0.14,
+        0.08,
+        0.016
+      ],
+      "linear_speed_m_s": 0.0,
+      "name": "bed",
+      "rotation_scene_xyzw": [
+        -0.7071067811865475,
+        0.0,
+        0.0,
+        0.7071067811865476
+      ],
+      "source_digest": "151757d91b87b3e507e2e9192a61f3b91ebb82b043b0db04563e44469d8f860f"
+    },
+    "components": {
+      "stop-A": {
+        "source_scene_m": [
+          0.13,
+          0.026,
+          -0.108
+        ],
+        "socket": "left",
+        "measured": {
+          "angular_speed_rad_s": 7.872460840613814e-16,
+          "asset_id": "stop-A-asset",
+          "asset_version": null,
+          "body_origin_scene_m": [
+            0.21299999983177834,
+            0.03192022770577801,
+            1.4637666259774687e-09
+          ],
+          "cloud_version_id": null,
+          "dimensions_xyz_m": [
+            0.036000000000000004,
+            0.052,
+            0.043
+          ],
+          "linear_speed_m_s": 1.3194262290350804e-15,
+          "name": "stop-A",
+          "rotation_scene_xyzw": [
+            -0.7071067811865475,
+            -1.097699092769272e-17,
+            -1.084451452099104e-17,
+            0.7071067811865476
+          ],
+          "source_digest": "7810d2f0bba9556917d4529f85ae13cb6b5f9018642cd528d1dabc6e07cd39ec"
+        },
+        "peak_bilateral_lift_m": 0.07957154553950117,
+        "center_error_m": 7.97722942355997e-05,
+        "support_force_n": 0.39240000000000025
+      },
+      "stop-B": {
+        "source_scene_m": [
+          0.13,
+          0.026,
+          0.108
+        ],
+        "socket": "right",
+        "measured": {
+          "angular_speed_rad_s": 8.671447008260863e-16,
+          "asset_id": "stop-B-asset",
+          "asset_version": null,
+          "body_origin_scene_m": [
+            0.2769999999468783,
+            0.03192022770577801,
+            -1.1508676689608688e-09
+          ],
+          "cloud_version_id": null,
+          "dimensions_xyz_m": [
+            0.036000000000000004,
+            0.052,
+            0.043
+          ],
+          "linear_speed_m_s": 1.3262691374476458e-15,
+          "name": "stop-B",
+          "rotation_scene_xyzw": [
+            -0.7071067811865475,
+            7.249946321874682e-18,
+            7.292596795964072e-18,
+            0.7071067811865476
+          ],
+          "source_digest": "c912b3aa52cf22d1a41c9cd960699ae192ee24d1d1797ed3e5a00b746b97ada2"
+        },
+        "peak_bilateral_lift_m": 0.07957154570123884,
+        "center_error_m": 7.97722942303122e-05,
+        "support_force_n": 0.39240000000000014
+      }
+    },
+    "inventory_history": [
+      {
+        "revision": 100,
+        "time_s": 0.20000000000000015,
+        "stock": {
+          "bed": 1,
+          "stop-A": 1,
+          "stop-B": 1,
+          "empty-left": 1,
+          "empty-right": 1
+        },
+        "plan": {
+          "status": "proposed",
+          "route": [
+            "stop-A@left",
+            "stop-B@right"
+          ],
+          "expected": {
+            "bed": 1,
+            "empty-right": 1,
+            "seated-left": 1,
+            "stop-B": 1
+          }
+        }
+      },
+      {
+        "revision": 8778,
+        "time_s": 17.53800000000116,
+        "stock": {
+          "bed": 1,
+          "seated-left": 1,
+          "stop-B": 1,
+          "empty-right": 1
+        },
+        "plan": {
+          "status": "proposed",
+          "route": [
+            "stop-B@right"
+          ],
+          "expected": {
+            "bed": 1,
+            "seated-left": 1,
+            "seated-right": 1
+          }
+        }
+      },
+      {
+        "revision": 17943,
+        "time_s": 35.84999999999785,
+        "stock": {
+          "bed": 1,
+          "seated-left": 1,
+          "seated-right": 1
+        },
+        "plan": {
+          "status": "complete"
+        }
+      }
+    ],
+    "nominal_face_gap_at_measured_centers_m": 0.04000000011509996,
+    "contacts": [
+      [
+        "bed_deck",
+        "stop-A_key"
+      ],
+      [
+        "bed_deck",
+        "stop-B_key"
+      ]
+    ],
+    "tcp_scene_m": [
+      0.27699999999999975,
+      0.10660759660760594,
+      1.38563754751014e-23
+    ]
+  },
+  "replay": {
+    "passed": true,
+    "commands_replayed": 57,
+    "provider_calls": 0,
+    "comparison": "Full ordered receipts and scoped observations; exact integers, float abs 1e-8 / rel 1e-9"
+  }
+}

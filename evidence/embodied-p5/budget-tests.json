@@ -1,0 +1,11 @@
+{
+  "passed": true,
+  "provider_calls": 0,
+  "command": "python scripts/test-embodied-p5-budget.py",
+  "checks": [
+    "cached token arithmetic",
+    "long-context multiplier",
+    "incomplete journal line",
+    "allocation cancellation"
+  ]
+}

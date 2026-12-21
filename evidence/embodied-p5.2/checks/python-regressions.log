@@ -1,0 +1,161 @@
+test_early_exit_fails_startup_and_keeps_log (test_agent_demo.DemoLifecycleTests.test_early_exit_fails_startup_and_keeps_log)
+A failed dependency cannot leave startup waiting indefinitely. ... ok
+test_shutdown_terminates_native_descendant (test_agent_demo.DemoLifecycleTests.test_shutdown_terminates_native_descendant)
+A child native author cannot survive its supervised service's shutdown. ... ok
+test_generated_geometry_publication_and_selected_edit (test_authoring.InstalledAuthoringTests.test_generated_geometry_publication_and_selected_edit)
+Publish real OCCT artifacts, pin two instances, then replace only the selected one. ... ok
+test_installed_table_edit_and_restart_keep_exact_geometry_and_versions (test_authoring.InstalledAuthoringTests.test_installed_table_edit_and_restart_keep_exact_geometry_and_versions)
+Real native generation/edit preserves v0 bytes and durable successful receipts. ... ok
+test_invalid_provider_missing_base_and_native_failure_are_job_failures (test_authoring.InstalledAuthoringTests.test_invalid_provider_missing_base_and_native_failure_are_job_failures)
+No unsupported request is silently replaced with a hardcoded fixture. ... ok
+test_missing_interpreter_maps_to_dependency_failure (test_authoring.InstalledAuthoringTests.test_missing_interpreter_maps_to_dependency_failure)
+A broken runtime path is visible through the same job failure interface. ... ok
+test_missing_openforma_package_reports_dependency_failure (test_authoring.InstalledAuthoringTests.test_missing_openforma_package_reports_dependency_failure)
+An isolated interpreter with only the bridge installed cannot fake CAD output. ... ok
+test_running_cancellation_is_terminal_and_never_publishes_a_result (test_authoring.InstalledAuthoringTests.test_running_cancellation_is_terminal_and_never_publishes_a_result)
+Cancel a genuinely dispatched installed worker, then verify persistence across restart. ... ok
+test_worker_timeout_and_invalid_protocol_fail_closed (test_authoring.InstalledAuthoringTests.test_worker_timeout_and_invalid_protocol_fail_closed)
+Fault injection checks subprocess bounds separately from real CAD API tests. ... ok
+test_ambiguous_face_is_unresolved_without_nearest_match (test_dependencies.DependencyTests.test_ambiguous_face_is_unresolved_without_nearest_match)
+Two candidate surfaces remain ambiguous even if their frames are identical. ... ok
+test_asset_origin_change_is_rejected_without_instance_compensation (test_dependencies.DependencyTests.test_asset_origin_change_is_rejected_without_instance_compensation)
+The asset-local origin cannot be hidden by moving the instance or its attachments. ... ok
+test_attachment_frame_change_requires_explicit_reconciliation (test_dependencies.DependencyTests.test_attachment_frame_change_requires_explicit_reconciliation)
+Changing tabletop height cannot silently leave a work zone attached to stale geometry. ... ok
+test_compatible_tabletop_keeps_zone_camera_selection_and_placement (test_dependencies.DependencyTests.test_compatible_tabletop_keeps_zone_camera_selection_and_placement)
+Explicit renamed correspondence carries all bindings while leaving transforms exact. ... ok
+test_explicit_selection_rebind_and_removal_use_revision_checked_commands (test_dependencies.DependencyTests.test_explicit_selection_rebind_and_removal_use_revision_checked_commands)
+Selection remediation is explicit and rejects stale edits rather than mutating the UI only. ... ok
+test_interrupted_publication_recovers_reconciled_bindings_with_the_pin (test_dependencies.DependencyTests.test_interrupted_publication_recovers_reconciled_bindings_with_the_pin)
+Dependency rewrites participate in the same redo transaction as scene/job/receipts. ... ok
+test_live_runtime_bindings_block_and_cannot_be_removed_by_undo (test_dependencies.DependencyTests.test_live_runtime_bindings_block_and_cannot_be_removed_by_undo)
+Collision/joint/support/runtime ownership cannot be erased to bypass adapter checks. ... ok
+test_mapping_to_wrong_base_digest_is_not_evidence (test_dependencies.DependencyTests.test_mapping_to_wrong_base_digest_is_not_evidence)
+A stable name alone cannot authorize correspondence across different source bytes. ... ok
+test_missing_semantic_reference_rejects_binding_atomically (test_dependencies.DependencyTests.test_missing_semantic_reference_rejects_binding_atomically)
+Invalid selectors never enter authoritative dependency state. ... ok
+test_removed_face_is_unresolved_without_fallback (test_dependencies.DependencyTests.test_removed_face_is_unresolved_without_fallback)
+A removed top face never falls back to another plane or mesh index. ... ok
+test_unselected_instance_binding_does_not_change (test_dependencies.DependencyTests.test_unselected_instance_binding_does_not_change)
+A mapping applies only to consumers of the replaced instance, not every shared asset. ... ok
+test_authoring_adapter_has_no_trajectory_calculation (test_eco.EcoTests.test_authoring_adapter_has_no_trajectory_calculation)
+Mapping reviewed source fields reproduces the canonical water input. ... ok
+test_cli_http_identical_for_both_models_without_scene_mutation (test_eco.EcoTests.test_cli_http_identical_for_both_models_without_scene_mutation)
+Both transports call the same Rust core and leave the scene untouched. ... ok
+test_invalid_document_returns_structured_error (test_eco.EcoTests.test_invalid_document_returns_structured_error)
+A schema or reference failure never yields partial results. ... ok
+test_minimal_imported_tracer_uses_generic_rust_solver (test_eco.EcoTests.test_minimal_imported_tracer_uses_generic_rust_solver)
+Unseen names and topology require no source-site logic. ... ok
+test_stale_scene_rejected (test_eco.EcoTests.test_stale_scene_rejected)
+An edited scene requires explicit review of environmental inputs. ... ok
+test_asset_colors_round_trip_and_validate (test_http.HTTPTests.test_asset_colors_round_trip_and_validate)
+The authority retains explicit RGB and rejects invalid colors before committing. ... ok
+test_command_quota_preserves_successful_retries (test_http.HTTPTests.test_command_quota_preserves_successful_retries)
+Bounding history must not turn a successful retry into another mutation. ... ok
+test_concurrent_writers_have_one_winner (test_http.HTTPTests.test_concurrent_writers_have_one_winner)
+Simultaneous same-revision writes cannot both commit. ... ok
+test_cors_and_host_reject_before_mutation (test_http.HTTPTests.test_cors_and_host_reject_before_mutation)
+Only explicitly allowed browser origins can read or write. ... ok
+test_health_and_shared_scene_edit_undo_redo (test_http.HTTPTests.test_health_and_shared_scene_edit_undo_redo)
+Two independent clients observe the same committed revision and retries. ... ok
+test_invalid_requests_do_not_mutate (test_http.HTTPTests.test_invalid_requests_do_not_mutate)
+Malformed, unsupported, mismatched and invalid edits leave the snapshot intact. ... ok
+test_limits_and_protocol_fallbacks (test_http.HTTPTests.test_limits_and_protocol_fallbacks)
+Body/entity limits and unknown routes produce structured errors. ... ok
+test_load_never_replaces_and_native_import (test_http.HTTPTests.test_load_never_replaces_and_native_import)
+Existing scene IDs retain state/history; snapshots can start a new scene. ... ok
+test_missing_scene_and_transport_failure (test_http.HTTPTests.test_missing_scene_and_transport_failure)
+Missing scene and stopped/unreachable endpoint are distinguishable. ... ok
+test_mixed_process_cell_scene_generalizes (test_http.HTTPTests.test_mixed_process_cell_scene_generalizes)
+Import a non-grid, mixed-asset process hall without warehouse conventions. ... ok
+test_python_module_demo (test_http.HTTPTests.test_python_module_demo)
+Execute the documented Python module against this running service. ... ok
+test_serialized_region_workflow_through_http (test_http.HTTPTests.test_serialized_region_workflow_through_http)
+Replay every core operation through TCP and observe it from another client. ... ok
+test_startup_errors_are_actionable (test_http.HTTPTests.test_startup_errors_are_actionable)
+Invalid origins and unavailable requested ports fail rather than claiming readiness. ... ok
+test_warehouse_instances_share_assets_and_authoritative_edits (test_http.HTTPTests.test_warehouse_instances_share_assets_and_authoritative_edits)
+Repeated warehouse geometry exceeds the old limit without raising asset budgets. ... ok
+test_missing_partial_and_incorrect_identity_fail_before_creation (test_identity.IdentityTests.test_missing_partial_and_incorrect_identity_fail_before_creation)
+Raw callers cannot bypass the handshake by omitting one or both headers. ... ok
+test_restart_and_replacement_reject_stale_writes (test_identity.IdentityTests.test_restart_and_replacement_reject_stale_writes)
+Even identical scene IDs/revisions at the same address require explicit reconnection. ... ok
+test_concurrent_conflicting_submissions_have_one_winner (test_jobs.JobHTTPTests.test_concurrent_conflicting_submissions_have_one_winner)
+The service lock serializes competing payloads under the same retry ID. ... ok
+test_corrupt_ledger_aborts_startup_without_resetting_it (test_jobs.JobHTTPTests.test_corrupt_ledger_aborts_startup_without_resetting_it)
+Malformed durable state is never silently replaced by an empty ledger. ... ok
+test_failed_journal_write_preserves_disk_and_requires_recovery (test_jobs.JobHTTPTests.test_failed_journal_write_preserves_disk_and_requires_recovery)
+A failed mutation cannot be acknowledged or followed by divergent writes. ... ok
+test_manual_and_agent_clients_share_retry_identity_without_scene_changes (test_jobs.JobHTTPTests.test_manual_and_agent_clients_share_retry_identity_without_scene_changes)
+Both callers use the same endpoints; accepting a job does not edit a scene. ... ok
+test_memory_mode_is_explicit_and_does_not_create_a_ledger (test_jobs.JobHTTPTests.test_memory_mode_is_explicit_and_does_not_create_a_ledger)
+No data directory means accepted jobs are intentionally session-only. ... ok
+test_restart_retains_completed_cancelled_and_interrupted_outcomes (test_jobs.JobHTTPTests.test_restart_retains_completed_cancelled_and_interrupted_outcomes)
+Recovery consumes persisted executor states without inventing a scene commit. ... ok
+test_unsupported_requests_and_unpinned_edits_fail_before_queueing (test_jobs.JobHTTPTests.test_unsupported_requests_and_unpinned_edits_fail_before_queueing)
+Invalid schemas/operations and missing base versions never reserve an ID. ... ok
+test_asset_color_survives_save_and_restart (test_persistence.PersistenceTests.test_asset_color_survives_save_and_restart)
+Scene appearance remains authoritative across durable reopen. ... ok
+test_corrupt_saved_scene_cannot_be_replaced_by_client_cache (test_persistence.PersistenceTests.test_corrupt_saved_scene_cannot_be_replaced_by_client_cache)
+Corrupt durable state fails closed rather than being treated as absent. ... ok
+test_failed_write_stale_save_and_corrupt_load_preserve_state (test_persistence.PersistenceTests.test_failed_write_stale_save_and_corrupt_load_preserve_state)
+Disk write failure and invalid load cannot replace good bytes or live state. ... ok
+test_import_compares_content_not_only_revision (test_persistence.PersistenceTests.test_import_compares_content_not_only_revision)
+Forging the saved revision cannot bless different contents; exact copies work. ... ok
+test_restart_preserves_full_scene_and_clears_history (test_persistence.PersistenceTests.test_restart_preserves_full_scene_and_clears_history)
+Edits, source geometry, IDs and versions survive a fresh process byte-for-byte. ... ok
+test_restart_rejects_cached_import_without_publication_history (test_persistence.PersistenceTests.test_restart_rejects_cached_import_without_publication_history)
+A stale UI/Python cache cannot replace an ordinary saved scene after restart. ... ok
+test_second_owner_is_rejected_and_paths_cannot_escape (test_persistence.PersistenceTests.test_second_owner_is_rejected_and_paths_cannot_escape)
+OS file locks prevent two writers; user IDs never become filesystem paths. ... ok
+test_artifact_and_identity_rejections_preserve_scene (test_publications.PublicationTests.test_artifact_and_identity_rejections_preserve_scene)
+Missing bytes, altered bytes, unsafe pins and unsupported formats never commit. ... ok
+test_corrupt_redo_intent_aborts_startup_without_overwriting_saved_state (test_publications.PublicationTests.test_corrupt_redo_intent_aborts_startup_without_overwriting_saved_state)
+Unreadable transaction state cannot be discarded as if publication never happened. ... ok
+test_crash_between_intent_and_checkpoints_recovers_once (test_publications.PublicationTests.test_crash_between_intent_and_checkpoints_recovers_once)
+Kill the service at each additional redo checkpoint boundary and replay once. ... ok
+test_dependency_gate_blocks_child_region_and_explicit_group_is_atomic (test_publications.PublicationTests.test_dependency_gate_blocks_child_region_and_explicit_group_is_atomic)
+A selected asset with attached planning regions requires #12 reconciliation. ... ok
+test_failure_before_intent_cannot_publish_on_restart (test_publications.PublicationTests.test_failure_before_intent_cannot_publish_on_restart)
+A failure to persist intent never becomes a successful scene transition. ... ok
+test_insert_selected_replace_conflict_reapply_revert_and_restart (test_publications.PublicationTests.test_insert_selected_replace_conflict_reapply_revert_and_restart)
+Retries cannot duplicate; scope and placement survive edits, conflict and restart. ... ok
+test_interrupted_commit_recovers_scene_job_and_receipt_once (test_publications.PublicationTests.test_interrupted_commit_recovers_scene_job_and_receipt_once)
+Fail after durable intent and scene checkpoint, then replay the transaction on restart. ... ok
+test_layout_retry_receipt_survives_publication_history_barrier (test_publications.PublicationTests.test_layout_retry_receipt_survives_publication_history_barrier)
+Publication clears undo history without forgetting successful layout retry IDs. ... ok
+test_missing_and_corrupt_recovered_artifacts_are_diagnosed_without_mutation (test_publications.PublicationTests.test_missing_and_corrupt_recovered_artifacts_are_diagnosed_without_mutation)
+Keep the last good scene/job manifests and never substitute another version. ... ok
+test_registered_artifact_endpoint_verifies_bytes_and_scope (test_publications.PublicationTests.test_registered_artifact_endpoint_verifies_bytes_and_scope)
+Only registered exact versions are exposed, with manifest checks on every read. ... ok
+test_relocated_workspace_retains_mixed_pins_attachments_and_receipts (test_publications.PublicationTests.test_relocated_workspace_retains_mixed_pins_attachments_and_receipts)
+Move the intact root and reopen exact pins without regeneration or substitution. ... ok
+test_unsupported_manifest_geometry_and_mismatched_identity_fail_before_commit (test_publications.PublicationTests.test_unsupported_manifest_geometry_and_mismatched_identity_fail_before_commit)
+Even correctly hashed manifests must declare compatible formats and exact identity. ... ok
+test_group_registration_and_detach_are_atomic (test_runtime_detach.RuntimeDetachTests.test_group_registration_and_detach_are_atomic)
+Bad sibling pins cannot partially register or remove the owner's guards. ... ok
+test_large_machine_retains_every_pin_through_atomic_detach (test_runtime_detach.RuntimeDetachTests.test_large_machine_retains_every_pin_through_atomic_detach)
+A 65-body assembly stays guarded on bad late pins and detaches durably. ... ok
+test_owner_pin_revision_and_history_are_enforced (test_runtime_detach.RuntimeDetachTests.test_owner_pin_revision_and_history_are_enforced)
+Only the configured owner can detach; generic edits/undo cannot bypass it. ... ok
+test_save_failure_keeps_the_saved_guard_and_requires_recovery (test_runtime_detach.RuntimeDetachTests.test_save_failure_keeps_the_saved_guard_and_requires_recovery)
+A failed durable write never acknowledges removal or exposes an unguarded editor. ... ok
+test_cli_round_trip_preserves_scene_versions_and_documents (test_scene_package.ScenePackageTests.test_cli_round_trip_preserves_scene_versions_and_documents)
+Scene bytes, all asset bytes, hierarchy and document bytes round-trip unchanged. ... ok
+test_export_rejects_changed_asset_and_unresolved_versions (test_scene_package.ScenePackageTests.test_export_rejects_changed_asset_and_unresolved_versions)
+A missing pin or corrupted immutable artifact cannot produce a successful package. ... ok
+test_http_import_export_restart_and_conflict (test_scene_package.ScenePackageTests.test_http_import_export_restart_and_conflict)
+Service restoration is durable, requires identity, and refuses existing workspaces. ... ok
+test_invalid_archives_never_create_destination (test_scene_package.ScenePackageTests.test_invalid_archives_never_create_destination)
+Reject altered, missing, extra, traversal, duplicate and unsupported-version members. ... /usr/lib/python3.12/zipfile/__init__.py:1620: UserWarning: Duplicate name: 'scene.json'
+  return self._open_to_write(zinfo, force_zip64=force_zip64)
+ok
+test_empty_duplicate_checkpoint_restart_and_missing_scene (test_workspace.WorkspaceTests.test_empty_duplicate_checkpoint_restart_and_missing_scene)
+Startup is passive, duplicate invocations reuse identity, and shutdown preserves edits. ... ok
+test_occupied_ui_and_corrupt_configuration_preserve_other_state (test_workspace.WorkspaceTests.test_occupied_ui_and_corrupt_configuration_preserve_other_state)
+Requested port conflicts never kill another listener or reset bad config. ... ok
+
+----------------------------------------------------------------------
+Ran 77 tests in 57.437s
+
+OK

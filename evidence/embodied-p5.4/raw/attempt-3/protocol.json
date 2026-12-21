@@ -1,0 +1,11 @@
+{
+  "purpose": "Matched forecast versus ordinary execution, no inference",
+  "tuning": "New obstacle fixtures are exploratory; preserve every attempt. Frozen P5 fixtures unchanged.",
+  "classification": "Fault or grasp loss is adverse; contact changes alone are advisory. Unknowns excluded from binary accuracy.",
+  "physical_limits": {
+    "penetration_mm": 3,
+    "joint_linear_mm": 1,
+    "joint_angular_degree": 1,
+    "check_gravity_at_neutral": true
+  }
+}

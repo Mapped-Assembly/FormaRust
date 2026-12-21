@@ -1,0 +1,656 @@
+{
+  "tested_sha": "794a2c344a50fd9efad9a546131604556e744b3b",
+  "totals": {
+    "native": {
+      "matched": 9,
+      "true_positive": 4,
+      "true_negative": 5,
+      "false_positive": 0,
+      "false_negative": 0,
+      "indeterminate": 1,
+      "rejected": 2,
+      "ik_rejected": 1,
+      "accuracy": 1.0
+    },
+    "wasm": {
+      "matched": 9,
+      "true_positive": 4,
+      "true_negative": 5,
+      "false_positive": 0,
+      "false_negative": 0,
+      "indeterminate": 1,
+      "rejected": 2,
+      "ik_rejected": 1,
+      "accuracy": 1.0
+    }
+  },
+  "cases": [
+    {
+      "host": "native",
+      "id": "gantry-unobstructed",
+      "forecast": "completed_with_contact_changes",
+      "actual": "completed",
+      "passed": true,
+      "predicted_loss": false,
+      "actual_loss": false,
+      "forecast_steps": 2352,
+      "actual_steps": 2352,
+      "forecast_simulated_s": 4.703999999999704,
+      "preview_wall_s": 0.3469092059999999,
+      "actual_wall_s": 0.47415150300000003,
+      "forecast_peak_mm": 0.0842310507490323,
+      "actual_peak_mm": null,
+      "evidence_pairs": [
+        [
+          "floor",
+          "payload_geom"
+        ]
+      ]
+    },
+    {
+      "host": "native",
+      "id": "support-contact",
+      "forecast": "completed_with_contact_changes",
+      "actual": "completed",
+      "passed": true,
+      "predicted_loss": false,
+      "actual_loss": false,
+      "forecast_steps": 101,
+      "actual_steps": 101,
+      "forecast_simulated_s": 0.20200000000000015,
+      "preview_wall_s": 0.012495205000000169,
+      "actual_wall_s": 0.02331870200000003,
+      "forecast_peak_mm": 0.0842310507490323,
+      "actual_peak_mm": null,
+      "evidence_pairs": [
+        [
+          "floor",
+          "payload_geom"
+        ]
+      ]
+    },
+    {
+      "host": "native",
+      "id": "obstructed-intermediate",
+      "forecast": "predicted_physical_fault",
+      "actual": "faulted",
+      "passed": true,
+      "predicted_loss": false,
+      "actual_loss": false,
+      "forecast_steps": 841,
+      "actual_steps": 841,
+      "forecast_simulated_s": 1.6800000000000013,
+      "preview_wall_s": 0.10559140100000013,
+      "actual_wall_s": 0.18516181400000004,
+      "forecast_peak_mm": 0.12567493896812038,
+      "actual_peak_mm": null,
+      "evidence_pairs": [
+        [
+          "floor",
+          "payload_geom"
+        ],
+        [
+          "obstacle",
+          "pad_b"
+        ]
+      ]
+    },
+    {
+      "host": "native",
+      "id": "alternative-around",
+      "forecast": "completed_without_observed_contact_changes",
+      "actual": "completed",
+      "passed": true,
+      "predicted_loss": false,
+      "actual_loss": false,
+      "forecast_steps": 1852,
+      "actual_steps": 1852,
+      "forecast_simulated_s": 3.704000000001237,
+      "preview_wall_s": 0.2189589420000002,
+      "actual_wall_s": 0.4777773729999999,
+      "forecast_peak_mm": 0.03988614711097384,
+      "actual_peak_mm": null,
+      "evidence_pairs": []
+    },
+    {
+      "host": "native",
+      "id": "robot-self-collision",
+      "forecast": "preview_action_not_completed",
+      "actual": "timed_out",
+      "passed": true,
+      "predicted_loss": false,
+      "actual_loss": false,
+      "forecast_steps": 6000,
+      "actual_steps": 6000,
+      "forecast_simulated_s": 12.000000000000677,
+      "preview_wall_s": 0.9922627320000001,
+      "actual_wall_s": 1.337798648,
+      "forecast_peak_mm": 0.5328361156041245,
+      "actual_peak_mm": null,
+      "evidence_pairs": [
+        [
+          "floor",
+          "payload_geom"
+        ],
+        [
+          "pad_a",
+          "rail_guard"
+        ],
+        [
+          "pad_b",
+          "rail_guard"
+        ]
+      ]
+    },
+    {
+      "host": "native",
+      "id": "unreachable-endpoint",
+      "forecast": "ik_not_established",
+      "actual": "not_executed",
+      "passed": true,
+      "predicted_loss": null,
+      "actual_loss": null,
+      "forecast_steps": null,
+      "actual_steps": null,
+      "forecast_simulated_s": null,
+      "preview_wall_s": 0.001192297000000508,
+      "actual_wall_s": null,
+      "forecast_peak_mm": null,
+      "actual_peak_mm": null,
+      "evidence_pairs": []
+    },
+    {
+      "host": "native",
+      "id": "stale-revision",
+      "forecast": "rejected",
+      "actual": "not_executed",
+      "passed": true,
+      "predicted_loss": null,
+      "actual_loss": null,
+      "forecast_steps": null,
+      "actual_steps": null,
+      "forecast_simulated_s": null,
+      "preview_wall_s": 0.00019967999999971652,
+      "actual_wall_s": null,
+      "forecast_peak_mm": null,
+      "actual_peak_mm": null,
+      "evidence_pairs": []
+    },
+    {
+      "host": "native",
+      "id": "unauthorized-action",
+      "forecast": "rejected",
+      "actual": "not_executed",
+      "passed": true,
+      "predicted_loss": null,
+      "actual_loss": null,
+      "forecast_steps": null,
+      "actual_steps": null,
+      "forecast_simulated_s": null,
+      "preview_wall_s": 0.0003586370000002717,
+      "actual_wall_s": null,
+      "forecast_peak_mm": null,
+      "actual_peak_mm": null,
+      "evidence_pairs": []
+    },
+    {
+      "host": "native",
+      "id": "preview-step-budget",
+      "forecast": "preview_budget_exhausted",
+      "actual": "timed_out",
+      "passed": true,
+      "predicted_loss": false,
+      "actual_loss": false,
+      "forecast_steps": 10000,
+      "actual_steps": 24000,
+      "forecast_simulated_s": 4.9999999999999485,
+      "preview_wall_s": 1.5886390360000004,
+      "actual_wall_s": 3.9841639040000008,
+      "forecast_peak_mm": 0.5328361156040932,
+      "actual_peak_mm": null,
+      "evidence_pairs": [
+        [
+          "floor",
+          "payload_geom"
+        ],
+        [
+          "pad_a",
+          "rail_guard"
+        ],
+        [
+          "pad_b",
+          "rail_guard"
+        ]
+      ]
+    },
+    {
+      "host": "native",
+      "id": "held-failure-5101",
+      "forecast": "predicted_grasp_loss",
+      "actual": "completed",
+      "passed": true,
+      "predicted_loss": true,
+      "actual_loss": true,
+      "forecast_steps": 439,
+      "actual_steps": 439,
+      "forecast_simulated_s": 0.8780000000002932,
+      "preview_wall_s": 0.23472028399999909,
+      "actual_wall_s": 0.39448768700000075,
+      "forecast_peak_mm": 1.6185969291158675,
+      "actual_peak_mm": null,
+      "evidence_pairs": [
+        [
+          "fixed_jaw_box3",
+          "part-b76b_geom"
+        ],
+        [
+          "fixture_geom_30",
+          "part-b76b_geom"
+        ]
+      ]
+    },
+    {
+      "host": "native",
+      "id": "held-reference-5105",
+      "forecast": "completed_with_contact_changes",
+      "actual": "completed",
+      "passed": true,
+      "predicted_loss": false,
+      "actual_loss": false,
+      "forecast_steps": 456,
+      "actual_steps": 456,
+      "forecast_simulated_s": 0.9120000000003046,
+      "preview_wall_s": 0.2554915399999991,
+      "actual_wall_s": 0.4490086340000016,
+      "forecast_peak_mm": 0.4663097558871194,
+      "actual_peak_mm": null,
+      "evidence_pairs": [
+        [
+          "moving_jaw_sph_tip2",
+          "part-7818_geom"
+        ],
+        [
+          "fixed_jaw_sph_tip2",
+          "part-7818_geom"
+        ],
+        [
+          "moving_jaw_sph_tip3",
+          "part-7818_geom"
+        ],
+        [
+          "moving_jaw_box2",
+          "part-7818_geom"
+        ],
+        [
+          "fixed_jaw_sph_tip1",
+          "part-7818_geom"
+        ]
+      ]
+    },
+    {
+      "host": "native",
+      "id": "held-gantry-reference",
+      "forecast": "completed_with_contact_changes",
+      "actual": "completed",
+      "passed": true,
+      "predicted_loss": false,
+      "actual_loss": false,
+      "forecast_steps": 735,
+      "actual_steps": 735,
+      "forecast_simulated_s": 1.469999999999838,
+      "preview_wall_s": 0.19725160900000266,
+      "actual_wall_s": 0.4438874649999998,
+      "forecast_peak_mm": 0.5699522464127119,
+      "actual_peak_mm": null,
+      "evidence_pairs": [
+        [
+          "pad_a",
+          "payload_geom"
+        ],
+        [
+          "pad_b",
+          "payload_geom"
+        ]
+      ]
+    },
+    {
+      "host": "native",
+      "id": "carried-payload-collision",
+      "forecast": "predicted_grasp_loss",
+      "actual": "completed",
+      "passed": true,
+      "predicted_loss": true,
+      "actual_loss": true,
+      "forecast_steps": 744,
+      "actual_steps": 744,
+      "forecast_simulated_s": 1.4880000000000084,
+      "preview_wall_s": 0.19409596199999943,
+      "actual_wall_s": 0.40579149999999936,
+      "forecast_peak_mm": 0.8695030358816589,
+      "actual_peak_mm": null,
+      "evidence_pairs": [
+        [
+          "pad_a",
+          "payload_geom"
+        ],
+        [
+          "pad_b",
+          "payload_geom"
+        ],
+        [
+          "obstacle",
+          "payload_geom"
+        ]
+      ]
+    },
+    {
+      "host": "wasm",
+      "id": "gantry-unobstructed",
+      "forecast": "completed_with_contact_changes",
+      "actual": "completed",
+      "passed": true,
+      "predicted_loss": false,
+      "actual_loss": false,
+      "forecast_steps": 2352,
+      "actual_steps": 2352,
+      "forecast_simulated_s": 4.703999999999704,
+      "preview_wall_s": 0.71069934,
+      "actual_wall_s": 0.6700196669999998,
+      "forecast_peak_mm": 0.08423105074891087,
+      "actual_peak_mm": 0.08423105074891087,
+      "evidence_pairs": [
+        [
+          "floor",
+          "payload_geom"
+        ]
+      ]
+    },
+    {
+      "host": "wasm",
+      "id": "support-contact",
+      "forecast": "completed_with_contact_changes",
+      "actual": "completed",
+      "passed": true,
+      "predicted_loss": false,
+      "actual_loss": false,
+      "forecast_steps": 101,
+      "actual_steps": 101,
+      "forecast_simulated_s": 0.20200000000000015,
+      "preview_wall_s": 0.043632274999999936,
+      "actual_wall_s": 0.030377465999999912,
+      "forecast_peak_mm": 0.08423105074891087,
+      "actual_peak_mm": 0.08423105074891087,
+      "evidence_pairs": [
+        [
+          "floor",
+          "payload_geom"
+        ]
+      ]
+    },
+    {
+      "host": "wasm",
+      "id": "obstructed-intermediate",
+      "forecast": "predicted_physical_fault",
+      "actual": "faulted",
+      "passed": true,
+      "predicted_loss": false,
+      "actual_loss": false,
+      "forecast_steps": 839,
+      "actual_steps": 839,
+      "forecast_simulated_s": 1.6760000000000013,
+      "preview_wall_s": 0.2692385140000001,
+      "actual_wall_s": 0.2686901280000002,
+      "forecast_peak_mm": 0.14964129633166479,
+      "actual_peak_mm": 0.14964129633166479,
+      "evidence_pairs": [
+        [
+          "floor",
+          "payload_geom"
+        ],
+        [
+          "obstacle",
+          "pad_b"
+        ]
+      ]
+    },
+    {
+      "host": "wasm",
+      "id": "alternative-around",
+      "forecast": "completed_without_observed_contact_changes",
+      "actual": "completed",
+      "passed": true,
+      "predicted_loss": false,
+      "actual_loss": false,
+      "forecast_steps": 1852,
+      "actual_steps": 1852,
+      "forecast_simulated_s": 3.704000000001237,
+      "preview_wall_s": 0.4158967620000003,
+      "actual_wall_s": 0.5416691489999994,
+      "forecast_peak_mm": 0.03988614953091829,
+      "actual_peak_mm": 0.03988614953091829,
+      "evidence_pairs": []
+    },
+    {
+      "host": "wasm",
+      "id": "robot-self-collision",
+      "forecast": "preview_action_not_completed",
+      "actual": "timed_out",
+      "passed": true,
+      "predicted_loss": false,
+      "actual_loss": false,
+      "forecast_steps": 6000,
+      "actual_steps": 6000,
+      "forecast_simulated_s": 12.000000000000677,
+      "preview_wall_s": 2.3167289120000003,
+      "actual_wall_s": 2.485846541999999,
+      "forecast_peak_mm": 0.5337181527897833,
+      "actual_peak_mm": 0.5337181527897833,
+      "evidence_pairs": [
+        [
+          "floor",
+          "payload_geom"
+        ],
+        [
+          "pad_a",
+          "rail_guard"
+        ],
+        [
+          "pad_b",
+          "rail_guard"
+        ]
+      ]
+    },
+    {
+      "host": "wasm",
+      "id": "unreachable-endpoint",
+      "forecast": "ik_not_established",
+      "actual": "not_executed",
+      "passed": true,
+      "predicted_loss": null,
+      "actual_loss": null,
+      "forecast_steps": null,
+      "actual_steps": null,
+      "forecast_simulated_s": null,
+      "preview_wall_s": 0.0037781119999999646,
+      "actual_wall_s": null,
+      "forecast_peak_mm": null,
+      "actual_peak_mm": null,
+      "evidence_pairs": []
+    },
+    {
+      "host": "wasm",
+      "id": "stale-revision",
+      "forecast": "rejected",
+      "actual": "not_executed",
+      "passed": true,
+      "predicted_loss": null,
+      "actual_loss": null,
+      "forecast_steps": null,
+      "actual_steps": null,
+      "forecast_simulated_s": null,
+      "preview_wall_s": 0.0011929920000002313,
+      "actual_wall_s": null,
+      "forecast_peak_mm": null,
+      "actual_peak_mm": null,
+      "evidence_pairs": []
+    },
+    {
+      "host": "wasm",
+      "id": "unauthorized-action",
+      "forecast": "rejected",
+      "actual": "not_executed",
+      "passed": true,
+      "predicted_loss": null,
+      "actual_loss": null,
+      "forecast_steps": null,
+      "actual_steps": null,
+      "forecast_simulated_s": null,
+      "preview_wall_s": 0.0009793970000009722,
+      "actual_wall_s": null,
+      "forecast_peak_mm": null,
+      "actual_peak_mm": null,
+      "evidence_pairs": []
+    },
+    {
+      "host": "wasm",
+      "id": "preview-step-budget",
+      "forecast": "preview_budget_exhausted",
+      "actual": "timed_out",
+      "passed": true,
+      "predicted_loss": false,
+      "actual_loss": false,
+      "forecast_steps": 10000,
+      "actual_steps": 24000,
+      "forecast_simulated_s": 4.9999999999999485,
+      "preview_wall_s": 3.528249132000001,
+      "actual_wall_s": 12.019598437999997,
+      "forecast_peak_mm": 0.5349056884520544,
+      "actual_peak_mm": 0.5349056884520544,
+      "evidence_pairs": [
+        [
+          "floor",
+          "payload_geom"
+        ],
+        [
+          "pad_a",
+          "rail_guard"
+        ],
+        [
+          "pad_b",
+          "rail_guard"
+        ]
+      ]
+    },
+    {
+      "host": "wasm",
+      "id": "held-failure-5101",
+      "forecast": "predicted_grasp_loss",
+      "actual": "completed",
+      "passed": true,
+      "predicted_loss": true,
+      "actual_loss": true,
+      "forecast_steps": 439,
+      "actual_steps": 439,
+      "forecast_simulated_s": 0.8780000000002932,
+      "preview_wall_s": 0.29369523800000025,
+      "actual_wall_s": 0.36086083100000543,
+      "forecast_peak_mm": 1.582208483633881,
+      "actual_peak_mm": 1.5737329057036245,
+      "evidence_pairs": []
+    },
+    {
+      "host": "wasm",
+      "id": "held-reference-5105",
+      "forecast": "completed_with_contact_changes",
+      "actual": "completed",
+      "passed": true,
+      "predicted_loss": false,
+      "actual_loss": false,
+      "forecast_steps": 456,
+      "actual_steps": 456,
+      "forecast_simulated_s": 0.9120000000003046,
+      "preview_wall_s": 0.3471114480000033,
+      "actual_wall_s": 0.4141335069999986,
+      "forecast_peak_mm": 0.45474895353987105,
+      "actual_peak_mm": 0.45410545673871544,
+      "evidence_pairs": [
+        [
+          "moving_jaw_box2",
+          "part-7818_geom"
+        ],
+        [
+          "moving_jaw_sph_tip3",
+          "part-7818_geom"
+        ],
+        [
+          "fixed_jaw_sph_tip2",
+          "part-7818_geom"
+        ],
+        [
+          "moving_jaw_sph_tip2",
+          "part-7818_geom"
+        ],
+        [
+          "fixed_jaw_sph_tip1",
+          "part-7818_geom"
+        ]
+      ]
+    },
+    {
+      "host": "wasm",
+      "id": "held-gantry-reference",
+      "forecast": "completed_with_contact_changes",
+      "actual": "completed",
+      "passed": true,
+      "predicted_loss": false,
+      "actual_loss": false,
+      "forecast_steps": 735,
+      "actual_steps": 735,
+      "forecast_simulated_s": 1.469999999999838,
+      "preview_wall_s": 0.28340115199999855,
+      "actual_wall_s": 0.33157629599999927,
+      "forecast_peak_mm": 0.5705127054115603,
+      "actual_peak_mm": 0.5705127054115603,
+      "evidence_pairs": [
+        [
+          "pad_a",
+          "payload_geom"
+        ],
+        [
+          "pad_b",
+          "payload_geom"
+        ]
+      ]
+    },
+    {
+      "host": "wasm",
+      "id": "carried-payload-collision",
+      "forecast": "predicted_grasp_loss",
+      "actual": "completed",
+      "passed": true,
+      "predicted_loss": true,
+      "actual_loss": true,
+      "forecast_steps": 743,
+      "actual_steps": 743,
+      "forecast_simulated_s": 1.4860000000000841,
+      "preview_wall_s": 0.3047791219999999,
+      "actual_wall_s": 0.3472039949999962,
+      "forecast_peak_mm": 0.5706753353621253,
+      "actual_peak_mm": 0.5706753353621253,
+      "evidence_pairs": [
+        [
+          "pad_a",
+          "payload_geom"
+        ],
+        [
+          "pad_b",
+          "payload_geom"
+        ],
+        [
+          "obstacle",
+          "payload_geom"
+        ]
+      ]
+    }
+  ]
+}

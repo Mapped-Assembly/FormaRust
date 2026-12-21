@@ -1,0 +1,12 @@
+{
+  "command": [
+    "/home/isayah/forma-p53-v3/venv/bin/python",
+    "/mnt/c/Users/isaya/code_projects/mapped-assembly/forma-rust/scripts/replay-embodied-session.py",
+    "/home/isayah/forma-p53-v3/repo/target/debug/forma-service",
+    "/mnt/c/Users/isaya/code_projects/mapped-assembly/forma-rust/evidence/embodied-p5.6/live-A/5101/fixture",
+    "/mnt/c/Users/isaya/code_projects/mapped-assembly/forma-rust/evidence/embodied-p5.6/live-A/5101/session.stdout",
+    "/mnt/c/Users/isaya/code_projects/mapped-assembly/forma-rust/evidence/embodied-p5.6/live-A/5101/replay.json"
+  ],
+  "exit_code": 1,
+  "wall_s": 0.42276059899995744
+}

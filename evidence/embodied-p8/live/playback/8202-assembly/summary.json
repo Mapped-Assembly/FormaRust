@@ -1,0 +1,576 @@
+{
+  "seed": 8202,
+  "family": "assembly",
+  "strict_success": true,
+  "evaluation": {
+    "passed": true,
+    "checks": {
+      "base": true,
+      "top": true,
+      "part-c41a_support": true,
+      "part-c41a_clear": true,
+      "part-d4f2_support": true,
+      "part-d4f2_clear": true
+    },
+    "placements": {
+      "base": {
+        "passed": true,
+        "kind": "object_placement",
+        "checks": {
+          "protocol_completed": true,
+          "no_terminal_fault": true,
+          "time_advanced": true,
+          "completed_action": true,
+          "lifted": true,
+          "retained": true,
+          "released": true,
+          "positioned": true,
+          "resting_height": true,
+          "final_settled": true,
+          "settling_dwell": true
+        },
+        "metrics": {
+          "maximum_lift_m": 0.04795275302766282,
+          "retention_s": 4.496000000000481,
+          "final_settling_s": 2.4099999999986643,
+          "horizontal_error_m": 0.0002690252604154198,
+          "height_error_m": 7.931393973690214e-05
+        },
+        "observations": 1432,
+        "failures": [],
+        "source": "independent_trace_evaluation"
+      },
+      "top": {
+        "passed": true,
+        "kind": "object_placement",
+        "checks": {
+          "protocol_completed": true,
+          "no_terminal_fault": true,
+          "time_advanced": true,
+          "completed_action": true,
+          "lifted": true,
+          "retained": true,
+          "released": true,
+          "positioned": true,
+          "resting_height": true,
+          "final_settled": true,
+          "settling_dwell": true
+        },
+        "metrics": {
+          "maximum_lift_m": 0.04795275302767037,
+          "retention_s": 4.499999999997506,
+          "final_settling_s": 2.3499999999986976,
+          "horizontal_error_m": 0.00024368043335231082,
+          "height_error_m": 0.0002379420435488777
+        },
+        "observations": 1432,
+        "failures": [],
+        "source": "independent_trace_evaluation"
+      }
+    }
+  },
+  "replay": {
+    "passed": true,
+    "commands_replayed": 45,
+    "provider_calls": 0,
+    "comparison": "Full ordered receipts and scoped observations; exact integers, float abs 1e-8 / rel 1e-9"
+  },
+  "failure": null,
+  "protocol_completed": true,
+  "runner_status": "scored",
+  "runner_error": null,
+  "final_state_available": true,
+  "final_error": null,
+  "failure_classifications": [],
+  "physical_checks": {
+    "base.time_advanced": true,
+    "base.completed_action": true,
+    "base.lifted": true,
+    "base.retained": true,
+    "base.released": true,
+    "base.positioned": true,
+    "base.resting_height": true,
+    "base.final_settled": true,
+    "base.settling_dwell": true,
+    "top.time_advanced": true,
+    "top.completed_action": true,
+    "top.lifted": true,
+    "top.retained": true,
+    "top.released": true,
+    "top.positioned": true,
+    "top.resting_height": true,
+    "top.final_settled": true,
+    "top.settling_dwell": true,
+    "part-c41a_support": true,
+    "part-c41a_clear": true,
+    "part-d4f2_support": true,
+    "part-d4f2_clear": true
+  },
+  "physical_checks_passed": true,
+  "tokens": {
+    "input_tokens": 804858,
+    "cache_read_input_tokens": 719872,
+    "output_tokens": 3614,
+    "total_tokens": 808472
+  },
+  "estimated_cost_usd": 0.893286,
+  "inference_requests": 45,
+  "reported_responses": 45,
+  "usage_complete": true,
+  "wall_s": 109.354448229,
+  "trial_wall_s": 116.2246610090001,
+  "recorded_simulation_s": 28.53999999999506,
+  "tool_counts": {
+    "observe": 20,
+    "get_capabilities": 1,
+    "check_grasp_feasibility": 1,
+    "plan_trajectory": 3,
+    "move_end_effector": 12,
+    "set_gripper": 4,
+    "wait": 3
+  },
+  "tool_calls": 44,
+  "recorded_events": 44,
+  "limits": {
+    "effects": 256,
+    "tools": 100,
+    "mutations": 40,
+    "wall_seconds": 240,
+    "requests": 80,
+    "output_tokens_per_request": 4096,
+    "reported_tokens": 1000000
+  },
+  "faults": [],
+  "physical_guard_faults": [],
+  "tool_failures": [],
+  "grasp_attempts": [
+    {
+      "index": 10,
+      "status": "completed",
+      "object": "part-c41a"
+    },
+    {
+      "index": 28,
+      "status": "completed",
+      "object": "part-d4f2"
+    }
+  ],
+  "recoveries": [],
+  "reclosures_without_release": [],
+  "planner_statuses": {
+    "contact_review_required": 3
+  },
+  "handoff": null,
+  "holding_statuses": {
+    "unavailable": 1432
+  },
+  "holding_loss_observed": false,
+  "model": "gpt-5.5",
+  "objective": "Place the blue block on the green destination. Stack the orange block on the blue block at green. Lift transported blocks at least 35 mm for half a second. Release, withdraw and verify half a second of rest.",
+  "metrics": {
+    "maximum_lift_m": 0.04795275302766282,
+    "retention_s": 4.496000000000481,
+    "final_settling_s": 2.4099999999986643,
+    "horizontal_error_m": 0.0002690252604154198,
+    "height_error_m": 7.931393973690214e-05
+  },
+  "timeline": [
+    {
+      "index": 0,
+      "tool": "observe",
+      "action": null,
+      "status": "returned",
+      "start": 0.0,
+      "end": 0.0,
+      "samples": 1
+    },
+    {
+      "index": 1,
+      "tool": "get_capabilities",
+      "action": null,
+      "status": "returned",
+      "start": 0.0,
+      "end": 0.0,
+      "samples": 0
+    },
+    {
+      "index": 2,
+      "tool": "check_grasp_feasibility",
+      "action": null,
+      "status": "bilateral_geometry_candidate",
+      "start": 0.0,
+      "end": 0.0,
+      "samples": 0
+    },
+    {
+      "index": 3,
+      "tool": "plan_trajectory",
+      "action": null,
+      "status": "contact_review_required",
+      "start": 0.0,
+      "end": 0.0,
+      "samples": 0
+    },
+    {
+      "index": 4,
+      "tool": "plan_trajectory",
+      "action": null,
+      "status": "contact_review_required",
+      "start": 0.0,
+      "end": 0.0,
+      "samples": 0
+    },
+    {
+      "index": 5,
+      "tool": "plan_trajectory",
+      "action": null,
+      "status": "contact_review_required",
+      "start": 0.0,
+      "end": 0.0,
+      "samples": 0
+    },
+    {
+      "index": 6,
+      "tool": "move_end_effector",
+      "action": "arm_joints",
+      "status": "completed",
+      "start": 0.0,
+      "end": 2.0279999999999982,
+      "samples": 103
+    },
+    {
+      "index": 7,
+      "tool": "observe",
+      "action": null,
+      "status": "returned",
+      "start": 2.0279999999999982,
+      "end": 2.0279999999999982,
+      "samples": 1
+    },
+    {
+      "index": 8,
+      "tool": "move_end_effector",
+      "action": "arm_joints",
+      "status": "completed",
+      "start": 2.0279999999999982,
+      "end": 3.727999999999811,
+      "samples": 86
+    },
+    {
+      "index": 9,
+      "tool": "observe",
+      "action": null,
+      "status": "returned",
+      "start": 3.727999999999811,
+      "end": 3.727999999999811,
+      "samples": 1
+    },
+    {
+      "index": 10,
+      "tool": "set_gripper",
+      "action": "close_gripper",
+      "status": "completed",
+      "start": 3.727999999999811,
+      "end": 4.761999999999698,
+      "samples": 53
+    },
+    {
+      "index": 11,
+      "tool": "observe",
+      "action": null,
+      "status": "returned",
+      "start": 4.761999999999698,
+      "end": 4.761999999999698,
+      "samples": 1
+    },
+    {
+      "index": 12,
+      "tool": "move_end_effector",
+      "action": "arm_joints",
+      "status": "completed",
+      "start": 4.761999999999698,
+      "end": 6.239999999999535,
+      "samples": 75
+    },
+    {
+      "index": 13,
+      "tool": "observe",
+      "action": null,
+      "status": "returned",
+      "start": 6.239999999999535,
+      "end": 6.239999999999535,
+      "samples": 1
+    },
+    {
+      "index": 14,
+      "tool": "wait",
+      "action": null,
+      "status": "returned",
+      "start": 6.239999999999535,
+      "end": 6.73999999999948,
+      "samples": 26
+    },
+    {
+      "index": 15,
+      "tool": "observe",
+      "action": null,
+      "status": "returned",
+      "start": 6.73999999999948,
+      "end": 6.73999999999948,
+      "samples": 1
+    },
+    {
+      "index": 16,
+      "tool": "move_end_effector",
+      "action": "arm_joints",
+      "status": "completed",
+      "start": 6.73999999999948,
+      "end": 10.018000000000015,
+      "samples": 165
+    },
+    {
+      "index": 17,
+      "tool": "observe",
+      "action": null,
+      "status": "returned",
+      "start": 10.018000000000015,
+      "end": 10.018000000000015,
+      "samples": 1
+    },
+    {
+      "index": 18,
+      "tool": "move_end_effector",
+      "action": "arm_joints",
+      "status": "completed",
+      "start": 10.018000000000015,
+      "end": 11.294000000000441,
+      "samples": 65
+    },
+    {
+      "index": 19,
+      "tool": "observe",
+      "action": null,
+      "status": "returned",
+      "start": 11.294000000000441,
+      "end": 11.294000000000441,
+      "samples": 1
+    },
+    {
+      "index": 20,
+      "tool": "set_gripper",
+      "action": "open_gripper",
+      "status": "completed",
+      "start": 11.294000000000441,
+      "end": 12.328000000000786,
+      "samples": 53
+    },
+    {
+      "index": 21,
+      "tool": "observe",
+      "action": null,
+      "status": "returned",
+      "start": 12.328000000000786,
+      "end": 12.328000000000786,
+      "samples": 1
+    },
+    {
+      "index": 22,
+      "tool": "move_end_effector",
+      "action": "arm_joints",
+      "status": "completed",
+      "start": 12.328000000000786,
+      "end": 13.880000000001305,
+      "samples": 79
+    },
+    {
+      "index": 23,
+      "tool": "observe",
+      "action": null,
+      "status": "returned",
+      "start": 13.880000000001305,
+      "end": 13.880000000001305,
+      "samples": 1
+    },
+    {
+      "index": 24,
+      "tool": "move_end_effector",
+      "action": "arm_joints",
+      "status": "completed",
+      "start": 13.880000000001305,
+      "end": 17.15800000000137,
+      "samples": 165
+    },
+    {
+      "index": 25,
+      "tool": "observe",
+      "action": null,
+      "status": "returned",
+      "start": 17.15800000000137,
+      "end": 17.15800000000137,
+      "samples": 1
+    },
+    {
+      "index": 26,
+      "tool": "move_end_effector",
+      "action": "arm_joints",
+      "status": "completed",
+      "start": 17.15800000000137,
+      "end": 18.858000000000427,
+      "samples": 86
+    },
+    {
+      "index": 27,
+      "tool": "observe",
+      "action": null,
+      "status": "returned",
+      "start": 18.858000000000427,
+      "end": 18.858000000000427,
+      "samples": 1
+    },
+    {
+      "index": 28,
+      "tool": "set_gripper",
+      "action": "close_gripper",
+      "status": "completed",
+      "start": 18.858000000000427,
+      "end": 19.891999999999854,
+      "samples": 53
+    },
+    {
+      "index": 29,
+      "tool": "observe",
+      "action": null,
+      "status": "returned",
+      "start": 19.891999999999854,
+      "end": 19.891999999999854,
+      "samples": 1
+    },
+    {
+      "index": 30,
+      "tool": "move_end_effector",
+      "action": "arm_joints",
+      "status": "completed",
+      "start": 19.891999999999854,
+      "end": 21.369999999999035,
+      "samples": 75
+    },
+    {
+      "index": 31,
+      "tool": "observe",
+      "action": null,
+      "status": "returned",
+      "start": 21.369999999999035,
+      "end": 21.369999999999035,
+      "samples": 1
+    },
+    {
+      "index": 32,
+      "tool": "wait",
+      "action": null,
+      "status": "returned",
+      "start": 21.369999999999035,
+      "end": 21.869999999998758,
+      "samples": 26
+    },
+    {
+      "index": 33,
+      "tool": "observe",
+      "action": null,
+      "status": "returned",
+      "start": 21.869999999998758,
+      "end": 21.869999999998758,
+      "samples": 1
+    },
+    {
+      "index": 34,
+      "tool": "move_end_effector",
+      "action": "arm_joints",
+      "status": "completed",
+      "start": 21.869999999998758,
+      "end": 25.15199999999694,
+      "samples": 166
+    },
+    {
+      "index": 35,
+      "tool": "observe",
+      "action": null,
+      "status": "returned",
+      "start": 25.15199999999694,
+      "end": 25.15199999999694,
+      "samples": 1
+    },
+    {
+      "index": 36,
+      "tool": "move_end_effector",
+      "action": "arm_joints",
+      "status": "completed",
+      "start": 25.15199999999694,
+      "end": 25.68999999999664,
+      "samples": 28
+    },
+    {
+      "index": 37,
+      "tool": "observe",
+      "action": null,
+      "status": "returned",
+      "start": 25.68999999999664,
+      "end": 25.68999999999664,
+      "samples": 1
+    },
+    {
+      "index": 38,
+      "tool": "set_gripper",
+      "action": "open_gripper",
+      "status": "completed",
+      "start": 25.68999999999664,
+      "end": 26.723999999996067,
+      "samples": 53
+    },
+    {
+      "index": 39,
+      "tool": "observe",
+      "action": null,
+      "status": "returned",
+      "start": 26.723999999996067,
+      "end": 26.723999999996067,
+      "samples": 1
+    },
+    {
+      "index": 40,
+      "tool": "move_end_effector",
+      "action": "arm_joints",
+      "status": "completed",
+      "start": 26.723999999996067,
+      "end": 28.039999999995338,
+      "samples": 67
+    },
+    {
+      "index": 41,
+      "tool": "observe",
+      "action": null,
+      "status": "returned",
+      "start": 28.039999999995338,
+      "end": 28.039999999995338,
+      "samples": 1
+    },
+    {
+      "index": 42,
+      "tool": "wait",
+      "action": null,
+      "status": "returned",
+      "start": 28.039999999995338,
+      "end": 28.53999999999506,
+      "samples": 26
+    },
+    {
+      "index": 43,
+      "tool": "observe",
+      "action": null,
+      "status": "returned",
+      "start": 28.53999999999506,
+      "end": 28.53999999999506,
+      "samples": 1
+    }
+  ],
+  "model_sha256": "d641195b7afac42a2b870d8861d12b8639596c924546436812d133ac0c1e4390"
+}

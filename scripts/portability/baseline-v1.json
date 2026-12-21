@@ -1,0 +1,85 @@
+{
+  "schema_version": 1,
+  "audit": "https://github.com/Mapped-Assembly/FormaRust/issues/108#issuecomment-7779812318",
+  "workspace_refs": {
+    "FormaRust": "712536433b0045e5f837f501deaa314634ec2d73",
+    "OpenForma": "6f60a458fdba0513b0e92767318f6964031ad6ad",
+    "OpenIndustries": "c4933c321389fef23aa517520e72f164433417a5"
+  },
+  "trace_sha256": "f9350d2440049b15f18bc2e8f3e3028c0381404287bfb622cb2da21aede95546",
+  "fixtures": {
+    "room-table.oi.json": "ba7c55978e62cfc88dd949accb772521abe12fc4877f1c682adef955bf356f08",
+    "edit-commands.json": "cf9dc97d0c5f74afe3d067843e0985f587cc4f03c672572fc46b1a9a8d3f9d11",
+    "production/brackets.json": "1b48a66dbf68b9629500c5056a96b6c29af632f64558432938d55762384a47ce",
+    "eco/scene.json": "fef63cecbf2f07ace8da7f9af0e5788b591dfb79138c8323dea9fc9d43a464d2",
+    "eco/water.json": "35a22151fdae1e8d9773f6683bedf447e8e8745eb41ffe8f7579ff48117b5a39",
+    "eco/tracer.json": "062eaa5b4f44d24c0e220fc559306276905e767782b9c5c1b0c255f52f335eb8"
+  },
+  "artifacts": {
+    "linux-x86_64": {
+      "version": "0.4.8",
+      "url": "https://github.com/Mapped-Assembly/OpenForma/releases/download/openforma-v0.4.8/forma-workspace-linux-x86_64.tar.gz",
+      "bytes": 643431091,
+      "sha256": "38340c144dd0b645d600bc11e4852142bdb8f13a21d97ce450d00f5f5c65208f"
+    },
+    "windows-x86_64": {
+      "version": "0.4.8",
+      "url": "https://github.com/Mapped-Assembly/OpenForma/releases/download/openforma-v0.4.8/forma-workspace-windows-x86_64.tar.gz",
+      "bytes": 478856046,
+      "sha256": "926a1b791e06bce53fb5a73e1c04d89f0f3b9e1ca7df4a4f11e29e2655ce6417"
+    },
+    "npm": {
+      "version": "0.3.0",
+      "url": "https://registry.npmjs.org/open-industries/-/open-industries-0.3.0.tgz",
+      "bytes": 33860202,
+      "sha256": "54c004688b128544933e7f83fa459bed3dbc819eff59c43a3c8b3c1bb53fe0ed"
+    }
+  },
+  "hosts": {
+    "native": "Installed Rust service from workspace",
+    "python-http": "Bundled client wheel via loopback Rust service",
+    "python-local": "In-process Python binding",
+    "node-npm": "Private npm WASM via Node",
+    "node-workspace": "Private workspace WASM via Node",
+    "chromium-npm": "Private npm WASM via offline Chromium",
+    "chromium-workspace": "Private workspace WASM via offline Chromium"
+  },
+  "capabilities": [
+    "scene-edit-reopen",
+    "connected-workspace",
+    "advisory-planning",
+    "eco-water-tracer",
+    "simulated-motion",
+    "inventory-scheduling",
+    "scene-archive"
+  ],
+  "other_targets": [
+    "macOS",
+    "Linux ARM64",
+    "WASI",
+    "C ABI",
+    "Android",
+    "iOS",
+    "embedded"
+  ],
+  "npm_source": {
+    "OpenIndustries_tag": "c4933c321389fef23aa517520e72f164433417a5",
+    "FormaRust": null,
+    "reason": "Vendored Rust revision unresolved. Compare the pinned npm payload."
+  },
+  "advisory_result": {
+    "status": "proposed",
+    "route": [
+      "assemble-jig",
+      "drill",
+      "drill",
+      "fasten",
+      "fasten"
+    ],
+    "expected": {
+      "blank": 2,
+      "bolt": 2,
+      "jig": 1
+    }
+  }
+}

@@ -1,0 +1,25 @@
+<mujoco model="xyz-gantry">
+<compiler angle="radian"/><option timestep=".002" gravity="0 0 -9.81" iterations="50"/>
+<default><joint damping="10"/><geom friction="1.5 .01 .001" condim="6" solref=".01 1"/></default>
+<worldbody>
+ <geom name="floor" type="plane" size="1 1 .02"/>
+ <body name="carriage_x"><joint name="rail_u" type="slide" axis="1 0 0" range=".05 .35"/><inertial pos="0 0 0" mass="1" diaginertia=".01 .01 .01"/>
+ <body name="carriage_y"><joint name="rail_v" type="slide" axis="0 1 0" range="-.2 .2"/><inertial pos="0 0 0" mass="1" diaginertia=".01 .01 .01"/>
+ <body name="carriage_z"><joint name="rail_w" type="slide" axis="0 0 1" range=".01 .25"/><inertial pos="0 0 0" mass="1" diaginertia=".01 .01 .01"/>
+ <site name="working_point" size=".003" quat="1 0 0 0"/>
+ <body name="jaw_a" pos="-.01 0 0"><joint name="finger_a" type="slide" axis="-1 0 0" range="0 .025"/>
+ <geom name="pad_a" type="box" size=".01 .025 .012" mass=".1" rgba=".3 .4 .8 1"/></body>
+ <body name="jaw_b" pos=".01 0 0"><joint name="finger_b" type="slide" axis="1 0 0" range="0 .025"/>
+ <geom name="pad_b" type="box" size=".01 .025 .012" mass=".1" rgba=".3 .4 .8 1"/></body>
+ </body></body></body>
+ <body name="payload" pos=".22 .025 .015"><freejoint name="loose"/>
+ <geom name="payload_geom" type="box" size=".015 .015 .015" mass=".025" rgba="1 .35 .08 1"/></body>
+ <body name="destination" pos=".20 -.10 .0005"><geom name="zone" type="cylinder" size=".035 .0005" contype="0" conaffinity="0" rgba=".1 .7 .45 1"/></body>
+</worldbody>
+<actuator>
+ <position name="drive_u" joint="rail_u" kp="30000" kv="500" ctrlrange=".05 .35" forcerange="-100 100"/>
+ <position name="drive_v" joint="rail_v" kp="30000" kv="500" ctrlrange="-.2 .2" forcerange="-100 100"/>
+ <position name="drive_w" joint="rail_w" kp="30000" kv="500" ctrlrange=".01 .25" forcerange="-100 100"/>
+ <position name="drive_a" joint="finger_a" kp="2000" kv="20" ctrlrange="0 .025" forcerange="-5 5"/>
+ <position name="drive_b" joint="finger_b" kp="2000" kv="20" ctrlrange="0 .025" forcerange="-5 5"/>
+</actuator></mujoco>

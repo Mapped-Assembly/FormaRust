@@ -13,12 +13,53 @@ import subprocess
 import sys
 import threading
 from typing import Any
-from urllib.parse import urlencode
+from urllib.parse import urlsplit
 from uuid import uuid4
 import webbrowser
 
 from . import Client, ServiceError
 from .processes import DemoProcesses
+
+
+class WorkspaceHandler(SimpleHTTPRequestHandler):
+    """The installed dashboard discovers its own launcher, without URL plumbing."""
+
+    def __init__(self, *args: Any, connection: dict[str, Any], **kwargs: Any) -> None:
+        self.launcher_connection = connection
+        super().__init__(*args, **kwargs)
+
+    def workspace_connection(self, *, head: bool = False) -> bool:
+        if urlsplit(self.path).path != '/.well-known/forma-workspace':
+            return False
+        body = json.dumps(self.launcher_connection, allow_nan=False).encode()
+        self.send_response(200)
+        self.send_header('Content-Type', 'application/json')
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        if not head:
+            self.wfile.write(body)
+        return True
+
+    def do_GET(self) -> None:
+        if not self.workspace_connection():
+            super().do_GET()
+
+    def do_HEAD(self) -> None:
+        if not self.workspace_connection(head=True):
+            super().do_HEAD()
+
+
+def previous_ui_port(metadata: Path) -> int:
+    """Reuse the existing workspace URL on restart; explicit CLI ports override it."""
+    try:
+        value = json.loads((metadata / 'services.json').read_text())
+        url = urlsplit(value['url'])
+        if url.scheme == 'http' and url.hostname == '127.0.0.1' and not url.username and not url.password:
+            return url.port or 0
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return 0
 
 
 def write_json(path: Path, value: dict[str, Any]) -> None:
@@ -92,13 +133,10 @@ def start_workspace(workspace: Path, bundle: Path, *, port: int = 0, ui_port: in
         if not (bundle / name).is_file():
             raise ValueError('Incomplete workspace bundle: missing ' + name)
     # Check the same isolated environment used by the existing authoring bridge.
-    check = subprocess.run([sys.executable, '-I', '-c',
-        'from importlib.metadata import version; from forma_client.authoring import SUPPORTED_OPENFORMA; '
-        'assert version("openforma")==SUPPORTED_OPENFORMA; '
-        'from forma_core.assets.local_authoring import author_solid_asset; import cadquery'],
-        capture_output=True, text=True, timeout=30)
+    check = subprocess.run([sys.executable, '-I', '-m', 'forma_client.authoring', '--check'],
+                           capture_output=True, text=True, timeout=30)
     if check.returncode:
-        raise ValueError('Compatible OpenForma/native authoring is unavailable; use the reviewed workspace bundle environment')
+        raise ValueError('Compatible OpenForma/native authoring is unavailable. ' + check.stderr.strip()[-2000:])
     metadata = workspace / '.forma'
     metadata.mkdir(parents=True, exist_ok=True)
     with (metadata / 'launcher.lock').open('a+') as lock:
@@ -124,15 +162,26 @@ def start_workspace(workspace: Path, bundle: Path, *, port: int = 0, ui_port: in
         client: Client | None = None
         ready = False
         failure: BaseException | None = None
+        ui_port = ui_port or previous_ui_port(metadata)
         info: dict[str, Any] = {'version': 1, 'status': 'starting', 'workspace': str(workspace), 'launch_id': launch_id, 'logs': str(logs)}
+        if ui_port:
+            info['url'] = f'http://127.0.0.1:{ui_port}/'
         write_json(metadata / 'services.json', info)
         previous = {sig: signal.signal(sig, lambda *_: processes.stopped.set()) for sig in (signal.SIGTERM, signal.SIGINT)}
         try:
-            ui = ThreadingHTTPServer(('127.0.0.1', ui_port), partial(SimpleHTTPRequestHandler, directory=str(bundle / 'ui')))
+            connection: dict[str, Any] = {}
+            ui = ThreadingHTTPServer(('127.0.0.1', ui_port), partial(
+                WorkspaceHandler, directory=str(bundle / 'ui'), connection=connection))
             origin = f'http://127.0.0.1:{ui.server_port}'
             env = {**os.environ, 'PYTHONPATH': '', 'PYTHONUNBUFFERED': '1'}
             env.pop('FORMA_RUNTIME_ADAPTER_TOKEN', None)
             env.pop('FORMA_SCENE_ENDPOINT', None)
+            env['FORMA_AGENT_HISTORY'] = str((metadata / 'agent-history').resolve())
+            if manifest.get('embodied_agent', {}).get('version') == 1:
+                env.update(FORMA_AGENT_RUNNER=str(bundle.resolve() / 'bin' / executable('live_reasoning')),
+                           FORMA_AGENT_TRIAL=str(bundle.resolve() / 'agent'),
+                           FORMA_AGENT_PYTHON=sys.executable,
+                           FORMA_AGENT_EVALUATOR=str(bundle.resolve() / 'agent/evaluate.py'))
             child, messages = processes.start('rust', [str(bundle / 'bin' / executable('forma-service')), 'serve', '--port', str(port),
                 '--data-dir', str(metadata / 'scenes'), '--asset-workspace', str(workspace / 'forma-workspace'),
                 '--openforma-python', sys.executable, '--allow-origin', origin], env)
@@ -156,11 +205,13 @@ def start_workspace(workspace: Path, bundle: Path, *, port: int = 0, ui_port: in
                 client.save(scene_id, 0)
             config['service_workspace_id'] = identity['workspace_id']
             write_json(config_path, config)
+            connection.update(version=1, endpoint=endpoint, scene_id=scene_id,
+                              workspace_id=identity['workspace_id'])
             threading.Thread(target=ui.serve_forever, daemon=True).start()
             ui_started = True
             processes.healthy(origin, '/')
             info.update(status='ready', endpoint=endpoint, identity=identity, scene_id=scene_id,
-                        url=origin + '/?' + urlencode({'runtime': 'rust', 'endpoint': endpoint, 'scene': scene_id, 'connect': '1'}),
+                        url=origin + '/',
                         authoring=True, machine_runtime=None, bundle=str(bundle))
             write_json(metadata / 'services.json', info)
             ready = True

@@ -1,0 +1,12 @@
+{
+  "machines": ["scale", "wrapper", "dock"],
+  "stock": {"parcel": 3, "pallet": 1, "seal": 1, "manifest": 1},
+  "goal": {"dispatched": 1, "checked": 1},
+  "state_limit": 256,
+  "operations": [
+    {"id":"release", "machine":"dock", "tools":{"manifest":1}, "inputs":{"sealed":1}, "outputs":{"dispatched":1}},
+    {"id":"wrap", "machine":"wrapper", "inputs":{"pallet":1,"checked":2,"seal":1}, "outputs":{"sealed":1}},
+    {"id":"reject", "machine":"dock", "inputs":{"parcel":1}, "outputs":{"returned":1}},
+    {"id":"weigh", "machine":"scale", "inputs":{"parcel":1}, "outputs":{"checked":1}}
+  ]
+}

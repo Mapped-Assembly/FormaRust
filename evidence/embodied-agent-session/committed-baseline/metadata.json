@@ -1,0 +1,15 @@
+{
+  "model": "gpt-5.5",
+  "objective": "Pick up the orange cube and place it on the green target area.",
+  "fixture": "/tmp/forma57-generic",
+  "exit_code": 1,
+  "wall_s": 26.27904158399906,
+  "command": [
+    "/tmp/forma-p3-goose-target/debug/live_reasoning",
+    "--session",
+    "/tmp/forma57/target/debug/forma-service",
+    "/tmp/forma57-generic/machine-package.json",
+    "/tmp/forma57-generic/observation.json",
+    "/tmp/forma58-evidence/committed-baseline/objective.txt"
+  ]
+}

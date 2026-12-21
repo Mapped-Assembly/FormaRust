@@ -1,0 +1,228 @@
+{
+  "id": "failure-5101",
+  "expected": "physical_fault",
+  "passed": false,
+  "trace": [
+    {
+      "command": {
+        "op": "move_end_effector",
+        "record_observations": true,
+        "action": {
+          "request_id": "agent-1",
+          "epoch": "so101-fixture",
+          "expected_revision": 0,
+          "action_id": "arm_joints",
+          "parameters": {}
+        },
+        "position_scene_m": [
+          0.2183,
+          0.08,
+          -0.0398
+        ],
+        "tool_z_scene": [
+          0,
+          1,
+          0
+        ]
+      },
+      "receipt": {
+        "action_id": "arm_joints",
+        "error": null,
+        "feedback_valid": true,
+        "request_id": "agent-1",
+        "runtime_revision": 880,
+        "status": "completed",
+        "time_s": 1.7580000000000013
+      }
+    },
+    {
+      "command": {
+        "op": "move_end_effector",
+        "record_observations": true,
+        "action": {
+          "request_id": "agent-2",
+          "epoch": "so101-fixture",
+          "expected_revision": 880,
+          "action_id": "arm_joints",
+          "parameters": {}
+        },
+        "position_scene_m": [
+          0.2183,
+          0.035,
+          -0.0398
+        ],
+        "tool_z_scene": [
+          0,
+          1,
+          0
+        ]
+      },
+      "receipt": {
+        "action_id": "arm_joints",
+        "error": null,
+        "feedback_valid": true,
+        "request_id": "agent-2",
+        "runtime_revision": 1402,
+        "status": "completed",
+        "time_s": 2.7999999999999132
+      }
+    }
+  ],
+  "engine": "4.1.0",
+  "prediction": {
+    "contact_telemetry_complete": true,
+    "dynamic": {
+      "batches": 135,
+      "dynamic_grasp_verified": false,
+      "executed": false,
+      "limitations": [
+        "conditional isolated simulation",
+        "no lift or retention test",
+        "not a collision-free path or real-world certificate"
+      ],
+      "live_state_changed": false,
+      "maximum_batches": 750,
+      "maximum_simulated_seconds": 15,
+      "path_verified": false,
+      "preview_only": true,
+      "simulated_seconds": 2.6519999999997084,
+      "stages": [
+        {
+          "fault_diagnostic": null,
+          "preview_time_s": 0.20199999999997775,
+          "stage": "opening",
+          "status": "completed",
+          "target_contact_completed": false
+        },
+        {
+          "fault_diagnostic": null,
+          "preview_time_s": 0.4039999999999555,
+          "stage": "reaching",
+          "status": "completed",
+          "target_contact_completed": false
+        },
+        {
+          "fault_diagnostic": {
+            "action_id": "close_gripper",
+            "code": "penetration_limit",
+            "epoch": "so101-fixture",
+            "fault_revision": 2732,
+            "feedback_valid": false,
+            "last_valid_revision": 2731,
+            "last_valid_time_s": 5.451999999999622,
+            "message": "EXECUTION at runtime: Physical penetration limit exceeded",
+            "penetration": {
+              "known_violating_pair_count": 1,
+              "limit_mm": 3,
+              "measured_max_mm": 3.0008606011233936,
+              "normal_force_semantics": "aggregate_pair_normal_force_n",
+              "pair_telemetry_complete": true,
+              "truncated": false,
+              "violating_pairs": [
+                {
+                  "geometry_pair": [
+                    "part-b76b_geom",
+                    "table"
+                  ],
+                  "normal_force_n": 13.723785741902091,
+                  "penetration_mm": 3.0008606011233936,
+                  "scoped_body_pair": [
+                    "part-b76b",
+                    null
+                  ]
+                }
+              ],
+              "withheld_pair_count": 0
+            },
+            "request_id": "preview-2",
+            "sample_time_s": 5.453999999999621,
+            "source": "rejected_physics_sample",
+            "version": 1
+          },
+          "preview_time_s": 2.6519999999997084,
+          "stage": "closing",
+          "status": "faulted",
+          "target_contact_completed": false
+        }
+      ],
+      "status": "predicted_physical_fault",
+      "integration_state_copy": "mjSTATE_INTEGRATION"
+    },
+    "dynamic_grasp_verified": false,
+    "epoch": "so101-fixture",
+    "executed": false,
+    "first_bilateral_fraction": null,
+    "first_excess": {
+      "distance_m": -0.00327603406568679,
+      "geometry_pair": [
+        "fixture_geom_43",
+        "part-b76b_geom"
+      ],
+      "geometry_pair_withheld": false,
+      "penetration_mm": 3.27603406568679,
+      "sample_index": 148
+    },
+    "first_robot_interference": null,
+    "ik": {
+      "direction_error": 0,
+      "executed": false,
+      "path_verified": false,
+      "position_error_m": 1.3018518929051675e-16,
+      "reachable": true,
+      "targets": {
+        "elbow_flex": 21.187930367991864,
+        "shoulder_lift": -3.2222206600814807,
+        "shoulder_pan": -8.8446366483868,
+        "wrist_flex": 72.07438704784118,
+        "wrist_roll": 86.76622665389925
+      }
+    },
+    "last_sample_sides": [
+      false,
+      true
+    ],
+    "limitations": [
+      "object poses frozen",
+      "no dynamics or force prediction",
+      "no approach trajectory validation",
+      "first bilateral overlap is a candidate, not a stable grasp"
+    ],
+    "maximum_sampled_penetration_mm": 3.27603406568679,
+    "maximum_samples": 181,
+    "object_environment_overlap_mm": 0.061201567031215695,
+    "open_pose_target_overlap": false,
+    "path_verified": false,
+    "penetration_limit_mm": 3,
+    "runtime_revision": 1402,
+    "samples": 149,
+    "sampling": "frozen_world_kinematic_closure",
+    "sides_seen": [
+      false,
+      true
+    ],
+    "status": "geometric_interference"
+  },
+  "latency_s": 0.989843511,
+  "goal": {
+    "epoch": "so101-fixture",
+    "expected_revision": 1402,
+    "object_id": "part-b76b",
+    "position_scene_m": [
+      0.21816978721825336,
+      0.03467473454393029,
+      -0.03977980750758241
+    ],
+    "tool_z_scene": null,
+    "open_action_id": "open_gripper",
+    "open_parameters": {},
+    "close_action_id": "close_gripper",
+    "close_parameters": {
+      "position": -5
+    },
+    "dynamic": true
+  },
+  "read_only_full_state": true,
+  "repeat_identical": true,
+  "invalid_query_rejections": 5,
+  "error": "Error: OBSERVATION at embodied: Invalid identity, configuration pin or feedback\n    at __wbg_new_72b49615380db768 (file:///tmp/forma63/bindings/browser/pkg/forma_wasm.js:513:25)\n    at forma_wasm.wasm.js_sys::Error::new::__wbg_new_72b49615380db768::h3081318df79fc435 externref shim (wasm://wasm/forma_wasm.wasm-005cc272:wasm-function[1726]:0x134663)\n    at forma_wasm.wasm.js_sys::Error::new::h84f64563465388be (wasm://wasm/forma_wasm.wasm-005cc272:wasm-function[1924]:0x135256)\n    at forma_wasm.wasm.forma_wasm::js_error::hf74fff61602266cd (wasm://wasm/forma_wasm.wasm-005cc272:wasm-function[1319]:0x12c10c)\n    at forma_wasm.wasm.forma_wasm::Runtime::interactive::h6e4b3ff12bf50a7d (wasm://wasm/forma_wasm.wasm-005cc272:wasm-function[122]:0x7d838)\n    at forma_wasm.wasm.runtime_interactive (wasm://wasm/forma_wasm.wasm-005cc272:wasm-function[945]:0x117751)\n    at forma_wasm.wasm.runtime_interactive externref shim (wasm://wasm/forma_wasm.wasm-005cc272:wasm-function[1662]:0x133e5b)\n    at forma_wasm.wasm.runtime_interactive externref shim multivalue shim (wasm://wasm/forma_wasm.wasm-005cc272:wasm-function[1589]:0x132e74)\n    at Runtime.interactive (file:///tmp/forma63/bindings/browser/pkg/forma_wasm.js:163:26)\n    at file:///tmp/forma63/scripts/validate-grasp-feasibility.mjs:85:26"
+}

@@ -1,0 +1,38 @@
+{
+    "native_binary_sha256":  "9A85AD5533C8BE9DD9112C1BCB93FD745CC99E8B211BC0777A07E75E2179FDF7",
+    "goose_binary_sha256":  "9DC4908925DCFBF399E1F709F34A78F00DE2861FE74924DE54005C8AA8FD6953",
+    "versions":  {
+                     "rust":  "1.95.0",
+                     "goose":  "oi-kit-agent 0.1.0-alpha.15",
+                     "mujoco":  "3.3.7"
+                 },
+    "tested_sha":  "aa36704d341fef722eee88d428a36b620a1a2ea9",
+    "goose_source_sha256":  "BD34AE4616790D4FDF61E208A61D5A9B8B3D4E2EB12B98E8CB01AED2D58DB394",
+    "runtime_sources":  [
+                            {
+                                "path":  "crates/forma-core/src/execution.rs",
+                                "matches":  true,
+                                "build_sha256":  "623B8931FEDD8497544B4005B328AC2342B5AC93F6A2081EFCDD87BA27F8852D"
+                            },
+                            {
+                                "path":  "crates/forma-core/src/observation.rs",
+                                "matches":  true,
+                                "build_sha256":  "BC9535BFFDD935B0B8868DB7E677F9D47EEDD3A25B25C56313365E960D1AE83B"
+                            },
+                            {
+                                "path":  "crates/forma-core/src/ik.rs",
+                                "matches":  true,
+                                "build_sha256":  "4356D56A741390CECD3D6D9F564A96435A730586D76F3FB8230067BE5F59B6D1"
+                            },
+                            {
+                                "path":  "crates/forma-core/src/physics.rs",
+                                "matches":  true,
+                                "build_sha256":  "C8AEE6F472A4E2270AF94DF010C2DC176024811BCF3F67028083C7F36117E355"
+                            },
+                            {
+                                "path":  "crates/forma-service/src/physics.rs",
+                                "matches":  true,
+                                "build_sha256":  "4400448348822824FDB30E0A2861BAFD38B6A32AC6E2D7EA0B6F812204A18EA6"
+                            }
+                        ]
+}

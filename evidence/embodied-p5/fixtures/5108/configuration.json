@@ -1,0 +1,206 @@
+{
+  "format": "forma.mujoco-joints",
+  "version": 1,
+  "definition": {
+    "machine_id": "so101-manipulation",
+    "axes": [
+      {
+        "axis_id": "shoulder_pan",
+        "unit": "degree",
+        "minimum": -109.99987525598623,
+        "maximum": 109.99987525598623,
+        "neutral": 0.0,
+        "max_rate": 30
+      },
+      {
+        "axis_id": "shoulder_lift",
+        "unit": "degree",
+        "minimum": -100.00000275052231,
+        "maximum": 100.00000275052231,
+        "neutral": -25.0,
+        "max_rate": 30
+      },
+      {
+        "axis_id": "elbow_flex",
+        "unit": "degree",
+        "minimum": -96.82986737710912,
+        "maximum": 96.82986737710912,
+        "neutral": 40.0,
+        "max_rate": 30
+      },
+      {
+        "axis_id": "wrist_flex",
+        "unit": "degree",
+        "minimum": -94.99984017946129,
+        "maximum": 94.99984017946129,
+        "neutral": 75.0,
+        "max_rate": 30
+      },
+      {
+        "axis_id": "wrist_roll",
+        "unit": "degree",
+        "minimum": -157.21086991836626,
+        "maximum": 162.78912971598044,
+        "neutral": 90.0,
+        "max_rate": 30
+      },
+      {
+        "axis_id": "gripper",
+        "unit": "degree",
+        "minimum": -9.999832398418258,
+        "maximum": 99.99999702094436,
+        "neutral": 85.0,
+        "max_rate": 45
+      }
+    ]
+  },
+  "model": "model.xml",
+  "artifacts": [
+    {
+      "path": "model.xml",
+      "sha256": "0a96f83442253567a14c2e6eccc932063e5834cb2f92912244e197b75935b728"
+    },
+    {
+      "path": "assets/base_motor_holder_so101_v1.stl",
+      "sha256": "8cd2f241037ea377af1191fffe0dd9d9006beea6dcc48543660ed41647072424"
+    },
+    {
+      "path": "assets/base_so101_v2.stl",
+      "sha256": "bb12b7026575e1f70ccc7240051f9d943553bf34e5128537de6cd86fae33924d"
+    },
+    {
+      "path": "assets/motor_holder_so101_base_v1.stl",
+      "sha256": "31242ae6fb59d8b15c66617b88ad8e9bded62d57c35d11c0c43a70d2f4caa95b"
+    },
+    {
+      "path": "assets/motor_holder_so101_wrist_v1.stl",
+      "sha256": "887f92e6013cb64ea3a1ab8675e92da1e0beacfd5e001f972523540545e08011"
+    },
+    {
+      "path": "assets/moving_jaw_so101_gripper_part0_v1.stl",
+      "sha256": "3a92e115d1934d4c45cff808c4eff2ea10361a137a7f89940033a1f8a821b88c"
+    },
+    {
+      "path": "assets/moving_jaw_so101_gripper_part1_v1.stl",
+      "sha256": "d10f6c671d26f62988ec95efee9370a0657b5833b3c5f8aad59fd69a87ef2aee"
+    },
+    {
+      "path": "assets/moving_jaw_so101_gripper_v1.stl",
+      "sha256": "e8a5dc040b98e27453a5b74f9087d1dbca14589cf9a17c4de7868d5ab98413cd"
+    },
+    {
+      "path": "assets/moving_jaw_so101_v1.stl",
+      "sha256": "785a9dded2f474bc1d869e0d3dae398a3dcd9c0c345640040472210d2861fa9d"
+    },
+    {
+      "path": "assets/rotation_pitch_so101_v1.stl",
+      "sha256": "9be900cc2a2bf718102841ef82ef8d2873842427648092c8ed2ca1e2ef4ffa34"
+    },
+    {
+      "path": "assets/sts3215_03a_no_horn_v1.stl",
+      "sha256": "75ef3781b752e4065891aea855e34dc161a38a549549cd0970cedd07eae6f887"
+    },
+    {
+      "path": "assets/sts3215_03a_v1.stl",
+      "sha256": "a37c871fb502483ab96c256baf457d36f2e97afc9205313d9c5ab275ef941cd0"
+    },
+    {
+      "path": "assets/under_arm_so101_v1.stl",
+      "sha256": "d01d1f2de365651dcad9d6669e94ff87ff7652b5bb2d10752a66a456a86dbc71"
+    },
+    {
+      "path": "assets/upper_arm_so101_v1.stl",
+      "sha256": "475056e03a17e71919b82fd88ab9a0b898ab50164f2a7943652a6b2941bb2d4f"
+    },
+    {
+      "path": "assets/waveshare_mounting_plate_so101_v2.stl",
+      "sha256": "e197e24005a07d01bbc06a8c42311664eaeda415bf859f68fa247884d0f1a6e9"
+    },
+    {
+      "path": "assets/wrist_roll_follower_so101_camera_mount.stl",
+      "sha256": "58c457b33a26d9c9bb337aa351173e7123f84719a93f486541adef6eba57ae21"
+    },
+    {
+      "path": "assets/wrist_roll_follower_so101_gripper_part0_v1.stl",
+      "sha256": "370eb470a6ab48b08febcaeb5274d2bcc91246692532ce12c795fb82977def72"
+    },
+    {
+      "path": "assets/wrist_roll_follower_so101_v1.stl",
+      "sha256": "4b17b410a12d64ec39554abc3e8054d8a97384b2dc4a8d95a5ecb2a93670f5f4"
+    },
+    {
+      "path": "assets/wrist_roll_pitch_so101_v2.stl",
+      "sha256": "6c7ec5525b4d8b9e397a30ab4bb0037156a5d5f38a4adf2c7d943d6c56eda5ae"
+    }
+  ],
+  "bindings": {
+    "shoulder_pan": {
+      "joint": "shoulder_pan",
+      "actuator": "shoulder_pan",
+      "control": "position"
+    },
+    "shoulder_lift": {
+      "joint": "shoulder_lift",
+      "actuator": "shoulder_lift",
+      "control": "position"
+    },
+    "elbow_flex": {
+      "joint": "elbow_flex",
+      "actuator": "elbow_flex",
+      "control": "position"
+    },
+    "wrist_flex": {
+      "joint": "wrist_flex",
+      "actuator": "wrist_flex",
+      "control": "position"
+    },
+    "wrist_roll": {
+      "joint": "wrist_roll",
+      "actuator": "wrist_roll",
+      "control": "position"
+    },
+    "gripper": {
+      "joint": "gripper",
+      "actuator": "gripper",
+      "control": "position"
+    }
+  },
+  "physical_limits": {
+    "penetration_mm": 3.0,
+    "joint_linear_mm": 1.0,
+    "joint_angular_degree": 1.0,
+    "check_gravity_at_neutral": true
+  },
+  "interactive_actions": [
+    "arm_joints",
+    "open_gripper",
+    "close_gripper"
+  ],
+  "gripper_contact": {
+    "jaw_groups": [
+      [
+        "gripper"
+      ],
+      [
+        "moving_jaw_so101_v1"
+      ]
+    ],
+    "objects": [
+      "part-3aab",
+      "part-b45d",
+      "part-bbd5"
+    ],
+    "minimum_force_n": 0.01
+  },
+  "cartesian": {
+    "site": "manipulation_tcp",
+    "axes": [
+      "shoulder_pan",
+      "shoulder_lift",
+      "elbow_flex",
+      "wrist_flex",
+      "wrist_roll"
+    ],
+    "action_id": "arm_joints"
+  }
+}

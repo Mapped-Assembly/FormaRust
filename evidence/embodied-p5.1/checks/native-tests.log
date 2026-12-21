@@ -1,0 +1,9 @@
+   Compiling forma-core v0.1.0 (/tmp/forma61/crates/forma-core)
+   Compiling forma-service v0.1.0 (/tmp/forma61/crates/forma-service)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.32s
+     Running unittests src/main.rs (/tmp/forma57/target/debug/deps/forma_service-729ad36367e505c0)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

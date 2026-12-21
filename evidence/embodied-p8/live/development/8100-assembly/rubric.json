@@ -1,0 +1,10 @@
+{
+  "seed": 8100,
+  "family": "assembly",
+  "first": "part-e0f6",
+  "other": "part-db60",
+  "stack": true,
+  "team": false,
+  "load": false,
+  "configuration_sha256": "b64ac434d24edb8590603c10a47869c032a06b6dc17dd033e200e183dbde33b0"
+}

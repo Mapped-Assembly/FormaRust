@@ -1,0 +1,670 @@
+{
+  "tested_sha": "0089da93bfb572d20f5c3530faa02b820f8dca5c",
+  "metrics": {
+    "native-v1": {
+      "all": {
+        "n": 21,
+        "closure": {
+          "faulted": 8,
+          "completed": 13
+        },
+        "terminal_faults": 8,
+        "terminal_physical_faults": 8,
+        "terminal_controller_faults": 0,
+        "lifts": 13,
+        "retained": 13,
+        "loss_detected": 0,
+        "lift_status": {
+          "not_attempted": 8,
+          "completed": 13
+        },
+        "retention_status": {
+          "not_attempted": 8,
+          "completed": 13
+        }
+      },
+      "original_failures": {
+        "n": 8,
+        "closure": {
+          "faulted": 8
+        },
+        "terminal_faults": 8,
+        "terminal_physical_faults": 8,
+        "terminal_controller_faults": 0,
+        "lifts": 0,
+        "retained": 0,
+        "loss_detected": 0,
+        "lift_status": {
+          "not_attempted": 8
+        },
+        "retention_status": {
+          "not_attempted": 8
+        }
+      },
+      "references": {
+        "n": 12,
+        "closure": {
+          "completed": 12
+        },
+        "terminal_faults": 0,
+        "terminal_physical_faults": 0,
+        "terminal_controller_faults": 0,
+        "lifts": 12,
+        "retained": 12,
+        "loss_detected": 0,
+        "lift_status": {
+          "completed": 12
+        },
+        "retention_status": {
+          "completed": 12
+        }
+      },
+      "gantry": {
+        "n": 1,
+        "closure": {
+          "completed": 1
+        },
+        "terminal_faults": 0,
+        "terminal_physical_faults": 0,
+        "terminal_controller_faults": 0,
+        "lifts": 1,
+        "retained": 1,
+        "loss_detected": 0,
+        "lift_status": {
+          "completed": 1
+        },
+        "retention_status": {
+          "completed": 1
+        }
+      },
+      "held_out": {
+        "n": 18,
+        "closure": {
+          "faulted": 6,
+          "completed": 12
+        },
+        "terminal_faults": 6,
+        "terminal_physical_faults": 6,
+        "terminal_controller_faults": 0,
+        "lifts": 12,
+        "retained": 12,
+        "loss_detected": 0,
+        "lift_status": {
+          "not_attempted": 6,
+          "completed": 12
+        },
+        "retention_status": {
+          "not_attempted": 6,
+          "completed": 12
+        }
+      }
+    },
+    "native-v2": {
+      "all": {
+        "n": 21,
+        "closure": {
+          "completed": 21
+        },
+        "terminal_faults": 1,
+        "terminal_physical_faults": 1,
+        "terminal_controller_faults": 0,
+        "lifts": 14,
+        "retained": 13,
+        "loss_detected": 0,
+        "lift_status": {
+          "completed": 21
+        },
+        "retention_status": {
+          "completed": 20,
+          "faulted": 1
+        }
+      },
+      "original_failures": {
+        "n": 8,
+        "closure": {
+          "completed": 8
+        },
+        "terminal_faults": 0,
+        "terminal_physical_faults": 0,
+        "terminal_controller_faults": 0,
+        "lifts": 2,
+        "retained": 2,
+        "loss_detected": 0,
+        "lift_status": {
+          "completed": 8
+        },
+        "retention_status": {
+          "completed": 8
+        }
+      },
+      "references": {
+        "n": 12,
+        "closure": {
+          "completed": 12
+        },
+        "terminal_faults": 1,
+        "terminal_physical_faults": 1,
+        "terminal_controller_faults": 0,
+        "lifts": 11,
+        "retained": 10,
+        "loss_detected": 0,
+        "lift_status": {
+          "completed": 12
+        },
+        "retention_status": {
+          "completed": 11,
+          "faulted": 1
+        }
+      },
+      "gantry": {
+        "n": 1,
+        "closure": {
+          "completed": 1
+        },
+        "terminal_faults": 0,
+        "terminal_physical_faults": 0,
+        "terminal_controller_faults": 0,
+        "lifts": 1,
+        "retained": 1,
+        "loss_detected": 0,
+        "lift_status": {
+          "completed": 1
+        },
+        "retention_status": {
+          "completed": 1
+        }
+      },
+      "held_out": {
+        "n": 18,
+        "closure": {
+          "completed": 18
+        },
+        "terminal_faults": 1,
+        "terminal_physical_faults": 1,
+        "terminal_controller_faults": 0,
+        "lifts": 13,
+        "retained": 12,
+        "loss_detected": 0,
+        "lift_status": {
+          "completed": 18
+        },
+        "retention_status": {
+          "completed": 17,
+          "faulted": 1
+        }
+      }
+    },
+    "native-v3": {
+      "all": {
+        "n": 21,
+        "closure": {
+          "completed": 20,
+          "faulted": 1
+        },
+        "terminal_faults": 1,
+        "terminal_physical_faults": 0,
+        "terminal_controller_faults": 1,
+        "lifts": 14,
+        "retained": 14,
+        "loss_detected": 6,
+        "lift_status": {
+          "completed": 20,
+          "not_attempted": 1
+        },
+        "retention_status": {
+          "completed": 20,
+          "not_attempted": 1
+        }
+      },
+      "original_failures": {
+        "n": 8,
+        "closure": {
+          "completed": 8
+        },
+        "terminal_faults": 0,
+        "terminal_physical_faults": 0,
+        "terminal_controller_faults": 0,
+        "lifts": 2,
+        "retained": 2,
+        "loss_detected": 6,
+        "lift_status": {
+          "completed": 8
+        },
+        "retention_status": {
+          "completed": 8
+        }
+      },
+      "references": {
+        "n": 12,
+        "closure": {
+          "completed": 11,
+          "faulted": 1
+        },
+        "terminal_faults": 1,
+        "terminal_physical_faults": 0,
+        "terminal_controller_faults": 1,
+        "lifts": 11,
+        "retained": 11,
+        "loss_detected": 0,
+        "lift_status": {
+          "completed": 11,
+          "not_attempted": 1
+        },
+        "retention_status": {
+          "completed": 11,
+          "not_attempted": 1
+        }
+      },
+      "gantry": {
+        "n": 1,
+        "closure": {
+          "completed": 1
+        },
+        "terminal_faults": 0,
+        "terminal_physical_faults": 0,
+        "terminal_controller_faults": 0,
+        "lifts": 1,
+        "retained": 1,
+        "loss_detected": 0,
+        "lift_status": {
+          "completed": 1
+        },
+        "retention_status": {
+          "completed": 1
+        }
+      },
+      "held_out": {
+        "n": 18,
+        "closure": {
+          "completed": 17,
+          "faulted": 1
+        },
+        "terminal_faults": 1,
+        "terminal_physical_faults": 0,
+        "terminal_controller_faults": 1,
+        "lifts": 13,
+        "retained": 13,
+        "loss_detected": 4,
+        "lift_status": {
+          "completed": 17,
+          "not_attempted": 1
+        },
+        "retention_status": {
+          "completed": 17,
+          "not_attempted": 1
+        }
+      }
+    },
+    "wasm-v1": {
+      "all": {
+        "n": 21,
+        "closure": {
+          "faulted": 9,
+          "completed": 12
+        },
+        "terminal_faults": 9,
+        "terminal_physical_faults": 9,
+        "terminal_controller_faults": 0,
+        "lifts": 12,
+        "retained": 12,
+        "loss_detected": 0,
+        "lift_status": {
+          "not_attempted": 9,
+          "completed": 12
+        },
+        "retention_status": {
+          "not_attempted": 9,
+          "completed": 12
+        }
+      },
+      "original_failures": {
+        "n": 8,
+        "closure": {
+          "faulted": 8
+        },
+        "terminal_faults": 8,
+        "terminal_physical_faults": 8,
+        "terminal_controller_faults": 0,
+        "lifts": 0,
+        "retained": 0,
+        "loss_detected": 0,
+        "lift_status": {
+          "not_attempted": 8
+        },
+        "retention_status": {
+          "not_attempted": 8
+        }
+      },
+      "references": {
+        "n": 12,
+        "closure": {
+          "completed": 11,
+          "faulted": 1
+        },
+        "terminal_faults": 1,
+        "terminal_physical_faults": 1,
+        "terminal_controller_faults": 0,
+        "lifts": 11,
+        "retained": 11,
+        "loss_detected": 0,
+        "lift_status": {
+          "completed": 11,
+          "not_attempted": 1
+        },
+        "retention_status": {
+          "completed": 11,
+          "not_attempted": 1
+        }
+      },
+      "gantry": {
+        "n": 1,
+        "closure": {
+          "completed": 1
+        },
+        "terminal_faults": 0,
+        "terminal_physical_faults": 0,
+        "terminal_controller_faults": 0,
+        "lifts": 1,
+        "retained": 1,
+        "loss_detected": 0,
+        "lift_status": {
+          "completed": 1
+        },
+        "retention_status": {
+          "completed": 1
+        }
+      },
+      "held_out": {
+        "n": 18,
+        "closure": {
+          "faulted": 7,
+          "completed": 11
+        },
+        "terminal_faults": 7,
+        "terminal_physical_faults": 7,
+        "terminal_controller_faults": 0,
+        "lifts": 11,
+        "retained": 11,
+        "loss_detected": 0,
+        "lift_status": {
+          "not_attempted": 7,
+          "completed": 11
+        },
+        "retention_status": {
+          "not_attempted": 7,
+          "completed": 11
+        }
+      }
+    },
+    "wasm-v2": {
+      "all": {
+        "n": 21,
+        "closure": {
+          "completed": 20,
+          "timed_out": 1
+        },
+        "terminal_faults": 3,
+        "terminal_physical_faults": 3,
+        "terminal_controller_faults": 0,
+        "lifts": 13,
+        "retained": 11,
+        "loss_detected": 0,
+        "lift_status": {
+          "completed": 19,
+          "faulted": 1,
+          "not_attempted": 1
+        },
+        "retention_status": {
+          "completed": 17,
+          "not_attempted": 2,
+          "faulted": 2
+        }
+      },
+      "original_failures": {
+        "n": 8,
+        "closure": {
+          "completed": 7,
+          "timed_out": 1
+        },
+        "terminal_faults": 1,
+        "terminal_physical_faults": 1,
+        "terminal_controller_faults": 0,
+        "lifts": 1,
+        "retained": 1,
+        "loss_detected": 0,
+        "lift_status": {
+          "completed": 6,
+          "faulted": 1,
+          "not_attempted": 1
+        },
+        "retention_status": {
+          "completed": 6,
+          "not_attempted": 2
+        }
+      },
+      "references": {
+        "n": 12,
+        "closure": {
+          "completed": 12
+        },
+        "terminal_faults": 2,
+        "terminal_physical_faults": 2,
+        "terminal_controller_faults": 0,
+        "lifts": 11,
+        "retained": 9,
+        "loss_detected": 0,
+        "lift_status": {
+          "completed": 12
+        },
+        "retention_status": {
+          "completed": 10,
+          "faulted": 2
+        }
+      },
+      "gantry": {
+        "n": 1,
+        "closure": {
+          "completed": 1
+        },
+        "terminal_faults": 0,
+        "terminal_physical_faults": 0,
+        "terminal_controller_faults": 0,
+        "lifts": 1,
+        "retained": 1,
+        "loss_detected": 0,
+        "lift_status": {
+          "completed": 1
+        },
+        "retention_status": {
+          "completed": 1
+        }
+      },
+      "held_out": {
+        "n": 18,
+        "closure": {
+          "completed": 17,
+          "timed_out": 1
+        },
+        "terminal_faults": 3,
+        "terminal_physical_faults": 3,
+        "terminal_controller_faults": 0,
+        "lifts": 12,
+        "retained": 10,
+        "loss_detected": 0,
+        "lift_status": {
+          "completed": 16,
+          "faulted": 1,
+          "not_attempted": 1
+        },
+        "retention_status": {
+          "completed": 14,
+          "not_attempted": 2,
+          "faulted": 2
+        }
+      }
+    },
+    "wasm-v3": {
+      "all": {
+        "n": 21,
+        "closure": {
+          "completed": 19,
+          "timed_out": 1,
+          "faulted": 1
+        },
+        "terminal_faults": 1,
+        "terminal_physical_faults": 0,
+        "terminal_controller_faults": 1,
+        "lifts": 13,
+        "retained": 13,
+        "loss_detected": 6,
+        "lift_status": {
+          "completed": 19,
+          "not_attempted": 2
+        },
+        "retention_status": {
+          "completed": 19,
+          "not_attempted": 2
+        }
+      },
+      "original_failures": {
+        "n": 8,
+        "closure": {
+          "completed": 7,
+          "timed_out": 1
+        },
+        "terminal_faults": 0,
+        "terminal_physical_faults": 0,
+        "terminal_controller_faults": 0,
+        "lifts": 1,
+        "retained": 1,
+        "loss_detected": 6,
+        "lift_status": {
+          "completed": 7,
+          "not_attempted": 1
+        },
+        "retention_status": {
+          "completed": 7,
+          "not_attempted": 1
+        }
+      },
+      "references": {
+        "n": 12,
+        "closure": {
+          "completed": 11,
+          "faulted": 1
+        },
+        "terminal_faults": 1,
+        "terminal_physical_faults": 0,
+        "terminal_controller_faults": 1,
+        "lifts": 11,
+        "retained": 11,
+        "loss_detected": 0,
+        "lift_status": {
+          "completed": 11,
+          "not_attempted": 1
+        },
+        "retention_status": {
+          "completed": 11,
+          "not_attempted": 1
+        }
+      },
+      "gantry": {
+        "n": 1,
+        "closure": {
+          "completed": 1
+        },
+        "terminal_faults": 0,
+        "terminal_physical_faults": 0,
+        "terminal_controller_faults": 0,
+        "lifts": 1,
+        "retained": 1,
+        "loss_detected": 0,
+        "lift_status": {
+          "completed": 1
+        },
+        "retention_status": {
+          "completed": 1
+        }
+      },
+      "held_out": {
+        "n": 18,
+        "closure": {
+          "completed": 16,
+          "timed_out": 1,
+          "faulted": 1
+        },
+        "terminal_faults": 1,
+        "terminal_physical_faults": 0,
+        "terminal_controller_faults": 1,
+        "lifts": 12,
+        "retained": 12,
+        "loss_detected": 4,
+        "lift_status": {
+          "completed": 16,
+          "not_attempted": 2
+        },
+        "retention_status": {
+          "completed": 16,
+          "not_attempted": 2
+        }
+      }
+    }
+  },
+  "selection": {
+    "selected": "hold-2n",
+    "scores": {
+      "hold-2n": [
+        -1,
+        0,
+        -3,
+        "hold-2n"
+      ],
+      "hold-5n": [
+        -1,
+        2,
+        -1,
+        "hold-5n"
+      ]
+    },
+    "rule": "Native tuning only: most retained lifts, then fewest terminal faults across all phases, then most closures, then lexical policy name."
+  },
+  "protocol": {
+    "tuning_cases": [
+      "failure-5101",
+      "failure-5107",
+      "reference-5102"
+    ],
+    "held_out_count": 18,
+    "policies": {
+      "hold-2n": 2.0,
+      "hold-5n": 5.0
+    },
+    "selection_rule": "Native tuning only: most retained lifts, then fewest terminal faults across all phases, then most closures, then lexical policy name.",
+    "closure_policy": {
+      "maximum_force_n": 15,
+      "approach_rate_fraction": 0.4,
+      "unload_rate_fraction": 1,
+      "penetration_stop_fraction": 0.65
+    },
+    "hold_thresholds": {
+      "slip_warning_mm": 2,
+      "slip_loss_mm": 8,
+      "slip_warning_deg": 10,
+      "slip_loss_deg": 30,
+      "loss_dwell_s": 0.1
+    },
+    "reference_rule": "First body of the package-declared first jaw group; fixed before evaluation.",
+    "lift": {
+      "scene_y_m": 0.05,
+      "required_payload_rise_m": 0.03,
+      "wait_s": 1,
+      "maximum_retention_height_change_m": 0.01
+    },
+    "note": "The same three tuning cases as V2; remaining configurations are held out for this policy selection, not unseen historically. No inference."
+  },
+  "engine_versions": {
+    "native": "3.3.7",
+    "wasm": "4.1.0"
+  },
+  "provider_calls": 0
+}

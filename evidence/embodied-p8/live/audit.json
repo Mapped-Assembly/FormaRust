@@ -1,0 +1,17 @@
+{
+  "passed": true,
+  "frozen_files": 64,
+  "completed_live_trials": 10,
+  "completed_reference_trials": 10,
+  "native_replays_passed": 20,
+  "recording_hashes_verified": 20,
+  "credential_scanned_files": 270,
+  "configured_credential_absent": true,
+  "credential_patterns_absent": true,
+  "archives": 20,
+  "journal_usage_matches_sessions": true,
+  "reported_requests": 484,
+  "independent_estimated_cost_usd": 8.31695,
+  "pre_interruption_results_unchanged": true,
+  "published_reference_configurations_match": true
+}

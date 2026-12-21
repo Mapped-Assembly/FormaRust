@@ -1,0 +1,17 @@
+{
+  "selected": "policy-b",
+  "scores": {
+    "policy-a": [
+      2,
+      -1,
+      "policy-a"
+    ],
+    "policy-b": [
+      0,
+      -3,
+      "policy-b"
+    ]
+  },
+  "reason": "Predeclared fewer terminal faults, then more completed closures; no lift optimization.",
+  "warning": "Tuning failures remain tuning, even when rerun with the selected policy. Closure is not lift."
+}

@@ -1,10 +1,24 @@
 //! Native MuJoCo ABI binding. All task decisions use forma-core::execution.
+mod rolling;
+pub use rolling::rolling;
+mod supply;
+pub use supply::stream;
+mod camera;
+mod tooling;
 use forma_core::{
     execution::{Execution, Feedback, Physics},
     physics::{self, Binding},
     Error,
 };
-use mujoco_rs::mujoco_c::*;
+#[allow(
+    non_camel_case_types,
+    non_snake_case,
+    non_upper_case_globals,
+    dead_code,
+    clippy::all
+)]
+mod ffi;
+use ffi::*;
 use serde_json::{json, Value};
 use std::{
     collections::BTreeMap,
@@ -13,9 +27,17 @@ use std::{
     ptr, slice,
 };
 
+fn engine_version() -> &'static str {
+    // MuJoCo owns this immutable, null-terminated version string.
+    unsafe { CStr::from_ptr(mj_versionString()) }
+        .to_str()
+        .expect("MuJoCo version is ASCII")
+}
+
 fn err(message: impl ToString) -> Error {
     Error::new("MUJOCO", "native", &message.to_string())
 }
+
 /// Only this object owns the mutable MuJoCo model/data pair.
 struct Engine {
     model: *mut mjModel,
@@ -65,8 +87,8 @@ impl Drop for Vfs {
 impl Engine {
     /// Load only hash-pinned input through the core's shared MJCF resolver.
     fn new(root: &Path, config: &Value) -> Result<Self, Error> {
-        if unsafe { mj_version() } != 337 {
-            return Err(err("Native binding requires MuJoCo 3.3.7 ABI"));
+        if unsafe { mj_version() } != mjVERSION_HEADER as i32 {
+            return Err(err("Native binding requires MuJoCo 4.1.0 ABI"));
         }
         let root = root.canonicalize().map_err(err)?;
         let mut files = BTreeMap::new();
@@ -164,6 +186,7 @@ impl Engine {
             }
         }
     }
+    /// Normalize 4.1 boolean flags to the numeric arrays used by the WASM adapter.
     /// Copy immutable model descriptors across the common validation boundary.
     fn metadata(&self) -> Value {
         unsafe {
@@ -183,7 +206,9 @@ impl Engine {
             field!(jnt_type, nj);
             field!(jnt_qposadr, nj);
             field!(jnt_dofadr, nj);
-            field!(jnt_limited, nj);
+            value["jnt_limited"] = json!((0..nj)
+                .map(|i| u8::from(*m.jnt_limited.add(i)))
+                .collect::<Vec<_>>());
             field!(jnt_range, nj * 2);
             field!(actuator_trntype, nu);
             field!(actuator_trnid, nu * 2);
@@ -193,29 +218,64 @@ impl Engine {
             field!(actuator_gainprm, nu * 10);
             field!(actuator_biasprm, nu * 10);
             field!(actuator_gear, nu * 6);
-            field!(actuator_ctrllimited, nu);
+            value["actuator_ctrllimited"] = json!((0..nu)
+                .map(|i| u8::from(*m.actuator_ctrllimited.add(i)))
+                .collect::<Vec<_>>());
             field!(actuator_ctrlrange, nu * 2);
-            field!(actuator_forcelimited, nu);
+            value["actuator_forcelimited"] = json!((0..nu)
+                .map(|i| u8::from(*m.actuator_forcelimited.add(i)))
+                .collect::<Vec<_>>());
             field!(actuator_forcerange, nu * 2);
             value
         }
     }
     /// Read actual joint positions, contact forces and body poses from MuJoCo.
     fn feedback(&self) -> Feedback {
+        self.feedback_for(self.data)
+    }
+
+    fn feedback_for(&self, data: *mut mjData) -> Feedback {
         unsafe {
             let m = &*self.model;
-            let d = &*self.data;
+            let d = &*data;
             let mut observations = BTreeMap::new();
             observations.insert("max_penetration_mm".into(), 0.0);
+            observations.insert("contact_pairs_complete".into(), 1.0);
+            observations.insert("body_contact_pairs_complete".into(), 1.0);
+            observations.insert("penetration_pairs_complete".into(), 1.0);
             for g in 0..m.ngeom as usize {
                 observations.insert(format!("geom:{}:normal_force_n", self.name(5, g)), 0.0);
             }
             for i in 0..d.ncon as usize {
                 let c = &*d.contact.add(i);
                 let mut force = [0.0; 6];
-                mj_contactForce(self.model, self.data, i as i32, force.as_mut_ptr());
+                mj_contactForce(self.model, data, i as i32, force.as_mut_ptr());
                 let max = observations.get_mut("max_penetration_mm").unwrap();
                 *max = f64::max(*max, -c.dist * 1000.0);
+                if c.geom.iter().all(|g| *g >= 0) {
+                    let ba = self.name(1, *m.geom_bodyid.add(c.geom[0] as usize) as usize);
+                    let bb = self.name(1, *m.geom_bodyid.add(c.geom[1] as usize) as usize);
+                    let key = forma_core::observation::contact_key(&ba, &bb).replacen(
+                        "contact:",
+                        "body_contact:",
+                        1,
+                    );
+                    *observations.entry(key).or_insert(0.0) += force[0].max(0.0);
+                    let a = self.name(5, c.geom[0] as usize);
+                    let b = self.name(5, c.geom[1] as usize);
+                    let contact_key = forma_core::observation::contact_key(&a, &b);
+                    *observations.entry(contact_key.clone()).or_insert(0.0) += force[0].max(0.0);
+                    let depth = (-c.dist * 1000.0).max(0.0);
+                    if depth > 0.0 {
+                        let depth_key = contact_key.replacen("contact:", "penetration_pair_mm:", 1);
+                        let maximum = observations.entry(depth_key).or_insert(0.0);
+                        *maximum = f64::max(*maximum, depth);
+                    }
+                } else {
+                    observations.insert("contact_pairs_complete".into(), 0.0);
+                    observations.insert("body_contact_pairs_complete".into(), 0.0);
+                    observations.insert("penetration_pairs_complete".into(), 0.0);
+                }
                 for g in c.geom {
                     if g >= 0 {
                         *observations
@@ -233,11 +293,40 @@ impl Engine {
                     squared += (position - self.initial[i * 3 + k]).powi(2);
                 }
                 observations.insert(format!("body:{name}:travel_mm"), squared.sqrt() * 1000.0);
+                let mut velocity = [0.0; 6];
+                mj_objectVelocity(self.model, data, 1, i as i32, velocity.as_mut_ptr(), 0);
+                observations.insert(
+                    format!("body:{name}:linear_speed_m_s"),
+                    velocity[3..].iter().map(|v| v * v).sum::<f64>().sqrt(),
+                );
+                observations.insert(
+                    format!("body:{name}:angular_speed_rad_s"),
+                    velocity[..3].iter().map(|v| v * v).sum::<f64>().sqrt(),
+                );
+                for k in 0..9 {
+                    observations
+                        .insert(format!("body:{name}:rotation_{k}"), *d.xmat.add(i * 9 + k));
+                }
+            }
+            for i in 0..m.nsite as usize {
+                let name = self.name(6, i);
+                for (k, axis) in ["x", "y", "z"].iter().enumerate() {
+                    observations.insert(
+                        format!("site:{name}:{axis}_mm"),
+                        *d.site_xpos.add(i * 3 + k) * 1000.0,
+                    );
+                }
+                for k in 0..9 {
+                    observations.insert(
+                        format!("site:{name}:rotation_{k}"),
+                        *d.site_xmat.add(i * 9 + k),
+                    );
+                }
             }
             let mut joints = vec![];
             for j in 0..m.njnt as usize {
                 let kind = *m.jnt_type.add(j);
-                if *m.jnt_limited.add(j) != 0 && [2, 3].contains(&kind) {
+                if *m.jnt_limited.add(j) && [2, 3].contains(&kind) {
                     joints.push([
                         *d.qpos.add(*m.jnt_qposadr.add(j) as usize),
                         *m.jnt_range.add(j * 2),
@@ -274,22 +363,240 @@ impl Engine {
         }
     }
 }
-impl Physics for Engine {
-    fn step(&mut self, controls: &BTreeMap<String, f64>) -> Result<Feedback, Error> {
+
+/// A disposable kinematics workspace. Its qpos is never copied to the live engine.
+struct Scratch(*mut mjData);
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        unsafe {
+            mj_deleteData(self.0);
+        }
+    }
+}
+
+fn solve_cartesian(
+    engine: &Engine,
+    config: &Value,
+    request: &forma_core::observation::ObservationRequest,
+    position_scene_m: [f64; 3],
+    tool_z_scene: Option<[f64; 3]>,
+) -> Result<Value, Error> {
+    use forma_core::ik::Pose;
+    let site = request
+        .scope
+        .tcp_site
+        .as_ref()
+        .ok_or_else(|| err("No authorized TCP"))?;
+    let site_id = (0..unsafe { (*engine.model).nsite } as usize)
+        .find(|&i| engine.name(6, i) == *site)
+        .ok_or_else(|| err("Missing TCP site in compiled model"))?;
+    let scratch = Scratch(unsafe { mj_makeData(engine.model) });
+    if scratch.0.is_null() {
+        std::mem::forget(scratch);
+        return Err(err("Cannot allocate IK scratch state"));
+    }
+    unsafe {
+        mj_copyData(scratch.0, engine.model, engine.data);
+    }
+    forma_core::ik::solve_scoped(
+        config,
+        request,
+        &engine.feedback(),
+        position_scene_m,
+        tool_z_scene,
+        |q| unsafe {
+            for (id, value) in q {
+                let binding = engine
+                    .bindings
+                    .iter()
+                    .find(|b| &b.id == id)
+                    .ok_or_else(|| err("Unknown Cartesian axis"))?;
+                *(*scratch.0).qpos.add(binding.q) = *value;
+            }
+            mj_kinematics(engine.model, scratch.0);
+            let d = &*scratch.0;
+            Ok(Pose {
+                position: std::array::from_fn(|i| *d.site_xpos.add(site_id * 3 + i)),
+                tool_z: std::array::from_fn(|i| *d.site_xmat.add(site_id * 9 + i * 3 + 2)),
+            })
+        },
+    )
+}
+
+/// Evaluate a proposed grasp in disposable MuJoCo data. Only generalized
+/// coordinates of the hypothetical arm/jaw pose are changed, never live state.
+fn grasp_feasibility(
+    engine: &Engine,
+    config: &Value,
+    request: &forma_core::observation::ObservationRequest,
+    execution: &Execution,
+    goal: &forma_core::grasp::GraspGoal,
+) -> Result<Value, Error> {
+    use forma_core::grasp::{CollisionSample, ContactSample};
+    let preview = forma_core::grasp::prepare(execution, config, request, goal)?;
+    let solved = match solve_cartesian(
+        engine,
+        config,
+        request,
+        goal.position_scene_m,
+        goal.tool_z_scene,
+    ) {
+        Ok(solved) => solved,
+        Err(error) if error.code == "IK" => {
+            return Ok(json!({"status":"ik_not_established","executed":false,
+                "dynamic_grasp_verified":false,"path_verified":false,
+                "runtime_revision":goal.expected_revision,"reason":error.message}));
+        }
+        Err(error) => return Err(error),
+    };
+    let arm_targets: BTreeMap<String, f64> =
+        serde_json::from_value(solved["targets"].clone()).map_err(err)?;
+    let scratch = Scratch(unsafe { mj_makeData(engine.model) });
+    if scratch.0.is_null() {
+        return Err(err("Cannot allocate grasp scratch state"));
+    }
+    let robot_bodies: std::collections::BTreeSet<String> = unsafe {
+        let m = &*engine.model;
+        let roots: std::collections::BTreeSet<usize> = (0..m.njnt as usize)
+            .filter(|&j| {
+                engine
+                    .bindings
+                    .iter()
+                    .any(|b| b.q == *m.jnt_qposadr.add(j) as usize)
+            })
+            .map(|j| *m.jnt_bodyid.add(j) as usize)
+            .collect();
+        (1..m.nbody as usize)
+            .filter(|&body| {
+                let mut ancestor = body;
+                while ancestor != 0 {
+                    if roots.contains(&ancestor) {
+                        return true;
+                    }
+                    ancestor = *m.body_parentid.add(ancestor) as usize;
+                }
+                false
+            })
+            .map(|body| engine.name(1, body))
+            .collect()
+    };
+    let mut result = forma_core::grasp::screen(&preview, &arm_targets, |targets| unsafe {
+        let m = &*engine.model;
+        mj_copyData(scratch.0, engine.model, engine.data);
+        for (id, value) in targets {
+            let binding = engine
+                .bindings
+                .iter()
+                .find(|b| &b.id == id)
+                .ok_or_else(|| err("Unknown preview axis"))?;
+            *(*scratch.0).qpos.add(binding.q) = value * binding.factor;
+        }
+        mj_forward(engine.model, scratch.0);
+        let d = &*scratch.0;
+        // Bound memory and do not certify a partially collected contact set.
+        let count = d.ncon as usize;
+        let mut complete = count <= 4096 && d.warning.iter().all(|w| w.number == 0);
+        let mut contacts = Vec::with_capacity(count.min(4096));
+        for i in 0..count.min(4096) {
+            let c = &*d.contact.add(i);
+            if c.geom.iter().any(|g| *g < 0 || i64::from(*g) >= m.ngeom) || !c.dist.is_finite() {
+                complete = false;
+                continue;
+            }
+            let ids = c.geom.map(|g| g as usize);
+            contacts.push(ContactSample {
+                geoms: ids.map(|g| engine.name(5, g)),
+                bodies: ids.map(|g| engine.name(1, *m.geom_bodyid.add(g) as usize)),
+                distance_m: c.dist,
+            });
+        }
+        Ok(CollisionSample {
+            complete,
+            contacts,
+            robot_bodies: robot_bodies.clone(),
+        })
+    })?;
+    result["runtime_revision"] = json!(goal.expected_revision);
+    result["epoch"] = json!(goal.epoch);
+    result["ik"] = solved;
+    if goal.dynamic {
+        let mut fork = engine.preview_copy()?;
+        let geometry_bodies = geometry_names(engine);
+        result["dynamic"] = forma_core::grasp::dynamic_preview(
+            execution,
+            config,
+            request,
+            goal,
+            &arm_targets,
+            &mut fork,
+            &geometry_bodies,
+        )?;
+        result["dynamic"]["integration_state_copy"] = json!("mj_copyData");
+    }
+    Ok(result)
+}
+
+impl Engine {
+    fn preview_copy(&self) -> Result<PreviewEngine<'_>, Error> {
+        let data = unsafe { mj_makeData(self.model) };
+        if data.is_null() {
+            return Err(err("Cannot allocate preview scratch state"));
+        }
+        // Preserve integration state including velocities, controls and solver warm start.
+        unsafe {
+            mj_copyData(data, self.model, self.data);
+        }
+        Ok(PreviewEngine {
+            engine: self,
+            scratch: Scratch(data),
+        })
+    }
+
+    fn step_data(&self, data: *mut mjData, controls: &BTreeMap<String, f64>) -> Feedback {
         unsafe {
             for b in &self.bindings {
-                *(*self.data).ctrl.add(b.a) = controls[&b.id] * b.factor;
+                *(*data).ctrl.add(b.a) = controls[&b.id] * b.factor;
             }
-            mj_step(self.model, self.data);
-            mj_forward(self.model, self.data);
+            mj_step(self.model, data);
+            mj_forward(self.model, data);
         }
-        Ok(self.feedback())
+        self.feedback_for(data)
+    }
+}
+
+impl Physics for Engine {
+    fn step(&mut self, controls: &BTreeMap<String, f64>) -> Result<Feedback, Error> {
+        Ok(self.step_data(self.data, controls))
+    }
+}
+
+/// Non-authoritative MuJoCo data; the immutable model is borrowed from live.
+struct PreviewEngine<'a> {
+    engine: &'a Engine,
+    scratch: Scratch,
+}
+impl Physics for PreviewEngine<'_> {
+    fn step(&mut self, controls: &BTreeMap<String, f64>) -> Result<Feedback, Error> {
+        Ok(self.engine.step_data(self.scratch.0, controls))
     }
 }
 /// Execute a saved package with the exact task engine exported through WASM.
 pub fn execute(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
-    if args.len() != 2 {
-        return Err("Usage: forma-service execute PACKAGE.json TASK.json".into());
+    // A controlled interruption uses the same terminal path as an operator cancel.
+    let (args, cancel_ms) = match args {
+        [rest @ .., flag, value] if flag == "--cancel-after-ms" => {
+            let ms = value.parse::<u32>()?;
+            if ms == 0 || ms % 20 != 0 {
+                return Err("Cancellation requires a positive multiple of 20 ms".into());
+            }
+            (rest, Some(ms))
+        }
+        _ => (args, None),
+    };
+    if !(2..=3).contains(&args.len()) {
+        return Err(
+            "Usage: forma-service execute PACKAGE.json TASK.json [OBSERVATION_REQUEST.json] [--cancel-after-ms MS]".into(),
+        );
     }
     let package_path = Path::new(&args[0]);
     let root = package_path.parent().unwrap_or(Path::new("."));
@@ -305,19 +612,599 @@ pub fn execute(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     execution.start()?;
     let start = std::time::Instant::now();
     let mut failure = None;
+    let mut elapsed_ms = 0_u64;
     while execution.snapshot()["status"] == "running" {
+        if cancel_ms.map(u64::from) == Some(elapsed_ms) {
+            execution.cancel();
+            break;
+        }
+        elapsed_ms += 20;
         if let Err(error) = execution.advance(0.02, &mut engine) {
             failure = Some(error);
             break;
         }
     }
     let mut report = execution.snapshot();
-    report["engine_version"] = json!("3.3.7");
+    if let Some(path) = args.get(2) {
+        let request: forma_core::observation::ObservationRequest =
+            serde_json::from_slice(&std::fs::read(path)?)?;
+        if let Ok(feedback) = execution.observation_feedback() {
+            report["observation"] = serde_json::to_value(request.project(&config, feedback)?)?;
+        } else {
+            report["observation"] = Value::Null;
+        }
+    }
+    report["engine_version"] = json!(engine_version());
     report["host"] = json!("native-rust");
     report["wall_seconds"] = json!(start.elapsed().as_secs_f64());
     println!("{}", serde_json::to_string_pretty(&report)?);
+    if report["status"] == "cancelled" {
+        return Err("Execution cancelled".into());
+    }
     if let Some(error) = failure {
         return Err(error.into());
     }
     Ok(())
 }
+
+fn geometry_names(engine: &Engine) -> std::collections::BTreeMap<String, String> {
+    let m = unsafe { &*engine.model };
+    (0..m.ngeom as usize)
+        .map(|id| {
+            (
+                engine.name(5, id),
+                engine.name(1, unsafe { *m.geom_bodyid.add(id) } as usize),
+            )
+        })
+        .collect()
+}
+
+/// Project diagnostic-only rejected-step measurements to the trusted geometry scope.
+fn scoped_fault(
+    engine: &Engine,
+    request: &forma_core::observation::ObservationRequest,
+    execution: &Execution,
+) -> Option<Value> {
+    let geometry_bodies = geometry_names(engine);
+    execution.scoped_fault_diagnostic_with_bodies(
+        &request.scope.geoms,
+        &request.scope.bodies,
+        &geometry_bodies,
+    )
+}
+
+/// Run a single trusted local interactive session over newline-delimited JSON.
+/// The agent host owns authorization and scope; this process owns physics.
+pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
+    use forma_core::{execution::ActionRequest, observation::ObservationRequest};
+    use std::io::{BufRead, Write};
+
+    let vision = args.len() == 3 && args[2] == "--scoped-vision";
+    let mut registry = if args.len() == 4 && args[2] == "--tool-certificate" {
+        Some(tooling::Registry::new(serde_json::from_slice(
+            &std::fs::read(&args[3])?,
+        )?)?)
+    } else {
+        None
+    };
+    if args.len() != 2 && !vision && registry.is_none() {
+        return Err(
+            "Usage: forma-service interactive PACKAGE.json OBSERVATION_REQUEST.json [--scoped-vision | --tool-certificate FILE]".into(),
+        );
+    }
+    let package_path = Path::new(&args[0]);
+    let root = package_path.parent().unwrap_or(Path::new("."));
+    let package: Value = serde_json::from_slice(&std::fs::read(package_path)?)?;
+    let config: Value = serde_json::from_slice(&std::fs::read(root.join("configuration.json"))?)?;
+    let mut request: ObservationRequest = serde_json::from_slice(&std::fs::read(&args[1])?)?;
+    let allowed_actions = config["interactive_actions"]
+        .as_array()
+        .ok_or("Configuration must explicitly authorize interactive_actions")?
+        .iter()
+        .map(|v| {
+            v.as_str()
+                .map(str::to_owned)
+                .ok_or("Invalid action authorization")
+        })
+        .collect::<Result<std::collections::BTreeSet<_>, _>>()?;
+    let mut engine = Engine::new(root, &config)?;
+    let dt = unsafe { (*engine.model).opt.timestep };
+    let mut execution = Execution::interactive(
+        &package,
+        &config,
+        dt,
+        engine.feedback(),
+        request.identity.epoch.clone(),
+        request.scope.axes.clone(),
+        allowed_actions,
+    )?;
+    request.validate_manipulation_capabilities(&execution.interactive_capabilities()?)?;
+    // Validate pinned observation inputs before accepting any commands.
+    request.project_execution(&config, &execution)?;
+    let stdin = std::io::stdin();
+    let mut stdout = std::io::stdout().lock();
+    writeln!(
+        stdout,
+        "{}",
+        json!({"ready":true,"host":"native-rust","engine_version":engine_version()})
+    )?;
+    stdout.flush()?;
+    let mut cartesian_requests: BTreeMap<String, (Value, ActionRequest)> = BTreeMap::new();
+    for line in stdin.lock().lines() {
+        let line = line?;
+        if line.len() > 65536 {
+            return Err("Interactive request exceeds 64 KiB".into());
+        }
+        let response = (|| -> Result<Value, Box<dyn std::error::Error>> {
+            let command: Value = serde_json::from_str(&line)?;
+            if let Some(tools) = &registry {
+                tools.authorize(&command)?;
+            }
+            match command["op"].as_str() {
+                Some("tooling") => {
+                    let tools = registry.as_mut().ok_or("No host verification")?;
+                    request.identity.runtime_revision = execution.snapshot()["runtime_revision"]
+                        .as_u64()
+                        .ok_or("Missing revision")?;
+                    tools.handle(&command, &request.project_execution(&config, &execution)?)
+                }
+                Some("observe") => {
+                    let snapshot = execution.snapshot();
+                    request.identity.runtime_revision = snapshot["runtime_revision"]
+                        .as_u64()
+                        .ok_or("Missing runtime revision")?;
+                    let observation = request.project_execution(&config, &execution)?;
+                    let mut capabilities = execution.interactive_capabilities()?;
+                    capabilities["cartesian"] = if request.scope.tcp_site.is_some() {
+                        config["cartesian"].clone()
+                    } else {
+                        Value::Null
+                    };
+                    capabilities["wait_max_seconds"] = json!(2.0);
+                    capabilities["grasp_feasibility"] = json!({"available":request.scope.tcp_site.is_some() && !request.scope.gripper_axes.is_empty() && capabilities["actions"].as_array().is_some_and(|actions|actions.iter().any(|a|!a["completion"]["bilateral"].is_null())),"mode":"frozen_world_kinematic_closure","dynamic_grasp_verified":false});
+                    Ok(json!({"observation":observation,"capabilities":capabilities}))
+                }
+                Some("capture_image") => {
+                    if !vision {
+                        return Err("Vision disabled by host".into());
+                    }
+                    let snapshot = execution.snapshot();
+                    if command["epoch"] != request.identity.epoch
+                        || command["expected_revision"].as_u64().is_none()
+                        || command["expected_revision"] != snapshot["runtime_revision"]
+                    {
+                        return Err("Stale camera request".into());
+                    }
+                    let mut result = camera::capture(
+                        &engine,
+                        &request.scope.geoms,
+                        command["view"].as_str().ok_or("Camera view required")?,
+                    )?;
+                    result["epoch"] = json!(request.identity.epoch);
+                    result["runtime_revision"] = snapshot["runtime_revision"].clone();
+                    Ok(result)
+                }
+                Some("capabilities") => Ok(execution.interactive_capabilities()?),
+                Some("fault_diagnostic") => {
+                    Ok(json!({"fault_diagnostic":scoped_fault(&engine, &request, &execution)}))
+                }
+                Some("settle") => {
+                    let mut sample = request.clone();
+                    let mut recorded = Vec::new();
+                    let mut result = forma_core::planning::settle(
+                        &mut execution,
+                        command["epoch"].as_str().ok_or("Missing epoch")?,
+                        command["expected_revision"]
+                            .as_u64()
+                            .ok_or("Missing revision")?,
+                        &request.scope.geoms,
+                        &mut engine,
+                        |state| {
+                            if command["record_observations"] == true {
+                                sample.identity.runtime_revision = state.snapshot()
+                                    ["runtime_revision"]
+                                    .as_u64()
+                                    .ok_or_else(|| err("Missing revision"))?;
+                                recorded.push(sample.project_execution(&config, state)?);
+                            }
+                            Ok(())
+                        },
+                    )?;
+                    if command["record_observations"] == true {
+                        result["recorded_observations"] = json!(recorded);
+                    }
+                    Ok(result)
+                }
+                Some("wait") => {
+                    let snapshot = execution.snapshot();
+                    if command["epoch"] != snapshot["epoch"]
+                        || command["expected_revision"] != snapshot["runtime_revision"]
+                    {
+                        return Err("Stale wait request".into());
+                    }
+                    let seconds = command["seconds"].as_f64().ok_or("Missing wait seconds")?;
+                    // Preserve the original wait contract. Optional evidence uses the
+                    // same core hold operation, not a second physical stepping path.
+                    if !seconds.is_finite() || seconds <= 0.0 || seconds > 2.0 {
+                        return Err("Invalid wait duration".into());
+                    }
+                    let mut recorded_observations = Vec::new();
+                    if command["record_observations"] == true {
+                        let dt = unsafe { (*engine.model).opt.timestep };
+                        let steps = (seconds / dt + 1e-9).floor() as usize;
+                        if steps == 0 {
+                            return Err("Wait shorter than one physics step".into());
+                        }
+                        let batch = (0.02 / dt).floor().max(1.0) as usize;
+                        let mut remaining = steps;
+                        while remaining > 0 {
+                            let count = remaining.min(batch);
+                            execution.wait(count as f64 * dt, &mut engine)?;
+                            request.identity.runtime_revision = execution.snapshot()
+                                ["runtime_revision"]
+                                .as_u64()
+                                .ok_or("Missing revision")?;
+                            recorded_observations
+                                .push(request.project_execution(&config, &execution)?);
+                            remaining -= count;
+                        }
+                    } else {
+                        execution.wait(seconds, &mut engine)?;
+                    }
+                    request.identity.runtime_revision = execution.snapshot()["runtime_revision"]
+                        .as_u64()
+                        .ok_or("Missing revision")?;
+                    let mut result = json!({
+                        "observation": request.project_execution(&config, &execution)?,
+                        "controls_maintained": true
+                    });
+                    if command["record_observations"] == true {
+                        result["recorded_observations"] = json!(recorded_observations);
+                    }
+                    Ok(result)
+                }
+                Some("check_trajectory_feasibility" | "plan_trajectory") => {
+                    let goal: forma_core::trajectory::TrajectoryGoal =
+                        serde_json::from_value(command["goal"].clone())?;
+                    forma_core::trajectory::validate_goal(&execution, &config, &request, &goal)?;
+                    let solved = if let Some(position) = goal.position_scene_m {
+                        match solve_cartesian(
+                            &engine,
+                            &config,
+                            &request,
+                            position,
+                            goal.tool_z_scene,
+                        ) {
+                            Ok(solved) => Some(solved),
+                            Err(error) if error.code == "IK" => {
+                                return Ok(json!({"status":"ik_not_established","executed":false,
+                                    "preview_only":true,"path_verified":false,
+                                    "runtime_revision":goal.expected_revision,"epoch":goal.epoch}));
+                            }
+                            Err(error) => return Err(error.into()),
+                        }
+                    } else {
+                        None
+                    };
+                    let fresh = || engine.preview_copy();
+                    let geometry_bodies = geometry_names(&engine);
+                    let mut result = if command["op"] == "plan_trajectory" {
+                        forma_core::planning::plan(
+                            &execution,
+                            &config,
+                            &request,
+                            &goal,
+                            solved.as_ref(),
+                            &geometry_bodies,
+                            fresh,
+                        )?
+                    } else {
+                        forma_core::trajectory::preview(
+                            &execution,
+                            &config,
+                            &request,
+                            &goal,
+                            solved.as_ref(),
+                            &mut fresh()?,
+                            &geometry_bodies,
+                        )?
+                    };
+                    result["integration_state_copy"] = json!("mj_copyData");
+                    Ok(result)
+                }
+                Some("check_grasp_feasibility") => {
+                    let goal = serde_json::from_value(command["goal"].clone())?;
+                    Ok(grasp_feasibility(
+                        &engine, &config, &request, &execution, &goal,
+                    )?)
+                }
+                Some("check_reachability") => {
+                    execution.observation_feedback()?;
+                    let snapshot = execution.snapshot();
+                    if snapshot["status"] != "waiting_for_action" {
+                        return Err("Runtime not idle".into());
+                    }
+                    let position: [f64; 3] =
+                        serde_json::from_value(command["position_scene_m"].clone())?;
+                    let tool_z: Option<[f64; 3]> =
+                        serde_json::from_value(command["tool_z_scene"].clone())?;
+                    let mut result = solve_cartesian(&engine, &config, &request, position, tool_z)?;
+                    result["runtime_revision"] = snapshot["runtime_revision"].clone();
+                    Ok(result)
+                }
+                Some("dispatch")
+                | Some("move_end_effector")
+                | Some("set_gripper")
+                | Some("checked_gripper") => {
+                    let mut action: ActionRequest =
+                        serde_json::from_value(command["action"].clone())?;
+                    let cartesian = command["op"] == "move_end_effector";
+                    if cartesian {
+                        if let Some((previous, resolved)) =
+                            cartesian_requests.get(&action.request_id)
+                        {
+                            if previous != &command {
+                                return Err(
+                                    "Cartesian request ID reused with different payload".into()
+                                );
+                            }
+                            action = resolved.clone();
+                        } else {
+                            let snapshot = execution.snapshot();
+                            if snapshot["status"] != "waiting_for_action"
+                                || snapshot["runtime_revision"].as_u64()
+                                    != Some(action.expected_revision)
+                                || snapshot["epoch"].as_str() != Some(action.epoch.as_str())
+                                || snapshot["requests"].as_array().is_some_and(|a| {
+                                    a.iter().any(|r| r["request_id"] == action.request_id)
+                                })
+                            {
+                                return Err("Stale, busy, or reused Cartesian request".into());
+                            }
+                            let contract = &config["cartesian"];
+                            if contract["action_id"].as_str() != Some(action.action_id.as_str())
+                                || !action.parameters.is_empty()
+                            {
+                                return Err(
+                                    "Unauthorized Cartesian action or supplied joint parameters"
+                                        .into(),
+                                );
+                            }
+                            let position: [f64; 3] =
+                                serde_json::from_value(command["position_scene_m"].clone())?;
+                            let tool_z: Option<[f64; 3]> =
+                                serde_json::from_value(command["tool_z_scene"].clone())?;
+                            let solved =
+                                solve_cartesian(&engine, &config, &request, position, tool_z)?;
+                            let caps = execution.interactive_capabilities()?;
+                            let def = caps["actions"]
+                                .as_array()
+                                .and_then(|a| a.iter().find(|v| v["action_id"] == action.action_id))
+                                .ok_or("Cartesian action not authorized")?;
+                            let parameters = def["parameters"]
+                                .as_object()
+                                .ok_or("Missing Cartesian parameters")?;
+                            let targets =
+                                solved["targets"].as_object().ok_or("Missing IK targets")?;
+                            if parameters.len() != targets.len()
+                                || def["fixed_targets"]
+                                    .as_object()
+                                    .is_none_or(|o| !o.is_empty())
+                            {
+                                return Err(
+                                    "Cartesian action must map exactly to solved axes".into()
+                                );
+                            }
+                            for (name, definition) in parameters {
+                                let axis = definition["axis_id"]
+                                    .as_str()
+                                    .ok_or("Invalid axis mapping")?;
+                                action.parameters.insert(
+                                    name.clone(),
+                                    targets
+                                        .get(axis)
+                                        .and_then(Value::as_f64)
+                                        .ok_or("Missing solved axis")?,
+                                );
+                            }
+                        }
+                    } else if cartesian_requests.contains_key(&action.request_id) {
+                        return Err("Request ID belongs to Cartesian operation".into());
+                    }
+                    // A checked close is one synchronous transaction. There is no
+                    // externally supplied preview, cached permit or intervening writer.
+                    let checked = command["op"] == "checked_gripper";
+                    let mut forecast = None;
+                    if checked {
+                        let caps = execution.interactive_capabilities()?;
+                        let is_grip = caps["actions"].as_array().is_some_and(|actions| {
+                            actions.iter().any(|a| {
+                                a["action_id"] == action.action_id && a["handler"] == "grip"
+                            })
+                        });
+                        let duplicate =
+                            execution.snapshot()["requests"]
+                                .as_array()
+                                .is_some_and(|rows| {
+                                    rows.iter().any(|r| r["request_id"] == action.request_id)
+                                });
+                        // dispatch_gripper validates exact idempotent retries and rejects ID collisions.
+                        if is_grip && !duplicate {
+                            let mut scratch = engine.preview_copy()?;
+                            let preview = forma_core::grasp::immediate_closure(
+                                &execution,
+                                &request,
+                                &action,
+                                &mut scratch,
+                                &geometry_names(&engine),
+                            )?;
+                            if preview["status"] != "completed_candidate_closure" {
+                                return Ok(json!({"status":"closure_declined","executed":false,
+                                    "closure_preview":preview, "observe_required":true,
+                                    "guidance":"No motion occurred. Inspect the prediction and measured state, reposition or change the command before retrying, or stop if uncertain."}));
+                            }
+                            forecast = Some(preview);
+                        }
+                    }
+                    let receipt = if checked || command["op"] == "set_gripper" {
+                        execution.dispatch_gripper(action.clone(), &request.scope.gripper_axes)?
+                    } else {
+                        execution.dispatch(action.clone())?
+                    };
+                    if cartesian {
+                        cartesian_requests
+                            .entry(action.request_id.clone())
+                            .or_insert((command.clone(), action));
+                    }
+                    // A duplicate receipt must never trigger another action.
+                    let mut recorded_observations = Vec::new();
+                    if receipt["status"] == "accepted" {
+                        while execution.snapshot()["status"] == "running" {
+                            if execution.advance(0.02, &mut engine).is_err() {
+                                break;
+                            }
+                            if command["record_observations"] == true {
+                                let mut sample_request = request.clone();
+                                sample_request.identity.runtime_revision = execution.snapshot()
+                                    ["runtime_revision"]
+                                    .as_u64()
+                                    .ok_or("Missing sample revision")?;
+                                recorded_observations.push(
+                                    sample_request
+                                        .project(&config, execution.observation_feedback()?)?,
+                                );
+                            }
+                        }
+                    }
+                    let snapshot = execution.snapshot();
+                    let current = snapshot["requests"]
+                        .as_array()
+                        .and_then(|items| {
+                            items
+                                .iter()
+                                .find(|r| r["request_id"] == receipt["request_id"])
+                        })
+                        .ok_or("Missing request receipt")?;
+                    let completion = snapshot["receipts"]
+                        .as_array()
+                        .and_then(|receipts| {
+                            receipts.iter().find(|item| {
+                                item["action_id"] == current["action_id"]
+                                    && item["time_s"] == current["time_s"]
+                            })
+                        })
+                        .map(|item| {
+                            json!({
+                                "action_id":item["action_id"],"status":item["status"],
+                                "time_s":item["time_s"],"dwell_s":item["dwell_s"],
+                                "contact_object":item["contact_object"]
+                            })
+                        });
+                    let feedback: forma_core::execution::Feedback =
+                        serde_json::from_value(current["feedback"].clone())?;
+                    let mut receipt_request = request.clone();
+                    receipt_request.identity.runtime_revision = current["runtime_revision"]
+                        .as_u64()
+                        .ok_or("Missing receipt revision")?;
+                    let observation = if current["feedback_valid"] == true {
+                        Some(receipt_request.project(&config, &feedback)?)
+                    } else {
+                        None
+                    };
+                    let cartesian_error_m = if cartesian {
+                        let target: [f64; 3] =
+                            serde_json::from_value(command["position_scene_m"].clone())?;
+                        observation
+                            .as_ref()
+                            .and_then(|o| o.tcp_scene_m)
+                            .map(|actual| {
+                                actual
+                                    .iter()
+                                    .zip(target)
+                                    .map(|(a, b)| (a - b).powi(2))
+                                    .sum::<f64>()
+                                    .sqrt()
+                            })
+                    } else {
+                        None
+                    };
+                    let cartesian_direction_error = if cartesian {
+                        let target: Option<[f64; 3]> =
+                            serde_json::from_value(command["tool_z_scene"].clone())?;
+                        observation
+                            .as_ref()
+                            .and_then(|o| o.tcp_rotation_scene_xyzw)
+                            .zip(target)
+                            .map(|([x, y, z, w], target)| {
+                                let actual = [
+                                    2.0 * (x * z + w * y),
+                                    2.0 * (y * z - w * x),
+                                    1.0 - 2.0 * (x * x + y * y),
+                                ];
+                                actual
+                                    .iter()
+                                    .zip(target)
+                                    .map(|(a, b)| (a - b).powi(2))
+                                    .sum::<f64>()
+                                    .sqrt()
+                            })
+                    } else {
+                        None
+                    };
+                    let mut scoped_receipt = current.clone();
+                    scoped_receipt
+                        .as_object_mut()
+                        .ok_or("Invalid receipt")?
+                        .remove("feedback");
+                    if current["status"] == "faulted" {
+                        scoped_receipt["fault_diagnostic"] =
+                            json!(scoped_fault(&engine, &request, &execution));
+                    }
+                    let mut response = json!({"receipt":scoped_receipt,"status":snapshot["status"],
+                        "observation":observation,"feedback_valid":current["feedback_valid"],
+                        "completion":completion,
+                        "recorded_observations":recorded_observations,
+                        "cartesian_error_m":cartesian_error_m,
+                        "cartesian_direction_error":cartesian_direction_error,
+                        "cartesian_verified":if cartesian {Some(current["status"]=="completed" && cartesian_error_m.is_some_and(|v|v<=0.002) && (command["tool_z_scene"].is_null() || cartesian_direction_error.is_some_and(|v|v<=0.03)))} else {None}});
+                    if let Some(preview) = forecast {
+                        response["closure_preview"] = preview;
+                    }
+                    Ok(response)
+                }
+                Some("cancel") => {
+                    execution.cancel();
+                    Ok(json!({"status":execution.snapshot()["status"]}))
+                }
+                _ => Err("Unknown interactive operation".into()),
+            }
+        })();
+        if let Some(tools) = registry.as_mut().filter(|t| t.active()) {
+            let mut sample = request.clone();
+            let current = execution.snapshot()["runtime_revision"]
+                .as_u64()
+                .and_then(|revision| {
+                    sample.identity.runtime_revision = revision;
+                    sample.project_execution(&config, &execution).ok()
+                });
+            tools.inspect(current.as_ref());
+        }
+        let envelope = match response {
+            Ok(result) => json!({"ok":true,"result":result}),
+            Err(error) => {
+                let mut result = json!({"ok":false,"error":error.to_string()});
+                if let Some(diagnostic) = scoped_fault(&engine, &request, &execution) {
+                    result["fault_diagnostic"] = diagnostic;
+                }
+                result
+            }
+        };
+        writeln!(stdout, "{envelope}")?;
+        stdout.flush()?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+#[path = "grasp_state_tests.rs"]
+mod grasp_state_tests;

@@ -1,0 +1,10 @@
+{
+  "seed": 8100,
+  "family": "handoff",
+  "first": "part-e0f6",
+  "other": "part-db60",
+  "stack": false,
+  "team": true,
+  "load": false,
+  "configuration_sha256": "f04f9d70216ee957e4bd4eeb74dd8d10d38831b53357c227d076775ce9885392"
+}

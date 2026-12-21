@@ -1,0 +1,68 @@
+{
+  "attempts": [
+    {
+      "failed_index": 13,
+      "kind": "failed_grasp",
+      "failure": {
+        "action_id": "close_gripper",
+        "error": "Action timed out without satisfying physical completion conditions",
+        "feedback_valid": true,
+        "request_id": "agent-4",
+        "runtime_revision": 6763,
+        "status": "timed_out",
+        "time_s": 13.520000000001184
+      },
+      "retry_index": 15,
+      "retry_command": {
+        "op": "set_gripper",
+        "record_observations": true,
+        "action": {
+          "request_id": "agent-5",
+          "epoch": "so101-fixture",
+          "expected_revision": 6763,
+          "action_id": "open_gripper",
+          "parameters": {}
+        }
+      },
+      "retry_status": "completed",
+      "retry_action_completed": true,
+      "overall_task_succeeded": false,
+      "observed_failure_feedback": true,
+      "subsequent_regrasp_index": 19,
+      "subsequent_retained_lift_s": 2.9239999999983795,
+      "grasp_recovery_verified": true
+    },
+    {
+      "failed_index": 23,
+      "kind": "IK_rejection",
+      "failure": "runtime rejected request: \"IK at manipulation: No IK solution found within bounded local search\"",
+      "retry_index": 26,
+      "retry_command": {
+        "op": "move_end_effector",
+        "record_observations": true,
+        "action": {
+          "request_id": "agent-9",
+          "epoch": "so101-fixture",
+          "expected_revision": 10503,
+          "action_id": "arm_joints",
+          "parameters": {}
+        },
+        "position_scene_m": [
+          0.1923,
+          0.085,
+          0.0843
+        ],
+        "tool_z_scene": [
+          0.0,
+          1.0,
+          0.0
+        ]
+      },
+      "retry_status": "completed",
+      "retry_action_completed": true,
+      "overall_task_succeeded": false,
+      "observed_failure_feedback": false
+    }
+  ],
+  "unrecovered": []
+}

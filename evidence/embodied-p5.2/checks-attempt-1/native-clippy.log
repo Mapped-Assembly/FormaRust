@@ -1,0 +1,79 @@
+    Checking forma-service v0.1.0 (/tmp/forma63/crates/forma-service)
+error: items after a test module
+   --> crates/forma-service/src/physics.rs:21:1
+    |
+ 21 |   mod grasp_state_tests {
+    |   ^^^^^^^^^^^^^^^^^^^^^
+...
+116 |   struct Engine {
+    |   ^^^^^^^^^^^^^
+...
+122 |   impl Drop for Engine {
+    |   ^^^^^^^^^^^^^^^^^^^^
+...
+134 |   struct Vfs(mjVFS);
+    |   ^^^^^^^^^^
+135 |   impl Vfs {
+    |   ^^^^^^^^
+...
+154 |   impl Drop for Vfs {
+    |   ^^^^^^^^^^^^^^^^^
+...
+161 |   impl Engine {
+    |   ^^^^^^^^^^^
+...
+435 |   struct Scratch(*mut mjData);
+    |   ^^^^^^^^^^^^^^
+436 |   impl Drop for Scratch {
+    |   ^^^^^^^^^^^^^^^^^^^^^
+...
+444 | / fn solve_cartesian(
+445 | |     engine: &Engine,
+446 | |     config: &Value,
+447 | |     request: &forma_core::observation::ObservationRequest,
+448 | |     position_scene_m: [f64; 3],
+449 | |     tool_z_scene: Option<[f64; 3]>,
+450 | | ) -> Result<Value, Error> {
+    | |_________________________^
+...
+495 | / fn grasp_feasibility(
+496 | |     engine: &Engine,
+497 | |     config: &Value,
+498 | |     request: &forma_core::observation::ObservationRequest,
+499 | |     execution: &Execution,
+500 | |     goal: &forma_core::grasp::GraspGoal,
+501 | | ) -> Result<Value, Error> {
+    | |_________________________^
+...
+625 |   impl Engine {
+    |   ^^^^^^^^^^^
+...
+638 |   impl Physics for Engine {
+    |   ^^^^^^^^^^^^^^^^^^^^^^^
+...
+645 |   struct PreviewEngine<'a> {
+    |   ^^^^^^^^^^^^^^^^^^^^^^^^
+...
+649 |   impl Physics for PreviewEngine<'_> {
+    |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+655 |   pub fn execute(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
+    |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+702 | / fn scoped_fault(
+703 | |     engine: &Engine,
+704 | |     request: &forma_core::observation::ObservationRequest,
+705 | |     execution: &Execution,
+706 | | ) -> Option<Value> {
+    | |__________________^
+...
+725 |   pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
+    |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.95.0/index.html#items_after_test_module
+    = note: `-D clippy::items-after-test-module` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[allow(clippy::items_after_test_module)]`
+    = help: move the items to before the test module was defined
+
+error: could not compile `forma-service` (bin "forma-service" test) due to 1 previous error
+warning: build failed, waiting for other jobs to finish...

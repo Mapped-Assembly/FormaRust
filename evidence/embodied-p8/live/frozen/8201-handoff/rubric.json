@@ -1,0 +1,10 @@
+{
+  "seed": 8201,
+  "family": "handoff",
+  "first": "part-6afe",
+  "other": "part-2b2f",
+  "stack": false,
+  "team": true,
+  "load": false,
+  "configuration_sha256": "8af0792ab952e203405638b4f14df9a6516cb0e5b5aff6e948d3cadb95808325"
+}

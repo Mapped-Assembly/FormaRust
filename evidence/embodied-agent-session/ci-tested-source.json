@@ -1,0 +1,390 @@
+[
+    {
+        "conclusion":  "success",
+        "headSha":  "aa36704d341fef722eee88d428a36b620a1a2ea9",
+        "jobs":  [
+                     {
+                         "completedAt":  "2026-12-10T02:21:00Z",
+                         "conclusion":  "success",
+                         "databaseId":  148841824592,
+                         "name":  "native (windows-latest)",
+                         "startedAt":  "2026-12-10T02:18:03Z",
+                         "status":  "completed",
+                         "steps":  [
+                                       {
+                                           "completedAt":  "2026-12-10T02:18:04Z",
+                                           "conclusion":  "success",
+                                           "name":  "Set up job",
+                                           "number":  1,
+                                           "startedAt":  "2026-12-10T02:18:03Z",
+                                           "status":  "completed"
+                                       },
+                                       {
+                                           "completedAt":  "2026-12-10T02:18:09Z",
+                                           "conclusion":  "success",
+                                           "name":  "Run actions/checkout@v4",
+                                           "number":  2,
+                                           "startedAt":  "2026-12-10T02:18:04Z",
+                                           "status":  "completed"
+                                       },
+                                       {
+                                           "completedAt":  "2026-12-10T02:18:21Z",
+                                           "conclusion":  "success",
+                                           "name":  "Run dtolnay/rust-toolchain@master",
+                                           "number":  3,
+                                           "startedAt":  "2026-12-10T02:18:09Z",
+                                           "status":  "completed"
+                                       },
+                                       {
+                                           "completedAt":  "2026-12-10T02:20:56Z",
+                                           "conclusion":  "success",
+                                           "name":  "Run cargo test --locked --manifest-path spikes/goose/Cargo.toml",
+                                           "number":  4,
+                                           "startedAt":  "2026-12-10T02:18:21Z",
+                                           "status":  "completed"
+                                       },
+                                       {
+                                           "completedAt":  "2026-12-10T02:20:57Z",
+                                           "conclusion":  "success",
+                                           "name":  "Run cargo tree --locked --manifest-path spikes/goose/Cargo.toml",
+                                           "number":  5,
+                                           "startedAt":  "2026-12-10T02:20:56Z",
+                                           "status":  "completed"
+                                       },
+                                       {
+                                           "completedAt":  "2026-12-10T02:20:58Z",
+                                           "conclusion":  "success",
+                                           "name":  "Post Run actions/checkout@v4",
+                                           "number":  10,
+                                           "startedAt":  "2026-12-10T02:20:57Z",
+                                           "status":  "completed"
+                                       },
+                                       {
+                                           "completedAt":  "2026-12-10T02:20:58Z",
+                                           "conclusion":  "success",
+                                           "name":  "Complete job",
+                                           "number":  11,
+                                           "startedAt":  "2026-12-10T02:20:58Z",
+                                           "status":  "completed"
+                                       }
+                                   ],
+                         "url":  "https://github.com/Mapped-Assembly/FormaRust/actions/runs/48455341500/job/148841824592"
+                     },
+                     {
+                         "completedAt":  "2026-12-10T02:20:00Z",
+                         "conclusion":  "success",
+                         "databaseId":  148841825046,
+                         "name":  "native (ubuntu-latest)",
+                         "startedAt":  "2026-12-10T02:18:01Z",
+                         "status":  "completed",
+                         "steps":  [
+                                       {
+                                           "completedAt":  "2026-12-10T02:18:03Z",
+                                           "conclusion":  "success",
+                                           "name":  "Set up job",
+                                           "number":  1,
+                                           "startedAt":  "2026-12-10T02:18:02Z",
+                                           "status":  "completed"
+                                       },
+                                       {
+                                           "completedAt":  "2026-12-10T02:18:04Z",
+                                           "conclusion":  "success",
+                                           "name":  "Run actions/checkout@v4",
+                                           "number":  2,
+                                           "startedAt":  "2026-12-10T02:18:03Z",
+                                           "status":  "completed"
+                                       },
+                                       {
+                                           "completedAt":  "2026-12-10T02:18:12Z",
+                                           "conclusion":  "success",
+                                           "name":  "Run dtolnay/rust-toolchain@master",
+                                           "number":  3,
+                                           "startedAt":  "2026-12-10T02:18:04Z",
+                                           "status":  "completed"
+                                       },
+                                       {
+                                           "completedAt":  "2026-12-10T02:19:58Z",
+                                           "conclusion":  "success",
+                                           "name":  "Run cargo test --locked --manifest-path spikes/goose/Cargo.toml",
+                                           "number":  4,
+                                           "startedAt":  "2026-12-10T02:18:12Z",
+                                           "status":  "completed"
+                                       },
+                                       {
+                                           "completedAt":  "2026-12-10T02:19:58Z",
+                                           "conclusion":  "success",
+                                           "name":  "Run cargo tree --locked --manifest-path spikes/goose/Cargo.toml",
+                                           "number":  5,
+                                           "startedAt":  "2026-12-10T02:19:58Z",
+                                           "status":  "completed"
+                                       },
+                                       {
+                                           "completedAt":  "2026-12-10T02:19:58Z",
+                                           "conclusion":  "success",
+                                           "name":  "Post Run actions/checkout@v4",
+                                           "number":  10,
+                                           "startedAt":  "2026-12-10T02:19:58Z",
+                                           "status":  "completed"
+                                       },
+                                       {
+                                           "completedAt":  "2026-12-10T02:19:59Z",
+                                           "conclusion":  "success",
+                                           "name":  "Complete job",
+                                           "number":  11,
+                                           "startedAt":  "2026-12-10T02:19:58Z",
+                                           "status":  "completed"
+                                       }
+                                   ],
+                         "url":  "https://github.com/Mapped-Assembly/FormaRust/actions/runs/48455341500/job/148841825046"
+                     }
+                 ],
+        "status":  "completed",
+        "url":  "https://github.com/Mapped-Assembly/FormaRust/actions/runs/48455341500"
+    },
+    {
+        "conclusion":  "success",
+        "headSha":  "aa36704d341fef722eee88d428a36b620a1a2ea9",
+        "jobs":  [
+                     {
+                         "completedAt":  "2026-12-10T02:19:06Z",
+                         "conclusion":  "success",
+                         "databaseId":  148841825011,
+                         "name":  "validate",
+                         "startedAt":  "2026-12-10T02:18:02Z",
+                         "status":  "completed",
+                         "steps":  [
+                                       {
+                                           "completedAt":  "2026-12-10T02:18:03Z",
+                                           "conclusion":  "success",
+                                           "name":  "Set up job",
+                                           "number":  1,
+                                           "startedAt":  "2026-12-10T02:18:02Z",
+                                           "status":  "completed"
+                                       },
+                                       {
+                                           "completedAt":  "2026-12-10T02:18:04Z",
+                                           "conclusion":  "success",
+                                           "name":  "Run actions/checkout@v4",
+                                           "number":  2,
+                                           "startedAt":  "2026-12-10T02:18:03Z",
+                                           "status":  "completed"
+                                       },
+                                       {
+                                           "completedAt":  "2026-12-10T02:18:07Z",
+                                           "conclusion":  "success",
+                                           "name":  "Run dtolnay/rust-toolchain@stable",
+                                           "number":  3,
+                                           "startedAt":  "2026-12-10T02:18:04Z",
+                                           "status":  "completed"
+                                       },
+                                       {
+                                           "completedAt":  "2026-12-10T02:18:08Z",
+                                           "conclusion":  "success",
+                                           "name":  "Run cargo fmt --all -- --check",
+                                           "number":  4,
+                                           "startedAt":  "2026-12-10T02:18:07Z",
+                                           "status":  "completed"
+                                       },
+                                       {
+                                           "completedAt":  "2026-12-10T02:18:23Z",
+                                           "conclusion":  "success",
+                                           "name":  "Run cargo clippy --workspace --all-targets --locked -- -D warnings",
+                                           "number":  5,
+                                           "startedAt":  "2026-12-10T02:18:08Z",
+                                           "status":  "completed"
+                                       },
+                                       {
+                                           "completedAt":  "2026-12-10T02:18:38Z",
+                                           "conclusion":  "success",
+                                           "name":  "Run cargo test --workspace --locked",
+                                           "number":  6,
+                                           "startedAt":  "2026-12-10T02:18:23Z",
+                                           "status":  "completed"
+                                       },
+                                       {
+                                           "completedAt":  "2026-12-10T02:18:42Z",
+                                           "conclusion":  "success",
+                                           "name":  "Run cargo check --locked -p forma-core --target wasm32-unknown-unknown",
+                                           "number":  7,
+                                           "startedAt":  "2026-12-10T02:18:38Z",
+                                           "status":  "completed"
+                                       },
+                                       {
+                                           "completedAt":  "2026-12-10T02:18:43Z",
+                                           "conclusion":  "success",
+                                           "name":  "Run actions/setup-python@v5",
+                                           "number":  8,
+                                           "startedAt":  "2026-12-10T02:18:42Z",
+                                           "status":  "completed"
+                                       },
+                                       {
+                                           "completedAt":  "2026-12-10T02:18:59Z",
+                                           "conclusion":  "success",
+                                           "name":  "Test installed Python client against real HTTP service",
+                                           "number":  9,
+                                           "startedAt":  "2026-12-10T02:18:43Z",
+                                           "status":  "completed"
+                                       },
+                                       {
+                                           "completedAt":  "2026-12-10T02:18:59Z",
+                                           "conclusion":  "success",
+                                           "name":  "Run the installed CLI boundary",
+                                           "number":  10,
+                                           "startedAt":  "2026-12-10T02:18:59Z",
+                                           "status":  "completed"
+                                       },
+                                       {
+                                           "completedAt":  "2026-12-10T02:19:04Z",
+                                           "conclusion":  "success",
+                                           "name":  "Run the scene editing example",
+                                           "number":  11,
+                                           "startedAt":  "2026-12-10T02:18:59Z",
+                                           "status":  "completed"
+                                       },
+                                       {
+                                           "completedAt":  "2026-12-10T02:19:04Z",
+                                           "conclusion":  "success",
+                                           "name":  "Post Run actions/setup-python@v5",
+                                           "number":  21,
+                                           "startedAt":  "2026-12-10T02:19:04Z",
+                                           "status":  "completed"
+                                       },
+                                       {
+                                           "completedAt":  "2026-12-10T02:19:04Z",
+                                           "conclusion":  "success",
+                                           "name":  "Post Run actions/checkout@v4",
+                                           "number":  22,
+                                           "startedAt":  "2026-12-10T02:19:04Z",
+                                           "status":  "completed"
+                                       },
+                                       {
+                                           "completedAt":  "2026-12-10T02:19:04Z",
+                                           "conclusion":  "success",
+                                           "name":  "Complete job",
+                                           "number":  23,
+                                           "startedAt":  "2026-12-10T02:19:04Z",
+                                           "status":  "completed"
+                                       }
+                                   ],
+                         "url":  "https://github.com/Mapped-Assembly/FormaRust/actions/runs/48455341617/job/148841825011"
+                     }
+                 ],
+        "status":  "completed",
+        "url":  "https://github.com/Mapped-Assembly/FormaRust/actions/runs/48455341617"
+    },
+    {
+        "conclusion":  "success",
+        "headSha":  "aa36704d341fef722eee88d428a36b620a1a2ea9",
+        "jobs":  [
+                     {
+                         "completedAt":  "2026-12-10T02:20:34Z",
+                         "conclusion":  "success",
+                         "databaseId":  148841823731,
+                         "name":  "physics",
+                         "startedAt":  "2026-12-10T02:18:01Z",
+                         "status":  "completed",
+                         "steps":  [
+                                       {
+                                           "completedAt":  "2026-12-10T02:18:03Z",
+                                           "conclusion":  "success",
+                                           "name":  "Set up job",
+                                           "number":  1,
+                                           "startedAt":  "2026-12-10T02:18:02Z",
+                                           "status":  "completed"
+                                       },
+                                       {
+                                           "completedAt":  "2026-12-10T02:18:04Z",
+                                           "conclusion":  "success",
+                                           "name":  "Run actions/checkout@v4",
+                                           "number":  2,
+                                           "startedAt":  "2026-12-10T02:18:03Z",
+                                           "status":  "completed"
+                                       },
+                                       {
+                                           "completedAt":  "2026-12-10T02:18:08Z",
+                                           "conclusion":  "success",
+                                           "name":  "Run dtolnay/rust-toolchain@stable",
+                                           "number":  3,
+                                           "startedAt":  "2026-12-10T02:18:04Z",
+                                           "status":  "completed"
+                                       },
+                                       {
+                                           "completedAt":  "2026-12-10T02:18:12Z",
+                                           "conclusion":  "success",
+                                           "name":  "Run actions/setup-node@v4",
+                                           "number":  4,
+                                           "startedAt":  "2026-12-10T02:18:08Z",
+                                           "status":  "completed"
+                                       },
+                                       {
+                                           "completedAt":  "2026-12-10T02:18:12Z",
+                                           "conclusion":  "success",
+                                           "name":  "Run actions/setup-python@v5",
+                                           "number":  5,
+                                           "startedAt":  "2026-12-10T02:18:12Z",
+                                           "status":  "completed"
+                                       },
+                                       {
+                                           "completedAt":  "2026-12-10T02:19:46Z",
+                                           "conclusion":  "success",
+                                           "name":  "Install pinned native engine and WASM toolchain",
+                                           "number":  6,
+                                           "startedAt":  "2026-12-10T02:18:12Z",
+                                           "status":  "completed"
+                                       },
+                                       {
+                                           "completedAt":  "2026-12-10T02:20:29Z",
+                                           "conclusion":  "success",
+                                           "name":  "Build the two bindings of the same core",
+                                           "number":  7,
+                                           "startedAt":  "2026-12-10T02:19:46Z",
+                                           "status":  "completed"
+                                       },
+                                       {
+                                           "completedAt":  "2026-12-10T02:20:32Z",
+                                           "conclusion":  "success",
+                                           "name":  "Check physical completion and collision rejection on both hosts",
+                                           "number":  8,
+                                           "startedAt":  "2026-12-10T02:20:29Z",
+                                           "status":  "completed"
+                                       },
+                                       {
+                                           "completedAt":  "2026-12-10T02:20:32Z",
+                                           "conclusion":  "success",
+                                           "name":  "Post Run actions/setup-python@v5",
+                                           "number":  14,
+                                           "startedAt":  "2026-12-10T02:20:32Z",
+                                           "status":  "completed"
+                                       },
+                                       {
+                                           "completedAt":  "2026-12-10T02:20:32Z",
+                                           "conclusion":  "success",
+                                           "name":  "Post Run actions/setup-node@v4",
+                                           "number":  15,
+                                           "startedAt":  "2026-12-10T02:20:32Z",
+                                           "status":  "completed"
+                                       },
+                                       {
+                                           "completedAt":  "2026-12-10T02:20:32Z",
+                                           "conclusion":  "success",
+                                           "name":  "Post Run actions/checkout@v4",
+                                           "number":  16,
+                                           "startedAt":  "2026-12-10T02:20:32Z",
+                                           "status":  "completed"
+                                       },
+                                       {
+                                           "completedAt":  "2026-12-10T02:20:32Z",
+                                           "conclusion":  "success",
+                                           "name":  "Complete job",
+                                           "number":  17,
+                                           "startedAt":  "2026-12-10T02:20:32Z",
+                                           "status":  "completed"
+                                       }
+                                   ],
+                         "url":  "https://github.com/Mapped-Assembly/FormaRust/actions/runs/48455341469/job/148841823731"
+                     }
+                 ],
+        "status":  "completed",
+        "url":  "https://github.com/Mapped-Assembly/FormaRust/actions/runs/48455341469"
+    }
+]

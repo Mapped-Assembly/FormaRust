@@ -1,0 +1,29 @@
+[
+  {
+    "id": "failure-5101",
+    "fixture": "/tmp/forma65-evidence/fixtures/policy-b/5101",
+    "session": "/tmp/forma60-evidence/live/5101/session.stdout",
+    "object_id": "part-b76b",
+    "expected": "physical_fault",
+    "policy": "policy-b",
+    "split": "tuning"
+  },
+  {
+    "id": "failure-5107",
+    "fixture": "/tmp/forma65-evidence/fixtures/policy-b/5107",
+    "session": "/tmp/forma60-evidence/live/5107/session.stdout",
+    "object_id": "part-91b3",
+    "expected": "physical_fault",
+    "policy": "policy-b",
+    "split": "tuning"
+  },
+  {
+    "id": "reference-5102",
+    "fixture": "/tmp/forma65-evidence/fixtures/policy-b/5102",
+    "session": "/tmp/forma60-evidence/feasibility-accepted/5102/session.json",
+    "object_id": "part-f4df",
+    "expected": "completed",
+    "policy": "policy-b",
+    "split": "tuning"
+  }
+]

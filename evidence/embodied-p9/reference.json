@@ -1,0 +1,360 @@
+[
+  {
+    "case": "so101/9301",
+    "seed": 9301,
+    "family": "so101",
+    "mode": "reference",
+    "status": "scored",
+    "passed": true,
+    "session_sha256": "d406780fc23689fe64d01fabd88fd82b288ccf4919def34383c534fc1450c056",
+    "final_state_available": true,
+    "inference_budget": null,
+    "reported_tokens": null,
+    "last_sample_s": 14.594000000001543,
+    "replay": {
+      "passed": true,
+      "commands_replayed": 29,
+      "provider_calls": 0,
+      "comparison": "Full ordered receipts and scoped observations; exact integers, float abs 1e-8 / rel 1e-9"
+    },
+    "configuration_sha256": "7d02e2fbd2e6ec97a4136d457b1e6dc543ae08ceb662ec95501ad5e6e547f93b",
+    "checks": {
+      "protocol_completed": true,
+      "no_terminal_fault": true,
+      "time_advanced": true,
+      "completed_action": true,
+      "lifted": true,
+      "retained": true,
+      "released": true,
+      "positioned": true,
+      "resting_height": true,
+      "final_settled": true,
+      "settling_dwell": true,
+      "inside_container": true,
+      "floor_supported": true,
+      "tool_clear": true,
+      "untouched:part-82f2": true,
+      "untouched:part-e445": true
+    }
+  },
+  {
+    "case": "so101/9302",
+    "seed": 9302,
+    "family": "so101",
+    "mode": "reference",
+    "status": "scored",
+    "passed": true,
+    "session_sha256": "ab42c8d7e1eb8f8f5bce6c3d467532a4a17e1d7fdca125c48eeaed6f3ae00703",
+    "final_state_available": true,
+    "inference_budget": null,
+    "reported_tokens": null,
+    "last_sample_s": 15.488000000001842,
+    "replay": {
+      "passed": true,
+      "commands_replayed": 29,
+      "provider_calls": 0,
+      "comparison": "Full ordered receipts and scoped observations; exact integers, float abs 1e-8 / rel 1e-9"
+    },
+    "configuration_sha256": "ec43b266e34149756573d2e4ae70152550916d5a68dba23191b7b0f50a291c16",
+    "checks": {
+      "protocol_completed": true,
+      "no_terminal_fault": true,
+      "time_advanced": true,
+      "completed_action": true,
+      "lifted": true,
+      "retained": true,
+      "released": true,
+      "positioned": true,
+      "resting_height": true,
+      "final_settled": true,
+      "settling_dwell": true,
+      "inside_container": true,
+      "floor_supported": true,
+      "tool_clear": true,
+      "untouched:part-30a8": true,
+      "untouched:part-8538": true
+    }
+  },
+  {
+    "case": "9201-selection",
+    "seed": 9201,
+    "family": "selection",
+    "mode": "reference",
+    "status": "scored",
+    "passed": true,
+    "session_sha256": "b113ddecf277ea45d360c8c0dc1e602e1740ae6df0825322ebf02997fb54c263",
+    "final_state_available": true,
+    "inference_budget": null,
+    "reported_tokens": null,
+    "last_sample_s": 16.95800000000148,
+    "replay": {
+      "passed": true,
+      "commands_replayed": 22,
+      "provider_calls": 0,
+      "comparison": "Full ordered receipts and scoped observations; exact integers, float abs 1e-8 / rel 1e-9"
+    },
+    "configuration_sha256": "dbc886aa312de5639d89b1a12f742cac40bf394f61ced6c342ea86a58b2ff2ba",
+    "checks": {
+      "base": true,
+      "base_undisturbed": true,
+      "part-9791_support": true,
+      "part-9791_clear": true
+    }
+  },
+  {
+    "case": "9201-counterweight",
+    "seed": 9201,
+    "family": "counterweight",
+    "mode": "reference",
+    "status": "scored",
+    "passed": true,
+    "session_sha256": "6d9394501528613978419ff518d8d6378f4842bf87786bda538ca9c7ae1c780a",
+    "final_state_available": true,
+    "inference_budget": null,
+    "reported_tokens": null,
+    "last_sample_s": 16.584000000001687,
+    "replay": {
+      "passed": true,
+      "commands_replayed": 22,
+      "provider_calls": 0,
+      "comparison": "Full ordered receipts and scoped observations; exact integers, float abs 1e-8 / rel 1e-9"
+    },
+    "configuration_sha256": "70aeacfb0b34b2e8f2e27592135ca3312ce0bba00401c6b61041c508f0a12502",
+    "checks": {
+      "base": true,
+      "base_undisturbed": true,
+      "part-fa6a_support": true,
+      "part-fa6a_clear": true
+    }
+  },
+  {
+    "case": "9201-assembly",
+    "seed": 9201,
+    "family": "assembly",
+    "mode": "reference",
+    "status": "scored",
+    "passed": true,
+    "session_sha256": "9c88fecac356d8c52cec202b4396c42de177f661ad7980abbc26b514ad4af5be",
+    "final_state_available": true,
+    "inference_budget": null,
+    "reported_tokens": null,
+    "last_sample_s": 32.713999999994016,
+    "replay": {
+      "passed": true,
+      "commands_replayed": 42,
+      "provider_calls": 0,
+      "comparison": "Full ordered receipts and scoped observations; exact integers, float abs 1e-8 / rel 1e-9"
+    },
+    "configuration_sha256": "dbc886aa312de5639d89b1a12f742cac40bf394f61ced6c342ea86a58b2ff2ba",
+    "checks": {
+      "base": true,
+      "top": true,
+      "part-9791_support": true,
+      "part-9791_clear": true,
+      "part-fa6a_support": true,
+      "part-fa6a_clear": true
+    }
+  },
+  {
+    "case": "9201-handoff",
+    "seed": 9201,
+    "family": "handoff",
+    "mode": "reference",
+    "status": "scored",
+    "passed": true,
+    "session_sha256": "9430e50edeb4d37834a88beeb4d7f14ef08fa86dee6d862a2bff02b37ee5617e",
+    "final_state_available": true,
+    "inference_budget": null,
+    "reported_tokens": null,
+    "last_sample_s": 31.937999999993178,
+    "replay": {
+      "passed": true,
+      "commands_replayed": 43,
+      "provider_calls": 0,
+      "comparison": "Full ordered receipts and scoped observations; exact integers, float abs 1e-8 / rel 1e-9"
+    },
+    "configuration_sha256": "2021a25e710c4ac731942903cddea4f0babdf77df1acbeade64334e7b1499172",
+    "checks": {
+      "sender": true,
+      "sender_undisturbed": true,
+      "receiver": true,
+      "receiver_undisturbed": true,
+      "base": true,
+      "base_undisturbed": true,
+      "part-9791_support": true,
+      "part-9791_clear": true
+    }
+  },
+  {
+    "case": "9201-team_stack",
+    "seed": 9201,
+    "family": "team_stack",
+    "mode": "reference",
+    "status": "scored",
+    "passed": true,
+    "session_sha256": "4a1f9ae63110af5de5acd892626650eaa32178b077a18eaed1f4579a2ba27e15",
+    "final_state_available": true,
+    "inference_budget": null,
+    "reported_tokens": null,
+    "last_sample_s": 32.713999999994016,
+    "replay": {
+      "passed": true,
+      "commands_replayed": 43,
+      "provider_calls": 0,
+      "comparison": "Full ordered receipts and scoped observations; exact integers, float abs 1e-8 / rel 1e-9"
+    },
+    "configuration_sha256": "dbc886aa312de5639d89b1a12f742cac40bf394f61ced6c342ea86a58b2ff2ba",
+    "checks": {
+      "sender": true,
+      "sender_undisturbed": true,
+      "receiver": true,
+      "base": true,
+      "top": true,
+      "part-9791_support": true,
+      "part-9791_clear": true,
+      "part-fa6a_support": true,
+      "part-fa6a_clear": true
+    }
+  },
+  {
+    "case": "9202-selection",
+    "seed": 9202,
+    "family": "selection",
+    "mode": "reference",
+    "status": "scored",
+    "passed": true,
+    "session_sha256": "3604482a78d51bede5bb8b7c95f90c892c2ff95d7dcab5907ae6f9c653bab59a",
+    "final_state_available": true,
+    "inference_budget": null,
+    "reported_tokens": null,
+    "last_sample_s": 17.782000000001023,
+    "replay": {
+      "passed": true,
+      "commands_replayed": 22,
+      "provider_calls": 0,
+      "comparison": "Full ordered receipts and scoped observations; exact integers, float abs 1e-8 / rel 1e-9"
+    },
+    "configuration_sha256": "47761baec142a4ef24c7784ddc91594ca57a8abe5dd1e7c6ac70306dbd9428ed",
+    "checks": {
+      "base": true,
+      "base_undisturbed": true,
+      "part-e477_support": true,
+      "part-e477_clear": true
+    }
+  },
+  {
+    "case": "9202-counterweight",
+    "seed": 9202,
+    "family": "counterweight",
+    "mode": "reference",
+    "status": "scored",
+    "passed": true,
+    "session_sha256": "2c0724b81f0214c905d78a8864d7f3357f68814f8d93b1404a1740c1e82d5d7b",
+    "final_state_available": true,
+    "inference_budget": null,
+    "reported_tokens": null,
+    "last_sample_s": 17.33400000000127,
+    "replay": {
+      "passed": true,
+      "commands_replayed": 22,
+      "provider_calls": 0,
+      "comparison": "Full ordered receipts and scoped observations; exact integers, float abs 1e-8 / rel 1e-9"
+    },
+    "configuration_sha256": "c17593596b27b9c590c542414e38c3dfc225b9fca2dd3a8035c8faa6193355db",
+    "checks": {
+      "base": true,
+      "base_undisturbed": true,
+      "part-6326_support": true,
+      "part-6326_clear": true
+    }
+  },
+  {
+    "case": "9202-assembly",
+    "seed": 9202,
+    "family": "assembly",
+    "mode": "reference",
+    "status": "scored",
+    "passed": true,
+    "session_sha256": "930e48bf6bfaecf098dff0f7a60dbf08b6996f67ec6b28748e2c87eb1881fd25",
+    "final_state_available": true,
+    "inference_budget": null,
+    "reported_tokens": null,
+    "last_sample_s": 35.18999999999704,
+    "replay": {
+      "passed": true,
+      "commands_replayed": 42,
+      "provider_calls": 0,
+      "comparison": "Full ordered receipts and scoped observations; exact integers, float abs 1e-8 / rel 1e-9"
+    },
+    "configuration_sha256": "47761baec142a4ef24c7784ddc91594ca57a8abe5dd1e7c6ac70306dbd9428ed",
+    "checks": {
+      "base": true,
+      "top": true,
+      "part-e477_support": true,
+      "part-e477_clear": true,
+      "part-6326_support": true,
+      "part-6326_clear": true
+    }
+  },
+  {
+    "case": "9202-handoff",
+    "seed": 9202,
+    "family": "handoff",
+    "mode": "reference",
+    "status": "scored",
+    "passed": true,
+    "session_sha256": "9aa2b71cb977929f704fe07612b5f65d76cf2e49d241700a02814ea9ce921c31",
+    "final_state_available": true,
+    "inference_budget": null,
+    "reported_tokens": null,
+    "last_sample_s": 32.73599999999404,
+    "replay": {
+      "passed": true,
+      "commands_replayed": 43,
+      "provider_calls": 0,
+      "comparison": "Full ordered receipts and scoped observations; exact integers, float abs 1e-8 / rel 1e-9"
+    },
+    "configuration_sha256": "37f6f735fda46624e0f8851d70166ffc78c4580217ff64e798ea1fe17fc038ab",
+    "checks": {
+      "sender": true,
+      "sender_undisturbed": true,
+      "receiver": true,
+      "receiver_undisturbed": true,
+      "base": true,
+      "base_undisturbed": true,
+      "part-e477_support": true,
+      "part-e477_clear": true
+    }
+  },
+  {
+    "case": "9202-team_stack",
+    "seed": 9202,
+    "family": "team_stack",
+    "mode": "reference",
+    "status": "scored",
+    "passed": true,
+    "session_sha256": "8118cd64c8991b213a6eb194ef182e94161e11ff90e742c42ab6aa3b00412f49",
+    "final_state_available": true,
+    "inference_budget": null,
+    "reported_tokens": null,
+    "last_sample_s": 35.18999999999704,
+    "replay": {
+      "passed": true,
+      "commands_replayed": 43,
+      "provider_calls": 0,
+      "comparison": "Full ordered receipts and scoped observations; exact integers, float abs 1e-8 / rel 1e-9"
+    },
+    "configuration_sha256": "47761baec142a4ef24c7784ddc91594ca57a8abe5dd1e7c6ac70306dbd9428ed",
+    "checks": {
+      "sender": true,
+      "sender_undisturbed": true,
+      "receiver": true,
+      "base": true,
+      "top": true,
+      "part-e477_support": true,
+      "part-e477_clear": true,
+      "part-6326_support": true,
+      "part-6326_clear": true
+    }
+  }
+]

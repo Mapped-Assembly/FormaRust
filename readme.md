@@ -2,7 +2,11 @@
 
 Browser execution and editing now share the Rust core through [WASM bindings](docs/browser-runtime.md). The supported position-servo task path runs MuJoCo locally without the OF HTTP runtime. Other native adapters and authoring have not yet migrated.
 
+See the [portability matrix and replay commands](docs/portability.md).
+
 Shared ownership and migration status: [scene authority](docs/scene-authority.md).
+
+[Trace physical inventory](docs/entity-lifecycle.md) from opening stock through processing, packing and dispatch with `forma-service audit-lifecycle`.
 
 Shared Rust scene-editing core for OpenIndustries and OpenForma. This first slice
 implements validated contracts, an OI importer, authoritative scene edits,
@@ -10,6 +14,8 @@ and a local HTTP service, durable snapshots and an installed OI/Python demo. CAD
 generation and active physics remain outside this slice.
 
 ## Run
+
+[Run the embodied agent end to end](fixtures/e2e/README.md) across three native MuJoCo machines, then audit its actions and shared memory offline.
 
 Install a stable Rust toolchain with Cargo, rustfmt and Clippy, then:
 

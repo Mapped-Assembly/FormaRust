@@ -5,6 +5,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
@@ -16,23 +18,102 @@ jobs:
           python-version: '3.12'
       - name: Install pinned native engine and WASM toolchain
         run: |
-          pip install mujoco==3.3.7
+          pip install mujoco==4.1.0
           mkdir -p /tmp/forma-mujoco
           python - <<'PY'
           import mujoco, pathlib
-          library = pathlib.Path(mujoco.__file__).parent / 'libmujoco.so.3.3.7'
-          for name in ('libmujoco.so', 'libmujoco.so.3.3.7'):
+          library = pathlib.Path(mujoco.__file__).parent / 'libmujoco.so.4.1.0'
+          for name in ('libmujoco.so', 'libmujoco.so.4.1.0'):
               pathlib.Path('/tmp/forma-mujoco', name).symlink_to(library)
           PY
           cargo install wasm-bindgen-cli --version 0.2.108 --locked
       - name: Build the two bindings of the same core
         env:
           MUJOCO_DYNAMIC_LINK_DIR: /tmp/forma-mujoco
+          LD_LIBRARY_PATH: /tmp/forma-mujoco
         run: |
           cargo build --locked -p forma-service --features mujoco
+          cargo test --locked -p forma-service --features mujoco
           ./scripts/build-browser.sh
           npm ci --prefix bindings/browser
       - name: Check physical completion and collision rejection on both hosts
         env:
           LD_LIBRARY_PATH: /tmp/forma-mujoco
-        run: node scripts/test-execution.mjs
+        run: |
+          node scripts/test-execution.mjs
+          node scripts/test-grasp-integration-state.mjs
+          node scripts/test-grasp-package.mjs
+          python scripts/prepare-trajectory-validation.py /tmp/trajectory
+          node scripts/validate-trajectory.mjs native /tmp/trajectory/cases.json /tmp/trajectory/native target/debug/forma-service
+          node scripts/validate-trajectory.mjs wasm /tmp/trajectory/cases.json /tmp/trajectory/wasm
+          node scripts/validate-planning.mjs /tmp/trajectory target/debug/forma-service
+      - uses: actions/upload-artifact@v4
+        if: always() && github.event_name == 'pull_request'
+        with:
+          name: trajectory-plans
+          path: |
+            /tmp/trajectory/*-plan.json
+            /tmp/trajectory/*/planner-*.json
+          retention-days: 14
+      - name: Check grasp feasibility and contact control on both hosts
+        env:
+          LD_LIBRARY_PATH: /tmp/forma-mujoco
+        run: |
+          python scripts/validate-grasp-feasibility.py target/debug/forma-service fixtures/grasp-gantry/cases.json /tmp/grasp-native
+          node scripts/validate-grasp-feasibility.mjs fixtures/grasp-gantry/cases.json /tmp/grasp-wasm
+          python scripts/prepare-regulated-closure.py fixtures/grasp-gantry /tmp/regulated-gantry --close-action close_gripper --open-action open_gripper --maximum-force-n 15 --approach-rate-fraction 0.4 --unload-rate-fraction 1 --penetration-stop-fraction 0.65
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          cases=json.loads(Path('fixtures/grasp-gantry/cases.json').read_text())
+          cases[0]['fixture']='/tmp/regulated-gantry'
+          cases.append(dict(cases[0],id='gantry-matched',matched=True))
+          Path('/tmp/regulated-cases.json').write_text(json.dumps(cases))
+          PY
+          python scripts/validate-contact-closure.py target/debug/forma-service /tmp/regulated-cases.json /tmp/regulated-native
+          node scripts/validate-contact-closure.mjs /tmp/regulated-cases.json /tmp/regulated-wasm
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          package=json.loads(Path('fixtures/grasp-gantry/machine-package.json').read_text())
+          close=next(a for a in package['actions'] if a['action_id']=='close_gripper')
+          hold=dict(minimum_hold_force_n=2,reference_body=close['completion']['bilateral']['jaw_groups'][0][0],
+              slip_warning_mm=2,slip_loss_mm=8,slip_warning_deg=10,slip_loss_deg=30,loss_dwell_s=.1)
+          Path('/tmp/hold-policy.json').write_text(json.dumps(hold))
+          cases=json.loads(Path('fixtures/grasp-gantry/cases.json').read_text())
+          cases[0].update(fixture='/tmp/persistent-gantry',generation='v3',release_cycle=True,skip_preview=True)
+          cases.append(dict(cases[0],id='gantry-persistent-matched',release_cycle=False,matched=True,skip_preview=False))
+          Path('/tmp/persistent-cases.json').write_text(json.dumps(cases))
+          PY
+          python scripts/prepare-regulated-closure.py fixtures/grasp-gantry /tmp/persistent-gantry --close-action close_gripper --open-action open_gripper --maximum-force-n 15 --approach-rate-fraction 0.4 --unload-rate-fraction 1 --penetration-stop-fraction 0.65 --hold-policy /tmp/hold-policy.json
+          python scripts/validate-contact-closure.py target/debug/forma-service /tmp/persistent-cases.json /tmp/persistent-native
+          node scripts/validate-contact-closure.mjs /tmp/persistent-cases.json /tmp/persistent-wasm
+      - name: Replay all 21 V3 closure cases on scheduler changes
+        if: github.event_name == 'pull_request'
+        env:
+          MUJOCO_DYNAMIC_LINK_DIR: /tmp/forma-mujoco
+          LD_LIBRARY_PATH: /tmp/forma-mujoco
+        run: |
+          if git diff --quiet HEAD^ HEAD -- crates/forma-core/src/execution.rs scripts/verify-release-replay.py; then
+            exit 0
+          fi
+          python scripts/reproduce-contact-fixtures.py evidence/embodied-p5.3 /tmp/v3-input
+          python scripts/prepare-persistent-validation.py /tmp/v3-input /tmp/v3
+          cargo build --locked --release -p forma-service --features mujoco
+          python scripts/validate-contact-closure.py target/release/forma-service /tmp/v3/hold-2n-all.json /tmp/release-native &
+          native_pid=$!
+          node scripts/validate-contact-closure.mjs /tmp/v3/hold-2n-all.json /tmp/release-wasm &
+          wasm_pid=$!
+          result=0
+          wait "$native_pid" || result=1
+          wait "$wasm_pid" || result=1
+          python scripts/verify-release-replay.py native /tmp/release-native || result=1
+          python scripts/verify-release-replay.py wasm /tmp/release-wasm || result=1
+          exit "$result"
+      - uses: actions/upload-artifact@v4
+        if: always() && github.event_name == 'pull_request'
+        with:
+          name: release-replay
+          path: /tmp/release-*/
+          if-no-files-found: ignore
+          retention-days: 14

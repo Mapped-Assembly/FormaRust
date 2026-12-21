@@ -1,0 +1,12 @@
+{
+  "command": [
+    "/home/isayah/forma-p53-v3/repo/target/debug/live_reasoning",
+    "--session",
+    "/home/isayah/forma-p53-v3/repo/target/debug/forma-service",
+    "/home/isayah/forma-p56-live-02/live-B/5105/fixture/machine-package.json",
+    "/home/isayah/forma-p56-live-02/live-B/5105/fixture/observation.json",
+    "/home/isayah/forma-p56-live-02/live-B/5105/objective.txt"
+  ],
+  "exit_code": 1,
+  "wall_s": 72.50689421099992
+}

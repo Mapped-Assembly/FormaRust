@@ -1,0 +1,323 @@
+{
+  "split": "development",
+  "rows": [
+    {
+      "seed": 8100,
+      "family": "selection",
+      "mode": "reference",
+      "passed": true,
+      "status": "scored",
+      "configuration_sha256": "b64ac434d24edb8590603c10a47869c032a06b6dc17dd033e200e183dbde33b0",
+      "session_sha256": "4c0a3c88b0a2ff0bd6edb258df49bfce3b1547a86bc0b3a06116ac2da7c6b66c",
+      "replay": {
+        "passed": true,
+        "commands_replayed": 22,
+        "provider_calls": 0,
+        "comparison": "Full ordered receipts and scoped observations; exact integers, float abs 1e-8 / rel 1e-9"
+      },
+      "evaluation": {
+        "passed": true,
+        "checks": {
+          "base": true,
+          "base_undisturbed": true,
+          "part-e0f6_support": true,
+          "part-e0f6_clear": true
+        },
+        "placements": {
+          "base": {
+            "passed": true,
+            "kind": "object_placement",
+            "checks": {
+              "protocol_completed": true,
+              "no_terminal_fault": true,
+              "time_advanced": true,
+              "completed_action": true,
+              "lifted": true,
+              "retained": true,
+              "released": true,
+              "positioned": true,
+              "resting_height": true,
+              "final_settled": true,
+              "settling_dwell": true
+            },
+            "metrics": {
+              "maximum_lift_m": 0.07680674444014864,
+              "retention_s": 5.90200000000134,
+              "final_settling_s": 3.735999999999418,
+              "horizontal_error_m": 9.770583995862543e-06,
+              "height_error_m": 3.988614711098251e-05
+            },
+            "observations": 908,
+            "failures": [],
+            "source": "independent_trace_evaluation"
+          }
+        }
+      },
+      "simulated_s": 18.05800000000087,
+      "inference_budget": null,
+      "elapsed_s": 4.689385478
+    },
+    {
+      "seed": 8100,
+      "family": "counterweight",
+      "mode": "reference",
+      "passed": true,
+      "status": "scored",
+      "configuration_sha256": "864cfab8caff66b7d11c19c0888a643658dff2f09a7ea489efb23305abd52be0",
+      "session_sha256": "6654104f48004ee4623dbc2a07669afb4d8228e25b89746dab0f3e1b72e4109a",
+      "replay": {
+        "passed": true,
+        "commands_replayed": 22,
+        "provider_calls": 0,
+        "comparison": "Full ordered receipts and scoped observations; exact integers, float abs 1e-8 / rel 1e-9"
+      },
+      "evaluation": {
+        "passed": true,
+        "checks": {
+          "base": true,
+          "base_undisturbed": true,
+          "part-e0f6_support": true,
+          "part-e0f6_clear": true
+        },
+        "placements": {
+          "base": {
+            "passed": true,
+            "kind": "object_placement",
+            "checks": {
+              "protocol_completed": true,
+              "no_terminal_fault": true,
+              "time_advanced": true,
+              "completed_action": true,
+              "lifted": true,
+              "retained": true,
+              "released": true,
+              "positioned": true,
+              "resting_height": true,
+              "final_settled": true,
+              "settling_dwell": true
+            },
+            "metrics": {
+              "maximum_lift_m": 0.07568119538879332,
+              "retention_s": 5.8040000000013166,
+              "final_settling_s": 3.6359999999995605,
+              "horizontal_error_m": 2.1187336770775914e-05,
+              "height_error_m": 7.977229422190257e-05
+            },
+            "observations": 898,
+            "failures": [],
+            "source": "independent_trace_evaluation"
+          }
+        }
+      },
+      "simulated_s": 17.86000000000098,
+      "inference_budget": null,
+      "elapsed_s": 4.796039509000002
+    },
+    {
+      "seed": 8100,
+      "family": "assembly",
+      "mode": "reference",
+      "passed": true,
+      "status": "scored",
+      "configuration_sha256": "b64ac434d24edb8590603c10a47869c032a06b6dc17dd033e200e183dbde33b0",
+      "session_sha256": "150ee772aa8adba912646ef1ed0fa67f71bf74b1fd5d656d9e5cdc2765819fd4",
+      "replay": {
+        "passed": true,
+        "commands_replayed": 42,
+        "provider_calls": 0,
+        "comparison": "Full ordered receipts and scoped observations; exact integers, float abs 1e-8 / rel 1e-9"
+      },
+      "evaluation": {
+        "passed": true,
+        "checks": {
+          "base": true,
+          "top": true,
+          "part-e0f6_support": true,
+          "part-e0f6_clear": true,
+          "part-db60_support": true,
+          "part-db60_clear": true
+        },
+        "placements": {
+          "base": {
+            "passed": true,
+            "kind": "object_placement",
+            "checks": {
+              "protocol_completed": true,
+              "no_terminal_fault": true,
+              "time_advanced": true,
+              "completed_action": true,
+              "lifted": true,
+              "retained": true,
+              "released": true,
+              "positioned": true,
+              "resting_height": true,
+              "final_settled": true,
+              "settling_dwell": true
+            },
+            "metrics": {
+              "maximum_lift_m": 0.07680674444014864,
+              "retention_s": 5.90200000000134,
+              "final_settling_s": 21.843999999996782,
+              "horizontal_error_m": 8.547392671320911e-05,
+              "height_error_m": 7.931392485868889e-05
+            },
+            "observations": 1817,
+            "failures": [],
+            "source": "independent_trace_evaluation"
+          },
+          "top": {
+            "passed": true,
+            "kind": "object_placement",
+            "checks": {
+              "protocol_completed": true,
+              "no_terminal_fault": true,
+              "time_advanced": true,
+              "completed_action": true,
+              "lifted": true,
+              "retained": true,
+              "released": true,
+              "positioned": true,
+              "resting_height": true,
+              "final_settled": true,
+              "settling_dwell": true
+            },
+            "metrics": {
+              "maximum_lift_m": 0.0768067444401487,
+              "retention_s": 5.901999999996889,
+              "final_settling_s": 2.9860000000036493,
+              "horizontal_error_m": 9.931240370002699e-06,
+              "height_error_m": 0.00023794494361532165
+            },
+            "observations": 1817,
+            "failures": [],
+            "source": "independent_trace_evaluation"
+          }
+        }
+      },
+      "simulated_s": 36.165999999998235,
+      "inference_budget": null,
+      "elapsed_s": 10.864289557000003
+    },
+    {
+      "seed": 8100,
+      "family": "handoff",
+      "mode": "reference",
+      "passed": true,
+      "status": "scored",
+      "configuration_sha256": "f04f9d70216ee957e4bd4eeb74dd8d10d38831b53357c227d076775ce9885392",
+      "session_sha256": "9078f89726e4f4cb9532694acd00ce1ef9b56154575611f61a1c79cb4e9177fa",
+      "replay": {
+        "passed": true,
+        "commands_replayed": 43,
+        "provider_calls": 0,
+        "comparison": "Full ordered receipts and scoped observations; exact integers, float abs 1e-8 / rel 1e-9"
+      },
+      "evaluation": {
+        "passed": true,
+        "checks": {
+          "sender": true,
+          "sender_undisturbed": true,
+          "receiver": true,
+          "receiver_undisturbed": true,
+          "base": true,
+          "base_undisturbed": true,
+          "part-e0f6_support": true,
+          "part-e0f6_clear": true
+        },
+        "placements": {
+          "sender": {
+            "passed": true,
+            "kind": "object_placement",
+            "checks": {
+              "protocol_completed": true,
+              "no_terminal_fault": true,
+              "time_advanced": true,
+              "completed_action": true,
+              "lifted": true,
+              "retained": true,
+              "released": true,
+              "positioned": true,
+              "resting_height": true,
+              "final_settled": true,
+              "settling_dwell": true
+            },
+            "metrics": {
+              "maximum_lift_m": 0.07680674444014864,
+              "retention_s": 4.412000000000843,
+              "final_settling_s": 3.7360000000007947,
+              "horizontal_error_m": 9.753492260537408e-06,
+              "height_error_m": 3.9886147110961695e-05
+            },
+            "observations": 831,
+            "failures": [],
+            "source": "independent_trace_evaluation"
+          },
+          "receiver": {
+            "passed": true,
+            "kind": "object_placement",
+            "checks": {
+              "protocol_completed": true,
+              "no_terminal_fault": true,
+              "time_advanced": true,
+              "completed_action": true,
+              "lifted": true,
+              "retained": true,
+              "released": true,
+              "positioned": true,
+              "resting_height": true,
+              "final_settled": true,
+              "settling_dwell": true
+            },
+            "metrics": {
+              "maximum_lift_m": 0.07684663058725966,
+              "retention_s": 5.901999999996729,
+              "final_settling_s": 3.7359999999995956,
+              "horizontal_error_m": 9.771235845531163e-06,
+              "height_error_m": 3.988614711097904e-05
+            },
+            "observations": 826,
+            "failures": [],
+            "source": "independent_trace_evaluation"
+          },
+          "base": {
+            "passed": true,
+            "kind": "object_placement",
+            "checks": {
+              "protocol_completed": true,
+              "no_terminal_fault": true,
+              "time_advanced": true,
+              "completed_action": true,
+              "lifted": true,
+              "retained": true,
+              "released": true,
+              "positioned": true,
+              "resting_height": true,
+              "final_settled": true,
+              "settling_dwell": true
+            },
+            "metrics": {
+              "maximum_lift_m": 0.07680674444014869,
+              "retention_s": 5.901999999996729,
+              "final_settling_s": 3.7359999999995956,
+              "horizontal_error_m": 9.771235845531163e-06,
+              "height_error_m": 3.988614711097904e-05
+            },
+            "observations": 1656,
+            "failures": [],
+            "source": "independent_trace_evaluation"
+          }
+        }
+      },
+      "simulated_s": 32.93799999999429,
+      "inference_budget": null,
+      "elapsed_s": 15.320965563000001
+    }
+  ],
+  "allocation_per_case_usd": null,
+  "results": {
+    "reference": {
+      "successes": 4,
+      "trials": 4
+    }
+  }
+}

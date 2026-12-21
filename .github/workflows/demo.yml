@@ -21,7 +21,7 @@ jobs:
         with:
           python-version: '3.11'
       - run: |
-          pip install mujoco==3.3.7 patchelf
+          pip install mujoco==4.1.0 patchelf
           cargo install wasm-bindgen-cli --version 0.2.108 --locked
           python scripts/package_demo.py --oi consumer --oi-revision "$(git -C consumer rev-parse HEAD)" --output dist/forma-demo-linux-x86_64.tar.gz
           tar xzf dist/forma-demo-linux-x86_64.tar.gz -C dist

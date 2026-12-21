@@ -1,0 +1,69 @@
+{
+  "exclude_contact": [
+    "portal",
+    "stakeL"
+  ],
+  "reject_at": "proof-during",
+  "travel_mm": {
+    "spread": 580,
+    "rollL": 465,
+    "rollR": 465,
+    "stakeL": 94,
+    "stakeR": 94,
+    "portal": 355,
+    "fold5": 175,
+    "fold9": 315,
+    "barrier": 325
+  },
+  "rotation_rad": {
+    "spread-1-1": 30,
+    "spread-11": 30,
+    "spread1-1": 30,
+    "spread11": 30,
+    "rollL-1-1": 30,
+    "rollL-11": 30,
+    "rollL1-1": 30,
+    "rollL11": 30,
+    "rollR-1-1": 30,
+    "rollR-11": 30,
+    "rollR1-1": 30,
+    "rollR11": 30,
+    "fold0": 0.65,
+    "fold1": 0.65,
+    "fold2": 0.65,
+    "fold3": 0.65,
+    "fold4": 0.65,
+    "fold5": 0.65,
+    "fold6": 0.65,
+    "fold7": 0.65,
+    "fold8": 0.65,
+    "fold9": 0.65
+  },
+  "coordination": {
+    "overlap_s": [
+      [
+        "spread",
+        "barrier",
+        0.25
+      ],
+      [
+        "rollL",
+        "rollR",
+        1
+      ]
+    ],
+    "crossing_mm": [
+      [
+        "spread",
+        -120,
+        170
+      ]
+    ],
+    "forbidden_geoms": [
+      "movingBox",
+      "crate0",
+      "crate1",
+      "crate2"
+    ]
+  }
+}

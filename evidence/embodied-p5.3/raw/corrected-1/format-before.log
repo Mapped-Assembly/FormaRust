@@ -1,0 +1,235 @@
+Diff in /tmp/forma65/crates/forma-core/src/execution.rs:1003:
+             let rate = *action.rates.get(id).unwrap_or(&axis.max_rate);
+             let closing_direction = (*target - start).signum();
+             let beyond_target = (current - *target) * closing_direction > 0.0;
+[31m-            let (goal, fraction) = if self.closure_release_started.is_some() || unload || beyond_target || !complete {
+(B[m[31m-                (start, policy.unload_rate_fraction)
+(B[m[31m-            } else if bilateral {
+(B[m[31m-                (current, 0.0)
+(B[m[31m-            } else {
+(B[m[31m-                (*target, policy.approach_rate_fraction)
+(B[m[31m-            };
+(B[m[32m+            let (goal, fraction) =
+(B[m[32m+                if self.closure_release_started.is_some() || unload || beyond_target || !complete {
+(B[m[32m+                    (start, policy.unload_rate_fraction)
+(B[m[32m+                } else if bilateral {
+(B[m[32m+                    (current, 0.0)
+(B[m[32m+                } else {
+(B[m[32m+                    (*target, policy.approach_rate_fraction)
+(B[m[32m+                };
+(B[m             let delta = rate * fraction * self.timestep;
+             let next = current + (goal - current).clamp(-delta, delta);
+             self.controls
+Diff in /tmp/forma65/crates/forma-core/src/execution.rs:1030:
+             .completion
+             .contact_control
+             .is_some();
+[31m-        if regulated && self.elapsed >= self.actions[self.current].0.completion.timeout_s
+(B[m[31m-            && self.closure_release_started.is_none() {
+(B[m[32m+        if regulated
+(B[m[32m+            && self.elapsed >= self.actions[self.current].0.completion.timeout_s
+(B[m[32m+            && self.closure_release_started.is_none()
+(B[m[32m+        {
+(B[m             self.closure_release_started = Some(self.elapsed);
+         }
+         if regulated {
+Diff in /tmp/forma65/crates/forma-core/src/execution.rs:1141:
+         if self.elapsed >= c.timeout_s {
+             if let Some(start) = self.closure_release_started {
+                 let policy = c.contact_control.as_ref().expect("regulated release");
+[31m-                if !policy.opening_targets.iter().all(|(id,v)|self.controls[id] == *v) {
+(B[m[32m+                if !policy
+(B[m[32m+                    .opening_targets
+(B[m[32m+                    .iter()
+(B[m[32m+                    .all(|(id, v)| self.controls[id] == *v)
+(B[m[32m+                {
+(B[m                     if self.elapsed - start >= 2.0 {
+[31m-                        return Err(fail("Regulated timeout release exceeded two seconds; reset required"));
+(B[m[32m+                        return Err(fail(
+(B[m[32m+                            "Regulated timeout release exceeded two seconds; reset required",
+(B[m[32m+                        ));
+(B[m                     }
+                     return Ok(());
+                 }
+Diff in /tmp/forma65/crates/forma-core/tests/contact-control.rs:32:
+ fn build(regulated: bool, mismatched: bool) -> Result<Execution, Error> {
+     build_with(regulated, mismatched, |_, _| {})
+ }
+[31m-fn build_with(regulated: bool, mismatched: bool, edit: impl FnOnce(&mut Value, &mut Feedback)) -> Result<Execution, Error> {
+(B[m[32m+fn build_with(
+(B[m[32m+    regulated: bool,
+(B[m[32m+    mismatched: bool,
+(B[m[32m+    edit: impl FnOnce(&mut Value, &mut Feedback),
+(B[m[32m+) -> Result<Execution, Error> {
+(B[m     let definition = json!({"machine_id":"test","axes":[
+         {"axis_id":"jaw","minimum":0.0,"maximum":10.0,"neutral":10.0,"max_rate":10.0}
+     ]});
+Diff in /tmp/forma65/crates/forma-core/tests/contact-control.rs:195:
+         false
+     );
+     assert_eq!(*engine.controls.last().unwrap(), 10.0);
+[31m-    assert_eq!(snapshot["requests"][0]["contact_control"]["opening_controls_applied"], true);
+(B[m[32m+    assert_eq!(
+(B[m[32m+        snapshot["requests"][0]["contact_control"]["opening_controls_applied"],
+(B[m[32m+        true
+(B[m[32m+    );
+(B[m }
+ 
+ #[test]
+Diff in /tmp/forma65/crates/forma-core/tests/contact-control.rs:202:
+ fn ambiguous_objects_and_unexpected_contacts_unload_without_completion() {
+     for ambiguous in [true, false] {
+[31m-        let mut runtime=build_with(true,false,|c,f|{
+(B[m[32m+        let mut runtime = build_with(true, false, |c, f| {
+(B[m             if ambiguous {
+[31m-                c["bilateral"]["objects"]=json!(["part","other"]);
+(B[m[31m-                f.observations.insert("body:other:x_mm".into(),0.0);
+(B[m[32m+                c["bilateral"]["objects"] = json!(["part", "other"]);
+(B[m[32m+                f.observations.insert("body:other:x_mm".into(), 0.0);
+(B[m             }
+[31m-        }).unwrap();
+(B[m[32m+        })
+(B[m[32m+        .unwrap();
+(B[m         start(&mut runtime);
+[31m-        let mut engine=Engine::new();
+(B[m[31m-        if ambiguous {engine.extra.insert("body:other:x_mm".into(),0.0);}
+(B[m[31m-        runtime.advance(0.1,&mut engine).unwrap();
+(B[m[31m-        let before=*engine.controls.last().unwrap();
+(B[m[31m-        engine.forces=[0.5,0.5];
+(B[m[32m+        let mut engine = Engine::new();
+(B[m         if ambiguous {
+[31m-            engine.extra.insert("body_contact:[\"left\",\"other\"]".into(),0.5);
+(B[m[31m-            engine.extra.insert("body_contact:[\"other\",\"right\"]".into(),0.0);
+(B[m[32m+            engine.extra.insert("body:other:x_mm".into(), 0.0);
+(B[m[32m+        }
+(B[m[32m+        runtime.advance(0.1, &mut engine).unwrap();
+(B[m[32m+        let before = *engine.controls.last().unwrap();
+(B[m[32m+        engine.forces = [0.5, 0.5];
+(B[m[32m+        if ambiguous {
+(B[m[32m+            engine
+(B[m[32m+                .extra
+(B[m[32m+                .insert("body_contact:[\"left\",\"other\"]".into(), 0.5);
+(B[m[32m+            engine
+(B[m[32m+                .extra
+(B[m[32m+                .insert("body_contact:[\"other\",\"right\"]".into(), 0.0);
+(B[m         } else {
+[31m-            engine.extra.insert("body_contact:[\"left\",\"support\"]".into(),0.01);
+(B[m[32m+            engine
+(B[m[32m+                .extra
+(B[m[32m+                .insert("body_contact:[\"left\",\"support\"]".into(), 0.01);
+(B[m         }
+[31m-        runtime.advance(0.1,&mut engine).unwrap();
+(B[m[31m-        assert_eq!(runtime.snapshot()["status"],"running");
+(B[m[31m-        assert!(*engine.controls.last().unwrap()>before);
+(B[m[32m+        runtime.advance(0.1, &mut engine).unwrap();
+(B[m[32m+        assert_eq!(runtime.snapshot()["status"], "running");
+(B[m[32m+        assert!(*engine.controls.last().unwrap() > before);
+(B[m     }
+ }
+ 
+Diff in /tmp/forma65/crates/forma-core/tests/contact-control.rs:228:
+ #[test]
+ fn loss_of_contact_resets_sustained_dwell() {
+[31m-    let mut runtime=build_with(true,false,|c,_|c["dwell_s"]=json!(0.1)).unwrap();
+(B[m[32m+    let mut runtime = build_with(true, false, |c, _| c["dwell_s"] = json!(0.1)).unwrap();
+(B[m     start(&mut runtime);
+[31m-    let mut engine=Engine::new();
+(B[m[31m-    engine.forces=[0.5;2];
+(B[m[31m-    runtime.advance(0.08,&mut engine).unwrap();
+(B[m[31m-    engine.forces=[0.0;2];
+(B[m[31m-    runtime.advance(0.01,&mut engine).unwrap();
+(B[m[31m-    engine.forces=[0.5;2];
+(B[m[31m-    runtime.advance(0.08,&mut engine).unwrap();
+(B[m[31m-    assert_eq!(runtime.snapshot()["status"],"running");
+(B[m[31m-    runtime.advance(0.05,&mut engine).unwrap();
+(B[m[31m-    assert_eq!(runtime.snapshot()["requests"][0]["status"],"completed");
+(B[m[32m+    let mut engine = Engine::new();
+(B[m[32m+    engine.forces = [0.5; 2];
+(B[m[32m+    runtime.advance(0.08, &mut engine).unwrap();
+(B[m[32m+    engine.forces = [0.0; 2];
+(B[m[32m+    runtime.advance(0.01, &mut engine).unwrap();
+(B[m[32m+    engine.forces = [0.5; 2];
+(B[m[32m+    runtime.advance(0.08, &mut engine).unwrap();
+(B[m[32m+    assert_eq!(runtime.snapshot()["status"], "running");
+(B[m[32m+    runtime.advance(0.05, &mut engine).unwrap();
+(B[m[32m+    assert_eq!(runtime.snapshot()["requests"][0]["status"], "completed");
+(B[m }
+ 
+ #[test]
+Diff in /tmp/forma65/crates/forma-core/tests/contact-control.rs:245:
+ fn malformed_or_negative_contact_telemetry_never_completes() {
+[31m-    for (key,value) in [("body_contact:bad",1.0),("body_contact:[\"left\",\"support\"]",-1.0)] {
+(B[m[31m-        let mut runtime=build(true,false).unwrap();
+(B[m[32m+    for (key, value) in [
+(B[m[32m+        ("body_contact:bad", 1.0),
+(B[m[32m+        ("body_contact:[\"left\",\"support\"]", -1.0),
+(B[m[32m+    ] {
+(B[m[32m+        let mut runtime = build(true, false).unwrap();
+(B[m         start(&mut runtime);
+[31m-        let mut engine=Engine::new();
+(B[m[31m-        engine.forces=[0.5;2];
+(B[m[31m-        engine.extra.insert(key.into(),value);
+(B[m[31m-        runtime.advance(0.1,&mut engine).unwrap();
+(B[m[31m-        assert_eq!(runtime.snapshot()["status"],"running");
+(B[m[31m-        assert_eq!(*engine.controls.last().unwrap(),10.0);
+(B[m[32m+        let mut engine = Engine::new();
+(B[m[32m+        engine.forces = [0.5; 2];
+(B[m[32m+        engine.extra.insert(key.into(), value);
+(B[m[32m+        runtime.advance(0.1, &mut engine).unwrap();
+(B[m[32m+        assert_eq!(runtime.snapshot()["status"], "running");
+(B[m[32m+        assert_eq!(*engine.controls.last().unwrap(), 10.0);
+(B[m     }
+ }
+ 
+Diff in /tmp/forma65/crates/forma-core/tests/contact-control.rs:258:
+ #[test]
+ fn fault_during_timeout_release_is_terminal_and_never_resumes() {
+[31m-    let mut runtime=build(true,false).unwrap();
+(B[m[32m+    let mut runtime = build(true, false).unwrap();
+(B[m     start(&mut runtime);
+[31m-    let mut engine=Engine::new();
+(B[m[31m-    for _ in 0..20 {runtime.advance(0.1,&mut engine).unwrap();}
+(B[m[31m-    engine.depth=3.1;
+(B[m[31m-    assert!(runtime.advance(0.01,&mut engine).is_err());
+(B[m[31m-    let count=engine.controls.len();
+(B[m[31m-    assert!(runtime.wait(0.1,&mut engine).is_err());
+(B[m[31m-    runtime.advance(0.1,&mut engine).unwrap();
+(B[m[31m-    assert_eq!(engine.controls.len(),count);
+(B[m[31m-    assert_eq!(runtime.snapshot()["requests"][0]["status"],"faulted");
+(B[m[32m+    let mut engine = Engine::new();
+(B[m[32m+    for _ in 0..20 {
+(B[m[32m+        runtime.advance(0.1, &mut engine).unwrap();
+(B[m[32m+    }
+(B[m[32m+    engine.depth = 3.1;
+(B[m[32m+    assert!(runtime.advance(0.01, &mut engine).is_err());
+(B[m[32m+    let count = engine.controls.len();
+(B[m[32m+    assert!(runtime.wait(0.1, &mut engine).is_err());
+(B[m[32m+    runtime.advance(0.1, &mut engine).unwrap();
+(B[m[32m+    assert_eq!(engine.controls.len(), count);
+(B[m[32m+    assert_eq!(runtime.snapshot()["requests"][0]["status"], "faulted");
+(B[m }
+ 
+ #[test]
+Diff in /tmp/forma65/crates/forma-core/tests/contact-control.rs:274:
+ fn incomplete_telemetry_times_out_open_and_idle_wait_cannot_reclose() {
+[31m-    let mut runtime=build(true,false).unwrap();
+(B[m[32m+    let mut runtime = build(true, false).unwrap();
+(B[m     start(&mut runtime);
+[31m-    let mut engine=Engine::new();
+(B[m[31m-    runtime.advance(0.1,&mut engine).unwrap();
+(B[m[31m-    engine.complete=false;
+(B[m[31m-    for _ in 0..35 {runtime.advance(0.1,&mut engine).unwrap();}
+(B[m[31m-    assert_eq!(runtime.snapshot()["requests"][0]["status"],"timed_out");
+(B[m[31m-    runtime.wait(0.1,&mut engine).unwrap();
+(B[m[31m-    assert_eq!(*engine.controls.last().unwrap(),10.0);
+(B[m[32m+    let mut engine = Engine::new();
+(B[m[32m+    runtime.advance(0.1, &mut engine).unwrap();
+(B[m[32m+    engine.complete = false;
+(B[m[32m+    for _ in 0..35 {
+(B[m[32m+        runtime.advance(0.1, &mut engine).unwrap();
+(B[m[32m+    }
+(B[m[32m+    assert_eq!(runtime.snapshot()["requests"][0]["status"], "timed_out");
+(B[m[32m+    runtime.wait(0.1, &mut engine).unwrap();
+(B[m[32m+    assert_eq!(*engine.controls.last().unwrap(), 10.0);
+(B[m }
+ 

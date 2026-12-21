@@ -1,0 +1,14 @@
+    Checking forma-core v0.1.0 (/tmp/forma65/crates/forma-core)
+    Checking forma-service v0.1.0 (/tmp/forma65/crates/forma-service)
+    Checking forma-wasm v0.1.0 (/tmp/forma65/crates/forma-wasm)
+error: unused import: `Value`
+ --> crates/forma-core/tests/contact-control.rs:3:24
+  |
+3 | use serde_json::{json, Value};
+  |                        ^^^^^
+  |
+  = note: `-D unused-imports` implied by `-D warnings`
+  = help: to override `-D warnings` add `#[allow(unused_imports)]`
+
+error: could not compile `forma-core` (test "contact-control") due to 1 previous error
+warning: build failed, waiting for other jobs to finish...

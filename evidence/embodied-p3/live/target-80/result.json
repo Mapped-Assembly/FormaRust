@@ -1,0 +1,1269 @@
+{
+  "model": "gpt-5.5",
+  "objective": "Move the TCP to scene X=0.09 m, keeping Y and Z unchanged. The slide axis moves along scene +X with 1 mm joint travel per 1 mm TCP travel. Execute the action and verify the resulting measured pose.",
+  "source": "real_simulated_observation",
+  "trace": {
+    "observations": 2,
+    "proposals": [],
+    "physical_calls": [
+      {
+        "command": {
+          "op": "dispatch",
+          "action": {
+            "request_id": "agent-0",
+            "epoch": "e2e-fixture",
+            "expected_revision": 0,
+            "action_id": "joint_target",
+            "parameters": {
+              "target": 80.0
+            }
+          }
+        },
+        "result": {
+          "completion": {
+            "action_id": "joint_target",
+            "dwell_s": 0.20000000000000007,
+            "observations": {
+              "body:hidden:rotation_0": 1.0,
+              "body:hidden:rotation_1": 0.0,
+              "body:hidden:rotation_2": 0.0,
+              "body:hidden:rotation_3": 0.0,
+              "body:hidden:rotation_4": 1.0,
+              "body:hidden:rotation_5": 0.0,
+              "body:hidden:rotation_6": 0.0,
+              "body:hidden:rotation_7": 0.0,
+              "body:hidden:rotation_8": 1.0,
+              "body:hidden:travel_mm": 0.0,
+              "body:hidden:x_mm": 1000.0,
+              "body:hidden:y_mm": 0.0,
+              "body:hidden:z_mm": 100.0,
+              "body:payload:rotation_0": 1.0,
+              "body:payload:rotation_1": 0.0,
+              "body:payload:rotation_2": 0.0,
+              "body:payload:rotation_3": 0.0,
+              "body:payload:rotation_4": 1.0,
+              "body:payload:rotation_5": -3.1971532080693127e-17,
+              "body:payload:rotation_6": 0.0,
+              "body:payload:rotation_7": 3.1971532080693127e-17,
+              "body:payload:rotation_8": 1.0,
+              "body:payload:travel_mm": 0.1077554202162101,
+              "body:payload:x_mm": 500.0,
+              "body:payload:y_mm": -3.4637964862585443e-18,
+              "body:payload:z_mm": 49.89224457978379,
+              "body:stage:rotation_0": 1.0,
+              "body:stage:rotation_1": 0.0,
+              "body:stage:rotation_2": 0.0,
+              "body:stage:rotation_3": 0.0,
+              "body:stage:rotation_4": 1.0,
+              "body:stage:rotation_5": 0.0,
+              "body:stage:rotation_6": 0.0,
+              "body:stage:rotation_7": 0.0,
+              "body:stage:rotation_8": 1.0,
+              "body:stage:travel_mm": 80.00211808817009,
+              "body:stage:x_mm": 80.00211808817009,
+              "body:stage:y_mm": 0.0,
+              "body:stage:z_mm": 200.0,
+              "contact:[\"floor\",\"payload_geom\"]": 0.9810000000000002,
+              "contact_pairs_complete": 1.0,
+              "geom:floor:normal_force_n": 0.9810000000000002,
+              "geom:hidden_geom:normal_force_n": 0.0,
+              "geom:payload_geom:normal_force_n": 0.9810000000000002,
+              "geom:stage_geom:normal_force_n": 0.0,
+              "max_penetration_mm": 0.1077554202162101,
+              "site:tcp:rotation_0": 1.0,
+              "site:tcp:rotation_1": 0.0,
+              "site:tcp:rotation_2": 0.0,
+              "site:tcp:rotation_3": 0.0,
+              "site:tcp:rotation_4": 1.0,
+              "site:tcp:rotation_5": 0.0,
+              "site:tcp:rotation_6": 0.0,
+              "site:tcp:rotation_7": 0.0,
+              "site:tcp:rotation_8": 1.0,
+              "site:tcp:x_mm": 90.00211808817009,
+              "site:tcp:y_mm": 0.0,
+              "site:tcp:z_mm": 230.0
+            },
+            "positions": {
+              "slide": 80.00211808817009
+            },
+            "status": "completed",
+            "time_s": 1.1560000000000008
+          },
+          "feedback": {
+            "fault": null,
+            "joints": [
+              [
+                0.0800021180881701,
+                0.0,
+                0.2,
+                0.001
+              ]
+            ],
+            "observations": {
+              "body:hidden:rotation_0": 1.0,
+              "body:hidden:rotation_1": 0.0,
+              "body:hidden:rotation_2": 0.0,
+              "body:hidden:rotation_3": 0.0,
+              "body:hidden:rotation_4": 1.0,
+              "body:hidden:rotation_5": 0.0,
+              "body:hidden:rotation_6": 0.0,
+              "body:hidden:rotation_7": 0.0,
+              "body:hidden:rotation_8": 1.0,
+              "body:hidden:travel_mm": 0.0,
+              "body:hidden:x_mm": 1000.0,
+              "body:hidden:y_mm": 0.0,
+              "body:hidden:z_mm": 100.0,
+              "body:payload:rotation_0": 1.0,
+              "body:payload:rotation_1": 0.0,
+              "body:payload:rotation_2": 0.0,
+              "body:payload:rotation_3": 0.0,
+              "body:payload:rotation_4": 1.0,
+              "body:payload:rotation_5": -3.1971532080693127e-17,
+              "body:payload:rotation_6": 0.0,
+              "body:payload:rotation_7": 3.1971532080693127e-17,
+              "body:payload:rotation_8": 1.0,
+              "body:payload:travel_mm": 0.1077554202162101,
+              "body:payload:x_mm": 500.0,
+              "body:payload:y_mm": -3.4637964862585443e-18,
+              "body:payload:z_mm": 49.89224457978379,
+              "body:stage:rotation_0": 1.0,
+              "body:stage:rotation_1": 0.0,
+              "body:stage:rotation_2": 0.0,
+              "body:stage:rotation_3": 0.0,
+              "body:stage:rotation_4": 1.0,
+              "body:stage:rotation_5": 0.0,
+              "body:stage:rotation_6": 0.0,
+              "body:stage:rotation_7": 0.0,
+              "body:stage:rotation_8": 1.0,
+              "body:stage:travel_mm": 80.00211808817009,
+              "body:stage:x_mm": 80.00211808817009,
+              "body:stage:y_mm": 0.0,
+              "body:stage:z_mm": 200.0,
+              "contact:[\"floor\",\"payload_geom\"]": 0.9810000000000002,
+              "contact_pairs_complete": 1.0,
+              "geom:floor:normal_force_n": 0.9810000000000002,
+              "geom:hidden_geom:normal_force_n": 0.0,
+              "geom:payload_geom:normal_force_n": 0.9810000000000002,
+              "geom:stage_geom:normal_force_n": 0.0,
+              "max_penetration_mm": 0.1077554202162101,
+              "site:tcp:rotation_0": 1.0,
+              "site:tcp:rotation_1": 0.0,
+              "site:tcp:rotation_2": 0.0,
+              "site:tcp:rotation_3": 0.0,
+              "site:tcp:rotation_4": 1.0,
+              "site:tcp:rotation_5": 0.0,
+              "site:tcp:rotation_6": 0.0,
+              "site:tcp:rotation_7": 0.0,
+              "site:tcp:rotation_8": 1.0,
+              "site:tcp:x_mm": 90.00211808817009,
+              "site:tcp:y_mm": 0.0,
+              "site:tcp:z_mm": 230.0
+            },
+            "positions": {
+              "slide": 80.00211808817009
+            },
+            "time_s": 1.1560000000000008
+          },
+          "feedback_valid": true,
+          "receipt": {
+            "action_id": "joint_target",
+            "error": null,
+            "feedback": {
+              "fault": null,
+              "joints": [
+                [
+                  0.0800021180881701,
+                  0.0,
+                  0.2,
+                  0.001
+                ]
+              ],
+              "observations": {
+                "body:hidden:rotation_0": 1.0,
+                "body:hidden:rotation_1": 0.0,
+                "body:hidden:rotation_2": 0.0,
+                "body:hidden:rotation_3": 0.0,
+                "body:hidden:rotation_4": 1.0,
+                "body:hidden:rotation_5": 0.0,
+                "body:hidden:rotation_6": 0.0,
+                "body:hidden:rotation_7": 0.0,
+                "body:hidden:rotation_8": 1.0,
+                "body:hidden:travel_mm": 0.0,
+                "body:hidden:x_mm": 1000.0,
+                "body:hidden:y_mm": 0.0,
+                "body:hidden:z_mm": 100.0,
+                "body:payload:rotation_0": 1.0,
+                "body:payload:rotation_1": 0.0,
+                "body:payload:rotation_2": 0.0,
+                "body:payload:rotation_3": 0.0,
+                "body:payload:rotation_4": 1.0,
+                "body:payload:rotation_5": -3.1971532080693127e-17,
+                "body:payload:rotation_6": 0.0,
+                "body:payload:rotation_7": 3.1971532080693127e-17,
+                "body:payload:rotation_8": 1.0,
+                "body:payload:travel_mm": 0.1077554202162101,
+                "body:payload:x_mm": 500.0,
+                "body:payload:y_mm": -3.4637964862585443e-18,
+                "body:payload:z_mm": 49.89224457978379,
+                "body:stage:rotation_0": 1.0,
+                "body:stage:rotation_1": 0.0,
+                "body:stage:rotation_2": 0.0,
+                "body:stage:rotation_3": 0.0,
+                "body:stage:rotation_4": 1.0,
+                "body:stage:rotation_5": 0.0,
+                "body:stage:rotation_6": 0.0,
+                "body:stage:rotation_7": 0.0,
+                "body:stage:rotation_8": 1.0,
+                "body:stage:travel_mm": 80.00211808817009,
+                "body:stage:x_mm": 80.00211808817009,
+                "body:stage:y_mm": 0.0,
+                "body:stage:z_mm": 200.0,
+                "contact:[\"floor\",\"payload_geom\"]": 0.9810000000000002,
+                "contact_pairs_complete": 1.0,
+                "geom:floor:normal_force_n": 0.9810000000000002,
+                "geom:hidden_geom:normal_force_n": 0.0,
+                "geom:payload_geom:normal_force_n": 0.9810000000000002,
+                "geom:stage_geom:normal_force_n": 0.0,
+                "max_penetration_mm": 0.1077554202162101,
+                "site:tcp:rotation_0": 1.0,
+                "site:tcp:rotation_1": 0.0,
+                "site:tcp:rotation_2": 0.0,
+                "site:tcp:rotation_3": 0.0,
+                "site:tcp:rotation_4": 1.0,
+                "site:tcp:rotation_5": 0.0,
+                "site:tcp:rotation_6": 0.0,
+                "site:tcp:rotation_7": 0.0,
+                "site:tcp:rotation_8": 1.0,
+                "site:tcp:x_mm": 90.00211808817009,
+                "site:tcp:y_mm": 0.0,
+                "site:tcp:z_mm": 230.0
+              },
+              "positions": {
+                "slide": 80.00211808817009
+              },
+              "time_s": 1.1560000000000008
+            },
+            "feedback_valid": true,
+            "request_id": "agent-0",
+            "runtime_revision": 579,
+            "status": "completed",
+            "time_s": 1.1560000000000008
+          },
+          "status": "waiting_for_action"
+        },
+        "error": null
+      }
+    ],
+    "physical_observations": [
+      {
+        "capabilities": {
+          "actions": [
+            {
+              "action_id": "joint_target",
+              "completion": {
+                "conditions": [],
+                "dwell_s": 0.2,
+                "positions": true,
+                "source": "simulated",
+                "timeout_s": 4.0,
+                "tolerance": 0.1
+              },
+              "fixed_targets": {},
+              "handler": "move",
+              "parameters": {
+                "target": {
+                  "axis_id": "slide",
+                  "maximum": 200.0,
+                  "minimum": 0.0
+                }
+              },
+              "rates": {
+                "slide": 100.0
+              }
+            },
+            {
+              "action_id": "impossible",
+              "completion": {
+                "conditions": [
+                  {
+                    "observation": "body:stage:x_mm",
+                    "operator": "gte",
+                    "value": 1000.0
+                  }
+                ],
+                "dwell_s": 0.2,
+                "positions": true,
+                "source": "simulated",
+                "timeout_s": 1.0,
+                "tolerance": 0.1
+              },
+              "fixed_targets": {},
+              "handler": "move",
+              "parameters": {
+                "target": {
+                  "axis_id": "slide",
+                  "maximum": 200.0,
+                  "minimum": 0.0
+                }
+              },
+              "rates": {
+                "slide": 100.0
+              }
+            }
+          ],
+          "epoch": "e2e-fixture",
+          "runtime_revision": 0
+        },
+        "observation": {
+          "axes": {
+            "slide": {
+              "max_rate": 100.0,
+              "maximum": 200.0,
+              "minimum": 0.0,
+              "position": 0.0,
+              "unit": "mm"
+            }
+          },
+          "capabilities": {
+            "motion_tools": [],
+            "read_tools": [
+              "observe",
+              "inspect_object",
+              "get_capabilities",
+              "get_contacts"
+            ]
+          },
+          "contact_pair_force_n": [
+            0.0
+          ],
+          "contact_pairs": [
+            [
+              "floor",
+              "payload_geom"
+            ]
+          ],
+          "frame": {
+            "model_frame": "mujoco-world",
+            "rotation": [
+              [
+                1.0,
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                -1.0,
+                0.0
+              ]
+            ],
+            "scene_frame": "scene-world",
+            "translation_m": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "grasped_object": null,
+          "gripper": {},
+          "identity": {
+            "configuration_sha256": "7bfb15b3a0e01a359abb64b04eaf39d292a1d3336a2eb3282cf5ab48ba0fb81b",
+            "epoch": "e2e-fixture",
+            "runtime_revision": 0,
+            "scene_revision": 0
+          },
+          "normal_force_n": {
+            "floor": 0.0,
+            "payload_geom": 0.0,
+            "stage_geom": 0.0
+          },
+          "objects": {
+            "payload-object": {
+              "asset_id": "payload-asset",
+              "asset_version": null,
+              "body_origin_scene_m": [
+                0.5,
+                0.05,
+                0.0
+              ],
+              "cloud_version_id": null,
+              "dimensions_xyz_m": [
+                0.1,
+                0.1,
+                0.1
+              ],
+              "name": "payload-object",
+              "rotation_scene_xyzw": [
+                -0.7071067811865475,
+                0.0,
+                0.0,
+                0.7071067811865476
+              ],
+              "source_digest": "722cae809192f4c3c6e68958bae04ac328017ee9a238932f120465d911a60c0b"
+            },
+            "stage-object": {
+              "asset_id": "stage-asset",
+              "asset_version": null,
+              "body_origin_scene_m": [
+                0.0,
+                0.2,
+                0.0
+              ],
+              "cloud_version_id": null,
+              "dimensions_xyz_m": [
+                0.1,
+                0.1,
+                0.04
+              ],
+              "name": "stage-object",
+              "rotation_scene_xyzw": [
+                -0.7071067811865475,
+                0.0,
+                0.0,
+                0.7071067811865476
+              ],
+              "source_digest": "4157e74cab3ecc68eee8764f324269d0ebeb45218724e4faf02ad6f9f0a03ebb"
+            }
+          },
+          "scene_id": "observation-cell",
+          "source": "simulated_feedback",
+          "tcp_rotation_scene_xyzw": [
+            -0.7071067811865475,
+            0.0,
+            0.0,
+            0.7071067811865476
+          ],
+          "tcp_scene_m": [
+            0.01,
+            0.23,
+            0.0
+          ],
+          "time_s": 0.0,
+          "version": 1
+        }
+      },
+      {
+        "capabilities": {
+          "actions": [
+            {
+              "action_id": "joint_target",
+              "completion": {
+                "conditions": [],
+                "dwell_s": 0.2,
+                "positions": true,
+                "source": "simulated",
+                "timeout_s": 4.0,
+                "tolerance": 0.1
+              },
+              "fixed_targets": {},
+              "handler": "move",
+              "parameters": {
+                "target": {
+                  "axis_id": "slide",
+                  "maximum": 200.0,
+                  "minimum": 0.0
+                }
+              },
+              "rates": {
+                "slide": 100.0
+              }
+            },
+            {
+              "action_id": "impossible",
+              "completion": {
+                "conditions": [
+                  {
+                    "observation": "body:stage:x_mm",
+                    "operator": "gte",
+                    "value": 1000.0
+                  }
+                ],
+                "dwell_s": 0.2,
+                "positions": true,
+                "source": "simulated",
+                "timeout_s": 1.0,
+                "tolerance": 0.1
+              },
+              "fixed_targets": {},
+              "handler": "move",
+              "parameters": {
+                "target": {
+                  "axis_id": "slide",
+                  "maximum": 200.0,
+                  "minimum": 0.0
+                }
+              },
+              "rates": {
+                "slide": 100.0
+              }
+            }
+          ],
+          "epoch": "e2e-fixture",
+          "runtime_revision": 579
+        },
+        "observation": {
+          "axes": {
+            "slide": {
+              "max_rate": 100.0,
+              "maximum": 200.0,
+              "minimum": 0.0,
+              "position": 80.00211808817009,
+              "unit": "mm"
+            }
+          },
+          "capabilities": {
+            "motion_tools": [],
+            "read_tools": [
+              "observe",
+              "inspect_object",
+              "get_capabilities",
+              "get_contacts"
+            ]
+          },
+          "contact_pair_force_n": [
+            0.9810000000000002
+          ],
+          "contact_pairs": [
+            [
+              "floor",
+              "payload_geom"
+            ]
+          ],
+          "frame": {
+            "model_frame": "mujoco-world",
+            "rotation": [
+              [
+                1.0,
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0,
+                1.0
+              ],
+              [
+                0.0,
+                -1.0,
+                0.0
+              ]
+            ],
+            "scene_frame": "scene-world",
+            "translation_m": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          "grasped_object": null,
+          "gripper": {},
+          "identity": {
+            "configuration_sha256": "7bfb15b3a0e01a359abb64b04eaf39d292a1d3336a2eb3282cf5ab48ba0fb81b",
+            "epoch": "e2e-fixture",
+            "runtime_revision": 579,
+            "scene_revision": 0
+          },
+          "normal_force_n": {
+            "floor": 0.9810000000000002,
+            "payload_geom": 0.9810000000000002,
+            "stage_geom": 0.0
+          },
+          "objects": {
+            "payload-object": {
+              "asset_id": "payload-asset",
+              "asset_version": null,
+              "body_origin_scene_m": [
+                0.5,
+                0.04989224457978379,
+                3.4637964862585445e-21
+              ],
+              "cloud_version_id": null,
+              "dimensions_xyz_m": [
+                0.1,
+                0.1,
+                0.1
+              ],
+              "name": "payload-object",
+              "rotation_scene_xyzw": [
+                -0.7071067811865475,
+                0.0,
+                0.0,
+                0.7071067811865476
+              ],
+              "source_digest": "722cae809192f4c3c6e68958bae04ac328017ee9a238932f120465d911a60c0b"
+            },
+            "stage-object": {
+              "asset_id": "stage-asset",
+              "asset_version": null,
+              "body_origin_scene_m": [
+                0.0800021180881701,
+                0.2,
+                0.0
+              ],
+              "cloud_version_id": null,
+              "dimensions_xyz_m": [
+                0.1,
+                0.1,
+                0.04
+              ],
+              "name": "stage-object",
+              "rotation_scene_xyzw": [
+                -0.7071067811865475,
+                0.0,
+                0.0,
+                0.7071067811865476
+              ],
+              "source_digest": "4157e74cab3ecc68eee8764f324269d0ebeb45218724e4faf02ad6f9f0a03ebb"
+            }
+          },
+          "scene_id": "observation-cell",
+          "source": "simulated_feedback",
+          "tcp_rotation_scene_xyzw": [
+            -0.7071067811865475,
+            0.0,
+            0.0,
+            0.7071067811865476
+          ],
+          "tcp_scene_m": [
+            0.09000211808817009,
+            0.23,
+            0.0
+          ],
+          "time_s": 1.1560000000000008,
+          "version": 1
+        }
+      }
+    ],
+    "last_revision": 579,
+    "observed_after_motion": true
+  },
+  "expected_target_mm": 80.0,
+  "passed": true,
+  "agent_run_completed": true,
+  "executed_motion": true,
+  "final_observation": {
+    "axes": {
+      "slide": {
+        "max_rate": 100.0,
+        "maximum": 200.0,
+        "minimum": 0.0,
+        "position": 80.00211808817009,
+        "unit": "mm"
+      }
+    },
+    "capabilities": {
+      "motion_tools": [],
+      "read_tools": [
+        "observe",
+        "inspect_object",
+        "get_capabilities",
+        "get_contacts"
+      ]
+    },
+    "contact_pair_force_n": [
+      0.9810000000000002
+    ],
+    "contact_pairs": [
+      [
+        "floor",
+        "payload_geom"
+      ]
+    ],
+    "frame": {
+      "model_frame": "mujoco-world",
+      "rotation": [
+        [
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0
+        ],
+        [
+          0.0,
+          -1.0,
+          0.0
+        ]
+      ],
+      "scene_frame": "scene-world",
+      "translation_m": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "grasped_object": null,
+    "gripper": {},
+    "identity": {
+      "configuration_sha256": "7bfb15b3a0e01a359abb64b04eaf39d292a1d3336a2eb3282cf5ab48ba0fb81b",
+      "epoch": "e2e-fixture",
+      "runtime_revision": 579,
+      "scene_revision": 0
+    },
+    "normal_force_n": {
+      "floor": 0.9810000000000002,
+      "payload_geom": 0.9810000000000002,
+      "stage_geom": 0.0
+    },
+    "objects": {
+      "payload-object": {
+        "asset_id": "payload-asset",
+        "asset_version": null,
+        "body_origin_scene_m": [
+          0.5,
+          0.04989224457978379,
+          3.4637964862585445e-21
+        ],
+        "cloud_version_id": null,
+        "dimensions_xyz_m": [
+          0.1,
+          0.1,
+          0.1
+        ],
+        "name": "payload-object",
+        "rotation_scene_xyzw": [
+          -0.7071067811865475,
+          0.0,
+          0.0,
+          0.7071067811865476
+        ],
+        "source_digest": "722cae809192f4c3c6e68958bae04ac328017ee9a238932f120465d911a60c0b"
+      },
+      "stage-object": {
+        "asset_id": "stage-asset",
+        "asset_version": null,
+        "body_origin_scene_m": [
+          0.0800021180881701,
+          0.2,
+          0.0
+        ],
+        "cloud_version_id": null,
+        "dimensions_xyz_m": [
+          0.1,
+          0.1,
+          0.04
+        ],
+        "name": "stage-object",
+        "rotation_scene_xyzw": [
+          -0.7071067811865475,
+          0.0,
+          0.0,
+          0.7071067811865476
+        ],
+        "source_digest": "4157e74cab3ecc68eee8764f324269d0ebeb45218724e4faf02ad6f9f0a03ebb"
+      }
+    },
+    "scene_id": "observation-cell",
+    "source": "simulated_feedback",
+    "tcp_rotation_scene_xyzw": [
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "tcp_scene_m": [
+      0.09000211808817009,
+      0.23,
+      0.0
+    ],
+    "time_s": 1.1560000000000008,
+    "version": 1
+  },
+  "initial_capabilities": {
+    "actions": [
+      {
+        "action_id": "joint_target",
+        "completion": {
+          "conditions": [],
+          "dwell_s": 0.2,
+          "positions": true,
+          "source": "simulated",
+          "timeout_s": 4.0,
+          "tolerance": 0.1
+        },
+        "fixed_targets": {},
+        "handler": "move",
+        "parameters": {
+          "target": {
+            "axis_id": "slide",
+            "maximum": 200.0,
+            "minimum": 0.0
+          }
+        },
+        "rates": {
+          "slide": 100.0
+        }
+      },
+      {
+        "action_id": "impossible",
+        "completion": {
+          "conditions": [
+            {
+              "observation": "body:stage:x_mm",
+              "operator": "gte",
+              "value": 1000.0
+            }
+          ],
+          "dwell_s": 0.2,
+          "positions": true,
+          "source": "simulated",
+          "timeout_s": 1.0,
+          "tolerance": 0.1
+        },
+        "fixed_targets": {},
+        "handler": "move",
+        "parameters": {
+          "target": {
+            "axis_id": "slide",
+            "maximum": 200.0,
+            "minimum": 0.0
+          }
+        },
+        "rates": {
+          "slide": 100.0
+        }
+      }
+    ],
+    "epoch": "e2e-fixture",
+    "runtime_revision": 0
+  },
+  "goal_scene_m": [
+    0.09,
+    0.23,
+    0.0
+  ],
+  "completed_action": true,
+  "elapsed_s": 6.513214803,
+  "usage_events": 4,
+  "usage": [
+    {
+      "model": "gpt-5.5-2026-04-23",
+      "usage": {
+        "input_tokens": 187,
+        "output_tokens": 27,
+        "total_tokens": 214,
+        "cache_read_input_tokens": 0,
+        "cache_write_input_tokens": 0
+      },
+      "finish_reasons": [
+        "completed"
+      ],
+      "response_id": "resp_0945c7bc49078669016b198e03fbf487d2b0751ce4b3ac4b3e",
+      "request_id": "req_d1618e750548484b8dc8bf2751e4d83b"
+    },
+    {
+      "model": "gpt-5.5-2026-04-23",
+      "usage": {
+        "input_tokens": 1062,
+        "output_tokens": 156,
+        "total_tokens": 1218,
+        "cache_read_input_tokens": 0,
+        "cache_write_input_tokens": 0
+      },
+      "finish_reasons": [
+        "completed"
+      ],
+      "response_id": "resp_0cf915641a432671016b198e04f32c87d29713f10e8de4d97e",
+      "request_id": "req_fcbce763004b4462afad9411520d528d"
+    },
+    {
+      "model": "gpt-5.5-2026-04-23",
+      "usage": {
+        "input_tokens": 3652,
+        "output_tokens": 27,
+        "total_tokens": 3679,
+        "cache_read_input_tokens": 0,
+        "cache_write_input_tokens": 0
+      },
+      "finish_reasons": [
+        "completed"
+      ],
+      "response_id": "resp_05bbe8d149a798bd016b198e077e7c87d2997f78d4c2ddd828",
+      "request_id": "req_a630215613504798b625fbbd84b6db06"
+    },
+    {
+      "model": "gpt-5.5-2026-04-23",
+      "usage": {
+        "input_tokens": 4574,
+        "output_tokens": 113,
+        "total_tokens": 4687,
+        "cache_read_input_tokens": 3584,
+        "cache_write_input_tokens": 0
+      },
+      "finish_reasons": [
+        "completed"
+      ],
+      "response_id": "resp_011772d2c97a636f016b198e085ee487d2ba3a9b07aa696008",
+      "request_id": "req_e8e3c467e48f4ff38159e74fb50a14d1"
+    }
+  ],
+  "conversation": [
+    {
+      "id": "msg_eb35c792-91cb-4c41-8b37-ea262b117c55",
+      "role": "user",
+      "created": 1796836867,
+      "content": [
+        {
+          "type": "text",
+          "text": "Move the TCP to scene X=0.09 m, keeping Y and Z unchanged. The slide axis moves along scene +X with 1 mm joint travel per 1 mm TCP travel. Execute the action and verify the resulting measured pose."
+        }
+      ],
+      "metadata": {
+        "userVisible": true,
+        "agentVisible": true
+      }
+    },
+    {
+      "id": "resp_0945c7bc49078669016b198e03fbf487d2b0751ce4b3ac4b3e",
+      "role": "assistant",
+      "created": 1796836868,
+      "content": [
+        {
+          "type": "thinking",
+          "thinking": ""
+        },
+        {
+          "type": "toolRequest",
+          "id": "call_9900d796357a4c49850daa4e3381b6ec",
+          "toolCall": {
+            "status": "success",
+            "value": {
+              "name": "observe",
+              "arguments": {}
+            }
+          }
+        }
+      ],
+      "metadata": {
+        "userVisible": true,
+        "agentVisible": true,
+        "inference": {
+          "provider": "openai",
+          "requestedModel": "gpt-5.5"
+        }
+      }
+    },
+    {
+      "id": "msg_46ca36c9-db0f-4bf4-b67b-1f9c94fdd29a",
+      "role": "user",
+      "created": 1796836868,
+      "content": [
+        {
+          "type": "toolResponse",
+          "id": "call_9900d796357a4c49850daa4e3381b6ec",
+          "toolResult": {
+            "status": "success",
+            "value": {
+              "resultType": "complete",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "{\"observation_json\":\"{\\\"capabilities\\\":{\\\"actions\\\":[{\\\"action_id\\\":\\\"joint_target\\\",\\\"completion\\\":{\\\"conditions\\\":[],\\\"dwell_s\\\":0.2,\\\"positions\\\":true,\\\"source\\\":\\\"simulated\\\",\\\"timeout_s\\\":4.0,\\\"tolerance\\\":0.1},\\\"fixed_targets\\\":{},\\\"handler\\\":\\\"move\\\",\\\"parameters\\\":{\\\"target\\\":{\\\"axis_id\\\":\\\"slide\\\",\\\"maximum\\\":200.0,\\\"minimum\\\":0.0}},\\\"rates\\\":{\\\"slide\\\":100.0}},{\\\"action_id\\\":\\\"impossible\\\",\\\"completion\\\":{\\\"conditions\\\":[{\\\"observation\\\":\\\"body:stage:x_mm\\\",\\\"operator\\\":\\\"gte\\\",\\\"value\\\":1000.0}],\\\"dwell_s\\\":0.2,\\\"positions\\\":true,\\\"source\\\":\\\"simulated\\\",\\\"timeout_s\\\":1.0,\\\"tolerance\\\":0.1},\\\"fixed_targets\\\":{},\\\"handler\\\":\\\"move\\\",\\\"parameters\\\":{\\\"target\\\":{\\\"axis_id\\\":\\\"slide\\\",\\\"maximum\\\":200.0,\\\"minimum\\\":0.0}},\\\"rates\\\":{\\\"slide\\\":100.0}}],\\\"epoch\\\":\\\"e2e-fixture\\\",\\\"runtime_revision\\\":0},\\\"observation\\\":{\\\"axes\\\":{\\\"slide\\\":{\\\"max_rate\\\":100.0,\\\"maximum\\\":200.0,\\\"minimum\\\":0.0,\\\"position\\\":0.0,\\\"unit\\\":\\\"mm\\\"}},\\\"capabilities\\\":{\\\"motion_tools\\\":[],\\\"read_tools\\\":[\\\"observe\\\",\\\"inspect_object\\\",\\\"get_capabilities\\\",\\\"get_contacts\\\"]},\\\"contact_pair_force_n\\\":[0.0],\\\"contact_pairs\\\":[[\\\"floor\\\",\\\"payload_geom\\\"]],\\\"frame\\\":{\\\"model_frame\\\":\\\"mujoco-world\\\",\\\"rotation\\\":[[1.0,0.0,0.0],[0.0,0.0,1.0],[0.0,-1.0,0.0]],\\\"scene_frame\\\":\\\"scene-world\\\",\\\"translation_m\\\":[0.0,0.0,0.0]},\\\"grasped_object\\\":null,\\\"gripper\\\":{},\\\"identity\\\":{\\\"configuration_sha256\\\":\\\"7bfb15b3a0e01a359abb64b04eaf39d292a1d3336a2eb3282cf5ab48ba0fb81b\\\",\\\"epoch\\\":\\\"e2e-fixture\\\",\\\"runtime_revision\\\":0,\\\"scene_revision\\\":0},\\\"normal_force_n\\\":{\\\"floor\\\":0.0,\\\"payload_geom\\\":0.0,\\\"stage_geom\\\":0.0},\\\"objects\\\":{\\\"payload-object\\\":{\\\"asset_id\\\":\\\"payload-asset\\\",\\\"asset_version\\\":null,\\\"body_origin_scene_m\\\":[0.5,0.05,0.0],\\\"cloud_version_id\\\":null,\\\"dimensions_xyz_m\\\":[0.1,0.1,0.1],\\\"name\\\":\\\"payload-object\\\",\\\"rotation_scene_xyzw\\\":[-0.7071067811865475,0.0,0.0,0.7071067811865476],\\\"source_digest\\\":\\\"722cae809192f4c3c6e68958bae04ac328017ee9a238932f120465d911a60c0b\\\"},\\\"stage-object\\\":{\\\"asset_id\\\":\\\"stage-asset\\\",\\\"asset_version\\\":null,\\\"body_origin_scene_m\\\":[0.0,0.2,0.0],\\\"cloud_version_id\\\":null,\\\"dimensions_xyz_m\\\":[0.1,0.1,0.04],\\\"name\\\":\\\"stage-object\\\",\\\"rotation_scene_xyzw\\\":[-0.7071067811865475,0.0,0.0,0.7071067811865476],\\\"source_digest\\\":\\\"4157e74cab3ecc68eee8764f324269d0ebeb45218724e4faf02ad6f9f0a03ebb\\\"}},\\\"scene_id\\\":\\\"observation-cell\\\",\\\"source\\\":\\\"simulated_feedback\\\",\\\"tcp_rotation_scene_xyzw\\\":[-0.7071067811865475,0.0,0.0,0.7071067811865476],\\\"tcp_scene_m\\\":[0.01,0.23,0.0],\\\"time_s\\\":0.0,\\\"version\\\":1}}\"}"
+                }
+              ],
+              "structuredContent": {
+                "observation_json": "{\"capabilities\":{\"actions\":[{\"action_id\":\"joint_target\",\"completion\":{\"conditions\":[],\"dwell_s\":0.2,\"positions\":true,\"source\":\"simulated\",\"timeout_s\":4.0,\"tolerance\":0.1},\"fixed_targets\":{},\"handler\":\"move\",\"parameters\":{\"target\":{\"axis_id\":\"slide\",\"maximum\":200.0,\"minimum\":0.0}},\"rates\":{\"slide\":100.0}},{\"action_id\":\"impossible\",\"completion\":{\"conditions\":[{\"observation\":\"body:stage:x_mm\",\"operator\":\"gte\",\"value\":1000.0}],\"dwell_s\":0.2,\"positions\":true,\"source\":\"simulated\",\"timeout_s\":1.0,\"tolerance\":0.1},\"fixed_targets\":{},\"handler\":\"move\",\"parameters\":{\"target\":{\"axis_id\":\"slide\",\"maximum\":200.0,\"minimum\":0.0}},\"rates\":{\"slide\":100.0}}],\"epoch\":\"e2e-fixture\",\"runtime_revision\":0},\"observation\":{\"axes\":{\"slide\":{\"max_rate\":100.0,\"maximum\":200.0,\"minimum\":0.0,\"position\":0.0,\"unit\":\"mm\"}},\"capabilities\":{\"motion_tools\":[],\"read_tools\":[\"observe\",\"inspect_object\",\"get_capabilities\",\"get_contacts\"]},\"contact_pair_force_n\":[0.0],\"contact_pairs\":[[\"floor\",\"payload_geom\"]],\"frame\":{\"model_frame\":\"mujoco-world\",\"rotation\":[[1.0,0.0,0.0],[0.0,0.0,1.0],[0.0,-1.0,0.0]],\"scene_frame\":\"scene-world\",\"translation_m\":[0.0,0.0,0.0]},\"grasped_object\":null,\"gripper\":{},\"identity\":{\"configuration_sha256\":\"7bfb15b3a0e01a359abb64b04eaf39d292a1d3336a2eb3282cf5ab48ba0fb81b\",\"epoch\":\"e2e-fixture\",\"runtime_revision\":0,\"scene_revision\":0},\"normal_force_n\":{\"floor\":0.0,\"payload_geom\":0.0,\"stage_geom\":0.0},\"objects\":{\"payload-object\":{\"asset_id\":\"payload-asset\",\"asset_version\":null,\"body_origin_scene_m\":[0.5,0.05,0.0],\"cloud_version_id\":null,\"dimensions_xyz_m\":[0.1,0.1,0.1],\"name\":\"payload-object\",\"rotation_scene_xyzw\":[-0.7071067811865475,0.0,0.0,0.7071067811865476],\"source_digest\":\"722cae809192f4c3c6e68958bae04ac328017ee9a238932f120465d911a60c0b\"},\"stage-object\":{\"asset_id\":\"stage-asset\",\"asset_version\":null,\"body_origin_scene_m\":[0.0,0.2,0.0],\"cloud_version_id\":null,\"dimensions_xyz_m\":[0.1,0.1,0.04],\"name\":\"stage-object\",\"rotation_scene_xyzw\":[-0.7071067811865475,0.0,0.0,0.7071067811865476],\"source_digest\":\"4157e74cab3ecc68eee8764f324269d0ebeb45218724e4faf02ad6f9f0a03ebb\"}},\"scene_id\":\"observation-cell\",\"source\":\"simulated_feedback\",\"tcp_rotation_scene_xyzw\":[-0.7071067811865475,0.0,0.0,0.7071067811865476],\"tcp_scene_m\":[0.01,0.23,0.0],\"time_s\":0.0,\"version\":1}}"
+              },
+              "isError": false
+            }
+          }
+        }
+      ],
+      "metadata": {
+        "userVisible": true,
+        "agentVisible": true
+      }
+    },
+    {
+      "id": "resp_0cf915641a432671016b198e04f32c87d29713f10e8de4d97e",
+      "role": "assistant",
+      "created": 1796836871,
+      "content": [
+        {
+          "type": "thinking",
+          "thinking": ""
+        },
+        {
+          "type": "toolRequest",
+          "id": "call_614f1e57bc644812976034dd69aea99b",
+          "toolCall": {
+            "status": "success",
+            "value": {
+              "name": "execute_action",
+              "arguments": {
+                "action_id": "joint_target",
+                "parameters": {
+                  "target": 80
+                }
+              }
+            }
+          }
+        }
+      ],
+      "metadata": {
+        "userVisible": true,
+        "agentVisible": true,
+        "inference": {
+          "provider": "openai",
+          "requestedModel": "gpt-5.5"
+        }
+      }
+    },
+    {
+      "id": "msg_fcdf5ee0-5552-4ae1-8d09-f59b30d8a654",
+      "role": "user",
+      "created": 1796836871,
+      "content": [
+        {
+          "type": "toolResponse",
+          "id": "call_614f1e57bc644812976034dd69aea99b",
+          "toolResult": {
+            "status": "success",
+            "value": {
+              "resultType": "complete",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "{\"receipt_json\":\"{\\\"completion\\\":{\\\"action_id\\\":\\\"joint_target\\\",\\\"dwell_s\\\":0.20000000000000007,\\\"observations\\\":{\\\"body:hidden:rotation_0\\\":1.0,\\\"body:hidden:rotation_1\\\":0.0,\\\"body:hidden:rotation_2\\\":0.0,\\\"body:hidden:rotation_3\\\":0.0,\\\"body:hidden:rotation_4\\\":1.0,\\\"body:hidden:rotation_5\\\":0.0,\\\"body:hidden:rotation_6\\\":0.0,\\\"body:hidden:rotation_7\\\":0.0,\\\"body:hidden:rotation_8\\\":1.0,\\\"body:hidden:travel_mm\\\":0.0,\\\"body:hidden:x_mm\\\":1000.0,\\\"body:hidden:y_mm\\\":0.0,\\\"body:hidden:z_mm\\\":100.0,\\\"body:payload:rotation_0\\\":1.0,\\\"body:payload:rotation_1\\\":0.0,\\\"body:payload:rotation_2\\\":0.0,\\\"body:payload:rotation_3\\\":0.0,\\\"body:payload:rotation_4\\\":1.0,\\\"body:payload:rotation_5\\\":-3.1971532080693127e-17,\\\"body:payload:rotation_6\\\":0.0,\\\"body:payload:rotation_7\\\":3.1971532080693127e-17,\\\"body:payload:rotation_8\\\":1.0,\\\"body:payload:travel_mm\\\":0.1077554202162101,\\\"body:payload:x_mm\\\":500.0,\\\"body:payload:y_mm\\\":-3.4637964862585443e-18,\\\"body:payload:z_mm\\\":49.89224457978379,\\\"body:stage:rotation_0\\\":1.0,\\\"body:stage:rotation_1\\\":0.0,\\\"body:stage:rotation_2\\\":0.0,\\\"body:stage:rotation_3\\\":0.0,\\\"body:stage:rotation_4\\\":1.0,\\\"body:stage:rotation_5\\\":0.0,\\\"body:stage:rotation_6\\\":0.0,\\\"body:stage:rotation_7\\\":0.0,\\\"body:stage:rotation_8\\\":1.0,\\\"body:stage:travel_mm\\\":80.00211808817009,\\\"body:stage:x_mm\\\":80.00211808817009,\\\"body:stage:y_mm\\\":0.0,\\\"body:stage:z_mm\\\":200.0,\\\"contact:[\\\\\\\"floor\\\\\\\",\\\\\\\"payload_geom\\\\\\\"]\\\":0.9810000000000002,\\\"contact_pairs_complete\\\":1.0,\\\"geom:floor:normal_force_n\\\":0.9810000000000002,\\\"geom:hidden_geom:normal_force_n\\\":0.0,\\\"geom:payload_geom:normal_force_n\\\":0.9810000000000002,\\\"geom:stage_geom:normal_force_n\\\":0.0,\\\"max_penetration_mm\\\":0.1077554202162101,\\\"site:tcp:rotation_0\\\":1.0,\\\"site:tcp:rotation_1\\\":0.0,\\\"site:tcp:rotation_2\\\":0.0,\\\"site:tcp:rotation_3\\\":0.0,\\\"site:tcp:rotation_4\\\":1.0,\\\"site:tcp:rotation_5\\\":0.0,\\\"site:tcp:rotation_6\\\":0.0,\\\"site:tcp:rotation_7\\\":0.0,\\\"site:tcp:rotation_8\\\":1.0,\\\"site:tcp:x_mm\\\":90.00211808817009,\\\"site:tcp:y_mm\\\":0.0,\\\"site:tcp:z_mm\\\":230.0},\\\"positions\\\":{\\\"slide\\\":80.00211808817009},\\\"status\\\":\\\"completed\\\",\\\"time_s\\\":1.1560000000000008},\\\"feedback\\\":{\\\"fault\\\":null,\\\"joints\\\":[[0.0800021180881701,0.0,0.2,0.001]],\\\"observations\\\":{\\\"body:hidden:rotation_0\\\":1.0,\\\"body:hidden:rotation_1\\\":0.0,\\\"body:hidden:rotation_2\\\":0.0,\\\"body:hidden:rotation_3\\\":0.0,\\\"body:hidden:rotation_4\\\":1.0,\\\"body:hidden:rotation_5\\\":0.0,\\\"body:hidden:rotation_6\\\":0.0,\\\"body:hidden:rotation_7\\\":0.0,\\\"body:hidden:rotation_8\\\":1.0,\\\"body:hidden:travel_mm\\\":0.0,\\\"body:hidden:x_mm\\\":1000.0,\\\"body:hidden:y_mm\\\":0.0,\\\"body:hidden:z_mm\\\":100.0,\\\"body:payload:rotation_0\\\":1.0,\\\"body:payload:rotation_1\\\":0.0,\\\"body:payload:rotation_2\\\":0.0,\\\"body:payload:rotation_3\\\":0.0,\\\"body:payload:rotation_4\\\":1.0,\\\"body:payload:rotation_5\\\":-3.1971532080693127e-17,\\\"body:payload:rotation_6\\\":0.0,\\\"body:payload:rotation_7\\\":3.1971532080693127e-17,\\\"body:payload:rotation_8\\\":1.0,\\\"body:payload:travel_mm\\\":0.1077554202162101,\\\"body:payload:x_mm\\\":500.0,\\\"body:payload:y_mm\\\":-3.4637964862585443e-18,\\\"body:payload:z_mm\\\":49.89224457978379,\\\"body:stage:rotation_0\\\":1.0,\\\"body:stage:rotation_1\\\":0.0,\\\"body:stage:rotation_2\\\":0.0,\\\"body:stage:rotation_3\\\":0.0,\\\"body:stage:rotation_4\\\":1.0,\\\"body:stage:rotation_5\\\":0.0,\\\"body:stage:rotation_6\\\":0.0,\\\"body:stage:rotation_7\\\":0.0,\\\"body:stage:rotation_8\\\":1.0,\\\"body:stage:travel_mm\\\":80.00211808817009,\\\"body:stage:x_mm\\\":80.00211808817009,\\\"body:stage:y_mm\\\":0.0,\\\"body:stage:z_mm\\\":200.0,\\\"contact:[\\\\\\\"floor\\\\\\\",\\\\\\\"payload_geom\\\\\\\"]\\\":0.9810000000000002,\\\"contact_pairs_complete\\\":1.0,\\\"geom:floor:normal_force_n\\\":0.9810000000000002,\\\"geom:hidden_geom:normal_force_n\\\":0.0,\\\"geom:payload_geom:normal_force_n\\\":0.9810000000000002,\\\"geom:stage_geom:normal_force_n\\\":0.0,\\\"max_penetration_mm\\\":0.1077554202162101,\\\"site:tcp:rotation_0\\\":1.0,\\\"site:tcp:rotation_1\\\":0.0,\\\"site:tcp:rotation_2\\\":0.0,\\\"site:tcp:rotation_3\\\":0.0,\\\"site:tcp:rotation_4\\\":1.0,\\\"site:tcp:rotation_5\\\":0.0,\\\"site:tcp:rotation_6\\\":0.0,\\\"site:tcp:rotation_7\\\":0.0,\\\"site:tcp:rotation_8\\\":1.0,\\\"site:tcp:x_mm\\\":90.00211808817009,\\\"site:tcp:y_mm\\\":0.0,\\\"site:tcp:z_mm\\\":230.0},\\\"positions\\\":{\\\"slide\\\":80.00211808817009},\\\"time_s\\\":1.1560000000000008},\\\"feedback_valid\\\":true,\\\"receipt\\\":{\\\"action_id\\\":\\\"joint_target\\\",\\\"error\\\":null,\\\"feedback\\\":{\\\"fault\\\":null,\\\"joints\\\":[[0.0800021180881701,0.0,0.2,0.001]],\\\"observations\\\":{\\\"body:hidden:rotation_0\\\":1.0,\\\"body:hidden:rotation_1\\\":0.0,\\\"body:hidden:rotation_2\\\":0.0,\\\"body:hidden:rotation_3\\\":0.0,\\\"body:hidden:rotation_4\\\":1.0,\\\"body:hidden:rotation_5\\\":0.0,\\\"body:hidden:rotation_6\\\":0.0,\\\"body:hidden:rotation_7\\\":0.0,\\\"body:hidden:rotation_8\\\":1.0,\\\"body:hidden:travel_mm\\\":0.0,\\\"body:hidden:x_mm\\\":1000.0,\\\"body:hidden:y_mm\\\":0.0,\\\"body:hidden:z_mm\\\":100.0,\\\"body:payload:rotation_0\\\":1.0,\\\"body:payload:rotation_1\\\":0.0,\\\"body:payload:rotation_2\\\":0.0,\\\"body:payload:rotation_3\\\":0.0,\\\"body:payload:rotation_4\\\":1.0,\\\"body:payload:rotation_5\\\":-3.1971532080693127e-17,\\\"body:payload:rotation_6\\\":0.0,\\\"body:payload:rotation_7\\\":3.1971532080693127e-17,\\\"body:payload:rotation_8\\\":1.0,\\\"body:payload:travel_mm\\\":0.1077554202162101,\\\"body:payload:x_mm\\\":500.0,\\\"body:payload:y_mm\\\":-3.4637964862585443e-18,\\\"body:payload:z_mm\\\":49.89224457978379,\\\"body:stage:rotation_0\\\":1.0,\\\"body:stage:rotation_1\\\":0.0,\\\"body:stage:rotation_2\\\":0.0,\\\"body:stage:rotation_3\\\":0.0,\\\"body:stage:rotation_4\\\":1.0,\\\"body:stage:rotation_5\\\":0.0,\\\"body:stage:rotation_6\\\":0.0,\\\"body:stage:rotation_7\\\":0.0,\\\"body:stage:rotation_8\\\":1.0,\\\"body:stage:travel_mm\\\":80.00211808817009,\\\"body:stage:x_mm\\\":80.00211808817009,\\\"body:stage:y_mm\\\":0.0,\\\"body:stage:z_mm\\\":200.0,\\\"contact:[\\\\\\\"floor\\\\\\\",\\\\\\\"payload_geom\\\\\\\"]\\\":0.9810000000000002,\\\"contact_pairs_complete\\\":1.0,\\\"geom:floor:normal_force_n\\\":0.9810000000000002,\\\"geom:hidden_geom:normal_force_n\\\":0.0,\\\"geom:payload_geom:normal_force_n\\\":0.9810000000000002,\\\"geom:stage_geom:normal_force_n\\\":0.0,\\\"max_penetration_mm\\\":0.1077554202162101,\\\"site:tcp:rotation_0\\\":1.0,\\\"site:tcp:rotation_1\\\":0.0,\\\"site:tcp:rotation_2\\\":0.0,\\\"site:tcp:rotation_3\\\":0.0,\\\"site:tcp:rotation_4\\\":1.0,\\\"site:tcp:rotation_5\\\":0.0,\\\"site:tcp:rotation_6\\\":0.0,\\\"site:tcp:rotation_7\\\":0.0,\\\"site:tcp:rotation_8\\\":1.0,\\\"site:tcp:x_mm\\\":90.00211808817009,\\\"site:tcp:y_mm\\\":0.0,\\\"site:tcp:z_mm\\\":230.0},\\\"positions\\\":{\\\"slide\\\":80.00211808817009},\\\"time_s\\\":1.1560000000000008},\\\"feedback_valid\\\":true,\\\"request_id\\\":\\\"agent-0\\\",\\\"runtime_revision\\\":579,\\\"status\\\":\\\"completed\\\",\\\"time_s\\\":1.1560000000000008},\\\"status\\\":\\\"waiting_for_action\\\"}\"}"
+                }
+              ],
+              "structuredContent": {
+                "receipt_json": "{\"completion\":{\"action_id\":\"joint_target\",\"dwell_s\":0.20000000000000007,\"observations\":{\"body:hidden:rotation_0\":1.0,\"body:hidden:rotation_1\":0.0,\"body:hidden:rotation_2\":0.0,\"body:hidden:rotation_3\":0.0,\"body:hidden:rotation_4\":1.0,\"body:hidden:rotation_5\":0.0,\"body:hidden:rotation_6\":0.0,\"body:hidden:rotation_7\":0.0,\"body:hidden:rotation_8\":1.0,\"body:hidden:travel_mm\":0.0,\"body:hidden:x_mm\":1000.0,\"body:hidden:y_mm\":0.0,\"body:hidden:z_mm\":100.0,\"body:payload:rotation_0\":1.0,\"body:payload:rotation_1\":0.0,\"body:payload:rotation_2\":0.0,\"body:payload:rotation_3\":0.0,\"body:payload:rotation_4\":1.0,\"body:payload:rotation_5\":-3.1971532080693127e-17,\"body:payload:rotation_6\":0.0,\"body:payload:rotation_7\":3.1971532080693127e-17,\"body:payload:rotation_8\":1.0,\"body:payload:travel_mm\":0.1077554202162101,\"body:payload:x_mm\":500.0,\"body:payload:y_mm\":-3.4637964862585443e-18,\"body:payload:z_mm\":49.89224457978379,\"body:stage:rotation_0\":1.0,\"body:stage:rotation_1\":0.0,\"body:stage:rotation_2\":0.0,\"body:stage:rotation_3\":0.0,\"body:stage:rotation_4\":1.0,\"body:stage:rotation_5\":0.0,\"body:stage:rotation_6\":0.0,\"body:stage:rotation_7\":0.0,\"body:stage:rotation_8\":1.0,\"body:stage:travel_mm\":80.00211808817009,\"body:stage:x_mm\":80.00211808817009,\"body:stage:y_mm\":0.0,\"body:stage:z_mm\":200.0,\"contact:[\\\"floor\\\",\\\"payload_geom\\\"]\":0.9810000000000002,\"contact_pairs_complete\":1.0,\"geom:floor:normal_force_n\":0.9810000000000002,\"geom:hidden_geom:normal_force_n\":0.0,\"geom:payload_geom:normal_force_n\":0.9810000000000002,\"geom:stage_geom:normal_force_n\":0.0,\"max_penetration_mm\":0.1077554202162101,\"site:tcp:rotation_0\":1.0,\"site:tcp:rotation_1\":0.0,\"site:tcp:rotation_2\":0.0,\"site:tcp:rotation_3\":0.0,\"site:tcp:rotation_4\":1.0,\"site:tcp:rotation_5\":0.0,\"site:tcp:rotation_6\":0.0,\"site:tcp:rotation_7\":0.0,\"site:tcp:rotation_8\":1.0,\"site:tcp:x_mm\":90.00211808817009,\"site:tcp:y_mm\":0.0,\"site:tcp:z_mm\":230.0},\"positions\":{\"slide\":80.00211808817009},\"status\":\"completed\",\"time_s\":1.1560000000000008},\"feedback\":{\"fault\":null,\"joints\":[[0.0800021180881701,0.0,0.2,0.001]],\"observations\":{\"body:hidden:rotation_0\":1.0,\"body:hidden:rotation_1\":0.0,\"body:hidden:rotation_2\":0.0,\"body:hidden:rotation_3\":0.0,\"body:hidden:rotation_4\":1.0,\"body:hidden:rotation_5\":0.0,\"body:hidden:rotation_6\":0.0,\"body:hidden:rotation_7\":0.0,\"body:hidden:rotation_8\":1.0,\"body:hidden:travel_mm\":0.0,\"body:hidden:x_mm\":1000.0,\"body:hidden:y_mm\":0.0,\"body:hidden:z_mm\":100.0,\"body:payload:rotation_0\":1.0,\"body:payload:rotation_1\":0.0,\"body:payload:rotation_2\":0.0,\"body:payload:rotation_3\":0.0,\"body:payload:rotation_4\":1.0,\"body:payload:rotation_5\":-3.1971532080693127e-17,\"body:payload:rotation_6\":0.0,\"body:payload:rotation_7\":3.1971532080693127e-17,\"body:payload:rotation_8\":1.0,\"body:payload:travel_mm\":0.1077554202162101,\"body:payload:x_mm\":500.0,\"body:payload:y_mm\":-3.4637964862585443e-18,\"body:payload:z_mm\":49.89224457978379,\"body:stage:rotation_0\":1.0,\"body:stage:rotation_1\":0.0,\"body:stage:rotation_2\":0.0,\"body:stage:rotation_3\":0.0,\"body:stage:rotation_4\":1.0,\"body:stage:rotation_5\":0.0,\"body:stage:rotation_6\":0.0,\"body:stage:rotation_7\":0.0,\"body:stage:rotation_8\":1.0,\"body:stage:travel_mm\":80.00211808817009,\"body:stage:x_mm\":80.00211808817009,\"body:stage:y_mm\":0.0,\"body:stage:z_mm\":200.0,\"contact:[\\\"floor\\\",\\\"payload_geom\\\"]\":0.9810000000000002,\"contact_pairs_complete\":1.0,\"geom:floor:normal_force_n\":0.9810000000000002,\"geom:hidden_geom:normal_force_n\":0.0,\"geom:payload_geom:normal_force_n\":0.9810000000000002,\"geom:stage_geom:normal_force_n\":0.0,\"max_penetration_mm\":0.1077554202162101,\"site:tcp:rotation_0\":1.0,\"site:tcp:rotation_1\":0.0,\"site:tcp:rotation_2\":0.0,\"site:tcp:rotation_3\":0.0,\"site:tcp:rotation_4\":1.0,\"site:tcp:rotation_5\":0.0,\"site:tcp:rotation_6\":0.0,\"site:tcp:rotation_7\":0.0,\"site:tcp:rotation_8\":1.0,\"site:tcp:x_mm\":90.00211808817009,\"site:tcp:y_mm\":0.0,\"site:tcp:z_mm\":230.0},\"positions\":{\"slide\":80.00211808817009},\"time_s\":1.1560000000000008},\"feedback_valid\":true,\"receipt\":{\"action_id\":\"joint_target\",\"error\":null,\"feedback\":{\"fault\":null,\"joints\":[[0.0800021180881701,0.0,0.2,0.001]],\"observations\":{\"body:hidden:rotation_0\":1.0,\"body:hidden:rotation_1\":0.0,\"body:hidden:rotation_2\":0.0,\"body:hidden:rotation_3\":0.0,\"body:hidden:rotation_4\":1.0,\"body:hidden:rotation_5\":0.0,\"body:hidden:rotation_6\":0.0,\"body:hidden:rotation_7\":0.0,\"body:hidden:rotation_8\":1.0,\"body:hidden:travel_mm\":0.0,\"body:hidden:x_mm\":1000.0,\"body:hidden:y_mm\":0.0,\"body:hidden:z_mm\":100.0,\"body:payload:rotation_0\":1.0,\"body:payload:rotation_1\":0.0,\"body:payload:rotation_2\":0.0,\"body:payload:rotation_3\":0.0,\"body:payload:rotation_4\":1.0,\"body:payload:rotation_5\":-3.1971532080693127e-17,\"body:payload:rotation_6\":0.0,\"body:payload:rotation_7\":3.1971532080693127e-17,\"body:payload:rotation_8\":1.0,\"body:payload:travel_mm\":0.1077554202162101,\"body:payload:x_mm\":500.0,\"body:payload:y_mm\":-3.4637964862585443e-18,\"body:payload:z_mm\":49.89224457978379,\"body:stage:rotation_0\":1.0,\"body:stage:rotation_1\":0.0,\"body:stage:rotation_2\":0.0,\"body:stage:rotation_3\":0.0,\"body:stage:rotation_4\":1.0,\"body:stage:rotation_5\":0.0,\"body:stage:rotation_6\":0.0,\"body:stage:rotation_7\":0.0,\"body:stage:rotation_8\":1.0,\"body:stage:travel_mm\":80.00211808817009,\"body:stage:x_mm\":80.00211808817009,\"body:stage:y_mm\":0.0,\"body:stage:z_mm\":200.0,\"contact:[\\\"floor\\\",\\\"payload_geom\\\"]\":0.9810000000000002,\"contact_pairs_complete\":1.0,\"geom:floor:normal_force_n\":0.9810000000000002,\"geom:hidden_geom:normal_force_n\":0.0,\"geom:payload_geom:normal_force_n\":0.9810000000000002,\"geom:stage_geom:normal_force_n\":0.0,\"max_penetration_mm\":0.1077554202162101,\"site:tcp:rotation_0\":1.0,\"site:tcp:rotation_1\":0.0,\"site:tcp:rotation_2\":0.0,\"site:tcp:rotation_3\":0.0,\"site:tcp:rotation_4\":1.0,\"site:tcp:rotation_5\":0.0,\"site:tcp:rotation_6\":0.0,\"site:tcp:rotation_7\":0.0,\"site:tcp:rotation_8\":1.0,\"site:tcp:x_mm\":90.00211808817009,\"site:tcp:y_mm\":0.0,\"site:tcp:z_mm\":230.0},\"positions\":{\"slide\":80.00211808817009},\"time_s\":1.1560000000000008},\"feedback_valid\":true,\"request_id\":\"agent-0\",\"runtime_revision\":579,\"status\":\"completed\",\"time_s\":1.1560000000000008},\"status\":\"waiting_for_action\"}"
+              },
+              "isError": false
+            }
+          }
+        }
+      ],
+      "metadata": {
+        "userVisible": true,
+        "agentVisible": true
+      }
+    },
+    {
+      "id": "resp_05bbe8d149a798bd016b198e077e7c87d2997f78d4c2ddd828",
+      "role": "assistant",
+      "created": 1796836872,
+      "content": [
+        {
+          "type": "thinking",
+          "thinking": ""
+        },
+        {
+          "type": "toolRequest",
+          "id": "call_aba1160d25fc42ccb3b9a064b7499ee7",
+          "toolCall": {
+            "status": "success",
+            "value": {
+              "name": "observe",
+              "arguments": {}
+            }
+          }
+        }
+      ],
+      "metadata": {
+        "userVisible": true,
+        "agentVisible": true,
+        "inference": {
+          "provider": "openai",
+          "requestedModel": "gpt-5.5"
+        }
+      }
+    },
+    {
+      "id": "msg_eea88765-d2eb-4360-b9eb-048fb34e246d",
+      "role": "user",
+      "created": 1796836872,
+      "content": [
+        {
+          "type": "toolResponse",
+          "id": "call_aba1160d25fc42ccb3b9a064b7499ee7",
+          "toolResult": {
+            "status": "success",
+            "value": {
+              "resultType": "complete",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "{\"observation_json\":\"{\\\"capabilities\\\":{\\\"actions\\\":[{\\\"action_id\\\":\\\"joint_target\\\",\\\"completion\\\":{\\\"conditions\\\":[],\\\"dwell_s\\\":0.2,\\\"positions\\\":true,\\\"source\\\":\\\"simulated\\\",\\\"timeout_s\\\":4.0,\\\"tolerance\\\":0.1},\\\"fixed_targets\\\":{},\\\"handler\\\":\\\"move\\\",\\\"parameters\\\":{\\\"target\\\":{\\\"axis_id\\\":\\\"slide\\\",\\\"maximum\\\":200.0,\\\"minimum\\\":0.0}},\\\"rates\\\":{\\\"slide\\\":100.0}},{\\\"action_id\\\":\\\"impossible\\\",\\\"completion\\\":{\\\"conditions\\\":[{\\\"observation\\\":\\\"body:stage:x_mm\\\",\\\"operator\\\":\\\"gte\\\",\\\"value\\\":1000.0}],\\\"dwell_s\\\":0.2,\\\"positions\\\":true,\\\"source\\\":\\\"simulated\\\",\\\"timeout_s\\\":1.0,\\\"tolerance\\\":0.1},\\\"fixed_targets\\\":{},\\\"handler\\\":\\\"move\\\",\\\"parameters\\\":{\\\"target\\\":{\\\"axis_id\\\":\\\"slide\\\",\\\"maximum\\\":200.0,\\\"minimum\\\":0.0}},\\\"rates\\\":{\\\"slide\\\":100.0}}],\\\"epoch\\\":\\\"e2e-fixture\\\",\\\"runtime_revision\\\":579},\\\"observation\\\":{\\\"axes\\\":{\\\"slide\\\":{\\\"max_rate\\\":100.0,\\\"maximum\\\":200.0,\\\"minimum\\\":0.0,\\\"position\\\":80.00211808817009,\\\"unit\\\":\\\"mm\\\"}},\\\"capabilities\\\":{\\\"motion_tools\\\":[],\\\"read_tools\\\":[\\\"observe\\\",\\\"inspect_object\\\",\\\"get_capabilities\\\",\\\"get_contacts\\\"]},\\\"contact_pair_force_n\\\":[0.9810000000000002],\\\"contact_pairs\\\":[[\\\"floor\\\",\\\"payload_geom\\\"]],\\\"frame\\\":{\\\"model_frame\\\":\\\"mujoco-world\\\",\\\"rotation\\\":[[1.0,0.0,0.0],[0.0,0.0,1.0],[0.0,-1.0,0.0]],\\\"scene_frame\\\":\\\"scene-world\\\",\\\"translation_m\\\":[0.0,0.0,0.0]},\\\"grasped_object\\\":null,\\\"gripper\\\":{},\\\"identity\\\":{\\\"configuration_sha256\\\":\\\"7bfb15b3a0e01a359abb64b04eaf39d292a1d3336a2eb3282cf5ab48ba0fb81b\\\",\\\"epoch\\\":\\\"e2e-fixture\\\",\\\"runtime_revision\\\":579,\\\"scene_revision\\\":0},\\\"normal_force_n\\\":{\\\"floor\\\":0.9810000000000002,\\\"payload_geom\\\":0.9810000000000002,\\\"stage_geom\\\":0.0},\\\"objects\\\":{\\\"payload-object\\\":{\\\"asset_id\\\":\\\"payload-asset\\\",\\\"asset_version\\\":null,\\\"body_origin_scene_m\\\":[0.5,0.04989224457978379,3.4637964862585445e-21],\\\"cloud_version_id\\\":null,\\\"dimensions_xyz_m\\\":[0.1,0.1,0.1],\\\"name\\\":\\\"payload-object\\\",\\\"rotation_scene_xyzw\\\":[-0.7071067811865475,0.0,0.0,0.7071067811865476],\\\"source_digest\\\":\\\"722cae809192f4c3c6e68958bae04ac328017ee9a238932f120465d911a60c0b\\\"},\\\"stage-object\\\":{\\\"asset_id\\\":\\\"stage-asset\\\",\\\"asset_version\\\":null,\\\"body_origin_scene_m\\\":[0.0800021180881701,0.2,0.0],\\\"cloud_version_id\\\":null,\\\"dimensions_xyz_m\\\":[0.1,0.1,0.04],\\\"name\\\":\\\"stage-object\\\",\\\"rotation_scene_xyzw\\\":[-0.7071067811865475,0.0,0.0,0.7071067811865476],\\\"source_digest\\\":\\\"4157e74cab3ecc68eee8764f324269d0ebeb45218724e4faf02ad6f9f0a03ebb\\\"}},\\\"scene_id\\\":\\\"observation-cell\\\",\\\"source\\\":\\\"simulated_feedback\\\",\\\"tcp_rotation_scene_xyzw\\\":[-0.7071067811865475,0.0,0.0,0.7071067811865476],\\\"tcp_scene_m\\\":[0.09000211808817009,0.23,0.0],\\\"time_s\\\":1.1560000000000008,\\\"version\\\":1}}\"}"
+                }
+              ],
+              "structuredContent": {
+                "observation_json": "{\"capabilities\":{\"actions\":[{\"action_id\":\"joint_target\",\"completion\":{\"conditions\":[],\"dwell_s\":0.2,\"positions\":true,\"source\":\"simulated\",\"timeout_s\":4.0,\"tolerance\":0.1},\"fixed_targets\":{},\"handler\":\"move\",\"parameters\":{\"target\":{\"axis_id\":\"slide\",\"maximum\":200.0,\"minimum\":0.0}},\"rates\":{\"slide\":100.0}},{\"action_id\":\"impossible\",\"completion\":{\"conditions\":[{\"observation\":\"body:stage:x_mm\",\"operator\":\"gte\",\"value\":1000.0}],\"dwell_s\":0.2,\"positions\":true,\"source\":\"simulated\",\"timeout_s\":1.0,\"tolerance\":0.1},\"fixed_targets\":{},\"handler\":\"move\",\"parameters\":{\"target\":{\"axis_id\":\"slide\",\"maximum\":200.0,\"minimum\":0.0}},\"rates\":{\"slide\":100.0}}],\"epoch\":\"e2e-fixture\",\"runtime_revision\":579},\"observation\":{\"axes\":{\"slide\":{\"max_rate\":100.0,\"maximum\":200.0,\"minimum\":0.0,\"position\":80.00211808817009,\"unit\":\"mm\"}},\"capabilities\":{\"motion_tools\":[],\"read_tools\":[\"observe\",\"inspect_object\",\"get_capabilities\",\"get_contacts\"]},\"contact_pair_force_n\":[0.9810000000000002],\"contact_pairs\":[[\"floor\",\"payload_geom\"]],\"frame\":{\"model_frame\":\"mujoco-world\",\"rotation\":[[1.0,0.0,0.0],[0.0,0.0,1.0],[0.0,-1.0,0.0]],\"scene_frame\":\"scene-world\",\"translation_m\":[0.0,0.0,0.0]},\"grasped_object\":null,\"gripper\":{},\"identity\":{\"configuration_sha256\":\"7bfb15b3a0e01a359abb64b04eaf39d292a1d3336a2eb3282cf5ab48ba0fb81b\",\"epoch\":\"e2e-fixture\",\"runtime_revision\":579,\"scene_revision\":0},\"normal_force_n\":{\"floor\":0.9810000000000002,\"payload_geom\":0.9810000000000002,\"stage_geom\":0.0},\"objects\":{\"payload-object\":{\"asset_id\":\"payload-asset\",\"asset_version\":null,\"body_origin_scene_m\":[0.5,0.04989224457978379,3.4637964862585445e-21],\"cloud_version_id\":null,\"dimensions_xyz_m\":[0.1,0.1,0.1],\"name\":\"payload-object\",\"rotation_scene_xyzw\":[-0.7071067811865475,0.0,0.0,0.7071067811865476],\"source_digest\":\"722cae809192f4c3c6e68958bae04ac328017ee9a238932f120465d911a60c0b\"},\"stage-object\":{\"asset_id\":\"stage-asset\",\"asset_version\":null,\"body_origin_scene_m\":[0.0800021180881701,0.2,0.0],\"cloud_version_id\":null,\"dimensions_xyz_m\":[0.1,0.1,0.04],\"name\":\"stage-object\",\"rotation_scene_xyzw\":[-0.7071067811865475,0.0,0.0,0.7071067811865476],\"source_digest\":\"4157e74cab3ecc68eee8764f324269d0ebeb45218724e4faf02ad6f9f0a03ebb\"}},\"scene_id\":\"observation-cell\",\"source\":\"simulated_feedback\",\"tcp_rotation_scene_xyzw\":[-0.7071067811865475,0.0,0.0,0.7071067811865476],\"tcp_scene_m\":[0.09000211808817009,0.23,0.0],\"time_s\":1.1560000000000008,\"version\":1}}"
+              },
+              "isError": false
+            }
+          }
+        }
+      ],
+      "metadata": {
+        "userVisible": true,
+        "agentVisible": true
+      }
+    },
+    {
+      "id": "resp_011772d2c97a636f016b198e085ee487d2ba3a9b07aa696008",
+      "role": "assistant",
+      "created": 1796836872,
+      "content": [
+        {
+          "type": "text",
+          "text": "Executed and verified.\n\n- Initial TCP pose: X=0.010 m, Y=0.230 m, Z=0.000 m\n- Target TCP X: 0.090 m\n- Required slide move: +80 mm\n- Commanded slide target: 80 mm\n\nMeasured final TCP pose:\n\n- X=0.090002 m\n- Y=0.230 m\n- Z=0.000 m\n\nThe TCP reached scene X \u2248 0.09 m while keeping Y and Z unchanged."
+        }
+      ],
+      "metadata": {
+        "userVisible": true,
+        "agentVisible": true,
+        "inference": {
+          "provider": "openai",
+          "requestedModel": "gpt-5.5"
+        }
+      }
+    }
+  ],
+  "observation": {
+    "axes": {
+      "slide": {
+        "max_rate": 100.0,
+        "maximum": 200.0,
+        "minimum": 0.0,
+        "position": 0.0,
+        "unit": "mm"
+      }
+    },
+    "capabilities": {
+      "motion_tools": [],
+      "read_tools": [
+        "observe",
+        "inspect_object",
+        "get_capabilities",
+        "get_contacts"
+      ]
+    },
+    "contact_pair_force_n": [
+      0.0
+    ],
+    "contact_pairs": [
+      [
+        "floor",
+        "payload_geom"
+      ]
+    ],
+    "frame": {
+      "model_frame": "mujoco-world",
+      "rotation": [
+        [
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0
+        ],
+        [
+          0.0,
+          -1.0,
+          0.0
+        ]
+      ],
+      "scene_frame": "scene-world",
+      "translation_m": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "grasped_object": null,
+    "gripper": {},
+    "identity": {
+      "configuration_sha256": "7bfb15b3a0e01a359abb64b04eaf39d292a1d3336a2eb3282cf5ab48ba0fb81b",
+      "epoch": "e2e-fixture",
+      "runtime_revision": 0,
+      "scene_revision": 0
+    },
+    "normal_force_n": {
+      "floor": 0.0,
+      "payload_geom": 0.0,
+      "stage_geom": 0.0
+    },
+    "objects": {
+      "payload-object": {
+        "asset_id": "payload-asset",
+        "asset_version": null,
+        "body_origin_scene_m": [
+          0.5,
+          0.05,
+          0.0
+        ],
+        "cloud_version_id": null,
+        "dimensions_xyz_m": [
+          0.1,
+          0.1,
+          0.1
+        ],
+        "name": "payload-object",
+        "rotation_scene_xyzw": [
+          -0.7071067811865475,
+          0.0,
+          0.0,
+          0.7071067811865476
+        ],
+        "source_digest": "722cae809192f4c3c6e68958bae04ac328017ee9a238932f120465d911a60c0b"
+      },
+      "stage-object": {
+        "asset_id": "stage-asset",
+        "asset_version": null,
+        "body_origin_scene_m": [
+          0.0,
+          0.2,
+          0.0
+        ],
+        "cloud_version_id": null,
+        "dimensions_xyz_m": [
+          0.1,
+          0.1,
+          0.04
+        ],
+        "name": "stage-object",
+        "rotation_scene_xyzw": [
+          -0.7071067811865475,
+          0.0,
+          0.0,
+          0.7071067811865476
+        ],
+        "source_digest": "4157e74cab3ecc68eee8764f324269d0ebeb45218724e4faf02ad6f9f0a03ebb"
+      }
+    },
+    "scene_id": "observation-cell",
+    "source": "simulated_feedback",
+    "tcp_rotation_scene_xyzw": [
+      -0.7071067811865475,
+      0.0,
+      0.0,
+      0.7071067811865476
+    ],
+    "tcp_scene_m": [
+      0.01,
+      0.23,
+      0.0
+    ],
+    "time_s": 0.0,
+    "version": 1
+  },
+  "evaluation": {
+    "kind": "independent_measured_displacement",
+    "tolerance_mm": 0.5,
+    "minimum_mm": 0.0,
+    "maximum_mm": 200.0
+  },
+  "failure": null
+}

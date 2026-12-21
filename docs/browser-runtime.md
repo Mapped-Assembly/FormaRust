@@ -27,8 +27,8 @@ npm pack
 OI consumes the generated tarball, including WASM and TypeScript bindings; it
 requires neither a Rust toolchain nor a second repository at runtime. The
 binding is a private distribution artifact, not a separately published service.
-WASM MuJoCo is pinned to 4.1.0; the native Rust ABI is pinned to 3.3.7; passing identical
-completion gates does not imply bit-for-bit numerical parity across engines.
+Native and WASM use MuJoCo 4.1.0. The regression suite checks both hosts
+against the same physical tolerances, including faulted contact positions.
 
 ## Current supported execution
 
@@ -65,7 +65,7 @@ one MuJoCo model/data pair and one Rust Execution, with only display copies in O
 
 ## Native execution and physical acceptance
 
-Install MuJoCo 3.3.7, expose its shared library as `libmujoco.so`, and set
+Install MuJoCo 4.1.0, expose its shared library as `libmujoco.so`, and set
 `MUJOCO_DYNAMIC_LINK_DIR` and `LD_LIBRARY_PATH` to that directory:
 
 ```sh

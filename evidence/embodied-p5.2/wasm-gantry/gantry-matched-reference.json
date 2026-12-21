@@ -1,0 +1,63 @@
+{
+  "id": "gantry-matched-reference",
+  "expected": "completed",
+  "passed": false,
+  "trace": [
+    {
+      "command": {
+        "op": "set_gripper",
+        "action": {
+          "request_id": "ref-9",
+          "epoch": "gantry",
+          "expected_revision": 0,
+          "action_id": "open_gripper",
+          "parameters": {}
+        },
+        "record_observations": true
+      },
+      "receipt": {
+        "action_id": "open_gripper",
+        "error": null,
+        "feedback_valid": true,
+        "request_id": "ref-9",
+        "runtime_revision": 102,
+        "status": "completed",
+        "time_s": 0.20200000000000015
+      }
+    },
+    {
+      "command": {
+        "op": "move_end_effector",
+        "action": {
+          "request_id": "ref-13",
+          "epoch": "gantry",
+          "expected_revision": 102,
+          "action_id": "arm_joints",
+          "parameters": {}
+        },
+        "record_observations": true,
+        "position_scene_m": [
+          0.22,
+          0.07,
+          -0.025
+        ],
+        "tool_z_scene": [
+          0,
+          1,
+          0
+        ]
+      },
+      "receipt": {
+        "action_id": "arm_joints",
+        "error": null,
+        "feedback_valid": true,
+        "request_id": "ref-13",
+        "runtime_revision": 1455,
+        "status": "completed",
+        "time_s": 2.9059999999999016
+      }
+    }
+  ],
+  "engine": "4.1.0",
+  "error": "Error: EXECUTION at runtime: Request ID reused with different payload\n    at __wbg_new_72b49615380db768 (file:///tmp/forma63/bindings/browser/pkg/forma_wasm.js:513:25)\n    at forma_wasm.wasm.js_sys::Error::new::__wbg_new_72b49615380db768::h3081318df79fc435 externref shim (wasm://wasm/forma_wasm.wasm-005d546a:wasm-function[1730]:0x1369b7)\n    at forma_wasm.wasm.js_sys::Error::new::h84f64563465388be (wasm://wasm/forma_wasm.wasm-005d546a:wasm-function[1928]:0x1375aa)\n    at forma_wasm.wasm.forma_wasm::js_error::hf74fff61602266cd (wasm://wasm/forma_wasm.wasm-005d546a:wasm-function[1320]:0x12e340)\n    at forma_wasm.wasm.forma_wasm::Runtime::dispatch::h74a90eb908e122cf (wasm://wasm/forma_wasm.wasm-005d546a:wasm-function[861]:0x112f8f)\n    at forma_wasm.wasm.runtime_dispatch (wasm://wasm/forma_wasm.wasm-005d546a:wasm-function[836]:0x110c9f)\n    at forma_wasm.wasm.runtime_dispatch multivalue shim (wasm://wasm/forma_wasm.wasm-005d546a:wasm-function[1646]:0x135df3)\n    at Runtime.dispatch (file:///tmp/forma63/bindings/browser/pkg/forma_wasm.js:111:30)\n    at Object.dispatch (file:///tmp/forma63/bindings/browser/index.js:111:41)\n    at run (file:///tmp/forma63/scripts/validate-grasp-feasibility.mjs:45:16)"
+}

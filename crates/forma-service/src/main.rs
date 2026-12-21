@@ -87,7 +87,7 @@ async fn serve(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
         .map(storage::Store::recover_jobs)
         .transpose()?
         .unwrap_or_default();
-    let (app, worker) = http::router(actual_port, origins, store, jobs, executor);
+    let (app, worker, stop_agent) = http::router(actual_port, origins, store, jobs, executor);
     println!(
         "{}",
         serde_json::json!({"status":"ready","endpoint":format!("http://127.0.0.1:{actual_port}"),"protocol_version":"1"})
@@ -111,6 +111,7 @@ async fn serve(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
         })
         .await;
     shutdown.store(true, Ordering::Relaxed);
+    stop_agent();
     if let Some(worker) = worker {
         let _ = worker.join();
     }
@@ -127,15 +128,51 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     if args.first().is_some_and(|s| s == "serve") {
         return serve(&args[1..]).await;
     }
-    if args.first().is_some_and(|s| s == "execute") {
+    if args.first().is_some_and(|s| s == "interactive") {
         #[cfg(feature = "mujoco")]
         {
+            return physics::interactive(&args[1..]);
+        }
+        #[cfg(not(feature = "mujoco"))]
+        {
+            return Err("Build forma-service with --features mujoco for native execution".into());
+        }
+    }
+    if args
+        .first()
+        .is_some_and(|s| matches!(s.as_str(), "execute" | "stream" | "rolling"))
+    {
+        #[cfg(feature = "mujoco")]
+        {
+            if args[0] == "rolling" {
+                return physics::rolling(&args[1..]);
+            }
+            if args[0] == "stream" {
+                return physics::stream(&args[1..]);
+            }
             return physics::execute(&args[1..]);
         }
         #[cfg(not(feature = "mujoco"))]
         {
             return Err("Build forma-service with --features mujoco for native execution".into());
         }
+    }
+    if args.as_slice() == ["factory"] {
+        let mut input = String::new();
+        io::stdin().read_to_string(&mut input)?;
+        println!("{}", forma_core::factory::run_json(&input));
+        return Ok(());
+    }
+    if args.as_slice() == ["audit-lifecycle"] {
+        let mut input = String::new();
+        io::stdin().read_to_string(&mut input)?;
+        println!("{}", forma_core::lifecycle::audit_json(&input)?);
+        return Ok(());
+    }
+    if args.as_slice() == ["plan-production"] {
+        let order: forma_core::production::Order = serde_json::from_reader(io::stdin().lock())?;
+        println!("{}", serde_json::to_string(&order.plan()?)?);
+        return Ok(());
     }
     if args.as_slice() == ["eco-evaluate"] {
         #[derive(serde::Deserialize)]
@@ -156,7 +193,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let valid = matches!(args.as_slice(), [mode, _] if mode == "import-oi")
         || matches!(args.as_slice(), [mode] if mode == "validate");
     if !valid {
-        return Err("Usage: forma-service serve [--port 0] [--allow-origin http://localhost:5173] | import-oi <scene-id> | validate | eco-evaluate | package export/import (see docs/native-scene-packages.md) | execute <package.json> <task.json>".into());
+        return Err("Usage: forma-service serve [--port 0] [--allow-origin http://localhost:5173] | import-oi <scene-id> | validate | factory | audit-lifecycle | plan-production | eco-evaluate | package export/import (see docs/native-scene-packages.md) | execute or stream <package.json> <task.json> | rolling new or resume <package.json> <tasks.json> <directory>".into());
     }
     let mut input = String::new();
     io::stdin().read_to_string(&mut input)?;

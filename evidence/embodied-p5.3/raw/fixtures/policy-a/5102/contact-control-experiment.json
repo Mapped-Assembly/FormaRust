@@ -1,0 +1,23 @@
+{
+  "source_configuration_sha256": "f24a126813350497e01d3fdb17017668e063137a9b56b5ed43c2d633b88a19f6",
+  "configuration_sha256": "9c326baf80360cafc60a4f5acebcf28136ff0a7fd6a979ee0aa0f1e8c7ff0d58",
+  "closing_action": "close_gripper",
+  "opening_action": "open_gripper",
+  "policy": {
+    "maximum_force_n": 5.0,
+    "approach_rate_fraction": 0.2,
+    "unload_rate_fraction": 1.0,
+    "penetration_stop_fraction": 0.5,
+    "opening_targets": {
+      "gripper": 85.0
+    }
+  },
+  "source_unchanged": true,
+  "physical_limits": {
+    "penetration_mm": 3.0,
+    "joint_linear_mm": 1.0,
+    "joint_angular_degree": 1.0,
+    "check_gravity_at_neutral": true
+  },
+  "note": "Experimental policy, not a validated default. Legacy task files retain original pins."
+}

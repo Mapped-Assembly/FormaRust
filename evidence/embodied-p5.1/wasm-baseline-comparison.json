@@ -1,0 +1,50 @@
+[
+  {
+    "seed": 5101,
+    "receipts_exact_match": true,
+    "final_frame_exact_match": true,
+    "fault_time_s": 5.053999999999665
+  },
+  {
+    "seed": 5104,
+    "receipts_exact_match": true,
+    "final_frame_exact_match": true,
+    "fault_time_s": 4.583999999999717
+  },
+  {
+    "seed": 5105,
+    "receipts_exact_match": true,
+    "final_frame_exact_match": true,
+    "fault_time_s": 4.881999999999684
+  },
+  {
+    "seed": 5107,
+    "receipts_exact_match": true,
+    "final_frame_exact_match": true,
+    "fault_time_s": 3.989999999999782
+  },
+  {
+    "seed": 5108,
+    "receipts_exact_match": true,
+    "final_frame_exact_match": true,
+    "fault_time_s": 4.4539999999997315
+  },
+  {
+    "seed": 5109,
+    "receipts_exact_match": true,
+    "final_frame_exact_match": true,
+    "fault_time_s": 4.005999999999781
+  },
+  {
+    "seed": 5110,
+    "receipts_exact_match": true,
+    "final_frame_exact_match": true,
+    "fault_time_s": 4.459999999999731
+  },
+  {
+    "seed": 5111,
+    "receipts_exact_match": true,
+    "final_frame_exact_match": true,
+    "fault_time_s": 3.365999999999851
+  }
+]

@@ -1,0 +1,10 @@
+{
+  "base": "0b9fed0fc546b5195a2af2a114da127c1b86a108",
+  "policy": "619c297438390224271ad559f3f4d8d4c92cfac999959a3d6b6256e435f0da0d",
+  "parent": "ac9cd2de795f5b7b5c82d9a2ec1570efebd3ecc2128f193ce1775a4f8b6a6bc1",
+  "probes": 6,
+  "work": 1,
+  "calls": 2,
+  "cases": "2a9a5a221061d6aec8683af1f837d23350017dd26048a4ef29b1258dce04dc7e",
+  "instrument": "7212b882d83d08241b24c1ef048b9aec46280ef2f887a6b2426d7ee7b23b5839"
+}

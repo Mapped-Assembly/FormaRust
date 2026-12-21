@@ -1,0 +1,146 @@
+Diff in /tmp/forma65/crates/forma-core/src/execution.rs:491:
+         for action in &definitions {
+             let pinned = &config["contact_control"][&action.action_id];
+             if let Some(policy) = &action.completion.contact_control {
+[31m-                if serde_json::from_value::<ContactControl>(pinned.clone()).ok().as_ref() != Some(policy)
+(B[m[32m+                if serde_json::from_value::<ContactControl>(pinned.clone())
+(B[m[32m+                    .ok()
+(B[m[32m+                    .as_ref()
+(B[m[32m+                    != Some(policy)
+(B[m                     || config["physical_limits"]["penetration_mm"]
+                         .as_f64()
+                         .is_none_or(|v| !v.is_finite() || v <= 0.0)
+Diff in /tmp/forma65/crates/forma-core/src/grasp.rs:455:
+         if receipt_status == "faulted" {
+             // A controller deadline can stop a valid-state run without a
+             // rejected physics sample. Do not invent a physical collision.
+[31m-            status = if physical_fault {"predicted_physical_fault"} else {"preview_action_not_completed"};
+(B[m[32m+            status = if physical_fault {
+(B[m[32m+                "predicted_physical_fault"
+(B[m[32m+            } else {
+(B[m[32m+                "preview_action_not_completed"
+(B[m[32m+            };
+(B[m             break;
+         }
+         if receipt_status != "completed" {
+Diff in /tmp/forma65/crates/forma-core/tests/contact-control.rs:189:
+ 
+ #[test]
+ fn integer_policy_numbers_match_equivalent_typed_machine_policy() {
+[31m-    assert!(build_with(true,false,|c,_|{
+(B[m[31m-        c["contact_control"]["maximum_force_n"]=json!(2);
+(B[m[31m-        c["contact_control"]["opening_targets"]["jaw"]=json!(10);
+(B[m[31m-    }).is_ok());
+(B[m[32m+    assert!(build_with(true, false, |c, _| {
+(B[m[32m+        c["contact_control"]["maximum_force_n"] = json!(2);
+(B[m[32m+        c["contact_control"]["opening_targets"]["jaw"] = json!(10);
+(B[m[32m+    })
+(B[m[32m+    .is_ok());
+(B[m }
+ #[test]
+ fn empty_grasp_times_out_without_claiming_success() {
+Diff in /tmp/forma65/crates/forma-core/tests/grasp-feasibility.rs:193:
+ }
+ #[test]
+ fn regulated_release_deadline_is_not_mislabeled_as_physical_fault() {
+[31m-    use sha2::{Digest,Sha256};
+(B[m[31m-    let (original,mut config,request,goal)=fixture();
+(B[m[31m-    let mut package:Value=serde_json::from_str(include_str!("../../../fixtures/grasp-gantry/machine-package.json")).unwrap();
+(B[m[31m-    let opening=package["actions"].as_array().unwrap().iter().find(|a|a["action_id"]=="open_gripper").unwrap()["targets"].clone();
+(B[m[31m-    let policy=json!({"maximum_force_n":15.0,"approach_rate_fraction":0.4,
+(B[m[32m+    use sha2::{Digest, Sha256};
+(B[m[32m+    let (original, mut config, request, goal) = fixture();
+(B[m[32m+    let mut package: Value = serde_json::from_str(include_str!(
+(B[m[32m+        "../../../fixtures/grasp-gantry/machine-package.json"
+(B[m[32m+    ))
+(B[m[32m+    .unwrap();
+(B[m[32m+    let opening = package["actions"]
+(B[m[32m+        .as_array()
+(B[m[32m+        .unwrap()
+(B[m[32m+        .iter()
+(B[m[32m+        .find(|a| a["action_id"] == "open_gripper")
+(B[m[32m+        .unwrap()["targets"]
+(B[m[32m+        .clone();
+(B[m[32m+    let policy = json!({"maximum_force_n":15.0,"approach_rate_fraction":0.4,
+(B[m         "unload_rate_fraction":0.000001,"penetration_stop_fraction":0.65,"opening_targets":opening});
+[31m-    config["contact_control"]=json!({"close_gripper":policy});
+(B[m[31m-    let action=package["actions"].as_array_mut().unwrap().iter_mut().find(|a|a["action_id"]=="close_gripper").unwrap();
+(B[m[31m-    action["completion"]["contact_control"]=policy;
+(B[m[31m-    action["completion"]["timeout_s"]=json!(0.2);
+(B[m[31m-    action["completion"]["dwell_s"]=json!(0.01);
+(B[m[31m-    package["adapter"]["configuration_sha256"]=json!(format!("{:x}",Sha256::digest(serde_json::to_vec(&config).unwrap())));
+(B[m[31m-    let execution=Execution::interactive(&package,&config,0.002,
+(B[m[32m+    config["contact_control"] = json!({"close_gripper":policy});
+(B[m[32m+    let action = package["actions"]
+(B[m[32m+        .as_array_mut()
+(B[m[32m+        .unwrap()
+(B[m[32m+        .iter_mut()
+(B[m[32m+        .find(|a| a["action_id"] == "close_gripper")
+(B[m[32m+        .unwrap();
+(B[m[32m+    action["completion"]["contact_control"] = policy;
+(B[m[32m+    action["completion"]["timeout_s"] = json!(0.2);
+(B[m[32m+    action["completion"]["dwell_s"] = json!(0.01);
+(B[m[32m+    package["adapter"]["configuration_sha256"] = json!(format!(
+(B[m[32m+        "{:x}",
+(B[m[32m+        Sha256::digest(serde_json::to_vec(&config).unwrap())
+(B[m[32m+    ));
+(B[m[32m+    let execution = Execution::interactive(
+(B[m[32m+        &package,
+(B[m[32m+        &config,
+(B[m[32m+        0.002,
+(B[m         serde_json::from_value(original.snapshot()["feedback"].clone()).unwrap(),
+[31m-        goal.epoch.clone(),request.scope.axes.clone(),
+(B[m[31m-        config["interactive_actions"].as_array().unwrap().iter().map(|a|a.as_str().unwrap().into()).collect()).unwrap();
+(B[m[32m+        goal.epoch.clone(),
+(B[m[32m+        request.scope.axes.clone(),
+(B[m[32m+        config["interactive_actions"]
+(B[m[32m+            .as_array()
+(B[m[32m+            .unwrap()
+(B[m[32m+            .iter()
+(B[m[32m+            .map(|a| a.as_str().unwrap().into())
+(B[m[32m+            .collect(),
+(B[m[32m+    )
+(B[m[32m+    .unwrap();
+(B[m     struct Empty(Forecast);
+     impl Physics for Empty {
+[31m-        fn step(&mut self,c:&BTreeMap<String,f64>)->Result<Feedback,Error>{
+(B[m[31m-            let mut f=self.0.step(c)?;
+(B[m[31m-            f.observations.insert("contact_pairs_complete".into(),1.0);
+(B[m[31m-            f.observations.insert("body_contact_pairs_complete".into(),1.0);
+(B[m[32m+        fn step(&mut self, c: &BTreeMap<String, f64>) -> Result<Feedback, Error> {
+(B[m[32m+            let mut f = self.0.step(c)?;
+(B[m[32m+            f.observations.insert("contact_pairs_complete".into(), 1.0);
+(B[m[32m+            f.observations
+(B[m[32m+                .insert("body_contact_pairs_complete".into(), 1.0);
+(B[m             Ok(f)
+         }
+     }
+Diff in /tmp/forma65/crates/forma-core/tests/grasp-feasibility.rs:221:
+[31m-    let mut engine=Empty(Forecast{time:0.0,fault:false,contacts:false,calls:0});
+(B[m[31m-    let result=grasp::dynamic_preview(&execution,&config,&request,&goal,&targets(),&mut engine,&BTreeMap::new()).unwrap();
+(B[m[31m-    assert_eq!(result["status"],"preview_action_not_completed");
+(B[m[31m-    assert_eq!(result["stages"][2]["status"],"faulted");
+(B[m[32m+    let mut engine = Empty(Forecast {
+(B[m[32m+        time: 0.0,
+(B[m[32m+        fault: false,
+(B[m[32m+        contacts: false,
+(B[m[32m+        calls: 0,
+(B[m[32m+    });
+(B[m[32m+    let result = grasp::dynamic_preview(
+(B[m[32m+        &execution,
+(B[m[32m+        &config,
+(B[m[32m+        &request,
+(B[m[32m+        &goal,
+(B[m[32m+        &targets(),
+(B[m[32m+        &mut engine,
+(B[m[32m+        &BTreeMap::new(),
+(B[m[32m+    )
+(B[m[32m+    .unwrap();
+(B[m[32m+    assert_eq!(result["status"], "preview_action_not_completed");
+(B[m[32m+    assert_eq!(result["stages"][2]["status"], "faulted");
+(B[m     assert!(result["stages"][2]["fault_diagnostic"].is_null());
+[31m-    assert_eq!(execution.snapshot()["status"],"waiting_for_action");
+(B[m[32m+    assert_eq!(execution.snapshot()["status"], "waiting_for_action");
+(B[m }
+ #[test]
+ fn dynamic_uses_canonical_guard_and_preserves_authority() {

@@ -1,0 +1,17 @@
+{
+  "source_commit": "2d84302",
+  "agent_sha256": "f6ecaa761694cc05972cf4516d936a81bb79aa6278dd348a12555c83e69a6671",
+  "binary_sha256": "ecf8cc514189185e652ed12e2e7200433c39cf6008cbd4bde68dab6753299b73",
+  "applies_to": "A/5103–5112 and B/5101–5112",
+  "budget_mode": "between_provider_requests",
+  "model": "gpt-5.5",
+  "original_fixture_freeze": "freeze.json",
+  "approved_total_usd": 15,
+  "missing_usage_reserve_usd": 4,
+  "tests": [
+    "checks/goose-budget-gate-2.log",
+    "checks/goose-native-budget-agent.log",
+    "checks/budget-monitor-fix.json"
+  ],
+  "note": "Only host spending control and trace accounting changed; planning prompt, tools, physics, fixtures and evaluation remain unchanged. The two earlier interrupted A trials are preserved without reruns."
+}

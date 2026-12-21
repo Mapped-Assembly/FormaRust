@@ -1,0 +1,6 @@
+{
+  "passed": true,
+  "commands_replayed": 12,
+  "provider_calls": 0,
+  "comparison": "Full ordered receipts and scoped observations; exact integers, float abs 1e-8 / rel 1e-9"
+}

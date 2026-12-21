@@ -1,0 +1,35 @@
+{
+  "axes": {"south": [26.5, 100], "north": [26.5, 100], "trim": [22.5, 100], "seat": [34.5, 100]},
+  "units": {"southBlank": "southJaw", "northBlank": "northJaw", "ungraded": "shoe"},
+  "goal": {"fittedSet": 1},
+  "capabilities": [
+    {
+      "axis": "south", "machine": "southPress", "stroke": 16.5,
+      "inputs": {"southBlank": 1}, "outputs": {"southSet": 1}, "tools": {},
+      "contact": ["southTip", "southFace"],
+      "during": [["southTip", "southFace", 1], ["southFace", "southLimit", 1], ["body:southJaw:y_mm", -6, -4]],
+      "after": [["body:southJaw:y_mm", -6, -4]]
+    },
+    {
+      "axis": "north", "machine": "northPress", "stroke": 16.5,
+      "inputs": {"northBlank": 1}, "outputs": {"northSet": 1}, "tools": {},
+      "contact": ["northTip", "northFace"],
+      "during": [["northTip", "northFace", 1], ["northFace", "northLimit", 1], ["body:northJaw:y_mm", 12, 14]],
+      "after": [["body:northJaw:y_mm", 12, 14]]
+    },
+    {
+      "axis": "trim", "machine": "crossPress", "stroke": 12.5,
+      "inputs": {"offsetLot": 1}, "outputs": {"registered": 1}, "tools": {},
+      "contact": ["trimTip", "shoeFace"],
+      "during": [["trimTip", "shoeFace", 1], ["shoeFace", "offsetLimit", 1], ["body:shoe:y_mm", 7, 9]],
+      "after": [["body:shoe:y_mm", 7, 9]]
+    },
+    {
+      "axis": "seat", "machine": "fittingPress", "stroke": 24.5,
+      "inputs": {"southSet": 1, "northSet": 1, "registered": 1}, "outputs": {"fittedSet": 1}, "tools": {},
+      "contact": ["seatTip", "shoeFace"],
+      "during": [["seatTip", "shoeFace", 1], ["shoeFace", "southFace", 1], ["shoeFace", "northFace", 1], ["body:shoe:x_mm", 19, 21]],
+      "after": [["body:shoe:x_mm", 19, 21], ["body:southJaw:y_mm", -6, -4], ["body:northJaw:y_mm", 12, 14]]
+    }
+  ]
+}

@@ -1,4 +1,14 @@
 use forma_core::physics::{prepare, verify_asset};
+
+#[test]
+fn rewriting_verified_files_preserves_implicit_asset_identity() {
+    let config = serde_json::json!({"model":"model.xml","artifacts":[{"path":"meshes/jaw.stl"}]});
+    let prepared = prepare(&config, r#"<mujoco><compiler meshdir="meshes"/><asset><mesh file="jaw.stl"/></asset><worldbody><geom type="mesh" mesh="jaw"/></worldbody></mujoco>"#).unwrap();
+    let root = xmltree::Element::parse(prepared.xml.as_bytes()).unwrap();
+    let mesh = root.get_child("asset").unwrap().get_child("mesh").unwrap();
+    assert_eq!(mesh.attributes["name"], "jaw");
+    assert_eq!(mesh.attributes["file"], "asset_0.stl");
+}
 use serde_json::json;
 use sha2::{Digest, Sha256};
 

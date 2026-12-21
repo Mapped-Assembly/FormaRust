@@ -1,0 +1,8 @@
+{
+  "base": "d19b19b00cd58aa0aa3c68dd2643750369eecb6b",
+  "files": {
+    "scripts/change_policy.py": "cdaae176c68ee603d1b05f17820871cd625a20bea74afbceecb5975a97fb9fe5",
+    "fixtures/change/suite.json": "2df17c88ceaa6679dea8cb61975390c80e133d5746a783455eead63b3bf49e27",
+    "fixtures/commitment/freeze.json": "689ae7a9d9cd115f7b59c8333ca932560f59adeb8a5b98561ffd41237c932a8f"
+  }
+}

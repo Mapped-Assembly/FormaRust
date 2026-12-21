@@ -1,6 +1,7 @@
 """Build an offline Linux x86_64 demo from an explicitly pinned OI checkout."""
 from __future__ import annotations
 import argparse
+from email.parser import BytesParser
 import os
 import hashlib
 import json
@@ -12,6 +13,7 @@ import shutil
 import subprocess
 import tarfile
 import tempfile
+import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -28,6 +30,30 @@ def run(*args: str, cwd: Path = ROOT) -> str:
         raise
 
 
+def build_client(wheels: Path, openforma_version: str | None) -> dict[str, str]:
+    """Build a clean client and record the pin and identity of the actual wheel."""
+    with tempfile.TemporaryDirectory() as work:
+        source = Path(work) / "client"
+        shutil.copytree(ROOT / "python", source, ignore=shutil.ignore_patterns("__pycache__", "*.egg-info", "build", "dist"))
+        requirement = source / "forma_client/openforma.txt"
+        if openforma_version is not None:
+            if not re.fullmatch(r"[0-9]+(?:[.][0-9]+){2}(?:[+][a-z0-9]+(?:[.][a-z0-9]+)*)?", openforma_version):
+                raise ValueError("Expected a canonical OpenForma release or preview version")
+            requirement.write_text(f"openforma=={openforma_version}\n", encoding="ascii")
+        pin = requirement.read_text("ascii").strip().removeprefix("openforma==")
+        run(sys.executable, "-m", "pip", "wheel", "--no-deps", "--wheel-dir", str(wheels.resolve()), str(source))
+    wheel, = wheels.glob("forma_rust_client-*.whl")
+    with zipfile.ZipFile(wheel) as archive:
+        path, = [name for name in archive.namelist() if name.endswith(".dist-info/METADATA")]
+        metadata = BytesParser().parsebytes(archive.read(path))
+        if (metadata["Name"] != "forma-rust-client" or
+                archive.read("forma_client/openforma.txt").decode("ascii").strip() != f"openforma=={pin}" or
+                not metadata["Version"].endswith("+openforma." + pin.replace("+", ".local."))):
+            raise RuntimeError("Client wheel does not match its authoring pin")
+    return {"version": metadata["Version"], "openforma_version": pin,
+            "sha256": hashlib.sha256(wheel.read_bytes()).hexdigest()}
+
+
 def main() -> None:
     """Build the binary, locked UI and wheel, recording exact source fingerprints."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -38,7 +64,10 @@ def main() -> None:
     parser.add_argument("--workspace-openforma-revision", help="Include the general passive workspace launcher and this exact OpenForma commit")
     parser.add_argument("--openforma-wheel", type=Path, help="Exact locally built OpenForma release wheel")
     parser.add_argument("--openforma-version", help="Exact OpenForma version to validate in the bundled client")
+    parser.add_argument("--embodied-agent", action="store_true", help="Bundle the optional Goose runner and verified SO-101 example")
     args = parser.parse_args()
+    if args.embodied_agent and not args.workspace_openforma_revision:
+        parser.error("The agent requires a workspace bundle")
     if args.agent_openforma_revision:
         parser.error("The duplicate execution demo is retired; use the FormaRust WASM UI or forma-service execute")
     if bool(args.openforma_wheel) != bool(args.openforma_version):
@@ -46,8 +75,6 @@ def main() -> None:
     if args.openforma_wheel and not args.workspace_openforma_revision:
         parser.error("Release wheels require a general workspace bundle")
     if args.openforma_wheel:
-        import zipfile
-        from email.parser import BytesParser
         with zipfile.ZipFile(args.openforma_wheel) as wheel:
             metadata_paths = [name for name in wheel.namelist() if name.endswith('.dist-info/METADATA')]
             if len(metadata_paths) != 1:
@@ -73,19 +100,24 @@ def main() -> None:
     # The wheel is a build-time source of the pinned engine, not a user runtime.
     from importlib.metadata import distribution
     mujoco = distribution("mujoco")
-    if mujoco.version != "3.3.7":
-        parser.error("Packaging requires the pinned build dependency mujoco==3.3.7")
+    if mujoco.version != "4.1.0":
+        parser.error("Packaging requires the pinned build dependency mujoco==4.1.0")
+    wasm_pin = json.loads((ROOT / "bindings/browser/package.json").read_text())["dependencies"]["@mujoco/mujoco"]
+    if wasm_pin != mujoco.version:
+        parser.error("Native and browser MuJoCo versions must match")
     engine = Path(mujoco.locate_file("mujoco"))
     with tempfile.TemporaryDirectory() as link_directory:
         link = Path(link_directory)
         if os.name == "nt":
-            # mujoco-rs links against the import library supplied by the SDK.
+            # The native service links against the import library supplied by the SDK.
             if not os.environ.get("MUJOCO_DYNAMIC_LINK_DIR"):
-                parser.error("Windows builds require MUJOCO_DYNAMIC_LINK_DIR containing the MuJoCo 3.3.7 SDK import library")
+                parser.error("Windows builds require MUJOCO_DYNAMIC_LINK_DIR containing the MuJoCo 4.1.0 SDK import library")
         else:
-            shutil.copy2(engine / "libmujoco.so.3.3.7", link / "libmujoco.so")
+            shutil.copy2(engine / "libmujoco.so.4.1.0", link / "libmujoco.so")
             os.environ["MUJOCO_DYNAMIC_LINK_DIR"] = str(link)
         run("cargo", "build", "--locked", "--release", "-p", "forma-service", "--features", "mujoco")
+    if args.embodied_agent:
+        run("cargo", "build", "--locked", "--release", "--manifest-path", "spikes/goose/Cargo.toml", "--bin", "live_reasoning", "-j", "2")
     bash = "bash"
     if os.name == "nt":
         # Git may resolve from cmd/, bin/, or mingw64/bin/ depending on PATH.
@@ -116,7 +148,7 @@ def main() -> None:
             shutil.copy2(engine / "mujoco.dll", bundle / "bin/mujoco.dll")
         else:
             (bundle / "lib").mkdir()
-            shutil.copy2(engine / "libmujoco.so.3.3.7", bundle / "lib/libmujoco.so.3.3.7")
+            shutil.copy2(engine / "libmujoco.so.4.1.0", bundle / "lib/libmujoco.so.4.1.0")
             run("patchelf", "--set-rpath", "$ORIGIN/../lib", str(bundle / "bin/forma-service"))
         # Keep the exact bindings for installed headless parity acceptance too.
         shutil.copytree(ROOT / "bindings/browser", bundle / "runtime",
@@ -126,18 +158,14 @@ def main() -> None:
                 destination = bundle / "licenses/mujoco" / Path(entry).name
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(mujoco.locate_file(entry), destination)
+        if args.embodied_agent:
+            shutil.copy2(ROOT / ("spikes/goose/target/release/live_reasoning" + suffix), bundle / ("bin/live_reasoning" + suffix))
+            run(sys.executable, "scripts/prepare-embodied-p56.py", str(bundle / "agent"), "--workspace-example")
+            shutil.copy2(ROOT / "scripts/evaluate-embodied-session.py", bundle / "agent/evaluate.py")
+            shutil.copy2(ROOT / "docs/embodied-p13-workspace.md", bundle / "agent/README.md")
         shutil.copytree(oi / "dist", bundle / "ui")
         shutil.copytree(ROOT / "fixtures", bundle / "fixtures")
-        client_source = ROOT / "python"
-        if args.openforma_wheel:
-            client_source = Path(work) / "client"
-            shutil.copytree(ROOT / "python", client_source, ignore=shutil.ignore_patterns("__pycache__", "*.egg-info"))
-            adapter = client_source / "forma_client/authoring.py"
-            source, count = re.subn(r'^SUPPORTED_OPENFORMA = .*$', 'SUPPORTED_OPENFORMA = ' + json.dumps(args.openforma_version), adapter.read_text(), flags=re.MULTILINE)
-            if count != 1:
-                raise RuntimeError("Expected one exact adapter compatibility pin")
-            adapter.write_text(source)
-        run(sys.executable, "-m", "pip", "wheel", "--no-deps", "--wheel-dir", str(bundle / "wheels"), str(client_source))
+        client = build_client(bundle / "wheels", args.openforma_version)
         if native_revision:
             shutil.copy2(ROOT / "scripts/forma_bootstrap.py", bundle / "forma_bootstrap.py")
             shutil.copy2(ROOT / "scripts/forma_portable.py", bundle / "forma_portable.py")
@@ -159,11 +187,12 @@ def main() -> None:
         digest = hashlib.sha256()
         for path in sources:
             digest.update(str(path.relative_to(ROOT)).encode() + b"\0" + path.read_bytes())
-        manifest = {"forma_version": "0.1.0", "protocol": "1", "oi_revision": args.oi_revision, "forma_source_sha256": digest.hexdigest(), "cargo_lock_sha256": hashlib.sha256((ROOT / "Cargo.lock").read_bytes()).hexdigest(), "rustc": run("rustc", "--version"), "platform": platform.platform(), "libc": platform.libc_ver(), "history": "reset on reopen"}
+        manifest = {"forma_version": "0.2.0", "protocol": "1", "oi_revision": args.oi_revision, "forma_source_sha256": digest.hexdigest(), "cargo_lock_sha256": hashlib.sha256((ROOT / "Cargo.lock").read_bytes()).hexdigest(), "rustc": run("rustc", "--version"), "platform": platform.platform(), "libc": platform.libc_ver(), "history": "reset on reopen"}
+        manifest["python_client"] = client
         manifest["runtime"] = {
             "forma_revision": run("git", "rev-parse", "HEAD"),
             "native_features": ["mujoco"], "native_mujoco": mujoco.version,
-            "wasm_mujoco_package": json.loads((ROOT / "bindings/browser/package.json").read_text())["dependencies"]["@mujoco/mujoco"],
+            "wasm_mujoco_package": wasm_pin,
             "wasm_bindgen": run("wasm-bindgen", "--version"),
             "node": run("node", "--version"),
             "wasm_sha256": wasm_digest,
@@ -172,12 +201,15 @@ def main() -> None:
         if args.workspace_openforma_revision:
             manifest["workspace_launcher"] = {"version": 1, "python": f"{sys.version_info.major}.{sys.version_info.minor}",
                 "openforma_revision": args.workspace_openforma_revision, "startup": "passive", "platform": "windows-x86_64" if os.name == "nt" else "linux-x86_64"}
+        if args.embodied_agent:
+            manifest["embodied_agent"] = {"version": 1, "runner": "live_reasoning", "scene": "so101-manipulation",
+                "lock_sha256": hashlib.sha256((ROOT / "spikes/goose/Cargo.lock").read_bytes()).hexdigest()}
         if args.openforma_wheel:
             manifest["openforma_release"] = {"version": args.openforma_version,
                 "wheel_sha256": hashlib.sha256(args.openforma_wheel.read_bytes()).hexdigest()}
         manifest["runtime"]["files"] = {
             path.relative_to(bundle).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
-            for folder in ("bin", "lib", "runtime", "ui")
+            for folder in ("bin", "lib", "runtime", "ui", "agent")
             for path in sorted((bundle / folder).rglob("*")) if path.is_file()
         }
         (bundle / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")

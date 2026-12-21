@@ -1,0 +1,127 @@
+[
+  {
+    "id": "gantry-unobstructed",
+    "fixture": "/home/isayah/forma-p54/attempt-3/fixtures/gantry",
+    "parameters": {
+      "u": 300,
+      "v": 0,
+      "w": 120
+    }
+  },
+  {
+    "id": "support-contact",
+    "fixture": "/home/isayah/forma-p54/attempt-3/fixtures/gantry",
+    "parameters": {
+      "u": 120,
+      "v": 0,
+      "w": 120
+    }
+  },
+  {
+    "id": "obstructed-intermediate",
+    "fixture": "/home/isayah/forma-p54/attempt-3/fixtures/gantry-obstacle",
+    "parameters": {
+      "u": 320,
+      "v": 0,
+      "w": 120
+    }
+  },
+  {
+    "id": "alternative-around",
+    "fixture": "/home/isayah/forma-p54/attempt-3/fixtures/gantry-obstacle",
+    "parameters": {
+      "u": 320,
+      "v": 0,
+      "w": 120
+    },
+    "setup": [
+      {
+        "u": 120,
+        "v": -140,
+        "w": 120
+      },
+      {
+        "u": 320,
+        "v": -140,
+        "w": 120
+      }
+    ]
+  },
+  {
+    "id": "robot-self-collision",
+    "fixture": "/home/isayah/forma-p54/attempt-3/fixtures/gantry-self",
+    "parameters": {
+      "u": 120,
+      "v": 140,
+      "w": 120
+    }
+  },
+  {
+    "id": "unreachable-endpoint",
+    "fixture": "/home/isayah/forma-p54/attempt-3/fixtures/gantry",
+    "parameters": null,
+    "position_scene_m": [
+      5,
+      5,
+      5
+    ]
+  },
+  {
+    "id": "stale-revision",
+    "fixture": "/home/isayah/forma-p54/attempt-3/fixtures/gantry",
+    "parameters": {
+      "u": 200,
+      "v": 0,
+      "w": 120
+    },
+    "reject": "stale"
+  },
+  {
+    "id": "unauthorized-action",
+    "fixture": "/home/isayah/forma-p54/attempt-3/fixtures/gantry",
+    "parameters": {
+      "u": 200,
+      "v": 0,
+      "w": 120
+    },
+    "reject": "unauthorized"
+  },
+  {
+    "id": "preview-step-budget",
+    "fixture": "/home/isayah/forma-p54/attempt-3/fixtures/gantry-budget",
+    "parameters": {
+      "u": 120,
+      "v": 140,
+      "w": 120
+    },
+    "budget": true
+  },
+  {
+    "id": "held-failure-5101",
+    "fixture": "/home/isayah/forma-p53-v3/experiments/fixtures/hold-2n/fixture-00",
+    "parameters": null,
+    "session": "/home/isayah/forma-p53-v3/inputs/sessions/session-00.json",
+    "lift": true
+  },
+  {
+    "id": "held-reference-5105",
+    "fixture": "/home/isayah/forma-p53-v3/experiments/fixtures/hold-2n/fixture-02",
+    "parameters": null,
+    "session": "/home/isayah/forma-p53-v3/inputs/sessions/session-12.json",
+    "lift": true
+  },
+  {
+    "id": "held-gantry-reference",
+    "fixture": "/home/isayah/forma-p53-v3/experiments/fixtures/hold-2n/fixture-12",
+    "parameters": null,
+    "session": "/home/isayah/forma-p53-v3/inputs/sessions/session-20.json",
+    "lift": true
+  },
+  {
+    "id": "carried-payload-collision",
+    "fixture": "/home/isayah/forma-p54/attempt-3/fixtures/carried-payload-obstacle",
+    "parameters": null,
+    "session": "/home/isayah/forma-p53-v3/inputs/sessions/session-20.json",
+    "lift": true
+  }
+]

@@ -1,0 +1,317 @@
+{
+  "id": "gantry-empty-space",
+  "expected": "unlabelled",
+  "passed": true,
+  "trace": [
+    {
+      "command": {
+        "op": "set_gripper",
+        "action": {
+          "request_id": "ref-9",
+          "epoch": "gantry",
+          "expected_revision": 0,
+          "action_id": "open_gripper",
+          "parameters": {}
+        },
+        "record_observations": true
+      },
+      "receipt": {
+        "action_id": "open_gripper",
+        "error": null,
+        "feedback_valid": true,
+        "request_id": "ref-9",
+        "runtime_revision": 102,
+        "status": "completed",
+        "time_s": 0.20200000000000015
+      }
+    },
+    {
+      "command": {
+        "op": "move_end_effector",
+        "action": {
+          "request_id": "ref-13",
+          "epoch": "gantry",
+          "expected_revision": 102,
+          "action_id": "arm_joints",
+          "parameters": {}
+        },
+        "record_observations": true,
+        "position_scene_m": [
+          0.22,
+          0.07,
+          -0.025
+        ],
+        "tool_z_scene": [
+          0,
+          1,
+          0
+        ]
+      },
+      "receipt": {
+        "action_id": "arm_joints",
+        "error": null,
+        "feedback_valid": true,
+        "request_id": "ref-13",
+        "runtime_revision": 1455,
+        "status": "completed",
+        "time_s": 2.9059999999999016
+      }
+    },
+    {
+      "command": {
+        "op": "move_end_effector",
+        "action": {
+          "request_id": "ref-13",
+          "epoch": "gantry",
+          "expected_revision": 102,
+          "action_id": "arm_joints",
+          "parameters": {}
+        },
+        "record_observations": true,
+        "position_scene_m": [
+          0.22,
+          0.07,
+          -0.025
+        ],
+        "tool_z_scene": [
+          0,
+          1,
+          0
+        ]
+      },
+      "receipt": {
+        "action_id": "arm_joints",
+        "error": null,
+        "feedback_valid": true,
+        "request_id": "ref-13",
+        "runtime_revision": 1455,
+        "status": "completed",
+        "time_s": 2.9059999999999016
+      }
+    },
+    {
+      "command": {
+        "op": "move_end_effector",
+        "action": {
+          "request_id": "ref-21",
+          "epoch": "gantry",
+          "expected_revision": 1455,
+          "action_id": "arm_joints",
+          "parameters": {}
+        },
+        "record_observations": true,
+        "position_scene_m": [
+          0.22,
+          0.015,
+          -0.025
+        ],
+        "tool_z_scene": [
+          0,
+          1,
+          0
+        ]
+      },
+      "receipt": {
+        "action_id": "arm_joints",
+        "error": null,
+        "feedback_valid": true,
+        "request_id": "ref-21",
+        "runtime_revision": 2244,
+        "status": "completed",
+        "time_s": 4.481999999999728
+      }
+    },
+    {
+      "command": {
+        "op": "move_end_effector",
+        "action": {
+          "request_id": "ref-21",
+          "epoch": "gantry",
+          "expected_revision": 1455,
+          "action_id": "arm_joints",
+          "parameters": {}
+        },
+        "record_observations": true,
+        "position_scene_m": [
+          0.22,
+          0.015,
+          -0.025
+        ],
+        "tool_z_scene": [
+          0,
+          1,
+          0
+        ]
+      },
+      "receipt": {
+        "action_id": "arm_joints",
+        "error": null,
+        "feedback_valid": true,
+        "request_id": "ref-21",
+        "runtime_revision": 2244,
+        "status": "completed",
+        "time_s": 4.481999999999728
+      }
+    }
+  ],
+  "engine": "4.1.0",
+  "preview_origin": "before_closure",
+  "prediction": {
+    "contact_telemetry_complete": true,
+    "dynamic": {
+      "batches": 750,
+      "dynamic_grasp_verified": false,
+      "executed": false,
+      "limitations": [
+        "conditional isolated simulation",
+        "no lift or retention test",
+        "not a collision-free path or real-world certificate"
+      ],
+      "live_state_changed": false,
+      "maximum_batches": 750,
+      "maximum_physics_steps": 10000,
+      "maximum_simulated_seconds": 15,
+      "path_verified": false,
+      "physics_steps": 7485,
+      "preview_only": true,
+      "simulated_seconds": 14.970000000000368,
+      "stages": [
+        {
+          "fault_diagnostic": null,
+          "preview_time_s": 0.20199999999997775,
+          "stage": "opening",
+          "status": "completed",
+          "target_contact_completed": false
+        },
+        {
+          "fault_diagnostic": null,
+          "preview_time_s": 3.4099999999996244,
+          "stage": "reaching",
+          "status": "completed",
+          "target_contact_completed": false
+        },
+        {
+          "fault_diagnostic": null,
+          "preview_time_s": 14.970000000000368,
+          "stage": "closing",
+          "status": "accepted",
+          "target_contact_completed": false
+        }
+      ],
+      "status": "preview_budget_exhausted",
+      "integration_state_copy": "mjSTATE_INTEGRATION"
+    },
+    "dynamic_grasp_verified": false,
+    "epoch": "gantry",
+    "executed": false,
+    "first_bilateral_fraction": null,
+    "first_excess": null,
+    "first_robot_interference": {
+      "distance_m": -1.0408340855860843e-17,
+      "geometry_pair": [
+        "pad_a",
+        "pad_b"
+      ],
+      "geometry_pair_withheld": false,
+      "penetration_mm": 1.0408340855860843e-14,
+      "sample_index": 100
+    },
+    "ik": {
+      "direction_error": 0,
+      "executed": false,
+      "path_verified": false,
+      "position_error_m": 3.1277577079731745e-8,
+      "reachable": true,
+      "targets": {
+        "u": 100.00002999997,
+        "v": 25,
+        "w": 49.99999115191386
+      }
+    },
+    "last_sample_sides": [
+      false,
+      false
+    ],
+    "limitations": [
+      "object poses frozen",
+      "no dynamics or force prediction",
+      "no approach trajectory validation",
+      "first bilateral overlap is a candidate, not a stable grasp"
+    ],
+    "maximum_sampled_penetration_mm": 0.03988614907338671,
+    "maximum_samples": 101,
+    "object_environment_overlap_mm": 0.03988614907338671,
+    "open_pose_target_overlap": false,
+    "path_verified": false,
+    "penetration_limit_mm": 3,
+    "runtime_revision": 2244,
+    "samples": 101,
+    "sampling": "frozen_world_kinematic_closure",
+    "sides_seen": [
+      false,
+      false
+    ],
+    "status": "geometric_interference"
+  },
+  "latency_s": 2.310129369,
+  "goal": {
+    "epoch": "gantry",
+    "expected_revision": 2244,
+    "object_id": "cube",
+    "position_scene_m": [
+      0.1,
+      0.05,
+      -0.025
+    ],
+    "tool_z_scene": null,
+    "open_action_id": "open_gripper",
+    "open_parameters": {},
+    "close_action_id": "close_gripper",
+    "close_parameters": {
+      "position": 0
+    },
+    "dynamic": true
+  },
+  "read_only_full_state": true,
+  "repeat_identical": true,
+  "invalid_query_rejections": 5,
+  "matched_stages": [
+    {
+      "action_id": "open_gripper",
+      "error": null,
+      "feedback_valid": true,
+      "request_id": "matched-0",
+      "runtime_revision": 2346,
+      "status": "completed",
+      "time_s": 4.683999999999706
+    },
+    {
+      "action_id": "arm_joints",
+      "error": null,
+      "feedback_valid": true,
+      "request_id": "matched-1",
+      "runtime_revision": 3951,
+      "status": "completed",
+      "time_s": 7.891999999999353
+    },
+    {
+      "action_id": "close_gripper",
+      "error": "Action timed out without satisfying physical completion conditions",
+      "feedback_valid": true,
+      "request_id": "matched-2",
+      "runtime_revision": 9952,
+      "status": "timed_out",
+      "time_s": 19.891999999999854
+    }
+  ],
+  "actual": {
+    "action_id": "close_gripper",
+    "error": "Action timed out without satisfying physical completion conditions",
+    "feedback_valid": true,
+    "request_id": "matched-2",
+    "runtime_revision": 9952,
+    "status": "timed_out",
+    "time_s": 19.891999999999854
+  },
+  "actual_diagnostic": null
+}

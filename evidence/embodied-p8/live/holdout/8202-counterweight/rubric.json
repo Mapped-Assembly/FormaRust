@@ -1,0 +1,10 @@
+{
+  "seed": 8202,
+  "family": "counterweight",
+  "first": "part-d4f2",
+  "other": "part-c41a",
+  "stack": false,
+  "team": false,
+  "load": true,
+  "configuration_sha256": "07aff32428f1c70616cb16396efb6f0a09b44c83d778469fa9c6e9b9a0a22018"
+}

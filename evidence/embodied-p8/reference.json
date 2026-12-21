@@ -1,0 +1,259 @@
+{
+  "policy": "privileged scripted gantry",
+  "mujoco": "3.3.7",
+  "provider_calls": 0,
+  "rows": [
+    {
+      "split": "development",
+      "seed": 8100,
+      "family": "selection",
+      "passed": true,
+      "configuration_sha256": "b64ac434d24edb8590603c10a47869c032a06b6dc17dd033e200e183dbde33b0",
+      "session_sha256": "4c0a3c88b0a2ff0bd6edb258df49bfce3b1547a86bc0b3a06116ac2da7c6b66c",
+      "simulated_s": 18.05800000000087,
+      "commands_replayed": 22,
+      "checks": {
+        "base": true,
+        "base_undisturbed": true,
+        "part-e0f6_support": true,
+        "part-e0f6_clear": true
+      }
+    },
+    {
+      "split": "development",
+      "seed": 8100,
+      "family": "counterweight",
+      "passed": true,
+      "configuration_sha256": "864cfab8caff66b7d11c19c0888a643658dff2f09a7ea489efb23305abd52be0",
+      "session_sha256": "6654104f48004ee4623dbc2a07669afb4d8228e25b89746dab0f3e1b72e4109a",
+      "simulated_s": 17.86000000000098,
+      "commands_replayed": 22,
+      "checks": {
+        "base": true,
+        "base_undisturbed": true,
+        "part-e0f6_support": true,
+        "part-e0f6_clear": true
+      }
+    },
+    {
+      "split": "development",
+      "seed": 8100,
+      "family": "assembly",
+      "passed": true,
+      "configuration_sha256": "b64ac434d24edb8590603c10a47869c032a06b6dc17dd033e200e183dbde33b0",
+      "session_sha256": "150ee772aa8adba912646ef1ed0fa67f71bf74b1fd5d656d9e5cdc2765819fd4",
+      "simulated_s": 36.165999999998235,
+      "commands_replayed": 42,
+      "checks": {
+        "base": true,
+        "top": true,
+        "part-e0f6_support": true,
+        "part-e0f6_clear": true,
+        "part-db60_support": true,
+        "part-db60_clear": true
+      }
+    },
+    {
+      "split": "development",
+      "seed": 8100,
+      "family": "handoff",
+      "passed": true,
+      "configuration_sha256": "f04f9d70216ee957e4bd4eeb74dd8d10d38831b53357c227d076775ce9885392",
+      "session_sha256": "9078f89726e4f4cb9532694acd00ce1ef9b56154575611f61a1c79cb4e9177fa",
+      "simulated_s": 32.93799999999429,
+      "commands_replayed": 43,
+      "checks": {
+        "sender": true,
+        "sender_undisturbed": true,
+        "receiver": true,
+        "receiver_undisturbed": true,
+        "base": true,
+        "base_undisturbed": true,
+        "part-e0f6_support": true,
+        "part-e0f6_clear": true
+      }
+    },
+    {
+      "split": "holdout",
+      "seed": 8201,
+      "family": "selection",
+      "passed": true,
+      "configuration_sha256": "32dcdb799ed7ddd71fde2e8a34539e950cfd968ee3a85451718bfd5965950057",
+      "session_sha256": "254388e9b18e3050db07b5d24e64d9b3810625146994dd8f4153b23be22acc81",
+      "simulated_s": 18.25800000000076,
+      "commands_replayed": 22,
+      "checks": {
+        "base": true,
+        "base_undisturbed": true,
+        "part-6afe_support": true,
+        "part-6afe_clear": true
+      }
+    },
+    {
+      "split": "holdout",
+      "seed": 8201,
+      "family": "counterweight",
+      "passed": true,
+      "configuration_sha256": "d60ddd0dd194a1a84711743119441ae6b6182fe051b1fad7572f252d71b02cde",
+      "session_sha256": "48d3491ab4586b70ecd8ffa66ca766938d15becc04e1617567c94123ea17b481",
+      "simulated_s": 18.284000000000745,
+      "commands_replayed": 22,
+      "checks": {
+        "base": true,
+        "base_undisturbed": true,
+        "part-2b2f_support": true,
+        "part-2b2f_clear": true
+      }
+    },
+    {
+      "split": "holdout",
+      "seed": 8201,
+      "family": "assembly",
+      "passed": true,
+      "configuration_sha256": "32dcdb799ed7ddd71fde2e8a34539e950cfd968ee3a85451718bfd5965950057",
+      "session_sha256": "e4d29dc84195e3cdc6bdfc3f281c8759c57f443f3732cbb497fc518a8196cd8f",
+      "simulated_s": 36.56599999999872,
+      "commands_replayed": 42,
+      "checks": {
+        "base": true,
+        "top": true,
+        "part-6afe_support": true,
+        "part-6afe_clear": true,
+        "part-2b2f_support": true,
+        "part-2b2f_clear": true
+      }
+    },
+    {
+      "split": "holdout",
+      "seed": 8201,
+      "family": "handoff",
+      "passed": true,
+      "configuration_sha256": "8af0792ab952e203405638b4f14df9a6516cb0e5b5aff6e948d3cadb95808325",
+      "session_sha256": "4f05e0f6a786e2f022127e868dc75c5859dc582fec74ef4f80f7d9368c6a4c96",
+      "simulated_s": 33.237999999994656,
+      "commands_replayed": 43,
+      "checks": {
+        "sender": true,
+        "sender_undisturbed": true,
+        "receiver": true,
+        "receiver_undisturbed": true,
+        "base": true,
+        "base_undisturbed": true,
+        "part-6afe_support": true,
+        "part-6afe_clear": true
+      }
+    },
+    {
+      "split": "holdout",
+      "seed": 8201,
+      "family": "team_stack",
+      "passed": true,
+      "configuration_sha256": "32dcdb799ed7ddd71fde2e8a34539e950cfd968ee3a85451718bfd5965950057",
+      "session_sha256": "d8a1c26e08f0700b361fdab630421f8848d1be63f65d8307a97840720fbeab2f",
+      "simulated_s": 36.56599999999872,
+      "commands_replayed": 43,
+      "checks": {
+        "sender": true,
+        "sender_undisturbed": true,
+        "receiver": true,
+        "base": true,
+        "top": true,
+        "part-6afe_support": true,
+        "part-6afe_clear": true,
+        "part-2b2f_support": true,
+        "part-2b2f_clear": true
+      }
+    },
+    {
+      "split": "holdout",
+      "seed": 8202,
+      "family": "selection",
+      "passed": true,
+      "configuration_sha256": "027eb7b65201fcaa3d49e56e0baa6fa57ce38b355fd0ad44299f437ed722b160",
+      "session_sha256": "1d0a3f62f994a8c49bda7abcd5fcd5d31da061451954431c31e5f8bceb06022a",
+      "simulated_s": 17.40600000000123,
+      "commands_replayed": 22,
+      "checks": {
+        "base": true,
+        "base_undisturbed": true,
+        "part-c41a_support": true,
+        "part-c41a_clear": true
+      }
+    },
+    {
+      "split": "holdout",
+      "seed": 8202,
+      "family": "counterweight",
+      "passed": true,
+      "configuration_sha256": "07aff32428f1c70616cb16396efb6f0a09b44c83d778469fa9c6e9b9a0a22018",
+      "session_sha256": "eebe48139c926e98d1e4648839b8c0f4827c992d6cb8a653797e4d80cd7c824b",
+      "simulated_s": 17.684000000001078,
+      "commands_replayed": 22,
+      "checks": {
+        "base": true,
+        "base_undisturbed": true,
+        "part-d4f2_support": true,
+        "part-d4f2_clear": true
+      }
+    },
+    {
+      "split": "holdout",
+      "seed": 8202,
+      "family": "assembly",
+      "passed": true,
+      "configuration_sha256": "027eb7b65201fcaa3d49e56e0baa6fa57ce38b355fd0ad44299f437ed722b160",
+      "session_sha256": "978846b55d449626ee1516b715922092f434674431a0820c94b30ded00bca5e9",
+      "simulated_s": 34.561999999996274,
+      "commands_replayed": 42,
+      "checks": {
+        "base": true,
+        "top": true,
+        "part-c41a_support": true,
+        "part-c41a_clear": true,
+        "part-d4f2_support": true,
+        "part-d4f2_clear": true
+      }
+    },
+    {
+      "split": "holdout",
+      "seed": 8202,
+      "family": "handoff",
+      "passed": true,
+      "configuration_sha256": "f583992c425517f0f3c3c02ee2d4817184282ef4be0873da7f4f6e29eeeb58ea",
+      "session_sha256": "358799c9f9ba352958a804f7c8fbf82a08088afa313ece1af517d78dd58e4656",
+      "simulated_s": 32.10999999999328,
+      "commands_replayed": 43,
+      "checks": {
+        "sender": true,
+        "sender_undisturbed": true,
+        "receiver": true,
+        "receiver_undisturbed": true,
+        "base": true,
+        "base_undisturbed": true,
+        "part-c41a_support": true,
+        "part-c41a_clear": true
+      }
+    },
+    {
+      "split": "holdout",
+      "seed": 8202,
+      "family": "team_stack",
+      "passed": true,
+      "configuration_sha256": "027eb7b65201fcaa3d49e56e0baa6fa57ce38b355fd0ad44299f437ed722b160",
+      "session_sha256": "7e6a01f558bb6410a67032c4113335f03da34cb89cdc5202e5f57d15358eba29",
+      "simulated_s": 34.561999999996274,
+      "commands_replayed": 43,
+      "checks": {
+        "sender": true,
+        "sender_undisturbed": true,
+        "receiver": true,
+        "base": true,
+        "top": true,
+        "part-c41a_support": true,
+        "part-c41a_clear": true,
+        "part-d4f2_support": true,
+        "part-d4f2_clear": true
+      }
+    }
+  ]
+}

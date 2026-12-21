@@ -1,0 +1,12 @@
+{
+  "command": [
+    "/home/isayah/forma-p53-v3/venv/bin/python",
+    "/mnt/c/Users/isaya/code_projects/mapped-assembly/forma-rust/scripts/replay-embodied-session.py",
+    "/home/isayah/forma-p53-v3/repo/target/debug/forma-service",
+    "/home/isayah/forma-p56-live-02/live-B/5109/fixture",
+    "/home/isayah/forma-p56-live-02/live-B/5109/session.stdout",
+    "/home/isayah/forma-p56-live-02/live-B/5109/replay.json"
+  ],
+  "exit_code": 0,
+  "wall_s": 17.335960346000093
+}

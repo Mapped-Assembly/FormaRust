@@ -1,0 +1,15 @@
+{
+  "trial": "target-140",
+  "model": "gpt-5.5",
+  "goal_x_m": 0.15,
+  "exit_code": 0,
+  "wall_s": 6.528458674030844,
+  "command": [
+    "/tmp/forma-p3-goose-target/debug/live_reasoning",
+    "--execute",
+    "/tmp/forma-p3/target/debug/forma-service",
+    "/tmp/forma-p3-evidence/fixed/interactive-cell/machine-package.json",
+    "/tmp/forma-p3-evidence/fixed/interactive-cell/observation.json"
+  ],
+  "recovery_fixture": null
+}
