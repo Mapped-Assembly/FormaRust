@@ -53,6 +53,7 @@ def verify() -> None:
         ("guided-decomposition/restored.json", 3),
         ("guided-refinement/restored.json", 2),
         ("guided-refinement/fresh.json", 2),
+        ("guided-cad/source.json", 3),
     ):
         artifact = json.loads((evidence / run).read_bytes())["result"]["artifact"]
         assert not validate_domain(artifact)

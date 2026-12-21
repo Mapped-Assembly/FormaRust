@@ -238,6 +238,12 @@ fn supports_control_dispatch_even_when_model_lists_the_child_first() {
         &mut run,
         json!({"material":"glass","dimensions_mm":{"width":60,"height":40,"thickness":6}}),
     );
+    let components = run.cad_components().unwrap();
+    assert_eq!(
+        components.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(),
+        ["left", "right", "top"]
+    );
+    assert_eq!(components[2].supports, ["left", "right"]);
     let done = Run::restore(&run.turn()).unwrap().turn();
     assert_eq!(
         done["result"]["artifact"]["mechanical"]["spatial_relationships"]
@@ -268,6 +274,7 @@ fn missing_input_blocks_descendants_but_an_independent_part_can_finish() {
         &mut run,
         json!({"material":"steel","dimensions_mm":{"width":5,"height":20,"thickness":3}}),
     );
+    assert!(run.cad_components().is_err());
     let after = Run::restore(&run.turn()).unwrap().turn();
     assert_eq!(after["status"], "completed");
     assert!(after["result"]["artifact"].is_null());
@@ -314,6 +321,9 @@ fn partial_brief_locks_material_and_one_axis_across_a_failed_override() {
     assert_eq!(run.turn()["remaining_attempts"], 1);
     assert_eq!(run.turn()["assumptions"], json!({}));
     answer(&mut run, values);
+    let tray = run.cad_components().unwrap().remove(0);
+    assert_eq!(tray.material, "steel");
+    assert_eq!(tray.step().unwrap().1.extents_mm, [86., 60., 4.]);
     let result = Run::restore(&run.turn()).unwrap().turn()["result"].clone();
     let record = &result["assumptions"]["tray"];
     assert_eq!(record["fixed"], pending["next_action"]["inputs"]["fixed"]);

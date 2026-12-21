@@ -1,0 +1,522 @@
+{
+  "accepted": [
+    {
+      "reasons": {
+        "mechanical": "design the mechanical structure"
+      },
+      "scope": {
+        "biological_experiment": false,
+        "domains": [],
+        "electrical_control": false,
+        "fluid_network": false,
+        "mechanical_motion": false,
+        "physical_structure": true,
+        "wiring": false
+      }
+    },
+    {
+      "context": {
+        "geometric_requirements": [
+          "120 mm wide",
+          "80 mm high",
+          "8 mm thick"
+        ],
+        "loads": [
+          "brass sign"
+        ],
+        "manufacturing_constraints": [
+          "steel base",
+          "aluminum post",
+          "brass sign"
+        ],
+        "scope": "mechanical structure"
+      }
+    },
+    {
+      "components": [
+        {
+          "id": "base",
+          "material": "steel",
+          "source": "Start with a steel base 120 mm wide, 80 mm high and 8 mm thick"
+        },
+        {
+          "id": "aluminum_post",
+          "material": "aluminum",
+          "source": "Mount an aluminum post 30 mm wide, 90 mm high and 10 mm thick on the base"
+        },
+        {
+          "id": "brass_sign",
+          "material": "brass",
+          "source": "A brass sign 100 mm wide, 50 mm high and 3 mm thick sits on the post"
+        }
+      ],
+      "mounts": [
+        {
+          "parent_id": "base",
+          "supported_id": "aluminum_post"
+        },
+        {
+          "parent_id": "aluminum_post",
+          "supported_id": "brass_sign"
+        }
+      ]
+    },
+    {
+      "dimensions_mm": {
+        "height": 80,
+        "thickness": 8,
+        "width": 120
+      },
+      "material": "steel"
+    },
+    {
+      "dimensions_mm": {
+        "height": 90,
+        "thickness": 10,
+        "width": 30
+      },
+      "material": "aluminum"
+    },
+    {
+      "dimensions_mm": {
+        "height": 50,
+        "thickness": 3,
+        "width": 100
+      },
+      "material": "brass"
+    }
+  ],
+  "assumptions": {},
+  "blocked": [],
+  "continuation": {
+    "sha256": "cbfce55d100ebfd162aae20d77a6c277d01467f4aaab306ba1ce0bd8ed1b9f85",
+    "state": {
+      "attempts": [
+        {
+          "action_id": "a4a76fddb08303b67a212418da0b9ea8c7f05bf9d25751460b022840448f4ba2",
+          "model": "qwen-local",
+          "outcome": {
+            "answer": {
+              "reasons": {
+                "mechanical": "design the mechanical structure"
+              },
+              "scope": {
+                "biological_experiment": false,
+                "domains": [],
+                "electrical_control": false,
+                "fluid_network": false,
+                "mechanical_motion": false,
+                "physical_structure": true,
+                "wiring": false
+              }
+            }
+          },
+          "submission_id": "a4a76fddb08303b67a212418da0b9ea8c7f05bf9d25751460b022840448f4ba2:0"
+        },
+        {
+          "action_id": "13387c3ea9375063afe8bcbb255da3fe62fb2d53a607fc62b8f39b10657c4c2f",
+          "model": "qwen-local",
+          "outcome": {
+            "answer": {
+              "context": {
+                "geometric_requirements": [
+                  "120 mm wide",
+                  "80 mm high",
+                  "8 mm thick"
+                ],
+                "loads": [
+                  "brass sign"
+                ],
+                "manufacturing_constraints": [
+                  "steel base",
+                  "aluminum post",
+                  "brass sign"
+                ],
+                "scope": "mechanical structure"
+              }
+            }
+          },
+          "submission_id": "13387c3ea9375063afe8bcbb255da3fe62fb2d53a607fc62b8f39b10657c4c2f:1"
+        },
+        {
+          "action_id": "fd3c0281c7b5b1febc3d1266a7ed81da56aa28a3d3d836a9a9990fc04c5163cd",
+          "model": "qwen-local",
+          "outcome": {
+            "answer": {
+              "components": [
+                {
+                  "id": "base",
+                  "material": "steel",
+                  "source": "Start with a steel base 120 mm wide, 80 mm high and 8 mm thick"
+                },
+                {
+                  "id": "aluminum_post",
+                  "material": "aluminum",
+                  "source": "Mount an aluminum post 30 mm wide, 90 mm high and 10 mm thick on the base"
+                },
+                {
+                  "id": "brass_sign",
+                  "material": "brass",
+                  "source": "A brass sign 100 mm wide, 50 mm high and 3 mm thick sits on the post"
+                }
+              ],
+              "mounts": [
+                {
+                  "parent_id": "base",
+                  "supported_id": "aluminum_post"
+                },
+                {
+                  "parent_id": "aluminum_post",
+                  "supported_id": "brass_sign"
+                }
+              ]
+            }
+          },
+          "submission_id": "fd3c0281c7b5b1febc3d1266a7ed81da56aa28a3d3d836a9a9990fc04c5163cd:2"
+        },
+        {
+          "action_id": "58d8118d42f636fea267be1e99fd75ea5b4f17919a4c0b50aefc3015fb2b6bef",
+          "model": "qwen-local",
+          "outcome": {
+            "answer": {
+              "dimensions_mm": {
+                "height": 80,
+                "thickness": 8,
+                "width": 120
+              },
+              "material": "steel"
+            }
+          },
+          "submission_id": "58d8118d42f636fea267be1e99fd75ea5b4f17919a4c0b50aefc3015fb2b6bef:3"
+        },
+        {
+          "action_id": "766f56234e24df7ab2b9f1562b7635dd1653d8acb4c3a64c7df5cbc0cb5084d7",
+          "model": "qwen-local",
+          "outcome": {
+            "answer": {
+              "dimensions_mm": {
+                "height": 90,
+                "thickness": 10,
+                "width": 30
+              },
+              "material": "aluminum"
+            }
+          },
+          "submission_id": "766f56234e24df7ab2b9f1562b7635dd1653d8acb4c3a64c7df5cbc0cb5084d7:4"
+        },
+        {
+          "action_id": "3ad7079462ab0b5fe68f8b59b160895b7d7ce8fba38b3af9f7393a8e29b75c7a",
+          "model": "qwen-local",
+          "outcome": {
+            "answer": {
+              "dimensions_mm": {
+                "height": 50,
+                "thickness": 3,
+                "width": 100
+              },
+              "material": "brass"
+            }
+          },
+          "submission_id": "3ad7079462ab0b5fe68f8b59b160895b7d7ce8fba38b3af9f7393a8e29b75c7a:5"
+        }
+      ],
+      "brief": "I need a tabletop display stand for a shop. Start with a steel base 120 mm wide, 80 mm high and 8 mm thick. Mount an aluminum post 30 mm wide, 90 mm high and 10 mm thick on the base. A brass sign 100 mm wide, 50 mm high and 3 mm thick sits on the post. Design the mechanical structure only.",
+      "max_attempts": 2,
+      "profile": "c5b508c70ad65111f503e54b9a80be2774fd92d864374c36e8044754760baa5f",
+      "run_id": "81142d13-c423-4e52-8c6f-d20cd8031fbb"
+    }
+  },
+  "decomposition": {
+    "components": [
+      {
+        "id": "base",
+        "material": "steel",
+        "source": "Start with a steel base 120 mm wide, 80 mm high and 8 mm thick"
+      },
+      {
+        "id": "aluminum_post",
+        "material": "aluminum",
+        "source": "Mount an aluminum post 30 mm wide, 90 mm high and 10 mm thick on the base"
+      },
+      {
+        "id": "brass_sign",
+        "material": "brass",
+        "source": "A brass sign 100 mm wide, 50 mm high and 3 mm thick sits on the post"
+      }
+    ],
+    "mounts": [
+      {
+        "parent_id": "base",
+        "supported_id": "aluminum_post"
+      },
+      {
+        "parent_id": "aluminum_post",
+        "supported_id": "brass_sign"
+      }
+    ]
+  },
+  "format": "forma.generation-turn",
+  "next_action": null,
+  "plan": {
+    "brief": "I need a tabletop display stand for a shop. Start with a steel base 120 mm wide, 80 mm high and 8 mm thick. Mount an aluminum post 30 mm wide, 90 mm high and 10 mm thick on the base. A brass sign 100 mm wide, 50 mm high and 3 mm thick sits on the post. Design the mechanical structure only.",
+    "product_id": "81142d13-c423-4e52-8c6f-d20cd8031fbb",
+    "schema_version": "1.0",
+    "scope": {
+      "biological_experiment": false,
+      "domains": [],
+      "electrical_control": false,
+      "fluid_network": false,
+      "mechanical_motion": false,
+      "physical_structure": true,
+      "wiring": false
+    },
+    "tasks": [
+      {
+        "context": {
+          "geometric_requirements": [
+            "Start with a steel base 120 mm wide, 80 mm high and 8 mm thick",
+            "Mount an aluminum post 30 mm wide, 90 mm high and 10 mm thick on the base",
+            "A brass sign 100 mm wide, 50 mm high and 3 mm thick sits on the post"
+          ],
+          "loads": [
+            "brass sign"
+          ],
+          "manufacturing_constraints": [
+            "steel base",
+            "aluminum post",
+            "brass sign"
+          ],
+          "scope": "mechanical structure"
+        },
+        "dependencies": [],
+        "domain": "mechanical",
+        "errors": [],
+        "missing_inputs": [],
+        "provider": {
+          "any_scope": [
+            "physical_structure",
+            "mechanical_motion"
+          ],
+          "authoring": false,
+          "availability": "available",
+          "dependencies": [],
+          "discovery": false,
+          "domain": "mechanical",
+          "evaluation": false,
+          "fact_authorities": [
+            "geometry",
+            "dimensions",
+            "material",
+            "placement",
+            "motion"
+          ],
+          "ir_type": "MechanicalIR",
+          "limitations": [
+            "Native authoring uses generate_product with caller-supplied designs; no provider-hosted author or resolver."
+          ],
+          "owner": "OpenForma",
+          "provider_id": "openforma.native",
+          "provider_version": "1.0",
+          "reference_types": [
+            "same_object",
+            "spatial",
+            "hosted_by",
+            "uses_equipment",
+            "thermal_source"
+          ],
+          "required_context": [
+            {
+              "description": "Native mechanical context: scope.",
+              "name": "scope",
+              "required": true
+            },
+            {
+              "description": "Native mechanical context: geometric_requirements.",
+              "name": "geometric_requirements",
+              "required": true
+            },
+            {
+              "description": "Native mechanical context: loads.",
+              "name": "loads",
+              "required": true
+            },
+            {
+              "description": "Native mechanical context: manufacturing_constraints.",
+              "name": "manufacturing_constraints",
+              "required": true
+            }
+          ],
+          "resolution": false,
+          "schemas": [
+            {
+              "schema_id": "openforma.mechanical",
+              "versions": [
+                "1.0"
+              ]
+            }
+          ],
+          "validation": true
+        },
+        "reason": "design the mechanical structure",
+        "required_context": [
+          {
+            "description": "Native mechanical context: scope.",
+            "name": "scope",
+            "required": true
+          },
+          {
+            "description": "Native mechanical context: geometric_requirements.",
+            "name": "geometric_requirements",
+            "required": true
+          },
+          {
+            "description": "Native mechanical context: loads.",
+            "name": "loads",
+            "required": true
+          },
+          {
+            "description": "Native mechanical context: manufacturing_constraints.",
+            "name": "manufacturing_constraints",
+            "required": true
+          }
+        ],
+        "status": "ready",
+        "unresolved_dependencies": []
+      }
+    ]
+  },
+  "registry_sha256": "bafcd4a98919d37084f88912bf681941df4aafe89ed8d4764a43c2bdb2d2de47",
+  "remaining_attempts": 2,
+  "result": {
+    "artifact": {
+      "artifact_id": "81142d13-c423-4e52-8c6f-d20cd8031fbb.mechanical",
+      "components": [
+        {
+          "object_id": "base",
+          "part_definition_id": "base.part",
+          "ref_des": "base"
+        },
+        {
+          "object_id": "aluminum_post",
+          "part_definition_id": "aluminum_post.part",
+          "ref_des": "aluminum_post"
+        },
+        {
+          "object_id": "brass_sign",
+          "part_definition_id": "brass_sign.part",
+          "ref_des": "brass_sign"
+        }
+      ],
+      "domain": "mechanical",
+      "mechanical": {
+        "enclosure_type": "Unspecified",
+        "manufacturability_rating": "Unverified",
+        "mounting_guidance": "Declared mounting relationships only. Fasteners and fit unverified.",
+        "spatial_relationships": [
+          {
+            "relation": "mounted-on",
+            "source_ref_des": "aluminum_post",
+            "target_ref_des": "base"
+          },
+          {
+            "relation": "mounted-on",
+            "source_ref_des": "brass_sign",
+            "target_ref_des": "aluminum_post"
+          }
+        ]
+      },
+      "parts": [
+        {
+          "dimensions_mm": {
+            "height": 80,
+            "thickness": 8,
+            "width": 120
+          },
+          "material": "steel",
+          "part_definition_id": "base.part"
+        },
+        {
+          "dimensions_mm": {
+            "height": 90,
+            "thickness": 10,
+            "width": 30
+          },
+          "material": "aluminum",
+          "part_definition_id": "aluminum_post.part"
+        },
+        {
+          "dimensions_mm": {
+            "height": 50,
+            "thickness": 3,
+            "width": 100
+          },
+          "material": "brass",
+          "part_definition_id": "brass_sign.part"
+        }
+      ],
+      "revision": 1,
+      "schema_version": "1.0"
+    },
+    "evaluation": "unsupported",
+    "sha256": "788ab30f79368b3b116a231a85f380c1a2449bdba23da07c618f0896fbf3601a",
+    "status": "partial",
+    "unresolved": [
+      "Concept only. Physical fit and strength are unverified."
+    ]
+  },
+  "revision": 6,
+  "run_id": "81142d13-c423-4e52-8c6f-d20cd8031fbb",
+  "schema_version": "rust-guided-v4",
+  "status": "completed",
+  "submission_template": null,
+  "tasks": [
+    {
+      "accepted_sha256": "6ca4234c12402a6e44ac1190310012164510798a4abbe5bf63bffc4263d6c90e",
+      "action_id": "a4a76fddb08303b67a212418da0b9ea8c7f05bf9d25751460b022840448f4ba2",
+      "depends_on": [],
+      "task_id": "select_domains"
+    },
+    {
+      "accepted_sha256": "b7262e877da55182ae6e1ad9d174d82055ef44d1fa3a7637058d90628ca2455f",
+      "action_id": "13387c3ea9375063afe8bcbb255da3fe62fb2d53a607fc62b8f39b10657c4c2f",
+      "depends_on": [
+        "select_domains"
+      ],
+      "task_id": "context/mechanical"
+    },
+    {
+      "accepted_sha256": "43a751afc43c4be97857818b9cf0509b9c0dec3216a825cc6ba55a990e1c46bc",
+      "action_id": "fd3c0281c7b5b1febc3d1266a7ed81da56aa28a3d3d836a9a9990fc04c5163cd",
+      "depends_on": [
+        "context/mechanical"
+      ],
+      "task_id": "decompose/mechanical"
+    },
+    {
+      "accepted_sha256": "070c04df310c68c92e89c60d9be9edf57834a38835a8f731dafab2fb4639b055",
+      "action_id": "58d8118d42f636fea267be1e99fd75ea5b4f17919a4c0b50aefc3015fb2b6bef",
+      "depends_on": [
+        "decompose/mechanical"
+      ],
+      "task_id": "component/base"
+    },
+    {
+      "accepted_sha256": "37dbc8ed685b223f31d5c7820a48d25a93aa9180912f4d8c67368a699b7df985",
+      "action_id": "766f56234e24df7ab2b9f1562b7635dd1653d8acb4c3a64c7df5cbc0cb5084d7",
+      "depends_on": [
+        "decompose/mechanical",
+        "component/base"
+      ],
+      "task_id": "component/aluminum_post"
+    },
+    {
+      "accepted_sha256": "839b5989a297d5e9ec5731a19d3e44d868b2942b95b5c1ce499542328778a6a7",
+      "action_id": "3ad7079462ab0b5fe68f8b59b160895b7d7ce8fba38b3af9f7393a8e29b75c7a",
+      "depends_on": [
+        "decompose/mechanical",
+        "component/aluminum_post"
+      ],
+      "task_id": "component/brass_sign"
+    }
+  ]
+}

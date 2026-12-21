@@ -1,6 +1,6 @@
 # FormaRust
 
-Browser execution and editing now share the Rust core through [WASM bindings](docs/browser-runtime.md). The supported position-servo task path runs MuJoCo locally without the OF HTTP runtime. Other native adapters and authoring have not yet migrated.
+Browser execution and editing now share the Rust core through [WASM bindings](docs/browser-runtime.md). The supported position-servo task path runs MuJoCo locally without the OF HTTP runtime. The guided CLI also supports mechanical part authoring and STEP export.
 
 See the [portability matrix and replay commands](docs/portability.md).
 
@@ -10,12 +10,11 @@ Shared ownership and migration status: [scene authority](docs/scene-authority.md
 
 Shared Rust scene-editing core for OpenIndustries and OpenForma. This first slice
 implements validated contracts, an OI importer, authoritative scene edits,
-and a local HTTP service, durable snapshots and an installed OI/Python demo. CAD
-generation and active physics remain outside this slice.
+and a local HTTP service, durable snapshots and an installed OI/Python demo.
 
 ## Run
 
-[Turn a project brief into mechanical components and dependencies with a local model](docs/guided.md). Use `forma-service guided` to propose missing dimensions and materials, review assumptions and retry only the failed task.
+[Turn a project brief into mechanical components and dependencies with a local model](docs/guided.md). Use `forma-service guided` to propose missing dimensions and materials, review assumptions and retry only the failed task. [Export rectangular STEP solids](docs/guided.md#generate-step-solids-from-accepted-specifications) with `forma-service guided cad FILE OUTPUT_DIR`. Repeat the command to resume or repair individual parts.
 
 [Run the embodied agent end to end](fixtures/e2e/README.md) across three native MuJoCo machines, then audit its actions and shared memory offline.
 

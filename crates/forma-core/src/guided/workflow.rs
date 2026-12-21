@@ -1,6 +1,7 @@
 //! Compile the selected scope into isolated tasks and compose their accepted answers.
 use super::{
     assembly::{self, Part},
+    cad::Component,
     decomposition, hash,
     mechanical::{list, object},
     refinement,
@@ -42,6 +43,36 @@ pub(super) struct Workflow {
 }
 
 impl Workflow {
+    // The same resolved values used to compose MechanicalIR, including
+    // immutable dimensions that were omitted from a refinement response.
+    pub(super) fn cad_inputs(&self) -> Result<Vec<Component>, String> {
+        if self.parts.is_empty() {
+            return Err("No mechanical components to export".into());
+        }
+        self.parts
+            .iter()
+            .map(|part| {
+                let answer = self
+                    .done
+                    .get(&format!("component/{}", part.name))
+                    .ok_or_else(|| format!("Missing specification for {}", part.name))?;
+                let dimensions_mm = ["width", "height", "thickness"]
+                    .map(|axis| answer["dimensions_mm"][axis].as_f64().unwrap());
+                Ok(Component {
+                    id: part.name.clone(),
+                    supports: part.parents.clone(),
+                    material: answer["material"].as_str().unwrap().to_owned(),
+                    dimensions_mm,
+                    assumptions: self
+                        .assumptions
+                        .get(&part.name)
+                        .cloned()
+                        .unwrap_or(Value::Null),
+                })
+            })
+            .collect()
+    }
+
     pub fn new(id: &str, brief: &str, decompose: bool, refine: bool) -> Result<Self, String> {
         let registry = Registry::native();
         let project = registry.prepare(&json!({"product_id":id,"brief":brief}))?["project"].clone();

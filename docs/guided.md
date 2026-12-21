@@ -1,6 +1,6 @@
 # Guided projects with a local model
 
-The [#166](https://github.com/Mapped-Assembly/FormaRust/issues/166) runner uses Rust for domain selection checks, task scheduling, validation and recovery. It calls a local OpenAI-compatible model over loopback with curl. Python is only needed for the comparison and fault-injection tests.
+The [#166](https://github.com/Mapped-Assembly/FormaRust/issues/166) runner uses Rust for domain selection checks, task scheduling, validation and recovery. It calls a local OpenAI-compatible model over loopback with curl. Python is only needed for test tooling.
 
 ## Start from prose
 
@@ -32,7 +32,7 @@ In the [fresh local run](../evidence/guided-refinement/fresh.json), Qwen decompo
 
 Each underspecified part gets a `refine_specification` task. The prompt includes the brief, known fields and the accepted dimensions and material of each direct support. The response schema excludes fixed fields. For example, “a steel base 86 mm wide” can leave just height and thickness for the model to size. Use a separate sentence per dimensioned part or explicit component declarations. Pure prose without measurements has no per-part source mapping, so material preferences in that prose can be missed. Use `Component base: steel.` to fix the material alone.
 
-Rust checks positive millimetre values, representable envelope volume, material and rationale text, and whether the proposed contact width fits the part and every support. It records `fixed`, `proposed`, `model_rationale` and `checks` under `assumptions` by part ID. A completed job can produce a provisional MechanicalIR artifact with `requires_review` on every proposal and an overall engineering status of `partial`. These envelopes are inputs for subsequent design work. They do not establish stability, usable contact geometry, payload clearance or material suitability. This step generates no CAD.
+Rust checks positive millimetre values, representable envelope volume, material and rationale text, and whether the proposed contact width fits the part and every support. It records `fixed`, `proposed`, `model_rationale` and `checks` under `assumptions` by part ID. A completed job can produce a provisional MechanicalIR artifact with `requires_review` on every proposal and an overall engineering status of `partial`. These envelopes are inputs for subsequent design work. They do not establish stability, usable contact geometry, payload clearance or material suitability. Use the separate [STEP exporter](#generate-step-solids-from-accepted-specifications) to build the solids.
 
 To continue a compatible, completed [v3 concept](../evidence/guided-decomposition/concept.json) without paying for selection, context or decomposition again, create a separate checkpoint. Rust verifies the saved history and replays it against v4 before writing the new file. The source stays unchanged.
 
@@ -103,7 +103,48 @@ Component base: steel. Width: 100 mm. Height: 80 mm. Thickness: 8 mm.
 Component spacer on base: aluminum. Width: 60 mm. Height: 40 mm. Thickness: 12 mm.
 ```
 
-Rust rejects missing supports and cycles before inference. The model selects the scope, supplies domain context and answers each component separately. Rust retains the declared geometry even when the model summarizes only the first part. It checks each material and axis before composing the accepted parts into MechanicalIR. A completed run can still have a partial engineering result. Fit, strength, CAD and simulation remain unverified.
+Rust rejects missing supports and cycles before inference. The model selects the scope, supplies domain context and answers each component separately. Rust retains the declared geometry even when the model summarizes only the first part. It checks each material and axis before composing the accepted parts into MechanicalIR. A completed run can still have a partial engineering result. Fit, strength and simulation remain unverified.
+
+## Generate STEP solids from accepted specifications
+
+Run the Rust exporter on a completed mechanical job. You can use the [recorded local Qwen run](../evidence/guided-cad/source.json) with the model server off, or replace its path with `stand.json` from the first example.
+
+```bash
+cargo build --locked -p forma-service
+target/debug/forma-service guided cad evidence/guided-cad/source.json target/stand-cad
+```
+
+Rust verifies and replays the source journal in memory. It reads the accepted component answers, including fixed fields and any provisional values. Partial jobs with missing component inputs cannot be exported. The source file and inference attempt budgets stay unchanged. The CAD stage needs no Python, model calls or external CAD kernel.
+
+Each component becomes a separate STEP solid in millimetres. Width, height and thickness map to X, Y and Z, starting at the local origin. The current profile extrudes a rectangle with six planar faces sharing twelve straight edges. Mounts determine build order. They do not supply an assembly pose, hole pattern or fastener design. Material and provisional assumptions stay in [cad.json](../evidence/guided-cad/cad.json). Review these before detailed design.
+
+| Local Qwen output | Dimensions (mm) | Volume (mm³) | Export attempts in recovery test |
+| --- | --- | ---: | ---: |
+| [Steel base](../evidence/guided-cad/001-base.step) | 120 × 80 × 8 | 76,800 | 1 |
+| [Aluminum post](../evidence/guided-cad/002-aluminum_post.step) | 30 × 90 × 10 | 27,000 | 2 |
+| [Brass sign](../evidence/guided-cad/003-brass_sign.step) | 100 × 50 × 3 | 15,000 | 1 |
+
+Rust checks corner coordinates, outward planar faces, opposite edge uses, closed topology, extents and signed volume. It rejects edges below 0.000001 mm. It writes each validated solid atomically and reads it back to check the SHA-256 digest. The exchange header uses a constant timestamp so repeated exports match byte for byte. Passing these checks does not establish stability, fit, strength or manufacturability.
+
+### Resume or repair an export
+
+Repeat the same command with the same directory. An optional final positive integer limits how many parts the invocation can generate. For example, run one part at a time, then finish all remaining work.
+
+```bash
+target/debug/forma-service guided cad evidence/guided-cad/source.json target/partial-cad 1
+target/debug/forma-service guided cad evidence/guided-cad/source.json target/partial-cad
+```
+
+The output directory belongs to one source journal. Keep edits elsewhere. The exporter checks all saved digests on resume and regenerates missing or modified tracked files. A failure stops the invocation and records the affected task. Fix the cause and repeat the command to retry. A different source requires a fresh directory. A failed deterministic geometry check requires corrected input.
+
+In the [recorded failure](../evidence/guided-cad/failed.json), a directory blocked the post output. The [dispatch log](../evidence/guided-cad/dispatches.json) shows one list per process. Only the post retried after the obstruction was removed. The sign waited until the post passed, and reopening the completed job did no work. A second test substitutes the base file for the post and verifies that only the post is repaired.
+
+```bash
+cargo test --locked -p forma-core guided::cad --lib
+python3 tests/test_guided_cad.py -v
+```
+
+With the optional OCP bindings installed, the independent import test uses Open Cascade to check one valid solid per file, bounds and volume against the original MechanicalIR. This was run with OCP 7.8.1.1 on all three display stand parts and both [provisional phone stand parts](../evidence/guided-refinement/fresh.json). Without OCP only the import test is skipped.
 
 ## Check domain selection
 
@@ -122,7 +163,7 @@ With the pinned OpenForma checkout and its Python dependencies available, run th
 PYTHONPATH=/path/to/OpenForma python3 scripts/check-guided-selection.py
 ```
 
-The comparison checks the catalog, request and registry digests, and 148 full plans across empty and complete contexts. It covers every flag combination, each domain explicitly and all domains together. It also checks the two three-part assemblies and both phone-stand artifacts with OpenForma's validator, including their mounting relationships. Malformed context diagnostics can differ from Python.
+The comparison checks the catalog, request and registry digests, and 148 full plans across empty and complete contexts. It covers every flag combination, each domain explicitly and all domains together. It also checks the three recorded three-part assemblies and both phone-stand artifacts with OpenForma's validator, including their mounting relationships. Malformed context diagnostics can differ from Python.
 
 ## Reproduce a failed task across processes
 
@@ -187,7 +228,7 @@ A reservation is saved by atomic file replacement before dispatch. A failed call
 
 Use a single part and explicit millimetres. Give either the ordered envelope shown above or separate labels such as `Width: 35 mm. Height: 20 mm. Thickness: 2 mm.` The profile checks quoted context, positive dimensions against their axes, material text in the brief, short identifiers and a matching component reference. Missing envelope information or an unsupported selection yields a partial result. A successful authoring turn also reports **partial engineering status** because strength, manufacturability and full semantic compliance have no independent evaluator here. Model explanations remain fallible.
 
-The turn uses a Rust-specific v1 profile. It follows the [OpenForma handoff pattern](https://github.com/Mapped-Assembly/OpenForma/blob/dev/docs/external-agent-generation.md). Python checkpoint interchange, multi-domain composition, CAD construction and simulation checkpoint export remain separate work. The retry boundary is the unanswered action, with no token-level continuation.
+The turn uses a Rust-specific v1 profile. It follows the [OpenForma handoff pattern](https://github.com/Mapped-Assembly/OpenForma/blob/dev/docs/external-agent-generation.md). The v1 profile does not support STEP export. Use a registry-driven mechanical job for CAD. The retry boundary is the unanswered action, with no token-level continuation.
 
 ### Reproduce the v1 interruption
 

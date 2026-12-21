@@ -1,6 +1,7 @@
 //! Portable guided generation. Hosts persist the turn before issuing an inference
 //! request. Only pure inference may be retried here, never commands or writes.
 mod assembly;
+pub mod cad;
 mod decomposition;
 mod mechanical;
 mod refinement;

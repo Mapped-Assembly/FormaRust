@@ -1,4 +1,5 @@
 //! Local-only guided CLI. Never send inference to a host named by an imported file.
+mod cad;
 use forma_core::guided::{Outcome, Run};
 use fs2::FileExt;
 use serde_json::{json, Value};
@@ -14,12 +15,16 @@ use tempfile::NamedTempFile;
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 fn save(path: &Path, run: &Run) -> Result<()> {
+    atomic_write(path, &serde_json::to_vec_pretty(&run.turn())?)
+}
+
+fn atomic_write(path: &Path, bytes: &[u8]) -> Result<()> {
     let dir = path
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
     let mut file = NamedTempFile::new_in(dir)?;
-    serde_json::to_writer_pretty(&mut file, &run.turn())?;
+    file.write_all(bytes)?;
     file.as_file().sync_all()?;
     file.persist(path)?;
     #[cfg(unix)]
@@ -313,6 +318,11 @@ fn drive(path: &Path, run: &mut Run, args: &[String]) -> Result<()> {
 
 /// Execute one standalone guided command outside the HTTP server.
 pub fn cli(args: &[String]) -> Result<()> {
+    if let [op, source, rest @ ..] = args {
+        if op == "cad" {
+            return cad::export(Path::new(source), rest);
+        }
+    }
     if let [op] = args {
         let registry = forma_core::guided::registry::Registry::native();
         let result = match op.as_str() {
@@ -335,7 +345,7 @@ pub fn cli(args: &[String]) -> Result<()> {
         return Ok(());
     }
     let [op, file, rest @ ..] = args else {
-        return Err("guided start|run|show FILE ...".into());
+        return Err("guided start|run|show|cad FILE ...".into());
     };
     let path = Path::new(file);
     let lock = OpenOptions::new()
@@ -345,7 +355,7 @@ pub fn cli(args: &[String]) -> Result<()> {
         .open(format!("{file}.lock"))?;
     lock.try_lock_exclusive()
         .map_err(|_| "Guided run already in use")?;
-    const USAGE: &str = "guided start FILE BRIEF [ATTEMPTS] | plan-only FILE BRIEF [ATTEMPTS] | refine NEW_FILE V3_FILE | run FILE PORT MODEL [TIMEOUT_SECONDS [CALLS]] | show FILE";
+    const USAGE: &str = "guided start FILE BRIEF [ATTEMPTS] | plan-only FILE BRIEF [ATTEMPTS] | refine NEW_FILE V3_FILE | run FILE PORT MODEL [TIMEOUT_SECONDS [CALLS]] | show FILE | cad FILE OUTPUT_DIR [COMPONENTS]";
     let run = match op.as_str() {
         "refine" if rest.len() == 1 => {
             if path.try_exists()? {
