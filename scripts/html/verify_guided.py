@@ -8,7 +8,8 @@ from time import perf_counter
 from playwright.sync_api import sync_playwright
 
 
-def verify(html: Path, browser_path: str | None, assembly: bool = False, prose: bool = False, refine: bool = False) -> None:
+def verify(html: Path, browser_path: str | None, assembly: bool = False, prose: bool = False,
+           refine: bool = False, trace: Path | None = None) -> None:
     """Restore the interrupted live trace, reject a bad link, then accept manual input."""
     evidence = Path(__file__).resolve().parents[2] / "evidence/guided"
     assembly = assembly or prose or refine
@@ -16,6 +17,8 @@ def verify(html: Path, browser_path: str | None, assembly: bool = False, prose: 
         evidence = evidence.with_name("guided-decomposition" if prose else "guided-assembly")
     if refine:
         evidence = evidence.with_name("guided-refinement")
+    if trace is not None:
+        evidence = trace
     before = json.loads((evidence / ("failed.json" if assembly else "before.json")).read_bytes())
     after = json.loads((evidence / ("restored.json" if assembly else "after.json")).read_bytes())
     answer = after["accepted"][-1]
@@ -81,5 +84,6 @@ if __name__ == "__main__":
     modes.add_argument("--assembly", action="store_true")
     modes.add_argument("--prose", action="store_true")
     modes.add_argument("--refine", action="store_true")
+    parser.add_argument("--trace", type=Path, help="Compare against the same live run that generated the HTML")
     args = parser.parse_args()
-    verify(args.html, args.chromium, args.assembly, args.prose, args.refine)
+    verify(args.html, args.chromium, args.assembly, args.prose, args.refine, args.trace)

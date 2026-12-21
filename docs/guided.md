@@ -351,3 +351,15 @@ python3 scripts/html/verify_guided.py target/guided/plate.html
 ```
 
 The last command uses Python Playwright with installed Chromium, or pass `--chromium PATH`. It disables networking, checks the pending action, submits a mismatched component, checks retained progress and supplies the recorded valid answer manually. It compares the computed result with native Rust. This exercises offline validation without fresh browser inference. One Linux Chromium 131.0.6778.204 run opened the 3,881,181-byte file in 0.361 seconds, measured from navigation to the recovery control becoming visible.
+
+To check a fresh local model interruption, point both commands at the
+same trace directory. Each run has its own job and action identities.
+
+```sh
+FORMA_TEST_LLAMA_PORT=18082 FORMA_TEST_EVIDENCE=target/live-guided python3 tests/test_guided.py
+node scripts/html/guided.mjs target/live-guided/before.json target/guided/live.html
+python3 scripts/html/verify_guided.py target/guided/live.html --trace target/live-guided
+```
+
+For the separate [native simulation handoff](../scripts/html/README.md#resume-a-native-dwell-offline-166),
+the exporter saves the controller and MuJoCo state during an action.

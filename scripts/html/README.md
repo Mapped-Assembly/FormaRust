@@ -96,7 +96,7 @@ dwell differences below 1e-8 s and position differences below 0.2 mm or
 degrees. It also checks a changed load, altered model, damaged checkpoint,
 inconsistent tick and incompatible runtime. See resume-results.json for
 the file hash, restore latency and observations. The local trial restored
-tick 934 in 1.17 s (12,711,648 bytes, Chromium 131 on Linux), confirmed
+tick 934 in 0.93 s (12,712,157 bytes, Chromium 131 on Linux), confirmed
 transfer at tick 959 and finished at tick 1699. The loaded run stopped at
 65 mm with only the original index receipt. Sizes and latency vary by build.
 

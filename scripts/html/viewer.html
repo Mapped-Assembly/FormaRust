@@ -1,10 +1,13 @@
 <!doctype html><html lang="en"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
 <title>Forma | Workcell</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#101719;color:#eef6f4;font:16px system-ui}main{max-width:840px;margin:auto;padding:5vh 5vw}
+*{box-sizing:border-box}body{margin:0;background:#101719;color:#eef6f4;font:16px system-ui,sans-serif}main{max-width:840px;margin:auto;padding:5vh 5vw}
 header,section,nav{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 header,b,summary{color:#88eed0;font:600 13px monospace;letter-spacing:1px}h1{font-size:clamp(32px,6vw,56px);letter-spacing:-2px;margin:.55em 0}
 select,button{font:inherit;background:#263538;color:inherit;border:1px solid #435053;padding:12px 16px;border-radius:9px;cursor:pointer}button:first-child{background:#94f0cd;color:#102327;font-weight:bold;flex:1}
+select{font:16px sans-serif;height:44px;padding:0 12px;max-width:100%}
+#force{flex:1;min-width:115px;accent-color:#94f0cd}#reading{min-width:62px;text-align:right}
+#events{overflow-wrap:anywhere}#events p{font:13px/1.5 monospace}
 button:disabled{opacity:.45}article{background:#1a2629;padding:24px;border-radius:16px;margin:18px 0}
 output{font:500 32px monospace}meter{display:block;width:100%;height:28px;accent-color:#86ebc5}p,small{color:#adbfbd;line-height:1.5}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}summary{cursor:pointer;padding:14px 0}#status{color:#ffd08b}
@@ -12,11 +15,11 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}summary{cursor:po
 #queue{display:flex;flex-wrap:wrap;gap:7px}#queue div{flex:1;background:#203336;border-radius:8px;padding:10px;text-transform:capitalize;overflow-wrap:anywhere}
 #queue small{text-transform:none;display:block;font:11px monospace;margin-top:5px}#note{font-size:13px;line-height:1.4}
 @media(max-width:560px){main{padding:17px}article{padding:14px;margin:10px 0}h1{font-size:27px}button{padding:11px}#info{overflow-wrap:anywhere}}
-body.multi #axes{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
-body.multi output{font-size:20px}body.multi #axes p{margin:5px}
+body.multi #axes,body.resume #axes{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+body.multi output,body.resume output{font-size:20px}body.multi #axes p,body.resume #axes p{margin:5px}
 body.multi #queue{display:grid;grid-template-columns:repeat(auto-fit,minmax(94px,1fr))}
 body.multi #queue div{font-size:13px}body.multi #events{overflow-wrap:anywhere}
-body.multi nav{position:sticky;bottom:0;padding:10px 0;background:#101719}
+body.multi nav,body.resume nav{position:sticky;bottom:0;padding:10px 0;background:#101719}
 </style>
 <main><header>FORMA / LIVE WORKCELL <span id=engine>Offline · WASM</span></header>
 <h1>Machine cycle</h1>
@@ -182,7 +185,12 @@ function paint(){
  $('status').textContent=s.status.toUpperCase();
  $('clock').textContent=f.time_s.toFixed(3)+' s';
  for(const [a,o,g] of gauges){const v=f.positions[a.axis_id];o.textContent=v.toFixed(3)+' '+a.unit;g.value=v}
- $('events').replaceChildren(...s.receipts.map((r,i)=>{const p=document.createElement('p');p.textContent='✓ '+(i+1)+'  '+r.action_id+' · '+r.time_s.toFixed(3)+' s · '+JSON.stringify(r.positions);return p}));
+ $('events').replaceChildren(...s.receipts.map((r,i)=>{
+  const p=document.createElement('p');
+  const positions=requireCheckpoint?gauges.map(([a])=>a.label+' '+r.positions[a.axis_id].toFixed(3)+' '+a.unit).join(' · '):JSON.stringify(r.positions);
+  p.textContent='✓ '+(i+1)+'  '+r.action_id+' · '+r.time_s.toFixed(3)+' s · '+positions;
+  return p;
+ }));
  $('info').textContent=s.error?JSON.stringify(s.error):s.receipts.length+' / '+s.action_count+' actions confirmed';
  if(['completed','faulted','cancelled'].includes(s.status)){stop();$('run').disabled=true}
 }
@@ -205,6 +213,7 @@ async function load(){
  if(resume){
   const saved=JSON.parse(resume.checkpoint);
   if(saved.timestep_s!==dt||sim.snapshot().status!=='paused'||steps!==0)throw Error('Expected a paused restore');
+  document.body.classList.add('resume');
   $('resumePanel').hidden=false;
   $('boundary').textContent='Saved at tick '+saved.tick+' · '+saved.action_id+' · '+Math.round(saved.remaining_dwell_s*1000)+' ms of dwell remaining';
   $('reset').textContent='Reopen save';

@@ -54,7 +54,7 @@ def capture(bundle: Path, out: Path) -> None:
 
     out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
-        project = shutil.copytree(ROOT / "fixtures/indexing-cell", Path(tmp) / "machine")
+        project = shutil.copytree(ROOT / "fixtures/indexing-cell", Path(tmp) / "indexing-cell")
         reference = json.loads(subprocess.check_output(
             [bundle / "bin/forma-service", "execute", project / "machine-package.json",
              project / "task.json"], timeout=30))
