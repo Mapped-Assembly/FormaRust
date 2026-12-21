@@ -2,6 +2,7 @@
 //! The host owns file I/O. An inference attempt never writes an artifact.
 pub mod constraints;
 pub mod frame;
+mod profile;
 mod step;
 
 use super::Run;

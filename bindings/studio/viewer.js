@@ -111,8 +111,8 @@ export function makeViewer(canvas, datum) {
     for (const b of [-1, 1])
       for (const c of [-1, 1])
         for (let k = 0; k < 3; k++) mesh.push(a, b, c, ...vec(k, [a, b, c][k]));
-  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(mesh), gl.STATIC_DRAW);
+  const vertexData = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, vertexData);
   for (let i = 0; i < 2; i++) {
     gl.enableVertexAttribArray(i);
     gl.vertexAttribPointer(i, 3, gl.FLOAT, false, 24, i * 12);
@@ -157,7 +157,51 @@ export function makeViewer(canvas, datum) {
     surfaceZ = 0,
     factor,
     selected;
+  // MuJoCo recentres meshes in their principal frame. Bake the geom transform
+  // once, then move the triangles only with the simulated body pose.
+  const ranges = new Map();
+  function appendProfile(g, data, vertices) {
+    const [w, x, y, z] = g.quaternion;
+    const rot = [
+      1-2*(y*y+z*z), 2*(x*y-w*z), 2*(x*z+w*y),
+      2*(x*y+w*z), 1-2*(x*x+z*z), 2*(y*z-w*x),
+      2*(x*z-w*y), 2*(y*z+w*x), 1-2*(x*x+y*y),
+    ];
+    const points = [];
+    for (let i=0; i<data.positions.length; i+=3) {
+      points.push(plus(g.position_mm, mul(rot, data.positions.slice(i,i+3))));
+    }
+    const normals = points.map(() => []);
+    const triangles = [];
+    const subtract = (a,b) => a.map((v,i) => v-b[i]);
+    const unit = (a) => {
+      const length = Math.hypot(...a);
+      return a.map(v=>v/length);
+    };
+    for (let i=0; i<data.indices.length; i+=3) {
+      const ids = data.indices.slice(i,i+3);
+      const [a,b,c] = ids.map(j=>points[j]);
+      const u = subtract(b,a), v = subtract(c,a);
+      const cross = [u[1]*v[2]-u[2]*v[1], u[2]*v[0]-u[0]*v[2], u[0]*v[1]-u[1]*v[0]];
+      if (Math.hypot(...cross)<1e-9) continue;
+      const n = unit(cross);
+      triangles.push([ids,n]);
+      for (const id of ids) normals[id].push(n);
+    }
+    const start = vertices.length/6;
+    for (const [ids,n] of triangles) {
+      for (const id of ids) {
+        // Preserve sharp cap edges and smooth only the cylindrical walls.
+        const normal = unit(normals[id].filter(v => dot(v,n)>.95).reduce(plus));
+        vertices.push(...points[id],...normal);
+      }
+    }
+    ranges.set(g,[start,vertices.length/6-start]);
+    return points;
+  }
   function build(m, home) {
+    ranges.clear();
+    const vertices = mesh.slice();
     model = m;
     frame = home;
     dirty = true;
@@ -166,7 +210,17 @@ export function makeViewer(canvas, datum) {
       lo = Infinity,
       hi = -Infinity;
     for (const g of m.geoms) {
-      if (g.type !== 6) throw Error('Expected CAD boxes');
+      if (g.type === 7) {
+        const body = home.bodies.find(b => b.index === g.body);
+        for (const v of appendProfile(g, m.meshes[g.mesh_id], vertices)) {
+          const [x,y,z] = plus(body.position_mm, mul(body.rotation, v));
+          radius = Math.max(radius, Math.hypot(x,y));
+          lo = Math.min(lo,z);
+          hi = Math.max(hi,z);
+        }
+        continue;
+      }
+      if (g.type !== 6) throw Error('Unsupported Studio geometry');
       const body = home.bodies.find((b) => b.index === g.body);
       const p = plus(body.position_mm, mul(body.rotation, g.position_mm)),
         h = g.size_mm;
@@ -174,6 +228,8 @@ export function makeViewer(canvas, datum) {
       lo = Math.min(lo, p[2] - h[2]);
       hi = Math.max(hi, p[2] + h[2]);
     }
+    gl.bindBuffer(gl.ARRAY_BUFFER, vertexData);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(vertices), gl.STATIC_DRAW);
     factor = 960 / Math.max(2 * radius, hi - lo);
     surfaceZ = hi * factor;
     focusZ = ((lo + hi) * factor) / 2;
@@ -209,14 +265,18 @@ export function makeViewer(canvas, datum) {
     }
     const index = Object.fromEntries(frame.bodies.map((b) => [b.index, b]));
     const out = [0, 0, floor - 2, 12000, 12000, 2, 0.1, 0.1, 0.1, -2, 1, 0, 0, 0, 1, 0, 0, 0, 1];
-    for (const g of model.geoms) {
+    const batches = [[0, mesh.length/6, 1]];
+    for (const g of [...model.geoms].sort((a,b)=>a.type-b.type)) {
+      const curved = g.type === 7;
+      if (curved) batches.push([...ranges.get(g),1]);
+      else batches[0][2]++;
       const b = index[g.body],
         R = b.rotation;
-      const center = plus(b.position_mm, mul(R, g.position_mm)).map((v) => v * factor);
+      const center = (curved ? b.position_mm : plus(b.position_mm, mul(R, g.position_mm))).map((v) => v * factor);
       const color = selected === g.body ? [1, 0.5, 0.19] : g.color.slice(0, 3);
       out.push(
         ...center,
-        ...g.size_mm.map((v) => v * factor),
+        ...(curved ? [factor,factor,factor] : g.size_mm.map((v) => v * factor)),
         ...color,
         -1,
         R[0],
@@ -270,7 +330,13 @@ export function makeViewer(canvas, datum) {
         gl.uniform3fv(gl.getUniformLocation(program, 'eye'), cam.eye);
         gl.uniform3fv(gl.getUniformLocation(program, 'sun'), lamp.eye);
       }
-      gl.drawArraysInstanced(gl.TRIANGLES, 0, mesh.length / 6, out.length / 19);
+      let base = 0;
+      for (const [first, count, instances] of batches) {
+        [0, 3, 6, 10, 13, 16].forEach((offset,i) =>
+          gl.vertexAttribPointer(i+2, i===2 ? 4 : 3, gl.FLOAT, false, 76, base + offset*4));
+        gl.drawArraysInstanced(gl.TRIANGLES, first, count, instances);
+        base += instances*76;
+      }
     }
   }
   let last = null;

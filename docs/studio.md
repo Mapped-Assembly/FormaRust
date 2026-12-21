@@ -42,14 +42,15 @@ Use a new output directory. The test starts an offline profile and loads the fil
 
 Choose **Try an example** with automatic motion selection, or enter your own measured stack. Use **XY** for translation only and **XYC** for an additional rotary table around the vertical axis. Give the layers in order, starting or ending with the bed. Each measured sentence describes a single part. The local model identifies the bed end, part names, materials, dimensions and feature tools. Rust connects adjacent layers from the bed outwards. The model does not author the servo program.
 
-> Build a mechanical XYC inspection stage with X and Y slides and a rotary C table. Stack these parts in order from bottom to top. Start with a steel bed 560 mm wide, 420 mm high and 24 mm thick with a 4 by 2 grid of narrow through slots. Mount a solid aluminum X slide 300 mm wide, 400 mm high and 28 mm thick on the bed. Mount a solid steel Y slide 268 mm wide, 228 mm high and 22 mm thick on the X slide. Mount a solid brass turntable 164 mm wide, 136 mm high and 24 mm thick on the Y slide. Fit a nylon inspection tray 150 mm wide, 120 mm high and 16 mm thick with a 4 by 3 grid of rectangular pockets on the turntable. Align every pocket to the inspection point over the bed center.
+> Build a mechanical XYC inspection stage with X and Y slides and a rotary C table. Stack these parts in order from bottom to top. Start with a rounded steel bed 560 mm wide, 420 mm high and 24 mm thick with a 4 by 2 grid of obround through slots. Mount a rounded aluminum X slide 300 mm wide, 400 mm high and 28 mm thick with a 2 by 4 grid of round through holes on the bed. Mount a solid rounded steel Y slide 268 mm wide, 228 mm high and 22 mm thick on the X slide. Mount a circular brass turntable 216 mm wide, 216 mm high and 24 mm thick with a ring of 16 round through holes on the Y slide. Fit a circular nylon inspection tray 182 mm wide, 182 mm high and 16 mm thick with a ring of 12 circular pockets on the turntable. Align every pocket to the inspection point over the bed center.
 
 ### Geometry and travel
 
 - Each layer mounts centrally on the top of its predecessor. The fixed bed carries the X slide. The X slide carries the Y slide. In XYC the next layer is the rotary table. Additional layers stay rigidly attached. The guides are ideal constraints. There is no interlayer contact response, bearing friction, backlash or motor saturation.
-- Use phrases such as “4 by 3 grid of rectangular pockets” or “2 by 2 grid of through slots”. A grid divides the stock into equal cells, with one cut per cell and up to 16 cuts per part. The model chooses tool dimensions from one quarter, one half or three quarters of each cell span, and pocket depth from the same fractions of thickness. Inspect the actual dimensions in **CAD audit**. The journal keeps the tool and counts. The exported CAD expands each individual cut.
+- For profiled XY and XYC layers write **rounded** or **circular** before the dimensions. A circular blank needs equal width and height. Rounded blanks have four tangent corner arcs. Use one pattern per part. Try “ring of 12 circular pockets”, “2 by 4 grid of round through holes” or “4 by 2 grid of obround through slots”. Rings support 3–16 tools. Slots run parallel to local Y. Frame validation rejects overlapping cuts and tools that break out of the curved boundary. The model selects from bounded cutter, depth, pitch and corner dimensions. Check the chosen dimensions in the CAD audit. Free-form splines, threads and general edge blends are outside this profile.
+- For rectangular stock use phrases such as “4 by 3 grid of rectangular pockets” or “2 by 2 grid of through slots”. A grid divides the stock into equal cells, with one cut per cell and up to 16 cuts per part. The model chooses tool dimensions from one quarter, one half or three quarters of each cell span, and pocket depth from the same fractions of thickness. Inspect the actual dimensions in **CAD audit**. The journal keeps the tool and counts. The exported CAD expands each individual cut.
 - Travel per side is 90 percent of the zero-pose edge clearance rounded down to whole millimetres. Rust rejects overhang, a rotary swept diameter larger than the supporting face, and moving interfaces without a positive conservative bound on overlapping material. The bound subtracts all missing parent face area from the child footprint after its through-cuts. This is a geometric test only.
-- Material cells feed both the STEP boundary checks and MuJoCo box inertias. Each linear servo uses all the mass it translates. The C servo uses the inertia of the table and its payload about the spindle. The rotary test limit is ±100°. These gains and travel margins are simulation assumptions.
+- For rectangular profiles the material cells supply MuJoCo box inertias. For curved profiles Rust integrates the analytic sections, subtracts the cutters and writes explicit centre-of-mass and principal inertia values. WebGL renders the corresponding tessellation from the MuJoCo model. Guide contact remains disabled and curved contact areas are conservative lower bounds. Each linear servo uses all the mass it translates. The C servo uses the inertia of the table and its payload about the spindle. The rotary test limit is ±100°. These gains and travel margins are simulation assumptions.
 
 ### Inspection sequence
 
@@ -65,7 +66,16 @@ To include a finished machine in a separate standalone distribution, pass the sa
 
     bash scripts/build-studio.sh target/inspection.html target/xyc-test/checkpoint.json
 
-See the [offline XYC results](../evidence/studio/xyc.json).
+### Independent STEP checks
+
+Each layer exports a manifold solid with shared oriented edges. Curved faces use circular edges and cylindrical surfaces. The separate AP214 assembly contains the positioned solids in one representation, without motion constraints. Studio stores the joints in MJCF. The browser uses Rust to write the STEP files and check their hashes.
+
+Run this optional external check after the profiled XYC test. It reads the original assembly and each component using Open Cascade, checks exchange diagnostics, solid counts, exact B-rep validity and shell closure, then compares volumes, centroids and inertia tensors with the physics model. It writes the component files and a validation report into the test directory. No OCCT installation is needed to build or open the browser app.
+
+    python -m pip install cadquery-ocp==7.8.1.1.post1
+    python scripts/verify-profile-step.py target/xyc-test
+
+See the [profiled run and STEP audit](../evidence/studio/profiles.json). Use the verifier's `--rectangular` switch to reproduce the [original rectangular XYC results](../evidence/studio/xyc.json).
 
 ## Service-backed edition on Linux or WSL2
 
@@ -107,9 +117,9 @@ For measured designs use one sentence per part with material, width, height and 
 
 ## What runs
 
-The local model proposes a test type, domains, context, decomposition, dimensions, cuts and face mates. Rust validates the guided answers, solves placements, generates STEP solids and replays the decisions to check every STEP file before compiling physics from the same material cells. The browser renders the resulting simulated bodies. Rust/WASM owns the clock, targets, dwell checks and receipts.
+The local model proposes a test type, domains, context, decomposition, dimensions, cuts and face mates. Rust validates the guided answers, solves placements, generates STEP solids and replays the decisions to check every STEP file before compiling physics from the same material geometry. The browser renders the resulting simulated bodies. Rust/WASM owns the clock, targets, dwell checks and receipts.
 
-- Stock is rectangular with rectangular pockets and through-cuts. Nominal densities cover steel, aluminum, brass and nylon.
+- Rectangular stock supports rectangular pockets and through-cuts. XY and XYC stacks also accept rounded plates and circular blanks with round or obround cuts. Nominal densities cover steel, aluminum, brass and nylon.
 - Linear and index tests have one fixed base, one centered top mount and an ideal X slide or vertical hinge. Further descendants move rigidly with the carriage. Base contact is disabled for the ideal guide. The exposed stroke uses the home clearance. Rotary tests use prescribed angles. The position servo uses moving mass or inertia.
 - Rigid inspection rotates the entire assembly on an external fixture. General linkage synthesis, bearing friction, drive sizing, production tolerances and GD&T verification are outside this release. A completed run verifies the simulated targets and dwells only.
 

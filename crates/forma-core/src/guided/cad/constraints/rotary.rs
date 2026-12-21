@@ -107,6 +107,7 @@ impl Assembly {
         let (mut mass, mut inertia) = (0., 0.);
         let mut moment = [0.; 3];
         let mut records = vec![];
+        let mut assets = String::new();
         for (i, (part, body)) in self.parts.iter().zip(&self.bodies).enumerate() {
             let (density, rgb) = material(&part.material)?;
             let origin = body.pose.point(scale(body.dims, 0.5));
@@ -137,6 +138,39 @@ impl Assembly {
             write!(xml, r#"<body name="part_{i}" pos="{}">"#, xyz(offset)).unwrap();
             if i == 0 && !stage {
                 xml.push_str(r#"<joint name="spindle" type="hinge" axis="0 0 1" range="-2 2"/>"#);
+            }
+            if let Some(p) = &body.curved {
+                if !multi {
+                    return Err("Use XY or XYC for profiled stages".into());
+                }
+                assets.push_str(&p.mesh(i)?);
+                let volume = p.volume;
+                let m = volume * 1e-9 * density;
+                let diag = p.inertia.map(|v| v * 1e-15 * density);
+                let iz = diag[2] + m * (offset[0] * offset[0] + offset[1] * offset[1]);
+                let center = super::add(origin, [0., 0., p.z]);
+                moment = super::add(moment, scale(center, m));
+                mass += m;
+                inertia += iz;
+                for axis in axes.iter_mut().take(i) {
+                    axis.carry(m, iz)
+                }
+                // Mesh convexification cannot change the analytic inertial frame.
+                let rgb = if i == 0 && density == 7850. {
+                    "0.25 0.32 0.4"
+                } else if density == 2700. {
+                    "0.24 0.51 0.71"
+                } else {
+                    rgb
+                };
+                write!(xml,r#"<inertial pos="0 0 {}" mass="{m}" diaginertia="{}"/><geom name="profile_{i}" type="mesh" mesh="profile_{i}" contype="0" conaffinity="0" rgba="{rgb} 1"/>"#,p.z*0.001,xyz(diag)).unwrap();
+                if i > 0 {
+                    xml.push_str("</body>")
+                }
+                records.push(json!({"id":part.id,"body":format!("part_{i}"),"material":part.material,
+                    "density_kg_m3":density,"volume_mm3":volume,"mass_kg":m,"pose":body.pose,
+                    "center_mm":origin,"center_of_mass_mm":center,"inertia_kg_m2":diag,"geometry":"analytic_profile"}));
+                continue;
             }
             let mut volume = 0.;
             for (j, cell) in body.cells.iter().enumerate() {
@@ -181,6 +215,14 @@ impl Assembly {
                 "density_kg_m3":density,"volume_mm3":volume,"mass_kg":volume*1e-9*density,
                 "cells":body.cells.len(),"pose":body.pose,"center_mm":origin}),
             );
+        }
+        if !assets.is_empty() {
+            xml = xml
+                .replace("inertiafromgeom=\"true\"", "inertiafromgeom=\"auto\"")
+                .replace(
+                    "<worldbody>",
+                    &format!("<asset>{assets}</asset><worldbody>"),
+                );
         }
         if !inertia.is_finite() || inertia <= 1e-12 || !mass.is_finite() {
             return Err("Invalid spindle inertia".into());

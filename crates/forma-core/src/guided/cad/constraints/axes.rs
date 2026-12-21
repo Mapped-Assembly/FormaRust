@@ -87,7 +87,12 @@ impl Assembly {
             let [w, h, _] = child.dims;
             let [pw, ph, _] = parent.dims;
             let limit = if i == 3 {
-                if w.hypot(h) > pw.min(ph) + EPS {
+                if child
+                    .curved
+                    .as_ref()
+                    .map_or(w.hypot(h), |p| p.swept_radius())
+                    > pw.min(ph) + EPS
+                {
                     return Err("Rotary swept diameter exceeds supporting face".into());
                 }
                 100.
@@ -104,6 +109,9 @@ impl Assembly {
             // whole stroke. Subtract *all* missing material on the parent face,
             // a conservative bound even for rotating or perforated interfaces.
             let area = |body: &super::Body, top: bool| {
+                if let Some(p) = &body.curved {
+                    return p.face_area(top);
+                }
                 let z = body.pose.origin_mm[2] + if top { body.dims[2] } else { 0. };
                 body.cells
                     .iter()

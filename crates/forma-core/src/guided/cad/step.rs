@@ -1,7 +1,9 @@
-//! AP214 subset for planar extrusions. Each edge curve is shared by the
+//! AP214 subset for planar and cylindrical faces. Each edge curve is shared by the
 //! two adjacent face loops. Coordinates and length units are millimetres.
 use super::{cross, sub, BTreeMap, Point, Solid};
 use std::fmt::Write;
+mod curved;
+pub(super) use curved::profile;
 
 struct File {
     text: String,

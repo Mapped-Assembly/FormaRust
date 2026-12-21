@@ -5,7 +5,7 @@ import { makeViewer } from './viewer.js';
 const $ = (id) => document.getElementById(id);
 const example =
   'Design a mechanical linear positioning stage. Start with a solid steel base 260 mm wide, 110 mm high and 16 mm thick. Mount an aluminum carriage 100 mm wide, 80 mm high and 22 mm thick on the top face of the base with a shallow rectangular pocket. Centre the carriage on the base.';
-const inspection = 'Build a mechanical XYC inspection stage with X and Y slides and a rotary C table. Stack these parts in order from bottom to top. Start with a steel bed 560 mm wide, 420 mm high and 24 mm thick with a 4 by 2 grid of narrow through slots. Mount a solid aluminum X slide 300 mm wide, 400 mm high and 28 mm thick on the bed. Mount a solid steel Y slide 268 mm wide, 228 mm high and 22 mm thick on the X slide. Mount a solid brass turntable 164 mm wide, 136 mm high and 24 mm thick on the Y slide. Fit a nylon inspection tray 150 mm wide, 120 mm high and 16 mm thick with a 4 by 3 grid of rectangular pockets on the turntable. Align every pocket to the inspection point over the bed center.';
+const inspection = 'Build a mechanical XYC inspection stage with X and Y slides and a rotary C table. Stack these parts in order from bottom to top. Start with a rounded steel bed 560 mm wide, 420 mm high and 24 mm thick with a 4 by 2 grid of obround through slots. Mount a rounded aluminum X slide 300 mm wide, 400 mm high and 28 mm thick with a 2 by 4 grid of round through holes on the bed. Mount a solid rounded steel Y slide 268 mm wide, 228 mm high and 22 mm thick on the X slide. Mount a circular brass turntable 216 mm wide, 216 mm high and 24 mm thick with a ring of 16 round through holes on the Y slide. Fit a circular nylon inspection tray 182 mm wide, 182 mm high and 16 mm thick with a ring of 12 circular pockets on the turntable. Align every pocket to the inspection point over the bed center.';
 let id = location.hash.slice(1);
 const names = [
   'machine-package.json',
@@ -98,8 +98,12 @@ function components(parts) {
     d.textContent =
       p.component.dimensions_mm.join(' × ') +
       ' mm · ' +
+      (p.profile?.diameter_mm ? 'Ø' + p.profile.diameter_mm + ' · ' :
+        p.profile?.corner_radius_mm ? 'R' + p.profile.corner_radius_mm + ' · ' : '') +
       (p.features.length > 2 && p.features.every((f) => f.kind === p.features[0].kind)
-        ? p.features.length + (p.features[0].kind === 'pocket' ? ' pockets' : ' through cuts')
+        ? p.features.length + (p.features[0].kind === 'pocket' ? ' pockets' :
+          p.features[0].shape === 'circle' ? ' bores' :
+          p.features[0].shape === 'obround' ? ' slots' : ' through cuts')
         : p.features.map((f) => f.kind).join(', ') || 'solid');
     b.append(d);
     b.disabled = !ready;

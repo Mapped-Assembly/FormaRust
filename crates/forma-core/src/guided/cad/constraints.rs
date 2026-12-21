@@ -1,6 +1,7 @@
 //! Incremental rigid face mates over the 24 proper orthogonal orientations.
 //! Each component is solved against all its parents and all occupied material.
 mod axes;
+use super::profile::{Profile, Request};
 mod geometry;
 mod pattern;
 mod rotary;
@@ -79,6 +80,8 @@ struct Mate {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Proposal {
+    #[serde(default)]
+    profile: Option<Value>,
     mates: BTreeMap<String, Mate>,
     features: Vec<Feature>,
 }
@@ -105,6 +108,7 @@ impl Pose {
 }
 
 struct Body {
+    curved: Option<Profile>,
     pose: Pose,
     cells: Vec<Block>,
     shape: Shape,
@@ -314,11 +318,17 @@ impl Assembly {
         if let Some(g) = grid {
             cuts = g.schema(p.dimensions_mm, pocket);
         }
-        let schema = json!({"type":"object","additionalProperties":false,"required":["mates","features"],
+        let mut schema = json!({"type":"object","additionalProperties":false,"required":["mates","features"],
             "properties":{"mates":{"type":"object","properties":mates,"required":p.supports,"additionalProperties":false},
                 "features":cuts}});
         let mut inputs = json!({"component":p.id,"source":self.sources[i],"supports":p.supports});
-        if grid.is_some() {
+        if let Some(request) = Request::parse(&source, p.dimensions_mm) {
+            schema["properties"]["profile"] = request.schema();
+            schema["properties"]["features"] = json!({"enum":[[]]});
+            schema["required"] = json!(["mates", "features", "profile"]);
+            inputs["stock_mm"] = json!(p.dimensions_mm);
+            inputs["profile_rule"]=json!("Choose profile dimensions for this part. Use the specified pattern. The profile creates its own cuts.");
+        } else if grid.is_some() {
             inputs["stock_mm"] = json!([w, h, t]);
             inputs["grid"] = json!(grid);
         } else if !plain {
@@ -339,6 +349,7 @@ impl Assembly {
         &self,
         part: &Component,
         shape: Shape,
+        curved: Option<Profile>,
         mates: &BTreeMap<String, Mate>,
         turn: u8,
     ) -> Result<(Body, BTreeMap<String, f64>), String> {
@@ -350,6 +361,7 @@ impl Assembly {
         };
         let cells = shape.cells.iter().map(|c| c.world(pose)).collect();
         let body = Body {
+            curved,
             pose,
             cells,
             shape,
@@ -364,7 +376,25 @@ impl Assembly {
             let area = mate
                 .contact(support, &body, min_width)
                 .map_err(|e| format!("{id}: {e}"))?;
-            contacts.insert(id.clone(), area);
+            let mut bound = area;
+            if support.curved.is_some() || body.curved.is_some() {
+                if mate.parent_face != Face::Top
+                    || mate.child_face != Face::Bottom
+                    || pose.axes != IDENTITY.axes
+                    || support.pose.axes != IDENTITY.axes
+                {
+                    return Err("Profiled parts require horizontal, unturned top mates".into());
+                }
+                for (b, top) in [(support, true), (&body, false)] {
+                    if let Some(profile) = &b.curved {
+                        bound -= b.dims[0] * b.dims[1] - profile.face_area(top);
+                    }
+                }
+                if bound <= EPS || min_width > 0. && bound / body.dims[1] + EPS < min_width {
+                    return Err("Insufficient guaranteed material overlap on profiled face".into());
+                }
+            }
+            contacts.insert(id.clone(), bound);
         }
         for (i, other) in self.bodies.iter().enumerate() {
             if body.cells.iter().any(|a| {
@@ -384,8 +414,11 @@ impl Assembly {
     pub fn accept(&mut self, answer: &Value) -> Result<Value, String> {
         let i = self.bodies.len();
         let part = self.parts.get(i).ok_or("Assembly complete")?;
-        let Proposal { mates, features } =
-            serde_json::from_value(answer.clone()).map_err(|e| e.to_string())?;
+        let Proposal {
+            mates,
+            features,
+            profile,
+        } = serde_json::from_value(answer.clone()).map_err(|e| e.to_string())?;
         if mates.len() != part.supports.len()
             || part.supports.iter().any(|id| !mates.contains_key(id))
         {
@@ -395,10 +428,26 @@ impl Assembly {
             ));
         }
         let source = self.sources[i].to_lowercase();
+        let curved = if let Some(v) = &profile {
+            if !features.is_empty() {
+                return Err("Do not mix profile and legacy cuts".into());
+            }
+            Some(
+                Request::parse(&source, part.dimensions_mm)
+                    .ok_or("Unexpected profile")?
+                    .build(v)?,
+            )
+        } else {
+            None
+        };
         let features = pattern::expand(
             features,
             part.dimensions_mm,
-            pattern::Grid::requested(&source),
+            if curved.is_some() {
+                None
+            } else {
+                pattern::Grid::requested(&source)
+            },
         )?;
         if outward_cut(&source) && mates.values().any(|m| m.child_face != Face::Bottom) {
             return Err("Use child_face bottom to leave the cut exposed".into());
@@ -419,10 +468,10 @@ impl Assembly {
         if plain && !features.is_empty() {
             return Err("Solid stock requires an empty features array".into());
         }
-        if pocket && !features.iter().any(|f| f.kind == Kind::Pocket) {
+        if curved.is_none() && pocket && !features.iter().any(|f| f.kind == Kind::Pocket) {
             return Err("Supply the requested pocket".into());
         }
-        if through && !features.iter().any(|f| f.kind == Kind::Through) {
+        if curved.is_none() && through && !features.iter().any(|f| f.kind == Kind::Through) {
             return Err("Supply the requested through opening".into());
         }
         if mates
@@ -441,10 +490,16 @@ impl Assembly {
                 break;
             }
             let shape = Shape::build(part.dimensions_mm, &features)?;
-            match self.candidate(part, shape, &mates, turn) {
+            match self.candidate(part, shape, curved.clone(), &mates, turn) {
                 Ok((body, contacts)) => {
-                    let record = json!({"component":part,"features":features,"mates":mates,"pose":body.pose,"contact_area_mm2":contacts,
+                    let mut record = json!({"component":part,"features":features,"mates":mates,"pose":body.pose,"contact_area_mm2":contacts,
                         "volume_mm3":body.shape.volume,"requires_review":true});
+                    if let Some(p) = &body.curved {
+                        record["volume_mm3"] = json!(p.volume);
+                        record["features"] = p.features();
+                        record["profile"] = json!(profile);
+                        record["contact_measure"] = json!("lower bound");
+                    }
                     self.bodies.push(body);
                     return Ok(record);
                 }
@@ -459,6 +514,14 @@ impl Assembly {
     /// Serialize one positioned component without writing any other body.
     pub fn step(&self, i: usize) -> Result<String, String> {
         let body = self.bodies.get(i).ok_or("Unaccepted component")?;
+        if let Some(p) = &body.curved {
+            return Ok(step::profile(
+                &self.parts[i].id,
+                i,
+                p,
+                body.pose.point(scale(body.dims, 0.5)),
+            ));
+        }
         Ok(body.shape.render(&self.parts[i].id, i, body.pose))
     }
 

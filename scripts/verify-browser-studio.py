@@ -22,6 +22,18 @@ BRIEF = (
 
 XYC = (
     "Build a mechanical XYC inspection stage with X and Y slides and a rotary C table. Stack "
+    "these parts in order from bottom to top. Start with a rounded steel bed 560 mm wide, 420 "
+    "mm high and 24 mm thick with a 4 by 2 grid of obround through slots. Mount a rounded "
+    "aluminum X slide 300 mm wide, 400 mm high and 28 mm thick with a 2 by 4 grid of round "
+    "through holes on the bed. Mount a solid rounded steel Y slide 268 mm wide, 228 mm high "
+    "and 22 mm thick on the X slide. Mount a circular brass turntable 216 mm wide, 216 mm high "
+    "and 24 mm thick with a ring of 16 round through holes on the Y slide. Fit a circular "
+    "nylon inspection tray 182 mm wide, 182 mm high and 16 mm thick with a ring of 12 circular "
+    "pockets on the turntable. Align every pocket to the inspection point over the bed center."
+)
+
+RECTANGULAR = (
+    "Build a mechanical XYC inspection stage with X and Y slides and a rotary C table. Stack "
     "these parts in order from bottom to top. Start with a steel bed 560 mm wide, 420 mm high "
     "and 24 mm thick with a 4 by 2 grid of narrow through slots. Mount a solid aluminum X "
     "slide 300 mm wide, 400 mm high and 28 mm thick on the bed. Mount a solid steel Y slide "
@@ -57,7 +69,7 @@ def download(page: Page, selector: str, output: Path) -> None:
     dl.value.save_as(output)
 
 
-def exercise(page: Page, app: Path, weights: Path, out: Path, interrupt: bool, xyc: bool) -> None:
+def exercise(page: Page, app: Path, weights: Path, out: Path, interrupt: bool, xyc: bool, rectangular: bool) -> None:
     """Start with an empty profile, optionally reload during the final feature and finish twice."""
     page.goto(app.as_uri())
     expect(page.locator("#engine")).to_contain_text("Browser WASM")
@@ -65,7 +77,7 @@ def exercise(page: Page, app: Path, weights: Path, out: Path, interrupt: bool, x
     expect(page.locator("#projects option")).to_have_count(1)
     expect(page.locator("#view")).to_be_hidden()
     page.set_input_files("#gguf", weights)
-    page.fill("#brief", XYC if xyc else BRIEF)
+    page.fill("#brief", RECTANGULAR if rectangular else XYC if xyc else BRIEF)
     page.click("#build")
     page.wait_for_url("**#*")
     deadline = time.monotonic() + 1200
@@ -77,6 +89,8 @@ def exercise(page: Page, app: Path, weights: Path, out: Path, interrupt: bool, x
         if (key := (page.inner_text('#calls'), status.split(' · ')[0])) != last:
             print(page.inner_text("#calls"), page.input_value("#motion"), status, page.inner_text("#note")[:140], flush=True)
             last = key
+            # Preserve diagnostic bytes if the headless process exits unexpectedly.
+            (out / "pending.json").write_text(raw_checkpoint(page))
         if page.locator("#note.error").count() or time.monotonic() > deadline:
             (out / "stopped.json").write_text(raw_checkpoint(page))
             page.screenshot(path=out / "error.png")
@@ -154,7 +168,7 @@ def verify(out: Path) -> dict[str, Any]:
                 feature_attempts=frame["state"]["attempts"])
 
 
-def verify_xyc(out: Path) -> dict[str, Any]:
+def verify_xyc(out: Path, rectangular: bool = False) -> dict[str, Any]:
     """Transform each local pocket by the measured tray pose, independent of targets."""
     cad = json.loads((out / "cad.json").read_bytes())
     step = (out / "assembly.step").read_bytes()
@@ -171,20 +185,35 @@ def verify_xyc(out: Path) -> dict[str, Any]:
         assert artifact["path"] in {"model.xml", "assembly.step", "cad.json"}
         assert hashlib.sha256((out / artifact["path"]).read_bytes()).hexdigest() == artifact["sha256"]
     dims = [[560, 420, 24], [300, 400, 28], [268, 228, 22], [164, 136, 24], [150, 120, 16]]
+    if not rectangular:
+        dims[3:] = [[216, 216, 24], [182, 182, 16]]
+        assert b"CYLINDRICAL_SURFACE(" in step and b"=CIRCLE(" in step
     materials = ["steel", "aluminum", "steel", "brass", "nylon"]
     parts = cad["features_and_mates"]
     assert [p["component"]["dimensions_mm"] for p in parts] == dims
     assert [p["component"]["material"] for p in parts] == materials
-    assert [len(p["features"]) for p in parts] == [8, 0, 0, 0, 12]
+    assert [len(p["features"]) for p in parts] == ([8, 0, 0, 0, 12] if rectangular else [8, 8, 0, 16, 12])
     for i, (part, (w, h, t)) in enumerate(zip(parts, dims, strict=True)):
-        volume = w * h * t
+        if rectangular:
+            volume = w * h * t
+        elif i < 3:
+            radius = part["profile"]["corner_radius_mm"]
+            assert 0 < radius < min(w, h)/2
+            volume = (w*h - (4-math.pi)*radius**2)*t
+        else:
+            assert part["profile"]["diameter_mm"] == w == h
+            volume = math.pi*(w/2)**2*t
         if i:
             parent = parts[i-1]["component"]["id"]
             assert part["mates"][parent]["parent_face"] == "top"
             assert part["contact_area_mm2"][parent] > 0
         for f in part["features"]:
-            assert f["kind"] == ("through" if not i else "pocket")
-            volume -= f["width_mm"] * f["height_mm"] * f.get("depth_mm", t)
+            assert f["kind"] == ("through" if i < 4 else "pocket")
+            area = f["width_mm"] * f["height_mm"]
+            if not rectangular:
+                assert f["shape"] == ("obround" if i == 0 else "circle")
+                area -= (4-math.pi)*f["radius_mm"]**2
+            volume -= area * f.get("depth_mm", t)
         assert math.isclose(volume, part["volume_mm3"])
     axes = cad["axes"]
     assert [a["axis_id"] for a in axes] == ["x", "y", "yaw"]
@@ -217,11 +246,16 @@ def verify_xyc(out: Path) -> dict[str, Any]:
         assert receipt["action_id"] == f"align_{i+1:02}"
         assert abs(yaw - (30 if i % 2 == 0 else -30)) < 0.15
         u, v = parts[-1]["features"][i]["offset_mm"]
-        assert math.isclose(u, (i % 4 - 1.5) * 37.5)
-        assert math.isclose(v, (i // 4 - 1) * 40)
+        if rectangular:
+            assert math.isclose(u, (i % 4 - 1.5) * 37.5)
+            assert math.isclose(v, (i // 4 - 1) * 40)
+        else:
+            radius = parts[-1]["profile"]["pitch_radius_mm"]
+            assert abs(u - radius * math.cos(i*math.pi/6)) < 1e-7
+            assert abs(v - radius * math.sin(i*math.pi/6)) < 1e-7
         errors.append(math.hypot(x + c * u - s * v, y + s * u + c * v))
     assert max(errors) < 0.15, errors
-    return dict(brief=XYC, assembly_sha256=cad["assembly_sha256"], engine=sim["engine"],
+    return dict(brief=RECTANGULAR if rectangular else XYC, assembly_sha256=cad["assembly_sha256"], engine=sim["engine"],
                 mass_kg=cad["mass_kg"], axes=axes, measured_xy_mm_c_deg=positions,
                 actions=len(receipts), max_alignment_error_mm=max(errors),
                 seconds=sim["report"]["feedback"]["time_s"],
@@ -235,8 +269,10 @@ def main() -> None:
     parser.add_argument("gguf", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--xyc", action="store_true")
+    parser.add_argument("--rectangular", action="store_true", help="Original rectangular XYC example")
     parser.add_argument("--interrupt", action="store_true")
     args = parser.parse_args()
+    args.xyc = args.xyc or args.rectangular
     args.output.mkdir(parents=True, exist_ok=False)
     requests: list[str] = []
     errors: list[str] = []
@@ -249,14 +285,14 @@ def main() -> None:
         context.on("request", lambda r: requests.append(r.url))
         page = context.new_page()
         page.on("pageerror", lambda e: errors.append(str(e)))
-        exercise(page, args.html.resolve(), args.gguf.resolve(), args.output, args.interrupt, args.xyc)
+        exercise(page, args.html.resolve(), args.gguf.resolve(), args.output, args.interrupt, args.xyc, args.rectangular)
         version = browser.version
         browser.close()
     assert not errors, errors
     external = [r for r in requests if not (r.startswith("blob:") or
                 r.split("#")[0] == args.html.resolve().as_uri())]
     assert not external, external
-    result = verify_xyc(args.output) if args.xyc else verify(args.output)
+    result = verify_xyc(args.output, args.rectangular) if args.xyc else verify(args.output)
     with args.gguf.open("rb") as f:
         result.update(html_sha256=hashlib.sha256(args.html.read_bytes()).hexdigest(),
                       wall_seconds=round(time.monotonic()-start, 1),
@@ -264,6 +300,7 @@ def main() -> None:
                       chromium=version, offline=True, external_requests=external,
                       interrupted=args.interrupt, reloaded_without_model=True)
     (args.output / "results.json").write_text(json.dumps(result, indent=2) + "\n")
+    (args.output / "pending.json").unlink(missing_ok=True)
     print(json.dumps(result, indent=2))
 
 
