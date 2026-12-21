@@ -1,5 +1,5 @@
 /** MuJoCo ABI and asset I/O only. Rust owns time, controls, action gates and receipts. */
-import init, {Runtime,bind_model,check_neutral,verify_asset,prepare_model} from './pkg/forma_wasm.js';
+import init, {Runtime,guided_turn,bind_model,check_neutral,verify_asset,prepare_model} from './pkg/forma_wasm.js';
 import loadMujoco from '@mujoco/mujoco';
 import {integrationState,copyIntegrationState} from './integration-state.js';
 const slice=(array,index,count,scale=1)=>Array.from(array.slice(index,index+count),v=>v*scale);
@@ -124,9 +124,10 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
       JSON.stringify(Object.fromEntries(geomNames.map((g,i)=>[g,bodyNames[model.geom_bodyid[i]]]))));
    // Only restore into a newly validated machine. Forward derives the display
    // frame without stepping. Reinstall the saved solver state before resuming.
+   let guided;
    if(resume){
     const {manifest,checkpoint}=resume;
-    const saved=JSON.parse(checkpoint),values=saved.integration;
+    const saved=JSON.parse(checkpoint).simulation,values=saved.integration;
     const spec=mj.mjtState.mjSTATE_INTEGRATION.value;
     if(!task||task.factory||mj.mj_versionString()!=='4.1.0'||spec!==32767||
        !Array.isArray(values)||values.length!==mj.mj_stateSize(model,spec)||!values.every(Number.isFinite))
@@ -141,7 +142,7 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
      if(Math.abs(data.ctrl[b.a]-saved.controls[b.id]*b.factor)>1e-10)
       throw Error('Controller and actuator disagree');
     }
-    runtime.restore_dwell(JSON.stringify(manifest),checkpoint,JSON.stringify(feedback()));
+    guided=runtime.restore_job(JSON.stringify(manifest),checkpoint,JSON.stringify(feedback()));
    }
    const pin=pkg.adapter.configuration_sha256,meshes={},geoms=[],bodies=[];
   for(let i=1;i<model.nbody;i++)bodies.push({index:i,parent:model.body_parentid[i],name:bodyNames[i]});
@@ -185,7 +186,19 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
    model:{format:'forma.physics-scene',units:'mm',up_axis:'Z',handedness:'right',configuration_sha256:pin,bodies,meshes,geoms},
     engineVersion:mj.mj_versionString(),
     // A bounded external load on one simulated axis, never a commanded pose.
-    ...(resume?{applyLoad(axis,value){
+    ...(resume?{
+     guidedTurn:()=>guided?JSON.parse(guided):null,
+     answerTurn(submission,recover=false){
+      if(!guided)throw Error('No guided turn');
+      guided=guided_turn(guided,submission?JSON.stringify(submission):undefined,recover);
+     },
+     saveJob(previous){
+      if(data.ncon)throw Error('Wait until contact ends before saving');
+      const state=integrationState(mj,model,data);
+      if(!state)throw Error('Missing complete integration state');
+      return runtime.save_job(JSON.stringify(resume.manifest),previous,guided,JSON.stringify(state.values));
+     },
+     applyLoad(axis,value){
      const b=bindings.find(b=>b.id===axis);
      if(!b||JSON.parse(runtime.snapshot()).status!=='paused'||
         !Number.isFinite(value)||Math.abs(value)>5)throw Error('Invalid simulation load');

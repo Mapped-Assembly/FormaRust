@@ -20,9 +20,31 @@ body.multi output,body.resume output{font-size:20px}body.multi #axes p,body.resu
 body.multi #queue{display:grid;grid-template-columns:repeat(auto-fit,minmax(94px,1fr))}
 body.multi #queue div{font-size:13px}body.multi #events{overflow-wrap:anywhere}
 body.multi nav,body.resume nav{position:sticky;bottom:0;padding:10px 0;background:#101719}
+#portable{overflow-wrap:anywhere}#portable h2{font-size:21px;margin:10px 0}
+#jobId{font:12px monospace;color:#adbfbd}#problem,#finding{color:#ffd08b}
+#guided textarea{display:block;width:100%;background:#101719;border:1px solid #527372;border-radius:8px;color:inherit;padding:12px;font:15px/1.4 monospace;margin:10px 0}
+#copies{font-size:14px}#save{background:#94f0cd;color:#102327;font-weight:bold}
+#portable button{margin:3px 0}button:focus-visible{outline:2px solid #ffd08b}
 </style>
 <main><header>FORMA / LIVE WORKCELL <span id=engine>Offline · WASM</span></header>
 <h1>Machine cycle</h1>
+<div id=portable hidden>
+<section><b id=revision></b><span id=jobId></span></section>
+<article id=guided hidden>
+<b>GUIDED PROJECT</b><h2 id=action></h2>
+<p id=waiting></p><p id=finding></p>
+<details><summary>Brief and accepted work</summary><pre id=accepted></pre></details>
+<details><summary>Instructions, inputs and response schema</summary><pre id=schema></pre></details>
+<div id=manual>
+<label for=answer>Answer this step with JSON</label>
+<textarea id=answer rows=4 spellcheck=false></textarea>
+<button id=submit>Validate and continue</button>
+</div>
+<button id=recover hidden>Recover interrupted step</button>
+</article>
+<section><button id=save>Save updated HTML</button><button id=step>Advance 20 ms</button></section>
+<p id=copies role=status></p><p id=problem role=alert></p>
+</div>
 <section><select aria-label="Project" id=cases></select><b id=status>Loading</b></section>
 <div id=resumePanel hidden>
 <p id=boundary></p>
@@ -39,8 +61,15 @@ body.multi nav,body.resume nav{position:sticky;bottom:0;padding:10px 0;backgroun
 <small id=help>Live simulated motion. Each project starts at its declared neutral state. Switching projects resets the machine. Receipts come from the Rust controller.</small>
 <details><summary>Task and build manifest</summary><pre id=manifest></pre></details>
 <details><summary>MuJoCo notices</summary><pre id=licenses></pre></details></main>
+<script type="application/json" id="forma-data">/*DATA*/</script>
 <script type=module>
-const $=id=>document.getElementById(id), data=/*DATA*/, m=data.modules;
+const $=id=>document.getElementById(id), island=$('forma-data');
+const data=JSON.parse(island.textContent),m=data.modules;
+// Keep one pristine template. Never serialize a live DOM, answers in progress,
+// accumulated downloads or a previous file inside a new one.
+const template='<!doctype html>'+document.documentElement.outerHTML;
+const start=template.indexOf(island.textContent),end=start+island.textContent.length;
+let previous,turn;
 $('licenses').textContent=(/*LICENSES*/).join('\n');
 function bytes(s){
  const raw=atob(s),buf=new Uint8Array(raw.length);
@@ -51,11 +80,14 @@ const decode=s=>new TextDecoder().decode(bytes(s));
 const url=src=>URL.createObjectURL(new Blob([src],{type:'text/javascript'}));
 const requireCheckpoint=/*CHECKPOINT*/;
 const modulePaths=/*MODULE_PATHS*/;
+async function digest(buf){
+ const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',buf));
+ return Array.from(hash,x=>x.toString(16).padStart(2,'0')).join('');
+}
 async function verify(entries,pins){
  if(!pins||Object.keys(entries).length!==Object.keys(pins).length)throw Error('Incomplete manifest');
  for(const [name,encoded] of Object.entries(entries)){
-  const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes(encoded)));
-  if(Array.from(hash,x=>x.toString(16).padStart(2,'0')).join('')!==pins[name])
+  if(await digest(bytes(encoded))!==pins[name])
    throw Error('Incompatible or damaged '+name);
  }
 }
@@ -173,11 +205,62 @@ function factoryView(s){
   'MuJoCo simulates the transfer. Other jobs use virtual time. Dispatch changes the ledger only.';
 }
 
+function showTurn(){
+ turn=sim.guidedTurn();
+ $('guided').hidden=!turn;
+ if(!turn)return;
+ const next=turn.next_action;
+ $('action').textContent=next?(next.task_id||next.kind):'Guided workflow complete';
+ $('waiting').textContent=turn.accepted.length+' accepted · '+(turn.status==='awaiting_agent'?
+  'Waiting for a local model or manual answer · '+turn.remaining_attempts+(turn.remaining_attempts===1?' attempt left':' attempts left'):turn.status);
+ $('finding').textContent=(next?.findings||[]).join(' ');
+ $('schema').textContent=JSON.stringify(next||turn.result,null,2);
+ $('accepted').textContent=turn.continuation.state.brief+'\n'+JSON.stringify(turn.accepted,null,2);
+ $('manual').hidden=!turn.submission_template;
+ $('recover').hidden=turn.status!=='in_flight';
+}
+function answer(recover){
+ try{
+  sim.answerTurn(recover?undefined:{...turn.submission_template,response:JSON.parse($('answer').value)},recover);
+  $('answer').value='';$('problem').textContent='';
+  showTurn();
+  $('copies').textContent='The guided step changed. Save updated HTML to keep this progress.';
+ }catch(e){$('problem').textContent=e.message}
+}
+$('recover').onclick=()=>answer(true);
+$('submit').onclick=()=>answer(false);
+function describe(job){
+ $('revision').textContent='CHECKPOINT R'+job.revision;
+ $('jobId').textContent='Job '+job.job_id;
+}
+$('save').onclick=async()=>{
+ $('save').disabled=true;
+ try{
+  if(playing)$('pause').click();
+  const raw=sim.saveJob(previous),job=JSON.parse(raw),buf=new TextEncoder().encode(raw);
+  let binary='';
+  for(let i=0;i<buf.length;i+=32768)binary+=String.fromCharCode(...buf.subarray(i,i+32768));
+  // Keep pinned manifest bytes intact (JSON.stringify turns 0.0 into 0).
+  const c=data.cases[0],hash=await digest(buf);
+  const payload=island.textContent
+   .replace(JSON.stringify(c.checkpoint),JSON.stringify(btoa(binary)))
+   .replace(JSON.stringify(c.manifest.checkpoint_sha256),JSON.stringify(hash));
+  const link=document.createElement('a');
+  link.href=URL.createObjectURL(new Blob([template.slice(0,start),payload,template.slice(end)],{type:'text/html'}));
+  link.download='Forma-'+job.job_id.replace(/[^a-z0-9_-]/gi,'_').slice(0,48)+'-r'+job.revision+'.html';
+  link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+  previous=raw;describe(job);
+  $('problem').textContent='';
+  $('copies').textContent='Latest copy · '+link.download+' · tick '+job.simulation.tick+'. The opened file stays unchanged.';
+ }catch(e){$('problem').textContent=e.message}
+ finally{$('save').disabled=false}
+};
 function paint(){
  const s=sim.snapshot(), f=s.feedback;
  factoryView(s);
  window.report={...s,engine_version:sim.engineVersion};
  if(requireCheckpoint){
+  $('step').disabled=s.status!=='paused';
   window.report.steps_since_restore=steps;
   window.report.tick=Math.round(f.time_s/dt);
   $('note').textContent=s.status==='completed'?'Cycle complete':(s.status==='faulted'?'Stopped at ':'Current action · ')+task.actions[s.action_index].action_id;
@@ -191,7 +274,7 @@ function paint(){
   p.textContent='✓ '+(i+1)+'  '+r.action_id+' · '+r.time_s.toFixed(3)+' s · '+positions;
   return p;
  }));
- $('info').textContent=s.error?JSON.stringify(s.error):s.receipts.length+' / '+s.action_count+' actions confirmed';
+ $('info').textContent=s.error?JSON.stringify(s.error):s.receipts.length+' / '+s.action_count+' actions confirmed'+(requireCheckpoint&&s.receipts.length?' · Last completed · '+s.receipts.at(-1).action_id:'');
  if(['completed','faulted','cancelled'].includes(s.status)){stop();$('run').disabled=true}
 }
 async function load(){
@@ -211,13 +294,18 @@ async function load(){
  const resume=requireCheckpoint?{manifest:c.manifest,checkpoint:decode(c.checkpoint)}:undefined;
  sim=await openRuntime(files,'machine-package.json','task.json',{module_or_path:bytes(m.rust)},()=>steps++,resume);
  if(resume){
-  const saved=JSON.parse(resume.checkpoint);
-  if(saved.timestep_s!==dt||sim.snapshot().status!=='paused'||steps!==0)throw Error('Expected a paused restore');
+  previous=resume.checkpoint;
+  const job=JSON.parse(previous),saved=job.simulation;
+  describe(job);showTurn();$('portable').hidden=false;
+  $('answer').value='';$('problem').textContent='';
+  $('copies').textContent='Opened revision '+job.revision+'. Save a new file to carry changes to another device.';
+  if(saved.timestep_s!==dt||sim.snapshot().status!==(saved.completed?'completed':'paused')||steps!==0)throw Error('Expected a paused restore');
   document.body.classList.add('resume');
   $('resumePanel').hidden=false;
-  $('boundary').textContent='Saved at tick '+saved.tick+' · '+saved.action_id+' · '+Math.round(saved.remaining_dwell_s*1000)+' ms of dwell remaining';
+  $('boundary').textContent='Opened at tick '+saved.tick+' · '+(saved.completed?'Cycle complete':
+   saved.action_id+(saved.satisfied_since==null?' in motion':' · '+Math.round(saved.remaining_dwell_s*1000)+' ms of dwell remaining'));
   $('reset').textContent='Reopen save';
-  document.querySelector('h1').textContent='Resume machine cycle';
+  document.querySelector('h1').textContent=turn?'Portable job':'Resume machine cycle';
   $('help').textContent='Resume with zero load for the original cycle. Change the load before resuming to test a different outcome. Reopen save returns to the saved tick.';
   axis.replaceChildren(...gauges.map(([a])=>{
    const opt=new Option(a.label,a.axis_id);opt.dataset.unit=a.unit;return opt;
@@ -231,12 +319,17 @@ function tick(){
  try{try{sim.advance(.02)}catch(e){if(sim.snapshot().status!=='faulted')throw e}
  paint();if(playing)timer=setTimeout(tick,20)}catch(e){error(e)}
 }
-$('run').onclick=()=>{try{
+function startCycle(){
  if(requireCheckpoint&&!loadApplied){
   sim.applyLoad(axis.value,Number(force.value));loadApplied=true;
   axis.disabled=force.disabled=true;
  }
- sim.start();playing=true;$('run').disabled=true;$('pause').disabled=false;tick()}catch(e){error(e)}};
+ sim.start();
+}
+$('step').onclick=()=>{try{
+ startCycle();sim.advance(.02);sim.pause();paint();
+}catch(e){error(e)}};
+$('run').onclick=()=>{try{startCycle();playing=true;$('run').disabled=true;$('pause').disabled=false;tick()}catch(e){error(e)}};
 $('pause').onclick=()=>{stop();sim.pause();$('run').disabled=false;$('run').textContent='Resume';paint()};
 select.onchange=$('reset').onclick=()=>load().catch(error);
 try{await verifyBundle();({openRuntime}=await import(moduleUrl()));await load()}catch(e){error(e)}

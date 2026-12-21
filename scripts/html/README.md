@@ -54,11 +54,11 @@ Supported boundaries are ticks inside a later simulated position move's
 dwell (at least two timesteps), after one or more completed actions, with
 no active contacts. Requests outside this scope fail explicitly. Interactive,
 factory, regulated contact and hardware sessions are excluded. The example
-has no random input or inventory. The guided journal and simulation use
-separate fixtures in this milestone. See [guided recovery](../../docs/guided.md#open-the-interrupted-turn-offline).
+has no random input or inventory. To attach a guided journal, see
+[portable jobs](#portable-jobs-167) and [guided recovery](../../docs/guided.md#open-the-interrupted-turn-offline).
 
 The live manifest pins project files, runtime modules and the serialized
-`forma.execution.dwell` v1 checkpoint. Rust restores completed receipts,
+`forma.portable-job` v1 checkpoint with `forma.execution.dwell` v2 state. Rust restores completed receipts,
 control interpolation, action/timeout clocks and dwell onset into a newly
 validated task. The browser installs MuJoCo 4.1.0's full integration state,
 derives the visual frame without a step and reinstalls the solver warm start.
@@ -99,6 +99,87 @@ the file hash, restore latency and observations. The local trial restored
 tick 934 in 0.93 s (12,712,157 bytes, Chromium 131 on Linux), confirmed
 transfer at tick 959 and finished at tick 1699. The loaded run stopped at
 65 mm with only the original index receipt. Sizes and latency vary by build.
+
+## Portable jobs (#167)
+
+A portable job pairs a guided turn with one explicitly selected machine task.
+The example attaches the indexing cell to the three-part assembly exercise.
+The CAD design does not generate this machine or its motion. Both travel
+under one job ID and revision. Simulation-only exports omit the guided turn.
+
+Use the same bundle and dependencies as above. For a current job, replace
+the example journal with the JSON written by `forma-service guided run`.
+
+```sh
+python scripts/html/build.py --bundle "$BUNDLE" --pause-in-action 2 \
+  --guided evidence/guided-assembly/failed.json --output original.html fixtures/indexing-cell
+```
+
+Open original.html offline. The example has one attempt left for the spacer.
+Expand the instructions and submit the following correction with **Validate
+and continue**. Rust checks the answer inside WASM. The next task is the cap.
+
+```json
+{"material":"aluminum","dimensions_mm":{"width":60,"height":40,"thickness":12}}
+```
+
+Press **Advance 20 ms**, then **Save updated HTML**. Open the r1 download
+on another device. Advance three more times and save r2. Use the newest
+download for subsequent work. **Reopen save** returns to the file you
+opened. Files never update each other and browser storage is unnecessary.
+A new save includes one checkpoint, the same runtime and project files,
+and one additional ancestor digest. Unsaved editor text is excluded.
+The viewer supports inspection, manual answers, simulation and saving
+with no model. Keep credentials and private notes out of briefs and answers.
+
+Return the latest download to the native host. Set COPY to its path.
+Use the same destination for subsequent imports to enforce lineage.
+
+```sh
+service="$BUNDLE/bin/forma-service"
+"$service" job import "$COPY" job.json
+"$service" job show job.json
+"$service" job run job.json 8080 qwen-local 90
+"$service" job simulate job.json
+"$service" job show job.json
+```
+
+Only `job run` contacts a model. It accepts a loopback port, model, optional
+timeout in seconds and optional maximum calls for this invocation. A missing
+listener leaves the checkpoint unchanged. Once dispatched, interruptions
+and timeouts consume attempts under the guided policy. A completed turn
+requires zero calls. Simulation can finish independently with `job simulate`.
+Import reads the inert JSON payload, verifies assets and runtime pins,
+replays guided decisions and restores the MuJoCo integration vector without
+executing HTML scripts. Only open trusted HTML. Digests detect mismatches
+and divergent history, and do not authenticate the file's author.
+
+An older revision or a sibling cannot overwrite the latest native job.
+To keep both, import to a fresh destination with a new job ID. The fork
+retains the original guided IDs and history.
+
+```sh
+"$service" job import original.html alternate.json --fork
+```
+
+### Round-trip verification
+
+After the source build above, run the following from the repository root.
+
+```sh
+python scripts/html/verify_roundtrip.py target/roundtrip
+```
+
+CI uses a recorded final model answer on loopback. For local inference add
+`--port 8080 --model qwen-local` with an OpenAI-compatible local server.
+Optionally pass `--trace DIR` containing the failed and restored journals
+from the guided assembly test. The verifier kills the paused native owner,
+removes the project copy, launches fresh offline Chromium processes and
+checks both the guided and physics results against native references. It
+also tests a missing listener, damaged inputs, obsolete revisions, siblings,
+forks, repeated saves, and a completed browser cycle. Results and standalone
+copies go in the output directory. Tested on Linux x86-64 Chromium with
+390 × 844 touch emulation. Physical phones, Safari and Firefox are untested.
 
 ## Ten-carton verification (#124)
 

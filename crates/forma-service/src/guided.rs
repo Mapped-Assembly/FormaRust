@@ -19,7 +19,7 @@ fn save(path: &Path, run: &Run) -> Result<()> {
     atomic_write(path, &serde_json::to_vec_pretty(&run.turn())?)
 }
 
-fn atomic_write(path: &Path, bytes: &[u8]) -> Result<()> {
+pub(crate) fn atomic_write(path: &Path, bytes: &[u8]) -> Result<()> {
     let dir = path
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
@@ -273,7 +273,11 @@ fn infer(port: u16, model: &str, timeout: u64, action: &Value) -> Result<Outcome
     })
 }
 
-fn drive(path: &Path, run: &mut Run, args: &[String]) -> Result<()> {
+pub(crate) fn drive(
+    run: &mut Run,
+    args: &[String],
+    mut persist: impl FnMut(&Run) -> Result<()>,
+) -> Result<()> {
     if !(2..=4).contains(&args.len()) {
         return Err("run needs PORT MODEL [TIMEOUT_SECONDS [CALLS]]".into());
     }
@@ -294,7 +298,7 @@ fn drive(path: &Path, run: &mut Run, args: &[String]) -> Result<()> {
     }
     if let Some(id) = run.inflight().map(str::to_owned) {
         run.finish(&id, Outcome::Interrupted)?;
-        save(path, run)?;
+        persist(run)?;
     }
     for _ in 0..calls {
         if run.completed() {
@@ -311,7 +315,7 @@ fn drive(path: &Path, run: &mut Run, args: &[String]) -> Result<()> {
         }
         action["findings"] = json!(run.model_feedback());
         let id = run.begin(model)?;
-        save(path, run)?;
+        persist(run)?;
         eprintln!(
             "{}",
             json!({"dispatch":action["kind"],"task":action["task_id"],"submission":id,"model":model})
@@ -321,11 +325,11 @@ fn drive(path: &Path, run: &mut Run, args: &[String]) -> Result<()> {
             Ok(outcome) => run.finish(&id, outcome)?,
             Err(error) => {
                 run.finish(&id, Outcome::Unavailable)?;
-                save(path, run)?;
+                persist(run)?;
                 return Err(error);
             }
         }
-        save(path, run)?;
+        persist(run)?;
     }
     if run.turn()["status"] == "exhausted" {
         return Err("Current action exhausted its attempt budget. Progress retained.".into());
@@ -404,7 +408,7 @@ pub fn cli(args: &[String]) -> Result<()> {
         "run" | "show" => {
             let mut run = Run::restore(&serde_json::from_slice(&fs::read(path)?)?)?;
             if op == "run" {
-                drive(path, &mut run, rest)?;
+                drive(&mut run, rest, |r| save(path, r))?;
             }
             run
         }

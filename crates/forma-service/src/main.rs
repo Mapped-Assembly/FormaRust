@@ -144,10 +144,13 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     }
     if args
         .first()
-        .is_some_and(|s| matches!(s.as_str(), "execute" | "stream" | "rolling"))
+        .is_some_and(|s| matches!(s.as_str(), "execute" | "stream" | "rolling" | "job"))
     {
         #[cfg(feature = "mujoco")]
         {
+            if args[0] == "job" {
+                return physics::job(&args[1..]);
+            }
             if args[0] == "rolling" {
                 return physics::rolling(&args[1..]);
             }

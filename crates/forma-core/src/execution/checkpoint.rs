@@ -2,9 +2,9 @@
 //! an Execution (which could import capabilities or a hardware session).
 use super::*;
 
-/// Version one requires a completed prefix and a partially satisfied dwell.
+/// The first export is mid-dwell. Version two also supports later paused ticks and completion.
 /// All clocks here are simulation seconds except the integer physics tick.
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DwellCheckpoint {
     format: String,
@@ -15,13 +15,37 @@ pub struct DwellCheckpoint {
     action_index: usize,
     action_id: String,
     elapsed: f64,
-    satisfied_since: f64,
+    satisfied_since: Option<f64>,
+    #[serde(default)]
+    completed: bool,
     remaining_dwell_s: f64,
     starts: Map,
     controls: Map,
     receipts: Vec<Value>,
     feedback: Feedback,
     integration: Vec<f64>,
+}
+
+impl DwellCheckpoint {
+    pub(crate) fn continues(&self, previous: &Self) -> bool {
+        self.binding == previous.binding
+            && self.tick >= previous.tick
+            && self.receipts.starts_with(&previous.receipts)
+            && (!previous.completed || self.completed)
+    }
+
+    /// Exact mjSTATE_INTEGRATION vector for the pinned ABI.
+    pub fn integration(&self) -> &[f64] {
+        &self.integration
+    }
+    /// Compare installed actuator controls to the scheduler before stepping.
+    pub fn control(&self, axis: &str) -> Option<f64> {
+        self.controls.get(axis).copied()
+    }
+    /// Number of completed physics steps.
+    pub fn tick(&self) -> u64 {
+        self.tick
+    }
 }
 
 fn binding(manifest: &Value) -> Result<String, Error> {
@@ -54,10 +78,7 @@ impl Execution {
                 "Only single-machine simulated position moves support dwell checkpoints",
             ));
         }
-        if index == 0
-            || index >= self.actions.len()
-            || self.actions[index].0.completion.dwell_s < 2. * self.timestep
-        {
+        if index == 0 || index >= self.actions.len() {
             return Err(fail(
                 "Choose a later action with at least two ticks of dwell",
             ));
@@ -72,6 +93,9 @@ impl Execution {
             .checked_sub(1)
             .ok_or_else(|| fail("Action numbers start at one"))?;
         self.check_save_point(index)?;
+        if self.actions[index].0.completion.dwell_s < 2. * self.timestep {
+            return Err(fail("Choose an action with at least two ticks of dwell"));
+        }
         if self.status != "ready" || self.feedback.time_s != 0. {
             return Err(fail("Expected a fresh machine task"));
         }
@@ -96,22 +120,29 @@ impl Execution {
         manifest: &Value,
         integration: Vec<f64>,
     ) -> Result<DwellCheckpoint, Error> {
-        self.check_save_point(self.current)?;
-        let since = self.satisfied.ok_or_else(|| fail("Not in a dwell"))?;
-        let action = &self.actions[self.current].0;
-        let remaining = action.completion.dwell_s - (self.time_s() - since);
-        if self.status != "paused"
-            || self.remainder != 0.
-            || remaining <= 0.
-            || self.time_s() <= since
+        let completed = self.status == "completed";
+        let index = self
+            .current
+            .checked_sub(usize::from(completed))
+            .ok_or_else(|| fail("Invalid cursor"))?;
+        self.check_save_point(index)?;
+        let since = self.satisfied;
+        let action = &self.actions[index].0;
+        let remaining = if completed {
+            0.
+        } else {
+            action.completion.dwell_s - (self.time_s() - since.unwrap_or(self.time_s()))
+        };
+        if !completed && (self.status != "paused" || self.remainder != 0.)
             || integration.first() != Some(&self.time_s())
             || integration.iter().any(|v| !v.is_finite())
         {
-            return Err(fail("Expected an aligned, paused mid-dwell engine"));
+            return Err(fail("Expected an aligned, paused or completed engine"));
         }
         Ok(DwellCheckpoint {
             format: "forma.execution.dwell".into(),
-            version: 1,
+            version: 2,
+            completed,
             binding: binding(manifest)?,
             tick: (self.time_s() / self.timestep).round() as u64,
             timestep_s: self.timestep,
@@ -137,17 +168,21 @@ impl Execution {
         actual: Feedback,
     ) -> Result<(), Error> {
         let bad = || fail("Inconsistent or incompatible dwell checkpoint");
-        let i = saved.action_index;
+        let i = saved
+            .action_index
+            .checked_sub(usize::from(saved.completed))
+            .ok_or_else(bad)?;
         self.check_save_point(i)?;
         let now = saved.feedback.time_s;
         let dt = self.timestep;
         let close = |x: f64, y: f64| (x - y).abs() < 1e-8;
         if self.status != "ready"
             || saved.format != "forma.execution.dwell"
-            || saved.version != 1
+            || !matches!(saved.version, 1 | 2)
+            || (saved.completed && saved.action_index != self.actions.len())
             || saved.binding != binding(manifest)?
             || saved.timestep_s != dt
-            || saved.receipts.len() != i
+            || saved.receipts.len() != saved.action_index
             || self.actions[i].0.action_id != saved.action_id
             || !close(saved.tick as f64 * dt, now)
             || now != actual.time_s
@@ -166,12 +201,12 @@ impl Execution {
         self.validate_feedback(&actual)?;
         let mut restored = self.clone();
         let mut last = 0.;
-        for (r, (a, targets)) in saved.receipts.iter().zip(&self.actions) {
+        for (r, (a, targets)) in saved.receipts.iter().take(i).zip(&self.actions) {
             let t = r["time_s"].as_f64().ok_or_else(bad)?;
             if r["action_id"] != a.action_id
                 || r["status"] != "completed"
                 || t <= last
-                || t >= now
+                || t > now
                 || !close((t / dt).round() * dt, t)
                 || r["dwell_s"]
                     .as_f64()
@@ -179,7 +214,12 @@ impl Execution {
             {
                 return Err(bad());
             }
-            restored.controls.extend(targets.clone());
+            for (axis, target) in targets {
+                let start = restored.controls[axis];
+                restored
+                    .controls
+                    .insert(axis.clone(), start + (target - start));
+            }
             last = t;
         }
         restored.current = i;
@@ -188,29 +228,48 @@ impl Execution {
         let dwell = self.actions[i].0.completion.dwell_s;
         if saved.starts != restored.starts
             || !close(now - last, saved.elapsed)
-            || since < last + restored.duration - 1e-9
-            || since >= now
-            || !close((since / dt).round() * dt, since)
-            || saved.remaining_dwell_s <= 0.
-            || !close(dwell - (now - since), saved.remaining_dwell_s)
-            || saved.elapsed >= self.actions[i].0.completion.timeout_s
+            || since.is_some_and(|s| {
+                s < last + restored.duration - 1e-9 || s > now || !close((s / dt).round() * dt, s)
+            })
+            || !close(
+                (dwell - (now - since.unwrap_or(now))).max(0.),
+                saved.remaining_dwell_s,
+            )
+            || saved.elapsed < 0.
+            || (!saved.completed && saved.elapsed >= self.actions[i].0.completion.timeout_s)
         {
             return Err(bad());
         }
-        restored.elapsed = saved.elapsed - dt;
-        let fraction = restored.command();
-        if fraction != 1. || restored.controls != saved.controls {
-            return Err(bad());
-        }
-        restored.elapsed = saved.elapsed;
         restored.feedback = actual;
-        restored.receipts = saved.receipts;
-        restored.satisfied = Some(since);
-        restored.consume(fraction)?;
-        if restored.current != i || restored.satisfied != Some(since) {
+        restored.receipts = saved.receipts[..i].to_vec();
+        restored.status = "paused".into();
+        if saved.elapsed > 0. {
+            // Validate this sample against the same control and completion rules.
+            // No call to Physics::step, and no replay from tick zero.
+            restored.elapsed = saved.elapsed - dt;
+            let fraction = restored.command();
+            restored.elapsed = saved.elapsed;
+            restored.satisfied = since;
+            restored.consume(fraction)?;
+        }
+        if restored.current != saved.action_index
+            || restored.satisfied != since
+            || !restored
+                .controls
+                .iter()
+                .all(|(k, v)| saved.controls.get(k).is_some_and(|x| close(*v, *x)))
+            || saved.controls.len() != restored.controls.len()
+            || (saved.completed
+                && (restored.receipts[i]["action_id"] != saved.receipts[i]["action_id"]
+                    || saved.receipts[i]["time_s"].as_f64() != Some(now)
+                    || saved.receipts[i]["status"] != "completed"
+                    || saved.receipts[i]["positions"] != json!(saved.feedback.positions)
+                    || saved.receipts[i]["observations"] != json!(saved.feedback.observations)))
+        {
             return Err(bad());
         }
-        restored.status = "paused".into();
+        restored.receipts = saved.receipts;
+        restored.controls = saved.controls;
         *self = restored;
         Ok(())
     }

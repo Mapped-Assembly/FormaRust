@@ -39,6 +39,9 @@ export interface RuntimeHandle {
 export function openRuntime(files:Map<string,Uint8Array>,packagePath?:string,taskPath?:string|null,wasmOptions?:unknown,
  diagnosticObserver?:(feedback:ExecutionSnapshot['feedback'])=>void,
  resume?:{manifest:Record<string,unknown>;checkpoint:string}):Promise<RuntimeHandle & {
+ guidedTurn?():Record<string,unknown>|null;
+ answerTurn?(submission?:Record<string,unknown>,recover?:boolean):void;
+ saveJob?(previous:string):string;
  applyLoad?(axis:string,value:number):void;
  advance(seconds:number):void; observe(request:unknown):unknown;
  /** Advance an idle stationary scene once at revision zero and measure convergence. */

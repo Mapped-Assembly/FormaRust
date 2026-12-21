@@ -1,5 +1,7 @@
 //! Native MuJoCo ABI binding. All task decisions use forma-core::execution.
 mod checkpoint;
+mod portable;
+pub use portable::job;
 mod rolling;
 pub use rolling::rolling;
 mod supply;

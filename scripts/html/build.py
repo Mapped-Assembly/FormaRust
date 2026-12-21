@@ -98,7 +98,8 @@ def compile_html(bundle: Path, validator: Path | None, projects: list[Path],
 
 
 @contextmanager
-def save_paused(bundle: Path, project: Path, output: Path, action: int) -> Iterator[subprocess.Popen[bytes]]:
+def save_paused(bundle: Path, project: Path, output: Path, action: int,
+                guided: Path | None = None) -> Iterator[subprocess.Popen[bytes]]:
     """Save a complete file before releasing the paused simulation process."""
     with ExitStack() as stack:
         owner: subprocess.Popen[bytes] | None = None
@@ -111,7 +112,10 @@ def save_paused(bundle: Path, project: Path, output: Path, action: int) -> Itera
                  "--pause-in-action", str(action)], stdin=subprocess.PIPE, stdout=subprocess.PIPE))
             owner = proc
             assert proc.stdin and proc.stdout
-            proc.stdin.write(json.dumps(runtime).encode() + b"\n")
+            packet = {"runtime": runtime}
+            if guided:
+                packet["guided"] = json.loads(guided.read_bytes())
+            proc.stdin.write(json.dumps(packet).encode() + b"\n")
             proc.stdin.flush()
             line = proc.stdout.readline()
             if not line:
@@ -127,16 +131,19 @@ def save_paused(bundle: Path, project: Path, output: Path, action: int) -> Itera
 def main() -> None:
     """Expose a single build path for scripts and the command line."""
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--guided", type=Path, help="Attach a Rust guided turn to the paused job")
     parser.add_argument("--validator", type=Path)
     parser.add_argument("--pause-in-action", type=int, help="Save midway through a later dwell (one-based)")
     for key in ("bundle", "output"):
         parser.add_argument("--" + key, required=True, type=Path)
     parser.add_argument("projects", nargs="+", type=Path)
     args = parser.parse_args()
+    if args.guided and args.pause_in_action is None:
+        parser.error("--guided needs --pause-in-action")
     if args.pause_in_action is not None:
         if len(args.projects) != 1:
             parser.error("A checkpoint must contain exactly one project")
-        with save_paused(args.bundle, args.projects[0], args.output, args.pause_in_action):
+        with save_paused(args.bundle, args.projects[0], args.output, args.pause_in_action, args.guided):
             return
     args.output.write_text(compile_html(args.bundle, args.validator, args.projects), encoding="utf8")
 

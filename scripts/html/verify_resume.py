@@ -105,9 +105,10 @@ def verify(out: Path, chromium: str | None = None) -> None:
     assert proof["killed"] == -signal.SIGKILL
     assert hashlib.sha256(raw).hexdigest() == proof["html_sha256"]
     html = raw.decode()
-    payload = html.split("data=", 1)[1].split(", m=data.modules", 1)[0]
+    payload = html.split('<script type="application/json" id="forma-data">', 1)[1].split("</script>", 1)[0]
     case = json.loads(payload)["cases"][0]
-    saved = json.loads(base64.b64decode(case["checkpoint"]))
+    job = json.loads(base64.b64decode(case["checkpoint"]))
+    saved = job["simulation"]
     dt = saved["timestep_s"]
     assert saved["action_id"] == "transfer" and saved["action_index"] == 1
     assert saved["receipts"] == proof["native"]["receipts"][:1]
@@ -127,7 +128,7 @@ def verify(out: Path, chromium: str | None = None) -> None:
                     content = html.replace(xml, base64.b64encode(altered).decode())
                 if mode == "clock":
                     # Recompute the outer digest: still must fail Rust semantic checks.
-                    changed = json.dumps(dict(saved, tick=saved["tick"]+1)).encode()
+                    changed = json.dumps(dict(job, simulation=dict(saved, tick=saved["tick"]+1))).encode()
                     content = html.replace(case["checkpoint"], base64.b64encode(changed).decode())
                     content = content.replace(case["manifest"]["checkpoint_sha256"], hashlib.sha256(changed).hexdigest())
                 if mode == "runtime":

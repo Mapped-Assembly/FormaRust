@@ -47,6 +47,18 @@ jobs:
           name: native-dwell-handoff
           path: target/handoff/
           retention-days: 7
+      - name: Round-trip a guided job through fresh offline touch browsers
+        env:
+          LD_LIBRARY_PATH: /tmp/forma-mujoco
+        run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+          python scripts/html/verify_roundtrip.py target/roundtrip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: portable-job-roundtrip
+          path: target/roundtrip/
+          retention-days: 7
       - name: Check physical completion and collision rejection on both hosts
         env:
           LD_LIBRARY_PATH: /tmp/forma-mujoco

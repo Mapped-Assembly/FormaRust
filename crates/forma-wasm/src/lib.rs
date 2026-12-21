@@ -395,20 +395,49 @@ impl Runtime {
             preview_request: None,
         })
     }
-    /// Restore a checked single-machine continuation before the first WASM tick.
-    pub fn restore_dwell(
+    /// Revalidate both halves of a portable job before exposing them to the page.
+    pub fn restore_job(
         &mut self,
         manifest: &str,
         checkpoint: &str,
         feedback: &str,
-    ) -> Result<(), JsValue> {
+    ) -> Result<Option<String>, JsValue> {
+        let job = forma_core::portable::Job::read(checkpoint).map_err(js_error)?;
         self.execution
             .restore_dwell(
                 &serde_json::from_str(manifest).map_err(js_error)?,
-                serde_json::from_str(checkpoint).map_err(js_error)?,
+                job.simulation().clone(),
                 serde_json::from_str(feedback).map_err(js_error)?,
             )
-            .map_err(js_error)
+            .map_err(js_error)?;
+        Ok(job.guided().map(|turn| turn.to_string()))
+    }
+
+    /// Seal one new revision using the live Rust scheduler at this boundary.
+    pub fn save_job(
+        &self,
+        manifest: &str,
+        checkpoint: &str,
+        guided: Option<String>,
+        state: &str,
+    ) -> Result<String, JsValue> {
+        let mut job = forma_core::portable::Job::read(checkpoint).map_err(js_error)?;
+        let sim = self
+            .execution
+            .save_dwell(
+                &serde_json::from_str(manifest).map_err(js_error)?,
+                serde_json::from_str(state).map_err(js_error)?,
+            )
+            .map_err(js_error)?;
+        job.advance(
+            guided
+                .map(|v| serde_json::from_str(&v))
+                .transpose()
+                .map_err(js_error)?,
+            sim,
+        )
+        .map_err(js_error)?;
+        Ok(job.write())
     }
 
     /// Resume the Rust-owned simulation clock.

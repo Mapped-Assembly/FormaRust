@@ -4,6 +4,8 @@ Browser execution and editing now share the Rust core through [WASM bindings](do
 
 [Resume a running simulation offline](scripts/html/README.md#resume-a-native-dwell-offline-166) from a standalone HTML file. The indexing-cell example restores a paused native MuJoCo dwell in Rust/WASM, including its completed receipts.
 
+[Carry a guided job through offline HTML and back to Rust](scripts/html/README.md#portable-jobs-167). Correct one failed answer, advance the simulation and save a new standalone copy before reattaching a local model.
+
 See the [portability matrix and replay commands](docs/portability.md).
 
 Shared ownership and migration status: [scene authority](docs/scene-authority.md).
