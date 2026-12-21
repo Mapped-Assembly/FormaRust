@@ -1,5 +1,6 @@
 //! Deterministic solid generation from replayed mechanical specifications.
 //! The host owns file I/O. An inference attempt never writes an artifact.
+pub mod frame;
 mod step;
 
 use super::Run;

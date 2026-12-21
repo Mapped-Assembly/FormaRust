@@ -16,6 +16,8 @@ and a local HTTP service, durable snapshots and an installed OI/Python demo.
 
 [Turn a project brief into mechanical components and dependencies with a local model](docs/guided.md). Use `forma-service guided` to propose missing dimensions and materials, review assumptions and retry only the failed task. [Export rectangular STEP solids](docs/guided.md#generate-step-solids-from-accepted-specifications) with `forma-service guided cad FILE OUTPUT_DIR`. Repeat the command to resume or repair individual parts.
 
+[Generate a display frame](docs/guided.md#assemble-plates-with-aligned-through-windows) with matching through-windows, automatic plate positioning and per-component retries. [Inspect the resulting STEP assembly](evidence/guided-frame/assembly.step).
+
 [Run the embodied agent end to end](fixtures/e2e/README.md) across three native MuJoCo machines, then audit its actions and shared memory offline.
 
 Install a stable Rust toolchain with Cargo, rustfmt and Clippy, then:

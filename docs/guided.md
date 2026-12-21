@@ -146,6 +146,39 @@ python3 tests/test_guided_cad.py -v
 
 With the optional OCP bindings installed, the independent import test uses Open Cascade to check one valid solid per file, bounds and volume against the original MechanicalIR. This was run with OCP 7.8.1.1 on all three display stand parts and both [provisional phone stand parts](../evidence/guided-refinement/fresh.json). Without OCP only the import test is skipped.
 
+## Assemble plates with aligned through-windows
+
+Use the `window-stack` profile for two or more rectangular plates in a single support chain. Start the loopback model described above. The [display-frame brief](../evidence/guided-frame/brief.txt) supplies the outside dimensions and materials. Qwen proposes the parts, supports and common window size. Rust computes the placements, cuts each opening and writes [assembly.step](../evidence/guided-frame/assembly.step) as a multi-solid STEP file.
+
+```bash
+cargo build --locked -p forma-service
+target/debug/forma-service guided start display.json "$(cat evidence/guided-frame/brief.txt)" 2
+target/debug/forma-service guided run display.json 18082 qwen-local 90
+target/debug/forma-service guided assemble window-stack display.json target/display 18082 qwen-local
+```
+
+You can also pass the recorded [source.json](../evidence/guided-frame/source.json) to the last command. Use a dedicated output directory. Add a positive integer after the model name to limit inference calls for this invocation. Repeat the command to resume. Each feature task gets the source job's per-task attempt budget. Interruption during inference spends one attempt. The source stays unchanged.
+
+| Plate in world coordinates | Origin XYZ (mm) | Contact with support (mm²) | Net volume (mm³) |
+| --- | --- | ---: | ---: |
+| [Aluminum base](../evidence/guided-frame/001-base.step) | 0, 0, 0 | Root | 23,496 |
+| [Nylon spacer](../evidence/guided-frame/002-spacer.step) | 5, 5, 6 | 2,016 | 16,128 |
+| [Steel cover](../evidence/guided-frame/003-cover.step) | 10, 10, 14 | 316 | 948 |
+
+The profile centers the plates on the base in XY and mates each lower face to the previous upper face in Z. Rust checks a minimum 1 mm rim across the entire stack, identical window dimensions, axis alignment, gaps, penetration and positive contact area after subtracting the opening. It also checks shared edge orientation and signed volume. The combined file reuses the accepted STEP bodies. The [checkpoint](../evidence/guided-frame/frame.json) retains dimensions, materials, supports, feature attempts, file hashes and placements. Missing or damaged tracked solids can be repaired without calling the model.
+
+The 1 mm rim is a geometric assumption. Qwen chose the maximum permitted window, 98 × 58 mm, leaving exactly that rim on the cover. Check the opening, stiffness and fastening requirements before manufacture. The earlier domain selector retried once after requesting wiring without a reason and still marked mechanical motion on this static example. Inspect the graph and scope before assembly. The profile assumes a centered cut through each plate and a common orientation. It does not solve arbitrary joints, rotations, branches or fasteners.
+
+### Reproduce the spacer failure
+
+```bash
+python3 tests/test_guided_frame.py -v
+FORMA_TEST_LLAMA_PORT=18082 FORMA_FRAME_EVIDENCE=target/live-frame \
+  python3 tests/test_guided_frame.py FrameTest.test_interface_retry
+```
+
+The first command replays recorded answers and compares all STEP bytes. With OCP installed it independently imports the three part files and the combined file, checks bounds and volume, and probes both sides of the window walls. The second command forwards each feature request to the local model. A test proxy changed the first spacer reply from 98 to 97 mm wide. This opening fits inside the spacer but fails the [interface check](../evidence/guided-frame/failed.json). The next process received the mismatch and retried only the spacer. The cover waited until that interface passed. Reopening dispatched no work. See the [raw replies](../evidence/guided-frame/requests.json) and [per-process log](../evidence/guided-frame/dispatches.json).
+
 ## Check domain selection
 
 The [catalog](../crates/forma-core/src/guided/domains.json) preserves registration order from [OpenForma](https://github.com/Mapped-Assembly/OpenForma/tree/40f5c6b0c957fb008830620c356f3dcd73faa2c0/forma_core/domains). It includes eight native providers and the unavailable space provider. Rust plans across the registry and gathers available domain contexts. Local artifact authoring currently covers mechanical components. The journal lists unsupported work under `blocked`.
@@ -163,7 +196,7 @@ With the pinned OpenForma checkout and its Python dependencies available, run th
 PYTHONPATH=/path/to/OpenForma python3 scripts/check-guided-selection.py
 ```
 
-The comparison checks the catalog, request and registry digests, and 148 full plans across empty and complete contexts. It covers every flag combination, each domain explicitly and all domains together. It also checks the three recorded three-part assemblies and both phone-stand artifacts with OpenForma's validator, including their mounting relationships. Malformed context diagnostics can differ from Python.
+The comparison checks the catalog, request and registry digests, and 148 full plans across empty and complete contexts. It covers every flag combination, each domain explicitly and all domains together. It also checks the four recorded three-part assemblies and both phone-stand artifacts with OpenForma's validator, including their mounting relationships. Malformed context diagnostics can differ from Python.
 
 ## Reproduce a failed task across processes
 

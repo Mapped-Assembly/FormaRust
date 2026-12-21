@@ -1,5 +1,6 @@
 //! Local-only guided CLI. Never send inference to a host named by an imported file.
 mod cad;
+mod frame;
 use forma_core::guided::{Outcome, Run};
 use fs2::FileExt;
 use serde_json::{json, Value};
@@ -172,6 +173,22 @@ fn normalize_names(graph: &mut Value) {
 // curl provides HTTP framing and deadlines without a shell, config file, proxy or redirects.
 fn infer(port: u16, model: &str, timeout: u64, action: &Value) -> Result<Outcome> {
     let mut action = action.clone();
+    if action["kind"] == "decompose"
+        && action["inputs"]["brief"].as_str().is_some_and(|s| {
+            let lower = s.to_lowercase();
+            ["through-cut", "through window", "through-window"]
+                .iter()
+                .any(|term| lower.contains(term))
+        })
+    {
+        let instructions = action["instructions"]
+            .as_str()
+            .unwrap()
+            .replace(", including any necessary inferred parts", "");
+        action["instructions"]=json!(format!(
+            "List physical pieces only. Through-cuts and openings are features removed from those pieces. Use one part per dimensioned plate. {instructions}"
+        ));
+    }
     let extra = (action["task_id"] == "select_domains").then(|| local_selection(&mut action));
     let repair = (extra.is_some() && action["findings"].as_array().is_some_and(|f| !f.is_empty()))
         .then(|| repair_schema(&mut action));
@@ -319,6 +336,9 @@ fn drive(path: &Path, run: &mut Run, args: &[String]) -> Result<()> {
 /// Execute one standalone guided command outside the HTTP server.
 pub fn cli(args: &[String]) -> Result<()> {
     if let [op, source, rest @ ..] = args {
+        if op == "assemble" && source == "window-stack" {
+            return frame::export(rest);
+        }
         if op == "cad" {
             return cad::export(Path::new(source), rest);
         }
@@ -355,7 +375,7 @@ pub fn cli(args: &[String]) -> Result<()> {
         .open(format!("{file}.lock"))?;
     lock.try_lock_exclusive()
         .map_err(|_| "Guided run already in use")?;
-    const USAGE: &str = "guided start FILE BRIEF [ATTEMPTS] | plan-only FILE BRIEF [ATTEMPTS] | refine NEW_FILE V3_FILE | run FILE PORT MODEL [TIMEOUT_SECONDS [CALLS]] | show FILE | cad FILE OUTPUT_DIR [COMPONENTS]";
+    const USAGE: &str = "guided start FILE BRIEF [ATTEMPTS] | plan-only FILE BRIEF [ATTEMPTS] | refine NEW_FILE V3_FILE | run FILE PORT MODEL [TIMEOUT_SECONDS [CALLS]] | show FILE | cad FILE OUTPUT_DIR [COMPONENTS] | assemble window-stack FILE OUTPUT_DIR PORT MODEL [CALLS]";
     let run = match op.as_str() {
         "refine" if rest.len() == 1 => {
             if path.try_exists()? {

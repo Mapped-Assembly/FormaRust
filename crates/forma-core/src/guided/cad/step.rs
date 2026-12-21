@@ -22,9 +22,9 @@ impl File {
     }
 }
 
-pub(super) fn write(id: &str, solid: &Solid) -> String {
+fn header(id: &str) -> File {
     // Fixed exchange timestamp keeps retries byte-identical across platforms.
-    let mut file = File {
+    File {
         last: 14,
         text: format!(
             "ISO-10303-21;
@@ -51,36 +51,65 @@ GLOBAL_UNIT_ASSIGNED_CONTEXT((#9,#10,#11)) REPRESENTATION_CONTEXT('3D',''));
 #14=PRODUCT_RELATED_PRODUCT_CATEGORY('part',$,(#4));
 "
         ),
-    };
-    let points = solid.points.map(|coords| {
-        let [x, y, z] = coords.map(|n| format!("{n:.16E}"));
-        file.add(format!("CARTESIAN_POINT('',({x},{y},{z}))"))
-    });
-    let vertices = points
-        .each_ref()
-        .map(|p| file.add(format!("VERTEX_POINT('',{p})")));
+    }
+}
+
+pub(super) fn write(id: &str, solid: &Solid) -> String {
+    render(id, 0, &solid.points, &solid.faces, &[])
+}
+
+// Reserve a separate entity range per part. The final STEP can reuse the
+// accepted topology verbatim even after a restart.
+const STRIDE: usize = 1000;
+
+pub(super) fn render(
+    id: &str,
+    index: usize,
+    coords: &[Point],
+    loops: &[[usize; 4]],
+    holes: &[[usize; 4]],
+) -> String {
+    let mut file = header(id);
+    file.last += STRIDE * index;
+    let points: Vec<_> = coords
+        .iter()
+        .map(|coords| {
+            let [x, y, z] = coords.map(|n| format!("{n:.16E}"));
+            file.add(format!("CARTESIAN_POINT('',({x},{y},{z}))"))
+        })
+        .collect();
+    let vertices: Vec<_> = points
+        .iter()
+        .map(|p| file.add(format!("VERTEX_POINT('',{p})")))
+        .collect();
     let mut curves = BTreeMap::new();
     let mut faces = Vec::new();
-    for face in solid.faces {
-        let mut oriented = Vec::new();
-        for i in 0..4 {
-            let (a, b) = (face[i], face[(i + 1) % 4]);
-            let (u, v) = (a.min(b), a.max(b));
-            let edge = curves.entry((u, v)).or_insert_with(|| {
-                let dir = file.direction(sub(solid.points[v], solid.points[u]));
-                let vector = file.add(format!("VECTOR('',{dir},1.)"));
-                let line = file.add(format!("LINE('',{},{vector})", points[u]));
-                file.add(format!(
-                    "EDGE_CURVE('',{},{},{line},.T.)",
-                    vertices[u], vertices[v]
-                ))
-            });
-            let sense = if a == u { ".T." } else { ".F." };
-            oriented.push(file.add(format!("ORIENTED_EDGE('',*,*,{edge},{sense})")));
+    for (index, face) in loops.iter().enumerate() {
+        let mut bounds = Vec::new();
+        for (ring, kind) in std::iter::once((face, "FACE_OUTER_BOUND"))
+            .chain(holes.get(index).map(|r| (r, "FACE_BOUND")))
+        {
+            let mut oriented = Vec::new();
+            for i in 0..4 {
+                let (a, b) = (ring[i], ring[(i + 1) % 4]);
+                let (u, v) = (a.min(b), a.max(b));
+                let edge = curves.entry((u, v)).or_insert_with(|| {
+                    let dir = file.direction(sub(coords[v], coords[u]));
+                    let vector = file.add(format!("VECTOR('',{dir},1.)"));
+                    let line = file.add(format!("LINE('',{},{vector})", points[u]));
+                    file.add(format!(
+                        "EDGE_CURVE('',{},{},{line},.T.)",
+                        vertices[u], vertices[v]
+                    ))
+                });
+                let sense = if a == u { ".T." } else { ".F." };
+                oriented.push(file.add(format!("ORIENTED_EDGE('',*,*,{edge},{sense})")));
+            }
+            let boundary = file.add(format!("EDGE_LOOP('',({}))", oriented.join(",")));
+            bounds.push(file.add(format!("{kind}('',{boundary},.T.)")));
         }
-        let boundary = file.add(format!("EDGE_LOOP('',({}))", oriented.join(",")));
-        let bound = file.add(format!("FACE_OUTER_BOUND('',{boundary},.T.)"));
-        let [a, b, _, d] = face.map(|i| solid.points[i]);
+        let bound = bounds.join(",");
+        let [a, b, _, d] = face.map(|i| coords[i]);
         let normal = file.direction(cross(sub(b, a), sub(d, a)));
         let reference = file.direction(sub(b, a));
         let axes = file.add(format!(
@@ -92,10 +121,39 @@ GLOBAL_UNIT_ASSIGNED_CONTEXT((#9,#10,#11)) REPRESENTATION_CONTEXT('3D',''));
     }
     let shell = file.add(format!("CLOSED_SHELL('',({}))", faces.join(",")));
     let body = file.add(format!("MANIFOLD_SOLID_BREP('{id}',{shell})"));
+    debug_assert!(file.last < (index + 1) * STRIDE);
+    finish(file, &body)
+}
+
+fn finish(mut file: File, body: &str) -> String {
     let shape = file.add(format!(
         "ADVANCED_BREP_SHAPE_REPRESENTATION('',({body}),#13)"
     ));
     file.add(format!("SHAPE_DEFINITION_REPRESENTATION(#8,{shape})"));
     file.text.push_str("ENDSEC;\nEND-ISO-10303-21;\n");
     file.text
+}
+
+/// Combine our checked part files without rebuilding their faces or curves.
+pub(super) fn bundle(parts: &[String]) -> Result<String, String> {
+    let mut file = header("assembly");
+    let mut ids = Vec::new();
+    for (i, part) in parts.iter().enumerate() {
+        let start = format!("#{}=CARTESIAN_POINT(", 15 + STRIDE * i);
+        let from = part.find(&start).ok_or("Missing component geometry")?;
+        let mut found = false;
+        for line in part[from..].lines() {
+            writeln!(file.text, "{line}").unwrap();
+            if let Some((id, _)) = line.split_once("=MANIFOLD_SOLID_BREP(") {
+                ids.push(id);
+                found = true;
+                break;
+            }
+        }
+        if !found {
+            return Err("Missing component solid".into());
+        }
+    }
+    file.last = STRIDE * parts.len();
+    Ok(finish(file, &ids.join(",")))
 }
