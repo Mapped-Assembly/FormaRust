@@ -345,15 +345,25 @@ pub fn cli(args: &[String]) -> Result<()> {
         .open(format!("{file}.lock"))?;
     lock.try_lock_exclusive()
         .map_err(|_| "Guided run already in use")?;
-    const USAGE: &str = "guided start FILE BRIEF [ATTEMPTS] | run FILE PORT MODEL [TIMEOUT_SECONDS [CALLS]] | show FILE";
+    const USAGE: &str = "guided start FILE BRIEF [ATTEMPTS] | plan-only FILE BRIEF [ATTEMPTS] | refine NEW_FILE V3_FILE | run FILE PORT MODEL [TIMEOUT_SECONDS [CALLS]] | show FILE";
     let run = match op.as_str() {
-        "start" | "start-v1" if (1..=2).contains(&rest.len()) => {
+        "refine" if rest.len() == 1 => {
+            if path.try_exists()? {
+                return Err("Destination exists. Use run to resume.".into());
+            }
+            let run = Run::refine_concept(&serde_json::from_slice(&fs::read(&rest[0])?)?)?;
+            save(path, &run)?;
+            run
+        }
+        "start" | "start-v1" | "plan-only" if (1..=2).contains(&rest.len()) => {
             if path.try_exists()? {
                 return Err("Checkpoint already exists. Use run to resume.".into());
             }
             let limit = rest.get(1).map(|s| s.parse()).transpose()?.unwrap_or(4);
             let start = if op == "start-v1" {
                 Run::legacy
+            } else if op == "plan-only" {
+                Run::plan_only
             } else {
                 Run::new
             };

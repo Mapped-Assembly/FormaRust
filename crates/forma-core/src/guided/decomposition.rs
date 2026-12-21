@@ -20,10 +20,21 @@ fn sources(brief: &str) -> Vec<&str> {
         .collect()
 }
 
-pub(super) fn action(brief: &str) -> Value {
+fn has_measurement(source: &str, refine: bool) -> bool {
+    let lower = source.to_lowercase();
+    sizes(source).is_some()
+        || (refine
+            && lower.match_indices("mm").any(|(i, _)| {
+                lower[..i]
+                    .trim_end()
+                    .ends_with(|c: char| c.is_ascii_digit())
+            }))
+}
+
+pub(super) fn action(brief: &str, refine: bool) -> Value {
     let text = json!({"type":"string","minLength":1});
     let link = object(json!({"parent_id":text,"supported_id":text}));
-    if !sources(brief).iter().any(|s| sizes(s).is_some()) {
+    if !sources(brief).iter().any(|s| has_measurement(s, refine)) {
         let part = object(json!({"id":text,"purpose":text}));
         return json!({"kind":"decompose","domain":"mechanical",
             "instructions":"Propose the simplest manufacturable product as a small assembly of distinct parts. Only include parts the user needs to fabricate. Exclude the payload and surrounding furniture. Name each part by its function using short lowercase IDs. Every part except the base should be attached to a supporting parent. Describe each part's purpose and its direct mounts.",
@@ -69,8 +80,8 @@ fn sizes(source: &str) -> Option<[f64; 3]> {
     Some([axes[0]?, axes[1]?, axes[2]?])
 }
 
-pub(super) fn validate(brief: &str, answer: &Value) -> Result<Vec<Part>, String> {
-    check(&action(brief)["response_schema"], answer, "graph")?;
+pub(super) fn validate(brief: &str, answer: &Value, refine: bool) -> Result<Vec<Part>, String> {
+    check(&action(brief, refine)["response_schema"], answer, "graph")?;
     let mut parts = vec![];
     let mut claimed = BTreeSet::new();
     for node in answer["components"].as_array().unwrap() {
@@ -98,10 +109,10 @@ pub(super) fn validate(brief: &str, answer: &Value) -> Result<Vec<Part>, String>
             ));
         }
         let mut spec = String::new();
+        if has_measurement(source, refine) && !claimed.insert(source) {
+            return Err("Each dimensioned sentence must describe a distinct component".into());
+        }
         if let Some([w, h, t]) = sizes(source) {
-            if !claimed.insert(source) {
-                return Err("Each dimensioned sentence must describe a distinct component".into());
-            }
             if material != "unknown" {
                 spec = format!("{material}. Width: {w} mm. Height: {h} mm. Thickness: {t} mm.");
             }
@@ -114,7 +125,7 @@ pub(super) fn validate(brief: &str, answer: &Value) -> Result<Vec<Part>, String>
         });
     }
     for source in sources(brief) {
-        if sizes(source).is_some() && !claimed.contains(source) {
+        if has_measurement(source, refine) && !claimed.contains(source) {
             return Err(format!("Missing dimensioned component from '{source}'"));
         }
     }

@@ -1,0 +1,71 @@
+[
+  {
+    "task": "component/base",
+    "action_id": "d27834a0659974942646dfbeca296f525b626a9a32ab58669999d365c758696f",
+    "prompt": {
+      "findings": [],
+      "inputs": {
+        "brief": "Design a passive mechanical stand to hold a phone upright on a desk.",
+        "component": "base",
+        "fixed": {},
+        "purpose": "Supports the entire assembly",
+        "supports": {}
+      }
+    },
+    "submission": "d27834a0659974942646dfbeca296f525b626a9a32ab58669999d365c758696f:4",
+    "raw_content": "{\n  \"height_mm\": 100,\n  \"material\": \"Aluminum alloy\",\n  \"rationale\": \"Aluminum alloy is lightweight and durable, making it suitable for supporting a phone on a desk.\",\n  \"thickness_mm\": 5,\n  \"width_mm\": 100\n}"
+  },
+  {
+    "task": "component/phone_holder",
+    "action_id": "1b1ff76898495a77690f8be64ca367bbd1eb65efe18bc047a00b020b05e8b701",
+    "prompt": {
+      "findings": [],
+      "inputs": {
+        "brief": "Design a passive mechanical stand to hold a phone upright on a desk.",
+        "component": "phone_holder",
+        "fixed": {},
+        "purpose": "Holds the phone vertically",
+        "supports": {
+          "base": {
+            "dimensions_mm": {
+              "height": 100,
+              "thickness": 5,
+              "width": 100
+            },
+            "material": "Aluminum alloy"
+          }
+        }
+      }
+    },
+    "submission": "1b1ff76898495a77690f8be64ca367bbd1eb65efe18bc047a00b020b05e8b701:5",
+    "raw_content": "{\n  \"height_mm\": 100,\n  \"material\": \"Aluminum alloy\",\n  \"mount_width_mm\": 100,\n  \"rationale\": \"Aluminum alloy is lightweight and durable, making it suitable for supporting the weight of a phone while providing stability.\",\n  \"thickness_mm\": 5,\n  \"width_mm\": 100\n}",
+    "injected_mount_width_mm": 999
+  },
+  {
+    "task": "component/phone_holder",
+    "action_id": "1b1ff76898495a77690f8be64ca367bbd1eb65efe18bc047a00b020b05e8b701",
+    "prompt": {
+      "findings": [
+        "mount_width_mm must be at most 100 mm to fit both the part and all supports"
+      ],
+      "inputs": {
+        "brief": "Design a passive mechanical stand to hold a phone upright on a desk.",
+        "component": "phone_holder",
+        "fixed": {},
+        "purpose": "Holds the phone vertically",
+        "supports": {
+          "base": {
+            "dimensions_mm": {
+              "height": 100,
+              "thickness": 5,
+              "width": 100
+            },
+            "material": "Aluminum alloy"
+          }
+        }
+      }
+    },
+    "submission": "1b1ff76898495a77690f8be64ca367bbd1eb65efe18bc047a00b020b05e8b701:6",
+    "raw_content": "{\n  \"height_mm\": 100,\n  \"material\": \"Aluminum alloy\",\n  \"mount_width_mm\": 100,\n  \"rationale\": \"The mount width must be at most 100 mm to fit both the part (phone) and all supports (base). Aluminum alloy is chosen for its strength and durability suitable for mechanical stands.\",\n  \"thickness_mm\": 5,\n  \"width_mm\": 100\n}"
+  }
+]

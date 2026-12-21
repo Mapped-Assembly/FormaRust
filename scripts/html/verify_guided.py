@@ -8,12 +8,14 @@ from time import perf_counter
 from playwright.sync_api import sync_playwright
 
 
-def verify(html: Path, browser_path: str | None, assembly: bool = False, prose: bool = False) -> None:
+def verify(html: Path, browser_path: str | None, assembly: bool = False, prose: bool = False, refine: bool = False) -> None:
     """Restore the interrupted live trace, reject a bad link, then accept manual input."""
     evidence = Path(__file__).resolve().parents[2] / "evidence/guided"
-    assembly = assembly or prose
+    assembly = assembly or prose or refine
     if assembly:
         evidence = evidence.with_name("guided-decomposition" if prose else "guided-assembly")
+    if refine:
+        evidence = evidence.with_name("guided-refinement")
     before = json.loads((evidence / ("failed.json" if assembly else "before.json")).read_bytes())
     after = json.loads((evidence / ("restored.json" if assembly else "after.json")).read_bytes())
     answer = after["accepted"][-1]
@@ -30,7 +32,12 @@ def verify(html: Path, browser_path: str | None, assembly: bool = False, prose: 
         page.wait_for_selector("#submit" if assembly else "#resume")
         elapsed = perf_counter() - start
         assert page.evaluate("turn.next_action") == before["next_action"]
-        if assembly:
+        if refine:
+            assert "mount_width_mm" in page.inner_text("#notice")
+            assert "supports" in page.inner_text("#inputs")
+            assert page.locator("#proposals tr").count() == 1
+            assert page.evaluate("turn.assumptions") == before["assumptions"]
+        elif assembly:
             assert before["next_action"]["task_id"] in page.inner_text("#step")
             assert "thickness" in page.inner_text("#notice")
             page.fill("#answer", json.dumps(after["accepted"][-2]))
@@ -52,6 +59,10 @@ def verify(html: Path, browser_path: str | None, assembly: bool = False, prose: 
         page.fill("#answer", json.dumps(answer))
         page.click("#submit")
         assert page.evaluate("turn.result") == after["result"]
+        if refine:
+            assert page.locator("#proposals tr").count() == 2
+            assert "phone_holder" in page.inner_text("#review")
+            assert page.evaluate("turn.result.design_status") == "provisional"
         with page.expect_download() as download:
             page.click("#save")
         output = Path(tmp) / "turn.json"
@@ -69,5 +80,6 @@ if __name__ == "__main__":
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--assembly", action="store_true")
     modes.add_argument("--prose", action="store_true")
+    modes.add_argument("--refine", action="store_true")
     args = parser.parse_args()
-    verify(args.html, args.chromium, args.assembly, args.prose)
+    verify(args.html, args.chromium, args.assembly, args.prose, args.refine)

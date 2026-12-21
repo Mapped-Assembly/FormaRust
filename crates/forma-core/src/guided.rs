@@ -3,6 +3,7 @@
 mod assembly;
 mod decomposition;
 mod mechanical;
+mod refinement;
 pub mod registry;
 mod workflow;
 use serde::{Deserialize, Serialize};
@@ -60,16 +61,23 @@ pub struct Run {
 impl Run {
     /// Start registry-driven selection. Every task has a separate attempt limit.
     pub fn new(id: &str, brief: &str, limit: usize) -> Result<Self, String> {
-        let decompose = !brief
-            .lines()
-            .any(|line| line.trim().starts_with("Component "));
-        Self::registered(id, brief, limit, decompose)
+        Self::registered(id, brief, limit, "guided-v4")
     }
 
-    fn registered(id: &str, brief: &str, limit: usize, decompose: bool) -> Result<Self, String> {
+    /// Preserve the v3 planning-only contract for callers that want no proposals.
+    pub fn plan_only(id: &str, brief: &str, limit: usize) -> Result<Self, String> {
+        Self::registered(id, brief, limit, "guided-v3")
+    }
+
+    fn registered(id: &str, brief: &str, limit: usize, profile: &str) -> Result<Self, String> {
         let mut run = Self::legacy(id, brief, limit)?;
-        let profile = if decompose { "guided-v3" } else { "guided-v2" };
-        run.workflow = Some(workflow::Workflow::new(id, brief, decompose)?);
+        let refine = profile == "guided-v4";
+        let decompose = profile == "guided-v3"
+            || (refine
+                && !brief
+                    .lines()
+                    .any(|line| line.trim().starts_with("Component ")));
+        run.workflow = Some(workflow::Workflow::new(id, brief, decompose, refine)?);
         run.journal.profile = hash(&(profile, registry::Registry::native().digest()));
         Ok(run)
     }
@@ -103,14 +111,36 @@ impl Run {
         }
         let mut run = Self::legacy(&j.run_id, &j.brief, j.max_attempts)?;
         if j.profile != run.journal.profile {
-            // Older free-form briefs used an implicit single part. Reconstruct the
-            // original task list before checking any recorded action IDs.
-            let v2 = hash(&("guided-v2", registry::Registry::native().digest()));
-            run = Self::registered(&j.run_id, &j.brief, j.max_attempts, j.profile != v2)?;
+            let profile = ["guided-v2", "guided-v3", "guided-v4"]
+                .into_iter()
+                .find(|profile| {
+                    hash(&(profile, registry::Registry::native().digest())) == j.profile
+                })
+                .ok_or("Incompatible guided profile")?;
+            run = Self::registered(&j.run_id, &j.brief, j.max_attempts, profile)?;
         }
-        if j.profile != run.journal.profile {
-            return Err("Incompatible guided profile".into());
+        run.replay(j)
+    }
+
+    /// Fork a verified v3 concept, keeping all accepted work and used attempts.
+    pub fn refine_concept(turn: &Value) -> Result<Self, String> {
+        let old = Self::restore(turn)?;
+        if old.journal.profile != hash(&("guided-v3", registry::Registry::native().digest()))
+            || !old.completed()
+            || old.turn()["decomposition"].is_null()
+        {
+            return Err("Expected a completed v3 mechanical concept".into());
         }
+        let j = old.journal;
+        let run = Self::new(&j.run_id, &j.brief, j.max_attempts)?.replay(j)?;
+        if run.completed() {
+            return Err("No refinable components in this checkpoint".into());
+        }
+        Ok(run)
+    }
+
+    fn replay(mut self, j: Journal) -> Result<Self, String> {
+        let run = &mut self;
         for a in j.attempts {
             let id = run.begin(&a.model)?;
             if a.submission_id != id || a.action_id != run.action_id() {
@@ -120,7 +150,7 @@ impl Run {
                 run.finish(&id, outcome)?;
             }
         }
-        Ok(run)
+        Ok(self)
     }
 
     fn action_id(&self) -> String {

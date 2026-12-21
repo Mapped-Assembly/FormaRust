@@ -3,6 +3,7 @@ use super::{
     assembly::{self, Part},
     decomposition, hash,
     mechanical::{list, object},
+    refinement,
     registry::{Registry, INSTRUCTIONS},
 };
 use serde_json::{json, Value};
@@ -15,6 +16,8 @@ enum Work {
     Decompose,
     Component(usize),
     NeedsInput,
+    Waiting(usize),
+    Refine,
 }
 
 #[derive(Debug)]
@@ -32,12 +35,14 @@ pub(super) struct Workflow {
     done: BTreeMap<String, Value>,
     parts: Vec<Part>,
     decompose: bool,
+    refine: bool,
+    assumptions: BTreeMap<String, Value>,
     plan: Value,
     blocked: Vec<String>,
 }
 
 impl Workflow {
-    pub fn new(id: &str, brief: &str, decompose: bool) -> Result<Self, String> {
+    pub fn new(id: &str, brief: &str, decompose: bool, refine: bool) -> Result<Self, String> {
         let registry = Registry::native();
         let project = registry.prepare(&json!({"product_id":id,"brief":brief}))?["project"].clone();
         let scope_map = registry
@@ -52,6 +57,8 @@ impl Workflow {
             tasks: vec![],
             done: BTreeMap::new(),
             decompose,
+            refine,
+            assumptions: BTreeMap::new(),
             parts: if decompose {
                 vec![]
             } else {
@@ -82,7 +89,7 @@ impl Workflow {
 
     fn ready(&self) -> Option<&Task> {
         self.tasks.iter().find(|t| {
-            !matches!(t.work, Work::NeedsInput)
+            !matches!(t.work, Work::NeedsInput | Work::Waiting(_))
                 && !self.done.contains_key(&t.key)
                 && t.requires.iter().all(|k| self.done.contains_key(k))
         })
@@ -188,7 +195,7 @@ impl Workflow {
                     "decompose/mechanical".into(),
                     vec!["context/mechanical".into()],
                     Work::Decompose,
-                    decomposition::action(self.project["brief"].as_str().unwrap()),
+                    decomposition::action(self.project["brief"].as_str().unwrap(), self.refine),
                 );
                 return Ok(());
             }
@@ -206,6 +213,20 @@ impl Workflow {
             }
             for i in 0..self.parts.len() {
                 let part = &self.parts[i];
+                let mut requires = vec![format!("context/{name}")];
+                if self.refine {
+                    requires.extend(part.parents.iter().map(|id| format!("component/{id}")));
+                }
+                if self.refine && (part.sizes().is_none() || refinement::needs_material(&part.spec))
+                {
+                    self.add(
+                        format!("component/{}", part.name),
+                        requires,
+                        Work::Waiting(i),
+                        json!({"kind":"awaiting_supports"}),
+                    );
+                    continue;
+                }
                 if part.sizes().is_none() {
                     self.blocked.push(format!(
                         "{}: missing width, height or thickness in mm",
@@ -213,7 +234,7 @@ impl Workflow {
                     ));
                     continue;
                 }
-                self.add(format!("component/{}",part.name),vec![format!("context/{name}")],Work::Component(i),
+                self.add(format!("component/{}",part.name),requires,Work::Component(i),
                     json!({"kind":"author_artifact","domain":name,
                        "instructions":"Extract this component's exact dimensions in mm and its material. Use only the material name. Follow the named axes.",
                        "inputs":{"component":part.name,"specification":part.spec,"context_sha256":hash(answer)},
@@ -225,7 +246,8 @@ impl Workflow {
 
     fn schedule(&mut self, value: &Value) -> Result<(), String> {
         // Commit the graph only after every node, edge and source has passed validation.
-        let parts = decomposition::validate(self.project["brief"].as_str().unwrap(), value)?;
+        let parts =
+            decomposition::validate(self.project["brief"].as_str().unwrap(), value, self.refine)?;
         let digest = hash(value);
         // Project the accepted source sentences into the plan. A model's
         // summary of the whole project may only describe one component.
@@ -249,6 +271,15 @@ impl Workflow {
             let mut requires = vec!["decompose/mechanical".to_string()];
             requires.extend(part.parents.iter().map(|id| format!("component/{id}")));
             if part.sizes().is_none() {
+                if self.refine {
+                    self.add(
+                        format!("component/{}", part.name),
+                        requires,
+                        Work::Waiting(i),
+                        json!({"kind":"awaiting_supports"}),
+                    );
+                    continue;
+                }
                 self.add(format!("component/{}",part.name),requires,Work::NeedsInput,
                     json!({"kind":"missing_inputs","component":part.name,"decomposition_sha256":digest}));
                 self.blocked.push(format!(
@@ -267,26 +298,86 @@ impl Workflow {
         Ok(())
     }
 
+    // Dispatch fully constrained tasks first, preserving the v3 replay
+    // order. Bind proposals to exact support values only once they exist.
+    fn activate(&mut self) {
+        if !self.refine || self.ready().is_some() {
+            return;
+        }
+        for task in &mut self.tasks {
+            let Work::Waiting(i) = task.work else {
+                continue;
+            };
+            if !task.requires.iter().all(|k| self.done.contains_key(k)) {
+                continue;
+            }
+            let part = &self.parts[i];
+            let node = self
+                .done
+                .get("decompose/mechanical")
+                .map(|g| &g["components"][i])
+                .unwrap_or(&Value::Null);
+            match refinement::action(
+                self.project["brief"].as_str().unwrap(),
+                part,
+                node,
+                &self.done,
+            ) {
+                Ok(mut action) => {
+                    action["task_id"] = json!(task.key);
+                    action["depends_on"] = json!(task.requires);
+                    action["can_defer"] = json!(false);
+                    action["action_id"] =
+                        json!(hash(&(&self.project, Registry::native().digest(), &action)));
+                    task.action = action;
+                    task.work = Work::Refine;
+                    break;
+                }
+                Err(e) => {
+                    self.blocked.push(format!("{}: {e}", part.name));
+                    task.work = Work::NeedsInput;
+                }
+            }
+        }
+    }
+
     pub fn accept(&mut self, value: &Value) -> Result<(), String> {
         let task = self.ready().ok_or("No pending task")?;
         let key = task.key.clone();
+        let mut output = value.clone();
         match &task.work {
             Work::Select => self.select(value)?,
             Work::Context(domain) => self.context(&domain.clone(), value)?,
             Work::Decompose => self.schedule(value)?,
-            Work::NeedsInput => return Err("Component requires additional inputs".into()),
+            Work::Refine => {
+                let (resolved, record) = refinement::resolve(&task.action, value)?;
+                self.assumptions.insert(
+                    task.action["inputs"]["component"].as_str().unwrap().into(),
+                    record,
+                );
+                output = resolved;
+            }
+            Work::Waiting(_) | Work::NeedsInput => {
+                return Err("Component requires additional inputs".into())
+            }
             Work::Component(i) => self.parts[*i].validate(value)?,
         }
-        self.done.insert(key, value.clone());
+        self.done.insert(key, output);
+        self.activate();
         Ok(())
     }
 
     pub fn describe(&self, turn: &mut Value) {
-        turn["schema_version"] = json!(if self.decompose {
+        turn["schema_version"] = json!(if self.refine {
+            "rust-guided-v4"
+        } else if self.decompose {
             "rust-guided-v3"
         } else {
             "rust-guided-v2"
         });
+        if self.refine {
+            turn["assumptions"] = json!(self.assumptions);
+        }
         if let Some(graph) = self.done.get("decompose/mechanical") {
             turn["decomposition"] = graph.clone();
         }
@@ -323,6 +414,11 @@ impl Workflow {
                     &self.parts,
                     &answers,
                 );
+                if !self.assumptions.is_empty() {
+                    result["assumptions"] = json!(self.assumptions);
+                    result["design_status"] = json!("provisional");
+                    unresolved.push("Review proposed dimensions, mounting contacts and materials before detailed CAD. Loads and stability have not been verified.".into());
+                }
                 result["sha256"] = json!(hash(&artifact));
                 result["artifact"] = artifact;
                 unresolved.push("Concept only. Physical fit and strength are unverified.".into());

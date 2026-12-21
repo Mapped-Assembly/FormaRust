@@ -48,12 +48,18 @@ def verify() -> None:
             assert candidate == reference, (scope, candidate, reference)
             count += 1
     evidence = Path(__file__).resolve().parents[1] / "evidence"
-    for run in ("guided-assembly", "guided-decomposition"):
-        artifact = json.loads((evidence / run / "restored.json").read_bytes())["result"]["artifact"]
+    for run, parts in (
+        ("guided-assembly/restored.json", 3),
+        ("guided-decomposition/restored.json", 3),
+        ("guided-refinement/restored.json", 2),
+        ("guided-refinement/fresh.json", 2),
+    ):
+        artifact = json.loads((evidence / run).read_bytes())["result"]["artifact"]
         assert not validate_domain(artifact)
         mechanical = parse_domain(artifact)
-        assert len(mechanical.components) == 3 and len(mechanical.mechanical.spatial_relationships) == 2
-        print(f"{run} passed MechanicalIR validation with three components and two mounts")
+        assert len(mechanical.components) == parts
+        assert len(mechanical.mechanical.spatial_relationships) == parts - 1
+        print(f"{run} passed MechanicalIR validation with {parts} components and {parts - 1} mount(s)")
     print(f"{count} matched plans, {len(catalog)} domains, digest {expected['registry_sha256']}")
 
 

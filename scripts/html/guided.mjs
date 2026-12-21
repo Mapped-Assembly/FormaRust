@@ -20,15 +20,24 @@ summary{cursor:pointer;font-weight:600}pre,textarea{white-space:pre-wrap;overflo
 textarea{width:100%;padding:1rem;border:1px solid #95a6a0;border-radius:8px}
 button{padding:.7rem 1rem;background:#155745;color:white;border:none;border-radius:7px;font:inherit;cursor:pointer}
 #notice{color:#923900;white-space:pre-line}#state{font-weight:600;color:#216452}
+#review{overflow:auto;border-top:4px solid #bf7a29}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;vertical-align:top;border-bottom:1px solid #dee5e1;padding:.55rem}
+#inputs{background:#f5f6f3;padding:1rem}#review p{color:#715027}
 </style>
 <header>FORMA &nbsp; / &nbsp; OFFLINE WORKSPACE</header>
 <h1>Guided project</h1>
 <p id="brief"></p><p id="state" role="status"></p>
 <div id="notice" role="alert"></div>
 <main hidden id="workspace">
+<section id="review" hidden>
+<h2>Provisional specifications</h2>
+<p>Review the model’s assumptions before CAD. Contact checks cover width only. Strength, fit and stability remain unverified.</p>
+<table><thead><tr><th>Part</th><th>Fixed</th><th>Proposed</th><th>Contact limit</th></tr></thead><tbody id="proposals"></tbody></table>
+</section>
 <section><h2 id="step"></h2><p id="instructions"></p>
 <button hidden id="resume">Recover interrupted step</button>
 <div id="manual" hidden>
+<pre id="inputs" hidden></pre>
 <details><summary>Response schema</summary><pre id="schema"></pre></details>
 <label for="answer">Answer this step with JSON</label>
 <textarea rows="8" spellcheck="false" id="answer"></textarea>
@@ -45,6 +54,21 @@ const bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 const pretty = x => JSON.stringify(x, null, 2);
 let raw = new TextDecoder().decode(bytes('${data}'));
 let turn;
+function review(records) {
+  const proposals = el('proposals');
+  proposals.replaceChildren();
+  const describe = fields => Object.entries(fields).map(([key,value]) =>
+    key.endsWith('_mm') ? key.slice(0,-3).replaceAll('_',' ') + ' ' + value + ' mm' : value
+  ).join(' · ') || 'None';
+  for (const [id,record] of Object.entries(records || {})) {
+    const row = proposals.insertRow();
+    const limit = record.checks.max_mount_width_mm;
+    for (const cell of [id,describe(record.fixed),describe(record.proposed),limit ? limit + ' mm' : '—']) {
+      row.insertCell().textContent = cell;
+    }
+  }
+  el('review').hidden = !proposals.rows.length;
+}
 function advance(submit = false, recover = false) {
   try {
     const response = submit ? JSON.stringify({...turn.submission_template, response:JSON.parse(el('answer').value)}) : undefined;
@@ -62,6 +86,9 @@ function advance(submit = false, recover = false) {
     el('notice').textContent = (action?.findings || []).join('\\n');
     el('step').textContent = action ? (action.task_id || action.kind.replaceAll('_',' ')) + ' · ' + turn.remaining_attempts + ' attempts left' : 'Engineering result';
     el('instructions').textContent = [action?.instructions, action?.inputs.specification].filter(Boolean).join(' ');
+    review(turn.assumptions);
+    el('inputs').hidden = action?.kind !== 'refine_specification';
+    el('inputs').textContent = el('inputs').hidden ? '' : pretty(action.inputs);
     el('resume').hidden = turn.status !== 'in_flight';
     el('manual').hidden = !turn.submission_template;
     el('schema').textContent = action ? pretty(action.response_schema) : '';

@@ -4,7 +4,7 @@ The [#166](https://github.com/Mapped-Assembly/FormaRust/issues/166) runner uses 
 
 ## Start from prose
 
-With the local model below running, pass a project brief directly to the same CLI. Mechanical work without explicit component declarations now uses the v3 workflow. Existing v1 and v2 journals resume with their original task definitions.
+With the local model below running, pass a project brief directly to the same CLI. New jobs use v4. Existing v1, v2 and v3 journals resume with their original task definitions. Use `guided plan-only FILE BRIEF [ATTEMPTS]` for the earlier v3 prose workflow that leaves underspecified parts unresolved.
 
 ```bash
 cargo build --locked -p forma-service
@@ -17,18 +17,46 @@ The [display stand brief](../evidence/guided-decomposition/brief.txt) is prose. 
 
 A component becomes eligible when all its supports have been accepted, even if the model listed it first. Each component has its own attempt budget. Rust records the graph in `decomposition`, prerequisites in `tasks[].depends_on` and incomplete work in `blocked` and `result.unresolved`. A finished checkpoint can describe a partial concept with missing inputs.
 
-- **Concept brief.** When no complete dimensions are recognized, the model proposes up to eight parts with purposes and up to sixteen mounts. Review these as suggestions. Rust leaves component authoring blocked for missing facts.
+- **Concept brief.** When no millimetre measurements are recognized, the model proposes up to eight parts with purposes and up to sixteen mounts. Rust requests missing specifications separately for each eligible part. Unattributed numeric requirements can block a proposal.
 - **Dimensioned brief.** Give each part a sentence with a material and three measures such as “a steel base 120 mm wide, 80 mm high and 8 mm thick”. The model selects a source sentence for each part. Rust matches material text, extracts the named millimetre axes from the source, and rejects reuse or omission of complete dimensioned sentences. The graph allows up to sixteen parts and thirty-two mounts. The 512-token model output limit can constrain large briefs sooner.
 - **Validation boundary.** The model can misclassify scope or propose a plausible but incorrect mount. Check the selected domains, context and graph. The raw model replies remain in the journal. The mechanical plan filters out unquoted constraints and replaces missing lists with unknown. Structural checks cannot establish design intent, load capacity, physical fit or completeness. Geometry authoring currently covers rectangular mechanical envelopes.
 
-### Try a concept without supplying parts
+### Refine a concept without supplying parts
 
 ```bash
 target/debug/forma-service guided start phone.json 'Design a passive mechanical stand to hold a phone upright on a desk.' 2
 target/debug/forma-service guided run phone.json 18082 qwen-local 90
 ```
 
-In the [concept journal](../evidence/guided-decomposition/concept.json), Qwen proposed a base supporting a phone holder. The adapter normalizes spaces in part IDs and references to underscores. The first selection requested wiring without an electrical reason. Only selection retried. The corrected scope still flagged motion, which the brief does not establish. The model also suggested dimensions and loading without evidence. Rust kept those suggestions out of the plan and left both parts blocked pending specifications.
+In the [fresh local run](../evidence/guided-refinement/fresh.json), Qwen decomposed the stand into a base supporting a phone holder. It proposed a 100 × 100 × 5 mm aluminum-alloy envelope for each part and a 100 mm mounting contact. The model also flagged motion for this passive stand. Review the selected scope and assumptions before using the output.
+
+Each underspecified part gets a `refine_specification` task. The prompt includes the brief, known fields and the accepted dimensions and material of each direct support. The response schema excludes fixed fields. For example, “a steel base 86 mm wide” can leave just height and thickness for the model to size. Use a separate sentence per dimensioned part or explicit component declarations. Pure prose without measurements has no per-part source mapping, so material preferences in that prose can be missed. Use `Component base: steel.` to fix the material alone.
+
+Rust checks positive millimetre values, representable envelope volume, material and rationale text, and whether the proposed contact width fits the part and every support. It records `fixed`, `proposed`, `model_rationale` and `checks` under `assumptions` by part ID. A completed job can produce a provisional MechanicalIR artifact with `requires_review` on every proposal and an overall engineering status of `partial`. These envelopes are inputs for subsequent design work. They do not establish stability, usable contact geometry, payload clearance or material suitability. This step generates no CAD.
+
+To continue a compatible, completed [v3 concept](../evidence/guided-decomposition/concept.json) without paying for selection, context or decomposition again, create a separate checkpoint. Rust verifies the saved history and replays it against v4 before writing the new file. The source stays unchanged.
+
+```bash
+target/debug/forma-service guided refine proposed.json evidence/guided-decomposition/concept.json
+target/debug/forma-service guided run proposed.json 18082 qwen-local 90
+```
+
+### Retry a failed proposal
+
+```bash
+python3 tests/test_guided_refinement.py
+FORMA_TEST_LLAMA_PORT=18082 FORMA_TEST_EVIDENCE=target/live-refinement \
+  python3 tests/test_guided_refinement.py
+```
+
+The first run uses fixtures. The second forwards requests to the local model. The test proxy replaced a valid 100 mm contact with 999 mm and stopped the CLI after the [rejection](../evidence/guided-refinement/failed.json). The [request log](../evidence/guided-refinement/requests.json) shows one base request and two holder requests across processes. The retry used the same action ID, a new submission ID and the 100 mm limit from Rust. The [restored job](../evidence/guided-refinement/restored.json) kept the base unchanged. Running it again made zero calls.
+
+After the WASM build below, replay the failed proposal in offline Chromium with the recorded answer.
+
+```bash
+node scripts/html/guided.mjs evidence/guided-refinement/failed.json target/guided/proposal.html
+python3 scripts/html/verify_guided.py target/guided/proposal.html --refine
+```
 
 ### Reproduce the isolated retry
 
@@ -94,7 +122,7 @@ With the pinned OpenForma checkout and its Python dependencies available, run th
 PYTHONPATH=/path/to/OpenForma python3 scripts/check-guided-selection.py
 ```
 
-The comparison checks the catalog, request and registry digests, and 148 full plans across empty and complete contexts. It covers every flag combination, each domain explicitly and all domains together. It also checks both recorded three-component artifacts and their mounting relationships with OpenForma's validator. Malformed context diagnostics can differ from Python.
+The comparison checks the catalog, request and registry digests, and 148 full plans across empty and complete contexts. It covers every flag combination, each domain explicitly and all domains together. It also checks the two three-part assemblies and both phone-stand artifacts with OpenForma's validator, including their mounting relationships. Malformed context diagnostics can differ from Python.
 
 ## Reproduce a failed task across processes
 

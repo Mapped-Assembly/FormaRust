@@ -93,11 +93,11 @@ fn independent_tasks_preserve_progress_and_do_not_merge_incomplete_parts() {
         &mut run,
         json!({"context":{"scope":"assembly","geometric_requirements":["parts"],"loads":["unknown"],"manufacturing_constraints":["unknown"]}}),
     );
-    let good = json!({"material":"wood","dimensions_mm":{"width":4,"height":8,"thickness":5}});
-    assert_eq!(run.turn()["next_action"]["task_id"], "component/second");
+    let good = json!({"material":"glass","dimensions_mm":{"width":30,"height":40,"thickness":7}});
+    assert_eq!(run.turn()["next_action"]["task_id"], "component/first");
     answer(&mut run, good.clone());
     let before = run.turn();
-    assert_eq!(before["next_action"]["task_id"], "component/first");
+    assert_eq!(before["next_action"]["task_id"], "component/second");
     answer(&mut run, good.clone());
     let mut restored = Run::restore(&run.turn()).unwrap();
     assert_eq!(restored.turn()["remaining_attempts"], 1);
@@ -138,7 +138,7 @@ fn explicit_domains_survive_missing_providers_without_a_mechanical_fallback() {
 }
 
 fn prose_run(brief: &str) -> Run {
-    let mut run = Run::new("prose", brief, 2).unwrap();
+    let mut run = Run::plan_only("prose", brief, 2).unwrap();
     answer(
         &mut run,
         json!({"scope":scope(),"reasons":{"mechanical":"assembly"}}),
@@ -273,4 +273,123 @@ fn missing_input_blocks_descendants_but_an_independent_part_can_finish() {
     assert!(after["result"]["artifact"].is_null());
     assert_eq!(after["result"]["unresolved"].as_array().unwrap().len(), 2);
     assert_eq!(after["accepted"].as_array().unwrap().len(), 4);
+}
+
+fn refinement_run(brief: &str) -> Run {
+    let mut run = Run::new("partial", brief, 2).unwrap();
+    answer(
+        &mut run,
+        json!({"scope":scope(),"reasons":{"mechanical":"frame"}}),
+    );
+    answer(
+        &mut run,
+        json!({"context":{"scope":"frame","geometric_requirements":["invented width"],"loads":["unknown"],"manufacturing_constraints":["unknown"]}}),
+    );
+    run
+}
+
+#[test]
+fn partial_brief_locks_material_and_one_axis_across_a_failed_override() {
+    let source = "Make a steel tray 86 mm wide";
+    let mut run = refinement_run(source);
+    answer(
+        &mut run,
+        json!({"components":[{"id":"tray","material":"steel","source":source}],"mounts":[]}),
+    );
+    let pending = run.turn();
+    assert_eq!(pending["next_action"]["kind"], "refine_specification");
+    assert_eq!(
+        pending["next_action"]["inputs"]["fixed"],
+        json!({"width_mm":86.0,"material":"steel"})
+    );
+    let values = json!({"height_mm":60,"thickness_mm":4,"rationale":"Provisional tray dimensions"});
+    let mut override_attempt = values.clone();
+    override_attempt["width_mm"] = json!(300);
+    answer(&mut run, override_attempt);
+    let mut run = Run::restore(&run.turn()).unwrap();
+    assert_eq!(
+        run.turn()["next_action"]["action_id"],
+        pending["next_action"]["action_id"]
+    );
+    assert_eq!(run.turn()["remaining_attempts"], 1);
+    assert_eq!(run.turn()["assumptions"], json!({}));
+    answer(&mut run, values);
+    let result = Run::restore(&run.turn()).unwrap().turn()["result"].clone();
+    let record = &result["assumptions"]["tray"];
+    assert_eq!(record["fixed"], pending["next_action"]["inputs"]["fixed"]);
+    assert_eq!(record["proposed"], json!({"height_mm":60,"thickness_mm":4}));
+    assert_eq!(record["checks"]["envelope_volume_mm3"], 20640.0);
+    assert_eq!(
+        result["artifact"]["parts"][0]["dimensions_mm"]["width"],
+        86.0
+    );
+    assert_eq!(result["artifact"]["parts"][0]["material"], "steel");
+    assert_eq!(result["design_status"], "provisional");
+}
+
+#[test]
+fn refinement_respects_all_supports_and_exhaustion_preserves_previous_parts() {
+    let mut run = refinement_run("Design a bench");
+    answer(
+        &mut run,
+        json!({"components":[{"id":"top","purpose":"seat"},{"id":"left","purpose":"leg"},{"id":"right","purpose":"leg"}],
+        "mounts":[{"parent_id":"left","supported_id":"top"},{"parent_id":"right","supported_id":"top"}]}),
+    );
+    for width in [54, 45] {
+        answer(
+            &mut run,
+            json!({"material":"oak","width_mm":width,"height_mm":400,"thickness_mm":24,"rationale":"Initial section"}),
+        );
+    }
+    let ready = run.turn();
+    assert_eq!(ready["next_action"]["task_id"], "component/top");
+    assert_eq!(
+        ready["next_action"]["inputs"]["supports"]["right"]["dimensions_mm"]["width"],
+        45
+    );
+    let mut proposal = json!({"width_mm":500,"height_mm":400,"thickness_mm":32,"material":"oak","mount_width_mm":46,"rationale":"Seat"});
+    answer(&mut run, proposal.clone());
+    let failed = run.turn();
+    assert!(failed["next_action"]["findings"][0]
+        .as_str()
+        .unwrap()
+        .contains("45 mm"));
+    let mut recovered = Run::restore(&failed).unwrap();
+    proposal["mount_width_mm"] = json!(45);
+    answer(&mut recovered, proposal.clone());
+    assert_eq!(
+        recovered.turn()["result"]["assumptions"]["top"]["checks"]["max_mount_width_mm"],
+        45.0
+    );
+    proposal["material"] = json!("unknown");
+    answer(&mut run, proposal);
+    let exhausted = Run::restore(&run.turn()).unwrap().turn();
+    assert_eq!(exhausted["status"], "exhausted");
+    assert_eq!(exhausted["assumptions"], ready["assumptions"]);
+    assert_eq!(exhausted["accepted"], ready["accepted"]);
+    assert!(exhausted["result"].is_null());
+}
+
+#[test]
+fn declared_parts_only_request_missing_values_and_conflicting_dimensions_block() {
+    let mut run = refinement_run("Component base: brass. Width: 60 mm. Thickness: 5 mm.");
+    assert_eq!(
+        run.turn()["next_action"]["inputs"]["fixed"],
+        json!({"material":"brass","width_mm":60.0,"thickness_mm":5.0})
+    );
+    answer(
+        &mut run,
+        json!({"height_mm":50,"rationale":"Concept height"}),
+    );
+    assert_eq!(
+        run.turn()["result"]["assumptions"]["base"]["proposed"],
+        json!({"height_mm":50})
+    );
+    let run = refinement_run("Component shelf: wood. Width: 70 mm. Width: 80 mm.");
+    assert!(run.completed());
+    assert!(run.turn()["blocked"][0]
+        .as_str()
+        .unwrap()
+        .contains("Conflicting"));
+    assert!(run.turn()["result"]["artifact"].is_null());
 }
