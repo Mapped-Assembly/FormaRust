@@ -336,8 +336,8 @@ fn drive(path: &Path, run: &mut Run, args: &[String]) -> Result<()> {
 /// Execute one standalone guided command outside the HTTP server.
 pub fn cli(args: &[String]) -> Result<()> {
     if let [op, source, rest @ ..] = args {
-        if op == "assemble" && source == "window-stack" {
-            return frame::export(rest);
+        if op == "assemble" {
+            return frame::export(source, rest);
         }
         if op == "cad" {
             return cad::export(Path::new(source), rest);
@@ -375,7 +375,7 @@ pub fn cli(args: &[String]) -> Result<()> {
         .open(format!("{file}.lock"))?;
     lock.try_lock_exclusive()
         .map_err(|_| "Guided run already in use")?;
-    const USAGE: &str = "guided start FILE BRIEF [ATTEMPTS] | plan-only FILE BRIEF [ATTEMPTS] | refine NEW_FILE V3_FILE | run FILE PORT MODEL [TIMEOUT_SECONDS [CALLS]] | show FILE | cad FILE OUTPUT_DIR [COMPONENTS] | assemble window-stack FILE OUTPUT_DIR PORT MODEL [CALLS]";
+    const USAGE: &str = "guided start FILE BRIEF [ATTEMPTS] | plan-only FILE BRIEF [ATTEMPTS] | refine NEW_FILE V3_FILE | run FILE PORT MODEL [TIMEOUT_SECONDS [CALLS]] | show FILE | cad FILE OUTPUT_DIR [COMPONENTS] | assemble constraints|window-stack FILE OUTPUT_DIR PORT MODEL [CALLS]";
     let run = match op.as_str() {
         "refine" if rest.len() == 1 => {
             if path.try_exists()? {

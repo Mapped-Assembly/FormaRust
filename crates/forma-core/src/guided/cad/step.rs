@@ -69,6 +69,17 @@ pub(super) fn render(
     loops: &[[usize; 4]],
     holes: &[[usize; 4]],
 ) -> String {
+    let trims: Vec<_> = holes.iter().map(|h| vec![*h]).collect();
+    trimmed(id, index, coords, loops, &trims)
+}
+
+pub(super) fn trimmed(
+    id: &str,
+    index: usize,
+    coords: &[Point],
+    loops: &[[usize; 4]],
+    holes: &[Vec<[usize; 4]>],
+) -> String {
     let mut file = header(id);
     file.last += STRIDE * index;
     let points: Vec<_> = coords
@@ -86,9 +97,13 @@ pub(super) fn render(
     let mut faces = Vec::new();
     for (index, face) in loops.iter().enumerate() {
         let mut bounds = Vec::new();
-        for (ring, kind) in std::iter::once((face, "FACE_OUTER_BOUND"))
-            .chain(holes.get(index).map(|r| (r, "FACE_BOUND")))
-        {
+        for (ring, kind) in std::iter::once((face, "FACE_OUTER_BOUND")).chain(
+            holes
+                .get(index)
+                .into_iter()
+                .flatten()
+                .map(|r| (r, "FACE_BOUND")),
+        ) {
             let mut oriented = Vec::new();
             for i in 0..4 {
                 let (a, b) = (ring[i], ring[(i + 1) % 4]);

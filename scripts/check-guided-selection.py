@@ -55,6 +55,7 @@ def verify() -> None:
         ("guided-refinement/fresh.json", 2),
         ("guided-cad/source.json", 3),
         ("guided-frame/source.json", 3),
+        ("guided-constraints/source.json", 4),
     ):
         artifact = json.loads((evidence / run).read_bytes())["result"]["artifact"]
         assert not validate_domain(artifact)

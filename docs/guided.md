@@ -146,6 +146,50 @@ python3 tests/test_guided_cad.py -v
 
 With the optional OCP bindings installed, the independent import test uses Open Cascade to check one valid solid per file, bounds and volume against the original MechanicalIR. This was run with OCP 7.8.1.1 on all three display stand parts and both [provisional phone stand parts](../evidence/guided-refinement/fresh.json). Without OCP only the import test is skipped.
 
+## Solve branching assemblies with face constraints
+
+The `constraints` profile positions prismatic components in a shared coordinate system. Start the loopback model described above. The [instrument housing brief](../evidence/guided-constraints/brief.txt) specifies outer dimensions, materials, feature types and attachment faces. It contains no world coordinates or task IDs.
+
+```bash
+cargo build --locked -p forma-service
+target/debug/forma-service guided start housing.json "$(cat evidence/guided-constraints/brief.txt)" 4
+target/debug/forma-service guided run housing.json 18082 qwen-local 90
+target/debug/forma-service guided assemble constraints housing.json target/housing 18082 qwen-local
+```
+
+Use the port of your local server in both commands. To skip the first two guided commands, substitute [source.json](../evidence/guided-constraints/source.json) for `housing.json` in the last command. Use a dedicated output directory. Repeat the last command to resume. An optional final integer limits model calls in the current process.
+
+The recorded run used Qwen2.5 1.5B Instruct Q4_K_M on CPU. Qwen identified a base with three direct children and proposed the feature and face parameters for each one. For unspecified cuts Rust suggested half the stock width and height, and one quarter of the thickness for a pocket. The model used those suggestions. The [combined STEP file](../evidence/guided-constraints/assembly.step) contains four separate solids. The [checkpoint](../evidence/guided-constraints/frame.json) preserves the accepted features, placements and validation results. To change the design, start a new job. Editing the checkpoint invalidates replay.
+
+| Part | Feature (mm) | Local +Z in world coordinates | Contact with base (mm²) | Feature attempts |
+| --- | --- | --- | ---: | ---: |
+| [Base](../evidence/guided-constraints/001-base.step) | Solid | +Z | Root | 1 |
+| [Lid](../evidence/guided-constraints/002-lid.step) | 45 × 35 pocket, 1.25 deep | +Z | 6,300 | 1 |
+| [Panel](../evidence/guided-constraints/003-panel.step) | 20 × 25 through opening | +X | 1,500 | 2 |
+| [Cover](../evidence/guided-constraints/004-cover.step) | 35 × 20 pocket, 1.5 deep | −Y | 2,800 | 1 |
+
+### Features and mates
+
+- A proposal supplies `features` and a `mates` object keyed by every declared direct support. Rust rejects unknown keys and any missing or extra support. The single root has an empty mate set.
+- Up to five separate interior rectangular cuts start on the local +Z face. Each has `kind` (`through` or `pocket`), `width_mm`, `height_mm` and optional `offset_mm` from the face center in local XY. Only a pocket takes `depth_mm`. It must leave a floor. All cuts must leave material at the edges.
+- A mate specifies `parent_face`, optional `child_face` (default bottom), optional `offset_mm` from the parent face center and optional `quarter_turns` (0–3). The local faces are right/left (±X), back/front (±Y) and top/bottom (±Z). The first offset axis follows local +X except on left/right faces where it follows +Y. The second is the outward normal crossed with the first. For exterior openings the default leaves the cut facing away from its support.
+- Rust aligns opposed face normals, solves the anchor translation and tries allowed rotations about the normal. Poses compose through the parent axes. The chosen rotation must satisfy every support at once. Material remaining after cuts determines actual contact and collision checks against all placed components. Coordinates and signed volume are checked before acceptance.
+
+The solver covers 24 proper orthogonal orientations. It fixes accepted components and picks the first feasible placement for each child. It does not backtrack through the whole assembly. It cannot yet solve arbitrary angles, moving joints, curved features or fastener loads. Review the inferred scope and cut sizes. In this run the domain selector retried once and still classified assembly motion as mechanical motion. Contact confirms geometry only. Strength and manufacturability remain unverified.
+
+### Retry one branch
+
+```bash
+cargo test --locked -p forma-core --lib guided::cad::constraints
+python3 tests/test_guided_constraints.py -v
+FORMA_TEST_LLAMA_PORT=18082 FORMA_CONSTRAINT_EVIDENCE=target/live-constraints \
+  python3 tests/test_guided_constraints.py ConstraintTest.test_branch_retry
+```
+
+The [test proxy](../tests/test_guided_constraints.py) changes only the panel's first mate offset to 999 mm, leaving the [raw response](../evidence/guided-constraints/requests.json) available for inspection. Rust [rejects the missing contact](../evidence/guided-constraints/failed.json). A fresh process requests just the panel with the failure reason. The already accepted lid and base retain their STEP files. The [dispatch log](../evidence/guided-constraints/dispatches.json) also shows the subsequent cover and the final idle restart. Deleting one export triggers a local repair without inference.
+
+The default Python test replays the captured replies and compares STEP bytes. With optional OCP bindings it imports the parts and combined file, checks volumes and feature locations, and fuses each pair independently to measure contact area and detect interpenetration.
+
 ## Assemble plates with aligned through-windows
 
 Use the `window-stack` profile for two or more rectangular plates in a single support chain. Start the loopback model described above. The [display-frame brief](../evidence/guided-frame/brief.txt) supplies the outside dimensions and materials. Qwen proposes the parts, supports and common window size. Rust computes the placements, cuts each opening and writes [assembly.step](../evidence/guided-frame/assembly.step) as a multi-solid STEP file.
@@ -196,7 +240,7 @@ With the pinned OpenForma checkout and its Python dependencies available, run th
 PYTHONPATH=/path/to/OpenForma python3 scripts/check-guided-selection.py
 ```
 
-The comparison checks the catalog, request and registry digests, and 148 full plans across empty and complete contexts. It covers every flag combination, each domain explicitly and all domains together. It also checks the four recorded three-part assemblies and both phone-stand artifacts with OpenForma's validator, including their mounting relationships. Malformed context diagnostics can differ from Python.
+The comparison checks the catalog, request and registry digests, and 148 full plans across empty and complete contexts. It covers every flag combination, each domain explicitly and all domains together. It also checks the four-part housing, four three-part assemblies and both phone-stand artifacts with OpenForma's validator, including their mounting relationships. Malformed context diagnostics can differ from Python.
 
 ## Reproduce a failed task across processes
 

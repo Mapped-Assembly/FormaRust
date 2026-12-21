@@ -1,7 +1,7 @@
 //! Durable local-model feature turns. Replay only validates placements;
 //! accepted STEP bytes are reused unless their digest fails.
 use super::{atomic_write, cad::digest, infer, Outcome, Result, Run};
-use forma_core::guided::cad::frame::Frame;
+use forma_core::guided::cad::{constraints::Assembly, frame::Frame};
 use fs2::FileExt;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -24,8 +24,46 @@ struct Journal {
     assembly_sha256: Option<String>,
 }
 
+enum Planner {
+    Stack(Frame),
+    Constraints(Assembly),
+}
+
+impl Planner {
+    fn format(&self) -> &'static str {
+        match self {
+            Self::Stack(_) => "forma.window-stack-v1",
+            Self::Constraints(_) => "forma.constraints-v1",
+        }
+    }
+    fn pending(&self) -> Option<Value> {
+        match self {
+            Self::Stack(p) => p.pending(),
+            Self::Constraints(p) => p.pending(),
+        }
+    }
+    fn accept(&mut self, a: &Value) -> std::result::Result<Value, String> {
+        match self {
+            Self::Stack(p) => p.accept(a),
+            Self::Constraints(p) => p.accept(a),
+        }
+    }
+    fn step(&self, i: usize) -> std::result::Result<String, String> {
+        match self {
+            Self::Stack(p) => p.step(i),
+            Self::Constraints(p) => p.step(i),
+        }
+    }
+    fn assemble(&self, files: &[String]) -> std::result::Result<String, String> {
+        match self {
+            Self::Stack(p) => p.assemble(files),
+            Self::Constraints(p) => p.assemble(files),
+        }
+    }
+}
+
 struct Session {
-    frame: Frame,
+    frame: Planner,
     journal: Journal,
     accepted: Vec<Value>,
     findings: Vec<String>,
@@ -49,23 +87,21 @@ impl Session {
     }
 
     fn snapshot(&self) -> Result<Value> {
-        Ok(
-            json!({"format":"forma.window-stack-v1","state":self.journal,
+        Ok(json!({"format":self.frame.format(),"state":self.journal,
             "sha256":digest(&serde_json::to_vec(&self.journal)?),
             "accepted":self.accepted,"findings":self.findings,
             "remaining_attempts":self.limit-self.findings.len(),
-            "next":self.frame.pending(),"complete":self.journal.assembly_sha256.is_some()}),
-        )
+            "next":self.frame.pending(),"complete":self.journal.assembly_sha256.is_some()}))
     }
 
     fn save(&self, path: &Path) -> Result<()> {
         atomic_write(path, &serde_json::to_vec_pretty(&self.snapshot()?)?)
     }
 
-    fn open(run: &Run, path: &Path) -> Result<Self> {
+    fn open(run: &Run, path: &Path, frame: Planner) -> Result<Self> {
         let turn = run.turn();
         let mut session = Self {
-            frame: Frame::new(run)?,
+            frame,
             accepted: vec![],
             findings: vec![],
             limit: turn["continuation"]["state"]["max_attempts"]
@@ -80,6 +116,9 @@ impl Session {
         };
         if path.try_exists()? {
             let saved: Value = serde_json::from_slice(&fs::read(path)?)?;
+            if saved["format"] != session.frame.format() {
+                return Err("Different assembly profile. Use a fresh directory.".into());
+            }
             let journal: Journal = serde_json::from_value(saved["state"].clone())?;
             if journal.source_sha256 != session.journal.source_sha256 {
                 return Err("Different source journal".into());
@@ -107,7 +146,7 @@ impl Session {
         let task = action["task_id"].as_str().unwrap().to_owned();
         eprintln!(
             "{}",
-            json!({"dispatch":"through_window","task":task,"attempt":self.findings.len()+1})
+            json!({"dispatch":action["kind"],"task":task,"attempt":self.findings.len()+1})
         );
         // Reserve durably before I/O. An interrupted call costs only this part.
         self.journal.attempts.push(Attempt {
@@ -177,7 +216,7 @@ fn publish(path: &Path, text: &str, cached: Option<&str>, tracked: bool) -> Resu
     Ok(())
 }
 
-pub(super) fn export(args: &[String]) -> Result<()> {
+pub(super) fn export(profile: &str, args: &[String]) -> Result<()> {
     let [source, output, port, model, rest @ ..] = args else {
         return Err("Expected FILE OUTPUT_DIR PORT MODEL [CALLS]".into());
     };
@@ -191,6 +230,11 @@ pub(super) fn export(args: &[String]) -> Result<()> {
         return Err("Invalid local provider or call limit".into());
     }
     let run = Run::restore(&serde_json::from_slice(&fs::read(source)?)?)?;
+    let frame = match profile {
+        "window-stack" => Planner::Stack(Frame::new(&run)?),
+        "constraints" => Planner::Constraints(Assembly::new(&run)?),
+        _ => return Err("Expected window-stack or constraints".into()),
+    };
     let dir = Path::new(output);
     fs::create_dir_all(dir)?;
     let lock = fs::OpenOptions::new()
@@ -204,7 +248,7 @@ pub(super) fn export(args: &[String]) -> Result<()> {
         return Err("Use a separate assembly output directory".into());
     }
     let path = dir.join("frame.json");
-    let mut session = Session::open(&run, &path)?;
+    let mut session = Session::open(&run, &path, frame)?;
     let mut files = vec![];
     loop {
         while files.len() < session.accepted.len() {
