@@ -6,6 +6,6 @@ runs:
     - uses: actions/checkout@v4
       with:
         repository: Mapped-Assembly/OpenIndustries
-        ref: 81567a4a6eb2454e8828aace669dd8a1df358773
+        ref: 473481ee8a9e8c55fcc21e8499709bb57f01e5b5
         path: consumer
         persist-credentials: false

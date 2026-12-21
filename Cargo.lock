@@ -222,7 +222,7 @@ dependencies = [
 
 [[package]]
 name = "forma-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -232,7 +232,7 @@ dependencies = [
 
 [[package]]
 name = "forma-service"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "axum",
  "base64",
@@ -250,7 +250,7 @@ dependencies = [
 
 [[package]]
 name = "forma-wasm"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "forma-core",
  "js-sys",
