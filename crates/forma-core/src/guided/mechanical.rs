@@ -2,12 +2,12 @@
 //! Only the schema keywords implemented by check() below are used here.
 use serde_json::{json, Value};
 
-fn object(fields: Value) -> Value {
+pub(super) fn object(fields: Value) -> Value {
     let keys: Vec<_> = fields.as_object().unwrap().keys().collect();
     json!({"type":"object","properties":fields,"required":keys,"additionalProperties":false})
 }
 
-fn list(item: Value, max: usize) -> Value {
+pub(super) fn list(item: Value, max: usize) -> Value {
     json!({"type":"array","items":item,"minItems":1,"maxItems":max})
 }
 
@@ -33,7 +33,7 @@ pub(super) fn actions() -> [(&'static str, &'static str, Value); 3] {
 }
 
 // Do not depend on a particular inference server enforcing structured output.
-fn check(schema: &Value, value: &Value, path: &str) -> Result<(), String> {
+pub(super) fn check(schema: &Value, value: &Value, path: &str) -> Result<(), String> {
     let valid = match schema["type"].as_str() {
         Some("object") => {
             let fields = schema["properties"].as_object().unwrap();

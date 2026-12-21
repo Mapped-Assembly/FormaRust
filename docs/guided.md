@@ -1,12 +1,83 @@
-# Guided mechanical projects with a local model
+# Guided projects with a local model
 
-First guided slice of [#166](https://github.com/Mapped-Assembly/FormaRust/issues/166).
-The Rust core requests domain selection, context, then one passive mechanical part and its component.
-A local model answers one JSON schema at a time. Rust owns validation, retry decisions and the journal.
-The service CLI uses curl for loopback HTTP. It runs without the Python service, a hosted provider or a token.
+The [#166](https://github.com/Mapped-Assembly/FormaRust/issues/166) runner uses Rust for domain selection checks, task scheduling, validation and recovery. It calls a local OpenAI-compatible model over loopback with curl. Python is only needed for the comparison and fault-injection tests.
 
-## Run locally
+## Run a mechanical assembly
 
+Start llama.cpp with a downloaded model. The [recorded run](../evidence/guided-assembly/requests.json) used build 13574 (f9e6c2572) on CPU with [Qwen2.5 1.5B Instruct Q4_K_M](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/tree/91cad51170dc346986eccefdc2dd33a9da36ead9), GGUF SHA-256 `6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e`.
+
+```bash
+llama-server --host 127.0.0.1 --port 18082 -a qwen-local -c 4096 -t 4 -np 1 \
+  -m qwen2.5-1.5b-instruct-q4_k_m.gguf
+```
+
+In a second terminal, start a fresh job with two attempts per task. Repeat the run command to resume after interruption.
+
+```bash
+cargo build --locked -p forma-service
+target/debug/forma-service guided start kit.json "$(cat evidence/guided-assembly/brief.txt)" 2
+target/debug/forma-service guided run kit.json 18082 qwen-local 90
+target/debug/forma-service guided show kit.json
+```
+
+The [brief](../evidence/guided-assembly/brief.txt) declares one rectangular component per line. The optional `on` clause names its support. Use unique IDs, a material followed by a period and explicit millimetres.
+
+```text
+Component base: steel. Width: 100 mm. Height: 80 mm. Thickness: 8 mm.
+Component spacer on base: aluminum. Width: 60 mm. Height: 40 mm. Thickness: 12 mm.
+```
+
+Rust rejects missing supports and cycles before inference. A brief without component declarations uses a single implicit part. The model selects the scope, supplies domain context and answers each component separately. Rust retains the declared geometry even when the model summarizes only the first part. It checks each material and axis before composing the accepted parts into MechanicalIR. A completed run can still have a partial engineering result. Fit, strength, CAD and simulation remain unverified.
+
+## Check domain selection
+
+The [catalog](../crates/forma-core/src/guided/domains.json) preserves registration order from [OpenForma](https://github.com/Mapped-Assembly/OpenForma/tree/40f5c6b0c957fb008830620c356f3dcd73faa2c0/forma_core/domains). It includes eight native providers and the unavailable space provider. Rust plans across the registry and gathers available domain contexts. Local artifact authoring currently covers mechanical components. The journal lists unsupported work under `blocked`.
+
+```bash
+target/debug/forma-service guided catalog
+echo '{"project":{"product_id":"kit","brief":"Design the mounting geometry."}}' | target/debug/forma-service guided plan
+```
+
+Submit the same project plus a top-level `decision` matching the returned schema to `guided plan`. Supply the request and registry digests, six explicit booleans, any additional domains and one reason per selected domain. Required dependencies enter the plan automatically. Missing inputs and unavailable providers remain visible. For small models, the CLI converts additional domain switches and reason pairs to the canonical decision before validation.
+
+With the pinned OpenForma checkout and its Python dependencies available, run the comparison from the FormaRust root.
+
+```bash
+PYTHONPATH=/path/to/OpenForma python3 scripts/check-guided-selection.py
+```
+
+The comparison checks the catalog, request and registry digests, and 148 full plans across empty and complete contexts. It covers every flag combination, each domain explicitly and all domains together. It also checks the recorded three-component artifact and two mounting relationships with OpenForma's validator. Malformed context diagnostics can differ from Python.
+
+## Reproduce a failed task across processes
+
+```bash
+cargo test --locked -p forma-core --test guided_registry
+python3 tests/test_guided_assembly.py
+FORMA_TEST_LLAMA_PORT=18082 FORMA_TEST_EVIDENCE=target/live-assembly python3 tests/test_guided_assembly.py
+```
+
+The first Python command uses fixtures. The last forwards every request to the local model. A test proxy records the original spacer answer and changes its thickness from 12 to 999 mm. Rust rejects it and saves the [failed turn](../evidence/guided-assembly/failed.json). The first process exits after four calls. A new process retries the spacer with the validation finding, then requests the cap.
+
+| Task | Model calls |
+| --- | ---: |
+| Select domains | 1 |
+| Mechanical context | 1 |
+| Steel base | 1 |
+| Aluminum spacer | 2 |
+| Brass cap | 1 |
+
+Only the spacer reused an action ID, with a new submission ID and its own retry budget. The first three accepted tasks were unchanged. Reopening the [completed journal](../evidence/guided-assembly/restored.json) made zero requests. Other models can require additional corrections.
+
+To check the same recovery offline after the WASM build described below, replay the remaining answers manually in Chromium with networking disabled.
+
+```bash
+node scripts/html/guided.mjs evidence/guided-assembly/failed.json target/guided/kit.html
+python3 scripts/html/verify_guided.py target/guided/kit.html --assembly
+```
+
+## Reproduce the legacy single-part example
+
+Existing v1 journals still resume with `guided run`. Use `start-v1` to reproduce the original test.
 Use a recent curl and an OpenAI-compatible local server that supports JSON schema output.
 The recorded run used llama.cpp build 13574 (f9e6c2572), CPU, and
 [Qwen2.5 0.5B Instruct Q4_K_M](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/tree/9217f5db79a29953eb74d5343926648285ec7e67)
@@ -22,7 +93,7 @@ In a second terminal, run two requests and inspect the pending step before conti
 
 ```bash
 cargo build --locked -p forma-service
-target/debug/forma-service guided start plate.json \
+target/debug/forma-service guided start-v1 plate.json \
   'Mechanical design of a single passive steel mounting plate. Dimensions (width x height x thickness): 60 mm x 40 mm x 3 mm. Loads: unknown. Manufacturing constraints: unknown.' 6
 target/debug/forma-service guided run plate.json 18082 qwen-local 60 2
 target/debug/forma-service guided show plate.json
@@ -36,13 +107,13 @@ target/debug/forma-service guided run plate.json 18082 qwen-local 60
 
 A reservation is saved by atomic file replacement before dispatch. A failed call consumes one attempt. Connection failures, timeouts, HTTP 408, 429 and 5xx, invalid model JSON and validation errors retry on the same action with feedback. Backoff starts at 250 ms and doubles up to 4 s. Other transport or configuration errors stop the command. After a crash, use the same run command. It charges the unconfirmed attempt once and reuses validated answers. Only pending inference can repeat. No external tool writes or hardware commands are dispatched here. Exhaustion stops with the remaining work inspectable.
 
-## What is checked
+### What v1 checks
 
 Use a single part and explicit millimetres. Give either the ordered envelope shown above or separate labels such as `Width: 35 mm. Height: 20 mm. Thickness: 2 mm.` The profile checks quoted context, positive dimensions against their axes, material text in the brief, short identifiers and a matching component reference. Missing envelope information or an unsupported selection yields a partial result. A successful authoring turn also reports **partial engineering status** because strength, manufacturability and full semantic compliance have no independent evaluator here. Model explanations remain fallible.
 
 The turn uses a Rust-specific v1 profile. It follows the [OpenForma handoff pattern](https://github.com/Mapped-Assembly/OpenForma/blob/dev/docs/external-agent-generation.md). Python checkpoint interchange, multi-domain composition, CAD construction and simulation checkpoint export remain separate work. The retry boundary is the unanswered action, with no token-level continuation.
 
-## Reproduce the interruption
+### Reproduce the v1 interruption
 
 ```bash
 cargo test --locked -p forma-core --test guided

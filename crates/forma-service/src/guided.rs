@@ -27,8 +27,62 @@ fn save(path: &Path, run: &Run) -> Result<()> {
     Ok(())
 }
 
+// Present optional domains as explicit switches. Small models otherwise tend
+// to enumerate every optional key, even when explaining an exclusion.
+fn local_selection(action: &mut Value) -> Vec<String> {
+    let mapping = action["inputs"]["domains_by_scope"].clone();
+    let schema = &mut action["response_schema"];
+    let scope = &mut schema["properties"]["scope"];
+    let fields = scope["properties"].as_object_mut().unwrap();
+    let names = fields.remove("domains").unwrap()["items"]["enum"].clone();
+    let mut required = fields.keys().cloned().collect::<Vec<_>>();
+    let extras = names
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|d| d.as_str())
+        .filter(|d| mapping[*d] == json!([]))
+        .map(String::from)
+        .collect::<Vec<_>>();
+    for name in &extras {
+        fields.insert(name.clone(), json!({"type":"boolean"}));
+        required.push(name.clone());
+    }
+    scope["required"] = json!(required);
+    schema["properties"]["reasons"] = json!({"type":"array","items":{"type":"object",
+        "properties":{"domain":{"type":"string","enum":names},"reason":{"type":"string"}},
+        "required":["domain","reason"],"additionalProperties":false}});
+    action["instructions"]=json!("Select only requested engineering work. Set each flag false unless explicitly required. Geometry and assembly use physical_structure. Negated capabilities must be false. Wiring is true only for requested electrical connections. Include only one reason per selected domain. Never list excluded domains.");
+    extras
+}
+
+fn normalize_selection(mut answer: Value, extras: &[String]) -> Option<Value> {
+    let scope = answer.get_mut("scope")?.as_object_mut()?;
+    if scope.contains_key("domains") {
+        return None;
+    }
+    let mut domains = Vec::new();
+    for name in extras {
+        if scope.remove(name)?.as_bool()? {
+            domains.push(name);
+        }
+    }
+    scope.insert("domains".into(), json!(domains));
+    let mut reasons = serde_json::Map::new();
+    for item in answer["reasons"].as_array()? {
+        let key = item["domain"].as_str()?.to_owned();
+        if item.as_object()?.len() != 2 || reasons.insert(key, item["reason"].clone()).is_some() {
+            return None;
+        }
+    }
+    answer["reasons"] = Value::Object(reasons);
+    Some(answer)
+}
+
 // curl provides HTTP framing and deadlines without a shell, config file, proxy or redirects.
 fn infer(port: u16, model: &str, timeout: u64, action: &Value) -> Result<Outcome> {
+    let mut action = action.clone();
+    let extra = (action["task_id"] == "select_domains").then(|| local_selection(&mut action));
     let request = json!({
         "model":model, "temperature":0, "seed":42, "max_tokens":512, "stream":false,
         "messages":[
@@ -88,9 +142,15 @@ fn infer(port: u16, model: &str, timeout: u64, action: &Value) -> Result<Outcome
     let content = response["choices"][0]["message"]["content"]
         .as_str()
         .ok_or("Missing chat message")?;
-    Ok(serde_json::from_str(content)
-        .map(Outcome::Answer)
-        .unwrap_or(Outcome::Malformed))
+    let Ok(value) = serde_json::from_str(content) else {
+        return Ok(Outcome::Malformed);
+    };
+    Ok(match extra {
+        Some(domains) => normalize_selection(value, &domains)
+            .map(Outcome::Answer)
+            .unwrap_or(Outcome::Malformed),
+        None => Outcome::Answer(value),
+    })
 }
 
 fn drive(path: &Path, run: &mut Run, args: &[String]) -> Result<()> {
@@ -134,7 +194,7 @@ fn drive(path: &Path, run: &mut Run, args: &[String]) -> Result<()> {
         save(path, run)?;
         eprintln!(
             "{}",
-            json!({"dispatch":action["kind"],"submission":id,"model":model})
+            json!({"dispatch":action["kind"],"task":action["task_id"],"submission":id,"model":model})
         );
         let reply = infer(port, model, timeout, &action);
         match reply {
@@ -155,6 +215,27 @@ fn drive(path: &Path, run: &mut Run, args: &[String]) -> Result<()> {
 
 /// Execute one standalone guided command outside the HTTP server.
 pub fn cli(args: &[String]) -> Result<()> {
+    if let [op] = args {
+        let registry = forma_core::guided::registry::Registry::native();
+        let result = match op.as_str() {
+            "catalog" => registry.catalog().clone(),
+            "plan" => {
+                let input: Value = serde_json::from_reader(std::io::stdin().lock())?;
+                if let Some(decision) = input.get("decision") {
+                    registry.apply(&input["project"], decision)?
+                } else {
+                    registry.prepare(&input["project"])?
+                }
+            }
+            _ => {
+                return Err(
+                    "Expected guided catalog or guided plan with project JSON on stdin".into(),
+                )
+            }
+        };
+        println!("{}", serde_json::to_string_pretty(&result)?);
+        return Ok(());
+    }
     let [op, file, rest @ ..] = args else {
         return Err("guided start|run|show FILE ...".into());
     };
@@ -168,12 +249,17 @@ pub fn cli(args: &[String]) -> Result<()> {
         .map_err(|_| "Guided run already in use")?;
     const USAGE: &str = "guided start FILE BRIEF [ATTEMPTS] | run FILE PORT MODEL [TIMEOUT_SECONDS [CALLS]] | show FILE";
     let run = match op.as_str() {
-        "start" if (1..=2).contains(&rest.len()) => {
+        "start" | "start-v1" if (1..=2).contains(&rest.len()) => {
             if path.try_exists()? {
                 return Err("Checkpoint already exists. Use run to resume.".into());
             }
             let limit = rest.get(1).map(|s| s.parse()).transpose()?.unwrap_or(4);
-            let run = Run::new(&uuid::Uuid::new_v4().to_string(), &rest[0], limit)?;
+            let start = if op == "start-v1" {
+                Run::legacy
+            } else {
+                Run::new
+            };
+            let run = start(&uuid::Uuid::new_v4().to_string(), &rest[0], limit)?;
             save(path, &run)?;
             run
         }

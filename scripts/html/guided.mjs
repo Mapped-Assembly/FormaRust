@@ -59,8 +59,8 @@ function advance(submit = false, recover = false) {
       exhausted:'Attempt budget exhausted',completed:'Workflow complete'
     })[turn.status];
     el('notice').textContent = (action?.findings || []).join('\\n');
-    el('step').textContent = action ? action.kind.replaceAll('_',' ') + ' · ' + turn.remaining_attempts + ' attempts left' : 'Engineering result';
-    el('instructions').textContent = action?.instructions || '';
+    el('step').textContent = action ? (action.task_id || action.kind).replaceAll('_',' ') + ' · ' + turn.remaining_attempts + ' attempts left' : 'Engineering result';
+    el('instructions').textContent = [action?.instructions, action?.inputs.specification].filter(Boolean).join(' ');
     el('resume').hidden = turn.status !== 'in_flight';
     el('manual').hidden = !turn.submission_template;
     el('schema').textContent = action ? pretty(action.response_schema) : '';

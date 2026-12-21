@@ -1,6 +1,9 @@
 //! Portable guided generation. Hosts persist the turn before issuing an inference
 //! request. Only pure inference may be retried here, never commands or writes.
+mod assembly;
 mod mechanical;
+pub mod registry;
+mod workflow;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -46,6 +49,7 @@ struct Journal {
 /// results are derived from the journal, never trusted from a display snapshot.
 #[derive(Debug)]
 pub struct Run {
+    workflow: Option<workflow::Workflow>,
     journal: Journal,
     accepted: Vec<Value>,
     spent: usize,
@@ -53,12 +57,21 @@ pub struct Run {
 }
 
 impl Run {
-    /// Start the mechanical profile. The limit includes the first call per action.
+    /// Start registry-driven selection. Every task has a separate attempt limit.
     pub fn new(id: &str, brief: &str, limit: usize) -> Result<Self, String> {
+        let mut run = Self::legacy(id, brief, limit)?;
+        run.workflow = Some(workflow::Workflow::new(id, brief)?);
+        run.journal.profile = hash(&("guided-v2", registry::Registry::native().digest()));
+        Ok(run)
+    }
+
+    /// Reproduce earlier single-part checkpoints without changing their recorded contract.
+    pub fn legacy(id: &str, brief: &str, limit: usize) -> Result<Self, String> {
         if id.trim().is_empty() || brief.trim().is_empty() || !(1..=12).contains(&limit) {
             return Err("Expected run ID, nonempty brief and 1–12 attempts per action".into());
         }
         Ok(Self {
+            workflow: None,
             journal: Journal {
                 profile: hash(&("mechanical-v1", mechanical::actions())),
                 run_id: id.into(),
@@ -79,7 +92,10 @@ impl Run {
         if c["sha256"] != hash(&j) {
             return Err("Damaged continuation".into());
         }
-        let mut run = Self::new(&j.run_id, &j.brief, j.max_attempts)?;
+        let mut run = Self::legacy(&j.run_id, &j.brief, j.max_attempts)?;
+        if j.profile != run.journal.profile {
+            run = Self::new(&j.run_id, &j.brief, j.max_attempts)?;
+        }
         if j.profile != run.journal.profile {
             return Err("Incompatible guided profile".into());
         }
@@ -96,6 +112,12 @@ impl Run {
     }
 
     fn action_id(&self) -> String {
+        if let Some(flow) = &self.workflow {
+            return flow.pending().unwrap()["action_id"]
+                .as_str()
+                .unwrap()
+                .to_owned();
+        }
         hash(&(
             &self.journal.run_id,
             &self.journal.profile,
@@ -118,6 +140,9 @@ impl Run {
 
     /// Whether this run has a final result, including unsupported requests.
     pub fn completed(&self) -> bool {
+        if let Some(flow) = &self.workflow {
+            return flow.pending().is_none();
+        }
         self.unsupported() || self.missing_envelope() || self.accepted.len() == 3
     }
 
@@ -170,7 +195,12 @@ impl Run {
         }
         match &outcome {
             Outcome::Answer(value) => {
-                match mechanical::validate(self.accepted.len(), value, &self.journal.brief) {
+                let validated = if let Some(flow) = &mut self.workflow {
+                    flow.accept(value)
+                } else {
+                    mechanical::validate(self.accepted.len(), value, &self.journal.brief)
+                };
+                match validated {
                     Ok(()) => {
                         self.accepted.push(value.clone());
                         self.spent = 0;
@@ -249,7 +279,33 @@ impl Run {
             "run_id":j.run_id,"revision":revision,"continuation":{"state":j,"sha256":hash(j)},
             "accepted":self.accepted,"next_action":null,"submission_template":null,"result":null,
             "remaining_attempts":remaining,"status":"completed"});
-        if self.unsupported() {
+        if let Some(flow) = &self.workflow {
+            flow.describe(&mut turn);
+        }
+        if !self.completed() {
+            let action = self.action_id();
+            let mut next = if let Some(flow) = &self.workflow {
+                flow.pending().unwrap().clone()
+            } else {
+                let (kind, instructions, schema) = &mechanical::actions()[self.accepted.len()];
+                json!({"action_id":action,"kind":kind,"instructions":instructions,"inputs":{"brief":j.brief,"accepted":self.accepted},"response_schema":schema,"can_defer":false})
+            };
+            next["findings"] = json!(self.findings);
+            turn["next_action"] = next;
+            turn["status"] = json!(if self.inflight().is_some() {
+                "in_flight"
+            } else if remaining == 0 {
+                "exhausted"
+            } else {
+                "awaiting_agent"
+            });
+            if turn["status"] == "awaiting_agent" {
+                turn["submission_template"] = json!({"action_id":action,"expected_revision":revision,
+                    "submission_id":self.key(),"response":{}});
+            }
+        } else if self.workflow.is_some() {
+            return turn;
+        } else if self.unsupported() {
             turn["result"] = json!({"status":"partial","unresolved":[self.accepted[0]["reason"]]});
         } else if self.missing_envelope() {
             turn["result"] = json!({"status":"partial","unresolved":["Provide explicit width, height and thickness in mm for this mechanical profile."]});
@@ -262,24 +318,6 @@ impl Run {
             turn["result"] = json!({"status":"partial","artifact":artifact,"sha256":hash(&artifact),
                 "validation":{"positive_dimensions":true,"component_reference":true},
                 "evaluation":"unsupported","unresolved":["Concept only. Brief compliance, strength and manufacturability require independent verification."]});
-        } else {
-            let step = self.accepted.len();
-            let (kind, instructions, schema) = &mechanical::actions()[step];
-            let action = self.action_id();
-            turn["next_action"] = json!({"action_id":action,"kind":kind,"instructions":instructions,
-                "inputs":{"brief":j.brief,"accepted":self.accepted},"response_schema":schema,
-                "findings":self.findings,"can_defer":false});
-            turn["status"] = json!(if self.inflight().is_some() {
-                "in_flight"
-            } else if remaining == 0 {
-                "exhausted"
-            } else {
-                "awaiting_agent"
-            });
-            if turn["status"] == "awaiting_agent" {
-                turn["submission_template"] = json!({"action_id":action,"expected_revision":revision,
-                    "submission_id":self.key(),"response":{}});
-            }
         }
         turn
     }

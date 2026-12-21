@@ -8,11 +8,13 @@ from time import perf_counter
 from playwright.sync_api import sync_playwright
 
 
-def verify(html: Path, browser_path: str | None) -> None:
+def verify(html: Path, browser_path: str | None, assembly: bool = False) -> None:
     """Restore the interrupted live trace, reject a bad link, then accept manual input."""
     evidence = Path(__file__).resolve().parents[2] / "evidence/guided"
-    before = json.loads((evidence / "before.json").read_bytes())
-    after = json.loads((evidence / "after.json").read_bytes())
+    if assembly:
+        evidence = evidence.with_name("guided-assembly")
+    before = json.loads((evidence / ("failed.json" if assembly else "before.json")).read_bytes())
+    after = json.loads((evidence / ("restored.json" if assembly else "after.json")).read_bytes())
     answer = after["accepted"][-1]
     with sync_playwright() as playwright, TemporaryDirectory() as tmp:
         browser = playwright.chromium.launch(executable_path=browser_path)
@@ -24,17 +26,26 @@ def verify(html: Path, browser_path: str | None) -> None:
         page.on("request", lambda req: errors.append(req.url) if not req.url.startswith("file:") else None)
         start = perf_counter()
         page.goto(html.resolve().as_uri())
-        page.wait_for_selector("#resume")
+        page.wait_for_selector("#submit" if assembly else "#resume")
         elapsed = perf_counter() - start
         assert page.evaluate("turn.next_action") == before["next_action"]
-        page.click("#resume")
-        invalid = json.loads(json.dumps(answer))
-        invalid["components"][0]["part_definition_id"] = "wrong"
-        page.fill("#answer", json.dumps(invalid))
-        page.click("#submit")
-        assert "part_definition_id" in page.inner_text("#notice")
-        assert page.evaluate("turn.next_action.action_id") == before["next_action"]["action_id"]
-        assert page.evaluate("turn.accepted") == before["accepted"]
+        if assembly:
+            assert "component/spacer" in page.inner_text("#step")
+            assert "thickness" in page.inner_text("#notice")
+            page.fill("#answer", json.dumps(after["accepted"][-2]))
+            page.click("#submit")
+            assert page.evaluate("turn.next_action.task_id") == "component/cap"
+            assert page.evaluate("turn.accepted.slice(0,3)") == before["accepted"]
+            assert page.evaluate("turn.remaining_attempts") == 2
+        else:
+            page.click("#resume")
+            invalid = json.loads(json.dumps(answer))
+            invalid["components"][0]["part_definition_id"] = "wrong"
+            page.fill("#answer", json.dumps(invalid))
+            page.click("#submit")
+            assert "part_definition_id" in page.inner_text("#notice")
+            assert page.evaluate("turn.next_action.action_id") == before["next_action"]["action_id"]
+            assert page.evaluate("turn.accepted") == before["accepted"]
         page.fill("#answer", json.dumps(answer))
         page.click("#submit")
         assert page.evaluate("turn.result") == after["result"]
@@ -52,5 +63,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("html", type=Path)
     parser.add_argument("--chromium")
+    parser.add_argument("--assembly", action="store_true")
     args = parser.parse_args()
-    verify(args.html, args.chromium)
+    verify(args.html, args.chromium, args.assembly)

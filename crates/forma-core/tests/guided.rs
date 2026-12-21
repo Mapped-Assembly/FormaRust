@@ -3,7 +3,7 @@ use forma_core::guided::{Outcome, Run};
 use serde_json::{json, Value};
 
 fn pending() -> Run {
-    let mut run = Run::new(
+    let mut run = Run::legacy(
         "abc",
         "Passive steel plate. Width: 35 mm. Height: 20 mm. Thickness: 2 mm.",
         3,
@@ -129,7 +129,7 @@ fn reject_swapped_axes_even_when_both_numbers_are_in_the_brief() {
 
 #[test]
 fn absent_dimensions_do_not_prompt_for_guesses() {
-    let mut run = Run::new("missing", "Design a mounting plate", 3).unwrap();
+    let mut run = Run::legacy("missing", "Design a mounting plate", 3).unwrap();
     let id = run.begin("local").unwrap();
     run.finish(
         &id,

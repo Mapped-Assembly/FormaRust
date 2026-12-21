@@ -96,7 +96,7 @@ class GuidedTest(unittest.TestCase):
         self.addCleanup(server.server_close)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         self.addCleanup(server.shutdown)
-        start = [str(BINARY), "guided", "start", str(path), BRIEF, "6"]
+        start = [str(BINARY), "guided", "start-v1", str(path), BRIEF, "6"]
         run = [str(BINARY), "guided", "run", str(path), str(server.server_port), model, "90"]
         subprocess.run(start, check=True, stdout=subprocess.DEVNULL)
         with subprocess.Popen(run, stdout=subprocess.DEVNULL) as worker:
