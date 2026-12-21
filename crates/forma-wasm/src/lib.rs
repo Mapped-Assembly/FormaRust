@@ -403,9 +403,11 @@ impl Runtime {
         feedback: &str,
     ) -> Result<Option<String>, JsValue> {
         let job = forma_core::portable::Job::read(checkpoint).map_err(js_error)?;
+        let manifest = serde_json::from_str(manifest).map_err(js_error)?;
+        job.verify_cad_source(&manifest).map_err(js_error)?;
         self.execution
             .restore_dwell(
-                &serde_json::from_str(manifest).map_err(js_error)?,
+                &manifest,
                 job.simulation().clone(),
                 serde_json::from_str(feedback).map_err(js_error)?,
             )

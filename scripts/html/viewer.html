@@ -25,9 +25,21 @@ body.multi nav,body.resume nav{position:sticky;bottom:0;padding:10px 0;backgroun
 #guided textarea{display:block;width:100%;background:#101719;border:1px solid #527372;border-radius:8px;color:inherit;padding:12px;font:15px/1.4 monospace;margin:10px 0}
 #copies{font-size:14px}#save{background:#94f0cd;color:#102327;font-weight:bold}
 #portable button{margin:3px 0}button:focus-visible{outline:2px solid #ffd08b}
+body.cad main{padding:24px 18px;max-width:850px}
+body.cad #cell{touch-action:none;cursor:grab;background:radial-gradient(ellipse,#294248,#101b20);border:1px solid #2e4649}
+body.cad #cell:active{cursor:grabbing}body.cad #cases{display:none}
+#parts{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));font-size:14px;gap:10px;margin:16px 0}
+#parts i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:8px}
+#cadPanel{margin:16px 0}#cadPanel button{font-size:14px;padding:9px 12px}
+body.cad #note{font:15px monospace;color:#bde0dc}
+body.cad h1{font-size:clamp(28px,5vw,43px)}
 </style>
 <main><header>FORMA / LIVE WORKCELL <span id=engine>Offline · WASM</span></header>
 <h1>Machine cycle</h1>
+<div id=cadPanel hidden>
+<section><b id=mass></b><button id=view>Reset view</button><button id=stepFile>Download STEP</button></section>
+<div id=parts></div><small>Drag to orbit. Rigid mounts on a vertical spindle. Mass uses nominal material densities.</small>
+</div>
 <div id=portable hidden>
 <section><b id=revision></b><span id=jobId></span></section>
 <article id=guided hidden>
@@ -115,13 +127,92 @@ const select=$('cases');
 data.cases.forEach((c,i)=>select.add(new Option(c.label,i)));
 function stop(){clearTimeout(timer);playing=false;$('pause').disabled=true}
 function error(e){stop();$('status').textContent='Unavailable';$('info').textContent=String(e);$('run').disabled=true;console.error(e)}
+// The material cells share edges and have coplanar surfaces. Depth-test their
+// visible faces per pixel so the base cannot paint over a pocket or opening.
+let cad=null,az=.65,el=.47,zoom=1;
+function cadProject([x,y,z]){
+ const u=x*Math.cos(az)+y*Math.sin(az),v=x*Math.sin(az)-y*Math.cos(az);
+ return [u,v*Math.sin(el)-z*Math.cos(el),v*Math.cos(el)+z*Math.sin(el)];
+}
+function drawMaterial(ctx,W,H,faces){
+ const img=ctx.createImageData(W,H),pixels=img.data,depth=new Float32Array(W*H).fill(-Infinity);
+ for(const f of faces){
+  const pts=f.pts.map(([x,y,z])=>[W/2+x*zoom,H/2+y*zoom,z*zoom]);
+  const [[x,y,z],a,,b]=pts;
+  const u=a[0]-x,v=a[1]-y,w=b[0]-x,h=b[1]-y,area=u*h-w*v;
+  if(area<1e-6)continue;
+  const left=Math.max(0,Math.ceil(Math.min(...pts.map(p=>p[0]))));
+  const right=Math.min(W-1,Math.floor(Math.max(...pts.map(p=>p[0]))));
+  const bottom=Math.min(H-1,Math.floor(Math.max(...pts.map(p=>p[1]))));
+  const dz=a[2]-z,ez=b[2]-z;
+  const nx=(v*ez-dz*h)/area,ny=(dz*w-u*ez)/area;
+  const shade=(f.recessed ? .76 : 1)*(.72+(.18-.24*nx-.43*ny)/Math.hypot(nx,ny,1));
+  const [r,g,blue]=f.rgb.map(c=>255*c*shade);
+  for(let j=Math.max(0,Math.ceil(Math.min(...pts.map(p=>p[1]))));j<=bottom;j++){
+   for(let i=left;i<=right;i++){
+    const s=((i-x)*h-(j-y)*w)/area,t=((j-y)*u-(i-x)*v)/area;
+    if(s<0||s>1||t<0||t>1)continue;
+    const d=z+dz*s+ez*t,k=j*W+i;
+    if(d<depth[k])continue;
+    depth[k]=d;
+    const light=.95+.09*(1-j/H);
+    pixels[k*4]=r*light;pixels[k*4+1]=g*light;pixels[k*4+2]=blue*light;pixels[k*4+3]=255;
+   }
+  }
+ }
+ ctx.putImageData(img,0,0);
+}
+function setupCad(c,model){
+ const canvas=$('cell');
+ document.body.classList.toggle('cad',!!cad);
+ $('cadPanel').hidden=!cad;
+ if(!cad){
+  if(canvas.height!==456){
+   $('resumePanel').after($('line'));canvas.height=456;
+   canvas.onpointerdown=canvas.onpointermove=null;
+  }
+  return;
+ }
+ document.querySelector('h1').textContent='Rotary inspection';
+ $('cadPanel').prepend($('line'));
+ if(requireCheckpoint)$('cadPanel').after(document.querySelector('nav'));
+ canvas.height=640;
+ const radius=Math.max(...model.geoms.map(g=>{
+  const part=cad.parts.find(p=>p.body===model.bodies.find(b=>b.index===g.body)?.name);
+  return Math.hypot(...g.size_mm.map((s,i)=>Math.abs(g.position_mm[i]+part.center_mm[i]-cad.pivot_mm[i])+s));
+ }));
+ zoom=canvas.height*.53/radius;
+ $('mass').textContent=cad.parts.length+' parts · '+cad.mass_kg.toFixed(3)+' kg · '+cad.inertia_z_kg_m2.toPrecision(4)+' kg·m²';
+ $('parts').replaceChildren(...cad.parts.map(p=>{
+  const cell=document.createElement('div'),swatch=document.createElement('i');
+  const body=model.bodies.find(b=>b.name===p.body);
+  const rgb=model.geoms.find(g=>g.body===body.index).color.slice(0,3);
+  swatch.style.background='rgb('+rgb.map(v=>Math.round(255*v)).join(',')+')';
+  cell.append(swatch,p.id+' · '+p.material+' · '+(p.mass_kg*1000).toFixed(1)+' g');
+  return cell;
+ }));
+ $('stepFile').onclick=()=>{
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([bytes(c.files['assembly.step'])],{type:'application/step'}));
+  a.download='assembly.step';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+ };
+ let last;
+ canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);last=e};
+ canvas.onpointermove=e=>{
+  if(!last||!canvas.hasPointerCapture(e.pointerId))return;
+  az+=(e.clientX-last.clientX)*.01;
+  el=Math.max(-1.45,Math.min(1.45,el+(e.clientY-last.clientY)*.01));
+  last=e;if(!playing)drawBoxes(sim.model,sim.frame());
+ };
+ $('view').onclick=()=>{az=.65;el=.47;drawBoxes(sim.model,sim.frame())};
+}
 // Render oriented box geometry directly from the model and live MuJoCo frame.
 function drawBoxes(model,frame){
  const canvas=$('cell'),ctx=canvas.getContext('2d'),W=canvas.width,H=canvas.height;
  const bodies=new Map(frame.bodies.map(b=>[b.index,b]));
  const rotate=(m,v)=>[0,1,2].map(i=>m[i*3]*v[0]+m[i*3+1]*v[1]+m[i*3+2]*v[2]);
  const add=(a,b)=>a.map((x,i)=>x+b[i]);
- const project=binding?.parallel?.length>4?([x,y,z])=>[y+.14*x,.85*x-.65*z,.6*x+.8*z]:([x,y,z])=>[.94*x+.34*y,.18*x-.50*y-.85*z,.29*x-.8*y+.53*z];
+ const project=cad?cadProject:binding?.parallel?.length>4?([x,y,z])=>[y+.14*x,.85*x-.65*z,.6*x+.8*z]:([x,y,z])=>[.94*x+.34*y,.18*x-.50*y-.85*z,.29*x-.8*y+.53*z];
  const faces=[],all=[];
  for(const g of model.geoms){
   if(g.type!==6)continue;
@@ -132,16 +223,27 @@ function drawBoxes(model,frame){
    return project(b?add(b.position_mm,rotate(b.rotation,p)):p);
   });
   all.push(...corners);
+  const part=cad?.parts.find(p=>p.body===model.bodies.find(item=>item.index===g.body)?.name);
+  const stock=part&&cad.features_and_mates.find(a=>a.component.id===part.id).component;
   const depth=corners.reduce((s,p)=>s+p[2],0)/8;
   for(const ids of [[0,1,3,2],[4,6,7,5],[0,4,5,1],[2,3,7,6],[0,2,6,4],[1,5,7,3]]){
    const pts=ids.map(i=>corners[i]),[a,c,d]=pts;
    const area=(c[0]-a[0])*(d[1]-a[1])-(c[1]-a[1])*(d[0]-a[0]);
    if(area<=0)continue;
    const shade=ids.every(i=>i>=4) ? 1.08 : ids.every(i=>i&1) ? .65 : .86;
-   faces.push({pts,depth,color:'rgb('+g.color.slice(0,3).map(v=>Math.round(v*shade*255)).join(',')+')'});
+   let recessed=false;
+   if(stock){
+    // Body-local box axes are aligned with the solved frame at rest.
+    const k=[0,1,2].find(k=>ids.every(n=>!((ids[0]^n)&(1<<k))));
+    const span=stock.dimensions_mm[part.pose.axes.findIndex(v=>v[k]!==0)];
+    const side=ids[0]&(1<<k)?1:-1;
+    recessed=side*g.position_mm[k]+g.size_mm[k]<span/2-1e-6;
+   }
+   faces.push({pts,depth,recessed,rgb:g.color.slice(0,3),color:'rgb('+g.color.slice(0,3).map(v=>Math.round(v*shade*255)).join(',')+')'});
   }
  }
  if(!all.length)return;
+ if(cad)return drawMaterial(ctx,W,H,faces);
  const xs=all.map(p=>p[0]),ys=all.map(p=>p[1]);
  const xmin=Math.min(...xs),xmax=Math.max(...xs),ymin=Math.min(...ys),ymax=Math.max(...ys);
  const scale=Math.min(W*.9/(xmax-xmin),H*.83/(ymax-ymin));
@@ -154,9 +256,9 @@ function drawBoxes(model,frame){
 }
 function factoryView(s){
  const f=s.factory;
- if(requireCheckpoint){
+ if(requireCheckpoint||cad){
   $('line').hidden=false;$('queue').hidden=true;$('line').querySelector('details').hidden=true;
-  $('line').querySelector('b').textContent='SIMULATED MACHINE';
+  $('line').querySelector('b').textContent=cad?'CAD  /  RIGID ASSEMBLY':'SIMULATED MACHINE';
   $('load').textContent='Tick '+Math.round(s.feedback.time_s/dt);
   drawBoxes(sim.model,sim.frame());return;
  }
@@ -265,6 +367,7 @@ function paint(){
   window.report.tick=Math.round(f.time_s/dt);
   $('note').textContent=s.status==='completed'?'Cycle complete':(s.status==='faulted'?'Stopped at ':'Current action · ')+task.actions[s.action_index].action_id;
  }
+ if(cad)$('note').textContent=f.positions.yaw.toFixed(2)+'°  ·  '+f.time_s.toFixed(3)+' s  ·  '+(s.status==='completed'?'Cycle complete':task.actions[s.action_index].action_id);
  $('status').textContent=s.status.toUpperCase();
  $('clock').textContent=f.time_s.toFixed(3)+' s';
  for(const [a,o,g] of gauges){const v=f.positions[a.axis_id];o.textContent=v.toFixed(3)+' '+a.unit;g.value=v}
@@ -283,6 +386,7 @@ async function load(){
  const c=data.cases[+select.value],files=new Map(Object.entries(c.files).map(([k,v])=>[k,bytes(v)]));
  const json=k=>JSON.parse(decode(c.files[k]));
  task=json('task.json');binding=task.factory;
+ cad=c.manifest.cad_source_sha256?json('cad.json'):null;
  document.body.classList.toggle('multi',!!binding?.parallel?.length);
  document.querySelector('h1').textContent=binding?.project.name??'Machine cycle';
  $('manifest').textContent=JSON.stringify([json('task.json'),c.manifest],null,2);
@@ -312,6 +416,7 @@ async function load(){
   }));
   force.value=0;axis.disabled=force.disabled=false;showLoad();
  }
+ setupCad(c,sim.model);
  $('engine').textContent='MuJoCo '+sim.engineVersion+' · WASM';
  select.disabled=$('run').disabled=$('reset').disabled=false;$('run').textContent=resume?'Resume':'Run cycle';paint();
 }

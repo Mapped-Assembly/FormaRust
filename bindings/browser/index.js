@@ -93,13 +93,23 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
     }
     for(const g of ids)if(g>=0)observations[`geom:${geomNames[g]}:normal_force_n`]+=normal;
    });
-   for(let i=1;i<model.nbody;i++){for(let k=0;k<3;k++)observations[`body:${bodyNames[i]}:${'xyz'[k]}_mm`]=state.xpos[i*3+k]*1000;observations[`body:${bodyNames[i]}:travel_mm`]=Math.hypot(...slice(state.xpos,i*3,3).map((v,k)=>v-initialPositions[i*3+k]))*1000;}
+   // Match native feedback's order of operations, including the last bit
+   // of travel for a part rotating off-axis.
+   for(let i=1;i<model.nbody;i++){
+    let squared=0;
+    for(let k=0;k<3;k++){
+     const position=state.xpos[i*3+k],delta=position-initialPositions[i*3+k];
+     observations[`body:${bodyNames[i]}:${'xyz'[k]}_mm`]=position*1000;
+     squared+=delta*delta;
+    }
+    observations[`body:${bodyNames[i]}:travel_mm`]=Math.sqrt(squared)*1000;
+   }
     for(let i=1;i<model.nbody;i++)for(let k=0;k<9;k++)observations[`body:${bodyNames[i]}:rotation_${k}`]=state.xmat[i*9+k];
     for(let i=1;i<model.nbody;i++){
      mj.mj_objectVelocity(model,state,1,i,velocity,false);
      const v=velocity.GetView();
-     observations[`body:${bodyNames[i]}:linear_speed_m_s`]=Math.hypot(...v.slice(3,6));
-     observations[`body:${bodyNames[i]}:angular_speed_rad_s`]=Math.hypot(...v.slice(0,3));
+     observations[`body:${bodyNames[i]}:linear_speed_m_s`]=Math.sqrt(v[3]*v[3]+v[4]*v[4]+v[5]*v[5]);
+     observations[`body:${bodyNames[i]}:angular_speed_rad_s`]=Math.sqrt(v[0]*v[0]+v[1]*v[1]+v[2]*v[2]);
     }
    for(let i=0;i<model.nsite;i++){for(let k=0;k<3;k++)observations[`site:${siteNames[i]}:${'xyz'[k]}_mm`]=state.site_xpos[i*3+k]*1000;for(let k=0;k<9;k++)observations[`site:${siteNames[i]}:rotation_${k}`]=state.site_xmat[i*9+k];}
    const joints=[];for(let j=0;j<model.njnt;j++)if(model.jnt_limited[j]&&[2,3].includes(model.jnt_type[j]))joints.push([state.qpos[model.jnt_qposadr[j]],model.jnt_range[j*2],model.jnt_range[j*2+1],model.jnt_type[j]===3?Math.PI/180:.001]);
@@ -127,6 +137,7 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
    let guided;
    if(resume){
     const {manifest,checkpoint}=resume;
+    if(config.cad_source_sha256!==manifest.cad_source_sha256)throw Error('CAD source pin mismatch');
     const saved=JSON.parse(checkpoint).simulation,values=saved.integration;
     const spec=mj.mjtState.mjSTATE_INTEGRATION.value;
     if(!task||task.factory||mj.mj_versionString()!=='4.1.0'||spec!==32767||

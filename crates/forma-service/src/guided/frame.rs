@@ -1,5 +1,6 @@
 //! Durable local-model feature turns. Replay only validates placements;
 //! accepted STEP bytes are reused unless their digest fails.
+pub(super) mod physics;
 use super::{atomic_write, cad::digest, infer, Outcome, Result, Run};
 use forma_core::guided::cad::{constraints::Assembly, frame::Frame};
 use fs2::FileExt;

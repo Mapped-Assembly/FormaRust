@@ -339,6 +339,11 @@ pub(crate) fn drive(
 
 /// Execute one standalone guided command outside the HTTP server.
 pub fn cli(args: &[String]) -> Result<()> {
+    if let [op, rest @ ..] = args {
+        if op == "physics" {
+            return frame::physics::export(rest);
+        }
+    }
     if let [op, source, rest @ ..] = args {
         if op == "assemble" {
             return frame::export(source, rest);

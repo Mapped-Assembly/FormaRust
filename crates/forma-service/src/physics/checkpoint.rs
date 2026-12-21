@@ -47,8 +47,9 @@ pub(super) fn capture(
         .and_then(|t| t["run_id"].as_str())
         .map(str::to_owned)
         .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
-    let checkpoint =
-        forma_core::portable::Job::new(id, guided, run.save_dwell(&manifest, state)?)?.write();
+    let job = forma_core::portable::Job::new(id, guided, run.save_dwell(&manifest, state)?)?;
+    job.verify_cad_source(&manifest)?;
+    let checkpoint = job.write();
     println!("{}", json!({"manifest":manifest,"checkpoint":checkpoint}));
     io::stdout().flush()?;
     line.clear();

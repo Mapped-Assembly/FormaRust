@@ -181,6 +181,76 @@ forks, repeated saves, and a completed browser cycle. Results and standalone
 copies go in the output directory. Tested on Linux x86-64 Chromium with
 390 × 844 touch emulation. Physical phones, Safari and Firefox are untested.
 
+## Generate physics from guided CAD
+
+Build the MuJoCo-enabled service and browser runtime as above. The example
+uses [the four-part housing](../../docs/guided.md#solve-branching-assemblies-with-face-constraints).
+Set BUNDLE to a runtime built from this revision. With a local OpenAI-compatible
+model serving on port 8080, run these commands in a fresh output directory.
+
+```sh
+service=target/debug/forma-service
+mkdir -p target/housing
+"$service" guided start target/housing/source.json "$(cat evidence/guided-constraints/brief.txt)" 4
+"$service" guided run target/housing/source.json 8080 qwen-local 90
+"$service" guided assemble constraints target/housing/source.json target/housing/parts 8080 qwen-local
+"$service" guided physics target/housing/source.json target/housing/parts target/housing/machine
+"$service" execute target/housing/machine/machine-package.json target/housing/machine/task.json
+python scripts/html/build.py --bundle "$BUNDLE" --pause-in-action 2 \
+  --guided target/housing/source.json --output housing.html target/housing/machine
+```
+
+Open the HTML offline, drag to orbit and use **Download STEP** to extract
+the verified assembly. **Resume** advances the simulation. **Save updated
+HTML** pauses at the current tick and downloads another portable file.
+Import that download using the [job commands](#portable-jobs-167).
+The completed design requires no additional model calls.
+
+### What comes from CAD
+
+`guided physics` requires a new destination. It replays both journals,
+rebuilds each constrained solid and checks the part and assembly STEP
+bytes and pins. It emits the MJCF, configuration, machine package,
+simulation task, original assembly STEP and a cad.json audit record.
+The checkpoint requires the matching guided journal. No indexing-cell
+project is involved.
+
+Each part becomes a body fixed to the root, with one collision and inertia
+box per disjoint material cell. The solver has already oriented the cells
+in the assembly frame. Pockets and openings leave empty space. Millimetres
+convert to metres. Nominal densities in kg/m³ are 2700 for aluminum,
+7850 for steel, 8500 for brass and 1150 for nylon. Unknown materials fail
+explicitly. The report records the centre of mass and moment of inertia
+about the test axis. MuJoCo independently derives inertia from the boxes.
+
+The test places the rigid assembly on an ideal vertical spindle through
+the centre of the root stock. Its position servo uses the calculated
+inertia to set a 40 rad/s natural frequency and 0.9 damping ratio. It
+turns to −60°, 0°, 75° and 0° at a commanded 60°/s with a 200 ms dwell.
+This is a prescribed inspection test for orthogonal constrained solids.
+It does not infer movable joints, estimate mounting strength, simulate
+fastener failure or import arbitrary third-party STEP files.
+
+### Verify the round trip
+
+Use the same build as the portable job verifier with Python mujoco 4.1.0
+installed. CI checks the committed housing journals and STEP inputs.
+Add `--step` with the optional OCP bindings to measure volume and inertia
+independently from the combined STEP. To check a newly generated housing
+with the same four-part layout, also provide `--source target/housing/source.json
+--parts target/housing/parts`.
+
+```sh
+python scripts/html/verify_cad.py target/cad-roundtrip
+```
+
+The test compares the MuJoCo mass matrix, part masses and centre of mass
+with Rust. It rejects swapped geometry and an unrelated guided run, kills
+the paused process, removes the staged machine, and reopens standalone
+files in fresh offline Chromium sessions with touch emulation. It requires
+identical receipts and final feedback after native reimport. A separate
+0.1 N·m load changes the angle and prevents the inspection receipt.
+
 ## Ten-carton verification (#124)
 
 Run the headless suite from the repository root with the installed MuJoCo

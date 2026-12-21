@@ -71,8 +71,12 @@ def browser(pw: Playwright, chromium: str | None, src: Path, dest: Path | None =
             assert report["tick"] == sim["tick"] and report["receipts"] == sim["receipts"]
             assert job["job_id"] in page.inner_text("#jobId")
             assert page.inner_text("#revision") == f"CHECKPOINT R{job['revision']}"
-            assert json.loads(page.text_content("#schema")) == turn["next_action"]
-            assert str(turn["remaining_attempts"]) + " attempt" in page.inner_text("#waiting")
+            if turn["status"] == "completed":
+                assert json.loads(page.text_content("#schema")) == turn["result"]
+                assert not page.is_visible("#manual")
+            else:
+                assert json.loads(page.text_content("#schema")) == turn["next_action"]
+                assert str(turn["remaining_attempts"]) + " attempt" in page.inner_text("#waiting")
             if answer:
                 assert turn["next_action"]["task_id"] == "component/spacer"
                 assert "12 mm" in page.inner_text("#finding")

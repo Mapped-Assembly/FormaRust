@@ -1,6 +1,7 @@
 //! Incremental rigid face mates over the 24 proper orthogonal orientations.
 //! Each component is solved against all its parents and all occupied material.
 mod geometry;
+mod rotary;
 use super::{cross, step, sub, Component, Point, Run};
 use geometry::{Block, Feature, Kind, Shape};
 use serde::{Deserialize, Serialize};
@@ -478,6 +479,32 @@ mod tests {
     }
     fn plain(mates: Value) -> Value {
         json!({"mates":mates,"features":[]})
+    }
+
+    #[test]
+    fn rotary_inertia_uses_net_material_and_the_spindle_offset() {
+        let mut a = scene(vec![
+            part("root", [100., 80., 10.], &[]),
+            part("side", [30., 8., 4.], &["root"]),
+        ]);
+        a.accept(&json!({"mates":{}, "features":[{"kind":"through",
+            "width_mm":20, "height_mm":10, "offset_mm":[25,0]}]}))
+            .unwrap();
+        assert!(a.rotary_model().is_err());
+        a.accept(&plain(
+            json!({"root":{"parent_face":"right","quarter_turns":0}}),
+        ))
+        .unwrap();
+        let (_, report) = a.rotary_model().unwrap();
+        // Independent parallel-axis calculation in mm, then convert to kg m².
+        let moment = |w: f64, h: f64, t: f64, x: f64| w * h * t * ((w * w + h * h) / 12. + x * x);
+        let expected = (moment(100., 80., 10., 0.) - moment(20., 10., 10., 25.)
+            + moment(4., 30., 8., 52.))
+            * 7850e-15;
+        assert!((report["inertia_z_kg_m2"].as_f64().unwrap() - expected).abs() < 1e-14);
+        assert_eq!(report["parts"][0]["cells"], 4);
+        a.parts[1].material = "unknown".into();
+        assert!(a.rotary_model().unwrap_err().contains("density"));
     }
 
     #[test]

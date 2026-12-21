@@ -59,6 +59,15 @@ jobs:
           name: portable-job-roundtrip
           path: target/roundtrip/
           retention-days: 7
+      - name: Verify cut CAD geometry, inertia and offline simulation round trip
+        env:
+          LD_LIBRARY_PATH: /tmp/forma-mujoco
+        run: python scripts/html/verify_cad.py target/cad-roundtrip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cad-physics-roundtrip
+          path: target/cad-roundtrip/
+          retention-days: 7
       - name: Check physical completion and collision rejection on both hosts
         env:
           LD_LIBRARY_PATH: /tmp/forma-mujoco

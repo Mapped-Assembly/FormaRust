@@ -6,6 +6,8 @@ Browser execution and editing now share the Rust core through [WASM bindings](do
 
 [Carry a guided job through offline HTML and back to Rust](scripts/html/README.md#portable-jobs-167). Correct one failed answer, advance the simulation and save a new standalone copy before reattaching a local model.
 
+[Generate a MuJoCo simulation from guided CAD](scripts/html/README.md#generate-physics-from-guided-cad). Run a rigid assembly on a rotary inspection fixture, inspect its mass and inertia, and bring the offline checkpoint back to Rust.
+
 See the [portability matrix and replay commands](docs/portability.md).
 
 Shared ownership and migration status: [scene authority](docs/scene-authority.md).

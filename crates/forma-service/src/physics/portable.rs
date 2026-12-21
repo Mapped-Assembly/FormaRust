@@ -92,7 +92,9 @@ impl Store {
         if self.manifest["checkpoint_sha256"] != hash(&self.checkpoint) {
             return Err("Damaged checkpoint".into());
         }
-        Ok(Job::read(&self.checkpoint)?)
+        let job = Job::read(&self.checkpoint)?;
+        job.verify_cad_source(&self.manifest)?;
+        Ok(job)
     }
 
     fn save(&mut self, path: &Path, job: &Job) -> Result<()> {

@@ -109,6 +109,19 @@ impl Job {
     fn digest(&self) -> String {
         format!("{:x}", Sha256::digest(self.write()))
     }
+    /// A generated CAD machine must travel with the journal it was built from.
+    pub fn verify_cad_source(&self, manifest: &Value) -> Result<(), String> {
+        if let Some(pin) = manifest.get("cad_source_sha256") {
+            let turn = self
+                .guided
+                .as_ref()
+                .ok_or("CAD job requires its guided source")?;
+            if turn["continuation"]["sha256"] != *pin || turn["status"] != "completed" {
+                return Err("CAD machine and guided source differ".into());
+            }
+        }
+        Ok(())
+    }
     /// Current validated guided journal, absent on a simulation-only job.
     pub fn guided(&self) -> Option<&Value> {
         self.guided.as_ref()
