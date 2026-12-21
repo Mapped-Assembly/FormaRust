@@ -643,3 +643,36 @@ pub fn guided_turn(
     }
     serde_json::to_string(&run.turn()).map_err(js_error)
 }
+
+/// An isolated local design session. No network, filesystem or native service.
+#[wasm_bindgen]
+pub struct Studio(forma_core::guided::studio::StudioJob);
+
+#[wasm_bindgen]
+impl Studio {
+    /// Create a guided machine from a blank workspace.
+    #[wasm_bindgen(constructor)]
+    pub fn new(id: &str, brief: &str, motion: &str) -> Result<Self, JsValue> {
+        forma_core::guided::studio::StudioJob::start(id, brief, motion)
+            .map(Self)
+            .map_err(js_error)
+    }
+    /// Validate and resume an IndexedDB checkpoint.
+    pub fn restore(checkpoint: &str) -> Result<Self, JsValue> {
+        forma_core::guided::studio::StudioJob::restore(checkpoint)
+            .map(Self)
+            .map_err(js_error)
+    }
+    /// A lossless journal including accepted STEP files.
+    pub fn checkpoint(&self) -> Result<String, JsValue> {
+        self.0.checkpoint().map_err(js_error)
+    }
+    /// Return a local model request or the completed machine files.
+    pub fn next(&mut self, model: &str) -> Result<String, JsValue> {
+        self.0.next(model).map(|v| v.to_string()).map_err(js_error)
+    }
+    /// Apply one JSON completion to the reserved task.
+    pub fn answer(&mut self, raw: &str) -> Result<(), JsValue> {
+        self.0.answer(raw).map_err(js_error)
+    }
+}

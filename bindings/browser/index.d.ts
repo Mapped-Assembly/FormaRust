@@ -38,7 +38,7 @@ export interface RuntimeHandle {
 /** Direct host binding, also usable for headless benchmarking. */
 export function openRuntime(files:Map<string,Uint8Array>,packagePath?:string,taskPath?:string|null,wasmOptions?:unknown,
  diagnosticObserver?:(feedback:ExecutionSnapshot['feedback'])=>void,
- resume?:{manifest:Record<string,unknown>;checkpoint:string}):Promise<RuntimeHandle & {
+ resume?:{manifest:Record<string,unknown>;checkpoint:string},engineOptions?:{wasmBinary:Uint8Array}):Promise<RuntimeHandle & {
  guidedTurn?():Record<string,unknown>|null;
  answerTurn?(submission?:Record<string,unknown>,recover?:boolean):void;
  saveJob?(previous:string):string;
@@ -57,7 +57,7 @@ export function openRuntime(files:Map<string,Uint8Array>,packagePath?:string,tas
  integrationState():{spec:number;values:number[]}|null;
 }>;
 /** Execute in a browser worker, independent of viewport frame rate. */
-export function openWorkerRuntime(files:Map<string,Uint8Array>,packagePath:string,taskPath:string):Promise<RuntimeHandle>;
+export function openWorkerRuntime(files:Map<string,Uint8Array>,packagePath:string,taskPath:string,embedded?:{workerUrl:string;forma:Uint8Array;mujoco:Uint8Array}):Promise<RuntimeHandle>;
 /** Bind the existing core editor; all commits and history remain in Rust. */
 export function openScene(document:unknown,id:string):Promise<Scene>;
 

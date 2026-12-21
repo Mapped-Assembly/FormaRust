@@ -1,0 +1,9 @@
+{
+  "name": "@forma/studio",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@wllama/wllama": "4.1.0",
+    "esbuild": "0.25.12"
+  }
+}

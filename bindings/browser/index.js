@@ -29,11 +29,11 @@ function hasSolverWarning(state){
 }
 
 /** Load a complete pinned package from a Map of relative filenames to bytes. */
-export async function openRuntime(files, packagePath='machine-package.json', taskPath='task.json', wasmOptions, diagnosticObserver, resume) {
+export async function openRuntime(files, packagePath='machine-package.json', taskPath='task.json', wasmOptions, diagnosticObserver, resume, engineOptions) {
  await init(wasmOptions);
  const json=path=>JSON.parse(new TextDecoder().decode(files.get(path)));
   const pkg=json(packagePath),task=taskPath?json(taskPath):null,config=json('configuration.json');
- const mj=await loadMujoco();let model,data,runtime;
+ const mj=engineOptions?await loadMujoco(engineOptions):await loadMujoco();let model,data,runtime;
  try {
   for(const artifact of config.artifacts){
    const path=artifact.path;
@@ -299,9 +299,9 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
 }
 
 /** Browser handle: commands go to the Rust runtime worker; snapshots are read-only. */
-export function openWorkerRuntime(files,packagePath,taskPath){
+export function openWorkerRuntime(files,packagePath,taskPath,embedded){
  return new Promise((resolve,reject)=>{
-  const worker=new Worker(new URL('./worker.js',import.meta.url),{type:'module'});let current,frame,ready=false,error;
+  const worker=embedded?new Worker(embedded.workerUrl):new Worker(new URL('./worker.js',import.meta.url),{type:'module'});let current,frame,ready=false,error;
   worker.onerror=e=>{error=e.message;if(!ready){worker.terminate();reject(Error(error));}};
   worker.onmessage=({data})=>{
    if(data.error){error=data.error;if(!ready){worker.terminate();reject(Error(error));}return;}
@@ -310,7 +310,7 @@ export function openWorkerRuntime(files,packagePath,taskPath){
     start:()=>worker.postMessage({command:'start'}),pause:()=>worker.postMessage({command:'pause'}),cancel:()=>worker.postMessage({command:'cancel'}),
     snapshot:()=>({...current,error:error??current.error}),frame:()=>frame,dispose:()=>worker.terminate()});}
   };
-  worker.postMessage({command:'load',files,packagePath,taskPath});
+  worker.postMessage({command:'load',files,packagePath,taskPath,forma:embedded?.forma,mujoco:embedded?.mujoco});
  });
 }
 

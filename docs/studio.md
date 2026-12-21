@@ -2,7 +2,43 @@
 
 Start with an empty browser workspace. Write a mechanical brief, leave **Choose from brief** selected, then click **Build and simulate**. The first test runs automatically. Select a component to highlight it, drag to orbit, and use Pause, Reset or Replay to inspect the motion. The left panel offers STEP, MJCF, the CAD report, both guided journals and the current simulation report.
 
-## Launch on Linux or WSL2
+## Standalone browser edition
+
+Open the generated **forma-studio.html** directly in a recent desktop Chromium browser with WebGL 2 and IndexedDB enabled. It works from disk. Once the HTML and [Qwen2.5 0.5B Instruct Q4_K_M](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf?download=true) are on your computer you can disconnect from the network. The model is a separate 491 MB file. Use trusted GGUF weights.
+
+1. Under **On-device model**, select the downloaded GGUF. The browser reads it locally. Only the explicit model download link needs internet access.
+2. Describe a machine or click **Try an example**. For a measured assembly write one complete sentence per part. Specify the width, height and thickness in mm and the material. Specify one centered moving stage on a fixed bed.
+3. Click **Build and simulate** and keep the tab open. CPU inference can take several minutes. The sidebar shows the active task, time spent and accepted components. Review proposed dimensions and features before relying on them.
+4. Select **Stop and save** to interrupt a build. To continue after reopening, choose the project in the same browser profile, reselect the GGUF and click **Resume build**. Each interrupted request spends one attempt. The guided and feature journals have separate attempt budgets per task.
+5. Reopen a finished design from **Projects** to simulate from the home position without selecting a model. Export individual solids or the assembly as STEP, the MJCF model, both journals, the CAD report and **Run JSON**. Clearing site data, switching browser profiles or moving the file can make existing projects inaccessible. The browser stores the design checkpoint and accepted STEP bytes, not the GGUF or a running simulation tick.
+
+### Runtime boundary
+
+The HTML embeds Forma's Rust/WASM module, the MuJoCo 4.1.0 WASM engine, wllama and a CPU build of llama.cpp. No native service, model server, API key, Python, OCCT or GPU inference is needed to use the file. The sampler reads the selected GGUF in a dedicated worker. Network connections are blocked by the page policy. Studio uses local Blob URLs to load the embedded workers and modules.
+
+The Rust session owns requests, answer validation, attempt accounting, feature placement, geometry generation, STEP digests and machine compilation. Measured statements stay bound to their original dimensions and materials. For two measured parts the model identifies the base and Rust derives the one connecting mate. Larger measured assemblies use model-proposed parent and child numbers. Inferred designs without dimensions use the general decomposition and sizing workflow. The sampler receives a constrained JSON schema with shorter instructions for CPU inference. A second worker runs the same Rust/WASM and MuJoCo simulation used by the service-backed workspace.
+
+### Build the HTML from dev
+
+Use stable Rust, wasm-bindgen CLI 0.2.108, Node with npm, Bash, curl, sha256sum and unzip. The build installs the dependencies pinned by both browser lockfiles. The first build downloads an upstream MuJoCo archive for license texts only. It verifies the checksums and extracts the notices without executing anything from the archive.
+
+    rustup target add wasm32-unknown-unknown
+    cargo install wasm-bindgen-cli --version 0.2.108 --locked
+    bash scripts/build-studio.sh
+
+Open the resulting file at `target/forma-studio.html`. Pass an output path to the build script to use a different file name. Keep generated HTML and model weights out of Git.
+
+### Verify the standalone build
+
+The driver uses Python 3.11+ and Playwright for testing only. Set CHROMIUM to a local executable to use an existing Chromium installation.
+
+    python -m pip install playwright
+    python -m playwright install chromium
+    python scripts/verify-browser-studio.py target/forma-studio.html /path/to/model.gguf target/browser-test --interrupt
+
+Use a new output directory. The test starts an offline profile and loads the file directly. It enters the measured brief below, reloads during carriage inference, checks that only that task is retried, verifies STEP and body observations, and reruns the completed project without loading the model. It fails on external requests. See [the recorded browser run](../evidence/studio/browser.json).
+
+## Service-backed edition on Linux or WSL2
 
 Use a WebGL 2 browser. The prebuilt Linux x86-64 bundle needs glibc 2.39 or newer, libgomp, libstdc++, OpenSSL 3, zstd, Bash, coreutils and curl. It includes the Studio service, llama.cpp and the browser runtime. From the extracted forma-studio directory run
 
@@ -48,9 +84,9 @@ The local model proposes a test type, domains, context, decomposition, dimension
 - Linear and index tests have one fixed base, one centered top mount and an ideal X slide or vertical hinge. Further descendants move rigidly with the carriage. Base contact is disabled for the ideal guide. The exposed stroke uses the home clearance. Rotary tests use prescribed angles. The position servo uses moving mass or inertia.
 - Rigid inspection rotates the entire assembly on an external fixture. Multiple independent axes, bearing friction, drive sizing, production tolerances and GD&T verification are outside this release. A completed run verifies the simulated targets and dwells only.
 
-Every project has a local directory. The guided run and feature stages record attempts before inference and retry the active task up to four attempts. Closing a tab leaves a native build running. If the service stops, restart it with the same workspace, reopen the project and choose **Resume build**. Accepted files are reused after verification. After exhaustion use **Edit as new design**. A completed project reopens with a fresh simulation from the home pose. Download **Run JSON** to keep the current observations and action receipts.
+In the service-backed edition every project has a local directory. The guided run and feature stages record attempts before inference and retry the active task up to four attempts. Closing a tab leaves a native build running. If the service stops, restart it with the same workspace, reopen the project and choose **Resume build**. Accepted files are reused after verification. After exhaustion use **Edit as new design**. A completed project reopens with a fresh simulation from the home pose. Download **Run JSON** to keep the current observations and action receipts.
 
-## Reproduce the end-to-end tests
+## Reproduce the service-backed tests
 
 Use a fresh output directory per test. Start Studio once to build the dependencies and leave the local model running. The Python driver starts an isolated Studio service on an ephemeral port. Set CHROMIUM to a local executable to use an existing installation.
 

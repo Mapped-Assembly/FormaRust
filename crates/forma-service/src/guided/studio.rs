@@ -9,6 +9,7 @@ use axum::{
     Json, Router,
 };
 use forma_core::guided::cad::constraints::Motion;
+use forma_core::guided::studio::{constrain, envelope, motion_task};
 use fs2::FileExt;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -47,78 +48,13 @@ fn write(path: &Path, v: Value) -> Result<()> {
 }
 
 fn select(s: &Studio, brief: &str) -> Result<Motion> {
-    let task = json!({"kind":"motion","inputs":{"brief":brief},"findings":[],
-        "instructions":"Choose the requested machine test. linear = a translating carriage on a fixed bed. index = a rotating table on a stationary base. inspection = rotate an entire rigid product for inspection. unsupported = any other moving mechanism, including multi-axis systems. Return only the matching motion.",
-        "response_schema":{"type":"object","properties":{"motion":{"type":"string","enum":["linear","index","inspection","unsupported"]}},"required":["motion"],"additionalProperties":false}});
+    let task = motion_task(brief);
     match infer(s.port, &s.model, 90, &task)? {
         Outcome::Answer(a) if a["motion"] == "unsupported" => {
             Err("Unsupported mechanism. Choose a single-axis stage or rigid inspection.".into())
         }
         Outcome::Answer(a) => Ok(serde_json::from_value(a["motion"].clone())?),
         _ => Err("No valid motion selection. Check the local model and resume.".into()),
-    }
-}
-
-// Narrow only missing dimensions. Fixed dimensions stay with the guided validator.
-fn envelope(motion: Motion, action: &mut Value) {
-    if action["kind"] != "refine_specification" {
-        return;
-    }
-    let support = action["inputs"]["supports"]
-        .as_object()
-        .and_then(|m| m.values().next())
-        .cloned();
-    let fields = &mut action["response_schema"]["properties"];
-    if fields.get("material").is_some() {
-        fields["material"] = json!({"type":"string","enum":["steel","aluminum","brass","nylon"]});
-    }
-    if motion == Motion::Inspection {
-        return;
-    }
-    if let Some(parent) = support {
-        if let Some(t) = parent["dimensions_mm"]["thickness"].as_f64() {
-            if fields.get("thickness_mm").is_some() {
-                fields["thickness_mm"] = json!({"type":"number","enum":[t*0.5,t,t*1.5,t*2.]});
-            }
-        }
-        for axis in ["width", "height"] {
-            let key = format!("{axis}_mm");
-            if let Some(size) = parent["dimensions_mm"][axis].as_f64().filter(|v| *v >= 10.) {
-                if fields.get(&key).is_some() {
-                    fields[&key] = json!({"type":"number","enum":[(size*0.5).floor(),(size*0.65).floor(),(size*0.75).floor()]});
-                    if axis == "width" {
-                        fields["mount_width_mm"] = json!({"type":"number","enum":[(size*0.25).floor(),(size*0.5).floor()]});
-                    }
-                }
-            }
-        }
-    }
-}
-
-// A single centered guide replaces the first face mate at the home pose.
-fn constrain(motion: Motion, index: usize, action: &mut Value) {
-    let source = action["inputs"]["source"]
-        .as_str()
-        .unwrap_or("")
-        .to_lowercase();
-    let cut = ["pocket", "opening", "cut", "slot", "hole", "window"]
-        .iter()
-        .any(|word| source.contains(word));
-    let fields = &mut action["response_schema"]["properties"];
-    if motion != Motion::Inspection && index == 1 {
-        if let Some(parents) = fields["mates"]["properties"].as_object_mut() {
-            for mate in parents.values_mut() {
-                *mate = json!({"type":"object","properties":{"parent_face":{"type":"string","enum":["top"]},"child_face":{"type":"string","enum":["bottom"]}},"required":["parent_face","child_face"],"additionalProperties":false});
-            }
-        }
-    }
-    if !cut {
-        fields["features"] = json!({"enum":[[]]});
-        action["inputs"]
-            .as_object_mut()
-            .unwrap()
-            .remove("suggested_cut");
-        action["instructions"]=json!("Use solid stock. Copy the mounting face from the source, defaulting to the parent top. Omit unrequested offsets and turns.");
     }
 }
 
@@ -381,6 +317,15 @@ pub(crate) async fn serve(args: &[String]) -> Result<()> {
             }),
         )
         .route(
+            "/host.js",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "text/javascript")],
+                    include_str!("../../../../bindings/studio/host.js"),
+                )
+            }),
+        )
+        .route(
             "/viewer.js",
             get(|| async {
                 (
@@ -409,59 +354,4 @@ pub(crate) async fn serve(args: &[String]) -> Result<()> {
     println!("Forma Studio  http://{host}");
     axum::serve(listener, app).await?;
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn propose_only_missing_dimensions() {
-        let mut action = json!({
-            "kind":"refine_specification",
-            "inputs":{"fixed":{"width_mm":45},"supports":{"bed":{
-                "dimensions_mm":{"width":120,"height":80,"thickness":12}
-            }}},
-            "response_schema":{"properties":{"height_mm":{},"thickness_mm":{},"mount_width_mm":{}}}
-        });
-        envelope(Motion::Linear, &mut action);
-        let fields = &action["response_schema"]["properties"];
-        assert!(fields.get("width_mm").is_none());
-        assert_eq!(fields["height_mm"]["enum"], json!([40., 52., 60.]));
-        assert_eq!(action["inputs"]["fixed"]["width_mm"], 45);
-    }
-
-    #[test]
-    fn only_first_moving_mate_is_constrained() {
-        let original = json!({
-            "inputs":{"source":"carriage","suggested_cut":{}},
-            "response_schema":{"properties":{
-                "features":{"maxItems":5},"mates":{"properties":{"bed":{}}}
-            }}
-        });
-        for (motion, i, lock) in [
-            (Motion::Linear, 1, true),
-            (Motion::Index, 1, true),
-            (Motion::Inspection, 1, false),
-            (Motion::Linear, 2, false),
-        ] {
-            let mut action = original.clone();
-            constrain(motion, i, &mut action);
-            let fields = &action["response_schema"]["properties"];
-            assert_eq!(
-                fields["mates"]["properties"]["bed"]["properties"]["parent_face"]["enum"]
-                    == json!(["top"]),
-                lock
-            );
-            assert_eq!(fields["features"]["enum"], json!([[]]));
-            assert!(action["inputs"].get("suggested_cut").is_none());
-        }
-        let mut pocket = original;
-        pocket["inputs"]["source"] = json!("carriage with pocket");
-        constrain(Motion::Linear, 1, &mut pocket);
-        assert_eq!(
-            pocket["response_schema"]["properties"]["features"]["maxItems"],
-            5
-        );
-    }
 }

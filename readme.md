@@ -1,6 +1,6 @@
 # FormaRust
 
-[Open Forma Studio locally](docs/studio.md) to describe a machine in a blank browser workspace, generate STEP with a local model and Rust, and simulate its moving parts in the browser.
+[Build the standalone Forma Studio HTML](docs/studio.md#standalone-browser-edition). Open it offline, select a local GGUF model and describe a machine. Rust/WASM generates the CAD and runs the simulation with MuJoCo inside the browser. The [service-backed edition](docs/studio.md#service-backed-edition-on-linux-or-wsl2) remains available.
 
 Browser execution and editing now share the Rust core through [WASM bindings](docs/browser-runtime.md). The supported position-servo task path runs MuJoCo locally without the OF HTTP runtime. The guided CLI also supports mechanical part authoring and STEP export.
 

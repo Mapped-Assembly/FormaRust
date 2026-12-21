@@ -1,142 +1,34 @@
 //! Durable local-model feature turns. Replay only validates placements;
 //! accepted STEP bytes are reused unless their digest fails.
 pub(super) mod physics;
-use super::{atomic_write, cad::digest, infer, Outcome, Result, Run};
+use super::{atomic_write, cad::digest, infer, Result, Run};
 use forma_core::guided::cad::{constraints::Assembly, frame::Frame};
 use fs2::FileExt;
-use serde::{Deserialize, Serialize};
+
 use serde_json::{json, Value};
 use std::{fs, path::Path};
 
-#[derive(Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Attempt {
-    task: String,
-    model: String,
-    outcome: Outcome,
+use forma_core::guided::studio::{Planner, Session};
+trait Filesystem: Sized {
+    fn save(&self, path: &Path) -> Result<()>;
+    fn open(run: &Run, path: &Path, frame: Planner) -> Result<Self>;
+    fn feature(&mut self, path: &Path, port: u16, model: &str, action: Value) -> Result<()>;
+    fn materialize(&mut self, dir: &Path, path: &Path, index: usize) -> Result<String>;
 }
-
-#[derive(Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Journal {
-    source_sha256: String,
-    attempts: Vec<Attempt>,
-    files: Vec<String>,
-    assembly_sha256: Option<String>,
-}
-
-enum Planner {
-    Stack(Frame),
-    Constraints(Assembly),
-}
-
-impl Planner {
-    fn format(&self) -> &'static str {
-        match self {
-            Self::Stack(_) => "forma.window-stack-v1",
-            Self::Constraints(_) => "forma.constraints-v1",
-        }
-    }
-    fn pending(&self) -> Option<Value> {
-        match self {
-            Self::Stack(p) => p.pending(),
-            Self::Constraints(p) => p.pending(),
-        }
-    }
-    fn accept(&mut self, a: &Value) -> std::result::Result<Value, String> {
-        match self {
-            Self::Stack(p) => p.accept(a),
-            Self::Constraints(p) => p.accept(a),
-        }
-    }
-    fn step(&self, i: usize) -> std::result::Result<String, String> {
-        match self {
-            Self::Stack(p) => p.step(i),
-            Self::Constraints(p) => p.step(i),
-        }
-    }
-    fn assemble(&self, files: &[String]) -> std::result::Result<String, String> {
-        match self {
-            Self::Stack(p) => p.assemble(files),
-            Self::Constraints(p) => p.assemble(files),
-        }
-    }
-}
-
-struct Session {
-    frame: Planner,
-    journal: Journal,
-    accepted: Vec<Value>,
-    findings: Vec<String>,
-    limit: usize,
-}
-
-impl Session {
-    fn record(&mut self, outcome: &Outcome) {
-        match outcome {
-            Outcome::Answer(a) => match self.frame.accept(a) {
-                Ok(placed) => {
-                    self.accepted.push(placed);
-                    self.findings.clear();
-                }
-                Err(msg) => self.findings.push(msg),
-            },
-            _ => self
-                .findings
-                .push(format!("No valid feature answer: {outcome:?}")),
-        }
-    }
-
-    fn snapshot(&self) -> Result<Value> {
-        Ok(json!({"format":self.frame.format(),"state":self.journal,
-            "sha256":digest(&serde_json::to_vec(&self.journal)?),
-            "accepted":self.accepted,"findings":self.findings,
-            "remaining_attempts":self.limit-self.findings.len(),
-            "next":self.frame.pending(),"complete":self.journal.assembly_sha256.is_some()}))
-    }
-
+impl Filesystem for Session {
     fn save(&self, path: &Path) -> Result<()> {
         atomic_write(path, &serde_json::to_vec_pretty(&self.snapshot()?)?)
     }
 
     fn open(run: &Run, path: &Path, frame: Planner) -> Result<Self> {
-        let turn = run.turn();
-        let mut session = Self {
-            frame,
-            accepted: vec![],
-            findings: vec![],
-            limit: turn["continuation"]["state"]["max_attempts"]
-                .as_u64()
-                .unwrap() as usize,
-            journal: Journal {
-                source_sha256: turn["continuation"]["sha256"].as_str().unwrap().into(),
-                attempts: vec![],
-                files: vec![],
-                assembly_sha256: None,
-            },
-        };
-        if path.try_exists()? {
-            let saved: Value = serde_json::from_slice(&fs::read(path)?)?;
-            if saved["format"] != session.frame.format() {
-                return Err("Different assembly profile. Use a fresh directory.".into());
-            }
-            let journal: Journal = serde_json::from_value(saved["state"].clone())?;
-            if journal.source_sha256 != session.journal.source_sha256 {
-                return Err("Different source journal".into());
-            }
-            for a in &journal.attempts {
-                let action = session.frame.pending().ok_or("Attempt after completion")?;
-                if action["task_id"] != a.task || session.findings.len() >= session.limit {
-                    return Err("Invalid feature history".into());
-                }
-                session.record(&a.outcome);
-            }
-            session.journal = journal;
-            if session.journal.files.len() > session.accepted.len() || session.snapshot()? != saved
-            {
-                return Err("Damaged frame checkpoint".into());
-            }
+        let saved = if path.try_exists()? {
+            Some(serde_json::from_slice(&fs::read(path)?)?)
         } else {
+            None
+        };
+        let new = saved.is_none();
+        let session = Self::restore(run, saved, frame)?;
+        if new {
             session.save(path)?;
         }
         Ok(session)
@@ -150,17 +42,10 @@ impl Session {
             json!({"dispatch":action["kind"],"task":task,"attempt":self.findings.len()+1})
         );
         // Reserve durably before I/O. An interrupted call costs only this part.
-        self.journal.attempts.push(Attempt {
-            task,
-            model: model.into(),
-            outcome: Outcome::Interrupted,
-        });
-        self.record(&Outcome::Interrupted);
+        self.reserve(task, model);
         self.save(path)?;
         let reply = infer(port, model, 90, &action)?;
-        self.findings.pop();
-        self.record(&reply);
-        self.journal.attempts.last_mut().unwrap().outcome = reply;
+        self.resolve(reply);
         self.save(path)
     }
 

@@ -412,3 +412,42 @@ output {
     height: 37px;
   }
 }
+
+#gguf {
+  width: 100%;
+  margin: 10px 0 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+#gguf::file-selector-button {
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: #203347;
+  color: var(--teal);
+  padding: 7px 12px;
+  cursor: pointer;
+}
+#modelHelp,
+#backend {
+  font-size: 12px;
+  color: var(--muted);
+}
+#hint,
+#eyebrow {
+  overflow-wrap: anywhere;
+}
+
+#weights {
+  display: inline-block;
+  border: none;
+  color: var(--teal);
+  background: none;
+  padding: 6px 0 0;
+  font-size: 12px;
+}
+#weights[hidden] {
+  display: none;
+}
+#stop {
+  margin-top: 10px;
+}

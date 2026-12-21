@@ -1,10 +1,11 @@
 import { openWorkerRuntime } from '/runtime/index.js';
+import { host } from './host.js';
 import { makeViewer } from './viewer.js';
 
 const $ = (id) => document.getElementById(id);
 const example =
   'Design a mechanical linear positioning stage. Start with a solid steel base 260 mm wide, 110 mm high and 16 mm thick. Mount an aluminum carriage 100 mm wide, 80 mm high and 22 mm thick on the top face of the base with a shallow rectangular pocket. Centre the carriage on the base.';
-const id = location.hash.slice(1);
+let id = location.hash.slice(1);
 const names = [
   'machine-package.json',
   'task.json',
@@ -20,12 +21,6 @@ let viewer,
   actionIds,
   previous,
   ready = false;
-const api = async (path, options) => {
-  const r = await fetch(path, options);
-  if (!r.ok) throw Error((await r.text()).slice(0, 400) || r.statusText);
-  return r;
-};
-const json = async (path, options) => (await api(path, options)).json();
 function progress(n) {
   document
     .querySelectorAll('li')
@@ -35,12 +30,13 @@ function fail(err) {
   $('note').textContent = err.message || String(err);
   $('note').className = 'error';
   $('title').textContent = 'Build needs attention';
-  $('hint').textContent =
-    'Check the build log and the local model. You can revise your brief as a new project.';
+  $('hint').textContent = host.embedded
+    ? 'Select your local GGUF and resume, or edit the brief as a new design.'
+    : 'Check the build log and the local model. You can revise your brief as a new project.';
   $('revise').hidden = false;
 }
 function open(key) {
-  location.assign('/#' + key);
+  location.hash = key;
   location.reload();
 }
 $('new').onclick = () => open('');
@@ -57,12 +53,14 @@ $('design').onsubmit = async (e) => {
   e.preventDefault();
   $('build').disabled = true;
   try {
-    const { id: key } = await json('/jobs', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ brief: $('brief').value, motion: $('motion').value || null }),
-    });
-    open(key);
+    const project = await host.start($('brief').value.trim(), $('motion').value);
+    if (!host.embedded) return open(project.id);
+    $('note').className = '';
+    $('revise').hidden = true;
+    id = project.id;
+    location.hash = id;
+    $('projects').add(new Option($('brief').value.slice(0, 65), id));
+    await show();
   } catch (e) {
     fail(e);
     $('build').disabled = false;
@@ -71,8 +69,11 @@ $('design').onsubmit = async (e) => {
 $('resume').onclick = async () => {
   $('resume').disabled = true;
   try {
-    await json('/jobs/' + id + '/resume', { method: 'POST' });
-    location.reload();
+    await host.resume(id);
+    if (!host.embedded) return location.reload();
+    $('resume').hidden = $('revise').hidden = true;
+    $('note').className = '';
+    await poll();
   } catch (e) {
     fail(e);
     $('resume').disabled = false;
@@ -80,7 +81,7 @@ $('resume').onclick = async () => {
 };
 function link(name, label) {
   const a = document.createElement('a');
-  a.href = '/jobs/' + id + '/' + name;
+  a.href = host.href(id, name);
   a.download = name;
   a.textContent = label;
   $('files').append(a);
@@ -110,7 +111,7 @@ function components(parts) {
   }
 }
 async function poll() {
-  const j = await json('/jobs/' + id);
+  const j = await host.get(id);
   $('brief').value = j.brief;
   $('motion').value = j.motion || '';
   $('calls').textContent = j.attempts + ' journaled calls';
@@ -121,15 +122,20 @@ async function poll() {
   $('title').textContent = document.querySelectorAll('li')[step].textContent;
   $('hint').textContent = j.feature || j.task || 'Preparing the next step';
   $('tips').textContent =
-    j.parts?.map((p) => p.id).join('   /   ') || 'The build continues if this tab closes.';
+    j.parts?.map((p) => p.id).join('   /   ') ||
+    (host.embedded
+      ? 'Saved in this browser · Keep the tab open to continue.'
+      : 'The build continues if this tab closes.');
   const finding =
     j.cad_findings?.filter((v) => !v.endsWith(': Interrupted')).at(-1) || j.findings?.at(-1);
   $('note').textContent = finding ? 'Retrying · ' + finding : 'Validating each response in Rust…';
+  if (j.info) $('hint').textContent = j.info;
   if (j.done) {
     await load();
     return;
   }
   if (!j.busy) {
+    $('resume').disabled = false;
     $('resume').hidden = j.exhausted;
     throw Error(
       [j.error || 'Stopped before completion.', j.cad_findings?.at(-1) || j.findings?.at(-1)]
@@ -140,14 +146,7 @@ async function poll() {
   setTimeout(() => poll().catch(fail), 650);
 }
 async function load() {
-  files = new Map(
-    await Promise.all(
-      names.map(async (name) => [
-        name,
-        new Uint8Array(await (await api('/jobs/' + id + '/' + name)).arrayBuffer()),
-      ]),
-    ),
-  );
+  files = new Map(await Promise.all(names.map(async (name) => [name, await host.bytes(id, name)])));
   const decode = (name) => JSON.parse(new TextDecoder().decode(files.get(name)));
   const report = decode('cad.json');
   axis = decode('configuration.json').definition.axes[0];
@@ -161,6 +160,7 @@ async function load() {
     ['frame.json', 'Features'],
   ])
     link(name, label);
+  for (const name of host.partFiles?.() || []) link(name, name.slice(4));
   const audit = document.createElement('button');
   audit.textContent = 'Run JSON';
   audit.id = 'audit';
@@ -207,7 +207,7 @@ async function reset() {
   ready = false;
   $('restart').disabled = $('run').disabled = true;
   runtime?.dispose();
-  runtime = await openWorkerRuntime(files, 'machine-package.json', 'task.json');
+  runtime = await openWorkerRuntime(files, 'machine-package.json', 'task.json', host.embedded);
   viewer.build(runtime.model, runtime.frame());
   previous = null;
   ready = true;
@@ -263,17 +263,20 @@ $('iso').onclick = () => viewer.view('iso');
 $('top').onclick = () => viewer.view('top');
 $('zoomin').onclick = () => viewer.scale(1.2);
 $('zoomout').onclick = () => viewer.scale(0.83);
+async function show() {
+  if (!/^[0-9a-f-]{36}$/.test(id)) throw Error('Invalid project id');
+  $('projects').value = id;
+  $('brief').readOnly = true;
+  $('motion').disabled = true;
+  $('example').hidden = $('build').hidden = true;
+  await poll();
+}
 async function init() {
-  const config = await json('/jobs');
+  const config = await host.list();
   $('engine').textContent = config.model + ' · local';
   for (const p of config.projects) $('projects').add(new Option(p.brief.slice(0, 65), p.id));
   if (id) {
-    if (!/^[0-9a-f-]{36}$/.test(id)) throw Error('Invalid project id');
-    $('projects').value = id;
-    $('brief').readOnly = true;
-    $('motion').disabled = true;
-    $('example').hidden = $('build').hidden = true;
-    await poll();
+    await show();
   } else {
     $('brief').value = sessionStorage.getItem('draft') || '';
     sessionStorage.removeItem('draft');

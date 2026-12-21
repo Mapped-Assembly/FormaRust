@@ -18,6 +18,23 @@
     </header>
     <main>
       <aside>
+        <section id="local" hidden>
+          <div class="split">
+            <label for="gguf">On-device model</label><span id="backend">CPU · WASM</span>
+          </div>
+          <input type="file" id="gguf" accept=".gguf" />
+          <small id="modelHelp"
+            >Choose a local GGUF. The model runs here and projects save in this browser.</small
+          >
+          <a
+            id="weights"
+            href="https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf?download=true"
+            target="_blank"
+            rel="noopener noreferrer"
+            >Get Qwen2.5 0.5B · 491 MB ↗</a
+          >
+          <button type="button" id="stop" hidden>Stop and save</button>
+        </section>
         <form id="design">
           <div class="split">
             <label for="brief">Machine brief</label

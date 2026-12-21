@@ -20,6 +20,10 @@ fn sources(brief: &str) -> Vec<&str> {
         .collect()
 }
 
+pub(super) fn measured(source: &str) -> bool {
+    has_measurement(source, true)
+}
+
 fn has_measurement(source: &str, refine: bool) -> bool {
     let lower = source.to_lowercase();
     sizes(source).is_some()

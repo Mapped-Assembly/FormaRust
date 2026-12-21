@@ -6,6 +6,7 @@ mod decomposition;
 mod mechanical;
 mod refinement;
 pub mod registry;
+pub mod studio;
 mod workflow;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
