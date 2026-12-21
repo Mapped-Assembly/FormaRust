@@ -31,10 +31,20 @@ fn save(path: &Path, run: &Run) -> Result<()> {
 // to enumerate every optional key, even when explaining an exclusion.
 fn local_selection(action: &mut Value) -> Vec<String> {
     let mapping = action["inputs"]["domains_by_scope"].clone();
+    let prose = action["inputs"]["brief"]
+        .as_str()
+        .is_some_and(|brief| !brief.lines().any(|s| s.trim().starts_with("Component ")));
     let schema = &mut action["response_schema"];
     let scope = &mut schema["properties"]["scope"];
     let fields = scope["properties"].as_object_mut().unwrap();
-    let names = fields.remove("domains").unwrap()["items"]["enum"].clone();
+    let advertised = fields.remove("domains").unwrap();
+    // Align optional switches with the order of the advertised input map.
+    // Older declared assemblies retain their original model request.
+    let names = if prose {
+        json!(mapping.as_object().unwrap().keys().collect::<Vec<_>>())
+    } else {
+        advertised["items"]["enum"].clone()
+    };
     let mut required = fields.keys().cloned().collect::<Vec<_>>();
     let extras = names
         .as_array()
@@ -53,6 +63,9 @@ fn local_selection(action: &mut Value) -> Vec<String> {
         "properties":{"domain":{"type":"string","enum":names},"reason":{"type":"string"}},
         "required":["domain","reason"],"additionalProperties":false}});
     action["instructions"]=json!("Select only requested engineering work. Set each flag false unless explicitly required. Geometry and assembly use physical_structure. Negated capabilities must be false. Wiring is true only for requested electrical connections. Include only one reason per selected domain. Never list excluded domains.");
+    if prose {
+        action["instructions"]=json!(format!("{} Select domains once for the entire project. Do not list components. All parts of one mechanical assembly share a single mechanical reason.",action["instructions"].as_str().unwrap()));
+    }
     extras
 }
 
@@ -68,21 +81,95 @@ fn normalize_selection(mut answer: Value, extras: &[String]) -> Option<Value> {
         }
     }
     scope.insert("domains".into(), json!(domains));
-    let mut reasons = serde_json::Map::new();
+    // A local model may give one reason per flag or part. Preserve each
+    // explanation under its domain. Registry::apply still checks exact coverage.
+    let mut reasons = std::collections::BTreeMap::<&str, Vec<&str>>::new();
     for item in answer["reasons"].as_array()? {
-        let key = item["domain"].as_str()?.to_owned();
-        if item.as_object()?.len() != 2 || reasons.insert(key, item["reason"].clone()).is_some() {
+        let domain = item["domain"].as_str()?;
+        let reason = item["reason"].as_str()?.trim();
+        if item.as_object()?.len() != 2 || reason.is_empty() {
             return None;
         }
+        reasons.entry(domain).or_default().push(reason);
     }
-    answer["reasons"] = Value::Object(reasons);
+    let combined = reasons
+        .into_iter()
+        .map(|(key, lines)| (key.to_owned(), json!(lines.join(" "))))
+        .collect();
+    answer["reasons"] = Value::Object(combined);
     Some(answer)
+}
+
+// A retry can request capabilities and their reasons together. This prevents
+// a small model from independently predicting conflicting flags and domains.
+fn repair_schema(action: &mut Value) -> std::collections::BTreeMap<String, String> {
+    let mut capabilities = std::collections::BTreeMap::new();
+    for (domain, flags) in action["inputs"]["domains_by_scope"].as_object().unwrap() {
+        if flags == &json!([]) {
+            capabilities.insert(domain.clone(), domain.clone());
+        }
+        for flag in flags.as_array().unwrap() {
+            capabilities.insert(flag.as_str().unwrap().to_string(), domain.clone());
+        }
+    }
+    action["instructions"]=json!("List only explicitly requested capabilities. Omitted capabilities are false. A passive physical object needs only physical_structure. Include a short reason for each choice. Correct your previous scope using the brief.");
+    action["response_schema"] = json!({"type":"object","required":["requested"],"additionalProperties":false,"properties":{
+        "requested":{"type":"array","maxItems":capabilities.len(),"items":{"type":"object","additionalProperties":false,
+            "required":["capability","reason"],"properties":{"capability":{"type":"string","enum":capabilities.keys().collect::<Vec<_>>()},"reason":{"type":"string"}}}}}});
+    capabilities
+}
+
+fn repair_answer(
+    value: Value,
+    flags: &std::collections::BTreeMap<String, String>,
+) -> Option<Value> {
+    if value.as_object()?.len() != 1 {
+        return None;
+    }
+    let mut scope: Value = Value::Object(
+        flags
+            .keys()
+            .map(|key| (key.clone(), json!(false)))
+            .collect(),
+    );
+    let mut reasons = vec![];
+    for choice in value["requested"].as_array()? {
+        let capability = choice["capability"].as_str()?;
+        let domain = flags.get(capability)?;
+        if choice.as_object()?.len() != 2 || scope[capability] == true {
+            return None;
+        }
+        scope[capability] = json!(true);
+        reasons.push(json!({"domain":domain,"reason":choice["reason"]}));
+    }
+    Some(json!({"scope":scope,"reasons":reasons}))
+}
+
+// Local models can emit multi-word component names. Normalize references
+// identically. The core still rejects collisions and unresolved supports.
+fn normalize_names(graph: &mut Value) {
+    for (list, keys) in [
+        ("components", &["id"][..]),
+        ("mounts", &["parent_id", "supported_id"][..]),
+    ] {
+        if let Some(items) = graph.get_mut(list).and_then(Value::as_array_mut) {
+            for item in items {
+                for key in keys {
+                    if let Some(id) = item[*key].as_str() {
+                        item[*key] = json!(id.split_whitespace().collect::<Vec<_>>().join("_"));
+                    }
+                }
+            }
+        }
+    }
 }
 
 // curl provides HTTP framing and deadlines without a shell, config file, proxy or redirects.
 fn infer(port: u16, model: &str, timeout: u64, action: &Value) -> Result<Outcome> {
     let mut action = action.clone();
     let extra = (action["task_id"] == "select_domains").then(|| local_selection(&mut action));
+    let repair = (extra.is_some() && action["findings"].as_array().is_some_and(|f| !f.is_empty()))
+        .then(|| repair_schema(&mut action));
     let request = json!({
         "model":model, "temperature":0, "seed":42, "max_tokens":512, "stream":false,
         "messages":[
@@ -142,8 +229,19 @@ fn infer(port: u16, model: &str, timeout: u64, action: &Value) -> Result<Outcome
     let content = response["choices"][0]["message"]["content"]
         .as_str()
         .ok_or("Missing chat message")?;
-    let Ok(value) = serde_json::from_str(content) else {
+    let Ok(mut value) = serde_json::from_str(content) else {
         return Ok(Outcome::Malformed);
+    };
+    if action["kind"] == "decompose" {
+        normalize_names(&mut value);
+    }
+    let value = if let Some(flags) = repair {
+        let Some(answer) = repair_answer(value, &flags) else {
+            return Ok(Outcome::Malformed);
+        };
+        answer
+    } else {
+        value
     };
     Ok(match extra {
         Some(domains) => normalize_selection(value, &domains)
@@ -274,4 +372,47 @@ pub fn cli(args: &[String]) -> Result<()> {
     };
     println!("{}", serde_json::to_string_pretty(&run.turn())?);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn component_names_and_edges_share_the_same_normalization() {
+        let mut graph = json!({"components":[{"id":" left  post "},{"id":"top plate"}],
+            "mounts":[{"parent_id":"left post","supported_id":"top plate"}]});
+        normalize_names(&mut graph);
+        assert_eq!(graph["components"][0]["id"], "left_post");
+        assert_eq!(graph["components"][1]["id"], "top_plate");
+        assert_eq!(
+            graph["mounts"][0],
+            json!({"parent_id":"left_post","supported_id":"top_plate"})
+        );
+    }
+
+    #[test]
+    fn selection_repair_preserves_domain_coverage_and_rejects_duplicate_flags() {
+        let run = Run::new("scope", "Design a passive structure", 2).unwrap();
+        let mut action = run.turn()["next_action"].clone();
+        let extras = local_selection(&mut action);
+        let flags = repair_schema(&mut action);
+        let choice = json!({"capability":"physical_structure","reason":"mount"});
+        let reply = json!({"requested":[choice,{"capability":"mechanical_motion","reason":"hinge"},
+            {"capability":"thermal","reason":"heat"}]});
+        let decision = normalize_selection(repair_answer(reply, &flags).unwrap(), &extras).unwrap();
+        assert_eq!(decision["scope"]["physical_structure"], true);
+        assert_eq!(decision["scope"]["wiring"], false);
+        assert_eq!(decision["scope"]["domains"], json!(["thermal"]));
+        assert_eq!(
+            decision["reasons"],
+            json!({"mechanical":"mount hinge","thermal":"heat"})
+        );
+        assert!(repair_answer(json!({"requested":[choice,choice]}), &flags).is_none());
+        assert!(repair_answer(
+            json!({"requested":[{"capability":"fake","reason":"test"}]}),
+            &flags
+        )
+        .is_none());
+    }
 }

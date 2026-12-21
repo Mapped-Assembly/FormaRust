@@ -136,3 +136,141 @@ fn explicit_domains_survive_missing_providers_without_a_mechanical_fallback() {
     assert!(run.completed());
     assert!(run.turn()["result"]["artifact"].is_null());
 }
+
+fn prose_run(brief: &str) -> Run {
+    let mut run = Run::new("prose", brief, 2).unwrap();
+    answer(
+        &mut run,
+        json!({"scope":scope(),"reasons":{"mechanical":"assembly"}}),
+    );
+    answer(
+        &mut run,
+        json!({"context":{"scope":"assembly","geometric_requirements":["parts"],"loads":["unknown"],"manufacturing_constraints":["unknown"]}}),
+    );
+    assert_eq!(run.turn()["next_action"]["task_id"], "decompose/mechanical");
+    run
+}
+
+#[test]
+fn proposal_errors_retry_only_decomposition_and_persist_no_partial_graph() {
+    let run = prose_run("Design a freestanding rack.");
+    let original = run.turn();
+    assert_eq!(
+        original["plan"]["tasks"][0]["context"]["geometric_requirements"],
+        json!(["unknown"])
+    );
+    assert_eq!(
+        original["accepted"][1]["context"]["geometric_requirements"],
+        json!(["parts"])
+    );
+    let proposal = json!({"components":[{"id":"foot","purpose":"support"},{"id":"pole","purpose":"carry"}],
+        "mounts":[{"parent_id":"foot","supported_id":"pole"}]});
+    for bad in [
+        json!({"parent_id":"foot","supported_id":"foot"}),
+        json!({"parent_id":"pole","supported_id":"foot"}),
+        json!({"parent_id":"foot","supported_id":"missing"}),
+        json!({"parent_id":"missing","supported_id":"pole"}),
+        proposal["mounts"][0].clone(),
+    ] {
+        let mut graph = proposal.clone();
+        graph["mounts"].as_array_mut().unwrap().push(bad);
+        let mut run = Run::restore(&original).unwrap();
+        answer(&mut run, graph);
+        let mut restored = Run::restore(&run.turn()).unwrap();
+        let rejected = restored.turn();
+        assert_eq!(rejected["accepted"], original["accepted"]);
+        assert_eq!(rejected["tasks"], original["tasks"]);
+        assert_eq!(rejected["remaining_attempts"], 1);
+        assert!(rejected["decomposition"].is_null());
+        answer(&mut restored, proposal.clone());
+        let done = restored.turn();
+        assert_eq!(done["decomposition"], proposal);
+        assert_eq!(done["blocked"].as_array().unwrap().len(), 2);
+        assert!(done["result"]["artifact"].is_null());
+    }
+}
+
+#[test]
+fn supports_control_dispatch_even_when_model_lists_the_child_first() {
+    let a = "A steel left leg 4 mm wide, 20 mm high and 3 mm thick";
+    let b = "A steel right leg 5 mm wide, 20 mm high and 3 mm thick";
+    let c = "A glass top 60 mm wide, 40 mm high and 6 mm thick";
+    let mut run = prose_run(&format!("{a}. {b}. {c}"));
+    let proposal = json!({"components":[{"id":"top","material":"glass","source":c},
+        {"id":"left","material":"steel","source":a},{"id":"right","material":"steel","source":b}],
+        "mounts":[{"parent_id":"left","supported_id":"top"},{"parent_id":"right","supported_id":"top"}]});
+    for invalid in ["source", "material", "id", "omit"] {
+        let mut wrong = proposal.clone();
+        match invalid {
+            "source" => wrong["components"][0]["source"] = json!("Fabricated requirement"),
+            "material" => wrong["components"][0]["material"] = json!("gold"),
+            "id" => wrong["components"][0]["id"] = json!("right"),
+            _ => {
+                wrong["components"].as_array_mut().unwrap().pop();
+                wrong["mounts"] = json!([]);
+            }
+        }
+        let mut check = Run::restore(&run.turn()).unwrap();
+        answer(&mut check, wrong);
+        assert_eq!(
+            check.turn()["next_action"]["task_id"],
+            "decompose/mechanical"
+        );
+    }
+    answer(&mut run, proposal);
+    let leg = |w| json!({"material":"steel","dimensions_mm":{"width":w,"height":20,"thickness":3}});
+    assert_eq!(run.turn()["next_action"]["task_id"], "component/left");
+    answer(&mut run, leg(4));
+    let checkpoint = run.turn();
+    assert_eq!(checkpoint["next_action"]["task_id"], "component/right");
+    answer(&mut run, leg(4));
+    let mut run = Run::restore(&run.turn()).unwrap();
+    assert_eq!(run.turn()["tasks"], checkpoint["tasks"]);
+    assert_eq!(run.turn()["accepted"], checkpoint["accepted"]);
+    answer(&mut run, leg(5));
+    let turn = run.turn();
+    assert_eq!(turn["next_action"]["task_id"], "component/top");
+    assert_eq!(
+        turn["next_action"]["depends_on"],
+        json!(["decompose/mechanical", "component/left", "component/right"])
+    );
+    answer(
+        &mut run,
+        json!({"material":"glass","dimensions_mm":{"width":60,"height":40,"thickness":6}}),
+    );
+    let done = Run::restore(&run.turn()).unwrap().turn();
+    assert_eq!(
+        done["result"]["artifact"]["mechanical"]["spatial_relationships"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+}
+
+#[test]
+fn missing_input_blocks_descendants_but_an_independent_part_can_finish() {
+    let base = "Include a pedestal";
+    let cap = "A glass cap 90 mm wide, 40 mm high and 6 mm thick";
+    let foot = "A steel foot 5 mm wide, 20 mm tall and 3 mm thick";
+    let mut run = prose_run(&format!("{base}. {cap}. {foot}"));
+    answer(
+        &mut run,
+        json!({"components":[{"id":"pedestal","material":"unknown","source":base},
+        {"id":"cap","material":"glass","source":cap},{"id":"foot","material":"steel","source":foot}],
+        "mounts":[{"parent_id":"pedestal","supported_id":"cap"}]}),
+    );
+    let before = run.turn();
+    assert_eq!(before["next_action"]["task_id"], "component/foot");
+    assert_eq!(before["tasks"][3]["task_id"], "component/pedestal");
+    assert_eq!(before["tasks"][4]["depends_on"][1], "component/pedestal");
+    answer(
+        &mut run,
+        json!({"material":"steel","dimensions_mm":{"width":5,"height":20,"thickness":3}}),
+    );
+    let after = Run::restore(&run.turn()).unwrap().turn();
+    assert_eq!(after["status"], "completed");
+    assert!(after["result"]["artifact"].is_null());
+    assert_eq!(after["result"]["unresolved"].as_array().unwrap().len(), 2);
+    assert_eq!(after["accepted"].as_array().unwrap().len(), 4);
+}

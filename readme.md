@@ -15,7 +15,7 @@ generation and active physics remain outside this slice.
 
 ## Run
 
-[Plan domains and run a multi-component assembly with a local model](docs/guided.md), save accepted answers and retry only the failed task with `forma-service guided`.
+[Turn a project brief into mechanical components and dependencies with a local model](docs/guided.md), save accepted answers and retry only the failed task with `forma-service guided`.
 
 [Run the embodied agent end to end](fixtures/e2e/README.md) across three native MuJoCo machines, then audit its actions and shared memory offline.
 

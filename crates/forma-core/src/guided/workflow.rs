@@ -1,7 +1,7 @@
 //! Compile the selected scope into isolated tasks and compose their accepted answers.
 use super::{
     assembly::{self, Part},
-    hash,
+    decomposition, hash,
     mechanical::{list, object},
     registry::{Registry, INSTRUCTIONS},
 };
@@ -12,7 +12,9 @@ use std::collections::BTreeMap;
 enum Work {
     Select,
     Context(String),
+    Decompose,
     Component(usize),
+    NeedsInput,
 }
 
 #[derive(Debug)]
@@ -29,12 +31,13 @@ pub(super) struct Workflow {
     tasks: Vec<Task>,
     done: BTreeMap<String, Value>,
     parts: Vec<Part>,
+    decompose: bool,
     plan: Value,
     blocked: Vec<String>,
 }
 
 impl Workflow {
-    pub fn new(id: &str, brief: &str) -> Result<Self, String> {
+    pub fn new(id: &str, brief: &str, decompose: bool) -> Result<Self, String> {
         let registry = Registry::native();
         let project = registry.prepare(&json!({"product_id":id,"brief":brief}))?["project"].clone();
         let scope_map = registry
@@ -48,7 +51,12 @@ impl Workflow {
             project,
             tasks: vec![],
             done: BTreeMap::new(),
-            parts: assembly::components(brief)?,
+            decompose,
+            parts: if decompose {
+                vec![]
+            } else {
+                assembly::components(brief)?
+            },
             plan: Value::Null,
             blocked: vec![],
         };
@@ -74,7 +82,9 @@ impl Workflow {
 
     fn ready(&self) -> Option<&Task> {
         self.tasks.iter().find(|t| {
-            !self.done.contains_key(&t.key) && t.requires.iter().all(|k| self.done.contains_key(k))
+            !matches!(t.work, Work::NeedsInput)
+                && !self.done.contains_key(&t.key)
+                && t.requires.iter().all(|k| self.done.contains_key(k))
         })
     }
 
@@ -159,6 +169,29 @@ impl Workflow {
         task["missing_inputs"] = json!([]);
         task["status"] = json!("ready");
         if name == "mechanical" {
+            if self.decompose {
+                // Retain model suggestions in the journal, but never promote
+                // unquoted constraints into the mechanical plan.
+                let brief = self.project["brief"].as_str().unwrap().to_lowercase();
+                for field in [
+                    "geometric_requirements",
+                    "loads",
+                    "manufacturing_constraints",
+                ] {
+                    let values = task["context"][field].as_array_mut().unwrap();
+                    values.retain(|v| brief.contains(&v.as_str().unwrap().trim().to_lowercase()));
+                    if values.is_empty() {
+                        values.push(json!("unknown"));
+                    }
+                }
+                self.add(
+                    "decompose/mechanical".into(),
+                    vec!["context/mechanical".into()],
+                    Work::Decompose,
+                    decomposition::action(self.project["brief"].as_str().unwrap()),
+                );
+                return Ok(());
+            }
             // The model may summarize only one part. Preserve every declared
             // specification as the authority for component geometry.
             let declared: Vec<_> = self.project["brief"]
@@ -190,12 +223,58 @@ impl Workflow {
         Ok(())
     }
 
+    fn schedule(&mut self, value: &Value) -> Result<(), String> {
+        // Commit the graph only after every node, edge and source has passed validation.
+        let parts = decomposition::validate(self.project["brief"].as_str().unwrap(), value)?;
+        let digest = hash(value);
+        // Project the accepted source sentences into the plan. A model's
+        // summary of the whole project may only describe one component.
+        let sources: Vec<_> = value["components"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|node| node.get("source"))
+            .collect();
+        if !sources.is_empty() {
+            if let Some(task) = self.plan["tasks"]
+                .as_array_mut()
+                .unwrap()
+                .iter_mut()
+                .find(|t| t["domain"] == "mechanical")
+            {
+                task["context"]["geometric_requirements"] = json!(sources);
+            }
+        }
+        for (i, part) in parts.iter().enumerate() {
+            let mut requires = vec!["decompose/mechanical".to_string()];
+            requires.extend(part.parents.iter().map(|id| format!("component/{id}")));
+            if part.sizes().is_none() {
+                self.add(format!("component/{}",part.name),requires,Work::NeedsInput,
+                    json!({"kind":"missing_inputs","component":part.name,"decomposition_sha256":digest}));
+                self.blocked.push(format!(
+                    "{}: need material and three explicit dimensions in mm",
+                    part.name
+                ));
+                continue;
+            }
+            self.add(format!("component/{}",part.name),requires,Work::Component(i),
+                json!({"kind":"author_artifact","domain":"mechanical",
+                    "instructions":"Extract this component's exact dimensions in mm and its material. Use only the material name. Follow the named axes.",
+                    "inputs":{"component":part.name,"specification":part.spec,"supports":part.parents,"decomposition_sha256":digest},
+                    "response_schema":Part::schema()}));
+        }
+        self.parts = parts;
+        Ok(())
+    }
+
     pub fn accept(&mut self, value: &Value) -> Result<(), String> {
         let task = self.ready().ok_or("No pending task")?;
         let key = task.key.clone();
         match &task.work {
             Work::Select => self.select(value)?,
             Work::Context(domain) => self.context(&domain.clone(), value)?,
+            Work::Decompose => self.schedule(value)?,
+            Work::NeedsInput => return Err("Component requires additional inputs".into()),
             Work::Component(i) => self.parts[*i].validate(value)?,
         }
         self.done.insert(key, value.clone());
@@ -203,7 +282,14 @@ impl Workflow {
     }
 
     pub fn describe(&self, turn: &mut Value) {
-        turn["schema_version"] = json!("rust-guided-v2");
+        turn["schema_version"] = json!(if self.decompose {
+            "rust-guided-v3"
+        } else {
+            "rust-guided-v2"
+        });
+        if let Some(graph) = self.done.get("decompose/mechanical") {
+            turn["decomposition"] = graph.clone();
+        }
         turn["registry_sha256"] = json!(Registry::native().digest());
         turn["plan"] = self.plan.clone();
         turn["tasks"] = json!(self
@@ -223,7 +309,15 @@ impl Workflow {
                 .iter()
                 .map(|p| self.done.get(&format!("component/{}", p.name)))
                 .collect();
-            if let Some(answers) = answers {
+            for task in &self.tasks {
+                if !matches!(task.work, Work::NeedsInput) && !self.done.contains_key(&task.key) {
+                    unresolved.push(format!(
+                        "{}: waiting for missing component inputs",
+                        task.key
+                    ));
+                }
+            }
+            if let Some(answers) = answers.filter(|a| !a.is_empty()) {
                 let artifact = assembly::compose(
                     self.project["product_id"].as_str().unwrap(),
                     &self.parts,

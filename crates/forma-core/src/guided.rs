@@ -1,6 +1,7 @@
 //! Portable guided generation. Hosts persist the turn before issuing an inference
 //! request. Only pure inference may be retried here, never commands or writes.
 mod assembly;
+mod decomposition;
 mod mechanical;
 pub mod registry;
 mod workflow;
@@ -59,9 +60,17 @@ pub struct Run {
 impl Run {
     /// Start registry-driven selection. Every task has a separate attempt limit.
     pub fn new(id: &str, brief: &str, limit: usize) -> Result<Self, String> {
+        let decompose = !brief
+            .lines()
+            .any(|line| line.trim().starts_with("Component "));
+        Self::registered(id, brief, limit, decompose)
+    }
+
+    fn registered(id: &str, brief: &str, limit: usize, decompose: bool) -> Result<Self, String> {
         let mut run = Self::legacy(id, brief, limit)?;
-        run.workflow = Some(workflow::Workflow::new(id, brief)?);
-        run.journal.profile = hash(&("guided-v2", registry::Registry::native().digest()));
+        let profile = if decompose { "guided-v3" } else { "guided-v2" };
+        run.workflow = Some(workflow::Workflow::new(id, brief, decompose)?);
+        run.journal.profile = hash(&(profile, registry::Registry::native().digest()));
         Ok(run)
     }
 
@@ -94,7 +103,10 @@ impl Run {
         }
         let mut run = Self::legacy(&j.run_id, &j.brief, j.max_attempts)?;
         if j.profile != run.journal.profile {
-            run = Self::new(&j.run_id, &j.brief, j.max_attempts)?;
+            // Older free-form briefs used an implicit single part. Reconstruct the
+            // original task list before checking any recorded action IDs.
+            let v2 = hash(&("guided-v2", registry::Registry::native().digest()));
+            run = Self::registered(&j.run_id, &j.brief, j.max_attempts, j.profile != v2)?;
         }
         if j.profile != run.journal.profile {
             return Err("Incompatible guided profile".into());
@@ -247,7 +259,7 @@ impl Run {
         {
             return self.finish(id, answer);
         }
-        if id != self.key() {
+        if self.completed() || id != self.key() {
             return Err("Stale action or revision".into());
         }
         self.begin("manual")?;

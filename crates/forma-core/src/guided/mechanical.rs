@@ -47,7 +47,8 @@ pub(super) fn check(schema: &Value, value: &Value, path: &str) -> Result<(), Str
                 for (i, item) in items.iter().enumerate() {
                     check(&schema["items"], item, &format!("{path}[{i}]"))?;
                 }
-                !items.is_empty() && items.len() <= schema["maxItems"].as_u64().unwrap() as usize
+                items.len() >= schema["minItems"].as_u64().unwrap_or(0) as usize
+                    && items.len() <= schema["maxItems"].as_u64().unwrap() as usize
             } else {
                 false
             }

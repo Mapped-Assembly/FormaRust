@@ -1,0 +1,353 @@
+{
+  "accepted": [
+    {
+      "reasons": {
+        "mechanical": "To provide a stable base for the phone To hold the phone upright on the desk"
+      },
+      "scope": {
+        "biological_experiment": false,
+        "domains": [],
+        "electrical_control": false,
+        "fluid_network": false,
+        "mechanical_motion": true,
+        "physical_structure": true,
+        "wiring": false
+      }
+    },
+    {
+      "context": {
+        "geometric_requirements": [
+          "The stand should be rectangular in shape with dimensions of 10 cm x 15 cm x 2 cm"
+        ],
+        "loads": [
+          "The stand should be able to support a phone weighing up to 100 grams"
+        ],
+        "manufacturing_constraints": [
+          "The materials used should be lightweight and durable"
+        ],
+        "scope": "Design a passive mechanical stand"
+      }
+    },
+    {
+      "components": [
+        {
+          "id": "base",
+          "purpose": "Supports the entire assembly"
+        },
+        {
+          "id": "phone_holder",
+          "purpose": "Holds the phone vertically"
+        }
+      ],
+      "mounts": [
+        {
+          "parent_id": "base",
+          "supported_id": "phone_holder"
+        }
+      ]
+    }
+  ],
+  "blocked": [
+    "base: need material and three explicit dimensions in mm",
+    "phone_holder: need material and three explicit dimensions in mm"
+  ],
+  "continuation": {
+    "sha256": "e102d1fd3fde7c37cbff3ab6b20b93a21d005accdae79317032e886ad684e3b0",
+    "state": {
+      "attempts": [
+        {
+          "action_id": "c1c875a6fdd5491e6a24f963c3534feb65a281d6cfd2ee5d18c177e5f43e8ba9",
+          "model": "qwen-local",
+          "outcome": {
+            "answer": {
+              "reasons": {
+                "mechanical": "physical_structure mechanical_motion"
+              },
+              "scope": {
+                "biological_experiment": false,
+                "domains": [],
+                "electrical_control": false,
+                "fluid_network": false,
+                "mechanical_motion": true,
+                "physical_structure": true,
+                "wiring": true
+              }
+            }
+          },
+          "submission_id": "c1c875a6fdd5491e6a24f963c3534feb65a281d6cfd2ee5d18c177e5f43e8ba9:0"
+        },
+        {
+          "action_id": "c1c875a6fdd5491e6a24f963c3534feb65a281d6cfd2ee5d18c177e5f43e8ba9",
+          "model": "qwen-local",
+          "outcome": {
+            "answer": {
+              "reasons": {
+                "mechanical": "To provide a stable base for the phone To hold the phone upright on the desk"
+              },
+              "scope": {
+                "biological_experiment": false,
+                "domains": [],
+                "electrical_control": false,
+                "fluid_network": false,
+                "mechanical_motion": true,
+                "physical_structure": true,
+                "wiring": false
+              }
+            }
+          },
+          "submission_id": "c1c875a6fdd5491e6a24f963c3534feb65a281d6cfd2ee5d18c177e5f43e8ba9:1"
+        },
+        {
+          "action_id": "abb400d92cb751e4d8bcd6b514faf9f0c6d8701db19352f8c581dbb2045158f4",
+          "model": "qwen-local",
+          "outcome": {
+            "answer": {
+              "context": {
+                "geometric_requirements": [
+                  "The stand should be rectangular in shape with dimensions of 10 cm x 15 cm x 2 cm"
+                ],
+                "loads": [
+                  "The stand should be able to support a phone weighing up to 100 grams"
+                ],
+                "manufacturing_constraints": [
+                  "The materials used should be lightweight and durable"
+                ],
+                "scope": "Design a passive mechanical stand"
+              }
+            }
+          },
+          "submission_id": "abb400d92cb751e4d8bcd6b514faf9f0c6d8701db19352f8c581dbb2045158f4:2"
+        },
+        {
+          "action_id": "e2ec77e922c89fa655b385cb4eda3daa1afa86519d71cb7af39e065293090775",
+          "model": "qwen-local",
+          "outcome": {
+            "answer": {
+              "components": [
+                {
+                  "id": "base",
+                  "purpose": "Supports the entire assembly"
+                },
+                {
+                  "id": "phone_holder",
+                  "purpose": "Holds the phone vertically"
+                }
+              ],
+              "mounts": [
+                {
+                  "parent_id": "base",
+                  "supported_id": "phone_holder"
+                }
+              ]
+            }
+          },
+          "submission_id": "e2ec77e922c89fa655b385cb4eda3daa1afa86519d71cb7af39e065293090775:3"
+        }
+      ],
+      "brief": "Design a passive mechanical stand to hold a phone upright on a desk.",
+      "max_attempts": 2,
+      "profile": "b9b6e62c72dc249bcb26f0674b23b75dc00fe1ae65b4fbeafb7073d87e7ecb1a",
+      "run_id": "166f8ad9-6f59-4451-a117-b24a2a6e8ea8"
+    }
+  },
+  "decomposition": {
+    "components": [
+      {
+        "id": "base",
+        "purpose": "Supports the entire assembly"
+      },
+      {
+        "id": "phone_holder",
+        "purpose": "Holds the phone vertically"
+      }
+    ],
+    "mounts": [
+      {
+        "parent_id": "base",
+        "supported_id": "phone_holder"
+      }
+    ]
+  },
+  "format": "forma.generation-turn",
+  "next_action": null,
+  "plan": {
+    "brief": "Design a passive mechanical stand to hold a phone upright on a desk.",
+    "product_id": "166f8ad9-6f59-4451-a117-b24a2a6e8ea8",
+    "schema_version": "1.0",
+    "scope": {
+      "biological_experiment": false,
+      "domains": [],
+      "electrical_control": false,
+      "fluid_network": false,
+      "mechanical_motion": true,
+      "physical_structure": true,
+      "wiring": false
+    },
+    "tasks": [
+      {
+        "context": {
+          "geometric_requirements": [
+            "unknown"
+          ],
+          "loads": [
+            "unknown"
+          ],
+          "manufacturing_constraints": [
+            "unknown"
+          ],
+          "scope": "Design a passive mechanical stand"
+        },
+        "dependencies": [],
+        "domain": "mechanical",
+        "errors": [],
+        "missing_inputs": [],
+        "provider": {
+          "any_scope": [
+            "physical_structure",
+            "mechanical_motion"
+          ],
+          "authoring": false,
+          "availability": "available",
+          "dependencies": [],
+          "discovery": false,
+          "domain": "mechanical",
+          "evaluation": false,
+          "fact_authorities": [
+            "geometry",
+            "dimensions",
+            "material",
+            "placement",
+            "motion"
+          ],
+          "ir_type": "MechanicalIR",
+          "limitations": [
+            "Native authoring uses generate_product with caller-supplied designs; no provider-hosted author or resolver."
+          ],
+          "owner": "OpenForma",
+          "provider_id": "openforma.native",
+          "provider_version": "1.0",
+          "reference_types": [
+            "same_object",
+            "spatial",
+            "hosted_by",
+            "uses_equipment",
+            "thermal_source"
+          ],
+          "required_context": [
+            {
+              "description": "Native mechanical context: scope.",
+              "name": "scope",
+              "required": true
+            },
+            {
+              "description": "Native mechanical context: geometric_requirements.",
+              "name": "geometric_requirements",
+              "required": true
+            },
+            {
+              "description": "Native mechanical context: loads.",
+              "name": "loads",
+              "required": true
+            },
+            {
+              "description": "Native mechanical context: manufacturing_constraints.",
+              "name": "manufacturing_constraints",
+              "required": true
+            }
+          ],
+          "resolution": false,
+          "schemas": [
+            {
+              "schema_id": "openforma.mechanical",
+              "versions": [
+                "1.0"
+              ]
+            }
+          ],
+          "validation": true
+        },
+        "reason": "To provide a stable base for the phone To hold the phone upright on the desk",
+        "required_context": [
+          {
+            "description": "Native mechanical context: scope.",
+            "name": "scope",
+            "required": true
+          },
+          {
+            "description": "Native mechanical context: geometric_requirements.",
+            "name": "geometric_requirements",
+            "required": true
+          },
+          {
+            "description": "Native mechanical context: loads.",
+            "name": "loads",
+            "required": true
+          },
+          {
+            "description": "Native mechanical context: manufacturing_constraints.",
+            "name": "manufacturing_constraints",
+            "required": true
+          }
+        ],
+        "status": "ready",
+        "unresolved_dependencies": []
+      }
+    ]
+  },
+  "registry_sha256": "bafcd4a98919d37084f88912bf681941df4aafe89ed8d4764a43c2bdb2d2de47",
+  "remaining_attempts": 2,
+  "result": {
+    "evaluation": "unsupported",
+    "status": "partial",
+    "unresolved": [
+      "base: need material and three explicit dimensions in mm",
+      "phone_holder: need material and three explicit dimensions in mm"
+    ]
+  },
+  "revision": 4,
+  "run_id": "166f8ad9-6f59-4451-a117-b24a2a6e8ea8",
+  "schema_version": "rust-guided-v3",
+  "status": "completed",
+  "submission_template": null,
+  "tasks": [
+    {
+      "accepted_sha256": "71464eff0a1540cc48898d3f5e8d6d83c1914603ca6caef5a7ac2dea20c23a70",
+      "action_id": "c1c875a6fdd5491e6a24f963c3534feb65a281d6cfd2ee5d18c177e5f43e8ba9",
+      "depends_on": [],
+      "task_id": "select_domains"
+    },
+    {
+      "accepted_sha256": "3eac906c16305d27ee282d1874c08290b8eb478caa38ecc6d5e193e9d902fc79",
+      "action_id": "abb400d92cb751e4d8bcd6b514faf9f0c6d8701db19352f8c581dbb2045158f4",
+      "depends_on": [
+        "select_domains"
+      ],
+      "task_id": "context/mechanical"
+    },
+    {
+      "accepted_sha256": "13a9b035ddbdf9ccb065894358075d10c7fa8d3fe3801a929bf095febf7d0811",
+      "action_id": "e2ec77e922c89fa655b385cb4eda3daa1afa86519d71cb7af39e065293090775",
+      "depends_on": [
+        "context/mechanical"
+      ],
+      "task_id": "decompose/mechanical"
+    },
+    {
+      "accepted_sha256": null,
+      "action_id": "4c8156420cb8b4b00a86766a0817a7d22f0c471272b95c24801cf4d806c3c6c8",
+      "depends_on": [
+        "decompose/mechanical"
+      ],
+      "task_id": "component/base"
+    },
+    {
+      "accepted_sha256": null,
+      "action_id": "ee4316f57e18b663f1b5db106a1fdffb0898e2483581bb6122708c9ed3f583fe",
+      "depends_on": [
+        "decompose/mechanical",
+        "component/base"
+      ],
+      "task_id": "component/phone_holder"
+    }
+  ]
+}

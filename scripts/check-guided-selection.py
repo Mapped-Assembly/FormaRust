@@ -47,12 +47,13 @@ def verify() -> None:
             candidate = rust({"project": project.model_dump(), "decision": decision.model_dump()})
             assert candidate == reference, (scope, candidate, reference)
             count += 1
-    evidence = Path(__file__).resolve().parents[1] / "evidence/guided-assembly/restored.json"
-    artifact = json.loads(evidence.read_bytes())["result"]["artifact"]
-    assert not validate_domain(artifact)
-    mechanical = parse_domain(artifact)
-    assert len(mechanical.components) == 3 and len(mechanical.mechanical.spatial_relationships) == 2
-    print("MechanicalIR accepted three components and two mounting relationships")
+    evidence = Path(__file__).resolve().parents[1] / "evidence"
+    for run in ("guided-assembly", "guided-decomposition"):
+        artifact = json.loads((evidence / run / "restored.json").read_bytes())["result"]["artifact"]
+        assert not validate_domain(artifact)
+        mechanical = parse_domain(artifact)
+        assert len(mechanical.components) == 3 and len(mechanical.mechanical.spatial_relationships) == 2
+        print(f"{run} passed MechanicalIR validation with three components and two mounts")
     print(f"{count} matched plans, {len(catalog)} domains, digest {expected['registry_sha256']}")
 
 

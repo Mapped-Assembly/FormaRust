@@ -7,14 +7,14 @@ use std::collections::BTreeSet;
 #[derive(Debug)]
 pub(super) struct Part {
     pub name: String,
-    pub parent: Option<String>,
+    pub parents: Vec<String>,
     pub spec: String,
-    named: bool,
+    pub(super) named: bool,
 }
 
 pub(super) fn components(brief: &str) -> Result<Vec<Part>, String> {
     let mut parts = vec![];
-    let mut ids = BTreeSet::new();
+
     for line in brief.lines().map(str::trim) {
         let Some(rest) = line.strip_prefix("Component ") else {
             continue;
@@ -28,17 +28,9 @@ pub(super) fn components(brief: &str) -> Result<Vec<Part>, String> {
             [id, "on", target] => (*id, Some(target.to_string())),
             _ => return Err("Expected Component ID [on PARENT]: specification".into()),
         };
-        if !id
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b))
-            || id.len() > 48
-            || !ids.insert(id)
-        {
-            return Err(format!("Duplicate or invalid component {id}"));
-        }
         parts.push(Part {
             name: id.into(),
-            parent,
+            parents: parent.into_iter().collect(),
             spec: spec.trim().into(),
             named: true,
         });
@@ -46,13 +38,36 @@ pub(super) fn components(brief: &str) -> Result<Vec<Part>, String> {
     if parts.is_empty() {
         parts.push(Part {
             name: "part".into(),
-            parent: None,
+            parents: vec![],
             spec: brief.into(),
             named: false,
         });
     }
-    for part in &parts {
-        if let Some(parent) = &part.parent {
+    validate_graph(&parts)?;
+    Ok(parts)
+}
+
+pub(super) fn validate_graph(parts: &[Part]) -> Result<(), String> {
+    let mut ids = BTreeSet::new();
+    for part in parts {
+        let id = part.name.as_str();
+        if id.is_empty()
+            || !id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b))
+            || id.len() > 48
+            || !ids.insert(id)
+        {
+            return Err(format!("Duplicate or invalid component {id}"));
+        }
+    }
+    for part in parts {
+        let mut unique = BTreeSet::new();
+        for parent in &part.parents {
+            if !unique.insert(parent) {
+                return Err(format!("Duplicate support {parent} for {}", part.name));
+            }
+
             if !ids.contains(parent.as_str()) {
                 return Err(format!("Unknown support {parent}"));
             }
@@ -62,8 +77,8 @@ pub(super) fn components(brief: &str) -> Result<Vec<Part>, String> {
     let mut ready = BTreeSet::new();
     while ready.len() < parts.len() {
         let before = ready.len();
-        for part in &parts {
-            if part.parent.as_ref().is_none_or(|p| ready.contains(p)) {
+        for part in parts {
+            if part.parents.iter().all(|p| ready.contains(p)) {
                 ready.insert(&part.name);
             }
         }
@@ -71,7 +86,7 @@ pub(super) fn components(brief: &str) -> Result<Vec<Part>, String> {
             return Err("Cyclic component support".into());
         }
     }
-    Ok(parts)
+    Ok(())
 }
 
 impl Part {
@@ -126,7 +141,7 @@ pub(super) fn compose(id: &str, parts: &[Part], answers: &[&Value]) -> Value {
         definitions.push(definition);
         components
             .push(json!({"object_id":part.name,"ref_des":part.name,"part_definition_id":key}));
-        if let Some(parent) = &part.parent {
+        for parent in &part.parents {
             relations.push(
                 json!({"source_ref_des":part.name,"target_ref_des":parent,"relation":"mounted-on"}),
             );

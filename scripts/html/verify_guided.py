@@ -8,11 +8,12 @@ from time import perf_counter
 from playwright.sync_api import sync_playwright
 
 
-def verify(html: Path, browser_path: str | None, assembly: bool = False) -> None:
+def verify(html: Path, browser_path: str | None, assembly: bool = False, prose: bool = False) -> None:
     """Restore the interrupted live trace, reject a bad link, then accept manual input."""
     evidence = Path(__file__).resolve().parents[2] / "evidence/guided"
+    assembly = assembly or prose
     if assembly:
-        evidence = evidence.with_name("guided-assembly")
+        evidence = evidence.with_name("guided-decomposition" if prose else "guided-assembly")
     before = json.loads((evidence / ("failed.json" if assembly else "before.json")).read_bytes())
     after = json.loads((evidence / ("restored.json" if assembly else "after.json")).read_bytes())
     answer = after["accepted"][-1]
@@ -30,12 +31,14 @@ def verify(html: Path, browser_path: str | None, assembly: bool = False) -> None
         elapsed = perf_counter() - start
         assert page.evaluate("turn.next_action") == before["next_action"]
         if assembly:
-            assert "component/spacer" in page.inner_text("#step")
+            assert before["next_action"]["task_id"] in page.inner_text("#step")
             assert "thickness" in page.inner_text("#notice")
             page.fill("#answer", json.dumps(after["accepted"][-2]))
             page.click("#submit")
-            assert page.evaluate("turn.next_action.task_id") == "component/cap"
-            assert page.evaluate("turn.accepted.slice(0,3)") == before["accepted"]
+            assert page.evaluate("turn.next_action.task_id") == after["tasks"][-1]["task_id"]
+            assert page.evaluate("turn.accepted.slice(0,-1)") == before["accepted"]
+            if prose:
+                assert page.evaluate("turn.decomposition") == before["decomposition"]
             assert page.evaluate("turn.remaining_attempts") == 2
         else:
             page.click("#resume")
@@ -63,6 +66,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("html", type=Path)
     parser.add_argument("--chromium")
-    parser.add_argument("--assembly", action="store_true")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--assembly", action="store_true")
+    modes.add_argument("--prose", action="store_true")
     args = parser.parse_args()
-    verify(args.html, args.chromium, args.assembly)
+    verify(args.html, args.chromium, args.assembly, args.prose)

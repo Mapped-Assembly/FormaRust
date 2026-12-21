@@ -34,6 +34,7 @@ button{padding:.7rem 1rem;background:#155745;color:white;border:none;border-radi
 <textarea rows="8" spellcheck="false" id="answer"></textarea>
 <button id="submit">Validate and continue</button></div>
 <pre id="result"></pre></section>
+<details id="graph" hidden><summary>Components and dependencies</summary><pre id="dependencies"></pre></details>
 <details><summary>Accepted work</summary><pre id="accepted"></pre></details>
 <button id="save">Save checkpoint</button>
 </main>
@@ -59,11 +60,13 @@ function advance(submit = false, recover = false) {
       exhausted:'Attempt budget exhausted',completed:'Workflow complete'
     })[turn.status];
     el('notice').textContent = (action?.findings || []).join('\\n');
-    el('step').textContent = action ? (action.task_id || action.kind).replaceAll('_',' ') + ' · ' + turn.remaining_attempts + ' attempts left' : 'Engineering result';
+    el('step').textContent = action ? (action.task_id || action.kind.replaceAll('_',' ')) + ' · ' + turn.remaining_attempts + ' attempts left' : 'Engineering result';
     el('instructions').textContent = [action?.instructions, action?.inputs.specification].filter(Boolean).join(' ');
     el('resume').hidden = turn.status !== 'in_flight';
     el('manual').hidden = !turn.submission_template;
     el('schema').textContent = action ? pretty(action.response_schema) : '';
+    el('graph').hidden = !turn.decomposition;
+    el('dependencies').textContent = turn.decomposition ? pretty(turn.decomposition) : '';
     el('accepted').textContent = pretty(turn.accepted);
     el('result').textContent = turn.result ? pretty(turn.result) : '';
   } catch (e) { el('notice').textContent = e.message; }

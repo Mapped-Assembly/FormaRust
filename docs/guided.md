@@ -2,7 +2,55 @@
 
 The [#166](https://github.com/Mapped-Assembly/FormaRust/issues/166) runner uses Rust for domain selection checks, task scheduling, validation and recovery. It calls a local OpenAI-compatible model over loopback with curl. Python is only needed for the comparison and fault-injection tests.
 
-## Run a mechanical assembly
+## Start from prose
+
+With the local model below running, pass a project brief directly to the same CLI. Mechanical work without explicit component declarations now uses the v3 workflow. Existing v1 and v2 journals resume with their original task definitions.
+
+```bash
+cargo build --locked -p forma-service
+target/debug/forma-service guided start stand.json "$(cat evidence/guided-decomposition/brief.txt)" 2
+target/debug/forma-service guided run stand.json 18082 qwen-local 90
+target/debug/forma-service guided show stand.json
+```
+
+The [display stand brief](../evidence/guided-decomposition/brief.txt) is prose. It supplies the design requirements without task IDs, a component list or a dependency file. After domain selection and context, the model proposes parts and direct mounts in a separate `decompose/mechanical` action. A mount points from a supporting `parent_id` to the `supported_id` that must wait for it. Rust validates the entire graph before accepting any of it. Duplicate IDs, duplicate edges, missing endpoints, self-links and cycles spend an attempt on decomposition alone.
+
+A component becomes eligible when all its supports have been accepted, even if the model listed it first. Each component has its own attempt budget. Rust records the graph in `decomposition`, prerequisites in `tasks[].depends_on` and incomplete work in `blocked` and `result.unresolved`. A finished checkpoint can describe a partial concept with missing inputs.
+
+- **Concept brief.** When no complete dimensions are recognized, the model proposes up to eight parts with purposes and up to sixteen mounts. Review these as suggestions. Rust leaves component authoring blocked for missing facts.
+- **Dimensioned brief.** Give each part a sentence with a material and three measures such as “a steel base 120 mm wide, 80 mm high and 8 mm thick”. The model selects a source sentence for each part. Rust matches material text, extracts the named millimetre axes from the source, and rejects reuse or omission of complete dimensioned sentences. The graph allows up to sixteen parts and thirty-two mounts. The 512-token model output limit can constrain large briefs sooner.
+- **Validation boundary.** The model can misclassify scope or propose a plausible but incorrect mount. Check the selected domains, context and graph. The raw model replies remain in the journal. The mechanical plan filters out unquoted constraints and replaces missing lists with unknown. Structural checks cannot establish design intent, load capacity, physical fit or completeness. Geometry authoring currently covers rectangular mechanical envelopes.
+
+### Try a concept without supplying parts
+
+```bash
+target/debug/forma-service guided start phone.json 'Design a passive mechanical stand to hold a phone upright on a desk.' 2
+target/debug/forma-service guided run phone.json 18082 qwen-local 90
+```
+
+In the [concept journal](../evidence/guided-decomposition/concept.json), Qwen proposed a base supporting a phone holder. The adapter normalizes spaces in part IDs and references to underscores. The first selection requested wiring without an electrical reason. Only selection retried. The corrected scope still flagged motion, which the brief does not establish. The model also suggested dimensions and loading without evidence. Rust kept those suggestions out of the plan and left both parts blocked pending specifications.
+
+### Reproduce the isolated retry
+
+```bash
+cargo test --locked -p forma-core --test guided_registry
+python3 tests/test_guided_assembly.py AssemblyTest.test_prose_retry
+FORMA_TEST_LLAMA_PORT=18082 FORMA_TEST_EVIDENCE=target/live \
+  python3 tests/test_guided_assembly.py AssemblyTest.test_prose_retry
+```
+
+The first Python run uses fixtures. The second sends all seven requests to Qwen through a loopback test proxy and writes evidence to `target/live/prose`. The proxy changed the aluminum post's correct 10 mm thickness to 999 mm before Rust received it. The CLI saved the [rejection](../evidence/guided-decomposition/failed.json) and exited after five calls. A fresh process retried just the post, then authored the sign. The [raw replies](../evidence/guided-decomposition/requests.json) and [restored journal](../evidence/guided-decomposition/restored.json) show one selection, one context, one decomposition, one base, two post attempts and one sign. The accepted graph and earlier answers were unchanged. Another restart issued zero calls.
+
+The original selector sometimes returned one reason per part. The local adapter now asks for project-level scope and groups multiple explanations per domain before Rust checks exact reason coverage. On a validation retry, the model lists each requested capability together with its reason. Rust expands omitted capabilities to false and validates the resulting decision again. Small models can still exhaust their retry budget.
+
+After the WASM build at the end of this page, verify the same checkpoint in offline Chromium with the recorded answers.
+
+```bash
+node scripts/html/guided.mjs evidence/guided-decomposition/failed.json target/guided/stand.html
+python3 scripts/html/verify_guided.py target/guided/stand.html --prose
+```
+
+## Run an explicitly declared assembly
 
 Start llama.cpp with a downloaded model. The [recorded run](../evidence/guided-assembly/requests.json) used build 13574 (f9e6c2572) on CPU with [Qwen2.5 1.5B Instruct Q4_K_M](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/tree/91cad51170dc346986eccefdc2dd33a9da36ead9), GGUF SHA-256 `6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e`.
 
@@ -27,7 +75,7 @@ Component base: steel. Width: 100 mm. Height: 80 mm. Thickness: 8 mm.
 Component spacer on base: aluminum. Width: 60 mm. Height: 40 mm. Thickness: 12 mm.
 ```
 
-Rust rejects missing supports and cycles before inference. A brief without component declarations uses a single implicit part. The model selects the scope, supplies domain context and answers each component separately. Rust retains the declared geometry even when the model summarizes only the first part. It checks each material and axis before composing the accepted parts into MechanicalIR. A completed run can still have a partial engineering result. Fit, strength, CAD and simulation remain unverified.
+Rust rejects missing supports and cycles before inference. The model selects the scope, supplies domain context and answers each component separately. Rust retains the declared geometry even when the model summarizes only the first part. It checks each material and axis before composing the accepted parts into MechanicalIR. A completed run can still have a partial engineering result. Fit, strength, CAD and simulation remain unverified.
 
 ## Check domain selection
 
@@ -46,7 +94,7 @@ With the pinned OpenForma checkout and its Python dependencies available, run th
 PYTHONPATH=/path/to/OpenForma python3 scripts/check-guided-selection.py
 ```
 
-The comparison checks the catalog, request and registry digests, and 148 full plans across empty and complete contexts. It covers every flag combination, each domain explicitly and all domains together. It also checks the recorded three-component artifact and two mounting relationships with OpenForma's validator. Malformed context diagnostics can differ from Python.
+The comparison checks the catalog, request and registry digests, and 148 full plans across empty and complete contexts. It covers every flag combination, each domain explicitly and all domains together. It also checks both recorded three-component artifacts and their mounting relationships with OpenForma's validator. Malformed context diagnostics can differ from Python.
 
 ## Reproduce a failed task across processes
 
