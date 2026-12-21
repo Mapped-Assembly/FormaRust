@@ -4,6 +4,7 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { resolve, dirname } from 'node:path';
 const out = resolve(process.argv[2] || 'target/forma-studio.html');
+const project = process.argv[3] && resolve(process.argv[3]);
 process.chdir(fileURLToPath(new URL('.', import.meta.url)));
 const read = (path) => readFile(path, 'utf8');
 const plugin = {
@@ -45,6 +46,12 @@ const assets = {
   'llm-wasm': await readFile('node_modules/@wllama/wllama/esm/wasm/wllama.wasm'),
   'physics-worker': await bundle('../browser/worker.js'),
 };
+// Optional completed project. Embed opaque journal bytes, never executable markup.
+if (project) {
+  const checkpoint = await readFile(project);
+  if (!JSON.parse(checkpoint).state?.cad?.complete) throw Error('Expected a finished Studio build');
+  assets['saved-machine'] = checkpoint;
+}
 const tags = Object.entries(assets)
   .map(
     ([id, v]) =>

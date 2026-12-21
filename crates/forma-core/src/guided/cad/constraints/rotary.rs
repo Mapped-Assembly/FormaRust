@@ -30,6 +30,10 @@ pub enum Motion {
     Linear,
     /// Rotate the first top mount and its descendants on an ideal vertical bearing.
     Index,
+    /// Serial X and Y slides above a fixed bed.
+    Xy,
+    /// Serial X and Y slides carrying a vertical rotary table.
+    Xyc,
 }
 
 impl Assembly {
@@ -39,17 +43,19 @@ impl Assembly {
         self.motion_model(Motion::Inspection)
     }
 
-    /// Replace one supported top mate with a single guided DOF at its home pose.
+    /// Replace supported face mates with the requested ideal joints at home.
     pub fn motion_model(&self, motion: Motion) -> Result<(String, Value), String> {
         if self.bodies.is_empty() || self.bodies.len() != self.parts.len() {
             return Err("Finish the constrained assembly before simulation".into());
         }
+        let mut axes = self.axes(motion)?;
+        let multi = !axes.is_empty();
         let root = &self.bodies[0];
         let pivot = root.pose.point(scale(root.dims, 0.5));
         let stage = motion != Motion::Inspection;
         let slide = motion == Motion::Linear;
         let mut limit = 100.;
-        if stage {
+        if stage && !multi {
             let table = self
                 .bodies
                 .get(1)
@@ -105,7 +111,14 @@ impl Assembly {
             let (density, rgb) = material(&part.material)?;
             let origin = body.pose.point(scale(body.dims, 0.5));
             let offset = scale(sub(origin, pivot), 0.001);
-            if stage && i == 1 {
+            if multi && i > 0 {
+                if i == 1 {
+                    xml.push_str("</body>")
+                }
+                if let Some(axis) = axes.get(i - 1) {
+                    axis.open(&mut xml)
+                }
+            } else if stage && i == 1 {
                 // A separate rigid group keeps STEP body origins and cell coordinates intact.
                 xml.push_str(r#"</body><body name="carrier">"#);
                 if slide {
@@ -141,12 +154,15 @@ impl Assembly {
                 let [w, h, _] = scale(size, 0.001);
                 let iz = m * (x * x + y * y + (w * w + h * h) / 12.);
                 inertia += iz;
+                for axis in axes.iter_mut().take(i) {
+                    axis.carry(m, iz)
+                }
                 if i > 0 {
                     moving_mass += m;
                     moving_inertia += iz;
                 }
                 // Ideal bearing. All moving material stays on or above the bed plane.
-                let filter = if stage && i == 0 {
+                let filter = if multi || (stage && i == 0) {
                     r#" contype="0" conaffinity="0""#
                 } else {
                     ""
@@ -169,11 +185,28 @@ impl Assembly {
         if !inertia.is_finite() || inertia <= 1e-12 || !mass.is_finite() {
             return Err("Invalid spindle inertia".into());
         }
+        if multi {
+            xml.push_str(&"</body>".repeat(axes.len()));
+            xml.push_str("</worldbody><actuator>");
+            let drives = axes
+                .iter()
+                .map(|axis| axis.drive(&mut xml))
+                .collect::<Result<Vec<_>, _>>()?;
+            xml.push_str("</actuator></mujoco>");
+            return Ok((
+                xml,
+                json!({"format":"forma.cad-stage-v2","motion":motion,"parts":records,
+                "pivot_mm":pivot,"mass_kg":mass,"center_of_mass_mm":scale(moment,1./mass),
+                "inertia_z_kg_m2":inertia,"axes":drives,"density_source":"assumed nominal bulk densities",
+                "fixture":if motion==Motion::Xyc{"Fixed bed · X / Y slides · rotary C table"}else{"Fixed bed · X / Y slides"}}),
+            ));
+        }
         // Constant closed-loop bandwidth 40 rad/s and damping ratio 0.9.
         let load = match motion {
             Motion::Inspection => inertia,
             Motion::Linear => moving_mass,
             Motion::Index => moving_inertia,
+            Motion::Xy | Motion::Xyc => unreachable!(),
         };
         if !load.is_finite() || load <= 1e-12 {
             return Err("Insufficient moving inertia".into());

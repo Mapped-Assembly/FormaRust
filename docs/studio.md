@@ -7,7 +7,7 @@ Start with an empty browser workspace. Write a mechanical brief, leave **Choose 
 Open the generated **forma-studio.html** directly in a recent desktop Chromium browser with WebGL 2 and IndexedDB enabled. It works from disk. Once the HTML and [Qwen2.5 0.5B Instruct Q4_K_M](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf?download=true) are on your computer you can disconnect from the network. The model is a separate 491 MB file. Use trusted GGUF weights.
 
 1. Under **On-device model**, select the downloaded GGUF. The browser reads it locally. Only the explicit model download link needs internet access.
-2. Describe a machine or click **Try an example**. For a measured assembly write one complete sentence per part. Specify the width, height and thickness in mm and the material. Specify one centered moving stage on a fixed bed.
+2. Describe a machine or click **Try an example**. For a measured assembly write one complete sentence per part. Specify the width, height and thickness in mm and the material. For multiple axes use the [ordered stack format](#coordinated-inspection-stages).
 3. Click **Build and simulate** and keep the tab open. CPU inference can take several minutes. The sidebar shows the active task, time spent and accepted components. Review proposed dimensions and features before relying on them.
 4. Select **Stop and save** to interrupt a build. To continue after reopening, choose the project in the same browser profile, reselect the GGUF and click **Resume build**. Each interrupted request spends one attempt. The guided and feature journals have separate attempt budgets per task.
 5. Reopen a finished design from **Projects** to simulate from the home position without selecting a model. Export individual solids or the assembly as STEP, the MJCF model, both journals, the CAD report and **Run JSON**. Clearing site data, switching browser profiles or moving the file can make existing projects inaccessible. The browser stores the design checkpoint and accepted STEP bytes, not the GGUF or a running simulation tick.
@@ -16,7 +16,7 @@ Open the generated **forma-studio.html** directly in a recent desktop Chromium b
 
 The HTML embeds Forma's Rust/WASM module, the MuJoCo 4.1.0 WASM engine, wllama and a CPU build of llama.cpp. No native service, model server, API key, Python, OCCT or GPU inference is needed to use the file. The sampler reads the selected GGUF in a dedicated worker. Network connections are blocked by the page policy. Studio uses local Blob URLs to load the embedded workers and modules.
 
-The Rust session owns requests, answer validation, attempt accounting, feature placement, geometry generation, STEP digests and machine compilation. Measured statements stay bound to their original dimensions and materials. For two measured parts the model identifies the base and Rust derives the one connecting mate. Larger measured assemblies use model-proposed parent and child numbers. Inferred designs without dimensions use the general decomposition and sizing workflow. The sampler receives a constrained JSON schema with shorter instructions for CPU inference. A second worker runs the same Rust/WASM and MuJoCo simulation used by the service-backed workspace.
+The Rust session owns requests, answer validation, attempt accounting, feature placement, geometry generation, STEP digests and machine compilation. Measured statements stay bound to their original dimensions and materials. For two measured parts the model identifies the base and Rust derives the one connecting mate. Measured XY and XYC machines use an ordered stack. Other larger measured assemblies use model-proposed parent and child numbers. Inferred designs without dimensions use the general decomposition and sizing workflow. The sampler receives a constrained JSON schema with shorter instructions for CPU inference. A second worker runs the same Rust/WASM and MuJoCo simulation used by the service-backed workspace.
 
 ### Build the HTML from dev
 
@@ -37,6 +37,35 @@ The driver uses Python 3.11+ and Playwright for testing only. Set CHROMIUM to a 
     python scripts/verify-browser-studio.py target/forma-studio.html /path/to/model.gguf target/browser-test --interrupt
 
 Use a new output directory. The test starts an offline profile and loads the file directly. It enters the measured brief below, reloads during carriage inference, checks that only that task is retried, verifies STEP and body observations, and reruns the completed project without loading the model. It fails on external requests. See [the recorded browser run](../evidence/studio/browser.json).
+
+## Coordinated inspection stages
+
+Choose **Try an example** with automatic motion selection, or enter your own measured stack. Use **XY** for translation only and **XYC** for an additional rotary table around the vertical axis. Give the layers in order, starting or ending with the bed. Each measured sentence describes a single part. The local model identifies the bed end, part names, materials, dimensions and feature tools. Rust connects adjacent layers from the bed outwards. The model does not author the servo program.
+
+> Build a mechanical XYC inspection stage with X and Y slides and a rotary C table. Stack these parts in order from bottom to top. Start with a steel bed 560 mm wide, 420 mm high and 24 mm thick with a 4 by 2 grid of narrow through slots. Mount a solid aluminum X slide 300 mm wide, 400 mm high and 28 mm thick on the bed. Mount a solid steel Y slide 268 mm wide, 228 mm high and 22 mm thick on the X slide. Mount a solid brass turntable 164 mm wide, 136 mm high and 24 mm thick on the Y slide. Fit a nylon inspection tray 150 mm wide, 120 mm high and 16 mm thick with a 4 by 3 grid of rectangular pockets on the turntable. Align every pocket to the inspection point over the bed center.
+
+### Geometry and travel
+
+- Each layer mounts centrally on the top of its predecessor. The fixed bed carries the X slide. The X slide carries the Y slide. In XYC the next layer is the rotary table. Additional layers stay rigidly attached. The guides are ideal constraints. There is no interlayer contact response, bearing friction, backlash or motor saturation.
+- Use phrases such as “4 by 3 grid of rectangular pockets” or “2 by 2 grid of through slots”. A grid divides the stock into equal cells, with one cut per cell and up to 16 cuts per part. The model chooses tool dimensions from one quarter, one half or three quarters of each cell span, and pocket depth from the same fractions of thickness. Inspect the actual dimensions in **CAD audit**. The journal keeps the tool and counts. The exported CAD expands each individual cut.
+- Travel per side is 90 percent of the zero-pose edge clearance rounded down to whole millimetres. Rust rejects overhang, a rotary swept diameter larger than the supporting face, and moving interfaces without a positive conservative bound on overlapping material. The bound subtracts all missing parent face area from the child footprint after its through-cuts. This is a geometric test only.
+- Material cells feed both the STEP boundary checks and MuJoCo box inertias. Each linear servo uses all the mass it translates. The C servo uses the inertia of the table and its payload about the spindle. The rotary test limit is ±100°. These gains and travel margins are simulation assumptions.
+
+### Inspection sequence
+
+With two or more cuts in the top layer, the orange crosshair marks a fixed point over the bed centre. For each local cut centre Rust rotates the offset by the prescribed C angle and commands the negative of the resulting X and Y coordinates. The XYC test alternates +30° and −30°. XY holds orientation fixed. A point outside travel stops compilation. With fewer than two cuts, the stage performs a three-position travel exercise. Both sequences finish at home.
+
+The verifier transforms each pocket centre using the measured MuJoCo body position and rotation matrix. It checks that the bed stays fixed, the slides inherit the correct motion, the tray follows the table and every centre lands within 0.15 mm of the inspection point. This tests simulated alignment. The machine has no optical sensor or image processing.
+
+Run the offline acceptance test with a fresh output directory. The test reloads while authoring the final tray, verifies that the four completed STEP files and the source journal remain unchanged and runs the finished simulation again without selecting a model.
+
+    python scripts/verify-browser-studio.py target/forma-studio.html /path/to/model.gguf target/xyc-test --interrupt --xyc
+
+To include a finished machine in a separate standalone distribution, pass the saved checkpoint as the second build argument. Open the result and click **Run saved machine**. The browser verifies the saved decisions and STEP bytes and simulates from home. No model is required for this button. The included checkpoint contains the brief, part data and model file name. Share only projects you intend to disclose.
+
+    bash scripts/build-studio.sh target/inspection.html target/xyc-test/checkpoint.json
+
+See the [offline XYC results](../evidence/studio/xyc.json).
 
 ## Service-backed edition on Linux or WSL2
 
@@ -82,7 +111,7 @@ The local model proposes a test type, domains, context, decomposition, dimension
 
 - Stock is rectangular with rectangular pockets and through-cuts. Nominal densities cover steel, aluminum, brass and nylon.
 - Linear and index tests have one fixed base, one centered top mount and an ideal X slide or vertical hinge. Further descendants move rigidly with the carriage. Base contact is disabled for the ideal guide. The exposed stroke uses the home clearance. Rotary tests use prescribed angles. The position servo uses moving mass or inertia.
-- Rigid inspection rotates the entire assembly on an external fixture. Multiple independent axes, bearing friction, drive sizing, production tolerances and GD&T verification are outside this release. A completed run verifies the simulated targets and dwells only.
+- Rigid inspection rotates the entire assembly on an external fixture. General linkage synthesis, bearing friction, drive sizing, production tolerances and GD&T verification are outside this release. A completed run verifies the simulated targets and dwells only.
 
 In the service-backed edition every project has a local directory. The guided run and feature stages record attempts before inference and retry the active task up to four attempts. Closing a tab leaves a native build running. If the service stops, restart it with the same workspace, reopen the project and choose **Resume build**. Accepted files are reused after verification. After exhaustion use **Edit as new design**. A completed project reopens with a fresh simulation from the home pose. Download **Run JSON** to keep the current observations and action receipts.
 

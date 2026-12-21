@@ -204,7 +204,10 @@ impl StudioJob {
             Pending::Select => {
                 if let Outcome::Answer(value) = outcome {
                     if value["motion"] == "unsupported" {
-                        return Err("Unsupported mechanism. Choose a single-axis machine or rigid inspection.".into());
+                        return Err(
+                            "Unsupported mechanism. Choose X, rotary, XY, XYC or rigid inspection."
+                                .into(),
+                        );
                     }
                     self.motion = serde_json::from_value(value["motion"].clone())?;
                 }

@@ -147,6 +147,23 @@ export const host = {
     const rows = await transaction('getAll');
     return { projects: rows, model: 'Browser WASM' };
   },
+  async importSaved() {
+    await wasm;
+    const checkpoint = new TextDecoder().decode(bytes('saved-machine'));
+    const job = Studio.restore(checkpoint);
+    try {
+      const state = JSON.parse(checkpoint).state;
+      if (!state.cad?.complete) throw Error('Incomplete machine');
+      const id = crypto.randomUUID();
+      await transaction('put', {
+        id, checkpoint, model: state.cad.state.attempts.at(-1).model,
+        brief: state.source.continuation.state.brief,
+      });
+      return id;
+    } finally {
+      job.free();
+    }
+  },
   start(brief, motion) {
     return launch(crypto.randomUUID(), brief, motion || '');
   },

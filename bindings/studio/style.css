@@ -451,3 +451,32 @@ output {
 #stop {
   margin-top: 10px;
 }
+
+#track:has(i:nth-child(3)) {
+  background: linear-gradient(90deg, #293845 32.8%, transparent 32.8% 33.85%, #293845 33.85% 66.15%, transparent 66.15% 67.2%, #293845 67.2%);
+}
+#track:has(i:nth-child(2):last-child) {
+  background: linear-gradient(90deg, #293845 49.5%, transparent 49.5% 50.5%, #293845 50.5%);
+}
+#reading { font-variant-numeric: tabular-nums; }
+#datum {
+  position: absolute;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  border: 2px solid #ff8c40;
+  filter: drop-shadow(0 0 2px #152031);
+}
+#datum::before, #datum::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 31px;
+  height: 1px;
+  background: #ff8c40;
+  transform: translate(-50%, -50%);
+}
+#datum::after { transform: translate(-50%, -50%) rotate(90deg); }

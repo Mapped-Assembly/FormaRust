@@ -49,6 +49,8 @@
           <label for="motion">Motion test</label>
           <select id="motion">
             <option value="">Choose from brief</option>
+            <option value="xy">Cross slide · X / Y</option>
+            <option value="xyc">Inspection table · X / Y / C</option>
             <option value="linear">Linear carriage · X</option>
             <option value="index">Rotary table · Z</option>
             <option value="inspection">Rigid assembly · inspection</option>
@@ -80,6 +82,7 @@
       <article>
         <div id="stage">
           <canvas id="view" hidden aria-label="Generated CAD in the simulated machine"></canvas>
+          <div id="datum" title="Inspection point over bed centre" hidden></div>
           <div id="welcome">
             <div class="symbol">
               <svg
@@ -100,9 +103,10 @@
             <label id="eyebrow">Local design workspace</label>
             <h1 id="title">Start with a machine</h1>
             <p id="hint">
-              Describe a linear carriage, a rotary table or a rigid assembly. Use rectangular parts,
-              pockets and through-cuts. Add dimensions in millimetres for precise control.
+              Describe a carriage, an XY stage or an XYC inspection table. Try a grid of
+              pockets or through slots. Add dimensions in millimetres for precise control.
             </p>
+            <button class="accent" id="saved" hidden>Run saved machine</button>
             <div id="tips">
               Steel &nbsp; · &nbsp; Aluminum &nbsp; · &nbsp; Brass &nbsp; · &nbsp; Nylon
             </div>

@@ -51,7 +51,7 @@ fn select(s: &Studio, brief: &str) -> Result<Motion> {
     let task = motion_task(brief);
     match infer(s.port, &s.model, 90, &task)? {
         Outcome::Answer(a) if a["motion"] == "unsupported" => {
-            Err("Unsupported mechanism. Choose a single-axis stage or rigid inspection.".into())
+            Err("Unsupported mechanism. Choose X, rotary, XY, XYC or rigid inspection.".into())
         }
         Outcome::Answer(a) => Ok(serde_json::from_value(a["motion"].clone())?),
         _ => Err("No valid motion selection. Check the local model and resume.".into()),

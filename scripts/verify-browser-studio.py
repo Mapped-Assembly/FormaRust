@@ -4,6 +4,7 @@
 import argparse
 import hashlib
 import json
+import math
 import os
 import time
 from pathlib import Path
@@ -19,7 +20,19 @@ BRIEF = (
 )
 
 
-def checkpoint(page: Page) -> dict[str, Any]:
+XYC = (
+    "Build a mechanical XYC inspection stage with X and Y slides and a rotary C table. Stack "
+    "these parts in order from bottom to top. Start with a steel bed 560 mm wide, 420 mm high "
+    "and 24 mm thick with a 4 by 2 grid of narrow through slots. Mount a solid aluminum X "
+    "slide 300 mm wide, 400 mm high and 28 mm thick on the bed. Mount a solid steel Y slide "
+    "268 mm wide, 228 mm high and 22 mm thick on the X slide. Mount a solid brass turntable "
+    "164 mm wide, 136 mm high and 24 mm thick on the Y slide. Fit a nylon inspection tray 150 "
+    "mm wide, 120 mm high and 16 mm thick with a 4 by 3 grid of rectangular pockets on the "
+    "turntable. Align every pocket to the inspection point over the bed center."
+)
+
+
+def raw_checkpoint(page: Page) -> str:
     """Read only the checkpoint committed to IndexedDB before the current request."""
     raw = page.evaluate("""async () => {
       const db=await new Promise(r=>indexedDB.open('forma-studio-v1').onsuccess=e=>r(e.target.result));
@@ -28,7 +41,13 @@ def checkpoint(page: Page) -> dict[str, Any]:
       db.close();
       return row.checkpoint;
     }""")
-    return json.loads(raw)["state"]
+    assert isinstance(raw, str)
+    return raw
+
+
+def checkpoint(page: Page) -> dict[str, Any]:
+    """Decode persisted state without trusting the progress indicator."""
+    return json.loads(raw_checkpoint(page))["state"]
 
 
 def download(page: Page, selector: str, output: Path) -> None:
@@ -38,31 +57,33 @@ def download(page: Page, selector: str, output: Path) -> None:
     dl.value.save_as(output)
 
 
-def exercise(page: Page, app: Path, weights: Path, out: Path, interrupt: bool) -> None:
-    """Start with an empty profile, optionally reload during feature two and finish twice."""
+def exercise(page: Page, app: Path, weights: Path, out: Path, interrupt: bool, xyc: bool) -> None:
+    """Start with an empty profile, optionally reload during the final feature and finish twice."""
     page.goto(app.as_uri())
     expect(page.locator("#engine")).to_contain_text("Browser WASM")
     expect(page.locator("#brief")).to_have_value("")
     expect(page.locator("#projects option")).to_have_count(1)
     expect(page.locator("#view")).to_be_hidden()
     page.set_input_files("#gguf", weights)
-    page.fill("#brief", BRIEF)
+    page.fill("#brief", XYC if xyc else BRIEF)
     page.click("#build")
     page.wait_for_url("**#*")
     deadline = time.monotonic() + 1200
     prior = None
+    completed_parts = 4 if xyc else 1
     last = ""
     while page.inner_text("#state") != "Complete":
         status = page.inner_text("#hint")
         if (key := (page.inner_text('#calls'), status.split(' · ')[0])) != last:
-            print(page.inner_text("#calls"), status, flush=True)
+            print(page.inner_text("#calls"), page.input_value("#motion"), status, page.inner_text("#note")[:140], flush=True)
             last = key
         if page.locator("#note.error").count() or time.monotonic() > deadline:
-            (out / "stopped.json").write_text(json.dumps(checkpoint(page)))
+            (out / "stopped.json").write_text(raw_checkpoint(page))
+            page.screenshot(path=out / "error.png")
             raise AssertionError(page.inner_text("#note"))
         if interrupt and prior is None and status.startswith("feature/"):
             row = checkpoint(page)
-            if len(row["solids"]) == 1 and len(row["cad"]["state"]["attempts"]) >= 2:
+            if len(row["solids"]) == completed_parts and len(row["cad"]["state"]["attempts"]) > completed_parts:
                 prior = row
                 page.reload()
                 expect(page.locator("#resume")).to_be_visible()
@@ -71,23 +92,30 @@ def exercise(page: Page, app: Path, weights: Path, out: Path, interrupt: bool) -
                 expect(page.locator("#note.error")).to_have_count(0)
         page.wait_for_timeout(300)
     assert prior or not interrupt
-    saved = checkpoint(page)
+    raw = raw_checkpoint(page)
+    saved = json.loads(raw)["state"]
+    (out / "checkpoint.json").write_text(raw)
     if prior:
         assert prior["source"] == saved["source"]
-        assert prior["solids"][0] == saved["solids"][0]
+        assert prior["solids"] == saved["solids"][:completed_parts]
         before = prior["cad"]["state"]["attempts"]
         after = saved["cad"]["state"]["attempts"]
         assert before[-1]["outcome"] == "interrupted"
         assert before == after[:len(before)] and len(after) > len(before)
         assert all(a["task"] == before[-1]["task"] for a in after[len(before):])
-    expect(page.locator("#receipt")).to_have_text("4 / 4 actions verified")
+    expect(page.locator("#receipt")).to_have_text("13 / 13 actions verified" if xyc else "4 / 4 actions verified")
     page.screenshot(path=out / "studio.png")
-    for name in ("cad.json", "assembly.step", "source.json", "frame.json", "model.xml"):
+    for name in ("cad.json", "assembly.step", "source.json", "frame.json", "model.xml",
+                 "configuration.json", "machine-package.json", "task.json"):
         download(page, f'a[download="{name}"]', out / name)
     download(page, "#audit", out / "simulation.json")
     page.reload()
     expect(page.locator("#state")).to_have_text("Complete", timeout=90000)
     expect(page.locator("#gguf")).to_have_value("")
+    if xyc:
+        expect(page.locator("#datum")).to_be_visible()
+        expect(page.locator("#reading")).to_contain_text("C ")
+        expect(page.locator("#track i")).to_have_count(3)
     assert checkpoint(page) == saved
     page.click("#new")
     expect(page.locator("#brief")).to_have_value("")
@@ -126,17 +154,93 @@ def verify(out: Path) -> dict[str, Any]:
                 feature_attempts=frame["state"]["attempts"])
 
 
+def verify_xyc(out: Path) -> dict[str, Any]:
+    """Transform each local pocket by the measured tray pose, independent of targets."""
+    cad = json.loads((out / "cad.json").read_bytes())
+    step = (out / "assembly.step").read_bytes()
+    assert step.count(b"=MANIFOLD_SOLID_BREP(") == 5
+    assert hashlib.sha256(step).hexdigest() == cad["assembly_sha256"]
+    assert cad["motion"] == "xyc"
+    frame = json.loads((out / "frame.json").read_bytes())
+    assert frame["complete"] and frame["state"]["assembly_sha256"] == cad["assembly_sha256"]
+    assert frame["state"]["files"] == cad["component_sha256"]
+    solids = json.loads((out / "checkpoint.json").read_bytes())["state"]["solids"]
+    assert [hashlib.sha256(v.encode()).hexdigest() for v in solids] == cad["component_sha256"]
+    config = json.loads((out / "configuration.json").read_bytes())
+    for artifact in config["artifacts"]:
+        assert artifact["path"] in {"model.xml", "assembly.step", "cad.json"}
+        assert hashlib.sha256((out / artifact["path"]).read_bytes()).hexdigest() == artifact["sha256"]
+    dims = [[560, 420, 24], [300, 400, 28], [268, 228, 22], [164, 136, 24], [150, 120, 16]]
+    materials = ["steel", "aluminum", "steel", "brass", "nylon"]
+    parts = cad["features_and_mates"]
+    assert [p["component"]["dimensions_mm"] for p in parts] == dims
+    assert [p["component"]["material"] for p in parts] == materials
+    assert [len(p["features"]) for p in parts] == [8, 0, 0, 0, 12]
+    for i, (part, (w, h, t)) in enumerate(zip(parts, dims, strict=True)):
+        volume = w * h * t
+        if i:
+            parent = parts[i-1]["component"]["id"]
+            assert part["mates"][parent]["parent_face"] == "top"
+            assert part["contact_area_mm2"][parent] > 0
+        for f in part["features"]:
+            assert f["kind"] == ("through" if not i else "pocket")
+            volume -= f["width_mm"] * f["height_mm"] * f.get("depth_mm", t)
+        assert math.isclose(volume, part["volume_mm3"])
+    axes = cad["axes"]
+    assert [a["axis_id"] for a in axes] == ["x", "y", "yaw"]
+    assert [a["limit"] for a in axes] == [117, 77, 100]
+    for index in (0, 1):
+        moving = sum(p["mass_kg"] for p in cad["parts"][index+1:])
+        assert math.isclose(moving, axes[index]["moving_mass_kg"])
+    sim = json.loads((out / "simulation.json").read_bytes())
+    assert sim["report"]["status"] == "completed"
+    receipts = sim["report"]["receipts"]
+    assert len(receipts) == 13
+    errors = []
+    positions = []
+    for i, receipt in enumerate(receipts):
+        obs = receipt["observations"]
+        assert receipt["status"] == "completed" and receipt["dwell_s"] >= 0.199
+        assert obs["body:part_0:travel_mm"] < 1e-9
+        x, y = obs["body:part_4:x_mm"], obs["body:part_4:y_mm"]
+        c, s = obs["body:part_4:rotation_0"], obs["body:part_4:rotation_3"]
+        yaw = math.degrees(math.atan2(s, c))
+        positions.append([round(v, 6) for v in (x, y, yaw)])
+        assert abs(obs["body:part_1:y_mm"]) < 1e-8
+        assert abs(obs["body:part_2:rotation_0"] - 1) < 1e-8
+        assert abs(obs["body:part_3:rotation_3"] - s) < 1e-8
+        assert all(abs(obs[f"body:part_{j}:x_mm"] - x) < 1e-8 for j in (1, 2, 3))
+        assert all(abs(obs[f"body:part_{j}:y_mm"] - y) < 1e-8 for j in (2, 3))
+        if i == 12:
+            assert receipt["action_id"] == "home" and max(abs(x), abs(y), abs(yaw)) < 0.15
+            continue
+        assert receipt["action_id"] == f"align_{i+1:02}"
+        assert abs(yaw - (30 if i % 2 == 0 else -30)) < 0.15
+        u, v = parts[-1]["features"][i]["offset_mm"]
+        assert math.isclose(u, (i % 4 - 1.5) * 37.5)
+        assert math.isclose(v, (i // 4 - 1) * 40)
+        errors.append(math.hypot(x + c * u - s * v, y + s * u + c * v))
+    assert max(errors) < 0.15, errors
+    return dict(brief=XYC, assembly_sha256=cad["assembly_sha256"], engine=sim["engine"],
+                mass_kg=cad["mass_kg"], axes=axes, measured_xy_mm_c_deg=positions,
+                actions=len(receipts), max_alignment_error_mm=max(errors),
+                seconds=sim["report"]["feedback"]["time_s"],
+                feature_attempts=frame["state"]["attempts"])
+
+
 def main() -> None:
     """Run without a web server, native model process or network access."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("html", type=Path)
     parser.add_argument("gguf", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--xyc", action="store_true")
     parser.add_argument("--interrupt", action="store_true")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=False)
     requests: list[str] = []
     errors: list[str] = []
+    start = time.monotonic()
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM"),
                                      args=["--enable-unsafe-swiftshader"])
@@ -145,16 +249,18 @@ def main() -> None:
         context.on("request", lambda r: requests.append(r.url))
         page = context.new_page()
         page.on("pageerror", lambda e: errors.append(str(e)))
-        exercise(page, args.html.resolve(), args.gguf.resolve(), args.output, args.interrupt)
+        exercise(page, args.html.resolve(), args.gguf.resolve(), args.output, args.interrupt, args.xyc)
         version = browser.version
         browser.close()
     assert not errors, errors
     external = [r for r in requests if not (r.startswith("blob:") or
                 r.split("#")[0] == args.html.resolve().as_uri())]
     assert not external, external
-    result = verify(args.output)
+    result = verify_xyc(args.output) if args.xyc else verify(args.output)
     with args.gguf.open("rb") as f:
-        result.update(model_sha256=hashlib.file_digest(f, "sha256").hexdigest(),
+        result.update(html_sha256=hashlib.sha256(args.html.read_bytes()).hexdigest(),
+                      wall_seconds=round(time.monotonic()-start, 1),
+                      model_sha256=hashlib.file_digest(f, "sha256").hexdigest(),
                       chromium=version, offline=True, external_requests=external,
                       interrupted=args.interrupt, reloaded_without_model=True)
     (args.output / "results.json").write_text(json.dumps(result, indent=2) + "\n")

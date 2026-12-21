@@ -61,6 +61,10 @@ pub(super) fn write(id: &str, solid: &Solid) -> String {
 // Reserve a separate entity range per part. The final STEP can reuse the
 // accepted topology verbatim even after a restart.
 const STRIDE: usize = 1000;
+// Keep old checkpoint bytes stable. Large grids use a distinct entity range.
+fn extended_base(index: usize) -> usize {
+    1_000_000 + 5_000 * index
+}
 
 pub(super) fn render(
     id: &str,
@@ -81,7 +85,12 @@ pub(super) fn trimmed(
     holes: &[Vec<[usize; 4]>],
 ) -> String {
     let mut file = header(id);
-    file.last += STRIDE * index;
+    let large = coords.len() > 48;
+    file.last += if large {
+        extended_base(index)
+    } else {
+        STRIDE * index
+    };
     let points: Vec<_> = coords
         .iter()
         .map(|coords| {
@@ -136,7 +145,14 @@ pub(super) fn trimmed(
     }
     let shell = file.add(format!("CLOSED_SHELL('',({}))", faces.join(",")));
     let body = file.add(format!("MANIFOLD_SOLID_BREP('{id}',{shell})"));
-    debug_assert!(file.last < (index + 1) * STRIDE);
+    debug_assert!(
+        file.last
+            < if large {
+                extended_base(index + 1)
+            } else {
+                (index + 1) * STRIDE
+            }
+    );
     finish(file, &body)
 }
 
@@ -155,7 +171,10 @@ pub(super) fn bundle(parts: &[String]) -> Result<String, String> {
     let mut ids = Vec::new();
     for (i, part) in parts.iter().enumerate() {
         let start = format!("#{}=CARTESIAN_POINT(", 15 + STRIDE * i);
-        let from = part.find(&start).ok_or("Missing component geometry")?;
+        let from = part
+            .find(&start)
+            .or_else(|| part.find(&format!("#{}=CARTESIAN_POINT(", 15 + extended_base(i))))
+            .ok_or("Missing component geometry")?;
         let mut found = false;
         for line in part[from..].lines() {
             writeln!(file.text, "{line}").unwrap();

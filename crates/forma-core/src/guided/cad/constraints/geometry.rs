@@ -12,14 +12,16 @@ pub(super) enum Kind {
     Through,
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Feature {
     pub kind: Kind,
     width_mm: f64,
     height_mm: f64,
     #[serde(default)]
-    offset_mm: [f64; 2],
+    pub offset_mm: [f64; 2],
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grid: Option<super::pattern::Grid>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     depth_mm: Option<f64>,
 }
@@ -77,8 +79,8 @@ pub(super) struct Shape {
 
 impl Shape {
     pub fn build(dims: Point, features: &[Feature]) -> Result<Self, String> {
-        if features.len() > 5 {
-            return Err("At most five cuts per component".into());
+        if features.len() > 16 {
+            return Err("At most 16 cuts per component".into());
         }
         let stock = Solid::extrude(dims);
         let mut shape = Self {

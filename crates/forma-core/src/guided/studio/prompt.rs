@@ -93,6 +93,26 @@ fn repair_schema(action: &mut Value) -> std::collections::BTreeMap<String, Strin
     capabilities
 }
 
+// Compact samplers may return one reason per physical component. Collect
+// all reasons for the same positive capability before validating the scope.
+fn group_reasons(value: Value) -> Option<Value> {
+    if value.as_object()?.len() != 1 {
+        return None;
+    }
+    let mut groups = BTreeMap::<&str, Vec<&str>>::new();
+    for item in value["requested"].as_array()? {
+        let name = item["capability"].as_str()?;
+        let reason = item["reason"].as_str()?.trim();
+        if item.as_object()?.len() != 2 || reason.is_empty() {
+            return None;
+        }
+        groups.entry(name).or_default().push(reason);
+    }
+    Some(
+        json!({"requested":groups.into_iter().map(|(name,lines)|json!({"capability":name,"reason":lines.join(" ")})).collect::<Vec<_>>()}),
+    )
+}
+
 fn repair_answer(
     value: Value,
     flags: &std::collections::BTreeMap<String, String>,
@@ -172,6 +192,8 @@ pub struct Prompt {
     extra: Option<Vec<String>>,
     repair: Option<BTreeMap<String, String>>,
     graph: bool,
+    serial: bool,
+    compact: bool,
     sources: Vec<Value>,
 }
 
@@ -226,8 +248,22 @@ impl Prompt {
                 }
             }
         }
+        // Decomposition binds every measured sentence to a part. Avoid asking
+        // the small sampler to transcribe the entire BOM into each context field.
+        if compact && action["task_id"] == "context/mechanical" {
+            let fields = &mut action["response_schema"]["properties"]["context"]["properties"];
+            for key in [
+                "geometric_requirements",
+                "manufacturing_constraints",
+                "loads",
+            ] {
+                fields[key]["maxItems"] = json!(1);
+            }
+            action["instructions"]=json!("Summarize the whole machine. Use a short phrase for scope and one short quotation per field. For unspecified loads or manufacturing constraints use unknown. The next task handles the individual pieces.");
+        }
+        let serial = action["inputs"]["serial_stage"] == true;
         let mut sources = vec![];
-        if compact && action["kind"] == "decompose" {
+        if (compact || serial) && action["kind"] == "decompose" {
             // Copying a long sentence token by token is both slow and ambiguous on
             // small samplers. Have the model name the measured pieces in order.
             let options = &action["response_schema"]["properties"]["components"]["items"]
@@ -246,7 +282,9 @@ impl Prompt {
                 let count = sources.len();
                 let labels = (1..=count).collect::<Vec<_>>();
                 let piece = json!({"type":"integer","enum":labels});
-                let edges = if count == 2 {
+                let edges = if serial {
+                    json!({"base_piece":{"type":"integer","enum":[1,count]}})
+                } else if count == 2 {
                     json!({"base_piece":piece})
                 } else {
                     json!({"mounts":{"type":"array","minItems":count-1,"maxItems":32,"items":{"type":"object","properties":{"parent":piece,"child":piece},"required":["parent","child"],"additionalProperties":false}}})
@@ -277,6 +315,9 @@ impl Prompt {
                     .map(|(n, line)| json!({"number":n,"source":line}))
                     .collect::<Vec<_>>());
                 action["instructions"]=json!("Choose the supporting base by piece number. Give each numbered piece in order a short lowercase noun id and only its material name. For mounts use parent and child piece numbers. The parent supports the child.");
+                if serial {
+                    action["instructions"]=json!("Identify the stationary bed at either end of this ordered stack. Return its piece number as base_piece. Name each piece with its role and give its material. Each piece mounts on the preceding one starting at the bed.");
+                }
             } else {
                 sources.clear()
             }
@@ -286,6 +327,11 @@ impl Prompt {
             && (compact || action["findings"].as_array().is_some_and(|f| !f.is_empty())))
         .then(|| repair_schema(&mut action));
         if compact && repair.is_some() {
+            if action["inputs"]["serial_stage"] == true {
+                // This Studio profile represents a structure and its motion.
+                // Other requests must still pass registry validation.
+                action["response_schema"]["properties"]["requested"]["maxItems"] = json!(2);
+            }
             action["instructions"]=json!("Select each requested engineering capability ONCE for the entire project. Never repeat a capability. Example: a passive mechanical device needs physical_structure. Give a short reason.");
         }
         let mut request = json!({
@@ -318,6 +364,8 @@ impl Prompt {
             extra,
             repair,
             sources,
+            serial,
+            compact,
             graph: action["kind"] == "decompose",
         }
     }
@@ -327,6 +375,8 @@ impl Prompt {
             extra,
             repair,
             graph,
+            compact,
+            serial,
             sources,
             ..
         } = self;
@@ -343,7 +393,18 @@ impl Prompt {
             let mut mounts = vec![];
             let mut components = vec![];
             // Two connected parts have a single edge. The model chooses its direction.
-            let edges = if parts.len() == 2 {
+            let edges = if serial {
+                let mut order = (1..=parts.len()).collect::<Vec<_>>();
+                if value["base_piece"] == parts.len() {
+                    order.reverse()
+                } else if value["base_piece"] != 1 {
+                    return Outcome::Malformed;
+                }
+                order
+                    .windows(2)
+                    .map(|p| json!({"parent":p[0],"child":p[1]}))
+                    .collect()
+            } else if parts.len() == 2 {
                 let Some(base) = value["base_piece"].as_u64().filter(|v| (1..=2).contains(v))
                 else {
                     return Outcome::Malformed;
@@ -377,6 +438,12 @@ impl Prompt {
             normalize_names(&mut value);
         }
         let value = if let Some(flags) = repair {
+            if compact {
+                let Some(normalized) = group_reasons(value) else {
+                    return Outcome::Malformed;
+                };
+                value = normalized;
+            }
             let Some(answer) = repair_answer(value, &flags) else {
                 return Outcome::Malformed;
             };
@@ -394,12 +461,29 @@ impl Prompt {
 }
 /// Ask for a supported motion profile.
 pub fn motion_task(brief: &str) -> Value {
+    // Preserve a named axis set when the brief explicitly asks for XYC.
+    // A prefix match on "xy" can otherwise silently drop the rotary drive.
+    let options = if brief
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .any(|word| word.eq_ignore_ascii_case("xyc"))
+    {
+        json!(["xyc", "unsupported"])
+    } else {
+        json!(["linear", "index", "inspection", "xyc", "xy", "unsupported"])
+    };
     json!({"kind":"motion","inputs":{"brief":brief},"findings":[],
-        "instructions":"Choose the requested machine test. linear = a translating carriage on a fixed bed. index = a rotating table on a stationary base. inspection = rotate an entire rigid product for inspection. unsupported = any other moving mechanism, including multi-axis systems. Return only the matching motion.",
-        "response_schema":{"type":"object","properties":{"motion":{"type":"string","enum":["linear","index","inspection","unsupported"]}},"required":["motion"],"additionalProperties":false}})
+        "instructions":"Choose the requested machine test. linear = a translating carriage on a fixed bed. index = a rotating table on a stationary base. inspection = rotate an entire rigid product for inspection. xy = stacked X and Y slides. xyc = X and Y slides with a rotary C table. unsupported = any other mechanism. Return only the matching motion.",
+        "response_schema":{"type":"object","properties":{"motion":{"type":"string","enum":options}},"required":["motion"],"additionalProperties":false}})
 }
 /// Narrow only missing dimensions. Fixed dimensions stay with the guided validator.
 pub fn envelope(motion: Motion, action: &mut Value) {
+    if matches!(
+        action["kind"].as_str(),
+        Some("select_domains" | "decompose")
+    ) && matches!(motion, Motion::Xy | Motion::Xyc)
+    {
+        action["inputs"]["serial_stage"] = json!(true);
+    }
     if action["kind"] != "refine_specification" {
         return;
     }
@@ -444,7 +528,7 @@ pub fn constrain(motion: Motion, index: usize, action: &mut Value) {
         .iter()
         .any(|word| source.contains(word));
     let fields = &mut action["response_schema"]["properties"];
-    if motion != Motion::Inspection && index == 1 {
+    if (motion != Motion::Inspection && index == 1) || matches!(motion, Motion::Xy | Motion::Xyc) {
         if let Some(parents) = fields["mates"]["properties"].as_object_mut() {
             for mate in parents.values_mut() {
                 *mate = json!({"type":"object","properties":{"parent_face":{"type":"string","enum":["top"]},"child_face":{"type":"string","enum":["bottom"]}},"required":["parent_face","child_face"],"additionalProperties":false});
@@ -555,6 +639,28 @@ mod stage_tests {
         assert_eq!(
             pocket["response_schema"]["properties"]["features"]["maxItems"],
             5
+        );
+    }
+}
+
+#[cfg(test)]
+mod serial_tests {
+    use super::*;
+    #[test]
+    fn repeated_capability_reasons_are_checked_before_grouping() {
+        let items = json!({"requested":[{"capability":"physical_structure","reason":"bed"},{"capability":"physical_structure","reason":"tray"}]});
+        let grouped = group_reasons(items.clone()).unwrap();
+        assert_eq!(grouped["requested"][0]["reason"], "bed tray");
+        let mut broken = items;
+        broken["requested"][0]["reason"] = json!("");
+        assert!(group_reasons(broken).is_none());
+    }
+    #[test]
+    fn explicit_rotary_axis_is_not_optional() {
+        let task = motion_task("Build a precision XYC stage");
+        assert_eq!(
+            task["response_schema"]["properties"]["motion"]["enum"],
+            json!(["xyc", "unsupported"])
         );
     }
 }

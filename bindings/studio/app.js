@@ -5,6 +5,7 @@ import { makeViewer } from './viewer.js';
 const $ = (id) => document.getElementById(id);
 const example =
   'Design a mechanical linear positioning stage. Start with a solid steel base 260 mm wide, 110 mm high and 16 mm thick. Mount an aluminum carriage 100 mm wide, 80 mm high and 22 mm thick on the top face of the base with a shallow rectangular pocket. Centre the carriage on the base.';
+const inspection = 'Build a mechanical XYC inspection stage with X and Y slides and a rotary C table. Stack these parts in order from bottom to top. Start with a steel bed 560 mm wide, 420 mm high and 24 mm thick with a 4 by 2 grid of narrow through slots. Mount a solid aluminum X slide 300 mm wide, 400 mm high and 28 mm thick on the bed. Mount a solid steel Y slide 268 mm wide, 228 mm high and 22 mm thick on the X slide. Mount a solid brass turntable 164 mm wide, 136 mm high and 24 mm thick on the Y slide. Fit a nylon inspection tray 150 mm wide, 120 mm high and 16 mm thick with a 4 by 3 grid of rectangular pockets on the turntable. Align every pocket to the inspection point over the bed center.';
 let id = location.hash.slice(1);
 const names = [
   'machine-package.json',
@@ -17,7 +18,7 @@ const names = [
 let viewer,
   runtime,
   files,
-  axis,
+  axes,
   actionIds,
   previous,
   ready = false;
@@ -42,7 +43,7 @@ function open(key) {
 $('new').onclick = () => open('');
 $('projects').onchange = (e) => open(e.target.value);
 $('example').onclick = () => {
-  $('brief').value = example;
+  $('brief').value = ['', 'xyc'].includes($('motion').value) ? inspection : example;
   $('brief').focus();
 };
 $('revise').onclick = () => {
@@ -52,6 +53,7 @@ $('revise').onclick = () => {
 $('design').onsubmit = async (e) => {
   e.preventDefault();
   $('build').disabled = true;
+  $('saved').hidden = true;
   try {
     const project = await host.start($('brief').value.trim(), $('motion').value);
     if (!host.embedded) return open(project.id);
@@ -96,7 +98,9 @@ function components(parts) {
     d.textContent =
       p.component.dimensions_mm.join(' × ') +
       ' mm · ' +
-      (p.features.map((f) => f.kind).join(', ') || 'solid');
+      (p.features.length > 2 && p.features.every((f) => f.kind === p.features[0].kind)
+        ? p.features.length + (p.features[0].kind === 'pocket' ? ' pockets' : ' through cuts')
+        : p.features.map((f) => f.kind).join(', ') || 'solid');
     b.append(d);
     b.disabled = !ready;
     b.onclick = () => {
@@ -149,12 +153,16 @@ async function load() {
   files = new Map(await Promise.all(names.map(async (name) => [name, await host.bytes(id, name)])));
   const decode = (name) => JSON.parse(new TextDecoder().decode(files.get(name)));
   const report = decode('cad.json');
-  axis = decode('configuration.json').definition.axes[0];
+  axes = decode('configuration.json').definition.axes;
+  $('track').replaceChildren(...axes.map(() => document.createElement('i')));
   actionIds = decode('task.json').actions.map((a) => a.action_id);
   $('downloads').hidden = false;
   for (const [name, label] of [
     ['assembly.step', 'STEP'],
     ['model.xml', 'MJCF'],
+    ['machine-package.json', 'Actions'],
+    ['configuration.json', 'Drives'],
+    ['task.json', 'Task'],
     ['cad.json', 'CAD audit'],
     ['source.json', 'Plan'],
     ['frame.json', 'Features'],
@@ -195,7 +203,7 @@ async function load() {
   $('note').textContent =
     'STEP verified · Review the model’s dimensions, materials and motion assumptions before use.';
   $('view').hidden = false;
-  viewer = makeViewer($('view'));
+  viewer = makeViewer($('view'), actionIds[0].startsWith('align_') ? $('datum') : null);
   await reset();
   $('tools').hidden = $('caption').hidden = false;
   $('welcome').hidden = true;
@@ -222,14 +230,14 @@ function paint() {
       f = snap.feedback;
     if (previous !== snap.status + f.time_s) {
       previous = snap.status + f.time_s;
-      const end = snap.status === 'completed',
-        v = f.positions[axis.axis_id];
+      const end = snap.status === 'completed';
       $('time').textContent = f.time_s.toFixed(3) + ' s';
-      $('reading').textContent =
-        axis.label + '  ' + v.toFixed(2) + (axis.unit === 'mm' ? ' mm' : '°');
-      $('track').firstElementChild.style.left =
-        Math.max(0, Math.min(100, (100 * (v - axis.minimum)) / (axis.maximum - axis.minimum))) +
-        '%';
+      $('reading').textContent = axes.map((axis, i) => {
+        const v = f.positions[axis.axis_id];
+        const fraction = Math.max(0, Math.min(1, (v - axis.minimum) / (axis.maximum - axis.minimum)));
+        $('track').children[i].style.left = (100 * (i + fraction) / axes.length) + '%';
+        return axis.label + ' ' + v.toFixed(2) + (axis.unit === 'mm' ? ' mm' : '°');
+      }).join('  ·  ');
       $('receipt').textContent =
         snap.receipts.length + ' / ' + actionIds.length + ' actions verified';
       $('state').textContent = end
@@ -278,6 +286,18 @@ async function init() {
   if (id) {
     await show();
   } else {
+    if (host.importSaved && $('saved-machine')) {
+      $('saved').hidden = false;
+      $('saved').onclick = async () => {
+        $('saved').disabled = true;
+        try {
+          open(await host.importSaved());
+        } catch (e) {
+          fail(e);
+          $('saved').disabled = false;
+        }
+      };
+    }
     $('brief').value = sessionStorage.getItem('draft') || '';
     sessionStorage.removeItem('draft');
   }

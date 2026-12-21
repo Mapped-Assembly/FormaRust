@@ -24,4 +24,4 @@ if ! check_notices >/dev/null 2>&1; then
     done
     check_notices
 fi
-node bindings/studio/build.mjs "${1:-target/forma-studio.html}"
+node bindings/studio/build.mjs "${1:-target/forma-studio.html}" "${2:-}"

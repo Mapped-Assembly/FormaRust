@@ -1,5 +1,5 @@
 // Studio orthographic CAD viewer. Render only runtime material cells and a reference grid.
-export function makeViewer(canvas) {
+export function makeViewer(canvas, datum) {
   const gl = canvas.getContext('webgl2', {
     alpha: false,
     antialias: true,
@@ -154,6 +154,7 @@ export function makeViewer(canvas) {
     zoom = 1,
     pan = [0, 0],
     focusZ = 0,
+    surfaceZ = 0,
     factor,
     selected;
   function build(m, home) {
@@ -174,6 +175,7 @@ export function makeViewer(canvas) {
       hi = Math.max(hi, p[2] + h[2]);
     }
     factor = 960 / Math.max(2 * radius, hi - lo);
+    surfaceZ = hi * factor;
     focusZ = ((lo + hi) * factor) / 2;
     floor = lo * factor - 2;
   }
@@ -244,6 +246,13 @@ export function makeViewer(canvas) {
       ),
     );
     const cam = camera(az, el, focus, span, (span * H) / W);
+    // Project the fixed inspection axis at the uppermost CAD surface.
+    if (datum) {
+      const m = cam.matrix;
+      datum.hidden = false;
+      datum.style.left = (50 * (1 + m[8] * surfaceZ + m[12])) + '%';
+      datum.style.top = (50 * (1 - m[9] * surfaceZ - m[13])) + '%';
+    }
     for (const program of [shadow, main]) {
       const sh = program === shadow;
       gl.bindFramebuffer(gl.FRAMEBUFFER, sh ? fb : null);

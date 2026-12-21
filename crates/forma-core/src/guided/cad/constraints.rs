@@ -1,6 +1,8 @@
 //! Incremental rigid face mates over the 24 proper orthogonal orientations.
 //! Each component is solved against all its parents and all occupied material.
+mod axes;
 mod geometry;
+mod pattern;
 mod rotary;
 use super::{cross, step, sub, Component, Point, Run};
 use geometry::{Block, Feature, Kind, Shape};
@@ -308,11 +310,18 @@ impl Assembly {
                     .remove("depth_mm");
             }
         }
+        let grid = pattern::Grid::requested(&source);
+        if let Some(g) = grid {
+            cuts = g.schema(p.dimensions_mm, pocket);
+        }
         let schema = json!({"type":"object","additionalProperties":false,"required":["mates","features"],
             "properties":{"mates":{"type":"object","properties":mates,"required":p.supports,"additionalProperties":false},
                 "features":cuts}});
         let mut inputs = json!({"component":p.id,"source":self.sources[i],"supports":p.supports});
-        if !plain {
+        if grid.is_some() {
+            inputs["stock_mm"] = json!([w, h, t]);
+            inputs["grid"] = json!(grid);
+        } else if !plain {
             let mut sizes = json!({"width_mm":w*0.5,"height_mm":h*0.5});
             if !through || pocket {
                 sizes["depth_mm"] = json!(t * 0.25)
@@ -321,7 +330,7 @@ impl Assembly {
         }
         Some(
             json!({"task_id":format!("feature/{}",p.id),"kind":"solve_component",
-            "instructions":"Describe this component only. Output one mate per support. Copy the parent face from the source. Default to child_face bottom. Omit offsets and turns unless requested. For a solid use features: []. Otherwise use the suggested_cut dimensions for a single centered opening or pocket unless specified. Stock dimensions are not cut dimensions. Omit depth for a through opening.",
+            "instructions":"Describe this component only. Output one mate per support. Copy the parent face from the source. Default to child_face bottom. Omit offsets and turns unless requested. For a solid use features: []. Otherwise use the suggested_cut dimensions for a single centered opening or pocket unless specified. Stock dimensions are not cut dimensions. For a grid, choose one repeated tool sized to a single cell. Omit depth for a through opening.",
             "inputs":inputs,"response_schema":schema}),
         )
     }
@@ -386,6 +395,11 @@ impl Assembly {
             ));
         }
         let source = self.sources[i].to_lowercase();
+        let features = pattern::expand(
+            features,
+            part.dimensions_mm,
+            pattern::Grid::requested(&source),
+        )?;
         if outward_cut(&source) && mates.values().any(|m| m.child_face != Face::Bottom) {
             return Err("Use child_face bottom to leave the cut exposed".into());
         }
@@ -480,6 +494,68 @@ mod tests {
     }
     fn plain(mates: Value) -> Value {
         json!({"mates":mates,"features":[]})
+    }
+
+    #[test]
+    fn grid_cut_retries_without_replacing_preceding_geometry() {
+        let mut a = scene(vec![
+            part("base", [160., 160., 10.], &[]),
+            part("rack", [80., 80., 10.], &["base"]),
+        ]);
+        a.sources[1] = "4 by 4 grid of pockets".into();
+        a.accept(&plain(json!({}))).unwrap();
+        let first = a.step(0).unwrap();
+        let mut proposal = json!({"mates":{"base":{"parent_face":"top"}},"features":[
+            {"kind":"pocket","width_mm":20,"height_mm":10,"depth_mm":6,"grid":{"columns":4,"rows":4}}]});
+        assert!(a.accept(&proposal).is_err());
+        proposal["features"][0]["width_mm"] = json!(10);
+        proposal["features"][0]["grid"]["rows"] = json!(100);
+        assert!(a.accept(&proposal).is_err());
+        proposal["features"][0]["grid"]["rows"] = json!(4);
+        let record = a.accept(&proposal).unwrap();
+        assert_eq!(record["features"].as_array().unwrap().len(), 16);
+        assert_eq!(record["features"][15]["offset_mm"], json!([30., 30.]));
+        assert_eq!(record["volume_mm3"], 54400.);
+        assert_eq!(first, a.step(0).unwrap());
+        let step = a.assemble(&[first, a.step(1).unwrap()]).unwrap();
+        let mut ids = std::collections::BTreeSet::new();
+        for line in step.lines().filter(|s| s.starts_with('#')) {
+            assert!(ids.insert(line.split_once('=').unwrap().0));
+        }
+        assert_eq!(step.matches("=MANIFOLD_SOLID_BREP(").count(), 2);
+    }
+
+    #[test]
+    fn orthogonal_slides_carry_only_their_descendants() {
+        let stage = |table: f64| {
+            let mut a = scene(vec![
+                part("bed", [360., 220., 20.], &[]),
+                part("x", [200., 200., 20.], &["bed"]),
+                part("y", [180., 120., 20.], &["x"]),
+                part("table", [table, 80., 15.], &["y"]),
+            ]);
+            a.accept(&plain(json!({}))).unwrap();
+            for parent in ["bed", "x", "y"] {
+                a.accept(&plain(json!({(parent):{"parent_face":"top"}})))
+                    .unwrap();
+            }
+            a
+        };
+        let a = stage(80.);
+        let (xml, r) = a.motion_model(Motion::Xyc).unwrap();
+        assert_eq!(xml.matches("<joint ").count(), 3);
+        assert_eq!(r["axes"][0]["limit"], 72.);
+        assert_eq!(r["axes"][1]["limit"], 36.);
+        let delta = r["axes"][0]["moving_mass_kg"].as_f64().unwrap()
+            - r["axes"][1]["moving_mass_kg"].as_f64().unwrap();
+        assert!((delta - r["parts"][1]["mass_kg"].as_f64().unwrap()).abs() < 1e-10);
+        let (xml, xy) = a.motion_model(Motion::Xy).unwrap();
+        assert!(!xml.contains("hinge"));
+        assert_eq!(xy["axes"].as_array().unwrap().len(), 2);
+        assert!(stage(100.)
+            .motion_model(Motion::Xyc)
+            .unwrap_err()
+            .contains("swept diameter"));
     }
 
     #[test]
