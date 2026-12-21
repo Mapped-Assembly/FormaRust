@@ -1,4 +1,5 @@
 //! CLI conversion and local HTTP entry point.
+mod guided;
 mod http;
 #[cfg(feature = "mujoco")]
 mod physics;
@@ -122,6 +123,9 @@ async fn serve(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
 /// Preserve the existing import/validation CLI while exposing the service.
 async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().is_some_and(|s| s == "guided") {
+        return guided::cli(&args[1..]);
+    }
     if args.first().is_some_and(|s| s == "package") {
         return scene_package::cli(&args[1..]).map_err(Into::into);
     }

@@ -1,0 +1,5 @@
+{"dispatch":"select_domains","model":"qwen-local","submission":"502b7ba143e5b1ac5a7f3e33a5d29fef907aa5bbf5c4872eabebcc1325e11a32:0"}
+{"dispatch":"provide_context","model":"qwen-local","submission":"32215cde5841cd8103ad7abbd22c7842fe6640287573c5254e800cdd3ee04c82:1"}
+{"dispatch":"author_artifact","model":"qwen-local","submission":"05262d7fbed5f4880b0dd79320e4da4a8cfad09c72f99cf5200c2c6803ee10b7:2"}
+curl: (28) Operation timed out after 10002 milliseconds with 0 bytes received
+{"dispatch":"author_artifact","model":"qwen-local","submission":"05262d7fbed5f4880b0dd79320e4da4a8cfad09c72f99cf5200c2c6803ee10b7:3"}

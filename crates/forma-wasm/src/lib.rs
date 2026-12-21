@@ -572,3 +572,27 @@ impl Lifecycle {
 pub fn factory(input: &str) -> String {
     forma_core::factory::run_json(input)
 }
+
+/// Inspect or answer a guided turn offline. Only the journal is authoritative.
+#[wasm_bindgen]
+pub fn guided_turn(
+    checkpoint: &str,
+    submission: Option<String>,
+    recover: bool,
+) -> Result<String, JsValue> {
+    let turn = serde_json::from_str(checkpoint).map_err(js_error)?;
+    let mut run = forma_core::guided::Run::restore(&turn).map_err(js_error)?;
+    if recover {
+        let id = run
+            .inflight()
+            .ok_or_else(|| js_error("No interrupted inference"))?
+            .to_owned();
+        run.finish(&id, forma_core::guided::Outcome::Interrupted)
+            .map_err(js_error)?;
+    }
+    if let Some(answer) = submission {
+        run.submit(&serde_json::from_str(&answer).map_err(js_error)?)
+            .map_err(js_error)?;
+    }
+    serde_json::to_string(&run.turn()).map_err(js_error)
+}

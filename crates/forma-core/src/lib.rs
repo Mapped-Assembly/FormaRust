@@ -8,6 +8,7 @@ pub mod execution;
 pub mod factory;
 mod frames;
 pub mod grasp;
+pub mod guided;
 pub mod html;
 pub mod ik;
 pub mod jobs;
