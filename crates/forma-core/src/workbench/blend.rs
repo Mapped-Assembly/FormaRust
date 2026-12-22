@@ -4,6 +4,10 @@ use super::*;
 use kernel::Solid;
 use spline::{Patch, Skin};
 mod corner;
+mod fit;
+mod free;
+mod network;
+mod pipe;
 mod rail;
 pub(crate) mod shell;
 mod turn;
@@ -11,6 +15,69 @@ use shell::*;
 const RIM: usize = 100_000;
 const BALL: usize = 200_000;
 const RAIL: usize = 300_000;
+
+const NETWORK: usize = 400_000;
+const PIPE: usize = 500_000;
+const FREE: usize = 600_000;
+
+pub(super) struct SupportSet {
+    pub frame: Solid,
+    body: Source,
+}
+enum Source {
+    Network(network::Network),
+    Pipe(pipe::Joint),
+    Free(Box<free::Pair>),
+}
+impl SupportSet {
+    fn new(body: Source) -> Self {
+        Self {
+            body,
+            frame: Solid {
+                origin: [0.; 3],
+                axes: BASIS,
+                layers: vec![],
+            },
+        }
+    }
+    pub fn network(mesh: &Mesh) -> Option<Self> {
+        network::Network::read(mesh).map(|n| Self::new(Source::Network(n)))
+    }
+    pub fn pipe(a: &Body, b: &Body) -> Option<Self> {
+        pipe::Joint::read(a, b).map(|j| Self::new(Source::Pipe(j)))
+    }
+    pub fn free(a: &Body, b: &Body, mode: Mode) -> Option<(Self, Mesh, Skin)> {
+        if mode == Mode::Cut {
+            let joint = pipe::Joint::hollow(a.support.as_ref()?, b.support.as_ref()?)?;
+            let shell = joint.blend(0.).ok()?;
+            let candidate = Self::new(Source::Pipe(joint));
+            let mesh = shell.mesh(&candidate.frame).ok()?;
+            return Some((candidate, mesh, Skin::Blend(shell)));
+        }
+        let (p, frame) = free::Pair::read(a, b, mode)?;
+        let shell = p.blend(0., 0.).ok()?;
+        let mesh = shell.mesh(&frame).ok()?;
+        Some((
+            Self {
+                frame,
+                body: Source::Free(Box::new(p)),
+            },
+            mesh,
+            Skin::Blend(shell),
+        ))
+    }
+    pub fn targets(&self, picks: &mut Picks) -> R<()> {
+        match &self.body {
+            Source::Network(n) => n.targets(&self.frame, picks),
+            Source::Pipe(j) => j.targets(&self.frame, picks)?,
+            Source::Free(p) => p.targets(&self.frame, picks)?,
+        }
+        Ok(())
+    }
+    pub fn fitted(&self) -> bool {
+        matches!(self.body, Source::Free(_) | Source::Pipe(_))
+    }
+}
 
 // Store local support geometry and accepted laws. Later features re-trim
 // the original faces together, never offset the sampled display mesh.
@@ -139,6 +206,19 @@ pub(super) fn resolve(body: &Body, index: usize, saved: Option<&str>) -> R<(usiz
 pub(super) fn build(body: &Body, index: usize, r: f64, end: f64) -> R<(Mesh, (Skin, Solid))> {
     positive(r)?;
     positive(end)?;
+    if index >= NETWORK {
+        let support = body.support.as_ref().ok_or("Missing blend supports")?;
+        let shell = match &support.body {
+            Source::Free(p) => p.blend(r, end)?,
+            _ if r != end => return Err("Use one ball radius across a connected network".into()),
+            Source::Network(n) => n.blend(r)?,
+            Source::Pipe(j) => j.blend(r)?,
+        };
+        return Ok((
+            shell.mesh(&support.frame)?,
+            (Skin::Blend(shell), support.frame.clone()),
+        ));
+    }
     let (mut chain, s) = match &body.patch {
         Some((Skin::Blend(shell), s)) => (shell.1.clone().ok_or("No remaining blend support")?, s),
         Some((Skin::Roof(p), s)) => (

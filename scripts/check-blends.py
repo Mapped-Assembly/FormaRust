@@ -21,12 +21,125 @@ from OCP.TopoDS import TopoDS
 from OCP.gp import gp_Pnt, gp_Vec
 
 CASES = ("boss", "variable", "bore", "junction", "corner", "rail",
-         "oblique", "ring-chain", "rail-chain", "ridge", "valley")
+         "oblique", "ring-chain", "rail-chain", "ridge", "valley",
+         "network", "crown", "trough", "tee", "cross", "passage")
 TOL = 1e-7
+
+
+def quadrature() -> Iterator[tuple[float, float]]:
+    """Return Gauss-Legendre nodes and weights on [0, 1]."""
+    order = 24
+    for j in range(order):
+        x = math.cos(math.pi * (j + .75) / (order + .5))
+        for _ in range(8):
+            a, b = 1., x
+            for k in range(2, order+1):
+                a, b = b, ((2*k-1)*x*b-(k-1)*a)/k
+            derivative = order*(a-x*b)/(1-x*x)
+            x -= b/derivative
+        yield (1+x)/2, 1/((1-x*x)*derivative**2)
+
+
+def branch_volume(main: float, arm: float, count: int) -> float:
+    """Integrate x times projected area over the ports and saddle.
+
+    Remove the elliptical footprint on the main cylinder. Integrate the
+    rolling surface directly on ball directions, independent of STEP.
+    """
+    ball = 2.
+    k = (arm+ball)/(main+ball)
+    ay, az = k*main, arm+ball
+    delta = math.pi*arm*arm*30
+    nodes = list(quadrature())
+    for t, w in nodes:
+        theta = math.pi*t/2
+        c, s = math.cos(theta), math.sin(theta)
+        w *= 2*math.pi
+        delta -= w*ay*az*c*c*math.sqrt(main*main-(ay*s)**2)
+        h = math.sqrt(1-(k*c)**2)
+        n, b = gp_Vec(h, k*c, 0), gp_Vec(0, c, s)
+        dn, db = gp_Vec(k*k*c*s/h, -k*s, 0), gp_Vec(0, -s, c)
+        center_rate = gp_Vec((main+ball)*dn.X(), -az*s, az*c)
+        for u, weight in nodes:
+            direction = n.Scaled(1-u).Added(b.Scaled(u))
+            normal = direction.Normalized()
+            scale = -ball/direction.Magnitude()
+            dv = dn.Scaled(1-u).Added(db.Scaled(u))
+            du = b.Subtracted(n)
+            a = dv.Subtracted(normal.Scaled(normal.Dot(dv))).Scaled(scale).Added(center_rate)
+            d = du.Subtracted(normal.Scaled(normal.Dot(du))).Scaled(scale)
+            delta += w*weight*((main+ball)*h-ball*normal.X())*a.Crossed(d).X()
+    return math.pi*main**2*50+count*delta
+
+
+def graph(t: float, y: float, first: bool) -> tuple[float, float, float]:
+    """Evaluate the analytic test roof and its X and Y derivatives."""
+    v = 1-t
+    h = 16*v**3+69*t*v*v+45*t*t*v+18*t**3
+    q = 10*v**3+39*t*v*v+33*t*t*v+14*t**3
+    dh = (7*v*v-16*t*v+3*t*t)/20
+    dq = (3*v*v-4*t*v+3*t*t)/20
+    m, bend = (.52, .06) if first else (-.4, .11)
+    d = bend+.06*t
+    y2 = (y/24)**2+(1-y/24)**2
+    return h+m*(y-q)+d*y2, dh-m*dq+.001*y2, m+d*(y/12-1)/12
+
+
+def graph_volume(ridge: bool) -> float:
+    """Integrate the two quadratic flanks and a circular segment."""
+    sign = -1 if ridge else 1
+    volume = 0.
+    for t, w in quadrature():
+        radius = 2+2*t
+        center = 12.
+        for _ in range(10):
+            offsets = []
+            for first in (ridge, not ridge):
+                y = center
+                for _ in range(12):
+                    slope = graph(t, y, first)[2]
+                    y = center+sign*radius*slope/math.hypot(1, slope)
+                offsets.append((y, graph(t, y, first)[0]+sign*radius/math.hypot(1, slope), slope))
+            (a, z1, m1), (b, z2, m2) = offsets
+            center -= (z1-z2)/(m1-m2)
+        assert abs(z1-z2) < 1e-10 and a < b
+        area = 0.
+        for start, end, first in ((0., a, ridge), (b, 24., not ridge)):
+            area += (end-start)*sum(weight*graph(t, y, first)[0] for weight, y in
+                                    ((1, start), (4, (start+end)/2), (1, end)))/6
+        area += (b-a)*z1
+        for y, factor in ((b, -sign), (a, sign)):
+            x = y-center
+            area += factor*(x*math.sqrt(radius**2-x*x)+radius**2*math.asin(x/radius))/2
+        volume += 60*w*area
+    return volume
+
+
+def network_volume() -> float:
+    """Steiner formula for the ball dilation of the inset frustum."""
+    r, taper = 2., .25
+    scale = math.hypot(1, taper)
+    width, depth = (size-2*r*(scale+taper) for size in (40, 30))
+    h = 20-2*r
+    top, back = width-2*taper*h, depth-2*taper*h
+    core = h*(width*depth+(width+top)*(depth+back)+top*back)/6
+    area = width*depth+top*back+h*scale*(width+top+depth+back)
+    angle = math.acos(taper/scale)
+    mean = ((width+depth)*(math.pi-angle)+(top+back)*angle
+            + 2*h*math.sqrt(1+2*taper**2)*math.acos((taper/scale)**2))
+    return core+r*area+r*r*mean+4*math.pi*r**3/3
+
 
 
 def volume(name: str) -> float:
     """Integrate the removed or added quarter-round sections analytically."""
+    if name == "network":
+        return network_volume()
+    if name in ("crown", "trough"):
+        return graph_volume(name == "crown")
+    if name in ("tee", "cross", "passage"):
+        total = branch_volume(12, 5, 2 if name == "cross" else 1)
+        return total - branch_volume(10, 3, 1) if name == "passage" else total
     area = 1 - math.pi / 4
     moment = 5 / 6 - math.pi / 4
     if name == "oblique":
@@ -101,7 +214,67 @@ def check(path: Path, name: str) -> dict[str, Any]:
     splines = [s for s in surfaces if s.GetType() == GeomAbs_BSplineSurface]
     errors: list[float] = []
     tangency: list[float] = []
-    if name in ("corner", "oblique"):
+    if name == "network":
+        balls = [s.Sphere() for s in surfaces if s.GetType() == GeomAbs_Sphere]
+        assert len(balls) == 8 and len(splines) == 12
+        errors.extend(abs(ball.Radius()-2) for ball in balls)
+        for s in splines:
+            for u in (0., 1.):
+                ball = min(balls, key=lambda b: s.Value(u, .5).Distance(b.Location()))
+                for j in range(17):
+                    pt, normal = sample(s, u, j/16)
+                    radial = gp_Vec(ball.Location(), pt)
+                    errors.append(abs(radial.Magnitude()-2))
+                    tangency.append(normal.Crossed(radial.Normalized()).Magnitude())
+    elif name in ("crown", "trough"):
+        arcs = [s for s in splines if s.VDegree() == 2]
+        assert len(arcs) >= 2
+        for s in arcs:
+            for i in range(17):
+                u = i/16
+                a, b, c = [s.Value(u, v) for v in (0., .5, 1.)]
+                t = a.X()/60
+                twice_area = gp_Vec(a, b).Crossed(gp_Vec(a, c)).Magnitude()
+                radius = a.Distance(b)*b.Distance(c)*c.Distance(a)/(2*twice_area)
+                errors.append(abs(radius-2-2*t))
+                for v in (0., 1.):
+                    pt, n = sample(s, u, v)
+                    h, dx, dy = graph(t, pt.Y(), (name == "crown") == (v == 0))
+                    assert abs(pt.Z()-h) < 2e-6
+                    tangency.append(n.Crossed(gp_Vec(-dx, -dy, 1).Normalized()).Magnitude())
+    elif name in ("tee", "cross", "passage"):
+        samples: set[tuple[int, int]] = set()
+        for s in splines:
+            if s.UDegree() != 6 or s.VDegree() != 2:
+                continue
+            x, y, z = s.Value(.5, 1).Coord()
+            x0, y0, _ = s.Value(.5, 0).Coord()
+            if abs(math.hypot(x, y)-math.hypot(x0, y0)) < .05:
+                continue  # cylinder panel
+            main = 12 if math.hypot(x0, y0) > 11 else 10
+            arm = main-7
+            samples.add((main, 1 if x > 0 else -1))
+            for j in range(9):
+                u = j/8
+                a, b, c = [s.Value(u, v) for v in (0., .5, 1.)]
+                ab, ac = gp_Vec(a, b), gp_Vec(a, c)
+                cross = ab.Crossed(ac)
+                center = a.Translated(ac.Crossed(cross).Scaled(ab.SquareMagnitude()).Added(
+                    cross.Crossed(ab).Scaled(ac.SquareMagnitude())).Scaled(.5/cross.SquareMagnitude()))
+                cx, cy, cz = center.Coord()
+                errors.extend((abs(center.Distance(a)-2), abs(math.hypot(cx, cy)-main-2),
+                               abs(math.hypot(cy, cz-25)-arm-2)))
+                for v in (0., 1.):
+                    pt, normal = sample(s, u, v)
+                    x, y, z = pt.Coord()
+                    radial = gp_Vec(x, y, 0) if v == 0 else gp_Vec(0, y, z-25)
+                    errors.append(abs(radial.Magnitude()-(main if v == 0 else arm)))
+                    tangency.append(normal.Crossed(radial.Normalized()).Magnitude())
+        expected = {"tee": {(12, 1)}, "cross": {(12, -1), (12, 1)},
+                    "passage": {(12, 1), (10, 1)}}
+        assert samples == expected[name], (name, samples)
+
+    elif name in ("corner", "oblique"):
         ball, = [s.Sphere() for s in surfaces if s.GetType() == GeomAbs_Sphere]
         errors.append(abs(ball.Radius() - 3))
         assert len(splines) == 3
@@ -188,7 +361,8 @@ def check(path: Path, name: str) -> dict[str, Any]:
                     if j in (0, 8):
                         target = gp_Vec(0, 0, 1) if abs(z-base) < TOL else gp_Vec(x/rho, y/rho, 0)
                         tangency.append(normal.Crossed(target).Magnitude())
-    assert all(math.isfinite(x) and x < TOL for x in errors+tangency), (name, max(errors), max(tangency))
+    tolerance = 2e-6 if name in ("crown", "trough", "tee", "cross", "passage") else TOL
+    assert all(math.isfinite(x) and x < tolerance for x in errors+tangency), (name, max(errors), max(tangency))
     return dict(case=name, valid_solid=True, self_intersection_check=True, faces=len(surfaces),
                 volume_mm3=props.Mass(), relative_volume_error=relative,
                 radius_samples=len(errors), max_radius_error_mm=max(errors),

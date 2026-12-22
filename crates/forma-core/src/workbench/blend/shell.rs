@@ -44,24 +44,16 @@ fn basis(n: usize) -> Spline {
     }
 }
 pub(super) fn steps(n: usize) -> usize {
-    if n == 2 {
+    if n == 7 {
+        4
+    } else if n == 2 {
         1
     } else {
         N
     }
 }
 pub(super) fn sample(edge: &Rail, i: usize) -> P {
-    let mut p = [[0.; 4]; 7];
-    for (a, &[x, y, z, w]) in p.iter_mut().zip(edge) {
-        *a = [x * w, y * w, z * w, w]
-    }
-    let t = i as f64 / steps(edge.len()) as f64;
-    for n in (1..edge.len()).rev() {
-        for j in 0..n {
-            p[j] = std::array::from_fn(|k| (1. - t) * p[j][k] + t * p[j + 1][k]);
-        }
-    }
-    mul(xyz(p[0]), 1. / p[0][3])
+    xyz(fit::eval(edge, i as f64 / steps(edge.len()) as f64))
 }
 fn reverse(edges: &mut [Rail]) {
     edges.reverse();
@@ -136,10 +128,23 @@ impl Shell {
     }
     pub(super) fn mesh(&self, stock: &Solid) -> R<Mesh> {
         let mut mesh = vec![];
+        // Dense fitted strips are already split longitudinally. Keep
+        // the transverse sampling identical on their caps and patches.
+        let fitted = self
+            .0
+            .iter()
+            .any(|f| matches!(&f.support,Support::Patch(s) if s.net.len()==7));
+        let subdivisions = |n| {
+            if n == 3 && fitted && self.0.len() > 96 {
+                8
+            } else {
+                steps(n)
+            }
+        };
         for face in &self.0 {
             match &face.support {
                 Support::Patch(s) => {
-                    let (m, n) = (steps(s.net.len()), steps(s.net[0].len()));
+                    let (m, n) = (subdivisions(s.net.len()), subdivisions(s.net[0].len()));
                     let at = |i: usize, j: usize| s.at(i as f64 / m as f64, j as f64 / n as f64);
                     for i in 0..m {
                         for j in 0..n {
@@ -156,8 +161,10 @@ impl Shell {
                         1. / face.edges.len() as f64,
                     );
                     for e in &face.edges {
-                        for i in 0..steps(e.len()) {
-                            let (a, b) = (sample(e, i), sample(e, i + 1));
+                        let count = subdivisions(e.len());
+                        let at = |i: usize| xyz(fit::eval(e, i as f64 / count as f64));
+                        for i in 0..count {
+                            let (a, b) = (at(i), at(i + 1));
                             // A deep valley can hide an edge from the fan center.
                             // Reject inverted cap triangles even on a closed shell.
                             if dot(cross(sub(a, mid), sub(b, mid)), *out) <= 0. {
@@ -172,6 +179,7 @@ impl Shell {
                 Support::Sphere { center, radius, .. } => {
                     // Concentric rings on the sphere. The outer ring uses
                     // the exact same rational samples as the cylinders.
+                    let rings = if self.0.len() > 10 { 6 } else { N };
                     let axis = unit(
                         face.edges
                             .iter()
@@ -180,11 +188,11 @@ impl Shell {
                     for e in &face.edges {
                         let at = |i: usize, j: usize| {
                             let d = unit(sub(sample(e, i), *center));
-                            let v = add(mul(axis, (N - j) as f64), mul(d, j as f64));
+                            let v = add(mul(axis, (rings - j) as f64), mul(d, j as f64));
                             add(*center, mul(unit(v), *radius))
                         };
                         for i in 0..N {
-                            for j in 0..N {
+                            for j in 0..rings {
                                 mesh.push(vec![at(i, j), at(i, j + 1), at(i + 1, j + 1)]);
                                 if j > 0 {
                                     mesh.push(vec![at(i, j), at(i + 1, j + 1), at(i + 1, j)])

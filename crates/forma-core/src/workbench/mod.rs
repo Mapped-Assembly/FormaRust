@@ -168,6 +168,8 @@ struct Node {
 #[derive(Serialize)]
 struct Body {
     #[serde(skip)]
+    support: Option<blend::SupportSet>,
+    #[serde(skip)]
     shape: Option<kernel::Solid>,
     #[serde(skip)]
     spatial: Option<spatial::Boundary>,
@@ -287,6 +289,7 @@ fn build(nodes: &[Node]) -> R<Scene> {
         let mut source = None;
         let mut shape = None;
         let mut spatial = None;
+        let mut support = None;
         let mut patch = None;
         let mut program = None;
         let mut frame = BASIS;
@@ -453,7 +456,10 @@ fn build(nodes: &[Node]) -> R<Scene> {
                 corner,
                 end_radius,
                 edge_ref,
-            } if body(n)?.shape.is_some() || body(n)?.patch.is_some() => {
+            } if body(n)?.shape.is_some()
+                || body(n)?.patch.is_some()
+                || body(n)?.support.is_some() =>
+            {
                 let parent = body(n)?;
                 let mut index = *corner;
                 if index != 0 || edge_ref.is_some() {
@@ -543,9 +549,19 @@ fn build(nodes: &[Node]) -> R<Scene> {
                 if a.patch.is_some() || b.patch.is_some() {
                     program = spline::intersection::arrange::Program::join(a, b, *mode).ok();
                 }
+                if *mode == Mode::Union {
+                    support = blend::SupportSet::pipe(a, b);
+                }
                 if let Some(result) = blend::cross_roofs(a, b, *mode) {
                     let (m, pair) = result?;
                     patch = Some(pair);
+                    m
+                } else if let Some((candidate, m, skin)) = (!*exact)
+                    .then(|| blend::SupportSet::free(a, b, *mode))
+                    .flatten()
+                {
+                    patch = Some((skin, candidate.frame.clone()));
+                    support = Some(candidate);
                     m
                 } else {
                     let simple = spline::intersection::boolean(a, b, *mode, *exact);
@@ -609,9 +625,28 @@ fn build(nodes: &[Node]) -> R<Scene> {
         if count > 100_000 || mesh.len() > 20_000 {
             return Err("Too many faces. Simplify the design".into());
         }
+        if matches!(node.feature, Kind::Loft { .. })
+            || spatial
+                .as_ref()
+                .is_some_and(|s| s.faces.iter().all(|f| f.surface.radius == 0.))
+            || shape.as_ref().is_some_and(|s| {
+                s.layers
+                    .iter()
+                    .flat_map(|l| l.loops.iter().flatten())
+                    .all(|e| e.center.is_none())
+            })
+        {
+            support = blend::SupportSet::network(&mesh);
+        }
         let input = frame;
         let anchor = mesh[0][0];
         frame = place(&mut mesh, node.pose, &bodies, frame)?;
+        if let Some(extra) = support.as_mut() {
+            let rotate = |p| map(frame, input.map(|u| dot(p, u)));
+            extra
+                .frame
+                .align(BASIS.map(rotate), sub(mesh[0][0], rotate(anchor)));
+        }
         if let Some(p) = program.as_mut() {
             let rotate = |p| map(frame, input.map(|u| dot(p, u)));
             p.align(BASIS.map(rotate), sub(mesh[0][0], rotate(anchor)));
@@ -666,6 +701,11 @@ fn build(nodes: &[Node]) -> R<Scene> {
             };
             Some(if let Some((skin, _)) = &patch {
                 match skin {
+                    spline::Skin::Blend(_)
+                        if support.as_ref().is_some_and(blend::SupportSet::fitted) =>
+                    {
+                        json!({"quality":"fitted","operands":operands,"status":"solid","solid_count":1,"sample_tolerance_mm":2e-7,"mesh_volume_mm3":volume(&mesh)})
+                    }
                     spline::Skin::Blend(_) => {
                         json!({"quality":"exact","operands":operands,"status":"solid","solid_count":1,"trim_tolerance_mm":0.,"mesh_volume_mm3":volume(&mesh)})
                     }
@@ -701,11 +741,15 @@ fn build(nodes: &[Node]) -> R<Scene> {
         } else {
             None
         };
-        let picks = blend::Picks::collect(shape.as_ref(), patch.as_ref());
+        let mut picks = blend::Picks::collect(shape.as_ref(), patch.as_ref());
+        if let Some(extra) = &support {
+            extra.targets(&mut picks)?
+        }
         bodies.insert(
             id,
             Body {
                 id,
+                support,
                 blend_edges: picks.segments,
                 blend_refs: picks.keys,
                 spline_step: patch.is_some(),

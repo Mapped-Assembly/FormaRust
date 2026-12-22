@@ -1,6 +1,6 @@
 # Selecting and regenerating edge blends
 
-In Studio, open one of the [eleven editable designs](../fixtures/blends178).
+In Studio, open one of the [seventeen editable designs](../fixtures/blends178).
 Select the fillet in the tree and edit its radius. To pick a new target in
 3D, start a **Fillet** on the source solid and click a highlighted edge.
 A circular pick selects the entire tangent chain, including all four
@@ -25,6 +25,12 @@ fillet on a rim or spline result to see the remaining sharp edges.
 | rail-chain | Two spans joined at the mid-knot. The near edge varies from 2 to 6 mm and the far edge from 4 to 2 mm. |
 | ridge | Intersect two spline roofs. Blend the curved intersection by 2–4 mm, then trim both outer rails. |
 | valley | Union the same roofs and use the same three laws. The concave center blend adds material. |
+| network | Loft from 40 × 30 to 30 × 20 mm over 20 mm. Round all twelve edges by 2 mm. Expect six planar flanks, twelve cylindrical strips and eight spherical corners. |
+| crown | Intersect two doubly curved cubic-by-quadratic roofs. Section radii run from 2 to 4 mm. |
+| trough | Union the same two curved supports. The 2–4 mm blend adds material. |
+| tee | A branch of radius 5 mm meets a 12 mm radius trunk. The rolling ball radius is 2 mm. |
+| cross | A branch passes through the trunk. Both saddles share one 2 mm law. |
+| passage | Cut a smaller connected tee from the outer tee, then round the outside and the bore. The 2 mm wall terminates in three annular ports. |
 
 ### Geometry
 
@@ -65,6 +71,36 @@ STEP stores rational tensor patches, shared spline edges, trimmed planes
 and a spherical surface for the corner. The display mesh is checked for
 two opposite uses of every edge. Its volume is approximate.
 
+### Curved faces and connected junctions
+
+For **Surface intersection**, use a union or intersection in fitted mode.
+Each NURBS roof is evaluated through its own XY inverse map and first
+derivatives. In a transverse section the kernel finds the crossing, solves
+the two normal offsets for a common center, and replaces the intervening
+surface with a circular arc. The sign of the offset changes between
+intersection and union. The two remaining faces are fit back to the original
+surfaces. The solver subdivides in both directions and rejects contact
+fits exceeding 2 × 10⁻⁷ mm at the intermediate check stations. This is a
+sampled tolerance. The radius law is linear in longitudinal distance.
+
+For **Branch junction**, union two circular extrusions. The smaller branch
+can end inside the trunk or pass through it. The center of the rolling ball
+lies on both cylinders enlarged by its radius. The two radial projections
+give the contacts on the original cylinders. Fit the saddle and trim the
+cylinder walls using the same span boundaries. The outer and bore radii
+must be distinct and the branch must clear both end caps. To make a hollow
+junction, subtract a smaller coaxial union with matching end planes in
+fitted mode. Select **Pipe junction** to sew the two skins and annular ends.
+One constant radius applies to every saddle on that junction.
+
+Use **Round all connected edges** on convex planar stock to roll a common
+ball around the full edge graph. Each supporting plane moves inward by
+the radius. Adjacent offset vertices determine the cylinder axes. The
+incident normals at each vertex bound one spherical face, including at
+vertices with four incident edges. A topology change or collapsed offset
+face requires a smaller radius. Triangulation diagonals never form part
+of the selected graph.
+
 ### Selection and recovery
 
 The version 1 fillet accepts a source body and a numeric pick from that
@@ -100,10 +136,15 @@ that move individual features will require a new selection.
 
 ### Current boundaries
 
-Circular stock must be coaxial, with a single connected material interval
-per layer. A junction here is a stepped circular shoulder. Intersecting
-pipe branches, arbitrary doubly curved trim pairs, general corner networks
-and further blends on the new round faces remain open under #178.
+Circular rim chains need coaxial stock with a single material interval
+per layer. The freeform solver accepts two height graphs in a common
+rectangular domain with a single transverse crossing and consistent face
+ownership. Closed and splitting trims, folded supports and arbitrary
+parametric sheet pairs are outside its scope. Branches need two unequal
+finite cylinders and a regular saddle. A connected corner network needs
+convex planar stock with at most 32 supporting planes and one radius.
+Mixed-radius, concave corner networks and further blends on newly created
+round faces remain open under #178.
 A deep valley may be rejected if the end cap cannot be triangulated
 from its center without overlap. Keep the JSON design for
 editing. The workbench STEP importer does not yet reconstruct these general
@@ -133,6 +174,10 @@ python -I scripts/check-blends.py target/blends178
 
 The independent check requires one valid solid, a small-edge and
 self-intersection check, relative volume error under 1e-7, radius errors
-under 1e-7 mm and tangent sine under 1e-7. Reference volumes integrate the
-removed or added sections, independently of tessellation. The sample
+under 1e-7 mm and tangent sine under 1e-7 for analytic cases. The five
+fitted surface and branch cases allow 2e-6 mm radius error and 2e-6
+tangent sine. Independent volumes use section integration, the parallel
+body formula for the rounded loft and projected area flux for the branch
+saddles. The hollow fixture also checks the two handles in its mesh
+and the contact radii of the inner and outer walls. The sample
 checks do not certify arbitrary surfaces between stations.

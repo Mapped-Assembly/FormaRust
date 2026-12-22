@@ -510,6 +510,9 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
         for (const [index, key] of Object.entries(solid?.blend_refs || {})) {
           const [kind, axis, side] = key.split('/');
           let name = 'Edge ' + index;
+          if (kind === 'network') name = 'Round all ' + side + ' connected edges';
+          if (kind === 'branch') name = key.includes('/bore/') ? 'Pipe junction · outer and bore' : 'Branch junction';
+          if (kind === 'free') name = 'Surface intersection · faces ' + key.split('/').slice(2).join(' / ');
           if (kind === 'seam') name = 'Trim intersection · faces ' + key.split('/').slice(2).join(' / ');
           if (kind === 'ball' && axis === 'prism') {
             name = 'Rolling corner · vertex ' + (Number(index) % 4 + 1) + (side === '1' ? ' top' : ' bottom');
@@ -852,8 +855,10 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
     if (input && body) {
       const solid = state.scene.bodies.find((b) => b.id === Number(body.value));
       const ball = (id) => !!solid?.blend_refs?.[id]?.startsWith('ball/');
+      const network = (id) => !!solid?.blend_refs?.[id]?.startsWith('network/');
+      if (network(input.valueAsNumber)) return { input, edges: solid.blend_edges.filter(([id]) => network(id)) };
       const rolling = ball(input.valueAsNumber);
-      return { input, edges: (solid?.blend_edges || []).filter(([id]) => ball(id) === rolling) };
+      return { input, edges: (solid?.blend_edges || []).filter(([id]) => !network(id) && ball(id) === rolling) };
     }
   }
   function pickBlend(x, y) {
