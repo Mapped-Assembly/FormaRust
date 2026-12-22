@@ -1,7 +1,7 @@
 import layout from './layout.html';
 import style from './style.css';
 import { viewport } from './view.js';
-import { bearing, cover } from './example.js';
+import { bearing, cover, fourBar, freeform } from './example.js';
 
 const label = (k) => k[0].toUpperCase() + k.slice(1);
 const round = (x) => Math.round(x * 1000000) / 1000000;
@@ -10,7 +10,8 @@ const fields = {
   profile: 'Sketch',
   top: 'Upper sketch',
   body: 'Extrusion',
-  corner: 'Corner (0 = all)',
+  corner: 'Edge (0 = all)',
+  end_radius: 'End radius',
   left: 'Target',
   right: 'Tool',
   offset: 'Radial offset',
@@ -22,6 +23,11 @@ const fields = {
   bend: 'Midpoint bow X',
 };
 const captions = {
+  nurbs:
+    'Edit the height and weight of the interior controls. The exact STEP face uses the original rational net. Subdivisions affect display and physics.',
+  assembly:
+    'Offsets use local coordinates relative to the initial bounding center. Angles use degrees. Remove the drive angle to free the linkage. Simulation supports rigid inspection of the solved pose.',
+
   pocket: 'Blind cut from the upper face. X and Y are offsets from the stock center.',
   opening: 'Through cut. Depth follows the stock thickness.',
   path: 'Each length and angle drives the next point. Zero sweep draws a line. The final edge returns to the start.',
@@ -180,7 +186,23 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
     const solids = state.scene.bodies.map((b) => b.id);
     const profile = sketches.includes(selected) ? selected : sketches.at(-1);
     const body = solids.includes(selected) ? selected : solids.at(-1);
+    if (kind === 'assembly') {
+      const existing = state.nodes.find((n) => n.feature.kind === 'assembly');
+      if (existing) {
+        select(existing.id);
+        return;
+      }
+      if (solids.length < 2) {
+        note('Add at least two bodies to constrain.', true);
+        return;
+      }
+    }
     const defaults = {
+      assembly: {
+        grounded: [solids[0]],
+        constraints: [{ kind: 'distance', a: solids[0], b: solids[1], value: 50 }],
+      },
+      nurbs: { patch: freeform() },
       extrude: { profile, height: 15 },
       revolve: {
         profile,
@@ -190,7 +212,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
       sweep: { profile, height: 65, dx: 0, dy: 0, bend: 15 },
       fillet: { body, radius: 2, corner: 0 },
       chamfer: { body, distance: 2, corner: 0 },
-      boolean: { left: solids.at(-2), right: solids.at(-1), mode: 'cut' },
+      boolean: { left: solids.at(-2), right: solids.at(-1), mode: 'cut', exact: true },
     }[kind];
     if (Object.values(defaults).includes(undefined)) {
       note(
@@ -228,7 +250,9 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
       operation ? state.nodes.length : state.nodes.findIndex((n) => n.id === id),
     );
     const sketchIds = earlier.filter((n) => isSketch(n.id)).map((n) => n.id);
-    const bodies = earlier.filter((n) => !isSketch(n.id)).map((n) => n.id);
+    const bodies = earlier
+      .filter((n) => !isSketch(n.id) && n.feature.kind !== 'assembly')
+      .map((n) => n.id);
     const dimensions = {};
     element('div', area, (operation ? 'Add ' : '#' + id + ' · ') + label(f.kind), 'wb-label');
     const pad = element('div', area, '', 'wb-pad');
@@ -247,8 +271,8 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
       mate: ['free', 'stack', 'coaxial', 'flush', 'fixed'],
       mode: ['cut', 'union', 'intersect'],
     };
-    function field(container, obj, k, prefix) {
-      const row = element('label', container, fields[k] || label(k));
+    function field(container, obj, k, prefix, caption) {
+      const row = element('label', container, caption || fields[k] || label(k));
       let input;
       if (choices[k]) {
         input = element('select', row);
@@ -282,7 +306,129 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
       }
       input.dataset.field = prefix + '/' + k;
     }
+    if (f.kind === 'assembly') {
+      const live = state.scene.bodies.map((b) => b.id);
+      const report = state.scene.solver;
+      if (report && !operation) {
+        const el = element(
+          'small',
+          pad,
+          report.dof +
+            ' DOF · ' +
+            report.iterations +
+            ' iterations · ' +
+            report.max_mm.toExponential(2) +
+            ' mm residual',
+        );
+        el.id = 'wb-residual';
+      }
+      const group = element('div', pad);
+      function graph() {
+        group.replaceChildren();
+        const changed = () => {
+          pad.dataset.dirty = '1';
+          graph();
+        };
+        element('small', group, 'Grounded parts');
+        for (const id of live) {
+          const row = element('label', group, '#' + id);
+          const ck = element('input', row);
+          ck.type = 'checkbox';
+          ck.checked = f.grounded.includes(id);
+          ck.onchange = () => {
+            f.grounded = ck.checked ? [...f.grounded, id] : f.grounded.filter((k) => k !== id);
+          };
+        }
+        choices.a = choices.b = live;
+        choices.kind = [
+          'coincident',
+          'distance',
+          'plane',
+          'parallel',
+          'perpendicular',
+          'angle',
+          'concentric',
+          'revolute',
+          'prismatic',
+          'fixed',
+        ];
+        f.constraints.forEach((c, i) => {
+          for (const k of ['p', 'q', 'u', 'v']) c[k] ??= ['p', 'q'].includes(k) ? [0, 0, 0] : [0, 0, 1];
+          c.value ??= 0;
+          const box = element('details', group);
+          box.open = i === 0 || i === f.constraints.length - 1;
+          element('summary', box, i + 1 + ' · ' + label(c.kind) + ' · #' + c.a + ' / #' + c.b);
+          const prefix = '/feature/constraints/' + i;
+          for (const k of ['kind', 'a', 'b']) field(box, c, k, prefix);
+          box.querySelector('select').addEventListener('change', changed);
+          if (['angle', 'distance', 'plane'].includes(c.kind))
+            field(box, c, 'value', prefix, c.kind === 'angle' ? 'Angle °' : 'Distance mm');
+          for (const [k, name] of [
+            ['p', 'Point A'],
+            ['q', 'Point B'],
+            ['u', 'Axis A'],
+            ['v', 'Axis B'],
+          ]) {
+            if (['p', 'q'].includes(k) && ['parallel', 'angle', 'perpendicular'].includes(c.kind))
+              continue;
+            if (['u', 'v'].includes(k) && ['distance', 'coincident'].includes(c.kind)) continue;
+            const vector = element('details', box);
+            element('summary', vector, name);
+            for (let j = 0; j < 3; j++) field(vector, c[k], String(j), prefix + '/' + k, 'XYZ'[j]);
+          }
+          button(box, 'Remove', () => {
+            f.constraints.splice(i, 1);
+            changed();
+          });
+        });
+        button(group, 'Add constraint', () => {
+          f.constraints.push({ kind: 'distance', a: live[0], b: live[1], value: 30 });
+          changed();
+        });
+      }
+      graph();
+    }
+    if (f.kind === 'boolean') {
+      const exact = element('input', element('label', pad, 'Exact only'));
+      exact.type = 'checkbox';
+      exact.checked = !!f.exact;
+      exact.onchange = () => {
+        f.exact = exact.checked;
+      };
+      element('small', pad, 'Clear to permit a faceted result on unsupported surfaces.');
+    }
+    if (f.kind === 'fillet') {
+      const toggle = element('input', element('label', pad, 'Variable radius'));
+      toggle.type = 'checkbox';
+      toggle.id = 'wb-variable';
+      toggle.checked = f.end_radius != null;
+      const extra = element('div', pad);
+      const refresh = () => {
+        extra.replaceChildren();
+        if (toggle.checked) {
+          f.end_radius ??= f.radius;
+          field(extra, f, 'end_radius', '/feature');
+        } else delete f.end_radius;
+      };
+      toggle.onchange = refresh;
+      refresh();
+    }
+    if (f.kind === 'nurbs') {
+      field(pad, f.patch, 'steps', '/feature/patch', 'Subdivisions');
+      f.patch.net.forEach((row, i) =>
+        row.forEach((pt, j) => {
+          if (!i || !j || i + 1 === f.patch.net.length || j + 1 === row.length) return;
+          const box = element('details', pad);
+          box.open = i === 1 && j === 1;
+          element('summary', box, 'Control ' + i + ' × ' + j);
+          const prefix = '/feature/patch/net/' + i + '/' + j;
+          field(box, pt, '2', prefix, 'Height mm');
+          field(box, pt, '3', prefix, 'Weight');
+        }),
+      );
+    }
     for (const k of Object.keys(f)) {
+      if (['grounded', 'constraints', 'patch', 'end_radius', 'exact'].includes(k)) continue;
       if (k === 'kind' || k === 'layers') continue;
       if (k === 'segments') {
         f.segments.forEach((s, i) => {
@@ -292,7 +438,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
         });
       } else field(pad, f, k, '/feature');
     }
-    if (!['path', 'circle', 'rectangle'].includes(f.kind)) {
+    if (!['path', 'circle', 'rectangle', 'assembly'].includes(f.kind)) {
       const m = element('select', element('label', pad, 'Material'));
       m.dataset.field = '/material';
       for (const [v, t] of [
@@ -312,7 +458,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
         element('small', pad, 'Inherit uses the input solid or aluminum for new stock.');
     }
     element('small', pad, captions[f.kind]);
-    if (!['path', 'circle', 'rectangle'].includes(f.kind)) {
+    if (!['path', 'circle', 'rectangle', 'assembly'].includes(f.kind)) {
       const placement = element('details', pad);
       placement.id = 'wb-placement';
       element('summary', placement, 'Placement & mates');
@@ -371,7 +517,11 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
         pad,
         (b.analytic_volume ?? b.volume).toFixed(3) +
           ' mm³ · ' +
-          (b.analytic_volume != null ? 'analytic' : 'mesh') +
+          (b.analytic_volume != null
+            ? 'analytic'
+            : b.spline_step
+              ? 'mesh volume · NURBS STEP'
+              : 'mesh') +
           ' · ' +
           b.mesh.length +
           ' display faces',
@@ -715,8 +865,18 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
   }
   for (const k of ['line', 'arc', 'circle', 'rectangle'])
     button($('sketch'), label(k), () => start(k)).dataset.tool = k;
-  for (const k of ['extrude', 'revolve', 'sweep', 'loft', 'fillet', 'chamfer', 'boolean'])
-    button($('features'), label(k), () => addFeature(k));
+  for (const k of [
+    'extrude',
+    'revolve',
+    'sweep',
+    'loft',
+    'nurbs',
+    'fillet',
+    'chamfer',
+    'boolean',
+    'assembly',
+  ])
+    button($('features'), k === 'nurbs' ? 'NURBS' : label(k), () => addFeature(k));
   $('move').dataset.tool = 'move';
   $('move').onclick = () => {
     const moving = tool === 'move';
@@ -727,6 +887,10 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
   $('mate').onclick = () => {
     if (!state.scene.bodies.length) {
       note('Create the solids first', true);
+      return;
+    }
+    if (state.scene.solver) {
+      select(state.nodes.at(-1).id);
       return;
     }
     select(isSketch(selected) ? state.scene.bodies.at(-1).id : selected);
@@ -841,6 +1005,13 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
     $('motion').value = 'inspection';
     commit({ op: 'load', nodes: bearing() }, 0, true);
   };
+  $('linkage').onclick = () => {
+    if (commit({ op: 'load', nodes: fourBar() }, 0, true)) {
+      $('motion').value = 'inspection';
+      autosave();
+      note('Four-bar · change the drive angle and apply to solve all four pin joints.');
+    }
+  };
   $('cover').onclick = () => {
     if (commit({ op: 'load', nodes: cover() }, 0, true)) {
       $('motion').value = 'inspection';
@@ -851,8 +1022,8 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
     try {
       save('Workbench.step', doc.step());
       note(
-        state.scene.bodies.every((b) => b.analytic_volume != null)
-          ? 'Exported analytic STEP in mm'
+        state.scene.bodies.every((b) => b.analytic_volume != null || b.spline_step)
+          ? 'Exported exact surfaces in mm'
           : 'Exported STEP in mm · includes faceted geometry',
       );
     } catch (e) {

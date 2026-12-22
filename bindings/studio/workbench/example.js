@@ -76,3 +76,72 @@ export function cover() {
   }
   return nodes;
 }
+
+// The control net is independent of the preview subdivision count.
+export function freeform() {
+  const axis = { degree: 3, knots: [0, 0, 0, 0, 1, 1, 1, 1] };
+  return {
+    u: axis,
+    v: structuredClone(axis),
+    steps: 24,
+    net: Array.from({ length: 4 }, (_, i) =>
+      Array.from({ length: 4 }, (_, j) => [
+        (i - 1.5) * 24,
+        (j - 1.5) * 18,
+        i * j * (3 - i) * (3 - j) ? (i === j ? 34 : 5) : 12,
+        i === j && i === 1 ? 1.7 : 1,
+      ]),
+    ),
+  };
+}
+
+export function fourBar() {
+  const nodes = [];
+  function add(feature, name, pose = {}) {
+    const id = nodes.length + 1;
+    nodes.push({ id, feature, name, pose });
+    return id;
+  }
+  const hole = add({ kind: 'circle', x: 0, y: 0, radius: 2 }, 'Pin diameter');
+  function link(name, length, x, y, z, yaw) {
+    const profile = add(
+      { kind: 'rectangle', width: length + 10, height: 10, x: 0, y: 0 },
+      name + ' blank',
+    );
+    let body = add({ kind: 'extrude', profile, height: 6 }, 'Plate');
+    body = add({ kind: 'fillet', body, radius: 4.75, corner: 0 }, 'End radii');
+    for (const side of [-1, 1]) {
+      const right = add({ kind: 'extrude', profile: hole, height: 8 }, 'Pin drill', {
+        x: (side * length) / 2,
+        z: -1,
+      });
+      body = add(
+        { kind: 'boolean', left: body, right, mode: 'cut' },
+        side === 1 ? name : 'First pin',
+        side === 1 ? { x, y, z, yaw } : {},
+      );
+    }
+    return body;
+  }
+  const a = link('Ground', 64, 0, 0, 0, 0),
+    b = link('Crank', 36, -21, 14, 8, 48),
+    c = link('Rocker', 36, 44, 15, 8, 56),
+    d = link('Coupler', 64, 22, 29, 16, 2);
+  const joint = (a, b, x, y) => ({ kind: 'revolute', a, b, p: [x, 0, 8], q: [y, 0, 0] });
+  const drive = { kind: 'angle', a, b, u: [1, 0, 0], v: [1, 0, 0], value: 52 };
+  add(
+    {
+      kind: 'assembly',
+      grounded: [a],
+      constraints: [
+        drive,
+        joint(a, b, -32, -18),
+        joint(a, c, 32, -18),
+        joint(b, d, 18, -32),
+        joint(c, d, 18, 32),
+      ],
+    },
+    'Four-bar constraints',
+  );
+  return nodes;
+}

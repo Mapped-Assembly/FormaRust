@@ -15,7 +15,7 @@ pub(crate) fn workbench(parts: &[Part]) -> Result<String, String> {
     mixed(
         &parts
             .iter()
-            .map(|(id, m)| (*id, m, None))
+            .map(|(id, m)| (*id, m, None, None))
             .collect::<Vec<_>>(),
     )
 }
@@ -23,6 +23,10 @@ type ShapeRef<'a> = (
     u32,
     &'a Vec<Vec<Point>>,
     Option<&'a crate::workbench::kernel::Solid>,
+    Option<&'a (
+        crate::workbench::spline::Skin,
+        crate::workbench::kernel::Solid,
+    )>,
 );
 pub(crate) fn mixed(parts: &[ShapeRef<'_>]) -> Result<String, String> {
     if parts.is_empty() {
@@ -33,9 +37,13 @@ pub(crate) fn mixed(parts: &[ShapeRef<'_>]) -> Result<String, String> {
         .text
         .replace("Forma rectangular solid", "Forma workbench");
     let mut solids = vec![];
-    for &(id, mesh, shape) in parts {
+    for &(id, mesh, shape, patch) in parts {
+        if let Some((patch, stock)) = patch {
+            solids.extend(super::analytic::emit(&mut file, stock, id, Some(patch))?);
+            continue;
+        }
         if let Some(shape) = shape {
-            solids.extend(super::analytic::emit(&mut file, shape, id)?);
+            solids.extend(super::analytic::emit(&mut file, shape, id, None)?);
             continue;
         }
         let mut pos = Vec::new();

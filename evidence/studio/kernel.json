@@ -1,4 +1,17 @@
 {
+  "free_dof": 1,
+  "driven_dof": 0,
+  "drive_angles_deg": [
+    52,
+    35,
+    74,
+    103
+  ],
+  "roof_mm3": 56430.71364370923,
+  "raised_mm3": 60332.62226977724,
+  "tapered_mm3": 17557.920003381623,
+  "cavity_mm3": 22869.026644707665,
+  "inch_converted_mm3": 374756203.24452996,
   "features": 49,
   "cover": {
     "volume_mm3": 66165.29403287,

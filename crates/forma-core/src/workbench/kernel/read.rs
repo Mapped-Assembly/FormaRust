@@ -1,6 +1,7 @@
 //! Bounded STEP Part 21 reader for single-frame prismatic manifold B-reps.
 //! Interpret topological references, never a product name or embedded Forma data.
 use super::*;
+mod spline;
 
 type Index = u32;
 struct Entity<'a> {
@@ -82,11 +83,11 @@ fn compact(text: &str) -> R<String> {
     }
     Ok(out)
 }
-struct Model<'a>(BTreeMap<Index, Entity<'a>>);
+struct Model<'a>(BTreeMap<Index, Entity<'a>>, f64);
 impl<'a> Model<'a> {
     fn parse(text: &'a str) -> R<Self> {
         let mut table = BTreeMap::new();
-        let mut mm = false;
+
         let data = text
             .split_once(";DATA;")
             .ok_or("Missing STEP data")?
@@ -103,16 +104,9 @@ impl<'a> Model<'a> {
                 .ok_or("Expected STEP record")?;
             let id = label.parse::<Index>().map_err(|_| "Bad STEP label")?;
             let kind = raw.split_once('(').ok_or("Bad STEP entity")?.0;
-            if raw.contains("LENGTH_UNIT(") {
-                if !raw.contains("SI_UNIT(.MILLI.,.METRE.)") {
-                    return Err("Only millimetre STEP files are supported".into());
-                }
-                mm = true;
-            }
             if [
                 "MAPPED_ITEM(",
                 "REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION(",
-                "BREP_WITH_VOIDS(",
                 "FACETED_BREP(",
                 "SHELL_BASED_SURFACE_MODEL(",
                 "NEXT_ASSEMBLY_USAGE_OCCURRENCE(",
@@ -120,7 +114,7 @@ impl<'a> Model<'a> {
             .iter()
             .any(|k| raw.contains(k))
             {
-                return Err("Expected uninstanced manifold solids without enclosed voids".into());
+                return Err("Expected uninstanced manifold solids".into());
             }
             let refs = raw
                 .split('#')
@@ -137,9 +131,6 @@ impl<'a> Model<'a> {
                 return Err("Malformed or duplicate STEP entity".into());
             }
         }
-        if !mm {
-            return Err("STEP requires millimetre length units".into());
-        }
         if table
             .values()
             .flat_map(|v| &v.refs)
@@ -147,7 +138,69 @@ impl<'a> Model<'a> {
         {
             return Err("Broken STEP reference".into());
         }
-        Ok(Self(table))
+        let mut model = Self(table, 1.);
+        // Only units selected by a representation context set the scale.
+        // Conversion bases and tolerance records can name other units.
+        let mut scales = vec![];
+        for context in model.0.values() {
+            if let Some((_, tail)) = context.raw.split_once("GLOBAL_UNIT_ASSIGNED_CONTEXT((") {
+                let list = tail.split_once("))").ok_or("Invalid STEP unit context")?.0;
+                let mut lengths = vec![];
+                for label in list.split(',') {
+                    let id = label
+                        .strip_prefix('#')
+                        .and_then(|v| v.parse().ok())
+                        .ok_or("Invalid STEP unit reference")?;
+                    let entry = model.get(id, "")?;
+                    if entry.raw.contains("LENGTH_UNIT(") {
+                        lengths.push(model.scale(entry, 0)?);
+                    }
+                }
+                if lengths.len() != 1 {
+                    return Err("Ambiguous STEP length units".into());
+                }
+                scales.push(lengths[0])
+            }
+        }
+        let scale = *scales.first().ok_or("Missing STEP length unit context")?;
+        if scales.iter().any(|&s| s != scale) {
+            return Err("Mixed STEP length contexts".into());
+        }
+        model.1 = scale;
+        Ok(model)
+    }
+    fn scale(&self, e: &Entity, depth: usize) -> R<f64> {
+        if depth > 4 || !e.raw.contains("LENGTH_UNIT(") {
+            return Err("Invalid STEP length conversion".into());
+        }
+        for (unit, k) in [
+            (".MILLI.", 1.),
+            (".CENTI.", 10.),
+            ("$", 1000.),
+            (".MICRO.", 0.001),
+        ] {
+            if e.raw.contains(&format!("SI_UNIT({unit},.METRE.)")) {
+                return Ok(k);
+            }
+        }
+        if e.raw.contains("CONVERSION_BASED_UNIT(") {
+            let factor = self.get(e.id(0)?, "LENGTH_MEASURE_WITH_UNIT")?;
+            let raw = factor
+                .raw
+                .strip_prefix("LENGTH_MEASURE_WITH_UNIT(")
+                .and_then(|s| s.split_once(','))
+                .ok_or("Missing STEP conversion factor")?
+                .0;
+            let k = number(
+                raw.strip_prefix("LENGTH_MEASURE(")
+                    .and_then(|v| v.strip_suffix(')'))
+                    .unwrap_or(raw),
+            )?;
+            if k > 0. {
+                return Ok(k * self.scale(self.get(factor.id(0)?, "")?, depth + 1)?);
+            }
+        }
+        Err("Unsupported STEP length unit".into())
     }
     fn get(&self, id: Index, kind: &str) -> R<&Entity<'a>> {
         let v = self.0.get(&id).ok_or("Missing entity")?;
@@ -166,8 +219,12 @@ impl<'a> Model<'a> {
             .1
             .trim_end_matches(')');
         let v = s.split(',').map(number).collect::<R<Vec<_>>>()?;
-        v.try_into()
-            .map_err(|_| "Expected three coordinates".into())
+        let p: P = v.try_into().map_err(|_| "Expected three coordinates")?;
+        Ok(if kind == "CARTESIAN_POINT" {
+            mul(p, self.1)
+        } else {
+            p
+        })
     }
     fn frame(&self, entity: &Entity) -> R<(P, P)> {
         let f = self.get(entity.id(0)?, "AXIS2_PLACEMENT_3D")?;
@@ -180,25 +237,47 @@ impl<'a> Model<'a> {
     fn surface(&self, id: Index) -> R<(&Entity<'a>, &Entity<'a>)> {
         let face = self.get(id, "ADVANCED_FACE")?;
         let surface = self.get(*face.refs.last().ok_or("No STEP surface")?, "")?;
-        if !matches!(surface.kind, "PLANE" | "CYLINDRICAL_SURFACE") {
+        if !matches!(surface.kind, "PLANE" | "CYLINDRICAL_SURFACE") && !surface.rational() {
             return Err(format!("Unsupported STEP surface {}", surface.kind));
         }
         Ok((face, surface))
     }
     fn solid(&self, s: &Entity, id: Id) -> R<Node> {
         let shell = self.get(s.id(0)?, "CLOSED_SHELL")?;
-        if shell.refs.len() > 5000 {
+        let mut faces: Vec<_> = shell.refs.iter().map(|&i| (i, false)).collect();
+        if (s.kind == "BREP_WITH_VOIDS") != (s.refs.len() > 1) {
+            return Err("Invalid STEP solid shell count".into());
+        }
+        for &id in &s.refs[1..] {
+            let inner = self.get(id, "ORIENTED_CLOSED_SHELL")?;
+            if inner.sense()? {
+                return Err("Void shell must be reversed".into());
+            }
+            let cavity = self.get(inner.id(0)?, "CLOSED_SHELL")?;
+            if cavity.refs.is_empty() || faces.len() + cavity.refs.len() > 5000 {
+                return Err("Invalid void shell size".into());
+            }
+            faces.extend(cavity.refs.iter().map(|&i| (i, true)));
+        }
+        if faces.len() > 5000 {
             return Err("Too many STEP faces".into());
         }
         // Choose the extrusion frame from the cylinder axis, or the cap normals.
+        let mut roof = None;
         let mut normals = vec![];
         let mut axis = None;
-        for &i in &shell.refs {
+        for &(i, _) in &faces {
             let (_, surf) = self.surface(i)?;
+            if surf.rational() {
+                if roof.is_some() || faces.len() != 6 {
+                    return Err("Only one rectangular NURBS roof is supported".into());
+                }
+                roof = Some(self.patch(surf)?);
+                continue;
+            }
             let (_, d) = self.frame(surf)?;
             if surf.kind == "CYLINDRICAL_SURFACE" {
                 axis = Some(d);
-                break;
             }
             normals.push(d)
         }
@@ -224,6 +303,7 @@ impl<'a> Model<'a> {
             },
             ..Pose::default()
         };
+        let mut pose = roof.as_ref().map_or(pose, |(_, frame)| *frame);
         let axes = BASIS.map(|p| rotate(p, pose));
         let local = |p| axes.map(|u| dot(p, u));
         let vertex = |i| -> R<P> {
@@ -239,9 +319,18 @@ impl<'a> Model<'a> {
         let mut heights = vec![];
         let mut flux = 0.;
         let mut budget = 25_000usize;
-        for &i in &shell.refs {
+        for &(i, inner) in &faces {
             let (face, surf) = self.surface(i)?;
-            let (origin, n) = self.frame(surf)?;
+            let (origin, n) = if surf.rational() {
+                let (patch, _) = roof.as_ref().ok_or("Missing patch")?;
+                let [x, y, z, _] = patch.net[0][0];
+                if !face.sense()? || inner {
+                    return Err("Unsupported orientation for spline roof".into());
+                }
+                ([x, y, z], axes[2])
+            } else {
+                self.frame(surf)?
+            };
             let (origin, n) = (local(origin), local(n));
             let cyl = surf.kind == "CYLINDRICAL_SURFACE";
             let cap = !cyl && norm(flat(n)) < EPS;
@@ -264,7 +353,7 @@ impl<'a> Model<'a> {
                     let oe = self.get(o, "ORIENTED_EDGE")?;
                     let eid = oe.id(0)?;
                     let edge = self.get(eid, "EDGE_CURVE")?;
-                    let forward = oe.sense()? == bound.sense()?;
+                    let forward = (oe.sense()? == bound.sense()?) != inner;
                     if let Some(prev) = uses.insert(eid, forward) {
                         if prev == forward || !paired.insert(eid) {
                             return Err("Non-manifold STEP edge".into());
@@ -304,7 +393,7 @@ impl<'a> Model<'a> {
                         hi = hi.max(p[2]);
                         let v = sub(p, origin);
                         let error = if cyl {
-                            norm(flat(v)) - surf.radius()?
+                            norm(flat(v)) - surf.radius()? * self.1
                         } else {
                             dot(n, v)
                         };
@@ -325,7 +414,7 @@ impl<'a> Model<'a> {
                         "CIRCLE" if cyl || cap => {
                             let (c, d) = self.frame(curve)?;
                             let (c, d) = (local(c), local(d));
-                            let r = curve.radius()?;
+                            let r = curve.radius()? * self.1;
                             if norm(flat(d)) > EPS
                                 || (c[2] - h).abs() > EPS
                                 || (cyl && !near(flat(c), flat(origin)))
@@ -365,7 +454,7 @@ impl<'a> Model<'a> {
             }
             if cap {
                 let signed = area(&rims.into_iter().map(|(_, e)| e).collect());
-                if (signed * n[2] > 0.) != face.sense()? {
+                if (signed * n[2] > 0.) != (face.sense()? != inner) {
                     return Err("Inverted STEP cap".into());
                 }
                 flux += lo * signed;
@@ -381,7 +470,7 @@ impl<'a> Model<'a> {
                 for (h, e) in rims {
                     if (h - lo).abs() < EPS {
                         // A cylinder's positive normal is radial for either axis sign.
-                        if cyl && e.ccw != face.sense()? {
+                        if cyl && e.ccw != (face.sense()? != inner) {
                             return Err("Inverted cylindrical wall".into());
                         }
                         walls.push((lo, hi, e))
@@ -419,14 +508,19 @@ impl<'a> Model<'a> {
         if (shape.volume() - flux).abs() > 1e-7 * shape.volume().max(1.) {
             return Err("STEP cap and side volumes disagree".into());
         }
+        let feature = if let Some((patch, _)) = roof {
+            spline::restore(patch, &mut pose, &shape)?
+        } else {
+            Kind::Imported {
+                layers: shape.layers,
+            }
+        };
         Ok(Node {
             id,
             pose,
             name: format!("Imported {id}"),
             material: String::new(),
-            feature: Kind::Imported {
-                layers: shape.layers,
-            },
+            feature,
         })
     }
 }
@@ -436,7 +530,11 @@ impl Design {
         let compact = compact(text)?;
         let model = Model::parse(&compact)?;
         let mut nodes = vec![];
-        for s in model.0.values().filter(|v| v.kind == "MANIFOLD_SOLID_BREP") {
+        for s in model
+            .0
+            .values()
+            .filter(|v| matches!(v.kind, "MANIFOLD_SOLID_BREP" | "BREP_WITH_VOIDS"))
+        {
             if nodes.len() >= 32 {
                 return Err("Too many STEP solids".into());
             }

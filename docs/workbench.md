@@ -43,6 +43,8 @@ canvas with **New** is also undoable.
 | Revolve | One full turn about Z, using X plus offset as radius and Y as height |
 | Sweep | Fixed section along a quadratic path with endpoint XY displacement, height and mid-path X bow |
 | Loft | Two closed profiles, matched by edge order at different heights |
+| NURBS | Edit a rational B-spline roof over a rectangular solid with a level rim |
+| Assembly | Solve a graph of rigid part constraints, including closed loops |
 | Fillet | One highlighted edge, or all sharp axial corners with edge 0. Supports line–line, line–arc and arc–arc joins and individual rectilinear rims |
 | Chamfer | One numbered corner or all axial corners of a straight-sided extrusion |
 | Boolean | Union, cut or intersection of two earlier solids in assembly coordinates |
@@ -70,22 +72,44 @@ the inspector describes that mesh.
 - Union, intersection and cut use these curves when the parts share a
   sweep axis, including opposite directions. Rust can resection rectilinear
   stock perpendicular to the original direction for transverse drilling.
-  Other relative orientations, general revolutions, lofts, sweeps and
-  chamfers can produce a faceted result. Check the inspector before export.
+  A cut completely inside a single connected solid can be exported with
+  a reversed inner shell. Separate disconnected pieces before exporting
+  enclosed cavities. New Boolean operations in the UI default to **Exact
+  only**. Unsupported combinations such as oblique cylinder intersections
+  or cutting a spline surface then fail before commit. Clearing this option
+  permits faceted clipping. Older designs without the `exact` field retain
+  their previous fallback behavior. General revolutions, lofts, sweeps and
+  chamfers can still give faceted results.
 - For a single constant-radius blend, select **Fillet**, click a highlighted
   edge and enter a radius. Drag to orbit if edges overlap. Blends can add
   material at concave joins. Axial edges are numbered by contour vertex
   within each layer. Individual rim edges of rectilinear parts follow.
   Topology changes can renumber edges. Check selection after changing stock.
-  Circular rim blends, variable radii and general rolling-ball corners
-  between three surfaces are outside this kernel.
-- STEP input accepts millimetre Part 21 manifold solids with planar and
-  cylindrical faces, linear and circular trims and a common extrusion
-  direction per solid. Walls need level top and bottom trims. The reader
-  handles reversed edge loops, full circles, seams and surface curves.
-  It checks edge incidence and compares volumes from caps and walls.
-  Mapped assemblies, B-splines, general freeform surfaces and enclosed
-  void shells are unsupported. Failed imports leave the document unchanged.
+  For a straight-sided single-contour prism, enable **Variable radius**
+  and enter the end radius. Radius varies linearly along the extrusion.
+  The side blends export as rational quadratic arcs swept along straight
+  generators. Circular rim blends, variable blends across several faces
+  and general rolling-ball corners remain unsupported.
+- **NURBS** creates a clamped bicubic patch. Change the height or weight of
+  an interior control point and apply. The JSON feature stores independent
+  degrees (1–6), knots on [0, 1], and an increasing rectangular grid of up
+  to 16 × 16 controls in [x, y, z, weight] order. The rim must be level
+  and all heights and weights positive. The inspector uses mesh volume
+  for these solids and variable fillets. Subdivisions (4–56) control the
+  patch mesh used for display and physics. STEP uses the rational surface
+  independently of mesh resolution. General trims and periodic patches
+  are outside this feature.
+- STEP input accepts a single consistent length scale, including SI metres,
+  centimetres, millimetres, micrometres and explicit conversion factors
+  such as inches. It reads Part 21 prismatic manifold solids with planes,
+  cylinders, line and circle trims, reversed loops, seams and oriented
+  voids. Walls need level end trims and a common extrusion direction per
+  solid. The reader checks edge incidence and cap versus wall volume.
+  A six-face part with a single rectangular rational roof in the supported
+  STEP layout can recover its editable net. Mapped assemblies, mixed units,
+  arbitrary spline faces and the variable-fillet STEP layout are outside
+  this reader. Keep the design JSON for editable blends. Failed imports
+  leave the document unchanged.
 - Coordinates and intersections use floating point with a nominal
   0.0000001 mm positional tolerance. Point contacts, tiny slivers,
   near-coincident surfaces and oversize fillets may fail. Check a
@@ -107,10 +131,45 @@ python scripts/verify-kernel.py target/Forma-Kernel.html target/kernel-run
 
 The [test record](../evidence/studio/kernel.json) covers the original and
 rewritten STEP, a radius edit and rollback, a picked rim, a transverse bore
-and rigid inspection of the imported cover. The fixture spins the solid for
+and rigid inspection of the imported cover. It also checks a sealed cavity,
+an inch-based foreign solid, a variable fillet, an editable rational patch
+and four driven poses of a closed linkage. The fixture spins the solid for
 inspection. It does not model fluid flow.
 
 ## Assemble
+
+**Four-bar** loads four links with four pin joints. Change the angle in
+constraint 1 and apply to solve the closed loop. The report shows the
+remaining degrees of freedom (DOF), iterations and largest positional
+residual. Remove that angle and apply to release one DOF. Undo restores
+the driven pose.
+
+Choose **Assembly** to constrain existing active solids in one simultaneous
+solve. Ground at least one part, choose the bodies for each relation and
+set their local point offsets and axes. The local origin is the center of
+the initial world bounding box, with axes from the part frame. Use mm and
+degrees. Constraints are stored in a final assembly feature. This solver
+requires free parent placement on the input parts.
+
+| Relation | Effect |
+| --- | --- |
+| Coincident, distance | Match points or set separation |
+| Parallel, perpendicular, angle | Align directed unit axes, make them orthogonal or set their included angle from 0 to 180 degrees |
+| Plane | Align normals and set signed normal distance |
+| Concentric, revolute | Align directed axes on one line, with revolute also matching the two points |
+| Prismatic, fixed | Align axes and a derived transverse basis, allowing axial motion only for prismatic |
+
+The bounded least-squares solve uses the starting pose to choose a nearby
+branch. It supports 16 moving parts and 96 constraints. DOF is a local
+Jacobian rank estimate over participating ungrounded parts. Singularities
+and very poor initial guesses can prevent convergence. A failed solve
+lists unsatisfied relations and preserves the last accepted design.
+Solved poses feed interference inspection and STEP export. Simulation
+supports **Rigid inspection** of the solved assembly. It does not yet
+turn the relation graph into driven MuJoCo joints. The guided generator
+continues to use its own orthogonal mate search.
+
+### Ordered parent mates
 
 Select **Move XY** and drag a body. Each drag previews the solved assembly and
 commits once on release. Use the placement inspector for Z and Euler rotations.
