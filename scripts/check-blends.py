@@ -457,8 +457,10 @@ def center(name: str, axis: int, t: float, root: float) -> tuple[float, float, f
     return x, z+20, arc(b-x)-arc(a-x)-sharp(a, root)-sharp(root, b)
 
 
-def graph_volume(name: str) -> float:
+def curved_network_volume(name: str) -> float:
     """Integrate the original absolute polynomial and each disjoint replacement strip."""
+    if name not in ("river", "quartic", "weave"):
+        raise ValueError(f"Unknown curved network {name!r}")
     if name == "quartic":
         return 24000+288+160*sum(w*(.16*t**4-math.atan(.16*t**4)) for t,w in quadrature())
     nodes = list(quadrature())
@@ -579,7 +581,7 @@ def volume(name: str) -> float:
     if name == "notch":
         return notch_volume()
     if name in ("river", "quartic", "weave"):
-        return graph_volume(name)
+        return curved_network_volume(name)
     if name == "return-fold":
         return fold_volume(False, True)
     if name == "loft-all":
