@@ -1,4 +1,4 @@
-# Editing periodic and trimmed NURBS sheets
+# Editing NURBS curves and trimmed sheets
 
 In Studio choose **Surface**, then **Sleeve**, **Torus**, **Loft** or **Blade**. Create
 the feature. Drag the orange points on the parameter map, including the
@@ -93,13 +93,46 @@ The ellipse has center (0.75, 0.5) and UV radii (0.1, 0.2).
 
 Projection starts from a grid and knot spans, refines candidates with
 the surface derivatives, and searches exposed borders and hole edges.
-Intersections use a finite segment or a quadratic or cubic Bézier curve
-with t in [0,1]. A multistart Newton solve filters roots against the
-rational trim curves and requires residuals below 1e-9 mm. The solver
-returns detected transverse hits sorted by t. Tangent or coincident
-contacts detected by the solver raise an error. The search is bounded.
-It cannot certify a global minimum or guarantee that all roots have been
-found on arbitrarily folded or ill-conditioned surfaces.
+
+## Spatial curves and curve/sheet contacts
+
+Choose **Curve** to start with a quarter circle, a periodic ring or the blade
+section. Edit poles, weights, placement and chord error, then apply. Use
+**Evaluate** to inspect a point and unit tangent or **Insert knot** to
+refine the curve. For a reproducible overlap, open the blade JSON and add
+**Blade section**. Select the blade in the tree and intersect it with curve
+2. The ellipse removes the middle of the section.
+
+The same revision-checked document transaction can create the probe.
+
+```json
+{"op":"add","node":{"id":2,"feature":{"kind":"curve","curve":{"axis":{"degree":2,"knots":[2,2,2,4,4,4]},"controls":[[0,0,2,1],[40,0,10,0.75],[80,0,18,1]],"tolerance_mm":0.05}}}}
+```
+
+Curve axes follow the clamped and periodic rules above. Evaluate curve 2
+with `{"op":"evaluate","t":3}` to obtain its position, first derivative
+and unit tangent. The active domain uses the original knots. Insert a
+knot with `{"op":"insert_knot","id":2,"axis":"u","value":3.2}`.
+Periodic refinement inserts corresponding knots in adjacent periods.
+Only the viewport uses the adaptively sampled polyline.
+
+On sheet 1, `{"op":"intersect","curve":2}` returns coincident ranges
+[2, 3.3] and [3.7, 4], each with endpoint frames. Inline segments and
+quadratic or cubic Bézier controls still use [0, 1]. Isolated contacts
+report `kind` (crossing or tangent), `t`, UV and the surface frame.
+At x = 40 the blade height is 10 − 2(y/9)². A segment from y = −3 to
+7 at z = 10 is tangent at t = 0.3. Moving it up 1e-6 mm gives no
+intersections and moving it down 1e-6 mm gives two crossings.
+
+The solver samples 48 cells per nonempty knot span. It tracks projected
+positions, brackets signed distances and stationary points and refines
+transverse roots from multiple chart seeds. It clips common intervals at
+the support and trim boundaries. The gap tolerance is 1e-9 mm and the
+normal component threshold is 1e-8 of the curve speed. A search exceeding
+450,000 refinement iterations or 256 events returns an error. This bounded
+numerical method can miss very short overlaps, multiple extrema within a
+cell or branches on folded surfaces. Projection has no global optimality
+guarantee. Contacts here are between a curve and a sheet.
 
 ## STEP exchange
 
@@ -111,13 +144,24 @@ Bernstein form and joins the spans. Display triangulation and chord error
 do not enter the calculation. When necessary a periodic sheet starts at a
 different knot so all holes fit the chart. Export fails if no such seam exists.
 
-The reader supports this millimetre shell model profile. It reconstructs
-editable world-space control nets and trims from the STEP entities. It
-checks the regenerated geometry and reference graph, accepting entity
-renumbering and record reordering. It rejects other topologies or alternate
-curve encodings. Import resets display tolerance to 0.35 mm and assigns new
-feature and loop IDs. It does not restore the original construction history.
-Export solids and sheets separately. Sheets have no machine mass.
+The reader reconstructs world-space control nets and trims. For its own
+sheet profile it checks the regenerated geometry and reference graph,
+allowing renumbering and reordering. It also reads independent AP214
+models with an axis placement, one B-spline face per shell, a rectangular
+support perimeter and optional interior loops. Line and single-span linear
+or rational quadratic pcurves must have corresponding spatial B-spline
+edges. The importer checks loop order, seam pairs, endpoints and samples
+the 3D lift on every nonempty edge span to 1e-6 mm. A sampled check cannot
+certify equality everywhere between samples.
+
+Standalone curves use a geometrically bounded wireframe representation
+with geometric curve sets. Supported inputs include polynomial and
+rational B-splines and forward parameter-trimmed clamped curves.
+Import assigns fresh IDs and resets display tolerance to 0.35 mm for
+sheets and 0.05 mm for curves. A mixed design can be saved as JSON.
+Export solids, sheets and curves separately. Curves and sheets have no
+machine mass. Assemblies, general multi-face sewing, arbitrary outer
+trims and partial periodic wireframe trims remain outside this profile.
 
 ## Mesh guarantees and limits
 
@@ -154,7 +198,7 @@ The browser build uses the repository's wasm-bindgen version.
 ```bash
 set -eo pipefail
 mkdir -p target
-cargo test --locked -p forma-core --lib spline::sheet -- --nocapture --test-threads=1 | tee target/sheet177.log
+cargo test --locked -p forma-core --lib -- spline::sheet spline::path --nocapture --test-threads=1 | tee target/sheet177.log
 cargo run --locked -p forma-core --example sheet_exchange -- target/sheet-step
 bash scripts/build-browser.sh
 FORMA_WORKBENCH=1 node bindings/studio/build.mjs target/Surface.html
@@ -181,6 +225,9 @@ audit. The production kernel and offline Studio require no CAD libraries.
 
 ```bash
 python -I scripts/check-sheet-step.py target/sheet-step
+python -I scripts/check-sheet-step.py target/sheet-step --reimport
+python -I scripts/generate-spline-step.py target/sheet-step target/regenerated
+diff -qr fixtures/surface177/occt target/regenerated
 ```
 
 The independent audit checks face validity, wire counts, periodicity,
@@ -188,3 +235,14 @@ The independent audit checks face validity, wire counts, periodicity,
 The acceptance thresholds are 1e-8 mm for positions and spatial edges
 and 1e-8 for unit normals and trim residuals. See the [offline measurements](../evidence/studio/surface177.json)
 and [independent measurements](../evidence/studio/sheet-step177.json).
+
+
+The [six STEP inputs](../fixtures/surface177/occt) use the Open CASCADE
+7.9 writer. Four are independent re-encodings of the reference sheets.
+The patch and circle are constructed directly in Open CASCADE with
+parameter domains [2, 4]. The normalized patch has coordinates
+(32u, 18v, 10u + 6v + 32u(1−u)v(1−v)). The circle must preserve its
+parameter domain, orientation and 10 mm radius within 1e-8 mm at 33
+stations. The [second audit](../evidence/studio/reimport177.json) reads
+the Rust re-exports of all six files. The browser test also requires
+byte-identical native and offline re-exports.

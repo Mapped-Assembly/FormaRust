@@ -51,7 +51,7 @@ pub(in crate::workbench) struct Display {
 impl Axis {
     // Unique cyclic controls are stored once. The periodic knot vector
     // includes p exterior knots on both ends of the active interval.
-    fn basis(&self, n: usize) -> R<Spline> {
+    pub(in crate::workbench) fn basis(&self, n: usize) -> R<Spline> {
         let p = self.degree;
         let k = &self.knots;
         if !(1..=6).contains(&p) || n <= p || n > 32 {
@@ -118,7 +118,7 @@ impl Surface {
         Ok(())
     }
 
-    fn patch(&self) -> R<Patch> {
+    pub(in crate::workbench) fn patch(&self) -> R<Patch> {
         let m = self.net.len();
         let n = self.net.first().map_or(0, Vec::len);
         let u = self.u.basis(m)?;

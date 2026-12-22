@@ -1,6 +1,8 @@
 //! Bounded STEP Part 21 reader for single-frame prismatic manifold B-reps.
 //! Interpret topological references, never a product name or embedded Forma data.
 use super::*;
+mod curves;
+mod external;
 mod sheet;
 mod spline;
 
@@ -168,6 +170,45 @@ impl<'a> Model<'a> {
         }
         model.1 = scale;
         Ok(model)
+    }
+    // Follow the product binding. Do not promote unused entities to
+    // top-level features or silently omit unsupported items in the root.
+    fn spline_items(&self, kind: &str, item: &str) -> R<Vec<&Entity<'a>>> {
+        const BAD: &str = "Invalid STEP spline representation";
+        let mut roots = self
+            .0
+            .values()
+            .filter(|e| e.kind == "SHAPE_DEFINITION_REPRESENTATION");
+        let root = roots.next().ok_or(BAD)?;
+        if roots.next().is_some() || root.refs.len() != 2 {
+            return Err(BAD.into());
+        }
+        let rep = self.get(root.id(1)?, kind)?;
+        let (&context, mut items) = rep.refs.split_last().ok_or(BAD)?;
+        if !self
+            .get(context, "")?
+            .raw
+            .contains("GLOBAL_UNIT_ASSIGNED_CONTEXT(")
+        {
+            return Err(BAD.into());
+        }
+        if let Some((&id, rest)) = items.split_first() {
+            if self.get(id, "")?.kind == "AXIS2_PLACEMENT_3D" {
+                items = rest;
+            }
+        }
+        if items.is_empty()
+            || items.len() > 32
+            || self.0.values().filter(|e| e.kind == item).count() != items.len()
+            || items
+                .iter()
+                .collect::<std::collections::BTreeSet<_>>()
+                .len()
+                != items.len()
+        {
+            return Err(BAD.into());
+        }
+        items.iter().map(|&id| self.get(id, item)).collect()
     }
     fn scale(&self, e: &Entity, depth: usize) -> R<f64> {
         if depth > 4 || !e.raw.contains("LENGTH_UNIT(") {
@@ -529,11 +570,47 @@ impl Design {
     pub fn import_step(text: &str) -> R<String> {
         let compact = compact(text)?;
         let model = Model::parse(&compact)?;
+        if model.0.values().any(|e| e.kind == "GEOMETRIC_CURVE_SET") {
+            let sets = model.spline_items(
+                "GEOMETRICALLY_BOUNDED_WIREFRAME_SHAPE_REPRESENTATION",
+                "GEOMETRIC_CURVE_SET",
+            )?;
+            if model.0.values().any(|e| {
+                matches!(
+                    e.kind,
+                    "ADVANCED_FACE"
+                        | "OPEN_SHELL"
+                        | "CLOSED_SHELL"
+                        | "MANIFOLD_SOLID_BREP"
+                        | "SHELL_BASED_SURFACE_MODEL"
+                )
+            }) {
+                return Err("Mixed wireframe and face models are unsupported".into());
+            }
+            return model.wireframe(&sets);
+        }
         if let Some(shell) = model
             .0
             .values()
             .find(|e| e.kind == "SHELL_BASED_SURFACE_MODEL")
         {
+            if model
+                .0
+                .values()
+                .filter(|e| e.kind == "SHELL_BASED_SURFACE_MODEL")
+                .count()
+                != 1
+                || model
+                    .0
+                    .values()
+                    .any(|e| matches!(e.kind, "MANIFOLD_SOLID_BREP" | "BREP_WITH_VOIDS"))
+            {
+                return Err("Unsupported mixed STEP model".into());
+            }
+            model.spline_items(
+                "MANIFOLD_SURFACE_SHAPE_REPRESENTATION",
+                "SHELL_BASED_SURFACE_MODEL",
+            )?;
             return model.sheets(shell);
         }
         if model

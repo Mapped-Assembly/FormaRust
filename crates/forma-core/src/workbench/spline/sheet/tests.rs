@@ -288,3 +288,175 @@ fn curved_handle_edits_and_placed_queries() {
     .unwrap();
     assert!(norm(sub(eval(&doc, [0.5, 0.5]), [2., 37., 10.])) < 1e-9);
 }
+
+#[test]
+fn contact_events_use_original_curve_parameters() {
+    let mut doc = Design::default();
+    doc.edit(
+        0,
+        &json!({"op":"load","nodes":nodes(BLADE)}).to_string(),
+        false,
+    )
+    .unwrap();
+    let probe = |v: Value| {
+        serde_json::from_str::<Value>(
+            &doc.surface_query(1, &json!({"op":"intersect","controls":v}).to_string())
+                .unwrap(),
+        )
+        .unwrap()
+    };
+    // Blade section x=40 has z = 10 - 2*(y/9)^2.
+    let tangent = probe(json!([[40, -3, 10], [40, 7, 10]]));
+    assert_eq!(tangent.as_array().unwrap().len(), 1, "{tangent}");
+    assert_eq!(tangent[0]["kind"], "tangent");
+    assert!((tangent[0]["t"].as_f64().unwrap() - 0.3).abs() < 1e-8);
+    assert_eq!(
+        probe(json!([[40, -3, 10.000001], [40, 7, 10.000001]])),
+        json!([])
+    );
+    let pair = probe(json!([[40, -3, 9.999999], [40, 7, 9.999999]]));
+    assert_eq!(pair.as_array().unwrap().len(), 2, "{pair}");
+    let common = probe(json!([[40, -9, 8], [40, 0, 12], [40, 9, 8]]));
+    assert_eq!(common.as_array().unwrap().len(), 1, "{common}");
+    assert_eq!(common[0]["range"], json!([0., 1.]));
+    // An isoparametric NURBS curve crosses the elliptical trim twice.
+    let s = surface(BLADE);
+    let controls: Vec<_> = s
+        .net
+        .iter()
+        .map(|row| [row[1][0], 0., row[1][2] - 2., row[1][3]])
+        .collect();
+    let cmd = json!({"op":"add","node":{"id":2,"feature":{"kind":"curve","curve":{"axis":{"degree":2,"knots":[2,2,2,4,4,4]},"controls":controls,"tolerance_mm":0.1}}}});
+    doc.edit(1, &cmd.to_string(), false).unwrap();
+    let overlaps = |d: &Design| {
+        serde_json::from_str::<Value>(
+            &d.surface_query(1, r#"{"op":"intersect","curve":2}"#)
+                .unwrap(),
+        )
+        .unwrap()
+    };
+    for revision in [2, 3] {
+        let parts = overlaps(&doc);
+        assert_eq!(parts.as_array().unwrap().len(), 2, "{parts}");
+        for (i, range) in [[2., 3.3], [3.7, 4.]].iter().enumerate() {
+            assert_eq!(parts[i]["kind"], "coincident");
+            for (j, &t) in range.iter().enumerate() {
+                assert!(
+                    (parts[i]["range"][j].as_f64().unwrap() - t).abs() < 1e-8,
+                    "{parts}"
+                )
+            }
+        }
+        if revision == 2 {
+            doc.edit(
+                2,
+                r#"{"op":"insert_knot","id":2,"axis":"u","value":3.2}"#,
+                false,
+            )
+            .unwrap();
+        }
+    }
+}
+
+#[test]
+fn independent_step_imports() {
+    let root =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/surface177/occt");
+    for name in ["circle", "patch", "blade", "loft", "sleeve", "torus"] {
+        let s = std::fs::read_to_string(root.join(format!("{name}.step"))).unwrap();
+        let data = Design::import_step(&s).unwrap_or_else(|e| panic!("{name} {e}"));
+        let mut doc = Design::default();
+        doc.edit(
+            0,
+            &json!({"op":"load","nodes":nodes(&data)}).to_string(),
+            false,
+        )
+        .unwrap();
+        let request = if name == "circle" {
+            json!({"op":"evaluate","t":3.})
+        } else {
+            json!({"op":"evaluate","uv":[0.,0.]})
+        };
+        let eval = |d: &Design| {
+            let v =
+                serde_json::from_str::<Value>(&d.surface_query(1, &request.to_string()).unwrap())
+                    .unwrap();
+            serde_json::from_value::<P>(v["point"].clone()).unwrap()
+        };
+        let before = eval(&doc);
+        if name == "circle" {
+            let orphan = s.replace(
+                "#15 = GEOMETRIC_CURVE_SET",
+                "#999 = GEOMETRIC_CURVE_SET('',(#16));\n#15 = GEOMETRIC_CURVE_SET",
+            );
+            assert!(Design::import_step(&orphan).is_err());
+            let partial = s
+                .replace("(#21,PARAMETER_VALUE(2.))", "(PARAMETER_VALUE(2.5))")
+                .replace("(#22,\n    PARAMETER_VALUE(4.))", "(PARAMETER_VALUE(3.5))");
+            let clipped = Design::import_step(&partial).unwrap();
+            assert_eq!(
+                nodes(&clipped)[0]["feature"]["curve"]["axis"]["knots"],
+                json!([2.5, 2.5, 2.5, 3.5, 3.5, 3.5])
+            );
+            assert!(norm(sub(before, [50f64.sqrt(), 50f64.sqrt(), 0.])) < 1e-8)
+        }
+        if name == "patch" {
+            let value: Value = serde_json::from_str(
+                &doc.surface_query(1, r#"{"op":"evaluate","uv":[0.5,0.5]}"#)
+                    .unwrap(),
+            )
+            .unwrap();
+            assert_eq!(value["point"], json!([16., 9., 10.]));
+            assert!(
+                Design::import_step(&s.replace("(0.,9.,3.)", "(0.,9.,4.)").replacen(
+                    "(0.,9.,4.)",
+                    "(0.,9.,3.)",
+                    1
+                ))
+                .is_err()
+            );
+        }
+        let step = doc.step().unwrap();
+        let restored = Design::import_step(&step).unwrap_or_else(|e| panic!("{name} reimport {e}"));
+        doc.edit(
+            1,
+            &json!({"op":"load","nodes":nodes(&restored)}).to_string(),
+            false,
+        )
+        .unwrap();
+        assert!(norm(sub(before, eval(&doc))) < 1e-8);
+        println!("OCCT {name} roundtrip verified");
+    }
+}
+
+#[test]
+fn finite_sheet_clips_overlap_and_retains_isolated_tangent() {
+    let mut s = surface(LOFT);
+    s.trims.clear();
+    for point in s.net.iter_mut().flatten() {
+        point[2] = 0.;
+    }
+    let mut data = nodes(LOFT);
+    data[0]["feature"]["surface"] = json!(s);
+    let mut doc = Design::default();
+    doc.edit(0, &json!({"op":"load","nodes":data}).to_string(), false)
+        .unwrap();
+    let probe = |controls: Value| {
+        serde_json::from_str::<Value>(
+            &doc.surface_query(
+                1,
+                &json!({"op":"intersect","controls":controls}).to_string(),
+            )
+            .unwrap(),
+        )
+        .unwrap()
+    };
+    let hit = probe(json!([[0, 15, 1], [20, 15, -1], [40, 15, 1]]));
+    assert_eq!(hit.as_array().unwrap().len(), 1, "{hit}");
+    assert_eq!(hit[0]["kind"], "tangent");
+    let common = probe(json!([[-10, 15, 0], [50, 15, 0]]));
+    assert_eq!(common.as_array().unwrap().len(), 1, "{common}");
+    for (i, t) in [1. / 6., 5. / 6.].iter().enumerate() {
+        assert!((common[0]["range"][i].as_f64().unwrap() - t).abs() < 1e-8);
+    }
+}

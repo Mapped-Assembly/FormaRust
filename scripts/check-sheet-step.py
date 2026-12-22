@@ -10,7 +10,7 @@ from typing import Any, Iterator
 from OCP.BRep import BRep_Tool
 from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
 from OCP.BRepCheck import BRepCheck_Analyzer
-from OCP.GeomAbs import GeomAbs_BSplineSurface
+from OCP.GeomAbs import GeomAbs_BSplineCurve, GeomAbs_BSplineSurface
 from OCP.IFSelect import IFSelect_RetDone
 from OCP.STEPControl import STEPControl_Reader
 from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_WIRE
@@ -44,6 +44,8 @@ def basis(t: float, cyclic: bool) -> list[tuple[int, float]]:
 
 def point(case: str, sheet: dict[str, Any], u: float, v: float) -> gp_Pnt:
     """Evaluate analytic blade/loft equations and weighted uniform rings."""
+    if case == "patch":
+        return gp_Pnt(32*u, 18*v, 10*u + 6*v + 32*u*(1-u)*v*(1-v))
     if case == "blade":
         # Rational span coordinate, cambered quadratic chord, linearly twisted sections.
         r = (u*u + 0.75*u*(1-u)) / (1 - 0.5*u*(1-u))
@@ -66,7 +68,8 @@ def point(case: str, sheet: dict[str, Any], u: float, v: float) -> gp_Pnt:
 
 def audit(path: Path, name: str) -> dict[str, Any]:
     """Check geometry, oriented surface frames, topology and 3D and UV edge agreement."""
-    sheet = json.loads((NETS / f"{name}.json").read_text())["nodes"][0]["feature"]["surface"]
+    sheet = ({"trims": []} if name == "patch" else
+             json.loads((NETS / f"{name}.json").read_text())["nodes"][0]["feature"]["surface"])
     reader = STEPControl_Reader()
     assert reader.ReadFile(str(path)) == IFSelect_RetDone and reader.TransferRoots() == 1
     shape = reader.OneShape()
@@ -127,10 +130,38 @@ def audit(path: Path, name: str) -> dict[str, Any]:
                 max_trim_residual=error2, valid=True)
 
 
+def circle(path: Path) -> dict[str, Any]:
+    """Measure parameterization, radius and orientation of the imported quarter circle."""
+    reader = STEPControl_Reader()
+    assert reader.ReadFile(str(path)) == IFSelect_RetDone and reader.TransferRoots() == 1
+    shape = reader.OneShape()
+    assert BRepCheck_Analyzer(shape).IsValid()
+    edge, = shapes(shape, TopAbs_EDGE)
+    curve = BRepAdaptor_Curve(TopoDS.Edge_s(edge))
+    assert curve.GetType() == GeomAbs_BSplineCurve and curve.IsRational()
+    assert (curve.FirstParameter(), curve.LastParameter()) == (2., 4.)
+    radius = position = 0.
+    for i in range(GRID+1):
+        t = i / GRID
+        a, b, c = (1-t)**2, math.sqrt(2)*t*(1-t), t*t
+        ref = gp_Pnt(10*(a+b)/(a+b+c), 10*(b+c)/(a+b+c), 0)
+        pt = curve.Value(2+2*t)
+        assert math.isfinite(pt.Distance(ref))
+        radius = max(radius, abs(math.hypot(pt.X(), pt.Y())-10))
+        position = max(position, pt.Distance(ref))
+    assert max(position, radius) < TOL
+    return dict(case="circle", curve_samples=GRID+1, max_position_mm=position, max_radius_mm=radius, valid=True)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
+    parser.add_argument("--reimport", action="store_true", help="Check the independent STEP inputs after Rust exchange")
     args = parser.parse_args()
     if not __debug__:
         raise ValueError("Enable assertions")
-    print(json.dumps([audit(args.directory / f"{name}.step", name) for name in CASES], indent=2))
+    root = args.directory / "occt" if args.reimport else args.directory
+    rows = [audit(root / f"{name}.step", name) for name in CASES]
+    if args.reimport:
+        rows.extend([audit(root / "patch.step", "patch"), circle(root / "circle.step")])
+    print(json.dumps(rows, indent=2))

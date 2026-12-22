@@ -42,6 +42,9 @@ enum Kind {
         grounded: Vec<Id>,
         constraints: Vec<solver::Constraint>,
     },
+    Curve {
+        curve: Box<spline::path::Curve>,
+    },
     Surface {
         surface: Box<spline::sheet::Surface>,
     },
@@ -186,6 +189,8 @@ struct Body {
 struct Scene {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     surfaces: Vec<spline::sheet::Display>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    paths: Vec<spline::path::Drawing>,
     solver: Option<solver::Report>,
     profiles: BTreeMap<Id, Face>,
     bodies: Vec<Body>,
@@ -258,6 +263,7 @@ fn build(nodes: &[Node]) -> R<Scene> {
     }
     let mut profiles = BTreeMap::new();
     let mut surfaces = vec![];
+    let mut paths = vec![];
     let mut curves = BTreeMap::<Id, kernel::Loop>::new();
     let mut bodies: BTreeMap<Id, Body> = BTreeMap::new();
     let mut used = BTreeSet::new();
@@ -281,6 +287,13 @@ fn build(nodes: &[Node]) -> R<Scene> {
                 if nodes.last().map(|n| n.id) != Some(id) {
                     return Err("Assembly constraints must follow all solid features".into());
                 }
+                continue;
+            }
+            Kind::Curve { curve } => {
+                if paths.len() >= 32 {
+                    return Err("Maximum 32 spatial curves".into());
+                }
+                paths.push(curve.draw(id, node.pose)?);
                 continue;
             }
             Kind::Surface { surface } => {
@@ -710,6 +723,7 @@ fn build(nodes: &[Node]) -> R<Scene> {
         }
     }
     Ok(Scene {
+        paths,
         surfaces,
         solver,
         profiles,
@@ -833,12 +847,13 @@ impl Design {
                 };
                 surface.trim(loop_id, None, vec![])?;
             }
-            Action::InsertKnot { id, axis, value } => {
-                let Kind::Nurbs { patch } = &mut next[find(id)?].feature else {
-                    return Err("Knot insertion requires a NURBS feature".into());
-                };
-                patch.insert_knot(axis, value)?;
-            }
+            Action::InsertKnot { id, axis, value } => match &mut next[find(id)?].feature {
+                Kind::Nurbs { patch } => patch.insert_knot(axis, value)?,
+                Kind::Curve { curve } if matches!(axis, spline::Direction::U) => {
+                    curve.insert(value)?
+                }
+                _ => return Err("Select a NURBS patch or a curve U parameter".into()),
+            },
             Action::Set { id, field, value } => {
                 let i = find(id)?;
                 let mut node = json!(next[i]);
@@ -911,6 +926,12 @@ impl Design {
     /// Export an assembly of solids or a shell-based surface model.
     pub fn step(&self) -> R<String> {
         let scene = build(&self.nodes)?;
+        if !scene.paths.is_empty() {
+            if !scene.surfaces.is_empty() || !scene.bodies.is_empty() {
+                return Err("Export spatial curves separately".into());
+            }
+            return spline::path::write(&self.nodes);
+        }
         if !scene.surfaces.is_empty() {
             if !scene.bodies.is_empty() {
                 return Err("Export sheets and solids separately".into());
