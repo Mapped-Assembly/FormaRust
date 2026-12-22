@@ -1,12 +1,13 @@
 import layout from './layout.html';
 import style from './style.css';
 import { viewport } from './view.js';
-import { bearing, cover, fourBar, freeform } from './example.js';
+import { bearing, cover, fourBar, freeform, manifold } from './example.js';
 
 const label = (k) => k[0].toUpperCase() + k.slice(1);
 const round = (x) => Math.round(x * 1000000) / 1000000;
 const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const fields = {
+  preview_steps: 'Preview steps',
   profile: 'Sketch',
   top: 'Upper sketch',
   body: 'Extrusion',
@@ -391,11 +392,16 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
     if (f.kind === 'boolean') {
       const exact = element('input', element('label', pad, 'Exact only'));
       exact.type = 'checkbox';
+      exact.id = 'wb-exact';
       exact.checked = !!f.exact;
       exact.onchange = () => {
         f.exact = exact.checked;
       };
-      element('small', pad, 'Clear to permit a faceted result on unsupported surfaces.');
+      element(
+        'small',
+        pad,
+        'Clear to allow bounded intersection curves or a faceted fallback. Check the result below.',
+      );
     }
     if (f.kind === 'fillet') {
       const toggle = element('input', element('label', pad, 'Variable radius'));
@@ -511,17 +517,37 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
       }).style.marginTop = '8px';
     }
     const b = state.scene.bodies.find((b) => b.id === id);
+    if (b?.boolean_result) {
+      const info = b.boolean_result;
+      const report = element(
+        'small',
+        pad,
+        [
+          info.quality === 'bounded'
+            ? 'Bounded trims ≤ ' + info.trim_tolerance_mm + ' mm'
+            : label(info.quality),
+          info.status,
+          info.solid_count ? info.solid_count + (info.solid_count === 1 ? ' solid' : ' solids') : null,
+        ]
+          .filter(Boolean)
+          .join(' · '),
+      );
+      report.id = 'wb-boolean';
+      report.dataset.result = JSON.stringify(info);
+    }
     if (b)
       element(
         'small',
         pad,
-        (b.analytic_volume ?? b.volume).toFixed(3) +
+        (b.boolean_result?.volume_mm3 ?? b.analytic_volume ?? b.volume).toFixed(3) +
           ' mm³ · ' +
           (b.analytic_volume != null
             ? 'analytic'
-            : b.spline_step
-              ? 'mesh volume · NURBS STEP'
-              : 'mesh') +
+            : b.boolean_result?.quality === 'bounded'
+              ? 'integrated volume'
+              : b.spline_step
+                ? 'mesh volume · NURBS STEP'
+                : 'mesh') +
           ' · ' +
           b.mesh.length +
           ' display faces',
@@ -1005,6 +1031,13 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
     $('motion').value = 'inspection';
     commit({ op: 'load', nodes: bearing() }, 0, true);
   };
+  $('manifold').onclick = () => {
+    if (commit({ op: 'load', nodes: manifold() }, 0, true)) {
+      $('motion').value = 'inspection';
+      autosave();
+      note('37° port · change the cutter radius or preview steps, then export STEP.');
+    }
+  };
   $('linkage').onclick = () => {
     if (commit({ op: 'load', nodes: fourBar() }, 0, true)) {
       $('motion').value = 'inspection';
@@ -1024,7 +1057,12 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
       note(
         state.scene.bodies.every((b) => b.analytic_volume != null || b.spline_step)
           ? 'Exported exact surfaces in mm'
-          : 'Exported STEP in mm · includes faceted geometry',
+          : state.scene.bodies.every(
+                (b) =>
+                  b.analytic_volume != null || b.spline_step || b.boolean_result?.quality === 'bounded',
+              )
+            ? 'Exported STEP in mm · includes tolerance-bounded trims'
+            : 'Exported STEP in mm · includes faceted geometry',
       );
     } catch (e) {
       fail(e);

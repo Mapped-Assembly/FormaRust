@@ -145,3 +145,38 @@ export function fourBar() {
   );
   return nodes;
 }
+
+// A through port crosses both walls of a hollow cylinder at 37 degrees.
+export function manifold() {
+  const theta = (37 * Math.PI) / 180;
+  const circle = (id, radius) => ({
+    id,
+    name: 'Ø' + 2 * radius,
+    feature: { kind: 'circle', x: 0, y: 0, radius },
+  });
+  const stock = (id, name, height, pose) => ({
+    id,
+    name,
+    pose,
+    feature: { kind: 'extrude', profile: id - 1, height },
+  });
+  return [
+    circle(1, 16),
+    stock(2, 'Barrel', 80, { z: -40 }),
+    circle(3, 10),
+    stock(4, 'Main bore', 90, { z: -45 }),
+    {
+      id: 5,
+      name: 'Hollow barrel',
+      feature: { kind: 'boolean', mode: 'cut', left: 2, right: 4, exact: true },
+    },
+    circle(6, 6),
+    stock(7, 'Oblique tool', 100, { x: -50 * Math.sin(theta), z: -50 * Math.cos(theta), pitch: 37 }),
+    {
+      id: 8,
+      name: 'Cross-drilled port',
+      feature: { kind: 'boolean', mode: 'cut', left: 5, right: 7, preview_steps: 24, exact: false },
+      pose: { roll: 65, yaw: -30 },
+    },
+  ];
+}

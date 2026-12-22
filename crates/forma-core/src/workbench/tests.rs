@@ -254,14 +254,16 @@ fn circle_arrangement_conserves_material() {
 }
 
 fn roundtrip(s: &kernel::Solid) {
-    let step = crate::guided::cad::step::mixed(&[(1, &s.mesh().unwrap(), Some(s), None)]).unwrap();
+    let step =
+        crate::guided::cad::step::mixed(&[(1, &s.mesh().unwrap(), Some(s), None, None)]).unwrap();
     let doc: Value = serde_json::from_str(&Design::import_step(&step).unwrap()).unwrap();
     let restored = scene(doc["nodes"].clone()).unwrap();
     assert_eq!(restored.bodies.len(), 1);
     close(restored.bodies[0].analytic_volume.unwrap(), s.volume());
     let shape = restored.bodies[0].shape.as_ref().unwrap();
     let back =
-        crate::guided::cad::step::mixed(&[(1, &shape.mesh().unwrap(), Some(shape), None)]).unwrap();
+        crate::guided::cad::step::mixed(&[(1, &shape.mesh().unwrap(), Some(shape), None, None)])
+            .unwrap();
     assert_eq!(
         step.matches("CYLINDRICAL_SURFACE(").count(),
         back.matches("CYLINDRICAL_SURFACE(").count()
@@ -357,7 +359,7 @@ fn variable_blends_and_exact_boolean_guard() {
     let v = json!([
         {"id":1,"feature":{"kind":"circle","x":0,"y":0,"radius":6}},
         {"id":2,"feature":{"kind":"extrude","profile":1,"height":20}},
-        {"id":3,"feature":{"kind":"extrude","profile":1,"height":20},"pose":{"pitch":37}},
+        {"id":3,"feature":{"kind":"extrude","profile":1,"height":20},"pose":{"pitch":37,"y":1}},
         {"id":4,"feature":{"kind":"boolean","mode":"cut","left":2,"right":3,"exact":true}}
     ]);
     assert!(scene(v).err().unwrap().contains("Exact Boolean"));
@@ -452,4 +454,174 @@ fn rotated_spline_roundtrip_and_invalid_net() {
     }
     nodes[0]["feature"]["patch"]["net"][1][1][3] = json!(-1);
     assert!(scene(nodes).is_err())
+}
+
+fn crossing(radius: f64, theta: f64, scale: f64, mode: &str, strict: bool) -> Value {
+    let h = 100. * scale;
+    let (s, c) = theta.to_radians().sin_cos();
+    json!([
+        {"id":1,"feature":{"kind":"circle","x":0,"y":0,"radius":10.*scale}},
+        {"id":2,"feature":{"kind":"extrude","profile":1,"height":h},"pose":{"z":-h/2.}},
+        {"id":3,"feature":{"kind":"circle","x":0,"y":0,"radius":radius*scale}},
+        {"id":4,"feature":{"kind":"extrude","profile":3,"height":h},"pose":{"pitch":theta,"x":-s*h/2.,"z":-c*h/2.}},
+        {"id":5,"feature":{"kind":"boolean","mode":mode,"left":2,"right":4,"exact":strict,"preview_steps":8}}
+    ])
+}
+#[test]
+fn spatial_volume_symmetry_and_resolution() {
+    let limits: Value =
+        serde_json::from_str(include_str!("../../../../fixtures/boolean176/limits.json")).unwrap();
+    for scale in limits["scales"].as_array().unwrap() {
+        let k = scale.as_f64().unwrap();
+        for angle in limits["angles_deg"].as_array().unwrap() {
+            let theta = angle.as_f64().unwrap();
+            let common = 16. * (10. * k).powi(3) / (3. * theta.to_radians().sin());
+            let full = 10000. * std::f64::consts::PI * k.powi(3);
+            for (mode, expected) in [
+                ("intersect", common),
+                ("cut", full - common),
+                ("union", 2. * full - common),
+            ] {
+                let mut nodes = crossing(10., theta, k, mode, true);
+                for flip in [false, true] {
+                    if flip {
+                        nodes[4]["feature"]["left"] = json!(4);
+                        nodes[4]["feature"]["right"] = json!(2)
+                    }
+                    let result = scene(nodes.clone()).unwrap();
+                    let b = &result.bodies[0];
+                    let v = b.analytic_volume.unwrap();
+                    assert!(
+                        (v / expected - 1.).abs() < limits["native_relative"].as_f64().unwrap(),
+                        "{mode} {theta} {v} vs {expected}"
+                    );
+                    assert_eq!(
+                        b.spatial.as_ref().unwrap().shells.len(),
+                        if mode == "cut" { 2 } else { 1 }
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn spatial_rollback_and_step_invariance() {
+    let mut doc = Design::default();
+    let mut nodes = crossing(6., 37., 1., "cut", false);
+    let mut load = |v: &Value, rev: u32| -> R<(Value, String)> {
+        let data = doc.edit(rev, &json!({"op":"load","nodes":v}).to_string(), false)?;
+        Ok((
+            serde_json::from_str::<Value>(&data).unwrap()["scene"]["bodies"][0].clone(),
+            doc.step()?,
+        ))
+    };
+    let (a, original) = load(&nodes, 0).unwrap();
+    assert!(original.contains("B_SPLINE_CURVE_WITH_KNOTS"));
+    assert_eq!(a["boolean_result"]["quality"], "bounded");
+    nodes[4]["feature"]["preview_steps"] = json!(32);
+    let (b, new) = load(&nodes, 1).unwrap();
+    assert_ne!(a["mesh"], b["mesh"]);
+    assert_eq!(original, new);
+    nodes[4]["feature"]["exact"] = json!(true);
+    assert!(load(&nodes, 2).unwrap_err().contains("Exact Boolean"));
+    nodes[4]["feature"]["mode"] = json!("intersect");
+    nodes[3]["pose"]["y"] = json!(40);
+    assert!(load(&nodes, 2).unwrap_err().contains("Empty"));
+    nodes[2]["feature"]["radius"] = json!(0);
+    assert!(load(&nodes, 2).is_err());
+    assert_eq!(doc.revision, 2);
+    assert_eq!(doc.step().unwrap(), original);
+}
+
+#[test]
+fn regularized_contacts_and_slivers() {
+    let mut v = block();
+    v.as_array_mut().unwrap().extend([
+        json!({"id":3,"feature":{"kind":"extrude","profile":1,"height":8}}),
+        json!({"id":4,"feature":{"kind":"boolean","mode":"union","left":2,"right":3,"exact":true}}),
+    ]);
+    let check = |pose: Value, mode: &str| -> R<Value> {
+        let mut nodes = v.clone();
+        nodes[2]["pose"] = pose;
+        nodes[3]["feature"]["mode"] = json!(mode);
+        Ok(scene(nodes)?.bodies.remove(0).boolean_result.unwrap())
+    };
+    assert_eq!(check(json!({}), "union").unwrap()["volume_mm3"], 1920.);
+    assert!(check(json!({}), "cut").unwrap_err().contains("Empty"));
+    assert_eq!(check(json!({"x":20}), "union").unwrap()["solid_count"], 1);
+    assert_eq!(
+        check(json!({"x":21}), "union").unwrap()["status"],
+        "disjoint"
+    );
+    for pose in [json!({"x":20,"y":12}), json!({"x":20,"y":12,"z":8})] {
+        assert!(check(pose.clone(), "intersect").is_err());
+        if let Ok(v) = check(pose, "union") {
+            assert_eq!(v["solid_count"], 2)
+        }
+    }
+    close(
+        check(json!({"x":19.9999}), "intersect").unwrap()["volume_mm3"]
+            .as_f64()
+            .unwrap(),
+        0.0096,
+    );
+}
+#[test]
+fn tilted_enclosed_void_and_disconnected_stock() {
+    let mut v = crossing(2., 37., 1., "cut", true);
+    v[3]["feature"]["height"] = json!(6);
+    v[3]["pose"] = json!({"pitch":37,"z":-2.});
+    let mut d = Design::default();
+    d.edit(0, &json!({"op":"load","nodes":v}).to_string(), false)
+        .unwrap();
+    let step = d.step().unwrap();
+    assert!(step.contains("BREP_WITH_VOIDS") && !step.contains("B_SPLINE_CURVE"));
+    v[3]["pose"]["y"] = json!(45);
+    v[4]["feature"]["mode"] = json!("union");
+    let s = scene(v).unwrap();
+    let info = s.bodies[0].boolean_result.as_ref().unwrap();
+    assert_eq!(info["status"], "disjoint");
+    assert_eq!(info["solid_count"], 2);
+}
+
+#[test]
+fn unequal_branch_and_nested_cutters_conserve_volume() {
+    for k in [0.1, 1., 10.] {
+        let mut pair = crossing(6., 37., k, "intersect", false);
+        let mut get = |mode: &str, a: usize, b: usize| {
+            pair[4]["feature"]["mode"] = json!(mode);
+            pair[4]["feature"]["left"] = json!(a);
+            pair[4]["feature"]["right"] = json!(b);
+            scene(pair.clone()).unwrap().bodies[0]
+                .spatial
+                .as_ref()
+                .unwrap()
+                .volume
+        };
+        let i = get("intersect", 2, 4);
+        let u = get("union", 2, 4);
+        let total = std::f64::consts::PI * 100. * k.powi(3);
+        let same = |x: f64, y: f64| assert!((x / y - 1.).abs() < 1e-8, "{x} / {y}");
+        same(i, get("intersect", 4, 2));
+        same(u, get("union", 4, 2));
+        same(i + u, 136. * total);
+        same(i + get("cut", 2, 4), 100. * total);
+        same(i + get("cut", 4, 2), 36. * total);
+        // Removing a second drill nested inside the first must leave
+        // the exact same amount of material.
+        let mut nodes = crossing(6., 37., k, "cut", false);
+        let mut tool = nodes[3].clone();
+        tool["id"] = json!(7);
+        tool["feature"]["profile"] = json!(6);
+        nodes.as_array_mut().unwrap().extend([
+            json!({"id":6,"feature":{"kind":"circle","x":0,"y":0,"radius":3.*k}}),
+            tool,
+            json!({"id":8,"feature":{"kind":"boolean","mode":"cut","left":5,"right":7}}),
+        ]);
+        let s = scene(nodes).unwrap();
+        let b = s.bodies[0].spatial.as_ref().unwrap();
+        same(b.volume, 100. * total - i);
+        assert!(b.faces.iter().all(|f| f.surface.source != 7));
+    }
 }

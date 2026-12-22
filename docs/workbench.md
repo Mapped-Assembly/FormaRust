@@ -73,13 +73,18 @@ the inspector describes that mesh.
   sweep axis, including opposite directions. Rust can resection rectilinear
   stock perpendicular to the original direction for transverse drilling.
   A cut completely inside a single connected solid can be exported with
-  a reversed inner shell. Separate disconnected pieces before exporting
-  enclosed cavities. New Boolean operations in the UI default to **Exact
-  only**. Unsupported combinations such as oblique cylinder intersections
-  or cutting a spline surface then fail before commit. Clearing this option
-  permits faceted clipping. Older designs without the `exact` field retain
-  their previous fallback behavior. General revolutions, lofts, sweeps and
-  chamfers can still give faceted results.
+  a reversed inner shell. For sectional parts with cavities in several
+  disconnected solids, separate the pieces first.
+- Select **37° port** for an editable oblique cut through a hollow barrel.
+  The [spatial Boolean kernel](spatial-booleans.md) intersects planar
+  and cylindrical faces in assembly coordinates. It stores shared trims
+  and integrates volume independently of the preview. **Exact only**
+  accepts analytic trims such as ellipses and rejects unsupported edits
+  atomically. Clearing it permits bounded spline trims or faceted clipping
+  on unsupported inputs. Check the quality field before exporting.
+  Older documents without `exact` also permit both paths. Use the design
+  JSON to reopen spatial cuts in Forma. Its STEP importer still requires
+  the supported section or rectangular roof layout.
 - For a single constant-radius blend, select **Fillet**, click a highlighted
   edge and enter a radius. Drag to orbit if edges overlap. Blends can add
   material at concave joins. Axial edges are numbered by contour vertex

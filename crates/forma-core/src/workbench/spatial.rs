@@ -1,0 +1,417 @@
+//! Boolean arrangement for planes and circular cylinders. Choose a section
+//! normal perpendicular to the cylinder axes. In each open interval between
+//! topology events the boundary consists of moving line segments. Their ends
+//! are exact functions of the station, independent of the display tessellation.
+use super::*;
+mod events;
+mod shell;
+mod trim;
+pub(crate) use shell::{Boundary, Curve};
+const TOL: f64 = 1e-6;
+const UNSUP: &str = "Unsupported spatial Boolean";
+#[derive(Clone, Copy)]
+pub(crate) struct Surface {
+    pub origin: P,
+    pub axis: P,
+    pub radius: f64,
+    pub source: Id,
+    pub index: usize,
+}
+#[derive(Clone)]
+enum Expr {
+    Half(usize),
+    Pair(Mode, Box<Expr>, Box<Expr>),
+}
+impl Expr {
+    fn join(self, mode: Mode, b: Self) -> Self {
+        Self::Pair(mode, Box::new(self), Box::new(b))
+    }
+    fn test(&self, inside: &impl Fn(usize) -> bool) -> bool {
+        match self {
+            Self::Half(i) => inside(*i),
+            Self::Pair(m, a, b) => match m {
+                Mode::Cut => a.test(inside) && !b.test(inside),
+                Mode::Intersect => a.test(inside) && b.test(inside),
+                Mode::Union => a.test(inside) || b.test(inside),
+            },
+        }
+    }
+    fn shift(&mut self, offset: usize) {
+        match self {
+            Self::Half(i) => *i += offset,
+            Self::Pair(_, a, b) => {
+                a.shift(offset);
+                b.shift(offset)
+            }
+        }
+    }
+}
+#[derive(Clone)]
+struct Model {
+    surfaces: Vec<Surface>,
+    expr: Expr,
+}
+impl Model {
+    fn from(body: &Body) -> R<Self> {
+        if let Some(b) = &body.spatial {
+            return Ok(b.model.clone());
+        }
+        let s = body.shape.as_ref().ok_or(UNSUP)?;
+        let mut surfaces = vec![];
+        let mut surface = |origin: P, axis: P, radius: f64| {
+            let index = surfaces.len();
+            surfaces.push(Surface {
+                origin: s.world(origin),
+                axis: map(s.axes, axis),
+                radius,
+                source: body.id,
+                index,
+            });
+            Expr::Half(index)
+        };
+        let mut result: Option<Expr> = None;
+        for layer in &s.layers {
+            let mut profile: Option<Expr> = None;
+            for group in kernel::cap_groups(&layer.loops) {
+                let mut wire: Option<Expr> = None;
+                for (hole, w) in group.into_iter().enumerate() {
+                    let e = w[0];
+                    let contour = if let Some(c) = e.center {
+                        if !w.iter().all(|q| {
+                            q.center.is_some_and(|p| norm(sub(p, c)) < 1e-9)
+                                && (q.radius() - e.radius()).abs() < 1e-9
+                                && q.ccw == e.ccw
+                        }) {
+                            return Err(UNSUP.into());
+                        }
+                        surface(c, BASIS[2], e.radius())
+                    } else {
+                        let mut poly: Option<Expr> = None;
+                        for q in w {
+                            let mut n = unit(cross(sub(q.b, q.a), BASIS[2]));
+                            if hole > 0 {
+                                n = mul(n, -1.)
+                            }
+                            if q.center.is_some() || w.iter().any(|p| dot(sub(p.a, q.a), n) > EPS) {
+                                return Err(UNSUP.into());
+                            }
+                            let side = surface(q.a, n, 0.);
+                            poly = Some(match poly {
+                                None => side,
+                                Some(p) => p.join(Mode::Intersect, side),
+                            });
+                        }
+                        poly.ok_or(UNSUP)?
+                    };
+                    wire = Some(match wire {
+                        None => contour,
+                        Some(a) => a.join(Mode::Cut, contour),
+                    });
+                }
+                let w = wire.ok_or(UNSUP)?;
+                profile = Some(match profile {
+                    None => w,
+                    Some(p) => p.join(Mode::Union, w),
+                });
+            }
+            let band = profile
+                .ok_or(UNSUP)?
+                .join(
+                    Mode::Intersect,
+                    surface([0., 0., layer.lo], [0., 0., -1.], 0.),
+                )
+                .join(Mode::Intersect, surface([0., 0., layer.hi], BASIS[2], 0.));
+            result = Some(match result {
+                None => band,
+                Some(r) => r.join(Mode::Union, band),
+            });
+        }
+        Ok(Self {
+            surfaces,
+            expr: result.ok_or(UNSUP)?,
+        })
+    }
+    fn normal(&self) -> R<P> {
+        let axes: Vec<_> = self
+            .surfaces
+            .iter()
+            .filter(|s| s.radius > 0.)
+            .map(|s| s.axis)
+            .collect();
+        let mut best = 0.;
+        let mut y = [0.; 3];
+        for i in 0..32 {
+            let x = (i as f64 + 0.5) * 2.399963;
+            let mut v = unit([x.cos(), x.sin(), i as f64 / 16. - 1.]);
+            if let Some(&a) = axes.first() {
+                v = cross(a, v);
+                for &b in &axes {
+                    if norm(cross(a, b)) > 1e-10 {
+                        v = cross(a, b);
+                        break;
+                    }
+                }
+                if norm(v) < 1e-10 {
+                    continue;
+                }
+                v = unit(v);
+            }
+            if axes.iter().any(|&a| dot(v, a).abs() > 1e-11) {
+                return Err(UNSUP.into());
+            }
+            let score = self
+                .surfaces
+                .iter()
+                .map(|s| norm(cross(s.axis, v)))
+                .fold(1., f64::min);
+            if score > best {
+                best = score;
+                y = v
+            }
+        }
+        if best < 1e-6 {
+            return Err(UNSUP.into());
+        }
+        Ok(y)
+    }
+}
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Root {
+    mid: f64,
+    r: f64,
+}
+impl Root {
+    fn at(self, t: f64) -> f64 {
+        let u = (t - self.mid).abs();
+        if (u - self.r).abs() <= 8. * f64::EPSILON * (1. + self.mid.abs() + self.r) {
+            0.
+        } else {
+            ((self.r - u) * (self.r + u)).max(0.).sqrt()
+        }
+    }
+    fn active(self, t: f64) -> bool {
+        (t - self.mid).abs() < self.r
+    }
+}
+#[derive(Clone, Copy)]
+struct Line {
+    n: P,
+    base: f64,
+    slope: f64,
+    root: Option<Root>,
+    face: usize,
+}
+impl Line {
+    fn at(self, t: f64) -> f64 {
+        self.base + self.slope * t + self.root.map_or(0., |r| r.at(t))
+    }
+}
+// Intersection of two moving supports. Each circular half-wall contributes
+// a signed square root. Equal roots combine into one conic.
+#[derive(Clone)]
+struct Rail {
+    p: P,
+    v: P,
+    terms: Vec<(Root, P)>,
+}
+impl Rail {
+    fn at(&self, t: f64) -> P {
+        self.terms
+            .iter()
+            .fold(add(self.p, mul(self.v, t)), |p, (r, a)| {
+                add(p, mul(*a, r.at(t)))
+            })
+    }
+    fn between(a: Line, b: Line, y: P) -> Option<Self> {
+        let det = dot(y, cross(a.n, b.n));
+        if det.abs() < 1e-10 {
+            return None;
+        }
+        let u = mul(cross(b.n, y), 1. / det);
+        let v = mul(cross(y, a.n), 1. / det);
+        let mut terms: Vec<(Root, P)> = vec![];
+        for (line, d) in [(a, u), (b, v)] {
+            if let Some(r) = line.root {
+                if let Some((_, p)) = terms.iter_mut().find(|(k, _)| *k == r) {
+                    *p = add(*p, d)
+                } else {
+                    terms.push((r, d))
+                }
+            }
+        }
+        Some(Self {
+            p: add(mul(u, a.base), mul(v, b.base)),
+            v: add(y, add(mul(u, a.slope), mul(v, b.slope))),
+            terms,
+        })
+    }
+}
+struct Strip {
+    face: usize,
+    forward: bool,
+    lo: f64,
+    hi: f64,
+    a: Rail,
+    b: Rail,
+}
+impl Strip {
+    fn at(&self, t: f64) -> [P; 2] {
+        [self.a.at(t), self.b.at(t)]
+    }
+}
+struct Sweep<'a> {
+    model: &'a Model,
+    lines: Vec<Line>,
+    y: P,
+    origin: P,
+    extent: f64,
+}
+impl Sweep<'_> {
+    fn strips(&self, lo: f64, hi: f64, out: &mut Vec<Strip>) -> R<()> {
+        let t = (lo + hi) * 0.5;
+        let active: Vec<_> = self
+            .lines
+            .iter()
+            .copied()
+            .filter(|l| l.root.is_none_or(|r| r.active(t)))
+            .collect();
+        for (i, &line) in active.iter().enumerate() {
+            let tangent = cross(self.y, line.n);
+            let mut hits = vec![];
+            for &other in &active {
+                if let Some(rail) = Rail::between(line, other, self.y) {
+                    hits.push((dot(rail.at(t), tangent), rail))
+                }
+            }
+            hits.sort_by(|a, b| a.0.total_cmp(&b.0));
+            hits.dedup_by(|a, b| (a.0 - b.0).abs() < EPS);
+            let start = out.len();
+            for pair in hits.windows(2) {
+                let a = &pair[0].1;
+                let b = &pair[1].1;
+                let mid = mul(add(a.at(t), b.at(t)), 0.5);
+                if norm(mid) > self.extent {
+                    continue;
+                }
+                // Own coincident supports once. Symbolic sidedness avoids
+                // an arbitrary probe distance through a thin web.
+                if active[..i].iter().any(|l| {
+                    norm(cross(l.n, line.n)) < 1e-10 && (dot(l.n, mid) - l.at(t)).abs() < EPS
+                }) {
+                    continue;
+                }
+                let inside = |sign: f64| {
+                    self.model.expr.test(&|index| {
+                        let s = self.model.surfaces[index];
+                        let mut d = sub(mid, sub(s.origin, self.origin));
+                        let dist = if s.radius > 0. {
+                            d = sub(d, mul(s.axis, dot(d, s.axis)));
+                            norm(d) - s.radius
+                        } else {
+                            d = s.axis;
+                            dot(sub(mid, sub(s.origin, self.origin)), s.axis)
+                        };
+                        if dist.abs() < EPS {
+                            dot(d, line.n) * sign < 0.
+                        } else {
+                            dist < 0.
+                        }
+                    })
+                };
+                let forward = inside(-1.);
+                if forward == inside(1.) {
+                    continue;
+                }
+                // Remove splits at the extension of an inactive surface,
+                // such as a cutter wall beyond its end cap.
+                if let Some(last) = out[start..].last_mut() {
+                    let end = if forward { &mut last.b } else { &mut last.a };
+                    if last.forward == forward && norm(sub(end.at(t), a.at(t))) < EPS {
+                        *end = b.clone();
+                        continue;
+                    }
+                }
+                let (a, b) = if forward { (a, b) } else { (b, a) };
+                out.push(Strip {
+                    face: line.face,
+                    forward,
+                    lo,
+                    hi,
+                    a: a.clone(),
+                    b: b.clone(),
+                });
+                if out.len() > 1800 {
+                    return Err("Spatial Boolean exceeds the face budget".into());
+                }
+            }
+        }
+        Ok(())
+    }
+}
+pub(super) fn boolean(a: &Body, b: &Body, mode: Mode, strict: bool) -> R<Boundary> {
+    let mut model = Model::from(a)?;
+    let mut right = Model::from(b)?;
+    right.expr.shift(model.surfaces.len());
+    model.expr = model.expr.join(mode, right.expr);
+    model.surfaces.extend(right.surfaces);
+    if model.surfaces.len() > 32 {
+        return Err(UNSUP.into());
+    }
+    let y = model.normal()?;
+    let origin = mul(add(centre(a.bounds), centre(b.bounds)), 0.5);
+    let extent = [a, b]
+        .iter()
+        .map(|p| norm(sub(centre(p.bounds), origin)) + norm(sub(p.bounds[1], p.bounds[0])))
+        .fold(0., f64::max);
+    let mut lines: Vec<Line> = vec![];
+    for (face, s) in model.surfaces.iter().enumerate() {
+        let p = sub(s.origin, origin);
+        let k = dot(s.axis, y);
+        if s.radius == 0. {
+            let d = sub(s.axis, mul(y, k));
+            lines.push(Line {
+                face,
+                n: unit(d),
+                base: dot(p, s.axis) / norm(d),
+                slope: -k / norm(d),
+                root: None,
+            })
+        } else {
+            let mut root = Root {
+                mid: dot(p, y),
+                r: s.radius,
+            };
+            for old in lines.iter().filter_map(|l| l.root) {
+                if (old.mid - root.mid).abs() < 1e-10 && (old.r - root.r).abs() < 1e-10 {
+                    root = old;
+                    break;
+                }
+            }
+            for sign in [-1., 1.] {
+                let n = mul(unit(cross(y, s.axis)), sign);
+                lines.push(Line {
+                    face,
+                    n,
+                    base: dot(n, p),
+                    slope: 0.,
+                    root: Some(root),
+                })
+            }
+        }
+    }
+    let sweep = Sweep {
+        model: &model,
+        lines,
+        origin,
+        extent,
+        y,
+    };
+    let mut strips = vec![];
+    for pair in sweep.events()?.windows(2) {
+        sweep.strips(pair[0], pair[1], &mut strips)?
+    }
+    if strips.is_empty() {
+        return Err("Empty Boolean result (disjoint, touching or fully removed)".into());
+    }
+    Boundary::stitch(model, origin, y, strips, strict)
+}
