@@ -817,6 +817,10 @@ impl CadDocument {
 
 #[wasm_bindgen]
 impl CadDocument {
+    /// Read STEP stock into a candidate design without changing the revision.
+    pub fn read_step(&self, text: &str) -> Result<String, JsValue> {
+        forma_core::workbench::Design::import_step(text).map_err(js_error)
+    }
     /// Recreate a guided machine as editable features, checking the original poses and volumes.
     pub fn from_guided(cad: &str) -> Result<String, JsValue> {
         forma_core::workbench::Design::guided_document(cad).map_err(js_error)

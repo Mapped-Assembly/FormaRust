@@ -223,4 +223,8 @@ pub(super) fn bundle(parts: &[String]) -> Result<String, String> {
 }
 
 mod planar;
+#[cfg(test)]
 pub(crate) use planar::workbench;
+
+mod analytic;
+pub(crate) use planar::mixed;

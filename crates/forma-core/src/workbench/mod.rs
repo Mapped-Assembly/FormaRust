@@ -1,4 +1,5 @@
 //! Interactive CAD document. The same transactions drive manual and model edits.
+pub(crate) mod kernel;
 mod machine;
 mod mesh;
 mod profiles;
@@ -33,6 +34,9 @@ enum Mode {
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase", deny_unknown_fields)]
 enum Kind {
+    Imported {
+        layers: Vec<kernel::Layer>,
+    },
     Rectangle {
         x: f64,
         y: f64,
@@ -137,6 +141,10 @@ struct Node {
 }
 #[derive(Serialize)]
 struct Body {
+    #[serde(skip)]
+    shape: Option<kernel::Solid>,
+    analytic_volume: Option<f64>,
+    blend_edges: Vec<(usize, P, P)>,
     id: Id,
     mesh: Mesh,
     bounds: [P; 2],
@@ -218,6 +226,7 @@ fn build(nodes: &[Node]) -> R<Scene> {
         return Err("Maximum 96 features".into());
     }
     let mut profiles = BTreeMap::new();
+    let mut curves = BTreeMap::<Id, kernel::Loop>::new();
     let mut bodies: BTreeMap<Id, Body> = BTreeMap::new();
     let mut used = BTreeSet::new();
     let mut ids = BTreeSet::new();
@@ -230,12 +239,22 @@ fn build(nodes: &[Node]) -> R<Scene> {
         let get = |n: &Id| profiles.get(n).ok_or("Select an earlier sketch");
         let body = |n: &Id| bodies.get(n).ok_or("Select an earlier solid");
         let mut source = None;
+        let mut shape = None;
         let mut frame = BASIS;
         let mut mesh = match &node.feature {
+            Kind::Imported { layers } => {
+                let solid = kernel::Solid::new(layers.clone())?;
+                let m = solid.mesh()?;
+                shape = Some(solid);
+                m
+            }
             Kind::Extrude { profile, height } => {
                 let p: &Face = get(profile)?;
                 source = Some((p.clone(), *height, node.pose));
-                profiles::extrude(p, *height)?
+                let solid = kernel::Solid::extrude(curves[profile].clone(), *height)?;
+                let m = solid.mesh()?;
+                shape = Some(solid);
+                m
             }
             Kind::Pocket {
                 body: n,
@@ -280,7 +299,20 @@ fn build(nodes: &[Node]) -> R<Scene> {
                 for v in cutter.iter_mut().flatten() {
                     v[2] += hi[2] - depth
                 }
-                let m = boolean(&parent.mesh, &cutter, Mode::Cut)?;
+                let m = if let Some(a) = &parent.shape {
+                    let mut tool = kernel::Solid::extrude(kernel::polygon(&p), depth + 1.)?;
+                    tool.origin[2] = hi[2] - depth;
+                    if a.compatible(&tool) {
+                        let solid = a.boolean(&tool, Mode::Cut)?;
+                        let m = solid.mesh()?;
+                        shape = Some(solid);
+                        m
+                    } else {
+                        boolean(&parent.mesh, &cutter, Mode::Cut)?
+                    }
+                } else {
+                    boolean(&parent.mesh, &cutter, Mode::Cut)?
+                };
                 let expected = width * height * depth.min(hi[2] - lo[2]);
                 if (parent.volume - volume(&m) - expected).abs() > 1e-6 * expected.max(1.) {
                     return Err("Cut overlaps another cut or misses the stock".into());
@@ -294,7 +326,16 @@ fn build(nodes: &[Node]) -> R<Scene> {
                 top,
                 height,
             } => profiles::loft(get(profile)?, get(top)?, *height)?,
-            Kind::Revolve { profile, offset } => profiles::revolve(get(profile)?, *offset)?,
+            Kind::Revolve { profile, offset } => {
+                let p = get(profile)?;
+                if let Some(s) = kernel::ring(p, *offset)? {
+                    let m = s.mesh()?;
+                    shape = Some(s);
+                    m
+                } else {
+                    profiles::revolve(p, *offset)?
+                }
+            }
             Kind::Sweep {
                 profile,
                 height,
@@ -312,16 +353,30 @@ fn build(nodes: &[Node]) -> R<Scene> {
                 distance: r,
                 corner,
             } => {
-                let (p, h, pose) = body(n)?
-                    .source
-                    .as_ref()
-                    .ok_or("Select an extrusion for vertical edge treatment")?;
-                let q =
-                    profiles::corners(p, *r, *corner, matches!(node.feature, Kind::Fillet { .. }))?;
-                let mut m = profiles::extrude(&q, *h)?;
-                frame = place(&mut m, *pose, &bodies, BASIS)?;
-                used.insert(*n);
-                m
+                if matches!(node.feature, Kind::Fillet { .. }) && body(n)?.shape.is_some() {
+                    let parent = body(n)?;
+                    let s = parent.shape.as_ref().unwrap().rounded(*r, *corner)?;
+                    frame = parent.frame;
+                    used.insert(*n);
+                    let m = s.mesh()?;
+                    shape = Some(s);
+                    m
+                } else {
+                    let (p, h, pose) = body(n)?
+                        .source
+                        .as_ref()
+                        .ok_or("Select an extrusion for vertical edge treatment")?;
+                    let q = profiles::corners(
+                        p,
+                        *r,
+                        *corner,
+                        matches!(node.feature, Kind::Fillet { .. }),
+                    )?;
+                    let mut m = profiles::extrude(&q, *h)?;
+                    frame = place(&mut m, *pose, &bodies, BASIS)?;
+                    used.insert(*n);
+                    m
+                }
             }
             Kind::Boolean { left, right, mode } => {
                 if left == right {
@@ -329,10 +384,21 @@ fn build(nodes: &[Node]) -> R<Scene> {
                 }
                 frame = body(left)?.frame;
                 used.extend([*left, *right]);
-                boolean(&body(left)?.mesh, &body(right)?.mesh, *mode)?
+                let (a, b) = (body(left)?, body(right)?);
+                match (&a.shape, &b.shape) {
+                    (Some(x), Some(y)) if x.compatible(y) => {
+                        let solid = x.boolean(y, *mode)?;
+                        let m = solid.mesh()?;
+                        shape = Some(solid);
+                        m
+                    }
+                    _ => boolean(&a.mesh, &b.mesh, *mode)?,
+                }
             }
             k => {
-                profiles.insert(id, profiles::sketch(k)?);
+                let p = profiles::sketch(k)?;
+                curves.insert(id, kernel::contour(k, &p));
+                profiles.insert(id, p);
                 continue;
             }
         };
@@ -340,10 +406,16 @@ fn build(nodes: &[Node]) -> R<Scene> {
             return Err(format!("Feature {id} has no positive volume"));
         }
         count += mesh.len();
-        if count > 20000 {
+        if count > 100_000 || mesh.len() > 20_000 {
             return Err("Too many faces. Simplify the design".into());
         }
+        let input = frame;
+        let anchor = mesh[0][0];
         frame = place(&mut mesh, node.pose, &bodies, frame)?;
+        if let Some(s) = &mut shape {
+            let rotate = |p| map(frame, input.map(|u| dot(p, u)));
+            s.align(BASIS.map(rotate), sub(mesh[0][0], rotate(anchor)));
+        }
         if mesh
             .iter()
             .flatten()
@@ -356,6 +428,9 @@ fn build(nodes: &[Node]) -> R<Scene> {
             id,
             Body {
                 id,
+                blend_edges: shape.as_ref().map(kernel::Solid::edges).unwrap_or_default(),
+                analytic_volume: shape.as_ref().map(kernel::Solid::volume),
+                shape,
                 bounds: bounds(&mesh),
                 volume: volume(&mesh),
                 mesh,
@@ -375,8 +450,14 @@ fn build(nodes: &[Node]) -> R<Scene> {
     for (i, a) in bodies.iter().enumerate() {
         for b in &bodies[..i] {
             if overlap(a.bounds, b.bounds) {
-                let common = boolean(&a.mesh, &b.mesh, Mode::Intersect)?;
-                let v = volume(&common);
+                let v = match (&a.shape, &b.shape) {
+                    (Some(x), Some(y)) if x.compatible(y) => match x.boolean(y, Mode::Intersect) {
+                        Ok(s) => s.volume(),
+                        Err(e) if e == "Boolean has no solid volume" => 0.,
+                        Err(e) => return Err(e),
+                    },
+                    _ => volume(&boolean(&a.mesh, &b.mesh, Mode::Intersect)?),
+                };
                 if v > 1e-5 {
                     clashes.push((b.id, a.id, v))
                 }
@@ -486,11 +567,11 @@ impl Design {
     /// Export the visible assembly as planar STEP solids with shared edges.
     pub fn step(&self) -> R<String> {
         let scene = build(&self.nodes)?;
-        crate::guided::cad::step::workbench(
+        crate::guided::cad::step::mixed(
             &scene
                 .bodies
-                .into_iter()
-                .map(|b| (b.id, b.mesh))
+                .iter()
+                .map(|b| (b.id, &b.mesh, b.shape.as_ref()))
                 .collect::<Vec<_>>(),
         )
     }

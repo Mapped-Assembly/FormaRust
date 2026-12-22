@@ -1,0 +1,454 @@
+//! Bounded STEP Part 21 reader for single-frame prismatic manifold B-reps.
+//! Interpret topological references, never a product name or embedded Forma data.
+use super::*;
+
+type Index = u32;
+struct Entity<'a> {
+    kind: &'a str,
+    raw: &'a str,
+    refs: Vec<Index>,
+}
+impl Entity<'_> {
+    fn id(&self, i: usize) -> R<Index> {
+        self.refs
+            .get(i)
+            .copied()
+            .ok_or_else(|| format!("Missing {} reference", self.kind))
+    }
+    fn sense(&self) -> R<bool> {
+        if self.raw.ends_with(".T.)") {
+            Ok(true)
+        } else if self.raw.ends_with(".F.)") {
+            Ok(false)
+        } else {
+            Err("Expected STEP orientation".into())
+        }
+    }
+    fn radius(&self) -> R<f64> {
+        let r = number(
+            self.raw
+                .rsplit_once(',')
+                .ok_or("Missing radius")?
+                .1
+                .trim_end_matches(')'),
+        )?;
+        positive(r)?;
+        Ok(r)
+    }
+}
+fn number(s: &str) -> R<f64> {
+    s.parse::<f64>()
+        .ok()
+        .filter(|x| x.abs() <= 1e6)
+        .ok_or_else(|| "Invalid STEP coordinate".into())
+}
+fn compact(text: &str) -> R<String> {
+    if text.len() > 8_000_000 {
+        return Err("STEP file exceeds 8 MB".into());
+    }
+    let mut out = String::new();
+    let mut it = text.trim_start_matches('\u{feff}').chars().peekable();
+    while let Some(c) = it.next() {
+        match c {
+            '\'' => {
+                loop {
+                    match it.next().ok_or("Unterminated STEP string")? {
+                        '\'' if it.peek() == Some(&'\'') => {
+                            it.next();
+                        }
+                        '\'' => break,
+                        _ => (),
+                    }
+                }
+                out.push_str("''");
+            }
+            '/' if it.peek() == Some(&'*') => {
+                it.next();
+                loop {
+                    if it.next().ok_or("Unterminated STEP comment")? == '*'
+                        && it.peek() == Some(&'/')
+                    {
+                        it.next();
+                        break;
+                    }
+                }
+            }
+            c if c.is_ascii_whitespace() => (),
+            c => out.push(c.to_ascii_uppercase()),
+        }
+    }
+    if !out.starts_with("ISO-10303-21;HEADER;") || !out.ends_with("ENDSEC;END-ISO-10303-21;") {
+        return Err("Incomplete STEP file".into());
+    }
+    Ok(out)
+}
+struct Model<'a>(BTreeMap<Index, Entity<'a>>);
+impl<'a> Model<'a> {
+    fn parse(text: &'a str) -> R<Self> {
+        let mut table = BTreeMap::new();
+        let mut mm = false;
+        let data = text
+            .split_once(";DATA;")
+            .ok_or("Missing STEP data")?
+            .1
+            .strip_suffix("ENDSEC;END-ISO-10303-21;")
+            .ok_or("Bad STEP trailer")?;
+        for rec in data.split_terminator(';') {
+            if table.len() >= 120_000 {
+                return Err("STEP entity limit".into());
+            }
+            let (label, raw) = rec
+                .strip_prefix('#')
+                .and_then(|s| s.split_once('='))
+                .ok_or("Expected STEP record")?;
+            let id = label.parse::<Index>().map_err(|_| "Bad STEP label")?;
+            let kind = raw.split_once('(').ok_or("Bad STEP entity")?.0;
+            if raw.contains("LENGTH_UNIT(") {
+                if !raw.contains("SI_UNIT(.MILLI.,.METRE.)") {
+                    return Err("Only millimetre STEP files are supported".into());
+                }
+                mm = true;
+            }
+            if [
+                "MAPPED_ITEM(",
+                "REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION(",
+                "BREP_WITH_VOIDS(",
+                "FACETED_BREP(",
+                "SHELL_BASED_SURFACE_MODEL(",
+                "NEXT_ASSEMBLY_USAGE_OCCURRENCE(",
+            ]
+            .iter()
+            .any(|k| raw.contains(k))
+            {
+                return Err("Expected uninstanced manifold solids without enclosed voids".into());
+            }
+            let refs = raw
+                .split('#')
+                .skip(1)
+                .map(|s| {
+                    s.split(|c: char| !c.is_ascii_digit())
+                        .next()
+                        .unwrap_or("")
+                        .parse::<Index>()
+                        .map_err(|_| "Bad reference")
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            if !raw.ends_with(')') || table.insert(id, Entity { kind, raw, refs }).is_some() {
+                return Err("Malformed or duplicate STEP entity".into());
+            }
+        }
+        if !mm {
+            return Err("STEP requires millimetre length units".into());
+        }
+        if table
+            .values()
+            .flat_map(|v| &v.refs)
+            .any(|k| !table.contains_key(k))
+        {
+            return Err("Broken STEP reference".into());
+        }
+        Ok(Self(table))
+    }
+    fn get(&self, id: Index, kind: &str) -> R<&Entity<'a>> {
+        let v = self.0.get(&id).ok_or("Missing entity")?;
+        if kind.is_empty() || v.kind == kind {
+            Ok(v)
+        } else {
+            Err(format!("Expected {kind} at #{id}, got {}", v.kind))
+        }
+    }
+    fn point(&self, id: Index, kind: &str) -> R<P> {
+        let s = self
+            .get(id, kind)?
+            .raw
+            .rsplit_once('(')
+            .ok_or("Missing coordinates")?
+            .1
+            .trim_end_matches(')');
+        let v = s.split(',').map(number).collect::<R<Vec<_>>>()?;
+        v.try_into()
+            .map_err(|_| "Expected three coordinates".into())
+    }
+    fn frame(&self, entity: &Entity) -> R<(P, P)> {
+        let f = self.get(entity.id(0)?, "AXIS2_PLACEMENT_3D")?;
+        let d = self.point(f.id(1)?, "DIRECTION")?;
+        if norm(d) < EPS {
+            return Err("Zero direction".into());
+        }
+        Ok((self.point(f.id(0)?, "CARTESIAN_POINT")?, unit(d)))
+    }
+    fn surface(&self, id: Index) -> R<(&Entity<'a>, &Entity<'a>)> {
+        let face = self.get(id, "ADVANCED_FACE")?;
+        let surface = self.get(*face.refs.last().ok_or("No STEP surface")?, "")?;
+        if !matches!(surface.kind, "PLANE" | "CYLINDRICAL_SURFACE") {
+            return Err(format!("Unsupported STEP surface {}", surface.kind));
+        }
+        Ok((face, surface))
+    }
+    fn solid(&self, s: &Entity, id: Id) -> R<Node> {
+        let shell = self.get(s.id(0)?, "CLOSED_SHELL")?;
+        if shell.refs.len() > 5000 {
+            return Err("Too many STEP faces".into());
+        }
+        // Choose the extrusion frame from the cylinder axis, or the cap normals.
+        let mut normals = vec![];
+        let mut axis = None;
+        for &i in &shell.refs {
+            let (_, surf) = self.surface(i)?;
+            let (_, d) = self.frame(surf)?;
+            if surf.kind == "CYLINDRICAL_SURFACE" {
+                axis = Some(d);
+                break;
+            }
+            normals.push(d)
+        }
+        let z = axis
+            .or_else(|| {
+                std::iter::once(BASIS[2])
+                    .chain(normals.iter().copied())
+                    .find(|&v| {
+                        normals.iter().any(|&n| norm(cross(n, v)) < EPS)
+                            && normals
+                                .iter()
+                                .all(|&n| dot(n, v).abs() < EPS || norm(cross(n, v)) < EPS)
+                    })
+            })
+            .ok_or("No common prism axis")?;
+        let z = if z[2] < 0. { mul(z, -1.) } else { z };
+        let pose = Pose {
+            pitch: z[0].hypot(z[1]).atan2(z[2]).to_degrees(),
+            yaw: if z[0].hypot(z[1]) < 1e-12 {
+                0.
+            } else {
+                z[1].atan2(z[0]).to_degrees()
+            },
+            ..Pose::default()
+        };
+        let axes = BASIS.map(|p| rotate(p, pose));
+        let local = |p| axes.map(|u| dot(p, u));
+        let vertex = |i| -> R<P> {
+            Ok(local(self.point(
+                self.get(i, "VERTEX_POINT")?.id(0)?,
+                "CARTESIAN_POINT",
+            )?))
+        };
+        let flat = |p: P| xy(p[0], p[1]);
+        let mut uses = BTreeMap::<Index, bool>::new();
+        let mut paired = BTreeSet::new();
+        let mut walls = vec![];
+        let mut heights = vec![];
+        let mut flux = 0.;
+        let mut budget = 25_000usize;
+        for &i in &shell.refs {
+            let (face, surf) = self.surface(i)?;
+            let (origin, n) = self.frame(surf)?;
+            let (origin, n) = (local(origin), local(n));
+            let cyl = surf.kind == "CYLINDRICAL_SURFACE";
+            let cap = !cyl && norm(flat(n)) < EPS;
+            if (cyl && norm(flat(n)) > EPS) || (!cap && !cyl && n[2].abs() > EPS) {
+                return Err("Sloped or cross-axis STEP surface".into());
+            }
+            let mut rims = vec![];
+            let mut lo = f64::INFINITY;
+            let mut hi = f64::NEG_INFINITY;
+            for &b in &face.refs[..face.refs.len() - 1] {
+                let bound = self.get(b, "")?;
+                if !matches!(bound.kind, "FACE_BOUND" | "FACE_OUTER_BOUND") {
+                    return Err("Invalid face bound".into());
+                }
+                let wire = self.get(bound.id(0)?, "EDGE_LOOP")?;
+                let mut first = None;
+                let mut last = None;
+                for &o in &wire.refs {
+                    budget = budget.checked_sub(1).ok_or("STEP edge limit")?;
+                    let oe = self.get(o, "ORIENTED_EDGE")?;
+                    let eid = oe.id(0)?;
+                    let edge = self.get(eid, "EDGE_CURVE")?;
+                    let forward = oe.sense()? == bound.sense()?;
+                    if let Some(prev) = uses.insert(eid, forward) {
+                        if prev == forward || !paired.insert(eid) {
+                            return Err("Non-manifold STEP edge".into());
+                        }
+                    }
+                    let (a, b) = (edge.id(0)?, edge.id(1)?);
+                    let (u, v) = if oe.sense()? { (a, b) } else { (b, a) };
+                    first.get_or_insert(u);
+                    if last.is_some_and(|x| x != u) {
+                        return Err("Broken STEP edge loop".into());
+                    }
+                    last = Some(v);
+                    let (a, b) = if forward {
+                        (vertex(a)?, vertex(b)?)
+                    } else {
+                        (vertex(b)?, vertex(a)?)
+                    };
+                    let mut curve = self.get(edge.id(2)?, "")?;
+                    if matches!(curve.kind, "SURFACE_CURVE" | "SEAM_CURVE") {
+                        curve = self.get(curve.id(0)?, "")?
+                    }
+                    if curve.kind == "LINE" {
+                        let p = local(self.point(curve.id(0)?, "CARTESIAN_POINT")?);
+                        let vector = self.get(curve.id(1)?, "VECTOR")?;
+                        let d = local(self.point(vector.id(0)?, "DIRECTION")?);
+                        if norm(d) < EPS
+                            || near(a, b)
+                            || norm(cross(unit(d), sub(a, p))) > EPS
+                            || norm(cross(unit(d), sub(b, p))) > EPS
+                            || (dot(d, sub(b, a)) > 0.) != (edge.sense()? == forward)
+                        {
+                            return Err("Invalid STEP line trim".into());
+                        }
+                    }
+                    for p in [a, b] {
+                        lo = lo.min(p[2]);
+                        hi = hi.max(p[2]);
+                        let v = sub(p, origin);
+                        let error = if cyl {
+                            norm(flat(v)) - surf.radius()?
+                        } else {
+                            dot(n, v)
+                        };
+                        if error.abs() > EPS {
+                            return Err("STEP vertex off surface".into());
+                        }
+                    }
+                    let h = a[2];
+                    if (h - b[2]).abs() > EPS {
+                        if cap || curve.kind != "LINE" || !near(flat(a), flat(b)) {
+                            return Err("Expected straight axial edge".into());
+                        }
+                        continue;
+                    }
+                    let (a, b) = (flat(a), flat(b));
+                    match curve.kind {
+                        "LINE" if !cyl => rims.push((h, Edge::line(a, b))),
+                        "CIRCLE" if cyl || cap => {
+                            let (c, d) = self.frame(curve)?;
+                            let (c, d) = (local(c), local(d));
+                            let r = curve.radius()?;
+                            if norm(flat(d)) > EPS
+                                || (c[2] - h).abs() > EPS
+                                || (cyl && !near(flat(c), flat(origin)))
+                                || [a, b]
+                                    .iter()
+                                    .any(|&p| (norm(sub(p, flat(c))) - r).abs() > EPS)
+                            {
+                                return Err("Invalid STEP circular trim".into());
+                            }
+                            let c = flat(c);
+                            let ccw = (d[2] > 0.) == (edge.sense()? == forward);
+                            let mut arc = Edge::arc(a, b, c, ccw);
+                            let full = near(a, b);
+                            if full {
+                                arc.b = sub(mul(c, 2.), a)
+                            }
+                            for _ in 0..if full { 2 } else { 1 } {
+                                if arc.sweep().abs() > PI * 0.99 {
+                                    let m = arc.at(0.5);
+                                    rims.push((h, Edge { b: m, ..arc }));
+                                    rims.push((h, Edge { a: m, ..arc }));
+                                } else {
+                                    rims.push((h, arc))
+                                }
+                                std::mem::swap(&mut arc.a, &mut arc.b);
+                            }
+                        }
+                        _ => return Err(format!("Unsupported STEP trim {}", curve.kind)),
+                    }
+                }
+                if first.is_none() || first != last {
+                    return Err("Unclosed STEP loop".into());
+                }
+            }
+            if rims.is_empty() {
+                return Err("Missing STEP rim".into());
+            }
+            if cap {
+                let signed = area(&rims.into_iter().map(|(_, e)| e).collect());
+                if (signed * n[2] > 0.) != face.sense()? {
+                    return Err("Inverted STEP cap".into());
+                }
+                flux += lo * signed;
+            } else {
+                if hi - lo < EPS
+                    || rims
+                        .iter()
+                        .any(|(h, _)| (h - lo).abs() > EPS && (h - hi).abs() > EPS)
+                {
+                    return Err("Expected two level wall trims".into());
+                }
+                heights.extend([lo, hi]);
+                for (h, e) in rims {
+                    if (h - lo).abs() < EPS {
+                        // A cylinder's positive normal is radial for either axis sign.
+                        if cyl && e.ccw != face.sense()? {
+                            return Err("Inverted cylindrical wall".into());
+                        }
+                        walls.push((lo, hi, e))
+                    }
+                }
+            }
+        }
+        if paired.len() != uses.len() {
+            return Err("Open STEP shell".into());
+        }
+        heights.sort_by(f64::total_cmp);
+        heights.dedup_by(|a, b| (*a - *b).abs() < EPS);
+        if heights.len() > 41 || walls.len() > 5000 {
+            return Err("STEP section limit".into());
+        }
+        let mut layers = vec![];
+        for pair in heights.windows(2) {
+            let (lo, hi) = (pair[0], pair[1]);
+            let mid = 0.5 * (lo + hi);
+            let edges: Loop = walls
+                .iter()
+                .filter(|(a, b, _)| *a < mid && mid < *b)
+                .map(|x| x.2)
+                .collect();
+            if edges.len() > 600 {
+                return Err("Too many STEP profile edges".into());
+            }
+            layers.push(Layer {
+                lo,
+                hi,
+                loops: chain(edges)?,
+            });
+        }
+        let shape = Solid::new(layers)?;
+        if (shape.volume() - flux).abs() > 1e-7 * shape.volume().max(1.) {
+            return Err("STEP cap and side volumes disagree".into());
+        }
+        Ok(Node {
+            id,
+            pose,
+            name: format!("Imported {id}"),
+            material: String::new(),
+            feature: Kind::Imported {
+                layers: shape.layers,
+            },
+        })
+    }
+}
+impl Design {
+    /// Decode STEP as stock features. The caller applies a normal revision-checked load.
+    pub fn import_step(text: &str) -> R<String> {
+        let compact = compact(text)?;
+        let model = Model::parse(&compact)?;
+        let mut nodes = vec![];
+        for s in model.0.values().filter(|v| v.kind == "MANIFOLD_SOLID_BREP") {
+            if nodes.len() >= 32 {
+                return Err("Too many STEP solids".into());
+            }
+            nodes.push(model.solid(s, nodes.len() as Id + 1)?);
+        }
+        if nodes.is_empty() {
+            return Err("No manifold STEP solids".into());
+        }
+        let doc = json!({"version":1,"motion":"inspection","nodes":nodes}).to_string();
+        if doc.len() > 512_000 {
+            return Err("Imported design too large".into());
+        }
+        Ok(doc)
+    }
+}

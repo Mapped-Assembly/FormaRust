@@ -223,3 +223,124 @@ fn rigid_inspection_integrates_a_circular_sweep() {
     assert!(f["model.xml"].contains("fullinertia="));
     assert!(f["model.xml"].contains("type=\"hinge\""));
 }
+
+#[test]
+fn circle_arrangement_conserves_material() {
+    use std::f64::consts::PI;
+    let a = kernel::Solid::extrude(kernel::circle(10., true), 6.).unwrap();
+    for i in 0..40 {
+        let d = i as f64 * 0.5;
+        let mut b = a.clone();
+        let angle = i as f64 * 0.317;
+        b.origin = [angle.cos() * d, angle.sin() * d, 0.];
+        let lens = 6. * (200. * (d / 20.).acos() - d * 0.5 * (400. - d * d).sqrt());
+        let full = 600. * PI;
+        close(a.boolean(&b, Mode::Intersect).unwrap().volume(), lens);
+        close(
+            a.boolean(&b, Mode::Union).unwrap().volume(),
+            2. * full - lens,
+        );
+        if i == 0 {
+            assert!(a.boolean(&b, Mode::Cut).is_err())
+        } else {
+            close(a.boolean(&b, Mode::Cut).unwrap().volume(), full - lens)
+        }
+    }
+    let mut tangent = a.clone();
+    tangent.origin[0] = 20.;
+    assert!(a.boolean(&tangent, Mode::Union).is_err());
+    assert!(a.boolean(&tangent, Mode::Intersect).is_err());
+    close(a.boolean(&tangent, Mode::Cut).unwrap().volume(), a.volume());
+}
+
+fn roundtrip(s: &kernel::Solid) {
+    let step = crate::guided::cad::step::mixed(&[(1, &s.mesh().unwrap(), Some(s))]).unwrap();
+    let doc: Value = serde_json::from_str(&Design::import_step(&step).unwrap()).unwrap();
+    let restored = scene(doc["nodes"].clone()).unwrap();
+    assert_eq!(restored.bodies.len(), 1);
+    close(restored.bodies[0].analytic_volume.unwrap(), s.volume());
+    let shape = restored.bodies[0].shape.as_ref().unwrap();
+    let back =
+        crate::guided::cad::step::mixed(&[(1, &shape.mesh().unwrap(), Some(shape))]).unwrap();
+    assert_eq!(
+        step.matches("CYLINDRICAL_SURFACE(").count(),
+        back.matches("CYLINDRICAL_SURFACE(").count()
+    );
+}
+
+#[test]
+fn all_edges_of_rotated_stock() {
+    let mut v = block();
+    v[1]["pose"] = json!({"yaw":39,"pitch":-31,"roll":14,"x":8,"z":-15});
+    let s = scene(v).unwrap();
+    let stock = s.bodies[0].shape.as_ref().unwrap();
+    assert_eq!(stock.edges().len(), 12);
+    for (id, a, b) in stock.edges() {
+        let f = stock.rounded(2., id).unwrap();
+        close(
+            f.volume(),
+            1920. - norm(sub(a, b)) * (4. - std::f64::consts::PI),
+        );
+        roundtrip(&f);
+    }
+    assert!(stock.rounded(50., 5).is_err());
+}
+
+#[test]
+fn transverse_drilling_and_inside_blend() {
+    let s = scene(block()).unwrap();
+    let stock = s.bodies[0].shape.as_ref().unwrap();
+    let mut drill = kernel::Solid::extrude(kernel::circle(2., true), 24.).unwrap();
+    drill.axes = [BASIS[1], BASIS[2], BASIS[0]];
+    drill.origin = [-12., 0., 4.];
+    let cut = stock.boolean(&drill, Mode::Cut).unwrap();
+    close(cut.volume(), 1920. - 80. * std::f64::consts::PI);
+    roundtrip(&cut);
+    drill.axes = [BASIS[1], BASIS[0], mul(BASIS[2], -1.)];
+    drill.origin = [0., 0., 10.];
+    let vertical = stock.boolean(&drill, Mode::Cut).unwrap();
+    close(vertical.volume(), 1920. - 32. * std::f64::consts::PI);
+    roundtrip(&vertical);
+    let mut tool = stock.clone();
+    tool.origin = [10., 0., 4.];
+    let step = stock.boolean(&tool, Mode::Cut).unwrap();
+    let (id, _, _) = step
+        .edges()
+        .into_iter()
+        .find(|(_, a, b)| {
+            a[0].abs() < EPS
+                && b[0].abs() < EPS
+                && (a[2] - 4.).abs() < EPS
+                && (b[2] - 4.).abs() < EPS
+        })
+        .unwrap();
+    let blend = step.rounded(1., id).unwrap();
+    close(
+        blend.volume(),
+        1440. + 12. * (1. - std::f64::consts::FRAC_PI_4),
+    );
+    roundtrip(&blend)
+}
+
+#[test]
+fn unsupported_step_is_rejected() {
+    let mut d = Design::default();
+    d.edit(0, &json!({"op":"load","nodes":block()}).to_string(), false)
+        .unwrap();
+    let text = d.step().unwrap();
+    assert!(Design::import_step(&text.replace("SI_UNIT(.MILLI.", "SI_UNIT(.CENTI.")).is_err());
+    assert!(Design::import_step(&text.replace("PLANE(", "B_SPLINE_SURFACE(")).is_err());
+    assert!(
+        Design::import_step(&text.replacen("VERTEX_POINT('',#", "VERTEX_POINT('',#999999", 1))
+            .is_err()
+    );
+    assert!(Design::import_step(&text.replace("CLOSED_SHELL", "OPEN_SHELL")).is_err());
+    assert!(Design::import_step(&text.replace("END-ISO-10303-21;", "")).is_err());
+    let stock = scene(block()).unwrap().bodies.pop().unwrap().shape.unwrap();
+    let mut tool = kernel::Solid::extrude(kernel::circle(2., true), 3.).unwrap();
+    tool.origin[2] = 1.;
+    let cavity = stock.boolean(&tool, Mode::Cut).unwrap();
+    assert!(
+        crate::guided::cad::step::mixed(&[(2, &cavity.mesh().unwrap(), Some(&cavity))]).is_err()
+    );
+}

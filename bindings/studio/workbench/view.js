@@ -299,6 +299,8 @@ export function viewport(canvas, overlay) {
   iso();
   return {
     draw,
+    line,
+    project,
     fit,
     top,
     iso,

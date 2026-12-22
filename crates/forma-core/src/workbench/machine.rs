@@ -203,14 +203,17 @@ impl Design {
         }
         let mut bodies = scene.bodies;
         bodies.sort_by_key(|b| meta[&b.id].0);
-        let shapes: Vec<_> = bodies.iter().map(|b| (b.id, b.mesh.clone())).collect();
-        let bundle = step::workbench(&shapes)?;
+        let shapes: Vec<_> = bodies
+            .iter()
+            .map(|b| (b.id, &b.mesh, b.shape.as_ref()))
+            .collect();
+        let bundle = step::mixed(&shapes)?;
         let mut files = BTreeMap::new();
         let mut hashes = vec![];
         let mut rows = vec![];
         for (i, b) in bodies.iter().enumerate() {
             let (_, name, alloy) = &meta[&b.id];
-            let solid = step::workbench(&shapes[i..=i])?;
+            let solid = step::mixed(&shapes[i..=i])?;
             if solid.matches("MANIFOLD_SOLID_BREP(").count() != 1 {
                 return Err(format!("Body #{} contains disconnected shells", b.id));
             }

@@ -1,7 +1,7 @@
 import layout from './layout.html';
 import style from './style.css';
 import { viewport } from './view.js';
-import { bearing } from './example.js';
+import { bearing, cover } from './example.js';
 
 const label = (k) => k[0].toUpperCase() + k.slice(1);
 const round = (x) => Math.round(x * 1000000) / 1000000;
@@ -31,7 +31,9 @@ const captions = {
   revolve: 'Turn 360° around Z. Sketch X becomes radius plus offset. Sketch Y becomes Z.',
   loft: 'Skin two closed contours. The upper sketch is raised by height.',
   sweep: 'Fixed section along a quadratic path. DX and DY set endpoint displacement.',
-  fillet: 'Round the vertical edges of an extrusion. Use 0 for all or a single vertex number from 1.',
+  imported: 'STEP stock · Move, combine or round the solid. Original feature history is unavailable.',
+  fillet:
+    'Click a highlighted edge or enter its number. Zero rounds all sharp axial edges. Rectilinear parts also support individual rim edges.',
   chamfer: 'Bevel the vertical edges of an extrusion. Distance is measured along both adjoining edges.',
   boolean: 'Combines both inputs in assembly coordinates. Cut removes the tool from the target.',
 };
@@ -206,6 +208,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
     operation = { id: nextId(), feature: { kind, ...defaults }, pose: {} };
     changeView(false);
     inspect();
+    draw();
     note('Choose inputs and apply ' + kind);
   }
   function inspect() {
@@ -229,7 +232,10 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
     const dimensions = {};
     element('div', area, (operation ? 'Add ' : '#' + id + ' · ') + label(f.kind), 'wb-label');
     const pad = element('div', area, '', 'wb-pad');
-    pad.oninput = () => (pad.dataset.dirty = '1');
+    pad.oninput = () => {
+      pad.dataset.dirty = '1';
+      if (operation?.feature.kind === 'fillet') draw();
+    };
     if (node.name) element('small', pad, node.name);
     const choices = {
       profile: sketchIds,
@@ -277,7 +283,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
       input.dataset.field = prefix + '/' + k;
     }
     for (const k of Object.keys(f)) {
-      if (k === 'kind') continue;
+      if (k === 'kind' || k === 'layers') continue;
       if (k === 'segments') {
         f.segments.forEach((s, i) => {
           const box = element('details', pad);
@@ -359,7 +365,17 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
       }).style.marginTop = '8px';
     }
     const b = state.scene.bodies.find((b) => b.id === id);
-    if (b) element('small', pad, b.volume.toFixed(2) + ' mm³ · ' + b.mesh.length + ' faces');
+    if (b)
+      element(
+        'small',
+        pad,
+        (b.analytic_volume ?? b.volume).toFixed(3) +
+          ' mm³ · ' +
+          (b.analytic_volume != null ? 'analytic' : 'mesh') +
+          ' · ' +
+          b.mesh.length +
+          ' display faces',
+      );
     $('suggest').onclick = () => suggest(node, dimensions);
   }
   async function suggest(node, dimensions) {
@@ -527,6 +543,47 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
         element('div', rep, '#' + a + ' × #' + b + ' · ' + v.toFixed(3) + ' mm³');
     }
     view.draw(scene, selected, plan, draft(), grid(), current()?.feature);
+    const edge = blendTarget();
+    for (const [id, a, b] of edge?.edges || [])
+      view.line(
+        [a, b],
+        id === edge.input.valueAsNumber ? '#ffdf72' : '#55e6cc',
+        id === edge.input.valueAsNumber ? 5 : 2,
+      );
+  }
+  function blendTarget() {
+    if (plan || operation?.feature.kind !== 'fillet') return;
+    const input = root.querySelector('[data-field="/feature/corner"]');
+    const body = root.querySelector('[data-field="/feature/body"]');
+    if (input && body)
+      return {
+        input,
+        edges: state.scene.bodies.find((b) => b.id === Number(body.value))?.blend_edges || [],
+      };
+  }
+  function pickBlend(x, y) {
+    const target = blendTarget();
+    if (!target) return false;
+    let best = 11,
+      selectedEdge;
+    for (const [id, a, b] of target.edges) {
+      const [u, v] = view.project(a),
+        [s, t] = view.project(b);
+      const dx = s - u,
+        dy = t - v;
+      const k = Math.max(0, Math.min(1, ((x - u) * dx + (y - v) * dy) / (dx * dx + dy * dy || 1)));
+      const dist = Math.hypot(x - u - dx * k, y - v - dy * k);
+      if (dist < best) {
+        best = dist;
+        selectedEdge = id;
+      }
+    }
+    if (selectedEdge) {
+      target.input.value = selectedEdge;
+      target.input.dispatchEvent(new Event('input', { bubbles: true }));
+      note('Edge ' + selectedEdge + ' selected · Set radius and apply');
+    } else note('Click a highlighted edge or orbit for a clearer view.');
+    return true;
   }
   let pending = null;
   function snap(x, y) {
@@ -768,7 +825,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
         tool = 'move';
       }
       draw();
-    } else if (prev?.id && prev.travel < 4) select(prev.id);
+    } else if (prev?.travel < 4 && !pickBlend(prev.x, prev.y) && prev.id) select(prev.id);
   };
   ink.onpointercancel = () => {
     drag = null;
@@ -784,10 +841,20 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
     $('motion').value = 'inspection';
     commit({ op: 'load', nodes: bearing() }, 0, true);
   };
+  $('cover').onclick = () => {
+    if (commit({ op: 'load', nodes: cover() }, 0, true)) {
+      $('motion').value = 'inspection';
+      autosave();
+    }
+  };
   $('step').onclick = () => {
     try {
       save('Workbench.step', doc.step());
-      note('Exported faceted STEP in mm');
+      note(
+        state.scene.bodies.every((b) => b.analytic_volume != null)
+          ? 'Exported analytic STEP in mm'
+          : 'Exported STEP in mm · includes faceted geometry',
+      );
     } catch (e) {
       fail(e);
     }
@@ -798,8 +865,10 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
     try {
       const file = $('file').files[0];
       if (!file) return;
-      if (file.size > 1000000) throw Error('Design too large');
-      const data = JSON.parse(await file.text());
+      const step = /\.ste?p$/i.test(file.name);
+      if (file.size > (step ? 8000000 : 1000000)) throw Error('Design too large');
+      const text = await file.text();
+      const data = JSON.parse(step ? doc.read_step(text) : text);
       if (data.version !== 1) throw Error('Unknown design format');
       if (commit({ op: 'load', nodes: data.nodes }, 0, true)) {
         $('motion').value = data.motion || 'inspection';

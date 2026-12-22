@@ -8,7 +8,7 @@ Select extrusion 02 and increase its height from 10 to 14 mm. The upper three
 bodies move with the plate. The cutting tools extend to Z = 21 mm.
 
 Use **Save design** to download the versioned JSON document before moving
-machines or opening another file. **Open** restores editable operations.
+machines or opening another file. **Open STEP / JSON** restores editable operations from JSON.
 Standalone sketches and individual machine drafts use separate local autosave keys. File URL
 storage can vary across browser profiles. Undo and redo apply to the open
 session. The browser keeps up to 64 edits. Opening the demo or clearing the
@@ -43,17 +43,72 @@ canvas with **New** is also undoable.
 | Revolve | One full turn about Z, using X plus offset as radius and Y as height |
 | Sweep | Fixed section along a quadratic path with endpoint XY displacement, height and mid-path X bow |
 | Loft | Two closed profiles, matched by edge order at different heights |
-| Fillet and chamfer | One numbered corner or all vertical edges of a straight-sided extrusion |
+| Fillet | One highlighted edge, or all sharp axial corners with edge 0. Supports line–line, line–arc and arc–arc joins and individual rectilinear rims |
+| Chamfer | One numbered corner or all axial corners of a straight-sided extrusion |
 | Boolean | Union, cut or intersection of two earlier solids in assembly coordinates |
 
-The workbench uses faceted boundaries. Circles and revolutions have 48 segments.
-The STEP writer emits planar advanced faces with shared edges, splits T junctions
-and rejects open, non-manifold or negative shells. Fully enclosed cavities are
-unsupported for export. Arbitrary tangencies, near-coincident faces, pathological
-lofts and high-complexity Booleans may fail. Inspect any manufacturing export
-independently. Limits include 96 nodes, 32 active bodies, 20,000 faces across
-the tree and 6,000 vertices per exported body. Existing guided analytic STEP
-exporters are independent of this path.
+## Analytic geometry and STEP interchange
+
+Choose **Pump cover** for a 49-feature example. Four mounting ears join a
+circular blank. Feature 12 rounds their roots. Two flats trim the flange.
+A raised boss, stepped bearing seat, four counterbored holes and two rounded
+passages complete the part. Change the root radius from 3.5 to 2.25 mm and
+apply. **Undo** restores the previous body. **STEP ↓** writes a millimetre
+AP214 file. **Open STEP / JSON** imports it as stock for new operations.
+Save the JSON alongside the STEP to keep all sketches and construction history.
+
+The inspector marks analytic solids and reports their integrated volumes.
+Rust stores oriented lines and trimmed circles in sections at each height.
+An extruded arc produces a cylindrical wall. A rectangular turning section
+produces a cylinder or annulus. The kernel splits intersecting edges, keeps
+boundaries separating material from empty space and removes interior caps.
+It computes area by summing signed chord triangles and circular segments.
+Analytic STEP uses shared oriented edges on planes and cylinders. The browser
+draws a separate mesh with up to 96 chords per circle. The face count in
+the inspector describes that mesh.
+
+- Union, intersection and cut use these curves when the parts share a
+  sweep axis, including opposite directions. Rust can resection rectilinear
+  stock perpendicular to the original direction for transverse drilling.
+  Other relative orientations, general revolutions, lofts, sweeps and
+  chamfers can produce a faceted result. Check the inspector before export.
+- For a single constant-radius blend, select **Fillet**, click a highlighted
+  edge and enter a radius. Drag to orbit if edges overlap. Blends can add
+  material at concave joins. Axial edges are numbered by contour vertex
+  within each layer. Individual rim edges of rectilinear parts follow.
+  Topology changes can renumber edges. Check selection after changing stock.
+  Circular rim blends, variable radii and general rolling-ball corners
+  between three surfaces are outside this kernel.
+- STEP input accepts millimetre Part 21 manifold solids with planar and
+  cylindrical faces, linear and circular trims and a common extrusion
+  direction per solid. Walls need level top and bottom trims. The reader
+  handles reversed edge loops, full circles, seams and surface curves.
+  It checks edge incidence and compares volumes from caps and walls.
+  Mapped assemblies, B-splines, general freeform surfaces and enclosed
+  void shells are unsupported. Failed imports leave the document unchanged.
+- Coordinates and intersections use floating point with a nominal
+  0.0000001 mm positional tolerance. Point contacts, tiny slivers,
+  near-coincident surfaces and oversize fillets may fail. Check a
+  manufacturing export independently. Limits include 8 MB STEP input,
+  40 layers, 600 edges per section, 96 nodes, 32 active bodies, 20,000
+  display faces per feature and 100,000 across the tree. Faceted export
+  also has a 6,000-vertex limit per body.
+
+Run the [offline interchange test](../scripts/verify-kernel.py) on a fresh
+standalone build with Playwright and cadquery-ocp installed in the test
+environment. Open Cascade is an independent test reader and fixture writer.
+The standalone application uses Rust/WASM for CAD and STEP.
+
+```sh
+bash scripts/build-browser.sh
+FORMA_WORKBENCH=1 node bindings/studio/build.mjs target/Forma-Kernel.html
+python scripts/verify-kernel.py target/Forma-Kernel.html target/kernel-run
+```
+
+The [test record](../evidence/studio/kernel.json) covers the original and
+rewritten STEP, a radius edit and rollback, a picked rim, a transverse bore
+and rigid inspection of the imported cover. The fixture spins the solid for
+inspection. It does not model fluid flow.
 
 ## Assemble
 
@@ -68,8 +123,8 @@ Coaxial aligns local Z axes and allows axial offset and yaw. Clear XY offsets,
 pitch and roll before choosing it. These are datum mates, without arbitrary face
 picking or closed kinematic loops.
 
-A bounding box check skips separated parts. For remaining pairs Rust clips
-the actual faceted solids and reports common volume above 0.00001 mm³.
+A bounding box check skips separated parts. For remaining pairs Rust reports common volume above 0.00001 mm³ using
+the analytic section kernel when compatible and mesh clipping otherwise.
 Clashes turn red. This is static inspection at the evaluated pose. The simulation uses the fixture rules below.
 
 ## Edit a generated machine and rerun it
@@ -109,8 +164,9 @@ source material unless overridden. Set **Material** in the inspector to change
 density. Densities are nominal assumptions.
 
 **Simulate** uses the current applied features. It rejects pending operations,
-interference and disconnected shells within one component. Rust emits planar
-STEP solids and triangulates the same solved faces for MuJoCo. Signed tetrahedron
+interference and disconnected shells within one component. Rust emits STEP solids
+and triangulates the solved display mesh for MuJoCo. Curved parts have a
+small mass and inertia approximation from this tessellation. Signed tetrahedron
 integration supplies each body's mass, center of mass and full central inertia
 tensor, preserving the effects of removed material. The mesh is used for
 display. The ideal guides and external rigid fixture disable contact response.

@@ -8,17 +8,36 @@ fn dot(a: Point, b: Point) -> f64 {
 fn length(a: Point) -> f64 {
     dot(a, a).sqrt()
 }
+#[cfg(test)]
 type Part = (u32, Vec<Vec<Point>>);
+#[cfg(test)]
 pub(crate) fn workbench(parts: &[Part]) -> Result<String, String> {
+    mixed(
+        &parts
+            .iter()
+            .map(|(id, m)| (*id, m, None))
+            .collect::<Vec<_>>(),
+    )
+}
+type ShapeRef<'a> = (
+    u32,
+    &'a Vec<Vec<Point>>,
+    Option<&'a crate::workbench::kernel::Solid>,
+);
+pub(crate) fn mixed(parts: &[ShapeRef<'_>]) -> Result<String, String> {
     if parts.is_empty() {
         return Err("Create a solid before exporting".into());
     }
     let mut file = header("workbench");
     file.text = file
         .text
-        .replace("Forma rectangular solid", "Forma faceted workbench");
+        .replace("Forma rectangular solid", "Forma workbench");
     let mut solids = vec![];
-    for (id, mesh) in parts {
+    for &(id, mesh, shape) in parts {
+        if let Some(shape) = shape {
+            solids.extend(super::analytic::emit(&mut file, shape, id)?);
+            continue;
+        }
         let mut pos = Vec::new();
         let mut keys = BTreeMap::new();
         let mut loops = vec![];
