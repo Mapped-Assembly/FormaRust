@@ -11,7 +11,7 @@ pub(super) struct Section {
     pub path: Vec<[f64; 2]>,
     pub deck: Option<usize>,
     pub holes: Vec<Contour>,
-    origins: Vec<Point>,
+    pub(super) origins: Vec<Point>,
 }
 
 impl Section {
@@ -26,7 +26,7 @@ impl Section {
     // gives degree <=4 for every integrand, exact with three Gauss nodes.
     // Pockets are equally spaced and number >=3, preserving axial symmetry
     // of the second moment tensor.
-    fn properties(&self) -> (f64, f64, Point) {
+    pub(super) fn properties(&self) -> (f64, f64, Point) {
         let (mut v, mut m, mut ix, mut iz) = (0., 0., 0., 0.);
         let g = (0.6_f64).sqrt();
         for ([a, z], [b, h]) in self.segments() {

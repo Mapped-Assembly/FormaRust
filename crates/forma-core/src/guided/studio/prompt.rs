@@ -262,8 +262,9 @@ impl Prompt {
             action["instructions"]=json!("Summarize the whole machine. Use a short phrase for scope and one short quotation per field. For unspecified loads or manufacturing constraints use unknown. The next task handles the individual pieces.");
         }
         let serial = action["inputs"]["serial_stage"] == true;
+        let single = action["inputs"]["single_part"] == true;
         let mut sources = vec![];
-        if (compact || serial) && action["kind"] == "decompose" {
+        if (compact || serial || single) && action["kind"] == "decompose" {
             // Copying a long sentence token by token is both slow and ambiguous on
             // small samplers. Have the model name the measured pieces in order.
             let options = &action["response_schema"]["properties"]["components"]["items"]
@@ -278,11 +279,13 @@ impl Prompt {
                     .cloned()
                     .collect();
             }
-            if (2..=16).contains(&sources.len()) {
+            if (2..=16).contains(&sources.len()) || (single && sources.len() == 1) {
                 let count = sources.len();
                 let labels = (1..=count).collect::<Vec<_>>();
                 let piece = json!({"type":"integer","enum":labels});
-                let edges = if serial {
+                let edges = if single {
+                    json!({"base_piece":{"type":"integer","enum":[1]}})
+                } else if serial {
                     json!({"base_piece":{"type":"integer","enum":[1,count]}})
                 } else if count == 2 {
                     json!({"base_piece":piece})
@@ -315,7 +318,10 @@ impl Prompt {
                     .map(|(n, line)| json!({"number":n,"source":line}))
                     .collect::<Vec<_>>());
                 action["instructions"]=json!("Choose the supporting base by piece number. Give each numbered piece in order a short lowercase noun id and only its material name. For mounts use parent and child piece numbers. The parent supports the child.");
-                if serial {
+                if single {
+                    action["instructions"] =
+                        json!("Name the single part, set base_piece to 1 and copy its material.");
+                } else if serial {
                     action["instructions"]=json!("Identify the stationary bed at either end of this ordered stack. Return its piece number as base_piece. Name each piece with its role and give its material. Each piece mounts on the preceding one starting at the bed.");
                 }
             } else {
@@ -364,7 +370,7 @@ impl Prompt {
             extra,
             repair,
             sources,
-            serial,
+            serial: serial || single,
             compact,
             graph: action["kind"] == "decompose",
         }
@@ -463,7 +469,16 @@ impl Prompt {
 pub fn motion_task(brief: &str) -> Value {
     // Preserve a named axis set when the brief explicitly asks for XYC.
     // A prefix match on "xy" can otherwise silently drop the rotary drive.
-    let options = if brief
+    let lower = brief.to_ascii_lowercase();
+    let options = if !lower.contains("carousel")
+        && !lower.contains("xyc")
+        && lower.matches(" mm wide").count() == 1
+        && crate::guided::cad::catalog::recipes()
+            .iter()
+            .any(|r| lower.contains(&format!(" {} ", r.name.to_ascii_lowercase())))
+    {
+        json!(["part", "unsupported"])
+    } else if brief
         .split(|c: char| !c.is_ascii_alphanumeric())
         .any(|w| w.eq_ignore_ascii_case("carousel"))
     {
@@ -477,7 +492,7 @@ pub fn motion_task(brief: &str) -> Value {
         json!(["linear", "index", "inspection", "xyc", "xy", "unsupported"])
     };
     json!({"kind":"motion","inputs":{"brief":brief},"findings":[],
-        "instructions":"Choose the requested machine test. carousel = turned tool carousel on a stationary pedestal. linear = a translating carriage on a fixed bed. index = a rotating table on a stationary base. inspection = rotate an entire rigid product for inspection. xy = stacked X and Y slides. xyc = X and Y slides with a rotary C table. unsupported = any other mechanism. Return only the matching motion.",
+        "instructions":"Choose the requested machine test. part = one machined part for inspection. carousel = turned tool carousel on a stationary pedestal. linear = a translating carriage on a fixed bed. index = a rotating table on a stationary base. inspection = rotate an entire rigid product for inspection. xy = stacked X and Y slides. xyc = X and Y slides with a rotary C table. unsupported = any other mechanism. Return only the matching motion.",
         "response_schema":{"type":"object","properties":{"motion":{"type":"string","enum":options}},"required":["motion"],"additionalProperties":false}})
 }
 /// Narrow only missing dimensions. Fixed dimensions stay with the guided validator.
@@ -488,6 +503,9 @@ pub fn envelope(motion: Motion, action: &mut Value) {
     ) && matches!(motion, Motion::Xy | Motion::Xyc | Motion::Carousel)
     {
         action["inputs"]["serial_stage"] = json!(true);
+    }
+    if motion == Motion::Part && action["kind"] == "decompose" {
+        action["inputs"]["single_part"] = json!(true);
     }
     if action["kind"] != "refine_specification" {
         return;
@@ -525,7 +543,7 @@ pub fn envelope(motion: Motion, action: &mut Value) {
 
 /// A single centered guide replaces the first face mate at the home pose.
 pub fn constrain(motion: Motion, index: usize, action: &mut Value) {
-    if motion == Motion::Carousel {
+    if matches!(motion, Motion::Part | Motion::Carousel) {
         return;
     }
     let source = action["inputs"]["source"]

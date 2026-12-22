@@ -15,6 +15,7 @@ pub fn package(
     let mut files = BTreeMap::new();
     let (xml, mut report) = match &session.frame {
         Planner::Constraints(a) if motion != Motion::Carousel => a.motion_model(motion)?,
+        Planner::Part(p) if motion == Motion::Part => p.model()?,
         Planner::Carousel(a) if motion == Motion::Carousel => a.model()?,
         _ => return Err("Wrong CAD profile for this motion".into()),
     };
@@ -38,6 +39,7 @@ pub fn package(
         coordinated(&report, motion == Motion::Xyc)?
     } else {
         let machine = match motion {
+            Motion::Part => "cad-part",
             Motion::Inspection => "cad-rotary",
             Motion::Index => "cad-index",
             Motion::Linear => "cad-linear",

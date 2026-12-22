@@ -179,7 +179,18 @@ pub(in crate::guided::cad) fn revolve(
     id: &str,
     index: usize,
     p: &super::super::turning::Section,
+    origin: Point,
+) -> String {
+    // Keep the original carousel STEP bytes for its existing checkpoints.
+    revolve_with_angle(id, index, p, origin, f64::atan)
+}
+
+pub(in crate::guided::cad) fn revolve_with_angle(
+    id: &str,
+    index: usize,
+    p: &super::super::turning::Section,
     [x, y, z]: Point,
+    cone_angle: fn(f64) -> f64,
 ) -> String {
     let mut f = header(id);
     f.text = f.text.replace("rectangular solid", "turned solid");
@@ -234,7 +245,7 @@ pub(in crate::guided::cad) fn revolve(
         } else {
             f.add(format!(
                 "CONICAL_SURFACE('',{frame},{r:.16E},{:.16E})",
-                slope.abs().atan()
+                cone_angle(slope.abs())
             ))
         };
         for q in 0..4 {

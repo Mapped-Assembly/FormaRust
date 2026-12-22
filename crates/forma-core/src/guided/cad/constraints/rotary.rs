@@ -36,6 +36,8 @@ pub enum Motion {
     Xyc,
     /// Turned spindle in a stationary bearing with a ring of tools.
     Carousel,
+    /// Spin a single measured catalog part for inspection.
+    Part,
 }
 
 impl Assembly {
@@ -251,7 +253,7 @@ impl Assembly {
             Motion::Linear => moving_mass,
             Motion::Index => moving_inertia,
             Motion::Xy | Motion::Xyc => unreachable!(),
-            Motion::Carousel => return Err("Require turned profiles".into()),
+            Motion::Carousel | Motion::Part => return Err("Require turned profiles".into()),
         };
         if !load.is_finite() || load <= 1e-12 {
             return Err("Insufficient moving inertia".into());

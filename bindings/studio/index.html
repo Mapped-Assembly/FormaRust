@@ -18,6 +18,22 @@
     </header>
     <main>
       <aside>
+        <section id="library" hidden>
+          <div class="split"><label for="recipe">Part library</label><span id="recipeCount"></span></div>
+          <select id="recipe"></select>
+          <div id="dimensions">
+            <label><span id="widthLabel">Width</span><input id="partWidth" type="number" min="1" step="any" /></label>
+            <label id="heightField">Height<input id="partHeight" type="number" min="1" step="any" /></label>
+            <label><span id="depthLabel">Length</span><input id="partDepth" type="number" min="1" step="any" /></label>
+            <label id="boreField">Bore<input id="partBore" type="number" min="0.5" step="any" /></label>
+          </div>
+          <div class="split">
+            <select id="alloy" aria-label="Part material"><option>steel</option><option>aluminum</option><option>brass</option><option>nylon</option></select>
+            <button id="makePart" class="accent">Build part →</button>
+          </div>
+          <div class="split"><small>mm · No model needed</small><button id="asBrief">Use as brief</button></div>
+          <small id="partError" role="alert" hidden></small>
+        </section>
         <section id="local" hidden>
           <div class="split">
             <label for="gguf">On-device model</label><span id="backend">CPU · WASM</span>
@@ -49,6 +65,7 @@
           <label for="motion">Motion test</label>
           <select id="motion">
             <option value="">Choose from brief</option>
+            <option value="part">Catalog part · inspection</option>
             <option value="carousel">Turned tool carousel · C</option>
             <option value="xy">Cross slide · X / Y</option>
             <option value="xyc">Inspection table · X / Y / C</option>
@@ -104,7 +121,7 @@
             <label id="eyebrow">Local design workspace</label>
             <h1 id="title">Start with a machine</h1>
             <p id="hint">
-              Describe a turned tool carousel, a carriage or a multi-axis inspection table. Add dimensions in millimetres for precise control.
+              Build a part from the library or describe a machine using your local model. Add dimensions in millimetres for precise control.
             </p>
             <button class="accent" id="saved" hidden>Run saved machine</button>
             <div id="tips">

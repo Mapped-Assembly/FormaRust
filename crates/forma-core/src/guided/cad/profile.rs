@@ -111,7 +111,7 @@ impl Profile {
             v
         }).collect::<Vec<_>>())
     }
-    fn integrate(stock: Contour, cuts: Vec<Contour>) -> Result<Self, String> {
+    pub(super) fn integrate(stock: Contour, cuts: Vec<Contour>) -> Result<Self, String> {
         let (mut volume, mut moment) = (0., 0.);
         let mut inertia = [0.; 3];
         for (i, c) in std::iter::once(&stock).chain(&cuts).enumerate() {

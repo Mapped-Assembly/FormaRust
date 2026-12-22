@@ -81,7 +81,9 @@ fn build(s: &Studio, dir: &Path) -> Result<()> {
         |action| envelope(motion, action),
     )?;
     frame::assemble(
-        if motion == Motion::Carousel {
+        if motion == Motion::Part {
+            "part"
+        } else if motion == Motion::Carousel {
             "carousel"
         } else {
             "constraints"

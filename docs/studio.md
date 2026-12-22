@@ -4,6 +4,8 @@ Start with an empty browser workspace. Write a mechanical brief, leave **Choose 
 
 ## Standalone browser edition
 
+For a single part, open **Part library** in the blank workspace. Pick a design, set the dimensions in millimetres and select **Build part**. This path works without weights. Use **+ New** to try another part. See [part library and inspection](#part-library-and-inspection) for the local model path.
+
 Open the generated **forma-studio.html** directly in a recent desktop Chromium browser with WebGL 2 and IndexedDB enabled. It works from disk. Once the HTML and [Qwen2.5 0.5B Instruct Q4_K_M](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf?download=true) are on your computer you can disconnect from the network. The model is a separate 491 MB file. Use trusted GGUF weights.
 
 1. Under **On-device model**, select the downloaded GGUF. The browser reads it locally. Only the explicit model download link needs internet access.
@@ -37,6 +39,35 @@ The driver uses Python 3.11+ and Playwright for testing only. Set CHROMIUM to a 
     python scripts/verify-browser-studio.py target/forma-studio.html /path/to/model.gguf target/browser-test --interrupt
 
 Use a new output directory. The test starts an offline profile and loads the file directly. It enters the measured brief below, reloads during carriage inference, checks that only that task is retried, verifies STEP and body observations, and reruns the completed project without loading the model. It fails on external requests. See [the recorded browser run](../evidence/studio/browser.json).
+
+## Part library and inspection
+
+The library contains 20 parametric designs. Change diameter or width and height, length or thickness, bore where available, and material. **Section** shows the axial profile on turned parts. **Build part** journals the explicit inputs and goes through the same Rust validation, checkpoint, STEP export and simulation as the guided path.
+
+| Process | Designs |
+| --- | --- |
+| Turning | V pulley, double sheave, flanged bushing, hose barb, stepped shaft, taper nozzle, bell reducer, cable spool, guide roller, seal housing, finned sleeve, flywheel |
+| Milling | Mounting flange, slotted link, motor mount, inspection bezel, vent grille, socket tray, ported block, coupling disc |
+
+For local inference, choose **Use as brief**, load the GGUF and select **Build and simulate**. The model interprets a single measured sentence and must confirm the catalog name and bore. **Choose from brief** also runs motion selection. Use this format and keep the displayed dimensions in the same order.
+
+> Build a brass hose barb 42 mm wide, 42 mm high and 78 mm thick with a 13 mm bore.
+
+The [Rust catalog](../crates/forma-core/src/guided/cad/catalog.json) fixes the feature layout. Turned sections give successive percentages of outer radius and axial length, with zero radius denoting the bore wall. Milled cuts give mirrored center offsets as percentages of width and height, two spans relative to the shorter side, and depth relative to thickness. A depth of 100 cuts through. Bore and stock dimensions must leave room for the profile and cuts. Extra operations such as threads and keyways are outside this grammar.
+
+The inspection fixture constrains one rigid part to a driven Z spindle. It turns to −60°, home, +75° and home. This checks motion and inertial properties. It does not validate service loads, fits, tolerances or machining feasibility.
+
+### Verify the part library
+
+Use a fresh directory and the Playwright setup above. Open Cascade is an independent test reader only. Studio generates STEP and the MuJoCo model in Rust/WASM, including when offline.
+
+    python -m pip install cadquery-ocp==7.8.1.1.post1
+    python scripts/verify-studio-parts.py target/forma-studio.html target/parts-test
+    cargo run --locked -p forma-core --example verify_studio_parts -- target/parts-test
+
+The browser test checks every design at 1× and 1.5×, downloads the exports and checks the solids, bounds, bores, volume scaling, mass properties and four motion receipts. Use `--workers 2` to run two profiles concurrently if memory permits. The native check rebuilds each case and compares STEP and MJCF byte for byte. It also accepts additional directories containing `checkpoint.json`, `assembly.step` and `model.xml` for replay. See [the recorded results](../evidence/studio/parts.json).
+
+Add `--model /path/to/model.gguf` to the Python command to test two custom briefs before starting the catalog. In Bash, append `target/parts-test/guided/*` to the Cargo command to replay both checkpoints. For another STEP audit of the existing exports, use the original HTML and output directory with `--audit-only`.
 
 ## Turned tool carousel
 

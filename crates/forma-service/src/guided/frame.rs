@@ -130,11 +130,12 @@ pub(super) fn assemble(
     let run = Run::restore(&serde_json::from_slice(&fs::read(source)?)?)?;
     let frame = match profile {
         "window-stack" => Planner::Stack(Frame::new(&run)?),
+        "part" => Planner::for_motion(&run, forma_core::guided::cad::constraints::Motion::Part)?,
         "carousel" => {
             Planner::for_motion(&run, forma_core::guided::cad::constraints::Motion::Carousel)?
         }
         "constraints" => Planner::Constraints(Assembly::new(&run)?),
-        _ => return Err("Expected window-stack, carousel or constraints".into()),
+        _ => return Err("Expected window-stack, part, carousel or constraints".into()),
     };
     let dir = Path::new(output);
     fs::create_dir_all(dir)?;

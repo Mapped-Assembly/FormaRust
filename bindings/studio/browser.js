@@ -1,6 +1,6 @@
 // Standalone host. All decisions and generated files come from the Rust session.
 import { Wllama } from '@wllama/wllama';
-import init, { Studio } from '../browser/pkg/forma_wasm.js';
+import init, { Studio, part_recipes, catalog_checkpoint } from '../browser/pkg/forma_wasm.js';
 
 const $ = (id) => document.getElementById(id);
 function bytes(id) {
@@ -142,6 +142,15 @@ async function launch(id, brief, profile) {
 
 export const host = {
   embedded,
+  recipes: () => JSON.parse(part_recipes()),
+  async makePart(name, material, size, bore) {
+    await wasm;
+    const id = crypto.randomUUID();
+    const checkpoint = catalog_checkpoint(id, name, material, ...size, bore);
+    const brief = JSON.parse(checkpoint).state.source.continuation.state.brief;
+    await transaction('put', { id, brief, model: 'catalog', checkpoint });
+    return id;
+  },
   async list() {
     await wasm;
     const rows = await transaction('getAll');

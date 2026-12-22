@@ -1,0 +1,588 @@
+{
+  "summary": {
+    "browser": "Chromium 143.0.7499.0, standalone file, offline",
+    "model": "Qwen2.5 0.5B Instruct Q4_K_M, guided cases only",
+    "gguf_sha256": "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db",
+    "reader": "cadquery-ocp 7.8.1.1.post1, validation only",
+    "catalog_designs": 20,
+    "scales": [
+      1,
+      1.5
+    ],
+    "explicit_builds": 40,
+    "guided_builds": 2,
+    "external_requests": 0,
+    "closed_step_solids": 42,
+    "native_identical_step_and_mjcf": 42,
+    "spindle_target_degrees": [
+      -60,
+      0,
+      75,
+      0
+    ],
+    "verified_actions": 168,
+    "maximum_angle_error_degrees": 6.396860226232093e-05,
+    "limitations": "Recipe-based single parts with driven inspection spindle. No load, tolerance or manufacturability certification."
+  },
+  "standard": [
+    {
+      "name": "V pulley",
+      "dimensions_mm": [
+        120.0,
+        120.0,
+        36.0
+      ],
+      "bore_mm": 20.0,
+      "sha256": "c30bff38eac74fb87f3bf13c48581c18dc70df16b9feaa5e15d925a2ec0f0a1c",
+      "actions": 4,
+      "volume_mm3": 275060.3201480411,
+      "valid": true
+    },
+    {
+      "name": "double sheave",
+      "dimensions_mm": [
+        150.0,
+        150.0,
+        54.0
+      ],
+      "bore_mm": 26.0,
+      "sha256": "2754b718266472ed86b8c03a54d67eab08791066ea992c16f8457bb617b4b8ad",
+      "actions": 4,
+      "volume_mm3": 666381.3761584687,
+      "valid": true
+    },
+    {
+      "name": "flanged bushing",
+      "dimensions_mm": [
+        64.0,
+        64.0,
+        60.0
+      ],
+      "bore_mm": 24.0,
+      "sha256": "7cbea7636b284bc6429634973fb6cb55373abb651a7dfa4212cea071d4116319",
+      "actions": 4,
+      "volume_mm3": 83670.45836779998,
+      "valid": true
+    },
+    {
+      "name": "hose barb",
+      "dimensions_mm": [
+        38.0,
+        38.0,
+        78.0
+      ],
+      "bore_mm": 12.0,
+      "sha256": "ffa5ee8483c96a425703de0f026140f99ffd7ac68441d06b2b0737f0ab1e8418",
+      "actions": 4,
+      "volume_mm3": 38318.224533426735,
+      "valid": true
+    },
+    {
+      "name": "stepped shaft",
+      "dimensions_mm": [
+        50.0,
+        50.0,
+        152.0
+      ],
+      "bore_mm": 12.0,
+      "sha256": "35897fd28b788916ea930a3acbe031a8885b150e8571b7d751b70b35dcc8bfba",
+      "actions": 4,
+      "volume_mm3": 117168.59875284818,
+      "valid": true
+    },
+    {
+      "name": "taper nozzle",
+      "dimensions_mm": [
+        58.0,
+        58.0,
+        86.0
+      ],
+      "bore_mm": 8.0,
+      "sha256": "e8abfe9e872bf6786d0a51fbd5fbfd247b6f62da6039064dc2e923c2aa9fcbf7",
+      "actions": 4,
+      "volume_mm3": 64377.88659246337,
+      "valid": true
+    },
+    {
+      "name": "bell reducer",
+      "dimensions_mm": [
+        110.0,
+        110.0,
+        100.0
+      ],
+      "bore_mm": 32.0,
+      "sha256": "af4ea3e1da07ba5cba036657f00dc643954869f4bf58b13a5ad96cc17d6f8218",
+      "actions": 4,
+      "volume_mm3": 252449.32476566377,
+      "valid": true
+    },
+    {
+      "name": "cable spool",
+      "dimensions_mm": [
+        128.0,
+        128.0,
+        90.0
+      ],
+      "bore_mm": 22.0,
+      "sha256": "6d59964e24f2916dfdea1bc57c0e9ce3808f133dca8584bb00ee3a4b1d0a1311",
+      "actions": 4,
+      "volume_mm3": 466877.3641362565,
+      "valid": true
+    },
+    {
+      "name": "guide roller",
+      "dimensions_mm": [
+        86.0,
+        86.0,
+        66.0
+      ],
+      "bore_mm": 16.0,
+      "sha256": "7b6d67e3aa739924b19a1d9d13f2401ebc52962da64fb41c7f642e3f527c82eb",
+      "actions": 4,
+      "volume_mm3": 232979.89365363412,
+      "valid": true
+    },
+    {
+      "name": "seal housing",
+      "dimensions_mm": [
+        108.0,
+        108.0,
+        58.0
+      ],
+      "bore_mm": 34.0,
+      "sha256": "04033a93383a3d1dd7c2f7a0e5d943547b2b8de786235a0803d80003a3eaf772",
+      "actions": 4,
+      "volume_mm3": 220206.83529611782,
+      "valid": true
+    },
+    {
+      "name": "finned sleeve",
+      "dimensions_mm": [
+        84.0,
+        84.0,
+        76.0
+      ],
+      "bore_mm": 28.0,
+      "sha256": "eec397ec729971be27ca0ea83bff5f650a9c12f9aef82c2501d6f0f6a2452276",
+      "actions": 4,
+      "volume_mm3": 198115.79450469272,
+      "valid": true
+    },
+    {
+      "name": "flywheel",
+      "dimensions_mm": [
+        155.0,
+        155.0,
+        44.0
+      ],
+      "bore_mm": 25.0,
+      "sha256": "30b2fb67d97ffb3f561dfb295a94bdabb59f69d62c3b459b9332629fc8a01e73",
+      "actions": 4,
+      "volume_mm3": 494298.8148635523,
+      "valid": true
+    },
+    {
+      "name": "mounting flange",
+      "dimensions_mm": [
+        132.0,
+        132.0,
+        13.0
+      ],
+      "bore_mm": 64.0,
+      "sha256": "98c7c1f91fcd9b51c6f7d8cd02e3f870ce86a4e2825379bfe70bb91161afcc55",
+      "actions": 4,
+      "volume_mm3": 124553.17073346656,
+      "valid": true
+    },
+    {
+      "name": "slotted link",
+      "dimensions_mm": [
+        180.0,
+        48.0,
+        12.0
+      ],
+      "bore_mm": 0.0,
+      "sha256": "da9b2137fee34151827a1bfc297116f5b9450818d2822c43c785462e87739b8c",
+      "actions": 4,
+      "volume_mm3": 78238.28492746322,
+      "valid": true
+    },
+    {
+      "name": "motor mount",
+      "dimensions_mm": [
+        160.0,
+        128.0,
+        14.0
+      ],
+      "bore_mm": 54.0,
+      "sha256": "6e816624cc59896777062133ca83985bebb52fd417f41d117fd5da63bb6548e6",
+      "actions": 4,
+      "volume_mm3": 227644.93847319586,
+      "valid": true
+    },
+    {
+      "name": "inspection bezel",
+      "dimensions_mm": [
+        142.0,
+        110.0,
+        9.0
+      ],
+      "bore_mm": 0.0,
+      "sha256": "bc68c4a22b29d9672fe32388c4cd84e21c32481f4ff01526ac4f37c52ffe1778",
+      "actions": 4,
+      "volume_mm3": 81845.36548586912,
+      "valid": true
+    },
+    {
+      "name": "vent grille",
+      "dimensions_mm": [
+        188.0,
+        108.0,
+        5.0
+      ],
+      "bore_mm": 0.0,
+      "sha256": "716870f0b81cc281ae1a6837015ab83109d82d6f355966a8b06732d127012d6d",
+      "actions": 4,
+      "volume_mm3": 73507.20101758056,
+      "valid": true
+    },
+    {
+      "name": "socket tray",
+      "dimensions_mm": [
+        180.0,
+        130.0,
+        24.0
+      ],
+      "bore_mm": 0.0,
+      "sha256": "5fcfbf7347d18ef965b5bf5d48a9f8e411f739519972728b7730dc75205093fa",
+      "actions": 4,
+      "volume_mm3": 472928.0565899077,
+      "valid": true
+    },
+    {
+      "name": "ported block",
+      "dimensions_mm": [
+        118.0,
+        90.0,
+        44.0
+      ],
+      "bore_mm": 16.0,
+      "sha256": "22928788c0bcec56f791455aea355b4f4387a05c98bfb6f9ff69416d9775ced9",
+      "actions": 4,
+      "volume_mm3": 416744.195887662,
+      "valid": true
+    },
+    {
+      "name": "coupling disc",
+      "dimensions_mm": [
+        94.0,
+        94.0,
+        18.0
+      ],
+      "bore_mm": 18.0,
+      "sha256": "6209dab0908592292cd7798f33ad0f3f87490eb176e3dd01b48fa687220d309d",
+      "actions": 4,
+      "volume_mm3": 101733.57289098547,
+      "valid": true
+    }
+  ],
+  "large": [
+    {
+      "name": "V pulley",
+      "dimensions_mm": [
+        180.0,
+        180.0,
+        54.0
+      ],
+      "bore_mm": 30.0,
+      "sha256": "fbb39ef1cbea9424fc066eca23b10f5cf19061da290170a3a8a93aecd0200bfd",
+      "actions": 4,
+      "volume_mm3": 928328.580499639,
+      "valid": true
+    },
+    {
+      "name": "double sheave",
+      "dimensions_mm": [
+        225.0,
+        225.0,
+        81.0
+      ],
+      "bore_mm": 39.0,
+      "sha256": "2db925b64ae650180182f35dbe7f20e84eef32482caa4dce13c2b58494270be5",
+      "actions": 4,
+      "volume_mm3": 2249037.1445348323,
+      "valid": true
+    },
+    {
+      "name": "flanged bushing",
+      "dimensions_mm": [
+        96.0,
+        96.0,
+        90.0
+      ],
+      "bore_mm": 36.0,
+      "sha256": "5eef82e2087dfdfb4f9c65ca2118c8c602ffc0080a89075f2ee4603000081f73",
+      "actions": 4,
+      "volume_mm3": 282387.7969913248,
+      "valid": true
+    },
+    {
+      "name": "hose barb",
+      "dimensions_mm": [
+        57.0,
+        57.0,
+        117.0
+      ],
+      "bore_mm": 18.0,
+      "sha256": "1c81016ef0608db3b4e477d14e5bc5c27b099cc800ddf18037143af26a9e2be5",
+      "actions": 4,
+      "volume_mm3": 129324.00780031527,
+      "valid": true
+    },
+    {
+      "name": "stepped shaft",
+      "dimensions_mm": [
+        75.0,
+        75.0,
+        228.0
+      ],
+      "bore_mm": 18.0,
+      "sha256": "3f48fad183792facc505d4729c654d752d0e46914e7ba7fb4836e47c4af0758e",
+      "actions": 4,
+      "volume_mm3": 395444.0207908624,
+      "valid": true
+    },
+    {
+      "name": "taper nozzle",
+      "dimensions_mm": [
+        87.0,
+        87.0,
+        129.0
+      ],
+      "bore_mm": 12.0,
+      "sha256": "8f15c4f48c7b0bf25ed9408b98ec44323811d68c144e08e6c5a3fdc11c9ff926",
+      "actions": 4,
+      "volume_mm3": 217275.36724956395,
+      "valid": true
+    },
+    {
+      "name": "bell reducer",
+      "dimensions_mm": [
+        165.0,
+        165.0,
+        150.0
+      ],
+      "bore_mm": 48.0,
+      "sha256": "0f678d28f766397b36d95eae27a066c18f7f76b05124ae8f7b30b55590c64075",
+      "actions": 4,
+      "volume_mm3": 852016.471084116,
+      "valid": true
+    },
+    {
+      "name": "cable spool",
+      "dimensions_mm": [
+        192.0,
+        192.0,
+        135.0
+      ],
+      "bore_mm": 33.0,
+      "sha256": "4b7fb7724e87b2ef54c140683c52040c8df8cdc78c951ba65f3e39a2a95cde80",
+      "actions": 4,
+      "volume_mm3": 1575711.1039598659,
+      "valid": true
+    },
+    {
+      "name": "guide roller",
+      "dimensions_mm": [
+        129.0,
+        129.0,
+        99.0
+      ],
+      "bore_mm": 24.0,
+      "sha256": "edf47a7a62a62375ea01114100ced6f92da6d5e281427f38f7d8ad0edfbd70e8",
+      "actions": 4,
+      "volume_mm3": 786307.1410810157,
+      "valid": true
+    },
+    {
+      "name": "seal housing",
+      "dimensions_mm": [
+        162.0,
+        162.0,
+        87.0
+      ],
+      "bore_mm": 51.0,
+      "sha256": "a9b2bd8c31604c24c8928c76240713f9fb84b8343bf9f2bbdb749eb6405559ef",
+      "actions": 4,
+      "volume_mm3": 743198.0691243976,
+      "valid": true
+    },
+    {
+      "name": "finned sleeve",
+      "dimensions_mm": [
+        126.0,
+        126.0,
+        114.0
+      ],
+      "bore_mm": 42.0,
+      "sha256": "b3f2c6f46148f7b21fa840caa304326403c90227a3d7ebe507fa3c13b8a52723",
+      "actions": 4,
+      "volume_mm3": 668640.8064533375,
+      "valid": true
+    },
+    {
+      "name": "flywheel",
+      "dimensions_mm": [
+        232.5,
+        232.5,
+        66.0
+      ],
+      "bore_mm": 37.5,
+      "sha256": "1d96cc2cdeb13b7a4c8c47566a3925dc850ee44745901c51c55a5dcfe871d2a8",
+      "actions": 4,
+      "volume_mm3": 1668258.500164489,
+      "valid": true
+    },
+    {
+      "name": "mounting flange",
+      "dimensions_mm": [
+        198.0,
+        198.0,
+        19.5
+      ],
+      "bore_mm": 96.0,
+      "sha256": "88d2392c51432bb711687eec86e72c0208ca162c7c014a352ff078e497ed8ec1",
+      "actions": 4,
+      "volume_mm3": 420366.9512254492,
+      "valid": true
+    },
+    {
+      "name": "slotted link",
+      "dimensions_mm": [
+        270.0,
+        72.0,
+        18.0
+      ],
+      "bore_mm": 0.0,
+      "sha256": "ba3681cbf322942195a16c678f3929968f1fee0b34535518a3dd38c9bdb28e40",
+      "actions": 4,
+      "volume_mm3": 264054.21163018834,
+      "valid": true
+    },
+    {
+      "name": "motor mount",
+      "dimensions_mm": [
+        240.0,
+        192.0,
+        21.0
+      ],
+      "bore_mm": 81.0,
+      "sha256": "0a29cb0e7cf3990ddd8ee7ffb9425d99d470294085d2a56085fd53a80d111749",
+      "actions": 4,
+      "volume_mm3": 768301.6673470354,
+      "valid": true
+    },
+    {
+      "name": "inspection bezel",
+      "dimensions_mm": [
+        213.0,
+        165.0,
+        13.5
+      ],
+      "bore_mm": 0.0,
+      "sha256": "580afa417d092b2db81221f920c4c26572f185d07102610f1e06ed9720b47725",
+      "actions": 4,
+      "volume_mm3": 276228.10851480835,
+      "valid": true
+    },
+    {
+      "name": "vent grille",
+      "dimensions_mm": [
+        282.0,
+        162.0,
+        7.5
+      ],
+      "bore_mm": 0.0,
+      "sha256": "8d99dd0f44c00fea0cf41c95f90ca68295c821181701607dce2dcefac447a12c",
+      "actions": 4,
+      "volume_mm3": 248086.80343433432,
+      "valid": true
+    },
+    {
+      "name": "socket tray",
+      "dimensions_mm": [
+        270.0,
+        195.0,
+        36.0
+      ],
+      "bore_mm": 0.0,
+      "sha256": "e8368db4353968d7d8f4ae707f59acc693701516d5ad3eebbb9b2997a5572700",
+      "actions": 4,
+      "volume_mm3": 1596132.190990941,
+      "valid": true
+    },
+    {
+      "name": "ported block",
+      "dimensions_mm": [
+        177.0,
+        135.0,
+        66.0
+      ],
+      "bore_mm": 24.0,
+      "sha256": "ac52df1bde65ccec8c3e22ccf26e98b29eacef3ed2119923bb9a6cfa60887128",
+      "actions": 4,
+      "volume_mm3": 1406511.661120859,
+      "valid": true
+    },
+    {
+      "name": "coupling disc",
+      "dimensions_mm": [
+        141.0,
+        141.0,
+        27.0
+      ],
+      "bore_mm": 27.0,
+      "sha256": "38c83a0de11bf32f93656cb2da2b12d2c0d3a512f302cdf5552dd6ae63fef457",
+      "actions": 4,
+      "volume_mm3": 343350.80850707635,
+      "valid": true
+    }
+  ],
+  "guided": [
+    {
+      "name": "hose barb",
+      "dimensions_mm": [
+        42.0,
+        42.0,
+        78.0
+      ],
+      "bore_mm": 13.0,
+      "sha256": "c0384eb63362abd9fb8b0672cd7e54e05e87cc7cc478db69ea0cc33ab1f84aa2",
+      "actions": 4,
+      "volume_mm3": 47233.194891468076,
+      "valid": true,
+      "brief": "Build a brass hose barb 42 mm wide, 42 mm high and 78 mm thick with a 13 mm bore.",
+      "calls": 6,
+      "motion": "part",
+      "native_checkpoint_replay": true
+    },
+    {
+      "name": "ported block",
+      "dimensions_mm": [
+        130.0,
+        90.0,
+        44.0
+      ],
+      "bore_mm": 21.0,
+      "sha256": "c5d24bf349178783b68e910b7c3205ef85bdff8ff9a5c664441f05e6a54234ea",
+      "actions": 4,
+      "volume_mm3": 457871.054837607,
+      "valid": true,
+      "brief": "Build a brass ported block 130 mm wide, 90 mm high and 44 mm thick with a 21 mm bore.",
+      "calls": 6,
+      "motion": "part",
+      "native_checkpoint_replay": true
+    }
+  ],
+  "html_sha256": "b811d7a76caa86be1a22b8a68dd3939047ae65319b7adc3a04a7639da0d94054"
+}

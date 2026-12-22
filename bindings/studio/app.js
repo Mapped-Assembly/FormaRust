@@ -3,6 +3,7 @@ import { host } from './host.js';
 import { makeViewer } from './viewer.js';
 
 const $ = (id) => document.getElementById(id);
+const bearing = 'Build a brass flanged bushing 64 mm wide, 64 mm high and 60 mm thick with a 24 mm bore.';
 const example =
   'Design a mechanical linear positioning stage. Start with a solid steel base 260 mm wide, 110 mm high and 16 mm thick. Mount an aluminum carriage 100 mm wide, 80 mm high and 22 mm thick on the top face of the base with a shallow rectangular pocket. Centre the carriage on the base.';
 const carousel = 'Build a mechanical rotary tool carousel. Stack these parts in order from bottom to top. Start with a flared steel pedestal 230 mm wide, 230 mm high and 114 mm thick with a recessed bearing seat. Fit a brass bushing 96 mm wide, 96 mm high and 38 mm thick in the pedestal. Fit a stepped steel spindle 104 mm wide, 104 mm high and 136 mm thick through the bushing. Mount a dished aluminum carrier 308 mm wide, 308 mm high and 58 mm thick with a ring of 8 sockets on the spindle. Fit a tapered steel tool holder 46 mm wide, 46 mm high and 86 mm thick in each socket. Index every tool in turn.';
@@ -44,7 +45,7 @@ function open(key) {
 $('new').onclick = () => open('');
 $('projects').onchange = (e) => open(e.target.value);
 $('example').onclick = () => {
-  $('brief').value = ['', 'carousel'].includes($('motion').value) ? carousel : $('motion').value === 'xyc' ? inspection : example;
+  $('brief').value = $('motion').value === 'part' ? bearing : ['', 'carousel'].includes($('motion').value) ? carousel : $('motion').value === 'xyc' ? inspection : example;
   $('brief').focus();
 };
 $('revise').onclick = () => {
@@ -131,7 +132,7 @@ async function poll() {
   const j = await host.get(id);
   $('brief').value = j.brief;
   $('motion').value = j.motion || '';
-  $('calls').textContent = j.attempts + ' journaled calls';
+  $('calls').textContent = j.model === 'catalog' ? 'Catalog · local' : j.attempts + ' journaled calls';
   components(j.accepted);
   const step = j.done ? 4 : !j.motion ? 0 : j.task ? 1 : j.feature || !j.accepted?.length ? 2 : 3;
   progress(step);
@@ -217,11 +218,11 @@ async function load() {
     'STEP exported · Review dimensions, materials and motion assumptions before use.';
   $('view').hidden = false;
   const turned = report.motion === 'carousel';
-  if (turned) sectionView(report);
+  if (turned || (report.motion === 'part' && report.features_and_mates[0].profile.radius_z_mm)) sectionView(report);
   $('explode').hidden = !turned;
   $('datum').title = turned ? 'Fixed tool inspection point' : 'Inspection point over bed centre';
   const datum = turned || actionIds[0].startsWith('align_') ? $('datum') : null;
-  viewer = makeViewer($('view'), datum, turned ? report.features_and_mates : null);
+  viewer = makeViewer($('view'), datum, turned ? report.features_and_mates : null, report.motion === 'part');
   $('explode').onclick = () => {
     const split = viewer.explode();
     $('explode').textContent = split ? 'Assemble' : 'Explode';
@@ -296,6 +297,7 @@ $('zoomin').onclick = () => viewer.scale(1.2);
 $('zoomout').onclick = () => viewer.scale(0.83);
 async function show() {
   if (!/^[0-9a-f-]{36}$/.test(id)) throw Error('Invalid project id');
+  $('library').hidden = true;
   $('projects').value = id;
   $('brief').readOnly = true;
   $('motion').disabled = true;
@@ -309,6 +311,7 @@ async function init() {
   if (id) {
     await show();
   } else {
+    if (host.recipes) setupLibrary();
     if (host.importSaved && $('saved-machine')) {
       $('saved').hidden = false;
       $('saved').onclick = async () => {
@@ -374,7 +377,7 @@ function sectionView(report) {
           stroke:ink[i], 'stroke-width':0.4*unit});
       }
     }
-    const x = width/2 + 12*unit, y = -top/2 + (2-i)*19*unit;
+    const x = width/2 + 12*unit, y = -top/2 + ((rows.length-1)/2-i)*19*unit;
     add(svg, 'rect', { x, y:y-5*unit, width:6*unit, height:6*unit, fill:ink[i] });
     add(svg, 'text', { x:x+10*unit, y, fill:ink[i], 'font-size':7*unit }).textContent = p.role;
   }
@@ -385,6 +388,55 @@ function sectionView(report) {
   button.onclick = () => {
     panel.hidden = !panel.hidden;
     button.textContent = panel.hidden ? 'Section' : 'Back to 3D';
-    for (const id of ['iso','top','explode','zoomin','zoomout','caption']) $(id).hidden = !panel.hidden;
+    for (const id of ['iso','top','zoomin','zoomout','caption']) $(id).hidden = !panel.hidden;
+    $('explode').hidden = !panel.hidden || report.motion !== 'carousel';
+  };
+}
+
+
+// Operator-specified parts and on-device inference share the Studio journal.
+function setupLibrary() {
+  const recipes = host.recipes();
+  $('library').hidden = false;
+  $('recipeCount').textContent = recipes.length + ' designs';
+  const field = $('recipe');
+  for (const r of recipes) field.add(new Option(r.name, r.name));
+  const get = () => recipes[field.selectedIndex];
+  function update() {
+    const r = get();
+    const round = !!r.section || (r.corner === 50 && r.size[0] === r.size[1]);
+    $('widthLabel').textContent = round ? 'Ø outer' : 'Width';
+    $('heightField').hidden = round;
+    $('depthLabel').textContent = r.section ? 'Length' : 'Thickness';
+    $('boreField').hidden = !r.bore;
+    $('partError').hidden = true;
+    $('alloy').value = r.material;
+    ['partWidth','partHeight','partDepth'].forEach((k,i) => $(k).value = r.size[i]);
+    $('partBore').value = r.bore;
+  }
+  field.onchange = update;
+  update();
+  const number = (id) => Number($(id).value);
+  function size() {
+    const w = number('partWidth');
+    return [w, $('heightField').hidden ? w : number('partHeight'), number('partDepth')];
+  }
+  $('asBrief').onclick = () => {
+    const [w,h,t] = size();
+    const suffix = get().bore ? ' with a ' + number('partBore') + ' mm bore' : '';
+    $('motion').value = 'part';
+    $('brief').value = ($('alloy').value === 'aluminum' ? 'Build an ' : 'Build a ') + $('alloy').value + ' ' + field.value + ' ' +
+      w + ' mm wide, ' + h + ' mm high and ' + t + ' mm thick' + suffix + '.';
+    $('brief').focus();
+  };
+  $('makePart').onclick = async () => {
+    $('makePart').disabled = true;
+    try {
+      open(await host.makePart(field.value, $('alloy').value, size(), number('partBore')));
+    } catch (error) {
+      $('partError').textContent = error.message || String(error);
+      $('partError').hidden = false;
+      $('makePart').disabled = false;
+    }
   };
 }

@@ -676,3 +676,24 @@ impl Studio {
         self.0.answer(raw).map_err(js_error)
     }
 }
+
+/// Stock dimensions and machining profiles for the browser parts library.
+#[wasm_bindgen]
+pub fn part_recipes() -> String {
+    forma_core::guided::cad::catalog::RECIPES.to_owned()
+}
+
+/// Create a replayable Studio checkpoint with explicit operator dimensions.
+#[wasm_bindgen]
+pub fn catalog_checkpoint(
+    id: &str,
+    name: &str,
+    material: &str,
+    w: f64,
+    h: f64,
+    t: f64,
+    bore: f64,
+) -> Result<String, JsValue> {
+    forma_core::guided::studio::catalog_checkpoint(id, name, material, [w, h, t], bore)
+        .map_err(js_error)
+}

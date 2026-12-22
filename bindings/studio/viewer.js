@@ -1,5 +1,5 @@
 // Studio orthographic CAD viewer. Render only runtime material cells and a reference grid.
-export function makeViewer(canvas, datum, sections = null) {
+export function makeViewer(canvas, datum, sections = null, part = false) {
   const gl = canvas.getContext('webgl2', {
     alpha: false,
     antialias: true,
@@ -158,7 +158,7 @@ export function makeViewer(canvas, datum, sections = null) {
     frame,
     dirty = true,
     az = 0.48,
-    el = sections ? 0.39 : 0.58,
+    el = sections ? 0.39 : part ? 0.48 : 0.58,
     zoom = 1,
     pan = [0, 0],
     focusZ = 0,
@@ -318,7 +318,7 @@ export function makeViewer(canvas, datum, sections = null) {
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(out), gl.DYNAMIC_DRAW);
     const liftZ = split ? totalLift * factor : 0;
     let focus = [0, 0, focusZ + liftZ / 2];
-    const height = sections ? Math.max(1130, (surfaceZ - floor + liftZ) * Math.cos(el)
+    const height = sections || part ? Math.max(1130, (surfaceZ - floor + liftZ) * Math.cos(el)
       + 960 * Math.sin(el) + 108) : 1080;
     const span = Math.max(1280, (height * W) / H) / zoom;
     const worldPerPx = span / canvas.clientWidth;

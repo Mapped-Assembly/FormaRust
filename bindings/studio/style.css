@@ -480,3 +480,15 @@ output {
   transform: translate(-50%, -50%);
 }
 #datum::after { transform: translate(-50%, -50%) rotate(90deg); }
+#recipeCount, #asBrief { color: var(--teal); font-size: 12px }
+#recipe { width: 100%; margin: 10px 0 12px; text-transform: capitalize }
+#dimensions { display: flex; gap: 7px; margin-bottom: 12px }
+#dimensions label { flex: 1; min-width: 0; font-size: 10px; letter-spacing: .7px }
+#dimensions input {
+  display: block; width: 100%; padding: 7px 4px; margin-top: 4px;
+  color: white; background: #101921; border: 1px solid #394856; border-radius: 5px;
+}
+#asBrief { border: 0; padding: 8px 0 0; background: transparent }
+#alloy { text-transform: capitalize }
+#makePart { min-width: 48% }
+#partError { color: #ffb9a3 }

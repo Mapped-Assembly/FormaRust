@@ -225,9 +225,123 @@ impl StudioJob {
     }
 }
 
+/// Build a single part without inference when the operator has supplied every
+/// decision. Route the explicit inputs through normal validation and replay.
+pub fn catalog_checkpoint(
+    id: &str,
+    name: &str,
+    material: &str,
+    size: [f64; 3],
+    bore: f64,
+) -> Result<String> {
+    let recipe = super::cad::catalog::recipes()
+        .into_iter()
+        .find(|r| r.name == name)
+        .ok_or("Unknown catalog part")?;
+    let material = if material.is_empty() {
+        recipe.material.as_str()
+    } else {
+        material
+    };
+    if !["steel", "aluminum", "brass", "nylon"].contains(&material) {
+        return Err("Unsupported material".into());
+    }
+    if !bore.is_finite() || bore < 0. || (recipe.bore > 0.) != (bore > 0.) {
+        return Err("Check the bore for this part".into());
+    }
+    let [w, h, t] = size;
+    let extra = if bore > 0. {
+        format!(" with a {bore} mm bore")
+    } else {
+        String::new()
+    };
+    let article = if material == "aluminum" { "an" } else { "a" };
+    let brief = format!(
+        "Build {article} {material} {name} {w} mm wide, {h} mm high and {t} mm thick{extra}."
+    );
+    let key = name.to_ascii_lowercase().replace(' ', "_");
+    let mut job = StudioJob::start(id, &brief, "part")?;
+    let answers = [
+        json!({"requested":[{"capability":"physical_structure","reason":"Inspect one machined part"}]}),
+        json!({"context":{"scope":name,"geometric_requirements":[brief],"loads":["unknown"],"manufacturing_constraints":["unknown"]}}),
+        json!({"base_piece":1,"piece_1":{"id":key,"material":material}}),
+        json!({"material":material,"dimensions_mm":{"width":w,"height":h,"thickness":t}}),
+        json!({"name":name,"bore_mm":bore}),
+    ];
+    for input in answers {
+        let action = job.next("catalog")?;
+        if !action["findings"].as_array().is_some_and(Vec::is_empty) {
+            return Err(action["findings"].to_string().into());
+        }
+        job.answer(&input.to_string())?;
+    }
+    let result = job.next("catalog")?;
+    if result.get("files").is_none() {
+        return Err(result["findings"].to_string().into());
+    }
+    job.checkpoint()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rejects_invalid_part_dimensions_and_materials() {
+        let pulley = |size, bore| catalog_checkpoint("bad_size", "V pulley", "steel", size, bore);
+        assert!(pulley([120., 110., 36.], 20.).is_err());
+        assert!(pulley([120., 120., 36.], 60.).is_err());
+        assert!(pulley([120., 120., 36.], 0.).is_err());
+        assert!(pulley([120., 120., 0.], 20.).is_err());
+        assert!(
+            catalog_checkpoint("bad_pattern", "slotted link", "steel", [50., 48., 12.], 0.)
+                .is_err()
+        );
+        assert!(catalog_checkpoint(
+            "bad_material",
+            "V pulley",
+            "unknown",
+            [120., 120., 36.],
+            20.
+        )
+        .is_err());
+        assert!(catalog_checkpoint(
+            "bad_recipe",
+            "threaded pulley",
+            "steel",
+            [120., 120., 36.],
+            20.
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn catalog_round_trip() {
+        let recipes = super::super::cad::catalog::recipes();
+        assert!(recipes.len() >= 20);
+        for r in &recipes {
+            for scale in [1., 1.5] {
+                let checkpoint = catalog_checkpoint(
+                    "catalog_test",
+                    &r.name,
+                    &r.material,
+                    r.size.map(|v| v * scale),
+                    r.bore * scale,
+                )
+                .unwrap_or_else(|e| panic!("{} {e}", r.name));
+                let mut job = StudioJob::restore(&checkpoint).unwrap();
+                let files = job.next("catalog").unwrap();
+                assert_eq!(
+                    files["files"]["assembly.step"]
+                        .as_str()
+                        .unwrap()
+                        .matches("=MANIFOLD_SOLID_BREP(")
+                        .count(),
+                    1
+                );
+            }
+        }
+    }
 
     const BRIEF:&str="Design a positioning stage. Use a solid steel bed 240 mm wide, 90 mm high and 14 mm thick. Mount a solid aluminum slider 80 mm wide, 70 mm high and 20 mm thick on the top face of the bed.";
 
@@ -235,6 +349,50 @@ mod tests {
         let step = job.next("test-model").unwrap();
         assert_eq!(step["task"], task, "{step}");
         job.answer(&reply.to_string()).unwrap();
+    }
+
+    #[test]
+    fn catalog_retries_only_the_rejected_bore_after_restore() {
+        let brief =
+            "Build a brass hose barb 42 mm wide, 42 mm high and 78 mm thick with a 13 mm bore.";
+        let mut job = StudioJob::start("part_retry", brief, "part").unwrap();
+        answer(
+            &mut job,
+            "select_domains",
+            json!({"requested":[{"capability":"physical_structure","reason":"part"}]}),
+        );
+        answer(
+            &mut job,
+            "context/mechanical",
+            json!({"context":{"scope":"hose barb","geometric_requirements":[brief],"loads":["unknown"],"manufacturing_constraints":["unknown"]}}),
+        );
+        answer(
+            &mut job,
+            "decompose/mechanical",
+            json!({"base_piece":1,"piece_1":{"id":"barb","material":"brass"}}),
+        );
+        answer(
+            &mut job,
+            "component/barb",
+            json!({"material":"brass","dimensions_mm":{"width":42,"height":42,"thickness":78}}),
+        );
+        let before = job.run.turn();
+        answer(
+            &mut job,
+            "feature/barb",
+            json!({"name":"hose barb","bore_mm":12}),
+        );
+        assert!(job.solids.is_empty());
+        let mut resumed = StudioJob::restore(&job.checkpoint().unwrap()).unwrap();
+        let retry = resumed.next("test-model").unwrap();
+        assert_eq!(retry["task"], "feature/barb");
+        assert_eq!(retry["findings"].as_array().unwrap().len(), 1);
+        resumed
+            .answer(r#"{"name":"hose barb","bore_mm":13}"#)
+            .unwrap();
+        let done = resumed.next("test-model").unwrap();
+        assert_eq!(before, resumed.run.turn());
+        assert!(done["files"]["assembly.step"].is_string());
     }
 
     #[test]
