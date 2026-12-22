@@ -514,6 +514,14 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
         for (const [index, key] of Object.entries(solid?.blend_refs || {})) {
           const [kind, axis, side] = key.split('/');
           let name = 'Edge ' + index;
+          if (kind === 'fold') name = ['Folded left rim', 'Folded right rim', 'Folded intersection'][Number(axis) - 700000];
+          if (kind === 'fork' || kind === 'tangent') {
+            name = (kind === 'fork' ? 'Branch ' : 'Tangent trim ') + ['−X', '+X', '−Y', '+Y'][axis];
+          }
+          if (kind === 'member') {
+            const label = Number(index) < 420000 ? 'Network edge' : ['Upright', 'Lower rim', 'Upper rim'][axis];
+            name = label + ' ' + (Number(side) + 1);
+          }
           if (kind === 'network') name = axis === 'prism' ? 'Uprights and rims · ' + side + ' edges' : 'Round all ' + side + ' connected edges';
           if (kind === 'branch') name = key.includes('/bore/') ? 'Pipe junction · outer and bore' : 'Branch junction';
           if (kind === 'free') {

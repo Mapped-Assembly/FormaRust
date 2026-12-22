@@ -3,6 +3,7 @@
 //! supporting planes, so triangulation diagonals are never picked.
 use super::*;
 
+#[derive(Clone)]
 pub(super) struct Network {
     planes: Vec<(P, f64)>,
     edges: Vec<(P, P)>,
@@ -86,7 +87,33 @@ impl Network {
             picks.push(NETWORK, key.clone(), &[stock.world(p), stock.world(q)])
         }
     }
+    fn owners(&self, p: P, q: P, offset: f64) -> Vec<usize> {
+        self.planes
+            .iter()
+            .enumerate()
+            .filter_map(|(i, &(n, d))| {
+                [p, q]
+                    .iter()
+                    .all(|&v| (dot(v, n) - d + offset).abs() < EPS)
+                    .then_some(i)
+            })
+            .collect()
+    }
+    pub fn individual(&self, s: &Solid, picks: &mut Picks) {
+        for (i, &(p, q)) in self.edges.iter().enumerate() {
+            let ends = [self.owners(p, p, 0.), self.owners(q, q, 0.)];
+            picks.push(
+                mixed::EDGE + i,
+                format!("member/{}/{i}/{ends:?}", self.edges.len()),
+                &[s.world(p), s.world(q)],
+            )
+        }
+    }
+    #[cfg(test)]
     pub fn blend(&self, r: f64) -> R<Shell> {
+        self.mixed(r, &Laws::new())
+    }
+    pub fn mixed(&self, r: f64, laws: &Laws) -> R<Shell> {
         let planes = &self.planes;
         let bad = "Offset collapses a face or edge in the corner network";
         let mut centers = vec![];
@@ -114,36 +141,92 @@ impl Network {
             }
         }
         let mut shell = Shell::default();
-        let mut edge_count = 0;
-        for (i, &(a, h)) in planes.iter().enumerate() {
-            let mut face: Vec<_> = centers
+        let mut rails = BTreeMap::new();
+        for (index, &(start, end)) in self.edges.iter().enumerate() {
+            let id = mixed::EDGE + index;
+            let pair = self.owners(start, end, 0.);
+            let &[i, j] = pair.as_slice() else {
+                return Err(bad.into());
+            };
+            let selected: Vec<_> = centers
                 .iter()
                 .copied()
-                .filter(|&p| (dot(a, p) - h + r).abs() < EPS)
+                .filter(|&p| {
+                    let owners = self.owners(p, p, r);
+                    owners.contains(&i) && owners.contains(&j)
+                })
                 .collect();
-            if face.len() < 3 {
+            let [mut p, mut q] = selected[..] else {
                 return Err(bad.into());
+            };
+            if dot(sub(q, p), sub(end, start)) < 0. {
+                std::mem::swap(&mut p, &mut q)
             }
-            ordered(&mut face, a);
-            let pts: Vec<_> = face.iter().map(|&p| add(p, mul(a, r))).collect();
-            shell.polygon(&pts, a);
-            for &(b, k) in &planes[..i] {
-                let side: Vec<_> = face
-                    .iter()
-                    .copied()
-                    .filter(|&p| (dot(b, p) - k + r).abs() < EPS)
-                    .collect();
-                if let [p, q] = side[..] {
-                    edge_count += 1;
-                    shell.patch(
-                        vec![corner::circle(p, r, a, b), corner::circle(q, r, a, b)],
-                        add(a, b),
-                    );
-                }
+            if self.owners(p, p, r) != self.owners(start, start, 0.)
+                || self.owners(q, q, r) != self.owners(end, end, 0.)
+            {
+                return Err(format!("{bad} at edge {id}"));
+            }
+            let (a, b) = (planes[i].0, planes[j].0);
+            let sides = if let Some(&law) = laws.get(&id) {
+                mixed::ribbon(&mut shell, [p, q], [a, b], r, law)
+            } else {
+                shell.patch(
+                    vec![corner::circle(p, r, a, b), corner::circle(q, r, a, b)],
+                    add(a, b),
+                );
+                [a, b].map(|n| vec![line(add(p, mul(n, r)), add(q, mul(n, r)))])
+            };
+            for (k, side) in [i, j].into_iter().zip(sides) {
+                rails
+                    .entry(k)
+                    .or_insert_with(Vec::new)
+                    .push((id, p, q, side))
             }
         }
-        if edge_count != self.edges.len() || centers.len() + planes.len() != edge_count + 2 {
+        if centers.len() + planes.len() != self.edges.len() + 2 {
             return Err(bad.into());
+        }
+        for (i, &(n, _)) in planes.iter().enumerate() {
+            let face = rails.remove(&i).ok_or(bad)?;
+            let mut points: Vec<P> = vec![];
+            for &(_, p, q, _) in &face {
+                for v in [p, q] {
+                    if !points.contains(&v) {
+                        points.push(v)
+                    }
+                }
+            }
+            if points.len() != face.len() || points.len() < 3 {
+                return Err(bad.into());
+            }
+            ordered(&mut points, n);
+            let mid = add(
+                mul(
+                    points.iter().copied().fold([0.; 3], add),
+                    1. / points.len() as f64,
+                ),
+                mul(n, r),
+            );
+            let mut boundary = vec![];
+            for (&p, &q) in points.iter().zip(points.iter().cycle().skip(1)) {
+                let (id, start, _, side) = face
+                    .iter()
+                    .find(|(_, a, b, _)| (*a == p && *b == q) || (*a == q && *b == p))
+                    .ok_or(bad)?;
+                let mut paths = side.clone();
+                if paths.len() > 1 {
+                    mixed::clearance(&paths, n, mid, *id)?
+                }
+                if *start != p {
+                    paths.reverse();
+                    for e in &mut paths {
+                        e.reverse()
+                    }
+                }
+                boundary.extend(paths)
+            }
+            shell.plane(boundary, n)
         }
         for p in centers {
             let mut ns: Vec<_> = planes

@@ -24,6 +24,12 @@ fn binding(doc: &Design) -> String {
 #[test]
 fn closed_sewn_rims_corners_and_rails() {
     for name in [
+        "fork",
+        "pinch",
+        "fold",
+        "fold-contact",
+        "mixed",
+        "mixed-l",
         "angled-tee",
         "equal-tee",
         "equal-cross",
@@ -78,7 +84,7 @@ fn closed_sewn_rims_corners_and_rails() {
         assert!(step.contains("RATIONAL_B_SPLINE_SURFACE") && step.contains("MANIFOLD_SOLID_BREP"));
         assert_eq!(
             step.contains("SPHERICAL_SURFACE"),
-            matches!(name, "corner" | "oblique" | "network")
+            matches!(name, "corner" | "oblique" | "network" | "mixed")
         );
         let mut restored = Design::default();
         load(&mut restored, saved(&doc)).unwrap();
@@ -203,6 +209,11 @@ fn all_octants_survive_rigid_placement() {
 #[test]
 fn chain_rebuild_is_independent_of_fillet_order() {
     for (name, first) in [
+        ("mixed", 3),
+        ("mixed-l", 3),
+        ("fork", 3),
+        ("pinch", 3),
+        ("fold", 1),
         ("ring-chain", 5),
         ("rail-chain", 1),
         ("split", 3),
@@ -396,4 +407,54 @@ fn acute_saddle_checks_the_longer_bisector_before_editing() {
     );
     assert_eq!(doc.revision, revision);
     assert_eq!(doc.step().unwrap(), step);
+}
+
+#[test]
+fn section_and_member_overruns_leave_the_prior_solid_untouched() {
+    for name in ["mixed", "mixed-l", "fold", "fold-contact", "fork", "pinch"] {
+        let mut doc = Design::default();
+        let data = fixture(name);
+        let last = data.as_array().unwrap().last().unwrap();
+        let edge = last["feature"]["corner"].as_u64().unwrap();
+        load(&mut doc, data.clone()).unwrap();
+        let before = doc.step().unwrap();
+        let revision = doc.revision;
+        let edit = json!({"op":"set","id":last["id"],"field":"/feature/radius","value":1000});
+        let err = apply(&mut doc, edit).unwrap_err();
+        assert!(err.contains(&format!("Edge {edge}")), "{name}: {err}");
+        assert_eq!(doc.revision, revision);
+        assert_eq!(doc.step().unwrap(), before);
+    }
+}
+
+#[test]
+fn stable_network_resize_and_tangent_reselection() {
+    let mut doc = Design::default();
+    load(&mut doc, fixture("mixed")).unwrap();
+    let refs = saved(&doc);
+    let before = doc.step().unwrap();
+    apply(
+        &mut doc,
+        json!({"op":"set","id":1,"field":"/feature/width","value":48}),
+    )
+    .unwrap();
+    let after = doc.step().unwrap();
+    assert_ne!(before, after);
+    assert_eq!(
+        refs.as_array().unwrap()[2..],
+        saved(&doc).as_array().unwrap()[2..]
+    );
+    apply(&mut doc, json!({"op":"undo"})).unwrap();
+    assert_eq!(doc.step().unwrap(), before);
+    apply(&mut doc, json!({"op":"redo"})).unwrap();
+    assert_eq!(doc.step().unwrap(), after);
+
+    let mut fork = fixture("fork");
+    fork.as_array_mut().unwrap().truncate(4);
+    load(&mut doc, fork).unwrap();
+    let mut pinch = fixture("pinch");
+    pinch[3]["feature"]["edge_ref"] = json!(binding(&doc));
+    let before = doc.step().unwrap();
+    assert!(load(&mut doc, pinch).unwrap_err().contains("Reselect"));
+    assert_eq!(doc.step().unwrap(), before);
 }

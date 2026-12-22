@@ -5,7 +5,10 @@ use kernel::Solid;
 use spline::{Patch, Skin};
 mod corner;
 mod fit;
+mod fold;
 mod free;
+mod junction;
+mod mixed;
 mod network;
 mod pipe;
 mod prism;
@@ -105,6 +108,10 @@ impl SupportSet {
 type Laws = BTreeMap<usize, [f64; 2]>;
 #[derive(Clone)]
 enum Chain {
+    Network(network::Network, f64, Laws),
+    Prism([f64; 2], Laws),
+    Fold(Box<fold::Fold>, Laws),
+    Junction(Box<junction::Junction>, Laws),
     Turn(Laws),
     Rails(rail::Profile, Laws),
     Free(Box<free::Pair>, Laws),
@@ -112,14 +119,24 @@ enum Chain {
 impl Chain {
     fn laws(&self) -> &Laws {
         match self {
-            Self::Turn(l) | Self::Rails(_, l) | Self::Free(_, l) => l,
+            Self::Network(_, _, l)
+            | Self::Prism(_, l)
+            | Self::Fold(_, l)
+            | Self::Junction(_, l)
+            | Self::Turn(l)
+            | Self::Rails(_, l)
+            | Self::Free(_, l) => l,
         }
     }
     fn build(self, s: &Solid) -> R<(Mesh, (Skin, Solid))> {
         let mut shell = match &self {
+            Self::Network(n, r, l) => n.mixed(*r, l)?,
+            Self::Prism([r, t], l) => prism::blend(s, *r, *t, l)?,
             Self::Turn(l) => turn::Profile::read(s)
                 .ok_or("Expected coaxial circular walls")?
                 .blend(l)?,
+            Self::Fold(f, l) => f.blend(l)?,
+            Self::Junction(f, l) => f.blend(l)?,
             Self::Rails(p, l) => p.blend(l)?,
             Self::Free(p, l) => p.blend(l)?,
         };
@@ -184,6 +201,10 @@ impl Picks {
                 Skin::Blend(shell) => {
                     if let Some(chain) = &shell.1 {
                         match chain {
+                            Chain::Network(n, _, _) => n.individual(s, &mut picks),
+                            Chain::Prism(_, _) => prism::individual(s, &mut picks),
+                            Chain::Fold(f, _) => f.targets(s, &mut picks),
+                            Chain::Junction(f, _) => f.targets(s, &mut picks),
                             Chain::Rails(p, _) => p.targets(s, &mut picks),
                             Chain::Free(p, _) => p.targets(s, &mut picks),
                             Chain::Turn(_) => {
@@ -233,15 +254,16 @@ pub(super) fn build(body: &Body, index: usize, r: f64, end: f64) -> R<(Mesh, (Sk
     positive(end)?;
     if index == prism::ID {
         let s = body.shape.as_ref().ok_or("Missing prismatic supports")?;
-        let shell = prism::blend(s, r, end)?;
-        return Ok((shell.mesh(s)?, (Skin::Blend(shell), s.clone())));
+        return Chain::Prism([r, end], Laws::new()).build(s);
     }
-    if (NETWORK..FREE).contains(&index) {
+    if matches!(index, NETWORK | PIPE) {
         let support = body.support.as_ref().ok_or("Missing blend supports")?;
         let shell = match &support.body {
             Source::Free(_) => return Err("Reselect the surface trim".into()),
             _ if r != end => return Err("Use one ball radius across a connected network".into()),
-            Source::Network(n) => n.blend(r)?,
+            Source::Network(n) => {
+                return Chain::Network(n.clone(), r, Laws::new()).build(&support.frame)
+            }
             Source::Pipe(j) => j.blend(r)?,
         };
         return Ok((
@@ -282,7 +304,13 @@ pub(super) fn build(body: &Body, index: usize, r: f64, end: f64) -> R<(Mesh, (Sk
         }
     };
     let laws = match &mut chain {
-        Chain::Turn(l) | Chain::Rails(_, l) | Chain::Free(_, l) => l,
+        Chain::Network(_, _, l)
+        | Chain::Prism(_, l)
+        | Chain::Fold(_, l)
+        | Chain::Junction(_, l)
+        | Chain::Turn(l)
+        | Chain::Rails(_, l)
+        | Chain::Free(_, l) => l,
     };
     if laws.insert(index, [r, end]).is_some() {
         return Err("Edge already consumed".into());
@@ -290,6 +318,25 @@ pub(super) fn build(body: &Body, index: usize, r: f64, end: f64) -> R<(Mesh, (Sk
     chain.build(s)
 }
 
+pub(super) fn folded(roof: &Patch, id: Id) -> Option<R<(Mesh, (Skin, Solid))>> {
+    let profile = fold::Fold::read(roof, id)?;
+    Some(
+        roof.stock()
+            .and_then(|s| Chain::Fold(Box::new(profile), Laws::new()).build(&s)),
+    )
+}
+pub(super) fn section_pair(a: &Body, b: &Body, mode: Mode) -> Option<R<(Mesh, (Skin, Solid))>> {
+    if let Some((j, s)) = junction::Junction::read(a, b, mode) {
+        return Some(Chain::Junction(Box::new(j), Laws::new()).build(&s));
+    }
+    let (profile, s) = fold::Fold::cross(a, b, mode)?;
+    Some(Chain::Fold(Box::new(profile), Laws::new()).build(&s))
+}
+impl Shell {
+    pub(in crate::workbench) fn fitted(&self) -> bool {
+        matches!(self.1, Some(Chain::Fold(..) | Chain::Junction(..)))
+    }
+}
 pub(super) fn cross_roofs(a: &Body, b: &Body, mode: Mode) -> Option<R<(Mesh, (Skin, Solid))>> {
     let (Skin::Roof(x), s) = a.patch.as_ref()? else {
         return None;

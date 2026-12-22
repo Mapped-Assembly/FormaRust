@@ -141,7 +141,12 @@ impl Shell {
             .0
             .iter()
             .any(|f| matches!(&f.support,Support::Patch(s) if s.net.len()==7));
+        let mixed =
+            matches!(&self.1,Some(Chain::Network(_,_,l) | Chain::Prism(_,l)) if !l.is_empty());
         let subdivisions = |n| {
+            if mixed && n == 4 {
+                return 8;
+            }
             if n == 3 && fitted && self.0.len() > 96 {
                 8
             } else {
@@ -194,29 +199,34 @@ impl Shell {
                         .all(|(&a, &b)| dot(cross(sub(a, mid), sub(b, mid)), *out) > 0.)
                     {
                         mesh.extend(pairs.map(|(&a, &b)| vec![mid, a, b]));
-                    } else if out[2].abs() == 1. {
-                        // A reentrant outline may not admit a central fan.
-                        // Ear clipping keeps every shared rim sample.
-                        if out[2] < 0. {
-                            boundary.reverse()
-                        }
-                        for f in profiles::cap(&boundary)? {
+                    } else {
+                        // Ear clipping in a local plane also handles folded
+                        // sections and oblique walls with varying setbacks.
+                        let x = unit(sub(boundary[1], boundary[0]));
+                        let y = unit(cross(*out, x));
+                        let points = boundary
+                            .iter()
+                            .enumerate()
+                            .map(|(i, &p)| [dot(p, x), dot(p, y), i as f64])
+                            .collect();
+                        for f in profiles::cap(&points)? {
+                            let pt = |i: usize| boundary[f[i][2] as usize];
                             for i in 1..f.len() - 1 {
-                                let mut tri = vec![f[0], f[i], f[i + 1]];
-                                if out[2] < 0. {
-                                    tri.reverse()
-                                }
-                                mesh.push(tri)
+                                mesh.push(vec![pt(0), pt(i), pt(i + 1)])
                             }
                         }
-                    } else {
-                        return Err("Cannot tessellate this blend cap without overlap".into());
                     }
                 }
                 Support::Sphere { center, radius, .. } => {
                     // Concentric rings on the sphere. The outer ring uses
                     // the exact same rational samples as the cylinders.
-                    let rings = if self.0.len() > 10 { 6 } else { N };
+                    let rings = if mixed {
+                        3
+                    } else if self.0.len() > 10 {
+                        6
+                    } else {
+                        N
+                    };
                     let axis = unit(
                         face.edges
                             .iter()
@@ -243,14 +253,39 @@ impl Shell {
                 return Err("Blend mesh limit".into());
             }
         }
-        let mut points = BTreeMap::new();
+        let mut points = BTreeMap::<[i64; 3], (usize, P, P)>::new();
         let mut incidence = BTreeMap::new();
         for tri in &mut mesh {
             let mut ids = [0; 3];
             for (i, p) in tri.iter_mut().enumerate() {
-                let key = p.map(|v| (v * 1e8).round() as i64);
+                // The same rail can be evaluated in opposite directions.
+                // At a half-grid coordinate even a one-ulp difference
+                // can put matching samples in different buckets.
+                let bucket = |x: f64| (x * 1e8).round() as i64;
+                let mut key = p.map(bucket);
+                if !points.contains_key(&key) {
+                    let [x, y, z] = p.map(|v| bucket(v - 1e-10)..=bucket(v + 1e-10));
+                    'search: for a in x {
+                        for b in y.clone() {
+                            for c in z.clone() {
+                                let other = [a, b, c];
+                                if points
+                                    .get(&other)
+                                    .is_some_and(|&(_, q, _)| norm(sub(q, *p)) < 1e-10)
+                                {
+                                    key = other;
+                                    break 'search;
+                                }
+                            }
+                        }
+                    }
+                }
                 let next = points.len();
-                (ids[i], *p) = *points.entry(key).or_insert_with(|| (next, stock.world(*p)));
+                let (id, _, world) = *points
+                    .entry(key)
+                    .or_insert_with(|| (next, *p, stock.world(*p)));
+                ids[i] = id;
+                *p = world;
             }
             for j in 0..3 {
                 let (a, b) = (ids[j], ids[(j + 1) % 3]);

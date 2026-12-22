@@ -23,7 +23,8 @@ from OCP.gp import gp_Pnt, gp_Vec
 CASES = ("boss", "variable", "bore", "junction", "corner", "rail",
          "oblique", "ring-chain", "rail-chain", "ridge", "valley",
          "network", "crown", "trough", "tee", "cross", "passage",
-         "equal-tee", "equal-cross", "angled-tee", "reentrant", "loop", "split")
+         "equal-tee", "equal-cross", "angled-tee", "reentrant", "loop", "split",
+         "mixed", "mixed-l", "fold", "fold-contact", "fork", "pinch")
 TOL = 1e-7
 
 
@@ -207,8 +208,104 @@ def section_radius(a: gp_Pnt, b: gp_Pnt, c: gp_Pnt) -> float:
 
 
 
+def radius_law(t: float, start: float, end: float) -> float:
+    """Cubic Hermite interpolation between the fixed third-points."""
+    knots = [2., start, end, 2.]
+    i = max(0, min(int(3*t), 2))
+    u = 3*t-i
+    return knots[i]+(knots[i+1]-knots[i])*u*u*(3-2*u)
+
+
+def mixed_volume(concave: bool) -> float:
+    """Integrate removed cross sections relative to a constant rim."""
+    q = 1-math.pi/4
+    if concave:
+        # Five convex corners and one reentrant corner at (18,14).
+        area = 44*32-18*18-q*(5**2+4*4**2-3**2)
+        perimeter = 2*(44+32)-2*q*(5+4*4+3)
+        base = 16*area-8*perimeter*q+16*math.pi*(5/3-math.pi/2)
+        edges = [(35, 3., 3.), (35, 1.5, 1.5)]
+    else:
+        # Dilation of the inner 36 x 26 x 16 box by a 2 mm ball.
+        base = 36*26*16+4*(36*26+36*16+26*16)+4*math.pi*(36+26+16)+32*math.pi/3
+        edges = [(16, 3., 3.), (16, 1.5, 2.5), (16, 4., 4.),
+                 (36, 3.5, 3.5), (26, 2.8, 2.8)]
+    return base-sum(length*q*(radius_law((i+t)/3, a, b)**2-4)*w/3
+                    for length, a, b in edges for i in range(3) for t, w in quadrature())
+
+
+def saddle_volume(pinch: bool) -> float:
+    """Integrate the absolute product and the segment between each pair of planes."""
+    if pinch:
+        base = 40*30*20-.0006*(2*20**3/3)*15**2
+        arms = [(20, 2.), (20, 3.)]
+    else:
+        base = 40*30*20+.0125*20**2*15**2
+        arms = [(20, 2.), (20, 3.), (15, 1.5), (15, 2.5)]
+    for length, r in arms:
+        for t, w in quadrature():
+            slope = .0006*(length*t)**2 if pinch else .0125*length*t
+            base += (-1 if pinch else 1)*length*w*r*r*(slope-math.atan(slope))
+    return base
+
+
+def folded(v: float) -> tuple[float, float]:
+    """Return the independent quintic Y ordinate and its derivative."""
+    control = [0, 22, 24, 2, 4, 26]
+    y = sum(math.comb(5, i)*v**i*(1-v)**(5-i)*c for i, c in enumerate(control))
+    dy = sum(5*math.comb(4, i)*v**i*(1-v)**(4-i)*(b-a)
+             for i, (a, b) in enumerate(zip(control, control[1:])))
+    return y, dy
+
+
+def fold_volume(seam: bool) -> float:
+    """Integrate z dy on the folded curve, including its backward part."""
+    def section(t: float) -> float:
+        """Station area, omitting the common parabolic height."""
+        a, b, area = 0., 1., 0.
+        for left, r in ([(True, 2.)] if seam else [(True, 1.5+t), (False, 2.)]):
+            lo, hi = (0., .3) if left else (.7, 1.)
+            for _ in range(56):
+                v = (lo+hi)/2
+                y, dy = folded(v)
+                h = math.hypot(dy, 20)
+                gap = 10+20*v+r*dy/h-16 if seam else y+20*r/h-(r if left else 26-r)
+                if gap < 0:
+                    lo = v
+                else:
+                    hi = v
+            cy = y+(-1 if seam else 1)*20*r/h
+            cz = 10+20*v+(1 if seam else -1)*r*dy/h
+            theta = math.atan2(dy, -20)
+            if seam:
+                area += 14*cy
+                start, end = -math.pi/2, theta-math.pi
+            elif left:
+                start, end = math.pi, theta
+            else:
+                start, end = theta, 0.
+            def integral(angle: float) -> float:
+                """Primitive of z dy along a circle in the section plane."""
+                return cz*r*math.cos(angle)-r*r*(angle/2-math.sin(2*angle)/4)
+            area += integral(end)-integral(start)
+            if left:
+                a = v
+            else:
+                b = v
+        return area+sum(w*(b-a)*(10+20*(a+(b-a)*v))*folded(a+(b-a)*v)[1]
+                        for v, w in quadrature())
+    return 40*(26*4/3+sum(w*section(t) for t, w in quadrature()))
+
+
+
 def volume(name: str) -> float:
     """Integrate the removed or added quarter-round sections analytically."""
+    if name in ("fork", "pinch"):
+        return saddle_volume(name == "pinch")
+    if name in ("fold", "fold-contact"):
+        return fold_volume(name == "fold-contact")
+    if name in ("mixed", "mixed-l"):
+        return mixed_volume(name == "mixed-l")
     if name == "angled-tee":
         return angled_volume(math.pi/3)
     if name in ("equal-tee", "equal-cross"):
@@ -298,7 +395,101 @@ def check(path: Path, name: str) -> dict[str, Any]:
     splines = [s for s in surfaces if s.GetType() == GeomAbs_BSplineSurface]
     errors: list[float] = []
     tangency: list[float] = []
-    if name == "network":
+    if name in ("fork", "pinch"):
+        arms: set[int] = set()
+        for s in splines:
+            if s.VDegree() != 2:
+                continue
+            x, y, _ = s.Value(.5, .5).Coord()
+            along_x = abs(x) > abs(y)
+            arm = int(x > 0) if along_x else 2+int(y > 0)
+            arms.add(arm)
+            r = (2., 3., 1.5, 2.5)[arm]
+            for j in range(13):
+                u = j/12
+                x, y, _ = s.Value(u, .5).Coord()
+                slope = .0006*x*x if name == "pinch" else .0125*max(abs(x), abs(y))
+                cz = 20+(-r if name == "pinch" else r)*math.hypot(1, slope)
+                center = gp_Pnt(x if along_x else 0, 0 if along_x else y, cz)
+                for v in (0., .25, .5, .75, 1.):
+                    errors.append(abs(center.Distance(s.Value(u, v))-r))
+                if slope < 1e-6:
+                    continue  # collapsed endpoint, checked by radius and solid incidence
+                for v in (0., 1.):
+                    pt, normal = sample(s, u, v)
+                    px, py, z = pt.Coord()
+                    if name == "pinch":
+                        h = 20-.0006*px*px*abs(py)
+                        dx, dy = -.0012*px*abs(py), -math.copysign(.0006*px*px, py)
+                    else:
+                        h = 20+.0125*abs(px*py)
+                        dx = math.copysign(.0125*abs(py), px)
+                        dy = math.copysign(.0125*abs(px), py)
+                    assert abs(h-z) < 2e-6
+                    tangency.append(normal.Crossed(gp_Vec(-dx, -dy, 1).Normalized()).Magnitude())
+        assert arms == set(range(2 if name == "pinch" else 4))
+    elif name in ("fold", "fold-contact"):
+        arcs = [s for s in splines if s.VDegree() == 2]
+        assert len(arcs) >= (2 if name == "fold" else 1)
+        for s in arcs:
+            for j in range(17):
+                u = j/16
+                a, b, c = [s.Value(u, v) for v in (0., .5, 1.)]
+                x = a.X()
+                r = 2 if name == "fold-contact" or b.Y() > 13 else 2+x/40
+                errors.append(abs(section_radius(a, b, c)-r))
+                for v in (0., 1.):
+                    pt, normal = sample(s, u, v)
+                    x, y, z = pt.Coord()
+                    arch = 2-x*x/200
+                    if min(abs(y), abs(26-y)) < TOL:
+                        ref = gp_Vec(0, 1, 0)
+                    elif name == "fold-contact" and v == 0:
+                        assert abs(z-arch-14) < TOL
+                        ref = gp_Vec(x/100, 0, 1)
+                    else:
+                        expected, dy = folded((z-arch-10)/20)
+                        assert abs(y-expected) < 2e-6
+                        ref = gp_Vec(x*dy/100, -20, dy)
+                    tangency.append(normal.Crossed(ref.Normalized()).Magnitude())
+    elif name in ("mixed", "mixed-l"):
+        ramps = 0
+        seen_radii: set[int] = set()
+        for s in splines:
+            if s.VDegree() != 2 or s.UDegree() not in (1, 3):
+                continue
+            if s.UDegree() == 3:
+                ramps += 1
+            for j in range(9):
+                u = j/8
+                a, b, c = [s.Value(u, v) for v in (0., .5, 1.)]
+                x, y, z = b.Coord()
+                radius = 2.
+                if name == "mixed":
+                    if abs(a.Z()-c.Z()) < TOL:
+                        start, end = ((3., 3.) if y < 0 else (1.5, 2.5)) if x > 0 else (
+                            (4., 4.) if y < 0 else (2., 2.))
+                        radius = radius_law((z-2)/16, start, end)
+                    elif z < 10:
+                        if abs(a.X()-c.X()) < TOL and y < 0:
+                            radius = radius_law((x+18)/36, 3.5, 3.5)
+                        if abs(a.Y()-c.Y()) < TOL and x > 0:
+                            radius = radius_law((y+13)/26, 2.8, 2.8)
+                elif abs(a.Z()-c.Z()) < TOL:
+                    radius = 5 if x < 5 and y < 5 else 3 if 17 < x < 22 and 13 < y < 18 else 4
+                elif y < 4 and abs(a.X()-c.X()) < TOL:
+                    r = 1.5 if z < 8 else 3.
+                    radius = radius_law((x-5)/35, r, r)
+                errors.append(abs(section_radius(a,b,c)-radius))
+                seen_radii.add(round(100*radius))
+                for v in (0., 1.):
+                    _, normal = sample(s, u, v)
+                    tangency.append(min(normal.Crossed(axis).Magnitude() for axis in
+                                        (gp_Vec(1,0,0),gp_Vec(0,1,0),gp_Vec(0,0,1))))
+        assert ramps == (11 if name == "mixed" else 4), ramps
+        assert {150, 200, 300, 400} <= seen_radii
+
+    elif name == "network":
         balls = [s.Sphere() for s in surfaces if s.GetType() == GeomAbs_Sphere]
         assert len(balls) == 8 and len(splines) == 12
         errors.extend(abs(ball.Radius()-2) for ball in balls)
@@ -495,7 +686,7 @@ def check(path: Path, name: str) -> dict[str, Any]:
                     if j in (0, 8):
                         target = gp_Vec(0, 0, 1) if abs(z-base) < TOL else gp_Vec(x/rho, y/rho, 0)
                         tangency.append(normal.Crossed(target).Magnitude())
-    tolerance = 2e-6 if name in ("crown", "trough", "tee", "cross", "passage", "equal-tee", "equal-cross", "angled-tee", "loop", "split") else TOL
+    tolerance = 2e-6 if name in ("crown", "trough", "tee", "cross", "passage", "equal-tee", "equal-cross", "angled-tee", "loop", "split", "fork", "pinch", "fold", "fold-contact") else TOL
     assert all(math.isfinite(x) and x < tolerance for x in errors+tangency), (name, max(errors), max(tangency))
     return dict(case=name, valid_solid=True, self_intersection_check=True, faces=len(surfaces),
                 volume_mm3=props.Mass(), relative_volume_error=relative,

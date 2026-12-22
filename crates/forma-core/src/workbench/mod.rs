@@ -337,6 +337,10 @@ fn build(nodes: &[Node]) -> R<Scene> {
                     let m = solid.mesh()?;
                     shape = Some(solid);
                     m
+                } else if let Some(result) = blend::folded(roof, id) {
+                    let (m, pair) = result?;
+                    patch = Some(pair);
+                    m
                 } else {
                     let m = roof.mesh()?;
                     let stock = roof.stock()?;
@@ -556,6 +560,13 @@ fn build(nodes: &[Node]) -> R<Scene> {
                     let (m, pair) = result?;
                     patch = Some(pair);
                     m
+                } else if let Some(result) = (!*exact)
+                    .then(|| blend::section_pair(a, b, *mode))
+                    .flatten()
+                {
+                    let (m, pair) = result?;
+                    patch = Some(pair);
+                    m
                 } else if let Some((candidate, m, skin)) = (!*exact)
                     .then(|| blend::SupportSet::free(a, b, *mode))
                     .flatten()
@@ -704,8 +715,9 @@ fn build(nodes: &[Node]) -> R<Scene> {
             };
             Some(if let Some((skin, _)) = &patch {
                 match skin {
-                    spline::Skin::Blend(_)
-                        if support.as_ref().is_some_and(blend::SupportSet::fitted) =>
+                    spline::Skin::Blend(shell)
+                        if shell.fitted()
+                            || support.as_ref().is_some_and(blend::SupportSet::fitted) =>
                     {
                         json!({"quality":"fitted","operands":operands,"status":"solid","solid_count":1,"sample_tolerance_mm":2e-7,"mesh_volume_mm3":volume(&mesh)})
                     }

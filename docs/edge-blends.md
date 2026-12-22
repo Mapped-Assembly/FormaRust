@@ -1,6 +1,6 @@
 # Selecting and regenerating edge blends
 
-In Studio, open one of the [23 editable designs](../fixtures/blends178).
+In Studio, open one of the [29 editable designs](../fixtures/blends178).
 Select the fillet in the tree and edit its radius. To pick a new target in
 3D, start a **Fillet** on the source solid and click a highlighted edge.
 A circular pick selects the entire tangent chain, including all four
@@ -37,6 +37,12 @@ fillet on a rim or spline result to see the remaining sharp edges.
 | reentrant | Extrude an L by 16 mm. Round the upright edges by 4 mm and the rims by 2 mm, including the concave corner. A 5 mm rim must fail. |
 | loop | Union two quadratic roofs over a 40 mm square. Round their closed circular intersection with a 2 mm section radius. |
 | split | Round two disconnected crossings by 2 and 3 mm. Reversing selection order preserves the STEP geometry. |
+| fold | A quintic reverses in Y while rising from 10 to 30 mm. Round the left rim from 1.5 to 2.5 mm and the right rim at 2 mm. |
+| fold-contact | Intersect the same overhang with a second roof in a union. Round the interior contact at 2 mm. |
+| fork | The union of z = 20 ± xy/80 on a 40 × 30 mm rectangle has four branches. Use 2, 3, 1.5 and 2.5 mm in −X, +X, −Y and +Y order. |
+| pinch | Intersect z = 20 ± 0.0006 x²y on the same rectangle. The 2 and 3 mm trims collapse at the tangent line x = 0. |
+| mixed | Apply a 2 mm network to a 40 × 30 × 20 mm block. Five individual overrides include a 1.5 to 2.5 mm law and three different edge radii around one vertex. |
+| mixed-l | Change one convex and one concave upright to 5 and 3 mm and the two long straight rim runs to 3 and 1.5 mm. |
 
 ### Geometry
 
@@ -131,6 +137,42 @@ upright radius and `end_radius` is the rim radius. The kernel validates
 the inward offset before sewing the planar caps, cylinder strips and
 toroidal corners. At equal radii the convex corners become spheres.
 
+### Folded and branching trims
+
+For an overhanging section the kernel works in the YZ plane at each
+longitudinal station. It intersects parametric curve offsets, splits
+the rational curves at the contact parameters and fits strips between
+stations. The outward normal can point below the XY plane. **Folded left
+rim**, **Folded right rim** and **Folded intersection** can be selected
+separately. Use fitted Boolean mode for the intersection.
+
+On a saddle, pick each outgoing **Branch** separately. The two flanks
+have the same tangent plane at the common vertex. At a double root,
+the faces touch without exchanging sides in one direction. Only the
+two outgoing creases have selectable **Tangent trim** handles. There
+is no extra edge along the smooth contact. The radius law starts at
+the vertex and ends at the outside wall. The limiting circle has a
+finite radius and zero angular extent. The four retained quadrants use
+the same contact curves as the rounded strips. The solver checks the
+orientation of sampled cells and rejects overlaps.
+
+### Editing individual network members
+
+After the network operation, add another fillet to the resulting body
+and select a highlighted edge. Additional edits can be made in any
+order. The original network sets the vertex ball radius. An override
+sets the middle third of the edge, with cubic ramps to the two balls.
+An optional second radius varies the middle third between the two
+values. Each third interpolates its end values using 3t² − 2t³, so the
+radius derivative is zero at each join. Every transverse section is a
+rational circular arc, with tangency to both supporting planes.
+
+On a polygon prism an upright override sets its entire radius, which
+must be at least the rim radius. Upper and lower straight edges have
+independent overrides with the same cubic ramps into the rim corners.
+The selected edges retain the original incident supports. A consumed
+member disappears from the list. Edit its existing feature to change it.
+
 ### Selection and recovery
 
 The version 1 fillet accepts a source body and a numeric pick from that
@@ -170,15 +212,20 @@ Circular rim chains need coaxial stock with a single material interval
 per layer. The freeform solver accepts two height graphs in a common
 rectangular domain with one to four consistently ordered transverse
 crossings. Closed contours must be star-shaped about the footprint
-center. A crossing that forks, turns tangent, disappears or crosses an
-outer boundary within the sweep needs a different decomposition. Folded
-sheet pairs remain outside this solver. Equal-diameter pipe axes must
-intersect. Convex planar networks support at most 32 planes
-and one radius. The two-radius option requires an uncut single polygon
-extrusion with at most 32 edges. Independently chosen per-edge radii on
-general concave solids remain open under #178.
-A deep valley may be rejected if the end cap cannot be triangulated
-from its center without overlap. Keep the JSON design for
+center. The folded path accepts a single Bernstein span per direction,
+monotone height along each folded section, common X stations, separable
+weights and one transverse crossing. The junction path accepts bilinear
+saddles and separable double-root contacts on affine rectangular grids,
+with straight sections across active trims. Arbitrary curved branch
+graphs, multiple folds with height reversals and higher-order contacts
+are outside these methods.
+
+Equal-diameter pipe axes must intersect. Mixed networks support convex
+planar stock with up to 32 planes and straight single-loop polygon
+extrusions with up to 32 sides, subject to the existing mesh budget.
+Concave non-prismatic solids and independent constant radii carried
+unchanged through the same vertex remain open under #178.
+Keep the JSON design for
 editing. The workbench STEP importer does not yet reconstruct these general
 multi-face solids.
 
@@ -206,7 +253,7 @@ python -I scripts/check-blends.py target/blends178
 
 The independent check requires one valid solid, a small-edge and
 self-intersection check, relative volume error under 1e-7, radius errors
-under 1e-7 mm and tangent sine under 1e-7 for analytic cases. The ten
+under 1e-7 mm and tangent sine under 1e-7 for analytic cases. The fourteen
 fitted surface and branch cases allow 2e-6 mm radius error and 2e-6
 tangent sine. Independent volumes use section integration, the parallel
 body formula for the rounded loft and projected area flux for the branch

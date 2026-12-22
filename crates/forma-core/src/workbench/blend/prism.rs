@@ -44,34 +44,93 @@ fn rail(e: Edge, z: f64) -> Rail {
         None => line(at(e.a), at(e.b)),
     }
 }
-pub(super) fn blend(s: &Solid, axial: f64, rim: f64) -> R<Shell> {
+pub(super) fn individual(s: &Solid, picks: &mut Picks) {
+    let layer = &s.layers[0];
+    let contour = &layer.loops[0];
+    let mut all = Picks::default();
+    targets(s, &mut all);
+    let Some(owner) = all.keys.get(&ID) else {
+        return;
+    };
+    for (i, e) in contour.iter().enumerate() {
+        let at = |p: P, z| s.world([p[0], p[1], z]);
+        let a = at(e.a, layer.lo);
+        let b = at(e.a, layer.hi);
+        for (j, path) in [[a, b], [a, at(e.b, layer.lo)], [b, at(e.b, layer.hi)]]
+            .iter()
+            .enumerate()
+        {
+            picks.push(
+                mixed::PRISM + 3 * i + j,
+                format!("member/{j}/{i}/{owner}"),
+                path,
+            );
+        }
+    }
+}
+pub(super) fn blend(s: &Solid, axial: f64, rim: f64, laws: &Laws) -> R<Shell> {
     if rim > axial {
         return Err("Rim radius exceeds the axial radius".into());
     }
-    let rounded = s.rounded(axial, 0)?;
-    let layer = &rounded.layers[0];
-    if layer.hi - layer.lo <= 2. * rim + EPS {
+    let layer = &s.layers[0];
+    let radius = |i| {
+        laws.get(&(mixed::PRISM + 3 * i))
+            .map_or(axial, |law| law[0])
+    };
+    for (&id, &[a, b]) in laws {
+        if (id - mixed::PRISM).is_multiple_of(3) && (a != b || a < rim) {
+            return Err(format!(
+                "Upright {id} requires one radius at least as large as its corner rim"
+            ));
+        }
+    }
+    let rounded = kernel::fillet_law(&layer.loops, 0, radius)?;
+    let (lo, hi) = (layer.lo + rim, layer.hi - rim);
+    if hi - lo <= EPS {
         return Err("Opposing rim trims overlap".into());
     }
-    let lo = layer.lo + rim;
-    let hi = layer.hi - rim;
     let mut shell = Shell::default();
-    let mut caps = vec![];
-    for &e in &layer.loops[0] {
+    let mut caps: [Vec<Rail>; 2] = [vec![], vec![]];
+    let mut outline = vec![];
+    for (index, &e) in rounded[0].iter().enumerate() {
+        let i = index / 2;
         let out = unit(cross(e.dir(e.at(0.5)), BASIS[2]));
-        shell.patch(vec![rail(e, lo), rail(e, hi)], out);
         let inset = shifted(e, rim);
-        let sphere = e.center.is_some() && e.ccw && axial == rim;
+        let sphere = e.center.is_some() && e.ccw && radius(i) == rim;
         if !sphere {
-            caps.push(inset)
+            outline.push(inset)
         }
-        for (z, end, side) in [(lo, layer.lo, -1.), (hi, layer.hi, 1.)] {
+        let mut wall = [vec![], vec![]];
+        let mut max = [rim; 2];
+        let mut varied = false;
+        for (j, (z, end, side)) in [(lo, layer.lo, -1.), (hi, layer.hi, 1.)]
+            .into_iter()
+            .enumerate()
+        {
             let vertical = mul(BASIS[2], side);
+            let id = mixed::PRISM + 3 * i + j + 1;
+            if let Some(&law) = laws.get(&id).filter(|_| e.center.is_none()) {
+                max[j] = rim.max(law[0]).max(law[1]);
+                let at = |p: P| [p[0], p[1], z];
+                let [a, b] = mixed::ribbon(
+                    &mut shell,
+                    [at(inset.a), at(inset.b)],
+                    [out, vertical],
+                    rim,
+                    law,
+                );
+                wall[j] = a;
+                caps[j].extend(b);
+                varied = true;
+                continue;
+            }
+            wall[j].push(rail(e, z));
             if sphere {
                 let c = e.center.unwrap();
                 let normals = [unit(sub(e.a, c)), unit(sub(e.b, c)), vertical];
                 shell.spherical_corner([c[0], c[1], z], normals, rim);
             } else {
+                caps[j].push(rail(inset, end));
                 let mut control = rail(e, end);
                 for q in &mut control {
                     q[3] *= W
@@ -82,19 +141,40 @@ pub(super) fn blend(s: &Solid, axial: f64, rim: f64) -> R<Shell> {
                 );
             }
         }
+        if varied {
+            if max[0] + max[1] >= layer.hi - layer.lo - EPS {
+                return Err(format!("Overlapping rim trims along side {}", i + 1));
+            }
+            let [mut lower, upper] = wall;
+            let vertical = |p: P| line([p[0], p[1], lo], [p[0], p[1], hi]);
+            lower.push(vertical(e.b));
+            lower.extend(upper.into_iter().rev().map(|mut r| {
+                r.reverse();
+                r
+            }));
+            let mut last = vertical(e.a);
+            last.reverse();
+            lower.push(last);
+            shell.plane(lower, out)
+        } else {
+            shell.patch(vec![rail(e, lo), rail(e, hi)], out)
+        }
     }
-    // The innermost offset must still be a single, simple positive loop.
     Solid::new(vec![kernel::Layer {
         lo,
         hi,
-        loops: vec![caps.clone()],
+        loops: vec![outline],
     }])
     .map_err(|e| format!("Rim offset collides with another wall: {e}"))?;
-    for (z, side) in [(layer.lo, -1.), (layer.hi, 1.)] {
-        shell.plane(
-            caps.iter().map(|&e| rail(e, z)).collect(),
-            mul(BASIS[2], side),
-        )
+    for (edges, side) in caps.into_iter().zip([-1., 1.]) {
+        if !laws.is_empty() {
+            let boundary = edges
+                .iter()
+                .flat_map(|e| (0..steps(e.len())).map(move |i| sample(e, i)))
+                .collect::<Vec<_>>();
+            profiles::simple(&boundary).map_err(|_| "Rim radius collides with another wall")?;
+        }
+        shell.plane(edges, mul(BASIS[2], side))
     }
     Ok(shell)
 }

@@ -336,6 +336,13 @@ pub(super) fn validate(r: &Region) -> R<()> {
 }
 pub(super) fn fillet(r: &Region, radius: f64, corner: usize) -> R<Region> {
     positive(radius)?;
+    fillet_law(r, corner, |_| radius)
+}
+pub(in crate::workbench) fn fillet_law(
+    r: &Region,
+    corner: usize,
+    radius: impl Fn(usize) -> f64,
+) -> R<Region> {
     let mut result = vec![];
     let mut number = 0;
     let mut changed = false;
@@ -354,7 +361,7 @@ pub(super) fn fillet(r: &Region, radius: f64, corner: usize) -> R<Region> {
             if turn.abs() < 1e-8 {
                 continue;
             }
-            let d = radius * turn.signum();
+            let d = radius(number - 1) * turn.signum();
             let center = a
                 .offset(d)?
                 .hits(b.offset(d)?)

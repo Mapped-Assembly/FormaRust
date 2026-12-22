@@ -4,6 +4,7 @@ use super::*;
 mod read;
 mod reframe;
 mod region;
+pub(super) use region::fillet_law;
 use region::*;
 pub(crate) use region::{Edge, Loop, Region};
 use std::f64::consts::PI;
