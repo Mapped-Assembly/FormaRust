@@ -3,6 +3,7 @@
 import argparse
 import contextlib
 import io
+import itertools
 import json
 import math
 import runpy
@@ -73,6 +74,73 @@ def dimensions(parts: dict[str, Any]) -> dict[str, Any]:
                 modeled_pole_to_tip_radial_clearance=round(gap, 8))
 
 
+def continuity(parts: dict[str, Any]) -> dict[str, Any]:
+    """Check actual STEP contacts, including a separate graph of all copper pieces."""
+    edges: set[tuple[str, str]] = set()
+    electrical: set[tuple[str, str]] = set()
+
+    def join(*names: str, copper: bool = False) -> None:
+        """Require physical contact along this chain, in either direction."""
+        for a, b in zip(names, names[1:]):
+            pair = (min(a, b), max(a, b))
+            edges.add(pair)
+            if copper:
+                electrical.add(pair)
+
+    join("bell", "carrier", "shaft", "bearing_0", "support", "yoke", "root_web")
+    join("shaft", "bearing_1", "support", "board", "flange", "pilot", "shield")
+    join("board", "bridge", "tab", "header")
+    for i in range(2):
+        join(f"bearing_{i}", f"track_{i}")
+    for i in range(16):
+        join("bell", f"pole_{i}")
+    for i in range(8):
+        join("tab", f"pin_{i}")
+    for phase, pin in enumerate((6, 7, 3)):
+        join(f"hall_{phase}", "board", f"rail_{phase}")
+        join(f"pin_{pin}", f"via_{phase}", f"trace_{phase}", f"riser_{phase}",
+             f"rail_{phase}", copper=True)
+    for i in range(12):
+        phase = (0, 2, 1)[i % 3]
+        join("root_web", f"tooth_{i}", f"tip_{i}")
+        join(f"tooth_{i}", f"former_{i}")
+        join(f"rail_{phase}", f"feed_{i}", f"tap_{i}", f"coil_{i}", "neutral", copper=True)
+
+    copper = {name for link in electrical for name in link} | {f"pin_{i}" for i in range(8)}
+    boxes = {name: bounds(parts[name]) for name in copper}
+    for a, b in itertools.combinations(sorted(copper), 2):
+        if all(boxes[a][i] <= boxes[b][i+3]+1e-6 and boxes[b][i] <= boxes[a][i+3]+1e-6
+               for i in range(3)):
+            edges.add((a, b))
+
+    visited = {"shaft"}
+    graph: dict[str, set[str]] = {name: set() for name in parts}
+    for a, b in sorted(edges):
+        measure = BRepExtrema_DistShapeShape(parts[a], parts[b])
+        if not measure.IsDone():
+            raise ValueError(("Cannot measure joint", a, b))
+        gap = measure.Value()
+        connected = gap < 1e-6
+        if a in copper and b in copper:
+            if connected != ((a, b) in electrical):
+                raise ValueError(("Open or unintended conductor contact", a, b, gap))
+        elif not connected:
+            raise ValueError(("Missing mechanical seat", a, b, gap))
+        if connected:
+            graph[a].add(b)
+            graph[b].add(a)
+    todo = list(visited)
+    while todo:
+        for neighbor in graph[todo.pop()] - visited:
+            visited.add(neighbor)
+            todo.append(neighbor)
+    if visited != set(parts):
+        raise ValueError(("Detached parts", set(parts) - visited))
+    return dict(connected_solids=len(visited), checked_conductor_pairs=math.comb(len(copper), 2),
+                copper_contacts=len(electrical), branches=12, terminals=24, phases=3,
+                contact_tolerance_mm=1e-6)
+
+
 def main() -> None:
     """Reject discrepancies between the native and browser exports before transfer."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -92,9 +160,9 @@ def main() -> None:
     rows = json.loads((args.root / "cad.json").read_text())["parts"]
     parts = dict(zip((r["id"] for r in rows),
                      PROFILE["shapes"](reader.OneShape(), TopAbs_SOLID), strict=True))
-    if len(parts) != 162 or len(rows) != len(parts):
+    if len(parts) != 129 or len(rows) != len(parts):
         raise ValueError("Missing or duplicate solids")
-    report.update(native_identical=True, dimensions_mm=dimensions(parts),
+    report.update(native_identical=True, dimensions_mm=dimensions(parts), continuity=continuity(parts),
                   model_mass_g=sum(r["mass_kg"] for r in rows)*1000)
     print(json.dumps(report, indent=2))
 

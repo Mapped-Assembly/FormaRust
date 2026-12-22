@@ -54,7 +54,7 @@ def main() -> None:
         rows = page.evaluate("resultsLog")
         validate(rows)
         assert page.inner_text("#status").lower() == "paused"
-        for view in ["inside", "top", "full", "split", "rotor"]:
+        for view in ["inside", "top", "coil", "wiring", "full", "split", "rotor"]:
             page.click("#" + view)
             page.wait_for_timeout(350)
             page.screenshot(path=out / (view + ".png"), full_page=True)
@@ -64,6 +64,8 @@ def main() -> None:
             download.value.save_as(out / name)
         sha = hashlib.sha256((out / "assembly.step").read_bytes()).hexdigest()
         cad = json.loads((out / "cad.json").read_text())
+        assert len([p for p in cad["parts"] if p["role"] == "winding"]) == 12
+        assert cad["wire_diameter_mm"] == 0.46 and cad["pitch_mm"] == 0.50
         inertia = page.evaluate("motorInertia")
         assert cad["assembly_sha256"] == sha and abs(cad["inertia_kg_m2"]-inertia) < 1e-12
         assert page.evaluate("motor.ticks") == 75000

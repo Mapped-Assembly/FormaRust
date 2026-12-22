@@ -28,7 +28,7 @@ main{padding-bottom:20px}
 .layout{display:grid;grid-template-columns:minmax(0,1fr) 358px;gap:18px}
 article,aside,.results{background:var(--panel);border:1px solid var(--line);border-radius:13px;overflow:hidden}
 article{display:flex;flex-direction:column}
-.bar,.block{padding:16px 18px}.bar{flex-wrap:wrap}
+.bar,.block{padding:16px 18px}.bar,.tools{flex-wrap:wrap}.bar button{padding-inline:11px}
 .stage{flex:1;min-height:470px;position:relative;border-block:1px solid var(--line)}
 #view{position:absolute;width:100%;height:100%;touch-action:none}
 .legend{position:absolute;left:16px;bottom:14px;padding:7px 11px;border-radius:7px;color:#e1e9f0;background:#0b141fde;font:12px ui-monospace,monospace;pointer-events:none}
@@ -55,7 +55,7 @@ td,th{padding:8px 4px;border-bottom:1px solid var(--line)}td:first-child,th:firs
 <div class="tools"><button id="cad" disabled>CAD data ↓</button><button id="step" disabled>Export STEP ↓</button></div></nav>
 <div id="fault"></div>
 <div class="layout"><article>
-<div class="bar"><div class="tools"><button id="inside" class="on">Cutaway</button><button id="full">Assembled</button><button id="rotor">Rotor</button><button id="split">Exploded</button></div>
+<div class="bar"><div class="tools"><button id="inside" class="on">Cutaway</button><button id="coil">One coil</button><button id="wiring">Wiring</button><button id="full">Assembled</button><button id="rotor">Rotor</button><button id="split">Exploded</button></div>
 <div class="tools"><button id="top">Axial</button><button id="iso">Isometric</button></div></div>
 <div class="stage"><canvas id="view"></canvas>
 <div class="legend" id="legend"><i style="background:#ff6246"></i>N <i style="background:#42a5ff"></i>S &nbsp; <i style="background:#ffae5a"></i>Windings</div></div>
@@ -71,7 +71,7 @@ td,th{padding:8px 4px;border-bottom:1px solid var(--line)}td:first-child,th:firs
 <div><small>Brake power</small><div class="metric"><strong id="watts">—</strong><small>W</small></div></div>
 </div><canvas id="chart" width="640" height="152"></canvas><div class="row"><small>Speed history</small><span class="mono" id="scale"></span></div></div>
 <div class="block"><div class="row"><h2>Phase currents (A)</h2><small id="sector">Six-step</small></div>
-<div class="switch" id="phases"></div><p>8 pole pairs · 12 modeled stator teeth</p></div>
+<div class="switch" id="phases"></div><p>8 pole pairs · 12 continuous windings</p></div>
 <div class="block">
 <div class="row"><h2>Supply</h2><output id="voltsOut">24 V</output></div>
 <input id="volts" aria-label="Bus voltage" type="range" min="0" max="24" value="24" step="1">
@@ -85,5 +85,5 @@ td,th{padding:8px 4px;border-bottom:1px solid var(--line)}td:first-child,th:firs
 <div class="results" hidden id="results"><h2>Load test · 300 ms per stage</h2>
 <table><thead><tr><th>Condition</th><th>Speed (rpm)</th><th>Catalog (rpm)</th><th>Bus (A)</th><th>Brake (W)</th></tr></thead><tbody id="tests"></tbody></table></div>
 <footer><span id="parts">Offline · Forma Rust/WASM</span><span>Drag to orbit &nbsp; · &nbsp; Scroll to zoom &nbsp; · &nbsp; Shift + drag to pan</span></footer>
-<p>Engineering reconstruction from maxon’s 2019 drawing. Internal geometry is estimated. Magnet colors indicate polarity. Coil brightness follows phase current. STEP exports the assembled reference pose.</p>
+<p>Engineering reconstruction from maxon’s 2019 drawing. Internal geometry is estimated. Wiring isolates the three phase pins, conductor paths and common return. One coil isolates a single Ø0.46 mm conductor and its stator tooth. Coil brightness follows phase current. STEP exports the assembled reference pose.</p>
 </main><!--bundle--></body></html>

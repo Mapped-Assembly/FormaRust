@@ -3,9 +3,11 @@
 use super::{cross, sub, BTreeMap, Point, Solid};
 use std::fmt::Write;
 mod curved;
+mod wire;
 pub(super) use curved::{
     extrusion, placed_profile, placed_turning, profile, revolve, revolve_with_angle,
 };
+pub(super) use wire::Wire;
 
 /// Orthonormal local axes in assembly coordinates, and translation in mm.
 #[derive(Clone, Copy)]
@@ -200,6 +202,7 @@ pub(super) fn bundle(parts: &[String]) -> Result<String, String> {
         let start = format!("#{}=CARTESIAN_POINT(", 15 + STRIDE * i);
         let from = part
             .find(&start)
+            .or_else(|| part.find(&format!("#{}=CARTESIAN_POINT(", 15 + wire::base(i))))
             .or_else(|| part.find(&format!("#{}=CARTESIAN_POINT(", 15 + extended_base(i))))
             .ok_or("Missing component geometry")?;
         let mut found = false;

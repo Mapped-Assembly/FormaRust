@@ -10,11 +10,11 @@ impl File {
         let [x, y, z] = self.placement.map_or(d, |pose| pose.vector(d));
         self.add(format!("DIRECTION('',({x:.16E},{y:.16E},{z:.16E}))"))
     }
-    fn point(&mut self, p: Point) -> String {
+    pub(super) fn point(&mut self, p: Point) -> String {
         let [x, y, z] = self.placement.map_or(p, |pose| pose.point(p));
         self.add(format!("CARTESIAN_POINT('',({x:.16E},{y:.16E},{z:.16E}))"))
     }
-    fn frame(&mut self, p: Point, normal: Point, x: Point) -> String {
+    pub(super) fn frame(&mut self, p: Point, normal: Point, x: Point) -> String {
         let origin = self.point(p);
         let axis = self.direction(normal);
         let reference = self.direction(x);
@@ -40,7 +40,7 @@ impl File {
         };
         self.add(format!("EDGE_CURVE('',{from},{to},{curve},.T.)"))
     }
-    fn bound(&mut self, edges: &[(&str, bool)], outer: bool, reverse: bool) -> String {
+    pub(super) fn bound(&mut self, edges: &[(&str, bool)], outer: bool, reverse: bool) -> String {
         let mut ids = edges
             .iter()
             .map(|(edge, forward)| {

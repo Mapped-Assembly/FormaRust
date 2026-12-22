@@ -4,7 +4,14 @@ const bytes=id=>Uint8Array.from(atob($(id).textContent),c=>c.charCodeAt(0));
 const worker=new Worker(URL.createObjectURL(new Blob([bytes('worker')],{type:'text/javascript'})));
 const viewer=makeViewer($('view'),null,null,true);
 const ctx=$('chart').getContext('2d');
-const views=['inside','full','rotor','split'];
+const views=['inside','coil','wiring','full','rotor','split'];
+const magnetKey=$('legend').innerHTML;
+const legends={
+  inside:magnetKey,rotor:magnetKey.split('&nbsp;')[0],
+  coil:'Ø0.46 mm copper  ·  0.50 mm pitch',
+  wiring:'<i style="background:#ffad5e"></i>A <i style="background:#70d6ff"></i>B <i style="background:#69e5bc"></i>C <i style="background:#ced2e8"></i>Neutral',
+};
+const phases=[[1,.42,.095],[.12,.6,1],[.07,.83,.55]];
 const stages=[['No load',24,0,4730],['Rated load',24,69.6,3480],['Locked by brake',24,420,0],
   ['Recovery',24,0,4730],['Half voltage',12,0,null]];
 const inputs=['volts','load','free','rated','stall','play','speed','sweep'];
@@ -61,6 +68,16 @@ function finishStage(s){
 }
 function pose(){
   if(!last)return;
+  if(mode==='wiring'){
+    const fixed=last.bodies.find(b=>b.index===0);
+    viewer.frame({...last,bodies:[{...fixed,position_mm:[0,10,5]}]});
+    return;
+  }
+  if(mode==='coil'){
+    const fixed=last.bodies.find(b=>b.index===0);
+    viewer.frame({...last,bodies:[{...fixed,position_mm:[-12.175,0,7.7]}]});
+    return;
+  }
   if(mode!=='split'){viewer.frame(last);return;}
   // Spread only viewer instances along Z. The physical bodies remain assembled.
   const base=last.bodies.find(b=>b.index===0);
@@ -70,18 +87,27 @@ function pose(){
 function show(name,camera){
   mode=name;
   for(const id of views)$(id).classList.toggle('on',id===name);
-  $('legend').style.display=name==='full'?'none':'flex';
+  $('legend').style.display=legends[name]?'flex':'none';
+  $('legend').innerHTML=legends[name]??'';
   if(!scene)return;
-  scene.geoms=all.filter(g=>name==='rotor'?g.original===1:name!=='inside'||!g.cover);
-  for(const g of all)g.body=name==='split'&&!g.original?(g.cover?3:2):g.original;
+  for(const g of all){
+    g.body=name==='split'&&!g.original?(g.cover?3:2):g.original;
+    g.color=name==='wiring'?(g.netColor??g.copper):g.copper;
+  }
+  scene.geoms=all.filter(g=>{
+    if(name==='rotor')return g.original===1;
+    if(name==='coil')return /^(coil|former|tooth|tip)_0$/.test(g.part);
+    if(name==='wiring')return g.netColor!==undefined;
+    return name!=='inside'||!g.cover;
+  });
   viewer.view(camera);
   const top=camera==='top';
   const compact=$('view').clientWidth<$('view').clientHeight*1.22;
   const factor=compact?0.88:1;
-  viewer.scale(({inside:top?1.77:1.78,rotor:top?1.77:1.7,full:top?1.02:1.26,split:top?1:1.02})[name]*factor);
+  viewer.scale(({inside:top?1.84:1.78,coil:4,wiring:top?1.47:1.64,rotor:top?1.77:1.7,full:top?1.02:1.26,split:top?1:1.02})[name]*factor);
   pose();
 }
-for(const id of views)$(id).onclick=()=>show(id,'iso');
+for(const id of views)$(id).onclick=()=>show(id,id==='wiring'?'top':'iso');
 for(const id of ['top','iso'])$(id).onclick=()=>show(mode,id);
 function plot(s){
   history.push(s);
@@ -117,7 +143,8 @@ function update(s){
   for(const g of all){
     if(g.phase===undefined)continue;
     const a=Math.min(1,Math.abs(s.phases[g.phase])/Math.max(.08,...s.phases.map(Math.abs)));
-    g.color=[.71+.32*a,.255+.265*a,.08+.09*a];
+    g.copper=[.77+.25*a,.29+.16*a,.08+.06*a];
+    if(mode!=='wiring')g.color=g.copper;
   }
   plot(s);
 }
@@ -142,8 +169,15 @@ worker.onmessage=({data:d})=>{
     for(const g of all){
       const p=parts.get(g.id);
       g.original=g.body;
-      g.cover=['mount','electronics','connector'].includes(p.role);
-      if(p.role==='winding')g.phase=[0,2,1][Number(p.id.split('_')[1])%3];
+      g.copper=g.color;
+      g.part=p.id;
+      g.cover=['mount','electronics','connector'].includes(p.role)||/^(trace|via|riser)_/.test(p.id);
+      const [kind,k]=p.id.split('_');
+      if(p.role==='winding') g.phase=p.phase;
+      if(['coil','tap','feed'].includes(kind))g.netColor=phases[[0,2,1][Number(k)%3]];
+      if(p.role==='bus')g.netColor=phases[Number(k)];
+      if(kind==='pin')g.netColor=phases[d.cad.phase_pin_indices.indexOf(Number(k))];
+      if(kind==='neutral')g.netColor=[.81,.84,.92];
     }
     for(let i=0;i<3;i++)$('phases').insertAdjacentHTML('beforeend',`<div class="phase" id="phase${i}"></div>`);
     $('parts').textContent=`${all.length} solids  ·  Rust/WASM  ·  MuJoCo ${d.engine}  ·  Offline`;

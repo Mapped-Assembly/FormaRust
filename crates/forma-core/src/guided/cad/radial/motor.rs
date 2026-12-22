@@ -63,10 +63,63 @@ fn pole(i: usize) -> (f64, f64) {
     (fix(c), fix(s))
 }
 
+const WIRE_R: f64 = 0.23;
+const PITCH: f64 = 0.5;
+const PASSES: usize = 15;
+const LEAD: f64 = 1.95;
+const ROOT: f64 = 8.65;
+const OUTER: f64 = ROOT + (PASSES - 1) as f64 * PITCH;
+const RAILS: [f64; 3] = [16.45, 17.21, 17.97];
+const PINS: [usize; 3] = [6, 7, 3];
+
+// Local axes are tangent, shaft and radial. Each return traverses the
+// tooth diagonally, advancing one pitch without a splice or hidden seam.
+fn conductor() -> Result<step::Wire, String> {
+    let mut path = vec![[-LEAD, 14.55 - MID, ROOT]];
+    for j in 0..PASSES {
+        let r = ROOT + j as f64 * PITCH;
+        path.extend([[-LEAD, -4.85, r], [LEAD, -4.85, r]]);
+        if j + 1 < PASSES {
+            path.extend([[LEAD, 4.85, r], [-LEAD, 4.85, r + PITCH]]);
+        }
+    }
+    path.push([LEAD, 14.55 - MID, OUTER]);
+    step::Wire::new(&path, Z, WIRE_R, 0.9)
+}
+fn wire_body(build: &mut Build, wire: &step::Wire, i: usize, pose: Placement) -> String {
+    let name = format!("coil_{i}");
+    build
+        .solids
+        .push(wire.step(&name, build.records.len(), pose));
+    let (volume, center, tensor) = wire.properties();
+    let density = 8960.;
+    let mass = volume * density * 1e-9;
+    let inertia = tensor.map(|row| row.map(|v| v * density * 1e-15));
+    let phase = [0, 2, 1][i % 3];
+    build.records.push(json!({"id":name,"role":"winding","phase":phase,
+        "ends":["neutral",format!("tap_{i}")],"length_mm":volume/(PI*WIRE_R*WIRE_R),
+        "origin_mm":pose.origin,"axes":pose.axes,"center_of_mass_mm":pose.point(center),
+        "volume_mm3":volume,"density_kg_m3":density,"mass_kg":mass,"inertia_tensor_kg_m2":inertia}));
+    let [a, b, _] = pose.axes[0];
+    let [x, y, z] = center.map(|v| v * 0.001);
+    let [[xx, xy, xz], [_, yy, yz], [_, _, zz]] = inertia;
+    format!(
+        r#"<body name="{name}" pos="0 0 {}" xyaxes="{a} {b} 0 0 0 1"><inertial pos="{x} {y} {z}" mass="{mass}" fullinertia="{xx} {yy} {zz} {xy} {xz} {yz}"/><geom name="viz_{name}" type="mesh" mesh="conductor" contype="0" conaffinity="0" rgba="0.89 0.38 0.12 1"/></body>"#,
+        MID * 0.001
+    )
+}
+fn xy(x: f64, y: f64, z: f64) -> Placement {
+    Placement {
+        origin: [x, y, z],
+        ..axial(0.)
+    }
+}
+
 /// Build the zero-angle STEP, physical model and material inventory from one CAD tree.
 pub fn build() -> Result<BTreeMap<String, String>, String> {
     let mut build = Build::default();
-    let mut assets = String::new();
+    let wire = conductor()?;
+    let mut assets = wire.mesh();
     let mut idx = 0;
     let mut make = |shape, role, color, density| {
         idx += 1;
@@ -146,7 +199,7 @@ pub fn build() -> Result<BTreeMap<String, String>, String> {
         ALLOY,
     )?;
     fixed += &build.add(&housing, "support", axial(0.), "");
-    let bearing = make(ring(4.5, 2.015, 3.), "bearing", DARK, STEEL)?;
+    let bearing = make(ring(4.5, 2., 3.), "bearing", DARK, STEEL)?;
     let track = make(ring(4.25, 2.5, 0.2), "bearing", GILT, BRASS)?;
     for (i, z) in [2.7, 13.4].into_iter().enumerate() {
         fixed += &build.add(&bearing, &format!("bearing_{i}"), axial(z), "");
@@ -161,25 +214,37 @@ pub fn build() -> Result<BTreeMap<String, String>, String> {
         SILVER,
         LAMINATION,
     )?;
-    // Insulated winding packs are separated rounded loops. Pack count is
-    // a display resolution, independent of the measured electrical constants.
-    let mut bands = vec![];
-    for (i, w) in [4.15, 4.85, 5.65, 6.5].into_iter().enumerate() {
-        let h = 8.8 + w - 2.95;
-        let profile = mill(
-            blank(w, h, 0.88, 0.55 + (w - 2.95) / 2.),
-            vec![blank(2.95, 8.8, 0.88, 0.55)],
-        )?;
-        bands.push(make(
-            profile,
-            "winding",
-            if i % 2 == 0 {
-                "0.92 0.38 0.12"
-            } else {
-                "0.83 0.29 0.08"
-            },
-            6350.,
-        )?);
+    // A lower lamination bridges the tangent roots and the yoke across a face.
+    let web = make(ring(8.34, 5.5, 0.5), "stator", IRON, LAMINATION)?;
+    fixed += &build.add(&web, "root_web", axial(3.6), "");
+    let former = make(
+        mill(
+            blank(3.34, 9.14, 7.95, 0.77),
+            vec![blank(2.8, 8.6, 7.95, 0.4)],
+        )?,
+        "insulator",
+        DARK,
+        1350.,
+    )?;
+    let neutral = make(ring(9.24, 8.50, 0.25), "neutral", GILT, 8960.)?;
+    fixed += &build.add(&neutral, "neutral", axial(14.55), "");
+    let feed = make(plate(0.22, 0.7, 0., 0., None)?, "terminal", GILT, 8960.)?;
+    for (phase, radius) in RAILS.into_iter().enumerate() {
+        let rail = make(ring(radius + 0.27, radius - 0.27, 0.2), "bus", GILT, 8960.)?;
+        fixed += &build.add(&rail, &format!("rail_{phase}"), axial(15.5), "");
+        let x = (PINS[phase] as f64 - 3.5) * 2.5;
+        let y = -(radius * radius - x * x).sqrt();
+        let trace = make(block(0.72, 36. + y + 0.8, 0.14, 0.28)?, "bus", GILT, 8960.)?;
+        fixed += &build.add(
+            &trace,
+            &format!("trace_{phase}"),
+            xy(x, (y - 36.) / 2., 15.33),
+            "",
+        );
+        let riser = make(plate(0.22, 0.1, 0., 0., None)?, "bus", GILT, 8960.)?;
+        fixed += &build.add(&riser, &format!("riser_{phase}"), xy(x, y, 15.45), "");
+        let via = make(plate(0.25, 0.3, 0., 0., None)?, "bus", GILT, 8960.)?;
+        fixed += &build.add(&via, &format!("via_{phase}"), xy(x, -36., 15.55), "");
     }
     for i in 0..12 {
         let (x, y) = polar(i);
@@ -189,14 +254,27 @@ pub fn build() -> Result<BTreeMap<String, String>, String> {
         };
         fixed += &build.add(&tooth, &format!("tooth_{i}"), along(12.175), "");
         fixed += &build.add(&tip, &format!("tip_{i}"), around(x, y, MID), "");
-        for j in 0..8 {
-            fixed += &build.add(
-                &bands[j / 2],
-                &format!("coil_{i}_{j}"),
-                along(8.91 + 0.98 * j as f64),
-                "",
-            );
-        }
+        fixed += &build.add(&former, &format!("former_{i}"), along(12.335), "");
+        fixed += &wire_body(&mut build, &wire, i, along(0.));
+        let radius = RAILS[[0, 2, 1][i % 3]];
+        let reach = (radius * radius - LEAD * LEAD).sqrt();
+        let pad = make(
+            block(reach - OUTER + 0.8, 0.78, 0.25, 0.32)?,
+            "terminal",
+            GILT,
+            8960.,
+        )?;
+        let at = |r: f64, z: f64| Placement {
+            origin: [x * r - y * LEAD, y * r + x * LEAD, z],
+            ..around(x, y, z)
+        };
+        fixed += &build.add(
+            &pad,
+            &format!("tap_{i}"),
+            at((reach + OUTER) / 2., 14.675),
+            "",
+        );
+        fixed += &build.add(&feed, &format!("feed_{i}"), at(reach, 15.15), "");
     }
 
     // Face with three M3 pilot holes on the 22 mm bolt circle. The board
@@ -228,13 +306,27 @@ pub fn build() -> Result<BTreeMap<String, String>, String> {
     let shield = make(ring(4.35, 2.1, 0.25), "mount", GILT, BRASS)?;
     fixed += &build.add(&shield, "shield", axial(23.5), "");
     // Simplified V1 eight-way header on a PCB tail.
-    let tail = make(block(28., 18.9, 1., 1.)?, "connector", PCB, 1850.)?;
+    let bridge = make(block(15., 8., 0.30, 0.65)?, "connector", PCB, 1850.)?;
+    fixed += &build.add(&bridge, "bridge", xy(0., -22.55, 15.55), "");
+    let holes = (0..8)
+        .map(|i| Contour {
+            x: 4.95,
+            y: (i as f64 - 3.5) * 2.5,
+            ..blank(0.65, 0.65, 1., 0.325)
+        })
+        .collect();
+    let tail = make(
+        mill(blank(18.9, 28., 1., 1.), holes)?,
+        "connector",
+        PCB,
+        1850.,
+    )?;
     fixed += &build.add(
         &tail,
         "tab",
         Placement {
             origin: [0., -31.05, 16.2],
-            ..axial(0.)
+            ..around(0., -1., 0.)
         },
         "",
     );
@@ -253,26 +345,26 @@ pub fn build() -> Result<BTreeMap<String, String>, String> {
         },
         "",
     );
-    let pin = make(block(0.65, 0.65, 5., 0.1)?, "connector", GILT, BRASS)?;
+    let pin = make(plate(0.325, 6., 0., 0., None)?, "connector", GILT, BRASS)?;
     for i in 0..8 {
         fixed += &build.add(
             &pin,
             &format!("pin_{i}"),
             Placement {
-                origin: [(i as f64 - 3.5) * 2.5, -36., 19.2],
+                origin: [(i as f64 - 3.5) * 2.5, -36., 18.7],
                 ..axial(0.)
             },
             "",
         );
     }
-    let sensor = make(block(2., 1.5, 0.9, 0.2)?, "electronics", DARK, 1800.)?;
+    let sensor = make(block(1.4, 1.5, 0.9, 0.2)?, "electronics", DARK, 1800.)?;
     for (i, n) in [0, 4, 8].into_iter().enumerate() {
         let (x, y) = polar(n);
         fixed += &build.add(
             &sensor,
             &format!("hall_{i}"),
             Placement {
-                origin: [19. * x, 19. * y, 15.25],
+                origin: [19.25 * x, 19.25 * y, 15.25],
                 ..around(x, y, 0.)
             },
             "",
@@ -284,7 +376,7 @@ pub fn build() -> Result<BTreeMap<String, String>, String> {
     );
     let step = step::bundle(&build.solids)?
         .replace("Forma rectangular solid", "Forma EC 45 reconstruction");
-    let cad=json!({"reference":"maxon 339286","format":"forma.ec45-v1","drawing":"2019 EN p.263",
+    let cad=json!({"reference":"maxon 339286","format":"forma.ec45-v2","wire_diameter_mm":2.*WIRE_R,"pitch_mm":PITCH,"phase_pin_indices":PINS,"drawing":"2019 EN p.263",
         "pole_pairs":drive::POLE_PAIRS,"inferred_slots":12,"radial_gap_mm":GAP_OUTER-GAP_INNER,
         "rotor_parts":rotor_count,"inertia_kg_m2":inertia,"parts":build.records,"assembly_sha256":sha(&step),"model_sha256":sha(&xml)}).to_string();
     Ok(BTreeMap::from([

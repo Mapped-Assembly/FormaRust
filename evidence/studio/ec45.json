@@ -3,8 +3,8 @@
     "chromium": "143.0.7499.0",
     "offline": true,
     "errors": [],
-    "step_sha256": "01dfaa7bca18a4efc334ed15a6c815ce04e5cd16611c3ce078e9d094090ae3fe",
-    "html_sha256": "104f87e420ddcabed0437cbf07a3f6962851c89463f619678aacc6fa70c42765",
+    "step_sha256": "dde4b5f18f5d90b4c2e598c1b1ba30ae58051bee304f949b0ad38c0db21eced1",
+    "html_sha256": "3126e14080802f7adf598498aa165bb3a097f5c509c95e9b1aebb5242e77d906",
     "inertia_kg_m2": 1.4234767596825562e-05,
     "sweep": [
       {
@@ -119,33 +119,33 @@
       }
     ],
     "resumed": {
-      "angle": 742.3132124307741,
-      "omega": 356.89722541478875,
-      "rpm": 3408.0022786875065,
-      "amps": 1.3720050008524138,
-      "torque": 73.29883989836402,
-      "watts": 24.83920741936954,
+      "angle": 723.1126208384723,
+      "omega": 356.91930280044215,
+      "rpm": 3408.0758818961767,
+      "amps": 1.3650461760964,
+      "torque": 73.23297831388713,
+      "watts": 24.839743875984574,
       "phases": [
-        1.7481462144395892,
-        -1.7481462144395892,
-        -4.0144393940744686e-18
+        -1.307684770704763,
+        0.3400796818692116,
+        0.9676050888355514
       ],
-      "sector": 0,
+      "sector": 4,
       "mask": 63,
-      "ticks": 113860,
+      "ticks": 111170,
       "peak": 8.480565371024733,
       "brake": 69.6,
       "volts": 24,
       "load": 69.6,
-      "time": 2.2771999999979835
+      "time": 2.223399999997631
     }
   },
   "step": {
     "ocp": "7.8.1.1",
-    "sha256": "01dfaa7bca18a4efc334ed15a6c815ce04e5cd16611c3ce078e9d094090ae3fe",
-    "solids": 162,
-    "home_pairs": 13041,
-    "boolean_checks": 659,
+    "sha256": "dde4b5f18f5d90b4c2e598c1b1ba30ae58051bee304f949b0ad38c0db21eced1",
+    "solids": 129,
+    "home_pairs": 8256,
+    "boolean_checks": 476,
     "native_identical": true,
     "dimensions_mm": {
       "bell_od": 42.8,
@@ -158,6 +158,15 @@
       "tab_reach": 40.5,
       "modeled_pole_to_tip_radial_clearance": 0.4
     },
-    "model_mass_g": 116.80647761895608
+    "continuity": {
+      "connected_solids": 129,
+      "checked_conductor_pairs": 1596,
+      "copper_contacts": 60,
+      "branches": 12,
+      "terminals": 24,
+      "phases": 3,
+      "contact_tolerance_mm": 1e-06
+    },
+    "model_mass_g": 108.73919610125827
   }
 }

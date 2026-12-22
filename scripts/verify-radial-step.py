@@ -36,8 +36,14 @@ def check_properties(solid: Any, row: dict[str, Any], helpers: dict[str, Any]) -
     for i in range(3):
         compare(g.CentreOfMass().Coord(i+1), row["center_of_mass_mm"][i])
         for j in range(3):
-            expected = sum(a[i] * a[j] * d for a, d in zip(
-                row["axes"], row["principal_inertia_kg_m2"], strict=True))
+            axes = row["axes"]
+            if "inertia_tensor_kg_m2" in row:
+                # Routed wires generally have products of inertia in the CAD frame.
+                expected = sum(a[i]*b[j]*row["inertia_tensor_kg_m2"][u][v]
+                               for u, a in enumerate(axes) for v, b in enumerate(axes))
+            else:
+                expected = sum(a[i] * a[j] * d for a, d in zip(
+                    axes, row["principal_inertia_kg_m2"], strict=True))
             measured = g.MatrixOfInertia().Value(i+1, j+1) * row["density_kg_m3"] * 1e-15
             if not math.isclose(expected, measured, rel_tol=1.e-6, abs_tol=1.e-12):
                 raise ValueError((row["id"], i, j, expected, measured))
