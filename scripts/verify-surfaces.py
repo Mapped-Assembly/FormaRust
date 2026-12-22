@@ -22,7 +22,7 @@ def measurements(log: Path) -> dict[tuple[str, float], tuple[int, float, int, in
     """Read the native measurements from a successful uncaptured test run."""
     text = log.read_text()
     assert "test result: ok." in text
-    rows = re.findall(r"(?:sheet|blade)177 (\w+) ([\d.]+) (\d+) ([\d.e+-]+) (\d+) (\d+)", text)
+    rows = re.findall(r"sheet177 (\w+) ([\d.]+) (\d+) ([\d.e+-]+) (\d+) (\d+)", text)
     result = {(name, float(tol)): (int(n), float(err), int(boundary), int(seam))
               for name, tol, n, err, boundary, seam in rows}
     assert len(rows) == len(result) == len(CASES) * len(BUDGETS)

@@ -205,7 +205,7 @@ fn twisted_blade_geometry() {
         let d = blade.display(1, Pose::default()).unwrap();
         check(&d, 0);
         println!(
-            "blade177 {tol} {} {} {} {}",
+            "sheet177 blade {tol} {} {} {} {}",
             d.mesh.len(),
             d.sampled_error_mm,
             d.boundary_edges,

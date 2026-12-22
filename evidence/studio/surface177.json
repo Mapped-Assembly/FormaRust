@@ -8,6 +8,22 @@
   "rollback": true,
   "insert_vertex": true,
   "add_delete_loop": true,
+  "curved_split": true,
+  "invalid_arc_rollback": true,
+  "corrupt_step_rollback": true,
+  "step_roundtrip": [
+    "sleeve",
+    "torus",
+    "loft",
+    "blade"
+  ],
+  "native_step_bytes_match": true,
+  "projected_distance_mm": 1.9999999999999964,
+  "intersection_parameters": [
+    0.2642977396044663,
+    0.7357022603955156
+  ],
+  "through_hole_hits": 0,
   "native_wasm": [
     {
       "case": "sleeve",
@@ -56,6 +72,22 @@
       "boundary_edges": 41,
       "seam_edges": 0,
       "sampled_error_mm": 0.08870697
+    },
+    {
+      "case": "blade",
+      "tolerance_mm": 0.35,
+      "triangles": 234,
+      "boundary_edges": 82,
+      "seam_edges": 0,
+      "sampled_error_mm": 0.325604998
+    },
+    {
+      "case": "blade",
+      "tolerance_mm": 0.09,
+      "triangles": 1910,
+      "boundary_edges": 166,
+      "seam_edges": 0,
+      "sampled_error_mm": 0.084197323
     }
   ]
 }
