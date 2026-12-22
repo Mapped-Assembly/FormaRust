@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": 1,
+      "feature": {
+        "kind": "circle",
+        "x": 0,
+        "y": 0,
+        "radius": 20
+      }
+    },
+    {
+      "id": 2,
+      "feature": {
+        "kind": "extrude",
+        "profile": 1,
+        "height": 12
+      }
+    },
+    {
+      "id": 3,
+      "feature": {
+        "kind": "fillet",
+        "body": 2,
+        "corner": 100001,
+        "radius": 3,
+        "end_radius": 7
+      }
+    }
+  ]
+}

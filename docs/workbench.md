@@ -45,7 +45,7 @@ canvas with **New** is also undoable.
 | Loft | Two closed profiles, matched by edge order at different heights |
 | NURBS | Edit a rational B-spline roof over a rectangular solid with a level rim |
 | Assembly | Solve a graph of rigid part constraints, including closed loops |
-| Fillet | One highlighted edge, or all sharp axial corners with edge 0. Supports line–line, line–arc and arc–arc joins and individual rectilinear rims |
+| Fillet | One highlighted edge, or all sharp axial corners with edge 0. Supports line–line, line–arc and arc–arc joins and individual rectilinear rims. See [curved rims, spline rails and rolling corners](edge-blends.md) |
 | Chamfer | One numbered corner or all axial corners of a straight-sided extrusion |
 | Boolean | Union, cut or intersection of two earlier solids in assembly coordinates |
 
@@ -90,16 +90,12 @@ the inspector describes that mesh.
   then apply. The final through cut regenerates where all three bores
   meet. **Undo** restores the original block. Save the editable JSON
   to retain the three drills and their placements.
-- For a single constant-radius blend, select **Fillet**, click a highlighted
-  edge and enter a radius. Drag to orbit if edges overlap. Blends can add
-  material at concave joins. Axial edges are numbered by contour vertex
-  within each layer. Individual rim edges of rectilinear parts follow.
-  Topology changes can renumber edges. Check selection after changing stock.
-  For a straight-sided single-contour prism, enable **Variable radius**
-  and enter the end radius. Radius varies linearly along the extrusion.
-  The side blends export as rational quadratic arcs swept along straight
-  generators. Circular rim blends, variable blends across several faces
-  and general rolling-ball corners remain unsupported.
+- Select **Fillet** and click an edge or choose a **Blend target**. A
+  circular pick follows the entire tangent rim. On boxes a rolling corner
+  selects three edges together. Variable radii are available on straight
+  axial edges of polygonal prisms, coaxial rims and supported spline
+  rails. Save the JSON document to retain the selected reference. See
+  [edge blends](edge-blends.md) for examples, limits and recovery.
 - **NURBS** creates a clamped bicubic patch. Change the height or weight of
   an interior control point and apply. The JSON feature stores independent
   degrees (1–6), knots on [0, 1], and an increasing rectangular grid of up

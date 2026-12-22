@@ -1,0 +1,165 @@
+use super::*;
+
+fn fixture(name: &str) -> Value {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/blends178");
+    let text = std::fs::read_to_string(root.join(format!("{name}.json"))).unwrap();
+    serde_json::from_str::<Value>(&text).unwrap()["nodes"].clone()
+}
+fn apply(doc: &mut Design, cmd: Value) -> R<Value> {
+    let data = doc.edit(doc.revision, &cmd.to_string(), false)?;
+    Ok(serde_json::from_str(&data).unwrap())
+}
+fn load(doc: &mut Design, nodes: Value) -> R<Value> {
+    apply(doc, json!({"op":"load","nodes":nodes}))
+}
+fn saved(doc: &Design) -> Value {
+    json!(doc.nodes)
+}
+fn binding(doc: &Design) -> String {
+    saved(doc).as_array().unwrap().last().unwrap()["feature"]["edge_ref"]
+        .as_str()
+        .unwrap()
+        .into()
+}
+#[test]
+fn closed_sewn_rims_corners_and_rails() {
+    for name in ["boss", "variable", "bore", "junction", "corner", "rail"] {
+        let mut doc = Design::default();
+        let reply = load(&mut doc, fixture(name)).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let bodies = reply["scene"]["bodies"].as_array().unwrap();
+        assert_eq!(bodies.len(), 1);
+        let mesh: Mesh = serde_json::from_value(bodies[0]["mesh"].clone()).unwrap();
+        let mut edges = BTreeMap::new();
+        let mut pts = BTreeSet::new();
+        for face in &mesh {
+            assert_eq!(face.len(), 3);
+            for (a, b) in face.iter().zip(face.iter().cycle().skip(1)) {
+                let (a, b) = (a.map(f64::to_bits), b.map(f64::to_bits));
+                pts.insert(a);
+                assert!(edges.insert((a, b), ()).is_none())
+            }
+        }
+        assert!(edges.keys().all(|&(a, b)| edges.contains_key(&(b, a))));
+        assert_eq!(
+            pts.len() + mesh.len() - edges.len() / 2,
+            if name == "bore" { 0 } else { 2 }
+        );
+        let step = doc.step().unwrap();
+        assert!(step.contains("RATIONAL_B_SPLINE_SURFACE") && step.contains("MANIFOLD_SOLID_BREP"));
+        assert_eq!(step.contains("SPHERICAL_SURFACE"), name == "corner");
+        let mut restored = Design::default();
+        load(&mut restored, saved(&doc)).unwrap();
+        assert_eq!(restored.step().unwrap(), step);
+        println!(
+            "blend178 {name} {} {} {}",
+            binding(&doc),
+            mesh.len(),
+            volume(&mesh)
+        );
+    }
+}
+#[test]
+fn stable_binding_reorder_recovery_and_reselection() {
+    let mut doc = Design::default();
+    let mut data = fixture("corner");
+    data.as_array_mut().unwrap().insert(
+        0,
+        json!({"id":40,"feature":{"kind":"circle","x":110,"y":0,"radius":2}}),
+    );
+    load(&mut doc, data).unwrap();
+    let key = binding(&doc);
+    let old = doc.step().unwrap();
+    apply(
+        &mut doc,
+        json!({"op":"set","id":1,"field":"/feature/width","value":46}),
+    )
+    .unwrap();
+    assert_eq!(binding(&doc), key);
+    let edited = doc.step().unwrap();
+    assert_ne!(old, edited);
+    let mut data = saved(&doc);
+    data.as_array_mut().unwrap().swap(0, 1);
+    load(&mut doc, data).unwrap();
+    assert_eq!(doc.step().unwrap(), edited);
+    let revision = doc.revision;
+    let invalid = json!({"op":"set","id":3,"field":"/feature/radius","value":21});
+    for preview in [true, false] {
+        let error = doc
+            .edit(revision, &invalid.to_string(), preview)
+            .unwrap_err();
+        assert!(error.contains("Edge 200007"), "{error}");
+        assert_eq!(doc.revision, revision);
+        assert_eq!(doc.step().unwrap(), edited);
+    }
+    apply(
+        &mut doc,
+        json!({"op":"set","id":3,"field":"/feature/radius","value":4}),
+    )
+    .unwrap();
+    let recovered = doc.step().unwrap();
+    assert_ne!(edited, recovered);
+    apply(&mut doc, json!({"op":"undo"})).unwrap();
+    assert_eq!(doc.step().unwrap(), edited);
+    apply(&mut doc, json!({"op":"redo"})).unwrap();
+    assert_eq!(doc.step().unwrap(), recovered);
+
+    // The source ID survives merging two steps into a single cylinder.
+    // Its old top rim must not jump to the shoulder at the same numeric index.
+    load(&mut doc, fixture("junction")).unwrap();
+    let before = doc.step().unwrap();
+    let err = apply(
+        &mut doc,
+        json!({"op":"set","id":3,"field":"/feature/radius","value":20}),
+    )
+    .unwrap_err();
+    assert!(err.contains("Reselect"), "{err}");
+    assert_eq!(doc.step().unwrap(), before);
+    let err = apply(
+        &mut doc,
+        json!({"op":"set","id":3,"field":"/feature/radius","value":18}),
+    )
+    .unwrap_err();
+    assert!(err.contains("Edge 100002"), "{err}");
+    assert_eq!(doc.step().unwrap(), before);
+}
+#[test]
+fn variable_section_radii_and_flank_tangency() {
+    let nodes: Vec<Node> = serde_json::from_value(fixture("rail")).unwrap();
+    let scene = super::super::build(&nodes).unwrap();
+    let (Skin::Blend(shell), _) = scene.bodies[0].patch.as_ref().unwrap() else {
+        panic!()
+    };
+    let patch = |i: usize| match &shell.0[i].support {
+        Support::Patch(s) => s,
+        _ => panic!(),
+    };
+    let fillet = patch(3);
+    for i in 0..=16 {
+        let t = i as f64 / 16.;
+        let [x, y, z] = fillet.at(t, 0.);
+        let u = x / 60.;
+        let v = 1. - u;
+        let h = 12. * v * v * v + 75. * v * v * u + 30. * v * u * u + 18. * u * u * u;
+        let r = 2. + 4. * u;
+        assert!((y - r).abs() < 1e-9 && (h - z).abs() < 1e-9);
+        for j in 0..=8 {
+            let p = fillet.at(t, j as f64 / 8.);
+            assert!(((p[1] - r).hypot(p[2] - h + r) - r).abs() < 1e-9);
+        }
+        for (a, b, k) in [(0., 1e-7, 2), (1., 1. - 1e-7, 1)] {
+            let tangent = unit(sub(fillet.at(t, b), fillet.at(t, a)));
+            assert!(tangent[k].abs() < 2e-7)
+        }
+    }
+}
+#[test]
+fn all_octants_survive_rigid_placement() {
+    for i in 0..8 {
+        let mut nodes = fixture("corner");
+        nodes[2]["feature"]["corner"] = json!(BALL + i);
+        nodes[2]["feature"]["radius"] = json!(2.68);
+        let mut doc = Design::default();
+        load(&mut doc, nodes).unwrap();
+        assert_eq!(doc.step().unwrap().matches("SPHERICAL_SURFACE").count(), 1);
+    }
+}

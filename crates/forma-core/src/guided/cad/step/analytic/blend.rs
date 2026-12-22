@@ -1,0 +1,108 @@
+//! Sew exact rational patch boundaries by sharing one edge entity between
+//! opposite oriented uses, including the curves trimming sphere and planes.
+use super::*;
+use crate::workbench::blend::shell::{Pole, Rail, Shell as Blend, Support};
+fn point([x, y, z, _]: Pole) -> Point {
+    [x, y, z]
+}
+fn curve(file: &mut File, shape: &Shape, rail: &Rail) -> String {
+    let degree = rail.len() - 1;
+    let poles = rail
+        .iter()
+        .map(|&p| file.point(shape.world(point(p))))
+        .collect::<Vec<_>>()
+        .join(",");
+    let weights = rail
+        .iter()
+        .map(|p| format!("{:.16E}", p[3]))
+        .collect::<Vec<_>>()
+        .join(",");
+    let n = degree + 1;
+    file.add(format!("(BOUNDED_CURVE() B_SPLINE_CURVE({degree},({poles}),.UNSPECIFIED.,.F.,.F.) B_SPLINE_CURVE_WITH_KNOTS(({n},{n}),(0.,1.),.UNSPECIFIED.) CURVE() GEOMETRIC_REPRESENTATION_ITEM() RATIONAL_B_SPLINE_CURVE(({weights})) REPRESENTATION_ITEM(''))"))
+}
+fn frame(file: &mut File, s: &Shape, p: Point, n: Point, x: Point) -> String {
+    let vector = |v: Point| {
+        std::array::from_fn(|i| s.axes[0][i] * v[0] + s.axes[1][i] * v[1] + s.axes[2][i] * v[2])
+    };
+    let a = file.point(s.world(p));
+    let b = file.unit_direction(vector(n));
+    let c = file.unit_direction(vector(x));
+    file.add(format!("AXIS2_PLACEMENT_3D('',{a},{b},{c})"))
+}
+pub(super) fn emit(
+    file: &mut File,
+    shape: &Shape,
+    id: u32,
+    shell: &Blend,
+) -> Result<Vec<String>, String> {
+    let mut vertices = BTreeMap::new();
+    let mut pending: BTreeMap<(Key, Key), (String, Rail)> = BTreeMap::new();
+    let mut faces = vec![];
+    for piece in &shell.0 {
+        let mut ring = vec![];
+        for e in &piece.edges {
+            let (a, b) = (point(e[0]), point(*e.last().unwrap()));
+            let (u, v) = (key(a), key(b));
+            if let Some((edge, other)) = pending.remove(&(v, u)) {
+                if e.len() != other.len()
+                    || e.iter()
+                        .rev()
+                        .zip(&other)
+                        .any(|(a, b)| a.iter().zip(b).any(|(x, y)| (x - y).abs() > 1e-9))
+                {
+                    return Err("Inconsistent blend rail".into());
+                }
+                ring.push((edge, false));
+            } else {
+                let mut vertex = |p| {
+                    vertices
+                        .entry(key(p))
+                        .or_insert_with(|| {
+                            let x = file.point(shape.world(p));
+                            file.add(format!("VERTEX_POINT('',{x})"))
+                        })
+                        .clone()
+                };
+                let (start, end) = (vertex(a), vertex(b));
+                let c = curve(file, shape, e);
+                let edge = file.add(format!("EDGE_CURVE('',{start},{end},{c},.T.)"));
+                if u == v || pending.insert((u, v), (edge.clone(), e.clone())).is_some() {
+                    return Err("Duplicate blend rail".into());
+                }
+                ring.push((edge, true));
+            }
+        }
+        let surface = match &piece.support {
+            Support::Patch(s) => roof(file, shape, s),
+            Support::Plane(n) => {
+                let a = point(piece.edges[0][0]);
+                let f = frame(file, shape, a, *n, sub(point(piece.edges[1][0]), a));
+                file.add(format!("PLANE('',{f})"))
+            }
+            Support::Sphere {
+                center,
+                radius,
+                axis,
+                reference,
+            } => {
+                let f = frame(file, shape, *center, *axis, *reference);
+                file.add(format!("SPHERICAL_SURFACE('',{f},{radius:.16E})"))
+            }
+        };
+        faces.push(
+            FaceSpec {
+                rings: vec![ring],
+                surface,
+                forward: true,
+            }
+            .emit(file, false),
+        );
+    }
+    if !pending.is_empty() {
+        return Err("Open blend shell".into());
+    }
+    let shell = file.add(format!("CLOSED_SHELL('',({}))", faces.join(",")));
+    Ok(vec![
+        file.add(format!("MANIFOLD_SOLID_BREP('Part {id}',{shell})"))
+    ])
+}

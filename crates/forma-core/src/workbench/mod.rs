@@ -1,4 +1,5 @@
 //! Interactive CAD document. The same transactions drive manual and model edits.
+pub(crate) mod blend;
 pub(crate) mod kernel;
 mod machine;
 mod mesh;
@@ -108,6 +109,8 @@ enum Kind {
     },
     Fillet {
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        edge_ref: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         end_radius: Option<f64>,
         body: Id,
         radius: f64,
@@ -175,6 +178,8 @@ struct Body {
     #[serde(skip)]
     program: Option<spline::intersection::arrange::Program>,
     analytic_volume: Option<f64>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    blend_refs: BTreeMap<usize, String>,
     blend_edges: Vec<(usize, P, P)>,
     id: Id,
     mesh: Mesh,
@@ -187,6 +192,8 @@ struct Body {
 }
 #[derive(Serialize)]
 struct Scene {
+    #[serde(skip)]
+    bindings: BTreeMap<Id, (usize, String)>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     surfaces: Vec<spline::sheet::Display>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -261,6 +268,7 @@ fn build(nodes: &[Node]) -> R<Scene> {
     if nodes.len() > 96 {
         return Err("Maximum 96 features".into());
     }
+    let mut bindings = BTreeMap::new();
     let mut profiles = BTreeMap::new();
     let mut surfaces = vec![];
     let mut paths = vec![];
@@ -441,56 +449,78 @@ fn build(nodes: &[Node]) -> R<Scene> {
             } => profiles::sweep(get(profile)?, *height, *dx, *dy, *bend)?,
             Kind::Fillet {
                 body: n,
-                radius,
+                radius: r,
                 corner,
-                end_radius: Some(end),
-            } if end != radius => {
+                end_radius,
+                edge_ref,
+            } if body(n)?.shape.is_some() || body(n)?.patch.is_some() => {
                 let parent = body(n)?;
-                let stock = parent
-                    .shape
-                    .as_ref()
-                    .ok_or("Variable fillets need analytic stock")?;
-                let (m, surface) = spline::taper(stock, *radius, *end, *corner)?;
-                patch = Some(surface);
+                let mut index = *corner;
+                if index != 0 || edge_ref.is_some() {
+                    let binding = blend::resolve(parent, index, edge_ref.as_deref())?;
+                    index = binding.0;
+                    bindings.insert(id, binding);
+                }
+                let end = end_radius.unwrap_or(*r);
+                let label = |e: String| format!("Edge {index} on #{n}: {e}");
                 frame = parent.frame;
                 used.insert(*n);
-                m
+                if blend::special(index) || end != *r {
+                    let (m, skin) = if blend::special(index) {
+                        blend::build(parent, index, *r, end)
+                    } else {
+                        spline::taper(
+                            parent
+                                .shape
+                                .as_ref()
+                                .ok_or("Select a supported spline edge")?,
+                            *r,
+                            end,
+                            index,
+                        )
+                    }
+                    .map_err(label)?;
+                    patch = Some(skin);
+                    m
+                } else {
+                    let s = parent
+                        .shape
+                        .as_ref()
+                        .ok_or("Select a supported spline edge")?
+                        .rounded(*r, index)
+                        .map_err(label)?;
+                    let m = s.mesh()?;
+                    shape = Some(s);
+                    m
+                }
             }
             Kind::Fillet {
                 body: n,
                 radius: r,
                 corner,
-                ..
+                edge_ref: None,
+                end_radius: None,
             }
             | Kind::Chamfer {
                 body: n,
                 distance: r,
                 corner,
             } => {
-                if matches!(node.feature, Kind::Fillet { .. }) && body(n)?.shape.is_some() {
-                    let parent = body(n)?;
-                    let s = parent.shape.as_ref().unwrap().rounded(*r, *corner)?;
-                    frame = parent.frame;
-                    used.insert(*n);
-                    let m = s.mesh()?;
-                    shape = Some(s);
-                    m
-                } else {
-                    let (p, h, pose) = body(n)?
-                        .source
-                        .as_ref()
-                        .ok_or("Select an extrusion for vertical edge treatment")?;
-                    let q = profiles::corners(
-                        p,
-                        *r,
-                        *corner,
-                        matches!(node.feature, Kind::Fillet { .. }),
-                    )?;
-                    let mut m = profiles::extrude(&q, *h)?;
-                    frame = place(&mut m, *pose, &bodies, BASIS)?;
-                    used.insert(*n);
-                    m
-                }
+                let (p, h, pose) = body(n)?
+                    .source
+                    .as_ref()
+                    .ok_or("Select an extrusion for vertical edge treatment")?;
+                let q =
+                    profiles::corners(p, *r, *corner, matches!(node.feature, Kind::Fillet { .. }))?;
+                let mut m = profiles::extrude(&q, *h)?;
+                frame = place(&mut m, *pose, &bodies, BASIS)?;
+                used.insert(*n);
+                m
+            }
+            Kind::Fillet { body, corner, .. } => {
+                return Err(format!(
+                    "Edge {corner} on #{body} no longer available. Reselect the edge"
+                ))
             }
             Kind::Boolean {
                 left,
@@ -662,11 +692,13 @@ fn build(nodes: &[Node]) -> R<Scene> {
         } else {
             None
         };
+        let picks = blend::Picks::collect(shape.as_ref(), patch.as_ref());
         bodies.insert(
             id,
             Body {
                 id,
-                blend_edges: shape.as_ref().map(kernel::Solid::edges).unwrap_or_default(),
+                blend_edges: picks.segments,
+                blend_refs: picks.keys,
                 spline_step: patch.is_some(),
                 program,
                 patch,
@@ -723,6 +755,7 @@ fn build(nodes: &[Node]) -> R<Scene> {
         }
     }
     Ok(Scene {
+        bindings,
         paths,
         surfaces,
         solver,
@@ -868,6 +901,17 @@ impl Design {
             Action::Redo => next = self.redo.last().ok_or("Nothing to redo")?.clone(),
         }
         let mut scene = build(&next)?;
+        for node in &mut next {
+            if let Kind::Fillet {
+                corner, edge_ref, ..
+            } = &mut node.feature
+            {
+                if let Some((index, key)) = scene.bindings.remove(&node.id) {
+                    *corner = index;
+                    *edge_ref = Some(key);
+                }
+            }
+        }
         // Remesh only after all placements, dependent features, and solver
         // constraints used the canonical geometry. STEP rebuilds independently.
         let mut shown: usize = scene.surfaces.iter().map(|s| s.mesh.len()).sum();

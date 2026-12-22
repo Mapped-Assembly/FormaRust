@@ -193,6 +193,9 @@ pub(super) fn emit(
     id: u32,
     patch: Option<&Skin>,
 ) -> Result<Vec<String>, String> {
+    if let Some(Skin::Blend(shell)) = patch {
+        return blend::emit(file, shape, id, shell);
+    }
     if let Some(Skin::Arrangement(s)) = patch {
         return Ok(arrangement(file, shape, id, s));
     }
@@ -673,3 +676,5 @@ fn arrangement(
         })
         .collect()
 }
+
+mod blend;
