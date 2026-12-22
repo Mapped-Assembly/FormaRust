@@ -223,6 +223,13 @@ def exercise(html: Path, log: Path, native_step: Path) -> None:
             page.select_option("#wb-curve-preset", label=preset)
             apply()
 
+        rev = page.inner_text("#wb-rev")
+        unbound = (FIXTURES / "occt" / "circle.step").read_text().replace(
+            "#15 = GEOMETRIC_CURVE_SET", "#999 = GEOMETRIC_CURVE_SET('',(#16));\n#15 = GEOMETRIC_CURVE_SET")
+        bad_file.write_text(unbound)
+        page.set_input_files("#wb-file", bad_file)
+        page.wait_for_selector("#wb-status.bad")
+        assert page.inner_text("#wb-rev") == rev
         mid = evaluate(3)
         assert math.dist(mid, [math.sqrt(50), math.sqrt(50), 0]) < 1e-8
         page.click("#wb-curve-insert")

@@ -20,10 +20,39 @@
   "native_step_bytes_match": true,
   "projected_distance_mm": 1.9999999999999964,
   "intersection_parameters": [
-    0.2642977396044663,
-    0.7357022603955156
+    0.2642977396033758,
+    0.7357022603955057
   ],
   "through_hole_hits": 0,
+  "occt_imports": [
+    "sleeve",
+    "torus",
+    "loft",
+    "blade",
+    "patch",
+    "circle"
+  ],
+  "circle_midpoint": [
+    7.071067811866251,
+    7.071067811866251,
+    0
+  ],
+  "periodic_curve_refined": true,
+  "tangent": 0.3,
+  "nearby_crossings": [
+    0.2993636013590435,
+    0.3006363961019407
+  ],
+  "coincident_ranges": [
+    [
+      2,
+      3.3000000000000003
+    ],
+    [
+      3.6999999999999997,
+      4
+    ]
+  ],
   "native_wasm": [
     {
       "case": "sleeve",
