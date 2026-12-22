@@ -218,3 +218,28 @@ export function threeAxis() {
   }
   return nodes;
 }
+
+// A pin drill crosses both arms of a fork with a semicircular slot end.
+export function clevis() {
+  const pitch = 82;
+  const a = (pitch * Math.PI) / 180;
+  const segments = [
+    [60, 0], [44, 90], [20, 180], [24, -90], [20, 180, -180], [24, 90], [20, 180],
+  ].map(([length, angle, sweep = 0]) => ({ length, angle, sweep }));
+  return [
+    { id: 1, name: 'Fork outline', feature: { kind: 'path', x: -30, y: -22, segments, closing: 0 } },
+    { id: 2, name: 'Fork stock', feature: { kind: 'extrude', profile: 1, height: 24 }, pose: { z: -12 } },
+    { id: 3, name: 'Pin radius', feature: { kind: 'circle', x: 0, y: 0, radius: 4 } },
+    {
+      id: 4,
+      name: 'Pin drill',
+      feature: { kind: 'extrude', profile: 3, height: 100 },
+      pose: { pitch, x: -50 * Math.sin(a), y: 10, z: -50 * Math.cos(a) },
+    },
+    {
+      id: 5,
+      name: 'Pin holes',
+      feature: { kind: 'boolean', mode: 'cut', left: 2, right: 4, exact: true, preview_steps: 24 },
+    },
+  ];
+}

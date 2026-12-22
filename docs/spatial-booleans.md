@@ -16,6 +16,12 @@ and apply. The integrated volume drops from 80,578.900 to 79,507.783 mm³.
 bounded trims. For an exact three-way example, see the equal cylinders
 in the [multi-axis fixtures](../fixtures/boolean176/multiaxis.json).
 
+Select **Clevis** to try a concave profile. The round-ended slot separates
+two 20 mm arms. A pin drill of radius 4 mm crosses the arms at 82° to Z.
+Select **Pin holes**, set **Mode** to **Intersect** and apply. The
+intersection consists of two separate solids, one per arm. The empty
+slot contributes no material. Switch back to **Cut** or undo.
+
 ## Interpreting a result
 
 A Boolean node takes earlier solid IDs as `left` and `right`, a `mode` of
@@ -56,14 +62,16 @@ uses double precision and a nominal 0.0000001 mm positional tolerance.
    check is specific to the trim, with no implied manufacturing tolerance.
 4. Stitch the oriented faces, split station edges at intermediate vertices,
    and require two opposite uses of every edge. Integrate oriented section
-   areas with composite Simpson quadrature after a cosine substitution.
+   areas with tanh-sinh quadrature. Samples cluster at both ends of
+   each strip, resolving steep changes near external contact.
    Group shells by connectivity and assign negative shells to the smallest
    enclosing positive shell. Keep tessellation out of STEP serialization.
 
 ## Independent face coordinates
 
-When a common sweep cannot accommodate every support, Rust processes
-each face in its own coordinates. This covers three independent drill
+If there is no common sweep direction, or intersections between extended
+supports exceed the 256-station budget, Rust processes each face in its
+own coordinates. This covers three independent drill
 directions and stock with a plane parallel to a sweep section.
 
 1. Parameterize a plane by parallel lines or a cylinder by two half-angle
@@ -77,26 +85,32 @@ directions and stock with a plane parallel to a sweep section.
    vertices from either side, sew opposite edge uses and integrate the
    oriented surface flux to get the enclosed volume.
 4. Sample each shared trim consistently for the preview. Split internal
-   seams at intermediate vertices so adjacent triangles meet. STEP and
-   volume are independent of preview sampling.
+   seams at intermediate vertices so adjacent triangles meet. Triangulate
+   planar patches along their two monotone boundaries, keeping diagonals
+   inside concave trims. STEP and volume are independent of preview sampling.
 
 ## Scope
 
 The section kernel handles parallel sweeps and compatible transverse
 cuts first. The two spatial paths accept finite cylinders, planar stock,
-layers and holes. Mixed line and circular-arc contours are supported
-when replacing each arc with its chord yields a convex polygon. Rust
-toggles membership in the circular segment between each chord and arc
-to recover the contour. Full circles are handled directly.
+layers and holes. For mixed line and circular-arc contours, Rust replaces
+each arc with its chord, then toggles membership in its circular segment.
+Full circles are handled directly.
+
+Convex chord polygons use the intersection of their interior half-spaces.
+For concave contours, pairs of adjacent edge lines define angular regions
+at the vertices. Combining their membership by parity cancels the portions
+of each line beyond the chord. This preserves the original face references
+and avoids adding planes along triangulation diagonals.
 
 Spatial limits include 128 profile edges per converted operand, 32
 supports per expression and 1,800 strips or patches. The common sweep
 allows 256 stations and the face path allows 512 events per chart.
 Workbench mesh limits also apply. Near-tangencies, slivers and ambiguous
-stitches can still cause rejection. Nonconvex chord polygons outside
-the section kernel and general spline surface intersections remain
-unsupported. A spline used to trim an analytic surface does not provide
-a general freeform surface solver. Keep the editable JSON for reopening
+stitches can still cause rejection. Backtracking collinear chords and
+general spline surface intersections remain unsupported. A spline used
+to trim an analytic surface does not provide a general freeform surface
+solver. Keep the editable JSON for reopening
 these models. General STEP reimport is tracked separately in #179.
 
 ## Reproduction
@@ -128,9 +142,27 @@ area `4(r² − y²) / sin(θ)`. Its integral is `16r³ / (3 sin(θ))`.
 For three mutually perpendicular cylinders of equal radius centered at
 the crossing, the common volume is `8(2 − √2)r³`. Inclusion-exclusion
 gives the union. Other cases use elementary volumes or independent solid
-constructions. The suite compares 61 designs in native Rust and offline
-Chromium. It also reopens three browser exports from the example buttons,
-including the edited block.
+constructions.
+
+The [clevis and grazing fixtures](../fixtures/boolean176/clevis.json)
+check two cases where a small error can be hard to see.
+
+- The drill crosses 40 mm of stock along X. The shared volume is
+  `40π(4 mm)² / sin(82°)` with lengths in mm. Moving the drill into
+  the curved slot wall changes the intersection to a bounded trim.
+- Perpendicular cylinders with radii 10 mm and 6 mm overlap by
+  0.1 to 0.0001 mm. The verifier independently integrates the product
+  of their chord lengths by Simpson quadrature. For both cut and union,
+  the inferred loss must match the overlap within 0.1% of that overlap.
+
+The star profiles stress the station budget. A 23° bore passes through
+6 mm of material in both a six-point and a ten-point star. Each profile
+has alternating radii of 12 and 25 mm. Its area for `n` points is
+`300n sin(π/n)` mm², and the removed volume is `24π / cos(23°)` mm³.
+
+The suite compares 88 designs in native Rust and offline Chromium. It also
+reopens five browser exports from the examples, including the edited block
+and the two separate sections of the pin.
 The comparator checks raw STEP edge incidence before reading, validates
 the reopened topology, counts solids and integrates each signed volume.
 The standalone HTML, exports and renders stay outside the repository.

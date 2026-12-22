@@ -338,6 +338,10 @@ pub(super) fn mesh(s: &Boundary, n: usize, rot: [P; 3], origin: P) -> R<Mesh> {
                 return Err("Cannot tessellate Boolean panel".into());
             }
         }
+        if p.chart.radius == 0. {
+            planar_mesh(chains, f.surface.axis, p.forward, &seams, &mut result);
+            continue;
+        }
         let [a, b] = chains;
         let (mut i, mut j) = (0, 0);
         while i + 1 < a.len() || j + 1 < b.len() {
@@ -361,6 +365,51 @@ pub(super) fn mesh(s: &Boundary, n: usize, rot: [P; 3], origin: P) -> R<Mesh> {
         }
     }
     Ok(result)
+}
+
+// A planar patch may have a concave trim (for example the inside of a
+// slot). Joining the next samples blindly can send a diagonal outside
+// the face. Triangulate the monotone polygon with a visibility stack.
+// The chain of the middle vertex determines the expected orientation.
+fn planar_mesh(chains: [Vec<(f64, P)>; 2], normal: P, forward: bool, seams: &[P], out: &mut Mesh) {
+    let [lower, upper] = chains;
+    let mut points: Vec<_> = lower
+        .into_iter()
+        .map(|(t, p)| (t, p, false))
+        .chain(upper.into_iter().map(|(t, p)| (t, p, true)))
+        .collect();
+    points.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut stack: Vec<(P, bool)> = vec![];
+    for (_, p, top) in points {
+        let last = stack.last().copied();
+        let switch = last.is_some_and(|(_, side)| side != top);
+        while stack.len() >= 2 {
+            let (a, _) = stack[stack.len() - 2];
+            let (b, side) = stack[stack.len() - 1];
+            let turn = dot(cross(sub(b, a), sub(p, a)), normal) * if side { -1. } else { 1. };
+            if !switch && turn <= 1e-12 {
+                break;
+            }
+            if turn.abs() > 1e-12 {
+                let tri = if side == forward {
+                    vec![p, b, a]
+                } else {
+                    vec![a, b, p]
+                };
+                if seams.is_empty() {
+                    out.push(tri)
+                } else {
+                    split_seam(tri, seams, out)
+                }
+            }
+            stack.pop();
+        }
+        if switch {
+            stack.clear();
+            stack.extend(last);
+        }
+        stack.push((p, top));
+    }
 }
 
 // Vertical sides can meet two or more panels. Keep the intermediate

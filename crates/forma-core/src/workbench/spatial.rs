@@ -21,6 +21,7 @@ pub(crate) struct Surface {
 }
 #[derive(Clone)]
 enum Expr {
+    Constant(bool),
     Half(usize),
     Toggle(Box<Expr>, Box<Expr>),
     Pair(Mode, Box<Expr>, Box<Expr>),
@@ -31,6 +32,7 @@ impl Expr {
     }
     fn test(&self, inside: &impl Fn(usize) -> bool) -> bool {
         match self {
+            Self::Constant(b) => *b,
             Self::Half(i) => inside(*i),
             Self::Toggle(a, b) => a.test(inside) ^ b.test(inside),
             Self::Pair(m, a, b) => match m {
@@ -42,6 +44,7 @@ impl Expr {
     }
     fn shift(&mut self, offset: usize) {
         match self {
+            Self::Constant(_) => (),
             Self::Half(i) => *i += offset,
             Self::Pair(_, a, b) | Self::Toggle(a, b) => {
                 a.shift(offset);
@@ -49,6 +52,47 @@ impl Expr {
             }
         }
     }
+}
+// At a vertex, take the cone between the two *reversed* edge rays.
+// Its membership is one difference of the incident half-spaces. XOR
+// all cones: along an edge line the two backward rays cancel except
+// between the endpoints. Thus parity flips precisely on the finite
+// chords, including at reentrant corners. Calibrate the outside with
+// a direction away from all edge lines. No triangulation planes enter
+// the arrangement, and all predicates survive subsequent placements.
+fn chord_region(sides: &[(Expr, P, P)]) -> R<Expr> {
+    // More distinct directions than edges guarantees a transverse one.
+    let ray = (0..=sides.len())
+        .map(|i| {
+            let (s, c) = (std::f64::consts::PI * i as f64 / (sides.len() + 1) as f64).sin_cos();
+            [c, s, 0.]
+        })
+        .find(|&d| sides.iter().all(|(_, n, _)| dot(d, *n).abs() > 1e-6))
+        .ok_or(UNSUP)?;
+    let far = |n: P| dot(ray, n) < 0.;
+    let mut parity = false;
+    let mut cones = Vec::with_capacity(sides.len());
+    for i in 0..sides.len() {
+        let (a, na, incoming) = &sides[(i + sides.len() - 1) % sides.len()];
+        let (b, nb, _) = &sides[i];
+        let turn = dot(*incoming, *nb);
+        if turn.abs() < 1e-12 {
+            if dot(*na, *nb) < 0. {
+                return Err(UNSUP.into());
+            }
+            continue;
+        }
+        let (left, right, nl, nr) = if turn > 0. {
+            (b, a, nb, na)
+        } else {
+            (a, b, na, nb)
+        };
+        parity ^= far(*nl) && !far(*nr);
+        cones.push(left.clone().join(Mode::Cut, right.clone()));
+    }
+    Ok(cones.into_iter().fold(Expr::Constant(parity), |a, b| {
+        Expr::Toggle(Box::new(a), Box::new(b))
+    }))
 }
 #[derive(Clone)]
 struct Model {
@@ -103,14 +147,13 @@ impl Model {
                         // exactly in the circular segment between them. The
                         // original contour has been validated for simplicity
                         // and all arcs are at most a half-turn.
-                        let mut poly: Option<Expr> = None;
+                        let mut sides = Vec::with_capacity(w.len());
+                        let mut convex = true;
                         let mut segments = vec![];
                         for q in w {
                             let right = unit(cross(sub(q.b, q.a), BASIS[2]));
                             let n = if hole == 0 { right } else { mul(right, -1.) };
-                            if w.iter().any(|p| dot(sub(p.a, q.a), n) > EPS) {
-                                return Err(UNSUP.into());
-                            }
+                            convex &= w.iter().all(|p| dot(sub(p.a, q.a), n) <= EPS);
                             let side = surface(q.a, n, 0.);
                             if let Some(center) = q.center {
                                 let disc = surface(center, BASIS[2], q.radius());
@@ -122,12 +165,17 @@ impl Model {
                                 };
                                 segments.push(disc.join(mode, side.clone()));
                             }
-                            poly = Some(match poly {
-                                None => side,
-                                Some(p) => p.join(Mode::Intersect, side),
-                            });
+                            sides.push((side, n, unit(sub(q.b, q.a))));
                         }
-                        let mut shape = poly.ok_or(UNSUP)?;
+                        let mut shape = if convex {
+                            sides
+                                .into_iter()
+                                .map(|s| s.0)
+                                .reduce(|a, b| a.join(Mode::Intersect, b))
+                                .ok_or(UNSUP)?
+                        } else {
+                            chord_region(&sides)?
+                        };
                         for segment in segments {
                             shape = Expr::Toggle(Box::new(shape), Box::new(segment))
                         }
@@ -440,7 +488,13 @@ pub(super) fn boolean(a: &Body, b: &Body, mode: Mode, strict: bool) -> R<Boundar
         y,
     };
     let mut strips = vec![];
-    for pair in sweep.events()?.windows(2) {
+    // Many concave profiles exhaust the global station budget on
+    // crossings between extended planes far from their trimmed faces.
+    // Try the independent, budgeted per-face arrangement in that case.
+    let Some(events) = sweep.events() else {
+        return charts::build(model, origin, extent, strict);
+    };
+    for pair in events.windows(2) {
         sweep.strips(pair[0], pair[1], &mut strips)?
     }
     if strips.is_empty() {

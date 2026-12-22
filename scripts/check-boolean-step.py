@@ -49,6 +49,12 @@ def tool(r: float, pitch: float, yaw: float, center: tuple[float, float, float])
 @lru_cache
 def external(key: str) -> float:
     """Compare non-elementary intersections against independently constructed parts."""
+    if key == "slot-wall":
+        billet = BRepPrimAPI_MakeBox(gp_Pnt(-30, -22, -12), 60, 44, 24).Shape()
+        slot = BRepPrimAPI_MakeBox(gp_Pnt(-10, -2, -14), 20, 26, 28).Shape()
+        fork = BRepAlgoAPI_Cut(billet, slot).Shape()
+        fork = BRepAlgoAPI_Cut(fork, cylinder(10, 28, y=-2)).Shape()
+        return mass(BRepAlgoAPI_Cut(fork, cylinder(4, 100, 82, -8)).Shape())
     if key in ("block", "rounded", "edited"):
         stock = BRepPrimAPI_MakeBox(gp_Pnt(-30, -22, -20), 60, 44, 40).Shape()
         for bore in (cylinder(10, 100), cylinder(8, 100, 90),
@@ -121,6 +127,9 @@ def main() -> None:
         for platform, suffix in [("native", ".native.step"), ("wasm", ".step")]:
             assert math.isclose(row[platform], expected, rel_tol=tolerance), (key, row, expected)
             row[platform+"_step"] = verify(out/(key+suffix), row["solids"], expected, tolerance)
+    for mode, file, count in (("cut", "Clevis", 1), ("intersect", "Pin-Intersection", 2)):
+        ref = report["cases"][f"clevis-{mode}-1"]["reference"]
+        report[file] = verify(out/(file+".step"), count, ref, tolerance)
     report["demo"] = verify(out/"Manifold.step", 1, report["cases"]["tube"]["reference"], tolerance)
     report["three_axis"] = verify(out/"Three-Axis-Block.step", 1, external("rounded"), tolerance)
     report["edited_axis"] = verify(out/"rebuilt.step", 1, external("edited"), tolerance)

@@ -700,22 +700,24 @@ fn chart_display_edges_match() {
         p.map(|v| (v * 1e7).round() as i64)
     }
     for mode in ["union", "cut", "intersect"] {
-        let s = scene(triad([13., 8., 6.], mode)).unwrap();
-        let boundary = s.bodies[0].spatial.as_ref().unwrap();
-        for n in [8, 32] {
-            let mesh = boundary.mesh(n).unwrap();
-            let mut edges = BTreeMap::new();
-            for f in &mesh {
-                for i in 0..3 {
-                    let (a, b) = (key(f[i]), key(f[(i + 1) % 3]));
-                    *edges.entry((a, b)).or_insert(0) += 1;
+        for nodes in [triad([13., 8., 6.], mode), clevis(true, mode)] {
+            let s = scene(nodes).unwrap();
+            let boundary = s.bodies[0].spatial.as_ref().unwrap();
+            for n in [8, 32] {
+                let mesh = boundary.mesh(n).unwrap();
+                let mut edges = BTreeMap::new();
+                for f in &mesh {
+                    for i in 0..3 {
+                        let (a, b) = (key(f[i]), key(f[(i + 1) % 3]));
+                        *edges.entry((a, b)).or_insert(0) += 1;
+                    }
                 }
+                for (&(a, b), &count) in &edges {
+                    assert_eq!(count, 1);
+                    assert_eq!(edges.get(&(b, a)), Some(&1), "{mode} {a:?} {b:?}");
+                }
+                assert!((volume(&mesh) / boundary.volume - 1.).abs() < 0.03);
             }
-            for (&(a, b), &count) in &edges {
-                assert_eq!(count, 1);
-                assert_eq!(edges.get(&(b, a)), Some(&1), "{mode} {a:?} {b:?}");
-            }
-            assert!((volume(&mesh) / boundary.volume - 1.).abs() < 0.03);
         }
     }
 }
@@ -755,4 +757,108 @@ fn rotated_third_drill_and_mixed_corner_keep_reference_volumes() {
     assert!(block.bounded && block.shells.len() == 1);
     assert!((block.volume / 80578.89995938964 - 1.).abs() < 1e-8);
     assert!((volume(&block.mesh(24).unwrap()) / block.volume - 1.).abs() < 0.005);
+}
+
+fn clevis(round: bool, mode: &str) -> Value {
+    let mut nodes = crossing(4., 82., 1., mode, true);
+    let segments = [(60,0),(44,90),(20,180),(24,-90),(20,180),(24,90),(20,180)]
+        .into_iter().enumerate().map(|(i,(length, angle))| {
+            json!({"length":length,"angle":angle,"sweep":if round && i==4 {-180} else {0}})
+        }).collect::<Vec<_>>();
+    nodes[0]["feature"] = json!({"kind":"path","x":-30,"y":-22,"segments":segments,"closing":0});
+    nodes[1]["feature"]["height"] = json!(24);
+    nodes[1]["pose"]["z"] = json!(-12);
+    nodes[3]["pose"]["y"] = json!(10);
+    nodes
+}
+
+#[test]
+fn concave_fork_has_two_disjoint_pin_intersections() {
+    let pi = std::f64::consts::PI;
+    let overlap = 40. * pi * 16. / 82_f64.to_radians().sin();
+    for round in [false, true] {
+        let stock = 24. * (60. * 44. - 20. * 24. - if round { 50. * pi } else { 0. });
+        for (mode, expected, count) in [
+            ("cut", stock - overlap, 1),
+            ("union", stock + 1600. * pi - overlap, 1),
+            ("intersect", overlap, 2),
+        ] {
+            let mut nodes = clevis(round, mode);
+            for reverse in [false, true] {
+                if reverse {
+                    if mode == "cut" {
+                        continue;
+                    }
+                    nodes[4]["feature"]["left"] = json!(4);
+                    nodes[4]["feature"]["right"] = json!(2);
+                }
+                let s = scene(nodes.clone()).unwrap();
+                let info = s.bodies[0].boolean_result.as_ref().unwrap();
+                assert_eq!(info["quality"], "exact");
+                assert_eq!(info["solid_count"], count);
+                assert!((info["volume_mm3"].as_f64().unwrap() / expected - 1.).abs() < 1e-8);
+            }
+        }
+    }
+}
+
+#[test]
+fn tiny_overlap_is_conserved_across_all_three_operations() {
+    let pi = std::f64::consts::PI;
+    for depth in [0.1, 0.01, 0.001, 0.0001] {
+        let volume_at = |mode| {
+            let mut nodes = crossing(6., 90., 1., mode, false);
+            nodes[3]["pose"]["y"] = json!(16. - depth);
+            scene(nodes).unwrap().bodies[0]
+                .spatial
+                .as_ref()
+                .unwrap()
+                .volume
+        };
+        let overlap = volume_at("intersect");
+        assert!(overlap > 0.);
+        // Measure the error against the tiny overlap, not the entire stock.
+        for removed in [
+            10000. * pi - volume_at("cut"),
+            13600. * pi - volume_at("union"),
+        ] {
+            assert!(
+                (removed / overlap - 1.).abs() < 0.001,
+                "{depth}: {removed} vs {overlap}"
+            );
+        }
+    }
+}
+
+#[test]
+fn unresolved_contact_does_not_replace_the_last_valid_body() {
+    let mut doc = Design::default();
+    let mut nodes = crossing(6., 90., 1., "intersect", false);
+    let load = |v: &Value| json!({"op":"load","nodes":v}).to_string();
+    nodes[3]["pose"]["y"] = json!(15.9999);
+    doc.edit(0, &load(&nodes), false).unwrap();
+    let original = doc.step().unwrap();
+    for offset in [15.99999, 16., 16.0001] {
+        nodes[3]["pose"]["y"] = json!(offset);
+        assert!(doc.edit(1, &load(&nodes), false).is_err());
+        assert_eq!(doc.revision, 1);
+        assert_eq!(doc.step().unwrap(), original);
+    }
+}
+
+#[test]
+fn curved_slot_preview_has_no_folded_caps() {
+    let s = scene(clevis(true, "cut")).unwrap();
+    let shell = s.bodies[0].spatial.as_ref().unwrap();
+    for resolution in [8, 24, 32] {
+        let mesh = shell.mesh(resolution).unwrap();
+        for triangle in mesh {
+            let a = triangle[0];
+            if (a[2].abs() - 12.).abs() < EPS && triangle.iter().all(|p| (p[2] - a[2]).abs() < EPS)
+            {
+                let normal = cross(sub(triangle[1], a), sub(triangle[2], a));
+                assert!(normal[2] * a[2] > 0., "folded cap at {triangle:?}");
+            }
+        }
+    }
 }

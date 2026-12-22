@@ -13,6 +13,7 @@ from playwright.sync_api import Page, expect, sync_playwright
 
 Node = dict[str, Any]
 MULTI = json.loads(Path("fixtures/boolean176/multiaxis.json").read_text())
+FORK = json.loads(Path("fixtures/boolean176/clevis.json").read_text())
 LIMIT = json.loads(Path("fixtures/boolean176/limits.json").read_text())
 
 
@@ -82,6 +83,79 @@ def multiaxis() -> dict[str, tuple[list[Node], float | None]]:
                         if field in item:
                             item[field] *= scale
             result[f"{name}_x{scale}"] = (nodes, None if expected is None else expected*scale**3)
+    return result
+
+
+def grazing_volume(depth: float) -> float:
+    """Integrate the product of the two chord lengths in their narrow overlap."""
+    # y = 10 - depth*sin(t)^2 keeps both ends smooth. This independent
+    # Simpson calculation uses distances from the poles, avoiding cancellation.
+    n = 1024
+    delta = math.pi / (2*n)
+    terms = []
+    for i in range(1, n):
+        s, c = math.sin(i*delta), math.cos(i*delta)
+        p, q = depth*s*s, depth*c*c
+        area = 4*math.sqrt(p*(20-p)*q*(12-q))
+        terms.append((4 if i % 2 else 2)*area*2*depth*s*c)
+    return math.fsum(terms)*delta/3
+
+
+def concave_cases() -> dict[str, tuple[list[Node], float | None]]:
+    """Drill both arms of a clevis, then approach external cylinder contact."""
+    result = {}
+    for scale in LIMIT["scales"]:
+        w, d, t, slot, length, r, h, y = (
+            FORK[key+"_mm"]*scale for key in
+            ("width", "depth", "thickness", "slot_width", "slot_depth",
+             "pin_radius", "pin_length", "pin_y")
+        )
+        pitch = FORK["pitch_deg"]
+        arm = (w-slot)/2
+        path = [(w, 0), (d, 90), (arm, 180), (length, -90),
+                (slot, 180), (length, 90), (arm, 180)]
+        for rounded in (False, True):
+            if not rounded and scale != 1:
+                continue
+            segments = [dict(length=v, angle=a, sweep=-180 if rounded and i == 4 else 0)
+                        for i, (v, a) in enumerate(path)]
+            stock = [dict(id=1, feature=dict(kind="path", x=-w/2, y=-d/2, segments=segments, closing=0)),
+                     dict(id=2, feature=dict(kind="extrude", profile=1, height=t), pose=dict(z=-t/2))]
+            volume = (w*d - slot*length - (math.pi*slot**2/8 if rounded else 0))*t
+            area = math.pi*r*r
+            overlap = 2*arm*area/math.sin(math.radians(pitch))
+            key = "clevis" if rounded else "fork"
+            for mode, expected in (("cut", volume-overlap), ("intersect", overlap),
+                                   ("union", volume+h*area-overlap)):
+                nodes = stock+cylinder(3, r, pitch, h, y)+[op(5, 2, 4, mode, True)]
+                result[f"{key}-{mode}-{scale}"] = (nodes, expected)
+            if rounded and scale == 1:
+                # Moving the pin into the slot end needs a non-conic trim.
+                result["slot-wall"] = (stock+cylinder(3, r, pitch, h, -8)+[op(5, 2, 4)], None)
+    # Oblique, non-axis-aligned sides create many irrelevant intersections
+    # between their supporting planes. Exercise the per-face budget fallback.
+    for teeth in (6, 10):
+        points = []
+        for i in range(2*teeth):
+            angle = 0.35 + math.pi*i/teeth
+            radius = 12 if i % 2 else 25
+            points.append((radius*math.cos(angle), radius*math.sin(angle)))
+        segments = []
+        for (x, y), (u, v) in zip(points, points[1:]):
+            segments.append(dict(length=math.hypot(u-x, v-y),
+                                 angle=math.degrees(math.atan2(v-y, u-x)), sweep=0))
+        profile = dict(kind="path", x=points[0][0], y=points[0][1], segments=segments, closing=0)
+        stock = [dict(id=1, feature=profile),
+                 dict(id=2, feature=dict(kind="extrude", profile=1, height=6), pose=dict(z=-3))]
+        nodes = stock+cylinder(3, 2, 23, 40)+[op(5, 2, 4, strict=True)]
+        area = teeth*12*25*math.sin(math.pi/teeth)
+        result[f"star-{teeth}"] = (nodes, 6*(area-4*math.pi/math.cos(math.radians(23))))
+    for depth in FORK["overlap_mm"]:
+        shared = grazing_volume(depth)
+        pair = cylinder(1, 10, 0, 100)+cylinder(3, 6, 90, 100, 16-depth)
+        for mode, expected in (("cut", 10000*math.pi-shared), ("intersect", shared),
+                               ("union", 13600*math.pi-shared)):
+            result[f"grazing-{mode}-{depth}"] = (pair+[op(5, 2, 4, mode)], expected)
     return result
 
 
@@ -178,8 +252,18 @@ def run(page: Page, out: Path, native: Path) -> dict[str, Any]:
     page.click("#wb-undo")
     save(page, out/"undone.step")
     assert (out/"undone.step").read_bytes() == original
+    page.click("#wb-clevis")
+    expect(page.locator("#wb-boolean")).to_contain_text("Exact")
+    save(page, out/"Clevis.step")
+    save(page, out/"Clevis.forma.json")
+    page.screenshot(path=out/"Clevis.png")
+    page.select_option('[data-field="/feature/mode"]', "intersect")
+    page.click("#wb-apply")
+    report = json.loads(page.get_attribute("#wb-boolean", "data-result") or "{}")
+    assert report["solid_count"] == 2 and report["quality"] == "exact"
+    save(page, out/"Pin-Intersection.step")
     results = {}
-    for key, (nodes, expected) in (multiaxis() | cases()).items():
+    for key, (nodes, expected) in (concave_cases() | multiaxis() | cases()).items():
         print(key, flush=True)
         args = json.dumps(dict(op="load", nodes=nodes))
         proc = subprocess.run([native.resolve()], input=args, capture_output=True, text=True)
@@ -195,6 +279,11 @@ def run(page: Page, out: Path, native: Path) -> dict[str, Any]:
         observed = json.loads(page.get_attribute("#wb-boolean", "data-result") or "{}")
         assert observed["quality"] == info["quality"] and observed["quality"] != "faceted"
         assert observed["solid_count"] == info["solid_count"]
+        if key.startswith(("fork-", "clevis-", "star-")):
+            assert observed["quality"] == "exact"
+            assert observed["solid_count"] == (2 if "-intersect-" in key else 1)
+        if key.startswith("grazing-") or key == "slot-wall":
+            assert observed["quality"] == "bounded"
         assert observed["surfaces"] == info["surfaces"]
         if info["quality"] == "bounded":
             assert observed["trim_tolerance_mm"] == LIMIT["trim_mm"]
@@ -219,6 +308,12 @@ def run(page: Page, out: Path, native: Path) -> dict[str, Any]:
             union = results["skew-union"+suffix][platform]
             assert math.isclose(cut+shared, math.pi*10000*k**3, rel_tol=LIMIT["native_relative"])
             assert math.isclose(union+shared, math.pi*16400*k**3, rel_tol=LIMIT["native_relative"])
+    for depth in FORK["overlap_mm"]:
+        for platform in ("native", "wasm"):
+            shared = results[f"grazing-intersect-{depth}"][platform]
+            for mode, total in (("cut", 10000*math.pi), ("union", 13600*math.pi)):
+                removed = total - results[f"grazing-{mode}-{depth}"][platform]
+                assert math.isclose(removed, shared, rel_tol=FORK["removal_relative"])
     return results
 
 
@@ -257,7 +352,7 @@ def main() -> None:
         assert not errors, errors
         report = dict(chromium=browser.version, network_attempts=0, page_errors=0,
                       rejected_exact_edit_preserved_step=True, preview_step_identical=True,
-                      three_axis_edit_undo_identical=True, limits=LIMIT, multiaxis=MULTI, cases=data)
+                      three_axis_edit_undo_identical=True, limits=LIMIT, multiaxis=MULTI, clevis=FORK, cases=data)
         (args.out/"native-wasm.json").write_text(json.dumps(report, indent=2)+"\n")
         browser.close()
 

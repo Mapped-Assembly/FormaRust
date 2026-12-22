@@ -166,7 +166,7 @@ fn crossings(terms: &[(Line, f64)], extent: f64, out: &mut Vec<f64>) {
     }
 }
 impl Sweep<'_> {
-    pub(super) fn events(&self) -> R<Vec<f64>> {
+    pub(super) fn events(&self) -> Option<Vec<f64>> {
         let mut out = vec![-self.extent, self.extent];
         let det = |a: Line, b: Line| dot(self.y, cross(a.n, b.n));
         for (i, &a) in self.lines.iter().enumerate() {
@@ -191,9 +191,6 @@ impl Sweep<'_> {
         }
         out.sort_by(f64::total_cmp);
         out.dedup_by(|a, b| (*a - *b).abs() < EPS);
-        if out.len() > 256 {
-            return Err("Spatial Boolean exceeds the station budget".into());
-        }
-        Ok(out)
+        (out.len() <= 256).then_some(out)
     }
 }

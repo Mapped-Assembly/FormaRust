@@ -38,17 +38,22 @@ pub(crate) struct Boundary {
 }
 impl Strip {
     // Integrate the oriented shoelace contribution of this moving edge.
-    // A cosine change of variable removes both square-root endpoint poles.
+    // A radical can have its pole just *outside* this strip when two
+    // walls almost touch. Tanh-sinh quadrature clusters samples at both
+    // ends, resolving that layer without changing the actual trim.
     fn flux(&self, y: P) -> f64 {
+        use std::f64::consts::FRAC_PI_2;
         let h = (self.hi - self.lo) * 0.5;
-        let step = std::f64::consts::PI / 512.;
+        let step = 1. / 16.;
         let mut sum = 0.;
-        for i in 1..512 {
-            let (s, c) = (step * i as f64).sin_cos();
-            let [a, b] = self.at(self.lo + h * (1. - c));
-            sum += if i % 2 == 0 { 2. } else { 4. } * dot(y, cross(a, b)) * s;
+        for k in -56..=56 {
+            let u = k as f64 * step;
+            let v = FRAC_PI_2 * u.sinh();
+            let weight = FRAC_PI_2 * u.cosh() / v.cosh().powi(2);
+            let [a, b] = self.at(self.lo + h * (1. + v.tanh()));
+            sum += weight * dot(y, cross(a, b));
         }
-        sum * h * step / 6.
+        sum * h * step * 0.5
     }
 }
 impl Boundary {

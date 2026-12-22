@@ -1,7 +1,7 @@
 import layout from './layout.html';
 import style from './style.css';
 import { viewport } from './view.js';
-import { bearing, cover, fourBar, freeform, manifold, threeAxis } from './example.js';
+import { bearing, clevis, cover, fourBar, freeform, manifold, threeAxis } from './example.js';
 
 const label = (k) => k[0].toUpperCase() + k.slice(1);
 const round = (x) => Math.round(x * 1000000) / 1000000;
@@ -1030,6 +1030,13 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
   $('sample').onclick = $('demo').onclick = () => {
     $('motion').value = 'inspection';
     commit({ op: 'load', nodes: bearing() }, 0, true);
+  };
+  $('clevis').onclick = () => {
+    if (commit({ op: 'load', nodes: clevis() }, 0, true)) {
+      $('motion').value = 'inspection';
+      autosave();
+      note('Clevis · set Pin holes to intersection to see the material removed from each arm.');
+    }
   };
   $('junction').onclick = () => {
     if (commit({ op: 'load', nodes: threeAxis() }, 0, true)) {
