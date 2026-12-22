@@ -24,6 +24,7 @@ fn binding(doc: &Design) -> String {
 #[test]
 fn closed_sewn_rims_corners_and_rails() {
     for name in [
+        "angled-tee",
         "equal-tee",
         "equal-cross",
         "reentrant",
@@ -375,4 +376,24 @@ fn branch_poles_and_split_owners_require_reselection() {
     let error = load(&mut doc, single).unwrap_err();
     assert!(error.contains("Reselect"), "{error}");
     assert_eq!(doc.step().unwrap(), before);
+}
+
+#[test]
+fn acute_saddle_checks_the_longer_bisector_before_editing() {
+    let mut doc = Design::default();
+    load(&mut doc, fixture("angled-tee")).unwrap();
+    let step = doc.step().unwrap();
+    let revision = doc.revision;
+    // At 60 degrees the long contact reaches (12 + 3) sqrt(3) > 25.
+    let error = apply(
+        &mut doc,
+        json!({"op":"set","id":6,"field":"/feature/radius","value":3}),
+    )
+    .unwrap_err();
+    assert!(
+        error.contains("Edge 500000") && error.contains("end cap"),
+        "{error}"
+    );
+    assert_eq!(doc.revision, revision);
+    assert_eq!(doc.step().unwrap(), step);
 }

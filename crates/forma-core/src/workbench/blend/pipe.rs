@@ -75,15 +75,10 @@ impl Joint {
             let v = sub(p, main.origin);
             norm(sub(v, mul(main.axis, dot(v, main.axis))))
         };
-        if main.r == branch.r {
-            let y = cross(main.axis, branch.axis);
-            if dot(main.axis, branch.axis).abs() > 1e-12
-                || dot(y, sub(branch.origin, main.origin)).abs() > 1e-10
-            {
-                return None;
-            }
-        }
-        if norm(cross(main.axis, branch.axis)) < 1e-4 {
+        let y = cross(main.axis, branch.axis);
+        if norm(y) < 1e-4
+            || (main.r == branch.r && dot(unit(y), sub(branch.origin, main.origin)).abs() > 1e-10)
+        {
             return None;
         }
         let mut arms = vec![];
@@ -269,7 +264,7 @@ impl Joint {
         }
         Ok(row)
     }
-    // The common tangencies of equal perpendicular cylinders split the
+    // The common tangencies of equal intersecting cylinders split the
     // intersection into two half ellipses per arm. Keep their endpoints
     // as single vertices. There is no circular trim of positive length there.
     fn equal(&self) -> bool {
@@ -277,7 +272,9 @@ impl Joint {
     }
     fn crossing(&self, arm: Tube) -> (P, f64) {
         let m = self.main;
-        let h = dot(sub(arm.origin, m.origin), m.axis);
+        let x = cross(unit(cross(m.axis, arm.axis)), m.axis);
+        let shift = dot(sub(m.origin, arm.origin), x) / dot(arm.axis, x);
+        let h = dot(sub(arm.at(shift), m.origin), m.axis);
         (m.at(h), h)
     }
     fn equal_section(&self, arm: Tube, r: f64, side: usize, t: f64) -> R<fit::Section> {
@@ -285,15 +282,21 @@ impl Joint {
         let (o, h) = self.crossing(arm);
         let len = dot(sub(arm.at(arm.len), o), arm.axis);
         let height = if side == 0 { h } else { m.len - h };
-        if len.min(height) <= m.r + r + EPS {
+        // In the axes' plane the centre lies on the angle bisector.
+        // Its largest projection along either axis is (R+r) cot(angle/2).
+        let z = mul(m.axis, if side == 0 { -1. } else { 1. });
+        let cosine = dot(z, arm.axis);
+        let sine = norm(cross(z, arm.axis));
+        let reach = (m.r + r) * (1. + cosine) / sine;
+        if len.min(height) <= reach + EPS {
             return Err(BAD.into());
         }
-        let z = mul(m.axis, if side == 0 { -1. } else { 1. });
-        let y = cross(m.axis, arm.axis);
+        let y = unit(cross(m.axis, arm.axis));
         let (s, c) = quarter_turns(t);
-        let n = add(mul(arm.axis, s), mul(y, c));
-        let b = add(mul(z, s), mul(y, c));
-        let center = add(o, mul(add(n, mul(z, s)), m.r + r));
+        let radial = |a, b| add(mul(sub(a, mul(b, cosine)), s / sine), mul(y, c));
+        let n = radial(arm.axis, z);
+        let b = radial(z, arm.axis);
+        let center = add(o, add(mul(n, m.r + r), mul(z, reach * s)));
         let p = sub(center, mul(n, r));
         let q = sub(center, mul(b, r));
         let mut row = vec![
@@ -346,8 +349,8 @@ impl Joint {
         }
         if let [arm] = self.arms.as_slice() {
             let (o, _) = self.crossing(*arm);
-            let y = cross(m.axis, arm.axis);
-            let back = mul(arm.axis, -1.);
+            let y = unit(cross(m.axis, arm.axis));
+            let back = cross(m.axis, y);
             for (a, b) in [(mul(y, -1.), back), (back, y)] {
                 for (side, end) in ends.iter_mut().enumerate() {
                     let edge = corner::circle(m.at(side as f64 * m.len), m.r, a, b);

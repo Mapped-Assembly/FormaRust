@@ -1,6 +1,6 @@
 # Selecting and regenerating edge blends
 
-In Studio, open one of the [22 editable designs](../fixtures/blends178).
+In Studio, open one of the [23 editable designs](../fixtures/blends178).
 Select the fillet in the tree and edit its radius. To pick a new target in
 3D, start a **Fillet** on the source solid and click a highlighted edge.
 A circular pick selects the entire tangent chain, including all four
@@ -32,6 +32,7 @@ fillet on a rim or spline result to see the remaining sharp edges.
 | cross | A branch passes through the trunk. Both saddles share one 2 mm law. |
 | passage | Cut a smaller connected tee from the outer tee, then round the outside and the bore. The 2 mm wall terminates in three annular ports. |
 | equal-tee | Two perpendicular cylinders of radius 12 mm meet at the middle of a 50 mm trunk. The 2 mm saddle terminates at two tangent points. |
+| angled-tee | Tilt the same tee to 60°. The longer contact reaches 14√3 mm along the trunk. A 3 mm radius overruns the 25 mm clearance. |
 | equal-cross | Extend the same branch through both sides of the trunk. All four half-ellipse contacts meet at the tangent points. |
 | reentrant | Extrude an L by 16 mm. Round the upright edges by 4 mm and the rims by 2 mm, including the concave corner. A 5 mm rim must fail. |
 | loop | Union two quadratic roofs over a 40 mm square. Round their closed circular intersection with a 2 mm section radius. |
@@ -104,12 +105,15 @@ junction, subtract a smaller coaxial union with matching end planes in
 fitted mode. Select **Pipe junction** to sew the two skins and annular ends.
 One constant radius applies to every saddle on that junction.
 
-For equal diameters, use perpendicular, intersecting axes. A terminating
+For equal diameters, use intersecting axes. A terminating
 branch starts on the trunk axis. The offset-cylinder intersection splits
 into half ellipses at two common tangencies. Each vanishing arc becomes
 a single vertex in the sewn shell. The verifier measures the circular
 sections away from these poles and checks the entire solid for closure
-and self-intersections.
+and self-intersections. For each angle θ between outgoing axes the
+contact extends (R + r) cot(θ/2) along both cylinders. Both ends must
+clear that distance. The angled tee reference integrates radial flux
+from the intersection over the retained cylinders and saddle.
 
 Use **Round all connected edges** on convex planar stock to roll a common
 ball around the full edge graph. Each supporting plane moves inward by
@@ -169,7 +173,7 @@ crossings. Closed contours must be star-shaped about the footprint
 center. A crossing that forks, turns tangent, disappears or crosses an
 outer boundary within the sweep needs a different decomposition. Folded
 sheet pairs remain outside this solver. Equal-diameter pipe axes must
-meet at right angles. Convex planar networks support at most 32 planes
+intersect. Convex planar networks support at most 32 planes
 and one radius. The two-radius option requires an uncut single polygon
 extrusion with at most 32 edges. Independently chosen per-edge radii on
 general concave solids remain open under #178.
@@ -202,7 +206,7 @@ python -I scripts/check-blends.py target/blends178
 
 The independent check requires one valid solid, a small-edge and
 self-intersection check, relative volume error under 1e-7, radius errors
-under 1e-7 mm and tangent sine under 1e-7 for analytic cases. The nine
+under 1e-7 mm and tangent sine under 1e-7 for analytic cases. The ten
 fitted surface and branch cases allow 2e-6 mm radius error and 2e-6
 tangent sine. Independent volumes use section integration, the parallel
 body formula for the rounded loft and projected area flux for the branch

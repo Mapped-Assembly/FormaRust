@@ -23,7 +23,7 @@ from OCP.gp import gp_Pnt, gp_Vec
 CASES = ("boss", "variable", "bore", "junction", "corner", "rail",
          "oblique", "ring-chain", "rail-chain", "ridge", "valley",
          "network", "crown", "trough", "tee", "cross", "passage",
-         "equal-tee", "equal-cross", "reentrant", "loop", "split")
+         "equal-tee", "equal-cross", "angled-tee", "reentrant", "loop", "split")
 TOL = 1e-7
 
 
@@ -71,6 +71,40 @@ def branch_volume(main: float, arm: float, count: int) -> float:
             d = du.Subtracted(normal.Scaled(normal.Dot(du))).Scaled(scale)
             delta += w*weight*((main+ball)*h-ball*normal.X())*a.Crossed(d).X()
     return math.pi*main**2*50+count*delta
+
+
+def angled_volume(angle: float) -> float:
+    """Use radial flux from the axes' intersection over the trimmed union.
+
+    Start with both complete cylinders. Each half ellipse removes a
+    strip from each cylinder, whose area follows by integrating its
+    sinusoidal axial length. Add the flux over the rolling-ball envelope
+    by integrating the unit contact directions between the two normals.
+    """
+    radius, ball = 12., 2.
+    inflated = radius+ball
+    total = math.pi*radius**2*(50+30)
+    nodes = list(quadrature())
+    sn, cs = math.sin(angle), math.cos(angle)
+    for side in (-1, 1):
+        reach = inflated*(1+side*cs)/sn
+        total -= 4*radius*radius*reach/3
+        for t, w in nodes:
+            s, c = math.sin(math.pi*t), math.cos(math.pi*t)
+            center = gp_Vec(inflated*s, inflated*c, side*reach*s)
+            rate = gp_Vec(inflated*c, -inflated*s, side*reach*c)
+            n, b = gp_Vec(s, c, 0), gp_Vec(-side*cs*s, c, side*sn*s)
+            dn, db = gp_Vec(c, -s, 0), gp_Vec(-side*cs*c, -s, side*sn*c)
+            for u, weight in nodes:
+                direction = n.Scaled(1-u).Added(b.Scaled(u))
+                normal = direction.Normalized()
+                scale = -ball/direction.Magnitude()
+                dv, du = dn.Scaled(1-u).Added(db.Scaled(u)), b.Subtracted(n)
+                a = dv.Subtracted(normal.Scaled(normal.Dot(dv))).Scaled(scale).Added(rate)
+                d = du.Subtracted(normal.Scaled(normal.Dot(du))).Scaled(scale)
+                area = a.Crossed(d).Magnitude()
+                total += math.pi*w*weight*(center.Dot(normal)-ball)*area/3
+    return total
 
 
 def graph(t: float, y: float, first: bool) -> tuple[float, float, float]:
@@ -175,6 +209,8 @@ def section_radius(a: gp_Pnt, b: gp_Pnt, c: gp_Pnt) -> float:
 
 def volume(name: str) -> float:
     """Integrate the removed or added quarter-round sections analytically."""
+    if name == "angled-tee":
+        return angled_volume(math.pi/3)
     if name in ("equal-tee", "equal-cross"):
         return branch_volume(12., 12., 2 if name == "equal-cross" else 1)
     if name in ("loop", "split"):
@@ -329,8 +365,15 @@ def check(path: Path, name: str) -> dict[str, Any]:
                     h, dx, dy = graph(t, pt.Y(), (name == "crown") == (v == 0))
                     assert abs(pt.Z()-h) < 2e-6
                     tangency.append(n.Crossed(gp_Vec(-dx, -dy, 1).Normalized()).Magnitude())
-    elif name in ("tee", "cross", "passage", "equal-tee", "equal-cross"):
-        equal = name.startswith("equal-")
+    elif name in ("tee", "cross", "passage", "equal-tee", "equal-cross", "angled-tee"):
+        equal = name.startswith(("equal-", "angled-"))
+        axis = gp_Vec(math.sqrt(.75), 0, .5) if name == "angled-tee" else gp_Vec(1, 0, 0)
+
+        def branch_radial(x: float, y: float, z: float) -> gp_Vec:
+            """Project onto the plane normal to the branch axis."""
+            pos = gp_Vec(x, y, z-25)
+            return pos.Subtracted(axis.Scaled(pos.Dot(axis)))
+
         samples: set[tuple[int, int]] = set()
         for s in splines:
             if s.UDegree() != 6 or s.VDegree() != 2:
@@ -354,16 +397,16 @@ def check(path: Path, name: str) -> dict[str, Any]:
                     cross.Crossed(ab).Scaled(ac.SquareMagnitude())).Scaled(.5/cross.SquareMagnitude()))
                 cx, cy, cz = center.Coord()
                 errors.extend((abs(center.Distance(a)-2), abs(math.hypot(cx, cy)-main-2),
-                               abs(math.hypot(cy, cz-25)-arm-2)))
+                               abs(branch_radial(cx, cy, cz).Magnitude()-arm-2)))
                 for v in (0., 1.):
                     pt, normal = sample(s, u, v)
                     x, y, z = pt.Coord()
-                    radial = gp_Vec(x, y, 0) if v == 0 else gp_Vec(0, y, z-25)
+                    radial = gp_Vec(x, y, 0) if v == 0 else branch_radial(x, y, z)
                     errors.append(abs(radial.Magnitude()-(main if v == 0 else arm)))
                     tangency.append(normal.Crossed(radial.Normalized()).Magnitude())
         expected = {"tee": {(12, 1)}, "cross": {(12, -1), (12, 1)},
                     "passage": {(12, 1), (10, 1)}}
-        assert samples == expected[name.removeprefix("equal-")], (name, samples)
+        assert samples == expected[name.removeprefix("equal-").removeprefix("angled-")], (name, samples)
 
     elif name in ("corner", "oblique"):
         ball, = [s.Sphere() for s in surfaces if s.GetType() == GeomAbs_Sphere]
@@ -452,7 +495,7 @@ def check(path: Path, name: str) -> dict[str, Any]:
                     if j in (0, 8):
                         target = gp_Vec(0, 0, 1) if abs(z-base) < TOL else gp_Vec(x/rho, y/rho, 0)
                         tangency.append(normal.Crossed(target).Magnitude())
-    tolerance = 2e-6 if name in ("crown", "trough", "tee", "cross", "passage", "equal-tee", "equal-cross", "loop", "split") else TOL
+    tolerance = 2e-6 if name in ("crown", "trough", "tee", "cross", "passage", "equal-tee", "equal-cross", "angled-tee", "loop", "split") else TOL
     assert all(math.isfinite(x) and x < tolerance for x in errors+tangency), (name, max(errors), max(tangency))
     return dict(case=name, valid_solid=True, self_intersection_check=True, faces=len(surfaces),
                 volume_mm3=props.Mass(), relative_volume_error=relative,
