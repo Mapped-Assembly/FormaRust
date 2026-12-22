@@ -97,6 +97,36 @@ impl Shell<'_> {
         self.edges.insert(k, (edge.clone(), u < v, index));
         Ok((edge, true))
     }
+    // The wall and its rational cap must share the same trim entity.
+    fn lifted(&mut self, e: Edge, p: &Patch) -> Result<(String, bool), String> {
+        let a = p.lift(e.a)?;
+        let b = p.lift(e.b)?;
+        let (u, v) = (key(a), key(b));
+        if u == v {
+            return Err("Collapsed roof edge".into());
+        }
+        let k = (u.min(v), u.max(v), key(e.at(0.5)));
+        let index = self.faces.len();
+        if let Some((id, dir, first)) = self.edges.get_mut(&k) {
+            if *first == usize::MAX || *dir == (u < v) || *first == index {
+                return Err("Invalid roof edge incidence".into());
+            }
+            self.adj[*first].push(index);
+            self.adj[index].push(*first);
+            *first = usize::MAX;
+            return Ok((id.clone(), false));
+        }
+        let net = crate::workbench::spline::intersection::window::rim(p, e)?;
+        let pts = net
+            .into_iter()
+            .map(|q| self.shape.world(q))
+            .collect::<Vec<_>>();
+        let curve = super::spatial::cubic(self.file, &pts);
+        let (x, y) = (self.vertex(a), self.vertex(b));
+        let edge = self.file.add(format!("EDGE_CURVE('',{x},{y},{curve},.T.)"));
+        self.edges.insert(k, (edge.clone(), u < v, index));
+        Ok((edge, true))
+    }
     fn rim(&mut self, e: Edge, z: f64) -> Result<(String, bool), String> {
         let at = |[x, y, _]: Point| [x, y, z];
         self.curve(
@@ -163,6 +193,17 @@ pub(super) fn emit(
     id: u32,
     patch: Option<&Skin>,
 ) -> Result<Vec<String>, String> {
+    if let Some(Skin::Arrangement(s)) = patch {
+        return Ok(arrangement(file, shape, id, s));
+    }
+    if let Some(Skin::Trimmed(t)) = patch {
+        return trimmed(file, shape, id, t);
+    }
+    let graph = match patch {
+        Some(Skin::Window(w)) => Some(&w.sheet),
+        Some(Skin::Roof(p)) if !p.level_rim() => Some(p),
+        _ => None,
+    };
     let (layers, mut caps) = shape.boundary()?;
     let taper = if let Some(Skin::Taper(w)) = patch {
         if layers.len() != 1 || layers[0].loops.len() != 1 || w.len() != layers[0].loops[0].len() {
@@ -200,12 +241,24 @@ pub(super) fn emit(
             let at = |p: Point, z| [p[0], p[1], z];
             let a = at(e.a, l.lo);
             let b = at(e.b, l.lo);
-            let d = at(top.a, l.hi);
-            let c = at(top.b, l.hi);
+            let d = if let Some(p) = graph {
+                p.lift(top.a)?
+            } else {
+                at(top.a, l.hi)
+            };
+            let c = if let Some(p) = graph {
+                p.lift(top.b)?
+            } else {
+                at(top.b, l.hi)
+            };
             let edges = [
                 s.rim(e, l.lo)?,
                 s.curve(b, c, None)?,
-                s.rim(top.reverse(), l.hi)?,
+                if let Some(p) = graph {
+                    s.lifted(top.reverse(), p)?
+                } else {
+                    s.rim(top.reverse(), l.hi)?
+                },
                 s.curve(d, a, None)?,
             ];
 
@@ -244,7 +297,11 @@ pub(super) fn emit(
                 let mut edges = vec![];
                 if cap.up {
                     for &e in w {
-                        edges.push(s.rim(e, cap.z)?)
+                        edges.push(if let Some(p) = graph {
+                            s.lifted(e, p)?
+                        } else {
+                            s.rim(e, cap.z)?
+                        })
                     }
                 } else {
                     for &e in w.iter().rev() {
@@ -257,7 +314,9 @@ pub(super) fn emit(
             let axes = s
                 .file
                 .frame(shape.world([0., 0., cap.z]), axis, shape.axes[0]);
-            let surface = if let Some(Skin::Roof(p)) = patch.filter(|_| cap.up) {
+            let surface = if let Some(p) = graph.filter(|_| cap.up) {
+                roof(s.file, shape, p)
+            } else if let Some(Skin::Roof(p)) = patch.filter(|_| cap.up) {
                 roof(s.file, shape, p)
             } else {
                 s.file.add(format!("PLANE('',{axes})"))
@@ -320,4 +379,297 @@ pub(super) fn emit(
         outer[0],
         voids.join(",")
     ))])
+}
+
+// Split each closed loop into four open splines. Both participating
+// rational surfaces reference the same STEP edges with opposite senses.
+fn trimmed(
+    file: &mut File,
+    shape: &Shape,
+    id: u32,
+    t: &crate::workbench::spline::intersection::Trimmed,
+) -> Result<Vec<String>, String> {
+    file.placement = Some(Placement {
+        axes: [[1., 0., 0.], [0., 1., 0.], [0., 0., 1.]],
+        origin: [0.; 3],
+    });
+    let mut s = Shell {
+        file,
+        shape,
+        vertices: BTreeMap::new(),
+        edges: BTreeMap::new(),
+        adj: vec![vec![]; 6],
+        faces: vec![],
+    };
+    let surfaces = t.sheets.each_ref().map(|p| roof(s.file, shape, p));
+    let mut rings = vec![];
+    for net in &t.curves {
+        let mut ring = vec![];
+        let n = (net.len() - 1) / 3 - usize::from(t.wall.is_some());
+        for j in 0..4 {
+            let pts = &net[3 * (j * n / 4)..=3 * ((j + 1) * n / 4)];
+            let a = s.vertex(pts[0]);
+            let b = s.vertex(pts[pts.len() - 1]);
+            if a == b {
+                return Err("Collapsed spline trim".into());
+            }
+            let world = pts.iter().map(|&p| shape.world(p)).collect::<Vec<_>>();
+            let c = super::spatial::cubic(s.file, &world);
+            ring.push(s.file.add(format!("EDGE_CURVE('',{a},{b},{c},.T.)")));
+        }
+        rings.push(ring);
+    }
+    let side = |file: &mut File, i: usize, bounds: Vec<String>, up: bool| {
+        let sense = if up { "T" } else { "F" };
+        file.add(format!(
+            "ADVANCED_FACE('Feature {} roof',({}),{},.{sense}.)",
+            t.ids[i],
+            bounds.join(","),
+            surfaces[i]
+        ))
+    };
+    let mut shell_faces = vec![];
+    let mut solids = vec![];
+    let solid = |file: &mut File, faces: &[String]| {
+        let shell = file.add(format!("CLOSED_SHELL('',({}))", faces.join(",")));
+        file.add(format!("MANIFOLD_SOLID_BREP('Part {id}',{shell})"))
+    };
+    let mut holes = vec![];
+    for ring in &rings {
+        let mut pos = ring.iter().map(|e| (e.as_str(), true)).collect::<Vec<_>>();
+        let mut neg = ring
+            .iter()
+            .rev()
+            .map(|e| (e.as_str(), false))
+            .collect::<Vec<_>>();
+        if let Some(wall) = &t.wall {
+            let (a, b) = (wall[0][0], *wall[0].last().unwrap());
+            let (x, y) = (s.vertex(a), s.vertex(b));
+            let [top, bottom] = wall.each_ref().map(|net| {
+                let pts = net.iter().map(|&p| shape.world(p)).collect::<Vec<_>>();
+                let curve = super::spatial::cubic(s.file, &pts);
+                s.file.add(format!("EDGE_CURVE('',{x},{y},{curve},.T.)"))
+            });
+            pos.push((&top, true));
+            neg.push((&bottom, false));
+            let up = s.file.bound(&pos, true, false);
+            let down = s.file.bound(&neg, true, false);
+            let rim = s.file.bound(&[(&bottom, true), (&top, false)], true, false);
+            let dir = sub(shape.world(b), shape.world(a));
+            let axes = s.file.frame(shape.world(a), cross(dir, shape.axes[2]), dir);
+            let plane = s.file.add(format!("PLANE('',{axes})"));
+            let face = s.file.add(format!(
+                "ADVANCED_FACE('Feature {} wall',({rim}),{plane},.T.)",
+                t.ids[2]
+            ));
+            let upper = side(s.file, 0, vec![up], true);
+            let lower = side(s.file, 1, vec![down], false);
+            solids.push(solid(s.file, &[upper, lower, face]));
+            continue;
+        }
+        let up = s.file.bound(&pos, !t.band, false);
+        let down = s.file.bound(&neg, t.outer.is_none(), false);
+        match t.outer {
+            None => {
+                let a = side(s.file, 0, vec![up], true);
+                let b = side(s.file, 1, vec![down], false);
+                solids.push(solid(s.file, &[a, b]));
+            }
+            Some(o) => {
+                if !t.band {
+                    shell_faces.push(side(s.file, 1 - o, vec![up.clone()], true))
+                }
+                holes.push((down, up));
+            }
+        }
+    }
+    if let Some(o) = t.outer {
+        let [x, y, _, _] = t.sheets[0].net[0][0];
+        let h = t.sheets[o].net[0][0][2];
+        let end = t.sheets[0].net.last().unwrap().last().unwrap();
+        let (u, v) = (end[0], end[1]);
+        let low = if t.band { t.sheets[1].net[0][0][2] } else { 0. };
+        let points = [[x, y, low], [u, y, low], [u, v, low], [x, v, low]];
+        for j in 0..4 {
+            let (a, b) = (points[j], points[(j + 1) % 4]);
+            let c = [b[0], b[1], h];
+            let d = [a[0], a[1], h];
+            let edges = vec![
+                s.curve(a, b, None)?,
+                s.curve(b, c, None)?,
+                s.curve(c, d, None)?,
+                s.curve(d, a, None)?,
+            ];
+            let dir = sub(shape.world(b), shape.world(a));
+            let axes = s.file.frame(shape.world(a), cross(dir, shape.axes[2]), dir);
+            let plane = s.file.add(format!("PLANE('',{axes})"));
+            s.face(vec![edges], plane, true);
+        }
+        for wall in &s.faces {
+            shell_faces.push(wall.emit(s.file, false))
+        }
+        for top in [true, false] {
+            let mut ring = vec![];
+            for j in 0..4 {
+                let (mut a, mut b) = (points[j], points[(j + 1) % 4]);
+                if top {
+                    a[2] = h;
+                    b[2] = h;
+                    ring.push(s.curve(a, b, None)?)
+                } else {
+                    ring.insert(0, s.curve(b, a, None)?)
+                }
+            }
+            // Both caps share vertices with the walls but no edges with
+            // each other. Reserve a separate incidence index for each.
+            s.face(vec![], String::new(), true);
+            let mut bounds = vec![s.file.bound(
+                &ring
+                    .iter()
+                    .map(|(e, d)| (e.as_str(), *d))
+                    .collect::<Vec<_>>(),
+                true,
+                false,
+            )];
+            if top || t.band {
+                bounds.extend(
+                    holes
+                        .iter()
+                        .map(|(a, b)| if top { a.clone() } else { b.clone() }),
+                );
+                shell_faces.push(side(s.file, if top { o } else { 1 }, bounds, top));
+            } else {
+                let axes = s.file.frame(
+                    shape.world(points[0]),
+                    shape.axes[2].map(|v| -v),
+                    shape.axes[0],
+                );
+                let plane = s.file.add(format!("PLANE('',{axes})"));
+                shell_faces.push(
+                    s.file
+                        .add(format!("ADVANCED_FACE('',({}),{plane},.T.)", bounds[0])),
+                );
+            }
+        }
+        if s.edges.values().any(|e| e.2 != usize::MAX) {
+            return Err("Open spline shell".into());
+        }
+        solids.push(solid(s.file, &shell_faces))
+    }
+    s.file.placement = None;
+    Ok(solids)
+}
+
+fn arrangement(
+    file: &mut File,
+    shape: &Shape,
+    id: u32,
+    s: &crate::workbench::spline::intersection::arrange::Boundary,
+) -> Vec<String> {
+    file.placement = Some(Placement {
+        axes: [[1., 0., 0.], [0., 1., 0.], [0., 0., 1.]],
+        origin: [0.; 3],
+    });
+    let vertices = s
+        .points
+        .iter()
+        .map(|&p| {
+            let point = file.point(shape.world(p));
+            file.add(format!("VERTEX_POINT('',{point})"))
+        })
+        .collect::<Vec<_>>();
+    let edges = s
+        .edges
+        .iter()
+        .map(|edge| {
+            let pts = edge.net.iter().map(|&p| shape.world(p)).collect::<Vec<_>>();
+            let c = if pts.len() == 2 {
+                let p = file.point(pts[0]);
+                let d = file.unit_direction(sub(pts[1], pts[0]));
+                let v = file.add(format!("VECTOR('',{d},1.)"));
+                file.add(format!("LINE('',{p},{v})"))
+            } else {
+                super::spatial::cubic(file, &pts)
+            };
+            file.add(format!(
+                "EDGE_CURVE('',{},{},{c},.T.)",
+                vertices[edge.ends[0]], vertices[edge.ends[1]]
+            ))
+        })
+        .collect::<Vec<_>>();
+    let mut surfaces = BTreeMap::new();
+    let mut faces = vec![];
+    for (k, f) in s.faces.iter().enumerate() {
+        let inner = s.holes.iter().flatten().any(|v| v.contains(&k));
+        let surf = &s.supports[f.surface];
+        let geometry = surfaces.entry(f.surface).or_insert_with(|| {
+            let world = |q| shape.world(surf.world(q));
+            if let Some(sheet) = &surf.sheet {
+                let mut patch = sheet.clone();
+                for [x, y, z, _] in patch.net.iter_mut().flatten() {
+                    [*x, *y, *z] = surf.world([*x, *y, *z]);
+                }
+                roof(file, shape, &patch)
+            } else {
+                let o = world([0.; 3]);
+                let axes = file.frame(o, sub(world([0., 0., 1.]), o), sub(world([1., 0., 0.]), o));
+                if surf.radius > 0. {
+                    file.add(format!(
+                        "CYLINDRICAL_SURFACE('',{axes},{:.16E})",
+                        surf.radius
+                    ))
+                } else {
+                    file.add(format!("PLANE('',{axes})"))
+                }
+            }
+        });
+        let rings = f
+            .rings
+            .iter()
+            .enumerate()
+            .map(|(i, ring)| {
+                let refs = ring
+                    .iter()
+                    .map(|&(e, up)| (edges[e].as_str(), up))
+                    .collect::<Vec<_>>();
+                file.bound(&refs, i == 0, inner)
+            })
+            .collect::<Vec<_>>();
+        let sense = if f.up != inner { "T" } else { "F" };
+        faces.push(file.add(format!(
+            "ADVANCED_FACE('Feature {} face {}',({}),{geometry},.{sense}.)",
+            surf.id,
+            surf.index,
+            rings.join(",")
+        )));
+    }
+    file.placement = None;
+    let shell = |file: &mut File, group: &[usize]| {
+        let refs = group
+            .iter()
+            .map(|&k| faces[k].as_str())
+            .collect::<Vec<_>>()
+            .join(",");
+        file.add(format!("CLOSED_SHELL('',({refs}))"))
+    };
+    s.shells
+        .iter()
+        .zip(&s.holes)
+        .map(|(outer, holes)| {
+            let h = shell(file, outer);
+            if holes.is_empty() {
+                file.add(format!("MANIFOLD_SOLID_BREP('Part {id}',{h})"))
+            } else {
+                let voids = holes
+                    .iter()
+                    .map(|group| {
+                        let inner = shell(file, group);
+                        file.add(format!("ORIENTED_CLOSED_SHELL('',*,{inner},.F.)"))
+                    })
+                    .collect::<Vec<_>>()
+                    .join(",");
+                file.add(format!("BREP_WITH_VOIDS('Part {id}',{h},({voids}))"))
+            }
+        })
+        .collect()
 }

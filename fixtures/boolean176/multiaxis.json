@@ -1,0 +1,13 @@
+{
+  "scales": [0.1, 1, 10],
+  "length_mm": 100,
+  "orthogonal_radii_mm": [10, 10, 10],
+  "unequal_radii_mm": [13, 8, 6],
+  "third_axis": {"pitch": 68, "yaw": 71, "center_mm": [3, 2, 4]},
+  "block_mm": [60, 44, 40],
+  "block_bores_mm": [10, 8, 6],
+  "reference": "Centered orthogonal equal cylinders share 8*(2-sqrt(2))*r^3. Inclusion-exclusion with 16*r^3/3 for each pair gives the union. Use independent OCCT operations for offset and unequal cases.",
+  "native_relative": 1e-8,
+  "step_relative": 1e-5,
+  "trim_mm": 1e-6
+}

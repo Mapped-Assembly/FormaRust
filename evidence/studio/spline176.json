@@ -1,0 +1,289 @@
+{
+  "chromium": "143.0.7499.0",
+  "network_attempts": 0,
+  "page_errors": 0,
+  "rejected_exact_edit_preserved_step": true,
+  "preview_step_identical": true,
+  "spline_edit_undo_identical": true,
+  "contact_rollback_identical": true,
+  "limits": {
+    "scales": [
+      0.1,
+      1,
+      10
+    ],
+    "angles_deg": [
+      90,
+      37
+    ],
+    "radius_mm": 10,
+    "length_mm": 100,
+    "trim_mm": 1e-06,
+    "native_relative": 1e-08,
+    "step_relative": 1e-05,
+    "preview_steps": [
+      8,
+      32
+    ],
+    "reference": "Equal radii with centered axes and clear caps have common volume 16*r^3/(3*sin(angle)). For finite or offset cases compare with independent OCCT operations on the original primitives. Each STEP edge must have exactly two opposite uses."
+  },
+  "cases": {
+    "roof-cut": {
+      "quality": "fitted",
+      "solids": 1,
+      "native": 988.8398278939314,
+      "wasm": 988.8398278939314,
+      "reference": 988.8398279268481,
+      "native_step": {
+        "volume": 988.8397116614027,
+        "paired_edges": 4,
+        "max_sampled_gap_mm": 3.0215735396351765e-08
+      },
+      "wasm_step": {
+        "volume": 988.8397116614027,
+        "paired_edges": 4,
+        "max_sampled_gap_mm": 3.0215735396351765e-08
+      }
+    },
+    "roof-intersect": {
+      "quality": "fitted",
+      "solids": 1,
+      "native": 10566.715727661642,
+      "wasm": 10566.715727661642,
+      "reference": 10566.715727628709,
+      "native_step": {
+        "volume": 10566.715843707569,
+        "paired_edges": 16,
+        "max_sampled_gap_mm": 3.0215735396351765e-08
+      },
+      "wasm_step": {
+        "volume": 10566.715843707569,
+        "paired_edges": 16,
+        "max_sampled_gap_mm": 3.0215735396351765e-08
+      }
+    },
+    "roof-union": {
+      "quality": "fitted",
+      "solids": 1,
+      "native": 13077.728716782796,
+      "wasm": 13077.728716782796,
+      "reference": 13077.728716815736,
+      "native_step": {
+        "volume": 13077.728600737668,
+        "paired_edges": 16,
+        "max_sampled_gap_mm": 3.0215735396351765e-08
+      },
+      "wasm_step": {
+        "volume": 13077.728600737668,
+        "paired_edges": 16,
+        "max_sampled_gap_mm": 3.0215735396351765e-08
+      }
+    },
+    "annular": {
+      "quality": "fitted",
+      "solids": 1,
+      "native": 1522.173161227224,
+      "wasm": 1522.173161227224,
+      "reference": 1522.1731612601802,
+      "native_step": {
+        "volume": 1522.173045183256,
+        "paired_edges": 16,
+        "max_sampled_gap_mm": 3.021573362780829e-08
+      },
+      "wasm_step": {
+        "volume": 1522.173045183256,
+        "paired_edges": 16,
+        "max_sampled_gap_mm": 3.021573362780829e-08
+      }
+    },
+    "tangent": {
+      "quality": "exact",
+      "solids": 1,
+      "native": 11555.555555555575,
+      "wasm": 11555.555555555575,
+      "reference": 11555.555555555557,
+      "native_step": {
+        "volume": 11555.555555555551,
+        "paired_edges": 12
+      },
+      "wasm_step": {
+        "volume": 11555.555555555551,
+        "paired_edges": 12
+      }
+    },
+    "coincident": {
+      "quality": "exact",
+      "solids": 1,
+      "native": 11555.555555555575,
+      "wasm": 11555.555555555575,
+      "reference": 11555.555555555557,
+      "native_step": {
+        "volume": 11555.555555555551,
+        "paired_edges": 12
+      },
+      "wasm_step": {
+        "volume": 11555.555555555551,
+        "paired_edges": 12
+      }
+    },
+    "plane": {
+      "quality": "fitted",
+      "solids": 1,
+      "native": 521.693231567662,
+      "wasm": 521.693231567662,
+      "reference": 521.6932315369073,
+      "native_step": {
+        "volume": 521.6931080841563,
+        "paired_edges": 4,
+        "max_sampled_gap_mm": 2.9680746476863073e-08
+      },
+      "wasm_step": {
+        "volume": 521.6931080841563,
+        "paired_edges": 4,
+        "max_sampled_gap_mm": 2.9680746476863073e-08
+      }
+    },
+    "weighted": {
+      "quality": "fitted",
+      "solids": 1,
+      "native": 14795.303160293453,
+      "wasm": 14795.303160293453,
+      "reference": 14795.30316011931,
+      "reference_source": "independent OCCT Boolean on untrimmed operands",
+      "native_step": {
+        "volume": 14795.303019354948,
+        "paired_edges": 16,
+        "max_sampled_gap_mm": 4.7866628534755426e-08
+      },
+      "wasm_step": {
+        "volume": 14795.303019354948,
+        "paired_edges": 16,
+        "max_sampled_gap_mm": 4.7866628534755426e-08
+      }
+    },
+    "weighted-cut": {
+      "quality": "fitted",
+      "solids": 1,
+      "native": 587.8022282318162,
+      "wasm": 587.8022282318162,
+      "reference": 587.802228064475,
+      "reference_source": "independent OCCT Boolean on untrimmed operands",
+      "native_step": {
+        "volume": 587.802090419704,
+        "paired_edges": 4,
+        "max_sampled_gap_mm": 4.7866628534755426e-08
+      },
+      "wasm_step": {
+        "volume": 587.802090419704,
+        "paired_edges": 4,
+        "max_sampled_gap_mm": 4.7866628534755426e-08
+      }
+    },
+    "tilted": {
+      "quality": "fitted",
+      "solids": 1,
+      "native": 146.0495167393352,
+      "wasm": 146.0495167393352,
+      "reference": 146.04951508464484,
+      "reference_source": "independent OCCT Boolean on untrimmed operands",
+      "native_step": {
+        "volume": 146.0494942494426,
+        "paired_edges": 4,
+        "max_sampled_gap_mm": 2.3758875874663418e-08
+      },
+      "wasm_step": {
+        "volume": 146.0494942494426,
+        "paired_edges": 4,
+        "max_sampled_gap_mm": 2.3758875874663418e-08
+      }
+    },
+    "double": {
+      "quality": "fitted",
+      "solids": 2,
+      "native": 234.99952344583022,
+      "wasm": 234.99952344583022,
+      "reference": 234.9995250154145,
+      "reference_source": "independent OCCT Boolean on untrimmed operands",
+      "native_step": {
+        "volume": 234.99948847296815,
+        "paired_edges": 8,
+        "max_sampled_gap_mm": 3.673490237866605e-08
+      },
+      "wasm_step": {
+        "volume": 234.99948847296815,
+        "paired_edges": 8,
+        "max_sampled_gap_mm": 3.673490237866605e-08
+      }
+    },
+    "micro": {
+      "quality": "bounded",
+      "solids": 1,
+      "native": 2.433466394277433e-09,
+      "wasm": 2.433466394277433e-09,
+      "reference": 2.43346639442839e-09,
+      "native_step": {
+        "volume": 2.4334575020685066e-09,
+        "paired_edges": 6
+      },
+      "wasm_step": {
+        "volume": 2.4334575020685066e-09,
+        "paired_edges": 6
+      }
+    },
+    "point": {
+      "quality": "exact",
+      "solids": 2,
+      "native": 42725.66008882118,
+      "wasm": 42725.660088821176,
+      "reference": 42725.66008882118,
+      "native_step": {
+        "volume": 42725.660088821176,
+        "paired_edges": 28
+      },
+      "wasm_step": {
+        "volume": 42725.660088821176,
+        "paired_edges": 28
+      }
+    },
+    "contact": {
+      "quality": "exact",
+      "solids": 1,
+      "native": 31415.926535897932,
+      "wasm": 31415.926535897925,
+      "reference": 31415.926535897932,
+      "native_step": {
+        "volume": 31415.926535897925,
+        "paired_edges": 14
+      },
+      "wasm_step": {
+        "volume": 31415.926535897925,
+        "paired_edges": 14
+      }
+    },
+    "gap": {
+      "quality": "exact",
+      "solids": 2,
+      "native": 42725.66008882118,
+      "wasm": 42725.66008882118,
+      "reference": 42725.66008882118,
+      "native_step": {
+        "volume": 42725.660088821176,
+        "paired_edges": 28
+      },
+      "wasm_step": {
+        "volume": 42725.660088821176,
+        "paired_edges": 28
+      }
+    }
+  },
+  "Spline-Pair": {
+    "volume": 14795.303019354948,
+    "paired_edges": 16,
+    "max_sampled_gap_mm": 4.7866628534755426e-08
+  },
+  "Spline-Cut": {
+    "volume": 587.802090419704,
+    "paired_edges": 4,
+    "max_sampled_gap_mm": 4.7866628534755426e-08
+  }
+}

@@ -180,3 +180,95 @@ export function manifold() {
     },
   ];
 }
+
+// Three communicating bores in a single rounded billet.
+export function threeAxis() {
+  const nodes = [
+    { id: 1, name: 'Billet sketch', feature: { kind: 'rectangle', x: 0, y: 0, width: 60, height: 44 } },
+    { id: 2, name: 'Stock', feature: { kind: 'extrude', profile: 1, height: 40 }, pose: { z: -20 } },
+    { id: 3, name: 'Corner radii', feature: { kind: 'fillet', body: 2, radius: 6, corner: 0 } },
+  ];
+  for (const [axis, radius, pose] of [
+    ['Z', 10, { z: -50 }],
+    ['X', 8, { pitch: 90, x: -50 }],
+    ['Y', 6, { pitch: 90, yaw: 90, y: -50 }],
+  ]) {
+    const id = nodes.length + 1;
+    nodes.push(
+      { id, name: axis + ' bore radius', feature: { kind: 'circle', radius, x: 0, y: 0 } },
+      {
+        id: id + 1,
+        name: axis + ' drill',
+        feature: { kind: 'extrude', profile: id, height: 100 },
+        pose,
+      },
+      {
+        id: id + 2,
+        name: axis + ' through cut',
+        feature: {
+          kind: 'boolean',
+          left: id - 1,
+          right: id + 1,
+          mode: 'cut',
+          exact: axis === 'Z',
+          ...(axis === 'Z' ? {} : { preview_steps: 24 }),
+        },
+      },
+    );
+  }
+  return nodes;
+}
+
+// A pin drill crosses both arms of a fork with a semicircular slot end.
+export function clevis() {
+  const pitch = 82;
+  const a = (pitch * Math.PI) / 180;
+  const segments = [
+    [60, 0], [44, 90], [20, 180], [24, -90], [20, 180, -180], [24, 90], [20, 180],
+  ].map(([length, angle, sweep = 0]) => ({ length, angle, sweep }));
+  return [
+    { id: 1, name: 'Fork outline', feature: { kind: 'path', x: -30, y: -22, segments, closing: 0 } },
+    { id: 2, name: 'Fork stock', feature: { kind: 'extrude', profile: 1, height: 24 }, pose: { z: -12 } },
+    { id: 3, name: 'Pin radius', feature: { kind: 'circle', x: 0, y: 0, radius: 4 } },
+    {
+      id: 4,
+      name: 'Pin drill',
+      feature: { kind: 'extrude', profile: 3, height: 100 },
+      pose: { pitch, x: -50 * Math.sin(a), y: 10, z: -50 * Math.cos(a) },
+    },
+    {
+      id: 5,
+      name: 'Pin holes',
+      feature: { kind: 'boolean', mode: 'cut', left: 2, right: 4, exact: true, preview_steps: 24 },
+    },
+  ];
+}
+
+// Two rational surfaces with independent degrees and control weights.
+export function splinePair() {
+  const roof = (id, name, degree, rim, height, weight, tilt) => {
+    const axis = { degree, knots: [...Array(degree + 1).fill(0), ...Array(degree + 1).fill(1)] };
+    const points = Array.from({ length: degree + 1 }, (_, i) => i);
+    const net = points.map((i) =>
+      points.map((j) => {
+        const edge = i === 0 || j === 0 || i === degree || j === degree;
+        return [
+          40 * (i / degree - 0.5),
+          40 * (j / degree - 0.5),
+          edge ? rim : height + tilt * i - 0.5 * tilt * j,
+          edge ? 1 : weight,
+        ];
+      }),
+    );
+    return { id, name, feature: { kind: 'nurbs', patch: { u: axis, v: axis, net, steps: 16 } } };
+  };
+  return [
+    roof(1, 'Quadratic crown', 2, 5, 22, 1.31, 0),
+    roof(2, 'Cubic recess', 3, 10, 4, 0.88, 1.7),
+    {
+      id: 3,
+      name: 'Shared spline trim',
+      feature: { kind: 'boolean', left: 1, right: 2, mode: 'union', exact: false, preview_steps: 48 },
+    },
+  ];
+}

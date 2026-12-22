@@ -1,0 +1,13 @@
+{
+  "width_mm": 60,
+  "depth_mm": 44,
+  "thickness_mm": 24,
+  "slot_width_mm": 20,
+  "slot_depth_mm": 24,
+  "pin_radius_mm": 4,
+  "pitch_deg": 82,
+  "pin_y_mm": 10,
+  "pin_length_mm": 100,
+  "overlap_mm": [0.1, 0.01, 0.001, 0.0001],
+  "removal_relative": 0.001
+}
