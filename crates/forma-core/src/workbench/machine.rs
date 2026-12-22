@@ -145,6 +145,9 @@ impl Design {
     pub fn machine(&self, motion: &str) -> R<String> {
         let motion = motion_type(motion)?;
         let scene = build(&self.nodes)?;
+        if scene.solver.is_some() && !matches!(motion, Motion::Inspection) {
+            return Err("Use rigid inspection for simultaneous assembly constraints. Dynamic joint conversion is unavailable.".into());
+        }
         if !scene.clashes.is_empty() {
             return Err("Resolve interference before simulation".into());
         }
@@ -205,7 +208,7 @@ impl Design {
         bodies.sort_by_key(|b| meta[&b.id].0);
         let shapes: Vec<_> = bodies
             .iter()
-            .map(|b| (b.id, &b.mesh, b.shape.as_ref()))
+            .map(|b| (b.id, &b.mesh, b.shape.as_ref(), b.patch.as_ref()))
             .collect();
         let bundle = step::mixed(&shapes)?;
         let mut files = BTreeMap::new();
@@ -214,7 +217,10 @@ impl Design {
         for (i, b) in bodies.iter().enumerate() {
             let (_, name, alloy) = &meta[&b.id];
             let solid = step::mixed(&shapes[i..=i])?;
-            if solid.matches("MANIFOLD_SOLID_BREP(").count() != 1 {
+            if solid.matches("MANIFOLD_SOLID_BREP(").count()
+                + solid.matches("BREP_WITH_VOIDS(").count()
+                != 1
+            {
                 return Err(format!("Body #{} contains disconnected shells", b.id));
             }
             hashes.push(digest(solid.as_bytes()));

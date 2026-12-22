@@ -254,14 +254,14 @@ fn circle_arrangement_conserves_material() {
 }
 
 fn roundtrip(s: &kernel::Solid) {
-    let step = crate::guided::cad::step::mixed(&[(1, &s.mesh().unwrap(), Some(s))]).unwrap();
+    let step = crate::guided::cad::step::mixed(&[(1, &s.mesh().unwrap(), Some(s), None)]).unwrap();
     let doc: Value = serde_json::from_str(&Design::import_step(&step).unwrap()).unwrap();
     let restored = scene(doc["nodes"].clone()).unwrap();
     assert_eq!(restored.bodies.len(), 1);
     close(restored.bodies[0].analytic_volume.unwrap(), s.volume());
     let shape = restored.bodies[0].shape.as_ref().unwrap();
     let back =
-        crate::guided::cad::step::mixed(&[(1, &shape.mesh().unwrap(), Some(shape))]).unwrap();
+        crate::guided::cad::step::mixed(&[(1, &shape.mesh().unwrap(), Some(shape), None)]).unwrap();
     assert_eq!(
         step.matches("CYLINDRICAL_SURFACE(").count(),
         back.matches("CYLINDRICAL_SURFACE(").count()
@@ -328,7 +328,7 @@ fn unsupported_step_is_rejected() {
     d.edit(0, &json!({"op":"load","nodes":block()}).to_string(), false)
         .unwrap();
     let text = d.step().unwrap();
-    assert!(Design::import_step(&text.replace("SI_UNIT(.MILLI.", "SI_UNIT(.CENTI.")).is_err());
+    assert!(Design::import_step(&text.replace("SI_UNIT(.MILLI.", "SI_UNIT(.INVALID.")).is_err());
     assert!(Design::import_step(&text.replace("PLANE(", "B_SPLINE_SURFACE(")).is_err());
     assert!(
         Design::import_step(&text.replacen("VERTEX_POINT('',#", "VERTEX_POINT('',#999999", 1))
@@ -340,7 +340,116 @@ fn unsupported_step_is_rejected() {
     let mut tool = kernel::Solid::extrude(kernel::circle(2., true), 3.).unwrap();
     tool.origin[2] = 1.;
     let cavity = stock.boolean(&tool, Mode::Cut).unwrap();
-    assert!(
-        crate::guided::cad::step::mixed(&[(2, &cavity.mesh().unwrap(), Some(&cavity))]).is_err()
+    roundtrip(&cavity);
+}
+
+#[test]
+fn variable_blends_and_exact_boolean_guard() {
+    let mut v = block();
+    v.as_array_mut().unwrap().push(
+        json!({"id":3,"feature":{"kind":"fillet","body":2,"radius":1.,"end_radius":4.,"corner":0}}),
     );
+    let s = scene(v.clone()).unwrap();
+    let exact = 1920. - 8. * (4. - std::f64::consts::PI) * 7.;
+    assert!((s.bodies[0].volume - exact).abs() < 0.25);
+    v[2]["feature"]["end_radius"] = json!(20.);
+    assert!(scene(v).is_err());
+    let v = json!([
+        {"id":1,"feature":{"kind":"circle","x":0,"y":0,"radius":6}},
+        {"id":2,"feature":{"kind":"extrude","profile":1,"height":20}},
+        {"id":3,"feature":{"kind":"extrude","profile":1,"height":20},"pose":{"pitch":37}},
+        {"id":4,"feature":{"kind":"boolean","mode":"cut","left":2,"right":3,"exact":true}}
+    ]);
+    assert!(scene(v).err().unwrap().contains("Exact Boolean"));
+}
+
+#[test]
+fn closed_loop_reports_mobility_and_rejects_conflicting_drive() {
+    let mut v = json!([{"id":1,"feature":{"kind":"rectangle","x":0,"y":0,"width":3,"height":3}}]);
+    for (id, x, y, angle) in [
+        (2, 0, 0, 0),
+        (3, -14, 10, 48),
+        (4, 26, 10, 56),
+        (5, 10, 19, 3),
+    ] {
+        v.as_array_mut().unwrap().push(json!({"id":id,"feature":{"kind":"extrude","profile":1,"height":3},"pose":{"x":x,"y":y,"yaw":angle}}));
+    }
+    let pin = |a, b, x, y| json!({"kind":"revolute","a":a,"b":b,"p":[x,0,0],"q":[y,0,0]});
+    let drive = |value| json!({"kind":"angle","a":2,"b":3,"u":[1,0,0],"v":[1,0,0],"value":value});
+    let pins = vec![
+        pin(2, 3, -20, -10),
+        pin(2, 4, 20, -10),
+        pin(3, 5, 10, -20),
+        pin(4, 5, 10, 20),
+    ];
+    v.as_array_mut()
+        .unwrap()
+        .push(json!({"id":6,"feature":{"kind":"assembly","grounded":[2],"constraints":pins}}));
+    assert_eq!(json!(scene(v.clone()).unwrap())["solver"]["dof"], 1);
+    v[5]["feature"]["constraints"]
+        .as_array_mut()
+        .unwrap()
+        .push(drive(65));
+    for _ in 0..2 {
+        let s = scene(v.clone()).unwrap();
+        let r = json!(&s.solver);
+        assert_eq!(r["dof"], 0);
+        let p = centre(s.bodies[3].bounds);
+        close(p[0], 20. * 65f64.to_radians().cos());
+        close(p[1], 20. * 65f64.to_radians().sin());
+        v[5]["feature"]["constraints"]
+            .as_array_mut()
+            .unwrap()
+            .reverse();
+    }
+    let mut doc = Design::default();
+    doc.edit(0, &json!({"op":"load","nodes":v}).to_string(), false)
+        .unwrap();
+    let step = doc.step().unwrap();
+    v[5]["feature"]["constraints"]
+        .as_array_mut()
+        .unwrap()
+        .push(drive(30));
+    let error = doc
+        .edit(1, &json!({"op":"load","nodes":v}).to_string(), false)
+        .unwrap_err();
+    assert!(error.contains("Unsolved constraints"));
+    assert_eq!(doc.step().unwrap(), step);
+    assert_eq!(doc.revision, 1);
+}
+
+#[test]
+fn rotated_spline_roundtrip_and_invalid_net() {
+    let mut net = vec![];
+    for x in 0..3 {
+        let mut row = vec![];
+        for y in 0..3 {
+            row.push([
+                x as f64 * 10.,
+                y as f64 * 8.,
+                if x == 1 && y == 1 { 20. } else { 6. },
+                1.,
+            ]);
+        }
+        net.push(row)
+    }
+    let axis = json!({"degree":2,"knots":[0,0,0,1,1,1]});
+    let mut nodes = json!([{"id":1,"pose":{"yaw":25,"pitch":52,"roll":13,"x":-5,"y":12,"z":2},"feature":{"kind":"nurbs","patch":{"u":axis,"v":axis,"net":net,"steps":24}}}]);
+    let mut doc = Design::default();
+    doc.edit(0, &json!({"op":"load","nodes":nodes}).to_string(), false)
+        .unwrap();
+    let step = doc.step().unwrap();
+    let restored: Value = serde_json::from_str(&Design::import_step(&step).unwrap()).unwrap();
+    let before = scene(nodes.clone()).unwrap();
+    let after = scene(restored["nodes"].clone()).unwrap();
+    for (a, b) in before.bodies[0]
+        .mesh
+        .iter()
+        .flatten()
+        .zip(after.bodies[0].mesh.iter().flatten())
+    {
+        assert!(norm(sub(*a, *b)) < EPS)
+    }
+    nodes[0]["feature"]["patch"]["net"][1][1][3] = json!(-1);
+    assert!(scene(nodes).is_err())
 }

@@ -199,7 +199,7 @@ fn wall(m: &mut Mesh, a: P, b: P, c: P, d: P) {
         m.extend([vec![a, b, c], vec![a, c, d]])
     }
 }
-fn skin(rings: &[Face]) -> R<Mesh> {
+pub(super) fn skin(rings: &[Face]) -> R<Mesh> {
     let mut m = cap(&rings[0])?;
     for f in &mut m {
         f.reverse()

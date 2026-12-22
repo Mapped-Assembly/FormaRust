@@ -3,6 +3,8 @@ pub(crate) mod kernel;
 mod machine;
 mod mesh;
 mod profiles;
+mod solver;
+pub(crate) mod spline;
 use mesh::*;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -34,6 +36,13 @@ enum Mode {
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase", deny_unknown_fields)]
 enum Kind {
+    Assembly {
+        grounded: Vec<Id>,
+        constraints: Vec<solver::Constraint>,
+    },
+    Nurbs {
+        patch: spline::Patch,
+    },
     Imported {
         layers: Vec<kernel::Layer>,
     },
@@ -90,6 +99,8 @@ enum Kind {
         bend: f64,
     },
     Fillet {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        end_radius: Option<f64>,
         body: Id,
         radius: f64,
         corner: usize,
@@ -100,6 +111,8 @@ enum Kind {
         corner: usize,
     },
     Boolean {
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        exact: bool,
         left: Id,
         right: Id,
         mode: Mode,
@@ -143,6 +156,9 @@ struct Node {
 struct Body {
     #[serde(skip)]
     shape: Option<kernel::Solid>,
+    spline_step: bool,
+    #[serde(skip)]
+    patch: Option<(spline::Skin, kernel::Solid)>,
     analytic_volume: Option<f64>,
     blend_edges: Vec<(usize, P, P)>,
     id: Id,
@@ -156,6 +172,7 @@ struct Body {
 }
 #[derive(Serialize)]
 struct Scene {
+    solver: Option<solver::Report>,
     profiles: BTreeMap<Id, Face>,
     bodies: Vec<Body>,
     clashes: Vec<(Id, Id, f64)>,
@@ -240,8 +257,20 @@ fn build(nodes: &[Node]) -> R<Scene> {
         let body = |n: &Id| bodies.get(n).ok_or("Select an earlier solid");
         let mut source = None;
         let mut shape = None;
+        let mut patch = None;
         let mut frame = BASIS;
         let mut mesh = match &node.feature {
+            Kind::Assembly { .. } => {
+                if nodes.last().map(|n| n.id) != Some(id) {
+                    return Err("Assembly constraints must follow all solid features".into());
+                }
+                continue;
+            }
+            Kind::Nurbs { patch: roof } => {
+                let m = roof.mesh()?;
+                patch = Some((spline::Skin::Roof(roof.clone()), roof.stock()?));
+                m
+            }
             Kind::Imported { layers } => {
                 let solid = kernel::Solid::new(layers.clone())?;
                 let m = solid.mesh()?;
@@ -345,8 +374,26 @@ fn build(nodes: &[Node]) -> R<Scene> {
             } => profiles::sweep(get(profile)?, *height, *dx, *dy, *bend)?,
             Kind::Fillet {
                 body: n,
+                radius,
+                corner,
+                end_radius: Some(end),
+            } if end != radius => {
+                let parent = body(n)?;
+                let stock = parent
+                    .shape
+                    .as_ref()
+                    .ok_or("Variable fillets need analytic stock")?;
+                let (m, surface) = spline::taper(stock, *radius, *end, *corner)?;
+                patch = Some(surface);
+                frame = parent.frame;
+                used.insert(*n);
+                m
+            }
+            Kind::Fillet {
+                body: n,
                 radius: r,
                 corner,
+                ..
             }
             | Kind::Chamfer {
                 body: n,
@@ -378,7 +425,12 @@ fn build(nodes: &[Node]) -> R<Scene> {
                     m
                 }
             }
-            Kind::Boolean { left, right, mode } => {
+            Kind::Boolean {
+                left,
+                right,
+                mode,
+                exact,
+            } => {
                 if left == right {
                     return Err("Choose two different solids".into());
                 }
@@ -392,6 +444,7 @@ fn build(nodes: &[Node]) -> R<Scene> {
                         shape = Some(solid);
                         m
                     }
+                    _ if *exact=> return Err("Exact Boolean unavailable for these surfaces or orientations. Change the operands or explicitly allow a faceted result.".into()),
                     _ => boolean(&a.mesh, &b.mesh, *mode)?,
                 }
             }
@@ -412,7 +465,10 @@ fn build(nodes: &[Node]) -> R<Scene> {
         let input = frame;
         let anchor = mesh[0][0];
         frame = place(&mut mesh, node.pose, &bodies, frame)?;
-        if let Some(s) = &mut shape {
+        if let Some(s) = shape
+            .as_mut()
+            .or_else(|| patch.as_mut().map(|pair| &mut pair.1))
+        {
             let rotate = |p| map(frame, input.map(|u| dot(p, u)));
             s.align(BASIS.map(rotate), sub(mesh[0][0], rotate(anchor)));
         }
@@ -429,6 +485,8 @@ fn build(nodes: &[Node]) -> R<Scene> {
             Body {
                 id,
                 blend_edges: shape.as_ref().map(kernel::Solid::edges).unwrap_or_default(),
+                spline_step: patch.is_some(),
+                patch,
                 analytic_volume: shape.as_ref().map(kernel::Solid::volume),
                 shape,
                 bounds: bounds(&mesh),
@@ -439,13 +497,25 @@ fn build(nodes: &[Node]) -> R<Scene> {
             },
         );
     }
-    let bodies: Vec<_> = bodies
+    let mut bodies: Vec<_> = bodies
         .into_values()
         .filter(|b| !used.contains(&b.id))
         .collect();
     if bodies.len() > 32 {
         return Err("Maximum 32 active solids".into());
     }
+    let solver = if let Some(Kind::Assembly {
+        grounded,
+        constraints,
+    }) = nodes.last().map(|n| &n.feature)
+    {
+        if nodes.iter().any(|n| !matches!(n.pose.mate, Mate::Free)) {
+            return Err("Clear parent mates before using simultaneous constraints".into());
+        }
+        Some(solver::solve(&mut bodies, grounded, constraints)?)
+    } else {
+        None
+    };
     let mut clashes = vec![];
     for (i, a) in bodies.iter().enumerate() {
         for b in &bodies[..i] {
@@ -465,6 +535,7 @@ fn build(nodes: &[Node]) -> R<Scene> {
         }
     }
     Ok(Scene {
+        solver,
         profiles,
         bodies,
         clashes,
@@ -521,7 +592,16 @@ impl Design {
         let undo = matches!(action, Action::Undo);
         let redo = matches!(action, Action::Redo);
         match action {
-            Action::Add { node } => next.push(node),
+            Action::Add { node } => {
+                let end = next.len();
+                let insert =
+                    if matches!(next.last().map(|n| &n.feature), Some(Kind::Assembly { .. })) {
+                        end - 1
+                    } else {
+                        end
+                    };
+                next.insert(insert, node)
+            }
             Action::Replace { node } => {
                 let i = find(node.id)?;
                 next[i] = node
@@ -564,14 +644,14 @@ impl Design {
         }
         Ok(json!({"nodes":next,"revision":self.revision,"undo":!self.undo.is_empty(),"redo":!self.redo.is_empty(),"scene":scene}).to_string())
     }
-    /// Export the visible assembly as planar STEP solids with shared edges.
+    /// Export the visible assembly as STEP solids with shared edges.
     pub fn step(&self) -> R<String> {
         let scene = build(&self.nodes)?;
         crate::guided::cad::step::mixed(
             &scene
                 .bodies
                 .iter()
-                .map(|b| (b.id, &b.mesh, b.shape.as_ref()))
+                .map(|b| (b.id, &b.mesh, b.shape.as_ref(), b.patch.as_ref()))
                 .collect::<Vec<_>>(),
         )
     }

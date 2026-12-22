@@ -111,9 +111,9 @@ def exercise(p: Page, out: Path) -> dict[str, Any]:
         result = inspect(download('step', src.stem + '-roundtrip.step'))
         assert result == cover, result
     bad = out/'invalid.step'
-    bad.write_text(path.read_text().replace('SI_UNIT(.MILLI.,.METRE.)', 'SI_UNIT($,.METRE.)'))
+    bad.write_text(path.read_text().replace('SI_UNIT(.MILLI.,.METRE.)', 'SI_UNIT(.BOGUS.,.METRE.)'))
     p.set_input_files('#wb-file', bad)
-    expect(p.locator('#wb-status.bad')).to_contain_text('millimetre')
+    expect(p.locator('#wb-status.bad')).to_contain_text('length unit')
     assert inspect(download('step', 'unchanged.step')) == cover
     write_foreign(BRepPrimAPI_MakeCylinder(7, 21).Shape(), out/'cylinder.stp')
     load(out/'cylinder.stp')
@@ -162,6 +162,105 @@ def exercise(p: Page, out: Path) -> dict[str, Any]:
         bore['volume_mm3'], 40*(30*16-25*math.pi), abs_tol=1e-5)
     load(out/'cross-bore.step')
     assert inspect(download('step', 'bore-restored.step')) == bore
+    def measure(filename: str, count: int = 1) -> list[tuple[float, tuple[float, ...]]]:
+        """Check every exported solid with an independent reader."""
+        target = download('step', filename)
+        reader = STEPControl_Reader()
+        assert reader.ReadFile(str(target)) == IFSelect_RetDone
+        assert reader.TransferRoots() > 0
+        shape = reader.OneShape()
+        assert BRepCheck_Analyzer(shape).IsValid(), filename
+        solids = TopExp_Explorer(shape, TopAbs_SOLID)
+        result = []
+        while solids.More():
+            props = GProp_GProps()
+            BRepGProp.VolumeProperties_s(solids.Current(), props, 1e-8)
+            result.append((props.Mass(), props.CentreOfMass().Coord()))
+            solids.Next()
+        assert len(result) == count
+        return result
+
+    click('linkage')
+    expect(p.locator('#wb-residual')).to_contain_text('0 DOF')
+    p.screenshot(path=out/'Four-Bar.png')
+    download('save', 'Four-Bar.forma.json')
+    p.locator('#wb-inspector').get_by_role('button', name='Remove', exact=True).first.click()
+    click('apply')
+    expect(p.locator('#wb-residual')).to_contain_text('1 DOF')
+    click('undo')
+    expect(p.locator('#wb-residual')).to_contain_text('0 DOF')
+    angles = [52, 35, 74, 103]
+    for angle in angles:
+        p.fill('[data-field="/feature/constraints/0/value"]', str(angle))
+        click('apply')
+        assert not p.locator('#wb-status.bad').count(), p.inner_text('#wb-status')
+        links = measure(f'link-{angle}.step', 4)
+        # Ground and coupler are the longest links, with coupler above the ground.
+        centre = max(links, key=lambda item: item[1][2])[1]
+        theta = math.radians(angle)
+        assert math.dist(centre, (36*math.cos(theta), 36*math.sin(theta), 19)) < 1e-5, centre
+    p.fill('[data-field="/feature/constraints/0/value"]', '190')
+    click('apply')
+    expect(p.locator('#wb-status.bad')).to_be_visible()
+    assert download('step', 'rejected-drive.step').read_bytes() == (out/'link-103.step').read_bytes()
+    click('new')
+    p.get_by_role('button', name='NURBS', exact=True).click()
+    click('apply')
+    roof = measure('Freeform.step')[0][0]
+    assert 'RATIONAL_B_SPLINE_SURFACE' in (out/'Freeform.step').read_text()
+    p.screenshot(path=out/'Freeform.png')
+    p.fill('[data-field="/feature/patch/steps"]', '12')
+    click('apply')
+    assert download('step', 'coarse.step').read_bytes() == (out/'Freeform.step').read_bytes()
+    p.fill('[data-field="/feature/patch/net/1/1/2"]', '45')
+    click('apply')
+    higher = measure('raised.step')[0][0]
+    assert higher > roof
+    p.fill('[data-field="/feature/patch/net/1/1/3"]', '0')
+    click('apply')
+    expect(p.locator('#wb-status.bad')).to_be_visible()
+    load(out/'raised.step')
+    expect(p.locator('[data-field="/feature/patch/net/1/1/2"]')).to_have_value('45')
+    assert math.isclose(measure('raised-restored.step')[0][0], higher, rel_tol=1e-8)
+    load(out/'block.stp')
+    p.locator('.wb-ribbon').get_by_role('button', name='Fillet').click()
+    p.check('#wb-variable')
+    p.fill('[data-field="/feature/end_radius"]', '9')
+    click('apply')
+    taper = measure('Variable-Fillet.step')[0][0]
+    expected = 18000 - 15*(4-math.pi)*(2**2+2*9+9**2)/3
+    assert math.isclose(taper, expected, rel_tol=1e-6), (taper, expected)
+    p.screenshot(path=out/'Variable-Fillet.png')
+    cavity = out/'Cavity.forma.json'
+    cavity.write_text(json.dumps(dict(version=1, nodes=[
+        dict(id=1, feature=dict(kind='rectangle', x=0, y=0, width=40, height=30)),
+        dict(id=2, feature=dict(kind='extrude', profile=1, height=20)),
+        dict(id=3, feature=dict(kind='circle', x=0, y=0, radius=6)),
+        dict(id=4, feature=dict(kind='extrude', profile=3, height=10), pose=dict(z=5)),
+        dict(id=5, feature=dict(kind='boolean', left=2, right=4, mode='cut')),
+    ])))
+    p.set_input_files('#wb-file', cavity)
+    expect(p.locator('#wb-tree button')).to_have_count(5)
+    volume = measure('Cavity.step')[0][0]
+    assert math.isclose(volume, 24000-360*math.pi, rel_tol=1e-8)
+    load(out/'Cavity.step')
+    assert math.isclose(measure('cavity-restored.step')[0][0], volume, rel_tol=1e-8)
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut
+    from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt
+    from OCP.Interface import Interface_Static
+    stock = BRepPrimAPI_MakeBox(40, 30, 20).Shape()
+    tool = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(20, 15, 5), gp_Dir(0, 0, 1)), 6, 10).Shape()
+    foreign = BRepAlgoAPI_Cut(stock, tool).Shape()
+    old = Interface_Static.CVal_s('write.step.unit')
+    try:
+        assert Interface_Static.SetCVal_s('write.step.unit', 'INCH')
+        write_foreign(foreign, out/'inch.step')
+    finally:
+        Interface_Static.SetCVal_s('write.step.unit', old)
+    assert 'CONVERSION_BASED_UNIT' in (out/'inch.step').read_text()
+    load(out/'inch.step')
+    converted = measure('converted.step')[0][0]
+    assert math.isclose(converted, inspect(out/'inch.step')['volume_mm3'], rel_tol=1e-7)
     load(path)
     click('simulate')
     p.wait_for_selector('#wb-status.bad, #state')
@@ -171,7 +270,8 @@ def exercise(p: Page, out: Path) -> dict[str, Any]:
     assert not p.locator('#note.error').count(), p.inner_text('#note')
     receipt = p.inner_text('#receipt')
     assert receipt == '4 / 4 actions verified', receipt
-    return dict(features=len(design['nodes']), cover=cover, edited=edited,
+    return dict(free_dof=1, driven_dof=0, drive_angles_deg=angles, roof_mm3=roof, raised_mm3=higher, tapered_mm3=taper,
+                cavity_mm3=volume, inch_converted_mm3=converted, features=len(design['nodes']), cover=cover, edited=edited,
                 roundtrips=['Forma', 'Open Cascade'], foreign_cylinder=cylinder,
                 selected_edge=selected, rim_blend=blend, transverse_bore=bore, simulation=receipt)
 
