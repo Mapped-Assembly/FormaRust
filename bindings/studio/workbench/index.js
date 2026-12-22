@@ -22,6 +22,8 @@ const fields = {
   bend: 'Midpoint bow X',
 };
 const captions = {
+  pocket: 'Blind cut from the upper face. X and Y are offsets from the stock center.',
+  opening: 'Through cut. Depth follows the stock thickness.',
   path: 'Each length and angle drives the next point. Zero sweep draws a line. The final edge returns to the start.',
   rectangle: 'Dimensions drive every use of this centered rectangle.',
   circle: 'The center and radius drive all linked features.',
@@ -52,7 +54,7 @@ function button(parent, text, click, cls = '') {
   b.onclick = click;
   return b;
 }
-export function mountWorkbench(doc, propose) {
+export function mountWorkbench(doc, propose, simulate, initial = null) {
   const root = element('div', document.body);
   root.id = 'wb';
   root.innerHTML = layout;
@@ -71,7 +73,44 @@ export function mountWorkbench(doc, propose) {
     proposal,
     operation,
     busy = false;
-  const key = 'forma-workbench-v1';
+  const key = 'forma-workbench-v1' + (initial ? location.hash : '');
+  $('motion').value = initial?.motion || 'inspection';
+  function documentData() {
+    return { version: 1, nodes: state.nodes, motion: $('motion').value };
+  }
+  function autosave() {
+    if (initial && !state.nodes.length) {
+      try {
+        localStorage.removeItem(key);
+      } catch {}
+      return;
+    }
+    try {
+      localStorage.setItem(key, JSON.stringify(documentData()));
+    } catch {
+      note('Local storage unavailable. Use Save design.', true);
+    }
+  }
+  $('motion').onchange = autosave;
+  $('simulate').onclick = async () => {
+    if (proposal || operation || busy) {
+      note('Finish or cancel the pending edit before simulating.', true);
+      return;
+    }
+    if ($('inspector').querySelector('[data-dirty]')) {
+      note('Apply & rebuild your changes before simulating.', true);
+      return;
+    }
+    $('simulate').disabled = true;
+    try {
+      note('Compiling the current solids and drive limits…');
+      const files = JSON.parse(doc.machine($('motion').value));
+      await simulate(files);
+    } catch (e) {
+      fail(e);
+      $('simulate').disabled = false;
+    }
+  };
   const grid = () => parseFloat($('grid').value);
   const current = () => state.nodes.find((n) => n.id === selected);
   const isSketch = (id) => !!state.scene.profiles[id];
@@ -101,11 +140,7 @@ export function mountWorkbench(doc, propose) {
       if (fit) view.fit(state.scene, plan);
       update();
       note('Rebuilt · ' + state.scene.bodies.length + ' active bodies');
-      try {
-        localStorage.setItem(key, JSON.stringify(state.nodes));
-      } catch {
-        note('Local storage unavailable. Use Save design.', true);
-      }
+      autosave();
       return true;
     } catch (e) {
       fail(e);
@@ -194,6 +229,8 @@ export function mountWorkbench(doc, propose) {
     const dimensions = {};
     element('div', area, (operation ? 'Add ' : '#' + id + ' · ') + label(f.kind), 'wb-label');
     const pad = element('div', area, '', 'wb-pad');
+    pad.oninput = () => (pad.dataset.dirty = '1');
+    if (node.name) element('small', pad, node.name);
     const choices = {
       profile: sketchIds,
       top: sketchIds,
@@ -248,6 +285,25 @@ export function mountWorkbench(doc, propose) {
           for (const key in s) field(box, s, key, '/feature/segments/' + i);
         });
       } else field(pad, f, k, '/feature');
+    }
+    if (!['path', 'circle', 'rectangle'].includes(f.kind)) {
+      const m = element('select', element('label', pad, 'Material'));
+      m.dataset.field = '/material';
+      for (const [v, t] of [
+        ['', 'Inherit'],
+        ['aluminum', 'Aluminum'],
+        ['steel', 'Steel'],
+        ['brass', 'Brass'],
+        ['nylon', 'Nylon'],
+      ]) {
+        element('option', m, t).value = v;
+      }
+      if (node.material && ![...m.options].some((o) => o.value === node.material))
+        element('option', m, node.material).value = node.material;
+      m.value = node.material || '';
+      m.onchange = () => (node.material = m.value);
+      if (!node.material)
+        element('small', pad, 'Inherit uses the input solid or aluminum for new stock.');
     }
     element('small', pad, captions[f.kind]);
     if (!['path', 'circle', 'rectangle'].includes(f.kind)) {
@@ -410,7 +466,7 @@ export function mountWorkbench(doc, propose) {
     $('redo').disabled = !state.redo;
     $('rev').textContent = 'Rev ' + state.revision;
     $('count').textContent = state.nodes.length;
-    $('step').disabled = !state.scene.bodies.length;
+    $('step').disabled = $('simulate').disabled = !state.scene.bodies.length;
     const tree = $('tree');
     tree.replaceChildren();
     for (const n of state.nodes) {
@@ -426,7 +482,13 @@ export function mountWorkbench(doc, propose) {
       );
       b.dataset.id = n.id;
       element('small', b, String(n.id).padStart(2, '0'));
-      b.append(label(n.feature.mode || n.feature.kind));
+      const title = n.name
+        ? (n.feature.kind === 'rectangle' ? 'Sketch · ' : '') +
+          n.name.replace(/ sketch$/, '').replaceAll('_', ' ')
+        : label(n.feature.mode || n.feature.kind);
+      b.title = title + ' · ' + n.feature.kind;
+      const name = element('div', b, title);
+      name.style.cssText = 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
       element('span', b, isSketch(n.id) ? '◇' : active ? (n.pose.mate === 'free' ? '◆' : '⊙') : '');
     }
     const row = tree.querySelector('.on');
@@ -714,8 +776,14 @@ export function mountWorkbench(doc, propose) {
   };
   $('undo').onclick = () => commit({ op: 'undo' }, selected, true);
   $('redo').onclick = () => commit({ op: 'redo' }, selected, true);
-  $('new').onclick = () => commit({ op: 'load', nodes: [] });
-  $('sample').onclick = $('demo').onclick = () => commit({ op: 'load', nodes: bearing() }, 0, true);
+  $('new').onclick = () => {
+    $('motion').value = 'inspection';
+    commit({ op: 'load', nodes: [] });
+  };
+  $('sample').onclick = $('demo').onclick = () => {
+    $('motion').value = 'inspection';
+    commit({ op: 'load', nodes: bearing() }, 0, true);
+  };
   $('step').onclick = () => {
     try {
       save('Workbench.step', doc.step());
@@ -724,8 +792,7 @@ export function mountWorkbench(doc, propose) {
       fail(e);
     }
   };
-  $('save').onclick = () =>
-    save('Workbench.forma.json', JSON.stringify({ version: 1, nodes: state.nodes }, null, 2));
+  $('save').onclick = () => save('Workbench.forma.json', JSON.stringify(documentData(), null, 2));
   $('open').onclick = () => $('file').click();
   $('file').onchange = async () => {
     try {
@@ -734,7 +801,10 @@ export function mountWorkbench(doc, propose) {
       if (file.size > 1000000) throw Error('Design too large');
       const data = JSON.parse(await file.text());
       if (data.version !== 1) throw Error('Unknown design format');
-      commit({ op: 'load', nodes: data.nodes }, 0, true);
+      if (commit({ op: 'load', nodes: data.nodes }, 0, true)) {
+        $('motion').value = data.motion || 'inspection';
+        autosave();
+      }
     } catch (e) {
       fail(e);
     } finally {
@@ -750,7 +820,9 @@ export function mountWorkbench(doc, propose) {
   };
   let saved = [];
   try {
-    saved = JSON.parse(localStorage.getItem(key) || '[]');
+    const file = initial || JSON.parse(localStorage.getItem(key) || '[]');
+    saved = Array.isArray(file) ? file : file.nodes;
+    $('motion').value = file.motion || 'inspection';
   } catch {}
   try {
     state = edit({ op: 'load', nodes: saved }, true);
@@ -759,11 +831,34 @@ export function mountWorkbench(doc, propose) {
     state = edit({ op: 'load', nodes: [] }, true);
   }
   // Restore into the Rust document before accepting new transactions.
+  let previous;
+  if (initial) {
+    try {
+      previous = JSON.parse(localStorage.getItem(key));
+    } catch {}
+  }
   if (state.nodes.length) commit({ op: 'load', nodes: saved }, 0, true);
   else {
     view.fit(state.scene);
     update();
     note('Choose a sketch tool or load a design');
+  }
+  if (initial)
+    note(
+      'Edit the feature tree, apply changes, then simulate a new revision. The original project stays saved.',
+    );
+  if (previous?.nodes?.length && JSON.stringify(previous) !== JSON.stringify(documentData())) {
+    try {
+      localStorage.setItem(key, JSON.stringify(previous));
+    } catch {}
+    const restore = button($('rev').parentElement, 'Restore draft', () => {
+      if (commit({ op: 'load', nodes: previous.nodes }, 0, true)) {
+        $('motion').value = previous.motion;
+        autosave();
+        restore.remove();
+      }
+    });
+    $('rev').before(restore);
   }
   resize.observe(ink);
 }

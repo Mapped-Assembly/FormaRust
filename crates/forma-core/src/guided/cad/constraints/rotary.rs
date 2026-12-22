@@ -4,7 +4,7 @@ use super::{scale, sub, Assembly, Point};
 use serde_json::{json, Value};
 use std::fmt::Write;
 
-pub(in crate::guided::cad) fn material(label: &str) -> Result<(f64, &'static str), String> {
+pub(crate) fn material(label: &str) -> Result<(f64, &'static str), String> {
     // Illustrative bulk densities in kg/m³, not certified alloy properties.
     let name = label.trim().to_ascii_lowercase();
     match name.strip_prefix("solid ").unwrap_or(&name) {

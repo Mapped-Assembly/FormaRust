@@ -63,9 +63,7 @@ function snapshot(row) {
     busy: !!live?.busy,
     error: row.error,
     info:
-      info && started
-        ? info + ' · ' + Math.floor((performance.now() - started) / 1000) + ' s'
-        : info,
+      info && started ? info + ' · ' + Math.floor((performance.now() - started) / 1000) + ' s' : info,
   };
 }
 
@@ -140,7 +138,56 @@ async function launch(id, brief, profile) {
   });
 }
 
+// Recompile saved features on every open. IndexedDB never supplies a cached
+// simulation, unverified model XML, or a mutable copy of the guided checkpoint.
+function restoreDesign(data) {
+  const doc = new CadDocument();
+  try {
+    doc.edit(0, JSON.stringify({ op: 'load', nodes: data.nodes }), false);
+    return JSON.parse(doc.machine(data.motion));
+  } finally {
+    doc.free();
+  }
+}
+async function simulate(files) {
+  const design = JSON.parse(files['design.forma.json']);
+  const report = JSON.parse(files['cad.json']);
+  const parent = location.hash.slice(1);
+  const row = parent ? await transaction('get', parent) : null;
+  const id = crypto.randomUUID();
+  const summary = (cad) => ({
+    mass: cad.mass_kg,
+    limit: cad.motion === 'linear' ? cad.travel_limit : null,
+  });
+  const before = artifacts ? summary(JSON.parse(artifacts['cad.json'])) : null;
+  const brief =
+    '[' +
+    design.motion +
+    ' · ' +
+    report.mass_kg.toFixed(3) +
+    ' kg · ' +
+    report.source_sha256.slice(0, 6) +
+    '] ' +
+    (row?.originalBrief || row?.brief || 'Workbench assembly');
+  await transaction('put', {
+    id,
+    brief,
+    originalBrief: row?.originalBrief || row?.brief || 'Workbench assembly',
+    model: 'Workbench',
+    parent,
+    design,
+    before,
+  });
+  location.hash = id;
+  location.reload();
+}
 export const host = {
+  editMachine() {
+    const initial = artifacts['design.forma.json']
+      ? JSON.parse(artifacts['design.forma.json'])
+      : JSON.parse(CadDocument.from_guided(artifacts['cad.json']));
+    mountWorkbench(new CadDocument(), propose, simulate, initial);
+  },
   embedded,
   recipes: () => JSON.parse(part_recipes()),
   async makePart(name, material, size, bore) {
@@ -165,7 +212,9 @@ export const host = {
       if (!state.cad?.complete) throw Error('Incomplete machine');
       const id = crypto.randomUUID();
       await transaction('put', {
-        id, checkpoint, model: state.cad.state.attempts.at(-1).model,
+        id,
+        checkpoint,
+        model: state.cad.state.attempts.at(-1).model,
         brief: state.source.continuation.state.brief,
       });
       return id;
@@ -182,6 +231,20 @@ export const host = {
   async get(id) {
     const row = live?.row || (await transaction('get', id));
     if (!row) throw Error('This project is not in this browser profile.');
+    if (row.design) {
+      artifacts = restoreDesign(row.design);
+      $('local').hidden = true;
+      return {
+        id,
+        brief: row.brief,
+        motion: row.design.motion,
+        model: 'Workbench',
+        attempts: 0,
+        done: true,
+        parent: row.parent,
+        before: row.before,
+      };
+    }
     const state = snapshot(row);
     if (!live && !state.exhausted && !row.error) {
       row.error = 'Build stopped. Select a GGUF file to continue from the saved task.';
@@ -203,10 +266,7 @@ export const host = {
   },
   partFiles: () => Object.keys(artifacts).filter((name) => /^\d+-.+\.step$/.test(name)),
   href: (_, name) =>
-    objectUrl(
-      artifacts[name],
-      name.endsWith('.json') ? 'application/json' : 'application/octet-stream',
-    ),
+    objectUrl(artifacts[name], name.endsWith('.json') ? 'application/json' : 'application/octet-stream'),
   bytes: (_, name) => new TextEncoder().encode(artifacts[name]),
 };
 
@@ -214,20 +274,24 @@ export const host = {
 import { CadDocument } from '../browser/pkg/forma_wasm.js';
 import { mountWorkbench } from './workbench/index.js';
 
-async function propose(file,request){
-  const url=objectUrl(bytes('llm-wasm'),'application/wasm');
-  const llm=new Wllama({default:url},{suppressNativeLog:true});
+async function propose(file, request) {
+  const url = objectUrl(bytes('llm-wasm'), 'application/wasm');
+  const llm = new Wllama({ default: url }, { suppressNativeLog: true });
   llm.setCompat(null);
-  try{
-    await llm.loadModel([file],{n_ctx:2048,n_batch:512,n_gpu_layers:0,n_threads:1});
-    const answer=await llm.createChatCompletion(request);
+  try {
+    await llm.loadModel([file], { n_ctx: 2048, n_batch: 512, n_gpu_layers: 0, n_threads: 1 });
+    const answer = await llm.createChatCompletion(request);
     return JSON.parse(answer.choices[0].message.content);
-  }finally{URL.revokeObjectURL(url);await llm.exit()}
+  } finally {
+    URL.revokeObjectURL(url);
+    await llm.exit();
+  }
 }
-wasm.then(()=>{
- const launch=document.createElement('button');
- launch.textContent='CAD workbench';launch.id='workbench';
- $('engine').after(launch);
- launch.onclick=()=>mountWorkbench(new CadDocument(),propose);
- if(document.body.hasAttribute('data-workbench')&&!location.hash)launch.click();
+wasm.then(() => {
+  const launch = document.createElement('button');
+  launch.textContent = 'CAD workbench';
+  launch.id = 'workbench';
+  $('engine').after(launch);
+  launch.onclick = () => mountWorkbench(new CadDocument(), propose, simulate);
+  if (document.body.hasAttribute('data-workbench') && !location.hash) launch.click();
 });

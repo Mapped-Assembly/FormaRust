@@ -1,10 +1,18 @@
 <div class="wb-head">
   <strong class="logo">FORMA</strong><span>CAD workbench</span> <button id="wb-back">Studio</button
   ><span class="wb-spacer"></span>
+  <select id="wb-motion" aria-label="Simulation fixture">
+    <option value="inspection">Rigid inspection</option>
+    <option value="linear">Linear · X</option>
+    <option value="index">Index · Z</option>
+    <option value="xy">Stage · XY</option>
+    <option value="xyc">Stage · XYC</option>
+  </select>
+  <button id="wb-simulate" class="accent">▶ Simulate</button>
   <small id="wb-rev"></small>
   <button id="wb-new">New</button><button id="wb-sample">Bearing demo</button>
   <button id="wb-open">Open</button><input id="wb-file" type="file" accept=".json" hidden />
-  <button id="wb-save">Save design</button><button id="wb-step" class="accent">STEP ↓</button>
+  <button id="wb-save">Save design</button><button id="wb-step">STEP ↓</button>
 </div>
 <div class="wb-ribbon">
   <button id="wb-undo" title="Undo">↶ Undo</button><button id="wb-redo" title="Redo">↷</button> <i></i>

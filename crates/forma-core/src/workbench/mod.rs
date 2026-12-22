@@ -1,4 +1,5 @@
 //! Interactive CAD document. The same transactions drive manual and model edits.
+mod machine;
 mod mesh;
 mod profiles;
 use mesh::*;
@@ -48,6 +49,21 @@ enum Kind {
         y: f64,
         segments: Vec<Segment>,
         closing: f64,
+    },
+    Pocket {
+        body: Id,
+        width: f64,
+        height: f64,
+        depth: f64,
+        x: f64,
+        y: f64,
+    },
+    Opening {
+        body: Id,
+        width: f64,
+        height: f64,
+        x: f64,
+        y: f64,
     },
     Extrude {
         profile: Id,
@@ -112,6 +128,10 @@ struct Pose {
 struct Node {
     id: Id,
     feature: Kind,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    name: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    material: String,
     #[serde(default)]
     pose: Pose,
 }
@@ -216,6 +236,58 @@ fn build(nodes: &[Node]) -> R<Scene> {
                 let p: &Face = get(profile)?;
                 source = Some((p.clone(), *height, node.pose));
                 profiles::extrude(p, *height)?
+            }
+            Kind::Pocket {
+                body: n,
+                width,
+                height,
+                x,
+                y,
+                ..
+            }
+            | Kind::Opening {
+                body: n,
+                width,
+                height,
+                x,
+                y,
+            } => {
+                let parent = body(n)?;
+                let [lo, hi] = parent.bounds;
+                let mid = centre(parent.bounds);
+                let depth = match node.feature {
+                    Kind::Pocket { depth, .. } => {
+                        positive(depth)?;
+                        if depth >= hi[2] - lo[2] - EPS {
+                            return Err("Pocket must leave a floor".into());
+                        }
+                        depth
+                    }
+                    _ => hi[2] - lo[2] + 1.,
+                };
+                if x.abs() + width / 2. >= (hi[0] - lo[0]) / 2. - EPS
+                    || y.abs() + height / 2. >= (hi[1] - lo[1]) / 2. - EPS
+                {
+                    return Err("Cut breaks through a side wall".into());
+                }
+                let p = profiles::sketch(&Kind::Rectangle {
+                    x: mid[0] + x,
+                    y: mid[1] + y,
+                    width: *width,
+                    height: *height,
+                })?;
+                let mut cutter = profiles::extrude(&p, depth + 1.)?;
+                for v in cutter.iter_mut().flatten() {
+                    v[2] += hi[2] - depth
+                }
+                let m = boolean(&parent.mesh, &cutter, Mode::Cut)?;
+                let expected = width * height * depth.min(hi[2] - lo[2]);
+                if (parent.volume - volume(&m) - expected).abs() > 1e-6 * expected.max(1.) {
+                    return Err("Cut overlaps another cut or misses the stock".into());
+                }
+                used.insert(*n);
+                frame = parent.frame;
+                m
             }
             Kind::Loft {
                 profile,

@@ -12,7 +12,7 @@ pub fn package(
     if journal.assembly_sha256.as_ref() != Some(&digest(bundle.as_bytes())) {
         return Err("Assembly STEP mismatch".into());
     }
-    let mut files = BTreeMap::new();
+
     let (xml, mut report) = match &session.frame {
         Planner::Constraints(a) if motion != Motion::Carousel => a.motion_model(motion)?,
         Planner::Part(p) if motion == Motion::Part => p.model()?,
@@ -24,6 +24,18 @@ pub fn package(
     report["features_and_mates"] = json!(session.accepted);
     report["component_sha256"] = json!(journal.files);
 
+    compile_bundle(xml, report, bundle, motion)
+}
+
+/// Both accepted guided designs and subsequent workbench revisions enter the
+/// same configuration pinning, action planning and task generation code.
+pub(crate) fn compile_bundle(
+    xml: String,
+    report: Value,
+    bundle: String,
+    motion: Motion,
+) -> Result<(Value, BTreeMap<String, String>), Box<dyn std::error::Error>> {
+    let mut files = BTreeMap::new();
     let mut artifacts = vec![];
     for (path, bytes) in [
         ("model.xml", xml),
@@ -90,7 +102,7 @@ pub fn package(
     };
     let definition = json!({"machine_id":machine,"axes":axes});
     let cfg = json!({"format":"forma.mujoco-joints","version":1,"definition":definition,
-        "model":"model.xml","artifacts":artifacts,"cad_source_sha256":journal.source_sha256,
+        "model":"model.xml","artifacts":artifacts,"cad_source_sha256":report["source_sha256"],
         "bindings":bindings,"physical_limits":null});
     let pin = digest(&serde_json::to_vec(&cfg)?);
     let mut moves = vec![];

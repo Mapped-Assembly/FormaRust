@@ -814,3 +814,15 @@ impl CadDocument {
         self.0.step().map_err(js_error)
     }
 }
+
+#[wasm_bindgen]
+impl CadDocument {
+    /// Recreate a guided machine as editable features, checking the original poses and volumes.
+    pub fn from_guided(cad: &str) -> Result<String, JsValue> {
+        forma_core::workbench::Design::guided_document(cad).map_err(js_error)
+    }
+    /// Generate a fresh machine from this document's current solved solids.
+    pub fn machine(&self, motion: &str) -> Result<String, JsValue> {
+        self.0.machine(motion).map_err(js_error)
+    }
+}

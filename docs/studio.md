@@ -1,6 +1,6 @@
 # Forma Studio
 
-The standalone edition includes a [CAD workbench](workbench.md) for sketching, feature editing, assembly mates and local model proposals.
+The standalone edition includes a [CAD workbench](workbench.md) for sketching, feature editing, assembly mates and local model proposals. After a supported build, choose **Edit machine**, change the dimensions, then **Simulate** to [run the regenerated solids](workbench.md#edit-a-generated-machine-and-rerun-it) as a new project.
 
 Start with an empty browser workspace. Write a mechanical brief, leave **Choose from brief** selected, then click **Build and simulate**. The first test runs automatically. Select a component to highlight it, drag to orbit, and use Pause, Reset or Replay to inspect the motion. The left panel offers STEP, MJCF, the CAD report, both guided journals and the current simulation report.
 

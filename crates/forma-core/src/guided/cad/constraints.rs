@@ -2,12 +2,13 @@
 //! Each component is solved against all its parents and all occupied material.
 mod axes;
 use super::profile::{Profile, Request};
+pub(crate) use axes::Axis;
 mod geometry;
 mod pattern;
 mod rotary;
 use super::{cross, step, sub, Component, Point, Run};
 use geometry::{Block, Feature, Kind, Shape};
-pub(super) use rotary::material;
+pub(crate) use rotary::material;
 pub use rotary::Motion;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};

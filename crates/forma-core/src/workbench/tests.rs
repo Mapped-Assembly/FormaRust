@@ -114,3 +114,112 @@ fn rotated_mate_chain() {
     close(s.bodies[2].frame[2][0], 1.);
     assert!(s.clashes.is_empty())
 }
+
+fn stage() -> Design {
+    let row = json!({"motion":"linear","features_and_mates":[
+        {"component":{"id":"bed","material":"steel","dimensions_mm":[260,110,16],"supports":[]},
+        "features":[],"volume_mm3":457600,"pose":{"origin_mm":[0,0,0],"axes":BASIS}},
+        {"component":{"id":"slide","material":"aluminum","dimensions_mm":[100,80,22],"supports":["bed"]},
+         "features":[{"kind":"pocket","width_mm":50,"height_mm":40,"depth_mm":5.5,"offset_mm":[0,0]}],
+         "mates":{"bed":{"child_face":"bottom","parent_face":"top","offset_mm":[0,0]}},
+         "volume_mm3":165000,"pose":{"origin_mm":[80,15,16],"axes":BASIS}}
+    ]});
+    let mut d = Design::default();
+    let mut data: Value =
+        serde_json::from_str(&Design::guided_document(&row.to_string()).unwrap()).unwrap();
+    d.edit(
+        0,
+        &json!({"op":"load","nodes":data["nodes"].take()}).to_string(),
+        false,
+    )
+    .unwrap();
+    d
+}
+fn files(d: &Design, motion: &str) -> BTreeMap<String, String> {
+    serde_json::from_str(&d.machine(motion).unwrap()).unwrap()
+}
+#[test]
+fn edited_machine_recomputes_properties_and_limits() {
+    let mut d = stage();
+    let before = files(&d, "linear");
+    let read = |files: &BTreeMap<String, String>| {
+        serde_json::from_str::<Value>(&files["cad.json"]).unwrap()
+    };
+    close(read(&before)["moving_mass_kg"].as_f64().unwrap(), 0.4455);
+    for (id, field, value) in [(3, "width", 140), (5, "depth", 8)] {
+        d.edit(
+            d.revision,
+            &json!({"op":"set","id":id,"field":format!("/feature/{field}"),"value":value})
+                .to_string(),
+            false,
+        )
+        .unwrap();
+    }
+    let after = files(&d, "linear");
+    assert_eq!(after["assembly.step"], d.step().unwrap());
+    assert_eq!(before["000-part-2.step"], after["000-part-2.step"]);
+    for key in [
+        "assembly.step",
+        "model.xml",
+        "configuration.json",
+        "machine-package.json",
+        "task.json",
+        "001-part-5.step",
+    ] {
+        assert_ne!(before[key], after[key]);
+    }
+    let audit = read(&after);
+    assert_eq!(audit["travel_limit"], 54.);
+    close(audit["moving_mass_kg"].as_f64().unwrap(), 0.62208);
+    close(
+        audit["parts"][1]["center_of_mass_mm"][2].as_f64().unwrap(),
+        27. - 7. * 16000. / 230400.,
+    );
+    let expected =
+        2.7e-6 * (246400. * (140. * 140. + 80. * 80.) - 16000. * (50. * 50. + 40. * 40.)) / 12.
+            * 1e-6;
+    assert!((audit["moving_inertia_z_kg_m2"].as_f64().unwrap() - expected).abs() < 1e-12);
+    for _ in 0..2 {
+        d.edit(d.revision, r#"{"op":"undo"}"#, false).unwrap();
+    }
+    assert_eq!(before, files(&d, "linear"));
+}
+#[test]
+fn invalid_stage_never_reuses_good_machine() {
+    let mut d = stage();
+    for (field, value) in [("/feature/width", 260.), ("/feature/width", 100.)] {
+        d.edit(
+            d.revision,
+            &json!({"op":"set","id":3,"field":field,"value":value}).to_string(),
+            false,
+        )
+        .unwrap();
+        assert_eq!(d.machine("linear").is_ok(), value == 100.);
+    }
+    d.edit(
+        d.revision,
+        r#"{"op":"set","id":4,"field":"/pose/z","value":-1}"#,
+        false,
+    )
+    .unwrap();
+    assert!(d
+        .machine("inspection")
+        .unwrap_err()
+        .contains("interference"));
+    assert!(d.machine("xyc").is_err());
+}
+#[test]
+fn rigid_inspection_integrates_a_circular_sweep() {
+    let mut d = Design::default();
+    d.edit(0,r#"{"op":"load","nodes":[{"id":1,"feature":{"kind":"circle","x":0,"y":0,"radius":10}},
+ {"id":2,"material":"brass","feature":{"kind":"sweep","profile":1,"height":50,"dx":10,"dy":0,"bend":5}}]}"#,false).unwrap();
+    let f = files(&d, "inspection");
+    let audit: Value = serde_json::from_str(&f["cad.json"]).unwrap();
+    let area = 24. * 100. * (std::f64::consts::TAU / 48.).sin();
+    close(
+        audit["mass_kg"].as_f64().unwrap(),
+        area * 50. * 8500. * 1e-9,
+    );
+    assert!(f["model.xml"].contains("fullinertia="));
+    assert!(f["model.xml"].contains("type=\"hinge\""));
+}

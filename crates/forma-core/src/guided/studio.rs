@@ -4,11 +4,12 @@ mod package;
 mod prompt;
 use super::{cad::constraints::Motion, Outcome, Run};
 pub use features::{Planner, Session};
+pub(crate) use package::compile_bundle;
 pub use package::package;
 pub use prompt::{constrain, envelope, motion_task, Prompt};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
-fn digest(bytes: &[u8]) -> String {
+pub(crate) fn digest(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
 

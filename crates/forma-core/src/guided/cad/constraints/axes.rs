@@ -4,7 +4,7 @@ use super::{scale, Assembly, Motion, EPS, IDENTITY};
 use serde_json::{json, Value};
 use std::fmt::Write;
 
-pub(super) struct Axis {
+pub(crate) struct Axis {
     name: &'static str,
     direction: &'static str,
     limit: f64,
@@ -13,6 +13,16 @@ pub(super) struct Axis {
 }
 
 impl Axis {
+    pub(crate) fn workbench(index: usize, limit: f64, contact: f64) -> Self {
+        let (name, direction) = [("x", "1 0 0"), ("y", "0 1 0"), ("yaw", "0 0 1")][index];
+        Self {
+            name,
+            direction,
+            limit,
+            contact,
+            load: 0.,
+        }
+    }
     fn rotary(&self) -> bool {
         self.name == "yaw"
     }

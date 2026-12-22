@@ -132,7 +132,7 @@ async function poll() {
   const j = await host.get(id);
   $('brief').value = j.brief;
   $('motion').value = j.motion || '';
-  $('calls').textContent = j.model === 'catalog' ? 'Catalog · local' : j.attempts + ' journaled calls';
+  $('calls').textContent = j.model === 'Workbench'?'Regenerated locally':j.model === 'catalog' ? 'Catalog · local' : j.attempts + ' journaled calls';
   components(j.accepted);
   const step = j.done ? 4 : !j.motion ? 0 : j.task ? 1 : j.feature || !j.accepted?.length ? 2 : 3;
   progress(step);
@@ -149,7 +149,7 @@ async function poll() {
   $('note').textContent = finding ? 'Retrying · ' + finding : 'Validating each response in Rust…';
   if (j.info) $('hint').textContent = j.info;
   if (j.done) {
-    await load();
+    await load(j);
     return;
   }
   if (!j.busy) {
@@ -163,7 +163,7 @@ async function poll() {
   }
   setTimeout(() => poll().catch(fail), 650);
 }
-async function load() {
+async function load(project) {
   files = new Map(await Promise.all(names.map(async (name) => [name, await host.bytes(id, name)])));
   const decode = (name) => JSON.parse(new TextDecoder().decode(files.get(name)));
   const report = decode('cad.json');
@@ -171,6 +171,25 @@ async function load() {
   $('track').replaceChildren(...axes.map(() => document.createElement('i')));
   actionIds = decode('task.json').actions.map((a) => a.action_id);
   $('downloads').hidden = false;
+  const edited=report.format==='forma.workbench-machine-v1';
+  if(host.editMachine){
+    const edit=$('workbench');
+    edit.textContent='Edit machine';
+    edit.className='accent';
+    edit.onclick=()=>{
+      try{
+        host.editMachine();
+        if(runtime?.snapshot().status==='running')runtime.pause();
+      }catch(e){$('note').textContent=e.message||String(e)}
+    };
+    if(project.parent){
+      const parent=document.createElement('button');
+      parent.textContent='Previous revision';
+      parent.id='previousRevision';
+      parent.onclick=()=>open(project.parent);
+      $('files').append(parent);
+    }
+  }
   for (const [name, label] of [
     ['assembly.step', 'STEP'],
     ['model.xml', 'MJCF'],
@@ -178,8 +197,7 @@ async function load() {
     ['configuration.json', 'Drives'],
     ['task.json', 'Task'],
     ['cad.json', 'CAD audit'],
-    ['source.json', 'Plan'],
-    ['frame.json', 'Features'],
+    ...(edited ? [['design.forma.json','Editable design']] : [['source.json', 'Plan'],['frame.json', 'Features']]),
   ])
     link(name, label);
   for (const name of host.partFiles?.() || []) link(name, name.slice(4));
@@ -216,6 +234,12 @@ async function load() {
   $('fixture').textContent = report.fixture;
   $('note').textContent =
     'STEP exported · Review dimensions, materials and motion assumptions before use.';
+  if(edited){
+    const before=project.before;
+    const mass=before?'Mass '+before.mass.toFixed(3)+' → '+report.mass_kg.toFixed(3)+' kg':'Rebuilt from edited solids';
+    const stroke=before?.limit&&report.motion==='linear'?' · X limit ±'+before.limit+' → ±'+report.travel_limit+' mm':'';
+    $('note').textContent=mass+stroke+' · ideal fixture, contacts off.';
+  }
   if (report.manufacturing) {
     const screen = report.manufacturing, pin = report.pin_interface;
     $('note').textContent = 'Minimum spacing ' + screen.minimum_spacing_mm.toFixed(3) +
