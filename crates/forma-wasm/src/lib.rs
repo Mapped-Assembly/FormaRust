@@ -796,3 +796,21 @@ impl MotorDrive {
         self.0.readings()
     }
 }
+
+/// Persistent parametric document for the offline workbench.
+#[wasm_bindgen]
+#[derive(Default)]
+pub struct CadDocument(forma_core::workbench::Design);
+#[wasm_bindgen]
+impl CadDocument {
+    #[wasm_bindgen(constructor)]
+    pub fn new() -> Self {
+        Self::default()
+    }
+    pub fn edit(&mut self, revision: u32, json: &str, preview: bool) -> Result<String, JsValue> {
+        self.0.edit(revision, json, preview).map_err(js_error)
+    }
+    pub fn step(&self) -> Result<String, JsValue> {
+        self.0.step().map_err(js_error)
+    }
+}

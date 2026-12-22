@@ -1,0 +1,769 @@
+import layout from './layout.html';
+import style from './style.css';
+import { viewport } from './view.js';
+import { bearing } from './example.js';
+
+const label = (k) => k[0].toUpperCase() + k.slice(1);
+const round = (x) => Math.round(x * 1000000) / 1000000;
+const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+const fields = {
+  profile: 'Sketch',
+  top: 'Upper sketch',
+  body: 'Extrusion',
+  corner: 'Corner (0 = all)',
+  left: 'Target',
+  right: 'Tool',
+  offset: 'Radial offset',
+  parent: 'Reference',
+  closing: 'Closing arc °',
+  sweep: 'Arc sweep °',
+  angle: 'Heading °',
+  length: 'Chord / length',
+  bend: 'Midpoint bow X',
+};
+const captions = {
+  path: 'Each length and angle drives the next point. Zero sweep draws a line. The final edge returns to the start.',
+  rectangle: 'Dimensions drive every use of this centered rectangle.',
+  circle: 'The center and radius drive all linked features.',
+  extrude: 'Extrude the sketch along +Z.',
+  revolve: 'Turn 360° around Z. Sketch X becomes radius plus offset. Sketch Y becomes Z.',
+  loft: 'Skin two closed contours. The upper sketch is raised by height.',
+  sweep: 'Fixed section along a quadratic path. DX and DY set endpoint displacement.',
+  fillet: 'Round the vertical edges of an extrusion. Use 0 for all or a single vertex number from 1.',
+  chamfer: 'Bevel the vertical edges of an extrusion. Distance is measured along both adjoining edges.',
+  boolean: 'Combines both inputs in assembly coordinates. Cut removes the tool from the target.',
+};
+function save(name, text) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text]));
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+function element(tag, parent, text = '', cls = '') {
+  const el = document.createElement(tag);
+  el.className = cls;
+  el.textContent = text;
+  parent.append(el);
+  return el;
+}
+function button(parent, text, click, cls = '') {
+  const b = element('button', parent, text, cls);
+  b.onclick = click;
+  return b;
+}
+export function mountWorkbench(doc, propose) {
+  const root = element('div', document.body);
+  root.id = 'wb';
+  root.innerHTML = layout;
+  element('style', root, style);
+  const $ = (key) => root.querySelector('#wb-' + key);
+  const ink = $('ink'),
+    view = viewport($('view'), ink);
+  let state,
+    selected,
+    plan = false,
+    tool = '',
+    anchors = [],
+    segments = [],
+    cursor,
+    drag,
+    proposal,
+    operation,
+    busy = false;
+  const key = 'forma-workbench-v1';
+  const grid = () => parseFloat($('grid').value);
+  const current = () => state.nodes.find((n) => n.id === selected);
+  const isSketch = (id) => !!state.scene.profiles[id];
+  function note(text, error = false) {
+    $('status').textContent = text;
+    $('status').className = error ? 'bad' : '';
+  }
+  function fail(e) {
+    note(e.message || String(e), true);
+  }
+  function edit(cmd, preview = false, rev = state?.revision || 0) {
+    return JSON.parse(doc.edit(rev, JSON.stringify(cmd), preview));
+  }
+  function commit(cmd, id = selected, fit = false, rev = state?.revision || 0) {
+    try {
+      state = edit(cmd, false, rev);
+      selected = state.nodes.some((n) => n.id === id) ? id : state.nodes.at(-1)?.id;
+      operation = null;
+      proposal = null;
+      resetTool();
+      if (cmd.op === 'load' || cmd.op === 'add' || !state.nodes.length) {
+        plan = !!selected && isSketch(selected);
+        if (plan) view.top();
+        else view.iso();
+        fit = true;
+      }
+      if (fit) view.fit(state.scene, plan);
+      update();
+      note('Rebuilt · ' + state.scene.bodies.length + ' active bodies');
+      try {
+        localStorage.setItem(key, JSON.stringify(state.nodes));
+      } catch {
+        note('Local storage unavailable. Use Save design.', true);
+      }
+      return true;
+    } catch (e) {
+      fail(e);
+      return false;
+    }
+  }
+  function resetTool() {
+    pending = null;
+    anchors = [];
+    segments = [];
+    cursor = null;
+    tool = '';
+    drag = null;
+  }
+  function select(id) {
+    selected = id;
+    operation = null;
+    proposal = null;
+    resetTool();
+    update();
+  }
+  function changeView(sketch) {
+    plan = sketch;
+    resetTool();
+    if (plan) view.top();
+    else view.iso();
+    view.fit(state.scene, plan);
+    draw();
+  }
+  function nextId() {
+    return Math.max(0, ...state.nodes.map((n) => n.id)) + 1;
+  }
+  function addFeature(kind) {
+    const sketches = state.nodes.filter((n) => isSketch(n.id)).map((n) => n.id);
+    const solids = state.scene.bodies.map((b) => b.id);
+    const profile = sketches.includes(selected) ? selected : sketches.at(-1);
+    const body = solids.includes(selected) ? selected : solids.at(-1);
+    const defaults = {
+      extrude: { profile, height: 15 },
+      revolve: {
+        profile,
+        offset: Math.ceil(Math.max(0, ...(state.scene.profiles[profile] || []).map((p) => -p[0]))) + 5,
+      },
+      loft: { profile, top: sketches.filter((id) => id !== profile).at(-1), height: 30 },
+      sweep: { profile, height: 65, dx: 0, dy: 0, bend: 15 },
+      fillet: { body, radius: 2, corner: 0 },
+      chamfer: { body, distance: 2, corner: 0 },
+      boolean: { left: solids.at(-2), right: solids.at(-1), mode: 'cut' },
+    }[kind];
+    if (Object.values(defaults).includes(undefined)) {
+      note(
+        kind === 'loft'
+          ? 'Draw two sketches first'
+          : kind === 'boolean'
+            ? 'Create two solid bodies first'
+            : 'body' in defaults
+              ? 'Select an extrusion first'
+              : 'Draw a closed sketch first',
+        true,
+      );
+      return;
+    }
+    operation = { id: nextId(), feature: { kind, ...defaults }, pose: {} };
+    changeView(false);
+    inspect();
+    note('Choose inputs and apply ' + kind);
+  }
+  function inspect() {
+    const area = $('inspector');
+    area.replaceChildren();
+    const node = structuredClone(operation || current());
+    const answer = $('answer');
+    answer.replaceChildren();
+    $('suggest').disabled = !node || !!operation || busy;
+    if (!node) {
+      element('div', area, 'Select a feature to edit its dimensions.', 'wb-pad');
+      return;
+    }
+    const { id, feature: f, pose } = node;
+    const earlier = state.nodes.slice(
+      0,
+      operation ? state.nodes.length : state.nodes.findIndex((n) => n.id === id),
+    );
+    const sketchIds = earlier.filter((n) => isSketch(n.id)).map((n) => n.id);
+    const bodies = earlier.filter((n) => !isSketch(n.id)).map((n) => n.id);
+    const dimensions = {};
+    element('div', area, (operation ? 'Add ' : '#' + id + ' · ') + label(f.kind), 'wb-label');
+    const pad = element('div', area, '', 'wb-pad');
+    const choices = {
+      profile: sketchIds,
+      top: sketchIds,
+      body: bodies,
+      left: bodies,
+      right: bodies,
+      parent: [0, ...bodies],
+      mate: ['free', 'stack', 'coaxial', 'flush', 'fixed'],
+      mode: ['cut', 'union', 'intersect'],
+    };
+    function field(container, obj, k, prefix) {
+      const row = element('label', container, fields[k] || label(k));
+      let input;
+      if (choices[k]) {
+        input = element('select', row);
+        for (const value of choices[k]) {
+          const text =
+            typeof value === 'string'
+              ? label(value)
+              : value
+                ? '#' + value + ' ' + label(state.nodes.find((n) => n.id === value).feature.kind)
+                : 'None';
+          element('option', input, text).value = value;
+        }
+        input.value = obj[k];
+        input.onchange = () => {
+          obj[k] = typeof obj[k] === 'number' ? Number(input.value) : input.value;
+        };
+      } else {
+        input = element('input', row);
+        input.type = 'number';
+        input.step = k === 'corner' ? '1' : 'any';
+        input.required = true;
+        input.value = round(obj[k]);
+        input.oninput = () => {
+          obj[k] = input.valueAsNumber;
+        };
+        if (k !== 'corner')
+          dimensions[prefix.slice(1).replaceAll('/', '_') + '_' + k] = {
+            field: prefix + '/' + k,
+            value: obj[k],
+          };
+      }
+      input.dataset.field = prefix + '/' + k;
+    }
+    for (const k of Object.keys(f)) {
+      if (k === 'kind') continue;
+      if (k === 'segments') {
+        f.segments.forEach((s, i) => {
+          const box = element('details', pad);
+          element('summary', box, 'Edge ' + (i + 1) + (s.sweep ? ' · arc' : ' · line'));
+          for (const key in s) field(box, s, key, '/feature/segments/' + i);
+        });
+      } else field(pad, f, k, '/feature');
+    }
+    element('small', pad, captions[f.kind]);
+    if (!['path', 'circle', 'rectangle'].includes(f.kind)) {
+      const placement = element('details', pad);
+      placement.id = 'wb-placement';
+      element('summary', placement, 'Placement & mates');
+      Object.assign(pose, {
+        x: 0,
+        y: 0,
+        z: 0,
+        roll: 0,
+        pitch: 0,
+        yaw: 0,
+        mate: 'free',
+        parent: 0,
+        ...pose,
+      });
+      for (const k of ['mate', 'parent', 'x', 'y', 'z', 'roll', 'pitch', 'yaw'])
+        field(placement, pose, k, '/pose');
+      element(
+        'small',
+        placement,
+        'Stack seats above the reference. Flush matches bottom planes. Coaxial centers the two Z axes. Fixed follows the reference frame. For coaxial use only Z offset and yaw.',
+      );
+    }
+    const actions = element('div', pad, '', 'actions');
+    button(
+      actions,
+      operation ? 'Create ' + f.kind : 'Apply & rebuild',
+      () => {
+        if (![...pad.querySelectorAll('input')].every((e) => e.reportValidity())) return;
+        const cmd = { op: operation ? 'add' : 'replace', node };
+        commit(cmd, id, !!operation);
+      },
+      'accent',
+    ).id = 'wb-apply';
+    if (!operation && isSketch(id)) {
+      const previewModel = button(pad, 'View rebuilt solids', () => changeView(false));
+      previewModel.style.marginTop = '8px';
+    }
+    if (operation) button(actions, 'Cancel', () => select(selected));
+    else button(actions, 'Delete', () => commit({ op: 'delete', id }));
+    if (operation) {
+      button(pad, 'Preview shape', () => {
+        try {
+          const test = edit({ op: 'add', node }, true);
+          view.fit(test.scene);
+          draw(test.scene);
+          note('Preview only · ' + test.scene.clashes.length + ' overlapping pairs');
+        } catch (e) {
+          fail(e);
+        }
+      }).style.marginTop = '8px';
+    }
+    const b = state.scene.bodies.find((b) => b.id === id);
+    if (b) element('small', pad, b.volume.toFixed(2) + ' mm³ · ' + b.mesh.length + ' faces');
+    $('suggest').onclick = () => suggest(node, dimensions);
+  }
+  async function suggest(node, dimensions) {
+    const file = $('gguf').files[0],
+      prompt = $('ask').value.trim();
+    if (!file || !prompt) {
+      note('Choose a local GGUF and describe a dimension change.', true);
+      return;
+    }
+    const rev = state.revision;
+    const extruding = $('intent').value === 'extrude';
+    if (extruding && !isSketch(node.id)) {
+      note('Select a sketch for the new extrusion.', true);
+      return;
+    }
+    if (extruding) dimensions = { height: { field: '/feature/height', value: 0 } };
+    const schema = {
+      type: 'object',
+      properties: {
+        field: { type: 'string', enum: Object.keys(dimensions) },
+        value: { type: 'number' },
+      },
+      required: ['field', 'value'],
+      additionalProperties: false,
+    };
+    const request = {
+      model: file.name,
+      temperature: 0,
+      seed: 42,
+      max_tokens: 80,
+      stream: false,
+      messages: [
+        {
+          role: 'system',
+          content:
+            'Change one dimension of the selected CAD feature. Return JSON with field and absolute numeric value in mm or degrees. Use the exact field key. Current values ' +
+            JSON.stringify(Object.fromEntries(Object.entries(dimensions).map(([k, d]) => [k, d.value]))),
+        },
+        { role: 'user', content: prompt },
+      ],
+      response_format: { type: 'json_schema', json_schema: { name: 'edit', strict: true, schema } },
+    };
+    busy = true;
+    $('suggest').disabled = true;
+    $('answer').textContent = 'Running locally…';
+    note('Local inference · waiting for a proposed edit');
+    try {
+      const response = await propose(file, request);
+      if (!root.isConnected) return;
+      if (state.revision !== rev || selected !== node.id || operation)
+        throw Error('Design changed. Request a fresh proposal.');
+      const dim = Object.hasOwn(dimensions, response.field) ? dimensions[response.field] : null;
+      if (!dim || !Number.isFinite(response.value)) throw Error('Invalid model output');
+      const cmd = extruding
+        ? {
+            op: 'add',
+            node: {
+              id: nextId(),
+              feature: { kind: 'extrude', profile: node.id, height: response.value },
+            },
+          }
+        : { op: 'set', field: dim.field, value: response.value, id: node.id };
+      const candidate = edit(cmd, true, rev);
+      proposal = cmd;
+      $('answer').textContent =
+        dim.field.split('/').slice(2).join(' ') +
+        '  ' +
+        dim.value +
+        ' → ' +
+        response.value +
+        ' · ' +
+        candidate.scene.clashes.length +
+        ' clashes ';
+      button(
+        $('answer'),
+        'Accept edit',
+        () => {
+          if (proposal === cmd) commit(cmd, extruding ? cmd.node.id : node.id, true, rev);
+        },
+        'accent',
+      ).id = 'wb-accept';
+      button($('answer'), 'Discard', () => {
+        proposal = null;
+        update();
+        note('Proposal discarded');
+      });
+      if (extruding) {
+        plan = false;
+        view.iso();
+        view.fit(candidate.scene, false);
+      }
+      draw(candidate.scene);
+      note('Preview only · accept or discard');
+    } catch (e) {
+      $('answer').replaceChildren();
+      fail(e);
+    } finally {
+      busy = false;
+      $('suggest').disabled = !current() || !!operation;
+    }
+  }
+  function update() {
+    $('undo').disabled = !state.undo;
+    $('redo').disabled = !state.redo;
+    $('rev').textContent = 'Rev ' + state.revision;
+    $('count').textContent = state.nodes.length;
+    $('step').disabled = !state.scene.bodies.length;
+    const tree = $('tree');
+    tree.replaceChildren();
+    for (const n of state.nodes) {
+      const active = state.scene.bodies.find((b) => b.id === n.id);
+      const b = button(
+        tree,
+        '',
+        () => {
+          select(n.id);
+          if (isSketch(n.id) !== plan) changeView(!plan);
+        },
+        selected === n.id ? 'on' : '',
+      );
+      b.dataset.id = n.id;
+      element('small', b, String(n.id).padStart(2, '0'));
+      b.append(label(n.feature.mode || n.feature.kind));
+      element('span', b, isSketch(n.id) ? '◇' : active ? (n.pose.mate === 'free' ? '◆' : '⊙') : '');
+    }
+    const row = tree.querySelector('.on');
+    if (row) row.scrollIntoView({ block: 'nearest' });
+    inspect();
+    draw();
+  }
+  function draw(scene = state.scene) {
+    $('start').hidden = !!state.nodes.length || !!tool;
+    $('drawing').hidden = !tool || tool === 'move';
+    $('close').hidden = !['line', 'arc'].includes(tool);
+    $('guide').textContent =
+      tool === 'circle'
+        ? 'Pick center and rim'
+        : tool === 'rectangle'
+          ? 'Pick opposite corners'
+          : tool === 'arc'
+            ? 'Pick start, endpoint and a point on the arc'
+            : 'Pick vertices. Click the start to close.';
+    $('hint').textContent =
+      tool === 'move'
+        ? 'Drag a body on XY · Z in Placement'
+        : plan
+          ? 'XY plane · Shift-drag to pan · Scroll to zoom'
+          : 'Drag to orbit · Shift-drag to pan · Scroll to zoom';
+    $('model').classList.toggle('on', !plan);
+    $('plan').classList.toggle('on', plan);
+    for (const btn of root.querySelectorAll('[data-tool]'))
+      btn.classList.toggle('on', btn.dataset.tool === tool);
+    const rep = $('report');
+    rep.classList.toggle('bad', !!scene.clashes.length);
+    rep.textContent = scene.bodies.length > 1 ? 'No overlapping volume' : 'Add a second body';
+    if (scene.clashes.length) {
+      rep.replaceChildren();
+      for (const [a, b, v] of scene.clashes)
+        element('div', rep, '#' + a + ' × #' + b + ' · ' + v.toFixed(3) + ' mm³');
+    }
+    view.draw(scene, selected, plan, draft(), grid(), current()?.feature);
+  }
+  let pending = null;
+  function snap(x, y) {
+    const p = view.point(x, y);
+    if (!$('snap').checked) return p;
+    let best = 10 / view.scale,
+      result;
+    for (const v of [
+      [0, 0],
+      ...anchors,
+      ...Object.values(state.scene.profiles).flat(),
+      ...state.nodes.filter((n) => n.feature.kind === 'circle').map((n) => [n.feature.x, n.feature.y]),
+    ]) {
+      const d = distance(v, p);
+      if (d < best) {
+        best = d;
+        result = v.slice(0, 2);
+      }
+    }
+    return result || p.map((a) => Math.round(a / grid()) * grid());
+  }
+  function arcAngle(a, b, p) {
+    const det = (a[0] - p[0]) * (b[1] - p[1]) - (a[1] - p[1]) * (b[0] - p[0]);
+    const dot = (a[0] - p[0]) * (b[0] - p[0]) + (a[1] - p[1]) * (b[1] - p[1]);
+    return -Math.sign(det) * (360 - (2 * Math.atan2(Math.abs(det), dot) * 180) / Math.PI);
+  }
+  function draft() {
+    if (!plan || !anchors.length) return { points: [], anchors: [], cursor };
+    const [x, y] = anchors[0],
+      end = cursor || anchors[0];
+    let points = [];
+    if (tool === 'circle') {
+      const r = distance(end, [x, y]);
+      for (let i = 0; i <= 48; i++)
+        points.push([x + r * Math.cos((i * Math.PI) / 24), y + r * Math.sin((i * Math.PI) / 24)]);
+    } else if (tool === 'rectangle') {
+      points = [[x, y], [x, end[1]], end, [end[0], y], [x, y]];
+    } else {
+      points.push([x, y]);
+      for (let i = 0; i < anchors.length; i++) {
+        const a = anchors[i],
+          b = anchors[i + 1] || pending || end;
+        const sweep = segments[i]?.sweep ?? (pending ? arcAngle(a, b, end) : 0);
+        if (sweep && Math.abs(sweep) <= 330) {
+          const dx = b[0] - a[0],
+            dy = b[1] - a[1],
+            t = (sweep * Math.PI) / 180;
+          const u = a[0] + dx / 2 - dy / (2 * Math.tan(t / 2)),
+            v = a[1] + dy / 2 + dx / (2 * Math.tan(t / 2));
+          for (let j = 1; j < 40; j++) {
+            const s = Math.sin((t * j) / 40),
+              c = Math.cos((t * j) / 40);
+            points.push([u + c * (a[0] - u) - s * (a[1] - v), v + s * (a[0] - u) + c * (a[1] - v)]);
+          }
+        }
+        points.push(b);
+      }
+    }
+    return { points, anchors, cursor };
+  }
+  function sketch(feature) {
+    const id = nextId();
+    if (commit({ op: 'add', node: { id, feature } }, id, true)) pending = null;
+  }
+  function close(closing = 0) {
+    if (!segments.length || pending) {
+      note('Complete at least one segment first.', true);
+      return;
+    }
+    sketch({ kind: 'path', x: anchors[0][0], y: anchors[0][1], segments, closing });
+  }
+  function clickSketch(p) {
+    const a = anchors.at(-1);
+    if (!a) {
+      anchors.push(p);
+      draw();
+      return;
+    }
+    const [x, y] = a;
+    if (tool === 'circle') {
+      sketch({ kind: 'circle', x, y, radius: distance(a, p) });
+      return;
+    }
+    if (tool === 'rectangle') {
+      sketch({
+        kind: 'rectangle',
+        x: (x + p[0]) / 2,
+        y: (y + p[1]) / 2,
+        width: Math.abs(x - p[0]),
+        height: Math.abs(y - p[1]),
+      });
+      return;
+    }
+    if (tool === 'arc' && !pending) {
+      if (distance(p, a) > 1e-6) pending = p;
+      draw();
+      return;
+    }
+    const b = pending || p,
+      sweep = pending ? arcAngle(a, b, p) : 0;
+    if (pending && (!sweep || Math.abs(sweep) > 330)) {
+      note('Pick a point off the chord, with sweep below 330°.', true);
+      return;
+    }
+    pending = null;
+    if (distance(b, anchors[0]) < 1e-5) {
+      close(sweep);
+      return;
+    }
+    if (distance(a, b) < 1e-5) return;
+    segments.push({
+      length: distance(a, b),
+      angle: (Math.atan2(b[1] - y, b[0] - x) * 180) / Math.PI,
+      sweep,
+    });
+    anchors.push(b);
+    draw();
+  }
+  function start(k) {
+    operation = null;
+    proposal = null;
+    inspect();
+    if (!plan || !['line', 'arc'].includes(k) || !['line', 'arc'].includes(tool)) changeView(true);
+    pending = null;
+    tool = k;
+    cursor = null;
+    draw();
+    note('Sketch on XY · dimensions are editable after closing');
+  }
+  for (const k of ['line', 'arc', 'circle', 'rectangle'])
+    button($('sketch'), label(k), () => start(k)).dataset.tool = k;
+  for (const k of ['extrude', 'revolve', 'sweep', 'loft', 'fillet', 'chamfer', 'boolean'])
+    button($('features'), label(k), () => addFeature(k));
+  $('move').dataset.tool = 'move';
+  $('move').onclick = () => {
+    const moving = tool === 'move';
+    changeView(false);
+    if (!moving) tool = 'move';
+    draw();
+  };
+  $('mate').onclick = () => {
+    if (!state.scene.bodies.length) {
+      note('Create the solids first', true);
+      return;
+    }
+    select(isSketch(selected) ? state.scene.bodies.at(-1).id : selected);
+    $('placement').open = true;
+    $('placement').scrollIntoView({ block: 'nearest' });
+    note('Select an earlier reference and mate type. Apply to solve.');
+  };
+  $('close').onclick = () => close();
+  $('cancel').onclick = () => {
+    resetTool();
+    pending = null;
+    draw();
+  };
+  $('model').onclick = () => changeView(false);
+  $('plan').onclick = () => changeView(true);
+  $('fit').onclick = () => {
+    view.fit(state.scene, plan);
+    draw();
+  };
+  $('top').onclick = () => {
+    view.top();
+    draw();
+  };
+  $('grid').onchange = () => draw();
+  ink.onwheel = (e) => {
+    e.preventDefault();
+    view.zoom(Math.exp(-Math.sign(e.deltaY) * 0.13));
+    draw();
+  };
+  ink.onpointerdown = (e) => {
+    ink.setPointerCapture(e.pointerId);
+    const x = e.offsetX,
+      y = e.offsetY;
+    if (e.shiftKey || e.button === 1) {
+      drag = { x, y, pan: true };
+      return;
+    }
+    if (plan && tool) {
+      clickSketch(snap(x, y));
+      return;
+    }
+    const id = view.pick(x, y);
+    if (tool === 'move' && id) {
+      const node = structuredClone(state.nodes.find((n) => n.id === id));
+      if (view.flat || ['fixed', 'coaxial'].includes(node.pose.mate)) {
+        note('Use an oblique view and a mate with free XY offsets.', true);
+        return;
+      }
+      drag = { x, y, node };
+      return;
+    }
+    drag = { x, y, id, pan: plan, travel: 0 };
+  };
+  ink.onpointermove = (e) => {
+    const x = e.offsetX,
+      y = e.offsetY;
+    if (drag) {
+      const dx = x - drag.x,
+        dy = y - drag.y;
+      if (drag.node) {
+        const node = structuredClone(drag.node),
+          d = view.delta(dx, dy);
+        const quant = (a) => ($('snap').checked ? Math.round(a / grid()) * grid() : round(a));
+        node.pose.x += quant(d[0]);
+        node.pose.y += quant(d[1]);
+        try {
+          const cmd = { op: 'replace', node };
+          const candidate = edit(cmd, true);
+          drag.cmd = cmd;
+          draw(candidate.scene);
+          note('Offset X ' + round(node.pose.x) + ' · Y ' + round(node.pose.y));
+        } catch (e) {
+          drag.cmd = null;
+          fail(e);
+        }
+      } else {
+        if (drag.pan) view.pan(dx, dy);
+        else view.orbit(dx, dy);
+        drag.travel += Math.hypot(dx, dy);
+        drag.x = x;
+        drag.y = y;
+        draw();
+      }
+    } else if (plan) {
+      cursor = snap(x, y);
+      $('coords').textContent = cursor.map(round).join(' , ');
+      if (tool) draw();
+    }
+  };
+  ink.onpointerup = () => {
+    const prev = drag;
+    drag = null;
+    if (prev?.node) {
+      if (prev.cmd) {
+        commit(prev.cmd, prev.node.id);
+        tool = 'move';
+      }
+      draw();
+    } else if (prev?.id && prev.travel < 4) select(prev.id);
+  };
+  ink.onpointercancel = () => {
+    drag = null;
+    draw();
+  };
+  $('undo').onclick = () => commit({ op: 'undo' }, selected, true);
+  $('redo').onclick = () => commit({ op: 'redo' }, selected, true);
+  $('new').onclick = () => commit({ op: 'load', nodes: [] });
+  $('sample').onclick = $('demo').onclick = () => commit({ op: 'load', nodes: bearing() }, 0, true);
+  $('step').onclick = () => {
+    try {
+      save('Workbench.step', doc.step());
+      note('Exported faceted STEP in mm');
+    } catch (e) {
+      fail(e);
+    }
+  };
+  $('save').onclick = () =>
+    save('Workbench.forma.json', JSON.stringify({ version: 1, nodes: state.nodes }, null, 2));
+  $('open').onclick = () => $('file').click();
+  $('file').onchange = async () => {
+    try {
+      const file = $('file').files[0];
+      if (!file) return;
+      if (file.size > 1000000) throw Error('Design too large');
+      const data = JSON.parse(await file.text());
+      if (data.version !== 1) throw Error('Unknown design format');
+      commit({ op: 'load', nodes: data.nodes }, 0, true);
+    } catch (e) {
+      fail(e);
+    } finally {
+      $('file').value = '';
+    }
+  };
+  const resize = new ResizeObserver(() => draw());
+  $('back').onclick = () => {
+    resize.disconnect();
+    view.destroy();
+    doc.free();
+    root.remove();
+  };
+  let saved = [];
+  try {
+    saved = JSON.parse(localStorage.getItem(key) || '[]');
+  } catch {}
+  try {
+    state = edit({ op: 'load', nodes: saved }, true);
+  } catch (e) {
+    fail(e);
+    state = edit({ op: 'load', nodes: [] }, true);
+  }
+  // Restore into the Rust document before accepting new transactions.
+  if (state.nodes.length) commit({ op: 'load', nodes: saved }, 0, true);
+  else {
+    view.fit(state.scene);
+    update();
+    note('Choose a sketch tool or load a design');
+  }
+  resize.observe(ink);
+}

@@ -5,7 +5,7 @@ pub mod constraints;
 pub mod frame;
 mod profile;
 pub mod radial;
-mod step;
+pub(crate) mod step;
 pub mod turning;
 
 use super::Run;

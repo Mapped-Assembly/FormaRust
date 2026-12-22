@@ -209,3 +209,25 @@ export const host = {
     ),
   bytes: (_, name) => new TextEncoder().encode(artifacts[name]),
 };
+
+// Workbench shares Studio's offline WASM loader and local sampler.
+import { CadDocument } from '../browser/pkg/forma_wasm.js';
+import { mountWorkbench } from './workbench/index.js';
+
+async function propose(file,request){
+  const url=objectUrl(bytes('llm-wasm'),'application/wasm');
+  const llm=new Wllama({default:url},{suppressNativeLog:true});
+  llm.setCompat(null);
+  try{
+    await llm.loadModel([file],{n_ctx:2048,n_batch:512,n_gpu_layers:0,n_threads:1});
+    const answer=await llm.createChatCompletion(request);
+    return JSON.parse(answer.choices[0].message.content);
+  }finally{URL.revokeObjectURL(url);await llm.exit()}
+}
+wasm.then(()=>{
+ const launch=document.createElement('button');
+ launch.textContent='CAD workbench';launch.id='workbench';
+ $('engine').after(launch);
+ launch.onclick=()=>mountWorkbench(new CadDocument(),propose);
+ if(document.body.hasAttribute('data-workbench')&&!location.hash)launch.click();
+});

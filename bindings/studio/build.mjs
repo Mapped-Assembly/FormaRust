@@ -29,6 +29,7 @@ async function bundle(file) {
     absWorkingDir: process.cwd(),
     entryPoints: [file],
     bundle: true,
+    loader: { '.html': 'text', '.css': 'text' },
     write: false,
     format: 'iife',
     platform: 'browser',
@@ -72,6 +73,7 @@ const notices = await Promise.all(
   ].map(read),
 );
 const html = (await read('index.html'))
+  .replace('<body>',process.env.FORMA_WORKBENCH === "1" ? "<body data-workbench>" : "<body>")
   .replace(
     '<link rel="stylesheet" href="/style.css" />',
     `<meta http-equiv="Content-Security-Policy" content="${policy}"><style>${css}</style>`,

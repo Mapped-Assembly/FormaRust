@@ -1,0 +1,55 @@
+{
+  "driver": "scripts/verify-workbench.py",
+  "chromium_offline": true,
+  "external_requests": 0,
+  "model": "Qwen2.5 0.5B Instruct Q4_K_M",
+  "gguf_sha256": "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db",
+  "dimension_preview": "width 110 \u2192 120 \u00b7 0 clashes",
+  "extrude_preview": "height 0 \u2192 24 \u00b7 3 clashes",
+  "restored_step_identical": true,
+  "restored_step_sha256": "4697f42f0180b17af455e81629574365d5e073059cd017cdf34427c21607d1f3",
+  "step_solid_volumes_mm3": {
+    "arc": [
+      36385.33663
+    ],
+    "extrusion": [
+      36000.0
+    ],
+    "fillet": [
+      35947.95772
+    ],
+    "chamfer": [
+      35880.0
+    ],
+    "sweep": [
+      156000.0
+    ],
+    "revolve": [
+      526281.60703
+    ],
+    "loft": [
+      33073.06682
+    ],
+    "union": [
+      36000.0
+    ],
+    "intersect": [
+      4698.94292
+    ],
+    "cut": [
+      31301.05708
+    ],
+    "bearing": [
+      66033.60394,
+      10525.63214,
+      13814.89218,
+      1456.67231
+    ],
+    "modified": [
+      78633.60394,
+      10525.63214,
+      13814.89218,
+      1456.67231
+    ]
+  }
+}

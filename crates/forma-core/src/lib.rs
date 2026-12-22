@@ -21,6 +21,7 @@ pub mod portable;
 pub mod production;
 pub mod publication;
 pub mod trajectory;
+pub mod workbench;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 

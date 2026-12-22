@@ -1,0 +1,427 @@
+//! Interactive CAD document. The same transactions drive manual and model edits.
+mod mesh;
+mod profiles;
+use mesh::*;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::collections::{BTreeMap, BTreeSet};
+
+type R<T> = Result<T, String>;
+type Id = u32;
+fn positive(x: f64) -> R<()> {
+    if x < 0.001 {
+        Err("Dimension must be at least 0.001 mm".into())
+    } else {
+        Ok(())
+    }
+}
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Segment {
+    length: f64,
+    angle: f64,
+    sweep: f64,
+}
+#[derive(Clone, Copy, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+enum Mode {
+    Union,
+    Cut,
+    Intersect,
+}
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "lowercase", deny_unknown_fields)]
+enum Kind {
+    Rectangle {
+        x: f64,
+        y: f64,
+        width: f64,
+        height: f64,
+    },
+    Circle {
+        x: f64,
+        y: f64,
+        radius: f64,
+    },
+    Path {
+        x: f64,
+        y: f64,
+        segments: Vec<Segment>,
+        closing: f64,
+    },
+    Extrude {
+        profile: Id,
+        height: f64,
+    },
+    Revolve {
+        profile: Id,
+        offset: f64,
+    },
+    Loft {
+        profile: Id,
+        top: Id,
+        height: f64,
+    },
+    Sweep {
+        profile: Id,
+        height: f64,
+        dx: f64,
+        dy: f64,
+        bend: f64,
+    },
+    Fillet {
+        body: Id,
+        radius: f64,
+        corner: usize,
+    },
+    Chamfer {
+        body: Id,
+        distance: f64,
+        corner: usize,
+    },
+    Boolean {
+        left: Id,
+        right: Id,
+        mode: Mode,
+    },
+}
+#[derive(Clone, Copy, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Mate {
+    #[default]
+    Free,
+    Stack,
+    Coaxial,
+    Flush,
+    Fixed,
+}
+#[derive(Clone, Copy, Default, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct Pose {
+    x: f64,
+    y: f64,
+    z: f64,
+    yaw: f64,
+    pitch: f64,
+    roll: f64,
+    mate: Mate,
+    parent: Id,
+}
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Node {
+    id: Id,
+    feature: Kind,
+    #[serde(default)]
+    pose: Pose,
+}
+#[derive(Serialize)]
+struct Body {
+    id: Id,
+    mesh: Mesh,
+    bounds: [P; 2],
+    volume: f64,
+    #[serde(skip)]
+    frame: [P; 3],
+    #[serde(skip)]
+    source: Option<(Face, f64, Pose)>,
+}
+#[derive(Serialize)]
+struct Scene {
+    profiles: BTreeMap<Id, Face>,
+    bodies: Vec<Body>,
+    clashes: Vec<(Id, Id, f64)>,
+}
+fn rotate([x, y, z]: P, a: Pose) -> P {
+    let (s, c) = a.roll.to_radians().sin_cos();
+    let (y, z) = (c * y - s * z, s * y + c * z);
+    let (s, c) = a.pitch.to_radians().sin_cos();
+    let (x, z) = (c * x + s * z, c * z - s * x);
+    let (s, c) = a.yaw.to_radians().sin_cos();
+    [c * x - s * y, s * x + c * y, z]
+}
+const BASIS: [P; 3] = [[1., 0., 0.], [0., 1., 0.], [0., 0., 1.]];
+fn map(frame: [P; 3], v: P) -> P {
+    add(
+        add(mul(frame[0], v[0]), mul(frame[1], v[1])),
+        mul(frame[2], v[2]),
+    )
+}
+fn centre(b: [P; 2]) -> P {
+    mul(add(b[0], b[1]), 0.5)
+}
+fn place(m: &mut Mesh, a: Pose, bodies: &BTreeMap<Id, Body>, input: [P; 3]) -> R<[P; 3]> {
+    let frame = input.map(|p| rotate(p, a));
+    let mut delta = [a.x, a.y, a.z];
+    if matches!(a.mate, Mate::Coaxial | Mate::Fixed) {
+        let parent = bodies.get(&a.parent).ok_or("Mate needs an earlier solid")?;
+        if matches!(a.mate, Mate::Coaxial)
+            && (a.pitch != 0. || a.roll != 0. || a.x != 0. || a.y != 0.)
+        {
+            return Err(
+                "Coaxial mates allow Z offset and yaw only. Clear X, Y, pitch and roll.".into(),
+            );
+        }
+        let origin = centre(bounds(m));
+        let destination = add(centre(parent.bounds), map(parent.frame, delta));
+        // Input axes are orthogonal. Undo the incoming orientation before
+        // applying relative rotation followed by the complete parent frame.
+        for p in m.iter_mut().flatten() {
+            let v = input.map(|axis| dot(sub(*p, origin), axis));
+            *p = add(destination, map(parent.frame, rotate(v, a)));
+        }
+        return Ok(BASIS.map(|axis| map(parent.frame, rotate(axis, a))));
+    }
+    for p in m.iter_mut().flatten() {
+        *p = rotate(*p, a)
+    }
+    if !matches!(a.mate, Mate::Free) {
+        let target = bodies
+            .get(&a.parent)
+            .ok_or("Mate needs an earlier solid")?
+            .bounds;
+        let own = bounds(m);
+        if matches!(a.mate, Mate::Stack) {
+            let offset = sub(centre(target), centre(own));
+            delta = add(delta, [offset[0], offset[1], target[1][2] - own[0][2]]);
+        } else {
+            delta[2] += target[0][2] - own[0][2];
+        }
+    }
+    for p in m.iter_mut().flatten() {
+        *p = add(*p, delta)
+    }
+    Ok(frame)
+}
+fn build(nodes: &[Node]) -> R<Scene> {
+    if nodes.len() > 96 {
+        return Err("Maximum 96 features".into());
+    }
+    let mut profiles = BTreeMap::new();
+    let mut bodies: BTreeMap<Id, Body> = BTreeMap::new();
+    let mut used = BTreeSet::new();
+    let mut ids = BTreeSet::new();
+    let mut count = 0;
+    for node in nodes {
+        let id = node.id;
+        if id == 0 || id > 1_000_000 || !ids.insert(id) {
+            return Err("Expected a unique positive feature ID".into());
+        }
+        let get = |n: &Id| profiles.get(n).ok_or("Select an earlier sketch");
+        let body = |n: &Id| bodies.get(n).ok_or("Select an earlier solid");
+        let mut source = None;
+        let mut frame = BASIS;
+        let mut mesh = match &node.feature {
+            Kind::Extrude { profile, height } => {
+                let p: &Face = get(profile)?;
+                source = Some((p.clone(), *height, node.pose));
+                profiles::extrude(p, *height)?
+            }
+            Kind::Loft {
+                profile,
+                top,
+                height,
+            } => profiles::loft(get(profile)?, get(top)?, *height)?,
+            Kind::Revolve { profile, offset } => profiles::revolve(get(profile)?, *offset)?,
+            Kind::Sweep {
+                profile,
+                height,
+                dx,
+                dy,
+                bend,
+            } => profiles::sweep(get(profile)?, *height, *dx, *dy, *bend)?,
+            Kind::Fillet {
+                body: n,
+                radius: r,
+                corner,
+            }
+            | Kind::Chamfer {
+                body: n,
+                distance: r,
+                corner,
+            } => {
+                let (p, h, pose) = body(n)?
+                    .source
+                    .as_ref()
+                    .ok_or("Select an extrusion for vertical edge treatment")?;
+                let q =
+                    profiles::corners(p, *r, *corner, matches!(node.feature, Kind::Fillet { .. }))?;
+                let mut m = profiles::extrude(&q, *h)?;
+                frame = place(&mut m, *pose, &bodies, BASIS)?;
+                used.insert(*n);
+                m
+            }
+            Kind::Boolean { left, right, mode } => {
+                if left == right {
+                    return Err("Choose two different solids".into());
+                }
+                frame = body(left)?.frame;
+                used.extend([*left, *right]);
+                boolean(&body(left)?.mesh, &body(right)?.mesh, *mode)?
+            }
+            k => {
+                profiles.insert(id, profiles::sketch(k)?);
+                continue;
+            }
+        };
+        if mesh.is_empty() || volume(&mesh) <= EPS {
+            return Err(format!("Feature {id} has no positive volume"));
+        }
+        count += mesh.len();
+        if count > 20000 {
+            return Err("Too many faces. Simplify the design".into());
+        }
+        frame = place(&mut mesh, node.pose, &bodies, frame)?;
+        if mesh
+            .iter()
+            .flatten()
+            .any(|v| v.iter().any(|x| !x.is_finite() || x.abs() > 1e6))
+            || mesh.iter().any(|f| !norm(normal(f)).is_finite())
+        {
+            return Err("Invalid or out-of-range face".into());
+        }
+        bodies.insert(
+            id,
+            Body {
+                id,
+                bounds: bounds(&mesh),
+                volume: volume(&mesh),
+                mesh,
+                source,
+                frame,
+            },
+        );
+    }
+    let bodies: Vec<_> = bodies
+        .into_values()
+        .filter(|b| !used.contains(&b.id))
+        .collect();
+    if bodies.len() > 32 {
+        return Err("Maximum 32 active solids".into());
+    }
+    let mut clashes = vec![];
+    for (i, a) in bodies.iter().enumerate() {
+        for b in &bodies[..i] {
+            if overlap(a.bounds, b.bounds) {
+                let common = boolean(&a.mesh, &b.mesh, Mode::Intersect)?;
+                let v = volume(&common);
+                if v > 1e-5 {
+                    clashes.push((b.id, a.id, v))
+                }
+            }
+        }
+    }
+    Ok(Scene {
+        profiles,
+        bodies,
+        clashes,
+    })
+}
+#[derive(Deserialize)]
+#[serde(tag = "op", rename_all = "lowercase", deny_unknown_fields)]
+enum Action {
+    Add { node: Node },
+    Replace { node: Node },
+    Delete { id: Id },
+    Set { id: Id, field: String, value: f64 },
+    Load { nodes: Vec<Node> },
+    Undo,
+    Redo,
+}
+fn limits(v: &Value) -> R<()> {
+    match v {
+        Value::Number(n) if n.as_f64().is_none_or(|x| x.abs() > 1e6) => {
+            Err("Parameter outside ±1,000,000".into())
+        }
+        Value::Object(o) => o.values().try_for_each(limits),
+        Value::Array(a) => a.iter().try_for_each(limits),
+        _ => Ok(()),
+    }
+}
+/// Revision-checked document with bounded undo history. Invalid transactions are atomic.
+#[derive(Default)]
+pub struct Design {
+    nodes: Vec<Node>,
+    revision: u32,
+    undo: Vec<Vec<Node>>,
+    redo: Vec<Vec<Node>>,
+}
+impl Design {
+    /// Execute a single JSON command. A preview validates the same candidate without committing.
+    pub fn edit(&mut self, revision: u32, request: &str, preview: bool) -> R<String> {
+        if revision != self.revision {
+            return Err("Stale edit. Review the current design.".into());
+        }
+        if request.len() > 512_000 {
+            return Err("Edit too large".into());
+        }
+        let raw: Value = serde_json::from_str(request).map_err(|e| e.to_string())?;
+        limits(&raw)?;
+        let action: Action = serde_json::from_value(raw).map_err(|e| e.to_string())?;
+        let mut next = self.nodes.clone();
+        let find = |id| {
+            self.nodes
+                .iter()
+                .position(|n| n.id == id)
+                .ok_or("Unknown feature")
+        };
+        let undo = matches!(action, Action::Undo);
+        let redo = matches!(action, Action::Redo);
+        match action {
+            Action::Add { node } => next.push(node),
+            Action::Replace { node } => {
+                let i = find(node.id)?;
+                next[i] = node
+            }
+            Action::Delete { id } => {
+                next.remove(find(id)?);
+            }
+            Action::Load { nodes } => next = nodes,
+            Action::Set { id, field, value } => {
+                let i = find(id)?;
+                let mut node = json!(next[i]);
+                let target = node.pointer_mut(&field).ok_or("Unknown dimension")?;
+                if !target.is_f64() {
+                    return Err("Only driving dimensions can be set".into());
+                }
+                *target = json!(value);
+                next[i] = serde_json::from_value(node).map_err(|e| e.to_string())?;
+            }
+            Action::Undo => next = self.undo.last().ok_or("Nothing to undo")?.clone(),
+            Action::Redo => next = self.redo.last().ok_or("Nothing to redo")?.clone(),
+        }
+        let scene = build(&next)?;
+        if !preview {
+            let old = std::mem::replace(&mut self.nodes, next.clone());
+            if undo {
+                self.undo.pop();
+                self.redo.push(old)
+            } else {
+                if redo {
+                    self.redo.pop();
+                } else {
+                    self.redo.clear()
+                }
+                self.undo.push(old);
+                if self.undo.len() > 64 {
+                    self.undo.remove(0);
+                }
+            }
+            self.revision += 1;
+        }
+        Ok(json!({"nodes":next,"revision":self.revision,"undo":!self.undo.is_empty(),"redo":!self.redo.is_empty(),"scene":scene}).to_string())
+    }
+    /// Export the visible assembly as planar STEP solids with shared edges.
+    pub fn step(&self) -> R<String> {
+        let scene = build(&self.nodes)?;
+        crate::guided::cad::step::workbench(
+            &scene
+                .bodies
+                .into_iter()
+                .map(|b| (b.id, b.mesh))
+                .collect::<Vec<_>>(),
+        )
+    }
+}
+#[cfg(test)]
+mod tests;

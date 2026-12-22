@@ -1,0 +1,63 @@
+<div class="wb-head">
+  <strong class="logo">FORMA</strong><span>CAD workbench</span> <button id="wb-back">Studio</button
+  ><span class="wb-spacer"></span>
+  <small id="wb-rev"></small>
+  <button id="wb-new">New</button><button id="wb-sample">Bearing demo</button>
+  <button id="wb-open">Open</button><input id="wb-file" type="file" accept=".json" hidden />
+  <button id="wb-save">Save design</button><button id="wb-step" class="accent">STEP ↓</button>
+</div>
+<div class="wb-ribbon">
+  <button id="wb-undo" title="Undo">↶ Undo</button><button id="wb-redo" title="Redo">↷</button> <i></i>
+  <div id="wb-sketch"></div>
+  <i></i>
+  <div id="wb-features"></div>
+  <i></i> <button id="wb-move">Move XY</button><button id="wb-mate">Mate</button>
+</div>
+<div class="wb-space">
+  <div class="wb-side">
+    <div class="wb-label">Feature tree <small id="wb-count"></small></div>
+    <div id="wb-tree"></div>
+    <div class="wb-label">Interference</div>
+    <div id="wb-report"></div>
+  </div>
+  <div class="wb-stage">
+    <canvas id="wb-view"></canvas><canvas id="wb-ink"></canvas>
+    <div class="wb-tools">
+      <button id="wb-model">3D</button><button id="wb-plan">Sketch XY</button>
+      <button id="wb-fit">Fit</button><button id="wb-top">Top</button>
+      <label><input id="wb-snap" type="checkbox" checked /> Snap</label
+      ><select id="wb-grid" aria-label="Grid spacing">
+        <option>1 mm</option>
+        <option selected>5 mm</option>
+        <option>10 mm</option>
+      </select>
+    </div>
+    <div id="wb-drawing" hidden>
+      <span id="wb-guide"></span><button id="wb-close">Close profile</button
+      ><button id="wb-cancel">Cancel</button>
+    </div>
+    <div id="wb-start" hidden>
+      <b>Sketch your first part</b>
+      <p>Choose a drawing tool above or explore a working assembly.</p>
+      <button class="accent" id="wb-demo">Open bearing demo</button>
+    </div>
+    <small id="wb-hint"></small>
+  </div>
+  <div class="wb-side wb-right">
+    <div id="wb-inspector"></div>
+    <div class="wb-label">Local model</div>
+    <div class="wb-pad">
+      <input id="wb-gguf" aria-label="Local GGUF" type="file" accept=".gguf" />
+      <select id="wb-intent" aria-label="Edit type" style="margin-top: 10px; width: 100%">
+        <option value="set">Change a dimension</option>
+        <option value="extrude">Extrude selected sketch</option>
+      </select>
+      <textarea id="wb-ask" placeholder="Set the selected feature’s height to 18 mm"></textarea>
+      <button id="wb-suggest">Propose edit</button>
+      <div id="wb-answer"></div>
+    </div>
+  </div>
+</div>
+<div class="wb-foot">
+  <span id="wb-status" role="status"></span><span id="wb-coords"></span><span>mm · degrees</span>
+</div>

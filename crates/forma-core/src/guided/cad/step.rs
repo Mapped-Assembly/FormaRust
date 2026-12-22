@@ -221,3 +221,6 @@ pub(super) fn bundle(parts: &[String]) -> Result<String, String> {
     file.last = STRIDE * parts.len();
     Ok(finish(file, &ids.join(",")))
 }
+
+mod planar;
+pub(crate) use planar::workbench;
