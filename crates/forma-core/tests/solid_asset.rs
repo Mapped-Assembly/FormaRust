@@ -94,7 +94,9 @@ fn trimmed_cylinder_preserves_extrema_and_stl_winding() {
     }
     // Independently integrate the binary preview. Its circular contour is inscribed.
     let mut volume = 0.;
-    for record in asset.stl[84..].chunks_exact(50) {
+    let (records, remainder) = asset.stl[84..].as_chunks::<50>();
+    assert!(remainder.is_empty());
+    for record in records {
         let points: [f64; 9] = std::array::from_fn(|i| {
             let start = 12 + i * 4;
             f32::from_le_bytes(record[start..start + 4].try_into().unwrap()) as f64
