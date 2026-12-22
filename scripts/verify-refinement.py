@@ -23,6 +23,7 @@ def exercise(html: Path, out: Path) -> None:
         browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM"),
                                      args=["--enable-unsafe-swiftshader"])
         page = browser.new_page(offline=True, viewport={"width": 1540, "height": 960})
+        page.set_default_timeout(180000)
         errors: list[str] = []
         page.on("pageerror", lambda exc: errors.append(str(exc)))
         page.on("request", lambda r: errors.append(r.url) if r.url.startswith(("http", "ws")) else None)
@@ -74,11 +75,24 @@ def exercise(html: Path, out: Path) -> None:
         insert("v", "0.2", reject=True)
         page.click("#wb-apply")
         assert download("edited.step").read_bytes() != (out/"reopened.step").read_bytes()
+        # Rebuild a dependent fitted Boolean from the editable source patch.
+        page.click("#wb-spline-pair")
+        before = json.loads(page.get_attribute("#wb-boolean", "data-result") or "{}")
+        page.click('#wb-tree [data-id="1"]')
+        insert("u", "0.375")
+        page.click('#wb-tree [data-id="3"]')
+        after = json.loads(page.get_attribute("#wb-boolean", "data-result") or "{}")
+        assert before["quality"] == after["quality"] == "fitted"
+        assert before["surfaces"] == after["surfaces"] == [1, 2]
+        assert before["trim_loops"] == after["trim_loops"]
+        assert math.isclose(before["volume_mm3"], after["volume_mm3"], rel_tol=1e-8)
         version = browser.version
         browser.close()
         assert not errors, errors
         print(json.dumps(dict(chromium=version, network_attempts=0, page_errors=0,
-                              undo_redo=True, rollback=True, pending_edit_preserved=True)))
+                              undo_redo=True, rollback=True, pending_edit_preserved=True,
+                              original_union_mm3=before["volume_mm3"],
+                              refined_union_mm3=after["volume_mm3"])))
 
 
 def sample(path: Path) -> list[tuple[Any, Any]]:

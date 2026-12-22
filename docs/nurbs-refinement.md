@@ -53,7 +53,9 @@ Use Playwright with Chromium in a Python environment without CAD packages.
 The optional CHROMIUM environment variable selects the browser executable.
 The offline test starts from the built-in weighted cubic, inserts U at 0.375
 and V at 0.625, rejects an endpoint, checks undo and redo, reopens the STEP
-and edits a new control. In a separate environment with cadquery-ocp, run
+and edits a new control. It also refines the first input of **Spline pair**.
+The fitted union must retain the original surface IDs and trim count and
+agree in volume to 1e-8 relative. In a separate environment with cadquery-ocp, run
 
 ```sh
 python scripts/verify-refinement.py target/refinement
