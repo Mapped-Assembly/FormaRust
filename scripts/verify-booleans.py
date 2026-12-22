@@ -12,6 +12,7 @@ from typing import Any
 from playwright.sync_api import Page, expect, sync_playwright
 
 Node = dict[str, Any]
+MULTI = json.loads(Path("fixtures/boolean176/multiaxis.json").read_text())
 LIMIT = json.loads(Path("fixtures/boolean176/limits.json").read_text())
 
 
@@ -29,6 +30,59 @@ def op(i: int, left: int, right: int, mode: str = "cut", strict: bool = False) -
     """Construct a document operation using the same API as the editor."""
     return dict(id=i, feature=dict(kind="boolean", mode=mode, left=left, right=right,
                                    exact=strict, preview_steps=LIMIT["preview_steps"][0]))
+
+
+def third_tool(i: int, r: float, pitch: float, yaw: float, center: list[float],
+               length: float) -> list[Node]:
+    """Orient a finite cutter about its midpoint."""
+    nodes = cylinder(i, r, pitch, length)
+    pose = nodes[1]["pose"]
+    a = math.radians(yaw)
+    x, y, z = center
+    pose.update(x=x+pose["x"]*math.cos(a), y=y+pose["x"]*math.sin(a), z=z+pose["z"], yaw=yaw)
+    return nodes
+
+
+def multiaxis() -> dict[str, tuple[list[Node], float | None]]:
+    """Construct independently oriented finite cylinders and mixed-profile stock."""
+    result = {}
+    h = MULTI["length_mm"]
+    for family in ("orthogonal", "unequal", "offset"):
+        a, b, r = MULTI["orthogonal_radii_mm" if family == "orthogonal" else "unequal_radii_mm"]
+        pose = MULTI["third_axis"] if family == "offset" else dict(pitch=90, yaw=90, center_mm=[0, 0, 0])
+        equal = family == "orthogonal"
+        shared = 8*(2-math.sqrt(2))*a**3
+        volume = math.pi*a*a*h
+        pair = 16*a**3/3
+        for mode, expected in (("intersect", shared), ("union", 3*volume-3*pair+shared),
+                               ("cut", volume-2*pair+shared)):
+            nodes = cylinder(1, a, 0, h)+cylinder(3, b, 90, h)+[op(5, 2, 4, mode, equal)]
+            nodes += third_tool(6, r, pose["pitch"], pose["yaw"], pose["center_mm"], h)
+            result[family+"-"+mode] = (nodes+[op(8, 5, 7, mode, equal)], expected if equal else None)
+    w, d, t = MULTI["block_mm"]
+    for name, radius in (("block", 0), ("rounded", 6), ("edited", 6)):
+        nodes = [dict(id=1, feature=dict(kind="rectangle", x=0, y=0, width=w, height=d)),
+                 dict(id=2, feature=dict(kind="extrude", profile=1, height=t), pose=dict(z=-t/2))]
+        if radius:
+            nodes.append(dict(id=3, feature=dict(kind="fillet", radius=radius, body=2, corner=0)))
+        for i, size in enumerate(MULTI["block_bores_mm"]):
+            k = len(nodes)+1
+            drill = size+1 if i == 2 and name == "edited" else size
+            nodes += third_tool(k, drill, 90 if i else 0, 90 if i == 2 else 0, [0, 0, 0], h)
+            nodes.append(op(k+2, k-1, k+1, strict=i == 0))
+        result[name] = (nodes, None)
+    for name in ("block", "rounded", "orthogonal-intersect", "offset-cut"):
+        for scale in MULTI["scales"]:
+            if scale == 1:
+                continue
+            nodes, expected = copy.deepcopy(result[name])
+            for node in nodes:
+                for item in (node["feature"], node.get("pose", {})):
+                    for field in ("radius", "height", "width", "x", "y", "z"):
+                        if field in item:
+                            item[field] *= scale
+            result[f"{name}_x{scale}"] = (nodes, None if expected is None else expected*scale**3)
+    return result
 
 
 def cases() -> dict[str, tuple[list[Node], float | None]]:
@@ -104,8 +158,28 @@ def run(page: Page, out: Path, native: Path) -> dict[str, Any]:
     expect(page.locator("#wb-status.bad")).to_contain_text("Exact Boolean")
     save(page, out/"rollback.step")
     assert (out/"rollback.step").read_bytes() == (out/"Manifold.step").read_bytes()
+    page.click("#wb-junction")
+    expect(page.locator("#wb-boolean")).to_contain_text("Bounded")
+    save(page, out/"Three-Axis-Block.step")
+    save(page, out/"Three-Axis-Block.forma.json")
+    page.screenshot(path=out/"Three-Axis-Block.png")
+    page.check("#wb-exact")
+    page.click("#wb-apply")
+    expect(page.locator("#wb-status.bad")).to_contain_text("Exact Boolean")
+    save(page, out/"prior.step")
+    original = (out/"Three-Axis-Block.step").read_bytes()
+    assert (out/"prior.step").read_bytes() == original
+    page.click('#wb-tree [data-id="10"]')
+    page.fill('[data-field="/feature/radius"]', '7')
+    page.click("#wb-apply")
+    assert not page.locator("#wb-status.bad").count(), page.inner_text("#wb-status")
+    save(page, out/"rebuilt.step")
+    assert (out/"rebuilt.step").read_bytes() != original
+    page.click("#wb-undo")
+    save(page, out/"undone.step")
+    assert (out/"undone.step").read_bytes() == original
     results = {}
-    for key, (nodes, expected) in cases().items():
+    for key, (nodes, expected) in (multiaxis() | cases()).items():
         print(key, flush=True)
         args = json.dumps(dict(op="load", nodes=nodes))
         proc = subprocess.run([native.resolve()], input=args, capture_output=True, text=True)
@@ -183,7 +257,7 @@ def main() -> None:
         assert not errors, errors
         report = dict(chromium=browser.version, network_attempts=0, page_errors=0,
                       rejected_exact_edit_preserved_step=True, preview_step_identical=True,
-                      limits=LIMIT, cases=data)
+                      three_axis_edit_undo_identical=True, limits=LIMIT, multiaxis=MULTI, cases=data)
         (args.out/"native-wasm.json").write_text(json.dumps(report, indent=2)+"\n")
         browser.close()
 

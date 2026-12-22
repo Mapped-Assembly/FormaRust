@@ -2,6 +2,7 @@
 import argparse
 import json
 import math
+from functools import lru_cache
 import re
 from collections import defaultdict
 from pathlib import Path
@@ -10,7 +11,7 @@ from typing import Any
 from OCP.BRepAlgoAPI import BRepAlgoAPI_Common, BRepAlgoAPI_Cut, BRepAlgoAPI_Fuse
 from OCP.BRepCheck import BRepCheck_Analyzer
 from OCP.BRepGProp import BRepGProp
-from OCP.BRepPrimAPI import BRepPrimAPI_MakeCylinder
+from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder
 from OCP.GProp import GProp_GProps
 from OCP.IFSelect import IFSelect_RetDone
 from OCP.STEPControl import STEPControl_Reader
@@ -37,8 +38,30 @@ def cylinder(r: float, h: float, angle: float = 0, y: float = 0, z: float = 0) -
     return BRepPrimAPI_MakeCylinder(gp_Ax2(p, axis), r, h).Shape()
 
 
+def tool(r: float, pitch: float, yaw: float, center: tuple[float, float, float]) -> TopoDS_Shape:
+    """Construct a separate reference cylinder from its direction vector."""
+    a, b = math.radians(pitch), math.radians(yaw)
+    direction = (math.cos(b)*math.sin(a), math.sin(b)*math.sin(a), math.cos(a))
+    base = gp_Pnt(*(c-50*d for c, d in zip(center, direction)))
+    return BRepPrimAPI_MakeCylinder(gp_Ax2(base, gp_Dir(*direction)), r, 100).Shape()
+
+
+@lru_cache
 def external(key: str) -> float:
     """Compare non-elementary intersections against independently constructed parts."""
+    if key in ("block", "rounded", "edited"):
+        stock = BRepPrimAPI_MakeBox(gp_Pnt(-30, -22, -20), 60, 44, 40).Shape()
+        for bore in (cylinder(10, 100), cylinder(8, 100, 90),
+                     tool(7 if key == "edited" else 6, 90, 90, (0, 0, 0))):
+            stock = BRepAlgoAPI_Cut(stock, bore).Shape()
+        # These corner blends never overlap the through bores.
+        return mass(stock) - (0 if key == "block" else 40*6**2*(4-math.pi))
+    if key.startswith(("unequal-", "offset-")):
+        op = {"cut": BRepAlgoAPI_Cut, "union": BRepAlgoAPI_Fuse,
+              "intersect": BRepAlgoAPI_Common}[key.split("-")[1]]
+        left = op(cylinder(13, 100), cylinder(8, 100, 90)).Shape()
+        branch = tool(6, 68, 71, (3, 2, 4)) if key.startswith("offset") else tool(6, 90, 90, (0, 0, 0))
+        return mass(op(left, branch).Shape())
     if key == "tube":
         tube = BRepAlgoAPI_Cut(cylinder(16, 80), cylinder(10, 90)).Shape()
         return mass(BRepAlgoAPI_Cut(tube, cylinder(6, 100, 37)).Shape())
@@ -99,6 +122,8 @@ def main() -> None:
             assert math.isclose(row[platform], expected, rel_tol=tolerance), (key, row, expected)
             row[platform+"_step"] = verify(out/(key+suffix), row["solids"], expected, tolerance)
     report["demo"] = verify(out/"Manifold.step", 1, report["cases"]["tube"]["reference"], tolerance)
+    report["three_axis"] = verify(out/"Three-Axis-Block.step", 1, external("rounded"), tolerance)
+    report["edited_axis"] = verify(out/"rebuilt.step", 1, external("edited"), tolerance)
     (out/"results.json").write_text(json.dumps(report, indent=2)+"\n")
 
 

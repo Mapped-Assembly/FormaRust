@@ -625,3 +625,134 @@ fn unequal_branch_and_nested_cutters_conserve_volume() {
         assert!(b.faces.iter().all(|f| f.surface.source != 7));
     }
 }
+
+fn triad(radii: [f64; 3], mode: &str) -> Value {
+    let mut v = crossing(radii[1], 90., 1., mode, false);
+    v[0]["feature"]["radius"] = json!(radii[0]);
+    v.as_array_mut().unwrap().extend([
+        json!({"id":6,"feature":{"kind":"circle","radius":radii[2],"x":0,"y":0}}),
+        json!({"id":7,"feature":{"kind":"extrude","profile":6,"height":100},"pose":{"pitch":90,"yaw":90,"y":-50}}),
+        json!({"id":8,"feature":{"kind":"boolean","mode":mode,"left":5,"right":7,"preview_steps":16}})
+    ]);
+    v
+}
+#[test]
+fn independent_axes_keep_conics_and_signed_volume() {
+    let common = 8. * (2. - 2_f64.sqrt()) * 1000.;
+    let full = 10000. * std::f64::consts::PI;
+    let pair = 16000. / 3.;
+    for (mode, expected) in [
+        ("cut", full - 2. * pair + common),
+        ("union", 3. * full - 3. * pair + common),
+        ("intersect", common),
+    ] {
+        let mut nodes = triad([10.; 3], mode);
+        nodes[4]["feature"]["exact"] = json!(true);
+        nodes[7]["feature"]["exact"] = json!(true);
+        for reverse in [false, true] {
+            if reverse {
+                if mode == "cut" {
+                    continue;
+                }
+                nodes[7]["feature"]["left"] = json!(7);
+                nodes[7]["feature"]["right"] = json!(5);
+            }
+            let s = scene(nodes.clone()).unwrap();
+            let b = &s.bodies[0];
+            let info = b.boolean_result.as_ref().unwrap();
+            assert_eq!(info["quality"], "exact");
+            assert!((b.analytic_volume.unwrap() / expected - 1.).abs() < 1e-8);
+            assert_eq!(info["solid_count"], if mode == "cut" { 2 } else { 1 });
+            let ids = b
+                .spatial
+                .as_ref()
+                .unwrap()
+                .faces
+                .iter()
+                .map(|f| f.surface.source)
+                .collect::<BTreeSet<_>>();
+            assert_eq!(ids, BTreeSet::from([2, 4, 7]));
+        }
+    }
+}
+#[test]
+fn multiaxis_rollback_and_resolution() {
+    let mut doc = Design::default();
+    let mut nodes = triad([13., 8., 6.], "union");
+    let load = |nodes: &Value| json!({"op":"load","nodes":nodes}).to_string();
+    doc.edit(0, &load(&nodes), false).unwrap();
+    let first = doc.step().unwrap();
+    assert!(first.contains("B_SPLINE_CURVE_WITH_KNOTS"));
+    nodes[7]["feature"]["exact"] = json!(true);
+    assert!(doc
+        .edit(1, &load(&nodes), false)
+        .unwrap_err()
+        .contains("Exact Boolean"));
+    assert_eq!(doc.revision, 1);
+    nodes[7]["feature"]["exact"] = json!(false);
+    nodes[7]["feature"]["preview_steps"] = json!(48);
+    doc.edit(1, &load(&nodes), false).unwrap();
+    assert_eq!(doc.step().unwrap(), first);
+}
+#[test]
+fn chart_display_edges_match() {
+    fn key(p: P) -> [i64; 3] {
+        p.map(|v| (v * 1e7).round() as i64)
+    }
+    for mode in ["union", "cut", "intersect"] {
+        let s = scene(triad([13., 8., 6.], mode)).unwrap();
+        let boundary = s.bodies[0].spatial.as_ref().unwrap();
+        for n in [8, 32] {
+            let mesh = boundary.mesh(n).unwrap();
+            let mut edges = BTreeMap::new();
+            for f in &mesh {
+                for i in 0..3 {
+                    let (a, b) = (key(f[i]), key(f[(i + 1) % 3]));
+                    *edges.entry((a, b)).or_insert(0) += 1;
+                }
+            }
+            for (&(a, b), &count) in &edges {
+                assert_eq!(count, 1);
+                assert_eq!(edges.get(&(b, a)), Some(&1), "{mode} {a:?} {b:?}");
+            }
+            assert!((volume(&mesh) / boundary.volume - 1.).abs() < 0.03);
+        }
+    }
+}
+
+#[test]
+fn rotated_third_drill_and_mixed_corner_keep_reference_volumes() {
+    // Independent OCCT receipts in evidence/studio/boolean176.json.
+    let mut nodes = triad([13., 8., 6.], "cut");
+    let (s, c) = 68_f64.to_radians().sin_cos();
+    let (u, v) = 71_f64.to_radians().sin_cos();
+    nodes[6]["pose"] = json!({"pitch":68,"yaw":71,"x":3.-50.*s*v,"y":2.-50.*s*u,"z":4.-50.*c});
+    let skew = scene(nodes).unwrap();
+    let b = skew.bodies[0].spatial.as_ref().unwrap();
+    assert!(b.bounded);
+    assert!((b.volume / 46648.05465746181 - 1.).abs() < 1e-8);
+
+    let mut v = json!([
+        {"id":1,"feature":{"kind":"rectangle","x":0,"y":0,"width":60,"height":44}},
+        {"id":2,"feature":{"kind":"extrude","profile":1,"height":40},"pose":{"z":-20}},
+        {"id":3,"feature":{"kind":"fillet","body":2,"radius":6,"corner":0}}
+    ]);
+    for (r, pose) in [
+        (10, json!({"z":-50})),
+        (8, json!({"pitch":90,"x":-50})),
+        (6, json!({"pitch":90,"yaw":90,"y":-50})),
+    ] {
+        let list = v.as_array_mut().unwrap();
+        let i = list.len() + 1;
+        list.extend([
+            json!({"id":i,"feature":{"kind":"circle","radius":r,"x":0,"y":0}}),
+            json!({"id":i+1,"feature":{"kind":"extrude","profile":i,"height":100},"pose":pose}),
+            json!({"id":i+2,"feature":{"kind":"boolean","mode":"cut","left":i-1,"right":i+1}}),
+        ]);
+    }
+    let s = scene(v).unwrap();
+    let block = s.bodies[0].spatial.as_ref().unwrap();
+    assert!(block.bounded && block.shells.len() == 1);
+    assert!((block.volume / 80578.89995938964 - 1.).abs() < 1e-8);
+    assert!((volume(&block.mesh(24).unwrap()) / block.volume - 1.).abs() < 0.005);
+}

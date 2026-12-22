@@ -2,8 +2,8 @@
 //! coincide, or three lines meet. Isolate every candidate analytically,
 //! then reject roots introduced by eliminating the square roots.
 use super::*;
-type Poly = Vec<f64>;
-fn product(a: &[f64], b: &[f64]) -> Poly {
+pub(super) type Poly = Vec<f64>;
+pub(super) fn product(a: &[f64], b: &[f64]) -> Poly {
     let mut c = vec![0.; a.len() + b.len() - 1];
     for (i, x) in a.iter().enumerate() {
         for (j, y) in b.iter().enumerate() {
@@ -12,7 +12,7 @@ fn product(a: &[f64], b: &[f64]) -> Poly {
     }
     c
 }
-fn accumulate(a: &mut Poly, b: &[f64], k: f64) {
+pub(super) fn accumulate(a: &mut Poly, b: &[f64], k: f64) {
     a.resize(a.len().max(b.len()), 0.);
     for (x, y) in a.iter_mut().zip(b) {
         *x += k * y
@@ -23,7 +23,10 @@ fn eval(p: &Poly, x: f64) -> f64 {
 }
 // Derivative roots partition [-1,1] into monotone intervals, including
 // even-multiplicity contacts that a sign-change search alone misses.
-fn roots(mut p: Poly) -> Vec<f64> {
+fn roots(p: Poly) -> Vec<f64> {
+    isolate(p, false)
+}
+pub(super) fn isolate(mut p: Poly, merge_stationary: bool) -> Vec<f64> {
     let scale = p.iter().map(|a| a.abs()).fold(0., f64::max);
     while p.last().is_some_and(|v| v.abs() <= 1e-14 * scale) {
         p.pop();
@@ -36,16 +39,30 @@ fn roots(mut p: Poly) -> Vec<f64> {
         return if x.abs() <= 1. { vec![x] } else { vec![] };
     }
     let mut breaks = vec![-1.];
-    breaks.extend(roots((1..p.len()).map(|i| i as f64 * p[i]).collect()));
+    breaks.extend(isolate(
+        (1..p.len()).map(|i| i as f64 * p[i]).collect(),
+        merge_stationary,
+    ));
     breaks.push(1.);
     let mut out = vec![];
     for span in breaks.windows(2) {
         let (mut a, mut b) = (span[0], span[1]);
         let va = eval(&p, a);
-        if va.abs() < scale * 1e-11 {
+        // A rounded repeated root can appear to have a pair of sign changes
+        // either side of its stationary point. Keep one event for that point.
+        let zero = if merge_stationary {
+            128. * f64::EPSILON * scale
+        } else {
+            scale * 1e-11
+        };
+        if va.abs() < zero {
             out.push(a)
         }
-        if va * eval(&p, b) < 0. {
+        let vb = eval(&p, b);
+        if merge_stationary && (va.abs() < zero || vb.abs() < zero) {
+            continue;
+        }
+        if va * vb < 0. {
             for _ in 0..58 {
                 let mid = (a + b) * 0.5;
                 if eval(&p, mid) * va > 0. {

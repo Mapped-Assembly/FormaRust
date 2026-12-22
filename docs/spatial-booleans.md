@@ -1,4 +1,4 @@
-# Oblique Boolean operations
+# Oblique and multi-axis Boolean operations
 
 In the standalone workbench, select **37° port**. The barrel has a 32 mm
 outside diameter, a 20 mm bore and an 80 mm length. A 12 mm drill passes
@@ -7,6 +7,14 @@ and select **Cross-drilled port** to inspect the result. Change **Preview
 steps** from 8 to 32 and export each version. Both files should be identical.
 Enable **Exact only** on the same operation to test rollback. Its unequal
 cylinders require non-conic intersection curves.
+
+Select **3-axis block** to drill a 60 × 44 × 40 mm billet with 6 mm
+corner radii. Three bores of radii 10, 8 and 6 mm meet at the center
+along Z, X and Y respectively. Select **Y bore radius**, change 6 to 7 mm
+and apply. The integrated volume drops from 80,578.900 to 79,507.783 mm³.
+**Undo** restores the original STEP bytes. The bore intersections use
+bounded trims. For an exact three-way example, see the equal cylinders
+in the [multi-axis fixtures](../fixtures/boolean176/multiaxis.json).
 
 ## Interpreting a result
 
@@ -31,7 +39,7 @@ or ambiguously stitched boundaries fail before commit. Tangencies may be
 rejected. Exact refers to the representation of surfaces and trims. Computation
 uses double precision and a nominal 0.0000001 mm positional tolerance.
 
-## How the kernel works
+## Common sweep
 
 1. Recover analytic half-spaces from the operands or reuse the preceding
    spatial Boolean expression. Carry the source feature ID and local
@@ -52,21 +60,44 @@ uses double precision and a nominal 0.0000001 mm positional tolerance.
    Group shells by connectivity and assign negative shells to the smallest
    enclosing positive shell. Keep tessellation out of STEP serialization.
 
+## Independent face coordinates
+
+When a common sweep cannot accommodate every support, Rust processes
+each face in its own coordinates. This covers three independent drill
+directions and stock with a plane parallel to a sweep section.
+
+1. Parameterize a plane by parallel lines or a cylinder by two half-angle
+   charts. Intersect each line with the other supports. The heights are
+   roots of linear or quadratic equations.
+2. Split at tangencies and changes of ordering. Discriminants locate
+   repeated roots and pairwise resultants locate shared heights. Coalesce
+   repeated events before classifying the material on each side of a patch
+   with the original Boolean expression.
+3. Give both incident faces a common coordinate along each trim. Split at
+   vertices from either side, sew opposite edge uses and integrate the
+   oriented surface flux to get the enclosed volume.
+4. Sample each shared trim consistently for the preview. Split internal
+   seams at intermediate vertices so adjacent triangles meet. STEP and
+   volume are independent of preview sampling.
+
 ## Scope
 
-Two finite cylinders can have different lengths, radii, offsets and 3D
-orientations. Cylindrical axes in a longer expression must all be perpendicular
-to one common sweep direction. The plane supports must intersect the sweep
-planes transversely. Solid profiles in this path are full circular loops or
-convex polygons, including supported holes and layers. The existing section
-kernel handles parallel sweeps and compatible transverse cuts first.
+The section kernel handles parallel sweeps and compatible transverse
+cuts first. The two spatial paths accept finite cylinders, planar stock,
+layers and holes. Mixed line and circular-arc contours are supported
+when replacing each arc with its chord yields a convex polygon. Rust
+toggles membership in the circular segment between each chord and arc
+to recover the contour. Full circles are handled directly.
 
-Unsupported combinations include non-coplanar sets of three independent
-axis directions, mixed arc and line profiles outside the section kernel,
-and general spline intersections. Budgets include 32 supports, 256 stations,
-1,800 strips and the workbench mesh limits. Conditioning near tangencies and
-very small features can cause rejection. Keep the editable JSON. General
-STEP reimport is tracked separately in #179.
+Spatial limits include 128 profile edges per converted operand, 32
+supports per expression and 1,800 strips or patches. The common sweep
+allows 256 stations and the face path allows 512 events per chart.
+Workbench mesh limits also apply. Near-tangencies, slivers and ambiguous
+stitches can still cause rejection. Nonconvex chord polygons outside
+the section kernel and general spline surface intersections remain
+unsupported. A spline used to trim an analytic surface does not provide
+a general freeform surface solver. Keep the editable JSON for reopening
+these models. General STEP reimport is tracked separately in #179.
 
 ## Reproduction
 
@@ -94,7 +125,12 @@ python scripts/check-boolean-step.py target/boolean176
 The [results](../evidence/studio/boolean176.json) give volumes in mm³.
 For long equal-radius cylinders centered at the crossing, a section has
 area `4(r² − y²) / sin(θ)`. Its integral is `16r³ / (3 sin(θ))`.
-Other cases use elementary volumes or independent solid constructions.
+For three mutually perpendicular cylinders of equal radius centered at
+the crossing, the common volume is `8(2 − √2)r³`. Inclusion-exclusion
+gives the union. Other cases use elementary volumes or independent solid
+constructions. The suite compares 61 designs in native Rust and offline
+Chromium. It also reopens three browser exports from the example buttons,
+including the edited block.
 The comparator checks raw STEP edge incidence before reading, validates
 the reopened topology, counts solids and integrates each signed volume.
 The standalone HTML, exports and renders stay outside the repository.

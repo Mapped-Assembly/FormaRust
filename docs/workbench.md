@@ -85,6 +85,11 @@ the inspector describes that mesh.
   Older documents without `exact` also permit both paths. Use the design
   JSON to reopen spatial cuts in Forma. Its STEP importer still requires
   the supported section or rectangular roof layout.
+- Select **3-axis block** to inspect three perpendicular bores in a
+  rounded billet. Select **Y bore radius**, change it from 6 to 7 mm,
+  then apply. The final through cut regenerates where all three bores
+  meet. **Undo** restores the original block. Save the editable JSON
+  to retain the three drills and their placements.
 - For a single constant-radius blend, select **Fillet**, click a highlighted
   edge and enter a radius. Drag to orbit if edges overlap. Blends can add
   material at concave joins. Axial edges are numbered by contour vertex

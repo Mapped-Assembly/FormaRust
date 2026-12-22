@@ -1,8 +1,10 @@
-//! Boolean arrangement for planes and circular cylinders. Choose a section
+//! Boolean arrangement for planes and circular cylinders. First try a section
 //! normal perpendicular to the cylinder axes. In each open interval between
 //! topology events the boundary consists of moving line segments. Their ends
-//! are exact functions of the station, independent of the display tessellation.
+//! are exact functions of the station. For independent axes or a plane
+//! normal to the sweep, use separate ruled charts on each face.
 use super::*;
+mod charts;
 mod events;
 mod shell;
 mod trim;
@@ -20,6 +22,7 @@ pub(crate) struct Surface {
 #[derive(Clone)]
 enum Expr {
     Half(usize),
+    Toggle(Box<Expr>, Box<Expr>),
     Pair(Mode, Box<Expr>, Box<Expr>),
 }
 impl Expr {
@@ -29,6 +32,7 @@ impl Expr {
     fn test(&self, inside: &impl Fn(usize) -> bool) -> bool {
         match self {
             Self::Half(i) => inside(*i),
+            Self::Toggle(a, b) => a.test(inside) ^ b.test(inside),
             Self::Pair(m, a, b) => match m {
                 Mode::Cut => a.test(inside) && !b.test(inside),
                 Mode::Intersect => a.test(inside) && b.test(inside),
@@ -39,7 +43,7 @@ impl Expr {
     fn shift(&mut self, offset: usize) {
         match self {
             Self::Half(i) => *i += offset,
-            Self::Pair(_, a, b) => {
+            Self::Pair(_, a, b) | Self::Toggle(a, b) => {
                 a.shift(offset);
                 b.shift(offset)
             }
@@ -70,38 +74,64 @@ impl Model {
             Expr::Half(index)
         };
         let mut result: Option<Expr> = None;
+        if s.layers
+            .iter()
+            .flat_map(|l| &l.loops)
+            .map(Vec::len)
+            .sum::<usize>()
+            > 128
+        {
+            return Err(UNSUP.into());
+        }
         for layer in &s.layers {
             let mut profile: Option<Expr> = None;
             for group in kernel::cap_groups(&layer.loops) {
                 let mut wire: Option<Expr> = None;
                 for (hole, w) in group.into_iter().enumerate() {
                     let e = w[0];
-                    let contour = if let Some(c) = e.center {
-                        if !w.iter().all(|q| {
+                    let full = e.center.filter(|&c| {
+                        w.iter().all(|q| {
                             q.center.is_some_and(|p| norm(sub(p, c)) < 1e-9)
                                 && (q.radius() - e.radius()).abs() < 1e-9
                                 && q.ccw == e.ccw
-                        }) {
-                            return Err(UNSUP.into());
-                        }
+                        })
+                    });
+                    let contour = if let Some(c) = full {
                         surface(c, BASIS[2], e.radius())
                     } else {
+                        // Replacing an arc by its chord toggles membership
+                        // exactly in the circular segment between them. The
+                        // original contour has been validated for simplicity
+                        // and all arcs are at most a half-turn.
                         let mut poly: Option<Expr> = None;
+                        let mut segments = vec![];
                         for q in w {
-                            let mut n = unit(cross(sub(q.b, q.a), BASIS[2]));
-                            if hole > 0 {
-                                n = mul(n, -1.)
-                            }
-                            if q.center.is_some() || w.iter().any(|p| dot(sub(p.a, q.a), n) > EPS) {
+                            let right = unit(cross(sub(q.b, q.a), BASIS[2]));
+                            let n = if hole == 0 { right } else { mul(right, -1.) };
+                            if w.iter().any(|p| dot(sub(p.a, q.a), n) > EPS) {
                                 return Err(UNSUP.into());
                             }
                             let side = surface(q.a, n, 0.);
+                            if let Some(center) = q.center {
+                                let disc = surface(center, BASIS[2], q.radius());
+                                // A CCW arc lies to the right of the directed chord.
+                                let mode = if q.ccw == (hole == 0) {
+                                    Mode::Cut
+                                } else {
+                                    Mode::Intersect
+                                };
+                                segments.push(disc.join(mode, side.clone()));
+                            }
                             poly = Some(match poly {
                                 None => side,
                                 Some(p) => p.join(Mode::Intersect, side),
                             });
                         }
-                        poly.ok_or(UNSUP)?
+                        let mut shape = poly.ok_or(UNSUP)?;
+                        for segment in segments {
+                            shape = Expr::Toggle(Box::new(shape), Box::new(segment))
+                        }
+                        shape
                     };
                     wire = Some(match wire {
                         None => contour,
@@ -357,12 +387,15 @@ pub(super) fn boolean(a: &Body, b: &Body, mode: Mode, strict: bool) -> R<Boundar
     if model.surfaces.len() > 32 {
         return Err(UNSUP.into());
     }
-    let y = model.normal()?;
+
     let origin = mul(add(centre(a.bounds), centre(b.bounds)), 0.5);
     let extent = [a, b]
         .iter()
         .map(|p| norm(sub(centre(p.bounds), origin)) + norm(sub(p.bounds[1], p.bounds[0])))
         .fold(0., f64::max);
+    let Ok(y) = model.normal() else {
+        return charts::build(model, origin, extent, strict);
+    };
     let mut lines: Vec<Line> = vec![];
     for (face, s) in model.surfaces.iter().enumerate() {
         let p = sub(s.origin, origin);

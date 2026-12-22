@@ -180,3 +180,41 @@ export function manifold() {
     },
   ];
 }
+
+// Three communicating bores in a single rounded billet.
+export function threeAxis() {
+  const nodes = [
+    { id: 1, name: 'Billet sketch', feature: { kind: 'rectangle', x: 0, y: 0, width: 60, height: 44 } },
+    { id: 2, name: 'Stock', feature: { kind: 'extrude', profile: 1, height: 40 }, pose: { z: -20 } },
+    { id: 3, name: 'Corner radii', feature: { kind: 'fillet', body: 2, radius: 6, corner: 0 } },
+  ];
+  for (const [axis, radius, pose] of [
+    ['Z', 10, { z: -50 }],
+    ['X', 8, { pitch: 90, x: -50 }],
+    ['Y', 6, { pitch: 90, yaw: 90, y: -50 }],
+  ]) {
+    const id = nodes.length + 1;
+    nodes.push(
+      { id, name: axis + ' bore radius', feature: { kind: 'circle', radius, x: 0, y: 0 } },
+      {
+        id: id + 1,
+        name: axis + ' drill',
+        feature: { kind: 'extrude', profile: id, height: 100 },
+        pose,
+      },
+      {
+        id: id + 2,
+        name: axis + ' through cut',
+        feature: {
+          kind: 'boolean',
+          left: id - 1,
+          right: id + 1,
+          mode: 'cut',
+          exact: axis === 'Z',
+          ...(axis === 'Z' ? {} : { preview_steps: 24 }),
+        },
+      },
+    );
+  }
+  return nodes;
+}
