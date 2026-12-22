@@ -502,3 +502,38 @@ pub(super) fn boolean(a: &Body, b: &Body, mode: Mode, strict: bool) -> R<Boundar
     }
     Boundary::stitch(model, origin, y, strips, strict)
 }
+
+// The common normal of two skew full cylinders touches both walls at
+// one point only if its feet lie between both pairs of end caps.
+pub(super) fn touching(a: &Body, b: &Body) -> bool {
+    fn axis(body: &Body) -> Option<(P, P, f64, f64)> {
+        let s = body.shape.as_ref()?;
+        let [l] = s.layers.as_slice() else {
+            return None;
+        };
+        let [w] = l.loops.as_slice() else { return None };
+        let c = w[0].center?;
+        let r = w[0].radius();
+        if !w
+            .iter()
+            .all(|e| e.center == Some(c) && (e.radius() - r).abs() < EPS)
+        {
+            return None;
+        }
+        Some((s.world([c[0], c[1], l.lo]), s.axes[2], l.hi - l.lo, r))
+    }
+    let (Some((p, u, h, r)), Some((q, v, k, s))) = (axis(a), axis(b)) else {
+        return false;
+    };
+    let n = cross(u, v);
+    let d = sub(q, p);
+    let nn = dot(n, n);
+    if nn < 1e-16 {
+        return false;
+    }
+    let a = dot(cross(d, v), n) / nn;
+    let b = dot(cross(d, u), n) / nn;
+    (0. ..=h).contains(&a)
+        && (0. ..=k).contains(&b)
+        && (dot(d, n).abs() / nn.sqrt() - r - s).abs() < EPS
+}

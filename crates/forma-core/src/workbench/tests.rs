@@ -835,10 +835,10 @@ fn unresolved_contact_does_not_replace_the_last_valid_body() {
     let mut doc = Design::default();
     let mut nodes = crossing(6., 90., 1., "intersect", false);
     let load = |v: &Value| json!({"op":"load","nodes":v}).to_string();
-    nodes[3]["pose"]["y"] = json!(15.9999);
+    nodes[3]["pose"]["y"] = json!(15.99999);
     doc.edit(0, &load(&nodes), false).unwrap();
     let original = doc.step().unwrap();
-    for offset in [15.99999, 16., 16.0001] {
+    for offset in [15.99999999, 16., 16.0001] {
         nodes[3]["pose"]["y"] = json!(offset);
         assert!(doc.edit(1, &load(&nodes), false).is_err());
         assert_eq!(doc.revision, 1);
@@ -860,5 +860,116 @@ fn curved_slot_preview_has_no_folded_caps() {
                 assert!(normal[2] * a[2] > 0., "folded cap at {triangle:?}");
             }
         }
+    }
+}
+
+fn crowns(mode: &str) -> Value {
+    let roof = |id: u32, rim: i32, center: i32| {
+        let net = (-1..=1)
+            .map(|i| {
+                (-1..=1)
+                    .map(|j| {
+                        [
+                            i * 20,
+                            j * 20,
+                            if i == 0 && j == 0 { center } else { rim },
+                            1,
+                        ]
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .collect::<Vec<_>>();
+        let axis = json!({"degree":2,"knots":[0,0,0,1,1,1]});
+        json!({"id":id,"feature":{"kind":"nurbs","patch":{"u":axis,"v":axis,"net":net,"steps":16}}})
+    };
+    json!([roof(1,5,25),roof(2,8,4),{"id":3,"feature":{"kind":"boolean","mode":mode,"left":1,"right":2,"exact":false}}])
+}
+
+#[test]
+fn spline_regions_conserve_mass_and_share_edges() {
+    let mut volumes = vec![];
+    for mode in ["cut", "union", "intersect"] {
+        let s = scene(crowns(mode)).unwrap();
+        let b = &s.bodies[0];
+        let report = b.boolean_result.as_ref().unwrap();
+        assert_eq!(report["quality"], "fitted");
+        assert_eq!(report["trim_loops"], 1);
+        volumes.push(report["volume_mm3"].as_f64().unwrap());
+        let mut edges = BTreeMap::new();
+        for f in &b.mesh {
+            let key = |p: P| p.map(|v| (v * 1e7).round() as i64);
+            for i in 0..f.len() {
+                *edges
+                    .entry((key(f[i]), key(f[(i + 1) % f.len()])))
+                    .or_insert(0) += 1;
+            }
+        }
+        for (&(a, c), &n) in &edges {
+            assert_eq!(n, 1);
+            assert_eq!(edges.get(&(c, a)), Some(&1));
+        }
+    }
+    close(volumes[0] + volumes[2], 1600. * (5. + 20. / 9.));
+    close(volumes[1] + volumes[2], 1600. * (13. + 16. / 9.));
+}
+
+#[test]
+fn spline_contacts_and_rejected_edits_preserve_design() {
+    let mut doc = Design::default();
+    let mut nodes = crowns("cut");
+    let load = |v: &Value| json!({"op":"load","nodes":v}).to_string();
+    doc.edit(0, &load(&nodes), false).unwrap();
+    let step = doc.step().unwrap();
+    assert_eq!(step.matches("RATIONAL_B_SPLINE_SURFACE").count(), 2);
+    assert_eq!(step.matches("B_SPLINE_CURVE_WITH_KNOTS").count(), 4);
+    nodes[0]["feature"]["patch"]["steps"] = json!(25);
+    nodes[2]["feature"]["preview_steps"] = json!(32);
+    doc.edit(1, &load(&nodes), false).unwrap();
+    assert_eq!(doc.step().unwrap(), step);
+    nodes[2]["feature"]["exact"] = json!(true);
+    assert!(doc
+        .edit(2, &load(&nodes), false)
+        .unwrap_err()
+        .contains("Exact Boolean"));
+    // Both surfaces touch at the crown maximum. No positive material
+    // remains above the plane. Intersection keeps the original roof.
+    for row in nodes[1]["feature"]["patch"]["net"].as_array_mut().unwrap() {
+        for p in row.as_array_mut().unwrap() {
+            p[2] = json!(10)
+        }
+    }
+    assert!(doc
+        .edit(2, &load(&nodes), false)
+        .unwrap_err()
+        .contains("Empty"));
+    assert_eq!(doc.revision, 2);
+    assert_eq!(doc.step().unwrap(), step);
+    nodes[2]["feature"]["mode"] = json!("intersect");
+    let s = scene(nodes.clone()).unwrap();
+    let info = s.bodies[0].boolean_result.as_ref().unwrap();
+    assert_eq!(info["quality"], "exact");
+    close(
+        info["volume_mm3"].as_f64().unwrap(),
+        1600. * (5. + 20. / 9.),
+    );
+    nodes[1]["feature"] = nodes[0]["feature"].clone();
+    assert_eq!(scene(nodes.clone()).unwrap().bodies.len(), 1);
+    nodes[2]["feature"]["mode"] = json!("cut");
+    assert!(scene(nodes).is_err());
+}
+
+#[test]
+fn cylinder_contacts_distinguish_a_point_from_a_gap() {
+    for (y, status, count) in [
+        (16., "touching", 2),
+        (16.0001, "disjoint", 2),
+        (15.99999, "solid", 1),
+    ] {
+        let mut nodes = crossing(6., 90., 1., "union", false);
+        nodes[3]["pose"]["y"] = json!(y);
+        let s = scene(nodes).unwrap();
+        let info = s.bodies[0].boolean_result.as_ref().unwrap();
+        assert_eq!(info["status"], status);
+        assert_eq!(info["solid_count"], count);
     }
 }

@@ -163,6 +163,9 @@ pub(super) fn emit(
     id: u32,
     patch: Option<&Skin>,
 ) -> Result<Vec<String>, String> {
+    if let Some(Skin::Trimmed(t)) = patch {
+        return trimmed(file, shape, id, t);
+    }
     let (layers, mut caps) = shape.boundary()?;
     let taper = if let Some(Skin::Taper(w)) = patch {
         if layers.len() != 1 || layers[0].loops.len() != 1 || w.len() != layers[0].loops[0].len() {
@@ -320,4 +323,158 @@ pub(super) fn emit(
         outer[0],
         voids.join(",")
     ))])
+}
+
+// Split each closed loop into four open splines. Both participating
+// rational surfaces reference the same STEP edges with opposite senses.
+fn trimmed(
+    file: &mut File,
+    shape: &Shape,
+    id: u32,
+    t: &crate::workbench::spline::intersection::Trimmed,
+) -> Result<Vec<String>, String> {
+    file.placement = Some(Placement {
+        axes: [[1., 0., 0.], [0., 1., 0.], [0., 0., 1.]],
+        origin: [0.; 3],
+    });
+    let mut s = Shell {
+        file,
+        shape,
+        vertices: BTreeMap::new(),
+        edges: BTreeMap::new(),
+        adj: vec![vec![]; 6],
+        faces: vec![],
+    };
+    let surfaces = t.sheets.each_ref().map(|p| roof(s.file, shape, p));
+    let mut rings = vec![];
+    for net in &t.curves {
+        let mut ring = vec![];
+        let n = (net.len() - 1) / 3;
+        for j in 0..4 {
+            let pts = &net[3 * (j * n / 4)..=3 * ((j + 1) * n / 4)];
+            let a = s.vertex(pts[0]);
+            let b = s.vertex(pts[pts.len() - 1]);
+            if a == b {
+                return Err("Collapsed spline trim".into());
+            }
+            let world = pts.iter().map(|&p| shape.world(p)).collect::<Vec<_>>();
+            let c = super::spatial::cubic(s.file, &world);
+            ring.push(s.file.add(format!("EDGE_CURVE('',{a},{b},{c},.T.)")));
+        }
+        rings.push(ring);
+    }
+    let side = |file: &mut File, i: usize, bounds: Vec<String>, up: bool| {
+        let sense = if up { "T" } else { "F" };
+        file.add(format!(
+            "ADVANCED_FACE('Feature {} roof',({}),{},.{sense}.)",
+            t.ids[i],
+            bounds.join(","),
+            surfaces[i]
+        ))
+    };
+    let mut shell_faces = vec![];
+    let mut solids = vec![];
+    let solid = |file: &mut File, faces: &[String]| {
+        let shell = file.add(format!("CLOSED_SHELL('',({}))", faces.join(",")));
+        file.add(format!("MANIFOLD_SOLID_BREP('Part {id}',{shell})"))
+    };
+    let mut holes = vec![];
+    for ring in &rings {
+        let pos = ring.iter().map(|e| (e.as_str(), true)).collect::<Vec<_>>();
+        let neg = ring
+            .iter()
+            .rev()
+            .map(|e| (e.as_str(), false))
+            .collect::<Vec<_>>();
+        let up = s.file.bound(&pos, !t.band, false);
+        let down = s.file.bound(&neg, t.outer.is_none(), false);
+        match t.outer {
+            None => {
+                let a = side(s.file, 0, vec![up], true);
+                let b = side(s.file, 1, vec![down], false);
+                solids.push(solid(s.file, &[a, b]));
+            }
+            Some(o) => {
+                if !t.band {
+                    shell_faces.push(side(s.file, 1 - o, vec![up.clone()], true))
+                }
+                holes.push((down, up));
+            }
+        }
+    }
+    if let Some(o) = t.outer {
+        let [x, y, _, _] = t.sheets[0].net[0][0];
+        let h = t.sheets[o].net[0][0][2];
+        let end = t.sheets[0].net.last().unwrap().last().unwrap();
+        let (u, v) = (end[0], end[1]);
+        let low = if t.band { t.sheets[1].net[0][0][2] } else { 0. };
+        let points = [[x, y, low], [u, y, low], [u, v, low], [x, v, low]];
+        for j in 0..4 {
+            let (a, b) = (points[j], points[(j + 1) % 4]);
+            let c = [b[0], b[1], h];
+            let d = [a[0], a[1], h];
+            let edges = vec![
+                s.curve(a, b, None)?,
+                s.curve(b, c, None)?,
+                s.curve(c, d, None)?,
+                s.curve(d, a, None)?,
+            ];
+            let dir = sub(shape.world(b), shape.world(a));
+            let axes = s.file.frame(shape.world(a), cross(dir, shape.axes[2]), dir);
+            let plane = s.file.add(format!("PLANE('',{axes})"));
+            s.face(vec![edges], plane, true);
+        }
+        for wall in &s.faces {
+            shell_faces.push(wall.emit(s.file, false))
+        }
+        for top in [true, false] {
+            let mut ring = vec![];
+            for j in 0..4 {
+                let (mut a, mut b) = (points[j], points[(j + 1) % 4]);
+                if top {
+                    a[2] = h;
+                    b[2] = h;
+                    ring.push(s.curve(a, b, None)?)
+                } else {
+                    ring.insert(0, s.curve(b, a, None)?)
+                }
+            }
+            // Both caps share vertices with the walls but no edges with
+            // each other. Reserve a separate incidence index for each.
+            s.face(vec![], String::new(), true);
+            let mut bounds = vec![s.file.bound(
+                &ring
+                    .iter()
+                    .map(|(e, d)| (e.as_str(), *d))
+                    .collect::<Vec<_>>(),
+                true,
+                false,
+            )];
+            if top || t.band {
+                bounds.extend(
+                    holes
+                        .iter()
+                        .map(|(a, b)| if top { a.clone() } else { b.clone() }),
+                );
+                shell_faces.push(side(s.file, if top { o } else { 1 }, bounds, top));
+            } else {
+                let axes = s.file.frame(
+                    shape.world(points[0]),
+                    shape.axes[2].map(|v| -v),
+                    shape.axes[0],
+                );
+                let plane = s.file.add(format!("PLANE('',{axes})"));
+                shell_faces.push(
+                    s.file
+                        .add(format!("ADVANCED_FACE('',({}),{plane},.T.)", bounds[0])),
+                );
+            }
+        }
+        if s.edges.values().any(|e| e.2 != usize::MAX) {
+            return Err("Open spline shell".into());
+        }
+        solids.push(solid(s.file, &shell_faces))
+    }
+    s.file.placement = None;
+    Ok(solids)
 }

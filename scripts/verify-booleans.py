@@ -216,12 +216,172 @@ def save(page: Page, path: Path) -> None:
     pending.value.save_as(path)
 
 
-def run(page: Page, out: Path, native: Path) -> dict[str, Any]:
+def roof(i: int, rim: float, peak: float, weight: float = 1, tilt: float = 0,
+         width: float = 40) -> Node:
+    """Create an independent quadratic or cubic rational control net."""
+    n = 4 if tilt else 3
+    axis = dict(degree=n-1, knots=[0]*n+[1]*n)
+    net = []
+    for j in range(n):
+        row = []
+        for k in range(n):
+            edge = j in (0, n-1) or k in (0, n-1)
+            row.append([width*(j/(n-1)-0.5), width*(k/(n-1)-0.5),
+                        rim if edge else peak+tilt*j-0.5*tilt*k, 1 if edge else weight])
+        net.append(row)
+    return dict(id=i, feature=dict(kind="nurbs", patch=dict(u=axis, v=axis, net=net, steps=16)))
+
+
+def crown_volume(delta: float, height: float) -> float:
+    """Integrate the positive part of height*4u(1-u)v(1-v)-delta across a 40 mm square."""
+    total = 0.0
+    n = 20000
+    for i in range(n):
+        u = (i+0.5)/n
+        k = height*u*(1-u)
+        if k > delta:
+            total += 2*(k-delta)*math.sqrt(1-delta/k)/3
+    return total*1600/n
+
+
+def spline_cases() -> dict[str, tuple[list[Node], float | None]]:
+    """Exercise spline trims and grazing contacts with known limiting cases."""
+    a, b = roof(1, 5, 25), roof(2, 8, 4)
+    overlap = crown_volume(3, 24)
+    va, vb = 1600*(5+20/9), 1600*(8-4/9)
+    result = {}
+    for mode, expected in (("cut", overlap), ("intersect", va-overlap), ("union", vb+overlap)):
+        result["roof-"+mode] = ([a, b, op(3, 1, 2, mode)], expected)
+    result["annular"] = ([a, b, op(3, 2, 1)], vb-va+overlap)
+    for key, second in (("tangent", roof(2, 10, 10)), ("coincident", roof(2, 5, 25))):
+        result[key] = ([a, second, op(3, 1, 2, "intersect", True)], va)
+    result["plane"] = ([a, dict(id=2, feature=dict(kind="rectangle", x=0, y=0, width=40, height=40)),
+                        dict(id=3, feature=dict(kind="extrude", profile=2, height=8)), op(4, 1, 3)],
+                       crown_volume(3, 20))
+    result["weighted"] = ([roof(1, 5, 22, 1.31), roof(2, 10, 4, 0.88, 1.7), op(3, 1, 2, "union")], None)
+    result["weighted-cut"] = ([roof(1, 5, 22, 1.31), roof(2, 10, 4, 0.88, 1.7), op(3, 1, 2)], None)
+    facing = roof(2, 4, 13, 1.4, 0.5, 50)
+    facing["pose"] = dict(roll=180, pitch=4, z=17.5)
+    result["tilted"] = ([roof(1, 4, 14, 3), facing, op(3, 1, 2, "intersect")], None)
+    two, level = roof(1, 5, 25), roof(2, 8, 8)
+    first = two["feature"]["patch"]
+    first["u"] = dict(degree=2, knots=[0, 0, 0, 0.25, 0.5, 0.75, 1, 1, 1])
+    first["net"] = [[[x, y, z if y == 0 else 5, 1] for y in (-15, 0, 15)]
+                    for x, z in zip((-30, -22.5, -7.5, 7.5, 22.5, 30), (5, 18, 6, 6, 18, 5))]
+    for row in level["feature"]["patch"]["net"]:
+        for p in row:
+            p[0] *= 1.5
+            p[1] *= 0.75
+    result["double"] = ([two, level, op(3, 1, 2)], None)
+    for name, y, mode, ref in (("micro", 15.99999, "intersect", grazing_volume(1e-5)),
+                               ("point", 16, "union", 13600*math.pi),
+                               ("contact", 16, "cut", 10000*math.pi),
+                               ("gap", 16.0001, "union", 13600*math.pi)):
+        result[name] = (cylinder(1, 10, 0, 100)+cylinder(3, 6, 90, 100, y)+[op(5, 2, 4, mode)], ref)
+    return result
+
+
+def spline_demo(page: Page, out: Path) -> None:
+    """Verify edit, exact-only rollback and undo on the interactive example."""
+    page.click("#wb-spline-pair")
+    expect(page.locator("#wb-boolean")).to_contain_text("Fitted")
+    save(page, out/"Spline-Pair.step")
+    save(page, out/"Spline-Pair.forma.json")
+    page.screenshot(path=out/"Spline-Pair.png")
+    original = (out/"Spline-Pair.step").read_bytes()
+    page.check("#wb-exact")
+    page.click("#wb-apply")
+    expect(page.locator("#wb-status.bad")).to_contain_text("Exact Boolean")
+    save(page, out/"rollback.step")
+    assert (out/"rollback.step").read_bytes() == original
+    page.uncheck("#wb-exact")
+    page.select_option('[data-field="/feature/mode"]', "cut")
+    page.click("#wb-apply")
+    save(page, out/"Spline-Cut.step")
+    assert (out/"Spline-Cut.step").read_bytes() != original
+    page.click("#wb-undo")
+    save(page, out/"undone.step")
+    assert (out/"undone.step").read_bytes() == original
+
+
+def paired(page: Page, out: Path, native: Path, suite: dict[str, tuple[list[Node], float | None]]) -> dict[str, Any]:
+    """Compare both runtimes and save their STEP exports."""
+    results = {}
+    for key, (nodes, expected) in suite.items():
+        print(key, flush=True)
+        args = json.dumps(dict(op="load", nodes=nodes))
+        proc = subprocess.run([native.resolve()], input=args, capture_output=True, text=True)
+        assert proc.returncode == 0, proc.stderr
+        info = json.loads(proc.stderr)
+        (out/f"{key}.native.step").write_text(proc.stdout)
+        if expected is None and info["quality"] == "fitted":
+            # Rebuild each untrimmed operand for an independent Boolean.
+            for node in nodes[:2]:
+                item = json.dumps(dict(op="load", nodes=[node]))
+                part = subprocess.run([native.resolve()], input=item, capture_output=True,
+                                      text=True, check=True)
+                (out/f"{key}-operand{node['id']}.step").write_text(part.stdout)
+        design = out/f"{key}.json"
+        design.write_text(json.dumps(dict(version=1, nodes=nodes)))
+        page.click("#wb-new")
+        page.set_input_files("#wb-file", design)
+        page.wait_for_selector("#wb-boolean, #wb-status.bad")
+        assert not page.locator("#wb-status.bad").count(), page.inner_text("#wb-status")
+        observed = json.loads(page.get_attribute("#wb-boolean", "data-result") or "{}")
+        assert observed["quality"] == info["quality"] and observed["quality"] != "faceted"
+        assert observed["solid_count"] == info["solid_count"]
+        if key.startswith(("fork-", "clevis-", "star-")):
+            assert observed["quality"] == "exact"
+            assert observed["solid_count"] == (2 if "-intersect-" in key else 1)
+        if key.startswith("grazing-") or key == "slot-wall":
+            assert observed["quality"] == "bounded"
+        assert observed.get("surfaces") == info.get("surfaces")
+        if key in ("point", "contact", "gap"):
+            assert info["status"] == observed["status"] == ("disjoint" if key == "gap" else "touching")
+        if key in ("coincident", "tangent"):
+            assert info["quality"] == "exact"
+        if key == "double":
+            assert info["solid_count"] == info["trim_loops"] == 2
+        if info["quality"] == "fitted":
+            assert observed["trim_loops"] == info["trim_loops"]
+        if info["quality"] == "bounded":
+            assert observed["trim_tolerance_mm"] == LIMIT["trim_mm"]
+        volume = info["volume_mm3"]
+        assert math.isclose(observed["volume_mm3"], volume, rel_tol=LIMIT["native_relative"])
+        if expected is not None:
+            assert math.isclose(volume, expected, rel_tol=LIMIT["native_relative"])
+        first = out/f"{key}.step"
+        save(page, first)
+        page.fill('[data-field="/feature/preview_steps"]', str(LIMIT["preview_steps"][1]))
+        page.click("#wb-apply")
+        assert not page.locator("#wb-status.bad").count(), page.inner_text("#wb-status")
+        save(page, out/"fine.step")
+        assert (out/"fine.step").read_bytes() == first.read_bytes()
+        if key in ("tangent", "coincident", "micro"):
+            if key == "micro":
+                page.click('#wb-tree [data-id="4"]')
+                page.locator("#wb-placement").evaluate("(node) => node.open = true")
+                page.fill('[data-field="/pose/y"]', "16")
+            else:
+                page.select_option('[data-field="/feature/mode"]', "cut")
+            page.click("#wb-apply")
+            expect(page.locator("#wb-status.bad")).to_contain_text("Empty")
+            save(page, out/"contact-rollback.step")
+            assert (out/"contact-rollback.step").read_bytes() == first.read_bytes()
+        results[key] = dict(quality=info["quality"], solids=info["solid_count"],
+                            native=volume, wasm=observed["volume_mm3"], reference=expected)
+    return results
+
+
+def run(page: Page, out: Path, native: Path, spline: bool) -> dict[str, Any]:
     """Exercise identical documents through the native example and browser UI."""
     if not page.locator("#wb").count():
         page.click("#workbench")
     page.wait_for_selector("#wb-ink")
     assert page.evaluate("!navigator.onLine")
+    if spline:
+        spline_demo(page, out)
+        return paired(page, out, native, spline_cases())
     page.click("#wb-manifold")
     expect(page.locator("#wb-boolean")).to_contain_text("Bounded")
     save(page, out/"Manifold.step")
@@ -262,44 +422,7 @@ def run(page: Page, out: Path, native: Path) -> dict[str, Any]:
     report = json.loads(page.get_attribute("#wb-boolean", "data-result") or "{}")
     assert report["solid_count"] == 2 and report["quality"] == "exact"
     save(page, out/"Pin-Intersection.step")
-    results = {}
-    for key, (nodes, expected) in (concave_cases() | multiaxis() | cases()).items():
-        print(key, flush=True)
-        args = json.dumps(dict(op="load", nodes=nodes))
-        proc = subprocess.run([native.resolve()], input=args, capture_output=True, text=True)
-        assert proc.returncode == 0, proc.stderr
-        info = json.loads(proc.stderr)
-        (out/f"{key}.native.step").write_text(proc.stdout)
-        design = out/f"{key}.json"
-        design.write_text(json.dumps(dict(version=1, nodes=nodes)))
-        page.click("#wb-new")
-        page.set_input_files("#wb-file", design)
-        page.wait_for_selector("#wb-boolean, #wb-status.bad")
-        assert not page.locator("#wb-status.bad").count(), page.inner_text("#wb-status")
-        observed = json.loads(page.get_attribute("#wb-boolean", "data-result") or "{}")
-        assert observed["quality"] == info["quality"] and observed["quality"] != "faceted"
-        assert observed["solid_count"] == info["solid_count"]
-        if key.startswith(("fork-", "clevis-", "star-")):
-            assert observed["quality"] == "exact"
-            assert observed["solid_count"] == (2 if "-intersect-" in key else 1)
-        if key.startswith("grazing-") or key == "slot-wall":
-            assert observed["quality"] == "bounded"
-        assert observed["surfaces"] == info["surfaces"]
-        if info["quality"] == "bounded":
-            assert observed["trim_tolerance_mm"] == LIMIT["trim_mm"]
-        volume = info["volume_mm3"]
-        assert math.isclose(observed["volume_mm3"], volume, rel_tol=LIMIT["native_relative"])
-        if expected is not None:
-            assert math.isclose(volume, expected, rel_tol=LIMIT["native_relative"])
-        first = out/f"{key}.step"
-        save(page, first)
-        page.fill('[data-field="/feature/preview_steps"]', str(LIMIT["preview_steps"][1]))
-        page.click("#wb-apply")
-        assert not page.locator("#wb-status.bad").count(), page.inner_text("#wb-status")
-        save(page, out/"fine.step")
-        assert (out/"fine.step").read_bytes() == first.read_bytes()
-        results[key] = dict(quality=info["quality"], solids=info["solid_count"],
-                            native=volume, wasm=observed["volume_mm3"], reference=expected)
+    results = paired(page, out, native, concave_cases() | multiaxis() | cases())
     for suffix in ("", "_x0.1", "_x10"):
         k = 1 if not suffix else float(suffix[2:])
         for platform in ("native", "wasm"):
@@ -323,6 +446,7 @@ def main() -> None:
     parser.add_argument("html", type=Path)
     parser.add_argument("native", type=Path)
     parser.add_argument("out", type=Path)
+    parser.add_argument("--spline", action="store_true")
     args = parser.parse_args()
     if not __debug__:
         raise ValueError("Assertions must be enabled")
@@ -346,13 +470,17 @@ def main() -> None:
         page.goto(args.html.resolve().as_uri())
         cdp.send("Network.overrideNetworkState", offline)
         try:
-            data = run(page, args.out, args.native)
+            data = run(page, args.out, args.native, args.spline)
         finally:
             page.screenshot(path=args.out/"last.png")
         assert not errors, errors
         report = dict(chromium=browser.version, network_attempts=0, page_errors=0,
                       rejected_exact_edit_preserved_step=True, preview_step_identical=True,
                       three_axis_edit_undo_identical=True, limits=LIMIT, multiaxis=MULTI, clevis=FORK, cases=data)
+        if args.spline:
+            report = dict(chromium=browser.version, network_attempts=0, page_errors=0,
+                          rejected_exact_edit_preserved_step=True, preview_step_identical=True,
+                          spline_edit_undo_identical=True, contact_rollback_identical=True, limits=LIMIT, cases=data)
         (args.out/"native-wasm.json").write_text(json.dumps(report, indent=2)+"\n")
         browser.close()
 

@@ -107,8 +107,14 @@ the inspector describes that mesh.
   and all heights and weights positive. The inspector uses mesh volume
   for these solids and variable fillets. Subdivisions (4–56) control the
   patch mesh used for display and physics. STEP uses the rational surface
-  independently of mesh resolution. General trims and periodic patches
-  are outside this feature.
+  independently of mesh resolution. Periodic patches remain unsupported.
+- Select **Spline pair** to combine a weighted quadratic crown with a
+  cubic recess. The union has one closed trim. Change **Mode** to
+  **Cut** and apply to isolate the part of the crown above the recess.
+  **Undo** restores the union. Enabling **Exact only** rejects this
+  fitted intersection. The [solver notes](spatial-booleans.md) describe
+  supported placements and the accuracy checks. Save the design JSON
+  to reopen the feature history.
 - STEP input accepts a single consistent length scale, including SI metres,
   centimetres, millimetres, micrometres and explicit conversion factors
   such as inches. It reads Part 21 prismatic manifold solids with planes,

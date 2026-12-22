@@ -243,3 +243,32 @@ export function clevis() {
     },
   ];
 }
+
+// Two rational surfaces with independent degrees and control weights.
+export function splinePair() {
+  const roof = (id, name, degree, rim, height, weight, tilt) => {
+    const axis = { degree, knots: [...Array(degree + 1).fill(0), ...Array(degree + 1).fill(1)] };
+    const points = Array.from({ length: degree + 1 }, (_, i) => i);
+    const net = points.map((i) =>
+      points.map((j) => {
+        const edge = i === 0 || j === 0 || i === degree || j === degree;
+        return [
+          40 * (i / degree - 0.5),
+          40 * (j / degree - 0.5),
+          edge ? rim : height + tilt * i - 0.5 * tilt * j,
+          edge ? 1 : weight,
+        ];
+      }),
+    );
+    return { id, name, feature: { kind: 'nurbs', patch: { u: axis, v: axis, net, steps: 16 } } };
+  };
+  return [
+    roof(1, 'Quadratic crown', 2, 5, 22, 1.31, 0),
+    roof(2, 'Cubic recess', 3, 10, 4, 0.88, 1.7),
+    {
+      id: 3,
+      name: 'Shared spline trim',
+      feature: { kind: 'boolean', left: 1, right: 2, mode: 'union', exact: false, preview_steps: 48 },
+    },
+  ];
+}

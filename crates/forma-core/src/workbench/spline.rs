@@ -1,6 +1,7 @@
 //! Tensor-product rational B-splines. A rectangular stock with a level rim
 //! gives the patch a closed solid boundary without approximating trim curves.
 use super::*;
+pub(crate) mod intersection;
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -150,6 +151,7 @@ impl Patch {
 }
 
 pub(crate) enum Skin {
+    Trimmed(Box<intersection::Trimmed>),
     Roof(Patch),
     Taper(kernel::Loop),
 }

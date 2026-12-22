@@ -34,6 +34,7 @@ continues to use the canonical resolution.
 | --- | --- |
 | Exact | Planes and cylinders with lines, circles or ellipses as shared trims |
 | Bounded | Same supporting surfaces with adaptive cubic B-spline intersection edges, targeting 0.000001 mm absolute curve error |
+| Fitted | Original rational patches with shared cubic spline trims. The fit is checked at samples against a 0.000001 mm target |
 | Faceted | Planar mesh faces from the legacy clipping path, only when permitted |
 
 The spatial path reports a numeric integral of the underlying unapproximated
@@ -89,6 +90,53 @@ directions and stock with a plane parallel to a sweep section.
    planar patches along their two monotone boundaries, keeping diagonals
    inside concave trims. STEP and volume are independent of preview sampling.
 
+## Intersecting rational roofs
+
+Choose **Spline pair** for two surfaces with different degrees and
+weights. Switching the union to a cut leaves the lens between the
+surfaces. Save the JSON for editing. A trimmed roof cannot yet be
+reimported as a parametric feature from STEP.
+
+Rust solves for the two surface parameters separately at each projected
+point, using first derivatives and Newton iteration. It traces the zero
+of the height difference across triangles in the first operand’s XY frame.
+Crossed edges share solved vertices. A second grid checks the number of
+loops. The solver refines cubic spans against sampled height residuals on
+both surfaces and an estimate of displacement normal to the trim. This
+is a numerical fit. There is no certified global error bound.
+
+Each loop uses four shared STEP edges. The two incident faces traverse
+the same edges in opposite directions. The export preserves both rational
+control nets in assembly coordinates. Rust integrates the height difference
+using the fitted boundary and Gaussian quadrature. Changing preview
+resolution leaves the STEP and integration inputs unchanged.
+
+Supported configurations include the following.
+
+- Parallel roofs with the same rectangular footprint and base can form
+  unions, intersections and differences. A rectangular extrusion can
+  provide a flat roof. Outer walls remain level. Disconnected inner
+  regions are allowed.
+- Facing roofs can intersect or cut when the second roof covers the first
+  in projection and both bases clear the opposite control nets. The
+  regression case includes a tilted cubic surface over a quadratic roof.
+- For matching projected nets and weights, or a level surface, signed
+  height coefficients can establish containment. Single-span patches
+  also use recursive subdivision. A certified point tangency or coincident
+  pair retains one exact roof for union and intersection. An empty cut
+  is rejected before commit.
+- Skew circular cylinders distinguish external point contact from a gap.
+  A positive shell with a 0.00001 mm overlap survives the volume check.
+  A zero-volume intersection is rejected.
+
+The solver requires regular, closed, unnested contours away from the
+rim. It rejects ambiguous projections, detected topology changes and
+unresolved contacts. The two grids cannot guarantee discovery of every
+small loop. Open trims across walls, arbitrary folded or periodic surfaces,
+and chaining another analytic Boolean on a trimmed result remain outside
+this path. Unsupported combinations can take the legacy faceted path if
+permitted. Check the quality field.
+
 ## Scope
 
 The section kernel handles parallel sweeps and compatible transverse
@@ -107,11 +155,8 @@ Spatial limits include 128 profile edges per converted operand, 32
 supports per expression and 1,800 strips or patches. The common sweep
 allows 256 stations and the face path allows 512 events per chart.
 Workbench mesh limits also apply. Near-tangencies, slivers and ambiguous
-stitches can still cause rejection. Backtracking collinear chords and
-general spline surface intersections remain unsupported. A spline used
-to trim an analytic surface does not provide a general freeform surface
-solver. Keep the editable JSON for reopening
-these models. General STEP reimport is tracked separately in #179.
+stitches can still cause rejection. Backtracking collinear chords remain unsupported.
+General STEP reimport is tracked separately in #179.
 
 ## Reproduction
 
@@ -127,12 +172,14 @@ cargo build --locked -p forma-core --example boolean_check
 bash scripts/build-browser.sh
 FORMA_WORKBENCH=1 node bindings/studio/build.mjs target/Boolean-Lab.html
 python scripts/verify-booleans.py target/Boolean-Lab.html target/debug/examples/boolean_check target/boolean176
+python scripts/verify-booleans.py target/Boolean-Lab.html target/debug/examples/boolean_check target/splines --spline
 ```
 
 Use a separate environment with `cadquery-ocp` for the second stage.
 
 ```sh
 python scripts/check-boolean-step.py target/boolean176
+python scripts/check-boolean-step.py target/splines
 ```
 
 [Limits](../fixtures/boolean176/limits.json) are fixed before comparison.
@@ -166,3 +213,12 @@ and the two separate sections of the pin.
 The comparator checks raw STEP edge incidence before reading, validates
 the reopened topology, counts solids and integrates each signed volume.
 The standalone HTML, exports and renders stay outside the repository.
+
+The [spline and contact results](../evidence/studio/spline176.json) cover
+15 additional native/browser pairs and two workbench exports. The independent
+reader checks the distance from 65 samples per spline edge to each incident
+surface. Eleven pairs use analytic or independently
+integrated reference volumes. For the weighted union and cut, tilted pair
+and double-loop cut, the comparator builds an independent Boolean with
+OCCT on two separately exported untrimmed operands. The comparator runs
+after the offline tests in a separate environment.
