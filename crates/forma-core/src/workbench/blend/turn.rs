@@ -165,9 +165,9 @@ impl Profile {
             start[i] = offset(self.point(i + n - 1));
             end[i] = offset(self.point(i + 1));
         }
-        for j in 0..n {
+        for (j, &u) in end.iter().enumerate() {
             let k = (j + 1) % n;
-            let (u, v) = (end[j], start[k]);
+            let v = start[k];
             // Both laws are affine in cos(theta), so clearance reaches
             // its minimum at one of the two angular endpoints.
             let d = unit(sub(self.point(k), self.point(j)));
