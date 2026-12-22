@@ -202,6 +202,10 @@ With a native MuJoCo build, add --native /path/to/forma-service to compare each 
 
 To exercise recovery, terminate the Studio process during the second feature request after the first STEP file appears. Restart with the same workspace. Resume in the browser and compare the source journal, first STEP modification time and feature history before and after. Only the interrupted feature should appear twice.
 
+## Brushless motor
+
+The [EC 45 motor lab](ec45.md) tests a three-phase brushless motor through startup, rated load, stall and recovery, with offline CAD and STEP export.
+
 ## Commercial pump reconstruction
 
 The [PR4 browser lab](pr4.md) builds a real catalog pump from its installation drawing and checks the exported STEP against the nominal interfaces.

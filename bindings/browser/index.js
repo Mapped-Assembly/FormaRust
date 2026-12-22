@@ -28,6 +28,23 @@ function hasSolverWarning(state){
  return false;
 }
 
+/** Share mesh extraction and live rigid transforms with the free-rotor lab.
+ * MuJoCo can fuse fixed components into the world for single-joint models. */
+export function physicsScene(model,data,bodyNames,geomNames,pin,includeWorld=false){
+  const meshes={},geoms=[],bodies=[];
+  for(let i=includeWorld?0:1;i<model.nbody;i++)bodies.push({index:i,parent:model.body_parentid[i],name:bodyNames[i]});
+  for(let i=0;i<model.ngeom;i++){
+   if(![0,1,2].includes(model.geom_group[i]))continue;
+   const type=model.geom_type[i],mesh=model.geom_dataid[i];
+   if(type===7&&!meshes[mesh])meshes[mesh]={positions:slice(model.mesh_vert,model.mesh_vertadr[mesh]*3,model.mesh_vertnum[mesh]*3,1000),indices:slice(model.mesh_face,model.mesh_faceadr[mesh]*3,model.mesh_facenum[mesh]*3)};
+   geoms.push({id:geomNames[i],body:model.geom_bodyid[i],type,mesh_id:String(mesh),position_mm:slice(model.geom_pos,i*3,3,1000),quaternion:slice(model.geom_quat,i*4,4),size_mm:slice(model.geom_size,i*3,3,1000),color:model.geom_matid[i]>=0?slice(model.mat_rgba,model.geom_matid[i]*4,4):slice(model.geom_rgba,i*4,4)});
+  }
+  return {
+   model:{format:'forma.physics-scene',units:'mm',up_axis:'Z',handedness:'right',configuration_sha256:pin,bodies,meshes,geoms},
+   frame:()=>({provenance:'simulated-ground-truth',configuration_sha256:pin,time_s:data.time,bodies:bodies.map(b=>({index:b.index,position_mm:slice(data.xpos,b.index*3,3,1000),rotation:slice(data.xmat,b.index*9,9)}))}),
+  };
+}
+
 /** Load a complete pinned package from a Map of relative filenames to bytes. */
 export async function openRuntime(files, packagePath='machine-package.json', taskPath='task.json', wasmOptions, diagnosticObserver, resume, engineOptions, stepTiming) {
  await init(wasmOptions);
@@ -219,14 +236,8 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
     }
     guided=runtime.restore_job(JSON.stringify(manifest),checkpoint,JSON.stringify(feedback()));
    }
-   const pin=pkg.adapter.configuration_sha256,meshes={},geoms=[],bodies=[];
-  for(let i=1;i<model.nbody;i++)bodies.push({index:i,parent:model.body_parentid[i],name:bodyNames[i]});
-  for(let i=0;i<model.ngeom;i++){
-   if(![0,1,2].includes(model.geom_group[i]))continue;
-   const type=model.geom_type[i],mesh=model.geom_dataid[i];
-   if(type===7&&!meshes[mesh])meshes[mesh]={positions:slice(model.mesh_vert,model.mesh_vertadr[mesh]*3,model.mesh_vertnum[mesh]*3,1000),indices:slice(model.mesh_face,model.mesh_faceadr[mesh]*3,model.mesh_facenum[mesh]*3)};
-   geoms.push({id:geomNames[i],body:model.geom_bodyid[i],type,mesh_id:String(mesh),position_mm:slice(model.geom_pos,i*3,3,1000),quaternion:slice(model.geom_quat,i*4,4),size_mm:slice(model.geom_size,i*3,3,1000),color:model.geom_matid[i]>=0?slice(model.mat_rgba,model.geom_matid[i]*4,4):slice(model.geom_rgba,i*4,4)});
-  }
+  const pin=pkg.adapter.configuration_sha256;
+  const scene=physicsScene(model,data,bodyNames,geomNames,pin);
   const trajectory=(goal,plan)=>{
      const requestText=text('observation.json'),request=JSON.parse(requestText);
      const scratch=new mj.MjData(model);
@@ -258,7 +269,7 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
     };
   let disposed=false;
   return {
-   model:{format:'forma.physics-scene',units:'mm',up_axis:'Z',handedness:'right',configuration_sha256:pin,bodies,meshes,geoms},
+   ...scene,
     engineVersion:mj.mj_versionString(),
     // A bounded external load on one simulated axis, never a commanded pose.
     ...(resume?{
@@ -395,7 +406,7 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
       }));
      }finally{scratch.delete();}
     },
-   frame:()=>({provenance:'simulated-ground-truth',configuration_sha256:pin,time_s:data.time,bodies:bodies.map(b=>({index:b.index,position_mm:slice(data.xpos,b.index*3,3,1000),rotation:slice(data.xmat,b.index*9,9)}))}),
+
     dispose:()=>{if(!disposed){disposed=true;runtime.free();force.delete();velocity.delete();data.delete();model.delete();}}
   };
  }catch(e){runtime?.free();data?.delete();model?.delete();throw e;}

@@ -739,6 +739,12 @@ pub struct RadialCase(BTreeMap<String, String>);
 
 #[wasm_bindgen]
 impl RadialCase {
+    /// Generate the EC 45 educational reconstruction in this browser.
+    pub fn ec45() -> Result<RadialCase, JsValue> {
+        forma_core::guided::cad::radial::motor::build()
+            .map(Self)
+            .map_err(js_error)
+    }
     /// Compile the drawing-based PR4 case, including the home-pose STEP.
     pub fn pr4() -> Result<RadialCase, JsValue> {
         forma_core::guided::cad::radial::pump::build()
@@ -757,5 +763,36 @@ impl RadialCase {
             .get(key)
             .map(|s| s.as_bytes().to_vec())
             .ok_or_else(|| JsValue::from_str("Unknown machine file"))
+    }
+}
+
+/// Star-connected BLDC bridge. The browser supplies measured MuJoCo hinge state.
+#[wasm_bindgen]
+#[derive(Default)]
+pub struct MotorDrive(forma_core::guided::cad::radial::motor::drive::Drive);
+
+#[wasm_bindgen]
+impl MotorDrive {
+    /// Start with zero winding currents.
+    #[wasm_bindgen(constructor)]
+    pub fn new() -> Self {
+        Self::default()
+    }
+    /// Net torque in N m for the next 20 µs step.
+    pub fn torque(
+        &mut self,
+        angle: f64,
+        omega: f64,
+        bus: f64,
+        brake: f64,
+        inertia: f64,
+    ) -> Result<f64, JsValue> {
+        self.0
+            .step(angle, omega, bus, brake, inertia)
+            .map_err(js_error)
+    }
+    /// Read averaged dynamometer and instantaneous phase measurements.
+    pub fn readings(&self) -> Vec<f64> {
+        self.0.readings()
     }
 }

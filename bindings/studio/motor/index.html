@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob:; worker-src blob:; connect-src blob:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Forma Studio · EC 45 brushless motor</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--line:#2a3949;--mut:#a0b3c4;--mint:#63e4c7;--amber:#ffac64;--panel:#111d29}
+body{margin:0;background:#0a121b;color:#eff5f9;font:14px/1.45 system-ui,sans-serif}
+header,main{max-width:1840px;margin:auto;padding:0 3.4vw}
+header,nav,.row,.bar,.tools,footer,.metric,.switch,.legend{display:flex;align-items:center;gap:9px}
+header,nav,.row,.bar,footer{justify-content:space-between}
+header{height:64px;border-bottom:1px solid var(--line)}
+.brand{letter-spacing:.17em;font-size:18px;font-weight:830}
+.brand:before{content:"";border-inline:5px solid var(--mint);width:6px;display:inline-block;transform:skew(-24deg);height:15px;margin-right:13px}
+.brand span{font-weight:350}
+nav{padding:20px 0}
+small,.mono,footer,.label,output{font:12px/1.45 ui-monospace,monospace;color:var(--mut);letter-spacing:.035em}
+small,.label{text-transform:uppercase;letter-spacing:.08em}
+.label,#status,output{color:var(--mint)}
+h1,h2{margin:0;letter-spacing:-.035em}
+h1{font-size:clamp(23px,2.65vw,41px)}h2{font-size:17px;letter-spacing:-.01em;font-weight:600}
+button,select{min-height:38px;padding:0 14px;background:#172737;border:1px solid #364a5d;color:inherit;font:600 14px system-ui;cursor:pointer;border-radius:7px}
+button:hover,select:hover,button.on{border-color:var(--mint);color:var(--mint)}button.on{background:#153833}
+button:disabled{opacity:.45;cursor:default}#play{min-width:94px;background:var(--mint);color:#0d2826}
+main{padding-bottom:20px}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 358px;gap:18px}
+article,aside,.results{background:var(--panel);border:1px solid var(--line);border-radius:13px;overflow:hidden}
+article{display:flex;flex-direction:column}
+.bar,.block{padding:16px 18px}.bar{flex-wrap:wrap}
+.stage{flex:1;min-height:470px;position:relative;border-block:1px solid var(--line)}
+#view{position:absolute;width:100%;height:100%;touch-action:none}
+.legend{position:absolute;left:16px;bottom:14px;padding:7px 11px;border-radius:7px;color:#e1e9f0;background:#0b141fde;font:12px ui-monospace,monospace;pointer-events:none}
+i{width:9px;height:9px;border-radius:50%;display:inline-block}
+.block+.block{border-top:1px solid var(--line)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px 8px;margin:13px 0 8px}
+.metric small{text-transform:none}.metric{align-items:baseline;gap:6px}.metric strong{font-size:30px;line-height:1.23;font-variant-numeric:tabular-nums;letter-spacing:-.04em}
+#chart{display:block;width:100%;height:76px;margin:8px 0}
+.phase{border:1px solid #304558;border-radius:6px;text-align:center;flex:1;background:#0c1721;padding:9px 0;font:14px ui-monospace,monospace}
+.switch{margin:11px 0 7px}
+p{font-size:13px;margin:6px 0 0;color:var(--mut);line-height:1.5}
+input{accent-color:var(--mint);width:100%;margin:9px 0 12px;cursor:pointer}
+#load{accent-color:var(--amber)}#loadOut,#warn{color:var(--amber)}
+output{font-size:15px}.presets button{font-size:13px;padding:0 10px;min-height:33px;flex:1}
+#fault{color:#ffa58c;white-space:pre-wrap}footer{margin-top:14px;flex-wrap:wrap}
+.results{margin-top:16px;padding:16px;overflow:auto}
+table{border-collapse:collapse;width:100%;min-width:510px;text-align:right;font-variant-numeric:tabular-nums}
+td,th{padding:8px 4px;border-bottom:1px solid var(--line)}td:first-child,th:first-child{text-align:left}th{color:var(--mut);font-weight:500}
+@media(max-width:1080px){.layout{grid-template-columns:1fr}.stage{min-height:57vw}aside{display:grid;grid-template-columns:1fr 1fr}.block+.block{border:0}.block:last-child{grid-column:2;grid-row:1/3}nav{flex-wrap:wrap}.bar{padding:12px}}
+@media(max-width:660px){aside{display:flex;flex-direction:column}.block:last-child{order:-1}.block+.block{border-top:1px solid var(--line)}.stage{min-height:96vw}.hide{display:none}header{height:54px}.brand{font-size:16px}nav{padding:12px 0}.tools{gap:5px;flex-wrap:wrap}button,select{padding:0 9px;font-size:13px}.bar{gap:8px}.legend{left:8px;bottom:8px;font-size:10px}#play{min-width:76px}small{font-size:11px}}
+</style></head>
+<body><header><div class="brand">FORMA <span class="hide">STUDIO</span></div><small>Motor lab &nbsp; / &nbsp; <span id="status">Building</span></small></header>
+<main><nav><div><div class="label">maxon &nbsp; / &nbsp; 339286 &nbsp; · &nbsp; 24 V</div><h1>EC 45 flat brushless motor</h1></div>
+<div class="tools"><button id="cad" disabled>CAD data ↓</button><button id="step" disabled>Export STEP ↓</button></div></nav>
+<div id="fault"></div>
+<div class="layout"><article>
+<div class="bar"><div class="tools"><button id="inside" class="on">Cutaway</button><button id="full">Assembled</button><button id="rotor">Rotor</button><button id="split">Exploded</button></div>
+<div class="tools"><button id="top">Axial</button><button id="iso">Isometric</button></div></div>
+<div class="stage"><canvas id="view"></canvas>
+<div class="legend" id="legend"><i style="background:#ff6246"></i>N <i style="background:#42a5ff"></i>S &nbsp; <i style="background:#ffae5a"></i>Windings</div></div>
+<div class="bar"><div class="tools"><button id="play" disabled>Pause</button>
+<select id="speed" aria-label="Playback speed"><option value="0.0025">1/400 speed</option><option value="0.0125" selected>1/80 speed</option><option value="0.10">1/10 speed</option><option value="1">1× target</option></select><button id="reset">Reset</button></div>
+<span class="mono" id="clock">0.000 s</span></div></article>
+<aside>
+<div class="block"><div class="row"><h2>Dynamometer</h2><small>10 ms mean</small></div>
+<div class="grid">
+<div><small>Shaft speed</small><div class="metric"><strong id="rpm">—</strong><small>rpm</small></div></div>
+<div><small>Bus current</small><div class="metric"><strong id="amps">—</strong><small>A</small></div></div>
+<div><small>Motor torque</small><div class="metric"><strong id="torque">—</strong><small>mNm</small></div></div>
+<div><small>Brake power</small><div class="metric"><strong id="watts">—</strong><small>W</small></div></div>
+</div><canvas id="chart" width="640" height="152"></canvas><div class="row"><small>Speed history</small><span class="mono" id="scale"></span></div></div>
+<div class="block"><div class="row"><h2>Phase currents (A)</h2><small id="sector">Six-step</small></div>
+<div class="switch" id="phases"></div><p>8 pole pairs · 12 modeled stator teeth</p></div>
+<div class="block">
+<div class="row"><h2>Supply</h2><output id="voltsOut">24 V</output></div>
+<input id="volts" aria-label="Bus voltage" type="range" min="0" max="24" value="24" step="1">
+<div class="row"><h2>Shaft brake</h2><output id="loadOut">0 mNm</output></div>
+<input id="load" aria-label="Shaft brake torque" type="range" min="0" max="420" value="0" step="0.1">
+<div class="tools presets"><button id="free">No load</button><button id="rated">Rated</button><button id="stall">Stall</button></div>
+<p id="warn"></p>
+<div class="row" style="margin-top:15px"><button id="sweep" disabled>Run load test</button><span class="mono" id="progress">5 stages</span></div>
+<p>Tests startup, rated load, stall, recovery and half voltage. No thermal limits modeled.</p></div>
+</aside></div>
+<div class="results" hidden id="results"><h2>Load test · 300 ms per stage</h2>
+<table><thead><tr><th>Condition</th><th>Speed (rpm)</th><th>Catalog (rpm)</th><th>Bus (A)</th><th>Brake (W)</th></tr></thead><tbody id="tests"></tbody></table></div>
+<footer><span id="parts">Offline · Forma Rust/WASM</span><span>Drag to orbit &nbsp; · &nbsp; Scroll to zoom &nbsp; · &nbsp; Shift + drag to pan</span></footer>
+<p>Engineering reconstruction from maxon’s 2019 drawing. Internal geometry is estimated. Magnet colors indicate polarity. Coil brightness follows phase current. STEP exports the assembled reference pose.</p>
+</main><!--bundle--></body></html>
