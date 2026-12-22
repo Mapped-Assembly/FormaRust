@@ -739,6 +739,12 @@ pub struct RadialCase(BTreeMap<String, String>);
 
 #[wasm_bindgen]
 impl RadialCase {
+    /// Compile the drawing-based PR4 case, including the home-pose STEP.
+    pub fn pr4() -> Result<RadialCase, JsValue> {
+        forma_core::guided::cad::radial::pump::build()
+            .map(Self)
+            .map_err(js_error)
+    }
     #[wasm_bindgen(constructor)]
     pub fn new(banks: usize, rate: u32, mode: &str) -> Result<RadialCase, JsValue> {
         forma_core::guided::cad::radial::build(banks, rate, mode)

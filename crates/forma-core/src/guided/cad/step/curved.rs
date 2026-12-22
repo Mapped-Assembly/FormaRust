@@ -1,6 +1,6 @@
 //! Analytic AP214 extrusion. Corresponding loops share edge entities, including
 //! the edges on blind floors and the quadrant boundaries of cylindrical faces.
-use super::super::profile::{Contour, Profile};
+use super::super::profile::{Contour, Profile, Segment};
 use super::{extended_base, finish, header, sub, File, Point};
 
 impl File {
@@ -75,9 +75,20 @@ impl File {
         inside: bool,
         faces: &mut Vec<String>,
     ) -> [String; 2] {
+        self.edge_walls(c, origin, top, inside, faces, &c.edges())
+    }
+    fn edge_walls(
+        &mut self,
+        c: Contour,
+        origin: Point,
+        top: f64,
+        inside: bool,
+        faces: &mut Vec<String>,
+        edges: &[Segment],
+    ) -> [String; 2] {
         let [x, y, z] = origin;
         let at = |[u, v]: [f64; 2], level: f64| [x + u, y + v, z + level];
-        let edges = c.edges();
+
         let levels = [c.bottom, top];
         let verts = levels.map(|h| {
             edges
@@ -163,15 +174,29 @@ pub(in crate::guided::cad) fn placed_profile(
     origin: Point,
     pose: Option<super::Placement>,
 ) -> String {
+    extrusion(id, index, p.stock, &p.stock.edges(), &p.cuts, origin, pose)
+}
+
+/// Closed CCW polycurve with straight edges and positive circular arcs of
+/// the stock radius. Both caps share the same analytic rim as the walls.
+pub(in crate::guided::cad) fn extrusion(
+    id: &str,
+    index: usize,
+    stock: Contour,
+    edges: &[Segment],
+    cuts: &[Contour],
+    origin: Point,
+    pose: Option<super::Placement>,
+) -> String {
     let mut file = header(id);
     file.placement = pose;
     file.last += extended_base(index);
-    let z = -p.stock.bottom;
+    let z = -stock.bottom;
     let mut faces = vec![];
-    let [lo, hi] = file.walls(p.stock, origin, z, false, &mut faces);
+    let [lo, hi] = file.edge_walls(stock, origin, z, false, &mut faces, edges);
     let (mut bottom, mut top) = (vec![lo], vec![hi]);
     let center = |x: f64, y: f64, h: f64| [origin[0] + x, origin[1] + y, origin[2] + h];
-    for &c in &p.cuts {
+    for &c in cuts {
         let [floor, hole] = file.walls(c, origin, z, true, &mut faces);
         top.push(hole);
         if c.bottom > -z {

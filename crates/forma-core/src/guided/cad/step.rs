@@ -3,7 +3,9 @@
 use super::{cross, sub, BTreeMap, Point, Solid};
 use std::fmt::Write;
 mod curved;
-pub(super) use curved::{placed_profile, placed_turning, profile, revolve, revolve_with_angle};
+pub(super) use curved::{
+    extrusion, placed_profile, placed_turning, profile, revolve, revolve_with_angle,
+};
 
 /// Orthonormal local axes in assembly coordinates, and translation in mm.
 #[derive(Clone, Copy)]

@@ -11,6 +11,9 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 
+mod arc;
+pub mod pump;
+
 const N: usize = 12;
 const R: f64 = 48.;
 const THROW: f64 = 5.;
@@ -41,6 +44,7 @@ fn polar(index: usize) -> (f64, f64) {
 enum Shape {
     Turn(Section),
     Mill(Profile),
+    Arc(arc::Blank),
 }
 fn turn(path: &[[f64; 2]]) -> Shape {
     Shape::Turn(Section {
@@ -98,6 +102,11 @@ impl Prototype {
         assets: &mut String,
     ) -> Result<Self, String> {
         let (volume, center, diag, mesh) = match &shape {
+            Shape::Arc(p) => {
+                assets.push_str(&p.mesh(index));
+                let (v, x, i) = p.properties();
+                (v, [x, 0., 0.], i, format!("blank_{index}"))
+            }
             Shape::Turn(p) => {
                 assets.push_str(&p.mesh(index)?);
                 let (v, z, i) = p.properties();
@@ -156,6 +165,7 @@ impl Build {
     ) -> String {
         let i = self.records.len();
         self.solids.push(match &p.shape {
+            Shape::Arc(s) => s.step(name, i, pose),
             Shape::Turn(s) => step::placed_turning(name, i, s, [0.; 3], cone_angle, Some(pose)),
             Shape::Mill(m) => step::placed_profile(name, i, m, [0.; 3], Some(pose)),
         });
