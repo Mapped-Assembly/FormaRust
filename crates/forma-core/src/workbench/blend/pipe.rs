@@ -3,6 +3,28 @@
 //! The corresponding radial projections are the contact curves.
 use super::*;
 use std::f64::consts::FRAC_PI_2 as HALF;
+// Restrict the trigonometric evaluation to [-π/4, π/4]. Platform
+// sin/cos implementations can differ by an ulp, which the Bernstein
+// interpolation amplifies into different serialized STEP poles.
+// Through degree 21 the first omitted term is below 5e-23 here.
+fn quarter_turns(t: f64) -> (f64, f64) {
+    let quadrant = t.round();
+    let x = (t - quadrant) * HALF;
+    let mut sin = 1.;
+    let mut cos = 1.;
+    for j in (1..=10).rev() {
+        let n = (2 * j) as f64;
+        sin = 1. - x * x * sin / (n * (n + 1.));
+        cos = 1. - x * x * cos / (n * (n - 1.));
+    }
+    let sin = x * sin;
+    match (quadrant as i32).rem_euclid(4) {
+        0 => (sin, cos),
+        1 => (cos, -sin),
+        2 => (-sin, -cos),
+        _ => (-cos, sin),
+    }
+}
 const BAD: &str = "Branch or ball breaks through another wall or end cap";
 #[derive(Clone, Copy)]
 struct Tube {
@@ -157,7 +179,7 @@ impl Joint {
         let y = unit(cross(m.axis, arm.axis));
         let x = cross(y, m.axis);
         let z = cross(arm.axis, y);
-        let (sin, cos) = ((t - 0.5) * HALF).sin_cos();
+        let (sin, cos) = quarter_turns(t - 0.5);
         let b = add(mul(y, cos), mul(z, sin));
         let start = add(arm.origin, mul(b, arm.r + r));
         let rel = sub(start, m.origin);
@@ -182,15 +204,16 @@ impl Joint {
         // Unwrap the near half-cylinder as a rectangle with one interior
         // loop. Each side of the rectangle owns a quarter of the loop.
         let (angle, end) = if t <= 1. {
-            (HALF, m.len * t)
+            (1., m.len * t)
         } else if t <= 2. {
-            ((3. - 2. * t) * HALF, m.len)
+            (3. - 2. * t, m.len)
         } else if t <= 3. {
-            (-HALF, m.len * (3. - t))
+            (-1., m.len * (3. - t))
         } else {
-            ((2. * t - 7.) * HALF, 0.)
+            (2. * t - 7., 0.)
         };
-        let d = add(mul(x, angle.cos()), mul(y, angle.sin()));
+        let (sine, cosine) = quarter_turns(angle);
+        let d = add(mul(x, cosine), mul(y, sine));
         let mut span = corner::circle(m.at(level), m.r, n, d);
         span[0] = pole(p, 1.);
         span[1] = pole(
@@ -293,5 +316,15 @@ impl Joint {
             }
         }
         Err("Branch contact fitting tolerance exhausted".into())
+    }
+}
+
+#[test]
+fn quadrants_match_angles_across_both_wraps() {
+    for i in -384..=384 {
+        let t = i as f64 / 96.;
+        let (s, c) = quarter_turns(t);
+        let (a, b) = (t * HALF).sin_cos();
+        assert!((s - a).abs().max((c - b).abs()) < 2e-15);
     }
 }
