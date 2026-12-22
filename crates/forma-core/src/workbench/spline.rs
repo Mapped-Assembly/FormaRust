@@ -2,7 +2,9 @@
 //! wall curves may follow a varying rim.
 use super::*;
 pub(crate) mod intersection;
+mod refine;
 mod sweep;
+pub(super) use refine::Direction;
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -70,14 +72,31 @@ impl Patch {
             for (j, &[x, y, z, w]) in row.iter().enumerate() {
                 positive(z)?;
                 if !(0.001..=1000.).contains(&w)
-                    || x != row[0][0]
-                    || y != self.net[0][j][1]
+                    // Rational refinement moves interior XY controls off the
+                    // original grid. Only the four outside rails must be straight.
+                    || ((i == 0 || i + 1 == m) && x != row[0][0])
+                    || ((j == 0 || j + 1 == n) && y != self.net[0][j][1])
                     || (i > 0 && x - self.net[i - 1][j][0] < 0.001)
                     || (j > 0 && y - row[j - 1][1] < 0.001)
                 {
                     return Err(
-                        "Patch needs a strictly increasing XY grid and positive weights".into(),
+                        "Patch needs an ordered XY net, rectangular rim and positive weights"
+                            .into(),
                     );
+                }
+            }
+        }
+        // Reject local inversions, even between coarse preview samples.
+        for rows in self.net.windows(2) {
+            for j in 1..n {
+                let xy = |r: usize, c: usize| {
+                    let q = rows[r][c];
+                    [q[0], q[1], 0.]
+                };
+                let u = [j - 1, j].map(|c| sub(xy(1, c), xy(0, c)));
+                let v = [0, 1].map(|r| sub(xy(r, j), xy(r, j - 1)));
+                if u.iter().any(|&a| v.iter().any(|&b| cross(a, b)[2] <= 0.)) {
+                    return Err("Folded spline control cell".into());
                 }
             }
         }

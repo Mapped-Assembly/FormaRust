@@ -421,6 +421,37 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
     }
     if (f.kind === 'nurbs') {
       field(pad, f.patch, 'steps', '/feature/patch', 'Subdivisions');
+      if (!operation && f.patch.net[0][0][0] !== f.patch.net.at(-1)[0][0]) {
+        const refine = element('details', pad);
+        refine.id = 'wb-refine';
+        const rows = f.patch.net.length;
+        const columns = f.patch.net[0].length;
+        element('summary', refine, 'Refine control net · ' + rows + ' × ' + columns);
+        element('small', refine, 'Insert a knot between 0 and 1 to add controls without changing the surface.');
+        for (const axis of ['u', 'v']) {
+          const spline = f.patch[axis];
+          const interior = spline.knots.slice(spline.degree + 1, -spline.degree - 1);
+          const suffix = interior.length ? ' · knots ' + interior.join(', ') : ' · no interior knots';
+          element('small', refine, axis.toUpperCase() + ' degree ' + spline.degree + suffix);
+        }
+        const t = element('input', element('label', refine, 'Knot parameter'));
+        t.id = 'wb-knot';
+        t.type = 'number';
+        t.step = 'any';
+        t.value = '0.5';
+        t.oninput = (e) => e.stopPropagation();
+        const buttons = element('div', refine, '', 'actions');
+        for (const axis of ['u', 'v']) {
+          button(buttons, 'Insert ' + axis.toUpperCase(), () => {
+            if (pad.dataset.dirty) return note('Apply your pending changes before inserting a knot.', true);
+            if (!Number.isFinite(t.valueAsNumber)) return note('Enter a knot parameter.', true);
+            if (commit({ op: 'insert_knot', id, axis, value: t.valueAsNumber })) {
+              $('refine').open = true;
+              note('Knot inserted · surface preserved');
+            }
+          }).id = 'wb-insert-' + axis;
+        }
+      }
       f.patch.net.forEach((row, i) =>
         row.forEach((pt, j) => {
           if (!i || !j || i + 1 === f.patch.net.length || j + 1 === row.length) return;

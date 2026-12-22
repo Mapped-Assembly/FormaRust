@@ -700,11 +700,29 @@ fn build(nodes: &[Node]) -> R<Scene> {
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "lowercase", deny_unknown_fields)]
 enum Action {
-    Add { node: Node },
-    Replace { node: Node },
-    Delete { id: Id },
-    Set { id: Id, field: String, value: f64 },
-    Load { nodes: Vec<Node> },
+    Add {
+        node: Node,
+    },
+    Replace {
+        node: Node,
+    },
+    Delete {
+        id: Id,
+    },
+    Set {
+        id: Id,
+        field: String,
+        value: f64,
+    },
+    #[serde(rename = "insert_knot")]
+    InsertKnot {
+        id: Id,
+        axis: spline::Direction,
+        value: f64,
+    },
+    Load {
+        nodes: Vec<Node>,
+    },
     Undo,
     Redo,
 }
@@ -766,6 +784,12 @@ impl Design {
                 next.remove(find(id)?);
             }
             Action::Load { nodes } => next = nodes,
+            Action::InsertKnot { id, axis, value } => {
+                let Kind::Nurbs { patch } = &mut next[find(id)?].feature else {
+                    return Err("Knot insertion requires a NURBS feature".into());
+                };
+                patch.insert_knot(axis, value)?;
+            }
             Action::Set { id, field, value } => {
                 let i = find(id)?;
                 let mut node = json!(next[i]);
