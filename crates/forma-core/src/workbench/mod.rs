@@ -4,6 +4,7 @@ mod machine;
 mod mesh;
 mod profiles;
 mod solver;
+pub(crate) mod spatial;
 pub(crate) mod spline;
 use mesh::*;
 use serde::{Deserialize, Serialize};
@@ -113,6 +114,8 @@ enum Kind {
     Boolean {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         exact: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        preview_steps: Option<usize>,
         left: Id,
         right: Id,
         mode: Mode,
@@ -156,6 +159,9 @@ struct Node {
 struct Body {
     #[serde(skip)]
     shape: Option<kernel::Solid>,
+    #[serde(skip)]
+    spatial: Option<spatial::Boundary>,
+    boolean_result: Option<Value>,
     spline_step: bool,
     #[serde(skip)]
     patch: Option<(spline::Skin, kernel::Solid)>,
@@ -257,6 +263,7 @@ fn build(nodes: &[Node]) -> R<Scene> {
         let body = |n: &Id| bodies.get(n).ok_or("Select an earlier solid");
         let mut source = None;
         let mut shape = None;
+        let mut spatial = None;
         let mut patch = None;
         let mut frame = BASIS;
         let mut mesh = match &node.feature {
@@ -430,6 +437,7 @@ fn build(nodes: &[Node]) -> R<Scene> {
                 right,
                 mode,
                 exact,
+                preview_steps,
             } => {
                 if left == right {
                     return Err("Choose two different solids".into());
@@ -439,13 +447,38 @@ fn build(nodes: &[Node]) -> R<Scene> {
                 let (a, b) = (body(left)?, body(right)?);
                 match (&a.shape, &b.shape) {
                     (Some(x), Some(y)) if x.compatible(y) => {
-                        let solid = x.boolean(y, *mode)?;
+                        let solid = x.boolean(y, *mode).map_err(|e| {
+                            if e == "Boolean has no solid volume" {
+                                "Empty Boolean result (disjoint, touching or fully removed)"
+                                    .to_string()
+                            } else {
+                                e
+                            }
+                        })?;
                         let m = solid.mesh()?;
                         shape = Some(solid);
                         m
                     }
-                    _ if *exact=> return Err("Exact Boolean unavailable for these surfaces or orientations. Change the operands or explicitly allow a faceted result.".into()),
-                    _ => boolean(&a.mesh, &b.mesh, *mode)?,
+                    _ => match spatial::boolean(a, b, *mode, *exact) {
+                        Ok(s) => {
+                            if preview_steps.is_some_and(|n| !(4..=64).contains(&n)) {
+                                return Err("Use 4–64 Boolean preview steps".into());
+                            }
+                            let m = s.mesh(24)?;
+                            spatial = Some(s);
+                            m
+                        }
+                        Err(e) if e == "Unsupported spatial Boolean" && !exact => {
+                            boolean(&a.mesh, &b.mesh, *mode)?
+                        }
+                        Err(e) if e == "Unsupported spatial Boolean" => {
+                            return Err(
+                                "Exact Boolean unavailable for these surfaces or orientations"
+                                    .into(),
+                            )
+                        }
+                        Err(e) => return Err(e),
+                    },
                 }
             }
             k => {
@@ -465,6 +498,10 @@ fn build(nodes: &[Node]) -> R<Scene> {
         let input = frame;
         let anchor = mesh[0][0];
         frame = place(&mut mesh, node.pose, &bodies, frame)?;
+        if let Some(s) = spatial.as_mut() {
+            let rotate = |p| map(frame, input.map(|u| dot(p, u)));
+            s.align(BASIS.map(rotate), sub(mesh[0][0], rotate(anchor)));
+        }
         if let Some(s) = shape
             .as_mut()
             .or_else(|| patch.as_mut().map(|pair| &mut pair.1))
@@ -480,6 +517,50 @@ fn build(nodes: &[Node]) -> R<Scene> {
         {
             return Err("Invalid or out-of-range face".into());
         }
+        let boolean_result = if let Kind::Boolean {
+            left, right, mode, ..
+        } = node.feature
+        {
+            let operands = [left, right];
+
+            let mass = |v: &Body| {
+                v.analytic_volume
+                    .or_else(|| v.spatial.as_ref().map(|r| r.volume))
+                    .unwrap_or(v.volume)
+            };
+            let (a, b) = (mass(body(&left)?), mass(body(&right)?));
+            let status = |v: f64, n: usize| {
+                let common = match mode {
+                    Mode::Union => a + b - v,
+                    Mode::Cut => a - v,
+                    Mode::Intersect => v,
+                };
+                if common.abs() < 1e-10 * (a + b) && (mode == Mode::Cut || n > 1) {
+                    "disjoint"
+                } else if n > 1 {
+                    "multi-solid"
+                } else {
+                    "solid"
+                }
+            };
+            Some(if let Some(s) = &spatial {
+                let sources = s
+                    .faces
+                    .iter()
+                    .map(|f| (f.surface.source, f.surface.index))
+                    .collect::<BTreeSet<_>>();
+                json!({"quality":if s.bounded{"bounded"}else{"exact"},"operands":operands,
+                       "surfaces":sources,"status":status(s.volume,s.shells.len()),"void_count":s.holes.iter().map(Vec::len).sum::<usize>(),"solid_count":s.shells.len(),"trim_tolerance_mm":if s.bounded{1e-6}else{0.},
+                       "volume_mm3":s.volume})
+            } else if let Some(s) = &shape {
+                let count = crate::guided::cad::step::validate_section(s)?;
+                json!({"quality":"exact","operands":operands,"volume_mm3":s.volume(),"solid_count":count,"status":status(s.volume(),count)})
+            } else {
+                json!({"quality":"faceted","operands":operands})
+            })
+        } else {
+            None
+        };
         bodies.insert(
             id,
             Body {
@@ -487,7 +568,12 @@ fn build(nodes: &[Node]) -> R<Scene> {
                 blend_edges: shape.as_ref().map(kernel::Solid::edges).unwrap_or_default(),
                 spline_step: patch.is_some(),
                 patch,
-                analytic_volume: shape.as_ref().map(kernel::Solid::volume),
+                analytic_volume: shape
+                    .as_ref()
+                    .map(kernel::Solid::volume)
+                    .or_else(|| spatial.as_ref().filter(|s| !s.bounded).map(|s| s.volume)),
+                spatial,
+                boolean_result,
                 shape,
                 bounds: bounds(&mesh),
                 volume: volume(&mesh),
@@ -623,7 +709,25 @@ impl Design {
             Action::Undo => next = self.undo.last().ok_or("Nothing to undo")?.clone(),
             Action::Redo => next = self.redo.last().ok_or("Nothing to redo")?.clone(),
         }
-        let scene = build(&next)?;
+        let mut scene = build(&next)?;
+        // Remesh only after all placements, dependent features, and solver
+        // constraints used the canonical geometry. STEP rebuilds independently.
+        let mut shown = 0;
+        for b in &mut scene.bodies {
+            if let Some(s) = &b.spatial {
+                if let Some(Kind::Boolean {
+                    preview_steps: Some(n),
+                    ..
+                }) = next.iter().find(|v| v.id == b.id).map(|v| &v.feature)
+                {
+                    b.mesh = s.mesh(*n)?;
+                }
+            }
+            shown += b.mesh.len();
+            if b.mesh.len() > 20_000 || shown > 100_000 {
+                return Err("Reduce Boolean preview steps".into());
+            }
+        }
         if !preview {
             let old = std::mem::replace(&mut self.nodes, next.clone());
             if undo {
@@ -651,7 +755,15 @@ impl Design {
             &scene
                 .bodies
                 .iter()
-                .map(|b| (b.id, &b.mesh, b.shape.as_ref(), b.patch.as_ref()))
+                .map(|b| {
+                    (
+                        b.id,
+                        &b.mesh,
+                        b.shape.as_ref(),
+                        b.patch.as_ref(),
+                        b.spatial.as_ref(),
+                    )
+                })
                 .collect::<Vec<_>>(),
         )
     }

@@ -208,7 +208,15 @@ impl Design {
         bodies.sort_by_key(|b| meta[&b.id].0);
         let shapes: Vec<_> = bodies
             .iter()
-            .map(|b| (b.id, &b.mesh, b.shape.as_ref(), b.patch.as_ref()))
+            .map(|b| {
+                (
+                    b.id,
+                    &b.mesh,
+                    b.shape.as_ref(),
+                    b.patch.as_ref(),
+                    b.spatial.as_ref(),
+                )
+            })
             .collect();
         let bundle = step::mixed(&shapes)?;
         let mut files = BTreeMap::new();

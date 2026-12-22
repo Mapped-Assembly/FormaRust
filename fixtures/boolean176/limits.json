@@ -1,0 +1,11 @@
+{
+  "scales": [0.1, 1, 10],
+  "angles_deg": [90, 37],
+  "radius_mm": 10,
+  "length_mm": 100,
+  "trim_mm": 0.000001,
+  "native_relative": 1e-8,
+  "step_relative": 0.00001,
+  "preview_steps": [8, 32],
+  "reference": "Equal radii with centered axes and clear caps have common volume 16*r^3/(3*sin(angle)). For finite or offset cases compare with independent OCCT operations on the original primitives. Each STEP edge must have exactly two opposite uses."
+}

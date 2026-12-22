@@ -314,6 +314,9 @@ pub(super) fn solve(bodies: &mut [Body], grounded: &[Id], c: &[Constraint]) -> R
                     *p = move_point(*p);
                     *q = move_point(*q)
                 }
+                if let Some(s) = &mut body.spatial {
+                    s.align(rot, delta)
+                }
                 if let Some(s) = &mut body.shape {
                     s.align(rot, delta)
                 }

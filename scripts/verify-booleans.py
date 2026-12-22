@@ -1,0 +1,192 @@
+"""Compare native and standalone Rust workbench exports without a CAD dependency."""
+import argparse
+import copy
+import importlib.util
+import json
+import math
+import os
+import subprocess
+from pathlib import Path
+from typing import Any
+
+from playwright.sync_api import Page, expect, sync_playwright
+
+Node = dict[str, Any]
+LIMIT = json.loads(Path("fixtures/boolean176/limits.json").read_text())
+
+
+def cylinder(i: int, r: float, angle: float, h: float, y: float = 0, z: float = 0) -> list[Node]:
+    """Place a cylinder by midpoint and axis in the XZ plane."""
+    a = math.radians(angle)
+    return [
+        dict(id=i, feature=dict(kind="circle", radius=r, x=0, y=0)),
+        dict(id=i+1, feature=dict(kind="extrude", profile=i, height=h),
+             pose=dict(pitch=angle, x=-math.sin(a)*h/2, y=y, z=z-math.cos(a)*h/2)),
+    ]
+
+
+def op(i: int, left: int, right: int, mode: str = "cut", strict: bool = False) -> Node:
+    """Construct a document operation using the same API as the editor."""
+    return dict(id=i, feature=dict(kind="boolean", mode=mode, left=left, right=right,
+                                   exact=strict, preview_steps=LIMIT["preview_steps"][0]))
+
+
+def cases() -> dict[str, tuple[list[Node], float | None]]:
+    """Pin geometry and analytic expectations independently of exported data."""
+    result = {}
+    for k in LIMIT["scales"]:
+        r, h = LIMIT["radius_mm"]*k, LIMIT["length_mm"]*k
+        full = math.pi*r*r*h
+        for angle in LIMIT["angles_deg"]:
+            common = 16*r**3/(3*math.sin(math.radians(angle)))
+            for mode, v in [("intersect", common), ("union", 2*full-common), ("cut", full-common)]:
+                pair = cylinder(1, r, 0, h) + cylinder(3, r, angle, h)
+                result[f"{angle}-{mode}-{k}"] = (pair+[op(5, 2, 4, mode, True)], v)
+    for mode in ("cut", "intersect", "union"):
+        result["skew-"+mode] = (cylinder(1, 10, 0, 100)+cylinder(3, 8, 47, 100, 3)
+                                +[op(5, 2, 4, mode)], None)
+    result["short"] = (cylinder(1, 10, 0, 24)+cylinder(3, 10, 37, 24)
+                       +[op(5, 2, 4, "intersect", True)], None)
+    result["cavity"] = (cylinder(1, 16, 0, 80)+cylinder(3, 5, 37, 16)
+                        +[op(5, 2, 4, strict=True)], math.pi*(16**2*80-5**2*16))
+    result["cross"] = (cylinder(1, 10, 0, 100)+cylinder(3, 6, 90, 100)
+                       +[op(5, 2, 4)]+cylinder(6, 3, 37, 100, z=19)+[op(8, 5, 7)], None)
+    result["tube"] = (cylinder(1, 16, 0, 80)+cylinder(3, 10, 0, 90)
+                      +[op(5, 2, 4)]+cylinder(6, 6, 37, 100)+[op(8, 5, 7)], None)
+    plate = [dict(id=1, feature=dict(kind="rectangle", x=0, y=0, width=66, height=42)),
+             dict(id=2, feature=dict(kind="extrude", profile=1, height=14), pose=dict(z=-7))]
+    result["plate"] = (plate+cylinder(3, 4, 41, 60, 7)+[op(5, 2, 4, strict=True)],
+                       66*42*14-16*math.pi*14/math.cos(math.radians(41)))
+    # Rotate and translate the entire pair before intersection, including
+    # both input placements. This exercises axes with no world alignment.
+    turned = copy.deepcopy(result["37-intersect-1"][0])
+    for node in (turned[1], turned[3]):
+        angle = node["pose"]["pitch"] + 21
+        tilt, azimuth = math.radians(angle), math.radians(53)
+        node["pose"] = dict(yaw=53, pitch=angle, x=100-50*math.sin(tilt)*math.cos(azimuth),
+                            y=70-50*math.sin(tilt)*math.sin(azimuth), z=-30-50*math.cos(tilt))
+    result["turned"] = (turned, result["37-intersect-1"][1])
+    for name in ("skew-cut", "skew-union", "skew-intersect", "tube", "cross", "cavity", "plate"):
+        for scale in LIMIT["scales"]:
+            if scale == 1:
+                continue
+            nodes, expected = copy.deepcopy(result[name])
+            for node in nodes:
+                for item in (node["feature"], node.get("pose", {})):
+                    for field in ("radius", "height", "width", "x", "y", "z"):
+                        if field in item:
+                            item[field] *= scale
+            result[f"{name}_x{scale}"] = (nodes, None if expected is None else expected*scale**3)
+    return result
+
+
+def save(page: Page, path: Path) -> None:
+    """Download a STEP file or editable JSON via the public controls."""
+    with page.expect_download() as pending:
+        page.click("#wb-step" if path.suffix == ".step" else "#wb-save")
+        assert not page.locator("#wb-status.bad").count(), page.inner_text("#wb-status")
+    pending.value.save_as(path)
+
+
+def run(page: Page, out: Path, native: Path) -> dict[str, Any]:
+    """Exercise identical documents through the native example and browser UI."""
+    if not page.locator("#wb").count():
+        page.click("#workbench")
+    page.wait_for_selector("#wb-ink")
+    assert page.evaluate("!navigator.onLine")
+    page.click("#wb-manifold")
+    expect(page.locator("#wb-boolean")).to_contain_text("Bounded")
+    save(page, out/"Manifold.step")
+    save(page, out/"Manifold.forma.json")
+    page.screenshot(path=out/"Manifold.png")
+    page.check("#wb-exact")
+    page.click("#wb-apply")
+    expect(page.locator("#wb-status.bad")).to_contain_text("Exact Boolean")
+    save(page, out/"rollback.step")
+    assert (out/"rollback.step").read_bytes() == (out/"Manifold.step").read_bytes()
+    results = {}
+    for key, (nodes, expected) in cases().items():
+        print(key, flush=True)
+        args = json.dumps(dict(op="load", nodes=nodes))
+        proc = subprocess.run([native.resolve()], input=args, capture_output=True, text=True)
+        assert proc.returncode == 0, proc.stderr
+        info = json.loads(proc.stderr)
+        (out/f"{key}.native.step").write_text(proc.stdout)
+        design = out/f"{key}.json"
+        design.write_text(json.dumps(dict(version=1, nodes=nodes)))
+        page.click("#wb-new")
+        page.set_input_files("#wb-file", design)
+        page.wait_for_selector("#wb-boolean, #wb-status.bad")
+        assert not page.locator("#wb-status.bad").count(), page.inner_text("#wb-status")
+        observed = json.loads(page.get_attribute("#wb-boolean", "data-result") or "{}")
+        assert observed["quality"] == info["quality"] and observed["quality"] != "faceted"
+        assert observed["solid_count"] == info["solid_count"]
+        assert observed["surfaces"] == info["surfaces"]
+        if info["quality"] == "bounded":
+            assert observed["trim_tolerance_mm"] == LIMIT["trim_mm"]
+        volume = info["volume_mm3"]
+        assert math.isclose(observed["volume_mm3"], volume, rel_tol=LIMIT["native_relative"])
+        if expected is not None:
+            assert math.isclose(volume, expected, rel_tol=LIMIT["native_relative"])
+        first = out/f"{key}.step"
+        save(page, first)
+        page.fill('[data-field="/feature/preview_steps"]', str(LIMIT["preview_steps"][1]))
+        page.click("#wb-apply")
+        assert not page.locator("#wb-status.bad").count(), page.inner_text("#wb-status")
+        save(page, out/"fine.step")
+        assert (out/"fine.step").read_bytes() == first.read_bytes()
+        results[key] = dict(quality=info["quality"], solids=info["solid_count"],
+                            native=volume, wasm=observed["volume_mm3"], reference=expected)
+    for suffix in ("", "_x0.1", "_x10"):
+        k = 1 if not suffix else float(suffix[2:])
+        for platform in ("native", "wasm"):
+            shared = results["skew-intersect"+suffix][platform]
+            cut = results["skew-cut"+suffix][platform]
+            union = results["skew-union"+suffix][platform]
+            assert math.isclose(cut+shared, math.pi*10000*k**3, rel_tol=LIMIT["native_relative"])
+            assert math.isclose(union+shared, math.pi*16400*k**3, rel_tol=LIMIT["native_relative"])
+    return results
+
+
+def main() -> None:
+    """Require a clean runtime, zero browser requests and no renderer errors."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("html", type=Path)
+    parser.add_argument("native", type=Path)
+    parser.add_argument("out", type=Path)
+    args = parser.parse_args()
+    if not __debug__:
+        raise ValueError("Assertions must be enabled")
+    for module in ("OCP", "cadquery", "OCC", "opencad"):
+        assert importlib.util.find_spec(module) is None, f"Run in a clean environment without {module}"
+    args.out.mkdir(parents=True, exist_ok=True)
+    errors: list[str] = []
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM"),
+                                     args=["--enable-unsafe-swiftshader"])
+        page = browser.new_page(offline=True, viewport={"width": 1540, "height": 960})
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.on("crash", lambda _: errors.append("Chromium crashed"))
+        page.on("request", lambda r: errors.append(r.url) if r.url.startswith(("http", "ws")) else None)
+        page.on("websocket", lambda ws: errors.append(ws.url))
+        page.set_default_timeout(12000)
+        cdp = page.context.new_cdp_session(page)
+        cdp.send("Network.enable")
+        offline = dict(offline=True, latency=0, downloadThroughput=0, uploadThroughput=0)
+        cdp.send("Network.emulateNetworkConditions", offline)
+        page.goto(args.html.resolve().as_uri())
+        cdp.send("Network.overrideNetworkState", offline)
+        try:
+            data = run(page, args.out, args.native)
+        finally:
+            page.screenshot(path=args.out/"last.png")
+        assert not errors, errors
+        report = dict(chromium=browser.version, network_attempts=0, page_errors=0,
+                      rejected_exact_edit_preserved_step=True, preview_step_identical=True,
+                      limits=LIMIT, cases=data)
+        (args.out/"native-wasm.json").write_text(json.dumps(report, indent=2)+"\n")
+        browser.close()
+
+
+if __name__ == "__main__":
+    main()

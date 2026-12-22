@@ -223,8 +223,14 @@ pub(super) fn bundle(parts: &[String]) -> Result<String, String> {
 }
 
 mod planar;
+mod spatial;
 #[cfg(test)]
 pub(crate) use planar::workbench;
 
 mod analytic;
 pub(crate) use planar::mixed;
+
+/// Verify incidence and count connected material shells before committing edits.
+pub(crate) fn validate_section(shape: &crate::workbench::kernel::Solid) -> Result<usize, String> {
+    analytic::emit(&mut header("validate"), shape, 0, None).map(|parts| parts.len())
+}
