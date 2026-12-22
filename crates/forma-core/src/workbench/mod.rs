@@ -42,6 +42,9 @@ enum Kind {
         grounded: Vec<Id>,
         constraints: Vec<solver::Constraint>,
     },
+    Surface {
+        surface: Box<spline::sheet::Surface>,
+    },
     Nurbs {
         patch: spline::Patch,
     },
@@ -181,6 +184,8 @@ struct Body {
 }
 #[derive(Serialize)]
 struct Scene {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    surfaces: Vec<spline::sheet::Display>,
     solver: Option<solver::Report>,
     profiles: BTreeMap<Id, Face>,
     bodies: Vec<Body>,
@@ -252,6 +257,7 @@ fn build(nodes: &[Node]) -> R<Scene> {
         return Err("Maximum 96 features".into());
     }
     let mut profiles = BTreeMap::new();
+    let mut surfaces = vec![];
     let mut curves = BTreeMap::<Id, kernel::Loop>::new();
     let mut bodies: BTreeMap<Id, Body> = BTreeMap::new();
     let mut used = BTreeSet::new();
@@ -275,6 +281,18 @@ fn build(nodes: &[Node]) -> R<Scene> {
                 if nodes.last().map(|n| n.id) != Some(id) {
                     return Err("Assembly constraints must follow all solid features".into());
                 }
+                continue;
+            }
+            Kind::Surface { surface } => {
+                if surfaces.len() >= 16 {
+                    return Err("Maximum 16 surface sheets".into());
+                }
+                let view = surface.display(id, node.pose)?;
+                count += view.mesh.len();
+                if count > 100_000 {
+                    return Err("Surface scene budget exceeded".into());
+                }
+                surfaces.push(view);
                 continue;
             }
             Kind::Nurbs { patch: roof } => {
@@ -692,6 +710,7 @@ fn build(nodes: &[Node]) -> R<Scene> {
         }
     }
     Ok(Scene {
+        surfaces,
         solver,
         profiles,
         bodies,
@@ -723,6 +742,16 @@ enum Action {
     },
     Load {
         nodes: Vec<Node>,
+    },
+    Trim {
+        id: Id,
+        loop_id: Id,
+        points: Vec<[f64; 2]>,
+    },
+    #[serde(rename = "remove_trim")]
+    RemoveTrim {
+        id: Id,
+        loop_id: Id,
     },
     Undo,
     Redo,
@@ -785,6 +814,22 @@ impl Design {
                 next.remove(find(id)?);
             }
             Action::Load { nodes } => next = nodes,
+            Action::Trim {
+                id,
+                loop_id,
+                points,
+            } => {
+                let Kind::Surface { surface } = &mut next[find(id)?].feature else {
+                    return Err("Select an editable surface".into());
+                };
+                surface.trim(loop_id, Some(points))?;
+            }
+            Action::RemoveTrim { id, loop_id } => {
+                let Kind::Surface { surface } = &mut next[find(id)?].feature else {
+                    return Err("Select an editable surface".into());
+                };
+                surface.trim(loop_id, None)?;
+            }
             Action::InsertKnot { id, axis, value } => {
                 let Kind::Nurbs { patch } = &mut next[find(id)?].feature else {
                     return Err("Knot insertion requires a NURBS feature".into());
@@ -807,7 +852,7 @@ impl Design {
         let mut scene = build(&next)?;
         // Remesh only after all placements, dependent features, and solver
         // constraints used the canonical geometry. STEP rebuilds independently.
-        let mut shown = 0;
+        let mut shown: usize = scene.surfaces.iter().map(|s| s.mesh.len()).sum();
         for b in &mut scene.bodies {
             if let Some(s) = &b.spatial {
                 if let Some(Kind::Boolean {
@@ -863,6 +908,12 @@ impl Design {
     /// Export the visible assembly as STEP solids with shared edges.
     pub fn step(&self) -> R<String> {
         let scene = build(&self.nodes)?;
+        if !scene.surfaces.is_empty() {
+            return Err(
+                "STEP solid export cannot include open surface sheets. Save the design as JSON."
+                    .into(),
+            );
+        }
         crate::guided::cad::step::mixed(
             &scene
                 .bodies

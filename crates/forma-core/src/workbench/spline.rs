@@ -3,6 +3,7 @@
 use super::*;
 pub(crate) mod intersection;
 mod refine;
+pub(super) mod sheet;
 mod sweep;
 pub(super) use refine::Direction;
 

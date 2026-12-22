@@ -67,3 +67,5 @@ within 1e-8 mm and the unit-normal vector difference within 1e-8. After the
 deliberate edit, displacement must exceed 0.01 mm. Native tests also cover
 a rational quarter circle of radius 10 mm, repeated interior knots, first
 derivatives, rejected edits and a rotated STEP round trip.
+
+For periodic directions and editable openings, see [NURBS sheets](nurbs-sheets.md).
