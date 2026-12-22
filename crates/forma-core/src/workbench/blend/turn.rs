@@ -120,10 +120,8 @@ impl Profile {
             list.push(RIM + i, format!("rim/{shape}/{i}"), &path)
         }
     }
-    pub fn blend(&self, i: usize, radii: [f64; 2]) -> R<Shell> {
+    fn check(&self, i: usize, radii: [f64; 2]) -> R<()> {
         let r = radii[0].max(radii[1]);
-        // Elevate every angular rail to a common degree, including flat caps.
-        let varying = radii[0] != radii[1];
         let n = self.points.len();
         let p = self.point(i);
         let (a, b) = (sub(self.point(i + n - 1), p), sub(self.point(i + 1), p));
@@ -148,16 +146,38 @@ impl Profile {
                 return Err("Radius collides with a neighboring profile edge".into());
             }
         }
-        let start = radii.map(|x| add(p, mul(a, x)));
-        let end = radii.map(|x| add(p, mul(b, x)));
+        Ok(())
+    }
+
+    pub fn blend(&self, laws: &Laws) -> R<Shell> {
+        // Keep the same angular basis on both sides of every trimmed rail.
+        let varying = laws.values().any(|r| r[0] != r[1]);
+        let n = self.points.len();
         let mut shell = Shell::default();
+        let mut start: Vec<_> = self.points.iter().map(|&p| [p; 2]).collect();
+        let mut end = start.clone();
+        for (&key, &radii) in laws {
+            let i = key - RIM;
+            self.check(i, radii)
+                .map_err(|e| format!("Rim {key}: {e}"))?;
+            let p = self.point(i);
+            let offset = |q| radii.map(|r| add(p, mul(unit(sub(q, p)), r)));
+            start[i] = offset(self.point(i + n - 1));
+            end[i] = offset(self.point(i + 1));
+        }
         for j in 0..n {
-            let u = if j == i { end } else { [self.point(j); 2] };
-            let v = if (j + 1) % n == i {
-                start
-            } else {
-                [self.point(j + 1); 2]
-            };
+            let k = (j + 1) % n;
+            let (u, v) = (end[j], start[k]);
+            // Both laws are affine in cos(theta), so clearance reaches
+            // its minimum at one of the two angular endpoints.
+            let d = unit(sub(self.point(k), self.point(j)));
+            if (0..2).any(|a| dot(sub(v[a], u[a]), d) <= EPS) {
+                return Err(format!(
+                    "Overlapping trims between rims {} and {}",
+                    RIM + j,
+                    RIM + k
+                ));
+            }
             if u[0][0] == 0. || v[0][0] == 0. {
                 if u[0][0] != v[0][0] {
                     let q = if u[0][0] == 0. { v } else { u };
@@ -166,11 +186,18 @@ impl Profile {
                         mul(BASIS[2], (u[0][0] - v[0][0]).signum()),
                     );
                 }
-                continue;
+            } else {
+                self.revolve(&mut shell, varying, &[(u, 1.), (v, 1.)]);
             }
-            self.revolve(&mut shell, varying, &[(u, 1.), (v, 1.)]);
         }
-        self.revolve(&mut shell, varying, &[(start, 1.), ([p; 2], W), (end, 1.)]);
+        for key in laws.keys() {
+            let i = key - RIM;
+            self.revolve(
+                &mut shell,
+                varying,
+                &[(start[i], 1.), ([self.point(i); 2], W), (end[i], 1.)],
+            );
+        }
         Ok(shell)
     }
     fn revolve(&self, shell: &mut Shell, varying: bool, section: &[([P; 2], f64)]) {

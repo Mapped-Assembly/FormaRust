@@ -20,7 +20,7 @@ pub(crate) struct Piece {
     pub support: Support,
 }
 #[derive(Default)]
-pub(crate) struct Shell(pub Vec<Piece>);
+pub(crate) struct Shell(pub Vec<Piece>, pub(super) Option<Chain>);
 const N: usize = 16;
 pub(super) const W: f64 = std::f64::consts::FRAC_1_SQRT_2;
 pub(super) fn pole([x, y, z]: P, w: f64) -> Pole {
@@ -43,14 +43,14 @@ fn basis(n: usize) -> Spline {
         knots,
     }
 }
-fn steps(n: usize) -> usize {
+pub(super) fn steps(n: usize) -> usize {
     if n == 2 {
         1
     } else {
         N
     }
 }
-fn sample(edge: &Rail, i: usize) -> P {
+pub(super) fn sample(edge: &Rail, i: usize) -> P {
     let mut p = [[0.; 4]; 7];
     for (a, &[x, y, z, w]) in p.iter_mut().zip(edge) {
         *a = [x * w, y * w, z * w, w]
@@ -112,19 +112,16 @@ impl Shell {
             .collect();
         self.plane(edges, out)
     }
-    pub(super) fn octant(&mut self, center: P, mut axes: [P; 3], radius: f64) {
+    pub(super) fn spherical_corner(&mut self, center: P, mut axes: [P; 3], radius: f64) {
         if dot(cross(axes[0], axes[1]), axes[2]) < 0. {
             axes.swap(0, 1)
         }
         let edges = axes
             .iter()
             .zip(axes.iter().cycle().skip(1))
-            .map(|(&a, &b)| {
-                let pt = |u| add(center, mul(u, radius));
-                arc(pt(a), pt(add(a, b)), pt(b))
-            })
+            .map(|(&a, &b)| corner::circle(center, radius, a, b))
             .collect();
-        // Keep the poles and the parameter seam outside the octant.
+        // Keep the poles and the parameter seam outside the spherical triangle.
         let axis = unit(sub(axes[0], axes[1]));
         let reference = mul(unit(add(add(axes[0], axes[1]), axes[2])), -1.);
         self.0.push(Piece {
@@ -153,14 +150,22 @@ impl Shell {
                         }
                     }
                 }
-                Support::Plane(_) => {
+                Support::Plane(out) => {
                     let mid = mul(
                         face.edges.iter().fold([0.; 3], |p, e| add(p, xyz(e[0]))),
                         1. / face.edges.len() as f64,
                     );
                     for e in &face.edges {
                         for i in 0..steps(e.len()) {
-                            mesh.push(vec![mid, sample(e, i), sample(e, i + 1)])
+                            let (a, b) = (sample(e, i), sample(e, i + 1));
+                            // A deep valley can hide an edge from the fan center.
+                            // Reject inverted cap triangles even on a closed shell.
+                            if dot(cross(sub(a, mid), sub(b, mid)), *out) <= 0. {
+                                return Err(
+                                    "Cannot tessellate this blend cap without overlap".into()
+                                );
+                            }
+                            mesh.push(vec![mid, a, b])
                         }
                     }
                 }

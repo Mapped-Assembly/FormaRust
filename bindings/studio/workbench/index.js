@@ -510,7 +510,10 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
         for (const [index, key] of Object.entries(solid?.blend_refs || {})) {
           const [kind, axis, side] = key.split('/');
           let name = 'Edge ' + index;
-          if (kind === 'ball') {
+          if (kind === 'seam') name = 'Trim intersection · faces ' + key.split('/').slice(2).join(' / ');
+          if (kind === 'ball' && axis === 'prism') {
+            name = 'Rolling corner · vertex ' + (Number(index) % 4 + 1) + (side === '1' ? ' top' : ' bottom');
+          } else if (kind === 'ball') {
             const faces = [...axis].reverse().map((n, i) => (n === '1' ? '+' : '−') + 'XYZ'[i]);
             name = 'Rolling corner ' + faces.join(' ');
           }

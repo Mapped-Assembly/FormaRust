@@ -12,6 +12,32 @@ const RIM: usize = 100_000;
 const BALL: usize = 200_000;
 const RAIL: usize = 300_000;
 
+// Store local support geometry and accepted laws. Later features re-trim
+// the original faces together, never offset the sampled display mesh.
+type Laws = BTreeMap<usize, [f64; 2]>;
+#[derive(Clone)]
+enum Chain {
+    Turn(Laws),
+    Rails(rail::Profile, Laws),
+}
+impl Chain {
+    fn laws(&self) -> &Laws {
+        match self {
+            Self::Turn(l) | Self::Rails(_, l) => l,
+        }
+    }
+    fn build(self, s: &Solid) -> R<(Mesh, (Skin, Solid))> {
+        let mut shell = match &self {
+            Self::Turn(l) => turn::Profile::read(s)
+                .ok_or("Expected coaxial circular walls")?
+                .blend(l)?,
+            Self::Rails(p, l) => p.blend(l)?,
+        };
+        shell.1 = Some(self);
+        Ok((shell.mesh(s)?, (Skin::Blend(shell), s.clone())))
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Picks {
     pub segments: Vec<(usize, P, P)>,
@@ -57,9 +83,30 @@ impl Picks {
                 corner::targets(s, limits, &mut picks)
             }
         }
-        if let Some((Skin::Roof(p), s)) = patch {
-            if let Some(profile) = rail::Profile::read(p) {
-                profile.targets(p, s, &mut picks)
+        if let Some((skin, s)) = patch {
+            match skin {
+                Skin::Roof(p) => {
+                    if let Some(profile) = rail::Profile::read(p) {
+                        profile.targets(s, &mut picks)
+                    }
+                }
+                Skin::Blend(shell) => {
+                    if let Some(chain) = &shell.1 {
+                        match chain {
+                            Chain::Rails(p, _) => p.targets(s, &mut picks),
+                            Chain::Turn(_) => {
+                                if let Some(profile) = turn::Profile::read(s) {
+                                    profile.targets(s, &mut picks)
+                                }
+                            }
+                        }
+                        picks.keys.retain(|key, _| !chain.laws().contains_key(key));
+                        picks
+                            .segments
+                            .retain(|(key, _, _)| picks.keys.contains_key(key));
+                    }
+                }
+                _ => (),
             }
         }
         picks
@@ -92,36 +139,52 @@ pub(super) fn resolve(body: &Body, index: usize, saved: Option<&str>) -> R<(usiz
 pub(super) fn build(body: &Body, index: usize, r: f64, end: f64) -> R<(Mesh, (Skin, Solid))> {
     positive(r)?;
     positive(end)?;
-    let (shell, s) = if index >= RAIL {
-        let Some((Skin::Roof(p), s)) = &body.patch else {
-            return Err("Expected a spline rail".into());
-        };
-        let profile = rail::Profile::read(p).ok_or("Unsupported rail")?;
-        (profile.blend(index % 2, r, end)?, s)
-    } else {
-        let s = body.shape.as_ref().ok_or("Expected analytic stock")?;
-        if index >= BALL && r != end {
-            return Err("Use one radius for a rolling ball corner".into());
-        }
-        if index >= BALL {
-            (
-                corner::blend(
-                    corner::block(s).ok_or("Expected an orthogonal box")?,
+    let (mut chain, s) = match &body.patch {
+        Some((Skin::Blend(shell), s)) => (shell.1.clone().ok_or("No remaining blend support")?, s),
+        Some((Skin::Roof(p), s)) => (
+            Chain::Rails(
+                rail::Profile::read(p).ok_or("Expected a spline rail")?,
+                Laws::new(),
+            ),
+            s,
+        ),
+        _ => {
+            let s = body.shape.as_ref().ok_or("Expected analytic stock")?;
+            if index >= BALL {
+                if r != end {
+                    return Err("Use one radius for a rolling ball corner".into());
+                }
+                let shell = corner::blend(
+                    corner::block(s).ok_or("Expected a convex four-sided prism")?,
                     index - BALL,
                     r,
-                )?,
-                s,
-            )
-        } else {
-            (
-                turn::Profile::read(s)
-                    .ok_or("Expected coaxial circular walls")?
-                    .blend(index - RIM, [r, end])?,
-                s,
-            )
+                )?;
+                return Ok((shell.mesh(s)?, (Skin::Blend(shell), s.clone())));
+            }
+            (Chain::Turn(Laws::new()), s)
         }
     };
-    Ok((shell.mesh(s)?, (Skin::Blend(shell), s.clone())))
+    let laws = match &mut chain {
+        Chain::Turn(l) | Chain::Rails(_, l) => l,
+    };
+    if laws.insert(index, [r, end]).is_some() {
+        return Err("Edge already consumed".into());
+    }
+    chain.build(s)
+}
+
+pub(super) fn cross_roofs(a: &Body, b: &Body, mode: Mode) -> Option<R<(Mesh, (Skin, Solid))>> {
+    let (Skin::Roof(x), s) = a.patch.as_ref()? else {
+        return None;
+    };
+    let (Skin::Roof(y), t) = b.patch.as_ref()? else {
+        return None;
+    };
+    if mode == Mode::Cut || s.origin != t.origin || s.axes != t.axes {
+        return None;
+    }
+    let profile = rail::Profile::cross(x, y, a.id, b.id, mode)?;
+    Some(Chain::Rails(profile, Laws::new()).build(s))
 }
 pub(super) fn special(index: usize) -> bool {
     index >= RIM

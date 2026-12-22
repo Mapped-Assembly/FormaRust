@@ -1,70 +1,158 @@
-//! Three orthogonal rolling cylinders sharing one spherical octant.
+//! Three edge cylinders roll into a common sphere. The outgoing profiles
+//! are projected along the cylinder generators onto the actual end planes.
 use super::*;
 
-pub(super) fn block(s: &Solid) -> Option<[P; 2]> {
+#[derive(Clone, Copy)]
+pub(super) struct Prism {
+    ring: [P; 4],
+    z: [f64; 2],
+    rect: bool,
+}
+pub(super) fn block(s: &Solid) -> Option<Prism> {
     let [l] = s.layers.as_slice() else {
         return None;
     };
     let [w] = l.loops.as_slice() else { return None };
-    if w.len() != 4
-        || w.iter()
-            .any(|e| e.center.is_some() || (e.a[0] != e.b[0] && e.a[1] != e.b[1]))
-    {
+    if w.len() != 4 || w.iter().any(|e| e.center.is_some()) {
         return None;
     }
-    let [mut a, mut b] = bounds(&vec![w.iter().map(|e| e.a).collect()]);
-    a[2] = l.lo;
-    b[2] = l.hi;
-    Some([a, b])
+    for i in 0..4 {
+        let a = w[i];
+        let b = w[(i + 1) % 4];
+        if cross(a.dir(a.b), b.dir(b.a))[2] < 1e-5 {
+            return None;
+        }
+    }
+    let rect = w.iter().all(|e| e.a[0] == e.b[0] || e.a[1] == e.b[1]);
+    let mut ring = std::array::from_fn(|i| w[i].a);
+    let first = (0..4).min_by(|&i, &j| {
+        ring[i][0]
+            .total_cmp(&ring[j][0])
+            .then(ring[i][1].total_cmp(&ring[j][1]))
+    })?;
+    ring.rotate_left(first);
+    Some(Prism {
+        ring,
+        z: [l.lo, l.hi],
+        rect,
+    })
 }
-fn frame(limits: [P; 2], mask: usize) -> (P, [P; 3]) {
-    let high = |i| (mask >> i) & 1usize;
-    let point = std::array::from_fn(|i| limits[high(i)][i]);
-    let axes = std::array::from_fn(|i| mul(BASIS[i], if high(i) == 1 { -1. } else { 1. }));
-    (point, axes)
+impl Prism {
+    // Preserve the box's three side bits. On skew stock use a cyclic
+    // base vertex and a cap bit. Local directions disambiguate reordering.
+    fn point(&self, mask: usize, bits: usize) -> P {
+        let i = if self.rect {
+            [0, 1, 3, 2][mask % 4]
+        } else {
+            mask % 4
+        };
+        let j = match bits % 4 {
+            0 => 0,
+            1 => 1,
+            2 => 3,
+            _ => 2,
+        };
+        let [x, y, _] = self.ring[(i + j) % 4];
+        [x, y, self.z[(mask ^ bits) >> 2]]
+    }
 }
-pub(super) fn targets(stock: &Solid, limits: [P; 2], picks: &mut Picks) {
+pub(super) fn targets(stock: &Solid, prism: Prism, picks: &mut Picks) {
     for i in 0..8 {
-        let (p, axes) = frame(limits, i);
-        for (k, d) in axes.iter().enumerate() {
-            let q = add(p, mul(*d, 0.24 * (limits[1][k] - limits[0][k])));
+        let p = prism.point(i, 0);
+        let rays = [1, 2, 4].map(|bits| sub(prism.point(i, bits), p));
+        let key = if prism.rect {
+            format!("ball/{i:03b}")
+        } else {
+            let directions = [rays[0], rays[1]].map(|d| unit(d).map(|x| (x * 1e8).round() as i64));
+            format!("ball/prism/{}/{directions:?}", i >> 2)
+        };
+        for d in rays {
             picks.push(
                 BALL + i,
-                format!("ball/{i:03b}"),
-                &[stock.world(p), stock.world(q)],
+                key.clone(),
+                &[stock.world(p), stock.world(add(p, mul(d, 0.24)))],
             )
         }
     }
 }
-pub(super) fn blend(limits: [P; 2], mask: usize, r: f64) -> R<Shell> {
-    let (p, d) = frame(limits, mask);
-    let length = sub(limits[1], limits[0]);
-    if length.iter().any(|&l| l <= r + EPS) {
-        return Err("Ball reaches the opposing face".into());
+pub(super) fn circle(center: P, r: f64, a: P, b: P) -> Rail {
+    let pt = |n| add(center, mul(n, r));
+    let denominator = 1. + dot(a, b);
+    let control = pt(mul(add(a, b), 1. / denominator));
+    vec![
+        pole(pt(a), 1.),
+        pole(control, (denominator / 2.).sqrt()),
+        pole(pt(b), 1.),
+    ]
+}
+pub(super) fn blend(prism: Prism, mask: usize, r: f64) -> R<Shell> {
+    let at = |bits| prism.point(mask, bits);
+    let p = at(0);
+    let d = [1, 2, 4].map(|i| unit(sub(at(i), p)));
+    let outward = |i: usize, far: bool| {
+        let start = if far { 1 << i } else { 0 };
+        let ray = |j| sub(at(start | (1usize << j)), at(start));
+        let n = unit(cross(ray((i + 1) % 3), ray((i + 2) % 3)));
+        if (dot(n, d[i]) > 0.) == far {
+            n
+        } else {
+            mul(n, -1.)
+        }
+    };
+    let normals: [P; 3] = std::array::from_fn(|i| outward(i, false));
+    let mut center = p;
+    for i in 0..3 {
+        center = add(center, mul(d[i], -r / dot(normals[i], d[i])));
+    }
+    let mut near: Vec<Rail> = vec![];
+    let mut far: Vec<Rail> = vec![];
+    for i in 0..3 {
+        let n = outward(i, true);
+        let section = circle(center, r, normals[(i + 1) % 3], normals[(i + 2) % 3]);
+        let mut projected = vec![];
+        for &q in &section {
+            let length = dot(n, sub(at(1 << i), xyz(q))) / dot(n, d[i]);
+            if length <= EPS {
+                return Err("Ball reaches the opposing face".into());
+            }
+            let end = add(xyz(q), mul(d[i], length));
+            for k in 0..3 {
+                if k != i && dot(outward(k, true), sub(at(1 << k), end)) <= EPS {
+                    return Err("Rolling corner intersects a neighboring face".into());
+                }
+            }
+            projected.push(pole(end, q[3]))
+        }
+        near.push(section);
+        far.push(projected)
     }
     let mut shell = Shell::default();
-    let center = d.iter().fold(p, |a, &u| add(a, mul(u, r)));
-    shell.octant(center, d.map(|v| mul(v, -1.)), r);
+    shell.spherical_corner(center, normals, r);
     for i in 0..3 {
         let (j, k) = ((i + 1) % 3, (i + 2) % 3);
-        let at = |x, y, z| add(p, add(mul(d[i], x), add(mul(d[j], y), mul(d[k], z))));
-        let (x, y, z) = (length[i], length[j], length[k]);
-        let profile = |t| arc(at(t, r, 0.), at(t, 0., 0.), at(t, 0., r));
-        shell.patch(vec![profile(r), profile(x)], mul(add(d[j], d[k]), -1.));
+        shell.patch(
+            vec![near[i].clone(), far[i].clone()],
+            add(normals[j], normals[k]),
+        );
         shell.polygon(
-            &[at(0., r, r), at(0., y, r), at(0., y, z), at(0., r, z)],
-            mul(d[i], -1.),
+            &[
+                xyz(near[j][2]),
+                xyz(far[j][2]),
+                at((1 << j) | (1 << k)),
+                xyz(far[k][0]),
+            ],
+            normals[i],
         );
         let pts = [
-            at(x, 0., r),
-            at(x, 0., z),
-            at(x, y, z),
-            at(x, y, 0.),
-            at(x, r, 0.),
+            xyz(far[i][2]),
+            at((1 << i) | (1 << j)),
+            at(7),
+            at((1 << i) | (1 << k)),
+            xyz(far[i][0]),
         ];
-        let mut edges = vec![profile(x)];
+        let mut edges = vec![far[i].clone()];
         edges.extend(pts.windows(2).map(|v| line(v[0], v[1])));
-        shell.plane(edges, d[i]);
+        shell.plane(edges, outward(i, true));
     }
     Ok(shell)
 }

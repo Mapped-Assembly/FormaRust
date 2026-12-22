@@ -12,7 +12,8 @@ from typing import Any
 from playwright.sync_api import Page, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1] / "fixtures" / "blends178"
-CASES = ("boss", "variable", "bore", "junction", "corner", "rail")
+CASES = ("boss", "variable", "bore", "junction", "corner", "rail",
+         "oblique", "ring-chain", "rail-chain", "ridge", "valley")
 
 
 def pick_upper_rim(page: Page) -> None:
@@ -68,32 +69,40 @@ def exercise(html: Path, native: Path) -> dict[str, Any]:
             """Extract the persistent target from a saved feature."""
             return json.loads(path.read_text())["nodes"][-1]["feature"]["edge_ref"]
 
+        def refs(path: Path) -> list[str]:
+            """Collect every persistent fillet target in history order."""
+            return [node["feature"]["edge_ref"] for node in json.loads(path.read_text())["nodes"]
+                    if node["feature"]["kind"] == "fillet"]
+
         rows = []
         for name in CASES:
             doc = json.loads((ROOT / f"{name}.json").read_text())
-            feature = doc["nodes"].pop()["feature"]
+            chain = []
+            while doc["nodes"][-1]["feature"]["kind"] == "fillet":
+                chain.append(doc["nodes"].pop()["feature"])
             source = Path(tmp) / f"{name}.json"
             source.write_text(json.dumps(doc))
             load(source)
-            page.locator(".wb-ribbon").get_by_role("button", name="Fillet", exact=True).click()
-            if name == "boss":
-                pick_upper_rim(page)
-            else:
-                page.select_option("#wb-blend-pick", str(feature["corner"]))
-            assert int(page.input_value('[data-field="/feature/corner"]')) == feature["corner"], name
-            page.fill('[data-field="/feature/radius"]', str(feature["radius"]))
-            if "end_radius" in feature:
-                page.check("#wb-variable")
-                page.fill('[data-field="/feature/end_radius"]', str(feature["end_radius"]))
-            apply()
+            for feature in reversed(chain):
+                page.locator(".wb-ribbon").get_by_role("button", name="Fillet", exact=True).click()
+                if name == "boss":
+                    pick_upper_rim(page)
+                else:
+                    page.select_option("#wb-blend-pick", str(feature["corner"]))
+                assert int(page.input_value('[data-field="/feature/corner"]')) == feature["corner"], name
+                page.fill('[data-field="/feature/radius"]', str(feature["radius"]))
+                if "end_radius" in feature:
+                    page.check("#wb-variable")
+                    page.fill('[data-field="/feature/end_radius"]', str(feature["end_radius"]))
+                apply()
             step = download("step", f"{name}.step").read_bytes()
             assert step == (native / f"{name}.step").read_bytes(), name
             saved = download("save", f"{name}-saved.json")
             target = key(saved)
-            assert target == key(native / f"{name}.json")
+            assert refs(saved) == refs(native / f"{name}.json"), name
             load(saved)
             assert download("step", "again.step").read_bytes() == step
-            rows.append(dict(case=name, edge_ref=target, native_step_bytes_match=True, reopened=True))
+            rows.append(dict(case=name, edge_ref=target, fillets=len(chain), native_step_bytes_match=True, reopened=True))
             if name == "boss":
                 rev = page.inner_text("#wb-rev")
                 page.fill('[data-field="/feature/radius"]', "13")
