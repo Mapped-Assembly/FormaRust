@@ -3,6 +3,7 @@ pub(crate) mod kernel;
 mod machine;
 mod mesh;
 mod profiles;
+pub mod solid_asset;
 mod solver;
 pub(crate) mod spatial;
 pub(crate) mod spline;

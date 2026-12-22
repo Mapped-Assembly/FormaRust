@@ -5,6 +5,9 @@ import argparse
 from contextlib import redirect_stdout
 from importlib.metadata import PackageNotFoundError, version
 import json
+import os
+import shutil
+from inspect import signature
 from pathlib import Path
 import sys
 from typing import Any
@@ -23,30 +26,40 @@ class AdapterError(RuntimeError):
 
 def check_authoring() -> dict[str, str]:
     """Verify the installed distributions and imports without opening a workspace."""
+    backend = os.environ.get("FORMA_CAD_BACKEND", "occt")
+    if backend not in ("rust", "occt"):
+        raise AdapterError("INPUT_INVALID", "FORMA_CAD_BACKEND must be rust or occt")
+    expected = "0.4.9" if backend == "rust" else SUPPORTED_OPENFORMA
     recovery = "Use the matching client and OpenForma wheels in a fresh environment."
     try:
         installed = version("openforma")
     except PackageNotFoundError as error:
-        raise AdapterError("DEPENDENCY_MISSING", f"Expected openforma=={SUPPORTED_OPENFORMA}, found no installation. {recovery}") from error
+        raise AdapterError("DEPENDENCY_MISSING", f"Expected openforma=={expected}, found no installation. {recovery}") from error
     try:
         client = version("forma-rust-client")
         import forma_core
         imported = getattr(forma_core, "__version__", None)
-        if client != CLIENT_VERSION or installed != SUPPORTED_OPENFORMA or imported != SUPPORTED_OPENFORMA:
+        if client != CLIENT_VERSION or installed != expected or imported != expected:
             raise AdapterError("DEPENDENCY_VERSION",
-                               f"Expected forma-rust-client=={CLIENT_VERSION} and openforma=={SUPPORTED_OPENFORMA}, "
+                               f"Expected forma-rust-client=={CLIENT_VERSION} and openforma=={expected}, "
                                f"found client {client}, OpenForma metadata {installed}, imported {imported}. {recovery}")
         from forma_core.assets.local_authoring import author_solid_asset
-        import cadquery
+        if backend == "rust":
+            if "backend" not in signature(author_solid_asset).parameters:
+                raise AdapterError("DEPENDENCY_VERSION", "Install the OpenForma build with Rust solid authoring")
+            if not shutil.which("forma-solid"):
+                raise AdapterError("DEPENDENCY_MISSING", "Rust authoring requires forma-solid on PATH")
+        else:
+            import cadquery
     except (ImportError, OSError) as error:
-        raise AdapterError("DEPENDENCY_MISSING", f"Expected openforma=={SUPPORTED_OPENFORMA}, found {installed}. "
+        raise AdapterError("DEPENDENCY_MISSING", f"Expected openforma=={expected}, found {installed}. "
                            f"Native authoring import failed ({error}). {recovery}") from error
-    return {"client": client, "expected": SUPPORTED_OPENFORMA, "installed": installed, "imported": imported}
+    return {"backend": backend, "client": client, "expected": expected, "installed": installed, "imported": imported}
 
 
 def author(request: dict[str, Any], workspace: Path) -> dict[str, Any]:
     """Map a validated job to native OpenForma authoring and a verified result reference."""
-    check_authoring()
+    backend = check_authoring()["backend"]
     from forma_core.assets.local_authoring import author_solid_asset
 
     operation = request["request"]
@@ -67,6 +80,7 @@ def author(request: dict[str, Any], workspace: Path) -> dict[str, Any]:
         raise AdapterError("INPUT_UNSUPPORTED", "Unknown authoring operation")
     return author_solid_asset(
         source["specification"], workspace=workspace, asset_id=asset_id,
+        **({"backend": "rust"} if backend == "rust" else {}),
         base_version=None if base is None else base["version"],
         provenance={"job_id": request["job_id"], "scene_id": request["scene_id"],
                     "expected_scene_revision": request["expected_scene_revision"], "scope": request["scope"]},
