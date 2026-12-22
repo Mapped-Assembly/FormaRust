@@ -1,6 +1,6 @@
 # Selecting and regenerating edge blends
 
-In Studio, open one of the [seventeen editable designs](../fixtures/blends178).
+In Studio, open one of the [22 editable designs](../fixtures/blends178).
 Select the fillet in the tree and edit its radius. To pick a new target in
 3D, start a **Fillet** on the source solid and click a highlighted edge.
 A circular pick selects the entire tangent chain, including all four
@@ -31,6 +31,11 @@ fillet on a rim or spline result to see the remaining sharp edges.
 | tee | A branch of radius 5 mm meets a 12 mm radius trunk. The rolling ball radius is 2 mm. |
 | cross | A branch passes through the trunk. Both saddles share one 2 mm law. |
 | passage | Cut a smaller connected tee from the outer tee, then round the outside and the bore. The 2 mm wall terminates in three annular ports. |
+| equal-tee | Two perpendicular cylinders of radius 12 mm meet at the middle of a 50 mm trunk. The 2 mm saddle terminates at two tangent points. |
+| equal-cross | Extend the same branch through both sides of the trunk. All four half-ellipse contacts meet at the tangent points. |
+| reentrant | Extrude an L by 16 mm. Round the upright edges by 4 mm and the rims by 2 mm, including the concave corner. A 5 mm rim must fail. |
+| loop | Union two quadratic roofs over a 40 mm square. Round their closed circular intersection with a 2 mm section radius. |
+| split | Round two disconnected crossings by 2 and 3 mm. Reversing selection order preserves the STEP geometry. |
 
 ### Geometry
 
@@ -81,7 +86,13 @@ surface with a circular arc. The sign of the offset changes between
 intersection and union. The two remaining faces are fit back to the original
 surfaces. The solver subdivides in both directions and rejects contact
 fits exceeding 2 × 10⁻⁷ mm at the intermediate check stations. This is a
-sampled tolerance. The radius law is linear in longitudinal distance.
+sampled tolerance. For open trims the radius law is linear in longitudinal
+distance. For a closed trim the kernel samples rays from the footprint
+center, with the start radius on +X and the end radius on −X. The cosine
+law closes smoothly. Each crossing is addressed by sweep direction,
+crossing count, position in the ordered list and source IDs. The solver
+rebuilds all trim setbacks together. A change to the number of crossings
+invalidates a saved pick.
 
 For **Branch junction**, union two circular extrusions. The smaller branch
 can end inside the trunk or pass through it. The center of the rolling ball
@@ -93,6 +104,13 @@ junction, subtract a smaller coaxial union with matching end planes in
 fitted mode. Select **Pipe junction** to sew the two skins and annular ends.
 One constant radius applies to every saddle on that junction.
 
+For equal diameters, use perpendicular, intersecting axes. A terminating
+branch starts on the trunk axis. The offset-cylinder intersection splits
+into half ellipses at two common tangencies. Each vanishing arc becomes
+a single vertex in the sewn shell. The verifier measures the circular
+sections away from these poles and checks the entire solid for closure
+and self-intersections.
+
 Use **Round all connected edges** on convex planar stock to roll a common
 ball around the full edge graph. Each supporting plane moves inward by
 the radius. Adjacent offset vertices determine the cylinder axes. The
@@ -100,6 +118,14 @@ incident normals at each vertex bound one spherical face, including at
 vertices with four incident edges. A topology change or collapsed offset
 face requires a smaller radius. Triangulation diagonals never form part
 of the selected graph.
+
+Use **Uprights and rims** on a straight polygon extrusion, including
+concave profiles. The main radius rounds the upright edges. Enable
+**Separate rim radius** to set a smaller radius on the top and bottom
+edges. In version 1 design JSON the target is `400001`, `radius` is the
+upright radius and `end_radius` is the rim radius. The kernel validates
+the inward offset before sewing the planar caps, cylinder strips and
+toroidal corners. At equal radii the convex corners become spheres.
 
 ### Selection and recovery
 
@@ -138,13 +164,15 @@ that move individual features will require a new selection.
 
 Circular rim chains need coaxial stock with a single material interval
 per layer. The freeform solver accepts two height graphs in a common
-rectangular domain with a single transverse crossing and consistent face
-ownership. Closed and splitting trims, folded supports and arbitrary
-parametric sheet pairs are outside its scope. Branches need two unequal
-finite cylinders and a regular saddle. A connected corner network needs
-convex planar stock with at most 32 supporting planes and one radius.
-Mixed-radius, concave corner networks and further blends on newly created
-round faces remain open under #178.
+rectangular domain with one to four consistently ordered transverse
+crossings. Closed contours must be star-shaped about the footprint
+center. A crossing that forks, turns tangent, disappears or crosses an
+outer boundary within the sweep needs a different decomposition. Folded
+sheet pairs remain outside this solver. Equal-diameter pipe axes must
+meet at right angles. Convex planar networks support at most 32 planes
+and one radius. The two-radius option requires an uncut single polygon
+extrusion with at most 32 edges. Independently chosen per-edge radii on
+general concave solids remain open under #178.
 A deep valley may be rejected if the end cap cannot be triangulated
 from its center without overlap. Keep the JSON design for
 editing. The workbench STEP importer does not yet reconstruct these general
@@ -174,7 +202,7 @@ python -I scripts/check-blends.py target/blends178
 
 The independent check requires one valid solid, a small-edge and
 self-intersection check, relative volume error under 1e-7, radius errors
-under 1e-7 mm and tangent sine under 1e-7 for analytic cases. The five
+under 1e-7 mm and tangent sine under 1e-7 for analytic cases. The nine
 fitted surface and branch cases allow 2e-6 mm radius error and 2e-6
 tangent sine. Independent volumes use section integration, the parallel
 body formula for the rounded loft and projected area flux for the branch

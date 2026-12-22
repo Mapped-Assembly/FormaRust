@@ -75,6 +75,14 @@ impl Joint {
             let v = sub(p, main.origin);
             norm(sub(v, mul(main.axis, dot(v, main.axis))))
         };
+        if main.r == branch.r {
+            let y = cross(main.axis, branch.axis);
+            if dot(main.axis, branch.axis).abs() > 1e-12
+                || dot(y, sub(branch.origin, main.origin)).abs() > 1e-10
+            {
+                return None;
+            }
+        }
         if norm(cross(main.axis, branch.axis)) < 1e-4 {
             return None;
         }
@@ -89,7 +97,9 @@ impl Joint {
         ] {
             if radial(arm.at(arm.len)) > main.r + branch.r + EPS {
                 arms.push(arm)
-            } else if radial(arm.at(arm.len)) + branch.r >= main.r - EPS {
+            } else if !(branch.r == main.r && radial(arm.at(arm.len)) < 1e-10)
+                && radial(arm.at(arm.len)) + branch.r >= main.r - EPS
+            {
                 return None;
             }
         }
@@ -102,6 +112,16 @@ impl Joint {
             bore: None,
         };
         for &arm in &pair.arms {
+            if pair.equal() {
+                let (o, _) = pair.crossing(arm);
+                if dot(sub(arm.origin, o), arm.axis) > EPS {
+                    return None;
+                }
+                for side in 0..2 {
+                    pair.equal_section(arm, 0., side, 1.).ok()?;
+                }
+                continue;
+            }
             for i in 0..64 {
                 pair.section(arm, 0., i as f64 / 16.).ok()?;
             }
@@ -117,7 +137,11 @@ impl Joint {
         let Source::Pipe(b) = &inner.body else {
             return None;
         };
-        if a.bore.is_some() || b.bore.is_some() || a.arms.len() != b.arms.len() {
+        if a.bore.is_some()
+            || b.bore.is_some()
+            || a.arms.len() != b.arms.len()
+            || a.equal() != b.equal()
+        {
             return None;
         }
         let world = |t: Tube, f: &Solid| Tube {
@@ -164,6 +188,18 @@ impl Joint {
             key
         };
         for &arm in &self.arms {
+            if self.equal() {
+                for side in 0..2 {
+                    let pts = (0..=48)
+                        .map(|i| {
+                            self.equal_section(arm, 0., side, i as f64 / 24.)
+                                .map(|v| s.world(xyz(v[0].0[0])))
+                        })
+                        .collect::<R<Vec<_>>>()?;
+                    picks.push(PIPE, format!("{key}/equal"), &pts)
+                }
+                continue;
+            }
             let pts = (0..=96)
                 .map(|i| {
                     self.section(arm, 0., i as f64 / 24.)
@@ -233,7 +269,102 @@ impl Joint {
         }
         Ok(row)
     }
+    // The common tangencies of equal perpendicular cylinders split the
+    // intersection into two half ellipses per arm. Keep their endpoints
+    // as single vertices. There is no circular trim of positive length there.
+    fn equal(&self) -> bool {
+        self.main.r == self.arms[0].r
+    }
+    fn crossing(&self, arm: Tube) -> (P, f64) {
+        let m = self.main;
+        let h = dot(sub(arm.origin, m.origin), m.axis);
+        (m.at(h), h)
+    }
+    fn equal_section(&self, arm: Tube, r: f64, side: usize, t: f64) -> R<fit::Section> {
+        let m = self.main;
+        let (o, h) = self.crossing(arm);
+        let len = dot(sub(arm.at(arm.len), o), arm.axis);
+        let height = if side == 0 { h } else { m.len - h };
+        if len.min(height) <= m.r + r + EPS {
+            return Err(BAD.into());
+        }
+        let z = mul(m.axis, if side == 0 { -1. } else { 1. });
+        let y = cross(m.axis, arm.axis);
+        let (s, c) = quarter_turns(t);
+        let n = add(mul(arm.axis, s), mul(y, c));
+        let b = add(mul(z, s), mul(y, c));
+        let center = add(o, mul(add(n, mul(z, s)), m.r + r));
+        let p = sub(center, mul(n, r));
+        let q = sub(center, mul(b, r));
+        let mut row = vec![
+            (line(p, add(add(o, mul(z, height)), mul(n, m.r))), n),
+            (line(q, add(add(o, mul(arm.axis, len)), mul(b, m.r))), b),
+        ];
+        if r > 0. {
+            row.push((
+                corner::circle(center, r, mul(n, -1.), mul(b, -1.)),
+                add(n, b),
+            ))
+        }
+        Ok(row)
+    }
+    fn equal_panels(&self, r: f64, count: usize) -> R<(Shell, f64)> {
+        let m = self.main;
+        let mut shell = Shell::default();
+        let mut ends = [vec![], vec![]];
+        let mut gap = 0_f64;
+        for &arm in &self.arms {
+            let mut port = vec![];
+            for (side, end) in ends.iter_mut().enumerate() {
+                let mut half = vec![];
+                for i in 0..2 * count {
+                    let rows = (0..=12)
+                        .map(|j| {
+                            self.equal_section(
+                                arm,
+                                r,
+                                side,
+                                (12 * i + j) as f64 / (12 * count) as f64,
+                            )
+                        })
+                        .collect::<R<Vec<_>>>()?;
+                    gap = gap.max(fit::strip(&mut shell, &rows)?);
+                    let rim =
+                        |id: usize| fit::interpolate(std::array::from_fn(|j| rows[2 * j][id].0[1]));
+                    end.push(rim(0)?);
+                    half.push(rim(1)?);
+                }
+                if side == 1 {
+                    half.reverse();
+                    for e in &mut half {
+                        e.reverse()
+                    }
+                }
+                port.extend(half);
+            }
+            shell.plane(port, arm.axis);
+        }
+        if let [arm] = self.arms.as_slice() {
+            let (o, _) = self.crossing(*arm);
+            let y = cross(m.axis, arm.axis);
+            let back = mul(arm.axis, -1.);
+            for (a, b) in [(mul(y, -1.), back), (back, y)] {
+                for (side, end) in ends.iter_mut().enumerate() {
+                    let edge = corner::circle(m.at(side as f64 * m.len), m.r, a, b);
+                    shell.patch(vec![corner::circle(o, m.r, a, b), edge.clone()], add(a, b));
+                    end.push(edge)
+                }
+            }
+        }
+        let [base, top] = ends;
+        shell.plane(base, mul(m.axis, -1.));
+        shell.plane(top, m.axis);
+        Ok((shell, gap))
+    }
     fn panels(&self, r: f64, count: usize) -> R<(Shell, f64)> {
+        if self.equal() {
+            return self.equal_panels(r, count);
+        }
         let m = self.main;
         let mut shell = Shell::default();
         let mut caps = [vec![], vec![]];

@@ -61,6 +61,10 @@ fn reverse(edges: &mut [Rail]) {
         e.reverse()
     }
 }
+fn point_edge(edge: &Rail) -> bool {
+    edge.iter()
+        .all(|&q| norm(sub(xyz(q), xyz(edge[0]))) < 1e-12)
+}
 impl Shell {
     pub(super) fn patch(&mut self, net: Vec<Rail>, out: P) {
         let (m, n) = (net.len(), net[0].len());
@@ -75,12 +79,15 @@ impl Shell {
         if dot(cross(du, dv), out) < 0. {
             s.net.reverse()
         }
-        let edges = vec![
+        let mut edges = vec![
             s.net.iter().map(|r| r[0]).collect(),
             s.net[m - 1].clone(),
             s.net.iter().rev().map(|r| r[n - 1]).collect(),
             s.net[0].iter().rev().copied().collect(),
         ];
+        // At tangential junctions an entire end section shrinks to
+        // a vertex. Keep the singular surface, omit only point edges.
+        edges.retain(|e| !point_edge(e));
         self.0.push(Piece {
             edges,
             support: Support::Patch(s),
@@ -146,12 +153,27 @@ impl Shell {
                 Support::Patch(s) => {
                     let (m, n) = (subdivisions(s.net.len()), subdivisions(s.net[0].len()));
                     let at = |i: usize, j: usize| s.at(i as f64 / m as f64, j as f64 / n as f64);
+                    let start_pole = point_edge(&s.net[0]);
+                    let end_pole = point_edge(s.net.last().unwrap());
+                    let first = s
+                        .net
+                        .iter()
+                        .all(|row| norm(sub(xyz(row[0]), xyz(s.net[0][0]))) < 1e-12);
+                    let last = s.net[0].len() - 1;
+                    let final_pole = s
+                        .net
+                        .iter()
+                        .all(|row| norm(sub(xyz(row[last]), xyz(s.net[0][last]))) < 1e-12);
                     for i in 0..m {
                         for j in 0..n {
                             let (a, b, c, d) =
                                 (at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1));
-                            mesh.push(vec![a, b, c]);
-                            mesh.push(vec![a, c, d]);
+                            if (!end_pole || i + 1 < m) && (!first || j > 0) {
+                                mesh.push(vec![a, b, c]);
+                            }
+                            if (!start_pole || i > 0) && (!final_pole || j + 1 < n) {
+                                mesh.push(vec![a, c, d]);
+                            }
                         }
                     }
                 }
@@ -160,20 +182,35 @@ impl Shell {
                         face.edges.iter().fold([0.; 3], |p, e| add(p, xyz(e[0]))),
                         1. / face.edges.len() as f64,
                     );
+                    let mut boundary = vec![];
                     for e in &face.edges {
                         let count = subdivisions(e.len());
-                        let at = |i: usize| xyz(fit::eval(e, i as f64 / count as f64));
-                        for i in 0..count {
-                            let (a, b) = (at(i), at(i + 1));
-                            // A deep valley can hide an edge from the fan center.
-                            // Reject inverted cap triangles even on a closed shell.
-                            if dot(cross(sub(a, mid), sub(b, mid)), *out) <= 0. {
-                                return Err(
-                                    "Cannot tessellate this blend cap without overlap".into()
-                                );
-                            }
-                            mesh.push(vec![mid, a, b])
+                        boundary
+                            .extend((0..count).map(|i| xyz(fit::eval(e, i as f64 / count as f64))));
+                    }
+                    let pairs = boundary.iter().zip(boundary.iter().cycle().skip(1));
+                    if pairs
+                        .clone()
+                        .all(|(&a, &b)| dot(cross(sub(a, mid), sub(b, mid)), *out) > 0.)
+                    {
+                        mesh.extend(pairs.map(|(&a, &b)| vec![mid, a, b]));
+                    } else if out[2].abs() == 1. {
+                        // A reentrant outline may not admit a central fan.
+                        // Ear clipping keeps every shared rim sample.
+                        if out[2] < 0. {
+                            boundary.reverse()
                         }
+                        for f in profiles::cap(&boundary)? {
+                            for i in 1..f.len() - 1 {
+                                let mut tri = vec![f[0], f[i], f[i + 1]];
+                                if out[2] < 0. {
+                                    tri.reverse()
+                                }
+                                mesh.push(tri)
+                            }
+                        }
+                    } else {
+                        return Err("Cannot tessellate this blend cap without overlap".into());
                     }
                 }
                 Support::Sphere { center, radius, .. } => {

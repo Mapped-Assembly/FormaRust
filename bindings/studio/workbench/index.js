@@ -419,9 +419,13 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
       const extra = element('div', pad);
       const refresh = () => {
         extra.replaceChildren();
+        const prism = f.corner === 400001;
+        toggle.parentNode.firstChild.nodeValue = prism ? 'Separate rim radius' : 'Variable radius';
+        const radius = pad.querySelector('[data-field="/feature/radius"]');
+        if (radius) radius.parentNode.firstChild.nodeValue = prism ? 'Upright radius' : 'Radius';
         if (toggle.checked) {
           f.end_radius ??= f.radius;
-          field(extra, f, 'end_radius', '/feature');
+          field(extra, f, 'end_radius', '/feature', prism ? 'Rim radius' : 'End radius');
         } else delete f.end_radius;
       };
       toggle.onchange = refresh;
@@ -510,9 +514,13 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
         for (const [index, key] of Object.entries(solid?.blend_refs || {})) {
           const [kind, axis, side] = key.split('/');
           let name = 'Edge ' + index;
-          if (kind === 'network') name = 'Round all ' + side + ' connected edges';
+          if (kind === 'network') name = axis === 'prism' ? 'Uprights and rims · ' + side + ' edges' : 'Round all ' + side + ' connected edges';
           if (kind === 'branch') name = key.includes('/bore/') ? 'Pipe junction · outer and bore' : 'Branch junction';
-          if (kind === 'free') name = 'Surface intersection · faces ' + key.split('/').slice(2).join(' / ');
+          if (kind === 'free') {
+            const trim = axis.startsWith('loop-') ? 'Closed trim' : 'Surface intersection';
+            const part = axis.includes('-') ? ' ' + (1 + Number(axis.split('-').at(-1))) : '';
+            name = trim + part + ' · faces ' + key.split('/').slice(2).join(' / ');
+          }
           if (kind === 'seam') name = 'Trim intersection · faces ' + key.split('/').slice(2).join(' / ');
           if (kind === 'ball' && axis === 'prism') {
             name = 'Rolling corner · vertex ' + (Number(index) % 4 + 1) + (side === '1' ? ' top' : ' bottom');
@@ -539,6 +547,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
       input.addEventListener('input', () => {
         delete f.edge_ref;
         pick.value = input.value;
+        pad.querySelector('#wb-variable').onchange();
       });
       source.addEventListener('change', () => {
         input.value = '0';
@@ -546,6 +555,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
         refresh();
       });
       refresh();
+      pad.querySelector('#wb-variable').onchange();
       if (f.edge_ref) element('small', pad, 'Bound to body #' + f.body + ' · ' + pick.selectedOptions[0]?.textContent);
     }
     if (!['path', 'circle', 'rectangle', 'assembly', 'surface', 'curve'].includes(f.kind)) {
@@ -856,7 +866,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
       const solid = state.scene.bodies.find((b) => b.id === Number(body.value));
       const ball = (id) => !!solid?.blend_refs?.[id]?.startsWith('ball/');
       const network = (id) => !!solid?.blend_refs?.[id]?.startsWith('network/');
-      if (network(input.valueAsNumber)) return { input, edges: solid.blend_edges.filter(([id]) => network(id)) };
+      if (network(input.valueAsNumber)) return { input, edges: solid.blend_edges.filter(([id]) => id === input.valueAsNumber) };
       const rolling = ball(input.valueAsNumber);
       return { input, edges: (solid?.blend_edges || []).filter(([id]) => !network(id) && ball(id) === rolling) };
     }

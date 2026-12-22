@@ -573,6 +573,9 @@ fn build(nodes: &[Node]) -> R<Scene> {
                     };
                     if let Some(result) = result {
                         let pair = result?;
+                        if matches!(pair.0, spline::Skin::Trimmed(_)) {
+                            support = blend::SupportSet::trimmed(a, b, *mode)
+                        }
                         let m = spline::intersection::mesh(&pair, 40)?;
                         patch = Some(pair);
                         m

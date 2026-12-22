@@ -22,7 +22,8 @@ from OCP.gp import gp_Pnt, gp_Vec
 
 CASES = ("boss", "variable", "bore", "junction", "corner", "rail",
          "oblique", "ring-chain", "rail-chain", "ridge", "valley",
-         "network", "crown", "trough", "tee", "cross", "passage")
+         "network", "crown", "trough", "tee", "cross", "passage",
+         "equal-tee", "equal-cross", "reentrant", "loop", "split")
 TOL = 1e-7
 
 
@@ -131,8 +132,55 @@ def network_volume() -> float:
 
 
 
+def rounded_l_volume() -> float:
+    """Integrate the areas of parallel sections of the rounded L-profile."""
+    axial, rim = 4., 2.
+    area = 44*32-18*18 - (4-math.pi)*axial**2
+    perimeter = 2*(44+32)-6*(2-math.pi/2)*axial
+    # Axial corners are five convex and one concave. The inward parallel
+    # area is A-P*d+pi*d² while the offset remains a simple contour.
+    return 16*area-2*perimeter*rim**2*(1-math.pi/4)+2*math.pi*rim**3*(5/3-math.pi/2)
+
+
+def multiple_trim_volume(loop: bool) -> float:
+    """Integrate two parabola contacts in Cartesian or radial sections."""
+    total = 1600*(20+2*.0025*400/3)
+    for radius in ([2.] if loop else [2., 3.]):
+        center = math.sqrt(160.)
+        for _ in range(12):
+            values = []
+            for height, coefficient in ((24., -.0225), (20., .0025)):
+                y = center
+                for _ in range(16):
+                    slope = 2*coefficient*y
+                    y = center+radius*slope/math.hypot(1, slope)
+                values.append((y, height+coefficient*y*y+radius/math.hypot(1, slope), slope))
+            (a, za, ma), (b, zb, mb) = values
+            center -= (za-zb)/(ma-mb)
+        assert abs(za-zb) < 1e-10 and a < b
+        for start, end in ((0., a), (a, b)):
+            for t, w in quadrature():
+                y = start+(end-start)*t
+                h = 24-.0225*y*y if start == 0 else za-math.sqrt(radius**2-(y-center)**2)
+                total += (end-start)*w*(h-20-.0025*y*y)*(2*math.pi*y if loop else 40)
+    return total
+
+
+def section_radius(a: gp_Pnt, b: gp_Pnt, c: gp_Pnt) -> float:
+    """Recover a circular radius from three points in a section plane."""
+    area = gp_Vec(a, b).Crossed(gp_Vec(a, c)).Magnitude()
+    return a.Distance(b)*b.Distance(c)*c.Distance(a)/(2*area)
+
+
+
 def volume(name: str) -> float:
     """Integrate the removed or added quarter-round sections analytically."""
+    if name in ("equal-tee", "equal-cross"):
+        return branch_volume(12., 12., 2 if name == "equal-cross" else 1)
+    if name in ("loop", "split"):
+        return multiple_trim_volume(name == "loop")
+    if name == "reentrant":
+        return rounded_l_volume()
     if name == "network":
         return network_volume()
     if name in ("crown", "trough"):
@@ -226,6 +274,45 @@ def check(path: Path, name: str) -> dict[str, Any]:
                     radial = gp_Vec(ball.Location(), pt)
                     errors.append(abs(radial.Magnitude()-2))
                     tangency.append(normal.Crossed(radial.Normalized()).Magnitude())
+    elif name == "reentrant":
+        assert len(splines) == 36
+        for s in splines:
+            if s.UDegree() == s.VDegree() == 1:
+                continue
+            for j in range(9):
+                t = j/8
+                if s.UDegree() == 1:
+                    errors.append(abs(section_radius(*(s.Value(t, v) for v in (0., .5, 1.)))-4))
+                    continue
+                errors.append(abs(section_radius(*(s.Value(u, t) for u in (0., .5, 1.)))-2))
+                for u in (0., 1.):
+                    pt, normal = sample(s, u, t)
+                    if min(abs(pt.Z()), abs(pt.Z()-16)) < TOL:
+                        tangency.append(math.hypot(normal.X(), normal.Y()))
+                    else:
+                        tangency.append(abs(normal.Z()))
+    elif name in ("loop", "split"):
+        seen: set[int] = set()
+        for s in splines:
+            if s.VDegree() != 2:
+                continue
+            for i in range(9):
+                u = i/8
+                a, b, c = [s.Value(u, v) for v in (0., .5, 1.)]
+                radius = 2 if name == "loop" or b.Y() < 0 else 3
+                seen.add(radius)
+                errors.append(abs(section_radius(a, b, c)-radius))
+                for v in (0., 1.):
+                    pt, normal = sample(s, u, v)
+                    x, y, z = pt.Coord()
+                    distance = math.hypot(x, y) if name == "loop" else abs(y)
+                    high = distance < math.sqrt(160.)
+                    h = 20+.0025*(x*x+y*y)+(4-.025*distance**2 if high else 0.)
+                    assert abs(z-h) < 2e-6
+                    dx = (-.045 if high and name == "loop" else .005)*x
+                    dy = (-.045 if high else .005)*y
+                    tangency.append(normal.Crossed(gp_Vec(-dx, -dy, 1).Normalized()).Magnitude())
+        assert seen == ({2} if name == "loop" else {2, 3})
     elif name in ("crown", "trough"):
         arcs = [s for s in splines if s.VDegree() == 2]
         assert len(arcs) >= 2
@@ -242,20 +329,24 @@ def check(path: Path, name: str) -> dict[str, Any]:
                     h, dx, dy = graph(t, pt.Y(), (name == "crown") == (v == 0))
                     assert abs(pt.Z()-h) < 2e-6
                     tangency.append(n.Crossed(gp_Vec(-dx, -dy, 1).Normalized()).Magnitude())
-    elif name in ("tee", "cross", "passage"):
+    elif name in ("tee", "cross", "passage", "equal-tee", "equal-cross"):
+        equal = name.startswith("equal-")
         samples: set[tuple[int, int]] = set()
         for s in splines:
             if s.UDegree() != 6 or s.VDegree() != 2:
                 continue
             x, y, z = s.Value(.5, 1).Coord()
             x0, y0, _ = s.Value(.5, 0).Coord()
-            if abs(math.hypot(x, y)-math.hypot(x0, y0)) < .05:
+            if not equal and abs(math.hypot(x, y)-math.hypot(x0, y0)) < .05:
                 continue  # cylinder panel
             main = 12 if math.hypot(x0, y0) > 11 else 10
-            arm = main-7
+            arm = main if equal else main-7
             samples.add((main, 1 if x > 0 else -1))
             for j in range(9):
                 u = j/8
+                if equal and s.Value(u, 0).Distance(s.Value(u, 1)) < .05:
+                    # The limiting point has no unique circumcircle.
+                    continue
                 a, b, c = [s.Value(u, v) for v in (0., .5, 1.)]
                 ab, ac = gp_Vec(a, b), gp_Vec(a, c)
                 cross = ab.Crossed(ac)
@@ -272,7 +363,7 @@ def check(path: Path, name: str) -> dict[str, Any]:
                     tangency.append(normal.Crossed(radial.Normalized()).Magnitude())
         expected = {"tee": {(12, 1)}, "cross": {(12, -1), (12, 1)},
                     "passage": {(12, 1), (10, 1)}}
-        assert samples == expected[name], (name, samples)
+        assert samples == expected[name.removeprefix("equal-")], (name, samples)
 
     elif name in ("corner", "oblique"):
         ball, = [s.Sphere() for s in surfaces if s.GetType() == GeomAbs_Sphere]
@@ -361,7 +452,7 @@ def check(path: Path, name: str) -> dict[str, Any]:
                     if j in (0, 8):
                         target = gp_Vec(0, 0, 1) if abs(z-base) < TOL else gp_Vec(x/rho, y/rho, 0)
                         tangency.append(normal.Crossed(target).Magnitude())
-    tolerance = 2e-6 if name in ("crown", "trough", "tee", "cross", "passage") else TOL
+    tolerance = 2e-6 if name in ("crown", "trough", "tee", "cross", "passage", "equal-tee", "equal-cross", "loop", "split") else TOL
     assert all(math.isfinite(x) and x < tolerance for x in errors+tangency), (name, max(errors), max(tangency))
     return dict(case=name, valid_solid=True, self_intersection_check=True, faces=len(surfaces),
                 volume_mm3=props.Mass(), relative_volume_error=relative,

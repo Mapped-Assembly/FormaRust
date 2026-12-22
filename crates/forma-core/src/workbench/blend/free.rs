@@ -1,15 +1,28 @@
 //! Section fillets between independently parameterized NURBS graphs.
-//! Solve the intersection of the two signed normal offsets in each
-//! transverse plane. Never infer curvature from a display triangle.
+//! Solve the intersection of the signed normal offsets in transverse
+//! planes. Support parallel open trims and star-shaped closed contours.
 use super::*;
 const BAD: &str = "Trim splits, becomes tangent or leaves the support";
+#[derive(Clone, Copy)]
+enum Sweep {
+    Linear(usize),
+    Radial,
+}
+#[derive(Clone)]
 pub(super) struct Pair {
     faces: [Patch; 2],
     ids: [Id; 2],
-    axis: usize,
     lo: P,
     hi: P,
     sign: f64,
+    sweep: Sweep,
+    paths: Vec<Vec<P>>,
+}
+struct Ray<'a> {
+    pair: &'a Pair,
+    start: P,
+    dir: P,
+    len: f64,
 }
 impl Pair {
     pub fn read(a: &Body, b: &Body, mode: Mode) -> Option<(Self, Solid)> {
@@ -22,185 +35,106 @@ impl Pair {
         if mode == Mode::Cut || s.axes != t.axes || s.origin != t.origin {
             return None;
         }
-        let (lo, hi) = (x.at(0., 0.), x.at(1., 1.));
+        let (mut lo, mut hi) = (x.at(0., 0.), x.at(1., 1.));
         if lo[..2] != y.at(0., 0.)[..2] || hi[..2] != y.at(1., 1.)[..2] {
             return None;
         }
+        lo[2] = 0.;
+        hi[2] = 0.;
         let sign = if mode == Mode::Union { 1. } else { -1. };
-        for axis in 0..2 {
+        for sweep in [Sweep::Linear(0), Sweep::Linear(1), Sweep::Radial] {
             let mut p = Self {
                 faces: [x.clone(), y.clone()],
                 ids: [a.id, b.id],
-                axis,
+                sweep,
                 lo,
                 hi,
                 sign,
+                paths: vec![],
             };
-            if (lo[2] - y.at(0., 0.)[2]) * sign < 0. {
+            let seed = p.ray(0.).start;
+            if (x.height(seed).ok()?[2] - y.height(seed).ok()?[2]) * sign < 0. {
                 p.faces.swap(0, 1);
                 p.ids.swap(0, 1)
             }
-            if (0..=8).all(|i| p.seam(i as f64 / 8.).is_ok()) {
+            if p.trace().is_ok() {
                 return Some((p, s.clone()));
             }
         }
         None
     }
-    fn point(&self, t: f64, y: f64) -> P {
-        let mut p = self.lo;
-        p[self.axis] += t * (self.hi[self.axis] - self.lo[self.axis]);
-        p[1 - self.axis] = y;
-        p
+    fn ray(&self, t: f64) -> Ray<'_> {
+        let mut start = self.lo;
+        let size = sub(self.hi, self.lo);
+        let (dir, len) = match self.sweep {
+            Sweep::Linear(i) => {
+                start[i] += t * size[i];
+                (BASIS[1 - i], size[1 - i])
+            }
+            Sweep::Radial => {
+                start = mul(add(self.lo, self.hi), 0.5);
+                let u = 4. * t;
+                let d = match u as usize {
+                    0 => [u - 0.5, -0.5],
+                    1 => [0.5, u - 1.5],
+                    2 => [2.5 - u, 0.5],
+                    _ => [-0.5, 3.5 - u],
+                };
+                let v = [d[0] * size[0], d[1] * size[1], 0.];
+                (unit(v), norm(v))
+            }
+        };
+        Ray {
+            pair: self,
+            start,
+            dir,
+            len,
+        }
     }
-    fn jet(&self, i: usize, t: f64, y: f64) -> R<(P, P)> {
-        let mut p = self.point(t, y);
-        let h = self.faces[i].height(p)?;
-        p[2] = h[2];
-        let mut n = BASIS[2];
-        n[1 - self.axis] = -h[1 - self.axis];
-        Ok((p, unit(n)))
-    }
-    fn seam(&self, t: f64) -> R<P> {
-        let k = 1 - self.axis;
-        let (lo, hi) = (self.lo[k], self.hi[k]);
-        let mut y = (lo + hi) * 0.5;
-        // Require a single transverse crossing, with consistent face ownership.
-        let mut bracket = (lo, hi);
-        for j in 0..=12 {
-            let v = lo + (hi - lo) * j as f64 / 12.;
-            let q = self.point(t, v);
-            let a = self.faces[0].height(q)?;
-            let b = self.faces[1].height(q)?;
-            if self.sign * (a[k] - b[k]) >= -1e-5
-                || (j == 0 && self.sign * (a[2] - b[2]) <= EPS)
-                || (j == 12 && self.sign * (a[2] - b[2]) >= -EPS)
-            {
+    fn trace(&mut self) -> R<()> {
+        let steps = match self.sweep {
+            Sweep::Linear(_) => 32,
+            Sweep::Radial => 96,
+        };
+        for i in 0..=steps {
+            let ray = self.ray(i as f64 / steps as f64);
+            let points = ray
+                .roots()?
+                .into_iter()
+                .map(|y| ray.jet(0, y).map(|p| p.0))
+                .collect::<R<Vec<_>>>()?;
+            if i == 0 {
+                self.paths = vec![vec![]; points.len()]
+            }
+            if points.len() != self.paths.len() {
                 return Err(BAD.into());
             }
-        }
-        for _ in 0..32 {
-            let q = self.point(t, y);
-            let a = self.faces[0].height(q)?;
-            let b = self.faces[1].height(q)?;
-            let d = a[2] - b[2];
-            if d.abs() < 1e-11 {
-                return Ok(self.jet(0, t, y)?.0);
+            for (path, p) in self.paths.iter_mut().zip(points) {
+                path.push(p)
             }
-            if d * self.sign > 0. {
-                bracket.0 = y
-            } else {
-                bracket.1 = y
-            }
-            let next = y - d / (a[k] - b[k]);
-            y = if next > bracket.0 && next < bracket.1 {
-                next
-            } else {
-                (bracket.0 + bracket.1) * 0.5
-            };
         }
-        Err(BAD.into())
-    }
-    pub fn targets(&self, s: &Solid, picks: &mut Picks) -> R<()> {
-        let path = (0..=32)
-            .map(|i| self.seam(i as f64 / 32.).map(|p| s.world(p)))
-            .collect::<R<Vec<_>>>()?;
-        picks.push(
-            FREE,
-            format!("free/{}/{}/{}", self.axis, self.ids[0], self.ids[1]),
-            &path,
-        );
         Ok(())
     }
-    fn contacts(&self, t: f64, r: f64) -> R<(P, P, Option<Rail>)> {
-        let k = 1 - self.axis;
-        let seam = self.seam(t)?;
-        if r == 0. {
-            return Ok((seam, seam, None));
-        }
-        let mut u = seam[k];
-        let mut v = u;
-        let offset = |i, y| -> R<(P, P, P)> {
-            if y <= self.lo[k] + EPS || y >= self.hi[k] - EPS {
-                return Err("Fillet reaches a side wall".into());
-            }
-            let (q, n) = self.jet(i, t, y)?;
-            Ok((q, n, add(q, mul(n, r * self.sign))))
-        };
-        for _ in 0..24 {
-            let (a, n, c) = offset(0, u)?;
-            let (b, m, d) = offset(1, v)?;
-            let gap = sub(d, c);
-            let wedge = |a: P, b: P| a[k] * b[2] - b[k] * a[2];
-            if norm(gap) < 1e-10 {
-                if u >= seam[k] - EPS || v <= seam[k] + EPS || c[2] - r <= EPS {
-                    return Err(BAD.into());
-                }
-                let mut arc = corner::circle(c, r, mul(n, -self.sign), mul(m, -self.sign));
-                arc[0] = pole(a, 1.);
-                arc[2] = pole(b, 1.);
-                return Ok((a, b, Some(arc)));
-            }
-            let h = (self.hi[k] - self.lo[k]) * 1e-6;
-            let partial = |i, y| -> R<P> {
-                let du = mul(sub(offset(i, y + h)?.2, offset(i, y - h)?.2), 0.5 / h);
-                if du[k] <= 1e-5 {
-                    return Err("Radius folds a normal offset".into());
-                }
-                Ok(du)
+    pub fn targets(&self, s: &Solid, picks: &mut Picks) {
+        for (i, path) in self.paths.iter().enumerate() {
+            let role = match self.sweep {
+                Sweep::Linear(k) if self.paths.len() == 1 => k.to_string(),
+                Sweep::Linear(k) => format!("split-{k}-{}-{i}", self.paths.len()),
+                Sweep::Radial => format!("loop-{}-{i}", self.paths.len()),
             };
-            let (x, y) = (partial(0, u)?, partial(1, v)?);
-            let det = wedge(x, y);
-            if det.abs() < 1e-8 {
-                return Err(BAD.into());
-            }
-            u += wedge(gap, y) / det;
-            v += wedge(gap, x) / det;
+            let pts = path.iter().map(|&p| s.world(p)).collect::<Vec<_>>();
+            picks.push(
+                FREE + i,
+                format!("free/{role}/{}/{}", self.ids[0], self.ids[1]),
+                &pts,
+            );
         }
-        Err(BAD.into())
     }
-    fn section(&self, t: f64, r: f64, parts: usize) -> R<(fit::Section, f64)> {
-        let k = 1 - self.axis;
-        let (a, b, arc) = self.contacts(t, r)?;
-        let mut gap: f64 = 0.;
-        let left = self.jet(0, t, self.lo[k])?.0;
-        let right = self.jet(1, t, self.hi[k])?.0;
-        let base = |mut q: P| {
-            q[2] = 0.;
-            q
+    pub fn blend(&self, laws: &Laws) -> R<Shell> {
+        let mut spans = match self.sweep {
+            Sweep::Linear(_) => 2,
+            Sweep::Radial => 16,
         };
-        let mut row = vec![(line(base(left), left), mul(BASIS[k], -1.))];
-        for (i, (start, end)) in [(self.lo[k], a[k]), (b[k], self.hi[k])]
-            .into_iter()
-            .enumerate()
-        {
-            for j in 0..parts {
-                let mut data = [[0.; 4]; 7];
-                let pt = |v: f64| {
-                    self.jet(i, t, start + (end - start) * (j as f64 + v) / parts as f64)
-                        .map(|v| v.0)
-                };
-                for (m, q) in data.iter_mut().enumerate() {
-                    *q = pole(pt(m as f64 / 6.)?, 1.)
-                }
-                let edge = fit::interpolate(data)?;
-                for m in (1..12).step_by(2) {
-                    let v = m as f64 / 12.;
-                    gap = gap.max(norm(sub(pt(v)?, xyz(fit::eval(&edge, v)))))
-                }
-                row.push((edge, BASIS[2]))
-            }
-            if i == 0 {
-                if let Some(e) = &arc {
-                    row.push((e.clone(), BASIS[2]))
-                }
-            }
-        }
-        row.push((line(right, base(right)), BASIS[k]));
-        row.push((line(base(right), base(left)), mul(BASIS[2], -1.)));
-        Ok((row, gap))
-    }
-    pub fn blend(&self, start: f64, end: f64) -> R<Shell> {
-        let mut spans = 2;
         let mut parts = 1;
         loop {
             let mut shell = Shell::default();
@@ -209,17 +143,24 @@ impl Pair {
                 let mut rows = vec![];
                 for j in 0..=12 {
                     let t = (12 * i + j) as f64 / (12 * spans) as f64;
-                    let (row, gap) = self.section(t, start + t * (end - start), parts)?;
+                    let ray = self.ray(t);
+                    let law_t = match self.sweep {
+                        Sweep::Linear(_) => t,
+                        Sweep::Radial => (1. - ray.dir[0]) * 0.5,
+                    };
+                    let (row, gap) = ray.section(laws, law_t, parts)?;
                     across = across.max(gap);
                     rows.push(row)
                 }
                 along = along.max(fit::strip(&mut shell, &rows)?);
-                for (j, side) in [(0, -1.), (12, 1.)] {
-                    if (j == 0 && i == 0) || (j == 12 && i + 1 == spans) {
-                        shell.plane(
-                            rows[j].iter().map(|e| e.0.clone()).collect(),
-                            mul(BASIS[self.axis], side),
-                        )
+                if let Sweep::Linear(k) = self.sweep {
+                    for (j, side) in [(0, -1.), (12, 1.)] {
+                        if (j == 0 && i == 0) || (j == 12 && i + 1 == spans) {
+                            shell.plane(
+                                rows[j].iter().map(|e| e.0.clone()).collect(),
+                                mul(BASIS[k], side),
+                            )
+                        }
                     }
                 }
             }
@@ -232,9 +173,175 @@ impl Pair {
             if along > 2e-7 {
                 spans *= 2
             }
-            if spans > 32 || parts > 16 || spans * (parts * 2 + 4) > 240 {
+            if spans > 128
+                || parts > 16
+                || spans * ((self.paths.len() + 1) * parts + laws.len() + 2) > 448
+            {
                 return Err("Surface contact fitting tolerance exhausted".into());
             }
         }
+    }
+}
+impl Ray<'_> {
+    fn jet(&self, i: usize, y: f64) -> R<(P, P)> {
+        let mut p = add(self.start, mul(self.dir, y));
+        let h = self.pair.faces[i].height(p)?;
+        p[2] = h[2];
+        Ok((p, unit(sub(BASIS[2], mul(self.dir, dot(h, self.dir))))))
+    }
+    fn roots(&self) -> R<Vec<f64>> {
+        let difference = |y| -> R<(f64, f64)> {
+            let q = add(self.start, mul(self.dir, y));
+            let d = sub(self.pair.faces[0].height(q)?, self.pair.faces[1].height(q)?);
+            Ok((d[2] * self.pair.sign, dot(d, self.dir) * self.pair.sign))
+        };
+        if difference(0.)?.0 <= EPS {
+            return Err(BAD.into());
+        }
+        let mut roots = vec![];
+        let mut side = 1.;
+        let mut lo = 0.;
+        for j in 1..=32 {
+            let right = self.len * j as f64 / 32.;
+            let (d, m) = difference(right)?;
+            if d.abs() < 1e-10 {
+                if j == 32 || m.abs() < 1e-5 {
+                    return Err(BAD.into());
+                }
+                continue;
+            }
+            if d * side < 0. {
+                let mut hi = right;
+                let mut y = (lo + hi) * 0.5;
+                for _ in 0..40 {
+                    let (f, g) = difference(y)?;
+                    if f.abs() < 1e-11 {
+                        break;
+                    }
+                    if f * side > 0. {
+                        lo = y
+                    } else {
+                        hi = y
+                    }
+                    let next = y - f / g;
+                    y = if next > lo && next < hi {
+                        next
+                    } else {
+                        (lo + hi) * 0.5
+                    };
+                }
+                let (f, g) = difference(y)?;
+                if f.abs() > 1e-9 || g * side >= -1e-5 {
+                    return Err(BAD.into());
+                }
+                roots.push(y);
+                side = -side;
+            }
+            lo = right;
+        }
+        if roots.is_empty() || roots.len() > 4 {
+            return Err(BAD.into());
+        }
+        Ok(roots)
+    }
+    fn contacts(&self, i: usize, seam: f64, r: f64) -> R<(f64, f64, Option<Rail>)> {
+        if r == 0. {
+            return Ok((seam, seam, None));
+        }
+        let mut u = seam;
+        let mut v = u;
+        let offset = |face, y| -> R<(P, P, P)> {
+            if y <= EPS || y >= self.len - EPS {
+                return Err("Fillet reaches a side wall".into());
+            }
+            let (q, n) = self.jet(face, y)?;
+            Ok((q, n, add(q, mul(n, r * self.pair.sign))))
+        };
+        let left = i % 2;
+        let right = 1 - left;
+        for _ in 0..24 {
+            let (a, n, c) = offset(left, u)?;
+            let (b, m, d) = offset(right, v)?;
+            let gap = sub(d, c);
+            let wedge = |a: P, b: P| dot(a, self.dir) * b[2] - dot(b, self.dir) * a[2];
+            if norm(gap) < 1e-10 {
+                if u >= seam - EPS || v <= seam + EPS || c[2] - r <= EPS {
+                    return Err(BAD.into());
+                }
+                let mut arc =
+                    corner::circle(c, r, mul(n, -self.pair.sign), mul(m, -self.pair.sign));
+                arc[0] = pole(a, 1.);
+                arc[2] = pole(b, 1.);
+                return Ok((u, v, Some(arc)));
+            }
+            let h = self.len * 1e-6;
+            let partial = |face, y| -> R<P> {
+                let du = mul(sub(offset(face, y + h)?.2, offset(face, y - h)?.2), 0.5 / h);
+                if dot(du, self.dir) <= 1e-5 {
+                    return Err("Radius folds a normal offset".into());
+                }
+                Ok(du)
+            };
+            let (x, y) = (partial(left, u)?, partial(right, v)?);
+            let det = wedge(x, y);
+            if det.abs() < 1e-8 {
+                return Err(BAD.into());
+            }
+            u += wedge(gap, y) / det;
+            v += wedge(gap, x) / det;
+        }
+        Err(BAD.into())
+    }
+    fn section(&self, laws: &Laws, t: f64, parts: usize) -> R<(fit::Section, f64)> {
+        let roots = self.roots()?;
+        if roots.len() != self.pair.paths.len() {
+            return Err(BAD.into());
+        }
+        let mut gap = 0_f64;
+        let left = self.jet(0, 0.)?.0;
+        let right = self.jet(roots.len() % 2, self.len)?.0;
+        let base = |mut q: P| {
+            q[2] = 0.;
+            q
+        };
+        let mut row = vec![];
+        if matches!(self.pair.sweep, Sweep::Linear(_)) {
+            row.push((line(base(left), left), mul(self.dir, -1.)))
+        }
+        let mut start = 0.;
+        for i in 0..=roots.len() {
+            let (end, next, arc) = if let Some(&seam) = roots.get(i) {
+                let r = laws.get(&(FREE + i)).map_or(0., |&[a, b]| a + t * (b - a));
+                self.contacts(i, seam, r)?
+            } else {
+                (self.len, self.len, None)
+            };
+            if end - start <= EPS {
+                return Err("Overlapping surface trims".into());
+            }
+            for j in 0..parts {
+                let mut data = [[0.; 4]; 7];
+                let pt = |v: f64| {
+                    self.jet(i % 2, start + (end - start) * (j as f64 + v) / parts as f64)
+                        .map(|v| v.0)
+                };
+                for (m, q) in data.iter_mut().enumerate() {
+                    *q = pole(pt(m as f64 / 6.)?, 1.)
+                }
+                let edge = fit::interpolate(data)?;
+                for m in (1..12).step_by(2) {
+                    let v = m as f64 / 12.;
+                    gap = gap.max(norm(sub(pt(v)?, xyz(fit::eval(&edge, v)))))
+                }
+                row.push((edge, BASIS[2]))
+            }
+            if let Some(e) = arc {
+                row.push((e, BASIS[2]))
+            }
+            start = next
+        }
+        row.push((line(right, base(right)), self.dir));
+        row.push((line(base(right), base(left)), mul(BASIS[2], -1.)));
+        Ok((row, gap))
     }
 }
