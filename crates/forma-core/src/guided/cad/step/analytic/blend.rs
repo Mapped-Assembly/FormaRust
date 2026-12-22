@@ -25,8 +25,16 @@ fn frame(file: &mut File, s: &Shape, p: Point, n: Point, x: Point) -> String {
         std::array::from_fn(|i| s.axes[0][i] * v[0] + s.axes[1][i] * v[1] + s.axes[2][i] * v[2])
     };
     let a = file.point(s.world(p));
-    let b = file.unit_direction(vector(n));
-    let c = file.unit_direction(vector(x));
+    // Blend axes and chords are bounded by the workbench coordinate
+    // limits. Use identical arithmetic on native and WASM rather than
+    // nested platform hypot calls, which can differ by one ulp.
+    let direction = |v| {
+        let [x, y, z] = vector(v);
+        let length = (x * x + y * y + z * z).sqrt();
+        [x / length, y / length, z / length]
+    };
+    let b = file.direction_ratios(direction(n));
+    let c = file.direction_ratios(direction(x));
     file.add(format!("AXIS2_PLACEMENT_3D('',{a},{b},{c})"))
 }
 pub(super) fn emit(

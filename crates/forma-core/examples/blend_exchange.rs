@@ -12,6 +12,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     fs::create_dir_all(&out)?;
     let mut errors = vec![];
     for name in [
+        "loft-all",
         "loop",
         "split",
         "reentrant",

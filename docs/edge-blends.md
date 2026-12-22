@@ -1,6 +1,6 @@
 # Selecting and regenerating edge blends
 
-In Studio, open one of the [29 editable designs](../fixtures/blends178).
+In Studio, open one of the [30 editable designs](../fixtures/blends178).
 Select the fillet in the tree and edit its radius. To pick a new target in
 3D, start a **Fillet** on the source solid and click a highlighted edge.
 A circular pick selects the entire tangent chain, including all four
@@ -41,6 +41,7 @@ fillet on a rim or spline result to see the remaining sharp edges.
 | fold-contact | Intersect the same overhang with a second roof in a union. Round the interior contact at 2 mm. |
 | fork | The union of z = 20 ± xy/80 on a 40 × 30 mm rectangle has four branches. Use 2, 3, 1.5 and 2.5 mm in −X, +X, −Y and +Y order. |
 | pinch | Intersect z = 20 ± 0.0006 x²y on the same rectangle. The 2 and 3 mm trims collapse at the tangent line x = 0. |
+| loft-all | Override every edge of the rotated tapered loft with 12 different values from 1.25 to 2.625 mm. Check all three runs per edge against the original supporting planes. |
 | mixed | Apply a 2 mm network to a 40 × 30 × 20 mm block. Five individual overrides include a 1.5 to 2.5 mm law and three different edge radii around one vertex. |
 | mixed-l | Change one convex and one concave upright to 5 and 3 mm and the two long straight rim runs to 3 and 1.5 mm. |
 

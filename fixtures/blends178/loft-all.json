@@ -1,0 +1,155 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": 1,
+      "feature": {
+        "kind": "rectangle",
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 30
+      }
+    },
+    {
+      "id": 2,
+      "feature": {
+        "kind": "rectangle",
+        "x": 0,
+        "y": 0,
+        "width": 30,
+        "height": 20
+      }
+    },
+    {
+      "id": 3,
+      "feature": {
+        "kind": "loft",
+        "profile": 1,
+        "top": 2,
+        "height": 20
+      },
+      "pose": {
+        "roll": 12,
+        "yaw": 21
+      }
+    },
+    {
+      "id": 4,
+      "feature": {
+        "kind": "fillet",
+        "body": 3,
+        "corner": 400000,
+        "radius": 2
+      }
+    },
+    {
+      "id": 5,
+      "feature": {
+        "kind": "fillet",
+        "body": 4,
+        "corner": 410000,
+        "radius": 1.25
+      }
+    },
+    {
+      "id": 6,
+      "feature": {
+        "kind": "fillet",
+        "body": 5,
+        "corner": 410001,
+        "radius": 1.375
+      }
+    },
+    {
+      "id": 7,
+      "feature": {
+        "kind": "fillet",
+        "body": 6,
+        "corner": 410002,
+        "radius": 1.5
+      }
+    },
+    {
+      "id": 8,
+      "feature": {
+        "kind": "fillet",
+        "body": 7,
+        "corner": 410003,
+        "radius": 1.625
+      }
+    },
+    {
+      "id": 9,
+      "feature": {
+        "kind": "fillet",
+        "body": 8,
+        "corner": 410004,
+        "radius": 1.75
+      }
+    },
+    {
+      "id": 10,
+      "feature": {
+        "kind": "fillet",
+        "body": 9,
+        "corner": 410005,
+        "radius": 1.875
+      }
+    },
+    {
+      "id": 11,
+      "feature": {
+        "kind": "fillet",
+        "body": 10,
+        "corner": 410006,
+        "radius": 2.0
+      }
+    },
+    {
+      "id": 12,
+      "feature": {
+        "kind": "fillet",
+        "body": 11,
+        "corner": 410007,
+        "radius": 2.125
+      }
+    },
+    {
+      "id": 13,
+      "feature": {
+        "kind": "fillet",
+        "body": 12,
+        "corner": 410008,
+        "radius": 2.25
+      }
+    },
+    {
+      "id": 14,
+      "feature": {
+        "kind": "fillet",
+        "body": 13,
+        "corner": 410009,
+        "radius": 2.375
+      }
+    },
+    {
+      "id": 15,
+      "feature": {
+        "kind": "fillet",
+        "body": 14,
+        "corner": 410010,
+        "radius": 2.5
+      }
+    },
+    {
+      "id": 16,
+      "feature": {
+        "kind": "fillet",
+        "body": 15,
+        "corner": 410011,
+        "radius": 2.625
+      }
+    }
+  ]
+}

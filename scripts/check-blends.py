@@ -24,7 +24,7 @@ CASES = ("boss", "variable", "bore", "junction", "corner", "rail",
          "oblique", "ring-chain", "rail-chain", "ridge", "valley",
          "network", "crown", "trough", "tee", "cross", "passage",
          "equal-tee", "equal-cross", "angled-tee", "reentrant", "loop", "split",
-         "mixed", "mixed-l", "fold", "fold-contact", "fork", "pinch")
+         "mixed", "mixed-l", "fold", "fold-contact", "fork", "pinch", "loft-all")
 TOL = 1e-7
 
 
@@ -216,6 +216,74 @@ def radius_law(t: float, start: float, end: float) -> float:
     return knots[i]+(knots[i+1]-knots[i])*u*u*(3-2*u)
 
 
+def loft_override_volume() -> float:
+    """Remove the exact extra wedge area for every rotated loft edge."""
+    scale = math.hypot(1, .25)
+    width, depth = (size-4*(scale+.25) for size in (40, 30))
+    angle = math.acos(.25/scale)
+    bottom_top_x = [(width, math.pi-angle), (width-8, angle)]
+    bottom_top_y = [(depth, math.pi-angle), (depth-8, angle)]
+    upright = [(16*math.sqrt(1.125), math.acos((.25/scale)**2))]
+    runs = bottom_top_x + bottom_top_y + upright + bottom_top_x + upright + bottom_top_y + upright*2
+    volume = network_volume()
+    for i, (length, theta) in enumerate(runs):
+        r = 1.25+i/8
+        # Mean of (2+(r-2)*smoothstep)^2 on the two end thirds.
+        ramp = 4+2*(r-2)+13*(r-2)**2/35
+        square = (2*ramp+r*r)/3
+        volume -= length*(math.tan(theta/2)-theta/2)*(square-4)
+    return volume
+
+
+def check_loft_members(splines: list[BRepAdaptor_Surface], errors: list[float],
+                       tangency: list[float]) -> None:
+    """Recover each edge by its two support planes in the unrotated loft."""
+    roll, yaw = math.radians(12), math.radians(21)
+
+    def local(p: gp_Pnt | gp_Vec) -> gp_Vec:
+        """Undo the fixture placement for both points and unit normals."""
+        x, y, z = p.Coord()
+        t = y*math.cos(yaw)-x*math.sin(yaw)
+        return gp_Vec(x*math.cos(yaw)+y*math.sin(yaw), t*math.cos(roll)+z*math.sin(roll),
+                      z*math.cos(roll)-t*math.sin(roll))
+
+    planes = [(gp_Vec(0, 0, -1), 0.), (gp_Vec(0, 0, 1), 20.),
+              (gp_Vec(0, -1, .25), 15.), (gp_Vec(1, 0, .25), 20.),
+              (gp_Vec(0, 1, .25), 15.), (gp_Vec(-1, 0, .25), 20.)]
+    pairs = [(0, 2), (1, 2), (0, 3), (1, 3), (2, 3), (0, 4),
+             (1, 4), (3, 4), (0, 5), (1, 5), (2, 5), (4, 5)]
+    scale = math.hypot(1, .25)
+    w, d = (size-4*(scale+.25) for size in (40, 30))
+    counts = [0]*12
+    for s in splines:
+        assert s.VDegree() == 2
+        ids = []
+        for v in (0., 1.):
+            p = local(s.Value(.5, v))
+            ids.append(min(range(6), key=lambda k: abs(planes[k][0].Dot(p)-planes[k][1])))
+        a, b = sorted(ids)
+        edge = pairs.index((a, b))
+        counts[edge] += 1
+        for j in range(13):
+            u = j/12
+            p, q, r = [s.Value(u, v) for v in (0., .5, 1.)]
+            x, y, z = local(p).Coord()
+            if a <= 1:
+                t = .5+(x/(w-8*a) if b in (2, 4) else y/(d-8*a))
+            else:
+                # Project onto the sloping intersection of the two inset planes.
+                t = ((z-2)-.25*(abs(x)-w/2+abs(y)-d/2))/(16*1.125)
+            assert -TOL <= t <= 1+TOL
+            actual = section_radius(p, q, r)
+            errors.append(abs(actual-radius_law(t, 1.25+edge/8, 1.25+edge/8)))
+            for v, index in zip((0., 1.), ids):
+                pt, normal = sample(s, u, v)
+                axis, distance = planes[index]
+                assert abs(axis.Dot(local(pt))-distance) < TOL
+                tangency.append(axis.Normalized().Crossed(local(normal)).Magnitude())
+    assert counts == [3]*12, counts
+
+
 def mixed_volume(concave: bool) -> float:
     """Integrate removed cross sections relative to a constant rim."""
     q = 1-math.pi/4
@@ -300,6 +368,8 @@ def fold_volume(seam: bool) -> float:
 
 def volume(name: str) -> float:
     """Integrate the removed or added quarter-round sections analytically."""
+    if name == "loft-all":
+        return loft_override_volume()
     if name in ("fork", "pinch"):
         return saddle_volume(name == "pinch")
     if name in ("fold", "fold-contact"):
@@ -395,7 +465,12 @@ def check(path: Path, name: str) -> dict[str, Any]:
     splines = [s for s in surfaces if s.GetType() == GeomAbs_BSplineSurface]
     errors: list[float] = []
     tangency: list[float] = []
-    if name in ("fork", "pinch"):
+    if name == "loft-all":
+        balls = [s.Sphere() for s in surfaces if s.GetType() == GeomAbs_Sphere]
+        assert len(balls) == 8
+        errors.extend(abs(b.Radius()-2) for b in balls)
+        check_loft_members(splines, errors, tangency)
+    elif name in ("fork", "pinch"):
         arms: set[int] = set()
         for s in splines:
             if s.VDegree() != 2:

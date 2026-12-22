@@ -687,7 +687,11 @@ fn build(nodes: &[Node]) -> R<Scene> {
             .or_else(|| patch.as_mut().map(|pair| &mut pair.1))
         {
             let rotate = |p| map(frame, input.map(|u| dot(p, u)));
-            s.align(BASIS.map(rotate), sub(mesh[0][0], rotate(anchor)));
+            // Repeatedly multiplying an unchanged local frame by its
+            // transpose introduces drift along long feature chains.
+            if frame != input || mesh[0][0] != anchor {
+                s.align(BASIS.map(rotate), sub(mesh[0][0], rotate(anchor)));
+            }
         }
         if mesh
             .iter()
