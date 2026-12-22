@@ -54,6 +54,7 @@ def main() -> None:
         page.on("request", lambda r: errors.append(r.url) if r.url.startswith("http") else None)
         page.add_init_script(TRACE)
         page.goto(args.html.resolve().as_uri())
+        page.select_option("#runMode", "single")
         page.select_option("#banks", "8")
         page.select_option("#rate", "3600")
         page.click("#go")

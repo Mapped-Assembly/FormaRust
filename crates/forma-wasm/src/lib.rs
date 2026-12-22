@@ -459,6 +459,24 @@ impl Runtime {
         Ok(job.write())
     }
 
+    /// Start bounded-history, repeated shaft motion from the validated home pose.
+    pub fn repeat_shaft(&mut self, rate: u32) -> Result<(), JsValue> {
+        self.execution.repeat_shaft(rate).map_err(js_error)
+    }
+    pub fn queue_shaft_rate(&mut self, rate: u32) -> Result<(), JsValue> {
+        self.execution.queue_shaft_rate(rate).map_err(js_error)
+    }
+    pub fn shaft_progress(&self) -> String {
+        self.execution.shaft_progress().to_string()
+    }
+    pub fn save_shaft(&self) -> Result<String, JsValue> {
+        self.execution.save_shaft().map_err(js_error)
+    }
+    pub fn restore_shaft(&mut self, cursor: &str, actual: &str) -> Result<(), JsValue> {
+        self.execution
+            .restore_shaft(cursor, serde_json::from_str(actual).map_err(js_error)?)
+            .map_err(js_error)
+    }
     /// Resume the Rust-owned simulation clock.
     pub fn start(&mut self) -> Result<(), JsValue> {
         self.execution.start().map_err(js_error)

@@ -279,6 +279,45 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
         !Number.isFinite(value)||Math.abs(value)>5)throw Error('Invalid simulation load');
      data.qfrc_applied[b.d]+=value;
     }}:{}),
+    // Only the radial lab opts into repeat mode and simulated hardware faults.
+    ...(pkg.definition.machine_id==='radial' && task ? {
+      repeatShaft:rate=>runtime.repeat_shaft(rate),
+      queueRate:rate=>runtime.queue_shaft_rate(rate),
+      progress:()=>JSON.parse(runtime.shaft_progress()),
+      injectFault(mode){
+        const pad=geomNames.indexOf('pad_0');
+        const joint=metadata.joint_names.indexOf('slide_0');
+        if(pad<0 || joint<0 || model.nu!==1)throw Error('Incompatible shaft model');
+        if(mode==='weak')model.qpos_spring[model.jnt_qposadr[joint]]+=.0055;
+        else if(mode==='missing')model.geom_conaffinity[pad]=model.geom_contype[pad]=0;
+        else if(mode==='limited')model.actuator_forcerange.set([-.025,.025]);
+        else throw Error('Unsupported shaft fault');
+      },
+      saveShaft(){
+        const state=integrationState(mj,model,data);
+        if(state?.spec!==32767 || !state.values.every(Number.isFinite))throw Error('Missing integration state');
+        return {pin,engine:mj.mj_versionString(),state,cursor:runtime.save_shaft()};
+      },
+      restoreShaft({pin:expected,engine,state,cursor}){
+        const spec=mj.mjtState.mjSTATE_INTEGRATION.value;
+        if(data.time!==0 || pin!==expected || engine!==mj.mj_versionString() || engine!=='4.1.0' ||
+          spec!==32767 || spec!==state.spec || !Array.isArray(state.values) ||
+          state.values.length!==mj.mj_stateSize(model,spec) || !state.values.every(Number.isFinite))
+          throw Error('Incompatible shaft checkpoint');
+        mj.mj_setState(model,data,state.values,spec);
+        // Recompute measured contact and display transforms. Restore the warm
+        // start again before the next step so inspection cannot affect motion.
+        mj.mj_forward(model,data);
+        const measured=feedback();
+        mj.mj_setState(model,data,state.values,spec);
+        const control=JSON.parse(cursor).control;
+        const b=bindings[0];
+        if(!Number.isFinite(control) || Math.abs(data.ctrl[b.a]-control*b.factor)>1e-10 ||
+           integrationState(mj,model,data).values.some((x,i)=>x!==state.values[i]))
+          throw Error('Shaft integration mismatch');
+        runtime.restore_shaft(cursor,JSON.stringify(measured));
+      },
+    } : {}),
     integrationState:()=>integrationState(mj,model,data),
    start:()=>runtime.start(),pause:()=>runtime.pause(),cancel:()=>runtime.cancel(),advance:seconds=>runtime.advance(seconds),snapshot:()=>JSON.parse(runtime.snapshot()),
     faultDiagnostic:()=>JSON.parse(runtime.fault_diagnostic()),

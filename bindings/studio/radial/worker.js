@@ -9,19 +9,20 @@ let paused = false;
 
 // Independently project each measured rod onto its guide and compare it to
 // the support of the rotating cylinder. This never supplies a pose or force.
-function monitor(cad) {
-  const stats = cad.stations.map(() => ({
+function monitor(cad,record=true,saved) {
+  const stats = saved?.ticks ? saved.stats : cad.stations.map(() => ({
     min: Infinity, max: -Infinity, gap: 0, penetration: 0, lossTicks: 0,
     firstLoss: null, peakN: 0, unloadedTicks: 0,
   }));
   const trace = [];
-  let last, peakDeg = 0, minDeg = 0;
+  let {last,peakDeg=0,minDeg=0,ticks=0}=saved??{};
   function sample(f, control) {
     const angle = f.positions.shaft * rad;
     const x = Math.cos(angle), y = Math.sin(angle);
     peakDeg = Math.max(peakDeg, f.positions.shaft);
     minDeg = Math.min(minDeg, f.positions.shaft);
-    trace.push(control.shaft * rad);
+    ticks++;
+    if(record) trace.push(control.shaft * rad);
     let loaded = 0;
     for (const {index:i, axis, phase} of cad.stations) {
       const o = f.observations;
@@ -40,14 +41,14 @@ function monitor(cad) {
       if (force >= 0.1) loaded++;
       else s.unloadedTicks++;
       if (gap > 0.1) {
-        s.firstLoss ??= trace.length;
+        s.firstLoss ??= ticks;
         s.lossTicks++;
       }
     }
-    last = {loaded, deg: f.positions.shaft, seconds: f.time_s};
+    last = {loaded, rpm:f.observations['body:drive:angular_speed_rad_s']*30/Math.PI, deg: f.positions.shaft, seconds: f.time_s};
   }
   function read() {
-    return {...last, peakDeg, minDeg, ticks:trace.length,
+    return {...last, peakDeg, minDeg, ticks,
       maxGap: Math.max(...stats.map(s=>s.gap)),
       maxPenetration: Math.max(...stats.map(s=>s.penetration)),
       minStroke: Math.min(...stats.map(s=>s.max-s.min)),
@@ -55,7 +56,7 @@ function monitor(cad) {
       lost: stats.filter(s=>s.lossTicks).length,
       loads:stats.map(s=>s.force), gaps:stats.map(s=>s.gap)};
   }
-  return {trace, stats, sample, read};
+  return {trace,stats,sample,read,save:()=>({last,peakDeg,minDeg,ticks,stats})};
 }
 
 // Replay identical commands on the same MJCF without Forma feedback, gates or rendering.
@@ -83,24 +84,28 @@ async function replay(options, cad, check) {
   }
 }
 
-async function run({banks, rate, mode, forma, mujoco, benchmark,preview}) {
+async function run({banks, rate, mode, forma, mujoco, benchmark,preview,continuous,speed=1,saved}) {
   const options = {wasmBinary:mujoco, locateFile:p=>p};
   const start = now();
   await init({module_or_path:forma});
   const boot = now();
-  const machine = new RadialCase(banks,rate,mode);
+  const machine = new RadialCase(banks,continuous?3600:rate,mode);
   const built = now();
   for (const key of ['assembly.step','cad.json','configuration.json','machine-package.json','model.xml','task.json'])
     files.set(key,machine.file(key));
   machine.free();
   const cad = JSON.parse(new TextDecoder().decode(files.get('cad.json')));
-  const check = monitor(cad);
+  const check = monitor(cad,!continuous,saved?.monitor);
   const copied = now();
   const open = (observe, timing) => openRuntime(files,undefined,undefined,undefined,observe,undefined,{...options},timing);
   const rt = await open(check.sample);
   const times = {bootMs:boot-start,cadMs:built-boot,copyMs:copied-built,setupMs:now()-copied};
   const info = {banks,rate,mode,solids:cad.parts.length,stepBytes:files.get('assembly.step').length,
     sha:cad.assembly_sha256, engine:rt.engineVersion};
+  if(continuous){
+    cycleSession(rt,check,info,times,speed,saved,preview);
+    return;
+  }
   const home = preview ? {model:rt.model, frame:rt.frame()} : {};
   postMessage({info, times, ...(!benchmark && home)});
 
@@ -155,7 +160,78 @@ async function run({banks, rate, mode, forma, mujoco, benchmark,preview}) {
 }
 
 onmessage = ({data}) => {
-  if (data.file) postMessage({file:data.file,bytes:files.get(data.file)});
+  if (data.command) session?.(data);
+  else if (data.file) postMessage({file:data.file,bytes:files.get(data.file)});
   else if ('paused' in data) paused=data.paused;
   else run(data).catch(e=>postMessage({error:String(e), stack:e.stack}));
 };
+
+let session;
+function cycleSession(rt,check,info,times,speed,saved,preview){
+  let timer, fault=saved?.fault??null, computeMs=saved?.computeMs??0;
+  let progress, framePending=false;
+  if(saved){
+    if(fault)rt.injectFault(fault.mode);
+    rt.restoreShaft(saved.physics);
+    progress=rt.progress();
+    if(progress.tick!==saved.monitor.ticks || saved.monitor.stats.length!==info.banks*12)
+      throw Error('Counters do not match shaft checkpoint');
+  }else{
+    rt.repeatShaft(info.rate);
+    rt.start();
+    progress=rt.progress();
+  }
+  function send(extra={},force=false){
+    const frame=preview && (force || !framePending) ? rt.frame() : null;
+    if(frame)framePending=true;
+    postMessage({progress,computeMs,speed,fault,frame,readings:check.save().last?check.read():null,...extra});
+  }
+  function halt(){
+    clearTimeout(timer);
+    rt.pause();
+    progress=rt.progress();
+  }
+  function advance(ticks){
+    const t=now();
+    try{rt.advance(ticks/1000);}
+    catch(e){if(rt.progress().status!=='faulted')throw e;}
+    computeMs+=now()-t;
+    progress=rt.progress();
+  }
+  function pump(){
+    try {
+      if(progress.status!=='running')return;
+      const before=now();
+      advance(20);
+      // Do not queue telemetry behind an overloaded or backgrounded viewer.
+      if(!framePending || progress.status!=='running')send({},progress.status!=='running');
+      if(progress.status==='running')timer=setTimeout(pump,Math.max(0,20/speed-(now()-before)));
+    }catch(e){halt();postMessage({error:String(e)});}
+  }
+  session=({command,value})=>{
+    try {
+      if(command==='displayed'){framePending=false;return;}
+      if(command==='pause')halt();
+      else if(command==='resume' && progress.status==='paused'){
+        rt.start();progress=rt.progress();timer=setTimeout(pump,0);
+      }else if(command==='stop'){clearTimeout(timer);rt.cancel();}
+      else if(command==='rate' && Number.isInteger(value)&&value>=180&&value<=3600)rt.queueRate(value);
+      else if(command==='speed' && [.25,.5,1,2,4,8].includes(value))speed=value;
+      else if(command==='fault' && !fault && ['running','paused'].includes(progress.status)){
+        rt.injectFault(value);
+        fault={mode:value,tick:progress.tick};
+      }else if(command==='step' && progress.status==='paused'){
+        rt.start();advance(1);halt();
+      }else if(command==='save'){
+        halt();
+        const checkpoint={format:'forma.radial-cycle',version:1,banks:info.banks,rate:info.rate,
+          mode:info.mode,speed,fault,computeMs,monitor:check.save(),physics:rt.saveShaft()};
+        send({checkpoint},true);return;
+      }else throw Error('Command unavailable for this cycle');
+      progress=rt.progress();
+      send({},true);
+    }catch(e){postMessage({warning:String(e)});}
+  };
+  send({info,times,model:preview?rt.model:null},true);
+  if(progress.status==='running')timer=setTimeout(pump,0);
+}

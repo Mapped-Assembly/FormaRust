@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob:; worker-src blob:; connect-src blob:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Forma • Radial drive lab</title>
+<title>Forma • Continuous radial drive</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#0d141d;color:#edf3fa;font:15px system-ui,sans-serif;--mint:#63e3cd;--muted:#a3b5c6;--line:#293847;--hot:#ffad6b}
 header,footer,.row,.toolbar,.numbers,.controls{display:flex;align-items:center;gap:10px}
@@ -18,7 +18,7 @@ select{display:block;margin-top:6px;height:40px}button:hover,select:hover{border
 .toolbar{align-items:flex-end}button.primary{background:var(--mint);color:#0d292a;border-color:var(--mint)}.toolbar button{height:40px}
 .layout{display:grid;grid-template-columns:minmax(0,1fr) 334px;gap:18px}
 #scene,aside,.numbers{border:1px solid var(--line);background:#121d29;border-radius:12px}
-#scene{position:relative;overflow:hidden;min-height:clamp(480px,62vh,950px);background:#101720}
+#scene{position:relative;overflow:hidden;min-height:clamp(460px,55vh,950px);background:#101720}
 canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 .float{position:absolute;left:18px;right:18px;justify-content:space-between;pointer-events:none;flex-wrap:wrap}.float button{pointer-events:auto;background:#101b28df;padding:8px 11px}.top{top:16px}.bottom{bottom:16px}
 #stage,#clock{border-radius:4px;background:#0b141de6;padding:8px 10px;font:13px monospace}
@@ -33,6 +33,21 @@ p{font-size:13px;line-height:1.55;color:var(--muted);margin:6px 0 0}b{font-weigh
 .numbers{padding:17px 23px;gap:16px;margin-top:18px;flex-wrap:wrap}.numbers strong{display:block;margin-top:6px;font-size:18px}
 footer{border:0;padding-bottom:20px;letter-spacing:0;flex-wrap:wrap;height:auto}
 @media(max-width:960px){.layout{grid-template-columns:1fr}#scene{min-height:58vw}.float{left:8px;right:8px}.float small{display:none}.numbers{padding:14px}.row{gap:6px}.top{top:7px}.bottom{bottom:7px}#pads button{height:26px}header{height:50px}main{padding-top:14px}select,button{padding:7px 9px}.mono{font-size:11px}#scene{min-height:max(335px,65vw)}}
+
+[hidden]{display:none!important}
+#loopbar{background:#131e29;border:1px solid var(--line);border-radius:10px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px;padding:12px 16px}
+#loopbar[hidden]{display:none}#loopbar select{margin:0}#loopbar .row{flex-wrap:wrap}
+#loopbar strong{font-size:16px}#loopbar label{align-items:center;gap:10px;display:flex}
+#loopbar .warn{border-color:#896140;background:#2b2420}
+#loopbar button,#loopbar select{padding:8px 11px;height:37px}
+#history{display:grid;gap:11px;grid-template-columns:1fr 1fr}
+#history strong{display:block;margin-top:4px;color:#dbebf9;font-size:15px}
+#history small{font-size:11px}#history .good{color:var(--mint)}
+#note{color:var(--hot);margin:10px 0}
+#scene{min-width:0}.numbers strong{font-size:16px}
+header{height:52px}main{padding-top:19px}.controls{margin-bottom:16px}
+#cycleActions{flex-wrap:wrap}#cycleActions button{padding:8px 10px}
+@media(max-width:660px){#loopbar{gap:8px;padding:10px}#loopbar label{font-size:11px}.toolbar{gap:6px}.float button{padding:6px 8px}#loopbar button,#loopbar select{padding:6px 8px}.layout{gap:10px}}
 </style></head>
 <body>
 <header><div class="brand"><i></i>FORMA</div><span class="eyebrow">STUDIO &nbsp; / &nbsp; OFFLINE LAB</span></header>
@@ -40,11 +55,19 @@ footer{border:0;padding-bottom:20px;letter-spacing:0;flex-wrap:wrap;height:auto}
 <div class="controls">
 <div><small>Mechanism test &nbsp; / &nbsp; RC–12</small><h1>Radial cam drive</h1></div>
 <div class="toolbar">
-<label>Banks<select id="banks"><option>1</option><option selected>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select></label>
-<label>Ramp °/s<select id="rate"><option>180</option><option selected>360</option><option>720</option><option>1440</option><option>3600</option></select></label>
-<label>Test case<select id="mode"><option value="nominal">Nominal</option><option value="weak">Weak spring</option><option value="missing">Disabled contact</option><option value="limited">Low torque</option></select></label>
-<button class="primary" id="go">Build &amp; run</button><button id="profile" title="Compare full runtime with isolated physics, without rendering">Benchmark</button>
+<label>Run mode<select id="runMode"><option value="loop">Continuous</option><option value="single">Single cycle</option></select></label>
+<label>Banks<select id="banks"><option selected>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select></label>
+<label>Target RPM<select id="rate" title="Commanded speed. Changes apply at the next reversal."><option value="180">30</option><option value="360" selected>60</option><option value="720">120</option><option value="1440">240</option><option value="3600">600</option></select></label>
+<label>Start condition<select id="mode"><option value="nominal">Nominal</option><option value="weak">Weak spring</option><option value="missing">Disabled contact</option><option value="limited">Low torque</option></select></label>
+<button class="primary" id="go">Start new run</button><button id="profile" title="Compare full runtime with isolated physics, without rendering">Benchmark</button><button id="loadAlt" hidden>Open checkpoint</button>
 </div></div>
+<div id="loopbar">
+<div class="row"><label>Time scale<select id="speed"><option value="0.25">¼×</option><option value="0.5">½×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option></select></label>
+<button id="singleTick" disabled>+1 tick</button><button id="stop" disabled>Stop</button></div>
+<div class="row"><select id="faultMode" aria-label="Fault to inject"><option value="weak">Weak spring</option><option value="missing">Disable contact</option><option value="limited">Low torque</option></select><button class="warn" id="inject" disabled>Inject fault</button></div>
+<div class="row"><button id="save" disabled>Pause &amp; save</button><button id="load">Open checkpoint</button><input type="file" accept=".json" id="checkpoint" hidden></div>
+</div>
+<p id="note" role="alert" hidden></p>
 <div class="layout">
 <div id="scene">
 <canvas id="view"></canvas>
@@ -52,6 +75,12 @@ footer{border:0;padding-bottom:20px;letter-spacing:0;flex-wrap:wrap;height:auto}
 <div class="float row bottom"><div id="clock">0.000 s</div><small id="gpu"></small><small>Drag to orbit · Scroll to zoom</small></div>
 </div>
 <aside>
+<div id="history">
+<div><small>Full cycles</small><strong id="cycles" class="good">0</strong></div>
+<div><small>Accepted ticks</small><strong id="ticks">0</strong></div>
+<div><small>Last cycle</small><strong id="last">—</strong></div>
+<div><small>Home error</small><strong id="homeError">—</strong></div>
+</div>
 <div class="row"><h2>Contact monitor</h2><span class="eyebrow">1 kHz</span></div>
 <div><div class="row"><small>Loaded followers</small><strong id="loaded">—</strong></div><div id="pads"></div>
 <p><span class="good">■ Loaded</span> &nbsp; <span class="warn">■ Gap recorded</span> &nbsp; □ Unloaded</p><p id="detail">Select a cell to inspect a follower.</p></div>
@@ -70,8 +99,8 @@ footer{border:0;padding-bottom:20px;letter-spacing:0;flex-wrap:wrap;height:auto}
 <div><small>CAD build</small><strong id="cad">—</strong></div>
 <div><small>Model setup</small><strong id="setup">—</strong></div>
 <div><small>Runtime advance</small><strong id="advance">—</strong></div>
-<div><small>Physics replay</small><strong id="raw">—</strong></div>
-<div><small>Real-time factor</small><strong id="rtf">—</strong></div>
+<div><small id="rawLabel">Physics replay</small><strong id="raw">—</strong></div>
+<div><small id="speedLabel">Real-time factor</small><strong id="rtf">—</strong></div>
 </div>
 </main>
 <footer><span>Rust / WASM · MuJoCo 4.1.0 · 5 mm eccentricity · 10 mm stroke</span><span>Rigid bodies · frictionless contact · ideal guides · home-pose STEP</span></footer>

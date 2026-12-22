@@ -217,9 +217,48 @@ node bindings/studio/radial/build.mjs
 # Open target/forma-radial.html directly with WebGL 2. No network or native service is needed.
 ```
 
-Choose **Build & run** for live frames. Drag to orbit, scroll to zoom and select a cell to
-highlight its ram and shoe. Each row represents one bank. Orange persists after a separation
-even if the shoe is back in contact. **Export STEP** saves the assembled home pose.
+**Continuous** starts automatically with one bank at 60 RPM. Select the bank count,
+starting condition and **Start new run** to replace that simulation. **Single cycle**
+runs the original two-move experiment. **Benchmark** always measures that finite task.
+
+### Continuous operation
+
+- Each cycle turns the shaft forward one revolution and reverses to home. Both strokes
+  must satisfy the usual contact, dwell and motion checks. The Rust scheduler starts the
+  next stroke without resetting physics or retaining a list of past samples or receipts.
+- **Target RPM** changes the commanded ramp at the next reversal. **Time scale** sets
+  the pacing target from ¼× to 8× independently. **Shaft speed** is measured angular
+  speed, while **Live speed** reports accepted simulation time per wall second. If the
+  device falls behind, physics slows down without skipping ticks. A background tab
+  may be throttled by the browser.
+- **Inject fault** applies a persistent preload, collision-mask or torque change to a
+  nominal machine during operation or pause. One fault per run. Stop and rebuild to
+  clear it. Faulted or stopped runs cannot resume. **Pause** keeps the same state and
+  **+1 tick** advances exactly one millisecond while paused.
+- **Pause & save** downloads a JSON checkpoint. To resume in a fresh offline tab, open
+  the same HTML, select **Open checkpoint**, choose the JSON, then press **Resume**.
+  The checkpoint includes the model pin, integration vector, dwell cursor, pending rate,
+  injected fault and cumulative measurements. Loading rebuilds the validated machine,
+  measures the restored contacts, reinstalls the solver warm start and stays paused.
+  This is a radial lab save format for MuJoCo 4.1.0. The checksum detects accidental
+  damage and is not a signature. Only load files from trusted sources.
+- **Results JSON** exports diagnostics. It cannot restore a run. **Export STEP** saves
+  the assembled home pose. Drag to orbit and scroll to zoom.
+
+See [the endurance measurements](../evidence/studio/radial-continuous.json).
+Run the following after building the lab. The last command uses the live viewport
+for at least ten minutes. Use a fresh output directory for each run.
+
+```sh
+node scripts/test-radial-cycles.mjs
+python scripts/verify-radial-continuous.py target/forma-radial.html target/continuous-test
+python scripts/verify-radial-continuous.py target/forma-radial.html target/continuous-long --seconds 600
+```
+
+### Finite benchmark
+
+Choose **Single cycle** and **Start new run** for one forward and return sequence. Drag to orbit, scroll to zoom and select a cell to
+highlight its ram and shoe. Each row represents one bank. Orange identifies a follower whose gap exceeded the limit. **Export STEP** saves the assembled home pose.
 **Benchmark** suppresses rendering during measurement, runs two cycles, then replays the actual
 actuator commands in an isolated instance of the same MuJoCo WASM engine.
 **Results JSON** includes the measured stroke, peak load, gap, first gap tick and gap duration

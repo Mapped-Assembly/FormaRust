@@ -66,7 +66,8 @@ fn binding(manifest: &Value) -> Result<String, Error> {
 
 impl Execution {
     fn check_save_point(&self, index: usize) -> Result<(), Error> {
-        if self.interactive.is_some()
+        if self.cycle.is_some()
+            || self.interactive.is_some()
             || self.factory.is_some()
             || !self.lanes.is_empty()
             || self.leg.is_some()

@@ -1,5 +1,6 @@
 //! Single-owner machine execution. Physics bindings only exchange controls and observations.
 mod checkpoint;
+mod cycle;
 mod motion;
 pub mod stream;
 use crate::Error;
@@ -399,6 +400,7 @@ pub struct Execution {
     recovery: Option<Value>,
     limits: Value,
     motion: motion::Motion,
+    cycle: Option<cycle::Cycle>,
     interactive: Option<Interactive>,
     actions: Vec<(Action, Map)>,
     axes: Vec<Axis>,
@@ -932,6 +934,7 @@ impl Execution {
             recovery: None,
             limits: config["physical_limits"].clone(),
             motion: motion::Motion::compile(config)?,
+            cycle: None,
             interactive,
             axes,
             actions,
@@ -1211,6 +1214,10 @@ impl Execution {
         self.release = None;
         self.closure_measurements = None;
         let (action, targets) = &self.actions[self.current];
+        if let Some(cycle) = &self.cycle {
+            self.duration = 360. / f64::from(cycle.rate);
+            return;
+        }
         self.duration = targets
             .iter()
             .map(|(id, v)| {
@@ -1760,6 +1767,10 @@ impl Execution {
                             });
                         }
                     }
+                }
+                if self.cycle.is_some() {
+                    self.next_stroke();
+                    return Ok(());
                 }
                 self.receipts.push(json!({"action_id":action.action_id,"status":"completed","time_s":self.feedback.time_s,"positions":self.feedback.positions,"observations":self.feedback.observations,"dwell_s":self.feedback.time_s-since,"contact_object":self.contact_candidate}));
                 self.current += 1;
