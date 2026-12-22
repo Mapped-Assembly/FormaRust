@@ -25,7 +25,7 @@ const fields = {
   bend: 'Midpoint bow X',
 };
 const captions = {
-  surface: 'Open NURBS sheet · Save design keeps the editable control net and trim loops. STEP solid export and simulation require solids only.',
+  surface: 'NURBS sheet · Save design keeps the control net and loop IDs. STEP exports the mathematical surface and loops. Simulation requires solids.',
   nurbs:
     'Edit the height and weight of the interior controls. The exact STEP face uses the original rational net. Subdivisions affect display and physics.',
   assembly:
@@ -425,7 +425,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
     }
     if (f.kind === 'surface') {
       sheetEditor({ pad, feature: f, display: state.scene.surfaces?.find((s) => s.id === id),
-        create: !!operation, field, element, button, dimensions });
+        create: !!operation, field, element, button, dimensions, query: (v) => JSON.parse(doc.surface_query(id, JSON.stringify(v))) });
     }
     if (f.kind === 'nurbs') {
       field(pad, f.patch, 'steps', '/feature/patch', 'Subdivisions');
@@ -704,7 +704,8 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
     $('rev').textContent = 'Rev ' + state.revision;
     $('count').textContent = state.nodes.length;
     const hasSheets = !!state.scene.surfaces?.length;
-    $('step').disabled = $('simulate').disabled = !state.scene.bodies.length || hasSheets;
+    $('step').disabled = hasSheets ? !!state.scene.bodies.length : !state.scene.bodies.length;
+    $('simulate').disabled = !state.scene.bodies.length || hasSheets;
     const tree = $('tree');
     tree.replaceChildren();
     for (const n of state.nodes) {
@@ -759,7 +760,9 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
     const rep = $('report');
     rep.classList.toggle('bad', !!scene.clashes.length);
     rep.textContent = scene.bodies.length > 1 ? 'No overlapping volume' : 'Add a second body';
-    if (scene.surfaces?.length) rep.textContent = 'Open surfaces · Save as JSON. Solid export and simulation unavailable.';
+    if (scene.surfaces?.length) rep.textContent = scene.bodies.length
+      ? 'Mixed design · Export solids and sheets separately.'
+      : 'Surface sheets · STEP or editable JSON. No solid mass for simulation.';
     if (scene.clashes.length) {
       rep.replaceChildren();
       for (const [a, b, v] of scene.clashes)
@@ -1123,6 +1126,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
   $('step').onclick = () => {
     try {
       save('Workbench.step', doc.step());
+      if (state.scene.surfaces?.length) return note('Exported spline sheets and trim curves in mm');
       note(
         state.scene.bodies.some((b) => b.boolean_result?.quality === 'fitted')
           ? 'Exported STEP in mm · includes fitted NURBS trims'

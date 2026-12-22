@@ -23,7 +23,7 @@ fn inside(w: &[Uv], p: Uv) -> bool {
 fn holes(trims: &[Trim], periodic: [bool; 2]) -> R<Vec<Vec<Uv>>> {
     let mut out: Vec<Vec<Uv>> = vec![];
     let mut ids = BTreeSet::new();
-    if trims.len() > 12 || trims.iter().map(|t| t.points.len()).sum::<usize>() > 128 {
+    if trims.len() > 12 || trims.iter().map(|t| t.points.len()).sum::<usize>() > 512 {
         return Err(BUDGET.into());
     }
     for trim in trims {

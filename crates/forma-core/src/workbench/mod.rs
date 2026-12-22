@@ -747,6 +747,8 @@ enum Action {
         id: Id,
         loop_id: Id,
         points: Vec<[f64; 2]>,
+        #[serde(default)]
+        handles: Vec<Option<P>>,
     },
     #[serde(rename = "remove_trim")]
     RemoveTrim {
@@ -818,17 +820,18 @@ impl Design {
                 id,
                 loop_id,
                 points,
+                handles,
             } => {
                 let Kind::Surface { surface } = &mut next[find(id)?].feature else {
                     return Err("Select an editable surface".into());
                 };
-                surface.trim(loop_id, Some(points))?;
+                surface.trim(loop_id, Some(points), handles)?;
             }
             Action::RemoveTrim { id, loop_id } => {
                 let Kind::Surface { surface } = &mut next[find(id)?].feature else {
                     return Err("Select an editable surface".into());
                 };
-                surface.trim(loop_id, None)?;
+                surface.trim(loop_id, None, vec![])?;
             }
             Action::InsertKnot { id, axis, value } => {
                 let Kind::Nurbs { patch } = &mut next[find(id)?].feature else {
@@ -905,14 +908,14 @@ impl Design {
         }
         Ok(json!({"nodes":next,"revision":self.revision,"undo":!self.undo.is_empty(),"redo":!self.redo.is_empty(),"scene":scene}).to_string())
     }
-    /// Export the visible assembly as STEP solids with shared edges.
+    /// Export an assembly of solids or a shell-based surface model.
     pub fn step(&self) -> R<String> {
         let scene = build(&self.nodes)?;
         if !scene.surfaces.is_empty() {
-            return Err(
-                "STEP solid export cannot include open surface sheets. Save the design as JSON."
-                    .into(),
-            );
+            if !scene.bodies.is_empty() {
+                return Err("Export sheets and solids separately".into());
+            }
+            return spline::sheet::write(&self.nodes);
         }
         crate::guided::cad::step::mixed(
             &scene

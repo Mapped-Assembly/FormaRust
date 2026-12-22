@@ -1,6 +1,7 @@
 //! Bounded STEP Part 21 reader for single-frame prismatic manifold B-reps.
 //! Interpret topological references, never a product name or embedded Forma data.
 use super::*;
+mod sheet;
 mod spline;
 
 type Index = u32;
@@ -108,7 +109,6 @@ impl<'a> Model<'a> {
                 "MAPPED_ITEM(",
                 "REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION(",
                 "FACETED_BREP(",
-                "SHELL_BASED_SURFACE_MODEL(",
                 "NEXT_ASSEMBLY_USAGE_OCCURRENCE(",
             ]
             .iter()
@@ -529,6 +529,20 @@ impl Design {
     pub fn import_step(text: &str) -> R<String> {
         let compact = compact(text)?;
         let model = Model::parse(&compact)?;
+        if let Some(shell) = model
+            .0
+            .values()
+            .find(|e| e.kind == "SHELL_BASED_SURFACE_MODEL")
+        {
+            return model.sheets(shell);
+        }
+        if model
+            .0
+            .values()
+            .any(|e| e.raw.contains("SHELL_BASED_SURFACE_MODEL(") || e.kind == "OPEN_SHELL")
+        {
+            return Err("Unsupported STEP sheet topology".into());
+        }
         let mut nodes = vec![];
         for s in model
             .0

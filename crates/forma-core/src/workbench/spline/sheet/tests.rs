@@ -94,7 +94,7 @@ fn trim_edits_are_revision_checked_and_atomic() {
     let mut doc = Design::default();
     let load = json!({"op":"load","nodes":nodes(LOFT)}).to_string();
     let initial = doc.edit(0, &load, false).unwrap();
-    assert!(doc.step().is_err() && doc.machine("inspection").is_err());
+    assert!(doc.step().is_ok() && doc.machine("inspection").is_err());
     let cmd = |points: Value| json!({"op":"trim","id":1,"loop_id":1,"points":points}).to_string();
     for bad in [
         json!([[0.2, 0.2], [0.7, 0.6], [0.7, 0.2], [0.2, 0.6]]),
@@ -122,6 +122,7 @@ fn invalid_sheet_inputs_fail_before_commit() {
     assert!(s.patch().is_err());
     let mut s = surface(SLEEVE);
     s.trims.push(Trim {
+        handles: vec![],
         id: 2,
         points: vec![[0.01, 0.4], [0.03, 0.4], [0.03, 0.45]],
     });
@@ -145,6 +146,7 @@ fn trim_across_both_seams_and_insert_handle() {
         }
     }
     s.trims.push(Trim {
+        handles: vec![],
         id: 1,
         points: vec![[0.91, 0.91], [1.09, 0.91], [1.09, 1.09], [0.91, 1.09]],
     });
@@ -155,4 +157,134 @@ fn trim_across_both_seams_and_insert_handle() {
     assert!(s.display(1, Pose::default()).is_err());
     s.trims[0].points[1][0] = -1e60;
     assert!(s.display(1, Pose::default()).is_err());
+}
+const BLADE: &str = include_str!("../../../../../../fixtures/surface177/blade.json");
+#[test]
+fn twisted_blade_geometry() {
+    let mut doc = Design::default();
+    doc.edit(
+        0,
+        &json!({"op":"load","nodes":nodes(BLADE)}).to_string(),
+        false,
+    )
+    .unwrap();
+    let query = |v: Value| {
+        serde_json::from_str::<Value>(&doc.surface_query(1, &v.to_string()).unwrap()).unwrap()
+    };
+    let expected = [40., 0., 10.];
+    let n = unit([-0.2, 0., 1.]);
+    let target = add(expected, mul(n, 2.));
+    let projection = query(json!({"op":"project","point":target}));
+    let point = |v: &Value| serde_json::from_value::<P>(v.clone()).unwrap();
+    assert!(
+        norm(sub(point(&projection["point"]), expected)) < 1e-7,
+        "{projection}"
+    );
+    assert!(norm(sub(point(&projection["normal"]), n)) < 1e-8);
+    assert!((projection["distance_mm"].as_f64().unwrap() - 2.).abs() < 1e-9);
+    let hits = query(json!({"op":"intersect","controls":[[40,-4.5,6],[40,0,16],[40,4.5,6]]}));
+    assert_eq!(hits.as_array().unwrap().len(), 2, "{hits}");
+    for (i, side) in [-1., 1.].iter().enumerate() {
+        assert!((hits[i]["t"].as_f64().unwrap() - 0.5 - side / 18_f64.sqrt()).abs() < 1e-8);
+    }
+    let mut blade = surface(BLADE);
+    let p = blade.patch().unwrap();
+    let [x, _, _] = p.jet(0.75, 0.5);
+    assert!(doc
+        .surface_query(1, r#"{"op":"evaluate","uv":[0.75,0.5]}"#)
+        .is_err());
+    assert_eq!(
+        query(json!({"op":"intersect","controls":[add(x,[0.,0.,20.]),sub(x,[0.,0.,20.])]})),
+        json!([])
+    );
+    let proj = query(json!({"op":"project","point":x}));
+    let [u, v]: [f64; 2] = serde_json::from_value(proj["uv"].clone()).unwrap();
+    assert!((((u - 0.75) / 0.1).hypot((v - 0.5) / 0.2) - 1.).abs() < 1e-7);
+    for tol in [0.35, 0.09] {
+        blade.tolerance_mm = tol;
+        let d = blade.display(1, Pose::default()).unwrap();
+        check(&d, 0);
+        println!(
+            "blade177 {tol} {} {} {} {}",
+            d.mesh.len(),
+            d.sampled_error_mm,
+            d.boundary_edges,
+            d.seam_edges
+        );
+    }
+}
+
+#[test]
+fn exchange_checks_the_face_and_both_curve_representations() {
+    for (name, src) in [
+        ("blade", BLADE),
+        ("loft", LOFT),
+        ("sleeve", SLEEVE),
+        ("torus", TORUS),
+    ] {
+        let mut doc = Design::default();
+        doc.edit(
+            0,
+            &json!({"op":"load","nodes":nodes(src)}).to_string(),
+            false,
+        )
+        .unwrap();
+        let step = doc.step().unwrap();
+        let data = Design::import_step(&step).unwrap_or_else(|e| panic!("{name}: {e}"));
+        doc.edit(
+            1,
+            &json!({"op":"load","nodes":nodes(&data)}).to_string(),
+            false,
+        )
+        .unwrap();
+        assert_eq!(doc.step().unwrap(), step);
+        for bad in [
+            step.replacen("PCURVE(", "LINE(", 1),
+            step.replacen(".PCURVE_S1.", ".CURVE_3D.", 1),
+            step.replacen("VERTEX_POINT(", "EDGE_CURVE(", 1),
+        ] {
+            assert!(Design::import_step(&bad).is_err());
+        }
+    }
+}
+
+#[test]
+fn curved_handle_edits_and_placed_queries() {
+    let mut doc = Design::default();
+    let mut src = nodes(BLADE);
+    src[0]["pose"] = json!({"x":2,"y":-3,"yaw":90});
+    doc.edit(0, &json!({"op":"load","nodes":src}).to_string(), false)
+        .unwrap();
+    let before = doc.step().unwrap();
+    let eval = |d: &Design, uv: [f64; 2]| -> P {
+        let value: Value = serde_json::from_str(
+            &d.surface_query(1, &json!({"op":"evaluate","uv":uv}).to_string())
+                .unwrap(),
+        )
+        .unwrap();
+        serde_json::from_value(value["point"].clone()).unwrap()
+    };
+    assert!(norm(sub(eval(&doc, [0.5, 0.5]), [2., 37., 10.])) < 1e-9);
+    assert!(eval(&doc, [0.65, 0.5])[2].is_finite());
+    let field = |value: f64| {
+        json!({"op":"set","id":1,"field":"/feature/surface/trims/0/handles/0/2","value":value})
+            .to_string()
+    };
+    assert!(doc.edit(1, &field(0.), false).is_err());
+    assert!(doc.edit(1,r#"{"op":"trim","id":1,"loop_id":1,"points":[[0.1,0.1],[0.2,0.1],[0.2,0.2]],"handles":[null]}"#,false).is_err());
+    assert_eq!(doc.step().unwrap(), before);
+    doc.edit(1, &field(0.8), true).unwrap();
+    doc.edit(1, &field(0.8), false).unwrap();
+    assert_ne!(doc.step().unwrap(), before);
+    let changed = before
+        .replace("#15=", "#99999=")
+        .replace(",#15)", ",#99999)");
+    let restored = Design::import_step(&changed).unwrap();
+    doc.edit(
+        2,
+        &json!({"op":"load","nodes":nodes(&restored)}).to_string(),
+        false,
+    )
+    .unwrap();
+    assert!(norm(sub(eval(&doc, [0.5, 0.5]), [2., 37., 10.])) < 1e-9);
 }

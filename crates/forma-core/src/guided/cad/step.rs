@@ -27,14 +27,14 @@ impl Placement {
     }
 }
 
-struct File {
-    text: String,
-    last: usize,
+pub(crate) struct File {
+    pub(crate) text: String,
+    pub(crate) last: usize,
     placement: Option<Placement>,
 }
 
 impl File {
-    fn add(&mut self, entity: String) -> String {
+    pub(crate) fn add(&mut self, entity: String) -> String {
         self.last += 1;
         writeln!(self.text, "#{}={entity};", self.last).unwrap();
         format!("#{}", self.last)
@@ -50,7 +50,7 @@ impl File {
     }
 }
 
-fn header(id: &str) -> File {
+pub(crate) fn header(id: &str) -> File {
     // Fixed exchange timestamp keeps retries byte-identical across platforms.
     File {
         last: 14,
@@ -228,6 +228,7 @@ mod spatial;
 pub(crate) use planar::workbench;
 
 mod analytic;
+pub(crate) use analytic::knots;
 pub(crate) use planar::mixed;
 
 /// Verify incidence and count connected material shells before committing edits.

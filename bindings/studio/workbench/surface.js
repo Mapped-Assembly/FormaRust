@@ -7,7 +7,13 @@ export function sheet(name = 'Sleeve') {
   const { sin, cos } = Math;
   const round = (a) => Math.round(a * 1e6) / 1e6;
   const s = { u: periodic, v: end, tolerance_mm: 0.35, trims: [] };
-  if (name === 'Torus') {
+  if (name === 'Blade') {
+    s.u = structuredClone(end);
+    s.net = [0, 1, 2].map((i) => [0, 1, 2].map((j) =>
+      [40 * i, (12 - 3 * i) * (j - 1), 8 * i + 3 * (i - 1) * (j - 1) + (j === 1 ? 4 : 0), i === 1 ? 0.75 : 1]));
+    s.trims.push({ id: 1, points: [[0.85, 0.5], [0.75, 0.7], [0.65, 0.5], [0.75, 0.3]],
+      handles: [[0.85, 0.7], [0.65, 0.7], [0.65, 0.3], [0.85, 0.3]].map(([x, y]) => [x, y, Math.SQRT1_2]) });
+  } else if (name === 'Torus') {
     s.v = structuredClone(periodic);
     s.net = ring((u) => ring((v) => {
       const r = 18 + 6 * cos(v);
@@ -27,14 +33,14 @@ export function sheet(name = 'Sleeve') {
   return s;
 }
 
-export function sheetEditor({ pad, feature, display, create, field, element, button, dimensions }) {
+export function sheetEditor({ pad, feature, display, create, field, element, button, dimensions, query }) {
   let shape = feature.surface;
   const root = '/feature/surface';
   const dirty = () => { pad.dataset.dirty = '1'; };
   if (create) {
     const presets = element('select', element('label', pad, 'Starting sheet'));
     presets.id = 'wb-sheet-preset';
-    for (const choice of ['Sleeve', 'Torus', 'Loft']) element('option', presets, choice);
+    for (const choice of ['Sleeve', 'Torus', 'Loft', 'Blade']) element('option', presets, choice);
     presets.onchange = () => {
       feature.surface = shape = sheet(presets.value);
       controls();
@@ -55,7 +61,7 @@ export function sheetEditor({ pad, feature, display, create, field, element, but
       info.id = 'wb-sheet-report';
       info.dataset.result = JSON.stringify({ ...display, mesh: undefined, triangles: display.mesh.length });
     }
-    element('small', content, 'Drag a point or edit its U and V values. Apply to rebuild. A loop may extend past 1 across a periodic seam.');
+    element('small', content, 'Drag orange vertices or blue curve controls. Apply to rebuild. A loop may extend past 1 across a periodic seam.');
     const map = element('canvas', content);
     map.width = 480;
     map.height = 320;
@@ -86,16 +92,26 @@ export function sheetEditor({ pad, feature, display, create, field, element, but
         for (const du of shape.u.periodic ? [-1, 0, 1] : [0])
           for (const dv of shape.v.periodic ? [-1, 0, 1] : [0]) {
             ctx.beginPath();
-            for (const pt of trim.points) {
+            trim.points.forEach((pt, j) => {
               const x = (pt[0] + du) * 480, y = (1 - pt[1] - dv) * 320;
               ctx.lineTo(x, y);
               handles.push({ pt, du, dv, x, y });
-            }
+              const control = trim.handles?.[j];
+              if (!control) return;
+              const q = trim.points[(j + 1) % trim.points.length];
+              const [u, v, w] = control;
+              handles.push({ pt: control, du, dv, x: (u + du) * 480, y: (1 - v - dv) * 320, control: true });
+              for (let i = 1; i < 32; i++) {
+                const t = i / 32, a = (1 - t) ** 2, b = 2 * w * t * (1 - t), c = t ** 2;
+                const pos = (k) => (a * pt[k] + b * control[k] + c * q[k]) / (a + b + c);
+                ctx.lineTo((pos(0) + du) * 480, (1 - pos(1) - dv) * 320);
+              }
+            });
             ctx.closePath(); ctx.fill(); ctx.stroke();
           }
       }
-      ctx.fillStyle = '#ffe2b6';
-      for (const { x, y } of handles) {
+      for (const { x, y, control } of handles) {
+        ctx.fillStyle = control ? '#81c2ff' : '#ffe2b6';
         ctx.beginPath(); ctx.arc(x, y, 8, 0, 2 * Math.PI); ctx.fill();
       }
       ctx.font = '18px monospace';
@@ -122,7 +138,7 @@ export function sheetEditor({ pad, feature, display, create, field, element, but
       for (const [axis, k] of [['u', 0], ['v', 1]]) {
         const delta = Math.floor(trim.points[0][k]);
         if (shape[axis].periodic && delta && Number.isFinite(delta))
-          for (const point of trim.points) point[k] -= delta;
+          for (const point of [...trim.points, ...(trim.handles || [])]) if (point) point[k] -= delta;
       }
     }
     map.onlostpointercapture = () => {
@@ -142,14 +158,38 @@ export function sheetEditor({ pad, feature, display, create, field, element, but
           const path = root + '/trims/' + i + '/points/' + j;
           field(box, pt, '0', path, (j + 1) + ' · U');
           field(box, pt, '1', path, (j + 1) + ' · V');
+          const handle = trim.handles?.[j];
+          const q = trim.points[(j + 1) % trim.points.length];
+          if (handle) {
+            const prefix = root + '/trims/' + i + '/handles/' + j;
+            ['Control U', 'Control V', 'Arc weight'].forEach((label, k) => field(box, handle, String(k), prefix, label));
+          }
+          button(box, handle ? 'Straighten edge' : 'Curve edge', () => {
+            trim.handles ??= trim.points.map(() => null);
+            trim.handles[j] = handle ? null : [(pt[0] + q[0]) / 2 - (q[1] - pt[1]) / 4,
+              (pt[1] + q[1]) / 2 + (q[0] - pt[0]) / 4, 1];
+            dirty(); loops(trim.id);
+          });
           const actions = element('div', box, '', 'actions');
           button(actions, 'Insert after', () => {
-            const q = trim.points[(j + 1) % trim.points.length];
-            trim.points.splice(j + 1, 0, pt.map((v, k) => (v + q[k]) / 2));
+            if (handle) {
+              // Split in homogeneous coordinates, then normalize both endpoint weights.
+              const w = handle[2];
+              const half = (p) => [...p.map((v, k) => (v + w * handle[k]) / (1 + w)), Math.sqrt((1 + w) / 2)];
+              trim.handles.splice(j, 1, half(pt), half(q));
+              trim.points.splice(j + 1, 0, pt.map((v, k) => (v + 2 * w * handle[k] + q[k]) / (2 + 2 * w)));
+            } else {
+              trim.points.splice(j + 1, 0, pt.map((v, k) => (v + q[k]) / 2));
+              trim.handles?.splice(j + 1, 0, null);
+            }
             dirty(); loops(trim.id);
           });
           button(actions, 'Remove', () => {
             trim.points.splice(j, 1);
+            if (trim.handles) {
+              trim.handles.splice(j, 1);
+              trim.handles[(j || trim.points.length) - 1] = null;
+            }
             if (j === 0) rebase(trim);
             dirty(); loops(trim.id);
           }).disabled = trim.points.length <= 3;
@@ -167,6 +207,47 @@ export function sheetEditor({ pad, feature, display, create, field, element, but
       shape.trims.push({ id, points: [[x, y], [x + 0.12, y], [x + 0.12, y + 0.11], [x, y + 0.11]] });
       dirty(); loops(id);
     }).id = 'wb-add-opening';
+    if (!create) {
+      const panel = element('details', content);
+      panel.id = 'wb-query';
+      element('summary', panel, 'Evaluate or probe surface');
+      const select = element('select', panel);
+      for (const [op, title] of [['evaluate', 'Evaluate UV'], ['project', 'Project XYZ'], ['intersect', 'Intersect Bézier']])
+        element('option', select, title).value = op;
+      const help = element('small', panel);
+      const input = element('textarea', panel);
+      input.setAttribute('aria-label', 'Surface query coordinates');
+      const output = element('small', panel);
+      output.id = 'wb-query-result';
+      output.style.whiteSpace = 'pre-wrap';
+      const clear = () => { output.textContent = ''; delete output.dataset.result; };
+      select.onchange = () => {
+        clear();
+        [help.textContent, input.value] = {
+          evaluate: ['Normalized [U,V]', '[0.5,0.5]'],
+          project: ['World [X,Y,Z] in mm', '[40,0,12]'],
+          intersect: ['2–4 XYZ control points in mm', '[[40,-4.5,6],[40,0,16],[40,4.5,6]]'],
+        }[select.value];
+      };
+      select.onchange();
+      input.oninput = clear;
+      button(panel, 'Run query', () => {
+        clear();
+        try {
+          const op = select.value;
+          const key = { evaluate: 'uv', project: 'point', intersect: 'controls' }[op];
+          const result = query({ op, [key]: JSON.parse(input.value) });
+          output.dataset.result = JSON.stringify(result);
+          const fmt = (p) => p.map((x) => +x.toFixed(5)).join(', ');
+          output.textContent = [result].flat().map((r) => [
+            'XYZ ' + fmt(r.point), 'UV ' + fmt(r.uv), 'Normal ' + fmt(r.normal),
+            ...(r.distance_mm != null ? ['Distance ' + r.distance_mm.toFixed(6) + ' mm'] : []),
+            ...(r.t != null ? ['t = ' + r.t.toFixed(7)] : []),
+          ].join('\n')).join('\n\n') || 'No intersections found';
+        } catch (error) { output.textContent = String(error); }
+      }).id = 'wb-query-run';
+      panel.oninput = (event) => event.stopPropagation();
+    }
     const net = element('details', content);
     element('summary', net, 'Control net · ' + shape.net.length + ' × ' + shape.net[0].length);
     shape.net.forEach((row, i) => row.forEach((pt, j) => {

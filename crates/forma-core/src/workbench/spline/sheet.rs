@@ -1,34 +1,41 @@
 //! Open rational surfaces. Keep the authored control net and trim curves
 //! independent of the display mesh and out of the solid model.
 use super::*;
+mod compose;
+mod curve;
+mod exchange;
+pub(in crate::workbench) use exchange::write;
 mod domain;
+mod query;
 mod tessellate;
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(in crate::workbench) struct Axis {
-    degree: usize,
-    knots: Vec<f64>,
+    pub(in crate::workbench) degree: usize,
+    pub(in crate::workbench) knots: Vec<f64>,
     #[serde(default)]
-    periodic: bool,
+    pub(in crate::workbench) periodic: bool,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(in crate::workbench) struct Trim {
-    id: Id,
-    points: Vec<[f64; 2]>,
+    pub(in crate::workbench) id: Id,
+    pub(in crate::workbench) points: Vec<[f64; 2]>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(in crate::workbench) handles: Vec<Option<P>>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(in crate::workbench) struct Surface {
-    u: Axis,
-    v: Axis,
-    net: Vec<Vec<[f64; 4]>>,
-    tolerance_mm: f64,
+    pub(in crate::workbench) u: Axis,
+    pub(in crate::workbench) v: Axis,
+    pub(in crate::workbench) net: Vec<Vec<[f64; 4]>>,
+    pub(in crate::workbench) tolerance_mm: f64,
     #[serde(default)]
-    trims: Vec<Trim>,
+    pub(in crate::workbench) trims: Vec<Trim>,
 }
 
 #[derive(Serialize)]
@@ -83,11 +90,26 @@ impl Axis {
 }
 
 impl Surface {
-    pub(in crate::workbench) fn trim(&mut self, id: Id, points: Option<Vec<[f64; 2]>>) -> R<()> {
+    pub(in crate::workbench) fn trim(
+        &mut self,
+        id: Id,
+        points: Option<Vec<[f64; 2]>>,
+        handles: Vec<Option<P>>,
+    ) -> R<()> {
         let slot = self.trims.iter().position(|t| t.id == id);
         match (points, slot) {
-            (Some(points), Some(i)) => self.trims[i].points = points,
-            (Some(points), None) => self.trims.push(Trim { id, points }),
+            (Some(points), Some(i)) => {
+                self.trims[i] = Trim {
+                    id,
+                    points,
+                    handles,
+                }
+            }
+            (Some(points), None) => self.trims.push(Trim {
+                id,
+                points,
+                handles,
+            }),
             (None, Some(i)) => {
                 self.trims.remove(i);
             }
@@ -126,15 +148,25 @@ impl Surface {
         })
     }
 
+    fn world_patch(&self, pose: Pose) -> R<Patch> {
+        let mut patch = self.patch()?;
+        for pole in patch.net.iter_mut().flatten() {
+            let [x, y, z, w] = *pole;
+            let [x, y, z] = add(rotate([x, y, z], pose), [pose.x, pose.y, pose.z]);
+            *pole = [x, y, z, w];
+        }
+        Ok(patch)
+    }
     pub(in crate::workbench) fn display(&self, id: Id, pose: Pose) -> R<Display> {
         if !matches!(pose.mate, Mate::Free) || pose.parent != 0 {
             return Err("A sheet supports free placement only".into());
         }
         let patch = self.patch()?;
         let periodic = [self.u.periodic, self.v.periodic];
-        let initial = domain::triangles(&patch, periodic, &self.trims)?;
+        let trims = self.flatten(&patch)?;
+        let initial = domain::triangles(&patch, periodic, &trims)?;
         let (mut mesh, sampled_error_mm, boundary_edges, seam_edges) =
-            tessellate::refine(&patch, periodic, initial, self.tolerance_mm, &self.trims)?;
+            tessellate::refine(&patch, periodic, initial, self.tolerance_mm, &trims)?;
         for p in mesh.iter_mut().flatten() {
             *p = add(rotate(*p, pose), [pose.x, pose.y, pose.z]);
             if p.iter().any(|x| !x.is_finite() || x.abs() > 1e6) {

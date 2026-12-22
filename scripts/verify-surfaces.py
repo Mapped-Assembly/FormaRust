@@ -14,22 +14,22 @@ from typing import Any
 from playwright.sync_api import sync_playwright
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "surface177"
-CASES = ("sleeve", "torus", "loft")
+CASES = ("sleeve", "torus", "loft", "blade")
 BUDGETS = (0.35, 0.09)
 
 
 def measurements(log: Path) -> dict[tuple[str, float], tuple[int, float, int, int]]:
-    """Read the six native measurements from a successful uncaptured test run."""
+    """Read the native measurements from a successful uncaptured test run."""
     text = log.read_text()
     assert "test result: ok." in text
-    rows = re.findall(r"sheet177 (\w+) ([\d.]+) (\d+) ([\d.e+-]+) (\d+) (\d+)", text)
+    rows = re.findall(r"(?:sheet|blade)177 (\w+) ([\d.]+) (\d+) ([\d.e+-]+) (\d+) (\d+)", text)
     result = {(name, float(tol)): (int(n), float(err), int(boundary), int(seam))
               for name, tol, n, err, boundary, seam in rows}
     assert len(rows) == len(result) == len(CASES) * len(BUDGETS)
     return result
 
 
-def exercise(html: Path, log: Path) -> None:
+def exercise(html: Path, log: Path, native_step: Path) -> None:
     """Validate the Rust/Wasm reports and edit a periodic sheet in the browser."""
     expected = measurements(log)
     assert not any(find_spec(name) for name in ("formacad", "opencad", "OCP", "cadquery"))
@@ -70,6 +70,26 @@ def exercise(html: Path, log: Path) -> None:
             page.click("#wb-apply")
             status(rejected)
 
+        def step(name: str) -> Path:
+            """Export the current sheet with the real STEP download button."""
+            with page.expect_download() as event:
+                page.click("#wb-step")
+            path = Path(tmp) / name
+            event.value.save_as(path)
+            return path
+
+        def query(op: str, coordinates: list[Any]) -> Any:
+            """Run a read-only query on the committed document from Studio."""
+            if not page.is_visible("#wb-query-run"):
+                page.click("#wb-query summary")
+            revision = page.inner_text("#wb-rev")
+            page.select_option("#wb-query select", op)
+            page.fill("#wb-query textarea", json.dumps(coordinates))
+            page.click("#wb-query-run")
+            result = page.get_attribute("#wb-query-result", "data-result")
+            assert result and page.inner_text("#wb-rev") == revision, page.inner_text("#wb-query-result")
+            return json.loads(result)
+
         results = []
         for name in CASES:
             load(FIXTURES / f"{name}.json")
@@ -83,7 +103,60 @@ def exercise(html: Path, log: Path) -> None:
                 assert math.isclose(data["sampled_error_mm"], err, abs_tol=1e-9) and err <= tol
                 results.append(dict(case=name, tolerance_mm=tol, triangles=n, boundary_edges=boundary,
                                     seam_edges=seam, sampled_error_mm=round(err, 9)))
-            assert page.is_disabled("#wb-step") and page.is_disabled("#wb-simulate")
+            assert page.is_enabled("#wb-step") and page.is_disabled("#wb-simulate")
+            exported = step(f"{name}.step")
+            assert exported.read_bytes() == (native_step / exported.name).read_bytes(), name
+            load(exported)
+            assert step("reopened.step").read_bytes() == exported.read_bytes(), name
+
+        # Perturb only the lifted 3D edge, leaving the surface and UV
+        # controls intact. Rejection must preserve the previous document.
+        text = exported.read_text()
+        pole = re.search(r"B_SPLINE_CURVE\(\d+,\((#\d+),", text)
+        assert pole
+        corrupted, changes = re.subn(
+            rf"(?m)^({pole[1]}=CARTESIAN_POINT\(''\,\()[^,]+", r"\g<1>999.0", text)
+        assert changes == 1
+        bad_file = Path(tmp) / "inconsistent.step"
+        bad_file.write_text(corrupted)
+        rev = page.inner_text("#wb-rev")
+        page.set_input_files("#wb-file", bad_file)
+        page.wait_for_selector("#wb-status.bad")
+        assert page.inner_text("#wb-rev") == rev
+        assert step("retained.step").read_bytes() == exported.read_bytes()
+        center = query("evaluate", [.5, .5])
+        assert math.dist(center["point"], [40, 0, 10]) < 1e-8
+        target = [40-2/math.sqrt(26), 0, 10+10/math.sqrt(26)]
+        projected = query("project", target)
+        assert math.dist(projected["point"], [40, 0, 10]) < 1e-7
+        assert abs(projected["distance_mm"] - 2) < 1e-9
+        hits = query("intersect", [[40, -4.5, 6], [40, 0, 16], [40, 4.5, 6]])
+        assert len(hits) == 2
+        for hit, side in zip(hits, (-1, 1)):
+            assert abs(hit["t"] - .5 - side/math.sqrt(18)) < 1e-8
+        assert query("intersect", [[62, 0, -10], [62, 0, 40]]) == []
+        # Changing the rational control weight changes the opening, and an
+        # invalid weight must not replace the committed shape.
+        loop = page.locator('details[data-trim="1"]')
+        loop.locator("summary").click()
+        weight = '[data-field="/feature/surface/trims/0/handles/0/2"]'
+        page.fill(weight, "0")
+        apply(rejected=True)
+        assert step("invalid.step").read_bytes() == exported.read_bytes()
+        page.fill(weight, "0.8")
+        apply()
+        assert step("edited.step").read_bytes() != exported.read_bytes()
+        page.click("#wb-undo")
+        assert step("restored.step").read_bytes() == exported.read_bytes()
+        loop.locator("summary").click()
+        loop.get_by_text("Insert after", exact=True).first.click()
+        apply()
+        split = save("split.json")["trims"][0]
+        assert len(split["handles"]) == len(split["points"]) == 5
+        u, v = split["points"][1]
+        assert abs(math.hypot((u-.75)/.1, (v-.5)/.2)-1) < 1e-10
+        load(step("split.step"))
+        assert save("reopened-split.json")["trims"][0] == split
 
         page.click("#wb-new")
         page.locator(".wb-ribbon").get_by_role("button", name="Surface", exact=True).click()
@@ -130,14 +203,19 @@ def exercise(html: Path, log: Path) -> None:
         assert not errors, errors
         print(json.dumps(dict(chromium=version, network_attempts=0, page_errors=0,
                               wrapped_drag=True, undo_redo=True, reopen=True, rollback=True,
-                              insert_vertex=True, add_delete_loop=True, native_wasm=results), indent=2))
+                              insert_vertex=True, add_delete_loop=True, curved_split=True,
+                              invalid_arc_rollback=True, corrupt_step_rollback=True, step_roundtrip=list(CASES),
+                              native_step_bytes_match=True, projected_distance_mm=projected["distance_mm"],
+                              intersection_parameters=[hit["t"] for hit in hits], through_hole_hits=0,
+                              native_wasm=results), indent=2))
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("html", type=Path)
     parser.add_argument("native_log", type=Path)
+    parser.add_argument("native_step", type=Path)
     args = parser.parse_args()
     if not __debug__:
         raise ValueError("Enable assertions")
-    exercise(args.html, args.native_log)
+    exercise(args.html, args.native_log, args.native_step)
