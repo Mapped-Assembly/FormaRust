@@ -1,7 +1,7 @@
 import layout from './layout.html';
 import style from './style.css';
 import { viewport } from './view.js';
-import { bearing, cover, fourBar, freeform, manifold } from './example.js';
+import { bearing, clevis, cover, fourBar, freeform, manifold, splinePair, threeAxis } from './example.js';
 
 const label = (k) => k[0].toUpperCase() + k.slice(1);
 const round = (x) => Math.round(x * 1000000) / 1000000;
@@ -523,7 +523,9 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
         'small',
         pad,
         [
-          info.quality === 'bounded'
+          info.quality === 'fitted'
+            ? 'Fitted NURBS · ' + info.trim_loops + ' trim loop(s) · target 0.000001 mm'
+            : info.quality === 'bounded'
             ? 'Bounded trims ≤ ' + info.trim_tolerance_mm + ' mm'
             : label(info.quality),
           info.status,
@@ -543,7 +545,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
           ' mm³ · ' +
           (b.analytic_volume != null
             ? 'analytic'
-            : b.boolean_result?.quality === 'bounded'
+            : ['bounded', 'fitted'].includes(b.boolean_result?.quality)
               ? 'integrated volume'
               : b.spline_step
                 ? 'mesh volume · NURBS STEP'
@@ -1031,6 +1033,27 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
     $('motion').value = 'inspection';
     commit({ op: 'load', nodes: bearing() }, 0, true);
   };
+  $('spline-pair').onclick = () => {
+    if (commit({ op: 'load', nodes: splinePair() }, 0, true)) {
+      $('motion').value = 'inspection';
+      autosave();
+      note('Spline pair · switch Union to Cut to see just the material above the second surface.');
+    }
+  };
+  $('clevis').onclick = () => {
+    if (commit({ op: 'load', nodes: clevis() }, 0, true)) {
+      $('motion').value = 'inspection';
+      autosave();
+      note('Clevis · set Pin holes to intersection to see the material removed from each arm.');
+    }
+  };
+  $('junction').onclick = () => {
+    if (commit({ op: 'load', nodes: threeAxis() }, 0, true)) {
+      $('motion').value = 'inspection';
+      autosave();
+      note('3-axis block · edit Y bore radius to change the intersection of the three passages.');
+    }
+  };
   $('manifold').onclick = () => {
     if (commit({ op: 'load', nodes: manifold() }, 0, true)) {
       $('motion').value = 'inspection';
@@ -1055,7 +1078,9 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
     try {
       save('Workbench.step', doc.step());
       note(
-        state.scene.bodies.every((b) => b.analytic_volume != null || b.spline_step)
+        state.scene.bodies.some((b) => b.boolean_result?.quality === 'fitted')
+          ? 'Exported STEP in mm · includes fitted NURBS trims'
+          : state.scene.bodies.every((b) => b.analytic_volume != null || b.spline_step)
           ? 'Exported exact surfaces in mm'
           : state.scene.bodies.every(
                 (b) =>

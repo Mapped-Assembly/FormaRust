@@ -397,3 +397,19 @@ pub(super) fn fillet(r: &Region, radius: f64, corner: usize) -> R<Region> {
     validate(&result)?;
     Ok(result)
 }
+
+pub(super) fn contact(a: &Region, b: &Region) -> bool {
+    for &e in a.iter().flatten() {
+        for &f in b.iter().flatten() {
+            if e.param(f.a).is_some()
+                || f.param(e.a).is_some()
+                || e.hits(f)
+                    .iter()
+                    .any(|&p| e.param(p).is_some() && f.param(p).is_some())
+            {
+                return true;
+            }
+        }
+    }
+    a.iter().any(|w| contains(b, w[0].a)) || b.iter().any(|w| contains(a, w[0].a))
+}

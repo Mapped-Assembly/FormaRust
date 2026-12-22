@@ -44,26 +44,7 @@ pub(super) fn emit(file: &mut File, s: &Boundary, id: u32) -> Vec<String> {
                         file.add(format!("ELLIPSE('',{frame},{r:.16E},{minor:.16E})"))
                     }
                 }
-                Curve::Cubic(net) => {
-                    let points = net
-                        .iter()
-                        .map(|&p| file.point(p))
-                        .collect::<Vec<_>>()
-                        .join(",");
-                    let n = (net.len() - 1) / 3;
-                    let mult = (0..=n)
-                        .map(|i| if i == 0 || i == n { "4" } else { "3" })
-                        .collect::<Vec<_>>()
-                        .join(",");
-                    let knots = (0..=n)
-                        .map(|i| format!("{i}."))
-                        .collect::<Vec<_>>()
-                        .join(",");
-                    file.add(format!(
-                        "B_SPLINE_CURVE_WITH_KNOTS('',3,({points}),.UNSPECIFIED.,.F.,.F.,\
-                    ({mult}),({knots}),.UNSPECIFIED.)"
-                    ))
-                }
+                Curve::Cubic(net) => cubic(file, net),
             };
             file.add(format!(
                 "EDGE_CURVE('',{},{},{geometry},.T.)",
@@ -138,4 +119,25 @@ pub(super) fn emit(file: &mut File, s: &Boundary, id: u32) -> Vec<String> {
             }
         })
         .collect()
+}
+
+pub(super) fn cubic(file: &mut File, net: &[Point]) -> String {
+    let points = net
+        .iter()
+        .map(|&p| file.point(p))
+        .collect::<Vec<_>>()
+        .join(",");
+    let n = (net.len() - 1) / 3;
+    let mult = (0..=n)
+        .map(|i| if i == 0 || i == n { "4" } else { "3" })
+        .collect::<Vec<_>>()
+        .join(",");
+    let knots = (0..=n)
+        .map(|i| format!("{i}."))
+        .collect::<Vec<_>>()
+        .join(",");
+    file.add(format!(
+        "B_SPLINE_CURVE_WITH_KNOTS('',3,({points}),.UNSPECIFIED.,.F.,.F.,\
+                    ({mult}),({knots}),.UNSPECIFIED.)"
+    ))
 }

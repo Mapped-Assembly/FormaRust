@@ -152,6 +152,46 @@ impl Solid {
         self.axes = self.axes.map(|p| transform(rot, p));
         self.origin = add(transform(rot, self.origin), delta)
     }
+    // When the regularized overlap is empty, test the closures of the
+    // finite sections. Include cap, edge and vertex contact, even at a
+    // shared station where neither open interval overlaps the other.
+    pub(super) fn contacts(&self, b: &Self) -> bool {
+        if !self.parallel(b) {
+            return false;
+        }
+        let local = |p| self.axes.map(|u| dot(u, sub(b.world(p), self.origin)));
+        let flat = |p| {
+            let [x, y, _] = local(p);
+            [x, y, 0.]
+        };
+        let flip = dot(self.axes[2], b.axes[2]) < 0.;
+        for layer in &b.layers {
+            let [u, v] = [layer.lo, layer.hi].map(|z| local([0., 0., z])[2]);
+            let projected: Region = layer
+                .loops
+                .iter()
+                .map(|w| {
+                    w.iter()
+                        .map(|e| Edge {
+                            a: flat(e.a),
+                            b: flat(e.b),
+                            center: e.center.map(flat),
+                            ccw: e.ccw ^ flip,
+                        })
+                        .collect()
+                })
+                .collect();
+            for l in &self.layers {
+                if l.hi < u.min(v) - EPS || l.lo > u.max(v) + EPS {
+                    continue;
+                }
+                if region::contact(&l.loops, &projected) {
+                    return true;
+                }
+            }
+        }
+        false
+    }
     pub(super) fn boolean(&self, b: &Self, mode: Mode) -> R<Self> {
         if !self.parallel(b) {
             if self.transverse(b.axes[2]) {

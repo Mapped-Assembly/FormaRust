@@ -165,6 +165,8 @@ struct Body {
     spline_step: bool,
     #[serde(skip)]
     patch: Option<(spline::Skin, kernel::Solid)>,
+    #[serde(skip)]
+    program: Option<spline::intersection::arrange::Program>,
     analytic_volume: Option<f64>,
     blend_edges: Vec<(usize, P, P)>,
     id: Id,
@@ -265,6 +267,7 @@ fn build(nodes: &[Node]) -> R<Scene> {
         let mut shape = None;
         let mut spatial = None;
         let mut patch = None;
+        let mut program = None;
         let mut frame = BASIS;
         let mut mesh = match &node.feature {
             Kind::Assembly { .. } => {
@@ -274,9 +277,34 @@ fn build(nodes: &[Node]) -> R<Scene> {
                 continue;
             }
             Kind::Nurbs { patch: roof } => {
-                let m = roof.mesh()?;
-                patch = Some((spline::Skin::Roof(roof.clone()), roof.stock()?));
-                m
+                let sweep = roof.sweep();
+                if roof.net.len() >= 4
+                    && roof.net.first() == roof.net.last()
+                    && roof.u.degree >= 2
+                    && !matches!(sweep, Ok(Some(_)))
+                {
+                    let history = spline::intersection::arrange::Program::wrapped(roof, id)?;
+                    let pair = history.solve()?;
+                    let m = spline::intersection::mesh(&pair, 40)?;
+                    patch = Some(pair);
+                    program = Some(history);
+                    m
+                } else if let Some(solid) = sweep? {
+                    frame = solid.axes;
+                    let m = solid.mesh()?;
+                    shape = Some(solid);
+                    m
+                } else {
+                    let m = roof.mesh()?;
+                    let stock = roof.stock()?;
+                    if !roof.level_rim() {
+                        for &e in stock.layers[0].loops.iter().flatten() {
+                            spline::intersection::window::rim(roof, e)?;
+                        }
+                    }
+                    patch = Some((spline::Skin::Roof(roof.clone()), stock));
+                    m
+                }
             }
             Kind::Imported { layers } => {
                 let solid = kernel::Solid::new(layers.clone())?;
@@ -439,46 +467,62 @@ fn build(nodes: &[Node]) -> R<Scene> {
                 exact,
                 preview_steps,
             } => {
+                const UNAVAILABLE: &str =
+                    "Exact Boolean unavailable for these surfaces or orientations";
                 if left == right {
                     return Err("Choose two different solids".into());
                 }
                 frame = body(left)?.frame;
                 used.extend([*left, *right]);
                 let (a, b) = (body(left)?, body(right)?);
-                match (&a.shape, &b.shape) {
-                    (Some(x), Some(y)) if x.compatible(y) => {
-                        let solid = x.boolean(y, *mode).map_err(|e| {
-                            if e == "Boolean has no solid volume" {
-                                "Empty Boolean result (disjoint, touching or fully removed)"
-                                    .to_string()
-                            } else {
-                                e
-                            }
-                        })?;
-                        let m = solid.mesh()?;
-                        shape = Some(solid);
-                        m
-                    }
-                    _ => match spatial::boolean(a, b, *mode, *exact) {
-                        Ok(s) => {
-                            if preview_steps.is_some_and(|n| !(4..=64).contains(&n)) {
-                                return Err("Use 4–64 Boolean preview steps".into());
-                            }
-                            let m = s.mesh(24)?;
-                            spatial = Some(s);
+                if preview_steps.is_some_and(|n| !(4..=64).contains(&n)) {
+                    return Err("Use 4–64 Boolean preview steps".into());
+                }
+                let simple = spline::intersection::boolean(a, b, *mode, *exact);
+                if a.patch.is_some() || b.patch.is_some() {
+                    program = spline::intersection::arrange::Program::join(a, b, *mode).ok();
+                }
+                let result = match simple {
+                    Some(Ok(pair)) => Some(Ok(pair)),
+                    other if *exact || program.is_none() => other,
+                    Some(Err(e)) if e.starts_with("Empty") => Some(Err(e)),
+                    _ => program.as_ref().map(|p| p.solve()),
+                };
+                if let Some(result) = result {
+                    let pair = result?;
+                    let m = spline::intersection::mesh(&pair, 40)?;
+                    patch = Some(pair);
+                    m
+                } else {
+                    match (&a.shape, &b.shape) {
+                        (Some(x), Some(y)) if x.compatible(y) => {
+                            let solid = x.boolean(y, *mode).map_err(|e| {
+                                if e == "Boolean has no solid volume" {
+                                    "Empty Boolean result (disjoint, touching or fully removed)"
+                                        .to_string()
+                                } else {
+                                    e
+                                }
+                            })?;
+                            let m = solid.mesh()?;
+                            shape = Some(solid);
                             m
                         }
-                        Err(e) if e == "Unsupported spatial Boolean" && !exact => {
-                            boolean(&a.mesh, &b.mesh, *mode)?
-                        }
-                        Err(e) if e == "Unsupported spatial Boolean" => {
-                            return Err(
-                                "Exact Boolean unavailable for these surfaces or orientations"
-                                    .into(),
-                            )
-                        }
-                        Err(e) => return Err(e),
-                    },
+                        _ => match spatial::boolean(a, b, *mode, *exact) {
+                            Ok(s) => {
+                                let m = s.mesh(24)?;
+                                spatial = Some(s);
+                                m
+                            }
+                            Err(e) if e == "Unsupported spatial Boolean" && !exact => {
+                                boolean(&a.mesh, &b.mesh, *mode)?
+                            }
+                            Err(e) if e == "Unsupported spatial Boolean" => {
+                                return Err(UNAVAILABLE.into())
+                            }
+                            Err(e) => return Err(e),
+                        },
+                    }
                 }
             }
             k => {
@@ -488,7 +532,9 @@ fn build(nodes: &[Node]) -> R<Scene> {
                 continue;
             }
         };
-        if mesh.is_empty() || volume(&mesh) <= EPS {
+        // A linear sewing tolerance is not a minimum volume in mm³.
+        // Spatial shells already passed signed integration and incidence checks.
+        if mesh.is_empty() || volume(&mesh) <= if spatial.is_some() { 0. } else { EPS } {
             return Err(format!("Feature {id} has no positive volume"));
         }
         count += mesh.len();
@@ -498,6 +544,10 @@ fn build(nodes: &[Node]) -> R<Scene> {
         let input = frame;
         let anchor = mesh[0][0];
         frame = place(&mut mesh, node.pose, &bodies, frame)?;
+        if let Some(p) = program.as_mut() {
+            let rotate = |p| map(frame, input.map(|u| dot(p, u)));
+            p.align(BASIS.map(rotate), sub(mesh[0][0], rotate(anchor)));
+        }
         if let Some(s) = spatial.as_mut() {
             let rotate = |p| map(frame, input.map(|u| dot(p, u)));
             s.align(BASIS.map(rotate), sub(mesh[0][0], rotate(anchor)));
@@ -535,7 +585,10 @@ fn build(nodes: &[Node]) -> R<Scene> {
                     Mode::Cut => a - v,
                     Mode::Intersect => v,
                 };
-                if common.abs() < 1e-10 * (a + b) && (mode == Mode::Cut || n > 1) {
+                if (mode == Mode::Cut || n > 1) && common.abs() < 64. * f64::EPSILON * (a + b) {
+                    if spatial::touching(&bodies[&left], &bodies[&right]) {
+                        return "touching";
+                    }
                     "disjoint"
                 } else if n > 1 {
                     "multi-solid"
@@ -543,7 +596,23 @@ fn build(nodes: &[Node]) -> R<Scene> {
                     "solid"
                 }
             };
-            Some(if let Some(s) = &spatial {
+            Some(if let Some((skin, _)) = &patch {
+                match skin {
+                    spline::Skin::Arrangement(r) => {
+                        json!({"quality":"fitted","operands":operands,"surfaces":r.sources,"status":if r.shells.len()>1{"multi-solid"}else{"solid"},"solid_count":r.shells.len(),"trim_loops":r.faces.iter().map(|f| f.rings.len()).sum::<usize>(),"trim_tolerance_mm":1e-6,"volume_mm3":r.volume})
+                    }
+                    spline::Skin::Window(w) => {
+                        json!({"quality":"fitted","operands":operands,"surfaces":w.sources,"status":if w.count>1{"multi-solid"}else{"solid"},"solid_count":w.count,"trim_loops":w.loops,"trim_tolerance_mm":1e-6,"volume_mm3":w.volume})
+                    }
+                    spline::Skin::Trimmed(s) => {
+                        json!({"quality":"fitted","operands":operands,"surfaces":s.ids,"status":if s.count()>1{"multi-solid"}else{"solid"},"solid_count":s.count(),"trim_loops":s.curves.len(),"trim_tolerance_mm":1e-6,"volume_mm3":s.volume})
+                    }
+                    spline::Skin::Roof(p) => {
+                        json!({"quality":"exact","operands":operands,"status":"retained","solid_count":1,"volume_mm3":p.integral()})
+                    }
+                    _ => unreachable!(),
+                }
+            } else if let Some(s) = &spatial {
                 let sources = s
                     .faces
                     .iter()
@@ -567,6 +636,7 @@ fn build(nodes: &[Node]) -> R<Scene> {
                 id,
                 blend_edges: shape.as_ref().map(kernel::Solid::edges).unwrap_or_default(),
                 spline_step: patch.is_some(),
+                program,
                 patch,
                 analytic_volume: shape
                     .as_ref()
@@ -721,6 +791,23 @@ impl Design {
                 }) = next.iter().find(|v| v.id == b.id).map(|v| &v.feature)
                 {
                     b.mesh = s.mesh(*n)?;
+                }
+            }
+            if let Some(
+                pair @ (
+                    spline::Skin::Trimmed(_)
+                    | spline::Skin::Window(_)
+                    | spline::Skin::Arrangement(_),
+                    _,
+                ),
+            ) = &b.patch
+            {
+                if let Some(Kind::Boolean {
+                    preview_steps: Some(n),
+                    ..
+                }) = next.iter().find(|v| v.id == b.id).map(|v| &v.feature)
+                {
+                    b.mesh = spline::intersection::mesh(pair, 16 + *n / 2)?;
                 }
             }
             shown += b.mesh.len();

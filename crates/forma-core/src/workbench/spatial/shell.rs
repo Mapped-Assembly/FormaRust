@@ -14,6 +14,7 @@ pub(crate) struct Edge {
     pub end: usize,
     pub curve: Curve,
     mid: P,
+    pub(super) span: Option<(Rail, f64, f64)>,
     uses: Vec<(usize, bool)>,
 }
 pub(crate) struct Side {
@@ -31,33 +32,112 @@ pub(crate) struct Boundary {
     rot: [P; 3],
     pub volume: f64,
     pub bounded: bool,
+    pub(super) panels: Vec<charts::Panel>,
     strips: Vec<Strip>,
     origin: P,
 }
 impl Strip {
     // Integrate the oriented shoelace contribution of this moving edge.
-    // A cosine change of variable removes both square-root endpoint poles.
+    // A radical can have its pole just *outside* this strip when two
+    // walls almost touch. Tanh-sinh quadrature clusters samples at both
+    // ends, resolving that layer without changing the actual trim.
     fn flux(&self, y: P) -> f64 {
+        use std::f64::consts::FRAC_PI_2;
         let h = (self.hi - self.lo) * 0.5;
-        let step = std::f64::consts::PI / 512.;
+        let step = 1. / 16.;
         let mut sum = 0.;
-        for i in 1..512 {
-            let (s, c) = (step * i as f64).sin_cos();
-            let [a, b] = self.at(self.lo + h * (1. - c));
-            sum += if i % 2 == 0 { 2. } else { 4. } * dot(y, cross(a, b)) * s;
+        for k in -56..=56 {
+            let u = k as f64 * step;
+            let v = FRAC_PI_2 * u.sinh();
+            let weight = FRAC_PI_2 * u.cosh() / v.cosh().powi(2);
+            let [a, b] = self.at(self.lo + h * (1. + v.tanh()));
+            sum += weight * dot(y, cross(a, b));
         }
-        sum * h * step / 6.
+        sum * h * step * 0.5
     }
 }
 impl Boundary {
-    fn vertex(&mut self, p: P) -> usize {
+    pub(super) fn empty(model: Model, origin: P) -> Self {
+        Self {
+            panels: vec![],
+            model,
+            origin,
+            points: vec![],
+            edges: vec![],
+            faces: vec![],
+            shells: vec![],
+            holes: vec![],
+            rot: BASIS,
+            volume: 0.,
+            bounded: false,
+            strips: vec![],
+        }
+    }
+    // Common orientation, edge-incidence, connected-component and cavity checks.
+    pub(super) fn group(
+        &mut self,
+        flux: &[f64],
+        encloses: impl Fn(usize, &[usize]) -> bool,
+    ) -> R<()> {
+        let mut adj = vec![vec![]; self.faces.len()];
+        for e in &self.edges {
+            let &[(a, _), (b, _)] = e.uses.as_slice() else {
+                return Err("Open Boolean shell".into());
+            };
+            adj[a].push(b);
+            adj[b].push(a);
+        }
+        let mut volumes = vec![];
+        let mut voids = vec![];
+        let mut seen = vec![false; adj.len()];
+        for i in 0..adj.len() {
+            if seen[i] {
+                continue;
+            }
+            let mut stack = vec![i];
+            let mut group = vec![];
+            let mut volume = 0.;
+            while let Some(j) = stack.pop() {
+                if !seen[j] {
+                    seen[j] = true;
+                    group.push(j);
+                    volume += flux[j];
+                    stack.extend(&adj[j]);
+                }
+            }
+            if !volume.is_finite() || volume.abs() < 1e-10 {
+                return Err("Degenerate spatial shell".into());
+            }
+            self.volume += volume;
+            if volume < 0. {
+                voids.push(group)
+            } else {
+                volumes.push(volume);
+                self.shells.push(group);
+                self.holes.push(vec![]);
+            }
+        }
+        for hole in voids {
+            let j = (0..self.shells.len())
+                .filter(|&i| encloses(hole[0], &self.shells[i]))
+                .min_by(|&a, &b| volumes[a].total_cmp(&volumes[b]))
+                .ok_or("Uncontained negative Boolean shell")?;
+            self.holes[j].push(hole);
+        }
+        if self.volume <= 0. {
+            return Err("Inverted Boolean result".into());
+        }
+        Ok(())
+    }
+
+    pub(super) fn vertex(&mut self, p: P) -> usize {
         if let Some(i) = self.points.iter().position(|&v| norm(sub(v, p)) < EPS) {
             return i;
         }
         self.points.push(p);
         self.points.len() - 1
     }
-    fn edge(
+    pub(super) fn edge(
         &mut self,
         from: usize,
         to: usize,
@@ -94,6 +174,7 @@ impl Boundary {
                 start: a,
                 end: b,
                 mid,
+                span: rail.map(|(r, a, b)| (r.clone(), a, b)),
                 curve,
                 uses: vec![(index, up)],
             });
@@ -102,7 +183,7 @@ impl Boundary {
         self.faces[index].edges.push((id, forward));
         Ok(())
     }
-    fn station(&mut self, a: usize, b: usize, strict: bool) -> R<()> {
+    pub(super) fn station(&mut self, a: usize, b: usize, strict: bool) -> R<()> {
         if a == b {
             return Ok(());
         }
@@ -131,19 +212,7 @@ impl Boundary {
         strips: Vec<Strip>,
         strict: bool,
     ) -> R<Self> {
-        let mut s = Self {
-            model,
-            origin,
-            points: vec![],
-            edges: vec![],
-            faces: vec![],
-            shells: vec![],
-            holes: vec![],
-            rot: BASIS,
-            volume: 0.,
-            bounded: false,
-            strips: vec![],
-        };
+        let mut s = Self::empty(model, origin);
         let mut corners = vec![];
         for f in &strips {
             corners.push([f.lo, f.hi].map(|t| f.at(t).map(|p| s.vertex(p))));
@@ -162,54 +231,15 @@ impl Boundary {
                 return Err("Collapsed Boolean face".into());
             }
         }
-        let mut adj = vec![vec![]; s.faces.len()];
-        for e in &s.edges {
-            let &[(a, _), (b, _)] = e.uses.as_slice() else {
-                return Err("Open Boolean shell".into());
-            };
-            adj[a].push(b);
-            adj[b].push(a);
-        }
-        let mut volumes = vec![];
-        let mut voids = vec![];
-        let mut seen = vec![false; adj.len()];
-        for i in 0..adj.len() {
-            if seen[i] {
-                continue;
-            }
-            let mut stack = vec![i];
-            let mut group = vec![];
-            let mut volume = 0.;
-            while let Some(j) = stack.pop() {
-                if !seen[j] {
-                    seen[j] = true;
-                    group.push(j);
-                    volume += strips[j].flux(y);
-                    stack.extend(&adj[j]);
-                }
-            }
-            if !volume.is_finite() || volume.abs() < 1e-10 {
-                return Err("Degenerate spatial shell".into());
-            }
-            s.volume += volume;
-            if volume < 0. {
-                voids.push(group)
-            } else {
-                volumes.push(volume);
-                s.shells.push(group);
-                s.holes.push(vec![]);
-            }
-        }
-        // Pick the smallest enclosing positive shell by ray parity in the
-        // same open station interval. This also handles islands in cavities.
-        for hole in voids {
-            let f = &strips[hole[0]];
+        let flux = strips.iter().map(|r| r.flux(y)).collect::<Vec<_>>();
+        s.group(&flux, |i, group| {
+            let f = &strips[i];
             let t = (f.lo + f.hi) * 0.5;
             let [a, b] = f.at(t);
             let p = mul(add(a, b), 0.5);
             let u = unit(sub(b, a));
             let v = cross(y, u);
-            let contains = |group: &Vec<usize>| {
+            {
                 group
                     .iter()
                     .filter(|&&i| {
@@ -225,16 +255,8 @@ impl Boundary {
                     .count()
                     % 2
                     == 1
-            };
-            let j = (0..s.shells.len())
-                .filter(|&i| contains(&s.shells[i]))
-                .min_by(|&a, &b| volumes[a].total_cmp(&volumes[b]))
-                .ok_or("Uncontained negative Boolean shell")?;
-            s.holes[j].push(hole);
-        }
-        if s.volume <= 0. {
-            return Err("Inverted Boolean result".into());
-        }
+            }
+        })?;
         s.strips = strips;
         // Curves are constructed in local coordinates for numerical stability.
         s.move_edges(BASIS, origin);
@@ -283,6 +305,9 @@ impl Boundary {
     pub(in crate::workbench) fn mesh(&self, n: usize) -> R<Mesh> {
         if !(4..=64).contains(&n) {
             return Err("Use 4–64 Boolean preview steps".into());
+        }
+        if !self.panels.is_empty() {
+            return charts::mesh(self, n, self.rot, self.origin);
         }
         let mut m = vec![];
         for strip in &self.strips {
