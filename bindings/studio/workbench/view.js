@@ -49,6 +49,7 @@ export function viewport(canvas, overlay) {
     scale,
     w,
     h,
+    paths = [],
     faces = [],
     u,
     v,
@@ -83,7 +84,7 @@ export function viewport(canvas, overlay) {
   }
   function fit(scene, sketch = false) {
     size();
-    let pts = sketch ? Object.values(scene.profiles).flat() : visible(scene).flatMap((b) => b.bounds);
+    let pts = sketch ? Object.values(scene.profiles).flat() : visible(scene).concat(scene.paths || []).flatMap((b) => b.bounds);
     if (!pts.length)
       pts = [
         [-65, -50, 0],
@@ -116,6 +117,11 @@ export function viewport(canvas, overlay) {
     return [cx + (x - w / 2) / scale, cy + (h / 2 - y) / scale];
   }
   function pick(x, y) {
+    for (const [a, b, id] of paths) {
+      const dx = b[0] - a[0], dy = b[1] - a[1];
+      const t = Math.min(1, Math.max(0, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1)));
+      if (Math.hypot(a[0] + t * dx - x, a[1] + t * dy - y) < 5) return id;
+    }
     let best = -Infinity,
       id;
     for (const [a, b, c, k] of faces) {
@@ -154,6 +160,7 @@ export function viewport(canvas, overlay) {
     pen.clearRect(0, 0, w, h);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     faces = [];
+    paths = [];
     u = [Math.cos(az), Math.sin(az), 0];
     v = [-u[1] * Math.sin(el), u[0] * Math.sin(el), Math.cos(el)];
     n = cross(u, v);
@@ -284,6 +291,14 @@ export function viewport(canvas, overlay) {
     });
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.DYNAMIC_DRAW);
     gl.drawArrays(gl.TRIANGLES, 0, verts.length / 6);
+    // Probes stay visible through the support surface.
+    for (const { id, points } of scene.paths || []) {
+      const color = id === selected ? '#ffd591' : '#ff973b';
+      line(points, '#152030', 5);
+      line(points, color, id === selected ? 3 : 2);
+      const screen = points.map(project);
+      for (let i = 1; i < screen.length; i++) paths.push([screen[i - 1], screen[i], id]);
+    }
     // Axis tripod uses the same view basis as the part.
     for (let i = 0; i < 3; i++) {
       const x = 48,

@@ -1,3 +1,4 @@
+import { curve, curveEditor } from './curve.js';
 import { sheet, sheetEditor } from './surface.js';
 import layout from './layout.html';
 import style from './style.css';
@@ -25,6 +26,7 @@ const fields = {
   bend: 'Midpoint bow X',
 };
 const captions = {
+  curve: 'Spatial NURBS · Orange curves are probes. Select a sheet to find contacts. Export curves separately as STEP wireframes.',
   surface: 'NURBS sheet · Save design keeps the control net and loop IDs. STEP exports the mathematical surface and loops. Simulation requires solids.',
   nurbs:
     'Edit the height and weight of the interior controls. The exact STEP face uses the original rational net. Subdivisions affect display and physics.',
@@ -151,7 +153,8 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
       if (fit) view.fit(state.scene, plan);
       update();
       const surfaces = state.scene.surfaces?.length || 0;
-      note('Rebuilt · ' + state.scene.bodies.length + ' solids' + (surfaces ? ' · ' + surfaces + ' sheets' : ''));
+      const paths = state.scene.paths?.length || 0;
+      note('Rebuilt · ' + state.scene.bodies.length + ' solids' + (surfaces ? ' · ' + surfaces + ' sheets' : '') + (paths ? ' · ' + paths + ' curves' : ''));
       autosave();
       return true;
     } catch (e) {
@@ -207,6 +210,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
         constraints: [{ kind: 'distance', a: solids[0], b: solids[1], value: 50 }],
       },
       nurbs: { patch: freeform() },
+      curve: { curve: curve() },
       surface: { surface: sheet() },
       extrude: { profile, height: 15 },
       revolve: {
@@ -256,7 +260,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
     );
     const sketchIds = earlier.filter((n) => isSketch(n.id)).map((n) => n.id);
     const bodies = earlier
-      .filter((n) => !isSketch(n.id) && !['assembly', 'surface'].includes(n.feature.kind))
+      .filter((n) => !isSketch(n.id) && !['assembly', 'surface', 'curve'].includes(n.feature.kind))
       .map((n) => n.id);
     const dimensions = {};
     element('div', area, (operation ? 'Add ' : '#' + id + ' · ') + label(f.kind), 'wb-label');
@@ -423,8 +427,12 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
       toggle.onchange = refresh;
       refresh();
     }
+    if (f.kind === 'curve') {
+      curveEditor({ pad, node, create: !!operation, element, button, field, commit, note,
+        query: (v) => JSON.parse(doc.surface_query(id, JSON.stringify(v))) });
+    }
     if (f.kind === 'surface') {
-      sheetEditor({ pad, feature: f, display: state.scene.surfaces?.find((s) => s.id === id),
+      sheetEditor({ pad, feature: f, paths: state.scene.paths || [], display: state.scene.surfaces?.find((s) => s.id === id),
         create: !!operation, field, element, button, dimensions, query: (v) => JSON.parse(doc.surface_query(id, JSON.stringify(v))) });
     }
     if (f.kind === 'nurbs') {
@@ -473,7 +481,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
       );
     }
     for (const k of Object.keys(f)) {
-      if (['grounded', 'constraints', 'patch', 'surface', 'end_radius', 'exact'].includes(k)) continue;
+      if (['grounded', 'constraints', 'patch', 'surface', 'curve', 'end_radius', 'exact'].includes(k)) continue;
       if (k === 'kind' || k === 'layers') continue;
       if (k === 'segments') {
         f.segments.forEach((s, i) => {
@@ -483,7 +491,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
         });
       } else field(pad, f, k, '/feature');
     }
-    if (!['path', 'circle', 'rectangle', 'assembly', 'surface'].includes(f.kind)) {
+    if (!['path', 'circle', 'rectangle', 'assembly', 'surface', 'curve'].includes(f.kind)) {
       const m = element('select', element('label', pad, 'Material'));
       m.dataset.field = '/material';
       for (const [v, t] of [
@@ -506,7 +514,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
     if (!['path', 'circle', 'rectangle', 'assembly'].includes(f.kind)) {
       const placement = element('details', pad);
       placement.id = 'wb-placement';
-      element('summary', placement, f.kind === 'surface' ? 'Placement' : 'Placement & mates');
+      element('summary', placement, ['surface', 'curve'].includes(f.kind) ? 'Placement' : 'Placement & mates');
       Object.assign(pose, {
         x: 0,
         y: 0,
@@ -519,9 +527,9 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
         ...pose,
       });
       const keys = ['x', 'y', 'z', 'roll', 'pitch', 'yaw'];
-      if (f.kind !== 'surface') keys.unshift('mate', 'parent');
+      if (!['surface', 'curve'].includes(f.kind)) keys.unshift('mate', 'parent');
       for (const k of keys) field(placement, pose, k, '/pose');
-      if (f.kind !== 'surface') element(
+      if (!['surface', 'curve'].includes(f.kind)) element(
         'small',
         placement,
         'Stack seats above the reference. Flush matches bottom planes. Coaxial centers the two Z axes. Fixed follows the reference frame. For coaxial use only Z offset and yaw.',
@@ -621,7 +629,9 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
     };
     const units = node.feature.kind === 'surface'
       ? 'Use normalized UV for trim points (0=U, 1=V). Net entries 0–2 are XYZ in mm and 3 is weight. Chord tolerance is in mm.'
-      : 'Use mm or degrees.';
+      : node.feature.kind === 'curve'
+        ? 'Curve control coordinates 0–2 are XYZ in mm. Coordinate 3 is a positive weight.'
+        : 'Use mm or degrees.';
     const request = {
       model: file.name,
       temperature: 0,
@@ -704,8 +714,9 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
     $('rev').textContent = 'Rev ' + state.revision;
     $('count').textContent = state.nodes.length;
     const hasSheets = !!state.scene.surfaces?.length;
-    $('step').disabled = hasSheets ? !!state.scene.bodies.length : !state.scene.bodies.length;
-    $('simulate').disabled = !state.scene.bodies.length || hasSheets;
+    const hasPaths = !!state.scene.paths?.length;
+    $('step').disabled = [hasSheets, hasPaths, !!state.scene.bodies.length].filter(Boolean).length !== 1;
+    $('simulate').disabled = !state.scene.bodies.length || hasSheets || hasPaths;
     const tree = $('tree');
     tree.replaceChildren();
     for (const n of state.nodes) {
@@ -728,7 +739,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
       b.title = title + ' · ' + n.feature.kind;
       const name = element('div', b, title);
       name.style.cssText = 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
-      element('span', b, isSketch(n.id) ? '◇' : n.feature.kind === 'surface' ? '▱' : active ? (n.pose.mate === 'free' ? '◆' : '⊙') : '');
+      element('span', b, isSketch(n.id) ? '◇' : n.feature.kind === 'curve' ? '∿' : n.feature.kind === 'surface' ? '▱' : active ? (n.pose.mate === 'free' ? '◆' : '⊙') : '');
     }
     const row = tree.querySelector('.on');
     if (row) row.scrollIntoView({ block: 'nearest' });
@@ -763,6 +774,9 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
     if (scene.surfaces?.length) rep.textContent = scene.bodies.length
       ? 'Mixed design · Export solids and sheets separately.'
       : 'Surface sheets · STEP or editable JSON. No solid mass for simulation.';
+    if (scene.paths?.length) rep.textContent = scene.bodies.length || scene.surfaces?.length
+      ? 'Mixed design · Save JSON to keep probes and surfaces together.'
+      : 'Spatial curves · STEP wireframe or editable JSON.';
     if (scene.clashes.length) {
       rep.replaceChildren();
       for (const [a, b, v] of scene.clashes)
@@ -948,6 +962,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
     'loft',
     'nurbs',
     'surface',
+    'curve',
     'fillet',
     'chamfer',
     'boolean',
@@ -970,7 +985,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
       select(state.nodes.at(-1).id);
       return;
     }
-    select(isSketch(selected) || current()?.feature.kind === 'surface' ? state.scene.bodies.at(-1).id : selected);
+    select(isSketch(selected) || ['surface', 'curve'].includes(current()?.feature.kind) ? state.scene.bodies.at(-1).id : selected);
     $('placement').open = true;
     $('placement').scrollIntoView({ block: 'nearest' });
     note('Select an earlier reference and mate type. Apply to solve.');
@@ -1126,6 +1141,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
   $('step').onclick = () => {
     try {
       save('Workbench.step', doc.step());
+      if (state.scene.paths?.length) return note('Exported NURBS curves in mm');
       if (state.scene.surfaces?.length) return note('Exported spline sheets and trim curves in mm');
       note(
         state.scene.bodies.some((b) => b.boolean_result?.quality === 'fitted')

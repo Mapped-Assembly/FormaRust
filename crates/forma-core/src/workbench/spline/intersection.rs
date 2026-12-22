@@ -15,7 +15,7 @@ const EMPTY: &str = "Empty Boolean result (disjoint, touching or fully removed)"
 impl Spline {
     // Compute the nonzero basis and its first derivative together. At the
     // upper endpoint use the left-hand limit of the last nonempty span.
-    fn jet(&self, t: f64) -> (usize, [f64; 7], [f64; 7]) {
+    pub(super) fn jet(&self, t: f64) -> (usize, [f64; 7], [f64; 7]) {
         let k = &self.knots;
         let p = self.degree;
         let end = k.partition_point(|&x| x <= t).min(k.len() - p - 1) - 1;
@@ -44,7 +44,7 @@ impl Spline {
 }
 
 impl Patch {
-    pub(super) fn jet(&self, u: f64, v: f64) -> [P; 3] {
+    pub(in crate::workbench) fn jet(&self, u: f64, v: f64) -> [P; 3] {
         let (i, a, da) = self.u.jet(u);
         let (j, b, db) = self.v.jet(v);
         let mut xyz = [[0.; 3]; 3];

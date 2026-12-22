@@ -33,7 +33,7 @@ export function sheet(name = 'Sleeve') {
   return s;
 }
 
-export function sheetEditor({ pad, feature, display, create, field, element, button, dimensions, query }) {
+export function sheetEditor({ pad, feature, paths, display, create, field, element, button, dimensions, query }) {
   let shape = feature.surface;
   const root = '/feature/surface';
   const dirty = () => { pad.dataset.dirty = '1'; };
@@ -214,6 +214,7 @@ export function sheetEditor({ pad, feature, display, create, field, element, but
       const select = element('select', panel);
       for (const [op, title] of [['evaluate', 'Evaluate UV'], ['project', 'Project XYZ'], ['intersect', 'Intersect Bézier']])
         element('option', select, title).value = op;
+      for (const path of paths) element('option', select, 'Intersect curve #' + path.id).value = 'curve-' + path.id;
       const help = element('small', panel);
       const input = element('textarea', panel);
       input.setAttribute('aria-label', 'Surface query coordinates');
@@ -223,6 +224,11 @@ export function sheetEditor({ pad, feature, display, create, field, element, but
       const clear = () => { output.textContent = ''; delete output.dataset.result; };
       select.onchange = () => {
         clear();
+        input.hidden = select.value.startsWith('curve-');
+        if (input.hidden) {
+          help.textContent = 'Results use the original curve parameter.';
+          return;
+        }
         [help.textContent, input.value] = {
           evaluate: ['Normalized [U,V]', '[0.5,0.5]'],
           project: ['World [X,Y,Z] in mm', '[40,0,12]'],
@@ -236,10 +242,15 @@ export function sheetEditor({ pad, feature, display, create, field, element, but
         try {
           const op = select.value;
           const key = { evaluate: 'uv', project: 'point', intersect: 'controls' }[op];
-          const result = query({ op, [key]: JSON.parse(input.value) });
+          const result = op.startsWith('curve-')
+            ? query({ op: 'intersect', curve: Number(op.slice(6)) })
+            : query({ op, [key]: JSON.parse(input.value) });
           output.dataset.result = JSON.stringify(result);
           const fmt = (p) => p.map((x) => +x.toFixed(5)).join(', ');
-          output.textContent = [result].flat().map((r) => [
+          output.textContent = [result].flat().map((r) => r.kind === 'coincident'
+            ? 'Coincident · t [' + fmt(r.range) + ']\nStart ' + fmt(r.start.point) + '\nEnd ' + fmt(r.end.point)
+            : [
+            ...(r.kind ? [r.kind === 'tangent' ? 'Tangent' : 'Crossing'] : []),
             'XYZ ' + fmt(r.point), 'UV ' + fmt(r.uv), 'Normal ' + fmt(r.normal),
             ...(r.distance_mm != null ? ['Distance ' + r.distance_mm.toFixed(6) + ' mm'] : []),
             ...(r.t != null ? ['t = ' + r.t.toFixed(7)] : []),

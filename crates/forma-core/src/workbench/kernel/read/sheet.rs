@@ -25,7 +25,7 @@ fn axis(degree: &str, m: &str, k: &str, flag: &str) -> R<Axis> {
     })
 }
 impl Model<'_> {
-    fn support(&self, e: &Entity) -> R<Surface> {
+    pub(super) fn support(&self, e: &Entity) -> R<Surface> {
         if e.refs.len() > 38 * 38 || e.raw.len() > 90000 {
             return Err(BAD.into());
         }
@@ -50,7 +50,7 @@ impl Model<'_> {
                 ".F.,("
             })
             .ok_or(BAD)?;
-        let (k, tail) = s.split_once("),.UNSPECIFIED.)").ok_or(BAD)?;
+        let (k, tail) = super::curves::knots(s)?;
         let parts = k.split("),(").collect::<Vec<_>>();
         let [mu, mv, ku, kv] = parts.as_slice() else {
             return Err(BAD.into());
@@ -82,12 +82,20 @@ impl Model<'_> {
                 i += 1;
             }
             if v.periodic {
-                controls.truncate(controls.len().checked_sub(v.degree).ok_or(BAD)?)
+                let n = controls.len().checked_sub(v.degree).ok_or(BAD)?;
+                if controls[..v.degree] != controls[n..] {
+                    return Err(BAD.into());
+                }
+                controls.truncate(n)
             }
             net.push(controls);
         }
         if u.periodic {
-            net.truncate(net.len().checked_sub(u.degree).ok_or(BAD)?)
+            let n = net.len().checked_sub(u.degree).ok_or(BAD)?;
+            if net[..u.degree] != net[n..] {
+                return Err(BAD.into());
+            }
+            net.truncate(n)
         }
         Ok(Surface {
             u,
@@ -97,7 +105,7 @@ impl Model<'_> {
             tolerance_mm: 0.35,
         })
     }
-    fn uv_point(&self, id: Index) -> R<[f64; 2]> {
+    pub(super) fn uv_point(&self, id: Index) -> R<[f64; 2]> {
         let q = self
             .get(id, "CARTESIAN_POINT")?
             .raw
@@ -149,7 +157,24 @@ impl Model<'_> {
         })
     }
     pub(super) fn sheets(&self, model: &Entity) -> R<String> {
-        if self.1 != 1. || !(1..=16).contains(&model.refs.len()) {
+        let reps: Vec<_> = self
+            .0
+            .values()
+            .filter(|e| e.kind == "MANIFOLD_SURFACE_SHAPE_REPRESENTATION")
+            .collect();
+        let [rep] = reps.as_slice() else {
+            return Err(BAD.into());
+        };
+        let external = rep.refs.len() == 3 && self.get(rep.id(0)?, "AXIS2_PLACEMENT_3D").is_ok();
+        if (!external && self.1 != 1.)
+            || !(1..=16).contains(&model.refs.len())
+            || self
+                .0
+                .values()
+                .filter(|e| e.kind == "ADVANCED_FACE")
+                .count()
+                != model.refs.len()
+        {
             return Err(BAD.into());
         }
         let mut nodes = vec![];
@@ -161,6 +186,23 @@ impl Model<'_> {
             let face = self.get(shell.id(0)?, "ADVANCED_FACE")?;
             if !(2..=14).contains(&face.refs.len()) {
                 return Err(BAD.into());
+            }
+            if external {
+                let surface = self.external_face(face)?;
+                let closed = surface.u.periodic && surface.v.periodic && surface.trims.is_empty();
+                if closed != (shell.kind == "CLOSED_SHELL") {
+                    return Err(BAD.into());
+                }
+                nodes.push(Node {
+                    id: nodes.len() as Id + 1,
+                    name: String::new(),
+                    material: String::new(),
+                    pose: Pose::default(),
+                    feature: Kind::Surface {
+                        surface: Box::new(surface),
+                    },
+                });
+                continue;
             }
             let sid = *face.refs.last().ok_or(BAD)?;
             let mut s = self.support(self.get(sid, "")?)?;
@@ -186,6 +228,9 @@ impl Model<'_> {
             return Err(BAD.into());
         }
         build(&nodes)?;
+        if external {
+            return Ok(text);
+        }
         // Verify the entire canonical DATA graph, including the 3D lifts,
         // orientation flags, seam duplication and repeated control rows.
         // Labels, comments and header timestamps carry no model data.

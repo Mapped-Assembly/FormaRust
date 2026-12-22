@@ -2,6 +2,7 @@
 //! wall curves may follow a varying rim.
 use super::*;
 pub(crate) mod intersection;
+pub(super) mod path;
 mod refine;
 pub(super) mod sheet;
 mod sweep;

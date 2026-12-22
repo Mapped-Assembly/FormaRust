@@ -54,7 +54,7 @@ def exercise(html: Path, log: Path, native_step: Path) -> None:
             """Open a saved design through Studio's file picker."""
             page.click("#wb-new")
             page.set_input_files("#wb-file", path)
-            page.wait_for_selector("#wb-sheet-report, #wb-status.bad")
+            page.wait_for_selector("#wb-sheet-report, #wb-curve-evaluate, #wb-status.bad")
             status()
 
         def save(name: str) -> dict[str, Any]:
@@ -84,7 +84,8 @@ def exercise(html: Path, log: Path, native_step: Path) -> None:
                 page.click("#wb-query summary")
             revision = page.inner_text("#wb-rev")
             page.select_option("#wb-query select", op)
-            page.fill("#wb-query textarea", json.dumps(coordinates))
+            if not op.startswith("curve-"):
+                page.fill("#wb-query textarea", json.dumps(coordinates))
             page.click("#wb-query-run")
             result = page.get_attribute("#wb-query-result", "data-result")
             assert result and page.inner_text("#wb-rev") == revision, page.inner_text("#wb-query-result")
@@ -135,6 +136,11 @@ def exercise(html: Path, log: Path, native_step: Path) -> None:
         for hit, side in zip(hits, (-1, 1)):
             assert abs(hit["t"] - .5 - side/math.sqrt(18)) < 1e-8
         assert query("intersect", [[62, 0, -10], [62, 0, 40]]) == []
+        tangent, = query("intersect", [[40, -3, 10], [40, 7, 10]])
+        assert tangent["kind"] == "tangent" and abs(tangent["t"] - .3) < 1e-8
+        assert query("intersect", [[40, -3, 10.000001], [40, 7, 10.000001]]) == []
+        near = query("intersect", [[40, -3, 9.999999], [40, 7, 9.999999]])
+        assert len(near) == 2 and all(x["kind"] == "crossing" for x in near)
         # Changing the rational control weight changes the opening, and an
         # invalid weight must not replace the committed shape.
         loop = page.locator('details[data-trim="1"]')
@@ -198,6 +204,61 @@ def exercise(html: Path, log: Path, native_step: Path) -> None:
         rev = page.inner_text("#wb-rev")
         apply(rejected=True)
         assert page.inner_text("#wb-rev") == rev and save("rollback.json") == moved
+        foreign = (*CASES, "patch", "circle")
+        for name in foreign:
+            load(FIXTURES / "occt" / f"{name}.step")
+            assert step("foreign.step").read_bytes() == (native_step / "occt" / f"{name}.step").read_bytes(), name
+
+        def evaluate(t: float) -> list[float]:
+            """Read the selected curve in its native parameter domain."""
+            page.fill("#wb-curve-t", str(t))
+            page.click("#wb-curve-evaluate")
+            data = page.get_attribute("#wb-curve-result", "data-result")
+            assert data, page.inner_text("#wb-curve-result")
+            return json.loads(data)["point"]
+
+        def create_curve(preset: str) -> None:
+            """Commit a curve from the Studio ribbon."""
+            page.locator(".wb-ribbon").get_by_role("button", name="Curve", exact=True).click()
+            page.select_option("#wb-curve-preset", label=preset)
+            apply()
+
+        rev = page.inner_text("#wb-rev")
+        unbound = (FIXTURES / "occt" / "circle.step").read_text().replace(
+            "#15 = GEOMETRIC_CURVE_SET", "#999 = GEOMETRIC_CURVE_SET('',(#16));\n#15 = GEOMETRIC_CURVE_SET")
+        bad_file.write_text(unbound)
+        page.set_input_files("#wb-file", bad_file)
+        page.wait_for_selector("#wb-status.bad")
+        assert page.inner_text("#wb-rev") == rev
+        mid = evaluate(3)
+        assert math.dist(mid, [math.sqrt(50), math.sqrt(50), 0]) < 1e-8
+        page.click("#wb-curve-insert")
+        status()
+        assert math.dist(mid, evaluate(3)) < 1e-8
+        load(step("refined.step"))
+        assert math.dist(mid, evaluate(3)) < 1e-8
+        page.fill('[data-field="/feature/curve/controls/0/2"]', "4")
+        apply()
+        assert evaluate(2)[2] == 4
+        page.click("#wb-undo")
+        assert evaluate(2)[2] == 0
+        page.click("#wb-new")
+        create_curve("Periodic ring")
+        seam = evaluate(0)
+        assert math.dist(seam, evaluate(8)) < 1e-8
+        evaluate(.5)
+        page.click("#wb-curve-insert")
+        status()
+        load(step("ring.step"))
+        assert math.dist(seam, evaluate(8)) < 1e-8
+        load(FIXTURES / "blade.json")
+        create_curve("Blade section")
+        assert page.is_disabled("#wb-step") and page.is_disabled("#wb-simulate")
+        page.click('#wb-tree [data-id="1"]')
+        parts = query("curve-2", [])
+        assert len(parts) == 2 and all(p["kind"] == "coincident" for p in parts)
+        for part, interval in zip(parts, ([2, 3.3], [3.7, 4])):
+            assert math.dist(part["range"], interval) < 1e-8
         version = browser.version
         browser.close()
         assert not errors, errors
@@ -207,7 +268,9 @@ def exercise(html: Path, log: Path, native_step: Path) -> None:
                               invalid_arc_rollback=True, corrupt_step_rollback=True, step_roundtrip=list(CASES),
                               native_step_bytes_match=True, projected_distance_mm=projected["distance_mm"],
                               intersection_parameters=[hit["t"] for hit in hits], through_hole_hits=0,
-                              native_wasm=results), indent=2))
+                              occt_imports=foreign, circle_midpoint=mid, periodic_curve_refined=True,
+                              tangent=tangent["t"], nearby_crossings=[x["t"] for x in near],
+                              coincident_ranges=[p["range"] for p in parts], native_wasm=results), indent=2))
 
 
 if __name__ == "__main__":
