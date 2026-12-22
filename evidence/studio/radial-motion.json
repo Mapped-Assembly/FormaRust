@@ -1,0 +1,691 @@
+{
+  "chromium": "143.0.7499.0",
+  "cases": [
+    {
+      "banks": 1,
+      "rate": 360,
+      "mode": "nominal",
+      "solids": 39,
+      "stepBytes": 1760329,
+      "sha": "209f11aa005b386c4239e968a8feaea178df81bccdd573a02f30d09b68418f50",
+      "engine": "4.1.0",
+      "bootMs": 9.4,
+      "cadMs": 167.4,
+      "copyMs": 2.9,
+      "setupMs": 426.8,
+      "loaded": 12,
+      "deg": 0.0024916223,
+      "seconds": 2.29,
+      "peakDeg": 359.99751,
+      "minDeg": 0,
+      "ticks": 2290,
+      "maxGap": 0,
+      "maxPenetration": 0.28446241,
+      "minStroke": 9.9429017,
+      "peakN": 18.701262,
+      "lost": 0,
+      "pass": true,
+      "inRange": true,
+      "audited": {
+        "accepted": null,
+        "ms": 901.3,
+        "snapshotMs": 38.5,
+        "status": "completed",
+        "error": null,
+        "seconds": 2.29,
+        "fault": null
+      },
+      "baseline": {
+        "accepted": null,
+        "ms": 570.6,
+        "snapshotMs": 20.6,
+        "status": "completed",
+        "error": null,
+        "seconds": 2.29,
+        "fault": null
+      },
+      "profile": {
+        "engineMs": 102.9,
+        "feedbackMs": 359.1,
+        "feedbackBytes": 13391920
+      },
+      "replayMs": 81.7,
+      "shaftErrorDeg": 0,
+      "ramErrorMm": 7.1054274e-15,
+      "nativeWallMs": 468.66534,
+      "firstGapTick": null,
+      "gapTicksStation0": 0,
+      "previousJson": {
+        "ms": 2394.9,
+        "feedbackChars": 57984251
+      }
+    },
+    {
+      "banks": 2,
+      "rate": 360,
+      "mode": "nominal",
+      "solids": 77,
+      "stepBytes": 3496069,
+      "sha": "4099a639cdbbc5c2f15e78111291ac642f4c30cd9ec54277ecfa42b596e5aee0",
+      "engine": "4.1.0",
+      "bootMs": 11.4,
+      "cadMs": 254,
+      "copyMs": 3.3,
+      "setupMs": 592.8,
+      "loaded": 24,
+      "deg": 0.0023511052,
+      "seconds": 2.288,
+      "peakDeg": 359.99765,
+      "minDeg": 0,
+      "ticks": 2288,
+      "maxGap": 0,
+      "maxPenetration": 0.28446119,
+      "minStroke": 9.9429072,
+      "peakN": 18.701324,
+      "lost": 0,
+      "pass": true,
+      "inRange": true,
+      "audited": {
+        "accepted": null,
+        "ms": 1307.5,
+        "snapshotMs": 50.1,
+        "status": "completed",
+        "error": null,
+        "seconds": 2.288,
+        "fault": null
+      },
+      "baseline": {
+        "accepted": null,
+        "ms": 1312.1,
+        "snapshotMs": 47.6,
+        "status": "completed",
+        "error": null,
+        "seconds": 2.288,
+        "fault": null
+      },
+      "profile": {
+        "engineMs": 215.1,
+        "feedbackMs": 842.2,
+        "feedbackBytes": 26064896
+      },
+      "replayMs": 144.1,
+      "shaftErrorDeg": 0,
+      "ramErrorMm": 7.1054274e-15,
+      "nativeWallMs": 876.32208,
+      "firstGapTick": null,
+      "gapTicksStation0": 0,
+      "previousJson": {
+        "ms": 5337.7,
+        "feedbackChars": 113767501
+      }
+    },
+    {
+      "banks": 4,
+      "rate": 360,
+      "mode": "nominal",
+      "solids": 153,
+      "stepBytes": 6967236,
+      "sha": "14c85922fecc7df0fa3aea1cc8875ae3fafb117607891fe5881c6fc18e54aa0b",
+      "engine": "4.1.0",
+      "bootMs": 8.1,
+      "cadMs": 508.2,
+      "copyMs": 71.4,
+      "setupMs": 484.3,
+      "loaded": 48,
+      "deg": 0.0019453379,
+      "seconds": 2.286,
+      "peakDeg": 359.99805,
+      "minDeg": 0,
+      "ticks": 2286,
+      "maxGap": 0,
+      "maxPenetration": 0.28445961,
+      "minStroke": 9.9429143,
+      "peakN": 18.701406,
+      "lost": 0,
+      "pass": true,
+      "inRange": true,
+      "audited": {
+        "accepted": null,
+        "ms": 2676.3,
+        "snapshotMs": 84.1,
+        "status": "completed",
+        "error": null,
+        "seconds": 2.286,
+        "fault": null
+      },
+      "baseline": {
+        "accepted": null,
+        "ms": 2857.9,
+        "snapshotMs": 103.5,
+        "status": "completed",
+        "error": null,
+        "seconds": 2.286,
+        "fault": null
+      },
+      "profile": {
+        "engineMs": 492.2,
+        "feedbackMs": 1814.5,
+        "feedbackBytes": 51389280
+      },
+      "replayMs": 349.2,
+      "shaftErrorDeg": 0,
+      "ramErrorMm": 1.4210855e-14,
+      "nativeWallMs": 1880.5387,
+      "firstGapTick": null,
+      "gapTicksStation0": 0,
+      "previousJson": {
+        "ms": 9490.2,
+        "feedbackChars": 226611157
+      }
+    },
+    {
+      "banks": 8,
+      "rate": 360,
+      "mode": "nominal",
+      "solids": 305,
+      "stepBytes": 13909830,
+      "sha": "1cebce16d80446bd92cc2519a9772e6c347c18288733bf4d9d8143d6a70cf253",
+      "engine": "4.1.0",
+      "bootMs": 11.7,
+      "cadMs": 1184.1,
+      "copyMs": 31.7,
+      "setupMs": 537.7,
+      "loaded": 96,
+      "deg": 0.0013583214,
+      "seconds": 2.278,
+      "peakDeg": 359.99864,
+      "minDeg": 0,
+      "ticks": 2278,
+      "maxGap": 0,
+      "maxPenetration": 0.28445795,
+      "minStroke": 9.9429218,
+      "peakN": 18.701493,
+      "lost": 0,
+      "pass": true,
+      "inRange": true,
+      "audited": {
+        "accepted": null,
+        "ms": 4895.6,
+        "snapshotMs": 178.3,
+        "status": "completed",
+        "error": null,
+        "seconds": 2.278,
+        "fault": null
+      },
+      "baseline": {
+        "accepted": null,
+        "ms": 4256.9,
+        "snapshotMs": 173.7,
+        "status": "completed",
+        "error": null,
+        "seconds": 2.278,
+        "fault": null
+      },
+      "profile": {
+        "engineMs": 681.0,
+        "feedbackMs": 2559.1,
+        "feedbackBytes": 101726368
+      },
+      "replayMs": 524,
+      "shaftErrorDeg": 0,
+      "ramErrorMm": 1.4210855e-14,
+      "nativeWallMs": 4523.9204,
+      "firstGapTick": null,
+      "gapTicksStation0": 0,
+      "previousJson": {
+        "ms": 17967.4,
+        "feedbackChars": 451012549
+      }
+    },
+    {
+      "banks": 8,
+      "rate": 3600,
+      "mode": "nominal",
+      "solids": 305,
+      "stepBytes": 13909830,
+      "sha": "1cebce16d80446bd92cc2519a9772e6c347c18288733bf4d9d8143d6a70cf253",
+      "engine": "4.1.0",
+      "bootMs": 6.6,
+      "cadMs": 795.2,
+      "copyMs": 10.1,
+      "setupMs": 579.3,
+      "loaded": 96,
+      "deg": 0.0014195543,
+      "seconds": 0.552,
+      "peakDeg": 359.99858,
+      "minDeg": 0,
+      "ticks": 552,
+      "maxGap": 0.0068954355,
+      "maxPenetration": 0.284444,
+      "minStroke": 10.035046,
+      "peakN": 18.701207,
+      "lost": 0,
+      "pass": true,
+      "inRange": true,
+      "audited": {
+        "accepted": null,
+        "ms": 1204.2,
+        "snapshotMs": 46.7,
+        "status": "completed",
+        "error": null,
+        "seconds": 0.552,
+        "fault": null
+      },
+      "baseline": {
+        "accepted": null,
+        "ms": 1053.6,
+        "snapshotMs": 46.4,
+        "status": "completed",
+        "error": null,
+        "seconds": 0.552,
+        "fault": null
+      },
+      "profile": {
+        "engineMs": 172.0,
+        "feedbackMs": 624.6,
+        "feedbackBytes": 24637056
+      },
+      "replayMs": 120.4,
+      "shaftErrorDeg": 0,
+      "ramErrorMm": 7.1054274e-15,
+      "nativeWallMs": 809.87986,
+      "firstGapTick": null,
+      "gapTicksStation0": 0,
+      "previousJson": {
+        "ms": 4427.5,
+        "feedbackChars": 109334682
+      }
+    },
+    {
+      "banks": 1,
+      "rate": 360,
+      "mode": "weak",
+      "solids": 39,
+      "stepBytes": 1760329,
+      "sha": "209f11aa005b386c4239e968a8feaea178df81bccdd573a02f30d09b68418f50",
+      "engine": "4.1.0",
+      "bootMs": 7.3,
+      "cadMs": 130.2,
+      "copyMs": 2.8,
+      "setupMs": 369.7,
+      "loaded": 11,
+      "deg": 123.77364,
+      "seconds": 0.363,
+      "peakDeg": 123.77364,
+      "minDeg": 0,
+      "ticks": 363,
+      "maxGap": 0.10436357,
+      "maxPenetration": 0.26993214,
+      "minStroke": 2.7754873,
+      "peakN": 17.762591,
+      "lost": 1,
+      "pass": false,
+      "inRange": true,
+      "audited": {
+        "accepted": {
+          "deg": 123.41358,
+          "radii": [
+            45.328474,
+            47.656102,
+            50.177509,
+            52.102914,
+            52.916346,
+            52.399809,
+            50.691745,
+            48.24989,
+            45.72855,
+            43.803282,
+            42.989919,
+            43.506388
+          ]
+        },
+        "ms": 305.6,
+        "snapshotMs": 15.0,
+        "status": "faulted",
+        "error": "EXECUTION at runtime: Motion projection ram_0 relative to wheel_0 at 48.104364 mm outside [47.65, 48.1]",
+        "seconds": 0.362,
+        "fault": {
+          "action_id": "forward",
+          "code": "projection_envelope",
+          "epoch": null,
+          "fault_revision": null,
+          "feedback_valid": false,
+          "last_valid_revision": null,
+          "last_valid_time_s": 0.362,
+          "message": "EXECUTION at runtime: Motion projection ram_0 relative to wheel_0 at 48.104364 mm outside [47.65, 48.1]",
+          "request_id": null,
+          "sample_time_s": 0.363,
+          "source": "rejected_physics_sample",
+          "version": 1
+        }
+      },
+      "baseline": {
+        "accepted": {
+          "deg": 123.41358,
+          "radii": [
+            45.328474,
+            47.656102,
+            50.177509,
+            52.102914,
+            52.916346,
+            52.399809,
+            50.691745,
+            48.24989,
+            45.72855,
+            43.803282,
+            42.989919,
+            43.506388
+          ]
+        },
+        "ms": 124.0,
+        "snapshotMs": 3.0,
+        "status": "faulted",
+        "error": "EXECUTION at runtime: Motion projection ram_0 relative to wheel_0 at 48.104364 mm outside [47.65, 48.1]",
+        "seconds": 0.362,
+        "fault": {
+          "action_id": "forward",
+          "code": "projection_envelope",
+          "epoch": null,
+          "fault_revision": null,
+          "feedback_valid": false,
+          "last_valid_revision": null,
+          "last_valid_time_s": 0.362,
+          "message": "EXECUTION at runtime: Motion projection ram_0 relative to wheel_0 at 48.104364 mm outside [47.65, 48.1]",
+          "request_id": null,
+          "sample_time_s": 0.363,
+          "source": "rejected_physics_sample",
+          "version": 1
+        }
+      },
+      "profile": {
+        "engineMs": 21.2,
+        "feedbackMs": 79.7,
+        "feedbackBytes": 2122344
+      },
+      "replayMs": 14.8,
+      "shaftErrorDeg": 0,
+      "ramErrorMm": 7.1054274e-15,
+      "nativeWallMs": 54.65186,
+      "firstGapTick": 363,
+      "gapTicksStation0": 1
+    },
+    {
+      "banks": 1,
+      "rate": 360,
+      "mode": "missing",
+      "solids": 39,
+      "stepBytes": 1760329,
+      "sha": "209f11aa005b386c4239e968a8feaea178df81bccdd573a02f30d09b68418f50",
+      "engine": "4.1.0",
+      "bootMs": 9.7,
+      "cadMs": 141.2,
+      "copyMs": 2.7,
+      "setupMs": 480.3,
+      "loaded": 11,
+      "deg": 0.028544361,
+      "seconds": 0.002,
+      "peakDeg": 0.028544361,
+      "minDeg": 0,
+      "ticks": 2,
+      "maxGap": 0,
+      "maxPenetration": 0.66477292,
+      "minStroke": 0.0056831858,
+      "peakN": 17.76259,
+      "lost": 0,
+      "pass": false,
+      "inRange": true,
+      "audited": {
+        "accepted": {
+          "deg": 0.0081103048,
+          "radii": [
+            52.775286,
+            52.116992,
+            50.49457,
+            47.861715,
+            45.404929,
+            43.606437,
+            42.948143,
+            43.606437,
+            45.404929,
+            47.861715,
+            50.492457,
+            52.116992
+          ]
+        },
+        "ms": 7.7,
+        "snapshotMs": 2,
+        "status": "faulted",
+        "error": "EXECUTION at runtime: Motion projection ram_0 relative to wheel_0 at 47.335227 mm outside [47.65, 48.1]",
+        "seconds": 0.001,
+        "fault": {
+          "action_id": "forward",
+          "code": "projection_envelope",
+          "epoch": null,
+          "fault_revision": null,
+          "feedback_valid": false,
+          "last_valid_revision": null,
+          "last_valid_time_s": 0.001,
+          "message": "EXECUTION at runtime: Motion projection ram_0 relative to wheel_0 at 47.335227 mm outside [47.65, 48.1]",
+          "request_id": null,
+          "sample_time_s": 0.002,
+          "source": "rejected_physics_sample",
+          "version": 1
+        }
+      },
+      "baseline": {
+        "accepted": {
+          "deg": 0.0081103048,
+          "radii": [
+            52.775286,
+            52.116992,
+            50.49457,
+            47.861715,
+            45.404929,
+            43.606437,
+            42.948143,
+            43.606437,
+            45.404929,
+            47.861715,
+            50.492457,
+            52.116992
+          ]
+        },
+        "ms": 7,
+        "snapshotMs": 0.7,
+        "status": "faulted",
+        "error": "EXECUTION at runtime: Motion projection ram_0 relative to wheel_0 at 47.335227 mm outside [47.65, 48.1]",
+        "seconds": 0.001,
+        "fault": {
+          "action_id": "forward",
+          "code": "projection_envelope",
+          "epoch": null,
+          "fault_revision": null,
+          "feedback_valid": false,
+          "last_valid_revision": null,
+          "last_valid_time_s": 0.001,
+          "message": "EXECUTION at runtime: Motion projection ram_0 relative to wheel_0 at 47.335227 mm outside [47.65, 48.1]",
+          "request_id": null,
+          "sample_time_s": 0.002,
+          "source": "rejected_physics_sample",
+          "version": 1
+        }
+      },
+      "profile": {
+        "engineMs": 0.5,
+        "feedbackMs": 1,
+        "feedbackBytes": 11600
+      },
+      "replayMs": 0.4,
+      "shaftErrorDeg": 0,
+      "ramErrorMm": 1.4210855e-14,
+      "nativeWallMs": 0.594683,
+      "firstGapTick": null,
+      "gapTicksStation0": 0
+    },
+    {
+      "banks": 1,
+      "rate": 360,
+      "mode": "limited",
+      "solids": 39,
+      "stepBytes": 1760329,
+      "sha": "209f11aa005b386c4239e968a8feaea178df81bccdd573a02f30d09b68418f50",
+      "engine": "4.1.0",
+      "bootMs": 7.6,
+      "cadMs": 136.6,
+      "copyMs": 2.3,
+      "setupMs": 346.8,
+      "loaded": 12,
+      "deg": 361.02766,
+      "seconds": 3.996,
+      "peakDeg": 361.02766,
+      "minDeg": 0,
+      "ticks": 3996,
+      "maxGap": 0,
+      "maxPenetration": 0.28446269,
+      "minStroke": 9.9417607,
+      "peakN": 18.70127,
+      "lost": 0,
+      "pass": false,
+      "inRange": false,
+      "audited": {
+        "accepted": {
+          "deg": 360.97497,
+          "radii": [
+            52.923261,
+            52.299733,
+            50.511492,
+            48.037762,
+            45.541392,
+            43.691243,
+            42.98302,
+            43.606478,
+            45.394574,
+            47.86823,
+            50.364671,
+            52.214965
+          ]
+        },
+        "ms": 1463.9,
+        "snapshotMs": 41.1,
+        "status": "faulted",
+        "error": "EXECUTION at runtime: Motion axis shaft at 361.027664 outside [-1, 361]",
+        "seconds": 3.995,
+        "fault": {
+          "action_id": "forward",
+          "code": "axis_envelope",
+          "epoch": null,
+          "fault_revision": null,
+          "feedback_valid": false,
+          "last_valid_revision": null,
+          "last_valid_time_s": 3.995,
+          "message": "EXECUTION at runtime: Motion axis shaft at 361.027664 outside [-1, 361]",
+          "request_id": null,
+          "sample_time_s": 3.996,
+          "source": "rejected_physics_sample",
+          "version": 1
+        }
+      },
+      "baseline": {
+        "accepted": {
+          "deg": 360.97497,
+          "radii": [
+            52.923261,
+            52.299733,
+            50.511492,
+            48.037762,
+            45.541392,
+            43.691243,
+            42.98302,
+            43.606478,
+            45.394574,
+            47.86823,
+            50.364671,
+            52.214965
+          ]
+        },
+        "ms": 953.2,
+        "snapshotMs": 25.4,
+        "status": "faulted",
+        "error": "EXECUTION at runtime: Motion axis shaft at 361.027664 outside [-1, 361]",
+        "seconds": 3.995,
+        "fault": {
+          "action_id": "forward",
+          "code": "axis_envelope",
+          "epoch": null,
+          "fault_revision": null,
+          "feedback_valid": false,
+          "last_valid_revision": null,
+          "last_valid_time_s": 3.995,
+          "message": "EXECUTION at runtime: Motion axis shaft at 361.027664 outside [-1, 361]",
+          "request_id": null,
+          "sample_time_s": 3.996,
+          "source": "rejected_physics_sample",
+          "version": 1
+        }
+      },
+      "profile": {
+        "engineMs": 172.6,
+        "feedbackMs": 599.7,
+        "feedbackBytes": 23368608
+      },
+      "replayMs": 128.9,
+      "shaftErrorDeg": 0,
+      "ramErrorMm": 1.4210855e-14,
+      "nativeWallMs": 666.21846,
+      "firstGapTick": null,
+      "gapTicksStation0": 0
+    }
+  ],
+  "renderer": {
+    "chromium": "143.0.7499.0",
+    "home": {
+      "calls": 14,
+      "triangles": 391736,
+      "largestBatch": 96
+    },
+    "near": {
+      "calls": 14,
+      "triangles": 429080,
+      "largestBatch": 96
+    },
+    "far": {
+      "calls": 14,
+      "triangles": 308552,
+      "largestBatch": 96
+    },
+    "unselected": {
+      "calls": 14,
+      "triangles": 308792,
+      "largestBatch": 96
+    },
+    "selected": {
+      "calls": 16,
+      "triangles": 311480,
+      "largestBatch": 96
+    },
+    "comparison": {
+      "protocol": "Chromium 143 SwiftShader, 960x720, 8-bank home frame at 1.12x zoom, shadow and visible passes, one warmup then three redraws synchronized by readPixels. Times depend on shared CPU load.",
+      "before": {
+        "calls": 612,
+        "triangles": 1148888,
+        "ms": [
+          1891.5,
+          1687.5,
+          1823.1
+        ],
+        "medianMs": 1823.1
+      },
+      "after": {
+        "calls": 14,
+        "triangles": 391736,
+        "ms": [
+          1150.4,
+          1044.1,
+          1341.5
+        ],
+        "medianMs": 1150.4
+      }
+    }
+  },
+  "protocol": "One offline Chromium measurement per case. AMD EPYC 9V74 shared host. See docs/studio.md for timing boundaries. Previous JSON measurements from ef6af8b6."
+}

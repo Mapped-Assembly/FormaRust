@@ -6,9 +6,26 @@ use forma_core::{
 use std::collections::BTreeMap;
 use wasm_bindgen::prelude::*;
 
-struct Engine(js_sys::Function);
+mod buffer;
+struct Engine(js_sys::Function, Option<buffer::Buffer>);
+
+impl Engine {
+    fn new(step: js_sys::Function) -> Result<Self, Error> {
+        let buffer = buffer::Buffer::layout(&step)?;
+        Ok(Self(step, buffer))
+    }
+}
 impl Physics for Engine {
+    fn recycle(&mut self, previous: Feedback) {
+        if let Some(buf) = &mut self.1 {
+            buf.recycle(previous);
+        }
+    }
     fn step(&mut self, controls: &BTreeMap<String, f64>) -> Result<Feedback, Error> {
+        if let Some(buffer) = &mut self.1 {
+            return buffer.step(&self.0, controls);
+        }
+        // Compatibility for external hosts using the original low-level callback.
         let result = self
             .0
             .call1(
@@ -83,7 +100,7 @@ impl Runtime {
             .map_err(js_error)?;
         Ok(Self {
             execution,
-            engine: Engine(step),
+            engine: Engine::new(step).map_err(js_error)?,
             config,
             diagnostic_scope: Some(request.scope.geoms.clone()),
             diagnostic_bodies: request.scope.bodies.clone(),
@@ -281,7 +298,7 @@ impl Runtime {
                     reset.call0(&JsValue::NULL).map_err(|_| {
                         Error::new("PHYSICS", "plan", "Cannot reset disposable state")
                     })?;
-                    Ok(Engine(step.clone()))
+                    Engine::new(step.clone())
                 },
             )
         } else {
@@ -291,7 +308,7 @@ impl Runtime {
                 &request,
                 &goal,
                 solved.as_ref(),
-                &mut Engine(step),
+                &mut Engine::new(step).map_err(js_error)?,
                 &self.geometry_bodies,
             )
         }
@@ -360,7 +377,7 @@ impl Runtime {
                     &request,
                     &goal,
                     &targets,
-                    &mut Engine(step),
+                    &mut Engine::new(step).map_err(js_error)?,
                     &self.geometry_bodies,
                 )
                 .map_err(js_error)?
@@ -387,7 +404,7 @@ impl Runtime {
         Ok(Self {
             execution: Execution::new(&package, &task, &config, timestep, initial)
                 .map_err(js_error)?,
-            engine: Engine(step),
+            engine: Engine::new(step).map_err(js_error)?,
             config,
             diagnostic_scope: None,
             diagnostic_bodies: Default::default(),

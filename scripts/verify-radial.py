@@ -24,28 +24,40 @@ def verify(row: dict[str, Any], native: dict[str, Any], folder: Path) -> None:
     assert row["engine"] == native["engine_version"]
     assert row["audited"]["status"] == row["baseline"]["status"] == native["status"]
     assert row["ramErrorMm"] < 1e-7 and row["shaftErrorDeg"] < 1e-7
-    assert row["profile"]["feedbackChars"] > 0
+    assert row["profile"]["feedbackBytes"] > 0
     feedback = native["feedback"]
-    for seconds in [row["baseline"]["seconds"], row["audited"]["seconds"], feedback["time_s"]]:
-        assert math.isclose(row["ticks"] / 1000, seconds, abs_tol=1e-8)
-    assert abs(row["deg"] - feedback["positions"]["shaft"]) < 1e-6
+    accepted = row["audited"]["accepted"]
+    for host in [row["baseline"], row["audited"]]:
+        assert math.isclose(host["seconds"], feedback["time_s"], abs_tol=1e-8)
+        assert host["accepted"] == accepted
+        if mode != "nominal":
+            fault = host["fault"]
+            assert fault["code"] == native["fault_diagnostic"]["code"]
+            assert math.isclose(fault["sample_time_s"], row["ticks"]/1000, abs_tol=1e-8)
+            assert math.isclose(fault["sample_time_s"], native["fault_diagnostic"]["sample_time_s"], abs_tol=1e-8)
+            assert not fault["feedback_valid"]
+            assert not native["receipts"]
+    assert math.isclose(feedback["time_s"], (row["ticks"] - int(bool(accepted))) / 1000, abs_tol=1e-8)
+    assert abs((accepted or row)["deg"] - feedback["positions"]["shaft"]) < 1e-6
     cad = json.loads((folder / "cad.json").read_text())
     obs = feedback["observations"]
     assert len(row["stations"]) == 12 * banks
     for i, (station, stats) in enumerate(zip(cad["stations"], row["stations"], strict=True)):
         radius = sum(d * obs[f"body:ram_{i}:{k}_mm"] for d, k in zip(station["axis"], "xy", strict=True))
-        assert abs(radius - stats["actual"]) < 1e-6
+        assert abs(radius - (accepted["radii"][i] if accepted else stats["actual"])) < 1e-6
     assert row["pass"] == (mode == "nominal")
-    if mode == "missing":
-        assert native["status"] == "faulted" and row["loaded"] == 11 and row["ticks"] == 5000
-        assert "timed out" in native["error"]
-    else:
+    if mode == "nominal":
         assert native["status"] == "completed" and row["loaded"] == 12 * banks
-    if mode == "weak":
-        assert row["lost"] == 1 and row["stations"][0]["lossTicks"] > 0
-        assert row["maxGap"] > 2 and row["minStroke"] < 8
-    if mode == "limited":
-        assert row["peakDeg"] > 361 and row["minDeg"] < -1 and not row["inRange"]
+        assert row["maxPenetration"] <= 0.35
+    else:
+        assert native["status"] == "faulted" and accepted is not None
+        assert row["ticks"] == {"missing": 2, "weak": 363, "limited": 3996}[mode]
+        if mode == "weak":
+            assert row["lost"] == 1 and row["stations"][0]["firstLoss"] == row["ticks"]
+        if mode == "missing":
+            assert row["maxPenetration"] > 0.35
+        if mode == "limited":
+            assert row["peakDeg"] > 361 and not row["inRange"]
 
 
 def main() -> None:
@@ -69,7 +81,7 @@ def main() -> None:
             process = subprocess.run(["target/release/forma-service", "execute",
                                       folder / "machine-package.json", folder / "task.json"],
                                      capture_output=True, timeout=120)
-            if process.returncode and mode != "missing":
+            if process.returncode and mode == "nominal":
                 process.check_returncode()
             native = json.loads(process.stdout)
             row = page.evaluate("args => window.bench(...args)", [banks, rate, mode])

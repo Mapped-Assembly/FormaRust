@@ -182,7 +182,52 @@ export function makeViewer(canvas, datum, sections = null, part = false) {
   }
   // MuJoCo recentres meshes in their principal frame. Bake the geom transform
   // once, then move the triangles only with the simulated body pose.
-  const ranges = new Map();
+  const ranges = new Map(), boxes = [0,mesh.length/6];
+  let instances, stats;
+  // Only collapse complete 96-sector surfaces of revolution. Keep all axial
+  // stations and radii, including bores, fins and chamfers. Irregular cuts and
+  // incomplete rings stay on the original mesh at all scales.
+  function latheLevels(points, indices, vertices) {
+    const n = 96;
+    if (!points.length || points.length % n || indices.length !== points.length * 6) return [];
+    const rings = new Map(), ringOf = [], sector = [];
+    let radius = 0;
+    for (const [i, [x,y,z]] of points.entries()) {
+      const r = Math.hypot(x,y), a = Math.atan2(y,x) * n / (2*Math.PI);
+      if (r < 0.001 || Math.abs(a-Math.round(a)) > 1e-4) return [];
+      radius = Math.max(radius, r);
+      const key = r.toFixed(4) + '/' + z.toFixed(4);
+      if (!rings.has(key)) rings.set(key,new Map());
+      const ring = rings.get(key), k = (Math.round(a)+n)%n;
+      if (ring.has(k)) return [];
+      ring.set(k,i);
+      ringOf.push(ring);
+      sector.push(k);
+    }
+    if (rings.size*n !== points.length) return [];
+    for (let i=0;i<indices.length;i+=3) {
+      const [a,b,c] = indices.slice(i,i+3);
+      const cols = new Set([sector[a],sector[b],sector[c]]);
+      const [u,v] = cols;
+      const d = Math.abs(u-v);
+      if (cols.size!==2 || (d!==1 && d!==n-1) ||
+          new Set([ringOf[a],ringOf[b],ringOf[c]]).size!==2) return [];
+    }
+    const levels = [];
+    for (const count of [12,24,48]) {
+      const stride = n/count;
+      const ids = sector.map((k,i)=>ringOf[i].get(k-k%stride));
+      const reduced = [];
+      for (let i=0;i<indices.length;i+=3) {
+        const a=ids[indices[i]], b=ids[indices[i+1]], c=ids[indices[i+2]];
+        if (a!==b && a!==c && b!==c) reduced.push(a,b,c);
+      }
+      if (reduced.length*stride !== indices.length) return [];
+      levels.push({error:radius*(1-Math.cos(Math.PI/count)), range:surface(points,reduced,vertices,count===12 ? 0.84 : 0.95)});
+    }
+    return levels;
+  }
+
   function appendProfile(g, data, vertices) {
     const [w, x, y, z] = g.quaternion;
     const rot = [
@@ -194,6 +239,11 @@ export function makeViewer(canvas, datum, sections = null, part = false) {
     for (let i=0; i<data.positions.length; i+=3) {
       points.push(plus(g.position_mm, mul(rot, data.positions.slice(i,i+3))));
     }
+    const full = surface(points,data.indices,vertices);
+    const levels = latheLevels(points,data.indices,vertices);
+    return {points,full,levels};
+  }
+  function surface(points,indices,vertices,crease=0.95) {
     const normals = points.map(() => []);
     const triangles = [];
     const subtract = (a,b) => a.map((v,i) => v-b[i]);
@@ -201,8 +251,8 @@ export function makeViewer(canvas, datum, sections = null, part = false) {
       const length = Math.hypot(...a);
       return a.map(v=>v/length);
     };
-    for (let i=0; i<data.indices.length; i+=3) {
-      const ids = data.indices.slice(i,i+3);
+    for (let i=0; i<indices.length; i+=3) {
+      const ids = indices.slice(i,i+3);
       const [a,b,c] = ids.map(j=>points[j]);
       const u = subtract(b,a), v = subtract(c,a);
       const cross = [u[1]*v[2]-u[2]*v[1], u[2]*v[0]-u[0]*v[2], u[0]*v[1]-u[1]*v[0]];
@@ -215,12 +265,11 @@ export function makeViewer(canvas, datum, sections = null, part = false) {
     for (const [ids,n] of triangles) {
       for (const id of ids) {
         // Preserve sharp cap edges and smooth only the cylindrical walls.
-        const normal = unit(normals[id].filter(v => dot(v,n)>.95).reduce(plus));
+        const normal = unit(normals[id].filter(v => dot(v,n)>crease).reduce(plus));
         vertices.push(...points[id],...normal);
       }
     }
-    ranges.set(g,[start,vertices.length/6-start]);
-    return points;
+    return [start,vertices.length/6-start];
   }
   function build(m, home) {
     ranges.clear();
@@ -240,11 +289,10 @@ export function makeViewer(canvas, datum, sections = null, part = false) {
         // pose is applied per instance, but the mesh offset is baked in.
         const key = JSON.stringify([g.mesh_id, g.position_mm, g.quaternion]);
         if (!profiles.has(key)) {
-          const points = appendProfile(g, m.meshes[g.mesh_id], vertices);
-          profiles.set(key, {points, range: ranges.get(g)});
+          profiles.set(key, appendProfile(g, m.meshes[g.mesh_id], vertices));
         }
-        const {points, range} = profiles.get(key);
-        ranges.set(g, range);
+        const {points} = profiles.get(key);
+        ranges.set(g, profiles.get(key));
         for (const v of points) {
           const [x,y,z] = plus(body.position_mm, mul(body.rotation, v));
           radius = Math.max(radius, Math.hypot(x,y));
@@ -263,10 +311,15 @@ export function makeViewer(canvas, datum, sections = null, part = false) {
     }
     gl.bindBuffer(gl.ARRAY_BUFFER, vertexData);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(vertices), gl.STATIC_DRAW);
+    instances = new Float32Array((1+m.geoms.length)*19);
+    instances.set([0,0,-2,12000,12000,2,0.1,0.1,0.1,-2,1,0,0,0,1,0,0,0,1]);
+    gl.bindBuffer(gl.ARRAY_BUFFER,inst);
+    gl.bufferData(gl.ARRAY_BUFFER,instances.byteLength,gl.DYNAMIC_DRAW);
     factor = 960 / Math.max(2 * radius, hi - lo);
     surfaceZ = hi * factor;
     focusZ = ((lo + hi) * factor) / 2;
     floor = lo * factor - 2;
+    instances[2] = floor - 2;
   }
   let floor = 0;
   function camera(a, e, focus, w, h) {
@@ -296,41 +349,49 @@ export function makeViewer(canvas, datum, sections = null, part = false) {
       canvas.width = W;
       canvas.height = H;
     }
-    const index = Object.fromEntries(frame.bodies.map((b) => [b.index, b]));
-    const out = [0, 0, floor - 2, 12000, 12000, 2, 0.1, 0.1, 0.1, -2, 1, 0, 0, 0, 1, 0, 0, 0, 1];
-    const batches = [[0, mesh.length/6, 1]];
-    for (const g of [...model.geoms].sort((a,b)=>a.type-b.type)) {
-      const curved = g.type === 7;
-      if (curved) batches.push([...ranges.get(g),1]);
-      else batches[0][2]++;
-      const b = index[g.body],
-        R = b.rotation;
-      const center = (curved ? b.position_mm : plus(b.position_mm, mul(R, g.position_mm))).map((v) => v * factor);
-      if (split) center[2] += factor * lift.get(model.bodies.find(body => body.index === g.body).name);
-      const color = selected.has(g.body) ? [1, 0.5, 0.19] : g.color.slice(0, 3);
-      out.push(
-        ...center,
-        ...(curved ? [factor,factor,factor] : g.size_mm.map((v) => v * factor)),
-        ...color,
-        -1,
-        R[0],
-        R[3],
-        R[6],
-        R[1],
-        R[4],
-        R[7],
-        R[2],
-        R[5],
-        R[8],
-      );
-    }
-    gl.bindBuffer(gl.ARRAY_BUFFER, inst);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(out), gl.DYNAMIC_DRAW);
     const liftZ = split ? totalLift * factor : 0;
     let focus = [0, 0, focusZ + liftZ / 2];
     const height = sections || part ? Math.max(1130, (surfaceZ - floor + liftZ) * Math.cos(el)
       + 960 * Math.sin(el) + 108) : 1080;
     const span = Math.max(1280, (height * W) / H) / zoom;
+    const index = Object.fromEntries(frame.bodies.map((b) => [b.index, b]));
+    const groups = new Map([[boxes,[]]]);
+    let simplified = 0, triangles = 0, fullTriangles = 0;
+    const pixelsPerMm = factor*W/span;
+    for (const g of model.geoms) {
+      let range = boxes;
+      if (g.type===7) {
+        const profile = ranges.get(g);
+        // Orthographic projection bounds the silhouette error even at a tilt.
+        const level = !selected.has(g.body) && profile.levels.find(l=>l.error*pixelsPerMm <= 0.75);
+        range = level ? level.range : profile.full;
+        if (level) simplified++;
+        fullTriangles += profile.full[1]/3;
+      } else fullTriangles += boxes[1]/3;
+      if (!groups.has(range)) groups.set(range,[]);
+      groups.get(range).push(g);
+      triangles += range[1]/3;
+    }
+    const batches = [];
+    let offset = 0;
+    for (const [[first,count],group] of groups) {
+      const floorInstance = first===0 ? 1 : 0;
+      batches.push([first,count,group.length+floorInstance]);
+      for (const g of group) {
+        const curved = g.type === 7;
+        const b = index[g.body], R = b.rotation;
+        const center = (curved ? b.position_mm : plus(b.position_mm, mul(R, g.position_mm))).map(v=>v*factor);
+        if (split) center[2] += factor * lift.get(model.bodies.find(body => body.index === g.body).name);
+        const color = selected.has(g.body) ? [1,0.5,0.19] : g.color;
+        offset += 19;
+        instances.set([...center,...(curved ? [factor,factor,factor] : g.size_mm),
+          color[0],color[1],color[2],-1,R[0],R[3],R[6],R[1],R[4],R[7],R[2],R[5],R[8]],offset);
+      }
+    }
+    stats = {instances:model.geoms.length, simplified, triangles, fullTriangles,
+      drawsPerPass:batches.length, passes:2};
+    gl.bindBuffer(gl.ARRAY_BUFFER, inst);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, instances);
     const worldPerPx = span / canvas.clientWidth;
     const A = Math.cos(az),
       B = Math.sin(az),
@@ -409,6 +470,7 @@ export function makeViewer(canvas, datum, sections = null, part = false) {
   return {
     build,
     draw,
+    stats: () => stats && {...stats},
     scale,
     frame: (f) => {
       frame = f;

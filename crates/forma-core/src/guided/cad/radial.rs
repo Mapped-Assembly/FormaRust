@@ -280,6 +280,7 @@ pub fn build(banks: usize, rate: u32, fault: &str) -> Result<BTreeMap<String, St
     rotor.push_str(&build.add(&axle, "shaft", home(0., 0., 0.), ""));
     let mut bodies = String::new();
     let mut tests = vec![];
+    let mut projections = vec![];
     let mut stations = vec![];
     for bank in 0..banks {
         let z = bank as f64 * PITCH;
@@ -332,6 +333,12 @@ pub fn build(banks: usize, rate: u32, fault: &str) -> Result<BTreeMap<String, St
                 at(start),
                 &(joint + &shoe_body),
             ));
+            // Measure from the cam body center to the actual shoe face.
+            // Allow 0.35 mm solver compliance and 0.10 mm separation.
+            projections.push(
+                json!({"body":format!("ram_{i}"),"reference":format!("wheel_{bank}"),
+                "direction":[x,y,0.],"minimum_mm":R-0.35,"maximum_mm":R+0.1}),
+            );
             stations.push(json!({"index":i,"bank":bank,"axis":[x,y],"phase":[a,b],"start_mm":start,"preload_mm":preload}));
             tests.push(json!({"observation":format!("geom:pad_{i}:normal_force_n"),"operator":"gte","value":0.1}));
         }
@@ -356,6 +363,7 @@ pub fn build(banks: usize, rate: u32, fault: &str) -> Result<BTreeMap<String, St
         .collect();
     let def = json!({"machine_id":"radial","axes":[{"axis_id":"shaft","label":"Camshaft","unit":"degree","minimum":-1,"maximum":361,"neutral":0,"max_rate":rate}]});
     let cfg = json!({"format":"forma.mujoco-joints","version":1,"definition":def,"model":"model.xml","artifacts":artifacts,"physical_limits":null,
+        "motion_limits":{"enforce_axis_bounds":true,"projections":projections},
         "bindings":{"shaft":{"joint":"spindle","actuator":"motor","control":"position"}}});
     let pin = sha(&cfg.to_string());
     let mut actions = vec![];

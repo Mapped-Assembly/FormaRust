@@ -21,7 +21,7 @@ function monitor(cad) {
     const x = Math.cos(angle), y = Math.sin(angle);
     peakDeg = Math.max(peakDeg, f.positions.shaft);
     minDeg = Math.min(minDeg, f.positions.shaft);
-    trace.push(JSON.parse(control).shaft * rad);
+    trace.push(control.shaft * rad);
     let loaded = 0;
     for (const {index:i, axis, phase} of cad.stations) {
       const o = f.observations;
@@ -121,8 +121,17 @@ async function run({banks, rate, mode, forma, mujoco, benchmark,preview}) {
       }
       if (error && snap.status!=='faulted') throw Error(error);
     } while (snap.status==='running');
+    if (preview && benchmark && runtime===rt) home.frame=runtime.frame();
     runtime.dispose();
-    return {ms,snapshotMs,status:snap.status,error:snap.error || error,seconds:snap.feedback?.time_s};
+    const f = snap.feedback;
+    // The recorder sees the rejected sample. Execution retains the previous
+    // accepted sample. Compare these separately when verifying host parity.
+    const accepted = snap.fault_diagnostic && {
+      deg:f.positions.shaft,
+      radii:cad.stations.map(({axis,index:i})=>axis[0]*f.observations[`body:ram_${i}:x_mm`]
+        + axis[1]*f.observations[`body:ram_${i}:y_mm`]),
+    };
+    return {accepted,ms,snapshotMs,status:snap.status,error:snap.error || error,seconds:snap.feedback?.time_s,fault:snap.fault_diagnostic};
   }
   const audited = await execute(rt,!benchmark);
   const readings = check.read();
@@ -132,11 +141,11 @@ async function run({banks, rate, mode, forma, mujoco, benchmark,preview}) {
   const result = {...info, ...times, ...readings, pass, inRange, audited, stations:check.stats};
   if (benchmark) {
     postMessage({stage:'Measuring unobserved runtime',readings});
-    const profile = {engineMs:0,feedbackMs:0,feedbackChars:0};
-    result.baseline = await execute(await open(undefined,(engine,feedback,chars)=>{
+    const profile = {engineMs:0,feedbackMs:0,feedbackBytes:0};
+    result.baseline = await execute(await open(undefined,(engine,feedback,bytes)=>{
       profile.engineMs += engine;
       profile.feedbackMs += feedback;
-      profile.feedbackChars += chars;
+      profile.feedbackBytes += bytes;
     }),false);
     result.profile = profile;
     postMessage({stage:'Replaying actuator trace'});

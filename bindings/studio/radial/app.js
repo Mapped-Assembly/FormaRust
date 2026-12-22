@@ -28,7 +28,17 @@ function download(name, data) {
 
 function startLab() {
   const viewer = makeViewer($('view'),null,null,true);
-  function draw() { viewer.draw(); requestAnimationFrame(draw); }
+  let displayed;
+  function draw() {
+    viewer.draw();
+    const stats = viewer.stats();
+    if (stats && $('view').style.visibility!=='hidden' && displayed!==stats.triangles) {
+      displayed=stats.triangles;
+      $('gpu').textContent=stats.drawsPerPass+' draws/pass · '+stats.triangles.toLocaleString('en-US')+' triangles';
+      $('gpu').title=stats.simplified+' of '+stats.instances+' instances use reduced detail';
+    }
+    requestAnimationFrame(draw);
+  }
   draw();
   const text = (id,v)=>$(id).textContent=v;
   const ms = v=>v.toFixed(0)+' ms';
@@ -43,14 +53,14 @@ function startLab() {
   function detail() {
     const i=selected;
     text('detail',i==null || !readings ? 'Select a cell to inspect a follower.' :
-      `Bank ${1+Math.floor(i/12)} · #${1+i%12} · ${readings.loads[i].toFixed(2)} N · max gap ${mm(readings.gaps[i])}`);
+      `Bank ${1+Math.floor(i/12)} · #${1+i%12} · ${readings.loads[i].toFixed(2)} N · max gap ${readings.gaps[i].toFixed(4)+" mm"}`);
   }
   function update(r) {
     readings=r;
     text('clock',r.seconds.toFixed(3)+' s  /  '+r.deg.toFixed(1)+'°');
     text('loaded',r.loaded+' / '+cells.length);
     text('stroke',mm(r.minStroke));
-    text('gap',mm(r.maxGap));
+    text('gap',r.maxGap.toFixed(4)+' mm');
     text('force',r.peakN.toFixed(2)+' N');
     text('peak',r.peakDeg.toFixed(2)+'°');
     cells.forEach((el,i)=>{
@@ -63,22 +73,26 @@ function startLab() {
     update(r);
     $('pause').disabled=true;
     $('json').disabled=false;
-    text('stage',r.banks+' banks  /  '+r.rate+'°/s  /  '+r.mode);
+    text('stage',r.banks+(r.banks===1?' bank':' banks')+'  /  '+r.rate+'°/s  /  '+r.mode);
     text('status',r.audited.status);
     text('grade',r.pass ? 'Cycle passed' : 'Inspection failed');
     $('grade').className=r.pass ? 'good' : 'warn';
     const notes=[];
-    if (r.audited.error) notes.push(r.audited.error);
+    if (r.audited.fault) {
+      text('grade','Stopped at tick '+r.ticks);
+      notes.push(r.audited.fault.message.replace('EXECUTION at runtime: ','')+'.');
+      notes.push('Showing rejected sample. Last accepted tick '+Math.round(r.audited.seconds*1000)+'.');
+    } else if (r.audited.error) notes.push(r.audited.error);
     if (!r.inRange) notes.push('Shaft exceeded the −1° to 361° envelope.');
     if (r.lost) notes.push(`${r.lost} of ${cells.length} followers separated by over 0.10 mm.`);
-    if (r.minStroke<9.8) notes.push('Stroke below 9.80 mm.');
+    if (r.audited.status==='completed' && r.minStroke<9.8) notes.push('Stroke below 9.80 mm.');
     if (r.pass) notes.push('All strokes reached 9.80 mm. No gap exceeded 0.10 mm. Shaft within limits.');
     const run=r.baseline || r.audited;
     text('advance',ms(run.ms));
     text('rtf',(r.seconds*1000/run.ms).toFixed(2)+'×');
     if (r.profile) {
       text('raw',ms(r.replayMs));
-      notes.push(`Feedback took ${ms(r.profile.feedbackMs)} (${(100*r.profile.feedbackMs/run.ms).toFixed(0)}% of advance). Replay error ${r.ramErrorMm.toExponential(1)} mm.`);
+      notes.push(`Feedback ${(r.profile.feedbackBytes/1e6).toFixed(1)} MB in ${ms(r.profile.feedbackMs)} (${(100*r.profile.feedbackMs/run.ms).toFixed(0)}% of advance). Replay error ${r.ramErrorMm.toExponential(1)} mm.`);
     } else notes.push('Benchmark to isolate physics and feedback costs.');
     text('reason',notes.join(' '));
     window.lastResult=r;
@@ -90,6 +104,8 @@ function startLab() {
     $('pause').disabled=$('step').disabled=$('json').disabled=true;
     $('view').style.visibility='hidden';
     text('stage','Building '+banks+' × 12 followers…');
+    displayed=undefined;
+    text('gpu','');
     text('pause','Pause');
     text('grade',benchmark ? 'Profiling cycle' : 'Cycle inspection');
     $('grade').className='';

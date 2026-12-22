@@ -60,81 +60,138 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
   mj.mj_forward(model,data);
   check_neutral(JSON.stringify(config),JSON.stringify(metadata),JSON.stringify(bindings),new Float64Array(data.qfrc_bias));
    const initialPositions=Array.from(data.xpos),force=new mj.DoubleBuffer(6),velocity=new mj.DoubleBuffer(6);
-  const feedback=(state=data)=>{
-   const observations={max_penetration_mm:0,contact_pairs_complete:1,body_contact_pairs_complete:1,penetration_pairs_complete:1};
-   for(const g of geomNames)observations[`geom:${g}:normal_force_n`]=0;
-   // Rust sorts names by UTF-8 byte order (equivalent to Unicode scalar order).
-   const compareNames=(a,b)=>{
-    const aa=Array.from(a,c=>c.codePointAt(0)),bb=Array.from(b,c=>c.codePointAt(0));
-    for(let j=0;j<Math.min(aa.length,bb.length);j++)if(aa[j]!==bb[j])return aa[j]-bb[j];
-    return aa.length-bb.length;
-   };
-   const addPair=(prefix,names,normal)=>{
-    names.sort(compareNames);
-    const key=prefix+JSON.stringify(names);
-    observations[key]=(observations[key]??0)+normal;
-   };
-   forEachContact(state,state.ncon,(c,i)=>{
-    mj.mj_contactForce(model,state,i,force);
-    observations.max_penetration_mm=Math.max(observations.max_penetration_mm,-c.dist*1000);
-    const normal=Math.max(0,force.GetView()[0]),ids=[c.geom1,c.geom2];
-    const names=ids.map(g=>geomNames[g]);
-    if(names.every(n=>typeof n==='string')){
-     addPair('contact:',names,normal);
-     const depth=Math.max(0,-c.dist*1000);
-     if(depth>0){const key='penetration_pair_mm:'+JSON.stringify(names);observations[key]=Math.max(observations[key]??0,depth);}
-     const bodies=ids.map(g=>bodyNames[model.geom_bodyid[g]]);
-     if(bodies.every(n=>typeof n==='string'))addPair('body_contact:',bodies,normal);
-     else observations.body_contact_pairs_complete=0;
-    }else{
-     observations.contact_pairs_complete=0;
-     observations.body_contact_pairs_complete=0;
-     observations.penetration_pairs_complete=0;
+  // One slot table per runtime. All live and scratch steps exchange Float64Array
+  // packets. Construct named objects only for initial state, restores and recorders.
+  const dense=['max_penetration_mm','contact_pairs_complete','body_contact_pairs_complete','penetration_pairs_complete'];
+  for(const g of geomNames)dense.push(`geom:${g}:normal_force_n`);
+  for(let i=1;i<model.nbody;i++){
+    for(const k of 'xyz')dense.push(`body:${bodyNames[i]}:${k}_mm`);
+    dense.push(`body:${bodyNames[i]}:travel_mm`);
+    for(let k=0;k<9;k++)dense.push(`body:${bodyNames[i]}:rotation_${k}`);
+    dense.push(`body:${bodyNames[i]}:linear_speed_m_s`,`body:${bodyNames[i]}:angular_speed_rad_s`);
+  }
+  for(const site of siteNames){
+    for(const k of 'xyz')dense.push(`site:${site}:${k}_mm`);
+    for(let k=0;k<9;k++)dense.push(`site:${site}:rotation_${k}`);
+  }
+  const limited=[];
+  for(let j=0;j<model.njnt;j++)if(model.jnt_limited[j]&&[2,3].includes(model.jnt_type[j]))
+    limited.push([model.jnt_qposadr[j],model.jnt_range[j*2],model.jnt_range[j*2+1],model.jnt_type[j]===3?Math.PI/180:.001]);
+  const layout={axes:bindings.map(b=>b.id),observations:dense,joints:limited.length,pairs:[]};
+  const start=2+bindings.length+4*limited.length, end=start+dense.length;
+  let packet=new Float64Array(end);
+  const pairSlots=new Map(), signature=new Map(), active=new Map();
+  const geomBodies=Array.from(model.geom_bodyid,g=>bodyNames[g]);
+  function pairSlot(key){
+    if(!pairSlots.has(key))pairSlots.set(key,layout.pairs.push(key)-1);
+    return pairSlots.get(key);
+  }
+  // Native sorts contact IDs by Unicode scalar order. Encode each pair once,
+  // including names with quotes or non-BMP characters.
+  function ordered(a,b){
+    const x=Array.from(a,c=>c.codePointAt(0)),y=Array.from(b,c=>c.codePointAt(0));
+    let i=0;
+    while(i<x.length && x[i]===y[i])i++;
+    return JSON.stringify(i===x.length || (i<y.length && x[i]<y[i]) ? [a,b] : [b,a]);
+  }
+  function pair(a,b){
+    const id=Math.min(a,b)*geomNames.length+Math.max(a,b);
+    if(!signature.has(id)){
+      const g=ordered(geomNames[a],geomNames[b]);
+      signature.set(id,[pairSlot('contact:'+g),pairSlot('penetration_pair_mm:'+g),
+        pairSlot('body_contact:'+ordered(geomBodies[a],geomBodies[b]))]);
     }
-    for(const g of ids)if(g>=0)observations[`geom:${geomNames[g]}:normal_force_n`]+=normal;
-   });
-   // Match native feedback's order of operations, including the last bit
-   // of travel for a part rotating off-axis.
-   for(let i=1;i<model.nbody;i++){
-    let squared=0;
-    for(let k=0;k<3;k++){
-     const position=state.xpos[i*3+k],delta=position-initialPositions[i*3+k];
-     observations[`body:${bodyNames[i]}:${'xyz'[k]}_mm`]=position*1000;
-     squared+=delta*delta;
+    return signature.get(id);
+  }
+  function pack(state){
+    const q=state.qpos, v=state.qvel, p=state.xpos, R=state.xmat;
+    packet[0]=state.time;
+    packet[1]=hasSolverWarning(state)?2:(!q.every(Number.isFinite)||!v.every(Number.isFinite)?1:0);
+    let k=2;
+    for(const b of bindings)packet[k++]=q[b.q]/b.factor;
+    for(const [addr,lo,hi,factor] of limited){
+      packet[k++]=q[addr];packet[k++]=lo;packet[k++]=hi;packet[k++]=factor;
     }
-    observations[`body:${bodyNames[i]}:travel_mm`]=Math.sqrt(squared)*1000;
-   }
-    for(let i=1;i<model.nbody;i++)for(let k=0;k<9;k++)observations[`body:${bodyNames[i]}:rotation_${k}`]=state.xmat[i*9+k];
-    for(let i=1;i<model.nbody;i++){
-     mj.mj_objectVelocity(model,state,1,i,velocity,false);
-     const v=velocity.GetView();
-     observations[`body:${bodyNames[i]}:linear_speed_m_s`]=Math.sqrt(v[3]*v[3]+v[4]*v[4]+v[5]*v[5]);
-     observations[`body:${bodyNames[i]}:angular_speed_rad_s`]=Math.sqrt(v[0]*v[0]+v[1]*v[1]+v[2]*v[2]);
+    packet[k++]=0;packet[k++]=1;packet[k++]=1;packet[k++]=1;
+    const forces=k;
+    packet.fill(0,k,k+geomNames.length);
+    k+=geomNames.length;
+    active.clear();
+    forEachContact(state,state.ncon,(c,i)=>{
+      mj.mj_contactForce(model,state,i,force);
+      const normal=Math.max(0,force.GetView()[0]), depth=Math.max(0,-c.dist*1000);
+      const a=c.geom1,b=c.geom2;
+      packet[start]=Math.max(packet[start],depth);
+      if(a>=0)packet[forces+a]+=normal;
+      if(b>=0)packet[forces+b]+=normal;
+      if(a<0||b<0){
+        packet[start+1]=packet[start+2]=packet[start+3]=0;
+        return;
+      }
+      const [contact,penetration,body]=pair(a,b);
+      active.set(contact,(active.get(contact)??0)+normal);
+      active.set(body,(active.get(body)??0)+normal);
+      if(depth>0)active.set(penetration,Math.max(active.get(penetration)??0,depth));
+    });
+    for(let i=1;i<bodyNames.length;i++){
+      let squared=0;
+      for(let j=i*3;j<i*3+3;j++){
+        const position=p[j], delta=position-initialPositions[j];
+        packet[k++]=position*1000;
+        squared+=delta*delta;
+      }
+      packet[k++]=Math.sqrt(squared)*1000;
+      for(let j=i*9;j<i*9+9;j++)packet[k++]=R[j];
+      mj.mj_objectVelocity(model,state,1,i,velocity,false);
+      const vel=velocity.GetView();
+      packet[k++]=Math.sqrt(vel[3]*vel[3]+vel[4]*vel[4]+vel[5]*vel[5]);
+      packet[k++]=Math.sqrt(vel[0]*vel[0]+vel[1]*vel[1]+vel[2]*vel[2]);
     }
-   for(let i=0;i<model.nsite;i++){for(let k=0;k<3;k++)observations[`site:${siteNames[i]}:${'xyz'[k]}_mm`]=state.site_xpos[i*3+k]*1000;for(let k=0;k<9;k++)observations[`site:${siteNames[i]}:rotation_${k}`]=state.site_xmat[i*9+k];}
-   const joints=[];for(let j=0;j<model.njnt;j++)if(model.jnt_limited[j]&&[2,3].includes(model.jnt_type[j]))joints.push([state.qpos[model.jnt_qposadr[j]],model.jnt_range[j*2],model.jnt_range[j*2+1],model.jnt_type[j]===3?Math.PI/180:.001]);
-   let fault=null;if(!Array.from(state.qpos).every(Number.isFinite)||!Array.from(state.qvel).every(Number.isFinite))fault='Nonfinite native state';
-   if(hasSolverWarning(state))fault='MuJoCo solver warning';
-   return {time_s:state.time,positions:Object.fromEntries(bindings.map(b=>[b.id,state.qpos[b.q]/b.factor])),observations,joints,fault};
-  };
-   // Optional wall-clock attribution for benchmarks. Scratch previews are excluded.
-   const stepData=(state,controls)=>{
-   const profile=stepTiming && state===data;
-   const before=profile?performance.now():0;
-   const values=JSON.parse(controls);for(const b of bindings)state.ctrl[b.a]=values[b.id]*b.factor;
-   mj.mj_step(model,state);mj.mj_forward(model,state);
-   const advanced=profile?performance.now():0;
-   const serialized=JSON.stringify(feedback(state));
-   if(profile)stepTiming(advanced-before,performance.now()-advanced,serialized.length);
-   return serialized;
-   };
-       // Optional trusted-host recorder sees detached diagnostic samples, including rejected
-       // samples. It cannot edit the serialized feedback passed to the Rust scheduler.
-       const step=controls=>{
-        const serialized=stepData(data,controls);
-        diagnosticObserver?.(JSON.parse(serialized), controls);
-        return serialized;
-       };
+    if(siteNames.length){
+      const pos=state.site_xpos,rot=state.site_xmat;
+      for(let i=0;i<siteNames.length;i++){
+        for(let j=i*3;j<i*3+3;j++)packet[k++]=pos[j]*1000;
+        for(let j=i*9;j<i*9+9;j++)packet[k++]=rot[j];
+      }
+    }
+    if(k!==end)throw Error('Feedback slot mismatch');
+    const length=end+2*active.size;
+    if(packet.length<length){
+      const larger=new Float64Array(length);
+      larger.set(packet);packet=larger;
+    }
+    for(const [id,value] of active){packet[k++]=id;packet[k++]=value;}
+    return packet.length===k?packet:packet.subarray(0,k);
+  }
+  function unpack(words){
+    const positions={},observations={},joints=[];
+    for(let i=0;i<bindings.length;i++)positions[bindings[i].id]=words[2+i];
+    for(let i=2+bindings.length;i<start;i+=4)joints.push(Array.from(words.subarray(i,i+4)));
+    for(let i=start;i<end;i++)observations[dense[i-start]]=words[i];
+    for(let i=end;i<words.length;i+=2)observations[layout.pairs[words[i]]]=words[i+1];
+    return {time_s:words[0],positions,observations,joints,
+      fault:[null,'Nonfinite native state','MuJoCo solver warning'][words[1]]};
+  }
+  const feedback=()=>unpack(pack(data));
+  function stepper(state){
+    const profile=stepTiming && state===data;
+    const advance=controls=>{
+      const before=profile?performance.now():0;
+      const ctrl=state.ctrl;
+      for(let i=0;i<bindings.length;i++)ctrl[bindings[i].a]=controls[i]*bindings[i].factor;
+      mj.mj_step(model,state);mj.mj_forward(model,state);
+      const advanced=profile?performance.now():0;
+      const words=pack(state);
+      if(profile)stepTiming(advanced-before,performance.now()-advanced,words.byteLength);
+      if(diagnosticObserver && state===data){
+        diagnosticObserver(unpack(words),Object.fromEntries(bindings.map((b,i)=>[b.id,controls[i]])));
+      }
+      return words;
+    };
+    advance.formaBufferV1=layout;
+    return advance;
+  }
+  const step=stepper(data);
    const text=path=>new TextDecoder().decode(files.get(path));
    runtime=task?new Runtime(text(packagePath),text(taskPath),text('configuration.json'),model.opt.timestep,JSON.stringify(feedback()),step):
      Runtime.interactive(text(packagePath),text('configuration.json'),text('observation.json'),model.opt.timestep,JSON.stringify(feedback()),step,
@@ -194,7 +251,7 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
        if(!copyIntegrationState(mj,model,data,scratch))throw Error('Complete scratch integration-state copy unavailable');
       };
       const result=JSON.parse(runtime.check_trajectory_feasibility(requestText,JSON.stringify(goal),fk,
-       controls=>stepData(scratch,controls),plan?reset:undefined));
+       stepper(scratch),plan?reset:undefined));
       result.integration_state_copy=copyMethod;
       return result;
      }finally{fkData?.delete();scratch.delete();}
@@ -276,7 +333,7 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
        if(goal.dynamic){
         dynamicData=new mj.MjData(model);
         copyMethod=copyIntegrationState(mj,model,data,dynamicData);
-        if(copyMethod)dynamicStep=controls=>stepData(dynamicData,controls);
+        if(copyMethod)dynamicStep=stepper(dynamicData);
        }
        const result=JSON.parse(runtime.check_grasp_feasibility(requestText,JSON.stringify(goal),fk,collision,dynamicStep));
        if(result.dynamic)result.dynamic.integration_state_copy=copyMethod;

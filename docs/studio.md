@@ -225,18 +225,59 @@ actuator commands in an isolated instance of the same MuJoCo WASM engine.
 **Results JSON** includes the measured stroke, peak load, gap, first gap tick and gap duration
 in ticks for every station. Ramp is commanded degrees per second, not measured shaft speed.
 
-The endpoint test requires shaft position within 0.2° and each contact carrying at least
-0.1 N for 80 ms. Either move times out after 5 s. Separately, at every 1 ms physics tick the
-lab projects the measured ram position onto its slide axis and subtracts the expected cam
-support, 48 mm + 5 mm × cos(shaft angle − station phase). The inspection requires both moves
-to complete, at least 9.8 mm travel per follower, gaps no larger than 0.1 mm and a shaft angle
-within −1° to 361°. These are test criteria. The lab reports failures without changing the
-scheduler's verdict or driving passive joints from the reference equation.
+### Checking motion throughout the move
 
-- **Weak spring** reduces follower 1 preload from 8 to 2.5 mm. It can lose contact mid-stroke.
-- **Disabled contact** removes the first pad from collision detection. This tests the timeout.
-- **Low torque** limits the actuator to 0.025 N·m instead of 12 N·m. Check both extrema even if
-  the shaft eventually settles. The configured axis envelope is not a physical hard stop.
+Rust checks measured motion on **every 1 ms physics sample**, including samples inside a
+single advance call, before accepting feedback. New packages can declare the following
+configuration-pinned limits. Existing packages without this field retain their prior behavior.
+
+```json
+{
+  "motion_limits": {
+    "enforce_axis_bounds": true,
+    "projections": [
+      {"body":"ram_0","reference":"wheel_0","direction":[1,0,0],
+       "minimum_mm":47.65,"maximum_mm":48.10}
+    ]
+  }
+}
+```
+
+The axis check uses the declared minimum and maximum in axis units. Each projection takes
+the dot product of the measured difference between body origins in mm and a fixed world
+unit vector. Each follower has its own projection along its slide. The cam radius is 48 mm.
+The rig permits up to 0.35 mm contact compliance and 0.10 mm separation. These are numerical
+test thresholds. The first bad sample stops the move. The fault diagnostic records its time
+and reason while authoritative feedback stays on the last valid tick. The viewport and
+independent monitor can show the rejected sample for inspection. A fault needs a new run.
+
+For a one-bank 360°/s test the following faults are reproducible on both hosts.
+
+| Case | First rejected tick | Measured violation |
+| --- | ---: | --- |
+| Disabled first contact | 2 | The shoe enters the cam by 0.665 mm |
+| Weak first return spring | 363 | The gap reaches 0.1044 mm |
+| Torque reduced to 0.025 N·m | 3996 | Shaft reaches 361.0277° |
+
+The separate completion gate still requires shaft position within 0.2° and every contact
+carrying at least 0.1 N for 80 ms, with a 5 s timeout per move. The independent recorder
+checks at least 9.8 mm travel and compares the measured position against
+48 mm + 5 mm × cos(shaft angle − station phase). This reference never drives the mechanism.
+A sampling interval cannot reveal excursions that begin and end between samples.
+
+### Browser transport and rendering
+
+The shared browser adapter sends typed controls and packs feedback into reusable
+Float64Array buffers for live execution and scratch physics. The layout has time, fault
+code, axis positions, four values per limited joint, dense observations and sparse
+contact slot/value pairs. Names are registered once and contacts absent on the next
+step are removed. Rust copies the packet before validating it. Startup, checkpoints,
+snapshots and legacy low-level callbacks retain JSON compatibility.
+
+Studio groups instances sharing a mesh, local transform and detail level into one
+instanced draw per pass. A full 96-sector lathe surface can use 12, 24 or 48 sectors
+when its projected chord error stays below 0.75 pixels. Selection restores full detail.
+Irregular cuts stay at full detail. The viewer never changes STEP solids or physics.
 
 ### Reproduce the comparison
 
@@ -247,7 +288,9 @@ needs cadquery-ocp. No Open Cascade code is linked to the generator or the brows
 ```sh
 cargo build --release --locked -p forma-core --example radial
 cargo build --release --locked -p forma-service --features mujoco
+node scripts/test-feedback-buffer.mjs
 python scripts/verify-radial.py target/rc12
+python scripts/verify-radial-render.py target/forma-radial.html target/rc12-render
 python scripts/verify-radial-step.py target/rc12/8-360-nominal
 # Generate a single custom case in a new directory
 target/release/examples/radial target/radial-demo 3 720 weak
@@ -256,8 +299,9 @@ target/release/forma-service execute target/radial-demo/machine-package.json tar
 
 The verifier compares STEP SHA-256, terminal status, tick count, shaft and every final slide
 position across native Rust and offline Chromium. It checks final slide and shaft positions
-against physics replay as well. Timings are observations, never pass thresholds. See
-[measured cases](../evidence/studio/radial.json).
+against physics replay as well. Faults compare both the rejected tick and the last accepted state. Timings are observations, never pass thresholds. See
+[typed-buffer measurements](../evidence/studio/radial-motion.json) and the
+[earlier JSON baseline](../evidence/studio/radial.json).
 
 - `cadMs` times the WASM generator including tessellation, STEP, MJCF and pins.
   `setupMs` covers loading the engine, verification and opening the machine.
@@ -265,8 +309,8 @@ against physics replay as well. Timings are observations, never pass thresholds.
   without the inspection, with lightweight timers enabled. Both time advance calls only.
   Snapshot time is separate. Benchmark advances in chunks of up to 100 ms, live view uses 16 ms.
 - Within baseline, `engineMs` includes control decoding, stepping and forward dynamics.
-  `feedbackMs` includes gathering measurements and JSON encoding. `feedbackChars` counts the
-  cumulative ASCII JSON characters crossing into Rust, not resident memory or network traffic.
+  `feedbackMs` includes collecting measurements and packing the buffer. `feedbackBytes` sums
+  the numeric packet sizes across ticks. It excludes slot registration, controls and snapshots.
   Remaining time includes transfer, Rust decoding, checks and scheduling.
 - `replayMs` covers applying the recorded controls and calling step and forward on the same
   MJCF. This separate timing excludes all task and diagnostic work. `nativeWallMs` comes from

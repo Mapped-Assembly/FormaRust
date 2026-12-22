@@ -37,8 +37,9 @@ export interface RuntimeHandle {
 }
 /** Direct host binding, also usable for headless benchmarking. */
 export function openRuntime(files:Map<string,Uint8Array>,packagePath?:string,taskPath?:string|null,wasmOptions?:unknown,
- diagnosticObserver?:(feedback:ExecutionSnapshot['feedback'])=>void,
- resume?:{manifest:Record<string,unknown>;checkpoint:string},engineOptions?:{wasmBinary:Uint8Array}):Promise<RuntimeHandle & {
+ diagnosticObserver?:(feedback:ExecutionSnapshot['feedback'],controls:Record<string,number>)=>void,
+ resume?:{manifest:Record<string,unknown>;checkpoint:string},engineOptions?:{wasmBinary:Uint8Array},
+ stepTiming?:(engineMs:number,feedbackMs:number,feedbackBytes:number)=>void):Promise<RuntimeHandle & {
  guidedTurn?():Record<string,unknown>|null;
  answerTurn?(submission?:Record<string,unknown>,recover?:boolean):void;
  saveJob?(previous:string):string;
