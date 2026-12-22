@@ -4,6 +4,11 @@ use super::*;
 use kernel::Solid;
 use spline::{Patch, Skin};
 mod corner;
+mod fit;
+mod free;
+mod network;
+mod pipe;
+mod prism;
 mod rail;
 pub(crate) mod shell;
 mod turn;
@@ -12,6 +17,89 @@ const RIM: usize = 100_000;
 const BALL: usize = 200_000;
 const RAIL: usize = 300_000;
 
+const NETWORK: usize = 400_000;
+const PIPE: usize = 500_000;
+const FREE: usize = 600_000;
+
+pub(super) struct SupportSet {
+    pub frame: Solid,
+    body: Source,
+}
+enum Source {
+    Network(network::Network),
+    Pipe(pipe::Joint),
+    Free(Box<free::Pair>),
+}
+impl SupportSet {
+    fn new(body: Source) -> Self {
+        Self {
+            body,
+            frame: Solid {
+                origin: [0.; 3],
+                axes: BASIS,
+                layers: vec![],
+            },
+        }
+    }
+    pub fn network(mesh: &Mesh) -> Option<Self> {
+        network::Network::read(mesh).map(|n| Self::new(Source::Network(n)))
+    }
+    pub fn pipe(a: &Body, b: &Body) -> Option<Self> {
+        pipe::Joint::read(a, b).map(|j| Self::new(Source::Pipe(j)))
+    }
+    pub fn free(a: &Body, b: &Body, mode: Mode) -> Option<(Self, Mesh, Skin)> {
+        if mode == Mode::Cut {
+            let joint = pipe::Joint::hollow(a.support.as_ref()?, b.support.as_ref()?)?;
+            let shell = joint.blend(0.).ok()?;
+            let candidate = Self::new(Source::Pipe(joint));
+            let mesh = shell.mesh(&candidate.frame).ok()?;
+            return Some((candidate, mesh, Skin::Blend(shell)));
+        }
+        // Leave the established level-rim Boolean and volume integration
+        // untouched. Attach its blend references after that solve.
+        if Self::level_pair(a, b) {
+            return None;
+        }
+        let (p, frame) = free::Pair::read(a, b, mode)?;
+        let shell = p.blend(&Laws::new()).ok()?;
+        let mesh = shell.mesh(&frame).ok()?;
+        Some((
+            Self {
+                frame,
+                body: Source::Free(Box::new(p)),
+            },
+            mesh,
+            Skin::Blend(shell),
+        ))
+    }
+    fn level_pair(a: &Body, b: &Body) -> bool {
+        [a, b]
+            .iter()
+            .all(|b| matches!(&b.patch,Some((Skin::Roof(p),_)) if p.level_rim()))
+    }
+    pub fn trimmed(a: &Body, b: &Body, mode: Mode) -> Option<Self> {
+        if !Self::level_pair(a, b) {
+            return None;
+        }
+        let (p, frame) = free::Pair::read(a, b, mode)?;
+        Some(Self {
+            frame,
+            body: Source::Free(Box::new(p)),
+        })
+    }
+    pub fn targets(&self, picks: &mut Picks) -> R<()> {
+        match &self.body {
+            Source::Network(n) => n.targets(&self.frame, picks),
+            Source::Pipe(j) => j.targets(&self.frame, picks)?,
+            Source::Free(p) => p.targets(&self.frame, picks),
+        }
+        Ok(())
+    }
+    pub fn fitted(&self) -> bool {
+        matches!(self.body, Source::Free(_) | Source::Pipe(_))
+    }
+}
+
 // Store local support geometry and accepted laws. Later features re-trim
 // the original faces together, never offset the sampled display mesh.
 type Laws = BTreeMap<usize, [f64; 2]>;
@@ -19,11 +107,12 @@ type Laws = BTreeMap<usize, [f64; 2]>;
 enum Chain {
     Turn(Laws),
     Rails(rail::Profile, Laws),
+    Free(Box<free::Pair>, Laws),
 }
 impl Chain {
     fn laws(&self) -> &Laws {
         match self {
-            Self::Turn(l) | Self::Rails(_, l) => l,
+            Self::Turn(l) | Self::Rails(_, l) | Self::Free(_, l) => l,
         }
     }
     fn build(self, s: &Solid) -> R<(Mesh, (Skin, Solid))> {
@@ -32,6 +121,7 @@ impl Chain {
                 .ok_or("Expected coaxial circular walls")?
                 .blend(l)?,
             Self::Rails(p, l) => p.blend(l)?,
+            Self::Free(p, l) => p.blend(l)?,
         };
         shell.1 = Some(self);
         Ok((shell.mesh(s)?, (Skin::Blend(shell), s.clone())))
@@ -52,6 +142,7 @@ impl Picks {
     pub fn collect(shape: Option<&Solid>, patch: Option<&(Skin, Solid)>) -> Self {
         let mut picks = Self::default();
         if let Some(s) = shape {
+            prism::targets(s, &mut picks);
             let edges = s.edges();
             if !edges.is_empty() {
                 let local = |p| s.axes.map(|d| dot(sub(p, s.origin), d));
@@ -94,6 +185,7 @@ impl Picks {
                     if let Some(chain) = &shell.1 {
                         match chain {
                             Chain::Rails(p, _) => p.targets(s, &mut picks),
+                            Chain::Free(p, _) => p.targets(s, &mut picks),
                             Chain::Turn(_) => {
                                 if let Some(profile) = turn::Profile::read(s) {
                                     profile.targets(s, &mut picks)
@@ -139,6 +231,31 @@ pub(super) fn resolve(body: &Body, index: usize, saved: Option<&str>) -> R<(usiz
 pub(super) fn build(body: &Body, index: usize, r: f64, end: f64) -> R<(Mesh, (Skin, Solid))> {
     positive(r)?;
     positive(end)?;
+    if index == prism::ID {
+        let s = body.shape.as_ref().ok_or("Missing prismatic supports")?;
+        let shell = prism::blend(s, r, end)?;
+        return Ok((shell.mesh(s)?, (Skin::Blend(shell), s.clone())));
+    }
+    if (NETWORK..FREE).contains(&index) {
+        let support = body.support.as_ref().ok_or("Missing blend supports")?;
+        let shell = match &support.body {
+            Source::Free(_) => return Err("Reselect the surface trim".into()),
+            _ if r != end => return Err("Use one ball radius across a connected network".into()),
+            Source::Network(n) => n.blend(r)?,
+            Source::Pipe(j) => j.blend(r)?,
+        };
+        return Ok((
+            shell.mesh(&support.frame)?,
+            (Skin::Blend(shell), support.frame.clone()),
+        ));
+    }
+    if let Some(SupportSet {
+        body: Source::Free(p),
+        frame,
+    }) = &body.support
+    {
+        return Chain::Free(p.clone(), Laws::from([(index, [r, end])])).build(frame);
+    }
     let (mut chain, s) = match &body.patch {
         Some((Skin::Blend(shell), s)) => (shell.1.clone().ok_or("No remaining blend support")?, s),
         Some((Skin::Roof(p), s)) => (
@@ -165,7 +282,7 @@ pub(super) fn build(body: &Body, index: usize, r: f64, end: f64) -> R<(Mesh, (Sk
         }
     };
     let laws = match &mut chain {
-        Chain::Turn(l) | Chain::Rails(_, l) => l,
+        Chain::Turn(l) | Chain::Rails(_, l) | Chain::Free(_, l) => l,
     };
     if laws.insert(index, [r, end]).is_some() {
         return Err("Edge already consumed".into());

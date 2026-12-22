@@ -67,7 +67,7 @@ impl Patch {
     }
     // Invert the XY projection independently on each surface. The two
     // patches need not share degrees, knots, weights or parameter values.
-    fn height(&self, q: P) -> R<P> {
+    pub(in crate::workbench) fn height(&self, q: P) -> R<P> {
         let last = self.net.len() - 1;
         let end = self.net[0].len() - 1;
         let corner = |i: usize, j: usize| {

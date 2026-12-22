@@ -44,30 +44,26 @@ fn basis(n: usize) -> Spline {
     }
 }
 pub(super) fn steps(n: usize) -> usize {
-    if n == 2 {
+    if n == 7 {
+        4
+    } else if n == 2 {
         1
     } else {
         N
     }
 }
 pub(super) fn sample(edge: &Rail, i: usize) -> P {
-    let mut p = [[0.; 4]; 7];
-    for (a, &[x, y, z, w]) in p.iter_mut().zip(edge) {
-        *a = [x * w, y * w, z * w, w]
-    }
-    let t = i as f64 / steps(edge.len()) as f64;
-    for n in (1..edge.len()).rev() {
-        for j in 0..n {
-            p[j] = std::array::from_fn(|k| (1. - t) * p[j][k] + t * p[j + 1][k]);
-        }
-    }
-    mul(xyz(p[0]), 1. / p[0][3])
+    xyz(fit::eval(edge, i as f64 / steps(edge.len()) as f64))
 }
 fn reverse(edges: &mut [Rail]) {
     edges.reverse();
     for e in edges {
         e.reverse()
     }
+}
+fn point_edge(edge: &Rail) -> bool {
+    edge.iter()
+        .all(|&q| norm(sub(xyz(q), xyz(edge[0]))) < 1e-12)
 }
 impl Shell {
     pub(super) fn patch(&mut self, net: Vec<Rail>, out: P) {
@@ -83,12 +79,15 @@ impl Shell {
         if dot(cross(du, dv), out) < 0. {
             s.net.reverse()
         }
-        let edges = vec![
+        let mut edges = vec![
             s.net.iter().map(|r| r[0]).collect(),
             s.net[m - 1].clone(),
             s.net.iter().rev().map(|r| r[n - 1]).collect(),
             s.net[0].iter().rev().copied().collect(),
         ];
+        // At tangential junctions an entire end section shrinks to
+        // a vertex. Keep the singular surface, omit only point edges.
+        edges.retain(|e| !point_edge(e));
         self.0.push(Piece {
             edges,
             support: Support::Patch(s),
@@ -136,17 +135,45 @@ impl Shell {
     }
     pub(super) fn mesh(&self, stock: &Solid) -> R<Mesh> {
         let mut mesh = vec![];
+        // Dense fitted strips are already split longitudinally. Keep
+        // the transverse sampling identical on their caps and patches.
+        let fitted = self
+            .0
+            .iter()
+            .any(|f| matches!(&f.support,Support::Patch(s) if s.net.len()==7));
+        let subdivisions = |n| {
+            if n == 3 && fitted && self.0.len() > 96 {
+                8
+            } else {
+                steps(n)
+            }
+        };
         for face in &self.0 {
             match &face.support {
                 Support::Patch(s) => {
-                    let (m, n) = (steps(s.net.len()), steps(s.net[0].len()));
+                    let (m, n) = (subdivisions(s.net.len()), subdivisions(s.net[0].len()));
                     let at = |i: usize, j: usize| s.at(i as f64 / m as f64, j as f64 / n as f64);
+                    let start_pole = point_edge(&s.net[0]);
+                    let end_pole = point_edge(s.net.last().unwrap());
+                    let first = s
+                        .net
+                        .iter()
+                        .all(|row| norm(sub(xyz(row[0]), xyz(s.net[0][0]))) < 1e-12);
+                    let last = s.net[0].len() - 1;
+                    let final_pole = s
+                        .net
+                        .iter()
+                        .all(|row| norm(sub(xyz(row[last]), xyz(s.net[0][last]))) < 1e-12);
                     for i in 0..m {
                         for j in 0..n {
                             let (a, b, c, d) =
                                 (at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1));
-                            mesh.push(vec![a, b, c]);
-                            mesh.push(vec![a, c, d]);
+                            if (!end_pole || i + 1 < m) && (!first || j > 0) {
+                                mesh.push(vec![a, b, c]);
+                            }
+                            if (!start_pole || i > 0) && (!final_pole || j + 1 < n) {
+                                mesh.push(vec![a, c, d]);
+                            }
                         }
                     }
                 }
@@ -155,23 +182,41 @@ impl Shell {
                         face.edges.iter().fold([0.; 3], |p, e| add(p, xyz(e[0]))),
                         1. / face.edges.len() as f64,
                     );
+                    let mut boundary = vec![];
                     for e in &face.edges {
-                        for i in 0..steps(e.len()) {
-                            let (a, b) = (sample(e, i), sample(e, i + 1));
-                            // A deep valley can hide an edge from the fan center.
-                            // Reject inverted cap triangles even on a closed shell.
-                            if dot(cross(sub(a, mid), sub(b, mid)), *out) <= 0. {
-                                return Err(
-                                    "Cannot tessellate this blend cap without overlap".into()
-                                );
-                            }
-                            mesh.push(vec![mid, a, b])
+                        let count = subdivisions(e.len());
+                        boundary
+                            .extend((0..count).map(|i| xyz(fit::eval(e, i as f64 / count as f64))));
+                    }
+                    let pairs = boundary.iter().zip(boundary.iter().cycle().skip(1));
+                    if pairs
+                        .clone()
+                        .all(|(&a, &b)| dot(cross(sub(a, mid), sub(b, mid)), *out) > 0.)
+                    {
+                        mesh.extend(pairs.map(|(&a, &b)| vec![mid, a, b]));
+                    } else if out[2].abs() == 1. {
+                        // A reentrant outline may not admit a central fan.
+                        // Ear clipping keeps every shared rim sample.
+                        if out[2] < 0. {
+                            boundary.reverse()
                         }
+                        for f in profiles::cap(&boundary)? {
+                            for i in 1..f.len() - 1 {
+                                let mut tri = vec![f[0], f[i], f[i + 1]];
+                                if out[2] < 0. {
+                                    tri.reverse()
+                                }
+                                mesh.push(tri)
+                            }
+                        }
+                    } else {
+                        return Err("Cannot tessellate this blend cap without overlap".into());
                     }
                 }
                 Support::Sphere { center, radius, .. } => {
                     // Concentric rings on the sphere. The outer ring uses
                     // the exact same rational samples as the cylinders.
+                    let rings = if self.0.len() > 10 { 6 } else { N };
                     let axis = unit(
                         face.edges
                             .iter()
@@ -180,11 +225,11 @@ impl Shell {
                     for e in &face.edges {
                         let at = |i: usize, j: usize| {
                             let d = unit(sub(sample(e, i), *center));
-                            let v = add(mul(axis, (N - j) as f64), mul(d, j as f64));
+                            let v = add(mul(axis, (rings - j) as f64), mul(d, j as f64));
                             add(*center, mul(unit(v), *radius))
                         };
                         for i in 0..N {
-                            for j in 0..N {
+                            for j in 0..rings {
                                 mesh.push(vec![at(i, j), at(i, j + 1), at(i + 1, j + 1)]);
                                 if j > 0 {
                                     mesh.push(vec![at(i, j), at(i + 1, j + 1), at(i + 1, j)])

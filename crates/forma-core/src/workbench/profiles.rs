@@ -160,7 +160,7 @@ pub(super) fn corners(p: &Face, size: f64, corner: usize, round: bool) -> R<Face
     }
     check(q)
 }
-fn cap(p: &Face) -> R<Mesh> {
+pub(super) fn cap(p: &Face) -> R<Mesh> {
     let mut q = p.clone();
     let mut faces = vec![];
     while q.len() > 3 {

@@ -24,6 +24,18 @@ fn binding(doc: &Design) -> String {
 #[test]
 fn closed_sewn_rims_corners_and_rails() {
     for name in [
+        "angled-tee",
+        "equal-tee",
+        "equal-cross",
+        "reentrant",
+        "loop",
+        "split",
+        "network",
+        "crown",
+        "trough",
+        "tee",
+        "cross",
+        "passage",
         "boss",
         "variable",
         "bore",
@@ -53,8 +65,10 @@ fn closed_sewn_rims_corners_and_rails() {
         }
         assert!(edges.keys().all(|&(a, b)| edges.contains_key(&(b, a))));
         assert_eq!(
-            pts.len() + mesh.len() - edges.len() / 2,
-            if matches!(name, "bore" | "ring-chain") {
+            (pts.len() + mesh.len()) as isize - (edges.len() / 2) as isize,
+            if name == "passage" {
+                -2
+            } else if matches!(name, "bore" | "ring-chain") {
                 0
             } else {
                 2
@@ -64,7 +78,7 @@ fn closed_sewn_rims_corners_and_rails() {
         assert!(step.contains("RATIONAL_B_SPLINE_SURFACE") && step.contains("MANIFOLD_SOLID_BREP"));
         assert_eq!(
             step.contains("SPHERICAL_SURFACE"),
-            matches!(name, "corner" | "oblique")
+            matches!(name, "corner" | "oblique" | "network")
         );
         let mut restored = Design::default();
         load(&mut restored, saved(&doc)).unwrap();
@@ -191,6 +205,7 @@ fn chain_rebuild_is_independent_of_fillet_order() {
     for (name, first) in [
         ("ring-chain", 5),
         ("rail-chain", 1),
+        ("split", 3),
         ("ridge", 3),
         ("valley", 3),
     ] {
@@ -242,4 +257,143 @@ fn seam_refs_follow_the_retained_faces() {
     let error = load(&mut doc, changed).unwrap_err();
     assert!(error.contains("Reselect"), "{error}");
     assert_eq!(saved(&doc), original);
+}
+
+#[test]
+fn network_and_junction_edits_recover_without_rebinding() {
+    for (name, source, field, value) in [("network", 1, "width", 43.), ("tee", 3, "radius", 4.5)] {
+        let mut doc = Design::default();
+        load(&mut doc, fixture(name)).unwrap();
+        let key = binding(&doc);
+        let old = doc.step().unwrap();
+        apply(
+            &mut doc,
+            json!({"op":"set","id":source,"field":format!("/feature/{field}"),"value":value}),
+        )
+        .unwrap();
+        assert_eq!(binding(&doc), key);
+        let before = doc.step().unwrap();
+        assert_ne!(old, before);
+        let id = doc.nodes.last().unwrap().id;
+        let error = apply(
+            &mut doc,
+            json!({"op":"set","id":id,"field":"/feature/radius","value":40}),
+        )
+        .unwrap_err();
+        assert!(error.contains("Edge"), "{error}");
+        assert_eq!(doc.step().unwrap(), before);
+        apply(&mut doc, json!({"op":"undo"})).unwrap();
+        assert_eq!(doc.step().unwrap(), old);
+        apply(&mut doc, json!({"op":"redo"})).unwrap();
+        assert_eq!(doc.step().unwrap(), before);
+    }
+}
+
+#[test]
+fn graph_blends_reject_excessive_radius_and_changed_owners() {
+    let mut doc = Design::default();
+    load(&mut doc, fixture("crown")).unwrap();
+    let step = doc.step().unwrap();
+    let mut data = saved(&doc);
+    data[2]["feature"]["mode"] = json!("union");
+    assert!(load(&mut doc, data).unwrap_err().contains("Reselect"));
+    let cmd = json!({"op":"set","id":4,"field":"/feature/end_radius","value":100});
+    assert!(apply(&mut doc, cmd).unwrap_err().contains("Edge 600000"));
+    assert_eq!(doc.step().unwrap(), step);
+}
+
+#[test]
+fn four_incident_edges_share_one_spherical_patch() {
+    // Octahedron with six four-way junctions.
+    let mut faces = vec![];
+    for i in 0..8 {
+        faces.push(
+            (0..3)
+                .map(|k| mul(BASIS[k], if i & (1 << k) == 0 { 10. } else { -10. }))
+                .collect(),
+        )
+    }
+    let network = network::Network::read(&faces).unwrap();
+    let shell = network.blend(1.).unwrap();
+    let balls: Vec<_> = shell
+        .0
+        .iter()
+        .filter(|f| matches!(f.support, Support::Sphere { .. }))
+        .collect();
+    assert_eq!(balls.len(), 6);
+    assert!(balls.iter().all(|b| b.edges.len() == 4));
+    assert_eq!(shell.0.len(), 8 + 12 + 6);
+    let stock = Solid {
+        origin: [0.; 3],
+        axes: BASIS,
+        layers: vec![],
+    };
+    shell.mesh(&stock).unwrap();
+}
+
+#[test]
+fn prism_network_rejects_overrun_and_preserves_mixed_radii() {
+    let mut doc = Design::default();
+    load(&mut doc, fixture("reentrant")).unwrap();
+    let step = doc.step().unwrap();
+    let revision = doc.revision;
+    let err = apply(
+        &mut doc,
+        json!({"op":"set","id":3,"field":"/feature/end_radius","value":5}),
+    )
+    .unwrap_err();
+    assert!(err.contains("Edge 400001"), "{err}");
+    assert_eq!(doc.revision, revision);
+    assert_eq!(doc.step().unwrap(), step);
+    // At equal radii convex toroidal corners reduce to spheres.
+    apply(
+        &mut doc,
+        json!({"op":"set","id":3,"field":"/feature/end_radius","value":4}),
+    )
+    .unwrap();
+    assert_eq!(doc.step().unwrap().matches("SPHERICAL_SURFACE").count(), 10);
+    apply(&mut doc, json!({"op":"undo"})).unwrap();
+    assert_eq!(doc.step().unwrap(), step);
+}
+#[test]
+fn branch_poles_and_split_owners_require_reselection() {
+    let mut doc = Design::default();
+    load(&mut doc, fixture("equal-tee")).unwrap();
+    let before = doc.step().unwrap();
+    let error = apply(
+        &mut doc,
+        json!({"op":"set","id":3,"field":"/feature/radius","value":5}),
+    )
+    .unwrap_err();
+    assert!(error.contains("Reselect"), "{error}");
+    assert_eq!(doc.step().unwrap(), before);
+    let mut split = fixture("split");
+    split.as_array_mut().unwrap().pop();
+    load(&mut doc, split).unwrap();
+    let before = doc.step().unwrap();
+    let mut single = fixture("crown");
+    single[3]["feature"]["edge_ref"] = json!(binding(&doc));
+    let error = load(&mut doc, single).unwrap_err();
+    assert!(error.contains("Reselect"), "{error}");
+    assert_eq!(doc.step().unwrap(), before);
+}
+
+#[test]
+fn acute_saddle_checks_the_longer_bisector_before_editing() {
+    let mut doc = Design::default();
+    load(&mut doc, fixture("angled-tee")).unwrap();
+    let step = doc.step().unwrap();
+    let revision = doc.revision;
+    // At 60 degrees the long contact reaches (12 + 3) sqrt(3) > 25.
+    let error = apply(
+        &mut doc,
+        json!({"op":"set","id":6,"field":"/feature/radius","value":3}),
+    )
+    .unwrap_err();
+    assert!(
+        error.contains("Edge 500000") && error.contains("end cap"),
+        "{error}"
+    );
+    assert_eq!(doc.revision, revision);
+    assert_eq!(doc.step().unwrap(), step);
 }

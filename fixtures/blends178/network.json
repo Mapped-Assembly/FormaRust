@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": 1,
+      "feature": {
+        "kind": "rectangle",
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 30
+      }
+    },
+    {
+      "id": 2,
+      "feature": {
+        "kind": "rectangle",
+        "x": 0,
+        "y": 0,
+        "width": 30,
+        "height": 20
+      }
+    },
+    {
+      "id": 3,
+      "feature": {
+        "kind": "loft",
+        "profile": 1,
+        "top": 2,
+        "height": 20
+      },
+      "pose": {
+        "roll": 12,
+        "yaw": 21
+      }
+    },
+    {
+      "id": 4,
+      "feature": {
+        "kind": "fillet",
+        "body": 3,
+        "corner": 400000,
+        "radius": 2
+      }
+    }
+  ]
+}

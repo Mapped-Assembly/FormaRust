@@ -10,7 +10,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .ok_or("Pass an output directory")?,
     );
     fs::create_dir_all(&out)?;
+    let mut errors = vec![];
     for name in [
+        "loop",
+        "split",
+        "reentrant",
+        "angled-tee",
+        "equal-tee",
+        "equal-cross",
+        "network",
+        "crown",
+        "trough",
+        "tee",
+        "cross",
+        "passage",
         "boss",
         "variable",
         "bore",
@@ -23,32 +36,37 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "ridge",
         "valley",
     ] {
-        let mut design = Design::default();
-        let doc: Value =
-            serde_json::from_str(&fs::read_to_string(root.join(format!("{name}.json")))?)?;
-        let state: Value = serde_json::from_str(
-            &design
-                .edit(
-                    0,
-                    &json!({"op":"load","nodes":doc["nodes"]}).to_string(),
-                    false,
-                )
-                .map_err(|e| format!("{name}: {e}"))?,
-        )?;
-        let body = &state["scene"]["bodies"][0];
-        let nodes = state["nodes"].as_array().unwrap();
-        println!(
-            "{} {} {} {}",
-            name,
-            nodes.last().unwrap()["feature"]["edge_ref"],
-            body["volume"],
-            body["mesh"].as_array().unwrap().len()
-        );
-        fs::write(out.join(format!("{name}.step")), design.step()?)?;
-        fs::write(
-            out.join(format!("{name}.json")),
-            json!({"version":1,"nodes":nodes}).to_string(),
-        )?;
+        let export = || -> Result<(), Box<dyn std::error::Error>> {
+            let mut design = Design::default();
+            let doc: Value =
+                serde_json::from_str(&fs::read_to_string(root.join(format!("{name}.json")))?)?;
+            let state: Value = serde_json::from_str(&design.edit(
+                0,
+                &json!({"op":"load","nodes":doc["nodes"]}).to_string(),
+                false,
+            )?)?;
+            let body = &state["scene"]["bodies"][0];
+            let nodes = state["nodes"].as_array().unwrap();
+            println!(
+                "{} {} {} {}",
+                name,
+                nodes.last().unwrap()["feature"]["edge_ref"],
+                body["volume"],
+                body["mesh"].as_array().unwrap().len()
+            );
+            fs::write(out.join(format!("{name}.step")), design.step()?)?;
+            fs::write(
+                out.join(format!("{name}.json")),
+                json!({"version":1,"nodes":nodes}).to_string(),
+            )?;
+            Ok(())
+        };
+        if let Err(e) = export() {
+            errors.push(format!("{name}: {e}"));
+        }
+    }
+    if !errors.is_empty() {
+        return Err(errors.join("\n").into());
     }
     Ok(())
 }

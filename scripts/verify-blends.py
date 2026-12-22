@@ -13,7 +13,9 @@ from playwright.sync_api import Page, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1] / "fixtures" / "blends178"
 CASES = ("boss", "variable", "bore", "junction", "corner", "rail",
-         "oblique", "ring-chain", "rail-chain", "ridge", "valley")
+         "oblique", "ring-chain", "rail-chain", "ridge", "valley",
+         "network", "crown", "trough", "tee", "cross", "passage",
+         "equal-tee", "equal-cross", "reentrant", "loop", "split", "angled-tee")
 
 
 def pick_upper_rim(page: Page) -> None:
