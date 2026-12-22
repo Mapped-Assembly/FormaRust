@@ -37,23 +37,53 @@ impl Trimmed {
         let mut samples = vec![];
         let mut boundary = vec![];
         let mut rim = None;
-        let idx = |i, j| i * (n + 1) + j;
-        for i in 0..=n {
-            for j in 0..=n {
-                // Stagger interior stations to avoid vertices right on a
-                // symmetry plane. Keep the rectangular rim exact.
-                let coord = |k: usize, bias: f64| {
-                    (k as f64 + if k == 0 || k == n { 0. } else { bias }) / n as f64
-                };
-                let s = self.eval([
-                    lo[0] + (hi[0] - lo[0]) * coord(i, 0.137),
-                    lo[1] + (hi[1] - lo[1]) * coord(j, 0.243),
-                    0.,
-                ])?;
+        // Keep the original staggered grid for well-resolved islands.
+        // Insert rows and columns together so a new vertex is shared by
+        // all incident triangles, including those in the display mesh.
+        let axis = |k: usize, bias: f64| {
+            (0..=n)
+                .map(|i| {
+                    let t = (i as f64 + if i == 0 || i == n { 0. } else { bias }) / n as f64;
+                    lo[k] + (hi[k] - lo[k]) * t
+                })
+                .collect::<Vec<_>>()
+        };
+        let mut xs = axis(0, 0.137);
+        let mut ys = axis(1, 0.243);
+        let outside = self.eval(lo)?.gap() > 0.;
+        for [x, y, _] in contact::seeds(&self.sheets[0], &self.sheets[1])? {
+            let i = xs.partition_point(|&a| a < x);
+            let j = ys.partition_point(|&b| b < y);
+            if i == 0 || j == 0 || i == xs.len() || j == ys.len() {
+                return Err(AMBIGUOUS.into());
+            }
+            let mut visible = false;
+            for &a in &xs[i - 1..=i] {
+                for &b in &ys[j - 1..=j] {
+                    visible |= (self.eval([a, b, 0.])?.gap() > 0.) != outside;
+                }
+            }
+            if !visible {
+                if xs.len() > n + 12 || ys.len() > n + 12 {
+                    return Err(AMBIGUOUS.into());
+                }
+                if (x - xs[i - 1]).min(xs[i] - x) > 1e-9 {
+                    xs.insert(i, x);
+                }
+                if (y - ys[j - 1]).min(ys[j] - y) > 1e-9 {
+                    ys.insert(j, y);
+                }
+            }
+        }
+        let (nx, ny) = (xs.len() - 1, ys.len() - 1);
+        let idx = |i, j| i * (ny + 1) + j;
+        for (i, &x) in xs.iter().enumerate() {
+            for (j, &y) in ys.iter().enumerate() {
+                let s = self.eval([x, y, 0.])?;
                 if s.gap().abs() < 1e-10 {
                     return Err(AMBIGUOUS.into());
                 }
-                if (i == 0 || i == n || j == 0 || j == n)
+                if (i == 0 || i == nx || j == 0 || j == ny)
                     && *rim.get_or_insert(s.gap() > 0.) != (s.gap() > 0.)
                 {
                     return Err(AMBIGUOUS.into());
@@ -64,8 +94,8 @@ impl Trimmed {
         let outside = rim.ok_or(AMBIGUOUS)?;
         let mut roots = BTreeMap::<Key, Sample>::new();
         let mut next = BTreeMap::new();
-        for i in 0..n {
-            for j in 0..n {
+        for i in 0..nx {
+            for j in 0..ny {
                 let (a, b, c, d) = (idx(i, j), idx(i + 1, j), idx(i + 1, j + 1), idx(i, j + 1));
                 for tri in [[a, b, c], [a, c, d]] {
                     let inside = tri.map(|v| (samples[v].gap() > 0.) != outside);
@@ -128,16 +158,16 @@ impl Trimmed {
             }
         }
         if let Some(o) = self.outer.filter(|_| !trace) {
-            for i in 0..n {
+            for i in 0..nx {
                 boundary.push(idx(i, 0))
             }
-            for j in 0..n {
-                boundary.push(idx(n, j))
+            for j in 0..ny {
+                boundary.push(idx(nx, j))
             }
-            for i in (1..=n).rev() {
-                boundary.push(idx(i, n))
+            for i in (1..=nx).rev() {
+                boundary.push(idx(i, ny))
             }
-            for j in (1..=n).rev() {
+            for j in (1..=ny).rev() {
                 boundary.push(idx(0, j))
             }
             let mid = [(lo[0] + hi[0]) * 0.5, (lo[1] + hi[1]) * 0.5, 0.];

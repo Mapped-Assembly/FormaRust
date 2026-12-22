@@ -100,6 +100,16 @@ reimported as a parametric feature from STEP.
 Rust solves for the two surface parameters separately at each projected
 point, using first derivatives and Newton iteration. It traces the zero
 of the height difference across triangles in the first operand’s XY frame.
+For single-span patches with identical XY control points, weights and
+bases, or a single-span patch against a level roof, the solver also
+searches for small islands between stations. It subdivides the signed
+homogeneous height difference in Bernstein form. A strictly monotone
+direction excludes an interior extremum. A box entirely on the opposite
+side of the rim supplies a sample for the tracing and preview grids.
+Unresolved extrema at depth 16, more than 4096 visited boxes, or more
+than 12 inserted stations per axis trigger rejection. This supplements
+sampling and does not certify the number of loops on general surfaces.
+
 Crossed edges share solved vertices. A second grid checks the number of
 loops. The solver refines cubic spans against sampled height residuals on
 both surfaces and an estimate of displacement normal to the trim. This
@@ -222,3 +232,10 @@ integrated reference volumes. For the weighted union and cut, tilted pair
 and double-loop cut, the comparator builds an independent Boolean with
 OCCT on two separately exported untrimmed operands. The comparator runs
 after the offline tests in a separate environment.
+
+The additional `subgrid` regression cuts a quadratic crown with a level
+roof 0.003 mm below its maximum. The lens radius is about 0.155 mm.
+Both original grids have strictly negative gaps at every station.
+The verifier integrates the positive height difference independently
+by integrating one coordinate analytically and using a sine substitution
+on the other. It compares both hosts at the existing tolerances.

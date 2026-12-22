@@ -973,3 +973,51 @@ fn cylinder_contacts_distinguish_a_point_from_a_gap() {
         assert_eq!(info["solid_count"], count);
     }
 }
+
+#[test]
+fn subgrid_lens_survives_refinement_and_operand_reversal() {
+    // On a 40 mm square the gap is 50 (1-X²)(1-Y²) - 49.997,
+    // X=x/20 and Y=y/20. Neither staggered lattice enters the lens.
+    let mut nodes = crowns("cut");
+    nodes[0]["feature"]["patch"]["net"][1][1][2] = json!(205);
+    for row in nodes[1]["feature"]["patch"]["net"].as_array_mut().unwrap() {
+        for p in row.as_array_mut().unwrap() {
+            p[2] = json!(54.997);
+        }
+    }
+    let mut doc = Design::default();
+    let load = |v: &Value| json!({"op":"load","nodes":v}).to_string();
+    doc.edit(0, &load(&nodes), false).unwrap();
+    let step = doc.step().unwrap();
+    let report = |v: &Value| {
+        scene(v.clone()).unwrap().bodies[0]
+            .boolean_result
+            .clone()
+            .unwrap()
+    };
+    let cut = report(&nodes);
+    assert_eq!(cut["trim_loops"], 1);
+    assert_eq!(cut["quality"], "fitted");
+    let volume = cut["volume_mm3"].as_f64().unwrap();
+    assert!((volume / 0.00011309790102545 - 1.).abs() < 1e-5, "{volume}");
+    nodes[2]["feature"]["preview_steps"] = json!(32);
+    doc.edit(1, &load(&nodes), false).unwrap();
+    assert_eq!(step, doc.step().unwrap());
+    nodes[2]["feature"]["exact"] = json!(true);
+    assert!(doc
+        .edit(2, &load(&nodes), false)
+        .unwrap_err()
+        .contains("Exact Boolean"));
+    assert_eq!(step, doc.step().unwrap());
+    nodes[2]["feature"]["exact"] = json!(false);
+    nodes[2]["feature"]["mode"] = json!("union");
+    let union = report(&nodes);
+    nodes[2]["feature"]["left"] = json!(2);
+    nodes[2]["feature"]["right"] = json!(1);
+    let reverse = report(&nodes);
+    assert_eq!(reverse["trim_loops"], 1);
+    for result in [union, reverse] {
+        let excess = result["volume_mm3"].as_f64().unwrap() - 1600. * 54.997;
+        assert!((excess - volume).abs() < 1e-9);
+    }
+}

@@ -252,6 +252,14 @@ def spline_cases() -> dict[str, tuple[list[Node], float | None]]:
     result = {}
     for mode, expected in (("cut", overlap), ("intersect", va-overlap), ("union", vb+overlap)):
         result["roof-"+mode] = ([a, b, op(3, 1, 2, mode)], expected)
+    # A 3 micron high lens, smaller than both staggered grids. Integrating
+    # the quadratic in y leaves a factor (1-t²)^(3/2)/sqrt(1-e*t²).
+    # With t=sin(theta) the integrand is smooth even at the endpoints.
+    e = 0.003/50
+    angles = [math.pi*(i+0.5)/1024 for i in range(1024)]
+    integral = math.pi/1024*sum(math.sin(t)**4/math.sqrt(1-e*math.cos(t)**2) for t in angles)
+    small = 400*4/3*0.003*e*integral
+    result["subgrid"] = ([roof(1, 5, 205), roof(2, 54.997, 54.997), op(3, 1, 2)], small)
     result["annular"] = ([a, b, op(3, 2, 1)], vb-va+overlap)
     for key, second in (("tangent", roof(2, 10, 10)), ("coincident", roof(2, 5, 25))):
         result[key] = ([a, second, op(3, 1, 2, "intersect", True)], va)
@@ -340,6 +348,8 @@ def paired(page: Page, out: Path, native: Path, suite: dict[str, tuple[list[Node
             assert info["status"] == observed["status"] == ("disjoint" if key == "gap" else "touching")
         if key in ("coincident", "tangent"):
             assert info["quality"] == "exact"
+        if key == "subgrid":
+            assert info["quality"] == "fitted" and info["solid_count"] == info["trim_loops"] == 1
         if key == "double":
             assert info["solid_count"] == info["trim_loops"] == 2
         if info["quality"] == "fitted":
