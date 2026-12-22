@@ -266,6 +266,19 @@ fn place(m: &mut Mesh, a: Pose, bodies: &BTreeMap<Id, Body>, input: [P; 3]) -> R
     }
     Ok(frame)
 }
+// Keep a consumed body alive for forks in the history, Boolean operands
+// and placement references, even when it is no longer displayed.
+fn references_body(node: &Node, id: Id) -> bool {
+    node.pose.parent == id
+        || match node.feature {
+            Kind::Fillet { body, .. }
+            | Kind::Chamfer { body, .. }
+            | Kind::Pocket { body, .. }
+            | Kind::Opening { body, .. } => body == id,
+            Kind::Boolean { left, right, .. } => left == id || right == id,
+            _ => false,
+        }
+}
 fn build(nodes: &[Node]) -> R<Scene> {
     if nodes.len() > 96 {
         return Err("Maximum 96 features".into());
@@ -279,7 +292,7 @@ fn build(nodes: &[Node]) -> R<Scene> {
     let mut used = BTreeSet::new();
     let mut ids = BTreeSet::new();
     let mut count = 0;
-    for node in nodes {
+    for (index, node) in nodes.iter().enumerate() {
         let id = node.id;
         if id == 0 || id > 1_000_000 || !ids.insert(id) {
             return Err("Expected a unique positive feature ID".into());
@@ -759,6 +772,19 @@ fn build(nodes: &[Node]) -> R<Scene> {
         let mut picks = blend::Picks::collect(shape.as_ref(), patch.as_ref());
         if let Some(extra) = &support {
             extra.targets(&mut picks)?
+        }
+        // Each fillet already owns its rebuilt support chain. Release
+        // spent input meshes after placement and before the next edit.
+        // Both the live scene and the current build peak stay bounded.
+        if let Kind::Fillet { body: parent, .. } = node.feature {
+            if !nodes[index + 1..]
+                .iter()
+                .any(|next| references_body(next, parent))
+            {
+                if let Some(previous) = bodies.remove(&parent) {
+                    count -= previous.mesh.len();
+                }
+            }
         }
         bodies.insert(
             id,

@@ -458,3 +458,43 @@ fn stable_network_resize_and_tangent_reselection() {
     assert!(load(&mut doc, pinch).unwrap_err().contains("Reselect"));
     assert_eq!(doc.step().unwrap(), before);
 }
+
+#[test]
+fn every_network_member_can_have_a_distinct_radius() {
+    for (name, keep, base, n) in [
+        ("mixed", 3, 410000, 12),
+        ("network", 4, 410000, 12),
+        ("mixed-l", 3, 420000, 18),
+    ] {
+        let mut data = fixture(name);
+        let nodes = data.as_array_mut().unwrap();
+        nodes.truncate(keep);
+        for i in 0..n {
+            let radius = if name == "mixed-l" {
+                (if i % 3 == 0 { 3. } else { 1. }) + i as f64 / 16.
+            } else {
+                1.25 + i as f64 / 8.
+            };
+            let body = nodes.len();
+            nodes.push(json!({"id":body+1,"feature":{"kind":"fillet","body":body,"corner":base+i,"radius":radius}}));
+        }
+        let mut doc = Design::default();
+        let reply = load(&mut doc, data).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let bodies = reply["scene"]["bodies"].as_array().unwrap();
+        assert_eq!(bodies.len(), 1);
+        assert!(bodies[0]["blend_refs"]
+            .as_object()
+            .is_none_or(|r| r.is_empty()));
+        assert!(doc.step().unwrap().contains("MANIFOLD_SOLID_BREP"));
+    }
+}
+
+#[test]
+fn a_consumed_network_remains_available_to_a_second_child() {
+    let mut data = fixture("mixed");
+    let nodes = data.as_array_mut().unwrap();
+    nodes.truncate(4);
+    nodes.push(json!({"id":5,"feature":{"kind":"fillet","body":3,"corner":410001,"radius":2.5},"pose":{"x":80}}));
+    let reply = load(&mut Design::default(), data).unwrap();
+    assert_eq!(reply["scene"]["bodies"].as_array().unwrap().len(), 2);
+}
