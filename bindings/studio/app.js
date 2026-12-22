@@ -216,6 +216,15 @@ async function load() {
   $('fixture').textContent = report.fixture;
   $('note').textContent =
     'STEP exported · Review dimensions, materials and motion assumptions before use.';
+  if (report.manufacturing) {
+    const screen = report.manufacturing, pin = report.pin_interface;
+    $('note').textContent = 'Minimum spacing ' + screen.minimum_spacing_mm.toFixed(3) +
+      ' mm · ' + screen.lower_bound_mm.toFixed(3) + ' mm after allowances. ' +
+      (pin ? 'Eight holes · Ø' + (2 * pin.pitch_radius_mm).toFixed(2) +
+        ' mm bolt circle. Orange pin is the loaded test fixture. Worst-case radial clearance ' +
+        pin.worst_case_clearance_mm.toFixed(3) + ' mm.' :
+        'Spindle inspection only. Mating fit and working loads are untested.');
+  }
   $('view').hidden = false;
   const turned = report.motion === 'carousel';
   if (turned || (report.motion === 'part' && report.features_and_mates[0].profile.radius_z_mm)) sectionView(report);
@@ -262,6 +271,11 @@ function paint() {
         $('track').children[i].style.left = (100 * (i + fraction) / axes.length) + '%';
         return axis.label + ' ' + v.toFixed(2) + (axis.unit === 'mm' ? ' mm' : '°');
       }).join('  ·  ');
+      const pinForce = f.observations?.['geom:load_pin:normal_force_n'];
+      if (Number.isFinite(pinForce)) {
+        const force = end ? Math.max(...snap.receipts.map(r => r.observations['geom:load_pin:normal_force_n'])) : pinForce;
+        $('reading').textContent += (end ? ' · Max dwell pin force ' : ' · Pin ') + force.toFixed(2) + ' N';
+      }
       $('receipt').textContent =
         snap.receipts.length + ' / ' + actionIds.length + ' actions verified';
       $('state').textContent = end

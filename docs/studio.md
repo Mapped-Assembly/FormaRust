@@ -55,7 +55,17 @@ For local inference, choose **Use as brief**, load the GGUF and select **Build a
 
 The [Rust catalog](../crates/forma-core/src/guided/cad/catalog.json) fixes the feature layout. Turned sections give successive percentages of outer radius and axial length, with zero radius denoting the bore wall. Milled cuts give mirrored center offsets as percentages of width and height, two spans relative to the shorter side, and depth relative to thickness. A depth of 100 cuts through. Bore and stock dimensions must leave room for the profile and cuts. Extra operations such as threads and keyways are outside this grammar.
 
-The inspection fixture constrains one rigid part to a driven Z spindle. It turns to −60°, home, +75° and home. This checks motion and inertial properties. It does not validate service loads, fits, tolerances or machining feasibility.
+### Material and motion checks
+
+Each library part has a nominal spacing check before export. The inspection policy reserves 0.05 mm per opposing surface and requires at least 0.50 mm remaining. These trial values are assumptions, independent of material or process. Milled parts use rounded contour distances between cutters, clearance to the stock boundary, and blind pocket floors. Turned parts use the minimum distance between nonadjacent segments of the axial section. This conservative check also limits groove widths and short lands. The CAD report gives both nominal and lower-bound spacing. A small positive gap alone is insufficient.
+
+An inspection spindle turns to −60°, home, +75° and home. All library parts use the same position servo, with a 2 N·m torque limit, 0.005 kg·m² armature inertia and 0.015 N·m·s/rad drag. A heavy part can time out. The fixture tests rotation only, except for the **mounting flange**.
+
+The flange uses eight equally spaced through holes on one pitch circle. Try Ø132 mm, 13 mm thick and a 64 mm bore. An 88.42 mm bore leaves only 0.01 mm of material and must fail. The corrected pattern changes the old flange STEP bytes. Rebuild earlier flanges from the original dimensions in **+ New**. Replay rejects old geometry that differs from the current definition.
+
+Rust checks all eight locations and diameters against the mating fixture. Its nominal radial clearance is 0.10 mm. The assumed radius allowance is 0.015 mm for each side with another 0.03 mm of relative position error, leaving 0.04 mm in the worst case. An orange pin at the +X hole belongs to the fixture, so it appears in the simulation only. Its passive follower has a 140 g hub, a 60 g carriage, a return spring and damping. A spherical pin section and two tangent stops approximate small angular play around that hole. The visual mesh is excluded from collision to keep the convex hull from sealing the holes.
+
+Each dwell checks follower orientation, speed and penetration. At both nonzero targets the corresponding stop must also sustain at least 0.01 N of normal force. The STEP audit compares the measured torque to the spring reaction at those dwells. The test covers one loaded pin in two directions. It does not establish full assembly fit, GD&T conformance, stress, fatigue life, cutter access or suitability for manufacture.
 
 ### Verify the part library
 
@@ -65,7 +75,13 @@ Use a fresh directory and the Playwright setup above. Open Cascade is an indepen
     python scripts/verify-studio-parts.py target/forma-studio.html target/parts-test
     cargo run --locked -p forma-core --example verify_studio_parts -- target/parts-test
 
-The browser test checks every design at 1× and 1.5×, downloads the exports and checks the solids, bounds, bores, volume scaling, mass properties and four motion receipts. Use `--workers 2` to run two profiles concurrently if memory permits. The native check rebuilds each case and compares STEP and MJCF byte for byte. It also accepts additional directories containing `checkpoint.json`, `assembly.step` and `model.xml` for replay. See [the recorded results](../evidence/studio/parts.json).
+The browser test checks every design at 1× and 1.5×. It downloads the exports and checks closed solids, bounds, bores, volume scaling, mass properties and four motion receipts. The reader sections the actual turned STEP across the faces away from seams. For milled parts it checks the rounded walls, including hole coordinates, slot endpoints and pocket depths. It compares these measurements with the requested catalog dimensions. Groove counts for the two pulleys and the flange bolt circle also have separate expectations. The negative controls reject the 0.01 mm web and challenge the pulley audit with a double sheave of identical stock size, material and bore.
+
+Use `--workers 2` to run two profiles concurrently if memory permits. The native check rebuilds each case and compares STEP and MJCF byte for byte. It also accepts additional directories containing `checkpoint.json`, `assembly.step` and `model.xml` for replay. See [the recorded results](../evidence/studio/parts.json).
+
+With native MuJoCo configured, run the physical negative control separately. It disables only pin contact, updates the artifact digests and verifies that the spindle reaches its target while the passive follower stays still. Both flange sizes must time out with zero verified moves.
+
+    cargo test --locked -p forma-service --features mujoco --test loaded_flange -- --nocapture
 
 Add `--model /path/to/model.gguf` to the Python command to test two custom briefs before starting the catalog. In Bash, append `target/parts-test/guided/*` to the Cargo command to replay both checkpoints. For another STEP audit of the existing exports, use the original HTML and output directory with `--audit-only`.
 

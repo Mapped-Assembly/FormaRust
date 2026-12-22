@@ -1,5 +1,6 @@
 //! Single-part inspection from a measured round or milled blank. The same
 //! dimensions drive the analytic solid, inspection mesh and inertial frame.
+mod inspection;
 use super::{
     constraints::material,
     profile::{Contour, Profile},
@@ -30,6 +31,9 @@ pub(crate) struct Recipe {
     // shorter side, depth as percent of thickness. Mirror across X and Y.
     #[serde(default)]
     cuts: Vec<[u8; 5]>,
+    // Eight through holes. Pitch radius and hole diameter in percent of OD.
+    #[serde(default)]
+    bolt_circle: Option<[u8; 2]>,
 }
 
 pub(crate) fn recipes() -> Vec<Recipe> {
@@ -92,6 +96,30 @@ impl Recipe {
                 r: bore / 2.,
                 bottom: stock.bottom,
             });
+        }
+        if let Some([pitch, diameter]) = self.bolt_circle {
+            let r = span * f64::from(pitch) / 100.;
+            let d = span * f64::from(diameter) / 100.;
+            let q = r * std::f64::consts::FRAC_1_SQRT_2;
+            for (x, y) in [
+                (r, 0.),
+                (q, q),
+                (0., r),
+                (-q, q),
+                (-r, 0.),
+                (-q, -q),
+                (0., -r),
+                (q, -q),
+            ] {
+                cuts.push(Contour {
+                    x,
+                    y,
+                    w: d,
+                    h: d,
+                    r: d / 2.,
+                    bottom: stock.bottom,
+                });
+            }
         }
         for &[cx, cy, a, b, depth] in &self.cuts {
             let symmetric = |v: u8, side: f64| {
@@ -223,7 +251,9 @@ impl Part {
                 .filter(|v| v.is_finite() && *v > 0.)
                 .ok_or("Use the exact feature list for this part. Additional operations are unsupported.")?
         };
-        recipe.solid(part.dimensions_mm, bore)?;
+        recipe
+            .solid(part.dimensions_mm, bore)?
+            .screen(recipe.bolt_circle.is_some())?;
         Ok(Self {
             part,
             recipe,
@@ -261,6 +291,7 @@ impl Part {
             ));
         }
         let s = self.recipe.solid(self.part.dimensions_mm, self.bore)?;
+        s.screen(self.recipe.bolt_circle.is_some())?;
         let (v, _, diag) = s.measure();
         if v <= 0. || !diag.iter().all(|x| x.is_finite() && *x > 0.) {
             return Err("Invalid solid inertia".into());
@@ -309,16 +340,23 @@ impl Part {
         let (volume, z, diag) = s.measure();
         let m = volume * density * 1e-9;
         let [ix, iy, iz] = diag.map(|v| v * density * 1e-15);
-        let (kp, kv, c) = (1600. * iz, 72. * iz, z * 0.001);
+        let (clearance, fixture) = s.screen(self.recipe.bolt_circle.is_some())?;
+        let (asset, walls, follower, interface) = match fixture {
+            Some(f) => f.build(),
+            None => (String::new(), String::new(), String::new(), Value::Null),
+        };
+        let c = z * 0.001;
         let xml = format!(
-            r#"<mujoco model="forma_part"><compiler angle="radian" inertiafromgeom="auto"/><option timestep="0.002"/><asset>{mesh}</asset><worldbody><body name="part_0"><joint name="spindle" type="hinge" axis="0 0 1" range="-2 2"/><inertial pos="0 0 {c}" mass="{m}" diaginertia="{ix} {iy} {iz}"/><geom name="stock" type="mesh" mesh="{name}" contype="0" conaffinity="0" rgba="{rgb} 1"/></body></worldbody><actuator><position name="drive" joint="spindle" kp="{kp}" kv="{kv}" ctrllimited="true" ctrlrange="-2 2"/></actuator></mujoco>"#
+            r#"<mujoco model="forma_part"><compiler angle="radian" inertiafromgeom="auto"/><option timestep="0.001" integrator="implicitfast"/><asset>{mesh}{asset}</asset><worldbody><body name="part_0"><joint name="spindle" type="hinge" axis="0 0 1" range="-2 2" armature="0.005" damping="0.015"/><inertial pos="0 0 {c}" mass="{m}" diaginertia="{ix} {iy} {iz}"/><geom name="stock" type="mesh" mesh="{name}" contype="0" conaffinity="0" rgba="{rgb} 1"/>{walls}</body>{follower}</worldbody><actuator><position name="drive" joint="spindle" kp="40" kv="2" forcerange="-2 2" ctrllimited="true" ctrlrange="-2 2"/></actuator></mujoco>"#
         );
         let part = json!({"id":self.part.id,"body":"part_0","geometry":"catalog","center_mm":[0,0,0],
             "material":self.part.material,"density_kg_m3":density,"volume_mm3":volume,"mass_kg":m,"center_of_mass_mm":[0,0,z],"inertia_kg_m2":[ix,iy,iz]});
         Ok((
             xml,
             json!({"format":"forma.part-v1","motion":"part","parts":[part],"mass_kg":m,
-            "fixture":format!("{} · Rotary inspection",self.recipe.name),"density_source":"assumed nominal bulk densities"}),
+            "manufacturing":clearance, "pin_interface":interface,
+            "drive":{"torque_limit_nm":2.0,"armature_kg_m2":0.005,"damping_nm_s_rad":0.015},
+            "fixture":format!("{} · {}",self.recipe.name, if self.recipe.bolt_circle.is_some() {"Loaded pin test"} else {"Spindle inspection"}),"density_source":"assumed nominal bulk densities"}),
         ))
     }
 }

@@ -96,10 +96,30 @@ pub fn package(
     let mut moves = vec![];
     let mut calls = vec![];
     for (id, targets) in sequence {
+        let mut conditions = vec![];
+        if report["pin_interface"].is_object() {
+            let angle = targets["yaw"].as_f64().ok_or("Missing inspection angle")?;
+            let (s, c) = angle.to_radians().sin_cos();
+            for (field, expected) in [("rotation_3", s), ("rotation_0", c)] {
+                for (op, bound) in [("gte", expected - 0.009), ("lte", expected + 0.009)] {
+                    conditions.push(json!({"observation":format!("body:follower:{field}"),"operator":op,"value":bound}));
+                }
+            }
+            conditions.push(json!({"observation":"body:follower:angular_speed_rad_s","operator":"lte","value":0.01}));
+            conditions
+                .push(json!({"observation":"max_penetration_mm","operator":"lte","value":0.02}));
+            if angle != 0. {
+                let stop = if angle > 0. { "stop_neg" } else { "stop_pos" };
+                let pair = serde_json::to_string(&["load_pin", stop])?;
+                conditions.push(
+                    json!({"observation":format!("contact:{pair}"),"operator":"gte","value":0.01}),
+                );
+            }
+        }
         moves.push(
             json!({"action_id":id,"handler":"move","parameters":{},"parameter_axes":{},
             "targets":targets,"rates":rates,"tool_parameters":[],
-            "completion":{"source":"simulated","positions":true,"tolerance":0.15,"conditions":[],
+            "completion":{"source":"simulated","positions":true,"tolerance":0.15,"conditions":conditions,
                           "dwell_s":0.2,"timeout_s":4}}),
         );
         calls.push(json!({"action_id":id,"parameters":{}}));

@@ -21,11 +21,20 @@
       0
     ],
     "verified_actions": 168,
-    "maximum_angle_error_degrees": 6.396860226232093e-05,
-    "limitations": "Recipe-based single parts with driven inspection spindle. No load, tolerance or manufacturability certification."
+    "maximum_angle_error_degrees": 0.07511085549286634,
+    "limitations": "Recipe-based single parts with driven inspection spindle. No load, tolerance or manufacturability certification.",
+    "loaded_flange_cases": 2,
+    "inspection_policy": {
+      "min_remaining_mm": 0.5,
+      "per_surface_mm": 0.05,
+      "torque_limit_nm": 2
+    }
   },
   "standard": [
     {
+      "section_edges": 28,
+      "outer_lands": 2,
+      "minimum_spacing_mm": 3.6000000000000014,
       "name": "V pulley",
       "dimensions_mm": [
         120.0,
@@ -39,6 +48,9 @@
       "valid": true
     },
     {
+      "section_edges": 36,
+      "outer_lands": 3,
+      "minimum_spacing_mm": 2.1599999999999966,
       "name": "double sheave",
       "dimensions_mm": [
         150.0,
@@ -52,6 +64,9 @@
       "valid": true
     },
     {
+      "section_edges": 18,
+      "outer_lands": 1,
+      "minimum_spacing_mm": 2.884441020371191,
       "name": "flanged bushing",
       "dimensions_mm": [
         64.0,
@@ -65,6 +80,9 @@
       "valid": true
     },
     {
+      "section_edges": 36,
+      "outer_lands": 1,
+      "minimum_spacing_mm": 2.5254900514553604,
       "name": "hose barb",
       "dimensions_mm": [
         38.0,
@@ -78,6 +96,9 @@
       "valid": true
     },
     {
+      "section_edges": 36,
+      "outer_lands": 1,
+      "minimum_spacing_mm": 2.25,
       "name": "stepped shaft",
       "dimensions_mm": [
         50.0,
@@ -91,6 +112,9 @@
       "valid": true
     },
     {
+      "section_edges": 24,
+      "outer_lands": 1,
+      "minimum_spacing_mm": 2.96,
       "name": "taper nozzle",
       "dimensions_mm": [
         58.0,
@@ -104,6 +128,9 @@
       "valid": true
     },
     {
+      "section_edges": 26,
+      "outer_lands": 1,
+      "minimum_spacing_mm": 4.326950427263987,
       "name": "bell reducer",
       "dimensions_mm": [
         110.0,
@@ -117,6 +144,9 @@
       "valid": true
     },
     {
+      "section_edges": 28,
+      "outer_lands": 2,
+      "minimum_spacing_mm": 3.720698859085483,
       "name": "cable spool",
       "dimensions_mm": [
         128.0,
@@ -130,6 +160,9 @@
       "valid": true
     },
     {
+      "section_edges": 36,
+      "outer_lands": 2,
+      "minimum_spacing_mm": 4.336265674517645,
       "name": "guide roller",
       "dimensions_mm": [
         86.0,
@@ -143,6 +176,9 @@
       "valid": true
     },
     {
+      "section_edges": 28,
+      "outer_lands": 1,
+      "minimum_spacing_mm": 2.559062328275729,
       "name": "seal housing",
       "dimensions_mm": [
         108.0,
@@ -156,6 +192,9 @@
       "valid": true
     },
     {
+      "section_edges": 48,
+      "outer_lands": 5,
+      "minimum_spacing_mm": 5.319999999999993,
       "name": "finned sleeve",
       "dimensions_mm": [
         84.0,
@@ -169,6 +208,9 @@
       "valid": true
     },
     {
+      "section_edges": 28,
+      "outer_lands": 1,
+      "minimum_spacing_mm": 4.688840475000189,
       "name": "flywheel",
       "dimensions_mm": [
         155.0,
@@ -182,6 +224,13 @@
       "valid": true
     },
     {
+      "cylindrical_quadrants": 40,
+      "pin_forces_n": [
+        0.8326237888896472,
+        1.0411868652961853
+      ],
+      "pitch_radius_mm": 50.160000000000004,
+      "minimum_spacing_mm": 9.900000000000006,
       "name": "mounting flange",
       "dimensions_mm": [
         132.0,
@@ -189,12 +238,14 @@
         13.0
       ],
       "bore_mm": 64.0,
-      "sha256": "98c7c1f91fcd9b51c6f7d8cd02e3f870ce86a4e2825379bfe70bb91161afcc55",
+      "sha256": "7cd789fd9b842a168f36db42aa2a969a06d79ee643e8cbd4b5704a077ae877bf",
       "actions": 4,
       "volume_mm3": 124553.17073346656,
       "valid": true
     },
     {
+      "cylindrical_quadrants": 16,
+      "minimum_spacing_mm": 12.0,
       "name": "slotted link",
       "dimensions_mm": [
         180.0,
@@ -208,6 +259,8 @@
       "valid": true
     },
     {
+      "cylindrical_quadrants": 40,
+      "minimum_spacing_mm": 10.240000000000004,
       "name": "motor mount",
       "dimensions_mm": [
         160.0,
@@ -221,6 +274,8 @@
       "valid": true
     },
     {
+      "cylindrical_quadrants": 32,
+      "minimum_spacing_mm": 4.949999999999996,
       "name": "inspection bezel",
       "dimensions_mm": [
         142.0,
@@ -234,6 +289,8 @@
       "valid": true
     },
     {
+      "cylindrical_quadrants": 56,
+      "minimum_spacing_mm": 5.0,
       "name": "vent grille",
       "dimensions_mm": [
         188.0,
@@ -247,6 +304,8 @@
       "valid": true
     },
     {
+      "cylindrical_quadrants": 56,
+      "minimum_spacing_mm": 7.349999999999998,
       "name": "socket tray",
       "dimensions_mm": [
         180.0,
@@ -260,6 +319,8 @@
       "valid": true
     },
     {
+      "cylindrical_quadrants": 40,
+      "minimum_spacing_mm": 8.999999999999998,
       "name": "ported block",
       "dimensions_mm": [
         118.0,
@@ -273,6 +334,8 @@
       "valid": true
     },
     {
+      "cylindrical_quadrants": 40,
+      "minimum_spacing_mm": 7.02,
       "name": "coupling disc",
       "dimensions_mm": [
         94.0,
@@ -288,6 +351,9 @@
   ],
   "large": [
     {
+      "section_edges": 28,
+      "outer_lands": 2,
+      "minimum_spacing_mm": 5.399999999999999,
       "name": "V pulley",
       "dimensions_mm": [
         180.0,
@@ -301,6 +367,9 @@
       "valid": true
     },
     {
+      "section_edges": 36,
+      "outer_lands": 3,
+      "minimum_spacing_mm": 3.239999999999995,
       "name": "double sheave",
       "dimensions_mm": [
         225.0,
@@ -314,6 +383,9 @@
       "valid": true
     },
     {
+      "section_edges": 18,
+      "outer_lands": 1,
+      "minimum_spacing_mm": 4.326661530556781,
       "name": "flanged bushing",
       "dimensions_mm": [
         96.0,
@@ -327,6 +399,9 @@
       "valid": true
     },
     {
+      "section_edges": 36,
+      "outer_lands": 1,
+      "minimum_spacing_mm": 3.7882350771830393,
       "name": "hose barb",
       "dimensions_mm": [
         57.0,
@@ -340,6 +415,9 @@
       "valid": true
     },
     {
+      "section_edges": 36,
+      "outer_lands": 1,
+      "minimum_spacing_mm": 3.375,
       "name": "stepped shaft",
       "dimensions_mm": [
         75.0,
@@ -353,6 +431,9 @@
       "valid": true
     },
     {
+      "section_edges": 24,
+      "outer_lands": 1,
+      "minimum_spacing_mm": 4.4399999999999995,
       "name": "taper nozzle",
       "dimensions_mm": [
         87.0,
@@ -366,6 +447,9 @@
       "valid": true
     },
     {
+      "section_edges": 26,
+      "outer_lands": 1,
+      "minimum_spacing_mm": 6.490425640895978,
       "name": "bell reducer",
       "dimensions_mm": [
         165.0,
@@ -379,6 +463,9 @@
       "valid": true
     },
     {
+      "section_edges": 28,
+      "outer_lands": 2,
+      "minimum_spacing_mm": 5.5810482886282236,
       "name": "cable spool",
       "dimensions_mm": [
         192.0,
@@ -392,6 +479,9 @@
       "valid": true
     },
     {
+      "section_edges": 36,
+      "outer_lands": 2,
+      "minimum_spacing_mm": 6.504398511776471,
       "name": "guide roller",
       "dimensions_mm": [
         129.0,
@@ -405,6 +495,9 @@
       "valid": true
     },
     {
+      "section_edges": 28,
+      "outer_lands": 1,
+      "minimum_spacing_mm": 3.838593492413597,
       "name": "seal housing",
       "dimensions_mm": [
         162.0,
@@ -418,6 +511,9 @@
       "valid": true
     },
     {
+      "section_edges": 48,
+      "outer_lands": 5,
+      "minimum_spacing_mm": 7.98,
       "name": "finned sleeve",
       "dimensions_mm": [
         126.0,
@@ -431,6 +527,9 @@
       "valid": true
     },
     {
+      "section_edges": 28,
+      "outer_lands": 1,
+      "minimum_spacing_mm": 7.033260712500284,
       "name": "flywheel",
       "dimensions_mm": [
         232.5,
@@ -444,6 +543,13 @@
       "valid": true
     },
     {
+      "cylindrical_quadrants": 40,
+      "pin_forces_n": [
+        0.5554630968822136,
+        0.6945050144750735
+      ],
+      "pitch_radius_mm": 75.24,
+      "minimum_spacing_mm": 14.850000000000009,
       "name": "mounting flange",
       "dimensions_mm": [
         198.0,
@@ -451,12 +557,14 @@
         19.5
       ],
       "bore_mm": 96.0,
-      "sha256": "88d2392c51432bb711687eec86e72c0208ca162c7c014a352ff078e497ed8ec1",
+      "sha256": "8d251648c96fc0d8a7dcad9b50afec694a74b3fe8aa0468e5eeddf81f5cff710",
       "actions": 4,
-      "volume_mm3": 420366.9512254492,
+      "volume_mm3": 420366.9512254494,
       "valid": true
     },
     {
+      "cylindrical_quadrants": 16,
+      "minimum_spacing_mm": 18.0,
       "name": "slotted link",
       "dimensions_mm": [
         270.0,
@@ -470,6 +578,8 @@
       "valid": true
     },
     {
+      "cylindrical_quadrants": 40,
+      "minimum_spacing_mm": 15.359999999999994,
       "name": "motor mount",
       "dimensions_mm": [
         240.0,
@@ -483,6 +593,8 @@
       "valid": true
     },
     {
+      "cylindrical_quadrants": 32,
+      "minimum_spacing_mm": 7.424999999999997,
       "name": "inspection bezel",
       "dimensions_mm": [
         213.0,
@@ -496,6 +608,8 @@
       "valid": true
     },
     {
+      "cylindrical_quadrants": 56,
+      "minimum_spacing_mm": 7.5,
       "name": "vent grille",
       "dimensions_mm": [
         282.0,
@@ -509,6 +623,8 @@
       "valid": true
     },
     {
+      "cylindrical_quadrants": 56,
+      "minimum_spacing_mm": 11.025000000000006,
       "name": "socket tray",
       "dimensions_mm": [
         270.0,
@@ -522,6 +638,8 @@
       "valid": true
     },
     {
+      "cylindrical_quadrants": 40,
+      "minimum_spacing_mm": 13.500000000000002,
       "name": "ported block",
       "dimensions_mm": [
         177.0,
@@ -535,6 +653,8 @@
       "valid": true
     },
     {
+      "cylindrical_quadrants": 40,
+      "minimum_spacing_mm": 10.530000000000001,
       "name": "coupling disc",
       "dimensions_mm": [
         141.0,
@@ -550,6 +670,9 @@
   ],
   "guided": [
     {
+      "section_edges": 36,
+      "outer_lands": 1,
+      "minimum_spacing_mm": 2.56478069237898,
       "name": "hose barb",
       "dimensions_mm": [
         42.0,
@@ -567,6 +690,8 @@
       "native_checkpoint_replay": true
     },
     {
+      "cylindrical_quadrants": 40,
+      "minimum_spacing_mm": 8.999999999999998,
       "name": "ported block",
       "dimensions_mm": [
         130.0,
@@ -584,5 +709,20 @@
       "native_checkpoint_replay": true
     }
   ],
-  "html_sha256": "b811d7a76caa86be1a22b8a68dd3939047ae65319b7adc3a04a7639da0d94054"
+  "negative_controls": {
+    "web_0.01_mm": "rejected at build",
+    "wrong_groove_count": "rejected on STEP readback",
+    "pin_disconnected": {
+      "host": "native MuJoCo",
+      "diameters_mm": [
+        132,
+        198
+      ],
+      "spindle_target_deg": -60,
+      "follower_stationary": true,
+      "result": "timed out",
+      "verified_actions": 0
+    }
+  },
+  "html_sha256": "af3ae896392c4467e0ceb8d8266a7bfbc01b1309ed5e214053b28b7880a7eb5a"
 }

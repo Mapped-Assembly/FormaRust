@@ -65,20 +65,20 @@ impl Contour {
     fn core(self) -> [f64; 2] {
         [self.w / 2. - self.r, self.h / 2. - self.r]
     }
-    fn contains(self, other: Self) -> bool {
+    pub(super) fn edge_gap(self, other: Self) -> f64 {
         let [a, b] = self.core();
         let [c, d] = other.core();
         // Signed distance to a rounded rectangle, evaluated at the farthest
         // core corner of the inner tool and dilated by its tip radius.
         let (u, v) = (other.x.abs() + c - a, other.y.abs() + d - b);
-        u.max(0.).hypot(v.max(0.)) + u.max(v).min(0.) + other.r < self.r - 1e-6
+        self.r - other.r - (u.max(0.).hypot(v.max(0.)) + u.max(v).min(0.))
     }
-    fn separate(self, other: Self) -> bool {
+    pub(super) fn gap(self, other: Self) -> f64 {
         let [a, b] = self.core();
         let [c, d] = other.core();
         let x = ((self.x - other.x).abs() - a - c).max(0.);
         let y = ((self.y - other.y).abs() - b - d).max(0.);
-        x.hypot(y) > self.r + other.r + 1e-6
+        x.hypot(y) - self.r - other.r
     }
 }
 #[derive(Clone)]
@@ -115,7 +115,9 @@ impl Profile {
         let (mut volume, mut moment) = (0., 0.);
         let mut inertia = [0.; 3];
         for (i, c) in std::iter::once(&stock).chain(&cuts).enumerate() {
-            if i > 0 && (!stock.contains(*c) || cuts[..i - 1].iter().any(|p| !p.separate(*c))) {
+            if i > 0
+                && (stock.edge_gap(*c) <= 1e-6 || cuts[..i - 1].iter().any(|p| p.gap(*c) <= 1e-6))
+            {
                 return Err("Cut crosses the outer boundary or another tool".into());
             }
             let h = -stock.bottom - c.bottom;
@@ -393,7 +395,7 @@ mod tests {
             ..tool
         };
         assert!(Profile::integrate(stock, vec![valid, valid]).is_err());
-        assert!(stock.contains(valid));
+        assert!(stock.edge_gap(valid) > 1e-6);
     }
     #[test]
     fn disk_principal_moments_are_analytic() {
