@@ -152,6 +152,66 @@ fn compatible(p: &Patch) -> bool {
                 })
         })
 }
+// Positive rational weights are identical down each column. After any
+// transverse split, a longitudinal section is therefore a convex combination
+// of the split rows with the SAME coefficients at every transverse pole.
+// Prove injectivity for the whole span, including between display stations.
+fn embedded(rows: &[Rail]) -> bool {
+    let monotone = |pieces: &[Vec<Rail>]| {
+        let a = &pieces[0][0];
+        let b = &pieces.last().unwrap()[0];
+        let d = unit(sub(xyz(*b.last().unwrap()), xyz(a[0])));
+        pieces.iter().flatten().all(|row| {
+            row.windows(2)
+                .all(|w| dot(d, sub(xyz(w[1]), xyz(w[0]))) > EPS)
+        })
+    };
+    let mut parts = vec![rows.to_vec()];
+    for _ in 0..=6 {
+        if parts.windows(2).all(&monotone)
+            && (parts.len() > 1 || monotone(&parts))
+            && parts.iter().enumerate().all(|(i, x)| {
+                parts.iter().skip(i + 2).all(|y| {
+                    // A separating direction can be different for each pair.
+                    let mid = |r: &Rail| xyz(fit::eval(r, 0.5));
+                    let chord = unit(sub(mid(&y[0]), mid(&x[0])));
+                    [
+                        chord,
+                        BASIS[1],
+                        BASIS[2],
+                        mul(BASIS[1], -1.),
+                        mul(BASIS[2], -1.),
+                    ]
+                    .iter()
+                    .any(|&d| {
+                        x.iter().zip(y).all(|(a, b)| {
+                            let hi = a
+                                .iter()
+                                .map(|&p| dot(d, xyz(p)))
+                                .fold(f64::NEG_INFINITY, f64::max);
+                            b.iter().all(|&p| dot(d, xyz(p)) > hi + EPS)
+                        })
+                    })
+                })
+            })
+        {
+            return true;
+        }
+        let mut next = vec![];
+        for piece in parts {
+            let (l, r): (Vec<_>, Vec<_>) = piece
+                .iter()
+                .map(|e| {
+                    let [a, b] = split(e, 0.5);
+                    (a, b)
+                })
+                .unzip();
+            next.extend([l, r])
+        }
+        parts = next;
+    }
+    false
+}
 fn section(p: &Patch, t: f64) -> Rail {
     (0..p.net[0].len())
         .map(|j| fit::eval(&p.net.iter().map(|row| row[j]).collect(), t))
@@ -171,6 +231,7 @@ impl Fold {
         if p.net
             .iter()
             .any(|row| row.windows(2).any(|w| (w[1][2] - w[0][2]) * sign <= EPS))
+            && !embedded(&p.net)
         {
             return None;
         }

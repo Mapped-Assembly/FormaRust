@@ -1,6 +1,6 @@
 # Selecting and regenerating edge blends
 
-In Studio, open one of the [30 editable designs](../fixtures/blends178).
+In Studio, open one of the [35 editable designs](../fixtures/blends178).
 Select the fillet in the tree and edit its radius. To pick a new target in
 3D, start a **Fillet** on the source solid and click a highlighted edge.
 A circular pick selects the entire tangent chain, including all four
@@ -44,6 +44,11 @@ fillet on a rim or spline result to see the remaining sharp edges.
 | loft-all | Override every edge of the rotated tapered loft with 12 different values from 1.25 to 2.625 mm. Check all three runs per edge against the original supporting planes. |
 | mixed | Apply a 2 mm network to a 40 × 30 × 20 mm block. Five individual overrides include a 1.5 to 2.5 mm law and three different edge radii around one vertex. |
 | mixed-l | Change one convex and one concave upright to 5 and 3 mm and the two long straight rim runs to 3 and 1.5 mm. |
+| return-fold | Round both rims on a section with a backward Y run and a height maximum at v = 5/6. |
+| river | Two vertical creases cross a parabola at x = ±8 mm. Seven spans get independent 2 mm blends. |
+| weave | Follow both parabolas x = y²/100 and y = x²/100 into a common saddle. Neither is a parameter line. |
+| quartic | Round the two creases on the union of z = 20 ± 10⁻⁶ x⁴y. The sheets touch to fourth order along x = 0. |
+| notch | Remove the upper positive octant of a 48 × 40 × 30 mm block. Six overrides on 21 edges include three different constant radii at one corner. |
 
 ### Geometry
 
@@ -157,6 +162,24 @@ finite radius and zero angular extent. The four retained quadrants use
 the same contact curves as the rounded strips. The solver checks the
 orientation of sampled cells and rejects overlaps.
 
+A folded section may change direction in height as well as width. The
+kernel splits the Bernstein curves and checks for common monotone
+projections on adjacent pieces and separating directions on distant
+pieces. This test includes the longitudinal control rows. If it cannot
+establish that the untrimmed section is simple it declines the fold.
+
+For more general networks, use fitted union or intersection with a common
+spline chart. The solver detects shared roots of entire sections and
+follows the remaining roots through the chart. At a repeated root the
+new edge list excludes the smooth contact. If neither branch follows a
+parameter line, the solver locates the saddle by solving for zero gradient
+and checking the height difference and the Hessian. Each branch between
+two junctions or between a junction and the wall has its own pick.
+The section solver intersects normal offsets on the two actual flanks.
+The four boundary curves of each cell interpolate its projection, which
+is then lifted onto the retained roof. The kernel checks for reversed
+cells, wrong owners, overlapping contacts and fitting error.
+
 ### Editing individual network members
 
 After the network operation, add another fillet to the resulting body
@@ -173,6 +196,16 @@ must be at least the rim radius. Upper and lower straight edges have
 independent overrides with the same cubic ramps into the rim corners.
 The selected edges retain the original incident supports. A consumed
 member disappears from the list. Edit its existing feature to change it.
+
+Choose **Independent corners** on orthogonal stock to carry each
+constant radius to the corner itself. This option is separate from the
+rolling-ball network above. Start with a default radius, then select
+**Independent edge** on the result for each override. On a variable
+member the two radii apply at the ends of its run. The corner patches
+use two rational quarter turns and match the tangent plane of each
+incident cylinder. A reentrant upright produces an extra planar arc at
+the cap. End sections are shared with the edge strips even when adjoining
+corners choose different polar axes. No common vertex sphere is required.
 
 ### Selection and recovery
 
@@ -195,6 +228,9 @@ includes the body ID and one of the following descriptions.
   the cap and the two incident base directions.
 - Spline rails use the longitudinal axis and transverse side. A trimmed
   roof also records the retained source face, or both faces for a seam.
+- A branch saves both owners, direction, span, crossing counts and
+  multiplicities. An independent corner edge saves the ordered support
+  levels and adjacent wall directions. Changes to that graph require reselection.
 - Existing edge picks use normalized local endpoints and the edge count.
   Edge zero keeps its original all-axial behavior.
 
@@ -214,18 +250,23 @@ per layer. The freeform solver accepts two height graphs in a common
 rectangular domain with one to four consistently ordered transverse
 crossings. Closed contours must be star-shaped about the footprint
 center. The folded path accepts a single Bernstein span per direction,
-monotone height along each folded section, common X stations, separable
-weights and one transverse crossing. The junction path accepts bilinear
-saddles and separable double-root contacts on affine rectangular grids,
-with straight sections across active trims. Arbitrary curved branch
-graphs, multiple folds with height reversals and higher-order contacts
-are outside these methods.
+common X stations, separable weights, a simple section and one transverse
+crossing. The branch network solver accepts rectangular single-span
+charts with matching XY controls and weights. Its graph must admit two
+ordered families of transverse spans, with four arms at each simple
+interior saddle. Repeated section roots are supported up to the spline
+degree. Closed branch cycles disconnected from the boundary, cusps and
+arbitrary valence are outside this method. Root tracing and surface
+fitting use sampled checks.
 
-Equal-diameter pipe axes must intersect. Mixed networks support convex
-planar stock with up to 32 planes and straight single-loop polygon
-extrusions with up to 32 sides, subject to the existing mesh budget.
-Concave non-prismatic solids and independent constant radii carried
-unchanged through the same vertex remain open under #178.
+Equal-diameter pipe axes must intersect. The rolling-ball and prism
+options support convex planar stock with up to 32 planes and straight
+single-loop extrusions with up to 32 sides. The independent corner
+option accepts orthogonal layered stock with three edges per vertex,
+simple planar boundaries and a support grid of at most 32,768 points.
+Non-orthogonal reentrant networks and vertices of higher valence with
+independent radii remain open under #178. All methods retain the
+workbench mesh limits.
 Keep the JSON design for
 editing. The workbench STEP importer does not yet reconstruct these general
 multi-face solids.
@@ -254,10 +295,12 @@ python -I scripts/check-blends.py target/blends178
 
 The independent check requires one valid solid, a small-edge and
 self-intersection check, relative volume error under 1e-7, radius errors
-under 1e-7 mm and tangent sine under 1e-7 for analytic cases. The fourteen
+under 1e-7 mm and tangent sine under 1e-7 for analytic cases. The
 fitted surface and branch cases allow 2e-6 mm radius error and 2e-6
 tangent sine. Independent volumes use section integration, the parallel
 body formula for the rounded loft and projected area flux for the branch
 saddles. The hollow fixture also checks the two handles in its mesh
-and the contact radii of the inner and outer walls. The sample
-checks do not certify arbitrary surfaces between stations.
+and the contact radii of the inner and outer walls. The new network references integrate the sharp polynomial roofs and the
+changes to their transverse sections. The notch check uses a signed
+volume correction for each straight run and each three-edge corner.
+The sample checks do not certify arbitrary surfaces between stations.

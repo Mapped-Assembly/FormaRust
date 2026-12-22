@@ -514,6 +514,9 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
         for (const [index, key] of Object.entries(solid?.blend_refs || {})) {
           const [kind, axis, side] = key.split('/');
           let name = 'Edge ' + index;
+          if (kind === 'corners') name = 'Independent corners · ' + axis + ' edges';
+          if (kind === 'independent') name = 'Independent edge ' + (Number(axis) + 1);
+          if (kind === 'graph') name = 'Branch ' + ['U', 'V'][axis] + side + ' · span ' + (Number(key.split('/')[3]) + 1);
           if (kind === 'fold') name = ['Folded left rim', 'Folded right rim', 'Folded intersection'][Number(axis) - 700000];
           if (kind === 'fork' || kind === 'tangent') {
             name = (kind === 'fork' ? 'Branch ' : 'Tangent trim ') + ['−X', '+X', '−Y', '+Y'][axis];

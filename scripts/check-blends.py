@@ -24,7 +24,8 @@ CASES = ("boss", "variable", "bore", "junction", "corner", "rail",
          "oblique", "ring-chain", "rail-chain", "ridge", "valley",
          "network", "crown", "trough", "tee", "cross", "passage",
          "equal-tee", "equal-cross", "angled-tee", "reentrant", "loop", "split",
-         "mixed", "mixed-l", "fold", "fold-contact", "fork", "pinch", "loft-all")
+         "mixed", "mixed-l", "fold", "fold-contact", "fork", "pinch", "loft-all",
+         "return-fold", "river", "quartic", "weave", "notch")
 TOL = 1e-7
 
 
@@ -317,6 +318,209 @@ def saddle_volume(pinch: bool) -> float:
     return base
 
 
+# Lower and upper bounds of each straight edge before rounding. The
+# negative octant of the removed tool touches three reentrant edges.
+def notch_edges() -> list[tuple[int, tuple[int,...], tuple[int,...], float, bool]]:
+    """Enumerate the edges of a box with its upper positive octant removed."""
+    result = []
+    sizes = (24,20,15)
+    values = {0:1.5, 7:2.75, 14:3.25, 3:1.25, 10:2.5, 17:3.5}
+    for k in range(3):
+        pairs = []
+        for a,b in [(-1,-1),(-1,1),(1,-1),(1,1),(0,0),(0,1),(1,0)]:
+            def point(t: int) -> tuple[int,...]:
+                """Locate one endpoint in stock coordinates."""
+                p = [a,b]
+                p.insert(k,t)
+                return tuple(x*r+d for x,r,d in zip(p,sizes,(0,0,15)))
+            pairs.append((point(-1 if a*b else 0),point(0 if a==b==1 else 1),a==b==0))
+        for p,q,inner in sorted(pairs):
+            result.append((k,p,q,values.get(len(result),2.),inner))
+    return result
+
+
+def notch_volume() -> float:
+    """Flux of the rounded solid, decomposed into edges and local corner corrections.
+
+    Cut a small box around each vertex and use that vertex as flux origin.
+    Flat walls have zero moment. Account for the missing length of each
+    quarter cylinder before adding the curved vertex patch's signed flux.
+    """
+    result = 48*40*30-24*20*15
+    corners: dict[tuple[int,...], dict[int,tuple[float,bool]]] = {}
+    for k,p,q,r,inner in notch_edges():
+        result += (1 if inner else -1)*(q[k]-p[k])*r*r*(1-math.pi/4)
+        for point in (p,q):
+            corners.setdefault(point,{})[k] = (r,inner)
+    angles = [(math.cos(t*math.pi/2),math.sin(t*math.pi/2),w*math.pi/2) for t,w in quadrature()]
+    for corner in corners.values():
+        radii = [corner[k][0] for k in range(3)]
+        inner = [k for k in range(3) if corner[k][1]]
+        reflex = len(inner)==1
+        pole = inner[0] if reflex else radii.index(min(radii))
+        a,b,c = (radii[k%3] for k in (pole+1,pole+2,pole))
+        sign = 1 if inner else -1
+        for co,si,w in angles:
+            r = b*co*co+a*si*si
+            d = 2*(a-b)*co*si
+            lateral = -c*(a*a+b*b) if reflex else a*a*(c*co+b*(1-co))+b*b*(c*co+a*(1-co))
+            result -= sign*w*(si+co-1)*(lateral+c*c*r)/3
+            for h,v,weight in angles:
+                if reflex:
+                    length = c+r*(1-h)
+                    x,y = c-length*co,c-length*si
+                    xu,yu = length*si-d*(1-h)*co,-length*co-d*(1-h)*si
+                    xv,yv = -r*v*co,-r*v*si
+                else:
+                    x,y = b+(c*(1-co)-b)*h,a+(c*(1-si)-a)*h
+                    xu,yu = c*si*h,-c*co*h
+                    xv,yv = (b-c*(1-co))*v,(a-c*(1-si))*v
+                z,zu,zv = r*(1-v),d*(1-v),-r*h
+                flux = x*(yu*zv-zu*yv)+y*(zu*xv-xu*zv)+z*(xu*yv-yu*xv)
+                result += sign*w*weight*flux/3
+    return result
+
+
+def check_notch(splines: list[Any], errors: list[float], tangency: list[float]) -> None:
+    """Check the cylinder radius through both vertex contacts and match each end normal."""
+    arms = [s for s in splines if s.UDegree()==1]
+    corners = [s for s in splines if s.UDegree()==6]
+    assert len(arms)==21 and len(corners)==14
+    remaining = notch_edges()
+    for s in arms:
+        middle = s.Value(.5,.5).Coord()
+        axis = max(range(3),key=lambda k:abs(s.Value(1,.5).Coord()[k]-s.Value(0,.5).Coord()[k]))
+        i,j = [k for k in range(3) if k!=axis]
+        edge, = [e for e in remaining if e[0]==axis and e[1][axis]<middle[axis]<e[2][axis]
+                 and max(abs(e[1][k]-middle[k]) for k in (i,j))<4]
+        remaining.remove(edge)
+        _,p,_,r,_ = edge
+        for u in (0.,.25,.5,.75,1.):
+            for v in (0.,.25,.5,.75,1.):
+                point,n = sample(s,u,v)
+                d = [abs(a-b) for a,b in zip(point.Coord(),p)]
+                errors.append(abs(math.hypot(d[i]-r,d[j]-r)-r))
+                if v in (0.,1.):
+                    tangency.append(math.sqrt(n.Coord()[axis]**2+min(n.Coord()[i]**2,n.Coord()[j]**2)))
+                if u in (0.,1.) and 0<v<1:
+                    # The matching parametric boundary may be reversed.
+                    candidates = [sample(c,x,y) for c in corners for t in (v,1-v)
+                                  for x,y in [(0,t),(1,t),(t,0),(t,1)]
+                                  if c.Value(x,y).Distance(point)<1e-7]
+                    assert candidates
+                    tangency.append(max(n.Crossed(m).Magnitude() for _,m in candidates))
+
+
+def field(name: str, x: float, y: float) -> tuple[float, float, float]:
+    """Height above 20 and the Cartesian derivatives of one source roof."""
+    if name == "quartic":
+        return 1e-6*x**4*y, 4e-6*x**3*y, 1e-6*x**4
+    if name == "river":
+        d = x*x-64
+        return .00045*d*(y-.006*d), .0009*x*(y-.012*d), .00045*d
+    a, b = x-y*y/100, y-x*x/100
+    return .01*a*b, .01*(b-.02*x*a), .01*(a-.02*y*b)
+
+
+def center(name: str, axis: int, t: float, root: float) -> tuple[float, float, float]:
+    """Solve offset coincidence in the two contact ordinates using analytic slopes."""
+    def height(s: float) -> tuple[float, float]:
+        """Transverse height and slope."""
+        f = field(name, s, t) if axis else field(name, t, s)
+        return f[0], f[2-axis]
+    sign = math.copysign(1., height(root)[1])
+    def offset(x: float, side: float) -> tuple[float, float]:
+        """Project the contact along its unit normal by 2 mm."""
+        h, d = height(x)
+        return x-2*side*d/math.hypot(1, d), side*h+2/math.hypot(1, d)
+    a = b = root
+    for _ in range(12):
+        x, z = offset(a, -sign)
+        y, w = offset(b, sign)
+        if max(abs(x-y), abs(z-w)) < 1e-13:
+            break
+        la, lb = -sign*height(a)[1], sign*height(b)[1]
+        da = ((w-z)-lb*(y-x))/(la-lb)
+        db = da-(y-x)
+        a += da*1e-6/(offset(a+1e-6, -sign)[0]-x)
+        b += db*1e-6/(offset(b+1e-6, sign)[0]-y)
+    else:
+        raise ArithmeticError("Section offset did not converge")
+    # The two original polynomial pieces integrate exactly with three nodes.
+    def sharp(l: float, r: float) -> float:
+        """Area under one sharp flank, relative to z=20."""
+        return (r-l)*sum(w*abs(height((l+r+q*(r-l))/2)[0])
+                         for q, w in [(-math.sqrt(.6), 5/18), (0, 4/9), (math.sqrt(.6), 5/18)])
+    def arc(s: float) -> float:
+        """Primitive for a circle of radius two."""
+        return z*s-.5*s*math.sqrt(4-s*s)-2*math.asin(s/2)
+    return x, z+20, arc(b-x)-arc(a-x)-sharp(a, root)-sharp(root, b)
+
+
+def graph_volume(name: str) -> float:
+    """Integrate the original absolute polynomial and each disjoint replacement strip."""
+    if name == "quartic":
+        return 24000+288+160*sum(w*(.16*t**4-math.atan(.16*t**4)) for t,w in quadrature())
+    nodes = list(quadrature())
+    def seam(axis: int, t: float) -> float:
+        """Area added by all transverse trims at one station."""
+        if name == "river":
+            roots = [-8., 8.] if axis else [.006*(t*t-64)]
+        else:
+            roots = [.01*t*t]
+        return sum(center(name, axis, t, v)[2] for v in roots)
+    if name == "river":
+        base = sum(2*w*(b-a)*.00045*abs(d)*(225+(.006*d)**2)
+                   for a,b in [(0,8),(8,20)] for t,w in nodes for d in [(a+(b-a)*t)**2-64])
+        spans = [[-20,-8,8,20],[-15,0,15]]
+    else:
+        def section(y: float) -> float:
+            """Integrate in x between every real polynomial root on this row."""
+            xs = [-20., y*y/100, 20.]
+            if 0 < y < 4:
+                xs = [-20., -10*math.sqrt(y), y*y/100, 10*math.sqrt(y), 20.]
+            return sum(w*(b-a)*abs(field(name,a+(b-a)*t,y)[0])
+                       for a,b in zip(xs,xs[1:]) for t,w in nodes)
+        base = sum(w*(15*section(-15*t)+8*t*section(4*t*t)+11*section(4+11*t))
+                   for t,w in nodes)
+        spans = [[-20,0,20],[-15,0,15]]
+    return 24000+base+sum(w*(b-a)*seam(i,a+(b-a)*t) for i,limits in enumerate(spans)
+                          for a,b in zip(limits,limits[1:]) for t,w in nodes)
+
+
+def check_graph(name: str, splines: list[Any], errors: list[float], tangency: list[float]) -> None:
+    """Compare the circular arcs with analytic centers and the independent surface gradients."""
+    spans = set()
+    for s in splines:
+        if s.VDegree() != 2:
+            continue
+        a, b = s.Value(0,.5), s.Value(1,.5)
+        axis = int(abs(a.X()-b.X()) < abs(a.Y()-b.Y()))
+        for j in range(1, 12):
+            u = j/12
+            x, y, _ = s.Value(u, .5).Coord()
+            t = y if axis else x
+            if name == "river":
+                root = math.copysign(8., x) if axis else .006*(x*x-64)
+            else:
+                root = 0. if name == "quartic" else .01*t*t
+            spans.add((axis, root if axis and name == "river" else 0,
+                       int(x > -8)+int(x > 8) if name == "river" and not axis else int(t>0)))
+            pos, z, _ = center(name, axis, t, root)
+            c = gp_Pnt(pos, t, z) if axis else gp_Pnt(t, pos, z)
+            for v in (0., .25, .5, .75, 1.):
+                errors.append(abs(c.Distance(s.Value(u,v))-2))
+            if s.Value(u,0).Distance(s.Value(u,1)) < 1e-5:
+                continue
+            for v in (0., 1.):
+                q,n = sample(s,u,v)
+                f,dx,dy = field(name,q.X(),q.Y())
+                assert abs(q.Z()-20-abs(f)) < 2e-6
+                sign = math.copysign(1., f)
+                tangency.append(n.Crossed(gp_Vec(-sign*dx,-sign*dy,1).Normalized()).Magnitude())
+    assert len(spans) == {"quartic":2, "river":7, "weave":4}[name], spans
+
+
 def folded(v: float) -> tuple[float, float]:
     """Return the independent quintic Y ordinate and its derivative."""
     control = [0, 22, 24, 2, 4, 26]
@@ -326,25 +530,29 @@ def folded(v: float) -> tuple[float, float]:
     return y, dy
 
 
-def fold_volume(seam: bool) -> float:
+def fold_volume(seam: bool, reverse: bool = False) -> float:
     """Integrate z dy on the folded curve, including its backward part."""
     def section(t: float) -> float:
         """Station area, omitting the common parabolic height."""
+        def height(v: float) -> float:
+            """The independent section height polynomial."""
+            return 10+50*v-30*v*v if reverse else 10+20*v
         a, b, area = 0., 1., 0.
         for left, r in ([(True, 2.)] if seam else [(True, 1.5+t), (False, 2.)]):
             lo, hi = (0., .3) if left else (.7, 1.)
             for _ in range(56):
                 v = (lo+hi)/2
                 y, dy = folded(v)
-                h = math.hypot(dy, 20)
-                gap = 10+20*v+r*dy/h-16 if seam else y+20*r/h-(r if left else 26-r)
+                dz = 50-60*v if reverse else 20
+                h = math.hypot(dy, dz)
+                gap = 10+20*v+r*dy/h-16 if seam else y+dz*r/h-(r if left else 26-r)
                 if gap < 0:
                     lo = v
                 else:
                     hi = v
-            cy = y+(-1 if seam else 1)*20*r/h
-            cz = 10+20*v+(1 if seam else -1)*r*dy/h
-            theta = math.atan2(dy, -20)
+            cy = y+(-1 if seam else 1)*dz*r/h
+            cz = height(v)+(1 if seam else -1)*r*dy/h
+            theta = math.atan2(dy, -dz)
             if seam:
                 area += 14*cy
                 start, end = -math.pi/2, theta-math.pi
@@ -360,7 +568,7 @@ def fold_volume(seam: bool) -> float:
                 a = v
             else:
                 b = v
-        return area+sum(w*(b-a)*(10+20*(a+(b-a)*v))*folded(a+(b-a)*v)[1]
+        return area+sum(w*(b-a)*height(a+(b-a)*v)*folded(a+(b-a)*v)[1]
                         for v, w in quadrature())
     return 40*(26*4/3+sum(w*section(t) for t, w in quadrature()))
 
@@ -368,6 +576,12 @@ def fold_volume(seam: bool) -> float:
 
 def volume(name: str) -> float:
     """Integrate the removed or added quarter-round sections analytically."""
+    if name == "notch":
+        return notch_volume()
+    if name in ("river", "quartic", "weave"):
+        return graph_volume(name)
+    if name == "return-fold":
+        return fold_volume(False, True)
     if name == "loft-all":
         return loft_override_volume()
     if name in ("fork", "pinch"):
@@ -465,7 +679,11 @@ def check(path: Path, name: str) -> dict[str, Any]:
     splines = [s for s in surfaces if s.GetType() == GeomAbs_BSplineSurface]
     errors: list[float] = []
     tangency: list[float] = []
-    if name == "loft-all":
+    if name == "notch":
+        check_notch(splines, errors, tangency)
+    elif name in ("river", "quartic", "weave"):
+        check_graph(name, splines, errors, tangency)
+    elif name == "loft-all":
         balls = [s.Sphere() for s in surfaces if s.GetType() == GeomAbs_Sphere]
         assert len(balls) == 8
         errors.extend(abs(b.Radius()-2) for b in balls)
@@ -503,9 +721,9 @@ def check(path: Path, name: str) -> dict[str, Any]:
                     assert abs(h-z) < 2e-6
                     tangency.append(normal.Crossed(gp_Vec(-dx, -dy, 1).Normalized()).Magnitude())
         assert arms == set(range(2 if name == "pinch" else 4))
-    elif name in ("fold", "fold-contact"):
+    elif name in ("fold", "fold-contact", "return-fold"):
         arcs = [s for s in splines if s.VDegree() == 2]
-        assert len(arcs) >= (2 if name == "fold" else 1)
+        assert len(arcs) >= (1 if name == "fold-contact" else 2)
         for s in arcs:
             for j in range(17):
                 u = j/16
@@ -523,9 +741,12 @@ def check(path: Path, name: str) -> dict[str, Any]:
                         assert abs(z-arch-14) < TOL
                         ref = gp_Vec(x/100, 0, 1)
                     else:
-                        expected, dy = folded((z-arch-10)/20)
+                        t = (z-arch-10)/20
+                        if name == "return-fold":
+                            t = (50+math.copysign(math.sqrt(2500-120*(z-arch-10)), y-13))/60
+                        expected, dy = folded(t)
                         assert abs(y-expected) < 2e-6
-                        ref = gp_Vec(x*dy/100, -20, dy)
+                        ref = gp_Vec(x*dy/100, 60*t-50 if name == "return-fold" else -20, dy)
                     tangency.append(normal.Crossed(ref.Normalized()).Magnitude())
     elif name in ("mixed", "mixed-l"):
         ramps = 0
@@ -761,7 +982,7 @@ def check(path: Path, name: str) -> dict[str, Any]:
                     if j in (0, 8):
                         target = gp_Vec(0, 0, 1) if abs(z-base) < TOL else gp_Vec(x/rho, y/rho, 0)
                         tangency.append(normal.Crossed(target).Magnitude())
-    tolerance = 2e-6 if name in ("crown", "trough", "tee", "cross", "passage", "equal-tee", "equal-cross", "angled-tee", "loop", "split", "fork", "pinch", "fold", "fold-contact") else TOL
+    tolerance = 2e-6 if name in ("return-fold", "river", "quartic", "weave", "crown", "trough", "tee", "cross", "passage", "equal-tee", "equal-cross", "angled-tee", "loop", "split", "fork", "pinch", "fold", "fold-contact") else TOL
     assert all(math.isfinite(x) and x < tolerance for x in errors+tangency), (name, max(errors), max(tangency))
     return dict(case=name, valid_solid=True, self_intersection_check=True, faces=len(surfaces),
                 volume_mm3=props.Mass(), relative_volume_error=relative,
