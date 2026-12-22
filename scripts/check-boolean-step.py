@@ -124,7 +124,7 @@ def verify(path: Path, count: int, expected: float, rel: float) -> dict[str, Any
     assert edges and set(uses) == set(edges)
     assert all(sorted(uses[e]) == ["F", "T"] for e in edges)
     roof = "RATIONAL_B_SPLINE_SURFACE" in text
-    assert roof or ("CYLINDRICAL_SURFACE" in text and "Feature " in text)
+    assert roof or ("CYLINDRICAL_SURFACE" in text and ("Feature " in text or path.name.startswith(("parallel-", "folded."))))
     reader = STEPControl_Reader()
     assert reader.ReadFile(str(path)) == IFSelect_RetDone
     assert reader.TransferRoots() > 0
@@ -139,7 +139,7 @@ def verify(path: Path, count: int, expected: float, rel: float) -> dict[str, Any
     v = sum(volumes)
     assert math.isclose(v, expected, rel_tol=rel), (path, v, expected)
     if roof and "B_SPLINE_CURVE_WITH_KNOTS" in text:
-        assert text.count("RATIONAL_B_SPLINE_SURFACE") == 2
+        assert text.count("RATIONAL_B_SPLINE_SURFACE") == (1 if path.name.startswith("wall") else 2)
         return dict(volume=v, paired_edges=len(edges), max_sampled_gap_mm=trim_error(shape))
     return dict(volume=v, paired_edges=len(edges))
 

@@ -506,6 +506,11 @@ pub(super) fn boolean(a: &Body, b: &Body, mode: Mode, strict: bool) -> R<Boundar
 // The common normal of two skew full cylinders touches both walls at
 // one point only if its feet lie between both pairs of end caps.
 pub(super) fn touching(a: &Body, b: &Body) -> bool {
+    if let (Some(x), Some(y)) = (&a.shape, &b.shape) {
+        if x.contacts(y) {
+            return true;
+        }
+    }
     fn axis(body: &Body) -> Option<(P, P, f64, f64)> {
         let s = body.shape.as_ref()?;
         let [l] = s.layers.as_slice() else {

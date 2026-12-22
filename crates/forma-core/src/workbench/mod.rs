@@ -274,9 +274,16 @@ fn build(nodes: &[Node]) -> R<Scene> {
                 continue;
             }
             Kind::Nurbs { patch: roof } => {
-                let m = roof.mesh()?;
-                patch = Some((spline::Skin::Roof(roof.clone()), roof.stock()?));
-                m
+                if let Some(solid) = roof.sweep()? {
+                    frame = solid.axes;
+                    let m = solid.mesh()?;
+                    shape = Some(solid);
+                    m
+                } else {
+                    let m = roof.mesh()?;
+                    patch = Some((spline::Skin::Roof(roof.clone()), roof.stock()?));
+                    m
+                }
             }
             Kind::Imported { layers } => {
                 let solid = kernel::Solid::new(layers.clone())?;
@@ -556,6 +563,9 @@ fn build(nodes: &[Node]) -> R<Scene> {
             };
             Some(if let Some((skin, _)) = &patch {
                 match skin {
+                    spline::Skin::Window(w) => {
+                        json!({"quality":"fitted","operands":operands,"surfaces":w.sources,"status":if w.count>1{"multi-solid"}else{"solid"},"solid_count":w.count,"trim_loops":w.loops,"trim_tolerance_mm":1e-6,"volume_mm3":w.volume})
+                    }
                     spline::Skin::Trimmed(s) => {
                         json!({"quality":"fitted","operands":operands,"surfaces":s.ids,"status":if s.count()>1{"multi-solid"}else{"solid"},"solid_count":s.count(),"trim_loops":s.curves.len(),"trim_tolerance_mm":1e-6,"volume_mm3":s.volume})
                     }
@@ -744,13 +754,13 @@ impl Design {
                     b.mesh = s.mesh(*n)?;
                 }
             }
-            if let Some((spline::Skin::Trimmed(s), frame)) = &b.patch {
+            if let Some(pair @ (spline::Skin::Trimmed(_) | spline::Skin::Window(_), _)) = &b.patch {
                 if let Some(Kind::Boolean {
                     preview_steps: Some(n),
                     ..
                 }) = next.iter().find(|v| v.id == b.id).map(|v| &v.feature)
                 {
-                    b.mesh = s.mesh(16 + *n / 2, frame)?;
+                    b.mesh = spline::intersection::mesh(pair, 16 + *n / 2)?;
                 }
             }
             shown += b.mesh.len();

@@ -235,19 +235,13 @@ impl Trimmed {
         }
         Ok(net)
     }
-    fn span(&self, a: P, b: P, depth: u8, out: &mut Vec<P>) -> R<()> {
+    pub(super) fn span(&self, a: P, b: P, depth: u8, out: &mut Vec<P>) -> R<()> {
         if depth > 16 || out.len() > 12000 {
             return Err("Spline trim exceeds refinement budget".into());
         }
         let point = |t| self.project(add(a, mul(sub(b, a), t)));
         let u = point(1. / 3.)?;
         let v = point(2. / 3.)?;
-        let control = |a, b, u, v| {
-            mul(
-                add(sub(mul(u, 18.), mul(v, 9.)), sub(mul(b, 2.), mul(a, 5.))),
-                1. / 6.,
-            )
-        };
         let c = [a, control(a, b, u, v), control(b, a, v, u), b];
         for i in 1..12 {
             let t = i as f64 / 12.;
@@ -274,7 +268,14 @@ impl Trimmed {
     }
 }
 
-fn cubic(c: &[P], t: f64) -> (P, P) {
+pub(super) fn control(a: P, b: P, u: P, v: P) -> P {
+    mul(
+        add(sub(mul(u, 18.), mul(v, 9.)), sub(mul(b, 2.), mul(a, 5.))),
+        1. / 6.,
+    )
+}
+
+pub(super) fn cubic(c: &[P], t: f64) -> (P, P) {
     let mix = |a, b| add(mul(a, 1. - t), mul(b, t));
     let (a, b, d) = (mix(c[0], c[1]), mix(c[1], c[2]), mix(c[2], c[3]));
     let (u, v) = (mix(a, b), mix(b, d));
@@ -292,7 +293,7 @@ fn gauss() -> impl Iterator<Item = (f64, f64)> {
     .into_iter()
     .flat_map(|(x, w)| [((1. - x) * 0.5, w * 0.5), ((1. + x) * 0.5, w * 0.5)])
 }
-fn composite(n: usize) -> impl Iterator<Item = (f64, f64)> {
+pub(super) fn composite(n: usize) -> impl Iterator<Item = (f64, f64)> {
     (0..n).flat_map(move |i| gauss().map(move |(a, b)| ((a + i as f64) / n as f64, b / n as f64)))
 }
 impl Patch {
@@ -327,12 +328,21 @@ impl Trimmed {
                 net.iter().copied().fold([0.; 3], add),
                 1. / net.len() as f64,
             );
-            for c in net.windows(4).step_by(3) {
-                for (t, w) in [
+            // An open seam has a long closing chord. Integrate that
+            // interval more finely than the short fitted Bezier spans.
+            let wall_rule = composite(4).collect::<Vec<_>>();
+            for (i, c) in net.windows(4).step_by(3).enumerate() {
+                let short = [
                     (0.1127016653792583, 5. / 18.),
                     (0.5, 4. / 9.),
                     (0.8872983346207417, 5. / 18.),
-                ] {
+                ];
+                let rule = if self.wall.is_some() && 3 * i + 4 == net.len() {
+                    &wall_rule[..]
+                } else {
+                    &short[..]
+                };
+                for &(t, w) in rule {
                     let (p, v) = cubic(c, t);
                     let d = sub(p, center);
                     let j = cross(d, v)[2];

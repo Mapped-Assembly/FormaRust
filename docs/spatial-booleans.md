@@ -139,13 +139,43 @@ Supported configurations include the following.
   A positive shell with a 0.00001 mm overlap survives the volume check.
   A zero-volume intersection is rejected.
 
-The solver requires regular, closed, unnested contours away from the
-rim. It rejects ambiguous projections, detected topology changes and
-unresolved contacts. The two grids cannot guarantee discovery of every
-small loop. Open trims across walls, arbitrary folded or periodic surfaces,
-and chaining another analytic Boolean on a trimmed result remain outside
-this path. Unsupported combinations can take the legacy faceted path if
-permitted. Check the quality field.
+Initial roof-to-roof intersections require regular, closed, unnested
+contours away from the rim. The two grids can miss small loops.
+
+## Wall cuts and repeated operations
+
+A through tool with planar or circular walls parallel to the roof axis
+can cut or intersect the roof when its caps span the control hull.
+Rust keeps the original rational surface and the new line and arc
+footprint. Further through cuts use that footprint. Two pieces of the
+same roof in the same frame also support union, cut and intersection.
+The volume integral uses the actual circular arcs. Each wall shares
+a fitted cubic edge with the roof in STEP.
+
+A single lens between two roofs can be split by one active planar wall
+of a convex through prism. The wall must cross the seam twice and leave
+a region visible from the preview fan center. Rust locates both crossings
+in the cubic spans and refines them on the original sheets. It closes
+the open seam with two separate curves that meet at those same vertices.
+For inclined tools the solver first checks that both constant-weight
+nets have regular projections in the cutter frame. It rejects ambiguous
+projections and cuts requiring more active walls. These paths report
+`fitted`. The tolerance refers to sampled residuals. Exact-only edits
+and unsupported follow-up edits on fitted surfaces fail before commit.
+
+Closed ruled spline inputs can also describe a section that folds back
+in projection. Use two control columns related by a perpendicular
+translation and repeat the first row at the end. The section accepts
+joined linear or rational quadratic Bezier spans, with clamped knots
+or exterior seam knots. The kernel checks the conic weights and tangent
+lengths before recovering exact lines and circles. It rejects crossing
+sections, warped sweeps and other conics. Parallel extrusions distinguish
+side, vertex and cap contact from gaps by testing the finite sections.
+
+These operations do not cover arbitrary folded or periodic freeform
+patches, general surface arrangements, or all degenerate contacts.
+Unsupported initial combinations can still use the legacy faceted
+path when permitted. Check the quality field.
 
 ## Scope
 
@@ -239,3 +269,12 @@ Both original grids have strictly negative gaps at every station.
 The verifier integrates the positive height difference independently
 by integrating one coordinate analytically and using a sine substitution
 on the other. It compares both hosts at the existing tolerances.
+
+The wall regressions use analytic area moments of a disk and symmetry
+of the crown. A notch removes half a disk at a straight wall. The
+inclined seam fixture uses two crowns related by inversion about
+(0, 0, 9) mm. Every plane through this center halves the lens volume.
+The periodic cylinder case uses the same perpendicular-cylinder formula
+as the primitive test. The folded section has area 300 mm² before the
+3 mm radius bore. Contact controls include a tangent pair, a cap joint
+and a 0.001 mm gap.

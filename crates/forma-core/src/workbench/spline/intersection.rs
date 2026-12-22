@@ -2,7 +2,9 @@
 //! here are in the first operand's frame, never in display mesh space.
 use super::*;
 mod contact;
+mod section;
 mod trace;
+pub(crate) mod window;
 
 const TOL: f64 = 1e-6;
 const AMBIGUOUS: &str = "Unresolved spline contact or open intersection";
@@ -108,7 +110,8 @@ impl Patch {
 
 pub(crate) struct Trimmed {
     pub sheets: [Patch; 2],
-    pub ids: [Id; 2],
+    pub ids: Vec<Id>,
+    pub wall: Option<[Vec<P>; 2]>,
     // A disk replaces material in a surrounding roof, or two trimmed
     // sheets form a lens. A cut may instead leave an annular band.
     pub outer: Option<usize>,
@@ -134,7 +137,11 @@ impl Trimmed {
     }
     pub(in crate::workbench) fn mesh(&self, n: usize, frame: &kernel::Solid) -> R<Mesh> {
         let mut m = vec![];
-        self.grid(n, &mut m, false)?;
+        if self.wall.is_some() {
+            self.section_mesh(n.min(32), &mut m)?;
+        } else {
+            self.grid(n, &mut m, false)?;
+        }
         for p in m.iter_mut().flatten() {
             *p = frame.world(*p)
         }
@@ -203,6 +210,26 @@ pub(in crate::workbench) fn boolean(
     if a.patch.is_none() && b.patch.is_none() {
         return None;
     }
+    let clip = |a: &Body, b: &Body| {
+        section::clip(a, b, mode, exact).or_else(|| window::clip(a, b, mode, exact))
+    };
+    if let Some(result) = clip(a, b).or_else(|| {
+        if mode == Mode::Intersect && a.shape.is_some() {
+            clip(b, a)
+        } else {
+            None
+        }
+    }) {
+        return Some(result);
+    }
+    if [a, b]
+        .iter()
+        .any(|v| matches!(v.patch, Some((Skin::Window(_) | Skin::Trimmed(_), _))))
+    {
+        return Some(Err(
+            "Unsupported chained spline Boolean. Retaining the previous solid".into(),
+        ));
+    }
     let (first, frame) = operand(a)?;
     let (mut second, other) = operand(b)?;
     let local = |q| {
@@ -258,7 +285,8 @@ pub(in crate::workbench) fn boolean(
     }
     let mut s = Trimmed {
         sheets: [first, second],
-        ids: [a.id, b.id],
+        ids: vec![a.id, b.id],
+        wall: None,
         outer: None,
         band: false,
         curves: vec![],
@@ -329,6 +357,7 @@ pub(in crate::workbench) fn boolean(
 pub(in crate::workbench) fn mesh((skin, stock): &(Skin, kernel::Solid), n: usize) -> R<Mesh> {
     match skin {
         Skin::Trimmed(s) => s.mesh(n, stock),
+        Skin::Window(w) => w.mesh(stock, n.min(32)),
         Skin::Roof(p) => Ok(p
             .mesh()?
             .into_iter()

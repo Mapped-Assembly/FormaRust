@@ -97,6 +97,36 @@ impl Shell<'_> {
         self.edges.insert(k, (edge.clone(), u < v, index));
         Ok((edge, true))
     }
+    // The wall and its rational cap must share the same trim entity.
+    fn lifted(&mut self, e: Edge, p: &Patch) -> Result<(String, bool), String> {
+        let a = p.lift(e.a)?;
+        let b = p.lift(e.b)?;
+        let (u, v) = (key(a), key(b));
+        if u == v {
+            return Err("Collapsed roof edge".into());
+        }
+        let k = (u.min(v), u.max(v), key(e.at(0.5)));
+        let index = self.faces.len();
+        if let Some((id, dir, first)) = self.edges.get_mut(&k) {
+            if *first == usize::MAX || *dir == (u < v) || *first == index {
+                return Err("Invalid roof edge incidence".into());
+            }
+            self.adj[*first].push(index);
+            self.adj[index].push(*first);
+            *first = usize::MAX;
+            return Ok((id.clone(), false));
+        }
+        let net = crate::workbench::spline::intersection::window::rim(p, e)?;
+        let pts = net
+            .into_iter()
+            .map(|q| self.shape.world(q))
+            .collect::<Vec<_>>();
+        let curve = super::spatial::cubic(self.file, &pts);
+        let (x, y) = (self.vertex(a), self.vertex(b));
+        let edge = self.file.add(format!("EDGE_CURVE('',{x},{y},{curve},.T.)"));
+        self.edges.insert(k, (edge.clone(), u < v, index));
+        Ok((edge, true))
+    }
     fn rim(&mut self, e: Edge, z: f64) -> Result<(String, bool), String> {
         let at = |[x, y, _]: Point| [x, y, z];
         self.curve(
@@ -166,6 +196,10 @@ pub(super) fn emit(
     if let Some(Skin::Trimmed(t)) = patch {
         return trimmed(file, shape, id, t);
     }
+    let graph = match patch {
+        Some(Skin::Window(w)) => Some(&w.sheet),
+        _ => None,
+    };
     let (layers, mut caps) = shape.boundary()?;
     let taper = if let Some(Skin::Taper(w)) = patch {
         if layers.len() != 1 || layers[0].loops.len() != 1 || w.len() != layers[0].loops[0].len() {
@@ -203,12 +237,24 @@ pub(super) fn emit(
             let at = |p: Point, z| [p[0], p[1], z];
             let a = at(e.a, l.lo);
             let b = at(e.b, l.lo);
-            let d = at(top.a, l.hi);
-            let c = at(top.b, l.hi);
+            let d = if let Some(p) = graph {
+                p.lift(top.a)?
+            } else {
+                at(top.a, l.hi)
+            };
+            let c = if let Some(p) = graph {
+                p.lift(top.b)?
+            } else {
+                at(top.b, l.hi)
+            };
             let edges = [
                 s.rim(e, l.lo)?,
                 s.curve(b, c, None)?,
-                s.rim(top.reverse(), l.hi)?,
+                if let Some(p) = graph {
+                    s.lifted(top.reverse(), p)?
+                } else {
+                    s.rim(top.reverse(), l.hi)?
+                },
                 s.curve(d, a, None)?,
             ];
 
@@ -247,7 +293,11 @@ pub(super) fn emit(
                 let mut edges = vec![];
                 if cap.up {
                     for &e in w {
-                        edges.push(s.rim(e, cap.z)?)
+                        edges.push(if let Some(p) = graph {
+                            s.lifted(e, p)?
+                        } else {
+                            s.rim(e, cap.z)?
+                        })
                     }
                 } else {
                     for &e in w.iter().rev() {
@@ -260,7 +310,9 @@ pub(super) fn emit(
             let axes = s
                 .file
                 .frame(shape.world([0., 0., cap.z]), axis, shape.axes[0]);
-            let surface = if let Some(Skin::Roof(p)) = patch.filter(|_| cap.up) {
+            let surface = if let Some(p) = graph.filter(|_| cap.up) {
+                roof(s.file, shape, p)
+            } else if let Some(Skin::Roof(p)) = patch.filter(|_| cap.up) {
                 roof(s.file, shape, p)
             } else {
                 s.file.add(format!("PLANE('',{axes})"))
@@ -349,7 +401,7 @@ fn trimmed(
     let mut rings = vec![];
     for net in &t.curves {
         let mut ring = vec![];
-        let n = (net.len() - 1) / 3;
+        let n = (net.len() - 1) / 3 - usize::from(t.wall.is_some());
         for j in 0..4 {
             let pts = &net[3 * (j * n / 4)..=3 * ((j + 1) * n / 4)];
             let a = s.vertex(pts[0]);
@@ -380,12 +432,37 @@ fn trimmed(
     };
     let mut holes = vec![];
     for ring in &rings {
-        let pos = ring.iter().map(|e| (e.as_str(), true)).collect::<Vec<_>>();
-        let neg = ring
+        let mut pos = ring.iter().map(|e| (e.as_str(), true)).collect::<Vec<_>>();
+        let mut neg = ring
             .iter()
             .rev()
             .map(|e| (e.as_str(), false))
             .collect::<Vec<_>>();
+        if let Some(wall) = &t.wall {
+            let (a, b) = (wall[0][0], *wall[0].last().unwrap());
+            let (x, y) = (s.vertex(a), s.vertex(b));
+            let [top, bottom] = wall.each_ref().map(|net| {
+                let pts = net.iter().map(|&p| shape.world(p)).collect::<Vec<_>>();
+                let curve = super::spatial::cubic(s.file, &pts);
+                s.file.add(format!("EDGE_CURVE('',{x},{y},{curve},.T.)"))
+            });
+            pos.push((&top, true));
+            neg.push((&bottom, false));
+            let up = s.file.bound(&pos, true, false);
+            let down = s.file.bound(&neg, true, false);
+            let rim = s.file.bound(&[(&bottom, true), (&top, false)], true, false);
+            let dir = sub(shape.world(b), shape.world(a));
+            let axes = s.file.frame(shape.world(a), cross(dir, shape.axes[2]), dir);
+            let plane = s.file.add(format!("PLANE('',{axes})"));
+            let face = s.file.add(format!(
+                "ADVANCED_FACE('Feature {} wall',({rim}),{plane},.T.)",
+                t.ids[2]
+            ));
+            let upper = side(s.file, 0, vec![up], true);
+            let lower = side(s.file, 1, vec![down], false);
+            solids.push(solid(s.file, &[upper, lower, face]));
+            continue;
+        }
         let up = s.file.bound(&pos, !t.band, false);
         let down = s.file.bound(&neg, t.outer.is_none(), false);
         match t.outer {

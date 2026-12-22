@@ -2,6 +2,7 @@
 //! gives the patch a closed solid boundary without approximating trim curves.
 use super::*;
 pub(crate) mod intersection;
+mod sweep;
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -151,6 +152,7 @@ impl Patch {
 }
 
 pub(crate) enum Skin {
+    Window(Box<intersection::window::Window>),
     Trimmed(Box<intersection::Trimmed>),
     Roof(Patch),
     Taper(kernel::Loop),

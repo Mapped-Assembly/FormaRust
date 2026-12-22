@@ -244,12 +244,70 @@ def crown_volume(delta: float, height: float) -> float:
     return total*1600/n
 
 
+def ruled(i: int, radius: float, x: float, horizontal: bool = False) -> Node:
+    """Build a closed rational quadratic cylinder with an exterior seam knot on each side."""
+    coords = [(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1), (1, 0)]
+    net = []
+    for j, (a, b) in enumerate(coords):
+        w = math.sqrt(0.5) if j % 2 else 1
+        net.append([[z, radius*a, radius*b, w] if horizontal else [x+radius*a, radius*b, z, w]
+                    for z in (-40, 40)])
+    return dict(id=i, feature=dict(kind="nurbs", patch=dict(steps=16, net=net,
+        u=dict(degree=2, knots=[-0.25, 0, 0, 0.25, 0.25, 0.5, 0.5, 0.75, 0.75, 1, 1, 1.25]),
+        v=dict(degree=1, knots=[0, 0, 1, 1]))))
+
+
+def wall_cases() -> dict[str, tuple[list[Node], float | None]]:
+    """Integrate the quadratic crown over a half-square and an offset circular opening."""
+    a = roof(1, 5, 25)
+    block = [dict(id=2, feature=dict(kind="rectangle", width=40, height=60, x=20, y=0)),
+             dict(id=3, feature=dict(kind="extrude", profile=2, height=50), pose=dict(z=-5))]
+    half = [a, *block, op(4, 1, 3)]
+    crown = 1600*(5+20/9)
+    # Disk moments <x²> = r²/4 and <x²y²> = r⁴/24 in local coordinates.
+    disk = 16*math.pi*(5+5*(0.75-1.75*4/400+256/(24*400**2)))
+    half_disk = 8*math.pi*(5+5*(1-8/400+256/(24*400**2)))
+    cases = {
+        "wall-notch": (half+[ruled(5, 4, 0), op(6, 4, 5)], crown/2-half_disk),
+        "wall": (half, crown/2),
+        "wall-chain": (half+[ruled(5, 4, -10), op(6, 4, 5)], crown/2-disk),
+        "wall-plug": (half+[ruled(5, 4, -10), op(6, 5, 4, "intersect")], disk),
+        "wall-rejoin": (half+[op(5, 3, 1, "intersect"), op(6, 4, 5, "union")], crown),
+        "periodic": ([ruled(1, 6, 0), ruled(2, 6, 0, True), op(3, 1, 2, "intersect", True)], 16*6**3/3),
+    }
+    for name, offset in (("parallel-touch", 12), ("parallel-gap", 12.001)):
+        cases[name] = ([ruled(1, 6, 0), ruled(2, 6, offset), op(3, 1, 2, "cut", True)], 80*36*math.pi)
+    cases["parallel-cap-touch"] = ([ruled(1, 6, 0), dict(ruled(2, 4, 0), pose=dict(z=80)),
+                                     op(3, 1, 2, "cut", True)], 80*36*math.pi)
+    coords = [(-10, -10), (10, -10), (10, 0), (0, 0), (0, 10), (-10, 10), (-10, -10)]
+    net = [[[x, y, z, 1] for z in (-10, 10)] for x, y in coords]
+    folded = dict(id=1, feature=dict(kind="nurbs", patch=dict(steps=16, net=net,
+        u=dict(degree=1, knots=[0, 0, .1, .2, .4, .6, .8, 1, 1]),
+        v=dict(degree=1, knots=[0, 0, 1, 1]))))
+    cases["folded"] = ([folded, ruled(2, 3, -5), op(3, 1, 2, "cut", True)], (300-9*math.pi)*20)
+    # The crown gap is invariant under central inversion. Every plane
+    # containing the vertical center line divides the lens in half.
+    lens = [a, roof(2, 8, 4), op(3, 1, 2)]
+    for mode, angle in (("cut", 0), ("intersect", 31)):
+        cutter = [dict(block[0], id=4), dict(id=5, feature=dict(kind="extrude", profile=4, height=50),
+                                              pose=dict(z=-5, yaw=angle))]
+        end = op(6, 3, 5) if mode == "cut" else op(6, 5, 3, mode)
+        cases["seam-"+mode] = (lens+cutter+[end], crown_volume(3, 24)/2)
+    # Equal and opposite height deviations give inversion symmetry
+    # about (0,0,9), including for a wall oblique to the original XY frame.
+    tilted = [roof(1, 8, 16), roof(2, 10, 2), op(3, 1, 2),
+              dict(id=4, feature=dict(kind="rectangle", width=60, height=100, x=30, y=0)),
+              third_tool(4, 1, 23, 31, [0, 0, 9], 100)[1], op(6, 3, 5)]
+    cases["seam-oblique"] = (tilted, crown_volume(2, 16)/2)
+    return cases
+
+
 def spline_cases() -> dict[str, tuple[list[Node], float | None]]:
     """Exercise spline trims and grazing contacts with known limiting cases."""
     a, b = roof(1, 5, 25), roof(2, 8, 4)
     overlap = crown_volume(3, 24)
     va, vb = 1600*(5+20/9), 1600*(8-4/9)
-    result = {}
+    result = wall_cases()
     for mode, expected in (("cut", overlap), ("intersect", va-overlap), ("union", vb+overlap)):
         result["roof-"+mode] = ([a, b, op(3, 1, 2, mode)], expected)
     # A 3 micron high lens, smaller than both staggered grids. Integrating
@@ -348,6 +406,14 @@ def paired(page: Page, out: Path, native: Path, suite: dict[str, tuple[list[Node
             assert info["status"] == observed["status"] == ("disjoint" if key == "gap" else "touching")
         if key in ("coincident", "tangent"):
             assert info["quality"] == "exact"
+        if key.startswith(("wall", "seam-")):
+            assert info["quality"] == "fitted"
+        if key in ("folded", "periodic") or key.startswith("parallel-"):
+            assert info["quality"] == "exact"
+        if key.startswith("seam-"):
+            assert info["surfaces"] == [1, 2, 5]
+        if key.startswith("parallel-"):
+            assert info["status"] == observed["status"] == ("touching" if key.endswith("touch") else "disjoint")
         if key == "subgrid":
             assert info["quality"] == "fitted" and info["solid_count"] == info["trim_loops"] == 1
         if key == "double":
