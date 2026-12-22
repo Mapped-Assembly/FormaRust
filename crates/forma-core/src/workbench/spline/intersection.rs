@@ -44,7 +44,7 @@ impl Spline {
 }
 
 impl Patch {
-    fn jet(&self, u: f64, v: f64) -> [P; 3] {
+    pub(super) fn jet(&self, u: f64, v: f64) -> [P; 3] {
         let (i, a, da) = self.u.jet(u);
         let (j, b, db) = self.v.jet(v);
         let mut xyz = [[0.; 3]; 3];

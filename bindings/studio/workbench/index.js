@@ -1,3 +1,4 @@
+import { sheet, sheetEditor } from './surface.js';
 import layout from './layout.html';
 import style from './style.css';
 import { viewport } from './view.js';
@@ -24,6 +25,7 @@ const fields = {
   bend: 'Midpoint bow X',
 };
 const captions = {
+  surface: 'NURBS sheet · Save design keeps the control net and loop IDs. STEP exports the mathematical surface and loops. Simulation requires solids.',
   nurbs:
     'Edit the height and weight of the interior controls. The exact STEP face uses the original rational net. Subdivisions affect display and physics.',
   assembly:
@@ -148,7 +150,8 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
       }
       if (fit) view.fit(state.scene, plan);
       update();
-      note('Rebuilt · ' + state.scene.bodies.length + ' active bodies');
+      const surfaces = state.scene.surfaces?.length || 0;
+      note('Rebuilt · ' + state.scene.bodies.length + ' solids' + (surfaces ? ' · ' + surfaces + ' sheets' : ''));
       autosave();
       return true;
     } catch (e) {
@@ -204,6 +207,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
         constraints: [{ kind: 'distance', a: solids[0], b: solids[1], value: 50 }],
       },
       nurbs: { patch: freeform() },
+      surface: { surface: sheet() },
       extrude: { profile, height: 15 },
       revolve: {
         profile,
@@ -252,7 +256,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
     );
     const sketchIds = earlier.filter((n) => isSketch(n.id)).map((n) => n.id);
     const bodies = earlier
-      .filter((n) => !isSketch(n.id) && n.feature.kind !== 'assembly')
+      .filter((n) => !isSketch(n.id) && !['assembly', 'surface'].includes(n.feature.kind))
       .map((n) => n.id);
     const dimensions = {};
     element('div', area, (operation ? 'Add ' : '#' + id + ' · ') + label(f.kind), 'wb-label');
@@ -419,8 +423,43 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
       toggle.onchange = refresh;
       refresh();
     }
+    if (f.kind === 'surface') {
+      sheetEditor({ pad, feature: f, display: state.scene.surfaces?.find((s) => s.id === id),
+        create: !!operation, field, element, button, dimensions, query: (v) => JSON.parse(doc.surface_query(id, JSON.stringify(v))) });
+    }
     if (f.kind === 'nurbs') {
       field(pad, f.patch, 'steps', '/feature/patch', 'Subdivisions');
+      if (!operation && f.patch.net[0][0][0] !== f.patch.net.at(-1)[0][0]) {
+        const refine = element('details', pad);
+        refine.id = 'wb-refine';
+        const rows = f.patch.net.length;
+        const columns = f.patch.net[0].length;
+        element('summary', refine, 'Refine control net · ' + rows + ' × ' + columns);
+        element('small', refine, 'Insert a knot between 0 and 1 to add controls without changing the surface.');
+        for (const axis of ['u', 'v']) {
+          const spline = f.patch[axis];
+          const interior = spline.knots.slice(spline.degree + 1, -spline.degree - 1);
+          const suffix = interior.length ? ' · knots ' + interior.join(', ') : ' · no interior knots';
+          element('small', refine, axis.toUpperCase() + ' degree ' + spline.degree + suffix);
+        }
+        const t = element('input', element('label', refine, 'Knot parameter'));
+        t.id = 'wb-knot';
+        t.type = 'number';
+        t.step = 'any';
+        t.value = '0.5';
+        t.oninput = (e) => e.stopPropagation();
+        const buttons = element('div', refine, '', 'actions');
+        for (const axis of ['u', 'v']) {
+          button(buttons, 'Insert ' + axis.toUpperCase(), () => {
+            if (pad.dataset.dirty) return note('Apply your pending changes before inserting a knot.', true);
+            if (!Number.isFinite(t.valueAsNumber)) return note('Enter a knot parameter.', true);
+            if (commit({ op: 'insert_knot', id, axis, value: t.valueAsNumber })) {
+              $('refine').open = true;
+              note('Knot inserted · surface preserved');
+            }
+          }).id = 'wb-insert-' + axis;
+        }
+      }
       f.patch.net.forEach((row, i) =>
         row.forEach((pt, j) => {
           if (!i || !j || i + 1 === f.patch.net.length || j + 1 === row.length) return;
@@ -434,7 +473,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
       );
     }
     for (const k of Object.keys(f)) {
-      if (['grounded', 'constraints', 'patch', 'end_radius', 'exact'].includes(k)) continue;
+      if (['grounded', 'constraints', 'patch', 'surface', 'end_radius', 'exact'].includes(k)) continue;
       if (k === 'kind' || k === 'layers') continue;
       if (k === 'segments') {
         f.segments.forEach((s, i) => {
@@ -444,7 +483,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
         });
       } else field(pad, f, k, '/feature');
     }
-    if (!['path', 'circle', 'rectangle', 'assembly'].includes(f.kind)) {
+    if (!['path', 'circle', 'rectangle', 'assembly', 'surface'].includes(f.kind)) {
       const m = element('select', element('label', pad, 'Material'));
       m.dataset.field = '/material';
       for (const [v, t] of [
@@ -467,7 +506,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
     if (!['path', 'circle', 'rectangle', 'assembly'].includes(f.kind)) {
       const placement = element('details', pad);
       placement.id = 'wb-placement';
-      element('summary', placement, 'Placement & mates');
+      element('summary', placement, f.kind === 'surface' ? 'Placement' : 'Placement & mates');
       Object.assign(pose, {
         x: 0,
         y: 0,
@@ -479,9 +518,10 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
         parent: 0,
         ...pose,
       });
-      for (const k of ['mate', 'parent', 'x', 'y', 'z', 'roll', 'pitch', 'yaw'])
-        field(placement, pose, k, '/pose');
-      element(
+      const keys = ['x', 'y', 'z', 'roll', 'pitch', 'yaw'];
+      if (f.kind !== 'surface') keys.unshift('mate', 'parent');
+      for (const k of keys) field(placement, pose, k, '/pose');
+      if (f.kind !== 'surface') element(
         'small',
         placement,
         'Stack seats above the reference. Flush matches bottom planes. Coaxial centers the two Z axes. Fixed follows the reference frame. For coaxial use only Z offset and yaw.',
@@ -579,6 +619,9 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
       required: ['field', 'value'],
       additionalProperties: false,
     };
+    const units = node.feature.kind === 'surface'
+      ? 'Use normalized UV for trim points (0=U, 1=V). Net entries 0–2 are XYZ in mm and 3 is weight. Chord tolerance is in mm.'
+      : 'Use mm or degrees.';
     const request = {
       model: file.name,
       temperature: 0,
@@ -589,7 +632,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
         {
           role: 'system',
           content:
-            'Change one dimension of the selected CAD feature. Return JSON with field and absolute numeric value in mm or degrees. Use the exact field key. Current values ' +
+            'Change one dimension of the selected CAD feature. Return JSON with field and absolute numeric value. ' + units + ' Use the exact field key. Current values ' +
             JSON.stringify(Object.fromEntries(Object.entries(dimensions).map(([k, d]) => [k, d.value]))),
         },
         { role: 'user', content: prompt },
@@ -660,7 +703,9 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
     $('redo').disabled = !state.redo;
     $('rev').textContent = 'Rev ' + state.revision;
     $('count').textContent = state.nodes.length;
-    $('step').disabled = $('simulate').disabled = !state.scene.bodies.length;
+    const hasSheets = !!state.scene.surfaces?.length;
+    $('step').disabled = hasSheets ? !!state.scene.bodies.length : !state.scene.bodies.length;
+    $('simulate').disabled = !state.scene.bodies.length || hasSheets;
     const tree = $('tree');
     tree.replaceChildren();
     for (const n of state.nodes) {
@@ -683,7 +728,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
       b.title = title + ' · ' + n.feature.kind;
       const name = element('div', b, title);
       name.style.cssText = 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
-      element('span', b, isSketch(n.id) ? '◇' : active ? (n.pose.mate === 'free' ? '◆' : '⊙') : '');
+      element('span', b, isSketch(n.id) ? '◇' : n.feature.kind === 'surface' ? '▱' : active ? (n.pose.mate === 'free' ? '◆' : '⊙') : '');
     }
     const row = tree.querySelector('.on');
     if (row) row.scrollIntoView({ block: 'nearest' });
@@ -715,6 +760,9 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
     const rep = $('report');
     rep.classList.toggle('bad', !!scene.clashes.length);
     rep.textContent = scene.bodies.length > 1 ? 'No overlapping volume' : 'Add a second body';
+    if (scene.surfaces?.length) rep.textContent = scene.bodies.length
+      ? 'Mixed design · Export solids and sheets separately.'
+      : 'Surface sheets · STEP or editable JSON. No solid mass for simulation.';
     if (scene.clashes.length) {
       rep.replaceChildren();
       for (const [a, b, v] of scene.clashes)
@@ -899,6 +947,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
     'sweep',
     'loft',
     'nurbs',
+    'surface',
     'fillet',
     'chamfer',
     'boolean',
@@ -921,7 +970,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
       select(state.nodes.at(-1).id);
       return;
     }
-    select(isSketch(selected) ? state.scene.bodies.at(-1).id : selected);
+    select(isSketch(selected) || current()?.feature.kind === 'surface' ? state.scene.bodies.at(-1).id : selected);
     $('placement').open = true;
     $('placement').scrollIntoView({ block: 'nearest' });
     note('Select an earlier reference and mate type. Apply to solve.');
@@ -1077,6 +1126,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
   $('step').onclick = () => {
     try {
       save('Workbench.step', doc.step());
+      if (state.scene.surfaces?.length) return note('Exported spline sheets and trim curves in mm');
       note(
         state.scene.bodies.some((b) => b.boolean_result?.quality === 'fitted')
           ? 'Exported STEP in mm · includes fitted NURBS trims'

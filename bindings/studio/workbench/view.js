@@ -4,6 +4,7 @@ const dot = (a, b) => a.reduce((s, x, i) => s + x * b[i], 0);
 const sub = (a, b) => a.map((x, i) => x - b[i]);
 const cross = ([a, b, c], [x, y, z]) => [b * z - c * y, c * x - a * z, a * y - b * x];
 const len = (a) => Math.hypot(...a);
+const visible = (scene) => scene.bodies.concat(scene.surfaces || []);
 export function viewport(canvas, overlay) {
   const gl = canvas.getContext('webgl2', { alpha: true, antialias: true });
   if (!gl) throw Error('WebGL2 required');
@@ -82,7 +83,7 @@ export function viewport(canvas, overlay) {
   }
   function fit(scene, sketch = false) {
     size();
-    let pts = sketch ? Object.values(scene.profiles).flat() : scene.bodies.flatMap((b) => b.bounds);
+    let pts = sketch ? Object.values(scene.profiles).flat() : visible(scene).flatMap((b) => b.bounds);
     if (!pts.length)
       pts = [
         [-65, -50, 0],
@@ -244,8 +245,8 @@ export function viewport(canvas, overlay) {
     }
     const verts = [];
     const depth =
-      Math.max(1, ...scene.bodies.flatMap((b) => b.bounds.map((p) => len(sub(p, [cx, cy, cz]))))) * 1.1;
-    scene.bodies.forEach(({ id, mesh }, i) => {
+      Math.max(1, ...visible(scene).flatMap((b) => b.bounds.map((p) => len(sub(p, [cx, cy, cz]))))) * 1.1;
+    visible(scene).forEach(({ id, mesh }, i) => {
       const clash = scene.clashes.some(([a, b]) => a === id || b === id);
       const rgb = clash
         ? [1, 0.26, 0.21]
@@ -265,11 +266,14 @@ export function viewport(canvas, overlay) {
             .find((q) => len(q) > 1e-10);
         if (!normal) continue;
         const N = normal.map((x) => x / len(normal));
+        // Darken the reverse side of thin sheets so the inside remains
+        // distinguishable through openings even when both sides are lit.
+        const reverse = i >= scene.bodies.length && dot(n, N) < 0;
         const light = 0.54 + 0.24 * N[2] + 0.36 * Math.max(0, dot(N, [-0.45, -0.6, 0.65]));
         const shine =
           0.25 * Math.pow(Math.max(0, dot(N, [-0.25, -0.53, 0.81])), 14) +
           0.08 * (1 - Math.abs(dot(n, N)));
-        const tint = rgb.map((x) => x * light + shine);
+        const tint = rgb.map((x) => reverse ? x * 0.34 : x * light + shine);
         const pts = face.map(project);
         for (let j = 2; j < pts.length; j++) {
           const tri = [pts[0], pts[j - 1], pts[j]];

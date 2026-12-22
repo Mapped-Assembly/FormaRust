@@ -145,6 +145,9 @@ impl Design {
     pub fn machine(&self, motion: &str) -> R<String> {
         let motion = motion_type(motion)?;
         let scene = build(&self.nodes)?;
+        if !scene.surfaces.is_empty() {
+            return Err("Open surface sheets have no solid mass for simulation".into());
+        }
         if scene.solver.is_some() && !matches!(motion, Motion::Inspection) {
             return Err("Use rigid inspection for simultaneous assembly constraints. Dynamic joint conversion is unavailable.".into());
         }

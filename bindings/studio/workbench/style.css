@@ -312,3 +312,10 @@
     bottom: 8px;
   }
 }
+
+#wb #wb-trim-map {
+  position: static;
+  height: auto;
+  border-radius: 5px;
+  cursor: crosshair;
+}

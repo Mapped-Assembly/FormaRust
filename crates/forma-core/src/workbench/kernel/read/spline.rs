@@ -143,15 +143,17 @@ pub(super) fn restore(mut patch: Patch, pose: &mut Pose, shape: &Solid) -> R<Kin
                 ys.push(q[1])
             }
             let rim = i == 0 || j == 0 || i == n - 1 || j == m - 1;
-            if (x - q[0]).abs() > EPS
-                || (ys[j] - q[1]).abs() > EPS
+            let x_rail = i == 0 || i == n - 1;
+            let y_rail = j == 0 || j == m - 1;
+            if x_rail && (x - q[0]).abs() > EPS
+                || y_rail && (ys[j] - q[1]).abs() > EPS
                 || rim && (q[2] - l.hi).abs() > EPS
             {
                 return Err("Spline control net does not match stock".into());
             }
             *p = [
-                x,
-                ys[j],
+                if x_rail { x } else { q[0] },
+                if y_rail { ys[j] } else { q[1] },
                 if rim { l.hi - l.lo } else { q[2] - l.lo },
                 weight,
             ];

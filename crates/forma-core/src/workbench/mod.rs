@@ -42,6 +42,9 @@ enum Kind {
         grounded: Vec<Id>,
         constraints: Vec<solver::Constraint>,
     },
+    Surface {
+        surface: Box<spline::sheet::Surface>,
+    },
     Nurbs {
         patch: spline::Patch,
     },
@@ -181,6 +184,8 @@ struct Body {
 }
 #[derive(Serialize)]
 struct Scene {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    surfaces: Vec<spline::sheet::Display>,
     solver: Option<solver::Report>,
     profiles: BTreeMap<Id, Face>,
     bodies: Vec<Body>,
@@ -252,6 +257,7 @@ fn build(nodes: &[Node]) -> R<Scene> {
         return Err("Maximum 96 features".into());
     }
     let mut profiles = BTreeMap::new();
+    let mut surfaces = vec![];
     let mut curves = BTreeMap::<Id, kernel::Loop>::new();
     let mut bodies: BTreeMap<Id, Body> = BTreeMap::new();
     let mut used = BTreeSet::new();
@@ -275,6 +281,18 @@ fn build(nodes: &[Node]) -> R<Scene> {
                 if nodes.last().map(|n| n.id) != Some(id) {
                     return Err("Assembly constraints must follow all solid features".into());
                 }
+                continue;
+            }
+            Kind::Surface { surface } => {
+                if surfaces.len() >= 16 {
+                    return Err("Maximum 16 surface sheets".into());
+                }
+                let view = surface.display(id, node.pose)?;
+                count += view.mesh.len();
+                if count > 100_000 {
+                    return Err("Surface scene budget exceeded".into());
+                }
+                surfaces.push(view);
                 continue;
             }
             Kind::Nurbs { patch: roof } => {
@@ -692,6 +710,7 @@ fn build(nodes: &[Node]) -> R<Scene> {
         }
     }
     Ok(Scene {
+        surfaces,
         solver,
         profiles,
         bodies,
@@ -701,11 +720,41 @@ fn build(nodes: &[Node]) -> R<Scene> {
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "lowercase", deny_unknown_fields)]
 enum Action {
-    Add { node: Node },
-    Replace { node: Node },
-    Delete { id: Id },
-    Set { id: Id, field: String, value: f64 },
-    Load { nodes: Vec<Node> },
+    Add {
+        node: Node,
+    },
+    Replace {
+        node: Node,
+    },
+    Delete {
+        id: Id,
+    },
+    Set {
+        id: Id,
+        field: String,
+        value: f64,
+    },
+    #[serde(rename = "insert_knot")]
+    InsertKnot {
+        id: Id,
+        axis: spline::Direction,
+        value: f64,
+    },
+    Load {
+        nodes: Vec<Node>,
+    },
+    Trim {
+        id: Id,
+        loop_id: Id,
+        points: Vec<[f64; 2]>,
+        #[serde(default)]
+        handles: Vec<Option<P>>,
+    },
+    #[serde(rename = "remove_trim")]
+    RemoveTrim {
+        id: Id,
+        loop_id: Id,
+    },
     Undo,
     Redo,
 }
@@ -767,6 +816,29 @@ impl Design {
                 next.remove(find(id)?);
             }
             Action::Load { nodes } => next = nodes,
+            Action::Trim {
+                id,
+                loop_id,
+                points,
+                handles,
+            } => {
+                let Kind::Surface { surface } = &mut next[find(id)?].feature else {
+                    return Err("Select an editable surface".into());
+                };
+                surface.trim(loop_id, Some(points), handles)?;
+            }
+            Action::RemoveTrim { id, loop_id } => {
+                let Kind::Surface { surface } = &mut next[find(id)?].feature else {
+                    return Err("Select an editable surface".into());
+                };
+                surface.trim(loop_id, None, vec![])?;
+            }
+            Action::InsertKnot { id, axis, value } => {
+                let Kind::Nurbs { patch } = &mut next[find(id)?].feature else {
+                    return Err("Knot insertion requires a NURBS feature".into());
+                };
+                patch.insert_knot(axis, value)?;
+            }
             Action::Set { id, field, value } => {
                 let i = find(id)?;
                 let mut node = json!(next[i]);
@@ -783,7 +855,7 @@ impl Design {
         let mut scene = build(&next)?;
         // Remesh only after all placements, dependent features, and solver
         // constraints used the canonical geometry. STEP rebuilds independently.
-        let mut shown = 0;
+        let mut shown: usize = scene.surfaces.iter().map(|s| s.mesh.len()).sum();
         for b in &mut scene.bodies {
             if let Some(s) = &b.spatial {
                 if let Some(Kind::Boolean {
@@ -836,9 +908,15 @@ impl Design {
         }
         Ok(json!({"nodes":next,"revision":self.revision,"undo":!self.undo.is_empty(),"redo":!self.redo.is_empty(),"scene":scene}).to_string())
     }
-    /// Export the visible assembly as STEP solids with shared edges.
+    /// Export an assembly of solids or a shell-based surface model.
     pub fn step(&self) -> R<String> {
         let scene = build(&self.nodes)?;
+        if !scene.surfaces.is_empty() {
+            if !scene.bodies.is_empty() {
+                return Err("Export sheets and solids separately".into());
+            }
+            return spline::sheet::write(&self.nodes);
+        }
         crate::guided::cad::step::mixed(
             &scene
                 .bodies

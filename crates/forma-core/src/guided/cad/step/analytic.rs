@@ -144,7 +144,7 @@ impl Shell<'_> {
     }
 }
 use crate::workbench::spline::{ruled_arc, Patch, Skin, Spline};
-fn knots(s: &Spline) -> (String, String) {
+pub(crate) fn knots(s: &Spline) -> (String, String) {
     let mut counts: Vec<usize> = vec![];
     let mut values = vec![];
     for &x in &s.knots {

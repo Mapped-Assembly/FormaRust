@@ -1143,3 +1143,56 @@ fn open_freeform_seam_is_symmetric_and_atomic() {
         2400.,
     );
 }
+
+#[test]
+fn knot_edit_preserves_weighted_step_and_history() {
+    let mut node = crowns("cut")[0].clone();
+    node["feature"]["patch"]["net"][1][1][3] = json!(1.7);
+    node["feature"]["patch"]["steps"] = json!(24);
+    node["pose"] = json!({"roll":17,"pitch":24,"yaw":-33,"z":7});
+    let mut doc = Design::default();
+    let before = scene(json!([node])).unwrap();
+    doc.edit(0, &json!({"op":"add","node":node}).to_string(), false)
+        .unwrap();
+    let start = doc.step().unwrap();
+    let insert =
+        |axis: &str, t: f64| json!({"op":"insert_knot","axis":axis,"value":t,"id":1}).to_string();
+    let first = insert("u", 0.4);
+    doc.edit(1, &first, true).unwrap();
+    assert_eq!(doc.step().unwrap(), start);
+    doc.edit(1, &first, false).unwrap();
+    let mid = doc.step().unwrap();
+    doc.edit(2, &insert("v", 0.7), false).unwrap();
+    let refined = doc.step().unwrap();
+    assert_ne!(start, refined);
+    let imported: Value = serde_json::from_str(&Design::import_step(&refined).unwrap()).unwrap();
+    let patch = &imported["nodes"][0]["feature"]["patch"];
+    assert_eq!(patch["u"]["knots"][3], json!(0.4));
+    assert_eq!(patch["v"]["knots"][3], json!(0.7));
+    let reopened = scene(imported["nodes"].clone()).unwrap();
+    for (a, b) in before.bodies[0]
+        .mesh
+        .iter()
+        .flatten()
+        .zip(reopened.bodies[0].mesh.iter().flatten())
+    {
+        assert!(norm(sub(*a, *b)) < 1e-7)
+    }
+    doc.edit(3, r#"{"op":"undo"}"#, false).unwrap();
+    assert_eq!(mid, doc.step().unwrap());
+    doc.edit(4, r#"{"op":"redo"}"#, false).unwrap();
+    assert_eq!(refined, doc.step().unwrap());
+    doc.edit(5, &first, false).unwrap();
+    let stable = doc.step().unwrap();
+    for invalid in [
+        first,
+        insert("w", 0.2),
+        insert("v", 0.),
+        insert("v", 1.),
+        insert("u", 0.4 + 1e-12),
+    ] {
+        assert!(doc.edit(6, &invalid, false).is_err());
+        assert_eq!(stable, doc.step().unwrap());
+    }
+    assert_eq!(doc.revision, 6);
+}
