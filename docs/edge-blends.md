@@ -1,12 +1,14 @@
 # Selecting and regenerating edge blends
 
-In Studio, open one of the [six editable designs](../fixtures/blends178).
+In Studio, open one of the [eleven editable designs](../fixtures/blends178).
 Select the fillet in the tree and edit its radius. To pick a new target in
 3D, start a **Fillet** on the source solid and click a highlighted edge.
 A circular pick selects the entire tangent chain, including all four
-quadrants. Orbit if two edges overlap. On a box choose **Rolling corner**
+quadrants. Orbit if two edges overlap. On a four-sided prism choose **Rolling corner**
 in **Blend target** to highlight the three incident edges at each vertex.
-The signs in the menu refer to the local stock axes before placement.
+For boxes, the signs refer to local stock axes before placement. On skew
+stock, choose the base vertex and the top or bottom cap. Start another
+fillet on a rim or spline result to see the remaining sharp edges.
 
 ## Supported cases
 
@@ -18,6 +20,11 @@ The signs in the menu refer to the local stock axes before placement.
 | variable | Outer rim with 3 mm radius at local +X and 7 mm at −X. The radius returns continuously to 3 mm. |
 | corner | Three edges meeting at the positive corner of a 40 × 30 × 20 mm box rotated about all three axes. A 3 mm sphere meets three tangent cylinder patches. |
 | rail | Near edge of a cubic height profile swept across 24 mm. The section radius rises from 2 to 6 mm along 60 mm of travel. |
+| oblique | Rotated parallelogram prism with a 65° corner. The common 3 mm sphere is tangent to all three cylinders. |
+| ring-chain | Round the bore by 3 mm, the upper outside rim by 2–4 mm and the lower outside rim by 1.5 mm. An upper end radius of 10 mm overlaps the bore trim and must fail. |
+| rail-chain | Two spans joined at the mid-knot. The near edge varies from 2 to 6 mm and the far edge from 4 to 2 mm. |
+| ridge | Intersect two spline roofs. Blend the curved intersection by 2–4 mm, then trim both outer rails. |
+| valley | Union the same roofs and use the same three laws. The concave center blend adds material. |
 
 ### Geometry
 
@@ -29,18 +36,31 @@ Bernstein polynomials gives degree-four angular rails. This preserves both
 contact curves and a smooth circumferential seam. Clearance is checked
 against the larger radius, the adjacent spans and other profile segments.
 
-For a spline rail, the height profile must be a single clamped span swept
-across a rectangular width. Either local X or Y can be the longitudinal
-direction. The radius is affine in the longitudinal coordinate. The sweep
-retains the rational weights and joins each quarter circle tangentially
-to the wall and roof. This is a **section radius** in transverse planes.
-It need not equal the radius in the edge's normal plane on a sloping rail.
-The roof control heights and width bound the admissible radius.
+Each subsequent rim or rail fillet reuses the original support geometry
+and rebuilds all retained trims together. Adjacent circular trims must
+leave positive clearance at both angular extrema. For example, the upper
+rim and bore on the ring share 12 mm, so their two setbacks must sum to
+less than 12 mm at both ends of the radius law.
 
-A rolling corner requires one orthogonal box with no intervening cuts.
+Spline roofs may run along X or Y. Each transverse row has constant
+weight, a straight section and the same slope as the other rows.
+Knot insertion separates smooth multi-span rails into Bernstein spans.
+At each control station the two tangent setbacks must fit on their
+common flank. Radius is affine in longitudinal distance and is measured
+in the transverse plane. It can differ from the normal-plane radius.
+
+For a union or intersection, two such roofs in the same frame can share
+a curved trim when the longitudinal knots, degree, weights and XY stations
+match. Their transverse sections must cross strictly inside the width at
+every control station, with the same left and right owners throughout.
+The kernel computes each crossing before constructing the rational arcs.
+Swapping the retained faces invalidates the stored intersection pick.
+
+A rolling corner requires a single uncut convex four-sided prism.
 All three cylinders use the same radius. Their common sphere center is
-one radius inside each selected plane. The radius must be smaller than
-all three spans. Each new face shares a reversed boundary with its neighbor.
+one radius inside each selected plane. The cylinder ends are projected
+onto the opposing planes and checked against the neighboring faces.
+Each new face shares a reversed boundary with its neighbor.
 STEP stores rational tensor patches, shared spline edges, trimmed planes
 and a spherical surface for the corner. The display mesh is checked for
 two opposite uses of every edge. Its volume is approximate.
@@ -62,8 +82,10 @@ includes the body ID and one of the following descriptions.
 
 - Circular chains use the ordered directions of the radius/height contour
   and the selected junction.
-- Rolling corners use the three local side choices.
-- Spline rails use the longitudinal axis and transverse side.
+- Box corners use the three local side choices. Other prism corners use
+  the cap and the two incident base directions.
+- Spline rails use the longitudinal axis and transverse side. A trimmed
+  roof also records the retained source face, or both faces for a seam.
 - Existing edge picks use normalized local endpoints and the edge count.
   Edge zero keeps its original all-axial behavior.
 
@@ -80,9 +102,10 @@ that move individual features will require a new selection.
 
 Circular stock must be coaxial, with a single connected material interval
 per layer. A junction here is a stepped circular shoulder. Intersecting
-pipe branches, arbitrary trimmed surface pairs, nonorthogonal multi-way
-corners, multi-span freeform rails and chains of new blend features on
-already blended shells remain open under #178. Keep the JSON design for
+pipe branches, arbitrary doubly curved trim pairs, general corner networks
+and further blends on the new round faces remain open under #178.
+A deep valley may be rejected if the end cap cannot be triangulated
+from its center without overlap. Keep the JSON design for
 editing. The workbench STEP importer does not yet reconstruct these general
 multi-face solids.
 
@@ -99,7 +122,8 @@ FORMA_WORKBENCH=1 node bindings/studio/build.mjs target/Blends.html
 python -I scripts/verify-blends.py target/Blends.html target/blends178
 ```
 
-The browser run checks native STEP bytes, edge binding, reopen, resize,
+The browser run builds each chain in order and checks native STEP bytes,
+all saved edge bindings, reopen, resize,
 invalid radius rollback and undo/redo. In a separate environment with
 cadquery-ocp, run the independent check.
 

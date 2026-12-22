@@ -540,50 +540,56 @@ fn build(nodes: &[Node]) -> R<Scene> {
                 if preview_steps.is_some_and(|n| !(4..=64).contains(&n)) {
                     return Err("Use 4–64 Boolean preview steps".into());
                 }
-                let simple = spline::intersection::boolean(a, b, *mode, *exact);
                 if a.patch.is_some() || b.patch.is_some() {
                     program = spline::intersection::arrange::Program::join(a, b, *mode).ok();
                 }
-                let result = match simple {
-                    Some(Ok(pair)) => Some(Ok(pair)),
-                    other if *exact || program.is_none() => other,
-                    Some(Err(e)) if e.starts_with("Empty") => Some(Err(e)),
-                    _ => program.as_ref().map(|p| p.solve()),
-                };
-                if let Some(result) = result {
-                    let pair = result?;
-                    let m = spline::intersection::mesh(&pair, 40)?;
+                if let Some(result) = blend::cross_roofs(a, b, *mode) {
+                    let (m, pair) = result?;
                     patch = Some(pair);
                     m
                 } else {
-                    match (&a.shape, &b.shape) {
-                        (Some(x), Some(y)) if x.compatible(y) => {
-                            let solid = x.boolean(y, *mode).map_err(|e| {
-                                if e == "Boolean has no solid volume" {
-                                    "Empty Boolean result (disjoint, touching or fully removed)"
-                                        .to_string()
-                                } else {
-                                    e
-                                }
-                            })?;
-                            let m = solid.mesh()?;
-                            shape = Some(solid);
-                            m
-                        }
-                        _ => match spatial::boolean(a, b, *mode, *exact) {
-                            Ok(s) => {
-                                let m = s.mesh(24)?;
-                                spatial = Some(s);
+                    let simple = spline::intersection::boolean(a, b, *mode, *exact);
+                    let result = match simple {
+                        Some(Ok(pair)) => Some(Ok(pair)),
+                        other if *exact || program.is_none() => other,
+                        Some(Err(e)) if e.starts_with("Empty") => Some(Err(e)),
+                        _ => program.as_ref().map(|p| p.solve()),
+                    };
+                    if let Some(result) = result {
+                        let pair = result?;
+                        let m = spline::intersection::mesh(&pair, 40)?;
+                        patch = Some(pair);
+                        m
+                    } else {
+                        match (&a.shape, &b.shape) {
+                            (Some(x), Some(y)) if x.compatible(y) => {
+                                let solid = x.boolean(y, *mode).map_err(|e| {
+                                    if e == "Boolean has no solid volume" {
+                                        "Empty Boolean result (disjoint, touching or fully removed)"
+                                            .to_string()
+                                    } else {
+                                        e
+                                    }
+                                })?;
+                                let m = solid.mesh()?;
+                                shape = Some(solid);
                                 m
                             }
-                            Err(e) if e == "Unsupported spatial Boolean" && !exact => {
-                                boolean(&a.mesh, &b.mesh, *mode)?
-                            }
-                            Err(e) if e == "Unsupported spatial Boolean" => {
-                                return Err(UNAVAILABLE.into())
-                            }
-                            Err(e) => return Err(e),
-                        },
+                            _ => match spatial::boolean(a, b, *mode, *exact) {
+                                Ok(s) => {
+                                    let m = s.mesh(24)?;
+                                    spatial = Some(s);
+                                    m
+                                }
+                                Err(e) if e == "Unsupported spatial Boolean" && !exact => {
+                                    boolean(&a.mesh, &b.mesh, *mode)?
+                                }
+                                Err(e) if e == "Unsupported spatial Boolean" => {
+                                    return Err(UNAVAILABLE.into())
+                                }
+                                Err(e) => return Err(e),
+                            },
+                        }
                     }
                 }
             }
@@ -660,6 +666,9 @@ fn build(nodes: &[Node]) -> R<Scene> {
             };
             Some(if let Some((skin, _)) = &patch {
                 match skin {
+                    spline::Skin::Blend(_) => {
+                        json!({"quality":"exact","operands":operands,"status":"solid","solid_count":1,"trim_tolerance_mm":0.,"mesh_volume_mm3":volume(&mesh)})
+                    }
                     spline::Skin::Arrangement(r) => {
                         json!({"quality":"fitted","operands":operands,"surfaces":r.sources,"status":if r.shells.len()>1{"multi-solid"}else{"solid"},"solid_count":r.shells.len(),"trim_loops":r.faces.iter().map(|f| f.rings.len()).sum::<usize>(),"trim_tolerance_mm":1e-6,"volume_mm3":r.volume})
                     }

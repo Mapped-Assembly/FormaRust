@@ -23,7 +23,19 @@ fn binding(doc: &Design) -> String {
 }
 #[test]
 fn closed_sewn_rims_corners_and_rails() {
-    for name in ["boss", "variable", "bore", "junction", "corner", "rail"] {
+    for name in [
+        "boss",
+        "variable",
+        "bore",
+        "junction",
+        "corner",
+        "rail",
+        "oblique",
+        "ring-chain",
+        "rail-chain",
+        "ridge",
+        "valley",
+    ] {
         let mut doc = Design::default();
         let reply = load(&mut doc, fixture(name)).unwrap_or_else(|e| panic!("{name}: {e}"));
         let bodies = reply["scene"]["bodies"].as_array().unwrap();
@@ -42,11 +54,18 @@ fn closed_sewn_rims_corners_and_rails() {
         assert!(edges.keys().all(|&(a, b)| edges.contains_key(&(b, a))));
         assert_eq!(
             pts.len() + mesh.len() - edges.len() / 2,
-            if name == "bore" { 0 } else { 2 }
+            if matches!(name, "bore" | "ring-chain") {
+                0
+            } else {
+                2
+            }
         );
         let step = doc.step().unwrap();
         assert!(step.contains("RATIONAL_B_SPLINE_SURFACE") && step.contains("MANIFOLD_SOLID_BREP"));
-        assert_eq!(step.contains("SPHERICAL_SURFACE"), name == "corner");
+        assert_eq!(
+            step.contains("SPHERICAL_SURFACE"),
+            matches!(name, "corner" | "oblique")
+        );
         let mut restored = Design::default();
         load(&mut restored, saved(&doc)).unwrap();
         assert_eq!(restored.step().unwrap(), step);
@@ -154,12 +173,73 @@ fn variable_section_radii_and_flank_tangency() {
 }
 #[test]
 fn all_octants_survive_rigid_placement() {
-    for i in 0..8 {
-        let mut nodes = fixture("corner");
+    for (name, i) in ["corner", "oblique"]
+        .into_iter()
+        .flat_map(|n| (0..8).map(move |i| (n, i)))
+    {
+        let mut nodes = fixture(name);
         nodes[2]["feature"]["corner"] = json!(BALL + i);
         nodes[2]["feature"]["radius"] = json!(2.68);
         let mut doc = Design::default();
         load(&mut doc, nodes).unwrap();
         assert_eq!(doc.step().unwrap().matches("SPHERICAL_SURFACE").count(), 1);
     }
+}
+
+#[test]
+fn chain_rebuild_is_independent_of_fillet_order() {
+    for (name, first) in [
+        ("ring-chain", 5),
+        ("rail-chain", 1),
+        ("ridge", 3),
+        ("valley", 3),
+    ] {
+        let mut data = fixture(name);
+        let mut doc = Design::default();
+        let scene = load(&mut doc, data.clone()).unwrap();
+        let output = doc.step().unwrap();
+        let refs = &scene["scene"]["bodies"][0]["blend_refs"];
+        let last = data.as_array().unwrap().len() - 1;
+        for i in first..=last {
+            let k = data[i]["feature"]["corner"].to_string();
+            assert!(refs.get(k).is_none());
+        }
+        for k in ["corner", "radius", "end_radius"] {
+            let a = data[first]["feature"][k].take();
+            data[first]["feature"][k] = data[last]["feature"][k].take();
+            data[last]["feature"][k] = a;
+        }
+        load(&mut doc, data).unwrap();
+        assert_eq!(doc.step().unwrap(), output, "{name}");
+    }
+}
+#[test]
+fn chain_overlap_and_consumed_targets_are_atomic() {
+    let mut doc = Design::default();
+    load(&mut doc, fixture("ring-chain")).unwrap();
+    let before = doc.step().unwrap();
+    let rev = doc.revision;
+    let cmd = json!({"op":"set","id":7,"field":"/feature/end_radius","value":10});
+    for preview in [true, false] {
+        let e = doc.edit(rev, &cmd.to_string(), preview).unwrap_err();
+        assert!(
+            e.contains("Overlapping trims") && e.contains("100001") && e.contains("100002"),
+            "{e}"
+        );
+    }
+    let err=apply(&mut doc,json!({"op":"add","node":{"id":9,"feature":{"kind":"fillet","body":8,"corner":100002,"radius":1}}})).unwrap_err();
+    assert!(err.contains("Reselect"), "{err}");
+    assert_eq!(doc.revision, rev);
+    assert_eq!(doc.step().unwrap(), before);
+}
+#[test]
+fn seam_refs_follow_the_retained_faces() {
+    let mut doc = Design::default();
+    load(&mut doc, fixture("ridge")).unwrap();
+    let original = saved(&doc);
+    let mut changed = original.clone();
+    changed[2]["feature"]["mode"] = json!("union");
+    let error = load(&mut doc, changed).unwrap_err();
+    assert!(error.contains("Reselect"), "{error}");
+    assert_eq!(saved(&doc), original);
 }

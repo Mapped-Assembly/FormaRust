@@ -10,7 +10,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .ok_or("Pass an output directory")?,
     );
     fs::create_dir_all(&out)?;
-    for name in ["boss", "variable", "bore", "junction", "corner", "rail"] {
+    for name in [
+        "boss",
+        "variable",
+        "bore",
+        "junction",
+        "corner",
+        "rail",
+        "oblique",
+        "ring-chain",
+        "rail-chain",
+        "ridge",
+        "valley",
+    ] {
         let mut design = Design::default();
         let doc: Value =
             serde_json::from_str(&fs::read_to_string(root.join(format!("{name}.json")))?)?;
