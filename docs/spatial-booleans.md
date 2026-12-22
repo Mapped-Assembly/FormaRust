@@ -139,8 +139,8 @@ Supported configurations include the following.
   A positive shell with a 0.00001 mm overlap survives the volume check.
   A zero-volume intersection is rejected.
 
-Initial roof-to-roof intersections require regular, closed, unnested
-contours away from the rim. The two grids can miss small loops.
+This fast path uses closed, unnested contours away from the rim. The
+surface arrangement below handles open seams and different placements.
 
 ## Wall cuts and repeated operations
 
@@ -158,8 +158,8 @@ a region visible from the preview fan center. Rust locates both crossings
 in the cubic spans and refines them on the original sheets. It closes
 the open seam with two separate curves that meet at those same vertices.
 For inclined tools the solver first checks that both constant-weight
-nets have regular projections in the cutter frame. It rejects ambiguous
-projections and cuts requiring more active walls. These paths report
+nets have regular projections in the cutter frame. When more walls are
+active, the kernel can rebuild the full arrangement. These paths report
 `fitted`. The tolerance refers to sampled residuals. Exact-only edits
 and unsupported follow-up edits on fitted surfaces fail before commit.
 
@@ -172,10 +172,46 @@ lengths before recovering exact lines and circles. It rejects crossing
 sections, warped sweeps and other conics. Parallel extrusions distinguish
 side, vertex and cap contact from gaps by testing the finite sections.
 
-These operations do not cover arbitrary folded or periodic freeform
-patches, general surface arrangements, or all degenerate contacts.
-Unsupported initial combinations can still use the legacy faceted
-path when permitted. Check the quality field.
+## Intersections in independent surface frames
+
+The arrangement solver retains the Boolean expression, source feature
+IDs, oriented planes, cylinders and rational patches from each operand.
+A placement moves these supports together. A later cut, intersection or
+union recomputes the active trims from the original predicates, including
+when both operands are previous results. Display triangles and previously
+fitted STEP curves do not define the new material boundary.
+
+1. Merge coincident supports, preserving predicate senses. Each roof has
+   its own local XY projection and can have a varying rim. Relative roll,
+   pitch, yaw and translation need no shared projection. A wrapped net can
+   use joined degree 2–6 Bezier walls around a convex section. Each wall
+   must project regularly between two straight rails, bulge outwards and
+   stay behind its neighbors' chord planes. Repeat the first control row
+   at the seam, using full multiplicity at the joins.
+2. Trace each support pair and correct the samples on both surfaces.
+   At another support crossing, solve all three equations together. For
+   a cylinder, split the periodic parameter into two charts and retain a
+   shared edge at each chart boundary.
+3. Evaluate the expression on the four sides of each crossing. Keep a
+   convex or concave edge where one or three sectors contain material.
+   Reject opposite occupied sectors. Compare connectivity on two grids,
+   fit the retained curves and require opposite edge uses, closed wires,
+   consistent hole orientation and finite signed shell volumes.
+4. Integrate the outward flux of `(position − center) / 3` over each
+   support. This vector field has divergence one. Plane and cylinder
+   contributions use boundary integrals. Rational faces use signed fan
+   quadrature over the chart. STEP shares each edge between both faces.
+
+The result reports `fitted`, even when some individual edges are exact.
+Two finite searches and sampled residuals do not certify root isolation
+or the global fitting error. Very small components, coincident intervals,
+singular tangencies, self-intersections and general periodic surfaces
+that cannot be divided into these charts remain limitations. The solver
+rejects ambiguous ownership of voids among several shells. Its budgets
+are 96 input predicates, 36 distinct geometric supports, 1,000 retained
+edges and 60,000 curve controls. Exact-only edits cannot use this path.
+Unsupported initial combinations may use the legacy faceted path if
+permitted. Check the reported quality.
 
 ## Scope
 
@@ -278,3 +314,12 @@ The periodic cylinder case uses the same perpendicular-cylinder formula
 as the primitive test. The folded section has area 300 mm² before the
 3 mm radius bore. Contact controls include a tangent pair, a cap joint
 and a 0.001 mm gap.
+
+The arrangement cases also exercise all three modes for an offset
+weighted patch and for a pair with different local axes. Their reference
+solids come from independent OCCT operations on the untrimmed inputs.
+For the open seam, opposite slopes of ±0.15 give a gap of 0.30x and
+2,400 mm³ on the positive half. The center rectangle and circular bore
+use independent polynomial moments. Rejoining the removed piece must
+restore the lens. The wrapped cubic case integrates the four Bernstein
+controls of each wall and subtracts a through bore.

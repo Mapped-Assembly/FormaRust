@@ -1,5 +1,5 @@
-//! Tensor-product rational B-splines. A rectangular stock with a level rim
-//! gives the patch a closed solid boundary without approximating trim curves.
+//! Tensor-product rational B-splines over a rectangular stock. The four
+//! wall curves may follow a varying rim.
 use super::*;
 pub(crate) mod intersection;
 mod sweep;
@@ -66,7 +66,6 @@ impl Patch {
         if !(4..=56).contains(&self.steps) || self.net.iter().any(|r| r.len() != n) {
             return Err("Use a rectangular control net and 4–56 subdivisions".into());
         }
-        let a = self.net[0][0];
         for (i, row) in self.net.iter().enumerate() {
             for (j, &[x, y, z, w]) in row.iter().enumerate() {
                 positive(z)?;
@@ -80,12 +79,17 @@ impl Patch {
                         "Patch needs a strictly increasing XY grid and positive weights".into(),
                     );
                 }
-                if (i == 0 || j == 0 || i + 1 == m || j + 1 == n) && z != a[2] {
-                    return Err("Patch rim heights must agree".into());
-                }
             }
         }
         Ok(())
+    }
+    pub(crate) fn level_rim(&self) -> bool {
+        let h = self.net[0][0][2];
+        self.net.iter().enumerate().all(|(i, row)| {
+            row.iter().enumerate().all(|(j, q)| {
+                (i > 0 && j > 0 && i + 1 < self.net.len() && j + 1 < row.len()) || q[2] == h
+            })
+        })
     }
     fn at(&self, u: f64, v: f64) -> P {
         let mut p = [0.; 3];
@@ -152,6 +156,7 @@ impl Patch {
 }
 
 pub(crate) enum Skin {
+    Arrangement(Box<intersection::arrange::Boundary>),
     Window(Box<intersection::window::Window>),
     Trimmed(Box<intersection::Trimmed>),
     Roof(Patch),

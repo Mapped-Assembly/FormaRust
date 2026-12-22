@@ -1082,3 +1082,64 @@ fn ruled_spline_rejects_crossed_and_warped_sections() {
     assert!(scene(square).is_err());
     assert!(scene(node([[0, 0], [10, 10], [10, 0], [0, 10], [0, 0]])).is_err());
 }
+
+#[test]
+fn freeform_arrangement_preserves_provenance_and_mass() {
+    let mut nodes = crowns("cut");
+    nodes.as_array_mut().unwrap().extend([
+        json!({"id":4,"feature":{"kind":"rectangle","x":0,"y":0,"width":8,"height":6}}),
+        json!({"id":5,"feature":{"kind":"extrude","profile":4,"height":42},"pose":{"z":-4}}),
+        json!({"id":6,"feature":{"kind":"boolean","left":3,"right":5,"mode":"intersect","exact":false}})
+    ]);
+    let expected = 48. * (6. * (1. - 16. / 1200.) * (1. - 9. / 1200.) - 3.);
+    let check = |nodes: Value, volume: f64, ids: Value| {
+        let s = scene(nodes).unwrap();
+        let r = s.bodies[0].boolean_result.as_ref().unwrap();
+        assert_eq!(r["quality"], "fitted");
+        assert_eq!(r["surfaces"], ids);
+        close(r["volume_mm3"].as_f64().unwrap(), volume);
+    };
+    check(nodes.clone(), expected, json!([1, 2, 5]));
+    nodes.as_array_mut().unwrap().extend([
+        json!({"id":7,"feature":{"kind":"circle","x":0,"y":0,"radius":1.5}}),
+        json!({"id":8,"feature":{"kind":"extrude","profile":7,"height":72},"pose":{"z":-36}}),
+        json!({"id":9,"feature":{"kind":"boolean","left":6,"right":8,"mode":"cut","exact":false}}),
+    ]);
+    let square = 1.5_f64.powi(2);
+    let disk = std::f64::consts::PI
+        * square
+        * (6. * (1. - square / 800. + square * square / (24. * 400. * 400.)) - 3.);
+    check(nodes, expected - disk, json!([1, 2, 5, 8]));
+}
+
+#[test]
+fn open_freeform_seam_is_symmetric_and_atomic() {
+    let mut nodes = crowns("cut");
+    for (i, slope) in [(0usize, 0.15), (1usize, -0.15)] {
+        for row in nodes[i]["feature"]["patch"]["net"].as_array_mut().unwrap() {
+            for p in row.as_array_mut().unwrap() {
+                let x = p[0].as_f64().unwrap();
+                let z = if x == 0. && p[1] == 0 { 18. } else { 9. };
+                p[2] = json!(z + slope * x);
+            }
+        }
+    }
+    let mut doc = Design::default();
+    let load = |nodes: &Value| json!({"op":"load","nodes":nodes}).to_string();
+    doc.edit(0, &load(&nodes), false).unwrap();
+    let before = doc.step().unwrap();
+    assert_eq!(before.matches("RATIONAL_B_SPLINE_SURFACE").count(), 2);
+    nodes[2]["feature"]["exact"] = json!(true);
+    assert!(doc.edit(1, &load(&nodes), false).is_err());
+    assert_eq!(before, doc.step().unwrap());
+    nodes[2]["feature"]["exact"] = json!(false);
+    nodes[2]["feature"]["left"] = json!(2);
+    nodes[2]["feature"]["right"] = json!(1);
+    let reversed = scene(nodes).unwrap();
+    close(
+        reversed.bodies[0].boolean_result.as_ref().unwrap()["volume_mm3"]
+            .as_f64()
+            .unwrap(),
+        2400.,
+    );
+}

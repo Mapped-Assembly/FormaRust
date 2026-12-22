@@ -302,12 +302,66 @@ def wall_cases() -> dict[str, tuple[list[Node], float | None]]:
     return cases
 
 
+def arrangement_cases() -> dict[str, tuple[list[Node], float | None]]:
+    """Intersect in unrelated frames and reuse trims across later Boolean nodes."""
+    a = roof(1, 5, 25)
+    b = roof(2, 8, 4)
+    lens = [a, b, op(3, 1, 2)]
+    area = 8*6
+    # Gap = 6(1-x²/400)(1-y²/400)-3 over a central 8 by 6 mm rectangle.
+    center = area*(6*(1-16/1200)*(1-9/1200)-3)
+    block = [dict(id=4, feature=dict(kind="rectangle", width=8, height=6, x=0, y=0)),
+             dict(id=5, feature=dict(kind="extrude", profile=4, height=42), pose=dict(z=-4))]
+    middle = lens+block+[op(6, 3, 5, "intersect")]
+    ring = lens+block+[op(6, 3, 5)]
+    bore = cylinder(7, 1.5, 0, 72)
+    disk = math.pi*1.5**2*(6*(1-1.5**2/800+1.5**4/(24*400**2))-3)
+    result = {
+        "multi-wall": (middle, center),
+        "lens-ring": (ring, crown_volume(3, 24)-center),
+        "repeated": (middle+bore+[op(9, 6, 8)], center-disk),
+        "rejoin": (ring+[op(7, 3, 5, "intersect"), op(8, 6, 7, "union")], crown_volume(3, 24)),
+    }
+    # Four outward cubic walls with shared vertical rails. On each side
+    # the two interior Bernstein controls have a 2 mm outward offset.
+    square = [(-9, -9), (9, -9), (9, 9), (-9, 9), (-9, -9)]
+    net = []
+    for (x, y), (a1, b1) in zip(square, square[1:]):
+        for j in range(3):
+            d = 2 if j else 0
+            xx = x+(a1-x)*j/3+(b1-y)*d/18
+            yy = y+(b1-y)*j/3-(a1-x)*d/18
+            net.append([[xx, yy, z, 1] for z in (-12, 12)])
+    net.append(net[0])
+    knots = [-.25]+[i/4 for i in range(5) for _ in range(3)]+[1.25]
+    wrapped = dict(id=1, feature=dict(kind="nurbs", patch=dict(steps=16, net=net,
+                   u=dict(degree=3, knots=knots), v=dict(degree=1, knots=[0, 0, 1, 1]))))
+    result["wrapped"] = ([wrapped, *cylinder(2, 3, 0, 44), op(4, 1, 3)], 24*(18**2+4*18-9*math.pi))
+    # A common quadratic crown plus opposite linear ramps. Both sheets
+    # reach the walls at the open seam. Integrate the ramp on x > 0.
+    left, right = roof(1, 9, 18), roof(2, 9, 18)
+    for patch, slope in ((left, .15), (right, -.15)):
+        for row in patch["feature"]["patch"]["net"]:
+            for point in row:
+                point[2] += point[0]*slope
+    ramp = (.15 - (-.15))*40*20**2/2
+    full = 40**2*(9+(18-9)/9)
+    for mode, volume in (("cut", ramp), ("intersect", full-ramp), ("union", full+ramp)):
+        result["open-"+mode] = ([left, right, op(3, 1, 2, mode)], volume)
+    for name, pose in (("rim", dict(x=12, y=1, yaw=17)),
+                       ("posed", dict(x=7, y=3, z=2, pitch=12, yaw=-15, roll=5))):
+        other = dict(roof(2, 8, 4, weight=1.1, width=31), pose=pose)
+        for mode in ("cut", "intersect", "union"):
+            result[name+"-"+mode] = ([a, other, op(3, 1, 2, mode)], None)
+    return result
+
+
 def spline_cases() -> dict[str, tuple[list[Node], float | None]]:
     """Exercise spline trims and grazing contacts with known limiting cases."""
     a, b = roof(1, 5, 25), roof(2, 8, 4)
     overlap = crown_volume(3, 24)
     va, vb = 1600*(5+20/9), 1600*(8-4/9)
-    result = wall_cases()
+    result = wall_cases() | arrangement_cases()
     for mode, expected in (("cut", overlap), ("intersect", va-overlap), ("union", vb+overlap)):
         result["roof-"+mode] = ([a, b, op(3, 1, 2, mode)], expected)
     # A 3 micron high lens, smaller than both staggered grids. Integrating
@@ -406,6 +460,10 @@ def paired(page: Page, out: Path, native: Path, suite: dict[str, tuple[list[Node
             assert info["status"] == observed["status"] == ("disjoint" if key == "gap" else "touching")
         if key in ("coincident", "tangent"):
             assert info["quality"] == "exact"
+        if key.startswith(("rim-", "posed-", "open-")) or key in ("multi-wall", "lens-ring", "repeated", "rejoin", "wrapped"):
+            assert info["quality"] == "fitted"
+            if key == "repeated":
+                assert info["surfaces"] == [1, 2, 5, 8]
         if key.startswith(("wall", "seam-")):
             assert info["quality"] == "fitted"
         if key in ("folded", "periodic") or key.startswith("parallel-"):
@@ -457,7 +515,15 @@ def run(page: Page, out: Path, native: Path, spline: bool) -> dict[str, Any]:
     assert page.evaluate("!navigator.onLine")
     if spline:
         spline_demo(page, out)
-        return paired(page, out, native, spline_cases())
+        reports = paired(page, out, native, spline_cases())
+        for platform in ("native", "wasm"):
+            for name in ("rim", "posed"):
+                retained = reports[name+"-cut"][platform]
+                shared = reports[name+"-intersect"][platform]
+                assert math.isclose(retained+shared, 1600*(5+20/9), rel_tol=LIMIT["native_relative"])
+            assert math.isclose(reports["multi-wall"][platform]+reports["lens-ring"][platform],
+                                reports["rejoin"][platform], rel_tol=LIMIT["native_relative"])
+        return reports
     page.click("#wb-manifold")
     expect(page.locator("#wb-boolean")).to_contain_text("Bounded")
     save(page, out/"Manifold.step")

@@ -20,17 +20,17 @@ pub(crate) struct Surface {
     pub index: usize,
 }
 #[derive(Clone)]
-enum Expr {
+pub(super) enum Expr {
     Constant(bool),
     Half(usize),
     Toggle(Box<Expr>, Box<Expr>),
     Pair(Mode, Box<Expr>, Box<Expr>),
 }
 impl Expr {
-    fn join(self, mode: Mode, b: Self) -> Self {
+    pub(super) fn join(self, mode: Mode, b: Self) -> Self {
         Self::Pair(mode, Box::new(self), Box::new(b))
     }
-    fn test(&self, inside: &impl Fn(usize) -> bool) -> bool {
+    pub(super) fn test(&self, inside: &impl Fn(usize) -> bool) -> bool {
         match self {
             Self::Constant(b) => *b,
             Self::Half(i) => inside(*i),
@@ -42,7 +42,7 @@ impl Expr {
             },
         }
     }
-    fn shift(&mut self, offset: usize) {
+    pub(super) fn shift(&mut self, offset: usize) {
         match self {
             Self::Constant(_) => (),
             Self::Half(i) => *i += offset,
@@ -95,16 +95,19 @@ fn chord_region(sides: &[(Expr, P, P)]) -> R<Expr> {
     }))
 }
 #[derive(Clone)]
-struct Model {
-    surfaces: Vec<Surface>,
-    expr: Expr,
+pub(super) struct Model {
+    pub(super) surfaces: Vec<Surface>,
+    pub(super) expr: Expr,
 }
 impl Model {
-    fn from(body: &Body) -> R<Self> {
+    pub(super) fn from(body: &Body) -> R<Self> {
         if let Some(b) = &body.spatial {
             return Ok(b.model.clone());
         }
         let s = body.shape.as_ref().ok_or(UNSUP)?;
+        Self::section(s, body.id)
+    }
+    pub(super) fn section(s: &kernel::Solid, id: Id) -> R<Self> {
         let mut surfaces = vec![];
         let mut surface = |origin: P, axis: P, radius: f64| {
             let index = surfaces.len();
@@ -112,7 +115,7 @@ impl Model {
                 origin: s.world(origin),
                 axis: map(s.axes, axis),
                 radius,
-                source: body.id,
+                source: id,
                 index,
             });
             Expr::Half(index)

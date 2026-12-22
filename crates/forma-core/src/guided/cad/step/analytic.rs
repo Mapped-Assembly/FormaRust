@@ -193,11 +193,15 @@ pub(super) fn emit(
     id: u32,
     patch: Option<&Skin>,
 ) -> Result<Vec<String>, String> {
+    if let Some(Skin::Arrangement(s)) = patch {
+        return Ok(arrangement(file, shape, id, s));
+    }
     if let Some(Skin::Trimmed(t)) = patch {
         return trimmed(file, shape, id, t);
     }
     let graph = match patch {
         Some(Skin::Window(w)) => Some(&w.sheet),
+        Some(Skin::Roof(p)) if !p.level_rim() => Some(p),
         _ => None,
     };
     let (layers, mut caps) = shape.boundary()?;
@@ -554,4 +558,118 @@ fn trimmed(
     }
     s.file.placement = None;
     Ok(solids)
+}
+
+fn arrangement(
+    file: &mut File,
+    shape: &Shape,
+    id: u32,
+    s: &crate::workbench::spline::intersection::arrange::Boundary,
+) -> Vec<String> {
+    file.placement = Some(Placement {
+        axes: [[1., 0., 0.], [0., 1., 0.], [0., 0., 1.]],
+        origin: [0.; 3],
+    });
+    let vertices = s
+        .points
+        .iter()
+        .map(|&p| {
+            let point = file.point(shape.world(p));
+            file.add(format!("VERTEX_POINT('',{point})"))
+        })
+        .collect::<Vec<_>>();
+    let edges = s
+        .edges
+        .iter()
+        .map(|edge| {
+            let pts = edge.net.iter().map(|&p| shape.world(p)).collect::<Vec<_>>();
+            let c = if pts.len() == 2 {
+                let p = file.point(pts[0]);
+                let d = file.unit_direction(sub(pts[1], pts[0]));
+                let v = file.add(format!("VECTOR('',{d},1.)"));
+                file.add(format!("LINE('',{p},{v})"))
+            } else {
+                super::spatial::cubic(file, &pts)
+            };
+            file.add(format!(
+                "EDGE_CURVE('',{},{},{c},.T.)",
+                vertices[edge.ends[0]], vertices[edge.ends[1]]
+            ))
+        })
+        .collect::<Vec<_>>();
+    let mut surfaces = BTreeMap::new();
+    let mut faces = vec![];
+    for (k, f) in s.faces.iter().enumerate() {
+        let inner = s.holes.iter().flatten().any(|v| v.contains(&k));
+        let surf = &s.supports[f.surface];
+        let geometry = surfaces.entry(f.surface).or_insert_with(|| {
+            let world = |q| shape.world(surf.world(q));
+            if let Some(sheet) = &surf.sheet {
+                let mut patch = sheet.clone();
+                for [x, y, z, _] in patch.net.iter_mut().flatten() {
+                    [*x, *y, *z] = surf.world([*x, *y, *z]);
+                }
+                roof(file, shape, &patch)
+            } else {
+                let o = world([0.; 3]);
+                let axes = file.frame(o, sub(world([0., 0., 1.]), o), sub(world([1., 0., 0.]), o));
+                if surf.radius > 0. {
+                    file.add(format!(
+                        "CYLINDRICAL_SURFACE('',{axes},{:.16E})",
+                        surf.radius
+                    ))
+                } else {
+                    file.add(format!("PLANE('',{axes})"))
+                }
+            }
+        });
+        let rings = f
+            .rings
+            .iter()
+            .enumerate()
+            .map(|(i, ring)| {
+                let refs = ring
+                    .iter()
+                    .map(|&(e, up)| (edges[e].as_str(), up))
+                    .collect::<Vec<_>>();
+                file.bound(&refs, i == 0, inner)
+            })
+            .collect::<Vec<_>>();
+        let sense = if f.up != inner { "T" } else { "F" };
+        faces.push(file.add(format!(
+            "ADVANCED_FACE('Feature {} face {}',({}),{geometry},.{sense}.)",
+            surf.id,
+            surf.index,
+            rings.join(",")
+        )));
+    }
+    file.placement = None;
+    let shell = |file: &mut File, group: &[usize]| {
+        let refs = group
+            .iter()
+            .map(|&k| faces[k].as_str())
+            .collect::<Vec<_>>()
+            .join(",");
+        file.add(format!("CLOSED_SHELL('',({refs}))"))
+    };
+    s.shells
+        .iter()
+        .zip(&s.holes)
+        .map(|(outer, holes)| {
+            let h = shell(file, outer);
+            if holes.is_empty() {
+                file.add(format!("MANIFOLD_SOLID_BREP('Part {id}',{h})"))
+            } else {
+                let voids = holes
+                    .iter()
+                    .map(|group| {
+                        let inner = shell(file, group);
+                        file.add(format!("ORIENTED_CLOSED_SHELL('',*,{inner},.F.)"))
+                    })
+                    .collect::<Vec<_>>()
+                    .join(",");
+                file.add(format!("BREP_WITH_VOIDS('Part {id}',{h},({voids}))"))
+            }
+        })
+        .collect()
 }

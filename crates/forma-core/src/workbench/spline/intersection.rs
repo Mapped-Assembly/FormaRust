@@ -1,6 +1,7 @@
 //! Closed transverse intersections between graph surfaces. All coordinates
 //! here are in the first operand's frame, never in display mesh space.
 use super::*;
+pub(crate) mod arrange;
 mod contact;
 mod section;
 mod trace;
@@ -232,6 +233,9 @@ pub(in crate::workbench) fn boolean(
     }
     let (first, frame) = operand(a)?;
     let (mut second, other) = operand(b)?;
+    if !first.level_rim() || !second.level_rim() {
+        return None;
+    }
     let local = |q| {
         if frame.axes == other.axes && frame.origin == other.origin {
             return q;
@@ -356,6 +360,7 @@ pub(in crate::workbench) fn boolean(
 
 pub(in crate::workbench) fn mesh((skin, stock): &(Skin, kernel::Solid), n: usize) -> R<Mesh> {
     match skin {
+        Skin::Arrangement(s) => s.mesh(n, stock),
         Skin::Trimmed(s) => s.mesh(n, stock),
         Skin::Window(w) => w.mesh(stock, n.min(32)),
         Skin::Roof(p) => Ok(p
