@@ -156,7 +156,7 @@ impl Recipe {
 // Catalog STEP hashes must survive a change of host. Native and browser atan
 // can differ by one ulp. Reduce positive slopes to |x| <= tan(pi/8), then
 // evaluate 24 terms using only IEEE arithmetic (remainder < 4e-21 rad).
-fn cone_angle(slope: f64) -> f64 {
+pub(super) fn cone_angle(slope: f64) -> f64 {
     use std::f64::consts::{FRAC_PI_2, FRAC_PI_4, SQRT_2};
     let reciprocal = slope > 1.;
     let t = if reciprocal { 1. / slope } else { slope };

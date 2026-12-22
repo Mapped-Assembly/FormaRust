@@ -201,3 +201,80 @@ Use a fresh output directory per test. Start Studio once to build the dependenci
 With a native MuJoCo build, add --native /path/to/forma-service to compare each measured position to native execution. See [the browser runtime](browser-runtime.md) and [the recorded test results](../evidence/studio/results.json). Each test submits plain text from a blank tab, checks the generated parts and downloaded STEP hash, examines the fixed and moving body transforms, resets and reruns the task, then starts a blank project. The test requires a real model and uses no canned model responses.
 
 To exercise recovery, terminate the Studio process during the second feature request after the first STEP file appears. Restart with the same workspace. Resume in the browser and compare the source journal, first STEP modification time and feature history before and after. Only the interrupted feature should appear twice.
+
+## Radial cam stress test
+
+The offline radial lab is a deterministic workload for Studio's CAD, viewer and execution paths.
+One powered shaft turns through 360° and back. Each eccentric cam drives 12 passive spring-return
+followers. There are 1–8 banks, with 150° of phase between adjacent banks. The maximum case has
+305 STEP solids, 97 moving degrees of freedom and one actuator. A fixed generator keeps model
+inference and prompt variability out of the measurements.
+
+```sh
+# Use the Studio setup above for the pinned browser dependencies and license texts.
+bash scripts/build-studio.sh
+node bindings/studio/radial/build.mjs
+# Open target/forma-radial.html directly with WebGL 2. No network or native service is needed.
+```
+
+Choose **Build & run** for live frames. Drag to orbit, scroll to zoom and select a cell to
+highlight its ram and shoe. Each row represents one bank. Orange persists after a separation
+even if the shoe is back in contact. **Export STEP** saves the assembled home pose.
+**Benchmark** suppresses rendering during measurement, runs two cycles, then replays the actual
+actuator commands in an isolated instance of the same MuJoCo WASM engine.
+**Results JSON** includes the measured stroke, peak load, gap, first gap tick and gap duration
+in ticks for every station. Ramp is commanded degrees per second, not measured shaft speed.
+
+The endpoint test requires shaft position within 0.2° and each contact carrying at least
+0.1 N for 80 ms. Either move times out after 5 s. Separately, at every 1 ms physics tick the
+lab projects the measured ram position onto its slide axis and subtracts the expected cam
+support, 48 mm + 5 mm × cos(shaft angle − station phase). The inspection requires both moves
+to complete, at least 9.8 mm travel per follower, gaps no larger than 0.1 mm and a shaft angle
+within −1° to 361°. These are test criteria. The lab reports failures without changing the
+scheduler's verdict or driving passive joints from the reference equation.
+
+- **Weak spring** reduces follower 1 preload from 8 to 2.5 mm. It can lose contact mid-stroke.
+- **Disabled contact** removes the first pad from collision detection. This tests the timeout.
+- **Low torque** limits the actuator to 0.025 N·m instead of 12 N·m. Check both extrema even if
+  the shaft eventually settles. The configured axis envelope is not a physical hard stop.
+
+### Reproduce the comparison
+
+Use a release build with the native MuJoCo setup, Python Playwright and Chromium. Optionally set
+`CHROMIUM` to the browser executable. Use a fresh output directory. Only independent STEP QA
+needs cadquery-ocp. No Open Cascade code is linked to the generator or the browser.
+
+```sh
+cargo build --release --locked -p forma-core --example radial
+cargo build --release --locked -p forma-service --features mujoco
+python scripts/verify-radial.py target/rc12
+python scripts/verify-radial-step.py target/rc12/8-360-nominal
+# Generate a single custom case in a new directory
+target/release/examples/radial target/radial-demo 3 720 weak
+target/release/forma-service execute target/radial-demo/machine-package.json target/radial-demo/task.json
+```
+
+The verifier compares STEP SHA-256, terminal status, tick count, shaft and every final slide
+position across native Rust and offline Chromium. It checks final slide and shaft positions
+against physics replay as well. Timings are observations, never pass thresholds. See
+[measured cases](../evidence/studio/radial.json).
+
+- `cadMs` times the WASM generator including tessellation, STEP, MJCF and pins.
+  `setupMs` covers loading the engine, verification and opening the machine.
+- `audited.ms` includes the per-tick inspection. `baseline.ms` measures the same runtime
+  without the inspection, with lightweight timers enabled. Both time advance calls only.
+  Snapshot time is separate. Benchmark advances in chunks of up to 100 ms, live view uses 16 ms.
+- Within baseline, `engineMs` includes control decoding, stepping and forward dynamics.
+  `feedbackMs` includes gathering measurements and JSON encoding. `feedbackChars` counts the
+  cumulative ASCII JSON characters crossing into Rust, not resident memory or network traffic.
+  Remaining time includes transfer, Rust decoding, checks and scheduling.
+- `replayMs` covers applying the recorded controls and calling step and forward on the same
+  MJCF. This separate timing excludes all task and diagnostic work. `nativeWallMs` comes from
+  the service's execution report. The two hosts have different measurement boundaries.
+
+The CAD is nominal. The test uses ideal slides, lumped springs, frictionless contacts and
+rigid attachments. The sphere used for each cam has the same radial support as its cylinder
+against the constrained centered shoe. Collision masks isolate banks. Only cam-to-shoe
+contacts are active. The STEP audit checks closed solids, volume, center of mass, rotated
+inertia and home-position interference using bounding boxes and exact boolean intersections.
+It does not certify moving clearances, wear, strength or manufacturing tolerances.

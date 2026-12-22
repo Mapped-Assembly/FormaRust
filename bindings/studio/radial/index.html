@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob:; worker-src blob:; connect-src blob:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Forma • Radial drive lab</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0d141d;color:#edf3fa;font:15px system-ui,sans-serif;--mint:#63e3cd;--muted:#a3b5c6;--line:#293847;--hot:#ffad6b}
+header,footer,.row,.toolbar,.numbers,.controls{display:flex;align-items:center;gap:10px}
+header,footer{justify-content:space-between;padding:0 3vw;height:64px;border-bottom:1px solid var(--line)}
+.brand{font-weight:800;letter-spacing:.18em;font-size:18px}.brand i{display:inline-block;height:15px;width:18px;transform:skew(-25deg);margin-right:12px;border-left:6px solid var(--mint);border-right:6px solid var(--mint)}
+small,.eyebrow,label,footer,.mono{font:12px ui-monospace,monospace;letter-spacing:.07em;color:var(--muted)}
+.eyebrow,label,small{text-transform:uppercase}.eyebrow,.good{color:var(--mint)}.warn{color:var(--hot)}
+main{max-width:1900px;margin:auto;padding:25px 3vw 20px}h1{font-size:clamp(24px,2.45vw,40px);letter-spacing:-.035em;margin:3px 0 0}h2{font-weight:600;font-size:17px;margin:0}
+.controls{justify-content:space-between;flex-wrap:wrap;margin-bottom:22px}.toolbar{flex-wrap:wrap}
+button,select{background:#1c2a38;border:1px solid #354453;color:#e8f2fb;padding:10px 13px;border-radius:6px;cursor:pointer;font:600 13px system-ui,sans-serif}
+select{display:block;margin-top:6px;height:40px}button:hover,select:hover{border-color:var(--mint)}button:disabled{opacity:.45;cursor:default}
+.toolbar{align-items:flex-end}button.primary{background:var(--mint);color:#0d292a;border-color:var(--mint)}.toolbar button{height:40px}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 334px;gap:18px}
+#scene,aside,.numbers{border:1px solid var(--line);background:#121d29;border-radius:12px}
+#scene{position:relative;overflow:hidden;min-height:clamp(480px,62vh,950px);background:#101720}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+.float{position:absolute;left:18px;right:18px;justify-content:space-between;pointer-events:none;flex-wrap:wrap}.float button{pointer-events:auto;background:#101b28df;padding:8px 11px}.top{top:16px}.bottom{bottom:16px}
+#stage,#clock{border-radius:4px;background:#0b141de6;padding:8px 10px;font:13px monospace}
+aside{padding:20px;display:flex;flex-direction:column;gap:15px}
+aside .row,.numbers{justify-content:space-between}.box{border-top:1px solid var(--line);padding-top:12px}
+p{font-size:13px;line-height:1.55;color:var(--muted);margin:6px 0 0}b{font-weight:600}strong{font:600 17px ui-monospace,monospace}
+#pads{display:grid;grid-template-columns:repeat(12,1fr);gap:4px;margin:12px 0 6px}
+#pads button{border:0;padding:0;border-radius:3px;height:20px;background:#334657}
+#pads button:hover,#pads button.chosen{outline:2px solid white}
+#metrics{display:grid;gap:9px;font-size:13px;color:#bbcbd9}#metrics strong{color:#eff4f8;font-size:14px}
+#report{margin-top:auto;overflow-wrap:anywhere}
+.numbers{padding:17px 23px;gap:16px;margin-top:18px;flex-wrap:wrap}.numbers strong{display:block;margin-top:6px;font-size:18px}
+footer{border:0;padding-bottom:20px;letter-spacing:0;flex-wrap:wrap;height:auto}
+@media(max-width:960px){.layout{grid-template-columns:1fr}#scene{min-height:58vw}.float{left:8px;right:8px}.float small{display:none}.numbers{padding:14px}.row{gap:6px}.top{top:7px}.bottom{bottom:7px}#pads button{height:26px}header{height:50px}main{padding-top:14px}select,button{padding:7px 9px}.mono{font-size:11px}#scene{min-height:max(335px,65vw)}}
+</style></head>
+<body>
+<header><div class="brand"><i></i>FORMA</div><span class="eyebrow">STUDIO &nbsp; / &nbsp; OFFLINE LAB</span></header>
+<main>
+<div class="controls">
+<div><small>Mechanism test &nbsp; / &nbsp; RC–12</small><h1>Radial cam drive</h1></div>
+<div class="toolbar">
+<label>Banks<select id="banks"><option>1</option><option selected>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select></label>
+<label>Ramp °/s<select id="rate"><option>180</option><option selected>360</option><option>720</option><option>1440</option><option>3600</option></select></label>
+<label>Test case<select id="mode"><option value="nominal">Nominal</option><option value="weak">Weak spring</option><option value="missing">Disabled contact</option><option value="limited">Low torque</option></select></label>
+<button class="primary" id="go">Build &amp; run</button><button id="profile" title="Compare full runtime with isolated physics, without rendering">Benchmark</button>
+</div></div>
+<div class="layout">
+<div id="scene">
+<canvas id="view"></canvas>
+<div class="float row top"><div id="stage" role="status">Building…</div><div class="row"><button id="iso">3D</button><button id="top">Top</button><button id="pause">Pause</button></div></div>
+<div class="float row bottom"><div id="clock">0.000 s</div><small>Drag to orbit &nbsp; · &nbsp; Scroll to zoom</small></div>
+</div>
+<aside>
+<div class="row"><h2>Contact monitor</h2><span class="eyebrow">1 kHz</span></div>
+<div><div class="row"><small>Loaded followers</small><strong id="loaded">—</strong></div><div id="pads"></div>
+<p><span class="good">■ Loaded</span> &nbsp; <span class="warn">■ Gap recorded</span> &nbsp; □ Unloaded</p><p id="detail">Select a cell to inspect a follower.</p></div>
+<div class="box" id="metrics">
+<div class="row">Shortest stroke<strong id="stroke">—</strong></div>
+<div class="row">Largest gap<strong id="gap">—</strong></div>
+<div class="row">Peak force<strong id="force">—</strong></div>
+<div class="row">Shaft peak<strong id="peak">—</strong></div>
+<div class="row">Runtime status<strong id="status">—</strong></div>
+</div>
+<div class="box" id="report"><h2 id="grade">Cycle inspection</h2><p id="reason">Forward one turn, then reverse. Each spring pushes its follower against the shared camshaft.</p></div>
+<div class="row"><button id="step" disabled>Export STEP</button><button id="json" disabled>Results JSON</button></div>
+</aside></div>
+<div class="numbers">
+<div><small>STEP solids</small><strong id="solids">—</strong></div>
+<div><small>CAD build</small><strong id="cad">—</strong></div>
+<div><small>Model setup</small><strong id="setup">—</strong></div>
+<div><small>Runtime advance</small><strong id="advance">—</strong></div>
+<div><small>Physics replay</small><strong id="raw">—</strong></div>
+<div><small>Real-time factor</small><strong id="rtf">—</strong></div>
+</div>
+</main>
+<footer><span>Rust / WASM · MuJoCo 4.1.0 · 5 mm eccentricity · 10 mm stroke</span><span>Rigid bodies · frictionless contact · ideal guides · home-pose STEP</span></footer>
+<!--bundle-->
+</body></html>

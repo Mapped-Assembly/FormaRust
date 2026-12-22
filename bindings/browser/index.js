@@ -29,7 +29,7 @@ function hasSolverWarning(state){
 }
 
 /** Load a complete pinned package from a Map of relative filenames to bytes. */
-export async function openRuntime(files, packagePath='machine-package.json', taskPath='task.json', wasmOptions, diagnosticObserver, resume, engineOptions) {
+export async function openRuntime(files, packagePath='machine-package.json', taskPath='task.json', wasmOptions, diagnosticObserver, resume, engineOptions, stepTiming) {
  await init(wasmOptions);
  const json=path=>JSON.parse(new TextDecoder().decode(files.get(path)));
   const pkg=json(packagePath),task=taskPath?json(taskPath):null,config=json('configuration.json');
@@ -117,15 +117,22 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
    if(hasSolverWarning(state))fault='MuJoCo solver warning';
    return {time_s:state.time,positions:Object.fromEntries(bindings.map(b=>[b.id,state.qpos[b.q]/b.factor])),observations,joints,fault};
   };
+   // Optional wall-clock attribution for benchmarks. Scratch previews are excluded.
    const stepData=(state,controls)=>{
+   const profile=stepTiming && state===data;
+   const before=profile?performance.now():0;
    const values=JSON.parse(controls);for(const b of bindings)state.ctrl[b.a]=values[b.id]*b.factor;
-   mj.mj_step(model,state);mj.mj_forward(model,state);return JSON.stringify(feedback(state));
+   mj.mj_step(model,state);mj.mj_forward(model,state);
+   const advanced=profile?performance.now():0;
+   const serialized=JSON.stringify(feedback(state));
+   if(profile)stepTiming(advanced-before,performance.now()-advanced,serialized.length);
+   return serialized;
    };
        // Optional trusted-host recorder sees detached diagnostic samples, including rejected
        // samples. It cannot edit the serialized feedback passed to the Rust scheduler.
        const step=controls=>{
         const serialized=stepData(data,controls);
-        diagnosticObserver?.(JSON.parse(serialized));
+        diagnosticObserver?.(JSON.parse(serialized), controls);
         return serialized;
        };
    const text=path=>new TextDecoder().decode(files.get(path));

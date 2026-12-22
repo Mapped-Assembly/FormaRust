@@ -4,7 +4,14 @@ use super::super::profile::{Contour, Profile};
 use super::{extended_base, finish, header, sub, File, Point};
 
 impl File {
-    fn point(&mut self, [x, y, z]: Point) -> String {
+    pub(super) fn unit_direction(&mut self, vector: Point) -> String {
+        let n = vector[0].hypot(vector[1]).hypot(vector[2]);
+        let d = vector.map(|a| a / n);
+        let [x, y, z] = self.placement.map_or(d, |pose| pose.vector(d));
+        self.add(format!("DIRECTION('',({x:.16E},{y:.16E},{z:.16E}))"))
+    }
+    fn point(&mut self, p: Point) -> String {
+        let [x, y, z] = self.placement.map_or(p, |pose| pose.point(p));
         self.add(format!("CARTESIAN_POINT('',({x:.16E},{y:.16E},{z:.16E}))"))
     }
     fn frame(&mut self, p: Point, normal: Point, x: Point) -> String {
@@ -24,9 +31,7 @@ impl File {
             let point = self.point(a);
             let d = sub(b, a);
             let axis = if d[2] != 0. && (d[0] != 0. || d[1] != 0.) {
-                let norm = d[0].hypot(d[1]).hypot(d[2]);
-                let [x, y, z] = d.map(|v| v / norm);
-                self.add(format!("DIRECTION('',({x:.16E},{y:.16E},{z:.16E}))"))
+                self.unit_direction(d)
             } else {
                 self.direction(d)
             };
@@ -149,7 +154,17 @@ pub(in crate::guided::cad) fn profile(
     p: &Profile,
     origin: Point,
 ) -> String {
+    placed_profile(id, index, p, origin, None)
+}
+pub(in crate::guided::cad) fn placed_profile(
+    id: &str,
+    index: usize,
+    p: &Profile,
+    origin: Point,
+    pose: Option<super::Placement>,
+) -> String {
     let mut file = header(id);
+    file.placement = pose;
     file.last += extended_base(index);
     let z = -p.stock.bottom;
     let mut faces = vec![];
@@ -189,10 +204,21 @@ pub(in crate::guided::cad) fn revolve_with_angle(
     id: &str,
     index: usize,
     p: &super::super::turning::Section,
-    [x, y, z]: Point,
+    origin: Point,
     cone_angle: fn(f64) -> f64,
 ) -> String {
+    placed_turning(id, index, p, origin, cone_angle, None)
+}
+pub(in crate::guided::cad) fn placed_turning(
+    id: &str,
+    index: usize,
+    p: &super::super::turning::Section,
+    [x, y, z]: Point,
+    cone_angle: fn(f64) -> f64,
+    pose: Option<super::Placement>,
+) -> String {
     let mut f = header(id);
+    f.placement = pose;
     f.text = f.text.replace("rectangular solid", "turned solid");
     f.last += extended_base(index);
     let mut faces = vec![];

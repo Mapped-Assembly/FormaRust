@@ -3,11 +3,30 @@
 use super::{cross, sub, BTreeMap, Point, Solid};
 use std::fmt::Write;
 mod curved;
-pub(super) use curved::{profile, revolve, revolve_with_angle};
+pub(super) use curved::{placed_profile, placed_turning, profile, revolve, revolve_with_angle};
+
+/// Orthonormal local axes in assembly coordinates, and translation in mm.
+#[derive(Clone, Copy)]
+pub(super) struct Placement {
+    pub axes: [Point; 3],
+    pub origin: Point,
+}
+impl Placement {
+    pub fn vector(self, v: Point) -> Point {
+        std::array::from_fn(|i| {
+            self.axes[0][i] * v[0] + self.axes[1][i] * v[1] + self.axes[2][i] * v[2]
+        })
+    }
+    pub fn point(self, p: Point) -> Point {
+        let v = self.vector(p);
+        std::array::from_fn(|i| self.origin[i] + v[i])
+    }
+}
 
 struct File {
     text: String,
     last: usize,
+    placement: Option<Placement>,
 }
 
 impl File {
@@ -19,6 +38,9 @@ impl File {
 
     // Edges and normals of the validated rectangular extrusion are axial.
     fn direction(&mut self, vector: Point) -> String {
+        if self.placement.is_some() {
+            return self.unit_direction(vector);
+        }
         let [x, y, z] = vector.map(|n| if n == 0. { 0. } else { n.signum() });
         self.add(format!("DIRECTION('',({x:?},{y:?},{z:?}))"))
     }
@@ -28,6 +50,7 @@ fn header(id: &str) -> File {
     // Fixed exchange timestamp keeps retries byte-identical across platforms.
     File {
         last: 14,
+        placement: None,
         text: format!(
             "ISO-10303-21;
 HEADER;

@@ -225,6 +225,7 @@ export function makeViewer(canvas, datum, sections = null, part = false) {
   function build(m, home) {
     ranges.clear();
     const vertices = mesh.slice();
+    const profiles = new Map();
     model = m;
     frame = home;
     dirty = true;
@@ -235,7 +236,16 @@ export function makeViewer(canvas, datum, sections = null, part = false) {
     for (const g of m.geoms) {
       if (g.type === 7) {
         const body = home.bodies.find(b => b.index === g.body);
-        for (const v of appendProfile(g, m.meshes[g.mesh_id], vertices)) {
+        // Repeated parts can share local normals and a vertex range. The body
+        // pose is applied per instance, but the mesh offset is baked in.
+        const key = JSON.stringify([g.mesh_id, g.position_mm, g.quaternion]);
+        if (!profiles.has(key)) {
+          const points = appendProfile(g, m.meshes[g.mesh_id], vertices);
+          profiles.set(key, {points, range: ranges.get(g)});
+        }
+        const {points, range} = profiles.get(key);
+        ranges.set(g, range);
+        for (const v of points) {
           const [x,y,z] = plus(body.position_mm, mul(body.rotation, v));
           radius = Math.max(radius, Math.hypot(x,y));
           lo = Math.min(lo,z);

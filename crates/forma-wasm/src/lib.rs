@@ -697,3 +697,24 @@ pub fn catalog_checkpoint(
     forma_core::guided::studio::catalog_checkpoint(id, name, material, [w, h, t], bore)
         .map_err(js_error)
 }
+
+/// Generate an entire pinned test machine in the browser, with binary-safe file transfer.
+#[wasm_bindgen]
+pub struct RadialCase(BTreeMap<String, String>);
+
+#[wasm_bindgen]
+impl RadialCase {
+    #[wasm_bindgen(constructor)]
+    pub fn new(banks: usize, rate: u32, mode: &str) -> Result<RadialCase, JsValue> {
+        forma_core::guided::cad::radial::build(banks, rate, mode)
+            .map(Self)
+            .map_err(js_error)
+    }
+
+    pub fn file(&self, key: &str) -> Result<Vec<u8>, JsValue> {
+        self.0
+            .get(key)
+            .map(|s| s.as_bytes().to_vec())
+            .ok_or_else(|| JsValue::from_str("Unknown machine file"))
+    }
+}
