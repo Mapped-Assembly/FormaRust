@@ -112,7 +112,7 @@ impl Patch {
             })
         })
     }
-    fn at(&self, u: f64, v: f64) -> P {
+    pub(super) fn at(&self, u: f64, v: f64) -> P {
         let mut p = [0.; 3];
         let mut weight = 0.;
         let bv = self.v.basis(v);
@@ -177,6 +177,7 @@ impl Patch {
 }
 
 pub(crate) enum Skin {
+    Blend(super::blend::shell::Shell),
     Arrangement(Box<intersection::arrange::Boundary>),
     Window(Box<intersection::window::Window>),
     Trimmed(Box<intersection::Trimmed>),

@@ -44,7 +44,7 @@ const captions = {
   sweep: 'Fixed section along a quadratic path. DX and DY set endpoint displacement.',
   imported: 'STEP stock · Move, combine or round the solid. Original feature history is unavailable.',
   fillet:
-    'Click a highlighted edge or enter its number. Zero rounds all sharp axial edges. Rectilinear parts also support individual rim edges.',
+    'Pick a highlighted edge or a complete rim. Select a rolling corner for three incident edges. On rims the radius varies from local +X to −X and back. Rolling corners use one radius.',
   chamfer: 'Bevel the vertical edges of an extrusion. Distance is measured along both adjoining edges.',
   boolean: 'Combines both inputs in assembly coordinates. Cut removes the tool from the target.',
 };
@@ -481,7 +481,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
       );
     }
     for (const k of Object.keys(f)) {
-      if (['grounded', 'constraints', 'patch', 'surface', 'curve', 'end_radius', 'exact'].includes(k)) continue;
+      if (['grounded', 'constraints', 'patch', 'surface', 'curve', 'end_radius', 'edge_ref', 'exact'].includes(k)) continue;
       if (k === 'kind' || k === 'layers') continue;
       if (k === 'segments') {
         f.segments.forEach((s, i) => {
@@ -490,6 +490,57 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
           for (const key in s) field(box, s, key, '/feature/segments/' + i);
         });
       } else field(pad, f, k, '/feature');
+    }
+    if (f.kind === 'fillet') {
+      const input = pad.querySelector('[data-field="/feature/corner"]');
+      const source = pad.querySelector('[data-field="/feature/body"]');
+      const pick = element('select', element('label', pad, 'Blend target'));
+      pick.id = 'wb-blend-pick';
+      const refresh = () => {
+        const id = Number(source.value);
+        let solid = state.scene.bodies.find((b) => b.id === id);
+        if (!solid && !operation) {
+          try {
+            solid = edit({ op: 'load', nodes: earlier }, true).scene.bodies.find((b) => b.id === id);
+          } catch (e) { fail(e); }
+        }
+        pick.replaceChildren();
+        const hasEdges = Object.values(solid?.blend_refs || {}).some((s) => s.startsWith('edge/'));
+        element('option', pick, hasEdges ? 'All sharp axial edges' : 'Select a rim or rail').value = 0;
+        for (const [index, key] of Object.entries(solid?.blend_refs || {})) {
+          const [kind, axis, side] = key.split('/');
+          let name = 'Edge ' + index;
+          if (kind === 'ball') {
+            const faces = [...axis].reverse().map((n, i) => (n === '1' ? '+' : '−') + 'XYZ'[i]);
+            name = 'Rolling corner ' + faces.join(' ');
+          }
+          if (kind === 'rim') {
+            const incoming = axis[(Number(side) + axis.length - 1) % axis.length];
+            const outgoing = axis[Number(side)];
+            const wall = [incoming, outgoing].includes('u') ? 'Outer' : 'Bore';
+            const elevation = [incoming, outgoing].includes('<') ? 'upper' : 'lower';
+            name = wall + ' ' + elevation + ' rim · ' + (Number(side) + 1);
+          }
+          if (kind === 'rail') name = 'Spline rail ' + (side === '1' ? '+' : '−') + (axis === '0' ? 'Y' : 'X');
+          element('option', pick, name).value = index;
+        }
+        pick.value = input.value;
+      };
+      pick.onchange = () => {
+        input.value = pick.value;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      };
+      input.addEventListener('input', () => {
+        delete f.edge_ref;
+        pick.value = input.value;
+      });
+      source.addEventListener('change', () => {
+        input.value = '0';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        refresh();
+      });
+      refresh();
+      if (f.edge_ref) element('small', pad, 'Bound to body #' + f.body + ' · ' + pick.selectedOptions[0]?.textContent);
     }
     if (!['path', 'circle', 'rectangle', 'assembly', 'surface', 'curve'].includes(f.kind)) {
       const m = element('select', element('label', pad, 'Material'));
@@ -795,11 +846,12 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
     if (plan || operation?.feature.kind !== 'fillet') return;
     const input = root.querySelector('[data-field="/feature/corner"]');
     const body = root.querySelector('[data-field="/feature/body"]');
-    if (input && body)
-      return {
-        input,
-        edges: state.scene.bodies.find((b) => b.id === Number(body.value))?.blend_edges || [],
-      };
+    if (input && body) {
+      const solid = state.scene.bodies.find((b) => b.id === Number(body.value));
+      const ball = (id) => !!solid?.blend_refs?.[id]?.startsWith('ball/');
+      const rolling = ball(input.valueAsNumber);
+      return { input, edges: (solid?.blend_edges || []).filter(([id]) => ball(id) === rolling) };
+    }
   }
   function pickBlend(x, y) {
     const target = blendTarget();

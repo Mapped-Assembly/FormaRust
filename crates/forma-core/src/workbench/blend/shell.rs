@@ -1,0 +1,220 @@
+//! One oriented boundary for the display mesh and the STEP writer.
+//! Every patch is a single rational Bernstein span in each direction.
+use super::*;
+use crate::workbench::spline::Spline;
+
+pub(crate) type Pole = [f64; 4];
+pub(crate) type Rail = Vec<Pole>;
+pub(crate) enum Support {
+    Patch(Patch),
+    Plane(P),
+    Sphere {
+        center: P,
+        radius: f64,
+        axis: P,
+        reference: P,
+    },
+}
+pub(crate) struct Piece {
+    pub edges: Vec<Rail>,
+    pub support: Support,
+}
+#[derive(Default)]
+pub(crate) struct Shell(pub Vec<Piece>);
+const N: usize = 16;
+pub(super) const W: f64 = std::f64::consts::FRAC_1_SQRT_2;
+pub(super) fn pole([x, y, z]: P, w: f64) -> Pole {
+    [x, y, z, w]
+}
+pub(super) fn xyz([x, y, z, _]: Pole) -> P {
+    [x, y, z]
+}
+pub(super) fn line(a: P, b: P) -> Rail {
+    vec![pole(a, 1.), pole(b, 1.)]
+}
+pub(super) fn arc(a: P, mid: P, b: P) -> Rail {
+    vec![pole(a, 1.), pole(mid, W), pole(b, 1.)]
+}
+fn basis(n: usize) -> Spline {
+    let mut knots = vec![0.; n];
+    knots.resize(2 * n, 1.);
+    Spline {
+        degree: n - 1,
+        knots,
+    }
+}
+fn steps(n: usize) -> usize {
+    if n == 2 {
+        1
+    } else {
+        N
+    }
+}
+fn sample(edge: &Rail, i: usize) -> P {
+    let mut p = [[0.; 4]; 7];
+    for (a, &[x, y, z, w]) in p.iter_mut().zip(edge) {
+        *a = [x * w, y * w, z * w, w]
+    }
+    let t = i as f64 / steps(edge.len()) as f64;
+    for n in (1..edge.len()).rev() {
+        for j in 0..n {
+            p[j] = std::array::from_fn(|k| (1. - t) * p[j][k] + t * p[j + 1][k]);
+        }
+    }
+    mul(xyz(p[0]), 1. / p[0][3])
+}
+fn reverse(edges: &mut [Rail]) {
+    edges.reverse();
+    for e in edges {
+        e.reverse()
+    }
+}
+impl Shell {
+    pub(super) fn patch(&mut self, net: Vec<Rail>, out: P) {
+        let (m, n) = (net.len(), net[0].len());
+        let mut s = Patch {
+            u: basis(m),
+            v: basis(n),
+            net,
+            steps: N,
+        };
+        let du = sub(s.at(0.51, 0.5), s.at(0.49, 0.5));
+        let dv = sub(s.at(0.5, 0.51), s.at(0.5, 0.49));
+        if dot(cross(du, dv), out) < 0. {
+            s.net.reverse()
+        }
+        let edges = vec![
+            s.net.iter().map(|r| r[0]).collect(),
+            s.net[m - 1].clone(),
+            s.net.iter().rev().map(|r| r[n - 1]).collect(),
+            s.net[0].iter().rev().copied().collect(),
+        ];
+        self.0.push(Piece {
+            edges,
+            support: Support::Patch(s),
+        })
+    }
+    pub(super) fn plane(&mut self, mut edges: Vec<Rail>, out: P) {
+        let pts = edges.iter().map(|e| xyz(e[0])).collect();
+        if dot(normal(&pts), out) < 0. {
+            reverse(&mut edges)
+        }
+        self.0.push(Piece {
+            edges,
+            support: Support::Plane(out),
+        })
+    }
+    pub(super) fn polygon(&mut self, pts: &[P], out: P) {
+        let edges = pts
+            .iter()
+            .zip(pts.iter().cycle().skip(1))
+            .map(|(&a, &b)| line(a, b))
+            .collect();
+        self.plane(edges, out)
+    }
+    pub(super) fn octant(&mut self, center: P, mut axes: [P; 3], radius: f64) {
+        if dot(cross(axes[0], axes[1]), axes[2]) < 0. {
+            axes.swap(0, 1)
+        }
+        let edges = axes
+            .iter()
+            .zip(axes.iter().cycle().skip(1))
+            .map(|(&a, &b)| {
+                let pt = |u| add(center, mul(u, radius));
+                arc(pt(a), pt(add(a, b)), pt(b))
+            })
+            .collect();
+        // Keep the poles and the parameter seam outside the octant.
+        let axis = unit(sub(axes[0], axes[1]));
+        let reference = mul(unit(add(add(axes[0], axes[1]), axes[2])), -1.);
+        self.0.push(Piece {
+            edges,
+            support: Support::Sphere {
+                center,
+                radius,
+                axis,
+                reference,
+            },
+        })
+    }
+    pub(super) fn mesh(&self, stock: &Solid) -> R<Mesh> {
+        let mut mesh = vec![];
+        for face in &self.0 {
+            match &face.support {
+                Support::Patch(s) => {
+                    let (m, n) = (steps(s.net.len()), steps(s.net[0].len()));
+                    let at = |i: usize, j: usize| s.at(i as f64 / m as f64, j as f64 / n as f64);
+                    for i in 0..m {
+                        for j in 0..n {
+                            let (a, b, c, d) =
+                                (at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1));
+                            mesh.push(vec![a, b, c]);
+                            mesh.push(vec![a, c, d]);
+                        }
+                    }
+                }
+                Support::Plane(_) => {
+                    let mid = mul(
+                        face.edges.iter().fold([0.; 3], |p, e| add(p, xyz(e[0]))),
+                        1. / face.edges.len() as f64,
+                    );
+                    for e in &face.edges {
+                        for i in 0..steps(e.len()) {
+                            mesh.push(vec![mid, sample(e, i), sample(e, i + 1)])
+                        }
+                    }
+                }
+                Support::Sphere { center, radius, .. } => {
+                    // Concentric rings on the sphere. The outer ring uses
+                    // the exact same rational samples as the cylinders.
+                    let axis = unit(
+                        face.edges
+                            .iter()
+                            .fold([0.; 3], |p, e| add(p, sub(xyz(e[0]), *center))),
+                    );
+                    for e in &face.edges {
+                        let at = |i: usize, j: usize| {
+                            let d = unit(sub(sample(e, i), *center));
+                            let v = add(mul(axis, (N - j) as f64), mul(d, j as f64));
+                            add(*center, mul(unit(v), *radius))
+                        };
+                        for i in 0..N {
+                            for j in 0..N {
+                                mesh.push(vec![at(i, j), at(i, j + 1), at(i + 1, j + 1)]);
+                                if j > 0 {
+                                    mesh.push(vec![at(i, j), at(i + 1, j + 1), at(i + 1, j)])
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if mesh.len() > 20000 {
+                return Err("Blend mesh limit".into());
+            }
+        }
+        let mut points = BTreeMap::new();
+        let mut incidence = BTreeMap::new();
+        for tri in &mut mesh {
+            let mut ids = [0; 3];
+            for (i, p) in tri.iter_mut().enumerate() {
+                let key = p.map(|v| (v * 1e8).round() as i64);
+                let next = points.len();
+                (ids[i], *p) = *points.entry(key).or_insert_with(|| (next, stock.world(*p)));
+            }
+            for j in 0..3 {
+                let (a, b) = (ids[j], ids[(j + 1) % 3]);
+                if a == b || incidence.insert((a, b), ()).is_some() {
+                    return Err("Collapsed or overlapping blend edge".into());
+                }
+            }
+        }
+        if incidence
+            .keys()
+            .any(|&(a, b)| !incidence.contains_key(&(b, a)))
+        {
+            return Err("Open blend seam".into());
+        }
+        Ok(mesh)
+    }
+}
