@@ -577,6 +577,42 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
       if (!node.material)
         element('small', pad, 'Inherit uses the input solid or aluminum for new stock.');
     }
+    if (!operation && (f.kind === 'surface' || state.scene.bodies.some((body) => body.id === id))) {
+      const finish = element('details', pad);
+      finish.id = 'wb-finish';
+      const assign = (cmd) => {
+        if (pendingChanges) {
+          note('Apply your edits before changing the recipe.', true);
+          return;
+        }
+        commit(cmd);
+      };
+      let pendingChanges = false;
+      pad.addEventListener('input', (e) => {
+        if (e.target.dataset.field) pendingChanges = true;
+      });
+      element('summary', finish, node.finish ? 'Surface recipe · ' + node.finish.layers.length : 'Surface recipe');
+      element('small', finish, 'Appearance data only. The viewport and STEP show bare geometry.');
+      if (node.finish) {
+        node.finish.layers.forEach((layer, i) => {
+          element('small', finish, layer.id + ' · ' + layer.target + (layer.mask ? ' · mask ' + layer.mask : ''));
+          const path = '/finish/layers/' + i;
+          field(finish, layer, 'pitch_mm', path, 'Pitch (mm)');
+          field(finish, layer, 'angle_deg', path, 'Direction (°)');
+          field(finish, layer, 'roughness', path, 'Roughness');
+        });
+        button(finish, 'Remove recipe', () => assign({ op: 'clear_finish', id }));
+      } else {
+        const target = element('select', element('label', finish, 'Apply to'));
+        const targets = f.kind === 'surface' ? ['sheet'] : f.kind === 'extrude' ? ['part', 'start_cap', 'end_cap'] : ['part'];
+        for (const name of targets) element('option', target, name.replace('_', ' ')).value = name;
+        button(finish, 'Assign brush', () => assign({
+          op: 'finish', id, recipe: { version: 1, seed: 73, layers: [
+            { id: 'grain', target: target.value, effect: 'brush', pitch_mm: 2, angle_deg: 30, roughness: 0.42 },
+          ] },
+        }));
+      }
+    }
     element('small', pad, captions[f.kind]);
     if (!['path', 'circle', 'rectangle', 'assembly'].includes(f.kind)) {
       const placement = element('details', pad);

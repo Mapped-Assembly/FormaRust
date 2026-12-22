@@ -557,6 +557,7 @@ impl<'a> Model<'a> {
             }
         };
         Ok(Node {
+            finish: None,
             id,
             pose,
             name: format!("Imported {id}"),
