@@ -81,7 +81,11 @@ fn build(s: &Studio, dir: &Path) -> Result<()> {
         |action| envelope(motion, action),
     )?;
     frame::assemble(
-        "constraints",
+        if motion == Motion::Carousel {
+            "carousel"
+        } else {
+            "constraints"
+        },
         &[
             source.to_str().ok_or("Invalid workspace path")?.into(),
             parts.to_str().ok_or("Invalid parts path")?.into(),

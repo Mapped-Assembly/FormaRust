@@ -2,10 +2,7 @@
 mod features;
 mod package;
 mod prompt;
-use super::{
-    cad::constraints::{Assembly, Motion},
-    Outcome, Run,
-};
+use super::{cad::constraints::Motion, Outcome, Run};
 pub use features::{Planner, Session};
 pub use package::package;
 pub use prompt::{constrain, envelope, motion_task, Prompt};
@@ -76,7 +73,7 @@ impl StudioJob {
         if let Some(id) = run.inflight().map(str::to_owned) {
             run.finish(&id, Outcome::Interrupted)?;
         }
-        let motion = serde_json::from_value(state["motion"].clone())?;
+        let motion: Option<Motion> = serde_json::from_value(state["motion"].clone())?;
         let choices = serde_json::from_value(state["choices"].clone())?;
         let solids: Vec<String> = serde_json::from_value(state["solids"].clone())?;
         let cad = if state["cad"].is_null() {
@@ -88,7 +85,7 @@ impl StudioJob {
             let session = Session::restore(
                 &run,
                 Some(state["cad"].clone()),
-                Planner::Constraints(Assembly::new(&run)?),
+                Planner::for_motion(&run, motion.ok_or("Missing motion")?)?,
             )?;
             if session.accepted.len() != solids.len() || session.journal.files.len() != solids.len()
             {
@@ -145,7 +142,7 @@ impl StudioJob {
                     self.cad = Some(Session::restore(
                         &self.run,
                         None,
-                        Planner::Constraints(Assembly::new(&self.run)?),
+                        Planner::for_motion(&self.run, motion)?,
                     )?);
                 }
                 let session = self.cad.as_mut().unwrap();

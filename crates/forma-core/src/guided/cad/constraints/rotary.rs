@@ -4,7 +4,7 @@ use super::{scale, sub, Assembly, Point};
 use serde_json::{json, Value};
 use std::fmt::Write;
 
-fn material(label: &str) -> Result<(f64, &'static str), String> {
+pub(in crate::guided::cad) fn material(label: &str) -> Result<(f64, &'static str), String> {
     // Illustrative bulk densities in kg/m³, not certified alloy properties.
     let name = label.trim().to_ascii_lowercase();
     match name.strip_prefix("solid ").unwrap_or(&name) {
@@ -34,6 +34,8 @@ pub enum Motion {
     Xy,
     /// Serial X and Y slides carrying a vertical rotary table.
     Xyc,
+    /// Turned spindle in a stationary bearing with a ring of tools.
+    Carousel,
 }
 
 impl Assembly {
@@ -249,6 +251,7 @@ impl Assembly {
             Motion::Linear => moving_mass,
             Motion::Index => moving_inertia,
             Motion::Xy | Motion::Xyc => unreachable!(),
+            Motion::Carousel => return Err("Require turned profiles".into()),
         };
         if !load.is_finite() || load <= 1e-12 {
             return Err("Insufficient moving inertia".into());

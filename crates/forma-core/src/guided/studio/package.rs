@@ -8,15 +8,16 @@ pub fn package(
     bundle: String,
     motion: Motion,
 ) -> Result<(Value, BTreeMap<String, String>), Box<dyn std::error::Error>> {
-    let Planner::Constraints(assembly) = &session.frame else {
-        return Err("Expected constrained CAD".into());
-    };
     let journal = &session.journal;
     if journal.assembly_sha256.as_ref() != Some(&digest(bundle.as_bytes())) {
         return Err("Assembly STEP mismatch".into());
     }
     let mut files = BTreeMap::new();
-    let (xml, mut report) = assembly.motion_model(motion)?;
+    let (xml, mut report) = match &session.frame {
+        Planner::Constraints(a) if motion != Motion::Carousel => a.motion_model(motion)?,
+        Planner::Carousel(a) if motion == Motion::Carousel => a.model()?,
+        _ => return Err("Wrong CAD profile for this motion".into()),
+    };
     report["assembly_sha256"] = json!(journal.assembly_sha256);
     report["source_sha256"] = json!(journal.source_sha256);
     report["features_and_mates"] = json!(session.accepted);
@@ -31,7 +32,9 @@ pub fn package(
         artifacts.push(json!({"path":path,"sha256":digest(bytes.as_bytes())}));
         files.insert(path.to_string(), bytes);
     }
-    let (machine, axes, bindings, rates, sequence) = if matches!(motion, Motion::Xy | Motion::Xyc) {
+    let (machine, axes, bindings, rates, sequence) = if motion == Motion::Carousel {
+        carousel(&report)?
+    } else if matches!(motion, Motion::Xy | Motion::Xyc) {
         coordinated(&report, motion == Motion::Xyc)?
     } else {
         let machine = match motion {
@@ -194,9 +197,47 @@ fn coordinated(report: &Value, rotary: bool) -> Result<Program, String> {
     ))
 }
 
+// Advance one socket at a time in winding order, then unwind to the home pose.
+fn carousel(report: &Value) -> Result<Program, String> {
+    let tools = report["parts"].as_array().ok_or("Missing tool locations")?;
+    let mut sequence = vec![];
+    for part in tools.iter().filter(|p| p["role"] == "holder") {
+        let xy = &part["center_mm"];
+        let angle = xy[1]
+            .as_f64()
+            .ok_or("No Y")?
+            .atan2(xy[0].as_f64().ok_or("No X")?)
+            .to_degrees()
+            .rem_euclid(360.);
+        // Native and WASM atan2 may differ by one ULP. Canonicalize at
+        // nanodegree precision before serializing the machine package.
+        let angle = (angle * 1e9).round() / 1e9;
+        sequence.push((
+            format!("socket_{:02}", sequence.len() + 1),
+            json!({"yaw":-angle}),
+        ));
+    }
+    sequence.push(("home".into(), json!({"yaw":0})));
+    Ok((
+        "cad-carousel",
+        json!([{"axis_id":"yaw","label":"C","unit":"degree","minimum":-360,"maximum":360,"neutral":0,"max_rate":150}]),
+        json!({"yaw":{"joint":"spindle","actuator":"drive","control":"position"}}),
+        json!({"yaw":150}),
+        sequence,
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn canonicalize_carousel_targets_across_math_libraries() {
+        let report = json!({"parts":[{"role":"holder","center_mm":[-87.11555544218267,-87.11555544218262,210.]}]});
+        let (_, _, _, _, moves) = carousel(&report).unwrap();
+        assert_eq!(moves[0].1["yaw"], -225.);
+        assert_eq!(moves[1].0, "home");
+    }
 
     #[test]
     fn scans_follow_cad_offsets_and_reject_out_of_reach_points() {

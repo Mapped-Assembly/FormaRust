@@ -49,6 +49,7 @@
           <label for="motion">Motion test</label>
           <select id="motion">
             <option value="">Choose from brief</option>
+            <option value="carousel">Turned tool carousel · C</option>
             <option value="xy">Cross slide · X / Y</option>
             <option value="xyc">Inspection table · X / Y / C</option>
             <option value="linear">Linear carriage · X</option>
@@ -103,15 +104,17 @@
             <label id="eyebrow">Local design workspace</label>
             <h1 id="title">Start with a machine</h1>
             <p id="hint">
-              Describe a carriage, an XY stage or an XYC inspection table. Try a grid of
-              pockets or through slots. Add dimensions in millimetres for precise control.
+              Describe a turned tool carousel, a carriage or a multi-axis inspection table. Add dimensions in millimetres for precise control.
             </p>
             <button class="accent" id="saved" hidden>Run saved machine</button>
             <div id="tips">
               Steel &nbsp; · &nbsp; Aluminum &nbsp; · &nbsp; Brass &nbsp; · &nbsp; Nylon
             </div>
           </div>
+          <div id="sectionView" hidden style="position:absolute;inset:0;background:#131c25"></div>
           <div id="tools" hidden>
+            <button id="section" hidden>Section</button>
+            <button id="explode" hidden title="Separate parts for viewing only">Explode</button>
             <button id="iso">Isometric</button><button id="top">Top</button
             ><button id="zoomout" aria-label="Zoom out">−</button
             ><button id="zoomin" aria-label="Zoom in">+</button>

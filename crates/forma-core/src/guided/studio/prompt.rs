@@ -465,6 +465,11 @@ pub fn motion_task(brief: &str) -> Value {
     // A prefix match on "xy" can otherwise silently drop the rotary drive.
     let options = if brief
         .split(|c: char| !c.is_ascii_alphanumeric())
+        .any(|w| w.eq_ignore_ascii_case("carousel"))
+    {
+        json!(["carousel", "unsupported"])
+    } else if brief
+        .split(|c: char| !c.is_ascii_alphanumeric())
         .any(|word| word.eq_ignore_ascii_case("xyc"))
     {
         json!(["xyc", "unsupported"])
@@ -472,7 +477,7 @@ pub fn motion_task(brief: &str) -> Value {
         json!(["linear", "index", "inspection", "xyc", "xy", "unsupported"])
     };
     json!({"kind":"motion","inputs":{"brief":brief},"findings":[],
-        "instructions":"Choose the requested machine test. linear = a translating carriage on a fixed bed. index = a rotating table on a stationary base. inspection = rotate an entire rigid product for inspection. xy = stacked X and Y slides. xyc = X and Y slides with a rotary C table. unsupported = any other mechanism. Return only the matching motion.",
+        "instructions":"Choose the requested machine test. carousel = turned tool carousel on a stationary pedestal. linear = a translating carriage on a fixed bed. index = a rotating table on a stationary base. inspection = rotate an entire rigid product for inspection. xy = stacked X and Y slides. xyc = X and Y slides with a rotary C table. unsupported = any other mechanism. Return only the matching motion.",
         "response_schema":{"type":"object","properties":{"motion":{"type":"string","enum":options}},"required":["motion"],"additionalProperties":false}})
 }
 /// Narrow only missing dimensions. Fixed dimensions stay with the guided validator.
@@ -480,7 +485,7 @@ pub fn envelope(motion: Motion, action: &mut Value) {
     if matches!(
         action["kind"].as_str(),
         Some("select_domains" | "decompose")
-    ) && matches!(motion, Motion::Xy | Motion::Xyc)
+    ) && matches!(motion, Motion::Xy | Motion::Xyc | Motion::Carousel)
     {
         action["inputs"]["serial_stage"] = json!(true);
     }
@@ -495,7 +500,7 @@ pub fn envelope(motion: Motion, action: &mut Value) {
     if fields.get("material").is_some() {
         fields["material"] = json!({"type":"string","enum":["steel","aluminum","brass","nylon"]});
     }
-    if motion == Motion::Inspection {
+    if matches!(motion, Motion::Inspection | Motion::Carousel) {
         return;
     }
     if let Some(parent) = support {
@@ -520,6 +525,9 @@ pub fn envelope(motion: Motion, action: &mut Value) {
 
 /// A single centered guide replaces the first face mate at the home pose.
 pub fn constrain(motion: Motion, index: usize, action: &mut Value) {
+    if motion == Motion::Carousel {
+        return;
+    }
     let source = action["inputs"]["source"]
         .as_str()
         .unwrap_or("")

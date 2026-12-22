@@ -22,7 +22,14 @@ impl File {
             self.add(format!("CIRCLE('',{frame},{r:.16E})"))
         } else {
             let point = self.point(a);
-            let axis = self.direction(sub(b, a));
+            let d = sub(b, a);
+            let axis = if d[2] != 0. && (d[0] != 0. || d[1] != 0.) {
+                let norm = d[0].hypot(d[1]).hypot(d[2]);
+                let [x, y, z] = d.map(|v| v / norm);
+                self.add(format!("DIRECTION('',({x:.16E},{y:.16E},{z:.16E}))"))
+            } else {
+                self.direction(d)
+            };
             let vector = self.add(format!("VECTOR('',{axis},1.)"));
             self.add(format!("LINE('',{point},{vector})"))
         };
@@ -164,4 +171,90 @@ pub(in crate::guided::cad) fn profile(
     let body = file.add(format!("MANIFOLD_SOLID_BREP('{id}',{shell})"));
     debug_assert!(file.last < extended_base(index + 1));
     finish(file, &body)
+}
+
+// Revolve a counter-clockwise radius/height section with a positive bore.
+// Split at cardinal meridians so no face needs a periodic seam edge.
+pub(in crate::guided::cad) fn revolve(
+    id: &str,
+    index: usize,
+    p: &super::super::turning::Section,
+    [x, y, z]: Point,
+) -> String {
+    let mut f = header(id);
+    f.text = f.text.replace("rectangular solid", "turned solid");
+    f.last += extended_base(index);
+    let mut faces = vec![];
+    let center = |h| [x, y, z + h];
+    let mut rings = vec![];
+    for &[r, h] in &p.path {
+        let points = [
+            [x + r, y, z + h],
+            [x, y + r, z + h],
+            [x - r, y, z + h],
+            [x, y - r, z + h],
+        ];
+        let ids = points.map(|a| {
+            let v = f.point(a);
+            f.add(format!("VERTEX_POINT('',{v})"))
+        });
+        let arcs = [0, 1, 2, 3].map(|i| {
+            let j = (i + 1) % 4;
+            f.edge(&ids[i], &ids[j], points[i], points[j], Some(center(h)))
+        });
+        rings.push((points, ids, arcs));
+    }
+    for (i, ([r, h], [s, k])) in p.segments().enumerate() {
+        let j = (i + 1) % rings.len();
+        let (a, v, lo) = &rings[i];
+        let (b, w, hi) = &rings[j];
+        if h == k {
+            let up = r > s;
+            let (outer, inner) = if up { (lo, hi) } else { (hi, lo) };
+            let mut bounds = vec![
+                f.bound(&outer.each_ref().map(|e| (e.as_str(), true)), true, !up),
+                f.bound(&inner.each_ref().map(|e| (e.as_str(), true)), false, up),
+            ];
+            if Some(i) == p.deck {
+                for &hole in &p.holes {
+                    let [floor, cut] = f.walls(hole, [x, y, z], h, true, &mut faces);
+                    bounds.push(cut);
+                    faces.push(f.cap([x + hole.x, y + hole.y, z + hole.bottom], true, &[floor]));
+                }
+            }
+            faces.push(f.cap(center(h), up, &bounds));
+            continue;
+        }
+        let rails = [0, 1, 2, 3].map(|q| f.edge(&v[q], &w[q], a[q], b[q], None));
+        let slope = (s - r) / (k - h);
+        let axis = if slope < 0. { -1. } else { 1. };
+        let frame = f.frame(center(h), [0., 0., axis], [1., 0., 0.]);
+        let surface = if r == s {
+            f.add(format!("CYLINDRICAL_SURFACE('',{frame},{r:.16E})"))
+        } else {
+            f.add(format!(
+                "CONICAL_SURFACE('',{frame},{r:.16E},{:.16E})",
+                slope.abs().atan()
+            ))
+        };
+        for q in 0..4 {
+            let t = (q + 1) % 4;
+            let bound = f.bound(
+                &[
+                    (&lo[q], true),
+                    (&rails[t], true),
+                    (&hi[q], false),
+                    (&rails[q], false),
+                ],
+                true,
+                false,
+            );
+            let sense = if k > h { "T" } else { "F" };
+            faces.push(f.add(format!("ADVANCED_FACE('',({bound}),{surface},.{sense}.)")));
+        }
+    }
+    let shell = f.add(format!("CLOSED_SHELL('',({}))", faces.join(",")));
+    let body = f.add(format!("MANIFOLD_SOLID_BREP('{id}',{shell})"));
+    debug_assert!(f.last < extended_base(index + 1));
+    finish(f, &body)
 }

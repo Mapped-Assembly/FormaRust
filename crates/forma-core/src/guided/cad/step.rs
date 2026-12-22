@@ -3,7 +3,7 @@
 use super::{cross, sub, BTreeMap, Point, Solid};
 use std::fmt::Write;
 mod curved;
-pub(super) use curved::profile;
+pub(super) use curved::{profile, revolve};
 
 struct File {
     text: String,

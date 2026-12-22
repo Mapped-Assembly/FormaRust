@@ -123,3 +123,45 @@ impl Profile {
         ))
     }
 }
+
+impl super::super::turning::Section {
+    pub(in crate::guided::cad) fn mesh(&self, index: usize) -> Result<String, String> {
+        let mut mesh = Mesh::default();
+        let unit: Vec<_> = (0..96)
+            .map(|i| (std::f64::consts::TAU * i as f64 / 96.).sin_cos())
+            .collect();
+        let ring = |r: f64, bottom| Ring {
+            bottom,
+            points: unit.iter().map(|(s, c)| [r * c, r * s]).collect(),
+        };
+        for (i, ([r, h], [s, k])) in self.segments().enumerate() {
+            let a = ring(r, h);
+            let b = ring(s, k);
+            if Some(i) == self.deck {
+                let cuts = self
+                    .holes
+                    .iter()
+                    .copied()
+                    .map(Ring::new)
+                    .collect::<Vec<_>>();
+                let bounds = [&a, &b].into_iter().chain(&cuts).collect::<Vec<_>>();
+                mesh.cap(&bounds, h, false)?;
+                for cut in &cuts {
+                    let z = cut.bottom;
+                    mesh.cap(&[cut], z, false)?;
+                    for ([x, y], [u, v]) in cut.edges() {
+                        mesh.quad([[x, y, z], [u, v, z], [u, v, h], [x, y, h]], true);
+                    }
+                }
+            } else {
+                for (([x, y], [u, v]), ([l, m], [j, t])) in a.edges().zip(b.edges()) {
+                    mesh.quad([[x, y, h], [u, v, h], [j, t, k], [l, m, k]], false);
+                }
+            }
+        }
+        Ok(format!(
+            r#"<mesh name="turned_{index}" inertia="convex" vertex="{}" face="{}"/>"#,
+            mesh.verts, mesh.faces
+        ))
+    }
+}

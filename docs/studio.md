@@ -38,9 +38,26 @@ The driver uses Python 3.11+ and Playwright for testing only. Set CHROMIUM to a 
 
 Use a new output directory. The test starts an offline profile and loads the file directly. It enters the measured brief below, reloads during carriage inference, checks that only that task is retried, verifies STEP and body observations, and reruns the completed project without loading the model. It fails on external requests. See [the recorded browser run](../evidence/studio/browser.json).
 
+## Turned tool carousel
+
+Click **Try an example** with automatic motion selection or choose **Turned tool carousel · C**. **Explode** separates the WebGL instances for inspection. **Section** shows the radius and height contours through the first socket at the STEP home pose. Neither operation changes the exported solids or simulation.
+
+> Build a mechanical rotary tool carousel. Stack these parts in order from bottom to top. Start with a flared steel pedestal 230 mm wide, 230 mm high and 114 mm thick with a recessed bearing seat. Fit a brass bushing 96 mm wide, 96 mm high and 38 mm thick in the pedestal. Fit a stepped steel spindle 104 mm wide, 104 mm high and 136 mm thick through the bushing. Mount a dished aluminum carrier 308 mm wide, 308 mm high and 58 mm thick with a ring of 8 sockets on the spindle. Fit a tapered steel tool holder 46 mm wide, 46 mm high and 86 mm thick in each socket. Index every tool in turn.
+
+This is a constrained design family. Use five measured sentences in support order with the role words **pedestal**, **bushing**, **spindle**, **carrier** and **holder**. Width and height specify the same outside diameter. Thickness specifies axial length. Include “ring of N sockets” with an integer from 4 to 12. The local model chooses the pedestal waist, journal diameter, passage, pitch circle and holder neck from bounded options. Rust owns the rest of each turning profile, the coaxial fits and the circular pattern. One holder task produces one prototype STEP and all its assembly instances.
+
+Rust revolves the closed meridians into shared-edge planar, cylindrical and conical STEP faces. It integrates signed disks along each segment, subtracts the blind sockets, and adds the offset holders' inertia about the C axis. An ideal drive indexes each socket to the positive X datum then unwinds. The bearing and pedestal stay fixed. The display meshes have contact disabled. Fit clearances are nominal design assumptions. The model omits retention hardware, friction, bearing loads and manufacturing tolerance verification.
+
+Run the offline test and optional independent STEP audit with the same tools as the profiled XYC test below.
+
+    python scripts/verify-browser-studio.py target/forma-studio.html /path/to/model.gguf target/carousel --carousel --interrupt
+    python scripts/verify-profile-step.py target/carousel
+
+The [recorded run](../evidence/studio/carousel.json) includes the interrupted task, STEP checks and tool alignment errors. The external STEP audit checks individual exports, every assembled solid, radial gaps between fitted cylinders and all pairs for overlapping volume at home.
+
 ## Coordinated inspection stages
 
-Choose **Try an example** with automatic motion selection, or enter your own measured stack. Use **XY** for translation only and **XYC** for an additional rotary table around the vertical axis. Give the layers in order, starting or ending with the bed. Each measured sentence describes a single part. The local model identifies the bed end, part names, materials, dimensions and feature tools. Rust connects adjacent layers from the bed outwards. The model does not author the servo program.
+Select **Inspection table · X / Y / C** and click **Try an example**, or enter your own measured stack. Use **XY** for translation only and **XYC** for an additional rotary table around the vertical axis. Give the layers in order, starting or ending with the bed. Each measured sentence describes a single part. The local model identifies the bed end, part names, materials, dimensions and feature tools. Rust connects adjacent layers from the bed outwards. The model does not author the servo program.
 
 > Build a mechanical XYC inspection stage with X and Y slides and a rotary C table. Stack these parts in order from bottom to top. Start with a rounded steel bed 560 mm wide, 420 mm high and 24 mm thick with a 4 by 2 grid of obround through slots. Mount a rounded aluminum X slide 300 mm wide, 400 mm high and 28 mm thick with a 2 by 4 grid of round through holes on the bed. Mount a solid rounded steel Y slide 268 mm wide, 228 mm high and 22 mm thick on the X slide. Mount a circular brass turntable 216 mm wide, 216 mm high and 24 mm thick with a ring of 16 round through holes on the Y slide. Fit a circular nylon inspection tray 182 mm wide, 182 mm high and 16 mm thick with a ring of 12 circular pockets on the turntable. Align every pocket to the inspection point over the bed center.
 

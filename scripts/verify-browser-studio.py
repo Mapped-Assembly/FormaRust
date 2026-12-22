@@ -20,6 +20,8 @@ BRIEF = (
 )
 
 
+CAROUSEL = "Build a mechanical rotary tool carousel. Stack these parts in order from bottom to top. Start with a flared steel pedestal 230 mm wide, 230 mm high and 114 mm thick with a recessed bearing seat. Fit a brass bushing 96 mm wide, 96 mm high and 38 mm thick in the pedestal. Fit a stepped steel spindle 104 mm wide, 104 mm high and 136 mm thick through the bushing. Mount a dished aluminum carrier 308 mm wide, 308 mm high and 58 mm thick with a ring of 8 sockets on the spindle. Fit a tapered steel tool holder 46 mm wide, 46 mm high and 86 mm thick in each socket. Index every tool in turn."
+
 XYC = (
     "Build a mechanical XYC inspection stage with X and Y slides and a rotary C table. Stack "
     "these parts in order from bottom to top. Start with a rounded steel bed 560 mm wide, 420 "
@@ -69,7 +71,7 @@ def download(page: Page, selector: str, output: Path) -> None:
     dl.value.save_as(output)
 
 
-def exercise(page: Page, app: Path, weights: Path, out: Path, interrupt: bool, xyc: bool, rectangular: bool) -> None:
+def exercise(page: Page, app: Path, weights: Path, out: Path, interrupt: bool, xyc: bool, rectangular: bool, carousel: bool = False) -> None:
     """Start with an empty profile, optionally reload during the final feature and finish twice."""
     page.goto(app.as_uri())
     expect(page.locator("#engine")).to_contain_text("Browser WASM")
@@ -77,12 +79,12 @@ def exercise(page: Page, app: Path, weights: Path, out: Path, interrupt: bool, x
     expect(page.locator("#projects option")).to_have_count(1)
     expect(page.locator("#view")).to_be_hidden()
     page.set_input_files("#gguf", weights)
-    page.fill("#brief", RECTANGULAR if rectangular else XYC if xyc else BRIEF)
+    page.fill("#brief", CAROUSEL if carousel else RECTANGULAR if rectangular else XYC if xyc else BRIEF)
     page.click("#build")
     page.wait_for_url("**#*")
     deadline = time.monotonic() + 1200
     prior = None
-    completed_parts = 4 if xyc else 1
+    completed_parts = 4 if xyc or carousel else 1
     last = ""
     while page.inner_text("#state") != "Complete":
         status = page.inner_text("#hint")
@@ -117,7 +119,7 @@ def exercise(page: Page, app: Path, weights: Path, out: Path, interrupt: bool, x
         assert before[-1]["outcome"] == "interrupted"
         assert before == after[:len(before)] and len(after) > len(before)
         assert all(a["task"] == before[-1]["task"] for a in after[len(before):])
-    expect(page.locator("#receipt")).to_have_text("13 / 13 actions verified" if xyc else "4 / 4 actions verified")
+    expect(page.locator("#receipt")).to_have_text("9 / 9 actions verified" if carousel else "13 / 13 actions verified" if xyc else "4 / 4 actions verified")
     page.screenshot(path=out / "studio.png")
     for name in ("cad.json", "assembly.step", "source.json", "frame.json", "model.xml",
                  "configuration.json", "machine-package.json", "task.json"):
@@ -130,6 +132,16 @@ def exercise(page: Page, app: Path, weights: Path, out: Path, interrupt: bool, x
         expect(page.locator("#datum")).to_be_visible()
         expect(page.locator("#reading")).to_contain_text("C ")
         expect(page.locator("#track i")).to_have_count(3)
+    if carousel:
+        expect(page.locator("#track i")).to_have_count(1)
+        expect(page.locator("#datum")).to_be_visible()
+        page.click("#explode")
+        expect(page.locator("#datum")).to_be_hidden()
+        page.click("#section")
+        expect(page.locator("#sectionView svg")).to_be_visible()
+        page.click("#section")
+        page.click("#explode")
+        expect(page.locator("#datum")).to_be_visible()
     assert checkpoint(page) == saved
     page.click("#new")
     expect(page.locator("#brief")).to_have_value("")
@@ -262,17 +274,54 @@ def verify_xyc(out: Path, rectangular: bool = False) -> dict[str, Any]:
                 feature_attempts=frame["state"]["attempts"])
 
 
+def verify_carousel(out: Path) -> dict[str, Any]:
+    """Verify tool locations at rest against the actual CAD pitch circle."""
+    cad = json.loads((out / "cad.json").read_bytes())
+    step = (out / "assembly.step").read_bytes()
+    assert hashlib.sha256(step).hexdigest() == cad["assembly_sha256"]
+    assert step.count(b"=MANIFOLD_SOLID_BREP(") == 12 and b"CONICAL_SURFACE" in step
+    assert cad["motion"] == "carousel" and len(cad["parts"]) == 12
+    assert [p["component"]["material"] for p in cad["features_and_mates"]] == [
+        "steel", "brass", "steel", "aluminum", "steel"]
+    assert [p["component"]["dimensions_mm"] for p in cad["features_and_mates"]] == [
+        [230, 230, 114], [96, 96, 38], [104, 104, 136], [308, 308, 58], [46, 46, 86]]
+    frame = json.loads((out / "frame.json").read_bytes())
+    assert frame["complete"] and frame["state"]["assembly_sha256"] == cad["assembly_sha256"]
+    assert frame["state"]["files"] == cad["component_sha256"]
+    for artifact in json.loads((out / "configuration.json").read_bytes())["artifacts"]:
+        assert artifact["path"] in {"model.xml", "assembly.step", "cad.json"}
+        assert hashlib.sha256((out / artifact["path"]).read_bytes()).hexdigest() == artifact["sha256"]
+    pitch = cad["features_and_mates"][3]["features"][0]["offset_mm"][0]
+    sim = json.loads((out / "simulation.json").read_bytes())
+    receipts = sim["report"]["receipts"]
+    assert sim["report"]["status"] == "completed" and len(receipts) == 9
+    errors = []
+    for i, receipt in enumerate(receipts):
+        obs = receipt["observations"]
+        assert receipt["status"] == "completed" and receipt["dwell_s"] >= 0.199
+        assert all(obs[f"body:part_{j}:travel_mm"] < 1e-8 for j in (0, 1))
+        assert receipt["action_id"] == ("home" if i == 8 else f"socket_{i+1:02}")
+        body = f"body:part_{4+i%8}:"
+        errors.append(math.hypot(obs[body+"x_mm"]-pitch, obs[body+"y_mm"]))
+    assert max(errors) < 0.15, errors
+    return dict(brief=CAROUSEL, assembly_sha256=cad["assembly_sha256"], engine=sim["engine"],
+                mass_kg=cad["mass_kg"], pitch_mm=pitch, alignment_errors_mm=errors, actions=len(receipts))
+
+
 def main() -> None:
     """Run without a web server, native model process or network access."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("html", type=Path)
     parser.add_argument("gguf", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--carousel", action="store_true")
     parser.add_argument("--xyc", action="store_true")
     parser.add_argument("--rectangular", action="store_true", help="Original rectangular XYC example")
     parser.add_argument("--interrupt", action="store_true")
     args = parser.parse_args()
     args.xyc = args.xyc or args.rectangular
+    if args.carousel and args.xyc:
+        parser.error("Select one machine profile")
     args.output.mkdir(parents=True, exist_ok=False)
     requests: list[str] = []
     errors: list[str] = []
@@ -285,14 +334,14 @@ def main() -> None:
         context.on("request", lambda r: requests.append(r.url))
         page = context.new_page()
         page.on("pageerror", lambda e: errors.append(str(e)))
-        exercise(page, args.html.resolve(), args.gguf.resolve(), args.output, args.interrupt, args.xyc, args.rectangular)
+        exercise(page, args.html.resolve(), args.gguf.resolve(), args.output, args.interrupt, args.xyc, args.rectangular, args.carousel)
         version = browser.version
         browser.close()
     assert not errors, errors
     external = [r for r in requests if not (r.startswith("blob:") or
                 r.split("#")[0] == args.html.resolve().as_uri())]
     assert not external, external
-    result = verify_xyc(args.output, args.rectangular) if args.xyc else verify(args.output)
+    result = verify_carousel(args.output) if args.carousel else verify_xyc(args.output, args.rectangular) if args.xyc else verify(args.output)
     with args.gguf.open("rb") as f:
         result.update(html_sha256=hashlib.sha256(args.html.read_bytes()).hexdigest(),
                       wall_seconds=round(time.monotonic()-start, 1),

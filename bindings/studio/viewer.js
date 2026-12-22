@@ -1,5 +1,5 @@
 // Studio orthographic CAD viewer. Render only runtime material cells and a reference grid.
-export function makeViewer(canvas, datum) {
+export function makeViewer(canvas, datum, sections = null) {
   const gl = canvas.getContext('webgl2', {
     alpha: false,
     antialias: true,
@@ -46,6 +46,14 @@ export function makeViewer(canvas, datum) {
    float edge=pow(1.-abs(dot(eye,n)),4.)*.11;
    float rim=pow(max(dot(normalize(vec3(.4,.8,.5)),n),0.),3.)*.145;
    vec3 rgb=diffuse*light+vec3(.77,.88,.99)*(edge+rim+spec);
+   // Broad studio reflections on turned metal, evaluated in world space.
+   if(col.a < -.5 && col.a > -1.5){
+    vec3 ray=reflect(-eye,n);
+    float strip=pow(max(0.,dot(normalize(vec3(-.68,-.64,.36)),ray)),19.);
+    float softbox=pow(max(0.,dot(normalize(vec3(.65,.32,.65)),ray)),12.);
+    float horizon=smoothstep(.05,.13,ray.z)-smoothstep(.27,.42,ray.z);
+    rgb=rgb*(.82+.14*hemi)+(.3+.7*shade)*(.22*strip+.25*softbox+.075*horizon);
+   }
    if(col.a>1.5)rgb=diffuse*1.08;
    if(col.a< -1.5){
     vec2 q=pos.xy/100.;
@@ -150,13 +158,28 @@ export function makeViewer(canvas, datum) {
     frame,
     dirty = true,
     az = 0.48,
-    el = 0.58,
+    el = sections ? 0.39 : 0.58,
     zoom = 1,
     pan = [0, 0],
     focusZ = 0,
     surfaceZ = 0,
     factor,
-    selected;
+    selected = new Set(),
+    split = false;
+  // Compute inspection offsets from the accepted fits. These offsets only
+  // affect WebGL instances. MuJoCo poses and exported files stay assembled.
+  const lift = new Map();
+  let gap = 0, lastTop = 0, totalLift = 0;
+  if (sections) {
+    gap = Math.max(...sections.map(s => s.profile.diameter_mm)) * 0.09;
+    let index = 0;
+    for (const section of sections) {
+      const bottom = section.origins_mm[0][2];
+      totalLift = index ? lastTop + gap - bottom : 0;
+      for (const _ of section.origins_mm) lift.set('part_' + index++, totalLift);
+      lastTop = bottom + totalLift + section.component.dimensions_mm[2];
+    }
+  }
   // MuJoCo recentres meshes in their principal frame. Bake the geom transform
   // once, then move the triangles only with the simulated body pose.
   const ranges = new Map();
@@ -205,7 +228,7 @@ export function makeViewer(canvas, datum) {
     model = m;
     frame = home;
     dirty = true;
-    selected = null;
+    selected.clear();
     let radius = 1,
       lo = Infinity,
       hi = -Infinity;
@@ -273,7 +296,8 @@ export function makeViewer(canvas, datum) {
       const b = index[g.body],
         R = b.rotation;
       const center = (curved ? b.position_mm : plus(b.position_mm, mul(R, g.position_mm))).map((v) => v * factor);
-      const color = selected === g.body ? [1, 0.5, 0.19] : g.color.slice(0, 3);
+      if (split) center[2] += factor * lift.get(model.bodies.find(body => body.index === g.body).name);
+      const color = selected.has(g.body) ? [1, 0.5, 0.19] : g.color.slice(0, 3);
       out.push(
         ...center,
         ...(curved ? [factor,factor,factor] : g.size_mm.map((v) => v * factor)),
@@ -292,8 +316,11 @@ export function makeViewer(canvas, datum) {
     }
     gl.bindBuffer(gl.ARRAY_BUFFER, inst);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(out), gl.DYNAMIC_DRAW);
-    let focus = [0, 0, focusZ];
-    const span = Math.max(1280, (1080 * W) / H) / zoom;
+    const liftZ = split ? totalLift * factor : 0;
+    let focus = [0, 0, focusZ + liftZ / 2];
+    const height = sections ? Math.max(1130, (surfaceZ - floor + liftZ) * Math.cos(el)
+      + 960 * Math.sin(el) + 108) : 1080;
+    const span = Math.max(1280, (height * W) / H) / zoom;
     const worldPerPx = span / canvas.clientWidth;
     const A = Math.cos(az),
       B = Math.sin(az),
@@ -309,9 +336,10 @@ export function makeViewer(canvas, datum) {
     // Project the fixed inspection axis at the uppermost CAD surface.
     if (datum) {
       const m = cam.matrix;
-      datum.hidden = false;
-      datum.style.left = (50 * (1 + m[8] * surfaceZ + m[12])) + '%';
-      datum.style.top = (50 * (1 - m[9] * surfaceZ - m[13])) + '%';
+      datum.hidden = split;
+      const offset = sections ? sections[3].features[0].offset_mm[0] * factor : 0;
+      datum.style.left = (50 * (1 + m[0] * offset + m[8] * surfaceZ + m[12])) + '%';
+      datum.style.top = (50 * (1 - m[1] * offset - m[9] * surfaceZ - m[13])) + '%';
     }
     for (const program of [shadow, main]) {
       const sh = program === shadow;
@@ -376,8 +404,16 @@ export function makeViewer(canvas, datum) {
       frame = f;
       dirty = true;
     },
-    select: (name) => {
-      selected = model.bodies.find((b) => b.name === name)?.index;
+    explode: () => {
+      split = !split;
+      zoom = 1;
+      el = split ? 0.24 : 0.39;
+      pan = [0, 0];
+      dirty = true;
+      return split;
+    },
+    select: (names) => {
+      selected = new Set(model.bodies.filter(b => names.includes(b.name)).map(b => b.index));
       dirty = true;
     },
     view: (name) => {

@@ -1,5 +1,5 @@
 //! Generate a standalone machine from a completed, verified CAD journal.
-use super::{digest, read_file, Assembly, Filesystem, Planner, Result, Run, Session};
+use super::{digest, read_file, Filesystem, Planner, Result, Run, Session};
 use forma_core::guided::cad::constraints::Motion;
 use serde_json::Value;
 use std::{fs, path::Path};
@@ -30,10 +30,8 @@ pub(in crate::guided) fn compile(
     if run.turn() != turn || !path.is_file() {
         return Err("Require a verified guided source and frame.json".into());
     }
-    let session = Session::open(&run, &path, Planner::Constraints(Assembly::new(&run)?))?;
-    let Planner::Constraints(assembly) = &session.frame else {
-        unreachable!()
-    };
+    let session = Session::open(&run, &path, Planner::for_motion(&run, motion)?)?;
+    let assembly = &session.frame;
     let journal = &session.journal;
     if journal.files.len() != session.accepted.len() || journal.assembly_sha256.is_none() {
         return Err("Incomplete STEP export".into());

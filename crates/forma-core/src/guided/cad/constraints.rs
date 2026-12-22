@@ -7,6 +7,7 @@ mod pattern;
 mod rotary;
 use super::{cross, step, sub, Component, Point, Run};
 use geometry::{Block, Feature, Kind, Shape};
+pub(super) use rotary::material;
 pub use rotary::Motion;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
