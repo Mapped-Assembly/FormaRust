@@ -185,6 +185,8 @@ struct Body {
     shape: Option<kernel::Solid>,
     #[serde(skip)]
     spatial: Option<spatial::Boundary>,
+    #[serde(skip)]
+    ruled: Option<spatial::Model>,
     boolean_result: Option<Value>,
     spline_step: bool,
     #[serde(skip)]
@@ -301,6 +303,7 @@ fn build(nodes: &[Node]) -> R<Scene> {
         let mut source = None;
         let mut shape = None;
         let mut spatial = None;
+        let mut ruled = None;
         let mut support = None;
         let mut patch = None;
         let mut program = None;
@@ -455,7 +458,16 @@ fn build(nodes: &[Node]) -> R<Scene> {
                 profile,
                 top,
                 height,
-            } => profiles::loft(get(profile)?, get(top)?, *height)?,
+            } => {
+                let rings = profiles::loft_rings(get(profile)?, get(top)?, *height)?;
+                if [profile, top]
+                    .iter()
+                    .all(|i| curves[*i].iter().all(|e| e.center.is_none()))
+                {
+                    ruled = spatial::Model::ruled(id, &rings[0], &rings[1]);
+                }
+                profiles::skin(&rings)?
+            }
             Kind::Revolve { profile, offset } => {
                 let p = get(profile)?;
                 if let Some(s) = kernel::ring(p, *offset)? {
@@ -472,7 +484,14 @@ fn build(nodes: &[Node]) -> R<Scene> {
                 dx,
                 dy,
                 bend,
-            } => profiles::sweep(get(profile)?, *height, *dx, *dy, *bend)?,
+            } => {
+                let base = get(profile)?;
+                if *bend == 0. && curves[profile].iter().all(|e| e.center.is_none()) {
+                    let top = base.iter().map(|&p| add(p, [*dx, *dy, *height])).collect();
+                    ruled = spatial::Model::ruled(id, base, &top);
+                }
+                profiles::sweep(base, *height, *dx, *dy, *bend)?
+            }
             Kind::Fillet {
                 body: n,
                 radius: r,
@@ -681,6 +700,14 @@ fn build(nodes: &[Node]) -> R<Scene> {
             let rotate = |p| map(frame, input.map(|u| dot(p, u)));
             p.align(BASIS.map(rotate), sub(mesh[0][0], rotate(anchor)));
         }
+        if let Some(model) = &mut ruled {
+            let rotate = |p| map(frame, input.map(|u| dot(p, u)));
+            let delta = sub(mesh[0][0], rotate(anchor));
+            for s in &mut model.surfaces {
+                s.origin = add(rotate(s.origin), delta);
+                s.axis = rotate(s.axis);
+            }
+        }
         if let Some(s) = spatial.as_mut() {
             let rotate = |p| map(frame, input.map(|u| dot(p, u)));
             s.align(BASIS.map(rotate), sub(mesh[0][0], rotate(anchor)));
@@ -778,6 +805,7 @@ fn build(nodes: &[Node]) -> R<Scene> {
         bodies.insert(
             id,
             Body {
+                ruled,
                 curved,
                 id,
                 support,

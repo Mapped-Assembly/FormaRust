@@ -233,7 +233,7 @@ pub(super) fn sweep(p: &Face, h: f64, dx: f64, dy: f64, bend: f64) -> R<Mesh> {
     }
     skin(&rings)
 }
-pub(super) fn loft(p: &Face, q: &Face, h: f64) -> R<Mesh> {
+pub(super) fn loft_rings(p: &Face, q: &Face, h: f64) -> R<[Face; 2]> {
     positive(h)?;
     // Match different vertex counts by splitting edges, retaining every corner.
     fn sample(p: &Face, t: f64) -> P {
@@ -274,7 +274,7 @@ pub(super) fn loft(p: &Face, q: &Face, h: f64) -> R<Mesh> {
                 .collect(),
         )?;
     }
-    skin(&[a, b])
+    Ok([a, b])
 }
 pub(super) fn revolve(p: &Face, offset: f64) -> R<Mesh> {
     if p.iter().any(|v| v[0] + offset < 0.) {

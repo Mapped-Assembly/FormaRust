@@ -38,6 +38,8 @@ function geometry(glb,m,name){
       }
     }
   }
+  if(name==='oblique')assert.ok(Math.abs(area-3808)<.002);
+  if(name==='taper')assert.ok(Math.abs(area-3820)<.002);
   if(name==='split')assert.ok(Math.abs(area-3750)<.001);
   if(name==='pocket')assert.ok(Math.abs(area-3800)<.001);
 }
@@ -57,6 +59,36 @@ for(const file of readdirSync(folder).filter(p=>p.endsWith('.forma.json')).sort(
   };
   try{
     const state=edit(doc,0,nodes);
+    if(name==='oblique'||name==='taper'){
+      const info=state.scene.bodies[0].boolean_result;
+      assert.equal(info.quality,'exact');
+      // Independent integrals through z=0..3. The taper scales as .9-.05z.
+      const cut=name==='oblique' ? 3*192 : 320*(.9**3-.75**3)/.15;
+      assert.ok(Math.abs(info.volume_mm3-(12000-cut))<1e-6);
+      if(name==='oblique'){
+        sample(.6,.6); // retained material inside the L's bounding box
+        removed(.6,.45);
+      }
+    }
+    if(name==='roof'){
+      // At y=0 the placed quadratic height is 1 + 3(1 - (x/16)^2).
+      const rim=16/Math.sqrt(3);
+      removed(.5+(rim-.001)/80,.5);
+      sample(.5+(rim+.001)/80,.5);
+    }
+    // Probe one micron to either side of a true edge, between mesh stations.
+    if(['chain','tilted','crossbore'].includes(name)){
+      const point=r=>{
+        const t=Math.PI/(name==='chain' ? 96 : 48);
+        const a=r*Math.cos(t),b=r*Math.sin(t);
+        if(name==='chain')return [.5+(a-19)/80,.5+b/50];
+        if(name==='tilted')return [.5+(13+2*a)/Math.sqrt(3)/80,.5+b/50];
+        return [Math.asin(a/20)/(2*Math.PI),.5+b/42];
+      };
+      removed(...point(5.999));
+      sample(...point(6.001));
+      stack(...point(6.001));
+    }
     const glb=bake(doc);
     const m=JSON.parse(new TextDecoder().decode(glb.slice(20,20+new DataView(glb.buffer).getUint32(12,true))));
     geometry(glb,m,name);
