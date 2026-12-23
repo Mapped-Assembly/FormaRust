@@ -1,0 +1,110 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": 1,
+      "feature": {
+        "kind": "path",
+        "x": -20,
+        "y": 0,
+        "closing": 0,
+        "segments": [
+          {
+            "angle": 0,
+            "length": 40,
+            "sweep": 0
+          },
+          {
+            "angle": 129.8055710922652,
+            "length": 31.240998703626623,
+            "sweep": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": 2,
+      "feature": {
+        "kind": "extrude",
+        "height": 60,
+        "profile": 1
+      },
+      "pose": {
+        "roll": 90,
+        "y": 30
+      }
+    },
+    {
+      "id": 3,
+      "feature": {
+        "kind": "path",
+        "x": -15,
+        "y": 0,
+        "closing": 0,
+        "segments": [
+          {
+            "angle": 0,
+            "length": 30,
+            "sweep": 0
+          },
+          {
+            "angle": 122.00538320808353,
+            "length": 28.30194339616981,
+            "sweep": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": 4,
+      "feature": {
+        "kind": "extrude",
+        "height": 60,
+        "profile": 3
+      },
+      "pose": {
+        "roll": 90,
+        "yaw": 90,
+        "x": -30
+      }
+    },
+    {
+      "id": 5,
+      "feature": {
+        "kind": "boolean",
+        "mode": "intersect",
+        "left": 2,
+        "right": 4,
+        "exact": true
+      }
+    },
+    {
+      "id": 6,
+      "feature": {
+        "kind": "fillet",
+        "body": 5,
+        "corner": 400000,
+        "radius": 1.5,
+        "network_radii": {
+          "edges": [
+            1.1,
+            1.2,
+            1.3,
+            1.4,
+            1.5,
+            1.6,
+            1.7,
+            1.8
+          ],
+          "vertices": [
+            1.5,
+            1.5,
+            1.5,
+            1.5,
+            1.5
+          ]
+        }
+      }
+    }
+  ]
+}

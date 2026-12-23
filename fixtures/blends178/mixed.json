@@ -1,0 +1,73 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": 1,
+      "feature": {
+        "kind": "rectangle",
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 30
+      }
+    },
+    {
+      "id": 2,
+      "feature": {
+        "kind": "rectangle",
+        "x": 0,
+        "y": 0,
+        "width": 30,
+        "height": 20
+      }
+    },
+    {
+      "id": 3,
+      "feature": {
+        "kind": "loft",
+        "profile": 1,
+        "top": 2,
+        "height": 20
+      },
+      "pose": {
+        "roll": 12,
+        "yaw": 21
+      }
+    },
+    {
+      "id": 4,
+      "feature": {
+        "kind": "fillet",
+        "body": 3,
+        "corner": 400000,
+        "radius": 2,
+        "network_radii": {
+          "edges": [
+            1.5,
+            2.2,
+            2.6,
+            1.7,
+            2.3,
+            1.9,
+            1.6,
+            2.1,
+            1.8,
+            2.4,
+            2.5,
+            2.0
+          ],
+          "vertices": [
+            1.85,
+            1.95,
+            2.05,
+            2.15,
+            2.25,
+            1.75,
+            2.35,
+            1.65
+          ]
+        }
+      }
+    }
+  ]
+}

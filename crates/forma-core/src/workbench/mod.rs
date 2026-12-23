@@ -123,7 +123,11 @@ enum Kind {
     },
     Fillet {
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        network_radii: Option<blend::NetworkRadii>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         axial_radii: Option<Vec<f64>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        lower_rim_radius: Option<f64>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         edge_ref: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -493,6 +497,7 @@ fn build(nodes: &[Node]) -> R<Scene> {
                     .all(|i| curves[*i].iter().all(|e| e.center.is_none()))
                 {
                     ruled = spatial::Model::ruled(id, &rings[0], &rings[1]);
+                    support = blend::SupportSet::loft(&rings);
                 }
                 if ruled.is_none() {
                     if let Some(m) =
@@ -556,7 +561,9 @@ fn build(nodes: &[Node]) -> R<Scene> {
             Kind::Fillet {
                 body: n,
                 radius: r,
+                network_radii,
                 axial_radii,
+                lower_rim_radius,
                 corner,
                 end_radius,
                 edge_ref,
@@ -575,12 +582,25 @@ fn build(nodes: &[Node]) -> R<Scene> {
                 let label = |e: String| format!("Edge {index} on #{n}: {e}");
                 frame = parent.frame;
                 used.insert(*n);
-                if axial_radii.is_some() && !blend::special(index) {
-                    return Err("Select a prism network for axial radii".into());
+                if network_radii.is_some() && index != blend::NETWORK {
+                    return Err(label(
+                        "Select a convex edge network for network radii".into(),
+                    ));
+                }
+                if (axial_radii.is_some() || lower_rim_radius.is_some()) && !blend::special(index) {
+                    return Err("Select a prism network for separate upright or rim radii".into());
                 }
                 if blend::special(index) || end != *r {
                     let (m, skin) = if blend::special(index) {
-                        blend::build(parent, index, *r, end, axial_radii.as_deref())
+                        blend::build(
+                            parent,
+                            index,
+                            *r,
+                            end,
+                            axial_radii.as_deref(),
+                            *lower_rim_radius,
+                            network_radii.as_ref(),
+                        )
                     } else {
                         spline::taper(
                             parent
@@ -613,7 +633,9 @@ fn build(nodes: &[Node]) -> R<Scene> {
                 corner,
                 edge_ref: None,
                 end_radius: None,
+                network_radii: None,
                 axial_radii: None,
+                lower_rim_radius: None,
             }
             | Kind::Chamfer {
                 body: n,
@@ -765,10 +787,12 @@ fn build(nodes: &[Node]) -> R<Scene> {
         if count > 100_000 || mesh.len() > 20_000 {
             return Err("Too many faces. Simplify the design".into());
         }
-        if matches!(node.feature, Kind::Loft { .. })
-            || spatial
-                .as_ref()
-                .is_some_and(|s| s.faces.iter().all(|f| f.surface.radius == 0.))
+        if let Some(boundary) = spatial
+            .as_ref()
+            .filter(|s| s.faces.iter().all(|f| f.surface.radius == 0.))
+        {
+            support = blend::SupportSet::planar_boundary(boundary);
+        } else if matches!(node.feature, Kind::Loft { .. })
             || shape.as_ref().is_some_and(|s| {
                 s.layers
                     .iter()
@@ -776,7 +800,7 @@ fn build(nodes: &[Node]) -> R<Scene> {
                     .all(|e| e.center.is_none())
             })
         {
-            support = blend::SupportSet::network(&mesh);
+            support = support.or_else(|| blend::SupportSet::network(&mesh));
         }
         let input = frame;
         let anchor = mesh[0][0];

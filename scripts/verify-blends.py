@@ -12,10 +12,10 @@ from typing import Any
 from playwright.sync_api import Page, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1] / "fixtures" / "blends178"
-CASES = ("boss", "variable", "bore", "junction", "corner", "rail",
+CASES = ("three-roofs", "tapered-l", "mixed", "pyramid", "boss", "variable", "bore", "junction", "corner", "rail",
          "oblique", "ring-chain", "rail-chain", "ridge", "valley",
          "network", "crown", "trough", "tee", "cross", "passage",
-         "equal-tee", "equal-cross", "reentrant", "loop", "split", "angled-tee")
+         "equal-tee", "equal-cross", "reentrant", "asymmetric", "loop", "split", "angled-tee")
 
 
 def pick_upper_rim(page: Page) -> None:
@@ -44,6 +44,7 @@ def exercise(html: Path, native: Path) -> dict[str, Any]:
         page.on("request", lambda r: failures.append(r.url) if r.url.startswith(("http", "ws")) else None)
         page.on("websocket", lambda ws: failures.append(ws.url))
         page.goto(html.resolve().as_uri())
+        page.wait_for_selector("#wb, #workbench")
         if not page.locator("#wb").count():
             page.click("#workbench")
 
@@ -93,9 +94,21 @@ def exercise(html: Path, native: Path) -> dict[str, Any]:
                     page.select_option("#wb-blend-pick", str(feature["corner"]))
                 assert int(page.input_value('[data-field="/feature/corner"]')) == feature["corner"], name
                 page.fill('[data-field="/feature/radius"]', str(feature["radius"]))
+                if "network_radii" in feature:
+                    page.check("#wb-variable")
+                    for group, radii in feature["network_radii"].items():
+                        for i, value in enumerate(radii):
+                            page.fill(f'[data-field="/feature/network_radii/{group}/{i}"]', str(value))
                 if "end_radius" in feature:
                     page.check("#wb-variable")
                     page.fill('[data-field="/feature/end_radius"]', str(feature["end_radius"]))
+                if "lower_rim_radius" in feature:
+                    page.check("#wb-split-rims")
+                    page.fill('[data-field="/feature/lower_rim_radius"]', str(feature["lower_rim_radius"]))
+                if "axial_radii" in feature:
+                    page.check("#wb-custom-uprights")
+                    for i, radius in enumerate(feature["axial_radii"]):
+                        page.fill(f'[data-field="/feature/axial_radii/{i}"]', str(radius))
                 apply()
             step = download("step", f"{name}.step").read_bytes()
             assert step == (native / f"{name}.step").read_bytes(), name
@@ -105,6 +118,40 @@ def exercise(html: Path, native: Path) -> dict[str, Any]:
             load(saved)
             assert download("step", "again.step").read_bytes() == step
             rows.append(dict(case=name, edge_ref=target, fillets=len(chain), native_step_bytes_match=True, reopened=True))
+            if name in ("mixed", "pyramid", "tapered-l"):
+                law = chain[0]["network_radii"]
+                for group, values in law.items():
+                    for i, radius in enumerate(values):
+                        selector = f'[data-field="/feature/network_radii/{group}/{i}"]'
+                        assert float(page.input_value(selector)) == radius
+                rev = page.inner_text("#wb-rev")
+                edge = '[data-field="/feature/network_radii/edges/0"]'
+                page.fill(edge, "80")
+                page.click("#wb-apply")
+                assert "Network edge 1" in page.inner_text("#wb-status.bad")
+                assert page.inner_text("#wb-rev") == rev
+                assert download("step", "rejected.step").read_bytes() == step
+                page.fill(edge, str(law["edges"][0]+.1))
+                apply()
+                updated = download("step", "recovered.step").read_bytes()
+                assert updated != step
+                page.click("#wb-undo")
+                assert download("step", "undo.step").read_bytes() == step
+                page.click("#wb-redo")
+                assert download("step", "redo.step").read_bytes() == updated
+            if name == "tapered-l":
+                page.fill('[data-field="/feature/network_radii/edges/13"]', "1.3")
+                apply()
+                page.fill('[data-field="/feature/network_radii/vertices/4"]', "1.4")
+                apply()
+                page.click('#wb-tree [data-id="3"]')
+                page.fill('[data-field="/feature/height"]', "18")
+                apply()
+                revised = download("step", "resized-loft.step").read_bytes()
+                design = download("save", "resized-loft.json")
+                assert key(design) == target
+                load(design)
+                assert download("step", "restored-loft.step").read_bytes() == revised
             if name == "boss":
                 rev = page.inner_text("#wb-rev")
                 page.fill('[data-field="/feature/radius"]', "13")

@@ -10,6 +10,7 @@ mod network;
 mod pipe;
 mod prism;
 mod rail;
+mod reflex;
 pub(crate) mod shell;
 mod turn;
 use shell::*;
@@ -17,10 +18,16 @@ const RIM: usize = 100_000;
 const BALL: usize = 200_000;
 const RAIL: usize = 300_000;
 
-const NETWORK: usize = 400_000;
+pub(super) const NETWORK: usize = 400_000;
 const PIPE: usize = 500_000;
 const FREE: usize = 600_000;
 
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct NetworkRadii {
+    edges: Vec<f64>,
+    vertices: Vec<f64>,
+}
 pub(super) struct SupportSet {
     pub frame: Solid,
     body: Source,
@@ -41,8 +48,36 @@ impl SupportSet {
             },
         }
     }
+    pub fn loft(rings: &[Face; 2]) -> Option<Self> {
+        reflex::Loft::read(rings).map(|n| Self::new(Source::Network(n)))
+    }
     pub fn network(mesh: &Mesh) -> Option<Self> {
         network::Network::read(mesh).map(|n| Self::new(Source::Network(n)))
+    }
+    pub fn planar_boundary(b: &spatial::Boundary) -> Option<Self> {
+        // A spatial preview contains arbitrary station splits. Read the
+        // analytic plane loops, so sampling density cannot change a pick.
+        if b.faces.iter().any(|f| f.surface.radius != 0.)
+            || b.edges
+                .iter()
+                .any(|e| !matches!(e.curve, spatial::Curve::Line))
+        {
+            return None;
+        }
+        let faces = b
+            .faces
+            .iter()
+            .map(|f| {
+                f.edges
+                    .iter()
+                    .map(|&(i, forward)| {
+                        let edge = &b.edges[i];
+                        b.points[if forward { edge.start } else { edge.end }]
+                    })
+                    .collect()
+            })
+            .collect();
+        Self::network(&faces)
     }
     pub fn pipe(a: &Body, b: &Body) -> Option<Self> {
         pipe::Joint::read(a, b).map(|j| Self::new(Source::Pipe(j)))
@@ -207,6 +242,17 @@ impl Picks {
 pub(super) fn resolve(body: &Body, index: usize, saved: Option<&str>) -> R<(usize, String)> {
     let refs = &body.blend_refs;
     let key = match saved {
+        // Older uniform networks stored counts alone. Upgrade their binding
+        // to the ordered support incidences before allowing local overrides.
+        Some(s)
+            if index == NETWORK
+                && s.split('/').count() == 4
+                && refs
+                    .get(&index)
+                    .is_some_and(|v| format!("{}/{v}", body.id).starts_with(&format!("{s}/"))) =>
+        {
+            format!("{}/{}", body.id, refs[&index])
+        }
         Some(s) => s.to_string(),
         None => format!(
             "{}/{}",
@@ -234,23 +280,28 @@ pub(super) fn build(
     r: f64,
     end: f64,
     radii: Option<&[f64]>,
+    lower: Option<f64>,
+    network_radii: Option<&NetworkRadii>,
 ) -> R<(Mesh, (Skin, Solid))> {
     positive(r)?;
     positive(end)?;
     if index == prism::ID {
         let s = body.shape.as_ref().ok_or("Missing prismatic supports")?;
-        let shell = prism::blend(s, r, end, radii)?;
+        let shell = prism::blend(s, r, [lower.unwrap_or(end), end], radii)?;
         return Ok((shell.mesh(s)?, (Skin::Blend(shell), s.clone())));
     }
-    if radii.is_some() {
-        return Err("Select a prism network for axial radii".into());
+    if radii.is_some() || lower.is_some() {
+        return Err("Select a prism network for separate upright or rim radii".into());
     }
     if (NETWORK..FREE).contains(&index) {
         let support = body.support.as_ref().ok_or("Missing blend supports")?;
         let shell = match &support.body {
             Source::Free(_) => return Err("Reselect the surface trim".into()),
             _ if r != end => return Err("Use one ball radius across a connected network".into()),
-            Source::Network(n) => n.blend(r)?,
+            Source::Network(n) => match network_radii {
+                Some(law) => n.mixed(law)?,
+                None => n.blend(r)?,
+            },
             Source::Pipe(j) => j.blend(r)?,
         };
         return Ok((

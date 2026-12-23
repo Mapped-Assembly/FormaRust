@@ -24,6 +24,8 @@ fn binding(doc: &Design) -> String {
 #[test]
 fn closed_sewn_rims_corners_and_rails() {
     for name in [
+        "three-roofs",
+        "tapered-l",
         "angled-tee",
         "equal-tee",
         "equal-cross",
@@ -78,7 +80,7 @@ fn closed_sewn_rims_corners_and_rails() {
         assert!(step.contains("RATIONAL_B_SPLINE_SURFACE") && step.contains("MANIFOLD_SOLID_BREP"));
         assert_eq!(
             step.contains("SPHERICAL_SURFACE"),
-            matches!(name, "corner" | "oblique" | "network")
+            matches!(name, "corner" | "oblique" | "network" | "tapered-l")
         );
         let mut restored = Design::default();
         load(&mut restored, saved(&doc)).unwrap();
@@ -329,6 +331,21 @@ fn four_incident_edges_share_one_spherical_patch() {
         layers: vec![],
     };
     shell.mesh(&stock).unwrap();
+    let mixed = network
+        .mixed(&NetworkRadii {
+            edges: (0..12).map(|i| 0.8 + i as f64 * 0.04).collect(),
+            vertices: vec![0.9, 1., 1.1, 1.2, 1.3, 1.4],
+        })
+        .unwrap();
+    assert_eq!(
+        mixed
+            .0
+            .iter()
+            .filter(|f| matches!(f.support, Support::Sphere { .. }) && f.edges.len() == 4)
+            .count(),
+        6
+    );
+    mixed.mesh(&stock).unwrap();
 }
 
 #[test]
@@ -396,4 +413,216 @@ fn acute_saddle_checks_the_longer_bisector_before_editing() {
     );
     assert_eq!(doc.revision, revision);
     assert_eq!(doc.step().unwrap(), step);
+}
+
+#[test]
+fn asymmetric_prism_edits_are_transactional() {
+    let mut doc = Design::default();
+    load(&mut doc, fixture("asymmetric")).unwrap();
+    let original = doc.step().unwrap();
+    let key = binding(&doc);
+    let revision = doc.revision;
+    assert_eq!(original.matches("SPHERICAL_SURFACE").count(), 1);
+    for (id, field, value) in [
+        (3, "lower_rim_radius", -1.),
+        (3, "lower_rim_radius", 3.),
+        (2, "height", 3.5),
+    ] {
+        apply(
+            &mut doc,
+            json!({"op":"set","id":id,"field":format!("/feature/{field}"),"value":value}),
+        )
+        .unwrap_err();
+        assert_eq!(doc.revision, revision);
+        assert_eq!(doc.step().unwrap(), original);
+    }
+    apply(
+        &mut doc,
+        json!({"op":"set","id":3,"field":"/feature/lower_rim_radius","value":2}),
+    )
+    .unwrap();
+    let equal = doc.step().unwrap();
+    assert_eq!(equal.matches("SPHERICAL_SURFACE").count(), 2);
+    apply(&mut doc, json!({"op":"undo"})).unwrap();
+    assert_eq!(doc.step().unwrap(), original);
+    apply(&mut doc, json!({"op":"redo"})).unwrap();
+    assert_eq!(doc.step().unwrap(), equal);
+    apply(
+        &mut doc,
+        json!({"op":"set","id":2,"field":"/feature/height","value":20}),
+    )
+    .unwrap();
+    assert_eq!(binding(&doc), key);
+}
+
+#[test]
+fn independent_network_controls_recover_and_reject_invalid_laws() {
+    let mut doc = Design::default();
+    load(&mut doc, fixture("mixed")).unwrap();
+    let key = binding(&doc);
+    let old = doc.step().unwrap();
+    for (field, value) in [
+        ("edges/3", json!(80.)),
+        ("vertices/0", json!(50.)),
+        ("edges/0", json!(0.)),
+    ] {
+        let rev = doc.revision;
+        let e=apply(&mut doc,json!({"op":"set","id":4,"field":format!("/feature/network_radii/{field}"),"value":value})).unwrap_err();
+        assert!(e.contains("Edge 400000"), "{e}");
+        assert_eq!(rev, doc.revision);
+        assert_eq!(doc.step().unwrap(), old);
+    }
+    apply(
+        &mut doc,
+        json!({"op":"set","id":4,"field":"/feature/network_radii/vertices/1","value":2.25}),
+    )
+    .unwrap();
+    let edited = doc.step().unwrap();
+    assert_ne!(edited, old);
+    apply(&mut doc, json!({"op":"undo"})).unwrap();
+    assert_eq!(doc.step().unwrap(), old);
+    apply(&mut doc, json!({"op":"redo"})).unwrap();
+    assert_eq!(doc.step().unwrap(), edited);
+    apply(
+        &mut doc,
+        json!({"op":"set","id":3,"field":"/feature/height","value":23}),
+    )
+    .unwrap();
+    assert_eq!(binding(&doc), key);
+    let mut wrong = saved(&doc);
+    wrong[3]["feature"]["network_radii"]["edges"] = json!([2.]);
+    assert!(load(&mut doc, wrong).unwrap_err().contains("count"));
+    let mut stale = saved(&doc);
+    stale[3]["feature"]["edge_ref"] = json!(format!("{key}.1"));
+    assert!(load(&mut doc, stale).unwrap_err().contains("Reselect"));
+}
+
+#[test]
+fn mixed_network_splits_non_tangent_four_way_corner() {
+    // Shear only the upper apex. Some equatorial vertices can no longer
+    // support a single ball tangent to all four inclined faces.
+    let mut faces = vec![];
+    for i in 0..8 {
+        let top = if i & 4 == 0 {
+            [3., 1., 10.]
+        } else {
+            [0., 0., -10.]
+        };
+        faces.push(vec![
+            mul(BASIS[0], if i & 1 == 0 { 10. } else { -10. }),
+            mul(BASIS[1], if i & 2 == 0 { 10. } else { -10. }),
+            top,
+        ]);
+    }
+    let network = network::Network::read(&faces).unwrap();
+    let result = network.mixed(&NetworkRadii {
+        edges: vec![1.; 12],
+        vertices: vec![1.; 6],
+    });
+    let shell = result.unwrap();
+    let count = shell
+        .0
+        .iter()
+        .filter(|p| matches!(p.support, Support::Sphere { .. }))
+        .count();
+    assert!(count > 6 && count <= 12);
+    shell
+        .mesh(&Solid {
+            origin: [0.; 3],
+            axes: BASIS,
+            layers: vec![],
+        })
+        .unwrap();
+}
+
+#[test]
+fn old_uniform_network_keys_upgrade_without_geometry_changes() {
+    let mut doc = Design::default();
+    load(&mut doc, fixture("network")).unwrap();
+    let step = doc.step().unwrap();
+    let key = binding(&doc);
+    let mut legacy = saved(&doc);
+    legacy[3]["feature"]["edge_ref"] = json!("3/network/6/12");
+    load(&mut doc, legacy).unwrap();
+    assert_eq!(binding(&doc), key);
+    assert_eq!(doc.step().unwrap(), step);
+}
+
+#[test]
+fn tapered_reflex_network_keeps_its_vertex_and_rejects_overrun() {
+    let mut doc = Design::default();
+    load(&mut doc, fixture("tapered-l")).unwrap();
+    let key = binding(&doc);
+    assert!(key.contains("/reflex/"));
+    let before = doc.step().unwrap();
+    let revision = doc.revision;
+    // The fourth and fifth walls meet on edge 14 in support-pair order.
+    let bad = apply(
+        &mut doc,
+        json!({"op":"set","id":4,"field":"/feature/network_radii/edges/13","value":45}),
+    )
+    .unwrap_err();
+    assert!(bad.contains("Network edge 14"), "{bad}");
+    assert_eq!(doc.revision, revision);
+    assert_eq!(doc.step().unwrap(), before);
+    for (id, field, value) in [
+        (4, "network_radii/edges/13", 1.3),
+        (4, "network_radii/vertices/4", 1.4),
+        (3, "height", 18.),
+    ] {
+        apply(
+            &mut doc,
+            json!({"op":"set","id":id,"field":format!("/feature/{field}"),"value":value}),
+        )
+        .unwrap();
+        assert_eq!(binding(&doc), key);
+    }
+    let updated = doc.step().unwrap();
+    assert_ne!(updated, before);
+    let mut restored = Design::default();
+    load(&mut restored, saved(&doc)).unwrap();
+    assert_eq!(restored.step().unwrap(), updated);
+}
+
+#[test]
+fn freeform_network_binds_real_owners() {
+    let mut doc = Design::default();
+    load(&mut doc, fixture("three-roofs")).unwrap();
+    let nodes = saved(&doc);
+    assert!(nodes[5]["feature"]["edge_ref"]
+        .as_str()
+        .unwrap()
+        .ends_with("/1/4"));
+    assert!(binding(&doc).ends_with("/4/2"));
+    let step = doc.step().unwrap();
+    let mut stale = nodes;
+    stale[3]["id"] = json!(44);
+    stale[4]["feature"]["right"] = json!(44);
+    assert!(load(&mut doc, stale).unwrap_err().contains("Reselect"));
+    assert_eq!(doc.step().unwrap(), step);
+}
+
+#[test]
+fn rounding_neighbors_do_not_hide_open_or_duplicate_faces() {
+    let stock = Solid {
+        origin: [0.; 3],
+        axes: BASIS,
+        layers: vec![],
+    };
+    let build = |gap: f64, duplicate: bool| {
+        let [x, y, z] = BASIS;
+        let p = [5e-9 - 1e-13, 0., 0.];
+        let mut shell = Shell::default();
+        shell.polygon(&[p, y, x], mul(z, -1.));
+        shell.polygon(&[p, x, z], mul(y, -1.));
+        shell.polygon(&[add(p, [gap, 0., 0.]), z, y], mul(x, -1.));
+        shell.polygon(&[x, y, z], [1.; 3]);
+        if duplicate {
+            shell.polygon(&[x, y, z], [1.; 3]);
+        }
+        shell.mesh(&stock)
+    };
+    assert!(build(2e-13, false).is_ok());
+    assert!(build(2e-8, false).unwrap_err().contains("Open blend seam"));
+    assert!(build(0., true).unwrap_err().contains("overlapping"));
 }

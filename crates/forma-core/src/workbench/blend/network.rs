@@ -4,8 +4,10 @@
 use super::*;
 
 pub(super) struct Network {
-    planes: Vec<(P, f64)>,
-    edges: Vec<(P, P)>,
+    pub(super) planes: Vec<(P, f64)>,
+    pub(super) edges: Vec<(P, P)>,
+    pub(super) vertices: Vec<P>,
+    pub(super) loft: Option<reflex::Loft>,
 }
 fn ordered(points: &mut [P], n: P) {
     let c = mul(
@@ -78,15 +80,57 @@ impl Network {
         if vertices.len() + planes.len() != edges.len() + 2 {
             return None;
         }
-        Some(Self { planes, edges })
+        Some(Self {
+            planes,
+            edges,
+            vertices,
+            loft: None,
+        })
+    }
+    pub(super) fn mask(&self, p: P) -> u32 {
+        if let Some(loft) = &self.loft {
+            return loft.masks[self.vertices.iter().position(|&v| v == p).unwrap()];
+        }
+        self.planes
+            .iter()
+            .enumerate()
+            .fold(0, |mask, (i, &(n, h))| {
+                if (dot(n, p) - h).abs() < EPS {
+                    mask | 1 << i
+                } else {
+                    mask
+                }
+            })
     }
     pub fn targets(&self, stock: &Solid, picks: &mut Picks) {
-        let key = format!("network/{}/{}", self.planes.len(), self.edges.len());
+        let topology = self
+            .vertices
+            .iter()
+            .map(|&v| format!("{:x}", self.mask(v)))
+            .collect::<Vec<_>>()
+            .join(".");
+        let key = format!(
+            "network/{}/{}/{}",
+            self.planes.len(),
+            self.edges.len(),
+            topology
+        );
+        let key = if let Some(loft) = &self.loft {
+            format!("{key}/reflex/{:?}", loft.reflex)
+        } else {
+            key
+        };
         for &(p, q) in &self.edges {
             picks.push(NETWORK, key.clone(), &[stock.world(p), stock.world(q)])
         }
     }
     pub fn blend(&self, r: f64) -> R<Shell> {
+        if self.loft.is_some() {
+            return self.mixed(&NetworkRadii {
+                edges: vec![r; self.edges.len()],
+                vertices: vec![r; self.vertices.len()],
+            });
+        }
         let planes = &self.planes;
         let bad = "Offset collapses a face or edge in the corner network";
         let mut centers = vec![];
@@ -173,6 +217,254 @@ impl Network {
                     reference: mul(mid, -1.),
                 },
             });
+        }
+        Ok(shell)
+    }
+}
+
+// Independent vertex balls and edge sections. Work in the local support
+// frame, before applying any rigid placement of the source feature.
+impl Network {
+    /// Intersect the inward half-spaces incident at a vertex. The dual
+    /// normal polygon may subdivide into multiple spherical patches. An
+    /// interior diagonal contributes a short cylinder, never a new pick.
+    fn junction(
+        &self,
+        v: P,
+        radius: f64,
+        shell: &mut Shell,
+        faces: &mut [Vec<Rail>],
+    ) -> R<BTreeMap<u32, P>> {
+        let mask = self.mask(v);
+        let ids: Vec<_> = (0..self.planes.len())
+            .filter(|i| mask & (1 << i) != 0)
+            .collect();
+        let mut centers = BTreeMap::<u32, P>::new();
+        for (i, &ai) in ids.iter().enumerate() {
+            let a = self.planes[ai].0;
+            for (j, &bi) in ids[..i].iter().enumerate() {
+                let b = self.planes[bi].0;
+                for &ci in &ids[..j] {
+                    let c = self.planes[ci].0;
+                    let det = dot(a, cross(b, c));
+                    if det.abs() < 1e-9 {
+                        continue;
+                    }
+                    let shift = mul(
+                        add(cross(a, b), add(cross(b, c), cross(c, a))),
+                        -radius / det,
+                    );
+                    let point = add(v, shift);
+                    let mut active = 0u32;
+                    for &id in &ids {
+                        let gap = dot(self.planes[id].0, shift) + radius;
+                        if gap > 1e-9 {
+                            active = 0;
+                            break;
+                        }
+                        if gap.abs() < 1e-9 {
+                            active |= 1 << id
+                        }
+                    }
+                    if active.count_ones() < 3 {
+                        continue;
+                    }
+                    if self.loft.is_none()
+                        && self.planes.iter().enumerate().any(|(k, &(n, h))| {
+                            mask & (1 << k) == 0 && h - dot(n, point) - radius <= EPS
+                        })
+                    {
+                        return Err("Junction ball collides with another face".into());
+                    }
+                    if centers
+                        .get(&active)
+                        .is_some_and(|&q| norm(sub(q, point)) > EPS)
+                    {
+                        return Err("Ill-conditioned corner supports".into());
+                    }
+                    centers.entry(active).or_insert(point);
+                }
+            }
+        }
+        let mut boundary = BTreeMap::new();
+        let mut bridges = 0;
+        for (active, center) in centers {
+            let polar = unit(sub(v, center));
+            let mut ns: Vec<_> = ids
+                .iter()
+                .filter(|&&i| active & (1 << i) != 0)
+                .map(|&i| self.planes[i].0)
+                .collect();
+            // The polar axis orders normals on their small circle, but
+            // can fall outside an obtuse spherical triangle. Use the
+            // interior normal sum for winding and the STEP chart.
+            ordered(&mut ns, polar);
+            let mid = unit(ns.iter().copied().fold([0.; 3], add));
+            let mut edges = vec![];
+            for (&a, &b) in ns.iter().zip(ns.iter().cycle().skip(1)) {
+                if dot(cross(a, b), mid) <= EPS {
+                    return Err("Ambiguous corner cycle".into());
+                }
+                let id = |n| {
+                    ids.iter()
+                        .copied()
+                        .find(|&i| self.planes[i].0 == n)
+                        .unwrap()
+                };
+                let (i, j) = (id(a), id(b));
+                let pair = (1 << i) | (1 << j);
+                let arc = corner::circle(center, radius, a, b);
+                if let Some(other) = boundary.remove(&pair) {
+                    if norm(sub(center, other)) <= EPS {
+                        return Err("Collapsed junction bridge".into());
+                    }
+                    let prev = corner::circle(other, radius, a, b);
+                    faces[i].push(line(xyz(prev[0]), xyz(arc[0])));
+                    faces[j].push(line(xyz(prev[2]), xyz(arc[2])));
+                    shell.patch(vec![prev, arc.clone()], add(a, b));
+                    bridges += 1;
+                } else {
+                    boundary.insert(pair, center);
+                }
+                edges.push(arc);
+            }
+            shell.0.push(Piece {
+                edges,
+                support: Support::Sphere {
+                    center,
+                    radius,
+                    axis: unit(cross(mid, ns[0])),
+                    reference: mul(mid, -1.),
+                },
+            });
+        }
+        if boundary.len() != ids.len() || bridges + 3 > ids.len() {
+            return Err("Incomplete junction fan".into());
+        }
+        Ok(boundary)
+    }
+    pub fn mixed(&self, law: &NetworkRadii) -> R<Shell> {
+        if self.edges.len() != law.edges.len() || self.vertices.len() != law.vertices.len() {
+            return Err("Network radius count changed. Reselect the network".into());
+        }
+        let mut shell = Shell::default();
+        let mut faces = vec![Vec::<Rail>::new(); self.planes.len()];
+        let mut centers = vec![BTreeMap::new(); self.vertices.len()];
+        for &r in law.edges.iter().chain(&law.vertices) {
+            positive(r)?;
+        }
+        self.inside_edges(law, &mut shell, &mut faces, &mut centers)?;
+        for (i, (&v, &r)) in self.vertices.iter().zip(&law.vertices).enumerate() {
+            if !centers[i].is_empty() {
+                continue;
+            }
+            centers[i] = self
+                .junction(v, r, &mut shell, &mut faces)
+                .map_err(|e| format!("Vertex {}: {e}", i + 1))?;
+            if let Some(loft) = &self.loft {
+                if centers[i]
+                    .values()
+                    .any(|&q| norm(sub(q, v)) >= 0.5 * loft.clearance)
+                {
+                    return Err(format!("Vertex {}: Corner exceeds local clearance", i + 1));
+                }
+            }
+        }
+        let origin = mul(
+            self.vertices.iter().copied().fold([0.; 3], add),
+            1. / self.vertices.len() as f64,
+        );
+
+        let vertex = |p| self.vertices.iter().position(|&q| p == q).unwrap();
+        for (k, &(p, q)) in self.edges.iter().enumerate() {
+            let err = |msg: &str| format!("Network edge {}: {msg}", k + 1);
+            let r = law.edges[k];
+            positive(r).map_err(|e| err(&e))?;
+            let pair = self.mask(p) & self.mask(q);
+            let ids: Vec<_> = (0..faces.len()).filter(|i| pair & (1 << i) != 0).collect();
+            let &[i, j] = ids.as_slice() else {
+                return Err(err("Ambiguous support pair"));
+            };
+            let (a, b) = (self.planes[i].0, self.planes[j].0);
+            let axis = unit(sub(q, p));
+            let bis = mul(add(a, b), 1. / (1. + dot(a, b)));
+            let (u, v) = (vertex(p), vertex(q));
+            if self
+                .loft
+                .as_ref()
+                .is_some_and(|loft| loft.reflex.contains(&u) && v == u + self.vertices.len() / 2)
+            {
+                continue;
+            }
+            let (ru, rv) = (law.vertices[u], law.vertices[v]);
+            let center = |idx: usize| {
+                centers[idx]
+                    .get(&pair)
+                    .copied()
+                    .ok_or_else(|| err("Missing junction contact"))
+            };
+            let start = add(center(u)?, mul(bis, ru));
+            let end = add(center(v)?, mul(bis, rv));
+            let length = dot(sub(end, start), axis);
+            if length <= EPS || dot(sub(start, p), axis) < -EPS || dot(sub(q, end), axis) < -EPS {
+                return Err(err("Corner setbacks overlap or leave the edge"));
+            }
+            // A circular strip at station s has outward normal proportional
+            // to n + (n·bis-1) r'(s) axis. Bound its radial dot product
+            // from below over the whole span, including both cubic ramps.
+            let clearance = dot(sub(p, origin), a).min(dot(sub(p, origin), b));
+            let reach = dot(sub(start, origin), axis)
+                .abs()
+                .max(dot(sub(end, origin), axis).abs());
+            let slope = 4.5 * (r - ru).abs().max((r - rv).abs()) / length;
+            if let Some(loft) = &self.loft {
+                if (norm(bis) - 1.).max(norm(sub(bis, a))) * r.max(ru).max(rv)
+                    >= 0.5 * loft.clearance
+                {
+                    return Err(err("Radius exceeds loft clearance"));
+                }
+            } else if clearance <= (norm(bis) - 1.) * (r.max(ru).max(rv) + slope * reach) + EPS {
+                return Err(err("Radius transition may fold across a neighboring face"));
+            }
+            // Exact cubic smoothstep shoulders have zero end slope. The
+            // central third is an exact cylinder at the requested radius.
+            let spans: [&[f64]; 3] = [&[ru, ru, r, r], &[r, r], &[r, r, rv, rv]];
+            for (segment, values) in spans.iter().enumerate() {
+                let mut net = vec![];
+                for (m, &radius) in values.iter().enumerate() {
+                    let t = (segment as f64 + m as f64 / (values.len() - 1) as f64) / 3.;
+                    let apex = add(start, mul(sub(end, start), t));
+                    let row = corner::circle(sub(apex, mul(bis, radius)), radius, a, b);
+                    if self.loft.is_none()
+                        && row
+                            .iter()
+                            .any(|&pt| self.planes.iter().any(|&(n, h)| dot(n, xyz(pt)) > h + EPS))
+                    {
+                        return Err(err("Trim crosses another support"));
+                    }
+                    net.push(row);
+                }
+                faces[i].push(net.iter().map(|row| row[0]).collect());
+                faces[j].push(net.iter().map(|row| row[2]).collect());
+                shell.patch(net, add(a, b));
+            }
+        }
+        for (mut rails, &(n, _)) in faces.into_iter().zip(&self.planes) {
+            let mut cycle = vec![rails.pop().ok_or("Missing contact curve")?];
+            while !rails.is_empty() {
+                let end = xyz(*cycle.last().unwrap().last().unwrap());
+                let close = |&p: &Pole| norm(sub(xyz(p), end)) < EPS;
+                let i = rails
+                    .iter()
+                    .position(|e| close(&e[0]) || close(e.last().unwrap()))
+                    .ok_or("Disconnected contact curves")?;
+                let mut rail = rails.swap_remove(i);
+                if !close(&rail[0]) {
+                    rail.reverse()
+                }
+                cycle.push(rail);
+            }
+            shell.plane(cycle, n);
         }
         Ok(shell)
     }

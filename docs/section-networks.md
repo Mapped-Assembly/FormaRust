@@ -23,8 +23,10 @@ vertical flux. See [surface recipes](surface-recipes.md) for mesh limits.
 For a prism network fillet (corner 400001), optional `axial_radii` replaces
 the uniform axial value with one radius per vertex in the kernel's
 counterclockwise profile order, starting at the start of the first edge.
-The common rim radius is `end_radius`, defaulting to `radius`. Each axial
-radius must be at least as large as the rim. Matching convex radii make
+Both rims inherit `end_radius`, which defaults to `radius`. Set
+`lower_rim_radius` to override the bottom. Their sum must be smaller than
+the extrusion height. Each convex axial radius must accommodate both rims.
+Concave arcs grow during the inset and can start smaller. Matching convex radii make
 spherical corners. Other corners use toroidal transitions. Both adjacent
 trims must fit on each original edge. Reselect after changing the order of
 vertices, since array entries are positional. This applies to a single

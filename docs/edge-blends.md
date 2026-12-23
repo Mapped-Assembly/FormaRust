@@ -25,6 +25,10 @@ fillet on a rim or spline result to see the remaining sharp edges.
 | rail-chain | Two spans joined at the mid-knot. The near edge varies from 2 to 6 mm and the far edge from 4 to 2 mm. |
 | ridge | Intersect two spline roofs. Blend the curved intersection by 2–4 mm, then trim both outer rails. |
 | valley | Union the same roofs and use the same three laws. The concave center blend adds material. |
+| pyramid | Intersect 60 mm triangular extrusions at right angles. Their 40 × 30 mm base tapers to a point 24 mm high. Eight distinct edge radii join five nominal 1.5 mm junctions. Expect six ball patches and one extra cylindrical bridge. |
+| tapered-l | Loft the L to 80% scale over 16 mm. Use 1.2 mm on all 18 edges and 1.5 mm at all 12 vertices. Check both rolling transitions where the inclined inside cylinder meets the rims. |
+| three-roofs | Union two opposing parabolic roofs and add a third curved roof between them. Round the first seam from 2 to 3 mm and the second from 3 to 4 mm. Verify the original face IDs on both trims. |
+| mixed | Use the rotated tapered loft with twelve independent edge radii (1.5–2.6 mm) and eight independent junction radii (1.65–2.35 mm). Verify all 36 round strips and eight corner balls. |
 | network | Loft from 40 × 30 to 30 × 20 mm over 20 mm. Round all twelve edges by 2 mm. Expect six planar flanks, twelve cylindrical strips and eight spherical corners. |
 | crown | Intersect two doubly curved cubic-by-quadratic roofs. Section radii run from 2 to 4 mm. |
 | trough | Union the same two curved supports. The 2–4 mm blend adds material. |
@@ -34,6 +38,7 @@ fillet on a rim or spline result to see the remaining sharp edges.
 | equal-tee | Two perpendicular cylinders of radius 12 mm meet at the middle of a 50 mm trunk. The 2 mm saddle terminates at two tangent points. |
 | angled-tee | Tilt the same tee to 60°. The longer contact reaches 14√3 mm along the trunk. A 3 mm radius overruns the 25 mm clearance. |
 | equal-cross | Extend the same branch through both sides of the trunk. All four half-ellipse contacts meet at the tangent points. |
+| asymmetric | On the reentrant L profile, set the six upright radii to 2, 3, 4, 5, 1 and 4 mm. Use a 2 mm upper rim and a 1.5 mm lower rim. Only the first upper corner becomes spherical. |
 | reentrant | Extrude an L by 16 mm. Round the upright edges by 4 mm and the rims by 2 mm, including the concave corner. A 5 mm rim must fail. |
 | loop | Union two quadratic roofs over a 40 mm square. Round their closed circular intersection with a 2 mm section radius. |
 | split | Round two disconnected crossings by 2 and 3 mm. Reversing selection order preserves the STEP geometry. |
@@ -123,12 +128,66 @@ vertices with four incident edges. A topology change or collapsed offset
 face requires a smaller radius. Triangulation diagonals never form part
 of the selected graph.
 
+Enable **Individual edges and junctions** on a convex planar network or a supported concave loft.
+Pick a highlighted edge to focus its field. In the version 1 fillet with
+`corner: 400000`, `network_radii.edges` supplies the middle radius on each
+edge. `network_radii.vertices` supplies a tangent ball radius at each original
+vertex. Both arrays are required together. The default radius initializes
+the arrays and is used again when the overrides are turned off.
+The saved reference records the ordered sets of incident planes as hex
+bit masks. Edges follow support pairs ordered by larger index, then smaller
+index. Reloading a legacy uniform network upgrades its count-only reference.
+A changed incidence sequence requires reselection.
+
+Each end of an edge is set back to its vertex ball contact plane. The
+middle third of the remaining length is cylindrical. The outer thirds use
+the cubic law `a + (b-a) * t² * (3-2t)` between radii a and b.
+Cross sections normal to the original edge stay circular. The zero end
+slopes give a shared tangent plane at both seams. These are section radii,
+not the minimum principal radius of curvature along the transition.
+
+The independent check integrates the change in wedge area along each
+strip. For the rectangular pyramid it starts from the exact inset body,
+a roof with a short ridge, and adds the ball dilation before correcting
+the eight original edges. The ridge stays at the junction radius.
+
+A non-simple vertex can have several feasible intersections of its local
+offset planes. Each contributes a spherical patch. A shared internal pair
+of planes contributes a short cylindrical connection between patches.
+These internal connections do not become authoring targets. Colliding
+setbacks, ambiguous contacts and potentially folding transitions fail
+before the editor commits a new revision.
+
+### Concave lofts and curved seams
+
+For a straight-sided loft with corresponding parallel profile segments,
+the network keeps the bottom vertices in sketch order followed by the
+upper vertices. The reference also records the inward turns. Each inside
+upright keeps its assigned radius along its axis. The junction values at
+its ends set the radii of the rolling rims. Offsetting the inclined
+cylinder and the cap gives an elliptical path for the rolling center.
+A rational surface of degrees two and six joins the two adjacent rim
+strips, the cylinder and the cap. The independent check integrates a
+parallel body with the rounded inside included, then accounts for the
+changing edge radii.
+
+For a chain of unions or a chain of intersections on coincident
+rectangular domains, the freeform solver retains the original NURBS
+graphs. Each section uses the highest graph for unions or the lowest
+for intersections. The solver checks the order of the exposed graphs,
+solves each switch between them and binds the trim to the two source IDs.
+Changing the source of a trim requires reselection. The independent
+three-roof check integrates circular contacts in transverse sections
+and checks their positions and tangent planes against all three equations.
+
 Use **Uprights and rims** on a straight polygon extrusion, including
 concave profiles. The main radius rounds the upright edges. Enable
-**Separate rim radius** to set a smaller radius on the top and bottom
-edges. In version 1 design JSON the target is `400001`, `radius` is the
-upright radius and `end_radius` is the rim radius. The kernel validates
-the inward offset before sewing the planar caps, cylinder strips and
+**Separate rim radius** to size both rims. Enable **Different lower rim**
+to override the bottom and **Individual uprights** to edit each vertex.
+In version 1 design JSON the target is `400001`, `radius` is the default
+upright radius, and `axial_radii` replaces it in profile order.
+Both rims inherit `end_radius` unless `lower_rim_radius` overrides the bottom.
+The kernel validates each inward offset before sewing the planar caps, cylinder strips and
 toroidal corners. At equal radii the convex corners become spheres.
 
 ### Selection and recovery
@@ -167,16 +226,23 @@ that move individual features will require a new selection.
 ### Current boundaries
 
 Circular rim chains need coaxial stock with a single material interval
-per layer. The freeform solver accepts two height graphs in a common
+per layer. The freeform solver accepts up to five height graphs in a common
 rectangular domain with one to four consistently ordered transverse
-crossings. Closed contours must be star-shaped about the footprint
+crossings. Extending a chain requires an existing supported graph trim
+and one new roof. Sampling can miss narrow changes between stations.
+Three surfaces meeting at a single trim point, branches and changes in
+the order of exposed surfaces are outside this construction. Closed contours must be star-shaped about the footprint
 center. A crossing that forks, turns tangent, disappears or crosses an
 outer boundary within the sweep needs a different decomposition. Folded
 sheet pairs remain outside this solver. Equal-diameter pipe axes must
 intersect. Convex planar networks support at most 32 planes
-and one radius. The two-radius option requires an uncut single polygon
-extrusion with at most 32 edges. Independently chosen per-edge radii on
-general concave solids remain open under #178.
+with a common radius or independent network radii. The display budget is
+20,000 triangles per body. The conservative transition check may reject
+a feasible but very steep change. The separate rim option requires an uncut single polygon
+extrusion with at most 32 edges. The concave loft path requires 4–30
+straight segments, upright axial direction cosine of at least 0.5, and
+enough space for each local trim within half the estimated clearance.
+General concave solids remain open under #178.
 A deep valley may be rejected if the end cap cannot be triangulated
 from its center without overlap. Keep the JSON design for
 editing. The workbench STEP importer does not yet reconstruct these general
