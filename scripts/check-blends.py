@@ -20,7 +20,7 @@ from OCP.TopExp import TopExp_Explorer
 from OCP.TopoDS import TopoDS
 from OCP.gp import gp_Pnt, gp_Vec
 
-CASES = ("fork", "notch", "plinth", "cross-crest", "cross-valley", "terrace", "duo", "boss", "variable", "bore", "junction", "corner", "rail",
+CASES = ("rational-fork", "fork", "notch", "plinth", "cross-crest", "cross-valley", "terrace", "duo", "boss", "variable", "bore", "junction", "corner", "rail",
          "oblique", "ring-chain", "rail-chain", "ridge", "valley",
          "network", "mixed", "pyramid", "tapered-l", "three-roofs", "crown", "trough", "tee", "cross", "passage",
          "equal-tee", "equal-cross", "angled-tee", "reentrant", "asymmetric", "loop", "split")
@@ -458,10 +458,29 @@ def joined_volume(name: str) -> float:
     return total
 
 
+def fork_height(i: int, x: complex, y: complex) -> complex:
+    """Evaluate expanded Bernstein polynomials independently of the CAD kernel."""
+    if i == 0:
+        return 20+.005*x*x+.0025*y*y-.4*x-.3*y
+    if i == 1:
+        return 20+.005*x*x+.0025*y*y+.4*x-.3*y+.6*((20+x)*(20-y)/1600)**2
+    # Invert the XY contraction due to the raised center pole weight.
+    d = 1.
+    for _ in range(8):
+        a,b = x*d,y*d
+        w = (1-(a/20)**2)*(1-(b/20)**2)/4
+        d = 1+.0005*w
+    return (20+.005*a*a+.0025*b*b+.3*b+(.9+.0005*17.9)*w+.25*((20-a)*(20+b)/1600)**2)/d
+
+
 def volume(name: str) -> float:
     """Integrate the removed or added quarter-round sections analytically."""
     if name in ("cross-crest", "cross-valley"):
         return grid_volume(1 if name == "cross-valley" else -1)
+    if name == "rational-fork":
+        # Independent integration of z*dA using complex-step roof gradients
+        # and equal-offset contact points. Orders 18 and 24 agree to 1e-9.
+        return 42484.4876245334
     if name == "fork":
         # Projected triangle integration of the exact three quadratic sectors,
         # offset-section arcs and inward unit ball. Richardson estimates with
@@ -571,7 +590,46 @@ def check(path: Path, name: str) -> dict[str, Any]:
     splines = [s for s in surfaces if s.GetType() == GeomAbs_BSplineSurface]
     errors: list[float] = []
     tangency: list[float] = []
-    if name == "fork":
+    if name == "rational-fork":
+        ball, = (s.Sphere() for s in surfaces if s.GetType() == GeomAbs_Sphere)
+        errors.append(abs(ball.Radius()-1.2))
+        center = gp_Pnt(-.050815024912, -.216072463075, 21.428678130402)
+        errors.append(ball.Location().Distance(center))
+        # Initial section normals from the three independent sphere contacts.
+        arms = {
+            (0,1): (.85, (0,-1,0), (-.00473158228,-.956568278884,.291469964082)),
+            (1,2): (1.45, (1,0,0), (.818149101346,.550902779693,.164736684723)),
+            (0,2): (1.85, (-1,0,0), (-.820650543916,.546545531787,.166795283068)),
+        }
+        stations = {key: [] for key in arms}
+        for strip in splines:
+            if strip.UDegree() != 6 or strip.VDegree() != 2:
+                continue
+            for i in range(13):
+                u = i/12
+                pts = [strip.Value(u, v) for v in (0., .5, 1.)]
+                owners = []
+                for v in (0., 1.):
+                    point, normal = sample(strip, u, v)
+                    x, y, z = point.Coord()
+                    owner = max(range(3), key=lambda j: fork_height(j,x,y).real)
+                    owners.append(owner)
+                    errors.append(abs(z-fork_height(owner,x,y)))
+                    dx = fork_height(owner,x+1e-20j,y).imag*1e20
+                    dy = fork_height(owner,x,y+1e-20j).imag*1e20
+                    target = gp_Vec(-dx, -dy, 1.).Normalized()
+                    tangency.append(normal.Crossed(target).Magnitude())
+                key = tuple(sorted(owners))
+                end, wall, start = arms[key]
+                # Recover the sweep parameter from the section plane itself.
+                axis = gp_Vec(pts[0],pts[1]).Crossed(gp_Vec(pts[0],pts[2])).Normalized()
+                a = axis.Crossed(gp_Vec(*start)).Magnitude()
+                b = axis.Crossed(gp_Vec(*wall)).Magnitude()
+                t = a/(a+b)
+                stations[key].append(t)
+                errors.append(abs(section_radius(*pts)-(1.2+(end-1.2)*t*t*(3-2*t))))
+        assert all(ts and min(ts)<TOL and max(ts)>1-TOL for ts in stations.values())
+    elif name == "fork":
         ball, = (s.Sphere() for s in surfaces if s.GetType() == GeomAbs_Sphere)
         errors.append(abs(ball.Radius()-1))
         errors.append(ball.Location().Distance(gp_Pnt(0, .123793539672, 21.081593169847)))
@@ -1019,7 +1077,7 @@ def check(path: Path, name: str) -> dict[str, Any]:
                     if j in (0, 8):
                         target = gp_Vec(0, 0, 1) if abs(z-base) < TOL else gp_Vec(x/rho, y/rho, 0)
                         tangency.append(normal.Crossed(target).Magnitude())
-    tolerance = 2e-6 if name in ("fork", "three-roofs", "crown", "trough", "tee", "cross", "passage", "equal-tee", "equal-cross", "angled-tee", "loop", "split") else TOL
+    tolerance = 2e-6 if name in ("rational-fork", "fork", "three-roofs", "crown", "trough", "tee", "cross", "passage", "equal-tee", "equal-cross", "angled-tee", "loop", "split") else TOL
     assert all(math.isfinite(x) and x < tolerance for x in errors+tangency), (name, max(errors), max(tangency))
     return dict(case=name, valid_solid=True, self_intersection_check=True, faces=len(surfaces),
                 volume_mm3=props.Mass(), relative_volume_error=relative,

@@ -21,6 +21,11 @@ impl Roof<'_> {
         Ok(self.jet(p)?.0)
     }
 
+    fn links(self, p: P, q: P, bands: usize) -> R<Vec<Rail>> {
+        let at = |i| mix(p, q, i as f64 / bands as f64);
+        (0..bands).map(|i| self.link(at(i), at(i + 1))).collect()
+    }
+
     // Fit the original roof between a trim and a corner. Check stations
     // between the collocation points, including the true rational weights.
     fn link(self, p: P, q: P) -> R<Rail> {
@@ -206,6 +211,18 @@ impl Fork {
     }
 
     pub(super) fn blend(&self, laws: &Laws, p: &Pair) -> R<Shell> {
+        // Adjacent fans and the wall use the same cuts even when only
+        // one radial span needs refinement. Never relax the tolerance.
+        for bands in [1, 2, 4, 8] {
+            match self.fit(laws, p, bands) {
+                Err(e) if e.ends_with("fit tolerance") && bands < 8 => continue,
+                result => return result,
+            }
+        }
+        unreachable!()
+    }
+
+    fn fit(&self, laws: &Laws, p: &Pair, bands: usize) -> R<Shell> {
         let sign = p.sign;
         let roofs = [Roof(&p.faces[0]), Roof(&p.faces[1]), Roof(&p.faces[2])];
         let [start, default] = laws.get(&FREE).copied().unwrap_or_default();
@@ -227,15 +244,18 @@ impl Fork {
             let out = unit(cross(sub(y, x), BASIS[2]));
             let mut wall = vec![];
             if a == b {
-                let mut rows = vec![];
-                for k in 0..=12 {
-                    let q = mix(x, y, k as f64 / 12.);
-                    rows.push(vec![(left.link(q, points[a])?, BASIS[2])]);
+                for span in 0..bands {
+                    let mut rows = vec![];
+                    for k in 0..=12 {
+                        let q = mix(x, y, (12 * span + k) as f64 / (12 * bands) as f64);
+                        let links = left.links(q, points[a], bands)?;
+                        rows.push(links.into_iter().map(|e| (e, BASIS[2])).collect());
+                    }
+                    if fit::strip(&mut shell, &rows)? > 1e-7 {
+                        return Err("Fork cap exceeds the fit tolerance".into());
+                    }
                 }
-                if fit::strip(&mut shell, &rows)? > 1e-7 {
-                    return Err("Fork cap exceeds the fit tolerance".into());
-                }
-                wall.push(left.link(x, y)?);
+                wall.extend(left.links(x, y, bands)?);
             } else {
                 branch += 1;
                 let end = laws.get(&(FREE + branch)).map_or(default, |law| law[1]);
@@ -254,13 +274,13 @@ impl Fork {
                     end: end * sign,
                 };
                 let edge = arm
-                    .build(&mut shell)
+                    .build(&mut shell, bands)
                     .map_err(|e| format!("Fork arm {branch}: {e}"))?;
-                wall.push(left.link(x, xyz(edge[0]))?);
+                wall.extend(left.links(x, xyz(edge[0]), bands)?);
                 if r != 0. {
                     wall.push(edge.clone());
                 }
-                wall.push(right.link(xyz(edge[2]), y)?);
+                wall.extend(right.links(xyz(edge[2]), y, bands)?);
             }
             wall.extend([line(right.at(y)?, y), line(y, x), line(x, left.at(x)?)]);
             shell.plane(wall, out);
@@ -321,7 +341,7 @@ impl Arm<'_> {
         Err(BAD_FORK.into())
     }
 
-    fn build(&self, shell: &mut Shell) -> R<Rail> {
+    fn build(&self, shell: &mut Shell, bands: usize) -> R<Rail> {
         let edge = self.section(1.)?;
         let along = sub(self.corners[1], self.corners[0]);
         let mut last = 0.;
@@ -353,7 +373,9 @@ impl Arm<'_> {
                                 return Err(BAD_FORK.into());
                             }
                         }
-                        row.push((self.roofs[i].link(q, target)?, BASIS[2]));
+                        for rail in self.roofs[i].links(q, target, bands)? {
+                            row.push((rail, BASIS[2]));
+                        }
                     }
                     prev = Some(contact);
                     if self.r != 0. {

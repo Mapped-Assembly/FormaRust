@@ -269,7 +269,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
       .filter((n) => !isSketch(n.id) && !['assembly', 'surface', 'curve'].includes(n.feature.kind))
       .map((n) => n.id);
     const dimensions = {};
-    let prismTurns = '', networkKey = '', refreshRadii;
+    let prismTurns = '', networkKey = '', forkKey = f.edge_ref || '', refreshRadii;
     element('div', area, (operation ? 'Add ' : '#' + id + ' · ') + label(f.kind), 'wb-label');
     const pad = element('div', area, '', 'wb-pad');
     pad.oninput = () => {
@@ -422,7 +422,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
       const toggle = element('input', element('label', pad, 'Variable radius'));
       toggle.type = 'checkbox';
       toggle.id = 'wb-variable';
-      toggle.checked = f.end_radius != null || f.lower_rim_radius != null;
+      toggle.checked = f.end_radius != null || f.lower_rim_radius != null || !!f.network_radii;
       const extra = element('div', pad);
       const refresh = () => {
         extra.replaceChildren();
@@ -432,7 +432,47 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
         }
         const prism = f.corner === 400001;
         const network = f.corner === 400000;
-        if (!network) delete f.network_radii;
+        const fork = f.corner === 600000 && forkKey.includes('free/fork/');
+        if (!network && !fork) delete f.network_radii;
+        if (fork) {
+          toggle.onchange = refresh;
+          toggle.parentNode.firstChild.nodeValue = 'Variable radius';
+          const base = pad.querySelector('[data-field="/feature/radius"]');
+          if (base) base.parentNode.firstChild.nodeValue = f.network_radii ? 'Default radius' : 'Junction radius';
+          if (!toggle.checked) {
+            delete f.network_radii;
+            delete f.end_radius;
+            return;
+          }
+          const custom = element('input', element('label', extra, 'Individual arms'));
+          custom.type = 'checkbox';
+          custom.id = 'wb-fork-arms';
+          custom.checked = !!f.network_radii;
+          custom.onchange = () => {
+            if (custom.checked) {
+              f.network_radii = {edges: Array(3).fill(f.end_radius ?? f.radius), vertices: [f.radius]};
+              delete f.end_radius;
+            } else {
+              f.end_radius = f.network_radii.edges[0];
+              delete f.network_radii;
+            }
+            refresh();
+          };
+          if (!custom.checked) {
+            f.end_radius ??= f.radius;
+            field(extra, f, 'end_radius', '/feature', 'All wall radii');
+          } else {
+            const ids = JSON.parse(forkKey.split('/').at(-1));
+            let k = 0;
+            ids.forEach((id, i) => {
+              const next = ids[(i + 1) % ids.length];
+              if (id !== next) field(extra, f.network_radii.edges, String(k++), '/feature/network_radii/edges',
+                'Arm · roofs ' + id + ' and ' + next);
+            });
+            field(extra, f.network_radii.vertices, '0', '/feature/network_radii/vertices', 'Junction radius');
+          }
+          return;
+        }
         if (network && networkKey) {
           const [, count, , topology, kind, inside] = networkKey.split('/');
           const reflex = kind === 'reflex' ? JSON.parse(inside) : [];
@@ -621,6 +661,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
           } catch (e) { fail(e); }
         }
         networkKey = solid?.blend_refs?.[400000] || '';
+        forkKey = solid?.blend_refs?.[600000] || f.edge_ref || '';
         prismTurns = solid?.blend_refs?.[400001]?.split('/').at(-1) || '';
         pick.replaceChildren();
         const hasEdges = Object.values(solid?.blend_refs || {}).some((s) => s.startsWith('edge/'));
@@ -635,6 +676,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
             const part = axis.includes('-') ? ' ' + (1 + Number(axis.split('-').at(-1))) : '';
             name = trim + part + ' · faces ' + key.split('/').slice(2).join(' / ');
           }
+          if (kind === 'free' && axis === 'fork') name = 'Three-arm junction';
           if (kind === 'seam') name = 'Trim intersection · faces ' + key.split('/').slice(2).join(' / ');
           if (kind === 'ball' && axis === 'prism') {
             name = 'Rolling corner · vertex ' + (Number(index) % 4 + 1) + (side === '1' ? ' top' : ' bottom');
