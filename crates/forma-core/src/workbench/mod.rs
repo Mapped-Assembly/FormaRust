@@ -1,5 +1,6 @@
 //! Interactive CAD document. The same transactions drive manual and model edits.
 pub(crate) mod blend;
+mod finish;
 pub(crate) mod kernel;
 mod machine;
 mod mesh;
@@ -156,6 +157,8 @@ struct Pose {
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Node {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    finish: Option<finish::Recipe>,
     id: Id,
     feature: Kind,
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -823,6 +826,14 @@ fn build(nodes: &[Node]) -> R<Scene> {
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "lowercase", deny_unknown_fields)]
 enum Action {
+    Finish {
+        id: Id,
+        recipe: finish::Recipe,
+    },
+    #[serde(rename = "clear_finish")]
+    ClearFinish {
+        id: Id,
+    },
     Add {
         node: Node,
     },
@@ -901,6 +912,8 @@ impl Design {
         let undo = matches!(action, Action::Undo);
         let redo = matches!(action, Action::Redo);
         match action {
+            Action::Finish { id, recipe } => next[find(id)?].finish = Some(recipe),
+            Action::ClearFinish { id } => next[find(id)?].finish = None,
             Action::Add { node } => {
                 let end = next.len();
                 let insert =
@@ -956,7 +969,9 @@ impl Design {
             Action::Undo => next = self.undo.last().ok_or("Nothing to undo")?.clone(),
             Action::Redo => next = self.redo.last().ok_or("Nothing to redo")?.clone(),
         }
+        finish::validate(&next)?;
         let mut scene = build(&next)?;
+        finish::check_owners(&next, &scene)?;
         for node in &mut next {
             if let Kind::Fillet {
                 corner, edge_ref, ..
@@ -1002,6 +1017,11 @@ impl Design {
             if b.mesh.len() > 20_000 || shown > 100_000 {
                 return Err("Reduce Boolean preview steps".into());
             }
+        }
+        if next.iter().any(|n| n.finish.is_some())
+            && json!({"op":"load","nodes":&next}).to_string().len() > 512_000
+        {
+            return Err("Finished design exceeds the reload limit".into());
         }
         if !preview {
             let old = std::mem::replace(&mut self.nodes, next.clone());

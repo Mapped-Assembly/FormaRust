@@ -1,3 +1,4 @@
+import { finishes, preview as finishPreview } from './finish.js';
 import { curve, curveEditor } from './curve.js';
 import { sheet, sheetEditor } from './surface.js';
 import layout from './layout.html';
@@ -576,6 +577,103 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
       m.onchange = () => (node.material = m.value);
       if (!node.material)
         element('small', pad, 'Inherit uses the input solid or aluminum for new stock.');
+    }
+    if (!operation && (f.kind === 'surface' || state.scene.bodies.some((body) => body.id === id))) {
+      const finish = element('details', pad);
+      finish.id = 'wb-finish';
+      const assign = (cmd) => {
+        if (pendingChanges) {
+          note('Apply your edits before changing the recipe.', true);
+          return;
+        }
+        commit(cmd);
+      };
+      let pendingChanges = false;
+      pad.addEventListener('input', (e) => {
+        if (e.target.dataset.field) pendingChanges = true;
+      });
+      element('summary', finish, node.finish ? 'Surface recipe · ' + node.finish.layers.length : 'Surface recipe');
+      element('small', finish, 'Appearance data only. The viewport and STEP show bare geometry.');
+      if (node.finish) {
+        finishPreview(finish, doc, id, node.finish.layers, element, button);
+        node.finish.layers.forEach((layer, i) => {
+          element('small', finish, layer.id + ' · ' + layer.target + (layer.mask ? ' · mask ' + layer.mask : ''));
+          const path = '/finish/layers/' + i;
+          if(layer.coating){
+            field(finish,layer.coating,'wear_mm',path+'/coating','Edge wear (mm)');
+            field(finish,layer.coating,'variation',path+'/coating','Wear variation (0–1)');
+          }
+          const appearance = element('select', element('label', finish, 'Finish'));
+          for (const [effect,[title]] of Object.entries(finishes))
+            element('option',appearance,title).value=effect;
+          appearance.value=layer.effect;
+          appearance.dataset.field=path+'/effect';
+          appearance.onchange=()=>{
+            layer.effect=appearance.value;
+            const [,pitch,roughness]=finishes[layer.effect];
+            for(const [key,value] of [['pitch_mm',pitch],['roughness',roughness]]) {
+              layer[key]=value;
+              finish.querySelector('[data-field="'+path+'/'+key+'"]').value=value;
+            }
+          };
+          field(finish, layer, 'pitch_mm', path, 'Pitch (mm)');
+          field(finish, layer, 'angle_deg', path, 'Direction (°)');
+          field(finish, layer, 'roughness', path, 'Roughness');
+          if (layer.target === 'part') {
+            element('small', finish, 'Select a specific face for metric coordinates.');
+            return;
+          }
+          const origin = layer.origin_uv || [0.5, 0.5];
+          for (const [index, axis] of ['U', 'V'].entries()) {
+            const input = element('input', element('label', finish, 'Origin ' + axis));
+            Object.assign(input, { type: 'number', min: '0', max: '1', step: 'any', required: true, value: origin[index] });
+            input.dataset.field = path + '/origin_uv/' + index;
+            input.oninput = () => {
+              origin[index] = input.valueAsNumber;
+              layer.origin_uv = origin;
+            };
+          }
+          const probe = element('details', finish);
+          element('summary', probe, 'Probe committed surface');
+          const sliders = ['U', 'V'].map((axis, index) => {
+            const slider = element('input', element('label', probe, axis));
+            Object.assign(slider, { type: 'range', min: '0', max: '1', step: '0.001', value: origin[index] });
+            slider.oninput = (e) => {
+              e.stopPropagation();
+              measure();
+            };
+            return slider;
+          });
+          const result = element('small', probe);
+          function measure() {
+            const uv = sliders.map((slider) => slider.valueAsNumber);
+            try {
+              const sample = JSON.parse(doc.finish_sample(id, layer.id, ...uv));
+              const {channels} = JSON.parse(doc.finish_channels(id, layer.id, ...uv, 0));
+              result.textContent = 'UV ' + uv.join(', ') + ' · ' + sample.distance_mm.toFixed(3)
+                + ' mm · ' + sample.turns.toFixed(3) + ' cycles · ' + (channels.height_mm*1000).toFixed(2) + ' µm · roughness ' + channels.roughness.toFixed(3);
+            } catch (error) {
+              result.textContent = String(error);
+            }
+          }
+          probe.ontoggle = () => { if (probe.open) measure(); };
+        });
+        button(finish, 'Remove recipe', () => assign({ op: 'clear_finish', id }));
+      } else {
+        const target = element('select', element('label', finish, 'Apply to'));
+        const targets = f.kind === 'surface' ? ['sheet'] : f.kind === 'extrude' ? ['part', 'start_cap', 'end_cap'] : ['part'];
+        if (f.kind === 'extrude' && earlier.some((n) => n.id === f.profile && n.feature.kind === 'circle'))
+          targets.push('cylinder');
+        for (const name of targets) element('option', target, name.replace('_', ' ')).value = name;
+        const effect = element('select',element('label',finish,'Finish'));
+        for(const [key,[title]] of Object.entries(finishes)) element('option',effect,title).value=key;
+        effect.value='brush';
+        button(finish, 'Assign finish', () => assign({
+          op: 'finish', id, recipe: { version: 1, seed: 73, layers: [
+            { id: 'grain', target: target.value, effect: effect.value, pitch_mm: finishes[effect.value][1], angle_deg: 30, roughness: finishes[effect.value][2] },
+          ] },
+        }));
+      }
     }
     element('small', pad, captions[f.kind]);
     if (!['path', 'circle', 'rectangle', 'assembly'].includes(f.kind)) {
