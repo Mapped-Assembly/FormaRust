@@ -1,5 +1,6 @@
 //! Versioned appearance data. Geometry edits remain explicit CAD features.
 mod anchor;
+mod material;
 use super::{Kind, Node, Scene, R};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -25,6 +26,9 @@ enum Target {
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 enum Effect {
+    Polished,
+    Polymer,
+    Rubber,
     Brush,
 }
 

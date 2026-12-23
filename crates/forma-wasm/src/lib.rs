@@ -810,6 +810,29 @@ impl CadDocument {
     pub fn edit(&mut self, revision: u32, json: &str, preview: bool) -> Result<String, JsValue> {
         self.0.edit(revision, json, preview).map_err(js_error)
     }
+    pub fn finish_channels(
+        &self,
+        owner: u32,
+        id: &str,
+        u: f64,
+        v: f64,
+        footprint: f64,
+    ) -> Result<String, JsValue> {
+        self.0
+            .finish_channels(owner, id, u, v, footprint)
+            .map_err(js_error)
+    }
+    pub fn finish_tile(
+        &self,
+        owner: u32,
+        id: &str,
+        size: u32,
+        width_mm: f64,
+    ) -> Result<Vec<f32>, JsValue> {
+        self.0
+            .finish_tile(owner, id, size, width_mm)
+            .map_err(js_error)
+    }
     pub fn finish_sample(&self, owner: u32, id: &str, u: f64, v: f64) -> Result<String, JsValue> {
         self.0.finish_sample(owner, id, u, v).map_err(js_error)
     }

@@ -1,3 +1,4 @@
+import { finishes, preview as finishPreview } from './finish.js';
 import { curve, curveEditor } from './curve.js';
 import { sheet, sheetEditor } from './surface.js';
 import layout from './layout.html';
@@ -594,9 +595,23 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
       element('summary', finish, node.finish ? 'Surface recipe · ' + node.finish.layers.length : 'Surface recipe');
       element('small', finish, 'Appearance data only. The viewport and STEP show bare geometry.');
       if (node.finish) {
+        finishPreview(finish, doc, id, node.finish.layers, element, button);
         node.finish.layers.forEach((layer, i) => {
           element('small', finish, layer.id + ' · ' + layer.target + (layer.mask ? ' · mask ' + layer.mask : ''));
           const path = '/finish/layers/' + i;
+          const appearance = element('select', element('label', finish, 'Finish'));
+          for (const [effect,[title]] of Object.entries(finishes))
+            element('option',appearance,title).value=effect;
+          appearance.value=layer.effect;
+          appearance.dataset.field=path+'/effect';
+          appearance.onchange=()=>{
+            layer.effect=appearance.value;
+            const [,pitch,roughness]=finishes[layer.effect];
+            for(const [key,value] of [['pitch_mm',pitch],['roughness',roughness]]) {
+              layer[key]=value;
+              finish.querySelector('[data-field="'+path+'/'+key+'"]').value=value;
+            }
+          };
           field(finish, layer, 'pitch_mm', path, 'Pitch (mm)');
           field(finish, layer, 'angle_deg', path, 'Direction (°)');
           field(finish, layer, 'roughness', path, 'Roughness');
@@ -630,8 +645,9 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
             const uv = sliders.map((slider) => slider.valueAsNumber);
             try {
               const sample = JSON.parse(doc.finish_sample(id, layer.id, ...uv));
+              const {channels} = JSON.parse(doc.finish_channels(id, layer.id, ...uv, 0));
               result.textContent = 'UV ' + uv.join(', ') + ' · ' + sample.distance_mm.toFixed(3)
-                + ' mm · ' + sample.turns.toFixed(3) + ' cycles';
+                + ' mm · ' + sample.turns.toFixed(3) + ' cycles · ' + (channels.height_mm*1000).toFixed(2) + ' µm · roughness ' + channels.roughness.toFixed(3);
             } catch (error) {
               result.textContent = String(error);
             }
@@ -645,9 +661,12 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
         if (f.kind === 'extrude' && earlier.some((n) => n.id === f.profile && n.feature.kind === 'circle'))
           targets.push('cylinder');
         for (const name of targets) element('option', target, name.replace('_', ' ')).value = name;
-        button(finish, 'Assign brush', () => assign({
+        const effect = element('select',element('label',finish,'Finish'));
+        for(const [key,[title]] of Object.entries(finishes)) element('option',effect,title).value=key;
+        effect.value='brush';
+        button(finish, 'Assign finish', () => assign({
           op: 'finish', id, recipe: { version: 1, seed: 73, layers: [
-            { id: 'grain', target: target.value, effect: 'brush', pitch_mm: 2, angle_deg: 30, roughness: 0.42 },
+            { id: 'grain', target: target.value, effect: effect.value, pitch_mm: finishes[effect.value][1], angle_deg: 30, roughness: finishes[effect.value][2] },
           ] },
         }));
       }

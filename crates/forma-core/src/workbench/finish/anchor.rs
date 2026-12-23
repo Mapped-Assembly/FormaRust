@@ -83,14 +83,14 @@ fn length(p: &spline::Patch, axis: usize, start: Uv, end: f64, periodic: bool) -
     Ok(total * delta.signum())
 }
 
-struct Frame {
-    point: P,
-    u: P,
-    normal: P,
-    mm: Uv,
+pub(super) struct Frame {
+    pub(super) point: P,
+    pub(super) u: P,
+    pub(super) normal: P,
+    pub(super) mm: Uv,
 }
 
-fn frame(nodes: &[Node], node: &Node, layer: &Layer, q: Uv) -> R<Frame> {
+pub(super) fn frame(nodes: &[Node], node: &Node, layer: &Layer, q: Uv) -> R<Frame> {
     check_uv(q)?;
     let a = layer.origin_uv.unwrap_or([0.5, 0.5]);
     check_uv(a)?;

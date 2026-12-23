@@ -9,7 +9,7 @@ edit use set with a pointer such as /finish/layers/0/pitch_mm. Use the current
 revision when addressing an array index. Replace and load replace complete nodes.
 
 In Studio, select an output solid or editable sheet and expand **Surface recipe**.
-Choose a target and **Assign brush**. Change the values and use **Apply & rebuild**.
+Choose a target and preset, then **Assign finish**. Change the values and use **Apply & rebuild**.
 The same numeric fields are available to the local model for preview.
 
 A minimal assignment to the extrusion in the example follows.
@@ -34,8 +34,8 @@ A minimal assignment to the extrusion in the example follows.
 - At most 32 layers per node and 256 per design. The 512,000 byte edit bound
   also applies to the canonical reload request of a finished design.
 - Version 1 stores appearance intent only. Unknown effects including cuts are
-  rejected. Solid operations remain CAD features. Face tracking through topology
-  changes (#187), texture evaluation (#188), mask evaluation (#189), physical
+  rejected. Solid operations remain CAD features. Mask
+  evaluation (#189), physical
   features (#190) and rendered export (#191) are separate milestones.
   STEP exports geometry alone.
 
@@ -107,3 +107,57 @@ node scripts/test-surface-anchors.mjs target/metric
 The browser binding test uses the independent inverse circular parameter
 formula to locate the point 2 mm along the center arc. It requires one cycle
 within 1e-6 at 120 and 150 mm radii and 0.2 and 0.05 mm display tolerances.
+
+## Filtered material samples
+
+Load [the four-finish plate](../fixtures/surface-recipes/materials.json) in Studio.
+Open **Surface recipe → Compare committed layers**. Pick a layer and sweep
+the light. The inspector shades a curved reference sample with a common
+light and camera. The probe samples the actual supported face. Changing the
+preset resets pitch and roughness. Apply the edit to see the new result.
+Layers are evaluated independently. Masks, stacked shading and textured
+viewport or STEP output are outside this preview.
+
+| Effect | Signal | Pitch (mm) | Nominal roughness |
+| --- | --- | ---: | ---: |
+| polished | Faint single machining wave | 0.45 | 0.09 |
+| brush | Four directional waves | 0.65 | 0.34 |
+| polymer | Eight grain waves at seed-dependent angles | 0.52 | 0.51 |
+| rubber | Three odd harmonics of a repeating ridge | 2 | 0.74 |
+
+In Rust and WASM, `finish_channels(owner, id, u, v, footprint_mm)` returns
+JSON with the world point in mm, world shading normal and these channels.
+
+- `base_color` is linear RGB in [0, 1]. Metallic is 1 for both metals and
+  0 otherwise. Perceptual roughness is clamped to [0.04, 1].
+- `height_mm` is signed visual relief bounded by ±0.1 mm. The unit
+  `normal_ts` uses negative height derivatives with +Z outward, +X along
+  U and +Y along the outward normal crossed with +X. The angle points
+  across the ridges, from +X toward +Y. Pitch measures one fundamental
+  period along that direction. Grain mixtures need not repeat exactly.
+- A zero footprint samples full detail. For a positive isotropic pixel width
+  each wave fades smoothly between 0.25 and 0.5 cycles per pixel, including
+  its slope and color variation. Footprints outside [0, 1e6] mm fail.
+
+`finish_tile(owner, id, size, width_mm)` samples the tangent plane centered
+on the layer origin. It returns eight floats per pixel in row-major order
+from top left (RGB, metallic, roughness, tangent normal XYZ). Size is
+1–256 per side and width is 0.001–1e6 mm. Filtering uses width / size.
+
+After building the web bindings as above, run the following from the root.
+
+~~~sh
+node scripts/test-materials.mjs target/metric
+npm ci --prefix bindings/studio
+node bindings/studio/build-material-lab.mjs target/metric target/Finish-Study.html
+~~~
+
+Open the HTML offline in a browser with WebAssembly and DecompressionStream.
+The automated comparison uses 96 pixels across 12 and 240 mm with a fixed
+0.23 radian light angle, then moves the light to −0.6 radians. Each pair
+of close views must differ by over 3 mean RGB levels. The distant normals
+must flatten. A 90° yaw rotates the world normal and preserves local relief.
+The bare and finished inspection packages must have identical CAD part
+records and MJCF, including inertia, collision geometry and contact settings.
+Inspection disables contacts and inherits default friction. This comparison
+checks unchanged exported inputs and does not measure sliding behavior.
