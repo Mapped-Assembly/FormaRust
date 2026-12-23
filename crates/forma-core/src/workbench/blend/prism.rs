@@ -44,12 +44,12 @@ fn rail(e: Edge, z: f64) -> Rail {
         None => line(at(e.a), at(e.b)),
     }
 }
-pub(super) fn blend(s: &Solid, axial: f64, rim: f64) -> R<Shell> {
-    if rim > axial {
+pub(super) fn blend(s: &Solid, axial: f64, rim: f64, radii: Option<&[f64]>) -> R<Shell> {
+    if radii.map_or(rim > axial, |v| v.iter().any(|r| *r < rim)) {
         return Err("Rim radius exceeds the axial radius".into());
     }
-    let rounded = s.rounded(axial, 0)?;
-    let layer = &rounded.layers[0];
+    let mut layer = s.layers[0].clone();
+    layer.loops = kernel::fillet_set(&layer.loops, axial, 0, radii)?;
     if layer.hi - layer.lo <= 2. * rim + EPS {
         return Err("Opposing rim trims overlap".into());
     }
@@ -61,7 +61,7 @@ pub(super) fn blend(s: &Solid, axial: f64, rim: f64) -> R<Shell> {
         let out = unit(cross(e.dir(e.at(0.5)), BASIS[2]));
         shell.patch(vec![rail(e, lo), rail(e, hi)], out);
         let inset = shifted(e, rim);
-        let sphere = e.center.is_some() && e.ccw && axial == rim;
+        let sphere = e.center.is_some() && e.ccw && (e.radius() - rim).abs() < 1e-10;
         if !sphere {
             caps.push(inset)
         }

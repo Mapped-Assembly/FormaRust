@@ -215,16 +215,13 @@ fn envelope(a: &Loop, b: &Loop, bow: P) -> [P; 2] {
 }
 
 pub(super) fn through(stock: &Body, tool: &Body, mode: Mode) -> Option<(Skin, Solid)> {
-    if mode == Mode::Union {
-        return None;
-    }
     let field = tool.field.as_ref()?;
     let Source::Moving(m) = field.kind.as_ref() else {
         return None;
     };
     let (frame, previous) = match (&stock.shape, &stock.patch) {
         (Some(s), _) => (s, None),
-        (_, Some((Skin::Flow(f), s))) if mode == Mode::Cut => (s, Some(f.as_ref())),
+        (_, Some((Skin::Flow(f), s))) if mode != Mode::Intersect => (s, Some(f.as_ref())),
         _ => return None,
     };
     let [layer] = frame.layers.as_slice() else {
@@ -237,11 +234,12 @@ pub(super) fn through(stock: &Body, tool: &Body, mode: Mode) -> Option<(Skin, So
     // One convex island with optional separated holes. A moving outer
     // boundary from an earlier intersection cannot serve as fixed stock.
     if kernel::signed_area(outer) <= 0.
-        || layer
-            .loops
-            .iter()
-            .skip(1)
-            .any(|w| kernel::signed_area(w) >= 0.)
+        || previous.is_none()
+            && layer
+                .loops
+                .iter()
+                .skip(1)
+                .any(|w| kernel::signed_area(w) >= 0.)
         || previous.is_some_and(|f| {
             f.bows[0] != [0.; 3]
                 || f.top[0]
@@ -256,7 +254,7 @@ pub(super) fn through(stock: &Body, tool: &Body, mode: Mode) -> Option<(Skin, So
     let z = dot(origin, frame.axes[2]);
     let (lo, hi) = ((layer.lo - z) / m.height, (layer.hi - z) / m.height);
     let span = [layer.lo.max(z), layer.hi.min(z + m.height)];
-    if span[1] - span[0] <= EPS || (mode == Mode::Cut && span[0] > layer.lo && span[1] < layer.hi) {
+    if span[1] - span[0] <= EPS {
         return None;
     }
     let (lo, hi) = (lo.max(0.), hi.min(1.));
@@ -306,9 +304,39 @@ pub(super) fn through(stock: &Body, tool: &Body, mode: Mode) -> Option<(Skin, So
     });
     for (i, w) in layer.loops.iter().enumerate().skip(1) {
         let [u, v] = envelope(w, &flow.top[i], flow.bows[i]);
+        // A cavity entirely below or above this tool cannot interfere.
+        let [start, stop] = flow.spans[i];
+        if z > stop + EPS || z + m.height < start - EPS {
+            continue;
+        }
+        if kernel::signed_area(w) > 0. {
+            return None;
+        }
         if !(0..2).any(|j| min[j] > v[j] + EPS || max[j] < u[j] - EPS) {
             return None;
         }
+    }
+    // The overlapping interval is strictly inside material. A union
+    // contributes only the projecting ends, each with its own clipped rail.
+    if mode == Mode::Union {
+        let mut added = false;
+        for (start, stop) in [(z, layer.lo), (layer.hi, z + m.height)] {
+            if stop <= start {
+                continue;
+            }
+            if stop - start <= EPS {
+                return None;
+            }
+            let t0 = (start - z) / m.height;
+            let t1 = (stop - z) / m.height;
+            base.layers[0].loops.push(ring(t0));
+            flow.top.push(ring(t1));
+            flow.spans.push([start, stop]);
+            flow.bows
+                .push(mul(local(map(field.axes, m.bow)), (t1 - t0).powi(2)));
+            added = true;
+        }
+        return added.then(|| (Skin::Flow(Box::new(flow)), base));
     }
     if mode == Mode::Cut {
         for w in [&mut a, &mut b] {
@@ -341,7 +369,21 @@ impl Flow {
         let mut caps = vec![];
         for (i, z, up, rings) in [(0, l.lo, false, &l.loops), (1, l.hi, true, &self.top)] {
             let mut wires = vec![];
-            for (ring, span) in rings.iter().zip(&self.spans) {
+            for (j, (ring, span)) in rings.iter().zip(&self.spans).enumerate() {
+                // A boss trims the stock with its opposite end. Its far
+                // end is a separate outward cap in the same shell.
+                if j != 0 && kernel::signed_area(ring) > 0. {
+                    if span[1 - i] == z {
+                        let joint = if up { &l.loops[j] } else { &self.top[j] };
+                        wires.push(joint.iter().rev().map(|e| e.reverse()).collect());
+                        caps.push(Cap {
+                            z: span[i],
+                            up,
+                            wires: vec![ring.clone()],
+                        });
+                    }
+                    continue;
+                }
                 if span[i] == z {
                     wires.push(ring.clone())
                 } else {
