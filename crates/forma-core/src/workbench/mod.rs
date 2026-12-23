@@ -1,5 +1,6 @@
 //! Interactive CAD document. The same transactions drive manual and model edits.
 pub(crate) mod blend;
+mod detail;
 mod finish;
 pub(crate) mod kernel;
 mod machine;
@@ -72,6 +73,10 @@ enum Kind {
         y: f64,
         segments: Vec<Segment>,
         closing: f64,
+    },
+    Detail {
+        body: Id,
+        pattern: detail::Pattern,
     },
     Pocket {
         body: Id,
@@ -351,6 +356,16 @@ fn build(nodes: &[Node]) -> R<Scene> {
                     patch = Some((spline::Skin::Roof(roof.clone()), stock));
                     m
                 }
+            }
+            Kind::Detail { body: n, pattern } => {
+                let parent = body(n)?;
+                let solid = pattern.build(nodes, parent)?;
+                let m = solid.mesh()?;
+                crate::guided::cad::step::validate_section(&solid)?;
+                frame = parent.frame;
+                shape = Some(solid);
+                used.insert(*n);
+                m
             }
             Kind::Imported { layers } => {
                 let solid = kernel::Solid::new(layers.clone())?;

@@ -34,8 +34,7 @@ A minimal assignment to the extrusion in the example follows.
 - At most 32 layers per node and 256 per design. The 512,000 byte edit bound
   also applies to the canonical reload request of a finished design.
 - Version 1 stores appearance intent only. Unknown effects including cuts are
-  rejected. Solid operations remain CAD features. Physical
-  features (#190) and rendered export (#191) are separate milestones.
+  rejected. Use a separate detail feature for physical geometry.
   STEP exports geometry alone.
 
 ## Reproduce
@@ -225,3 +224,70 @@ clicks return promptly, run this with Python Playwright and Chromium installed.
 ~~~sh
 python scripts/verify-coating-study.py target/Coating-Study.html
 ~~~
+
+## Physical panel lines and tread
+
+Select an untrimmed extrusion, choose **Detail**, edit the pattern and apply.
+A detail is a solid feature in the revision history. The pattern consumes
+its source body and inherits the stock material unless explicitly overridden.
+Clear any appearance recipe on the consumed body first. Reattach finishes
+only to supported targets. The feature's own pose applies after the source
+placement.
+
+~~~json
+{"op":"add","node":{"id":3,"feature":{"kind":"detail","body":2,
+  "pattern":{"profile":"straight","direction":"cut","width_mm":4,
+  "depth_mm":2,"spacing_mm":12,"offset_mm":0,"count":1}}}}
+~~~
+
+| Profile | Stock | Rectangular section |
+| --- | --- | --- |
+| straight | Rectangle extrusion | Full Y span on the top face. Width along X, depth along Z. |
+| annular | Circle extrusion | Full circumference. Width along Z, depth radial. |
+
+Cut removes material and raise adds it. Count is 1–16. Offset shifts the
+center of the array from the midpoint along the width axis. Spacing is
+center to center. All dimensions are in millimeters. Leave at least
+0.001 mm between repeats and at both ends, and at least 0.001 mm of
+floor or core. Other supports, including previously trimmed stock, are
+rejected. All checks run during preview and commit. Undo restores the
+previous feature parameters. STEP preserves the solid geometry, while
+the native document also preserves the pattern.
+
+For each final detail body, the machine bundle includes a standalone
+static MuJoCo collision model named `collision-<id>.xml`. It uses boxes
+or cylinders for exact occupied sections in the solved pose, with metric
+units converted to meters. Load one fixture at a time. The guided
+inspection model still disables contact. Its mass and inertia come from
+the tessellated mesh. Use analytic_volume for exact CAD volume.
+
+### Reproduce
+
+From the root, use wasm-bindgen CLI 0.2.108. The external verification
+scripts use Python packages mujoco and cadquery-ocp respectively.
+
+~~~sh
+cargo test --locked -p forma-core --lib workbench::detail
+cargo build --locked -p forma-wasm --target wasm32-unknown-unknown
+wasm-bindgen --target web --out-dir target/detail target/wasm32-unknown-unknown/debug/forma_wasm.wasm
+node scripts/test-physical-detail.mjs target/detail
+python scripts/verify-detail-contact.py target/detail-results
+python scripts/verify-detail-step.py target/detail-results
+npm ci --prefix bindings/studio
+node bindings/studio/build-material-lab.mjs target/detail target/Physical-Detail.html detail
+~~~
+
+Open the generated HTML offline with WebGL2 and Web Workers enabled.
+The worker rebuilds the selected fixture, STEP and collision model.
+Changing a dimension outside the supported region disables export until
+a valid rebuild. The previous valid model stays on screen.
+
+The [cover](../fixtures/surface-recipes/detail/cover.json) starts at
+24,000 mm³ with a cosmetic stripe. A 4 × 50 × 2 mm physical cut removes
+400 mm³ or 1.08 g at 2,700 kg/m³. The 2 mm diameter probe samples both
+walls and the floor at 0.1 mm on either side of predicted contact.
+The [engraving](../fixtures/surface-recipes/detail/engraving.json)
+and [grip](../fixtures/surface-recipes/detail/grip.json) use 3 mm wide
+bands at 1.5 mm radial depth. Change stock radius from 12 to 15 mm.
+Check both radii against the volume of the original cylinder plus the
+signed annulus volume times the repeat count.
