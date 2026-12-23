@@ -15,6 +15,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "loop",
         "split",
         "reentrant",
+        "asymmetric",
         "angled-tee",
         "equal-tee",
         "equal-cross",

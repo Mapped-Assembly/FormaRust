@@ -397,3 +397,43 @@ fn acute_saddle_checks_the_longer_bisector_before_editing() {
     assert_eq!(doc.revision, revision);
     assert_eq!(doc.step().unwrap(), step);
 }
+
+#[test]
+fn asymmetric_prism_edits_are_transactional() {
+    let mut doc = Design::default();
+    load(&mut doc, fixture("asymmetric")).unwrap();
+    let original = doc.step().unwrap();
+    let key = binding(&doc);
+    let revision = doc.revision;
+    assert_eq!(original.matches("SPHERICAL_SURFACE").count(), 1);
+    for (id, field, value) in [
+        (3, "lower_rim_radius", -1.),
+        (3, "lower_rim_radius", 3.),
+        (2, "height", 3.5),
+    ] {
+        apply(
+            &mut doc,
+            json!({"op":"set","id":id,"field":format!("/feature/{field}"),"value":value}),
+        )
+        .unwrap_err();
+        assert_eq!(doc.revision, revision);
+        assert_eq!(doc.step().unwrap(), original);
+    }
+    apply(
+        &mut doc,
+        json!({"op":"set","id":3,"field":"/feature/lower_rim_radius","value":2}),
+    )
+    .unwrap();
+    let equal = doc.step().unwrap();
+    assert_eq!(equal.matches("SPHERICAL_SURFACE").count(), 2);
+    apply(&mut doc, json!({"op":"undo"})).unwrap();
+    assert_eq!(doc.step().unwrap(), original);
+    apply(&mut doc, json!({"op":"redo"})).unwrap();
+    assert_eq!(doc.step().unwrap(), equal);
+    apply(
+        &mut doc,
+        json!({"op":"set","id":2,"field":"/feature/height","value":20}),
+    )
+    .unwrap();
+    assert_eq!(binding(&doc), key);
+}

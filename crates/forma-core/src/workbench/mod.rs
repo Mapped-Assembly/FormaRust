@@ -125,6 +125,8 @@ enum Kind {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         axial_radii: Option<Vec<f64>>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        lower_rim_radius: Option<f64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         edge_ref: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         end_radius: Option<f64>,
@@ -557,6 +559,7 @@ fn build(nodes: &[Node]) -> R<Scene> {
                 body: n,
                 radius: r,
                 axial_radii,
+                lower_rim_radius,
                 corner,
                 end_radius,
                 edge_ref,
@@ -575,12 +578,19 @@ fn build(nodes: &[Node]) -> R<Scene> {
                 let label = |e: String| format!("Edge {index} on #{n}: {e}");
                 frame = parent.frame;
                 used.insert(*n);
-                if axial_radii.is_some() && !blend::special(index) {
-                    return Err("Select a prism network for axial radii".into());
+                if (axial_radii.is_some() || lower_rim_radius.is_some()) && !blend::special(index) {
+                    return Err("Select a prism network for separate upright or rim radii".into());
                 }
                 if blend::special(index) || end != *r {
                     let (m, skin) = if blend::special(index) {
-                        blend::build(parent, index, *r, end, axial_radii.as_deref())
+                        blend::build(
+                            parent,
+                            index,
+                            *r,
+                            end,
+                            axial_radii.as_deref(),
+                            *lower_rim_radius,
+                        )
                     } else {
                         spline::taper(
                             parent
@@ -614,6 +624,7 @@ fn build(nodes: &[Node]) -> R<Scene> {
                 edge_ref: None,
                 end_radius: None,
                 axial_radii: None,
+                lower_rim_radius: None,
             }
             | Kind::Chamfer {
                 body: n,

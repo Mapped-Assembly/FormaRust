@@ -23,7 +23,7 @@ from OCP.gp import gp_Pnt, gp_Vec
 CASES = ("boss", "variable", "bore", "junction", "corner", "rail",
          "oblique", "ring-chain", "rail-chain", "ridge", "valley",
          "network", "crown", "trough", "tee", "cross", "passage",
-         "equal-tee", "equal-cross", "angled-tee", "reentrant", "loop", "split")
+         "equal-tee", "equal-cross", "angled-tee", "reentrant", "asymmetric", "loop", "split")
 TOL = 1e-7
 
 
@@ -166,14 +166,14 @@ def network_volume() -> float:
 
 
 
-def rounded_l_volume() -> float:
-    """Integrate the areas of parallel sections of the rounded L-profile."""
-    axial, rim = 4., 2.
-    area = 44*32-18*18 - (4-math.pi)*axial**2
-    perimeter = 2*(44+32)-6*(2-math.pi/2)*axial
-    # Axial corners are five convex and one concave. The inward parallel
-    # area is A-P*d+pi*d² while the offset remains a simple contour.
-    return 16*area-2*perimeter*rim**2*(1-math.pi/4)+2*math.pi*rim**3*(5/3-math.pi/2)
+def rounded_l_volume(asymmetric: bool) -> float:
+    """Integrate parallel sections of the L with a concave fifth vertex."""
+    axial = (2, 3, 4, 5, 1, 4) if asymmetric else (4,)*6
+    rims = (1.5, 2.) if asymmetric else (2., 2.)
+    area = 44*32-18*18 - (1-math.pi/4)*(sum(r*r for r in axial)-2*axial[4]**2)
+    perimeter = 2*(44+32)-(2-math.pi/2)*sum(axial)
+    # The inward parallel area is A-P*d+pi*d² while the contour stays simple.
+    return 16*area-sum(perimeter*r**2*(1-math.pi/4)-math.pi*r**3*(5/3-math.pi/2) for r in rims)
 
 
 def multiple_trim_volume(loop: bool) -> float:
@@ -215,8 +215,8 @@ def volume(name: str) -> float:
         return branch_volume(12., 12., 2 if name == "equal-cross" else 1)
     if name in ("loop", "split"):
         return multiple_trim_volume(name == "loop")
-    if name == "reentrant":
-        return rounded_l_volume()
+    if name in ("reentrant", "asymmetric"):
+        return rounded_l_volume(name == "asymmetric")
     if name == "network":
         return network_volume()
     if name in ("crown", "trough"):
@@ -291,7 +291,7 @@ def check(path: Path, name: str) -> dict[str, Any]:
     assert BRepCheck_Analyzer(solid).IsValid(), name
     assert BRepAlgoAPI_Check(solid, True, True).IsValid(), name
     props = GProp_GProps()
-    BRepGProp.VolumeProperties_s(solid, props, 1e-10)
+    BRepGProp.VolumeProperties_s(solid, props, 1e-12 if name == "asymmetric" else 1e-10)
     relative = abs(props.Mass() / volume(name) - 1)
     assert relative < TOL, (name, props.Mass(), volume(name))
     surfaces = [BRepAdaptor_Surface(TopoDS.Face_s(face)) for face in traverse(solid, TopAbs_FACE)]
@@ -310,23 +310,35 @@ def check(path: Path, name: str) -> dict[str, Any]:
                     radial = gp_Vec(ball.Location(), pt)
                     errors.append(abs(radial.Magnitude()-2))
                     tangency.append(normal.Crossed(radial.Normalized()).Magnitude())
-    elif name == "reentrant":
-        assert len(splines) == 36
+    elif name in ("reentrant", "asymmetric"):
+        asymmetric = name == "asymmetric"
+        vertices = ((0, 0), (44, 0), (44, 32), (18, 32), (18, 14), (0, 14))
+        expected = (2, 3, 4, 5, 1, 4) if asymmetric else (4,)*6
+        uprights: set[int] = set()
+        balls = [s.Sphere() for s in surfaces if s.GetType() == GeomAbs_Sphere]
+        assert len(balls) == int(asymmetric) and len(splines) == 36-len(balls)
+        for ball in balls:
+            errors.extend((abs(ball.Radius()-2), abs(ball.Location().Z()-14)))
         for s in splines:
             if s.UDegree() == s.VDegree() == 1:
                 continue
             for j in range(9):
                 t = j/8
                 if s.UDegree() == 1:
-                    errors.append(abs(section_radius(*(s.Value(t, v) for v in (0., .5, 1.)))-4))
+                    mid = s.Value(.5, .5)
+                    index = min(range(6), key=lambda i: math.dist(vertices[i], (mid.X(), mid.Y())))
+                    uprights.add(index)
+                    errors.append(abs(section_radius(*(s.Value(t, v) for v in (0., .5, 1.)))-expected[index]))
                     continue
-                errors.append(abs(section_radius(*(s.Value(u, t) for u in (0., .5, 1.)))-2))
+                rim = 1.5 if asymmetric and s.Value(.5, .5).Z() < 8 else 2.
+                errors.append(abs(section_radius(*(s.Value(u, t) for u in (0., .5, 1.)))-rim))
                 for u in (0., 1.):
                     pt, normal = sample(s, u, t)
                     if min(abs(pt.Z()), abs(pt.Z()-16)) < TOL:
                         tangency.append(math.hypot(normal.X(), normal.Y()))
                     else:
                         tangency.append(abs(normal.Z()))
+        assert len(uprights) == 6
     elif name in ("loop", "split"):
         seen: set[int] = set()
         for s in splines:

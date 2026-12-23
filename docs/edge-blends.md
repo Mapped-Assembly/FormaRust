@@ -34,6 +34,7 @@ fillet on a rim or spline result to see the remaining sharp edges.
 | equal-tee | Two perpendicular cylinders of radius 12 mm meet at the middle of a 50 mm trunk. The 2 mm saddle terminates at two tangent points. |
 | angled-tee | Tilt the same tee to 60°. The longer contact reaches 14√3 mm along the trunk. A 3 mm radius overruns the 25 mm clearance. |
 | equal-cross | Extend the same branch through both sides of the trunk. All four half-ellipse contacts meet at the tangent points. |
+| asymmetric | On the reentrant L profile, set the six upright radii to 2, 3, 4, 5, 1 and 4 mm. Use a 2 mm upper rim and a 1.5 mm lower rim. Only the first upper corner becomes spherical. |
 | reentrant | Extrude an L by 16 mm. Round the upright edges by 4 mm and the rims by 2 mm, including the concave corner. A 5 mm rim must fail. |
 | loop | Union two quadratic roofs over a 40 mm square. Round their closed circular intersection with a 2 mm section radius. |
 | split | Round two disconnected crossings by 2 and 3 mm. Reversing selection order preserves the STEP geometry. |
@@ -125,10 +126,12 @@ of the selected graph.
 
 Use **Uprights and rims** on a straight polygon extrusion, including
 concave profiles. The main radius rounds the upright edges. Enable
-**Separate rim radius** to set a smaller radius on the top and bottom
-edges. In version 1 design JSON the target is `400001`, `radius` is the
-upright radius and `end_radius` is the rim radius. The kernel validates
-the inward offset before sewing the planar caps, cylinder strips and
+**Separate rim radius** to size both rims. Enable **Different lower rim**
+to override the bottom and **Individual uprights** to edit each vertex.
+In version 1 design JSON the target is `400001`, `radius` is the default
+upright radius, and `axial_radii` replaces it in profile order.
+Both rims inherit `end_radius` unless `lower_rim_radius` overrides the bottom.
+The kernel validates each inward offset before sewing the planar caps, cylinder strips and
 toroidal corners. At equal radii the convex corners become spheres.
 
 ### Selection and recovery

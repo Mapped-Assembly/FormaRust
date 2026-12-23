@@ -44,57 +44,66 @@ fn rail(e: Edge, z: f64) -> Rail {
         None => line(at(e.a), at(e.b)),
     }
 }
-pub(super) fn blend(s: &Solid, axial: f64, rim: f64, radii: Option<&[f64]>) -> R<Shell> {
-    if radii.map_or(rim > axial, |v| v.iter().any(|r| *r < rim)) {
-        return Err("Rim radius exceeds the axial radius".into());
-    }
-    let mut layer = s.layers[0].clone();
-    layer.loops = kernel::fillet_set(&layer.loops, axial, 0, radii)?;
-    if layer.hi - layer.lo <= 2. * rim + EPS {
+pub(super) fn blend(s: &Solid, axial: f64, rims: [f64; 2], radii: Option<&[f64]>) -> R<Shell> {
+    let [lower, upper] = rims;
+    positive(lower)?;
+    positive(upper)?;
+    let layer = &s.layers[0];
+    let lo = layer.lo + lower;
+    let hi = layer.hi - upper;
+    if hi - lo <= EPS {
         return Err("Opposing rim trims overlap".into());
     }
-    let lo = layer.lo + rim;
-    let hi = layer.hi - rim;
+    let rounded = kernel::fillet_set(&layer.loops, axial, 0, radii)?;
     let mut shell = Shell::default();
-    let mut caps = vec![];
-    for &e in &layer.loops[0] {
+    for &e in &rounded[0] {
         let out = unit(cross(e.dir(e.at(0.5)), BASIS[2]));
         shell.patch(vec![rail(e, lo), rail(e, hi)], out);
-        let inset = shifted(e, rim);
-        let sphere = e.center.is_some() && e.ccw && (e.radius() - rim).abs() < 1e-10;
-        if !sphere {
-            caps.push(inset)
-        }
-        for (z, end, side) in [(lo, layer.lo, -1.), (hi, layer.hi, 1.)] {
-            let vertical = mul(BASIS[2], side);
-            if sphere {
-                let c = e.center.unwrap();
-                let normals = [unit(sub(e.a, c)), unit(sub(e.b, c)), vertical];
-                shell.spherical_corner([c[0], c[1], z], normals, rim);
-            } else {
-                let mut control = rail(e, end);
-                for q in &mut control {
-                    q[3] *= W
-                }
-                shell.patch(
-                    vec![rail(e, z), control, rail(inset, end)],
-                    add(out, vertical),
-                );
-            }
-        }
     }
-    // The innermost offset must still be a single, simple positive loop.
-    Solid::new(vec![kernel::Layer {
-        lo,
-        hi,
-        loops: vec![caps.clone()],
-    }])
-    .map_err(|e| format!("Rim offset collides with another wall: {e}"))?;
-    for (z, side) in [(layer.lo, -1.), (layer.hi, 1.)] {
-        shell.plane(
-            caps.iter().map(|&e| rail(e, z)).collect(),
-            mul(BASIS[2], side),
-        )
+    // Each end has a different offset contour. A spherical corner
+    // can consume an arc on one end while leaving it on the other.
+    for (z, end, side, rim, name) in [
+        (lo, layer.lo, -1., lower, "Lower"),
+        (hi, layer.hi, 1., upper, "Upper"),
+    ] {
+        let vertical = mul(BASIS[2], side);
+        let mut cap = vec![];
+        for &e in &rounded[0] {
+            // A reentrant arc expands under inward offset. Only convex
+            // arcs have a maximum rim radius set by the upright.
+            if let Some(c) = e.center.filter(|_| e.ccw) {
+                let remaining = e.radius() - rim;
+                if remaining.abs() < 1e-10 {
+                    let normals = [unit(sub(e.a, c)), unit(sub(e.b, c)), vertical];
+                    shell.spherical_corner([c[0], c[1], z], normals, rim);
+                    continue;
+                }
+                if remaining < 0. {
+                    return Err(format!(
+                        "Rim radius exceeds convex upright radius on {name} end at ({:.3}, {:.3})",
+                        c[0], c[1]
+                    ));
+                }
+            }
+            let inset = shifted(e, rim);
+            cap.push(inset);
+            let mut control = rail(e, end);
+            for q in &mut control {
+                q[3] *= W
+            }
+            let out = unit(cross(e.dir(e.at(0.5)), BASIS[2]));
+            shell.patch(
+                vec![rail(e, z), control, rail(inset, end)],
+                add(out, vertical),
+            );
+        }
+        Solid::new(vec![kernel::Layer {
+            lo,
+            hi,
+            loops: vec![cap.clone()],
+        }])
+        .map_err(|e| format!("{name} rim offset collides with another wall: {e}"))?;
+        shell.plane(cap.iter().map(|&e| rail(e, end)).collect(), vertical);
     }
     Ok(shell)
 }

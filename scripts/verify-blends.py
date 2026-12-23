@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1] / "fixtures" / "blends178"
 CASES = ("boss", "variable", "bore", "junction", "corner", "rail",
          "oblique", "ring-chain", "rail-chain", "ridge", "valley",
          "network", "crown", "trough", "tee", "cross", "passage",
-         "equal-tee", "equal-cross", "reentrant", "loop", "split", "angled-tee")
+         "equal-tee", "equal-cross", "reentrant", "asymmetric", "loop", "split", "angled-tee")
 
 
 def pick_upper_rim(page: Page) -> None:
@@ -44,6 +44,7 @@ def exercise(html: Path, native: Path) -> dict[str, Any]:
         page.on("request", lambda r: failures.append(r.url) if r.url.startswith(("http", "ws")) else None)
         page.on("websocket", lambda ws: failures.append(ws.url))
         page.goto(html.resolve().as_uri())
+        page.wait_for_selector("#wb, #workbench")
         if not page.locator("#wb").count():
             page.click("#workbench")
 
@@ -96,6 +97,13 @@ def exercise(html: Path, native: Path) -> dict[str, Any]:
                 if "end_radius" in feature:
                     page.check("#wb-variable")
                     page.fill('[data-field="/feature/end_radius"]', str(feature["end_radius"]))
+                if "lower_rim_radius" in feature:
+                    page.check("#wb-split-rims")
+                    page.fill('[data-field="/feature/lower_rim_radius"]', str(feature["lower_rim_radius"]))
+                if "axial_radii" in feature:
+                    page.check("#wb-custom-uprights")
+                    for i, radius in enumerate(feature["axial_radii"]):
+                        page.fill(f'[data-field="/feature/axial_radii/{i}"]', str(radius))
                 apply()
             step = download("step", f"{name}.step").read_bytes()
             assert step == (native / f"{name}.step").read_bytes(), name

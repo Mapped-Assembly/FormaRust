@@ -234,16 +234,17 @@ pub(super) fn build(
     r: f64,
     end: f64,
     radii: Option<&[f64]>,
+    lower: Option<f64>,
 ) -> R<(Mesh, (Skin, Solid))> {
     positive(r)?;
     positive(end)?;
     if index == prism::ID {
         let s = body.shape.as_ref().ok_or("Missing prismatic supports")?;
-        let shell = prism::blend(s, r, end, radii)?;
+        let shell = prism::blend(s, r, [lower.unwrap_or(end), end], radii)?;
         return Ok((shell.mesh(s)?, (Skin::Blend(shell), s.clone())));
     }
-    if radii.is_some() {
-        return Err("Select a prism network for axial radii".into());
+    if radii.is_some() || lower.is_some() {
+        return Err("Select a prism network for separate upright or rim radii".into());
     }
     if (NETWORK..FREE).contains(&index) {
         let support = body.support.as_ref().ok_or("Missing blend supports")?;

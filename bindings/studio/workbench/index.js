@@ -269,6 +269,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
       .filter((n) => !isSketch(n.id) && !['assembly', 'surface', 'curve'].includes(n.feature.kind))
       .map((n) => n.id);
     const dimensions = {};
+    let prismTurns = '';
     element('div', area, (operation ? 'Add ' : '#' + id + ' · ') + label(f.kind), 'wb-label');
     const pad = element('div', area, '', 'wb-pad');
     pad.oninput = () => {
@@ -421,18 +422,59 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
       const toggle = element('input', element('label', pad, 'Variable radius'));
       toggle.type = 'checkbox';
       toggle.id = 'wb-variable';
-      toggle.checked = f.end_radius != null;
+      toggle.checked = f.end_radius != null || f.lower_rim_radius != null;
       const extra = element('div', pad);
       const refresh = () => {
         extra.replaceChildren();
+        for (const k of Object.keys(dimensions)) {
+          if (k.startsWith('feature_axial_radii_') || ['feature_end_radius', 'feature_lower_rim_radius'].includes(k))
+            delete dimensions[k];
+        }
         const prism = f.corner === 400001;
         toggle.parentNode.firstChild.nodeValue = prism ? 'Separate rim radius' : 'Variable radius';
         const radius = pad.querySelector('[data-field="/feature/radius"]');
-        if (radius) radius.parentNode.firstChild.nodeValue = prism ? 'Upright radius' : 'Radius';
+        if (!prism) {
+          delete f.lower_rim_radius;
+          delete f.axial_radii;
+        }
+        if (radius) radius.parentNode.firstChild.nodeValue = prism
+          ? (f.axial_radii ? 'Default radius' : 'Upright radius') : 'Radius';
         if (toggle.checked) {
           f.end_radius ??= f.radius;
-          field(extra, f, 'end_radius', '/feature', prism ? 'Rim radius' : 'End radius');
-        } else delete f.end_radius;
+          field(extra, f, 'end_radius', '/feature',
+            prism ? (f.lower_rim_radius != null ? 'Upper rim (mm)' : 'Both rims (mm)') : 'End radius');
+          if (prism) {
+            const split = element('input', element('label', extra, 'Different lower rim'));
+            split.type = 'checkbox';
+            split.id = 'wb-split-rims';
+            split.checked = f.lower_rim_radius != null;
+            split.onchange = () => {
+              if (split.checked) f.lower_rim_radius = f.end_radius;
+              else delete f.lower_rim_radius;
+              refresh();
+            };
+            if (split.checked) field(extra, f, 'lower_rim_radius', '/feature', 'Lower rim (mm)');
+          }
+        } else {
+          delete f.end_radius;
+          delete f.lower_rim_radius;
+        }
+        if (prism && prismTurns) {
+          const custom = element('input', element('label', extra, 'Individual uprights'));
+          custom.type = 'checkbox';
+          custom.id = 'wb-custom-uprights';
+          custom.checked = !!f.axial_radii;
+          custom.onchange = () => {
+            if (custom.checked) f.axial_radii = Array(prismTurns.length).fill(f.radius);
+            else delete f.axial_radii;
+            refresh();
+          };
+          if (custom.checked) {
+            element('small', extra, 'Counterclockwise from the first profile vertex. Values replace the default upright radius.');
+            f.axial_radii.forEach((_, i) => field(extra, f.axial_radii, String(i), '/feature/axial_radii',
+              'Vertex ' + (i + 1) + (prismTurns[i] === '-' ? ' · inside' : '') + ' (mm)'));
+          }
+        }
       };
       toggle.onchange = refresh;
       refresh();
@@ -491,7 +533,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
       );
     }
     for (const k of Object.keys(f)) {
-      if (['grounded', 'constraints', 'patch', 'surface', 'curve', 'end_radius', 'edge_ref', 'exact'].includes(k)) continue;
+      if (['grounded', 'constraints', 'patch', 'surface', 'curve', 'end_radius', 'lower_rim_radius', 'axial_radii', 'edge_ref', 'exact'].includes(k)) continue;
       if (k === 'kind' || k === 'layers') continue;
       if (k === 'pattern') {
         for (const [key, options] of [['profile',['straight','annular']],['direction',['cut','raise']]]) {
@@ -526,6 +568,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
             solid = edit({ op: 'load', nodes: earlier }, true).scene.bodies.find((b) => b.id === id);
           } catch (e) { fail(e); }
         }
+        prismTurns = solid?.blend_refs?.[400001]?.split('/').at(-1) || '';
         pick.replaceChildren();
         const hasEdges = Object.values(solid?.blend_refs || {}).some((s) => s.startsWith('edge/'));
         element('option', pick, hasEdges ? 'All sharp axial edges' : 'Select a rim or rail').value = 0;
