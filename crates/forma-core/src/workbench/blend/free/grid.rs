@@ -53,6 +53,8 @@ impl Pair {
             return None;
         };
         if !matches!(r.sweep,Sweep::Linear(k) if k==axis)
+            || l.fork.is_some()
+            || r.fork.is_some()
             || l.grid.is_some()
             || r.grid.is_some()
             || l.sign != r.sign
@@ -108,6 +110,7 @@ impl Pair {
             lo: p.lo,
             hi: p.hi,
             sign: p.sign,
+            fork: None,
             grid: None,
         };
         other.trace().ok()?;

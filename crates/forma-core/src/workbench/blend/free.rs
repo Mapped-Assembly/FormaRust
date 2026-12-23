@@ -2,6 +2,7 @@
 //! Solve the intersection of the signed normal offsets in transverse
 //! planes. Support parallel open trims and star-shaped closed contours.
 use super::*;
+mod fork;
 mod grid;
 const BAD: &str = "Trim splits, becomes tangent or leaves the support";
 #[derive(Clone, Copy, Debug)]
@@ -11,6 +12,7 @@ enum Sweep {
 }
 #[derive(Clone)]
 pub(super) struct Pair {
+    fork: Option<Box<fork::Fork>>,
     grid: Option<grid::Grid>,
     faces: Vec<Patch>,
     owners: Vec<usize>,
@@ -53,6 +55,7 @@ impl Pair {
         let sign = if mode == Mode::Union { 1. } else { -1. };
         for sweep in [Sweep::Linear(0), Sweep::Linear(1), Sweep::Radial] {
             let mut p = Self {
+                fork: None,
                 grid: None,
                 faces: vec![x.clone(), y.clone()],
                 owners: vec![],
@@ -89,6 +92,7 @@ impl Pair {
         };
         if frame.origin != other.origin
             || old.grid.is_some()
+            || old.fork.is_some()
             || frame.axes != other.axes
             || mode == Mode::Cut
             || (old.sign > 0.) != (mode == Mode::Union)
@@ -109,7 +113,8 @@ impl Pair {
                 return Some((p, frame.clone()));
             }
         }
-        None
+        p.fork = Some(Box::new(fork::Fork::read(&p)?));
+        Some((p, frame.clone()))
     }
     fn ray(&self, t: f64) -> Ray<'_> {
         let mut start = self.lo;
@@ -168,6 +173,9 @@ impl Pair {
         Ok(())
     }
     pub fn targets(&self, s: &Solid, picks: &mut Picks) {
+        if let Some(fork) = &self.fork {
+            return fork.targets(self, s, picks);
+        }
         if let Some(grid) = &self.grid {
             return grid.targets(self, s, picks);
         }
@@ -194,6 +202,9 @@ impl Pair {
         }
     }
     pub fn blend(&self, laws: &Laws) -> R<Shell> {
+        if let Some(fork) = &self.fork {
+            return fork.blend(laws, self.sign);
+        }
         if let Some(grid) = &self.grid {
             return grid.blend(self, laws);
         }

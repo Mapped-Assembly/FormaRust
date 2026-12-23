@@ -25,6 +25,7 @@ fn binding(doc: &Design) -> String {
 fn closed_sewn_rims_corners_and_rails() {
     for name in [
         "terrace",
+        "fork",
         "notch",
         "plinth",
         "duo",
@@ -94,6 +95,7 @@ fn closed_sewn_rims_corners_and_rails() {
                     | "tapered-l"
                     | "terrace"
                     | "duo"
+                    | "fork"
                     | "notch"
                     | "plinth"
             )
@@ -717,4 +719,21 @@ fn joined_inside_edges_regenerate_and_reject_overlapping_setbacks() {
         assert!(load(&mut doc, nodes).is_err());
         assert_eq!(doc.step().unwrap(), changed);
     }
+}
+
+#[test]
+fn fork_keeps_three_contacts_and_rejects_a_broken_radius_law() {
+    let mut doc = Design::default();
+    let mut nodes = fixture("fork");
+    load(&mut doc, nodes.clone()).unwrap();
+    let key = binding(&doc);
+    assert!(key.contains("/free/fork/"));
+    let before = doc.step().unwrap();
+    nodes[5]["feature"]["end_radius"] = json!(2.);
+    assert!(load(&mut doc, nodes.clone()).is_err());
+    assert_eq!(doc.step().unwrap(), before);
+    nodes[5]["feature"]["radius"] = json!(2.);
+    load(&mut doc, nodes).unwrap();
+    assert_eq!(binding(&doc), key);
+    assert_ne!(doc.step().unwrap(), before);
 }
