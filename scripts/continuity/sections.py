@@ -44,7 +44,7 @@ def verify(path: Path, expected: float) -> None:
             objects.Next()
         assert count == 0, path
     props = GProp_GProps()
-    BRepGProp.VolumeProperties_s(shape, props, 1e-9)
+    BRepGProp.VolumeProperties_s(shape, props, 1e-12)
     print(path.name, props.Mass(), expected, flush=True)
     assert abs(props.Mass()-expected) < 1e-4, path
 
