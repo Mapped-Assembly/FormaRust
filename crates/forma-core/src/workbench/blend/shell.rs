@@ -94,6 +94,31 @@ impl Shell {
             support: Support::Patch(s),
         })
     }
+    // The two trims on this cylinder have the same angular parameter.
+    // Elevate the circular row in homogeneous coordinates for the surface,
+    // retaining the original quadratic edge for its neighboring shoulder.
+    pub(super) fn collar(&mut self, trim: Rail, arc: Rail, out: P) -> R<()> {
+        let samples = std::array::from_fn(|i| fit::eval(&arc, i as f64 / 6.));
+        let elevated = fit::interpolate(samples)?;
+        self.patch(vec![trim, elevated], out);
+        let face = self.0.last_mut().unwrap();
+        for edge in &mut face.edges {
+            if edge.len() != 7 {
+                continue;
+            }
+            let near = |i| norm(sub(xyz(edge[0]), xyz(arc[i]))) < 1e-9;
+            if near(0) {
+                *edge = arc;
+                return Ok(());
+            }
+            if near(2) {
+                *edge = arc.into_iter().rev().collect();
+                return Ok(());
+            }
+        }
+        Err("Could not sew the carrier circle".into())
+    }
+
     pub(super) fn plane(&mut self, mut edges: Vec<Rail>, out: P) {
         let pts = edges.iter().map(|e| xyz(e[0])).collect();
         if dot(normal(&pts), out) < 0. {
@@ -183,6 +208,10 @@ impl Shell {
                 })
                 .sum::<usize>()
                 > 20_000;
+        let collar = self.0.iter().any(|f| {
+            matches!(&f.support, Support::Patch(s) if s.net.len() == 2 && s.net[0].len() == 7)
+                && f.edges.iter().any(|e| e.len() == 3)
+        });
         let subdivisions = |n| {
             if compact {
                 return match n {
@@ -191,7 +220,7 @@ impl Shell {
                     _ => 8,
                 };
             }
-            if mixed && n == 7 && !fitted {
+            if (mixed || collar) && n == 7 && !fitted {
                 return N;
             }
             if mixed && n == 4 {

@@ -443,9 +443,6 @@ impl network::Network {
                 (mask & !pair).trailing_zeros() as usize,
             );
             let [x, y, z] = [a, b, c].map(|i| self.planes[i].0);
-            if dot(x, z).abs() > 1e-10 || dot(y, z).abs() > 1e-10 {
-                return Err(error("A shared saddle requires a normal end plane"));
-            }
             let k = self
                 .edges
                 .iter()
@@ -453,6 +450,42 @@ impl network::Network {
                 .ok_or_else(|| error("Missing carrier"))?;
             let big = law.edges[k];
             let origin = add(p, mul(add(x, y), sign * big / (1. + dot(x, y))));
+            if dot(x, z).abs() > 1e-10 || dot(y, z).abs() > 1e-10 {
+                // Solve a rolling rim on the material or its complement.
+                // Join its oblique trim to a normal station on the carrier
+                // before beginning either variable-radius shoulder.
+                let ns = [x, y, z].map(|n| mul(n, sign));
+                let mut axis = unit(cross(x, y));
+                if dot(axis, ns[2]) > 0. {
+                    axis = mul(axis, -1.);
+                }
+                if dot(axis, ns[2]) > -0.5 {
+                    return Err(error("Carrier grazes its end plane"));
+                }
+                let (rim, [left, right]) = saddle(p, axis, ns, big, r)?;
+                let depth = rim[0]
+                    .iter()
+                    .map(|&q| dot(sub(xyz(q), origin), axis))
+                    .fold(0_f64, f64::max)
+                    + 0.25 * r;
+                let center = add(origin, mul(axis, depth));
+                let arc = corner::circle(center, -big, ns[0], ns[1]);
+                let bound = graph.clearance * 0.5;
+                let outside = |&q: &Pole| norm(sub(xyz(q), p)) >= bound;
+                if rim.iter().flatten().chain(&arc).any(outside) {
+                    return Err(error("Oblique saddle exceeds local clearance"));
+                }
+                faces[a].push(line(xyz(rim[0][0]), xyz(arc[0])));
+                faces[b].push(line(xyz(rim[0][6]), xyz(arc[2])));
+                faces[c].push(rim[2].clone());
+                shell.collar(rim[0].clone(), arc, add(x, y))?;
+                shell.patch(rim.into(), add(unit(add(x, y)), z));
+                centers[id].insert(pair, center);
+                centers[id].insert(1 << a | 1 << c, left);
+                centers[id].insert(1 << b | 1 << c, right);
+                carriers.insert((id, pair));
+                continue;
+            }
             let center = sub(origin, mul(z, sign * r));
             let ring = |q, r| corner::circle(q, r, mul(x, -sign), mul(y, -sign));
             let mut middle = ring(origin, big);

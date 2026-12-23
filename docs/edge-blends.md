@@ -257,9 +257,12 @@ The notch and plinth exercise three and two inside edges meeting at
 a vertex, respectively. Three inside edges meet on an inward-facing
 sphere. At a mixed vertex the two edges of the same kind approach the
 junction radius. The third edge keeps its own radius at that end.
-A rational quarter turn joins them. For connected inside networks this
-requires the end plane to be perpendicular to both sides of the third
-edge. The reference volumes integrate signed spherical octants, sweeps
+A rational rolling rim joins them. When the end plane is oblique,
+the two skew fixtures use a cylindrical transition between the oblique
+rim and the first circular station on the third edge. The two cuts
+have the same angular parameter. The ruled patch uses degree elevation
+to keep the circular profile and share its original quadratic edge.
+The axis must have at least 0.5 absolute dot product with the end normal. The reference volumes integrate signed spherical octants, sweeps
 and cubic shoulders. Both fixtures have 21 edge and 14 vertex controls.
 
 Duo exercises a 60-edge tapered wrench. The stored reference volume
@@ -279,16 +282,31 @@ corner of the footprint. Moving a branch to a different exit side
 invalidates that selection.
 
 The start radius specifies the common tangent ball. The optional end
-radius applies at all three walls. A cubic transition has zero slope at
-both ends. Each branch starts in the plane of the two contact normals
-and finishes in the plane of its exit wall. Between those planes the
-solver intersects the offset section curves. These are circular section
-radii. Only the shared junction uses a three-surface rolling ball.
+radius applies to all three walls unless individual arm values are set.
+For a fork, `network_radii.vertices` contains one ball radius and
+`network_radii.edges` contains three wall radii. Their order follows the
+footprint counterclockwise from minimum X and Y, skipping uncut sides.
+The Studio controls identify each arm by the incident roof IDs.
+The rational-fork fixture uses R1.2 at the ball and R0.85, R1.45 and
+R1.85 at the walls.
 
-The construction requires three single-span unit-weight biquadratic
-graphs with affine XY coordinates, common quadratic terms, one exposed
-interior triple point and three distinct exit sides. It rejects lost
-contacts, folded fans, wall overruns and excessive fitting errors.
+The solver uses the original NURBS height and gradient at each contact.
+It intersects three tangent planes to find the triple point and repeats
+the solve on offset surfaces for the ball. The plane of each section
+turns from the two ball normals to the exit wall. A smooth cubic law
+changes the radius with zero end slopes. The radius is measured in
+the section plane. The junction itself uses a rolling ball.
+
+The construction accepts different curvatures, degrees, weights and
+knots when the roofs are height graphs on the same rectangular footprint.
+It requires a single transverse interior triple point with three distinct
+exit sides. Boundary and branch sampling can miss short extra crossings.
+The solver checks intermediate contact samples and subdivides matching
+roof and wall spans together when a radial fit exceeds tolerance.
+It rejects tangencies, local fan reversals, wall overruns and exhausted
+fit budgets. Folds, multiple competing triple points, general higher
+valence and arbitrary mixed concave corners are still outside this path.
+
 At R1 the ball center is approximately (0, 0.123794, 21.081593).
 The independent check samples the exchanged radii and both tangent
 directions against the original roof equations.
