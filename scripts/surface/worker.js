@@ -17,7 +17,7 @@ function run(c){
     const samples=c.probes.map(([u,v])=>[sample(u,v),JSON.parse(doc.finish_channels(c.owner,'grain',u,v,0.1))]);
     for(const q of c.blocked)reject(()=>sample(...q),/clipped/);
     const tile=doc.finish_tile(c.owner,'grain',c.size,c.span);
-    const design={version:1,nodes:state.nodes,detail:c.detail,key:c.key};
+    const design={version:2,nodes:state.nodes,key:c.key};
     const result={bare:stock,part:stock,tile,samples,design};
     const invalid=structuredClone(c.nodes);
     invalid.at(-1).finish.layers[0].target='missing';
@@ -25,9 +25,13 @@ function run(c){
     if(c.detail){
       const nodes=structuredClone(c.nodes);
       nodes.push(c.detail);
-      result.diagnostic=reject(()=>load(doc,nodes,1),/Unresolved finish/);
-      delete nodes.at(-2).finish;
-      result.part=load(doc,nodes,1).scene.bodies[0];
+      const fork=[...nodes,{...c.detail,id:4}];
+      result.diagnostic=reject(()=>load(doc,fork,1),/Unresolved finish/);
+      const detailed=load(doc,nodes,1);
+      design.nodes=detailed.nodes;
+      result.part=detailed.scene.bodies[0];
+      if(c.floor_radius&&Math.abs(sample(...c.probes[3]).point_mm[0]-c.floor_radius)>1e-8)
+        throw Error('Groove floor lost its finish anchor');
       const files=JSON.parse(doc.machine('inspection'));
       result.xml=files['collision-'+c.detail.id+'.xml'];
       result.mass=JSON.parse(files['cad.json']).mass_kg;
@@ -39,6 +43,7 @@ function run(c){
       bad.at(-1).finish.layers[0].origin_uv=c.blocked[0];
       result.diagnostic=reject(()=>load(doc,bad,1),/origin/);
     }
+    result.glb=doc.finish_glb(c.owner,'grain',c.size,3*1024*1024);
     result.step=doc.step();
     const reopened=load(copy,JSON.parse(copy.read_step(result.step)).nodes);
     if(c.detail&&Math.abs(reopened.scene.bodies[0].analytic_volume-c.volume)>1e-6)throw Error('STEP volume drift');
@@ -54,6 +59,6 @@ self.onmessage=async({data})=>{
       await init({module_or_path:await new Response(stream).arrayBuffer()});
     }
     const result=run(data.input);
-    self.postMessage(result,[result.tile.buffer]);
+    self.postMessage(result,[result.tile.buffer,result.glb.buffer]);
   }catch(err){self.postMessage({error:String(err)});}
 };

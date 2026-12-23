@@ -67,11 +67,18 @@ def check(page: Page, folder: Path, c: dict[str, Any]) -> dict[str, Any]:
         assert save(page,'xml') == (folder/f'{key}.xml').read_bytes()
     step = save(page,'step')
     assert step == (folder/f'{key}.step').read_bytes(), key+' STEP mismatch'
+    glb = save(page,'glb')
+    assert glb[:4] == b'glTF'
     case = save(page,'save')
+    saved = json.loads(case)
+    assert saved['nodes'][c['owner']-1]['finish']['layers'][0]['id'] == 'grain'
+    if c['detail']:
+        assert saved['nodes'][-1]['feature']['pattern'] == c['detail']['feature']['pattern']
     page.set_input_files('#file',{'name':'test.json','mimeType':'application/json','buffer':case})
     page.wait_for_function("()=>$('file').value===''")
     ready(page)
     assert save(page,'save') == case
+    assert save(page,'glb') == glb
     assert page.evaluate("()=>record.step") == step.decode()
     native['tile'] = base64.b64encode((folder/f'{key}.bin').read_bytes()).decode()
     images = LIMITS['image']

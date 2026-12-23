@@ -107,7 +107,7 @@ impl Surface {
             })
         })
     }
-    pub(super) fn flatten(&self, p: &Patch) -> R<Vec<Trim>> {
+    pub(in crate::workbench) fn flatten(&self, p: &Patch) -> R<Vec<Trim>> {
         if self.trims.len() > 12 || self.trims.iter().map(|t| t.points.len()).sum::<usize>() > 128 {
             return Err(BUDGET.into());
         }

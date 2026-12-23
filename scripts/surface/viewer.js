@@ -124,13 +124,13 @@ function rebuild(saved){
   $('status').textContent='Evaluating…';
   const key=[$('part').value,$('edit').value,$('level').value].join('-');
   current=structuredClone(suite.find(c=>c.key===key));
-  if(saved){current.nodes=saved.nodes;current.detail=saved.detail;}
+  if(saved){current.nodes=saved.nodes;if(current.detail)current.detail=current.nodes.pop();}
   worker.postMessage({input:current,binary:record?null:$('binary').textContent});
 }
 function fail(reason){
   $('status').textContent='Rejected · '+reason;
   lock(false);
-  for(const id of ['save','step','xml','play','light'])$(id).disabled=true;
+  for(const id of ['save','step','glb','xml','play','light'])$(id).disabled=true;
 }
 worker.onerror=e=>fail(e.message);
 worker.onmessage=({data})=>{
@@ -142,7 +142,7 @@ worker.onmessage=({data})=>{
   $('stats').textContent='R '+current.radius+' mm   /   '+pitch.toFixed(3)+' mm per turn   /   '+current.size+'² samples'+
     (data.mass?'   /   '+data.part.analytic_volume.toFixed(2)+' mm³   /   '+(data.mass*1000).toFixed(2)+' g':'   /   trimmed sheet');
   $('scope').textContent=current.detail?
-    'Physical '+current.detail.feature.pattern.direction+' · The viewer projects the stock finish onto the detailed mesh. The new faces have no persistent finish reference.':
+    'Physical '+current.detail.feature.pattern.direction+' · The recipe stays attached after regeneration. STEP stores geometry and GLB includes the finish.':
     'Curved sheet · Edit changes the radius and moves the opening. This sheet has no thickness or physical groove.';
   $('diagnostic').textContent=[data.diagnostic,data.invalid].filter(Boolean).join(' · ');
   lock(false);
@@ -156,6 +156,7 @@ function save(ext,bytes){
   setTimeout(()=>URL.revokeObjectURL(a.href),5000);
 }
 $('save').onclick=()=>save('json',JSON.stringify(record.design));
+$('glb').onclick=()=>save('glb',record.glb);
 $('step').onclick=()=>save('step',record.step);
 $('xml').onclick=()=>save('xml',record.xml);
 $('open').onclick=()=>$('file').click();
@@ -166,8 +167,8 @@ $('file').onchange=async e=>{
     if(file.size>100000)throw Error('Case too large');
     const saved=JSON.parse(await file.text());
     const c=suite.find(c=>c.key===saved.key);
-    if(!c||saved.version!==1||JSON.stringify(saved.detail)!==JSON.stringify(c.detail)||
-      !Array.isArray(saved.nodes)||saved.nodes.length!==c.nodes.length)throw Error('Unknown case');
+    if(!c||saved.version!==2||
+      !Array.isArray(saved.nodes)||saved.nodes.length!==c.nodes.length+Number(Boolean(c.detail)))throw Error('Unknown case');
     const [part,edit,level]=c.key.split('-');
     $('part').value=part;$('edit').value=edit;$('level').value=level;
     rebuild(saved);

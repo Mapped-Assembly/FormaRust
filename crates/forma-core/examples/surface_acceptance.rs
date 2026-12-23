@@ -53,14 +53,26 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         invalid.as_array_mut().unwrap().last_mut().unwrap()["finish"]["layers"][0]["target"] =
             json!("missing");
         assert!(doc.edit(1, &load(&invalid), false).is_err());
+        let mut retained = stock["nodes"].clone();
         if case["detail"].is_object() {
             result["bare"] = stock["scene"]["bodies"][0].clone();
             let detail = case["detail"].clone();
             nodes.as_array_mut().unwrap().push(detail);
-            let failure = doc.edit(1, &load(&nodes), false).unwrap_err();
-            assert!(failure.contains("Unresolved finish"), "{failure}");
-            nodes[1].as_object_mut().unwrap().remove("finish");
+            let mut fork = nodes.clone();
+            let mut twin = case["detail"].clone();
+            twin["id"] = json!(4);
+            fork.as_array_mut().unwrap().push(twin);
+            assert!(doc
+                .edit(1, &load(&fork), false)
+                .unwrap_err()
+                .contains("Unresolved finish"));
             let state = parse(doc.edit(1, &load(&nodes), false)?)?;
+            retained = state["nodes"].clone();
+            if let Some(expected) = case["floor_radius"].as_f64() {
+                let q = case["probes"][3][1].as_f64().unwrap();
+                let point = parse(doc.finish_sample(id, "grain", 0., q)?)?;
+                assert!((point["point_mm"][0].as_f64().unwrap() - expected).abs() < 1e-8);
+            }
             result["part"] = state["scene"]["bodies"][0].clone();
             let files = parse(doc.machine("inspection")?)?;
             result["mass"] = serde_json::from_str::<Value>(files["cad.json"].as_str().unwrap())?
@@ -83,6 +95,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .unwrap_err()
                 .contains("origin"));
         }
+        let glb = doc.finish_glb(
+            id,
+            "grain",
+            case["size"].as_u64().unwrap() as u32,
+            3 * 1024 * 1024,
+        )?;
+        fs::write(file("glb"), &glb)?;
+        let mut saved = Design::default();
+        saved.edit(0, &load(&retained), false)?;
+        assert!(
+            saved.finish_glb(
+                id,
+                "grain",
+                case["size"].as_u64().unwrap() as u32,
+                3 * 1024 * 1024
+            )? == glb
+        );
         let step = doc.step()?;
         let reopened = parse(Design::import_step(&step)?)?;
         let mut copy = Design::default();

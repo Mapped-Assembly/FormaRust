@@ -52,8 +52,8 @@ Both paths expect grain phase 0.9431704373564571 turns and unchanged geometry
 after a glaze edit. The 80 × 50 × 3 mm plate has volume 12,000 mm³. A cyclic
 mask must leave revision 1 available for the next valid edit.
 [Benchmark inputs](../fixtures/surface-recipes/benchmarks.json) pin initial
-dimensions and comparison tolerances for #192. Independent grip authorship,
-image baselines and physical measurements remain outstanding.
+dimensions and comparison tolerances for #192. See the [acceptance bench](surface-acceptance.md)
+for the published grip reference, image comparisons and geometry checks.
 
 ## Metric face anchors
 
@@ -88,9 +88,9 @@ convergence check returns an error. Trimmed regions mask samples without
 shortening the path across a hole.
 
 References follow the owner ID and face role through dimension, pose and
-tessellation edits. A removed owner cannot be sampled. Consuming a finished
-body with a cut is conservatively rejected without a unique mapping. Clear
-the finish before changing ownership. Whole-part recipes, solver placements,
+tessellation edits. A removed owner cannot be sampled. One direct straight or annular
+detail retains the source chart. Branching successors and unrelated
+Boolean cuts fail without a unique mapping. Whole-part recipes, solver placements,
 mated solids and arbitrary profile caps have no unique supported chart.
 Invalid samples, singular endpoint frames and origins inside holes report
 errors. A full node replacement supplies its own recipe as in version 1.
@@ -194,11 +194,17 @@ contain the eight finish_tile floats followed by alpha. Holes have nine
 zeroes. Material detail uses the larger pixel dimension for filtering.
 Stencil and trim edges use point sampling.
 
-Distances are measured on rectangle and disk caps, cylinder sidewalls
-(end rims only) and rectangular affine 2 × 2 sheets with equal weights
-and straight trim segments. Each sheet sample checks the current CAD trim
-and the nearest segment in mm. A rim belongs to the face. Unsupported
-charts return an error. Use the single-layer probe for curved sheets.
+Rectangle and disk caps, cylinder sidewalls and regular, nonperiodic
+NURBS sheets support baking. Each sheet uses a 129 × 129 grid of cumulative
+chord lengths. Bilinear interpolation follows U along the origin row and
+then V along the sample column. This approximates the quadrature probe and
+can underresolve tight bends or highly concentrated knot spans. Texture
+aspect and edge wear use the two centerline lengths. Trim membership uses
+the authored curves. Distance to a curved trim is estimated from its flattened
+segments. Split a periodic sheet at its seam before baking. The tessellator
+keeps each triangle's parameter coordinates, including trim vertices.
+GLB UVs come from those parameters, with normals and tangents from the
+surface derivatives at each vertex.
 
 ~~~sh
 cargo test --locked -p forma-core --lib workbench::finish
@@ -230,9 +236,12 @@ python scripts/verify-coating-study.py target/Coating-Study.html
 Select an untrimmed extrusion, choose **Detail**, edit the pattern and apply.
 A detail is a solid feature in the revision history. The pattern consumes
 its source body and inherits the stock material unless explicitly overridden.
-Clear any appearance recipe on the consumed body first. Reattach finishes
-only to supported targets. The feature's own pose applies after the source
-placement.
+Keep the recipe on the source extrusion. The original chart covers
+parallel groove floors, lands and tread crowns. Transverse risers use bare
+stock. At a step boundary the probe selects the band. Circumferential
+distance uses the original cylinder radius to preserve registration.
+A separate placement or competing recipe on the successor, two detail
+successors, or a consumed output without a live target fails explicitly.
 
 ~~~json
 {"op":"add","node":{"id":3,"feature":{"kind":"detail","body":2,
@@ -308,7 +317,7 @@ The offline worker retains one result keyed by the complete node list,
 owner, requested resolution and budget. Camera and lighting never rebake.
 An edit during a bake queues only the latest state.
 
-* One selected owner per GLB, with one chart on a supported planar sheet,
+* One selected owner per GLB, with one chart on a regular nonperiodic sheet,
   rectangular or circular extrusion cap, or cylindrical wall. Other faces
   receive a separate neutral stock material. Mixed chart targets on the
   same owner and unsupported mappings fail explicitly.

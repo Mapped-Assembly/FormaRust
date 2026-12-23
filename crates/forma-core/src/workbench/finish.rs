@@ -103,10 +103,37 @@ pub(super) fn validate(nodes: &[Node]) -> R<()> {
     Ok(())
 }
 
+// Only a unique, direct detail preserves the extrusion chart. Never guess a
+// descendant from mesh order or transfer a recipe through an unrelated cut.
+fn successor(nodes: &[Node], owner: u32) -> R<Option<&Node>> {
+    let mut candidates = nodes
+        .iter()
+        .filter(|n| matches!(n.feature,Kind::Detail{body,..} if body==owner));
+    let detail = candidates.next();
+    if candidates.next().is_some() {
+        return Err("Unresolved finish target: multiple detail outputs".into());
+    }
+    if let Some(n) = detail {
+        let p = n.pose;
+        if n.finish.is_some()
+            || p.parent != 0
+            || !matches!(p.mate, super::Mate::Free)
+            || [p.x, p.y, p.z, p.yaw, p.pitch, p.roll]
+                .iter()
+                .any(|x| *x != 0.)
+        {
+            return Err("Unresolved finish target: conflicting recipe or moved detail".into());
+        }
+    }
+    Ok(detail)
+}
+
 pub(super) fn check_owners(nodes: &[Node], scene: &Scene) -> R<()> {
     for n in nodes {
         let Some(recipe) = &n.finish else { continue };
-        if !matches!(n.feature, Kind::Surface { .. }) && !scene.bodies.iter().any(|b| b.id == n.id)
+        let live = successor(nodes, n.id)?.unwrap_or(n);
+        if !matches!(n.feature, Kind::Surface { .. })
+            && !scene.bodies.iter().any(|b| b.id == live.id)
         {
             return Err(format!(
                 "Unresolved finish target {}: removed or split support. Clear the finish and select one output face.",

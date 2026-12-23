@@ -1,6 +1,6 @@
 //! Portable, self-contained glTF 2.0. One selected CAD owner, one finish chart.
 use super::*;
-use crate::workbench::{build, cross, mul, normal, rotate, Mesh, P};
+use crate::workbench::{build, cross, dot, mul, normal, rotate, Mesh, P};
 use serde_json::{json, Value};
 
 fn chunk(dst: &mut Vec<u8>, tag: &[u8; 4], bytes: &[u8]) {
@@ -140,20 +140,33 @@ impl Face<'_> {
                     .into_iter()
                     .find(|a| a.id == self.node.id)
                     .ok_or("Missing sheet")?;
-                let [p, a, b] = s.patch()?.jet(0., 0.);
-                let o = crate::workbench::add(rotate(p, pose), [pose.x, pose.y, pose.z]);
-                (
-                    display.mesh,
-                    o,
-                    unit(rotate(a, pose)),
-                    unit(rotate(b, pose)),
-                )
+                let patch = s.patch()?;
+                let mut chart = Geometry::default();
+                for (tri, coords) in display.mesh.into_iter().zip(display.uv) {
+                    for (point, [u, v]) in tri.into_iter().zip(coords) {
+                        let [_, du, dv] = patch.jet(u, v);
+                        let n = cross(du, dv);
+                        if norm(n) < 1e-12 {
+                            return Err("Singular sheet tangent".into());
+                        }
+                        chart.vertex(
+                            point,
+                            rotate(unit(n), pose),
+                            rotate(unit(du), pose),
+                            -1.,
+                            [u, 1. - v],
+                        );
+                    }
+                }
+                return Ok([chart, Geometry::default()]);
             }
             Kind::Extrude { profile, .. } => {
+                let live = crate::workbench::finish::successor(&d.nodes, self.node.id)?
+                    .unwrap_or(self.node);
                 let body = scene
                     .bodies
                     .into_iter()
-                    .find(|a| a.id == self.node.id)
+                    .find(|a| a.id == live.id)
                     .ok_or("Missing body")?;
                 let shape = body.shape.ok_or("Missing section")?;
                 let xy = match d
@@ -165,7 +178,12 @@ impl Face<'_> {
                     Some(Kind::Rectangle { x, y, .. } | Kind::Circle { x, y, .. }) => [*x, *y, 0.],
                     _ => return Err("Unsupported GLB profile".into()),
                 };
-                (body.mesh, shape.world(xy), shape.axes[0], shape.axes[1])
+                let center = if live.id == self.node.id {
+                    shape.world(xy)
+                } else {
+                    shape.origin
+                };
+                (body.mesh, center, shape.axes[0], shape.axes[1])
             }
             _ => return Err("Unsupported GLB face".into()),
         };
@@ -175,7 +193,6 @@ impl Face<'_> {
             let n = normal(&face);
             let z = dot(axis, n);
             let textured = match self.target {
-                Target::Sheet => true,
                 Target::Cylinder => z.abs() < 1e-6,
                 Target::StartCap => z < -0.999999,
                 Target::EndCap => z > 0.999999,
@@ -211,11 +228,7 @@ impl Face<'_> {
                             [s, 1. - height / h],
                         );
                     } else {
-                        let a = if self.target == Target::Sheet {
-                            0.
-                        } else {
-                            0.5
-                        };
+                        let a = 0.5;
                         let sign = if self.target == Target::StartCap {
                             1.
                         } else {
@@ -368,5 +381,71 @@ mod tests {
         assert_eq!(base, [0, 188, 255, 255]);
         assert_eq!(mr, [255, 64, 255, 255]);
         assert_eq!(n, [128, 51, 230, 255]);
+    }
+}
+
+#[cfg(test)]
+mod continuity {
+    use super::*;
+    const SHOP: &str =
+        include_str!("../../../../../../../fixtures/surface-recipes/detail/shop-grip.json");
+    fn probe(d: &Design, v: f64) -> Value {
+        serde_json::from_str(&d.finish_sample(2, "grain", 0., v).unwrap()).unwrap()
+    }
+    #[test]
+    fn graduation_survives_recuts_and_reopen() {
+        let mut doc = Design::default();
+        doc.edit(0, SHOP, false).unwrap();
+        let v = 13.49375 / 114.3;
+        let a = probe(&doc, v);
+        assert!((a["point_mm"][0].as_f64().unwrap() - 9.525).abs() < 1e-9);
+        let saved = doc
+            .edit(
+                1,
+                r#"{"op":"set","id":3,"field":"/feature/pattern/depth_mm","value":1}"#,
+                false,
+            )
+            .unwrap();
+        let b = probe(&doc, v);
+        assert_eq!(a["phase"], b["phase"]);
+        assert!((b["point_mm"][0].as_f64().unwrap() - 10.1125).abs() < 1e-9);
+        let mut copy = Design::default();
+        let state: Value = serde_json::from_str(&saved).unwrap();
+        copy.edit(
+            0,
+            &json!({"op":"load","nodes":state["nodes"]}).to_string(),
+            false,
+        )
+        .unwrap();
+        assert_eq!(probe(&copy, v), b);
+        doc.edit(2, r#"{"op":"undo"}"#, false).unwrap();
+        assert_eq!(probe(&doc, v), a);
+    }
+    #[test]
+    fn straight_channel_and_curved_sheet() {
+        let mut cmd: Value = serde_json::from_str(include_str!(
+            "../../../../../../../fixtures/surface-recipes/detail/cover.json"
+        ))
+        .unwrap();
+        cmd["nodes"][1]["finish"] = json!({"version":1,"seed":42,"layers":[{"id":"grain","target":"end_cap","effect":"brush","angle_deg":0,"pitch_mm":2,"roughness":0.4}]});
+        let mut d = Design::default();
+        d.edit(0, &cmd.to_string(), false).unwrap();
+        let sample = |x| {
+            serde_json::from_str::<Value>(&d.finish_sample(2, "grain", x, 0.5).unwrap()).unwrap()
+        };
+        assert_eq!(sample(0.5)["point_mm"][2], 4.);
+        assert_eq!(sample(0.6)["point_mm"][2], 6.);
+        assert!(d.finish_glb(2, "grain", 64, 50000).is_ok());
+        d.edit(
+            1,
+            include_str!("../../../../../../../fixtures/surface-recipes/plate.json"),
+            false,
+        )
+        .unwrap();
+        assert!(d.finish_glb(1, "grain", 64, 50000).is_ok());
+        let face = d.stack(1, "grain").unwrap();
+        let grid = face.metric.unwrap();
+        let u = 0.5 + 0.5 * (1.0_f64 / 120.).tan() / (TAU / 24.).tan();
+        assert!((grid.offset([0.5; 2], [u, 0.5])[0] - 2.).abs() < 0.001);
     }
 }

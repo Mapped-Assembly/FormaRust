@@ -134,13 +134,25 @@ pub(super) fn frame(nodes: &[Node], node: &Node, layer: &Layer, q: Uv) -> R<Fram
                 .iter()
                 .find(|n| n.id == *profile)
                 .ok_or("Deleted finish profile")?;
+            let relief = |t: f64, length: f64| -> R<f64> {
+                if let Some(Node {
+                    feature: Kind::Detail { pattern, .. },
+                    ..
+                }) = super::successor(nodes, node.id)?
+                {
+                    pattern.displacement(t, length)
+                } else {
+                    Ok(0.)
+                }
+            };
             if layer.target == Target::Cylinder {
                 let Kind::Circle { x, y, radius } = sketch.feature else {
                     return Err("Unresolved cylindrical support".into());
                 };
                 let (sn, cs) = (TAU * s).sin_cos();
+                let outer = radius + relief(t * height, *height)?;
                 return Ok(Frame {
-                    point: [x + radius * cs, y + radius * sn, height * t],
+                    point: [x + outer * cs, y + outer * sn, height * t],
                     u: [-sn, cs, 0.],
                     normal: [cs, sn, 0.],
                     mm: [TAU * radius * offset(ds, true), height * dt],
@@ -170,6 +182,11 @@ pub(super) fn frame(nodes: &[Node], node: &Node, layer: &Layer, q: Uv) -> R<Fram
                 _ => return Err("Unsupported finish cap profile".into()),
             };
             let sign = if z == 0. { -1. } else { 1. };
+            let z = if z > 0. && matches!(sketch.feature, Kind::Rectangle { .. }) {
+                z + relief(s * w, w)?
+            } else {
+                z
+            };
             Ok(Frame {
                 point: [x + w * (s - 0.5), y + h * (t - 0.5), z],
                 u: [1., 0., 0.],

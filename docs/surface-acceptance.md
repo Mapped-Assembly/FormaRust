@@ -5,8 +5,8 @@ comparisons offline. Open the generated HTML, choose the part and switch
 between **Original** and **Edited**. Change detail level, drag the light or
 choose **Sweep light**. The two 1024 × 768 buffers share camera, scale and
 light. **Rejected edits** shows the actual Rust diagnostic. **Save STEP**
-exports the modeled geometry. **Save case** retains the stock recipe and
-the optional physical operation for **Reopen case**.
+exports the modeled geometry. **Save case** retains the recipe and physical
+operation together for **Reopen case**.
 
 ## Reproduce
 
@@ -29,24 +29,43 @@ python scripts/surface/exchange.py target/surface192
 ```
 
 Pass `--chromium /path/to/chrome-headless-shell` to the browser check for a
-local installation. With the #191 web binding also run
+local installation. Also run
 `node scripts/surface/check-stock.mjs target/optimized target/surface192`.
-The standalone page and the primary checks do not need GLB support.
+This checks browser export, UV orientation, physical band radii, material bindings and byte-identical GLB after reopen.
 
 ## Inputs and gates
 
 [Dimensions and tolerances](../fixtures/surface-recipes/benchmarks.json)
 and [additional run limits](../fixtures/surface-recipes/acceptance.json)
 are inputs. The key suffixes are edit index and detail index, both zero-based.
-The generator reads pre-existing CAD inputs, including the separate #190
-grip pattern. This exercises reuse across models. The grip is not a blind
-submission by an independent contributor.
+The original three cases are unchanged. A fourth case checks
+an independently published grip section at two depths and both detail
+levels. **Save GLB** exports the evaluated display geometry with embedded
+textures. **Save STEP** exports the physical geometry alone.
 
 | Support | Original → edited | Check |
 |---|---|---|
 | 60° armor sheet, 100 mm tall | R120 → R150, opening offset 10 → 18 mm | 2 mm along the mid-height arc, clipping at the new opening and clearance at the old one |
 | Round pump cover, 12 mm high | R45 → R55 | 2 mm on the end cap and one 3 mm wide, 1.5 mm deep circumferential groove |
 | Grip, 110 mm tall | R16 → R18 | 2 mm along the generator, matching samples at U=0 and U=1, six 3 mm bands raised 1.5 mm |
+| Shop grip | 1/16 inch groove depth → 0.5 mm deeper | Five annular cuts, cylindrical finish and floor probe |
+
+### Independent reference
+
+[Machine Shop Practice, ED128624](https://files.eric.ed.gov/fulltext/ED128624.pdf#page=92),
+Pennsylvania Department of Education and Pennsylvania State University,
+1973, printed pages 147–148, procedure steps 5–7 and the dimensioned
+handle drawing. [Shop grip](../fixtures/surface-recipes/detail/shop-grip.json)
+uses the aluminum grip section only. The 7/8 inch diameter and 4½ inch
+finished section become 22.225 × 114.3 mm. Five grooves are each 1/16 inch
+wide and deep (1.5875 mm). The stock knurl allowance is longer than the
+finished section. For this test the five cuts form a regular group near
+one end, interpreting 1/8 inch as the land and first inset, hence 4.7625 mm
+center spacing. This is a layout assumption. The test excludes the shank,
+thread, end rounding and knurl geometry. The brushed recipe and deeper
+edit are test inputs. The source specifies neither. A separate formula
+in inches supplies the volume reference. The center groove at 13.49375 mm
+must return radii 9.525 and 9.025 mm before and after the edit.
 
 The rational trim uses the inverse arc-length map at its horizontal extrema,
 with 6 mm axial and arc half-widths. It approximates a circle on the developed
@@ -75,15 +94,12 @@ not a dynamic contact test.
 
 ## Boundaries
 
-A downstream detail replaces its parent body. Keeping the parent finish
-would leave an unresolved reference, which both runners require Rust to
-reject. The saved case pairs a stock document with a distinct operation.
-The comparison viewer projects the evaluated stock tile onto the resulting
-mesh using the support coordinates. This does not establish persistent
-attachment to new faces. STEP contains physical geometry only. Stock GLB
-omits downstream features. Non-planar sheet GLB export is expected to fail.
-The open sheet has no mass or cut depth. The benchmark measures the
-physical groove on the pump, not a recessed armor line.
+One direct detail keeps the recipe on the source extrusion. The browser
+and native runner both test an ambiguous second detail, an invalid offset,
+and a trimmed origin. Reopening regenerates physical geometry and a
+textured GLB from the same nodes. The comparison rasterizer uses the
+stock metric tile on the detailed mesh. GLB uses the kernel's face chart.
+The armor is an open sheet and the pump carries the physical groove.
 
 The report records times from navigation to Ready, case selection to Ready
 and synchronous relighting of both buffers. The limits are 8 MB for HTML,

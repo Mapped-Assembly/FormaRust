@@ -70,10 +70,29 @@ def case(spec: dict[str, Any], edit: int, level: int) -> dict[str, Any]:
                 anchor=anchor, volume=volume, pitch=pitch, span=max(110, radius*1.06 if target=="sheet" else 2*radius))
 
 
+def shop_case(edit: int, level: int) -> dict[str, Any]:
+    """Exercise the published ED128624 grip section and a deeper recut."""
+    nodes = json.loads((ROOT/"detail/shop-grip.json").read_text())["nodes"]
+    detail = nodes.pop()
+    inch = 25.4
+    r, h, width = 7*inch/16, 4.5*inch, inch/16
+    depth = width + edit*0.5
+    if edit:
+        detail["feature"]["pattern"]["depth_mm"] = depth
+    # Reference from the drawing and lathe instructions, independent of the JSON.
+    volume = math.pi*(r*r*(h-5*width) + (r-depth)**2*5*width)
+    return dict(key=f"shop-{edit}-{level}", name="shop", radius=r, height=h,
+                view=[-28,16], size=CONFIG["tile_px"][level], owner=2, nodes=nodes,
+                detail=detail, probes=[[0,.5],[0,.5+2/h],[1,.5],[0,13.49375/h]],
+                blocked=[], seam=[0,2], anchor=[r,0,h/2], volume=volume,
+                pitch=2, span=h, floor_radius=r-depth)
+
+
 def main(folder: Path) -> None:
     """Write one identical suite for the native and browser runners."""
     folder.mkdir(parents=True, exist_ok=True)
     suite = [case(s,e,l) for s in LIMITS["cases"] for e in range(2) for l in range(2)]
+    suite.extend(shop_case(e,l) for e in range(2) for l in range(2))
     (folder / "suite.json").write_text(json.dumps(suite))
 
 

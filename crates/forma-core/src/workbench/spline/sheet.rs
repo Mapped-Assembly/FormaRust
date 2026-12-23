@@ -43,6 +43,8 @@ pub(in crate::workbench) struct Display {
     pub(in crate::workbench) id: Id,
     bounds: [P; 2],
     pub(in crate::workbench) mesh: Mesh,
+    #[serde(skip)]
+    pub(in crate::workbench) uv: Vec<[[f64; 2]; 3]>,
     sampled_error_mm: f64,
     boundary_edges: usize,
     seam_edges: usize,
@@ -165,7 +167,7 @@ impl Surface {
         let periodic = [self.u.periodic, self.v.periodic];
         let trims = self.flatten(&patch)?;
         let initial = domain::triangles(&patch, periodic, &trims)?;
-        let (mut mesh, sampled_error_mm, boundary_edges, seam_edges) =
+        let (mut mesh, uv, sampled_error_mm, boundary_edges, seam_edges) =
             tessellate::refine(&patch, periodic, initial, self.tolerance_mm, &trims)?;
         for p in mesh.iter_mut().flatten() {
             *p = add(rotate(*p, pose), [pose.x, pose.y, pose.z]);
@@ -177,6 +179,7 @@ impl Surface {
             id,
             bounds: bounds(&mesh),
             mesh,
+            uv,
             sampled_error_mm,
             boundary_edges,
             seam_edges,

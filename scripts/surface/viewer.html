@@ -21,8 +21,9 @@ figcaption{padding:15px;font-weight:600}canvas{display:block;width:100%}small,p,
 <section><figure><figcaption>01 &nbsp; Bare stock</figcaption><canvas width="1024" height="768" id="bare"></canvas></figure>
 <figure><figcaption>02 &nbsp; Finished</figcaption><canvas width="1024" height="768" id="partView"></canvas></figure></section>
 <div id="stats"></div><p id="scope"></p>
-<footer><button id="step">Save STEP</button><button id="save">Save case</button><button id="open">Reopen case</button><input type="file" hidden id="file" accept=".json"><button id="xml">Collision XML</button></footer>
-<p>STEP carries the modeled geometry. Save the case to keep the stock recipe and any separate physical operation. Reopen accepts saved benchmark cases.</p>
+<footer><button id="step">Save STEP</button><button id="glb">Save GLB</button><button id="save">Save case</button><button id="open">Reopen case</button><input type="file" hidden id="file" accept=".json"><button id="xml">Collision XML</button></footer>
+<p>STEP carries the modeled geometry. Save the case to keep the recipe and physical operations together. Reopen accepts saved benchmark cases.</p>
+<p>Shop uses the grip section in <cite>Machine Shop Practice</cite> (Pennsylvania, 1973), ED128624, pp. 147–148. The five grooves use a regular spacing assumption. Edited adds 0.5 mm of depth.</p>
 <details><summary>Rejected edits</summary><p id="diagnostic"></p></details></main>
 <script type="text/plain" id="binary">@@WASM@@</script><script type="text/plain" id="worker">@@WORKER@@</script>
 <script type="application/json" id="suite">@@SUITE@@</script><script>@@APP@@</script></html>
