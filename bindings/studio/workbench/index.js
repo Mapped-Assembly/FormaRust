@@ -600,11 +600,50 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
           field(finish, layer, 'pitch_mm', path, 'Pitch (mm)');
           field(finish, layer, 'angle_deg', path, 'Direction (°)');
           field(finish, layer, 'roughness', path, 'Roughness');
+          if (layer.target === 'part') {
+            element('small', finish, 'Select a specific face for metric coordinates.');
+            return;
+          }
+          const origin = layer.origin_uv || [0.5, 0.5];
+          for (const [index, axis] of ['U', 'V'].entries()) {
+            const input = element('input', element('label', finish, 'Origin ' + axis));
+            Object.assign(input, { type: 'number', min: '0', max: '1', step: 'any', required: true, value: origin[index] });
+            input.dataset.field = path + '/origin_uv/' + index;
+            input.oninput = () => {
+              origin[index] = input.valueAsNumber;
+              layer.origin_uv = origin;
+            };
+          }
+          const probe = element('details', finish);
+          element('summary', probe, 'Probe committed surface');
+          const sliders = ['U', 'V'].map((axis, index) => {
+            const slider = element('input', element('label', probe, axis));
+            Object.assign(slider, { type: 'range', min: '0', max: '1', step: '0.001', value: origin[index] });
+            slider.oninput = (e) => {
+              e.stopPropagation();
+              measure();
+            };
+            return slider;
+          });
+          const result = element('small', probe);
+          function measure() {
+            const uv = sliders.map((slider) => slider.valueAsNumber);
+            try {
+              const sample = JSON.parse(doc.finish_sample(id, layer.id, ...uv));
+              result.textContent = 'UV ' + uv.join(', ') + ' · ' + sample.distance_mm.toFixed(3)
+                + ' mm · ' + sample.turns.toFixed(3) + ' cycles';
+            } catch (error) {
+              result.textContent = String(error);
+            }
+          }
+          probe.ontoggle = () => { if (probe.open) measure(); };
         });
         button(finish, 'Remove recipe', () => assign({ op: 'clear_finish', id }));
       } else {
         const target = element('select', element('label', finish, 'Apply to'));
         const targets = f.kind === 'surface' ? ['sheet'] : f.kind === 'extrude' ? ['part', 'start_cap', 'end_cap'] : ['part'];
+        if (f.kind === 'extrude' && earlier.some((n) => n.id === f.profile && n.feature.kind === 'circle'))
+          targets.push('cylinder');
         for (const name of targets) element('option', target, name.replace('_', ' ')).value = name;
         button(finish, 'Assign brush', () => assign({
           op: 'finish', id, recipe: { version: 1, seed: 73, layers: [

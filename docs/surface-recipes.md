@@ -56,3 +56,54 @@ mask must leave revision 1 available for the next valid edit.
 [Benchmark inputs](../fixtures/surface-recipes/benchmarks.json) pin initial
 dimensions and comparison tolerances for #192. Independent grip authorship,
 image baselines and physical measurements remain outstanding.
+
+## Metric face anchors
+
+Load [the curved plate](../fixtures/surface-recipes/plate.json) and open
+**Surface recipe → Probe committed surface**. With V at 0.5, U at 0.65
+falls in the opening. U at 1 measures 62.832 mm from the middle of the
+120 mm radius, 60° plate. Edit Origin U or V and apply to change the reference.
+The probe reads committed CAD data, independently of mesh vertices.
+
+Both Design and the WASM CadDocument expose
+`finish_sample(owner, layer_id, u, v)`. The JSON result contains the world
+point in mm, normal, unit tangent in the direction of increasing pattern
+coordinate, two local distances in mm, projected distance, total cycles and
+fractional phase. Set `origin_uv` to a normalized pair on the layer. Omission
+uses [0.5, 0.5]. Explicit origins are validated after the geometry builds.
+
+| Target | UV convention | Distance |
+| --- | --- | --- |
+| start_cap, end_cap | Rectangle or circle bounding box | Scaled X and signed Y. The lower cap flips Y to match its outward normal. Samples outside a circle fail. |
+| cylinder | Circular extrusion, U turns from +X, V along height | Signed angular travel times current radius, axial distance |
+| sheet | Authored rational surface domain | Follow U at the origin V, then V at destination U. Integrate tangent speed on each knot span. |
+
+A periodic axis uses the nearest parameter copy with displacement in
+[-0.5, 0.5). This keeps equivalent seam samples identical. The chart has
+a cut opposite the origin. A nonintegral number of pitches around a closed
+loop cannot tile continuously there. For a general sheet the path lengths
+are exact only up to quadrature error. Coordinate lines need not be
+orthogonal. No global isometry, shortest geodesic or distortion bound is
+claimed. The quadrature compares one interval against its halves to 1e-7 mm
+per accepted interval with a seven-level refinement bound. A failed
+convergence check returns an error. Trimmed regions mask samples without
+shortening the path across a hole.
+
+References follow the owner ID and face role through dimension, pose and
+tessellation edits. A removed owner cannot be sampled. Consuming a finished
+body with a cut is conservatively rejected without a unique mapping. Clear
+the finish before changing ownership. Whole-part recipes, solver placements,
+mated solids and arbitrary profile caps have no unique supported chart.
+Invalid samples, singular endpoint frames and origins inside holes report
+errors. A full node replacement supplies its own recipe as in version 1.
+
+~~~sh
+cargo test --locked -p forma-core --lib workbench::finish
+cargo build --locked -p forma-wasm --target wasm32-unknown-unknown
+wasm-bindgen --target web --out-dir target/metric target/wasm32-unknown-unknown/debug/forma_wasm.wasm
+node scripts/test-surface-anchors.mjs target/metric
+~~~
+
+The browser binding test uses the independent inverse circular parameter
+formula to locate the point 2 mm along the center arc. It requires one cycle
+within 1e-6 at 120 and 150 mm radii and 0.2 and 0.05 mm display tolerances.

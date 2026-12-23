@@ -99,7 +99,7 @@ impl Surface {
         }
         q
     }
-    pub(super) fn cut(&self, q: U) -> bool {
+    pub(in crate::workbench) fn cut(&self, q: U) -> bool {
         let copies = |closed| if closed { -1..=1 } else { 0..=0 };
         self.trims.iter().any(|w| {
             copies(self.u.periodic).any(|i| {

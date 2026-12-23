@@ -810,6 +810,9 @@ impl CadDocument {
     pub fn edit(&mut self, revision: u32, json: &str, preview: bool) -> Result<String, JsValue> {
         self.0.edit(revision, json, preview).map_err(js_error)
     }
+    pub fn finish_sample(&self, owner: u32, id: &str, u: f64, v: f64) -> Result<String, JsValue> {
+        self.0.finish_sample(owner, id, u, v).map_err(js_error)
+    }
     pub fn finish_phase(&self, owner: u32, layer_id: &str) -> Result<f64, JsValue> {
         self.0.finish_phase(owner, layer_id).map_err(js_error)
     }

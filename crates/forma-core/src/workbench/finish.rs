@@ -1,4 +1,5 @@
 //! Versioned appearance data. Geometry edits remain explicit CAD features.
+mod anchor;
 use super::{Kind, Node, Scene, R};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -18,6 +19,7 @@ enum Target {
     StartCap,
     EndCap,
     Sheet,
+    Cylinder,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -33,6 +35,8 @@ struct Layer {
     target: Target,
     effect: Effect,
     pitch_mm: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    origin_uv: Option<[f64; 2]>,
     angle_deg: f64,
     roughness: f64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -61,7 +65,9 @@ pub(super) fn validate(nodes: &[Node]) -> R<()> {
                 return Err("Invalid finish layer ID".into());
             }
             let valid = match layer.target {
-                Target::StartCap | Target::EndCap => matches!(node.feature, Kind::Extrude { .. }),
+                Target::Cylinder | Target::StartCap | Target::EndCap => {
+                    matches!(node.feature, Kind::Extrude { .. })
+                }
                 Target::Sheet => matches!(node.feature, Kind::Surface { .. }),
                 Target::Part => !matches!(node.feature, Kind::Surface { .. }),
             };
@@ -90,14 +96,18 @@ pub(super) fn validate(nodes: &[Node]) -> R<()> {
 
 pub(super) fn check_owners(nodes: &[Node], scene: &Scene) -> R<()> {
     for n in nodes {
-        if n.finish.is_some()
-            && !matches!(n.feature, Kind::Surface { .. })
-            && !scene.bodies.iter().any(|b| b.id == n.id)
+        let Some(recipe) = &n.finish else { continue };
+        if !matches!(n.feature, Kind::Surface { .. }) && !scene.bodies.iter().any(|b| b.id == n.id)
         {
             return Err(format!(
-                "Finish target {} is not an output body or sheet",
+                "Unresolved finish target {}: removed or split support. Clear the finish and select one output face.",
                 n.id
             ));
+        }
+        for layer in &recipe.layers {
+            if layer.origin_uv.is_some() || layer.target == Target::Cylinder {
+                anchor::validate(nodes, n, layer)?;
+            }
         }
     }
     Ok(())
