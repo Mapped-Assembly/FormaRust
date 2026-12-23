@@ -257,14 +257,50 @@ impl Shell {
                 return Err("Blend mesh limit".into());
             }
         }
-        let mut points = BTreeMap::new();
+        let mut points = BTreeMap::<[i64; 3], (usize, P, P)>::new();
         let mut incidence = BTreeMap::new();
         for tri in &mut mesh {
             let mut ids = [0; 3];
             for (i, p) in tri.iter_mut().enumerate() {
                 let key = p.map(|v| (v * 1e8).round() as i64);
-                let next = points.len();
-                (ids[i], *p) = *points.entry(key).or_insert_with(|| (next, stock.world(*p)));
+                // Opposite evaluations of a shared rational rail can land on
+                // either side of a quantization boundary. Probe only those
+                // neighboring cells and verify the actual local distance.
+                let mut found = points.get(&key);
+                if found.is_none() {
+                    let shift: [i64; 3] = std::array::from_fn(|k| {
+                        let delta = p[k] * 1e8 - key[k] as f64;
+                        if delta.abs() >= 0.49 {
+                            delta.signum() as i64
+                        } else {
+                            0
+                        }
+                    });
+                    if shift != [0; 3] {
+                        let mask =
+                            (0..3).fold(0u8, |bits, k| bits | (u8::from(shift[k] != 0) << k));
+                        let mut bits = mask;
+                        while bits != 0 {
+                            let candidate = std::array::from_fn(|k| {
+                                key[k] + if bits & (1 << k) != 0 { shift[k] } else { 0 }
+                            });
+                            if let Some(entry) = points.get(&candidate) {
+                                if norm(sub(entry.2, *p)) <= 1e-10 {
+                                    found = Some(entry);
+                                    break;
+                                }
+                            }
+                            bits = (bits - 1) & mask;
+                        }
+                    }
+                }
+                let (id, world, _) = found.copied().unwrap_or_else(|| {
+                    let entry = (points.len(), stock.world(*p), *p);
+                    points.insert(key, entry);
+                    entry
+                });
+                ids[i] = id;
+                *p = world;
             }
             for j in 0..3 {
                 let (a, b) = (ids[j], ids[(j + 1) % 3]);

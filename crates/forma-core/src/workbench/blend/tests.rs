@@ -601,3 +601,28 @@ fn freeform_network_binds_real_owners() {
     assert!(load(&mut doc, stale).unwrap_err().contains("Reselect"));
     assert_eq!(doc.step().unwrap(), step);
 }
+
+#[test]
+fn rounding_neighbors_do_not_hide_open_or_duplicate_faces() {
+    let stock = Solid {
+        origin: [0.; 3],
+        axes: BASIS,
+        layers: vec![],
+    };
+    let build = |gap: f64, duplicate: bool| {
+        let [x, y, z] = BASIS;
+        let p = [5e-9 - 1e-13, 0., 0.];
+        let mut shell = Shell::default();
+        shell.polygon(&[p, y, x], mul(z, -1.));
+        shell.polygon(&[p, x, z], mul(y, -1.));
+        shell.polygon(&[add(p, [gap, 0., 0.]), z, y], mul(x, -1.));
+        shell.polygon(&[x, y, z], [1.; 3]);
+        if duplicate {
+            shell.polygon(&[x, y, z], [1.; 3]);
+        }
+        shell.mesh(&stock)
+    };
+    assert!(build(2e-13, false).is_ok());
+    assert!(build(2e-8, false).unwrap_err().contains("Open blend seam"));
+    assert!(build(0., true).unwrap_err().contains("overlapping"));
+}

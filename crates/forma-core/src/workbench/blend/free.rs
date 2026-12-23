@@ -440,7 +440,7 @@ impl Ray<'_> {
             row.push((line(base(left), left), mul(self.dir, -1.)))
         }
         let mut start = 0.;
-        for i in 0..=roots.len() {
+        for (i, &owner) in owners.iter().enumerate() {
             let (end, next, arc) = if let Some(&seam) = roots.get(i) {
                 let r = laws.get(&(FREE + i)).map_or(0., |&[a, b]| a + t * (b - a));
                 self.contacts(i, seam, r)?
@@ -453,11 +453,8 @@ impl Ray<'_> {
             for j in 0..parts {
                 let mut data = [[0.; 4]; 7];
                 let pt = |v: f64| {
-                    self.jet(
-                        owners[i],
-                        start + (end - start) * (j as f64 + v) / parts as f64,
-                    )
-                    .map(|v| v.0)
+                    self.jet(owner, start + (end - start) * (j as f64 + v) / parts as f64)
+                        .map(|v| v.0)
                 };
                 for (m, q) in data.iter_mut().enumerate() {
                     *q = pole(pt(m as f64 / 6.)?, 1.)

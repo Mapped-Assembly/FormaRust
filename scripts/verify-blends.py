@@ -139,6 +139,19 @@ def exercise(html: Path, native: Path) -> dict[str, Any]:
                 assert download("step", "undo.step").read_bytes() == step
                 page.click("#wb-redo")
                 assert download("step", "redo.step").read_bytes() == updated
+            if name == "tapered-l":
+                page.fill('[data-field="/feature/network_radii/edges/13"]', "1.3")
+                apply()
+                page.fill('[data-field="/feature/network_radii/vertices/4"]', "1.4")
+                apply()
+                page.click('#wb-tree [data-id="3"]')
+                page.fill('[data-field="/feature/height"]', "18")
+                apply()
+                revised = download("step", "resized-loft.step").read_bytes()
+                design = download("save", "resized-loft.json")
+                assert key(design) == target
+                load(design)
+                assert download("step", "restored-loft.step").read_bytes() == revised
             if name == "boss":
                 rev = page.inner_text("#wb-rev")
                 page.fill('[data-field="/feature/radius"]', "13")
