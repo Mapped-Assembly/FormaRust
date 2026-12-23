@@ -729,10 +729,10 @@ fn fork_keeps_three_contacts_and_rejects_a_broken_radius_law() {
     let key = binding(&doc);
     assert!(key.contains("/free/fork/"));
     let before = doc.step().unwrap();
-    nodes[5]["feature"]["end_radius"] = json!(2.);
+    nodes[5]["feature"]["end_radius"] = json!(80.);
     assert!(load(&mut doc, nodes.clone()).is_err());
     assert_eq!(doc.step().unwrap(), before);
-    nodes[5]["feature"]["radius"] = json!(2.);
+    nodes[5]["feature"]["end_radius"] = json!(1.5);
     load(&mut doc, nodes).unwrap();
     assert_eq!(binding(&doc), key);
     assert_ne!(doc.step().unwrap(), before);

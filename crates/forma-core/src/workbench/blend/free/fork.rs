@@ -70,7 +70,11 @@ impl Roof {
         let a = self.at(p);
         let b = self.at(q);
         let m = mul(add(a, b), 0.5);
-        vec![pole(a, 1.), pole(sub(mul(self.at(m), 2.), m), 1.), pole(b, 1.)]
+        vec![
+            pole(a, 1.),
+            pole(sub(mul(self.at(m), 2.), m), 1.),
+            pole(b, 1.),
+        ]
     }
 }
 
@@ -158,7 +162,10 @@ impl Fork {
                 continue;
             }
             for j in (0..=16).chain((0..16).rev()) {
-                let q = add(self.node, mul(sub(self.exits[i], self.node), j as f64 / 16.));
+                let q = add(
+                    self.node,
+                    mul(sub(self.exits[i], self.node), j as f64 / 16.),
+                );
                 path.push(s.world(self.roofs[self.owners[i]].at(q)));
             }
         }
@@ -185,8 +192,8 @@ impl Fork {
 
     pub(super) fn blend(&self, laws: &Laws, sign: f64) -> R<Shell> {
         let [start, end] = laws.get(&FREE).copied().unwrap_or_default();
-        if start != end || laws.len() > usize::from(laws.contains_key(&FREE)) {
-            return Err("The three fork arms require a common constant radius".into());
+        if laws.keys().any(|&k| k != FREE) {
+            return Err("Reselect the three-arm fork".into());
         }
         let r = start * sign;
         let (center, normals) = self.ball(r)?;
@@ -232,6 +239,7 @@ impl Fork {
                     center,
                     exit: self.exits[i],
                     r,
+                    end: end * sign,
                 };
                 let edge = arm.build(&mut shell)?;
                 wall.push(left.link(x, xyz(edge[0])));
@@ -263,11 +271,14 @@ struct Arm {
     center: P,
     exit: P,
     r: f64,
+    end: f64,
 }
 impl Arm {
     // Solve the two offsets within the current section. Project each
     // normal into that plane before offsetting its tangent line.
     fn section(&self, t: f64) -> R<Rail> {
+        // Zero end derivatives keep the shared ball tangent at all three arcs.
+        let radius = self.r + (self.end - self.r) * t * t * (3. - 2. * t);
         let a = mul(self.axis, 1. - t);
         let b = mul(self.out, t);
         let plane = add(a, b);
@@ -283,13 +294,13 @@ impl Arm {
                 let n = self.roofs[i].normal(q[i]);
                 let d = unit(sub(n, mul(axis, dot(axis, n))));
                 rows[i] = n;
-                rhs[i] = dot(n, self.roofs[i].at(q[i])) + self.r * dot(n, d);
+                rhs[i] = dot(n, self.roofs[i].at(q[i])) + radius * dot(n, d);
                 dirs[i] = d;
             }
             let center = meet(rows, rhs).ok_or(BAD_FORK)?;
-            let next = dirs.map(|d| sub(center, mul(d, self.r)));
+            let next = dirs.map(|d| sub(center, mul(d, radius)));
             if (0..2).all(|i| norm(sub(q[i], next[i])) < 1e-12) {
-                return Ok(corner::circle(center, -self.r, dirs[0], dirs[1]));
+                return Ok(corner::circle(center, -radius, dirs[0], dirs[1]));
             }
             q = next;
         }
