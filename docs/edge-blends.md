@@ -25,6 +25,8 @@ fillet on a rim or spline result to see the remaining sharp edges.
 | rail-chain | Two spans joined at the mid-knot. The near edge varies from 2 to 6 mm and the far edge from 4 to 2 mm. |
 | ridge | Intersect two spline roofs. Blend the curved intersection by 2–4 mm, then trim both outer rails. |
 | valley | Union the same roofs and use the same three laws. The concave center blend adds material. |
+| pyramid | Intersect 60 mm triangular extrusions at right angles. Their 40 × 30 mm base tapers to a point 24 mm high. Eight distinct edge radii join five nominal 1.5 mm junctions. Expect six ball patches and one extra cylindrical bridge. |
+| mixed | Use the rotated tapered loft with twelve independent edge radii (1.5–2.6 mm) and eight independent junction radii (1.65–2.35 mm). Verify all 36 round strips and eight corner balls. |
 | network | Loft from 40 × 30 to 30 × 20 mm over 20 mm. Round all twelve edges by 2 mm. Expect six planar flanks, twelve cylindrical strips and eight spherical corners. |
 | crown | Intersect two doubly curved cubic-by-quadratic roofs. Section radii run from 2 to 4 mm. |
 | trough | Union the same two curved supports. The 2–4 mm blend adds material. |
@@ -124,6 +126,36 @@ vertices with four incident edges. A topology change or collapsed offset
 face requires a smaller radius. Triangulation diagonals never form part
 of the selected graph.
 
+Enable **Individual edges and junctions** on a convex planar network.
+Pick a highlighted edge to focus its field. In the version 1 fillet with
+`corner: 400000`, `network_radii.edges` supplies the middle radius on each
+edge. `network_radii.vertices` supplies a tangent ball radius at each original
+vertex. Both arrays are required together. The default radius initializes
+the arrays and is used again when the overrides are turned off.
+The saved reference records the ordered sets of incident planes as hex
+bit masks. Edges follow support pairs ordered by larger index, then smaller
+index. Reloading a legacy uniform network upgrades its count-only reference.
+A changed incidence sequence requires reselection.
+
+Each end of an edge is set back to its vertex ball contact plane. The
+middle third of the remaining length is cylindrical. The outer thirds use
+the cubic law `a + (b-a) * t² * (3-2t)` between radii a and b.
+Cross sections normal to the original edge stay circular. The zero end
+slopes give a shared tangent plane at both seams. These are section radii,
+not the minimum principal radius of curvature along the transition.
+
+The independent check integrates the change in wedge area along each
+strip. For the rectangular pyramid it starts from the exact inset body,
+a roof with a short ridge, and adds the ball dilation before correcting
+the eight original edges. The ridge stays at the junction radius.
+
+A non-simple vertex can have several feasible intersections of its local
+offset planes. Each contributes a spherical patch. A shared internal pair
+of planes contributes a short cylindrical connection between patches.
+These internal connections do not become authoring targets. Colliding
+setbacks, ambiguous contacts and potentially folding transitions fail
+before the editor commits a new revision.
+
 Use **Uprights and rims** on a straight polygon extrusion, including
 concave profiles. The main radius rounds the upright edges. Enable
 **Separate rim radius** to size both rims. Enable **Different lower rim**
@@ -177,7 +209,9 @@ center. A crossing that forks, turns tangent, disappears or crosses an
 outer boundary within the sweep needs a different decomposition. Folded
 sheet pairs remain outside this solver. Equal-diameter pipe axes must
 intersect. Convex planar networks support at most 32 planes
-and one radius. The two-radius option requires an uncut single polygon
+with a common radius or independent network radii. The display budget is
+20,000 triangles per body. The conservative transition check may reject
+a feasible but very steep change. The separate rim option requires an uncut single polygon
 extrusion with at most 32 edges. Independently chosen per-edge radii on
 general concave solids remain open under #178.
 A deep valley may be rejected if the end cap cannot be triangulated

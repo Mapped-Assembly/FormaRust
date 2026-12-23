@@ -141,7 +141,18 @@ impl Shell {
             .0
             .iter()
             .any(|f| matches!(&f.support,Support::Patch(s) if s.net.len()==7));
+        // A mixed planar network uses cubic shoulders and their matching
+        // planar rails. Reduce only longitudinal display sampling on large
+        // networks. The transverse circles and STEP patches stay exact.
+        let mixed = self.0.len() > 50
+            && self
+                .0
+                .iter()
+                .any(|p| matches!(p.support, Support::Sphere { .. }));
         let subdivisions = |n| {
+            if mixed && n == 4 {
+                return 8;
+            }
             if n == 3 && fitted && self.0.len() > 96 {
                 8
             } else {

@@ -269,7 +269,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
       .filter((n) => !isSketch(n.id) && !['assembly', 'surface', 'curve'].includes(n.feature.kind))
       .map((n) => n.id);
     const dimensions = {};
-    let prismTurns = '';
+    let prismTurns = '', networkKey = '', refreshRadii;
     element('div', area, (operation ? 'Add ' : '#' + id + ' · ') + label(f.kind), 'wb-label');
     const pad = element('div', area, '', 'wb-pad');
     pad.oninput = () => {
@@ -427,10 +427,51 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
       const refresh = () => {
         extra.replaceChildren();
         for (const k of Object.keys(dimensions)) {
-          if (k.startsWith('feature_axial_radii_') || ['feature_end_radius', 'feature_lower_rim_radius'].includes(k))
+          if (k.startsWith('feature_network_radii_') || k.startsWith('feature_axial_radii_') || ['feature_end_radius', 'feature_lower_rim_radius'].includes(k))
             delete dimensions[k];
         }
         const prism = f.corner === 400001;
+        const network = f.corner === 400000;
+        if (!network) delete f.network_radii;
+        if (network && networkKey) {
+          const [, count, , topology] = networkKey.split('/');
+          const masks = topology.split('.').map((v) => parseInt(v, 16));
+          const endpoints = [];
+          for (let i = 0; i < Number(count); i++) {
+            for (let j = 0; j < i; j++) {
+              const pair = (1 << i) | (1 << j);
+              const vs = masks.flatMap((m, k) => (m & pair) === pair ? [k + 1] : []);
+              if (vs.length === 2) endpoints.push(vs.join('–'));
+            }
+          }
+          toggle.parentNode.firstChild.nodeValue = 'Individual edges and junctions';
+          toggle.checked = !!f.network_radii;
+          toggle.onchange = () => {
+            if (toggle.checked) f.network_radii = {
+              edges: Array(endpoints.length).fill(f.radius),
+              vertices: Array(masks.length).fill(f.radius),
+            };
+            else delete f.network_radii;
+            refresh();
+          };
+          delete f.end_radius;
+          const base = pad.querySelector('[data-field="/feature/radius"]');
+          if (base) base.parentNode.firstChild.nodeValue = toggle.checked ? 'Default radius' : 'Radius';
+          if (toggle.checked) {
+            element('small', extra, 'Edges keep their radius over the middle third and ease into the junction balls. Values are in mm.');
+            for (const key of ['edges', 'vertices']) {
+              f.network_radii[key].forEach((_, i) => {
+                const name = key === 'edges' ? 'Edge ' + (i + 1) + ' · V' + endpoints[i] : 'Junction ' + (i + 1);
+                field(extra, f.network_radii[key], String(i), '/feature/network_radii/' + key, name);
+                const input = extra.lastElementChild.querySelector('input');
+                input.onfocus = () => draw();
+                input.onblur = () => draw();
+              });
+            }
+          }
+          return;
+        }
+        toggle.onchange = refresh;
         toggle.parentNode.firstChild.nodeValue = prism ? 'Separate rim radius' : 'Variable radius';
         const radius = pad.querySelector('[data-field="/feature/radius"]');
         if (!prism) {
@@ -476,6 +517,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
           }
         }
       };
+      refreshRadii = refresh;
       toggle.onchange = refresh;
       refresh();
     }
@@ -533,7 +575,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
       );
     }
     for (const k of Object.keys(f)) {
-      if (['grounded', 'constraints', 'patch', 'surface', 'curve', 'end_radius', 'lower_rim_radius', 'axial_radii', 'edge_ref', 'exact'].includes(k)) continue;
+      if (['grounded', 'constraints', 'patch', 'surface', 'curve', 'end_radius', 'lower_rim_radius', 'axial_radii', 'network_radii', 'edge_ref', 'exact'].includes(k)) continue;
       if (k === 'kind' || k === 'layers') continue;
       if (k === 'pattern') {
         for (const [key, options] of [['profile',['straight','annular']],['direction',['cut','raise']]]) {
@@ -568,6 +610,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
             solid = edit({ op: 'load', nodes: earlier }, true).scene.bodies.find((b) => b.id === id);
           } catch (e) { fail(e); }
         }
+        networkKey = solid?.blend_refs?.[400000] || '';
         prismTurns = solid?.blend_refs?.[400001]?.split('/').at(-1) || '';
         pick.replaceChildren();
         const hasEdges = Object.values(solid?.blend_refs || {}).some((s) => s.startsWith('edge/'));
@@ -608,7 +651,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
       input.addEventListener('input', () => {
         delete f.edge_ref;
         pick.value = input.value;
-        pad.querySelector('#wb-variable').onchange();
+        refreshRadii();
       });
       source.addEventListener('change', () => {
         input.value = '0';
@@ -616,7 +659,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
         refresh();
       });
       refresh();
-      pad.querySelector('#wb-variable').onchange();
+      refreshRadii();
       if (f.edge_ref) element('small', pad, 'Bound to body #' + f.body + ' · ' + pick.selectedOptions[0]?.textContent);
     }
     if (!['path', 'circle', 'rectangle', 'assembly', 'surface', 'curve'].includes(f.kind)) {
@@ -1009,10 +1052,11 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
     }
     view.draw(scene, selected, plan, draft(), grid(), current()?.feature);
     const edge = blendTarget();
-    for (const [id, a, b] of edge?.edges || [])
+    const focused = document.activeElement?.dataset?.field?.match(/^\/feature\/network_radii\/edges\/(\d+)$/);
+    for (const [i, [id, a, b]] of (edge?.edges || []).entries())
       view.line(
         [a, b],
-        id === edge.input.valueAsNumber ? '#ffdf72' : '#55e6cc',
+        focused && +focused[1] === i ? '#ff705c' : id === edge.input.valueAsNumber ? '#ffdf72' : '#55e6cc',
         id === edge.input.valueAsNumber ? 5 : 2,
       );
   }
@@ -1034,7 +1078,8 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
     if (!target) return false;
     let best = 11,
       selectedEdge;
-    for (const [id, a, b] of target.edges) {
+    let selectedIndex;
+    for (const [index, [id, a, b]] of target.edges.entries()) {
       const [u, v] = view.project(a),
         [s, t] = view.project(b);
       const dx = s - u,
@@ -1043,10 +1088,17 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
       const dist = Math.hypot(x - u - dx * k, y - v - dy * k);
       if (dist < best) {
         best = dist;
+        selectedIndex = index;
         selectedEdge = id;
       }
     }
     if (selectedEdge) {
+      const section = root.querySelector('[data-field="/feature/network_radii/edges/' + selectedIndex + '"]');
+      if (section) {
+        section.focus();
+        section.select();
+        return true;
+      }
       target.input.value = selectedEdge;
       target.input.dispatchEvent(new Event('input', { bubbles: true }));
       note('Edge ' + selectedEdge + ' selected · Set radius and apply');

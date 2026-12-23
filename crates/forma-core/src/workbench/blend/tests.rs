@@ -329,6 +329,21 @@ fn four_incident_edges_share_one_spherical_patch() {
         layers: vec![],
     };
     shell.mesh(&stock).unwrap();
+    let mixed = network
+        .mixed(&NetworkRadii {
+            edges: (0..12).map(|i| 0.8 + i as f64 * 0.04).collect(),
+            vertices: vec![0.9, 1., 1.1, 1.2, 1.3, 1.4],
+        })
+        .unwrap();
+    assert_eq!(
+        mixed
+            .0
+            .iter()
+            .filter(|f| matches!(f.support, Support::Sphere { .. }) && f.edges.len() == 4)
+            .count(),
+        6
+    );
+    mixed.mesh(&stock).unwrap();
 }
 
 #[test]
@@ -436,4 +451,97 @@ fn asymmetric_prism_edits_are_transactional() {
     )
     .unwrap();
     assert_eq!(binding(&doc), key);
+}
+
+#[test]
+fn independent_network_controls_recover_and_reject_invalid_laws() {
+    let mut doc = Design::default();
+    load(&mut doc, fixture("mixed")).unwrap();
+    let key = binding(&doc);
+    let old = doc.step().unwrap();
+    for (field, value) in [
+        ("edges/3", json!(80.)),
+        ("vertices/0", json!(50.)),
+        ("edges/0", json!(0.)),
+    ] {
+        let rev = doc.revision;
+        let e=apply(&mut doc,json!({"op":"set","id":4,"field":format!("/feature/network_radii/{field}"),"value":value})).unwrap_err();
+        assert!(e.contains("Edge 400000"), "{e}");
+        assert_eq!(rev, doc.revision);
+        assert_eq!(doc.step().unwrap(), old);
+    }
+    apply(
+        &mut doc,
+        json!({"op":"set","id":4,"field":"/feature/network_radii/vertices/1","value":2.25}),
+    )
+    .unwrap();
+    let edited = doc.step().unwrap();
+    assert_ne!(edited, old);
+    apply(&mut doc, json!({"op":"undo"})).unwrap();
+    assert_eq!(doc.step().unwrap(), old);
+    apply(&mut doc, json!({"op":"redo"})).unwrap();
+    assert_eq!(doc.step().unwrap(), edited);
+    apply(
+        &mut doc,
+        json!({"op":"set","id":3,"field":"/feature/height","value":23}),
+    )
+    .unwrap();
+    assert_eq!(binding(&doc), key);
+    let mut wrong = saved(&doc);
+    wrong[3]["feature"]["network_radii"]["edges"] = json!([2.]);
+    assert!(load(&mut doc, wrong).unwrap_err().contains("count"));
+    let mut stale = saved(&doc);
+    stale[3]["feature"]["edge_ref"] = json!(format!("{key}.1"));
+    assert!(load(&mut doc, stale).unwrap_err().contains("Reselect"));
+}
+
+#[test]
+fn mixed_network_splits_non_tangent_four_way_corner() {
+    // Shear only the upper apex. Some equatorial vertices can no longer
+    // support a single ball tangent to all four inclined faces.
+    let mut faces = vec![];
+    for i in 0..8 {
+        let top = if i & 4 == 0 {
+            [3., 1., 10.]
+        } else {
+            [0., 0., -10.]
+        };
+        faces.push(vec![
+            mul(BASIS[0], if i & 1 == 0 { 10. } else { -10. }),
+            mul(BASIS[1], if i & 2 == 0 { 10. } else { -10. }),
+            top,
+        ]);
+    }
+    let network = network::Network::read(&faces).unwrap();
+    let result = network.mixed(&NetworkRadii {
+        edges: vec![1.; 12],
+        vertices: vec![1.; 6],
+    });
+    let shell = result.unwrap();
+    let count = shell
+        .0
+        .iter()
+        .filter(|p| matches!(p.support, Support::Sphere { .. }))
+        .count();
+    assert!(count > 6 && count <= 12);
+    shell
+        .mesh(&Solid {
+            origin: [0.; 3],
+            axes: BASIS,
+            layers: vec![],
+        })
+        .unwrap();
+}
+
+#[test]
+fn old_uniform_network_keys_upgrade_without_geometry_changes() {
+    let mut doc = Design::default();
+    load(&mut doc, fixture("network")).unwrap();
+    let step = doc.step().unwrap();
+    let key = binding(&doc);
+    let mut legacy = saved(&doc);
+    legacy[3]["feature"]["edge_ref"] = json!("3/network/6/12");
+    load(&mut doc, legacy).unwrap();
+    assert_eq!(binding(&doc), key);
+    assert_eq!(doc.step().unwrap(), step);
 }

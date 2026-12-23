@@ -11,7 +11,7 @@ from OCP.BRepAdaptor import BRepAdaptor_Surface
 from OCP.BRepAlgoAPI import BRepAlgoAPI_Check
 from OCP.BRepCheck import BRepCheck_Analyzer
 from OCP.BRepGProp import BRepGProp
-from OCP.GeomAbs import GeomAbs_BSplineSurface, GeomAbs_Sphere
+from OCP.GeomAbs import GeomAbs_BSplineSurface, GeomAbs_Plane, GeomAbs_Sphere
 from OCP.GProp import GProp_GProps
 from OCP.IFSelect import IFSelect_RetDone
 from OCP.STEPControl import STEPControl_Reader
@@ -22,7 +22,7 @@ from OCP.gp import gp_Pnt, gp_Vec
 
 CASES = ("boss", "variable", "bore", "junction", "corner", "rail",
          "oblique", "ring-chain", "rail-chain", "ridge", "valley",
-         "network", "crown", "trough", "tee", "cross", "passage",
+         "network", "mixed", "pyramid", "crown", "trough", "tee", "cross", "passage",
          "equal-tee", "equal-cross", "angled-tee", "reentrant", "asymmetric", "loop", "split")
 TOL = 1e-7
 
@@ -166,6 +166,73 @@ def network_volume() -> float:
 
 
 
+MIXED = (1.5, 2.2, 2.6, 1.7, 2.3, 1.9, 1.6, 2.1, 1.8, 2.4, 2.5, 2.0)
+
+
+JUNCTIONS = (1.85, 1.95, 2.05, 2.15, 2.25, 1.75, 2.35, 1.65)
+# Undirected pairs in support order, pinned before reading the STEP file.
+PAIRS = ((2, 3), (4, 5), (1, 2), (5, 6), (2, 5), (0, 1),
+         (6, 7), (1, 6), (0, 3), (4, 7), (3, 4), (0, 7))
+
+
+def mixed_volume() -> float:
+    """Integrate cylindrical wedges and the two kinds of frustum corner."""
+    taper = .25
+    scale, rise = math.hypot(1, taper), math.sqrt(1+2*taper**2)
+    upright = math.acos((taper/scale)**2)
+    result = 20*(40*30+70*50+30*20)/6
+    setbacks = []
+    for i, radius in enumerate(JUNCTIONS):
+        # Distance along each original edge to the terminal arc per unit ball.
+        sign = 1 if i < 4 else -1
+        lateral = scale+sign*taper
+        axial = (1+2*sign*taper*lateral)/rise
+        setbacks.append((lateral, axial))
+        theta = math.acos(-sign*taper/scale)
+        # Solid angle of the spherical triangle of outward support normals.
+        omega = 2*math.atan2(1/scale**2, (1-sign*taper/scale)**2)
+        # Three tangent wedges up to the terminal arcs, less the ball sector.
+        result -= radius**3*(2*lateral*math.tan(theta/2)+axial*math.tan(upright/2)-omega)/3
+    for k, ((i, j), r) in enumerate(zip(PAIRS, MIXED, strict=True)):
+        vertical = i < 4 <= j
+        theta = upright if vertical else math.acos((-1 if i < 4 else 1)*taper/scale)
+        length = 20*rise if vertical else (40 if k in (0, 1, 5, 6) else 30)-(10 if i >= 4 else 0)
+        mean_square = r*r
+        for vertex in (i, j):
+            ball = JUNCTIONS[vertex]
+            length -= ball*setbacks[vertex][int(vertical)]
+            # Integral of (ball + delta * smoothstep(t))² on the unit interval.
+            mean_square += ball*r + 13*(r-ball)**2/35
+        result -= length*(math.tan(theta/2)-theta/2)*mean_square/3
+    return result
+
+
+PYRAMID = (1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8)
+
+
+def pyramid_volume() -> float:
+    """Dilate the inset hipped roof and integrate independent edge wedges."""
+    r, x, y, h = 1.5, 20., 15., 24.
+    sx, sy = math.hypot(x, h), math.hypot(y, h)
+    a, b = x-r*(x+sx)/h, y-r*(y+sy)/h
+    rise = b*h/y
+    ridge = a-rise*x/h
+    core = 4*b*rise*(2*a+ridge)/6
+    area = 4*a*b+2*rise*((a+ridge)*sy+b*sx)/h
+    side = rise*math.sqrt(1+(x/h)**2+(y/h)**2)
+    angle = math.acos(x*y/(sx*sy))
+    u, v = math.acos(-y/sy), math.acos(-x/sx)
+    curvature = 2*(a*u+b*v+side*angle)+ridge*2*math.atan2(h, y)
+    volume = core+r*area+r*r*curvature+4*math.pi*r**3/3
+    for k, radius in enumerate(PYRAMID):
+        length, theta = ((2*a, u) if k in (1, 5) else (2*b, v)
+                         if k in (0, 3) else (side, angle))
+        delta = radius-r
+        shoulder = r*delta+13*delta**2/35
+        volume -= length*(math.tan(theta/2)-theta/2)*(2*shoulder+radius**2-r**2)/3
+    return volume
+
+
 def rounded_l_volume(asymmetric: bool) -> float:
     """Integrate parallel sections of the L with a concave fifth vertex."""
     axial = (2, 3, 4, 5, 1, 4) if asymmetric else (4,)*6
@@ -217,6 +284,10 @@ def volume(name: str) -> float:
         return multiple_trim_volume(name == "loop")
     if name in ("reentrant", "asymmetric"):
         return rounded_l_volume(name == "asymmetric")
+    if name == "pyramid":
+        return pyramid_volume()
+    if name == "mixed":
+        return mixed_volume()
     if name == "network":
         return network_volume()
     if name in ("crown", "trough"):
@@ -291,14 +362,73 @@ def check(path: Path, name: str) -> dict[str, Any]:
     assert BRepCheck_Analyzer(solid).IsValid(), name
     assert BRepAlgoAPI_Check(solid, True, True).IsValid(), name
     props = GProp_GProps()
-    BRepGProp.VolumeProperties_s(solid, props, 1e-12 if name == "asymmetric" else 1e-10)
+    BRepGProp.VolumeProperties_s(solid, props, 1e-12 if name in ("asymmetric", "mixed", "pyramid") else 1e-10)
     relative = abs(props.Mass() / volume(name) - 1)
     assert relative < TOL, (name, props.Mass(), volume(name))
     surfaces = [BRepAdaptor_Surface(TopoDS.Face_s(face)) for face in traverse(solid, TopAbs_FACE)]
     splines = [s for s in surfaces if s.GetType() == GeomAbs_BSplineSurface]
     errors: list[float] = []
     tangency: list[float] = []
-    if name == "network":
+    if name in ("mixed", "pyramid"):
+        planes = [s.Plane() for s in surfaces if s.GetType() == GeomAbs_Plane]
+        balls = [s.Sphere() for s in surfaces if s.GetType() == GeomAbs_Sphere]
+        if name == "pyramid":
+            assert len(planes) == 5 and len(balls) == 6 and len(splines) == 25
+            radii, corners = PYRAMID, (1.5,)*6
+            # The two tangent balls at the apex share a short round bridge.
+            bridge, *splines = splines
+            assert bridge.UDegree() == 1
+            neighbors = set()
+            for u in (0., 1.):
+                i = min(range(6), key=lambda j: balls[j].Location().Distance(bridge.Value(u, .5)))
+                neighbors.add(i)
+                for j in range(9):
+                    point, normal = sample(bridge, u, j/8)
+                    radial = gp_Vec(balls[i].Location(), point)
+                    errors.append(abs(radial.Magnitude()-1.5))
+                    tangency.append(normal.Crossed(radial.Normalized()).Magnitude())
+            assert len(neighbors) == 2
+        else:
+            assert len(planes) == 6 and len(balls) == 8 and len(splines) == 36
+            radii, corners = MIXED, JUNCTIONS
+        errors.extend(abs(ball.Radius()-r) for ball, r in zip(balls, corners, strict=True))
+        for k, radius in enumerate(radii):
+            left, middle, right = splines[3*k:3*k+3]
+            assert [s.UDegree() for s in (left, middle, right)] == [3, 1, 3]
+            for strip in (left, middle, right):
+                # Locate the two contact planes without using the Rust face IDs.
+                for v in (0., 1.):
+                    plane = min(planes, key=lambda p: p.Distance(strip.Value(.5, v)))
+                    for i in range(9):
+                        point, normal = sample(strip, i/8, v)
+                        errors.append(plane.Distance(point))
+                        tangency.append(normal.Crossed(gp_Vec(plane.Axis().Direction())).Magnitude())
+            for i in range(9):
+                t = i/8
+                errors.append(abs(section_radius(*(middle.Value(t, v) for v in (0., .5, 1.)))-radius))
+            endpoints = PAIRS[k] if name == "mixed" else (0, 0)
+            for ramp, vertex in zip((left, right), endpoints, strict=True):
+                # STEP may reverse the parameterization to preserve outward winding.
+                u, end = min(((i, j) for i in (0., 1.) for j in (0., 1.)),
+                             key=lambda pair: ramp.Value(pair[0], .5).Distance(middle.Value(pair[1], .5)))
+                ball = min(balls, key=lambda b: b.Location().Distance(ramp.Value(1-u, .5)))
+                base = corners[vertex]
+                errors.append(abs(ball.Radius()-base))
+                reverse = ramp.Value(u, 0.).Distance(middle.Value(end, 0.)) > TOL
+                for i in range(9):
+                    t = i/8
+                    expected = base+(radius-base)*t*t*(3-2*t)
+                    section = t if u else 1-t
+                    errors.append(abs(section_radius(*(ramp.Value(section, v) for v in (0., .5, 1.)))-expected))
+                    point, normal = sample(ramp, 1-u, t)
+                    radial = gp_Vec(ball.Location(), point)
+                    errors.append(abs(radial.Magnitude()-base))
+                    tangency.append(normal.Crossed(radial.Normalized()).Magnitude())
+                    p, n = sample(ramp, u, t)
+                    q, m = sample(middle, end, 1-t if reverse else t)
+                    errors.append(p.Distance(q))
+                    tangency.append(n.Crossed(m).Magnitude())
+    elif name == "network":
         balls = [s.Sphere() for s in surfaces if s.GetType() == GeomAbs_Sphere]
         assert len(balls) == 8 and len(splines) == 12
         errors.extend(abs(ball.Radius()-2) for ball in balls)

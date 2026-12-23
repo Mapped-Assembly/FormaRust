@@ -123,6 +123,8 @@ enum Kind {
     },
     Fillet {
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        network_radii: Option<blend::NetworkRadii>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         axial_radii: Option<Vec<f64>>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         lower_rim_radius: Option<f64>,
@@ -558,6 +560,7 @@ fn build(nodes: &[Node]) -> R<Scene> {
             Kind::Fillet {
                 body: n,
                 radius: r,
+                network_radii,
                 axial_radii,
                 lower_rim_radius,
                 corner,
@@ -578,6 +581,11 @@ fn build(nodes: &[Node]) -> R<Scene> {
                 let label = |e: String| format!("Edge {index} on #{n}: {e}");
                 frame = parent.frame;
                 used.insert(*n);
+                if network_radii.is_some() && index != blend::NETWORK {
+                    return Err(label(
+                        "Select a convex edge network for network radii".into(),
+                    ));
+                }
                 if (axial_radii.is_some() || lower_rim_radius.is_some()) && !blend::special(index) {
                     return Err("Select a prism network for separate upright or rim radii".into());
                 }
@@ -590,6 +598,7 @@ fn build(nodes: &[Node]) -> R<Scene> {
                             end,
                             axial_radii.as_deref(),
                             *lower_rim_radius,
+                            network_radii.as_ref(),
                         )
                     } else {
                         spline::taper(
@@ -623,6 +632,7 @@ fn build(nodes: &[Node]) -> R<Scene> {
                 corner,
                 edge_ref: None,
                 end_radius: None,
+                network_radii: None,
                 axial_radii: None,
                 lower_rim_radius: None,
             }
@@ -776,10 +786,12 @@ fn build(nodes: &[Node]) -> R<Scene> {
         if count > 100_000 || mesh.len() > 20_000 {
             return Err("Too many faces. Simplify the design".into());
         }
-        if matches!(node.feature, Kind::Loft { .. })
-            || spatial
-                .as_ref()
-                .is_some_and(|s| s.faces.iter().all(|f| f.surface.radius == 0.))
+        if let Some(boundary) = spatial
+            .as_ref()
+            .filter(|s| s.faces.iter().all(|f| f.surface.radius == 0.))
+        {
+            support = blend::SupportSet::planar_boundary(boundary);
+        } else if matches!(node.feature, Kind::Loft { .. })
             || shape.as_ref().is_some_and(|s| {
                 s.layers
                     .iter()

@@ -12,7 +12,7 @@ from typing import Any
 from playwright.sync_api import Page, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1] / "fixtures" / "blends178"
-CASES = ("boss", "variable", "bore", "junction", "corner", "rail",
+CASES = ("mixed", "pyramid", "boss", "variable", "bore", "junction", "corner", "rail",
          "oblique", "ring-chain", "rail-chain", "ridge", "valley",
          "network", "crown", "trough", "tee", "cross", "passage",
          "equal-tee", "equal-cross", "reentrant", "asymmetric", "loop", "split", "angled-tee")
@@ -94,6 +94,11 @@ def exercise(html: Path, native: Path) -> dict[str, Any]:
                     page.select_option("#wb-blend-pick", str(feature["corner"]))
                 assert int(page.input_value('[data-field="/feature/corner"]')) == feature["corner"], name
                 page.fill('[data-field="/feature/radius"]', str(feature["radius"]))
+                if "network_radii" in feature:
+                    page.check("#wb-variable")
+                    for group, radii in feature["network_radii"].items():
+                        for i, value in enumerate(radii):
+                            page.fill(f'[data-field="/feature/network_radii/{group}/{i}"]', str(value))
                 if "end_radius" in feature:
                     page.check("#wb-variable")
                     page.fill('[data-field="/feature/end_radius"]', str(feature["end_radius"]))
@@ -113,6 +118,27 @@ def exercise(html: Path, native: Path) -> dict[str, Any]:
             load(saved)
             assert download("step", "again.step").read_bytes() == step
             rows.append(dict(case=name, edge_ref=target, fillets=len(chain), native_step_bytes_match=True, reopened=True))
+            if name in ("mixed", "pyramid"):
+                law = chain[0]["network_radii"]
+                for group, values in law.items():
+                    for i, radius in enumerate(values):
+                        selector = f'[data-field="/feature/network_radii/{group}/{i}"]'
+                        assert float(page.input_value(selector)) == radius
+                rev = page.inner_text("#wb-rev")
+                edge = '[data-field="/feature/network_radii/edges/0"]'
+                page.fill(edge, "80")
+                page.click("#wb-apply")
+                assert "Network edge 1" in page.inner_text("#wb-status.bad")
+                assert page.inner_text("#wb-rev") == rev
+                assert download("step", "rejected.step").read_bytes() == step
+                page.fill(edge, str(law["edges"][0]+.1))
+                apply()
+                updated = download("step", "recovered.step").read_bytes()
+                assert updated != step
+                page.click("#wb-undo")
+                assert download("step", "undo.step").read_bytes() == step
+                page.click("#wb-redo")
+                assert download("step", "redo.step").read_bytes() == updated
             if name == "boss":
                 rev = page.inner_text("#wb-rev")
                 page.fill('[data-field="/feature/radius"]', "13")
