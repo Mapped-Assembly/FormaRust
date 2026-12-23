@@ -1,0 +1,175 @@
+{
+  "op": "load",
+  "nodes": [
+    {
+      "id": 1,
+      "feature": {
+        "kind": "surface",
+        "surface": {
+          "u": {
+            "degree": 1,
+            "knots": [
+              0,
+              0,
+              1,
+              1
+            ]
+          },
+          "v": {
+            "degree": 1,
+            "knots": [
+              0,
+              0,
+              1,
+              1
+            ]
+          },
+          "net": [
+            [
+              [
+                0,
+                0,
+                0,
+                1
+              ],
+              [
+                0,
+                60,
+                0,
+                1
+              ]
+            ],
+            [
+              [
+                100,
+                0,
+                0,
+                1
+              ],
+              [
+                100,
+                60,
+                0,
+                1
+              ]
+            ]
+          ],
+          "tolerance_mm": 0.2,
+          "trims": [
+            {
+              "id": 7,
+              "points": [
+                [
+                  0.72,
+                  0.77
+                ],
+                [
+                  0.88,
+                  0.77
+                ],
+                [
+                  0.88,
+                  0.9
+                ],
+                [
+                  0.72,
+                  0.9
+                ]
+              ]
+            }
+          ]
+        }
+      },
+      "finish": {
+        "version": 1,
+        "seed": 73,
+        "layers": [
+          {
+            "id": "steel",
+            "effect": "brush",
+            "target": "sheet",
+            "angle_deg": 20,
+            "pitch_mm": 2.4,
+            "roughness": 0.38
+          },
+          {
+            "id": "paint",
+            "effect": "polymer",
+            "target": "sheet",
+            "angle_deg": 0,
+            "pitch_mm": 1.2,
+            "roughness": 0.62,
+            "coating": {
+              "color": [
+                0.015,
+                0.091,
+                0.13
+              ],
+              "wear_mm": 7,
+              "variation": 0.85,
+              "region_mm": [
+                -50,
+                -21,
+                100,
+                42
+              ]
+            }
+          },
+          {
+            "id": "band",
+            "effect": "polymer",
+            "target": "sheet",
+            "angle_deg": 0,
+            "pitch_mm": 1.2,
+            "roughness": 0.52,
+            "mask": "paint",
+            "coating": {
+              "color": [
+                0.99,
+                0.32,
+                0.022
+              ],
+              "region_mm": [
+                -40,
+                -30,
+                8,
+                60
+              ]
+            }
+          },
+          {
+            "id": "serial",
+            "effect": "polymer",
+            "target": "sheet",
+            "angle_deg": 0,
+            "pitch_mm": 1,
+            "roughness": 0.46,
+            "mask": "paint",
+            "coating": {
+              "color": [
+                0.98,
+                0.95,
+                0.81
+              ],
+              "region_mm": [
+                -26,
+                -11,
+                66,
+                20
+              ],
+              "stencil": [
+                "11111000000001000011100011100",
+                "10000000000011000100010100010",
+                "10000000000001000100010100010",
+                "11110011110001000011100011110",
+                "10000000000001000100010000010",
+                "10000000000001000100010000010",
+                "10000000000011100011100011100"
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -128,16 +128,49 @@ def save_paused(bundle: Path, project: Path, output: Path, action: int,
         yield owner
 
 
+def finish_html(bindings: Path, design: Path) -> str:
+    """Build an offline finish viewer using a trusted wasm-bindgen web package."""
+    script = Path(__file__).resolve().parents[2] / "bindings/studio/build-finish-export.mjs"
+    with TemporaryDirectory() as tmp:
+        page = Path(tmp) / "finish.html"
+        subprocess.run(["node", script, bindings.resolve(), design.resolve(), page], check=True)
+        return page.read_text(encoding="utf8")
+
+
 def main() -> None:
     """Expose a single build path for scripts and the command line."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--guided", type=Path, help="Attach a Rust guided turn to the paused job")
     parser.add_argument("--validator", type=Path)
     parser.add_argument("--pause-in-action", type=int, help="Save midway through a later dwell (one-based)")
-    for key in ("bundle", "output"):
-        parser.add_argument("--" + key, required=True, type=Path)
-    parser.add_argument("projects", nargs="+", type=Path)
+    parser.add_argument("--bundle", type=Path)
+    parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--finish", type=Path, help="Include an editable workbench finish design")
+    parser.add_argument("--finish-wasm", type=Path, help="Trusted local web bindings for a finish-only export")
+    parser.add_argument("projects", nargs="*", type=Path)
     args = parser.parse_args()
+    if args.finish_wasm and (not args.finish or args.projects):
+        parser.error("--finish-wasm is only for standalone finish builds")
+    if not args.projects and not args.finish:
+        parser.error("Supply a project or --finish")
+    if not args.bundle and not args.finish_wasm:
+        parser.error("Supply --bundle or --finish-wasm")
+    finish = None
+    if args.finish:
+        if args.pause_in_action is not None or args.guided:
+            parser.error("Finish attachments do not support paused or guided jobs")
+        bindings = args.finish_wasm
+        if not bindings:
+            runtime = json.loads((args.bundle / "manifest.json").read_bytes())["runtime"]
+            for key in ("glue", "rust"):
+                name = MODULES[key]
+                if hashlib.sha256((args.bundle / name).read_bytes()).hexdigest() != runtime["files"][name]:
+                    raise ValueError(f"Reinstall runtime, digest mismatch in {name}")
+            bindings = args.bundle / "runtime/pkg"
+        finish = finish_html(bindings, args.finish)
+        if not args.projects:
+            args.output.write_text(finish, encoding="utf8")
+            return
     if args.guided and args.pause_in_action is None:
         parser.error("--guided needs --pause-in-action")
     if args.pause_in_action is not None:
@@ -145,7 +178,15 @@ def main() -> None:
             parser.error("A checkpoint must contain exactly one project")
         with save_paused(args.bundle, args.projects[0], args.output, args.pause_in_action, args.guided):
             return
-    args.output.write_text(compile_html(args.bundle, args.validator, args.projects), encoding="utf8")
+    html = compile_html(args.bundle, args.validator, args.projects)
+    if finish:
+        # Keep the editable design independent of the live simulation and its digests.
+        import html as markup
+        panel = ('<details><summary>Inspect surface finish</summary>'
+                 '<iframe title="Surface finish" loading="lazy" style="width:100%;height:900px;border:0" '
+                 f'srcdoc="{markup.escape(finish, quote=True)}"></iframe></details>')
+        html = html.replace("</main>", panel + "</main>", 1)
+    args.output.write_text(html, encoding="utf8")
 
 
 if __name__ == "__main__":

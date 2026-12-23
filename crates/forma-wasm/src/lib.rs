@@ -810,6 +810,17 @@ impl CadDocument {
     pub fn edit(&mut self, revision: u32, json: &str, preview: bool) -> Result<String, JsValue> {
         self.0.edit(revision, json, preview).map_err(js_error)
     }
+    pub fn finish_glb(
+        &self,
+        owner: u32,
+        id: &str,
+        resolution: u32,
+        budget: u32,
+    ) -> Result<Vec<u8>, JsValue> {
+        self.0
+            .finish_glb(owner, id, resolution, budget)
+            .map_err(js_error)
+    }
     pub fn finish_stack(&self, owner: u32, id: &str, u: f64, v: f64) -> Result<String, JsValue> {
         self.0.finish_stack(owner, id, u, v).map_err(js_error)
     }

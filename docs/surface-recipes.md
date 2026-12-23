@@ -291,3 +291,67 @@ and [grip](../fixtures/surface-recipes/detail/grip.json) use 3 mm wide
 bands at 1.5 mm radial depth. Change stock radius from 12 to 15 mm.
 Check both radii against the volume of the original cylinder plus the
 signed annulus volume times the repeat count.
+
+## Portable finishes
+
+Open the single HTML file in a browser with WebGL2, workers and gzip
+DecompressionStream. Drag to orbit, scroll to zoom and move the light to see
+the grain. Release the angle slider to rebake. **Save design** keeps all
+workbench nodes and procedural recipes. **Open design** restores them, even
+after reloading the page. **Save GLB** writes the exact bytes displayed by
+Three.js GLTFLoader. Light, camera, budget and cache are session settings.
+
+The Rust `Design::finish_glb(owner, layer_id, resolution, budget)` method
+calls the same finish stack and map evaluator as the material editor.
+The layer identifies the chart. All layers on it are baked in order.
+The offline worker retains one result keyed by the complete node list,
+owner, requested resolution and budget. Camera and lighting never rebake.
+An edit during a bake queues only the latest state.
+
+* One selected owner per GLB, with one chart on a supported planar sheet,
+  rectangular or circular extrusion cap, or cylindrical wall. Other faces
+  receive a separate neutral stock material. Mixed chart targets on the
+  same owner and unsupported mappings fail explicitly.
+* Millimetres become metres. Right-handed Z-up becomes Y-up via (X,Z,−Y).
+  UV origin is the image's upper left. Tangent points along chart +U,
+  increasing V points down, and tangent W is −1 (+1 on the start cap).
+  Cylinder seams duplicate vertices. The sampler clamps and uses trilinear
+  minification.
+* Three embedded RGBA8 PNGs carry sRGB base color with linear coverage
+  alpha, linear (1, roughness, metallic, 1), and linear tangent normal
+  (X, −Y, Z) scaled from [−1,1] to [0,1] with opaque alpha.
+* Request 16–512 pixels on the long edge. The short edge rounds to the
+  aspect ratio with a one-pixel minimum. Halve the long edge until the
+  three decoded base levels fit (12 × width × height bytes), stopping at
+  16 with an error if necessary. The budget excludes geometry, scratch
+  buffers, encoded files, mipmaps and renderer memory. Read actual size
+  and textureBytes from asset.extras. Fine grain can filter to a constant.
+* GLB retains tessellation and sampled appearance. It loses exact geometry,
+  procedural edits, other owners and simulation state. Normal detail adds
+  no displacement or contact geometry. STEP stays geometry-only.
+
+### Reproduce the offline check
+
+Use wasm-bindgen CLI 0.2.108 and a wasm32-unknown-unknown Rust target.
+From the repository root run
+
+```sh
+npm ci --prefix bindings/studio
+cargo test --locked -p forma-core --lib workbench::finish
+cargo build --locked --profile release --config 'profile.release.opt-level=1' -p forma-wasm --target wasm32-unknown-unknown
+wasm-bindgen --target web --out-dir target/optimized target/wasm32-unknown-unknown/release/forma_wasm.wasm
+node scripts/test-finish-glb.mjs target/optimized target/Portable-Finish.glb
+python scripts/html/build.py --finish-wasm target/optimized --finish fixtures/surface-recipes/portable.json --output target/Portable-Finish.html
+python -m pip install playwright psutil Pillow
+python -m playwright install chromium
+python scripts/html/verify_finish.py target/Portable-Finish.html target/Portable-Finish.glb
+```
+
+The 100 × 60 mm trimmed fixture should produce 256 × 154 at 512 KiB,
+64 × 38 at 32 KiB and an error at one byte. Changing 20° to 75° should
+change the decoded normal pixels. Reopening the saved design should
+reproduce the edited GLB byte for byte. The Node check also exercises a
+solid cap and a cylindrical seam. The offline browser check prints one
+cold navigation to Ready, edit to Ready, worker time, file sizes, the sum
+of Chromium process RSS sampled every 250 ms (shared pages can count
+multiple times), and 60 animation frame intervals while moving the light.

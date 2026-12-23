@@ -40,7 +40,7 @@ pub(in crate::workbench) struct Surface {
 
 #[derive(Serialize)]
 pub(in crate::workbench) struct Display {
-    id: Id,
+    pub(in crate::workbench) id: Id,
     bounds: [P; 2],
     pub(in crate::workbench) mesh: Mesh,
     sampled_error_mm: f64,

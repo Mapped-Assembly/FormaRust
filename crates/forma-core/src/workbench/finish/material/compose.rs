@@ -1,4 +1,5 @@
 //! Ordered appearance layers in metric face coordinates.
+mod export;
 use super::{Channels, Design, Layer, R};
 use crate::workbench::{
     dot,

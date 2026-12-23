@@ -498,3 +498,17 @@ END
   carriers outside a common active reservation. It adds solver cost and
   covers only these modeled participants over one step. Route declarations
   remain necessary. This is simulation logic, with no hardware safety claim.
+
+### Portable surface finishes
+
+Pass `--finish fixtures/surface-recipes/portable.json` to the ordinary
+`--bundle` build to include an independent, editable CAD inspector below
+a live workcell. Install the Studio dependencies first and use a bundle built
+with the new `CadDocument.finish_glb` web binding. The inspector has its own
+embedded copy of the CAD module and design. It does not change simulation
+state, shade the live workcell or require a server. Paused and guided jobs
+cannot include the inspector.
+
+Omit the project for a finish-only page. In that mode a trusted local
+`--finish-wasm` web package can replace the installed bundle. See the
+[build and offline test](../../docs/surface-recipes.md#portable-finishes).
