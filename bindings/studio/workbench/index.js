@@ -34,6 +34,7 @@ const captions = {
   assembly:
     'Offsets use local coordinates relative to the initial bounding center. Angles use degrees. Remove the drive angle to free the linkage. Simulation supports rigid inspection of the solved pose.',
 
+  detail: 'Straight crosses a rectangular top along Y. Annular wraps a cylinder. Spacing is center to center. Offset moves the pattern from the middle.',
   pocket: 'Blind cut from the upper face. X and Y are offsets from the stock center.',
   opening: 'Through cut. Depth follows the stock thickness.',
   path: 'Each length and angle drives the next point. Zero sweep draws a line. The final edge returns to the start.',
@@ -221,6 +222,10 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
       loft: { profile, top: sketches.filter((id) => id !== profile).at(-1), height: 30 },
       sweep: { profile, height: 65, dx: 0, dy: 0, bend: 15 },
       fillet: { body, radius: 2, corner: 0 },
+      detail: {body, pattern: {
+        profile: state.nodes.some(n=>n.id===state.nodes.find(s=>s.id===body)?.feature.profile && n.feature.kind==='circle')?'annular':'straight',
+        direction:'cut', width_mm:2, depth_mm:1, spacing_mm:6, offset_mm:0, count:1,
+      }},
       chamfer: { body, distance: 2, corner: 0 },
       boolean: { left: solids.at(-2), right: solids.at(-1), mode: 'cut', exact: true },
     }[kind];
@@ -488,6 +493,18 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
     for (const k of Object.keys(f)) {
       if (['grounded', 'constraints', 'patch', 'surface', 'curve', 'end_radius', 'edge_ref', 'exact'].includes(k)) continue;
       if (k === 'kind' || k === 'layers') continue;
+      if (k === 'pattern') {
+        for (const [key, options] of [['profile',['straight','annular']],['direction',['cut','raise']]]) {
+          const select=element('select',element('label',pad,label(key)));
+          for(const value of options) element('option',select,label(value)).value=value;
+          select.value=f.pattern[key];
+          select.dataset.field='/feature/pattern/'+key;
+          select.onchange=()=>{f.pattern[key]=select.value;};
+        }
+        for(const key of ['width_mm','depth_mm','spacing_mm','offset_mm','count'])
+          field(pad,f.pattern,key,'/feature/pattern',label(key.replace('_mm',' (mm)')));
+        continue;
+      }
       if (k === 'segments') {
         f.segments.forEach((s, i) => {
           const box = element('details', pad);
@@ -1133,6 +1150,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
     'curve',
     'fillet',
     'chamfer',
+    'detail',
     'boolean',
     'assembly',
   ])
