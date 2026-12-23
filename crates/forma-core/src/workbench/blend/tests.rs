@@ -24,6 +24,8 @@ fn binding(doc: &Design) -> String {
 #[test]
 fn closed_sewn_rims_corners_and_rails() {
     for name in [
+        "three-roofs",
+        "tapered-l",
         "angled-tee",
         "equal-tee",
         "equal-cross",
@@ -78,7 +80,7 @@ fn closed_sewn_rims_corners_and_rails() {
         assert!(step.contains("RATIONAL_B_SPLINE_SURFACE") && step.contains("MANIFOLD_SOLID_BREP"));
         assert_eq!(
             step.contains("SPHERICAL_SURFACE"),
-            matches!(name, "corner" | "oblique" | "network")
+            matches!(name, "corner" | "oblique" | "network" | "tapered-l")
         );
         let mut restored = Design::default();
         load(&mut restored, saved(&doc)).unwrap();
@@ -543,5 +545,59 @@ fn old_uniform_network_keys_upgrade_without_geometry_changes() {
     legacy[3]["feature"]["edge_ref"] = json!("3/network/6/12");
     load(&mut doc, legacy).unwrap();
     assert_eq!(binding(&doc), key);
+    assert_eq!(doc.step().unwrap(), step);
+}
+
+#[test]
+fn tapered_reflex_network_keeps_its_vertex_and_rejects_overrun() {
+    let mut doc = Design::default();
+    load(&mut doc, fixture("tapered-l")).unwrap();
+    let key = binding(&doc);
+    assert!(key.contains("/reflex/"));
+    let before = doc.step().unwrap();
+    let revision = doc.revision;
+    // The fourth and fifth walls meet on edge 14 in support-pair order.
+    let bad = apply(
+        &mut doc,
+        json!({"op":"set","id":4,"field":"/feature/network_radii/edges/13","value":45}),
+    )
+    .unwrap_err();
+    assert!(bad.contains("Network edge 14"), "{bad}");
+    assert_eq!(doc.revision, revision);
+    assert_eq!(doc.step().unwrap(), before);
+    for (id, field, value) in [
+        (4, "network_radii/edges/13", 1.3),
+        (4, "network_radii/vertices/4", 1.4),
+        (3, "height", 18.),
+    ] {
+        apply(
+            &mut doc,
+            json!({"op":"set","id":id,"field":format!("/feature/{field}"),"value":value}),
+        )
+        .unwrap();
+        assert_eq!(binding(&doc), key);
+    }
+    let updated = doc.step().unwrap();
+    assert_ne!(updated, before);
+    let mut restored = Design::default();
+    load(&mut restored, saved(&doc)).unwrap();
+    assert_eq!(restored.step().unwrap(), updated);
+}
+
+#[test]
+fn freeform_network_binds_real_owners() {
+    let mut doc = Design::default();
+    load(&mut doc, fixture("three-roofs")).unwrap();
+    let nodes = saved(&doc);
+    assert!(nodes[5]["feature"]["edge_ref"]
+        .as_str()
+        .unwrap()
+        .ends_with("/1/4"));
+    assert!(binding(&doc).ends_with("/4/2"));
+    let step = doc.step().unwrap();
+    let mut stale = nodes;
+    stale[3]["id"] = json!(44);
+    stale[4]["feature"]["right"] = json!(44);
+    assert!(load(&mut doc, stale).unwrap_err().contains("Reselect"));
     assert_eq!(doc.step().unwrap(), step);
 }

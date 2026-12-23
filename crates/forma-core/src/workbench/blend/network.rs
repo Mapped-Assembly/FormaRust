@@ -4,9 +4,10 @@
 use super::*;
 
 pub(super) struct Network {
-    planes: Vec<(P, f64)>,
-    edges: Vec<(P, P)>,
-    vertices: Vec<P>,
+    pub(super) planes: Vec<(P, f64)>,
+    pub(super) edges: Vec<(P, P)>,
+    pub(super) vertices: Vec<P>,
+    pub(super) loft: Option<reflex::Loft>,
 }
 fn ordered(points: &mut [P], n: P) {
     let c = mul(
@@ -83,9 +84,13 @@ impl Network {
             planes,
             edges,
             vertices,
+            loft: None,
         })
     }
-    fn mask(&self, p: P) -> u32 {
+    pub(super) fn mask(&self, p: P) -> u32 {
+        if let Some(loft) = &self.loft {
+            return loft.masks[self.vertices.iter().position(|&v| v == p).unwrap()];
+        }
         self.planes
             .iter()
             .enumerate()
@@ -110,11 +115,22 @@ impl Network {
             self.edges.len(),
             topology
         );
+        let key = if let Some(loft) = &self.loft {
+            format!("{key}/reflex/{:?}", loft.reflex)
+        } else {
+            key
+        };
         for &(p, q) in &self.edges {
             picks.push(NETWORK, key.clone(), &[stock.world(p), stock.world(q)])
         }
     }
     pub fn blend(&self, r: f64) -> R<Shell> {
+        if self.loft.is_some() {
+            return self.mixed(&NetworkRadii {
+                edges: vec![r; self.edges.len()],
+                vertices: vec![r; self.vertices.len()],
+            });
+        }
         let planes = &self.planes;
         let bad = "Offset collapses a face or edge in the corner network";
         let mut centers = vec![];
@@ -253,9 +269,11 @@ impl Network {
                     if active.count_ones() < 3 {
                         continue;
                     }
-                    if self.planes.iter().enumerate().any(|(k, &(n, h))| {
-                        mask & (1 << k) == 0 && h - dot(n, point) - radius <= EPS
-                    }) {
+                    if self.loft.is_none()
+                        && self.planes.iter().enumerate().any(|(k, &(n, h))| {
+                            mask & (1 << k) == 0 && h - dot(n, point) - radius <= EPS
+                        })
+                    {
                         return Err("Junction ball collides with another face".into());
                     }
                     if centers
@@ -331,13 +349,26 @@ impl Network {
         }
         let mut shell = Shell::default();
         let mut faces = vec![Vec::<Rail>::new(); self.planes.len()];
-        let mut centers = vec![];
+        let mut centers = vec![BTreeMap::new(); self.vertices.len()];
+        for &r in law.edges.iter().chain(&law.vertices) {
+            positive(r)?;
+        }
+        self.inside_edges(law, &mut shell, &mut faces, &mut centers)?;
         for (i, (&v, &r)) in self.vertices.iter().zip(&law.vertices).enumerate() {
-            centers.push(
-                positive(r)
-                    .and_then(|_| self.junction(v, r, &mut shell, &mut faces))
-                    .map_err(|e| format!("Vertex {}: {e}", i + 1))?,
-            );
+            if !centers[i].is_empty() {
+                continue;
+            }
+            centers[i] = self
+                .junction(v, r, &mut shell, &mut faces)
+                .map_err(|e| format!("Vertex {}: {e}", i + 1))?;
+            if let Some(loft) = &self.loft {
+                if centers[i]
+                    .values()
+                    .any(|&q| norm(sub(q, v)) >= 0.5 * loft.clearance)
+                {
+                    return Err(format!("Vertex {}: Corner exceeds local clearance", i + 1));
+                }
+            }
         }
         let origin = mul(
             self.vertices.iter().copied().fold([0.; 3], add),
@@ -358,6 +389,13 @@ impl Network {
             let axis = unit(sub(q, p));
             let bis = mul(add(a, b), 1. / (1. + dot(a, b)));
             let (u, v) = (vertex(p), vertex(q));
+            if self
+                .loft
+                .as_ref()
+                .is_some_and(|loft| loft.reflex.contains(&u) && v == u + self.vertices.len() / 2)
+            {
+                continue;
+            }
             let (ru, rv) = (law.vertices[u], law.vertices[v]);
             let center = |idx: usize| {
                 centers[idx]
@@ -379,7 +417,13 @@ impl Network {
                 .abs()
                 .max(dot(sub(end, origin), axis).abs());
             let slope = 4.5 * (r - ru).abs().max((r - rv).abs()) / length;
-            if clearance <= (norm(bis) - 1.) * (r.max(ru).max(rv) + slope * reach) + EPS {
+            if let Some(loft) = &self.loft {
+                if (norm(bis) - 1.).max(norm(sub(bis, a))) * r.max(ru).max(rv)
+                    >= 0.5 * loft.clearance
+                {
+                    return Err(err("Radius exceeds loft clearance"));
+                }
+            } else if clearance <= (norm(bis) - 1.) * (r.max(ru).max(rv) + slope * reach) + EPS {
                 return Err(err("Radius transition may fold across a neighboring face"));
             }
             // Exact cubic smoothstep shoulders have zero end slope. The
@@ -391,9 +435,10 @@ impl Network {
                     let t = (segment as f64 + m as f64 / (values.len() - 1) as f64) / 3.;
                     let apex = add(start, mul(sub(end, start), t));
                     let row = corner::circle(sub(apex, mul(bis, radius)), radius, a, b);
-                    if row
-                        .iter()
-                        .any(|&pt| self.planes.iter().any(|&(n, h)| dot(n, xyz(pt)) > h + EPS))
+                    if self.loft.is_none()
+                        && row
+                            .iter()
+                            .any(|&pt| self.planes.iter().any(|&(n, h)| dot(n, xyz(pt)) > h + EPS))
                     {
                         return Err(err("Trim crosses another support"));
                     }

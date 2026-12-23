@@ -12,7 +12,7 @@ from typing import Any
 from playwright.sync_api import Page, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1] / "fixtures" / "blends178"
-CASES = ("mixed", "pyramid", "boss", "variable", "bore", "junction", "corner", "rail",
+CASES = ("three-roofs", "tapered-l", "mixed", "pyramid", "boss", "variable", "bore", "junction", "corner", "rail",
          "oblique", "ring-chain", "rail-chain", "ridge", "valley",
          "network", "crown", "trough", "tee", "cross", "passage",
          "equal-tee", "equal-cross", "reentrant", "asymmetric", "loop", "split", "angled-tee")
@@ -118,7 +118,7 @@ def exercise(html: Path, native: Path) -> dict[str, Any]:
             load(saved)
             assert download("step", "again.step").read_bytes() == step
             rows.append(dict(case=name, edge_ref=target, fillets=len(chain), native_step_bytes_match=True, reopened=True))
-            if name in ("mixed", "pyramid"):
+            if name in ("mixed", "pyramid", "tapered-l"):
                 law = chain[0]["network_radii"]
                 for group, values in law.items():
                     for i, radius in enumerate(values):

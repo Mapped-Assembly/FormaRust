@@ -434,14 +434,18 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
         const network = f.corner === 400000;
         if (!network) delete f.network_radii;
         if (network && networkKey) {
-          const [, count, , topology] = networkKey.split('/');
+          const [, count, , topology, kind, inside] = networkKey.split('/');
+          const reflex = kind === 'reflex' ? JSON.parse(inside) : [];
           const masks = topology.split('.').map((v) => parseInt(v, 16));
           const endpoints = [];
           for (let i = 0; i < Number(count); i++) {
             for (let j = 0; j < i; j++) {
               const pair = (1 << i) | (1 << j);
               const vs = masks.flatMap((m, k) => (m & pair) === pair ? [k + 1] : []);
-              if (vs.length === 2) endpoints.push(vs.join('–'));
+              if (vs.length === 2) {
+                const upright = reflex.includes(vs[0] - 1) && vs[1] - vs[0] === masks.length / 2;
+                endpoints.push(vs.join('–') + (upright ? ' · inside' : ''));
+              }
             }
           }
           toggle.parentNode.firstChild.nodeValue = 'Individual edges and junctions';
@@ -458,7 +462,9 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
           const base = pad.querySelector('[data-field="/feature/radius"]');
           if (base) base.parentNode.firstChild.nodeValue = toggle.checked ? 'Default radius' : 'Radius';
           if (toggle.checked) {
-            element('small', extra, 'Edges keep their radius over the middle third and ease into the junction balls. Values are in mm.');
+            element('small', extra, reflex.length
+              ? 'Inside uprights keep a constant radius. Junction values at their ends control the rolling rims. Values are in mm.'
+              : 'Edges keep their radius over the middle third and ease into the junction balls. Values are in mm.');
             for (const key of ['edges', 'vertices']) {
               f.network_radii[key].forEach((_, i) => {
                 const name = key === 'edges' ? 'Edge ' + (i + 1) + ' · V' + endpoints[i] : 'Junction ' + (i + 1);

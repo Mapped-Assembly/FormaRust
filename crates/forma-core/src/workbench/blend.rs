@@ -10,6 +10,7 @@ mod network;
 mod pipe;
 mod prism;
 mod rail;
+mod reflex;
 pub(crate) mod shell;
 mod turn;
 use shell::*;
@@ -46,6 +47,9 @@ impl SupportSet {
                 layers: vec![],
             },
         }
+    }
+    pub fn loft(rings: &[Face; 2]) -> Option<Self> {
+        reflex::Loft::read(rings).map(|n| Self::new(Source::Network(n)))
     }
     pub fn network(mesh: &Mesh) -> Option<Self> {
         network::Network::read(mesh).map(|n| Self::new(Source::Network(n)))

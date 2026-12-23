@@ -150,6 +150,9 @@ impl Shell {
                 .iter()
                 .any(|p| matches!(p.support, Support::Sphere { .. }));
         let subdivisions = |n| {
+            if mixed && n == 7 && !fitted {
+                return N;
+            }
             if mixed && n == 4 {
                 return 8;
             }

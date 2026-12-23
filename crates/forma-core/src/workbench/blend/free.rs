@@ -10,8 +10,9 @@ enum Sweep {
 }
 #[derive(Clone)]
 pub(super) struct Pair {
-    faces: [Patch; 2],
-    ids: [Id; 2],
+    faces: Vec<Patch>,
+    owners: Vec<usize>,
+    ids: Vec<Id>,
     lo: P,
     hi: P,
     sign: f64,
@@ -26,6 +27,9 @@ struct Ray<'a> {
 }
 impl Pair {
     pub fn read(a: &Body, b: &Body, mode: Mode) -> Option<(Self, Solid)> {
+        if let Some(result) = Self::extend(a, b, mode).or_else(|| Self::extend(b, a, mode)) {
+            return Some(result);
+        }
         let (Skin::Roof(x), s) = a.patch.as_ref()? else {
             return None;
         };
@@ -44,8 +48,9 @@ impl Pair {
         let sign = if mode == Mode::Union { 1. } else { -1. };
         for sweep in [Sweep::Linear(0), Sweep::Linear(1), Sweep::Radial] {
             let mut p = Self {
-                faces: [x.clone(), y.clone()],
-                ids: [a.id, b.id],
+                faces: vec![x.clone(), y.clone()],
+                owners: vec![],
+                ids: vec![a.id, b.id],
                 sweep,
                 lo,
                 hi,
@@ -59,6 +64,42 @@ impl Pair {
             }
             if p.trace().is_ok() {
                 return Some((p, s.clone()));
+            }
+        }
+        None
+    }
+    // A later Boolean can expose more than two of the original graphs.
+    // Keep their equations and provenance, never the previous preview mesh.
+    fn extend(parent: &Body, next: &Body, mode: Mode) -> Option<(Self, Solid)> {
+        let SupportSet {
+            body: Source::Free(old),
+            frame,
+        } = parent.support.as_ref()?
+        else {
+            return None;
+        };
+        let (Skin::Roof(face), other) = next.patch.as_ref()? else {
+            return None;
+        };
+        if frame.origin != other.origin
+            || frame.axes != other.axes
+            || mode == Mode::Cut
+            || (old.sign > 0.) != (mode == Mode::Union)
+            || old.faces.len() >= 5
+            || old.lo[..2] != face.at(0., 0.)[..2]
+            || old.hi[..2] != face.at(1., 1.)[..2]
+        {
+            return None;
+        }
+        let mut p = old.as_ref().clone();
+        p.faces.push(face.clone());
+        p.ids.push(next.id);
+        for sweep in [Sweep::Linear(0), Sweep::Linear(1), Sweep::Radial] {
+            p.sweep = sweep;
+            p.paths.clear();
+            p.owners.clear();
+            if p.trace().is_ok() {
+                return Some((p, frame.clone()));
             }
         }
         None
@@ -98,13 +139,17 @@ impl Pair {
         };
         for i in 0..=steps {
             let ray = self.ray(i as f64 / steps as f64);
-            let points = ray
-                .roots()?
+            let (owners, cuts) = ray.intervals()?;
+            let points = cuts
                 .into_iter()
-                .map(|y| ray.jet(0, y).map(|p| p.0))
+                .enumerate()
+                .map(|(k, y)| ray.jet(owners[k], y).map(|p| p.0))
                 .collect::<R<Vec<_>>>()?;
             if i == 0 {
-                self.paths = vec![vec![]; points.len()]
+                self.paths = vec![vec![]; points.len()];
+                self.owners = owners;
+            } else if self.owners != owners {
+                return Err(BAD.into());
             }
             if points.len() != self.paths.len() {
                 return Err(BAD.into());
@@ -125,7 +170,15 @@ impl Pair {
             let pts = path.iter().map(|&p| s.world(p)).collect::<Vec<_>>();
             picks.push(
                 FREE + i,
-                format!("free/{role}/{}/{}", self.ids[0], self.ids[1]),
+                if self.faces.len() == 2 {
+                    format!("free/{role}/{}/{}", self.ids[0], self.ids[1])
+                } else {
+                    format!(
+                        "free/{role}/{}/{}",
+                        self.ids[self.owners[i]],
+                        self.ids[self.owners[i + 1]]
+                    )
+                },
                 &pts,
             );
         }
@@ -188,6 +241,84 @@ impl Ray<'_> {
         let h = self.pair.faces[i].height(p)?;
         p[2] = h[2];
         Ok((p, unit(sub(BASIS[2], mul(self.dir, dot(h, self.dir))))))
+    }
+    fn intervals(&self) -> R<(Vec<usize>, Vec<f64>)> {
+        if self.pair.faces.len() == 2 {
+            let roots = self.roots()?;
+            return Ok(((0..=roots.len()).map(|i| i % 2).collect(), roots));
+        }
+        let score = |i: usize, y: f64| -> R<f64> {
+            Ok(self.pair.sign * self.pair.faces[i].height(add(self.start, mul(self.dir, y)))?[2])
+        };
+        let winner = |y: f64| -> R<usize> {
+            let mut best = (0, score(0, y)?);
+            for i in 1..self.pair.faces.len() {
+                let z = score(i, y)?;
+                if z > best.1 {
+                    best = (i, z)
+                }
+            }
+            Ok(best.0)
+        };
+        let mut owners = vec![winner(0.)?];
+        let mut cuts = vec![];
+        let mut last = 0.;
+        for j in 1..=48 {
+            let end = self.len * j as f64 / 48.;
+            let left = *owners.last().unwrap();
+            let right = winner(end)?;
+            if left != right {
+                let mut low = last;
+                let mut high = end;
+                let mut y = (low + high) * 0.5;
+                for _ in 0..40 {
+                    let p = add(self.start, mul(self.dir, y));
+                    let diff = sub(
+                        self.pair.faces[left].height(p)?,
+                        self.pair.faces[right].height(p)?,
+                    );
+                    let slope = dot(diff, self.dir);
+                    if diff[2].abs() < 1e-11 {
+                        if slope * self.pair.sign >= -1e-5 {
+                            return Err(BAD.into());
+                        }
+                        break;
+                    }
+                    if diff[2] * self.pair.sign > 0. {
+                        low = y
+                    } else {
+                        high = y
+                    }
+                    let next = y - diff[2] / slope;
+                    y = if next > low && next < high {
+                        next
+                    } else {
+                        (low + high) * 0.5
+                    };
+                }
+                let z = score(left, y)?;
+                if y <= EPS
+                    || self.len - y <= EPS
+                    || (z - score(right, y)?).abs() > 1e-9
+                    || y - cuts.last().copied().unwrap_or(0.) <= EPS
+                    || cuts.len() >= 4
+                {
+                    return Err(BAD.into());
+                }
+                for k in 0..self.pair.faces.len() {
+                    if k != left && k != right && score(k, y)? >= z - EPS {
+                        return Err(BAD.into());
+                    }
+                }
+                owners.push(right);
+                cuts.push(y);
+            }
+            last = end;
+        }
+        if cuts.is_empty() {
+            return Err(BAD.into());
+        }
+        Ok((owners, cuts))
     }
     fn roots(&self) -> R<Vec<f64>> {
         let difference = |y| -> R<(f64, f64)> {
@@ -257,8 +388,8 @@ impl Ray<'_> {
             let (q, n) = self.jet(face, y)?;
             Ok((q, n, add(q, mul(n, r * self.pair.sign))))
         };
-        let left = i % 2;
-        let right = 1 - left;
+        let left = self.pair.owners[i];
+        let right = self.pair.owners[i + 1];
         for _ in 0..24 {
             let (a, n, c) = offset(left, u)?;
             let (b, m, d) = offset(right, v)?;
@@ -293,13 +424,13 @@ impl Ray<'_> {
         Err(BAD.into())
     }
     fn section(&self, laws: &Laws, t: f64, parts: usize) -> R<(fit::Section, f64)> {
-        let roots = self.roots()?;
-        if roots.len() != self.pair.paths.len() {
+        let (owners, roots) = self.intervals()?;
+        if owners != self.pair.owners || roots.len() != self.pair.paths.len() {
             return Err(BAD.into());
         }
         let mut gap = 0_f64;
-        let left = self.jet(0, 0.)?.0;
-        let right = self.jet(roots.len() % 2, self.len)?.0;
+        let left = self.jet(owners[0], 0.)?.0;
+        let right = self.jet(owners[roots.len()], self.len)?.0;
         let base = |mut q: P| {
             q[2] = 0.;
             q
@@ -322,8 +453,11 @@ impl Ray<'_> {
             for j in 0..parts {
                 let mut data = [[0.; 4]; 7];
                 let pt = |v: f64| {
-                    self.jet(i % 2, start + (end - start) * (j as f64 + v) / parts as f64)
-                        .map(|v| v.0)
+                    self.jet(
+                        owners[i],
+                        start + (end - start) * (j as f64 + v) / parts as f64,
+                    )
+                    .map(|v| v.0)
                 };
                 for (m, q) in data.iter_mut().enumerate() {
                     *q = pole(pt(m as f64 / 6.)?, 1.)

@@ -497,6 +497,7 @@ fn build(nodes: &[Node]) -> R<Scene> {
                     .all(|i| curves[*i].iter().all(|e| e.center.is_none()))
                 {
                     ruled = spatial::Model::ruled(id, &rings[0], &rings[1]);
+                    support = blend::SupportSet::loft(&rings);
                 }
                 if ruled.is_none() {
                     if let Some(m) =
@@ -799,7 +800,7 @@ fn build(nodes: &[Node]) -> R<Scene> {
                     .all(|e| e.center.is_none())
             })
         {
-            support = blend::SupportSet::network(&mesh);
+            support = support.or_else(|| blend::SupportSet::network(&mesh));
         }
         let input = frame;
         let anchor = mesh[0][0];
