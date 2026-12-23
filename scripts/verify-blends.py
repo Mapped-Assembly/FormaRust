@@ -31,7 +31,7 @@ def pick_upper_rim(page: Page) -> None:
     canvas.click(position={"x": x, "y": y})
 
 
-def exercise(html: Path, native: Path) -> dict[str, Any]:
+def exercise(html: Path, native: Path, cases: tuple[str, ...] = CASES) -> dict[str, Any]:
     """Create every blend in Studio, test rollback, resize the boss and reopen."""
     assert not any(find_spec(k) for k in ("formacad", "opencad", "OCP", "cadquery"))
     with TemporaryDirectory() as tmp, sync_playwright() as pw:
@@ -78,7 +78,7 @@ def exercise(html: Path, native: Path) -> dict[str, Any]:
                     if node["feature"]["kind"] == "fillet"]
 
         rows = []
-        for name in CASES:
+        for name in cases:
             doc = json.loads((ROOT / f"{name}.json").read_text())
             chain = []
             while doc["nodes"][-1]["feature"]["kind"] == "fillet":
@@ -179,15 +179,29 @@ def exercise(html: Path, native: Path) -> dict[str, Any]:
         version = browser.version
         browser.close()
         assert not failures, failures
-        return dict(chromium=version, network_attempts=0, page_errors=0, viewport_pick=True,
-                    atomic_rejection=True, undo_redo=True, resized=True, cases=rows)
+        return dict(chromium=version, network_attempts=0, page_errors=0, viewport_pick="boss" in cases,
+                    atomic_rejection=bool({"boss", "tapered-l", "pyramid", "mixed"}.intersection(cases)),
+                    undo_redo=bool({"boss", "tapered-l", "pyramid", "mixed"}.intersection(cases)),
+                    resized=bool({"boss", "tapered-l"}.intersection(cases)), cases=rows)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("html", type=Path)
     parser.add_argument("native", type=Path)
+    parser.add_argument("--batch-size", type=int, default=len(CASES),
+                        help="Start a fresh offline Chromium process after this many designs")
     args = parser.parse_args()
+    if args.batch_size < 1:
+        parser.error("--batch-size must be positive")
     if not __debug__:
         raise ValueError("Run with assertions enabled")
-    print(json.dumps(exercise(args.html, args.native), indent=2))
+    reports = [exercise(args.html, args.native, CASES[i:i+args.batch_size])
+               for i in range(0, len(CASES), args.batch_size)]
+    summary = reports[0].copy()
+    summary["browser_sessions"] = len(reports)
+    for field in ("viewport_pick", "atomic_rejection", "undo_redo", "resized"):
+        summary[field] = any(report[field] for report in reports)
+    summary["cases"] = [row for report in reports for row in report["cases"]]
+    assert tuple(row["case"] for row in summary["cases"]) == CASES
+    print(json.dumps(summary, indent=2))

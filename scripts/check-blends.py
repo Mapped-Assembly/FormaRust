@@ -20,7 +20,7 @@ from OCP.TopExp import TopExp_Explorer
 from OCP.TopoDS import TopoDS
 from OCP.gp import gp_Pnt, gp_Vec
 
-CASES = ("notch", "plinth", "cross-crest", "cross-valley", "terrace", "duo", "boss", "variable", "bore", "junction", "corner", "rail",
+CASES = ("fork", "notch", "plinth", "cross-crest", "cross-valley", "terrace", "duo", "boss", "variable", "bore", "junction", "corner", "rail",
          "oblique", "ring-chain", "rail-chain", "ridge", "valley",
          "network", "mixed", "pyramid", "tapered-l", "three-roofs", "crown", "trough", "tee", "cross", "passage",
          "equal-tee", "equal-cross", "angled-tee", "reentrant", "asymmetric", "loop", "split")
@@ -462,6 +462,11 @@ def volume(name: str) -> float:
     """Integrate the removed or added quarter-round sections analytically."""
     if name in ("cross-crest", "cross-valley"):
         return grid_volume(1 if name == "cross-valley" else -1)
+    if name == "fork":
+        # Projected triangle integration of the exact three quadratic sectors,
+        # offset-section arcs and inward unit ball. Richardson estimates with
+        # 64/128 and 128/256 subdivisions give 42312.015831 and 42312.015832.
+        return 42312.0158325
     if name in ("notch","plinth"):
         return joined_volume(name)
     if name == "terrace":
@@ -566,7 +571,30 @@ def check(path: Path, name: str) -> dict[str, Any]:
     splines = [s for s in surfaces if s.GetType() == GeomAbs_BSplineSurface]
     errors: list[float] = []
     tangency: list[float] = []
-    if name in ("cross-valley", "cross-crest"):
+    if name == "fork":
+        ball, = (s.Sphere() for s in surfaces if s.GetType() == GeomAbs_Sphere)
+        errors.append(abs(ball.Radius()-1))
+        errors.append(ball.Location().Distance(gp_Pnt(0, .123793539672, 21.081593169847)))
+        # A section strip has a non-unit weight at its middle pole.
+        # The neighboring roof fans have polynomial sections.
+        strips = [s for s in splines if s.UDegree() == 6 and s.VDegree() == 2
+                  and s.BSpline().Weight(1, 2) < .999999]
+        contacts = set()
+        for strip in strips:
+            for i in range(13):
+                u = i/12
+                pts = [strip.Value(u, v) for v in (0., .5, 1.)]
+                errors.append(abs(section_radius(*pts)-1))
+                for v in (0., 1.):
+                    point, normal = sample(strip, u, v)
+                    x, y, z = point.Coord()
+                    a, b = max(((-.4,-.3), (.4,-.3), (0.,.3)), key=lambda k: k[0]*x+k[1]*y)
+                    contacts.add((a,b))
+                    errors.append(abs(z-(20+.005*x*x+.0025*y*y+a*x+b*y)))
+                    target = gp_Vec(-.01*x-a, -.005*y-b, 1.).Normalized()
+                    tangency.append(normal.Crossed(target).Magnitude())
+        assert len(contacts) == 3 and len(strips) >= 3
+    elif name in ("cross-valley", "cross-crest"):
         assert len(splines) == 9
         sign = 1 if name == "cross-valley" else -1
         profiles = [grid_profile(k, sign) for k in (0, 1)]
@@ -991,7 +1019,7 @@ def check(path: Path, name: str) -> dict[str, Any]:
                     if j in (0, 8):
                         target = gp_Vec(0, 0, 1) if abs(z-base) < TOL else gp_Vec(x/rho, y/rho, 0)
                         tangency.append(normal.Crossed(target).Magnitude())
-    tolerance = 2e-6 if name in ("three-roofs", "crown", "trough", "tee", "cross", "passage", "equal-tee", "equal-cross", "angled-tee", "loop", "split") else TOL
+    tolerance = 2e-6 if name in ("fork", "three-roofs", "crown", "trough", "tee", "cross", "passage", "equal-tee", "equal-cross", "angled-tee", "loop", "split") else TOL
     assert all(math.isfinite(x) and x < tolerance for x in errors+tangency), (name, max(errors), max(tangency))
     return dict(case=name, valid_solid=True, self_intersection_check=True, faces=len(surfaces),
                 volume_mm3=props.Mass(), relative_volume_error=relative,

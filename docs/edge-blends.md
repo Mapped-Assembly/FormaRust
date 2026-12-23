@@ -268,6 +268,31 @@ checks the physical radii and tangents on the exchanged faces.
 Large mixed networks share a reduced display sampling schedule on
 both sides of every seam. STEP still uses the original rational nets.
 
+### Three-way roof forks
+
+The fork fixture uses three quadratic height functions in millimetres.
+Each has the same base of `20 + 0.005 x² + 0.0025 y²`, plus one of
+`−0.4 x − 0.3 y`, `0.4 x − 0.3 y` and `0.3 y`. The upper envelope has
+a Y at (0, 0, 20). Selecting any arm selects the whole fork. The stored
+reference includes the operation sign and the exposed roof ID at each
+corner of the footprint. Moving a branch to a different exit side
+invalidates that selection.
+
+The start radius specifies the common tangent ball. The optional end
+radius applies at all three walls. A cubic transition has zero slope at
+both ends. Each branch starts in the plane of the two contact normals
+and finishes in the plane of its exit wall. Between those planes the
+solver intersects the offset section curves. These are circular section
+radii. Only the shared junction uses a three-surface rolling ball.
+
+The construction requires three single-span unit-weight biquadratic
+graphs with affine XY coordinates, common quadratic terms, one exposed
+interior triple point and three distinct exit sides. It rejects lost
+contacts, folded fans, wall overruns and excessive fitting errors.
+At R1 the ball center is approximately (0, 0.123794, 21.081593).
+The independent check samples the exchanged radii and both tangent
+directions against the original roof equations.
+
 ### Current boundaries
 
 Circular rim chains need coaxial stock with a single material interval
@@ -275,7 +300,7 @@ per layer. The freeform solver accepts up to five height graphs in a common
 rectangular domain with one to four consistently ordered transverse
 crossings. Extending a chain requires an existing supported graph trim
 and one new roof. Sampling can miss narrow changes between stations.
-Outside the separable crossing case, triple points, branches and changes in
+Outside the separable crossing and three-roof fork cases, triple points, branches and changes in
 the order of exposed surfaces are outside this construction. Closed contours must be star-shaped about the footprint
 center. A crossing that forks, turns tangent, disappears or crosses an
 outer boundary within the sweep needs a different decomposition. Folded
@@ -307,7 +332,9 @@ python -I scripts/verify-blends.py target/Blends.html target/blends178
 
 The browser run builds each chain in order and checks native STEP bytes,
 all saved edge bindings, reopen, resize,
-invalid radius rollback and undo/redo. In a separate environment with
+invalid radius rollback and undo/redo. On memory-constrained runners,
+add `--batch-size 6` to start fresh Chromium sessions. The report counts
+sessions. Only a single-session run exercises long-session stability. In a separate environment with
 cadquery-ocp, run the independent check.
 
 ```bash
@@ -316,7 +343,7 @@ python -I scripts/check-blends.py target/blends178
 
 The independent check requires one valid solid, a small-edge and
 self-intersection check, relative volume error under 1e-7, radius errors
-under 1e-7 mm and tangent sine under 1e-7 for analytic cases. The ten
+under 1e-7 mm and tangent sine under 1e-7 for analytic cases. The eleven
 fitted surface and branch cases allow 2e-6 mm radius error and 2e-6
 tangent sine. Independent volumes use section integration, the parallel
 body formula for the rounded loft and projected area flux for the branch
