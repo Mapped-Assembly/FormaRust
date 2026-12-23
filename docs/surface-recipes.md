@@ -215,3 +215,13 @@ and 6 mm from the left edge. Moving loop 7 over the F removes the sample
 at UV (0.25, 0.5) and places (0.31, 0.5) 1 mm from the new rim. The offline
 test also transfers the stack to the solid from materials.json and compares
 the inspection MJCF and CAD part records with wear on and off.
+
+The coating study embeds a Web Worker for WASM initialization, CAD edits,
+map generation, shading and probes. The previous comparison stays visible
+while rendering. Only the latest pending input is retained. Light and probe
+changes reuse the current maps. To exercise rapid edits and check that seed
+clicks return promptly, run this with Python Playwright and Chromium installed.
+
+~~~sh
+python scripts/verify-coating-study.py target/Coating-Study.html
+~~~
