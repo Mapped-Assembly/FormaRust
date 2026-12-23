@@ -8,6 +8,7 @@ use std::sync::Arc;
 #[derive(Clone)]
 pub(crate) struct Flow {
     pub top: Region,
+    pub spans: Vec<[f64; 2]>,
     // Departure from a straight rail at half height, per loop.
     pub bows: Vec<P>,
 }
@@ -83,7 +84,7 @@ impl Motion {
     }
     // A changing polygon must remain convex for the entire interval. Every
     // edge/vertex orientation is quadratic. Certify by its Bernstein hull.
-    fn safe(&self) -> bool {
+    pub(super) fn safe(&self) -> bool {
         if disk(&self.low)
             || self.bow != [0.; 3]
             || self
@@ -254,9 +255,11 @@ pub(super) fn through(stock: &Body, tool: &Body, mode: Mode) -> Option<(Skin, So
     let origin = sub(field.origin, frame.origin);
     let z = dot(origin, frame.axes[2]);
     let (lo, hi) = ((layer.lo - z) / m.height, (layer.hi - z) / m.height);
-    if lo < -1e-12 || hi > 1. + 1e-12 {
+    let span = [layer.lo.max(z), layer.hi.min(z + m.height)];
+    if span[1] - span[0] <= EPS || (mode == Mode::Cut && span[0] > layer.lo && span[1] < layer.hi) {
         return None;
     }
+    let (lo, hi) = (lo.max(0.), hi.min(1.));
     let local = |p| [dot(frame.axes[0], p), dot(frame.axes[1], p), 0.];
     let ring = |t| transformed(&m.at(t), |p| local(add(origin, map(field.axes, p))));
     let (mut a, mut b) = (ring(lo), ring(hi));
@@ -298,6 +301,7 @@ pub(super) fn through(stock: &Body, tool: &Body, mode: Mode) -> Option<(Skin, So
     let mut base = frame.clone();
     let mut flow = previous.cloned().unwrap_or_else(|| Flow {
         top: layer.loops.clone(),
+        spans: vec![[layer.lo, layer.hi]; layer.loops.len()],
         bows: vec![[0.; 3]; layer.loops.len()],
     });
     for (i, w) in layer.loops.iter().enumerate().skip(1) {
@@ -315,16 +319,44 @@ pub(super) fn through(stock: &Body, tool: &Body, mode: Mode) -> Option<(Skin, So
         }
     } else {
         base.layers[0].loops.clear();
+        flow.spans.clear();
+        base.layers[0].lo = span[0];
+        base.layers[0].hi = span[1];
         flow.top.clear();
         flow.bows.clear();
     }
     base.layers[0].loops.push(a);
     flow.top.push(b);
+    flow.spans.push(span);
     flow.bows.push(bow);
     Some((Skin::Flow(Box::new(flow)), base))
 }
 
 impl Flow {
+    // A terminating hole closes with its own disk. Only loops reaching
+    // the exterior trim that end of the stock. Share topology with STEP.
+    pub(crate) fn caps(&self, base: &Solid) -> Vec<kernel::Cap> {
+        use kernel::Cap;
+        let l = &base.layers[0];
+        let mut caps = vec![];
+        for (i, z, up, rings) in [(0, l.lo, false, &l.loops), (1, l.hi, true, &self.top)] {
+            let mut wires = vec![];
+            for (ring, span) in rings.iter().zip(&self.spans) {
+                if span[i] == z {
+                    wires.push(ring.clone())
+                } else {
+                    let disk = ring.iter().rev().map(|e| e.reverse()).collect();
+                    caps.push(Cap {
+                        z: span[i],
+                        up: !up,
+                        wires: vec![disk],
+                    });
+                }
+            }
+            caps.push(Cap { z, up, wires });
+        }
+        caps
+    }
     pub(crate) fn wall(a: Edge, b: Edge, lo: f64, hi: f64, bow: P) -> R<Patch> {
         let line = Spline {
             degree: 1,
@@ -367,12 +399,13 @@ impl Flow {
             .iter()
             .zip(&self.top)
             .zip(&self.bows)
-            .map(|((a, b), &bow)| {
+            .zip(&self.spans)
+            .map(|(((a, b), &bow), &[lo, hi])| {
                 // Translation cancels from area. The remaining area is quadratic.
                 (kernel::signed_area(a)
                     + 4. * kernel::signed_area(&section(a, b, bow, 0.5))
                     + kernel::signed_area(b))
-                    * (l.hi - l.lo)
+                    * (hi - lo)
                     / 6.
             })
             .sum()
@@ -380,17 +413,16 @@ impl Flow {
     pub(super) fn mesh(&self, base: &Solid, n: usize) -> R<Mesh> {
         let l = &base.layers[0];
         let mut out = vec![];
-        for (z, up, wires) in [(l.lo, false, &l.loops), (l.hi, true, &self.top)] {
-            base.cap_mesh(
-                &kernel::Cap {
-                    z,
-                    up,
-                    wires: wires.clone(),
-                },
-                &mut out,
-            )?;
+        for cap in self.caps(base) {
+            base.cap_mesh(&cap, &mut out)?;
         }
-        for ((a, b), &bow) in l.loops.iter().zip(&self.top).zip(&self.bows) {
+        for (((a, b), &bow), &[lo, hi]) in l
+            .loops
+            .iter()
+            .zip(&self.top)
+            .zip(&self.bows)
+            .zip(&self.spans)
+        {
             let steps = if bow == [0.; 3]
                 && a.iter()
                     .zip(b)
@@ -401,7 +433,7 @@ impl Flow {
                 n.clamp(4, 24)
             };
             let ring = |t| {
-                let z = l.lo + t * (l.hi - l.lo);
+                let z = lo + t * (hi - lo);
                 section(a, b, bow, t)
                     .into_iter()
                     .flat_map(Edge::sample)
@@ -447,6 +479,24 @@ mod tests {
         j
     }
 
+    #[test]
+    fn blind_sweeps_close_at_either_end() {
+        for z in [-3, 1] {
+            for mode in ["cut", "intersect"] {
+                let mut d = Design::default();
+                let mut design = tool(0., mode, true);
+                design["nodes"][3]["pose"]["z"] = json!(z);
+                let state: Value =
+                    serde_json::from_str(&d.edit(0, &design.to_string(), false).unwrap()).unwrap();
+                let result = &state["scene"]["bodies"][0]["boolean_result"];
+                assert_eq!(result["quality"], "exact");
+                let v = 50. * std::f64::consts::PI;
+                let expected = if mode == "cut" { 12000. - v } else { v };
+                assert!((result["volume_mm3"].as_f64().unwrap() - expected).abs() < 1e-7);
+                assert!(d.step().unwrap().contains("RATIONAL_B_SPLINE_SURFACE"));
+            }
+        }
+    }
     #[test]
     fn complementary_volumes_and_shared_spline_rails() {
         let mut d = Design::default();

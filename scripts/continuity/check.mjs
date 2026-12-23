@@ -59,8 +59,36 @@ for(const file of readdirSync(folder).filter(p=>p.endsWith('.forma.json')).sort(
   };
   try{
     const state=edit(doc,0,nodes);
+    if(name==='side_twist'){
+      assert.equal(state.scene.bodies[0].boolean_result.quality,'fitted');
+      const rim=35-8*(.84**2+.48**2)/.84;
+      sample(.5+(rim-.001)/80,.5);
+      removed(.5+(rim+.001)/80,.5);
+    }
+    if(name==='prism'||name==='recovered'){
+      const body=state.scene.bodies[0], report=body.recovered_supports['3'];
+      const angle=Math.PI/16;
+      const point=[.5+5.95*Math.cos(angle)/80,.5+5.95*Math.sin(angle)/50];
+      if(name==='prism'){
+        assert.equal(report.support,'prism');
+        assert.equal(report.max_error_mm,0);
+        sample(...point);
+      }else{
+        assert.equal(report.support,'cylinder');
+        assert.equal(body.boolean_result.quality,'reconstructed');
+        assert.equal(body.boolean_result.solver_quality,'exact');
+        assert.ok(Math.abs(report.max_error_mm-6*(1-Math.cos(angle)))<1e-9);
+        const bad=structuredClone(nodes);
+        bad[2].feature.cylinder_tolerance_mm=.01;
+        assert.throws(()=>edit(doc,1,bad),/exceeds tolerance/);
+        bad[2].feature.triangles.pop();
+        assert.throws(()=>edit(doc,1,bad),/Open mesh/);
+        removed(...point);
+      }
+    }
     const swept={conical:129*Math.PI,curved:75*Math.PI,paired:204*Math.PI,
-      twist:768*.912,elbow:576};
+      twist:768*.912,elbow:576,blind_conical:386*Math.PI/3,
+      blind_curved:50*Math.PI,blind_twist:1280*(.4-.2*.4**2+.4*.4**3/3)};
     if(Object.hasOwn(swept,name)){
       const info=state.scene.bodies[0].boolean_result;
       assert.equal(info.quality,'exact');
@@ -133,6 +161,7 @@ for(const file of readdirSync(folder).filter(p=>p.endsWith('.forma.json')).sort(
       else sample(.5,.5);
     }else{
       if(name==='chain'){removed(.2625,.5);removed(.6875,.5);}
+      else if(name==='side_twist')removed(.95,.5);
       else if(name==='breakout')removed(.9,.5);
       else if(name==='paired')removed(.7,.5);
       else if(name==='curved')removed(.57,.5);

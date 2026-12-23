@@ -123,8 +123,12 @@ Parity at reentrant corners supports concave sections. The spatial arrangement
 limit of 32 total supports applies across both operands. A bent path, twisted
 wall or sampled circular profile is ineligible for this plane construction.
 
-A separate through-cut solver accepts a single layer of convex polygonal
-or round stock. A tool must span both caps along the positive stock axis.
+A separate solver accepts a single layer of convex polygonal or round
+stock. The tool axis must align with the positive stock axis. Cuts can
+cross either cap or both. Each hole has its own depth interval. A blind
+hole ends with an uncoated face shared by preview and STEP topology.
+A fully enclosed void is outside this path. Intersections keep the overlap
+of the tool and stock depth intervals.
 Its control hull must fit strictly inside the stock and stay separated
 from prior holes. The tool can sweep a line and circular-arc contour along
 a quadratic translation, interpolate circles with changing center and
@@ -133,11 +137,30 @@ retain the central material instead of cutting it away. STEP shares each
 curved rail between adjacent rational B-spline walls. Volume integrates
 the changing section area independently of the preview mesh.
 
-In non-strict mode a bent polygonal sweep can also enter the general
-surface arrangement, including side openings. It uses quadratic graph
-surfaces and fitted intersection curves. A failed fit can fall back to
+In non-strict mode bent polygonal sweeps and certified convex twisted
+lofts (up to 28 corresponding edges) can enter the general surface
+arrangement, including side openings. Sweeps use quadratic graphs.
+Each rotating loft edge has a positive projected length along the
+bisector of its endpoint directions. Its wall is an exact rational graph
+with fitted intersection curves. A failed fit can fall back to
 the mesh solver. Use exact mode to reject an unavailable exact solution. A faceted fallback
 does not guarantee STEP export.
+
+An indexed cutter uses a feature with `kind: "mesh"`, `vertices` in mm
+and zero-based `triangles`. Supply one closed outward genus-zero shell,
+at most 2048 vertices and 4096 triangles. The importer handles matching
+horizontal polygon rings with vertical walls, or convex polyhedra with
+at most 96 distinct planes. Solver budgets still apply. Other shells
+are rejected. There is no automatic smoothing or mesh finish chart.
+
+For a convex prism of at least six sides, optional positive
+`cylinder_tolerance_mm` requests replacement with a cylinder about the
+mean of the rim vertices. Its radius is the maximum vertex distance.
+The error bound includes the distance down to the closest edge line.
+An over-budget request rejects the edit. Inspect `recovered_supports`
+on the scene body by source node ID. A Boolean with cylinder replacement
+reports `quality: "reconstructed"` and `solver_quality` for the replacement
+geometry. Strict Boolean mode applies to that explicitly requested geometry.
 
 Whole-part recipes, solver placements, mated solids and arbitrary profile caps
 have no unique supported chart.
@@ -426,7 +449,9 @@ cut, an angled hole, a pocket, a cylinder sliced along a chord, a cross-bore,
 a rotated tapered loft, a concave oblique sweep, a quadratic NURBS cutter,
 a sleeve trimmed across U and a torus periodic in U and V. Six additional
 cases exercise curved and concave sweeps, a conical bore, a twisted loft,
-two separated curved cuts and a side opening. The web checks
+two separated curved cuts and a side opening. Six more compare three
+blind tools, a twisted side opening, and a prism with and without
+cylinder reconstruction. The web checks
 probe both sides of the hole, tilted bore, cross-bore and NURBS cut with
 a 0.001 mm offset, and verify the two planar cutters by volume and painted
 area. The cross-bore uses bounded non-conic trims (exact=false) for unequal cylinder radii.

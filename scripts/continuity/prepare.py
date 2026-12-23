@@ -1,5 +1,7 @@
 """Build reproducible subtractive and periodic cases for Rust and browser runs."""
 import json
+import math
+from copy import deepcopy
 import sys
 from pathlib import Path
 from typing import Any
@@ -109,6 +111,30 @@ def main(folder: Path) -> None:
         dict(id=8, feature=dict(kind="loft", profile=6, top=7, height=5), pose=dict(x=16,z=-1)),
         dict(id=9, feature=dict(kind="boolean", left=5, right=8, mode="cut", exact=True)),
     ]
+    cases["side_twist"] = deepcopy(cases["twist"])
+    cases["side_twist"][4]["pose"]["x"] = 35
+    cases["side_twist"][5]["feature"]["exact"] = False
+    for name in ("conical", "curved", "twist"):
+        blind = deepcopy(cases[name])
+        blind[-2]["pose"]["z"] = 1
+        cases["blind_"+name] = blind
+
+    # One indexed shell. Cylinder reconstruction requires explicit consent.
+    n = 16
+    vertices = [[6*math.cos(i*math.tau/n), 6*math.sin(i*math.tau/n), z]
+                for z in (-1, 4) for i in range(n)]
+    faces = []
+    for i in range(n):
+        j = (i+1) % n
+        faces.extend([[i, j, j+n], [i, j+n, i+n]])
+        if 0 < i < n-1:
+            faces.extend([[0, j, i], [n, i+n, j+n]])
+    cases["prism"] = stock() + [
+        dict(id=3, feature=dict(kind="mesh", vertices=vertices, triangles=faces)),
+        dict(id=4, feature=dict(kind="boolean", left=2, right=3, mode="cut", exact=True)),
+    ]
+    cases["recovered"] = deepcopy(cases["prism"])
+    cases["recovered"][2]["feature"]["cylinder_tolerance_mm"] = 0.12
     for name in ("sleeve","torus"):
         nodes = fixture("surface177/"+name)
         recipe = fixture("surface-recipes/plate")[0]["finish"]

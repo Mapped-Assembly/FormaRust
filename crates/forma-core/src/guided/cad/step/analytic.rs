@@ -240,23 +240,7 @@ pub(super) fn emit(
         None
     };
     let (layers, mut caps) = if let Some(f) = flow {
-        use crate::workbench::kernel::Cap;
-        let l = &shape.layers[0];
-        (
-            shape.layers.clone(),
-            vec![
-                Cap {
-                    z: l.lo,
-                    up: false,
-                    wires: l.loops.clone(),
-                },
-                Cap {
-                    z: l.hi,
-                    up: true,
-                    wires: f.top.clone(),
-                },
-            ],
-        )
+        (shape.layers.clone(), f.caps(shape))
     } else {
         shape.boundary()?
     };
@@ -291,30 +275,31 @@ pub(super) fn emit(
     let mut flux = vec![];
     for l in layers {
         for (i, w) in l.loops.into_iter().enumerate() {
+            let [lo, hi] = flow.map_or([l.lo, l.hi], |f| f.spans[i]);
             for (index, e) in w.into_iter().enumerate() {
                 let top = flow.map_or_else(|| taper.map_or(e, |w| w[index]), |f| f.top[i][index]);
                 let bow = flow.map_or([0.; 3], |f| f.bows[i]);
                 s.adj.push(vec![]);
                 let at = |p: Point, z| [p[0], p[1], z];
-                let a = at(e.a, l.lo);
-                let b = at(e.b, l.lo);
+                let a = at(e.a, lo);
+                let b = at(e.b, lo);
                 let d = if let Some(p) = graph {
                     p.lift(top.a)?
                 } else {
-                    at(top.a, l.hi)
+                    at(top.a, hi)
                 };
                 let c = if let Some(p) = graph {
                     p.lift(top.b)?
                 } else {
-                    at(top.b, l.hi)
+                    at(top.b, hi)
                 };
                 let edges = [
-                    s.rim(e, l.lo)?,
+                    s.rim(e, lo)?,
                     s.rail(b, c, bow)?,
                     if let Some(p) = graph {
                         s.lifted(top.reverse(), p)?
                     } else {
-                        s.rim(top.reverse(), l.hi)?
+                        s.rim(top.reverse(), hi)?
                     },
                     s.rail(d, a, bow)?,
                 ];
@@ -322,12 +307,12 @@ pub(super) fn emit(
                 let (surface, forward) = if flow.is_some()
                     && (bow != [0.; 3] || e.a != top.a || e.b != top.b || e.center != top.center)
                 {
-                    let wall = crate::workbench::flow::Flow::wall(e, top, l.lo, l.hi, bow)?;
+                    let wall = crate::workbench::flow::Flow::wall(e, top, lo, hi, bow)?;
                     (roof(s.file, shape, &wall), true)
                 } else if e.center.is_some() && taper.is_some() {
-                    (roof(s.file, shape, &ruled_arc(e, top, l.lo, l.hi)?), true)
+                    (roof(s.file, shape, &ruled_arc(e, top, l.lo, hi)?), true)
                 } else if let Some(p) = e.center {
-                    let center = shape.world(at(p, l.lo));
+                    let center = shape.world(at(p, lo));
                     let axes = s.file.frame(center, zaxis, sub(shape.world(a), center));
                     (
                         s.file.add(format!(
