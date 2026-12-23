@@ -105,16 +105,38 @@ Booleans evaluate planes and cylinders with the retained set operations.
 Parallel sections use the same predicates or line and circular-arc crossings
 for larger sections. Freeform cuts with a retained surface program evaluate
 its original fields, including NURBS heights. This is independent of preview
-subdivisions and fitted STEP edges. Mesh-only results without a retained
-predicate still use triangle coverage. The GLB itself always has triangles
+subdivisions and fitted STEP edges. The GLB itself always has triangles
 and finite-resolution images.
+
+A faceted Boolean can retain an independent material predicate. In that
+case `boolean_result.coverage` is `source`. A query undoes each result
+placement, evaluates both operands, and applies the original cut, union
+or intersection. Moving profiles evaluate the section at the queried
+height. Turned sections use radius and axial position in the tool frame.
+A genuinely mesh-only result with no recoverable source fields reports
+`faceted` coverage. No unique smooth surface can be inferred from those
+vertices alone. A recipe still follows only a subtractive history.
 
 Straight oblique sweeps of line profiles and polygonal lofts with parallel,
 equally directed corresponding edges supply exact side planes and two caps.
 Parity at reentrant corners supports concave sections. The spatial arrangement
 limit of 32 total supports applies across both operands. A bent path, twisted
 wall or sampled circular profile is ineligible for this plane construction.
-Use exact mode to reject an unavailable exact solution. A faceted fallback
+
+A separate through-cut solver accepts a single layer of convex polygonal
+or round stock. A tool must span both caps along the positive stock axis.
+Its control hull must fit strictly inside the stock and stay separated
+from prior holes. The tool can sweep a line and circular-arc contour along
+a quadratic translation, interpolate circles with changing center and
+radius, or loft a polygon with a certified convex twist. Intersections
+retain the central material instead of cutting it away. STEP shares each
+curved rail between adjacent rational B-spline walls. Volume integrates
+the changing section area independently of the preview mesh.
+
+In non-strict mode a bent polygonal sweep can also enter the general
+surface arrangement, including side openings. It uses quadratic graph
+surfaces and fitted intersection curves. A failed fit can fall back to
+the mesh solver. Use exact mode to reject an unavailable exact solution. A faceted fallback
 does not guarantee STEP export.
 
 Whole-part recipes, solver placements, mated solids and arbitrary profile caps
@@ -402,11 +424,12 @@ Use the repository's matching wasm-bindgen CLI and a Rust toolchain with
 the wasm32-unknown-unknown target. The suite includes a split, a chained
 cut, an angled hole, a pocket, a cylinder sliced along a chord, a cross-bore,
 a rotated tapered loft, a concave oblique sweep, a quadratic NURBS cutter,
-a sleeve trimmed across U and a torus periodic in U and V. The web checks
+a sleeve trimmed across U and a torus periodic in U and V. Six additional
+cases exercise curved and concave sweeps, a conical bore, a twisted loft,
+two separated curved cuts and a side opening. The web checks
 probe both sides of the hole, tilted bore, cross-bore and NURBS cut with
 a 0.001 mm offset, and verify the two planar cutters by volume and painted
-area. The cross-bore
-uses bounded non-conic trims (exact=false) for unequal cylinder radii.
+area. The cross-bore uses bounded non-conic trims (exact=false) for unequal cylinder radii.
 With cadquery-ocp installed, run `python scripts/continuity/exchange.py target/cuts`
 after both exports to validate the STEP files independently.
 
@@ -417,7 +440,7 @@ cargo build --locked --release -p forma-wasm --target wasm32-unknown-unknown
 wasm-bindgen --target web --out-dir target/web target/wasm32-unknown-unknown/release/forma_wasm.wasm
 node scripts/continuity/check.mjs target/web target/cuts
 npm ci --prefix bindings/studio
-node bindings/studio/build-finish-export.mjs target/web target/cuts/taper.forma.json target/cuts.html target/cuts
+node bindings/studio/build-finish-export.mjs target/web target/cuts/paired.forma.json target/cuts.html target/cuts
 ```
 
 The optional last argument adds editable examples from a directory. Save

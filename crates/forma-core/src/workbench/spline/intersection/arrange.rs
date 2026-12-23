@@ -131,6 +131,78 @@ pub(in crate::workbench) struct Program {
     radius: f64,
 }
 impl Program {
+    // Replace each edge's infinite vertical plane by the exact graph of
+    // its normal displacement. Translation along the edge only extends
+    // its finite chart. The original section expression trims reflex corners.
+    pub(in crate::workbench) fn bent(
+        id: Id,
+        w: &kernel::Loop,
+        travel: P,
+        bend: f64,
+    ) -> Option<Self> {
+        if w.len() > 28 || w.iter().any(|e| e.center.is_some()) {
+            return None;
+        }
+        let height = travel[2];
+        let model = Model::section(&kernel::Solid::extrude(w.clone(), height).ok()?, id).ok()?;
+        let middle = add(mul(travel, 0.5), [2. * bend, 0., 0.]);
+        let extent = norm(travel) + norm(middle);
+        let mut surfaces = vec![];
+        for (index, s) in model.surfaces.iter().enumerate() {
+            let mut surface = Support {
+                origin: s.origin,
+                axes: axes(s.axis),
+                radius: 0.,
+                sheet: None,
+                affine: false,
+                id,
+                index,
+            };
+            if let Some(edge) = w.get(index) {
+                let x = unit(sub(edge.b, edge.a));
+                let z = cross(x, BASIS[2]);
+                if dot(z, s.axis) < 1. - 1e-10 {
+                    return None;
+                }
+                let h = dot(middle, z);
+                let end = dot(travel, z);
+                if h.abs() > 1e-12 || end.abs() > 1e-12 {
+                    surface.axes = [x, BASIS[2], z];
+                    surface.sheet = Some(Patch {
+                        u: Spline {
+                            degree: 1,
+                            knots: vec![0., 0., 1., 1.],
+                        },
+                        v: Spline {
+                            degree: 2,
+                            knots: vec![0., 0., 0., 1., 1., 1.],
+                        },
+                        net: [-extent, norm(sub(edge.b, edge.a)) + extent]
+                            .map(|u| {
+                                vec![
+                                    [u, 0., 0., 1.],
+                                    [u, height / 2., h, 1.],
+                                    [u, height, end, 1.],
+                                ]
+                            })
+                            .to_vec(),
+                        steps: 16,
+                    });
+                    surface.affine = true;
+                }
+            }
+            surfaces.push(surface)
+        }
+        let center = w[0].a;
+        let radius = extent + w.iter().map(|e| norm(sub(e.a, center))).fold(0., f64::max);
+        Some(Self {
+            surfaces,
+            expr: model.expr,
+            center,
+            radius,
+        })
+    }
+
     fn from(b: &Body) -> R<Self> {
         if let Some(p) = &b.program {
             return Ok(p.clone());

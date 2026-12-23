@@ -59,6 +59,28 @@ for(const file of readdirSync(folder).filter(p=>p.endsWith('.forma.json')).sort(
   };
   try{
     const state=edit(doc,0,nodes);
+    const swept={conical:129*Math.PI,curved:75*Math.PI,paired:204*Math.PI,
+      twist:768*.912,elbow:576};
+    if(Object.hasOwn(swept,name)){
+      const info=state.scene.bodies[0].boolean_result;
+      assert.equal(info.quality,'exact');
+      assert.ok(Math.abs(info.volume_mm3-12000+swept[name])<1e-6);
+      assert.ok(doc.step().includes('RATIONAL_B_SPLINE_SURFACE'));
+    }
+    if(name==='breakout'){
+      const info=state.scene.bodies[0].boolean_result;
+      assert.equal(info.quality,'fitted');
+      // x_left=32+4t+16t(1-t)-9, with t=.8 at the end cap.
+      sample(.5+28.759/80,.5);
+      removed(.5+28.761/80,.5);
+    }
+    if(name==='curved'||name==='conical'||name==='paired'){
+      const centers={curved:[5.6],conical:[0],paired:[-14.24,16]};
+      for(const x of centers[name]){
+        removed(.5+(x+4.999)/80,.5);
+        sample(.5+(x+5.001)/80,.5);
+      }
+    }
     if(name==='oblique'||name==='taper'){
       const info=state.scene.bodies[0].boolean_result;
       assert.equal(info.quality,'exact');
@@ -111,6 +133,9 @@ for(const file of readdirSync(folder).filter(p=>p.endsWith('.forma.json')).sort(
       else sample(.5,.5);
     }else{
       if(name==='chain'){removed(.2625,.5);removed(.6875,.5);}
+      else if(name==='breakout')removed(.9,.5);
+      else if(name==='paired')removed(.7,.5);
+      else if(name==='curved')removed(.57,.5);
       else removed(name==='tilted' ? .59 : .5,.5);
       const probe=sample(.1,.5);
       assert.deepEqual(JSON.parse(copy.finish_sample(owner,'grain',.1,.5)),probe);

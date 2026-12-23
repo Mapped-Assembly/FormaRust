@@ -73,6 +73,42 @@ def main(folder: Path) -> None:
              pose=dict(z=-1)),
         dict(id=4, feature=dict(kind="boolean", left=2, right=3, mode="cut", exact=False)),
     ]
+    # Nonplanar walls. Stock occupies z=0..3, tools span z=-1..4.
+    def sweep(profile: dict[str, Any], x: float, dx: float, bend: float) -> list[dict[str, Any]]:
+        """Cut the same plate using a quadratic translation of a sketch."""
+        return stock() + [
+            dict(id=3, feature=profile),
+            dict(id=4, feature=dict(kind="sweep", profile=3, height=5, dx=dx, dy=0,
+                                    bend=bend), pose=dict(x=x, z=-1)),
+            dict(id=5, feature=dict(kind="boolean", left=2, right=4, mode="cut", exact=True)),
+        ]
+
+    cases["curved"] = sweep(dict(disk, radius=5), -12, 18, 5)
+    cases["breakout"] = sweep(dict(slot, width=18, height=14), 32, 4, 4)
+    cases["breakout"][-1]["feature"]["exact"] = False
+    cases["elbow"] = sweep(cases["oblique"][2]["feature"], -4, 4, 4)
+    cases["conical"] = stock() + [
+        dict(id=3, feature=dict(disk, radius=9)),
+        dict(id=4, feature=dict(disk, radius=4)),
+        dict(id=5, feature=dict(kind="loft", profile=3, top=4, height=5), pose=dict(z=-1)),
+        dict(id=6, feature=dict(kind="boolean", left=2, right=5, mode="cut", exact=True)),
+    ]
+    # 3-4-5 rotation, scaled to a 16 mm square.
+    angle = 36.86989764584402
+    rotated = dict(kind="path", x=-1.6, y=-11.2, closing=0, segments=[
+        dict(length=16, angle=angle+90*i, sweep=0) for i in range(3)])
+    cases["twist"] = stock() + [
+        dict(id=3, feature=dict(base, width=16)),
+        dict(id=4, feature=rotated),
+        dict(id=5, feature=dict(kind="loft", profile=3, top=4, height=5), pose=dict(z=-1)),
+        dict(id=6, feature=dict(kind="boolean", left=2, right=5, mode="cut", exact=True)),
+    ]
+    cases["paired"] = sweep(dict(disk, radius=5), -20, 4, 4) + [
+        dict(id=6, feature=dict(disk, radius=9)),
+        dict(id=7, feature=dict(disk, radius=4)),
+        dict(id=8, feature=dict(kind="loft", profile=6, top=7, height=5), pose=dict(x=16,z=-1)),
+        dict(id=9, feature=dict(kind="boolean", left=5, right=8, mode="cut", exact=True)),
+    ]
     for name in ("sleeve","torus"):
         nodes = fixture("surface177/"+name)
         recipe = fixture("surface-recipes/plate")[0]["finish"]

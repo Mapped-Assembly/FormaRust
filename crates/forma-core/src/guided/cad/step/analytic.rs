@@ -97,6 +97,33 @@ impl Shell<'_> {
         self.edges.insert(k, (edge.clone(), u < v, index));
         Ok((edge, true))
     }
+    // Adjacent moving walls share the same rail. Degree elevate the
+    // quadratic trajectory once for the existing cubic STEP writer.
+    fn rail(&mut self, a: Point, b: Point, bow: Point) -> Result<(String, bool), String> {
+        if bow == [0.; 3] {
+            return self.curve(a, b, None);
+        }
+        let (u, v) = (key(a), key(b));
+        let k = (u.min(v), u.max(v), key(bow));
+        let index = self.faces.len();
+        if let Some((id, dir, first)) = self.edges.get_mut(&k) {
+            if *first == usize::MAX || *dir == (u < v) || *first == index {
+                return Err("Invalid rail incidence".into());
+            }
+            self.adj[*first].push(index);
+            self.adj[index].push(*first);
+            *first = usize::MAX;
+            return Ok((id.clone(), false));
+        }
+        let control =
+            |p: Point, q: Point| std::array::from_fn(|i| (2. * p[i] + q[i] + 4. * bow[i]) / 3.);
+        let net = [a, control(a, b), control(b, a), b].map(|p| self.shape.world(p));
+        let curve = super::spatial::cubic(self.file, &net);
+        let (x, y) = (self.vertex(a), self.vertex(b));
+        let edge = self.file.add(format!("EDGE_CURVE('',{x},{y},{curve},.T.)"));
+        self.edges.insert(k, (edge.clone(), u < v, index));
+        Ok((edge, true))
+    }
     // The wall and its rational cap must share the same trim entity.
     fn lifted(&mut self, e: Edge, p: &Patch) -> Result<(String, bool), String> {
         let a = p.lift(e.a)?;
@@ -207,7 +234,32 @@ pub(super) fn emit(
         Some(Skin::Roof(p)) if !p.level_rim() => Some(p),
         _ => None,
     };
-    let (layers, mut caps) = shape.boundary()?;
+    let flow = if let Some(Skin::Flow(f)) = patch {
+        Some(f)
+    } else {
+        None
+    };
+    let (layers, mut caps) = if let Some(f) = flow {
+        use crate::workbench::kernel::Cap;
+        let l = &shape.layers[0];
+        (
+            shape.layers.clone(),
+            vec![
+                Cap {
+                    z: l.lo,
+                    up: false,
+                    wires: l.loops.clone(),
+                },
+                Cap {
+                    z: l.hi,
+                    up: true,
+                    wires: f.top.clone(),
+                },
+            ],
+        )
+    } else {
+        shape.boundary()?
+    };
     let taper = if let Some(Skin::Taper(w)) = patch {
         if layers.len() != 1 || layers[0].loops.len() != 1 || w.len() != layers[0].loops[0].len() {
             return Err("Invalid taper topology".into());
@@ -238,53 +290,61 @@ pub(super) fn emit(
     let zaxis = shape.axes[2];
     let mut flux = vec![];
     for l in layers {
-        for (index, e) in l.loops.into_iter().flatten().enumerate() {
-            let top = taper.map_or(e, |w| w[index]);
-            s.adj.push(vec![]);
-            let at = |p: Point, z| [p[0], p[1], z];
-            let a = at(e.a, l.lo);
-            let b = at(e.b, l.lo);
-            let d = if let Some(p) = graph {
-                p.lift(top.a)?
-            } else {
-                at(top.a, l.hi)
-            };
-            let c = if let Some(p) = graph {
-                p.lift(top.b)?
-            } else {
-                at(top.b, l.hi)
-            };
-            let edges = [
-                s.rim(e, l.lo)?,
-                s.curve(b, c, None)?,
-                if let Some(p) = graph {
-                    s.lifted(top.reverse(), p)?
+        for (i, w) in l.loops.into_iter().enumerate() {
+            for (index, e) in w.into_iter().enumerate() {
+                let top = flow.map_or_else(|| taper.map_or(e, |w| w[index]), |f| f.top[i][index]);
+                let bow = flow.map_or([0.; 3], |f| f.bows[i]);
+                s.adj.push(vec![]);
+                let at = |p: Point, z| [p[0], p[1], z];
+                let a = at(e.a, l.lo);
+                let b = at(e.b, l.lo);
+                let d = if let Some(p) = graph {
+                    p.lift(top.a)?
                 } else {
-                    s.rim(top.reverse(), l.hi)?
-                },
-                s.curve(d, a, None)?,
-            ];
+                    at(top.a, l.hi)
+                };
+                let c = if let Some(p) = graph {
+                    p.lift(top.b)?
+                } else {
+                    at(top.b, l.hi)
+                };
+                let edges = [
+                    s.rim(e, l.lo)?,
+                    s.rail(b, c, bow)?,
+                    if let Some(p) = graph {
+                        s.lifted(top.reverse(), p)?
+                    } else {
+                        s.rim(top.reverse(), l.hi)?
+                    },
+                    s.rail(d, a, bow)?,
+                ];
 
-            let (surface, forward) = if e.center.is_some() && taper.is_some() {
-                (roof(s.file, shape, &ruled_arc(e, top, l.lo, l.hi)?), true)
-            } else if let Some(p) = e.center {
-                let center = shape.world(at(p, l.lo));
-                let axes = s.file.frame(center, zaxis, sub(shape.world(a), center));
-                (
-                    s.file.add(format!(
-                        "CYLINDRICAL_SURFACE('',{axes},{:.16E})",
-                        e.radius()
-                    )),
-                    e.ccw,
-                )
-            } else {
-                let u = shape.world(a);
-                let v = sub(shape.world(b), u);
-                let axes = s.file.frame(u, cross(v, zaxis), v);
-                (s.file.add(format!("PLANE('',{axes})")), true)
-            };
-            flux.push(0.);
-            s.face(vec![edges.into()], surface, forward);
+                let (surface, forward) = if flow.is_some()
+                    && (bow != [0.; 3] || e.a != top.a || e.b != top.b || e.center != top.center)
+                {
+                    let wall = crate::workbench::flow::Flow::wall(e, top, l.lo, l.hi, bow)?;
+                    (roof(s.file, shape, &wall), true)
+                } else if e.center.is_some() && taper.is_some() {
+                    (roof(s.file, shape, &ruled_arc(e, top, l.lo, l.hi)?), true)
+                } else if let Some(p) = e.center {
+                    let center = shape.world(at(p, l.lo));
+                    let axes = s.file.frame(center, zaxis, sub(shape.world(a), center));
+                    (
+                        s.file.add(format!(
+                            "CYLINDRICAL_SURFACE('',{axes},{:.16E})",
+                            e.radius()
+                        )),
+                        e.ccw,
+                    )
+                } else {
+                    let u = shape.world(a);
+                    let v = sub(shape.world(b), u);
+                    let axes = s.file.frame(u, cross(v, zaxis), v);
+                    (s.file.add(format!("PLANE('',{axes})")), true)
+                };
+                flux.push(0.);
+                s.face(vec![edges.into()], surface, forward);
+            }
         }
     }
     for cap in caps {
