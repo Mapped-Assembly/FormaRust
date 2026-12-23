@@ -96,10 +96,29 @@ disconnected solids. Newly exposed walls and pocket floors are neutral.
 Samples on removed material fail and removed texels have zero coverage.
 An ambiguous branch, competing recipe or entirely removed support fails
 the edit. The cutter can use any profile accepted by the Boolean solver.
-This does not add new Boolean solvers or guarantee STEP for mesh fallbacks.
-Coverage uses the output tessellation, so probes within a chord error of
-a curved cut can differ from an analytic intersection. Whole-part recipes, solver placements,
-mated solids and arbitrary profile caps have no unique supported chart.
+
+For a retained solid, point probes, layer stacks and texture baking evaluate
+the original chart in world space, 0.0000004 mm inside the stock. This
+one-sided test resolves coincident faces. Points within that tolerance of
+an intersection can be ambiguous, especially near grazing cuts. Spatial
+Booleans evaluate planes and cylinders with the retained set operations.
+Parallel sections use the same predicates or line and circular-arc crossings
+for larger sections. Freeform cuts with a retained surface program evaluate
+its original fields, including NURBS heights. This is independent of preview
+subdivisions and fitted STEP edges. Mesh-only results without a retained
+predicate still use triangle coverage. The GLB itself always has triangles
+and finite-resolution images.
+
+Straight oblique sweeps of line profiles and polygonal lofts with parallel,
+equally directed corresponding edges supply exact side planes and two caps.
+Parity at reentrant corners supports concave sections. The spatial arrangement
+limit of 32 total supports applies across both operands. A bent path, twisted
+wall or sampled circular profile is ineligible for this plane construction.
+Use exact mode to reject an unavailable exact solution. A faceted fallback
+does not guarantee STEP export.
+
+Whole-part recipes, solver placements, mated solids and arbitrary profile caps
+have no unique supported chart.
 Invalid samples, singular endpoint frames and origins inside holes report
 errors. A full node replacement supplies its own recipe as in version 1.
 
@@ -382,7 +401,11 @@ multiple times), and 60 animation frame intervals while moving the light.
 Use the repository's matching wasm-bindgen CLI and a Rust toolchain with
 the wasm32-unknown-unknown target. The suite includes a split, a chained
 cut, an angled hole, a pocket, a cylinder sliced along a chord, a cross-bore,
-a sleeve trimmed across U and a torus periodic in U and V. The cross-bore
+a rotated tapered loft, a concave oblique sweep, a quadratic NURBS cutter,
+a sleeve trimmed across U and a torus periodic in U and V. The web checks
+probe both sides of the hole, tilted bore, cross-bore and NURBS cut with
+a 0.001 mm offset, and verify the two planar cutters by volume and painted
+area. The cross-bore
 uses bounded non-conic trims (exact=false) for unequal cylinder radii.
 With cadquery-ocp installed, run `python scripts/continuity/exchange.py target/cuts`
 after both exports to validate the STEP files independently.
@@ -394,7 +417,7 @@ cargo build --locked --release -p forma-wasm --target wasm32-unknown-unknown
 wasm-bindgen --target web --out-dir target/web target/wasm32-unknown-unknown/release/forma_wasm.wasm
 node scripts/continuity/check.mjs target/web target/cuts
 npm ci --prefix bindings/studio
-node bindings/studio/build-finish-export.mjs target/web target/cuts/sleeve.forma.json target/cuts.html target/cuts
+node bindings/studio/build-finish-export.mjs target/web target/cuts/taper.forma.json target/cuts.html target/cuts
 ```
 
 The optional last argument adds editable examples from a directory. Save

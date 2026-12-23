@@ -48,6 +48,31 @@ def main(folder: Path) -> None:
     cases["crossbore"] = subtract(stock(True),disk,60,x=-30,z=21,pitch=90)
     # Unequal perpendicular cylinders need a bounded non-conic trim.
     cases["crossbore"][-1]["feature"]["exact"] = False
+    base = dict(slot, width=20, height=16)
+    cases["taper"] = stock() + [
+        dict(id=3, feature=base),
+        dict(id=4, feature=dict(base, width=10, height=8)),
+        dict(id=5, feature=dict(kind="loft", profile=3, top=4, height=10),
+             pose=dict(z=-2, yaw=23)),
+        dict(id=6, feature=dict(kind="boolean", left=2, right=5, mode="cut", exact=True)),
+    ]
+    # A reentrant L section, with a straight oblique sweep through the plate.
+    segments = [dict(length=n, angle=a, sweep=0) for n, a in
+                [(16, 0), (8, 90), (8, 180), (8, 90), (8, 180)]]
+    cases["oblique"] = stock() + [
+        dict(id=3, feature=dict(kind="path", x=-8, y=-8, segments=segments, closing=0)),
+        dict(id=4, feature=dict(kind="sweep", profile=3, height=10, dx=6, dy=2, bend=0),
+             pose=dict(z=-2)),
+        dict(id=5, feature=dict(kind="boolean", left=2, right=4, mode="cut", exact=True)),
+    ]
+    axis = dict(degree=2, knots=[0, 0, 0, 1, 1, 1])
+    net = [[[x, y, 14 if x == y == 0 else 2, 1] for y in (-12, 0, 12)]
+           for x in (-16, 0, 16)]
+    cases["roof"] = stock() + [
+        dict(id=3, feature=dict(kind="nurbs", patch=dict(u=axis, v=axis, steps=12, net=net)),
+             pose=dict(z=-1)),
+        dict(id=4, feature=dict(kind="boolean", left=2, right=3, mode="cut", exact=False)),
+    ]
     for name in ("sleeve","torus"):
         nodes = fixture("surface177/"+name)
         recipe = fixture("surface-recipes/plate")[0]["finish"]

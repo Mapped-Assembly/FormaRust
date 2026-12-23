@@ -139,6 +139,12 @@ impl Solid {
             loops: vec![w],
         }])
     }
+    pub(super) fn contains(&self, point: P) -> bool {
+        let [x, y, z] = self.axes.map(|axis| dot(sub(point, self.origin), axis));
+        self.layers
+            .iter()
+            .any(|l| z >= l.lo && z <= l.hi && region::contains(&l.loops, [x, y, 0.]))
+    }
     pub fn world(&self, p: P) -> P {
         add(self.origin, transform(self.axes, p))
     }

@@ -7,6 +7,7 @@ mod measure;
 mod topology;
 mod wrapped;
 const BAD: &str = "Unresolved freeform intersection or degenerate contact";
+const MAX_SUPPORTS: usize = 96;
 const LIMIT: &str = "Freeform arrangement exceeds the workbench budget";
 const SNAP: f64 = 2e-7;
 #[derive(Clone)]
@@ -194,9 +195,20 @@ impl Program {
             radius,
         })
     }
+    /// Evaluate the original fields before any curve fitting or mesh sampling.
+    pub(in crate::workbench) fn contains(&self, point: P) -> bool {
+        let mut signs = [false; MAX_SUPPORTS];
+        for (s, inside) in self.surfaces.iter().zip(&mut signs) {
+            let Ok(value) = s.value(point) else {
+                return false;
+            };
+            *inside = value <= 0.;
+        }
+        self.expr.test(&|i| signs[i])
+    }
     pub(in crate::workbench) fn join(a: &Body, b: &Body, mode: Mode) -> R<Self> {
         let (mut x, mut y) = (Self::from(a)?, Self::from(b)?);
-        if x.surfaces.len() + y.surfaces.len() > 96 {
+        if x.surfaces.len() + y.surfaces.len() > MAX_SUPPORTS {
             return Err(LIMIT.into());
         }
         y.expr.shift(x.surfaces.len());
