@@ -2,6 +2,7 @@
 pub(crate) mod blend;
 mod detail;
 mod finish;
+pub(crate) mod flow;
 pub(crate) mod kernel;
 mod machine;
 mod mesh;
@@ -187,6 +188,8 @@ struct Body {
     spatial: Option<spatial::Boundary>,
     #[serde(skip)]
     ruled: Option<spatial::Model>,
+    #[serde(skip)]
+    field: Option<flow::Field>,
     boolean_result: Option<Value>,
     spline_step: bool,
     #[serde(skip)]
@@ -304,6 +307,7 @@ fn build(nodes: &[Node]) -> R<Scene> {
         let mut shape = None;
         let mut spatial = None;
         let mut ruled = None;
+        let mut field = None;
         let mut support = None;
         let mut patch = None;
         let mut program = None;
@@ -466,6 +470,10 @@ fn build(nodes: &[Node]) -> R<Scene> {
                 {
                     ruled = spatial::Model::ruled(id, &rings[0], &rings[1]);
                 }
+                if ruled.is_none() {
+                    field = flow::Motion::loft(&curves[profile], &curves[top], &rings, *height)
+                        .map(|m| flow::Field::new(flow::Source::Moving(m)));
+                }
                 profiles::skin(&rings)?
             }
             Kind::Revolve { profile, offset } => {
@@ -475,6 +483,10 @@ fn build(nodes: &[Node]) -> R<Scene> {
                     shape = Some(s);
                     m
                 } else {
+                    field = Some(flow::Field::new(flow::Source::Turn(
+                        curves[profile].clone(),
+                        *offset,
+                    )));
                     profiles::revolve(p, *offset)?
                 }
             }
@@ -489,6 +501,23 @@ fn build(nodes: &[Node]) -> R<Scene> {
                 if *bend == 0. && curves[profile].iter().all(|e| e.center.is_none()) {
                     let top = base.iter().map(|&p| add(p, [*dx, *dy, *height])).collect();
                     ruled = spatial::Model::ruled(id, base, &top);
+                }
+                if ruled.is_none() {
+                    field = Some(flow::Field::new(flow::Source::Moving(flow::Motion::sweep(
+                        &curves[profile],
+                        *height,
+                        *dx,
+                        *dy,
+                        *bend,
+                    ))));
+                }
+                if *bend != 0. {
+                    program = spline::intersection::arrange::Program::bent(
+                        id,
+                        &curves[profile],
+                        [*dx, *dy, *height],
+                        *bend,
+                    );
                 }
                 profiles::sweep(base, *height, *dx, *dy, *bend)?
             }
@@ -588,13 +617,33 @@ fn build(nodes: &[Node]) -> R<Scene> {
                 if preview_steps.is_some_and(|n| !(4..=64).contains(&n)) {
                     return Err("Use 4–64 Boolean preview steps".into());
                 }
-                if a.patch.is_some() || b.patch.is_some() {
+                let passage = flow::through(a, b, *mode).or_else(|| {
+                    if *mode == Mode::Intersect {
+                        flow::through(b, a, *mode)
+                    } else {
+                        None
+                    }
+                });
+                if a.field.is_some() || b.field.is_some() {
+                    field = flow::Field::from(a)
+                        .zip(flow::Field::from(b))
+                        .map(|(x, y)| flow::Field::new(flow::Source::Pair(*mode, x, y)));
+                }
+                if a.patch.is_some()
+                    || b.patch.is_some()
+                    || a.program.is_some()
+                    || b.program.is_some()
+                {
                     program = spline::intersection::arrange::Program::join(a, b, *mode).ok();
                 }
                 if *mode == Mode::Union {
                     support = blend::SupportSet::pipe(a, b);
                 }
-                if let Some(result) = blend::cross_roofs(a, b, *mode) {
+                if let Some(pair) = passage {
+                    let m = spline::intersection::mesh(&pair, 24)?;
+                    patch = Some(pair);
+                    m
+                } else if let Some(result) = blend::cross_roofs(a, b, *mode) {
                     let (m, pair) = result?;
                     patch = Some(pair);
                     m
@@ -611,6 +660,9 @@ fn build(nodes: &[Node]) -> R<Scene> {
                         Some(Ok(pair)) => Some(Ok(pair)),
                         other if *exact || program.is_none() => other,
                         Some(Err(e)) if e.starts_with("Empty") => Some(Err(e)),
+                        None if a.patch.is_none() && b.patch.is_none() => {
+                            program.as_ref().and_then(|p| p.solve().ok().map(Ok))
+                        }
                         _ => program.as_ref().map(|p| p.solve()),
                     };
                     if let Some(result) = result {
@@ -700,6 +752,10 @@ fn build(nodes: &[Node]) -> R<Scene> {
             let rotate = |p| map(frame, input.map(|u| dot(p, u)));
             p.align(BASIS.map(rotate), sub(mesh[0][0], rotate(anchor)));
         }
+        if let Some(f) = &mut field {
+            let rotate = |p| map(frame, input.map(|u| dot(p, u)));
+            f.place(BASIS.map(rotate), sub(mesh[0][0], rotate(anchor)));
+        }
         if let Some(model) = &mut ruled {
             let rotate = |p| map(frame, input.map(|u| dot(p, u)));
             let delta = sub(mesh[0][0], rotate(anchor));
@@ -756,8 +812,11 @@ fn build(nodes: &[Node]) -> R<Scene> {
                     "solid"
                 }
             };
-            Some(if let Some((skin, _)) = &patch {
+            Some(if let Some((skin, stock)) = &patch {
                 match skin {
+                    spline::Skin::Flow(f) => {
+                        json!({"quality":"exact","operands":operands,"status":"solid","solid_count":1,"volume_mm3":f.volume(stock)})
+                    }
                     spline::Skin::Blend(_)
                         if support.as_ref().is_some_and(blend::SupportSet::fitted) =>
                     {
@@ -793,7 +852,7 @@ fn build(nodes: &[Node]) -> R<Scene> {
                 let count = crate::guided::cad::step::validate_section(s)?;
                 json!({"quality":"exact","operands":operands,"volume_mm3":s.volume(),"solid_count":count,"status":status(s.volume(),count)})
             } else {
-                json!({"quality":"faceted","operands":operands})
+                json!({"quality":"faceted","operands":operands,"coverage":if field.is_some(){"source"}else{"faceted"}})
             })
         } else {
             None
@@ -806,6 +865,7 @@ fn build(nodes: &[Node]) -> R<Scene> {
             id,
             Body {
                 ruled,
+                field,
                 curved,
                 id,
                 support,
@@ -813,11 +873,15 @@ fn build(nodes: &[Node]) -> R<Scene> {
                 blend_refs: picks.keys,
                 spline_step: patch.is_some(),
                 program,
-                patch,
                 analytic_volume: shape
                     .as_ref()
                     .map(kernel::Solid::volume)
-                    .or_else(|| spatial.as_ref().filter(|s| !s.bounded).map(|s| s.volume)),
+                    .or_else(|| spatial.as_ref().filter(|s| !s.bounded).map(|s| s.volume))
+                    .or_else(|| match &patch {
+                        Some((spline::Skin::Flow(f), s)) => Some(f.volume(s)),
+                        _ => None,
+                    }),
+                patch,
                 spatial,
                 boolean_result,
                 shape,
@@ -1052,6 +1116,7 @@ impl Design {
             if let Some(
                 pair @ (
                     spline::Skin::Trimmed(_)
+                    | spline::Skin::Flow(_)
                     | spline::Skin::Window(_)
                     | spline::Skin::Arrangement(_),
                     _,

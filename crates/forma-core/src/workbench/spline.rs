@@ -177,6 +177,7 @@ impl Patch {
 }
 
 pub(crate) enum Skin {
+    Flow(Box<super::flow::Flow>),
     Blend(super::blend::shell::Shell),
     Arrangement(Box<intersection::arrange::Boundary>),
     Window(Box<intersection::window::Window>),

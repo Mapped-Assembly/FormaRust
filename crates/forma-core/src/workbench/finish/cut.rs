@@ -2,8 +2,7 @@
 //! Only surviving source patches inherit paint. A cutter can have any mesh.
 use super::{Kind, Node, Target, R};
 use crate::workbench::{
-    add, build, detail, dot, kernel, mul, normal, rotate, spatial, sub, Mate, Mode, Scene, BASIS,
-    EPS, P,
+    add, build, detail, dot, flow, mul, normal, rotate, sub, Mate, Mode, Scene, BASIS, EPS, P,
 };
 use std::f64::consts::TAU;
 
@@ -78,13 +77,8 @@ fn side(a: UV, b: UV, q: UV) -> f64 {
     (b[0] - a[0]) * (q[1] - a[1]) - (b[1] - a[1]) * (q[0] - a[0])
 }
 
-enum Predicate {
-    Spatial(spatial::Model),
-    Section(kernel::Solid),
-    Freeform(crate::workbench::spline::intersection::arrange::Program),
-}
 struct Chart {
-    predicate: Predicate,
+    predicate: flow::Field,
     target: Target,
     size: P,
     detail: Option<detail::Pattern>,
@@ -165,11 +159,7 @@ impl Coverage {
         let axes = BASIS.map(|a| history.direction(a));
         // Keep the analytic result, including its placed Boolean expression.
         // Large section stacks need not fit the spatial solver's plane budget.
-        let predicate = spatial::Model::from(body)
-            .ok()
-            .map(Predicate::Spatial)
-            .or_else(|| body.shape.clone().map(Predicate::Section))
-            .or_else(|| body.program.clone().map(Predicate::Freeform));
+        let predicate = flow::Field::from(body);
         let mut mesh = Self {
             chart: predicate.map(|predicate| Chart {
                 predicate,
@@ -251,11 +241,7 @@ impl Coverage {
                 .iter()
                 .zip(local)
                 .fold(self.origin, |p, (&axis, x)| add(p, mul(axis, x)));
-            return match &chart.predicate {
-                Predicate::Spatial(model) => model.contains(point),
-                Predicate::Section(solid) => solid.contains(point),
-                Predicate::Freeform(program) => program.contains(point),
-            };
+            return chart.predicate.contains(point);
         }
         self.rows[row(q[1])].iter().any(|i| {
             let [a, b, c] = self.triangles[*i];
@@ -334,6 +320,7 @@ mod tests {
         for i in 2..4 {
             j["nodes"][i]["feature"] = json!({"kind":"circle","x":0,"y":0,"radius":10-i});
         }
+        j["nodes"][4]["pose"]["pitch"] = json!(30);
         assert!(d
             .edit(1, &j.to_string(), false)
             .unwrap_err()

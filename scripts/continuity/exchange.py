@@ -1,8 +1,11 @@
 """Reopen exported geometry with an independent STEP kernel (cadquery-ocp)."""
 import sys
+from math import pi
 from pathlib import Path
 
 from OCP.BRepCheck import BRepCheck_Analyzer
+from OCP.BRepGProp import BRepGProp
+from OCP.GProp import GProp_GProps
 from OCP.IFSelect import IFSelect_RetDone
 from OCP.STEPControl import STEPControl_Reader
 from OCP.TopAbs import TopAbs_FACE, TopAbs_SOLID
@@ -25,6 +28,14 @@ def verify(path: Path) -> None:
     key = path.name.split(".")[0]
     expected = {"split": 2, "sleeve": 0, "torus": 0}.get(key, 1)
     assert count == expected, (path, count)
+    # Through-cut volume from area integration, independent of triangulation.
+    removed = {"conical": 129*pi, "curved": 75*pi, "elbow": 576,
+               "twist": 3*256*.912, "paired": 204*pi, "breakout": 482.16}
+    if key in removed:
+        props = GProp_GProps()
+        BRepGProp.VolumeProperties_s(shape, props, 1e-9)
+        error = abs(props.Mass() - (12000 - removed[key]))
+        assert error < 1e-4, (path, props.Mass(), error)
     print(path.name, count, "solids")
 
 

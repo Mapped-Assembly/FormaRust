@@ -4,6 +4,9 @@ use super::*;
 mod read;
 mod reframe;
 mod region;
+pub(super) fn inside(w: &Loop, p: P) -> bool {
+    region::contains(std::slice::from_ref(w), p)
+}
 use region::*;
 pub(crate) use region::{Edge, Loop, Region};
 use std::f64::consts::PI;
@@ -388,7 +391,7 @@ impl Solid {
         curved.resize(out.len(), false);
         Ok(out)
     }
-    fn cap_mesh(&self, c: &Cap, m: &mut Mesh) -> R<()> {
+    pub(super) fn cap_mesh(&self, c: &Cap, m: &mut Mesh) -> R<()> {
         // Even-odd vertical decomposition supports concave boundaries and islands.
         let mut lines = vec![];
         let mut xs = vec![];
