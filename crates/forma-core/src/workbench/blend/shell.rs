@@ -142,14 +142,45 @@ impl Shell {
             .iter()
             .any(|f| matches!(&f.support,Support::Patch(s) if s.net.len()==7));
         // A mixed planar network uses cubic shoulders and their matching
-        // planar rails. Reduce only longitudinal display sampling on large
-        // networks. The transverse circles and STEP patches stay exact.
+        // planar rails. Use fewer longitudinal samples on large
+        // networks. The STEP patches stay exact.
         let mixed = self.0.len() > 50
             && self
                 .0
                 .iter()
                 .any(|p| matches!(p.support, Support::Sphere { .. }));
+        // Predict the face budget before sampling. Use one shared schedule
+        // for all sphere rims, strips and trimming curves in a large graph.
+        let compact = mixed
+            && self
+                .0
+                .iter()
+                .map(|piece| match &piece.support {
+                    Support::Sphere { .. } => piece.edges.len() * N * 11,
+                    Support::Plane(_) => piece.edges.len() * N,
+                    Support::Patch(p) => {
+                        let count = |n| {
+                            if n == 2 {
+                                1
+                            } else if n == 4 {
+                                8
+                            } else {
+                                N
+                            }
+                        };
+                        2 * count(p.net.len()) * count(p.net[0].len())
+                    }
+                })
+                .sum::<usize>()
+                > 20_000;
         let subdivisions = |n| {
+            if compact {
+                return match n {
+                    2 => 1,
+                    4 => 4,
+                    _ => 8,
+                };
+            }
             if mixed && n == 7 && !fitted {
                 return N;
             }
@@ -224,13 +255,36 @@ impl Shell {
                             }
                         }
                     } else {
-                        return Err("Cannot tessellate this blend cap without overlap".into());
+                        // Clip in the local plane. Carry the original index through
+                        // triangulation to avoid a second floating-point transform.
+                        let x = unit(sub(boundary[1], boundary[0]));
+                        let y = cross(*out, x);
+                        let flat = boundary
+                            .iter()
+                            .enumerate()
+                            .map(|(i, &v)| {
+                                let q = sub(v, boundary[0]);
+                                [dot(q, x), dot(q, y), i as f64]
+                            })
+                            .collect();
+                        for f in profiles::cap(&flat)? {
+                            let pt = |i: usize| boundary[f[i][2] as usize];
+                            for i in 1..f.len() - 1 {
+                                mesh.push(vec![pt(0), pt(i), pt(i + 1)])
+                            }
+                        }
                     }
                 }
                 Support::Sphere { center, radius, .. } => {
                     // Concentric rings on the sphere. The outer ring uses
                     // the exact same rational samples as the cylinders.
-                    let rings = if self.0.len() > 10 { 6 } else { N };
+                    let rings = if compact {
+                        3
+                    } else if self.0.len() > 10 {
+                        6
+                    } else {
+                        N
+                    };
                     let axis = unit(
                         face.edges
                             .iter()
@@ -238,11 +292,14 @@ impl Shell {
                     );
                     for e in &face.edges {
                         let at = |i: usize, j: usize| {
-                            let d = unit(sub(sample(e, i), *center));
+                            let d = unit(sub(
+                                xyz(fit::eval(e, i as f64 / subdivisions(e.len()) as f64)),
+                                *center,
+                            ));
                             let v = add(mul(axis, (rings - j) as f64), mul(d, j as f64));
                             add(*center, mul(unit(v), *radius))
                         };
-                        for i in 0..N {
+                        for i in 0..subdivisions(e.len()) {
                             for j in 0..rings {
                                 mesh.push(vec![at(i, j), at(i, j + 1), at(i + 1, j + 1)]);
                                 if j > 0 {

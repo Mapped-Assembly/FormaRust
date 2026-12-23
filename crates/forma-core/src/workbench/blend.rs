@@ -52,7 +52,9 @@ impl SupportSet {
         reflex::Loft::read(rings).map(|n| Self::new(Source::Network(n)))
     }
     pub fn network(mesh: &Mesh) -> Option<Self> {
-        network::Network::read(mesh).map(|n| Self::new(Source::Network(n)))
+        network::Network::read(mesh)
+            .or_else(|| reflex::Loft::panels(mesh))
+            .map(|n| Self::new(Source::Network(n)))
     }
     pub fn planar_boundary(b: &spatial::Boundary) -> Option<Self> {
         // A spatial preview contains arbitrary station splits. Read the

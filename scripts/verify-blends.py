@@ -12,7 +12,7 @@ from typing import Any
 from playwright.sync_api import Page, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1] / "fixtures" / "blends178"
-CASES = ("three-roofs", "tapered-l", "mixed", "pyramid", "boss", "variable", "bore", "junction", "corner", "rail",
+CASES = ("cross-crest", "cross-valley", "terrace", "duo", "three-roofs", "tapered-l", "mixed", "pyramid", "boss", "variable", "bore", "junction", "corner", "rail",
          "oblique", "ring-chain", "rail-chain", "ridge", "valley",
          "network", "crown", "trough", "tee", "cross", "passage",
          "equal-tee", "equal-cross", "reentrant", "asymmetric", "loop", "split", "angled-tee")
@@ -96,9 +96,16 @@ def exercise(html: Path, native: Path) -> dict[str, Any]:
                 page.fill('[data-field="/feature/radius"]', str(feature["radius"]))
                 if "network_radii" in feature:
                     page.check("#wb-variable")
-                    for group, radii in feature["network_radii"].items():
-                        for i, value in enumerate(radii):
-                            page.fill(f'[data-field="/feature/network_radii/{group}/{i}"]', str(value))
+                    # Populate the whole law through Studio's number inputs.
+                    # Bubble once so a 100-field network needs one redraw.
+                    page.eval_on_selector_all('[data-field^="/feature/network_radii/"]', """(fields,law)=>{
+                        if(fields.length!==law.edges.length+law.vertices.length) throw Error("missing control");
+                        fields.forEach((input,i)=>{
+                            const [, , ,group,index]=input.dataset.field.split('/');
+                            input.value=law[group][index];
+                            input.dispatchEvent(new Event("input",{bubbles:i===fields.length-1}));
+                        });
+                    }""", feature["network_radii"])
                 if "end_radius" in feature:
                     page.check("#wb-variable")
                     page.fill('[data-field="/feature/end_radius"]', str(feature["end_radius"]))

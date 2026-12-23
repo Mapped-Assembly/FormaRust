@@ -116,7 +116,11 @@ impl Network {
             topology
         );
         let key = if let Some(loft) = &self.loft {
-            format!("{key}/reflex/{:?}", loft.reflex)
+            if loft.reflex.is_empty() {
+                format!("{key}/inside/{:?}", loft.inside)
+            } else {
+                format!("{key}/reflex/{:?}", loft.reflex)
+            }
         } else {
             key
         };
@@ -392,7 +396,7 @@ impl Network {
             if self
                 .loft
                 .as_ref()
-                .is_some_and(|loft| loft.reflex.contains(&u) && v == u + self.vertices.len() / 2)
+                .is_some_and(|loft| loft.inside.contains(&[u, v]))
             {
                 continue;
             }

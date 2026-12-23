@@ -436,6 +436,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
         if (network && networkKey) {
           const [, count, , topology, kind, inside] = networkKey.split('/');
           const reflex = kind === 'reflex' ? JSON.parse(inside) : [];
+          const reentrant = kind === 'inside' ? JSON.parse(inside) : [];
           const masks = topology.split('.').map((v) => parseInt(v, 16));
           const endpoints = [];
           for (let i = 0; i < Number(count); i++) {
@@ -443,7 +444,8 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
               const pair = (1 << i) | (1 << j);
               const vs = masks.flatMap((m, k) => (m & pair) === pair ? [k + 1] : []);
               if (vs.length === 2) {
-                const upright = reflex.includes(vs[0] - 1) && vs[1] - vs[0] === masks.length / 2;
+                const upright = (reflex.includes(vs[0] - 1) && vs[1] - vs[0] === masks.length / 2) ||
+                  reentrant.some(([a, b]) => vs[0] === a + 1 && vs[1] === b + 1);
                 endpoints.push(vs.join('–') + (upright ? ' · inside' : ''));
               }
             }
@@ -462,8 +464,8 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
           const base = pad.querySelector('[data-field="/feature/radius"]');
           if (base) base.parentNode.firstChild.nodeValue = toggle.checked ? 'Default radius' : 'Radius';
           if (toggle.checked) {
-            element('small', extra, reflex.length
-              ? 'Inside uprights keep a constant radius. Junction values at their ends control the rolling rims. Values are in mm.'
+            element('small', extra, reflex.length || reentrant.length
+              ? 'Inside edges keep a constant radius. Junction values at their ends control the rolling rims. Values are in mm.'
               : 'Edges keep their radius over the middle third and ease into the junction balls. Values are in mm.');
             for (const key of ['edges', 'vertices']) {
               f.network_radii[key].forEach((_, i) => {

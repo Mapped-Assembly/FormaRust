@@ -24,6 +24,10 @@ fn binding(doc: &Design) -> String {
 #[test]
 fn closed_sewn_rims_corners_and_rails() {
     for name in [
+        "terrace",
+        "duo",
+        "cross-crest",
+        "cross-valley",
         "three-roofs",
         "tapered-l",
         "angled-tee",
@@ -80,7 +84,10 @@ fn closed_sewn_rims_corners_and_rails() {
         assert!(step.contains("RATIONAL_B_SPLINE_SURFACE") && step.contains("MANIFOLD_SOLID_BREP"));
         assert_eq!(
             step.contains("SPHERICAL_SURFACE"),
-            matches!(name, "corner" | "oblique" | "network" | "tapered-l")
+            matches!(
+                name,
+                "corner" | "oblique" | "network" | "tapered-l" | "terrace" | "duo"
+            )
         );
         let mut restored = Design::default();
         load(&mut restored, saved(&doc)).unwrap();
@@ -625,4 +632,60 @@ fn rounding_neighbors_do_not_hide_open_or_duplicate_faces() {
     assert!(build(2e-13, false).is_ok());
     assert!(build(2e-8, false).unwrap_err().contains("Open blend seam"));
     assert!(build(0., true).unwrap_err().contains("overlapping"));
+}
+
+#[test]
+fn crossing_chains_are_commutative_and_fail_atomically() {
+    for name in ["cross-crest", "cross-valley"] {
+        let mut doc = Design::default();
+        let nodes = fixture(name);
+        load(&mut doc, nodes.clone()).unwrap();
+        let step = doc.step().unwrap();
+        let key = binding(&doc);
+        assert!(key.contains("/free/grid/"));
+        let rev = doc.revision;
+        let err = apply(
+            &mut doc,
+            json!({"op":"set","id":9,"field":"/feature/radius","value":200}),
+        )
+        .unwrap_err();
+        assert!(err.contains("Edge 600001"), "{err}");
+        assert_eq!(doc.revision, rev);
+        assert_eq!(doc.step().unwrap(), step);
+        let mut swapped = nodes;
+        for (i, j) in [(7, 8), (8, 7)] {
+            swapped[i]["feature"]["corner"] = json!(600000 + j - 7);
+            swapped[i]["feature"]["radius"] = json!(if j == 7 { 3 } else { 5 });
+        }
+        load(&mut doc, swapped).unwrap();
+        assert_eq!(doc.step().unwrap(), step);
+        let mut stale = saved(&doc);
+        stale[4]["id"] = json!(55);
+        stale[5]["feature"]["right"] = json!(55);
+        assert!(load(&mut doc, stale).unwrap_err().contains("Reselect"));
+        assert_eq!(doc.step().unwrap(), step);
+    }
+}
+
+#[test]
+fn terrace_has_independent_horizontal_and_vertical_reflex_edges() {
+    let mut doc = Design::default();
+    load(&mut doc, fixture("terrace")).unwrap();
+    let key = binding(&doc);
+    assert!(key.ends_with("/inside/[[4, 7], [10, 11]]"));
+    let step = doc.step().unwrap();
+    apply(
+        &mut doc,
+        json!({"op":"set","id":4,"field":"/feature/height","value":32}),
+    )
+    .unwrap();
+    assert_eq!(binding(&doc), key);
+    assert_ne!(doc.step().unwrap(), step);
+    let valid = doc.step().unwrap();
+    let mut invalid = saved(&doc);
+    invalid[5]["feature"]["network_radii"]["edges"][0] = json!(60);
+    assert!(load(&mut doc, invalid)
+        .unwrap_err()
+        .contains("Network edge"));
+    assert_eq!(doc.step().unwrap(), valid);
 }

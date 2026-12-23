@@ -223,6 +223,41 @@ commit. Unrelated node order does not participate in the key. This is
 conservative geometric matching. Some edits
 that move individual features will require a new selection.
 
+### Crossing section chains and inside edges on different axes
+
+The cross-valley and cross-crest cases combine two Boolean pairs of
+quadratic roofs. Each source has height
+`20 + .005 x² + .0025 y² ± .4 x ± .3 y` on a 40 mm square. Union
+selects the high branches and intersection selects the low branches.
+The two trim chains meet in the interior. Apply 3 mm to 600000 and
+5 mm to 600001, in either order. The contact solver intersects the
+offsets on each axis separately and combines the rational curves with
+product weights. The crossing preserves each transverse radius and
+the contact tangent planes. Each chain has a constant section radius.
+These radii describe planar sections. They do not specify a rolling
+sphere tangent to all four roofs. This decomposition requires matching
+knot spaces and separable rational height functions, with corresponding
+roofs differing by the same transverse lift. The independent check
+integrates the two circular sections and samples both partial derivatives.
+
+The terrace case unites an L-shaped extrusion and a taller block.
+The resulting graph contains a vertical inside edge and a horizontal
+one. The solver uses oriented incident panels to distinguish reflex
+turns from convex turns. It checks that both half-edges cover their
+shared segment. The two end planes of each reflex edge are recovered
+from the vertex masks. Each end must have three incident supports,
+with one reflex edge and two convex neighbors. The graph requires
+one boundary loop per support, positive clearance and consistent
+winding. Coplanar splits and contact with a remote plane can cause
+conservative rejection. The independent volume check subtracts the
+corner octants, rim sweeps and integrated cubic shoulders.
+
+Duo exercises a 60-edge tapered wrench. The stored reference volume
+comes from the earlier dense STEP export. The test independently
+checks the physical radii and tangents on the exchanged faces.
+Large mixed networks share a reduced display sampling schedule on
+both sides of every seam. STEP still uses the original rational nets.
+
 ### Current boundaries
 
 Circular rim chains need coaxial stock with a single material interval
@@ -230,7 +265,7 @@ per layer. The freeform solver accepts up to five height graphs in a common
 rectangular domain with one to four consistently ordered transverse
 crossings. Extending a chain requires an existing supported graph trim
 and one new roof. Sampling can miss narrow changes between stations.
-Three surfaces meeting at a single trim point, branches and changes in
+Outside the separable crossing case, triple points, branches and changes in
 the order of exposed surfaces are outside this construction. Closed contours must be star-shaped about the footprint
 center. A crossing that forks, turns tangent, disappears or crosses an
 outer boundary within the sweep needs a different decomposition. Folded
@@ -243,8 +278,7 @@ extrusion with at most 32 edges. The concave loft path requires 4–30
 straight segments, upright axial direction cosine of at least 0.5, and
 enough space for each local trim within half the estimated clearance.
 General concave solids remain open under #178.
-A deep valley may be rejected if the end cap cannot be triangulated
-from its center without overlap. Keep the JSON design for
+A deep valley may be rejected if its end cap cannot be triangulated without overlap. Keep the JSON design for
 editing. The workbench STEP importer does not yet reconstruct these general
 multi-face solids.
 

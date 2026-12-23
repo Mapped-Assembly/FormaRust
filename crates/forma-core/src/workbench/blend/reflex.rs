@@ -3,6 +3,7 @@
 use super::*;
 
 pub(super) struct Loft {
+    pub inside: Vec<[usize; 2]>,
     pub masks: Vec<u32>,
     pub reflex: Vec<usize>,
     pub clearance: f64,
@@ -100,6 +101,7 @@ impl Loft {
             vertices,
             loft: Some(Self {
                 masks,
+                inside: reflex.iter().map(|&i| [i, i + n]).collect(),
                 reflex,
                 clearance,
             }),
@@ -156,21 +158,25 @@ impl network::Network {
         let Some(loft) = &self.loft else {
             return Ok(());
         };
-        let n = self.vertices.len() / 2;
-        for &i in &loft.reflex {
-            let (a, b) = ((i + n - 1) % n + 2, i + 2);
-            let pair = 1 << a | 1 << b;
+        for &[i, j] in &loft.inside {
+            let pair = loft.masks[i] & loft.masks[j];
+            let mut a = pair.trailing_zeros() as usize;
+            let mut b = 31 - pair.leading_zeros() as usize;
+            // Preserve the original rim parameterization for the closing wall.
+            if i == 0 && !loft.reflex.is_empty() {
+                std::mem::swap(&mut a, &mut b)
+            }
             let k = self
                 .edges
                 .iter()
                 .position(|&(u, v)| self.mask(u) & self.mask(v) == pair)
                 .ok_or("Missing reflex edge")?;
             let radius = law.edges[k];
-            let axis = unit(sub(self.vertices[i + n], self.vertices[i]));
+            let axis = unit(sub(self.vertices[j], self.vertices[i]));
             let (x, y) = (self.planes[a].0, self.planes[b].0);
             let mut wall = vec![];
-            for end in 0..2 {
-                let id = i + end * n;
+            for id in [i, j] {
+                let end = (loft.masks[id] & !pair).trailing_zeros() as usize;
                 let p = self.vertices[id];
                 let c = self.planes[end].0;
                 let (rows, [left, right]) = saddle(p, axis, [x, y, c], radius, law.vertices[id])?;
@@ -199,5 +205,167 @@ impl network::Network {
             shell.patch(wall, add(x, y));
         }
         Ok(())
+    }
+}
+// Recover a closed planar network from outward-wound panels. Track actual
+// incidence rather than extending the planes through unrelated corners.
+impl Loft {
+    pub(super) fn panels(mesh: &Mesh) -> Option<network::Network> {
+        if mesh.len() > 256 {
+            return None;
+        }
+        let mut planes: Vec<(P, f64)> = vec![];
+        let mut points: Vec<(P, u32)> = vec![];
+        for face in mesh {
+            let n = normal(face);
+            if !norm(n).is_finite() {
+                return None;
+            }
+            let h = dot(face[0], n);
+            let i = planes
+                .iter()
+                .position(|&(a, b)| norm(sub(a, n)) < 1e-9 && (h - b).abs() < EPS)
+                .unwrap_or_else(|| {
+                    planes.push((n, h));
+                    planes.len() - 1
+                });
+            if i >= 32 {
+                return None;
+            }
+            for &p in face {
+                if (dot(p, n) - h).abs() > EPS {
+                    return None;
+                }
+                if let Some((_, mask)) = points.iter_mut().find(|(q, _)| norm(sub(p, *q)) < EPS) {
+                    *mask |= 1 << i
+                } else {
+                    points.push((p, 1 << i))
+                }
+            }
+        }
+        points.retain(|(_, m)| m.count_ones() >= 3);
+        if points.len() < 4 || points.len() > 128 {
+            return None;
+        }
+        let mut clearance = f64::INFINITY;
+        for &(p, m) in &points {
+            for (i, &(n, h)) in planes.iter().enumerate() {
+                if m & (1 << i) == 0 {
+                    clearance = clearance.min((dot(n, p) - h).abs())
+                }
+            }
+        }
+        if clearance < EPS {
+            return None;
+        }
+        let mut links = vec![];
+        for i in 0..planes.len() {
+            for j in 0..i {
+                let pair = 1 << i | 1 << j;
+                let ends: Vec<_> = points
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(k, (_, mask))| (*mask & pair == pair).then_some(k))
+                    .collect();
+                match ends.as_slice() {
+                    [] | [_] => continue,
+                    &[u, v] => links.push([u, v]),
+                    _ => return None,
+                }
+            }
+        }
+        if points.len() + planes.len() != links.len() + 2 {
+            return None;
+        }
+        let mut inside = vec![];
+        let mut occupied = BTreeSet::new();
+        for (u, &(p, mask)) in points.iter().enumerate() {
+            let neighbors: Vec<_> = links
+                .iter()
+                .filter(|e| e.contains(&u))
+                .map(|&[a, b]| if u == a { b } else { a })
+                .collect();
+            if neighbors.len() != mask.count_ones() as usize {
+                return None;
+            }
+            for &v in &neighbors {
+                if v < u {
+                    continue;
+                }
+                let pair = mask & points[v].1;
+                if pair.count_ones() != 2 {
+                    return None;
+                }
+                // On a concave cap a neighbor may lie beyond the opposite
+                // plane even for a convex edge. Classify by the directed
+                // half-edge winding of the incident faces instead.
+                let a = pair.trailing_zeros() as usize;
+                let b = 31 - pair.leading_zeros() as usize;
+                let axis = unit(sub(points[v].0, p));
+                let mut turns = vec![];
+                for (i, j) in [(a, b), (b, a)] {
+                    let (n, h) = planes[i];
+                    let tangent = cross(n, planes[j].0);
+                    let mut covered = 0.;
+                    for face in mesh {
+                        if norm(sub(normal(face), n)) > 1e-9 || (dot(face[0], n) - h).abs() > EPS {
+                            continue;
+                        }
+                        for (&r, &s) in face.iter().zip(face.iter().cycle().skip(1)) {
+                            if norm(cross(axis, sub(r, p))) > EPS
+                                || norm(cross(axis, sub(s, p))) > EPS
+                            {
+                                continue;
+                            }
+                            let (lo, hi) = (dot(sub(r, p), axis), dot(sub(s, p), axis));
+                            let length =
+                                lo.max(hi).min(norm(sub(points[v].0, p))) - lo.min(hi).max(0.);
+                            if length > EPS {
+                                turns.push(dot(sub(s, r), tangent) < 0.);
+                                covered += length;
+                            }
+                        }
+                    }
+                    if (covered - norm(sub(points[v].0, p))).abs() > EPS {
+                        return None;
+                    }
+                }
+                if turns.is_empty() || turns.iter().any(|&s| s != turns[0]) {
+                    return None;
+                }
+                if turns[0] {
+                    let dir = unit(sub(points[v].0, p));
+                    for at in [u, v] {
+                        let cap = points[at].1 & !pair;
+                        if cap.count_ones() != 1
+                            || !occupied.insert(at)
+                            || dot(dir, planes[cap.trailing_zeros() as usize].0).abs() < 0.5
+                        {
+                            return None;
+                        }
+                    }
+                    inside.push([u, v]);
+                }
+            }
+        }
+        if inside.is_empty() {
+            return None;
+        }
+        let edges = links
+            .into_iter()
+            .map(|[a, b]| (points[a].0, points[b].0))
+            .collect();
+        let (vertices, masks) = points.into_iter().unzip();
+        Some(network::Network {
+            planes,
+            vertices,
+            edges,
+            loft: Some(Self {
+                masks,
+                clearance,
+                reflex: vec![],
+                inside,
+            }),
+        })
     }
 }

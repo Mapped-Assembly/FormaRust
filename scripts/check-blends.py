@@ -20,7 +20,7 @@ from OCP.TopExp import TopExp_Explorer
 from OCP.TopoDS import TopoDS
 from OCP.gp import gp_Pnt, gp_Vec
 
-CASES = ("boss", "variable", "bore", "junction", "corner", "rail",
+CASES = ("cross-crest", "cross-valley", "terrace", "duo", "boss", "variable", "bore", "junction", "corner", "rail",
          "oblique", "ring-chain", "rail-chain", "ridge", "valley",
          "network", "mixed", "pyramid", "tapered-l", "three-roofs", "crown", "trough", "tee", "cross", "passage",
          "equal-tee", "equal-cross", "angled-tee", "reentrant", "asymmetric", "loop", "split")
@@ -350,8 +350,72 @@ def section_radius(a: gp_Pnt, b: gp_Pnt, c: gp_Pnt) -> float:
 
 
 
+def grid_profile(k: int, sign: int) -> tuple[float, float, float, float, float]:
+    """Tangency of a circle centered on the symmetry axis and a quadratic."""
+    a, m, r = ((.005, .4, 3.), (.0025, .3, 5.))[k]
+    t = 0.
+    for _ in range(25):
+        slope = 2*a*t+sign*m
+        t = sign*r*slope/math.hypot(1., slope)
+    return a, sign*m, r, t, a*t*t+sign*m*t+sign*r/math.hypot(1., slope)
+
+
+def grid_volume(sign: int) -> float:
+    """Integrate the two symmetric section laws independently of the CAD net."""
+    total = 20.*40*40
+    for k in (0, 1):
+        a, b, r, t, c = grid_profile(k, sign)
+        arc = (t*math.sqrt(r*r-t*t)+r*r*math.asin(t/r))/2
+        total += 80*(c*t-sign*arc+a*(8000-t**3)/3+b*(400-t*t)/2)
+    return total
+
+
+def terrace_volume() -> float:
+    """Subtract spherical octants, variable strips and the inside rim sweeps."""
+    points = [(0,14,0),(0,0,0),(0,0,16),(0,14,16),(26,0,16),(44,0,0),
+              (44,32,0),(26,32,16),(18,32,0),(18,32,16),(18,14,0),(18,14,16),
+              (44,0,28),(26,0,28),(44,32,28),(26,32,28)]
+    masks = [int(k,16) for k in 'a1.83.103.121.142.86.8c.148.98.118.b0.130.206.242.20c.248'.split('.')]
+    edges = []
+    for i in range(10):
+        for j in range(i):
+            ends = [k for k, m in enumerate(masks) if m & (1<<i) and m & (1<<j)]
+            if len(ends)==2:
+                edges.append(ends)
+    inside = {}
+    total = (44*32-18*18)*16+18*32*12
+    loss = 1-math.pi/4
+    for k, (u,v) in enumerate(edges):
+        if [u,v] in ([4,7],[10,11]):
+            radius = 1.1+.1*(k%4)
+            inside[u] = inside[v] = radius
+            total += math.dist(points[u],points[v])*loss*radius**2
+    for i in range(16):
+        r = 1.2+.1*(i%3)
+        if i in inside:
+            total -= math.pi/2*(inside[i]*loss*r*r + (5/6-math.pi/4)*r**3)
+        else:
+            total -= (1-math.pi/6)*r**3
+    for k, (u,v) in enumerate(edges):
+        if [u,v] in ([4,7],[10,11]):
+            continue
+        r = 1.1+.1*(k%4)
+        a, b = (1.2+.1*(i%3) for i in (u,v))
+        length = math.dist(points[u],points[v])-inside.get(u,a)-inside.get(v,b)
+        mean = r*r+(r*(a+b-2*r)+13*((a-r)**2+(b-r)**2)/35)/3
+        total -= loss*length*mean
+    return total
+
+
 def volume(name: str) -> float:
     """Integrate the removed or added quarter-round sections analytically."""
+    if name in ("cross-crest", "cross-valley"):
+        return grid_volume(1 if name == "cross-valley" else -1)
+    if name == "terrace":
+        return terrace_volume()
+    if name == "duo":
+        # Independent archived high-resolution export, before adaptive preview.
+        return 26504.383792852794
     if name == "angled-tee":
         return angled_volume(math.pi/3)
     if name in ("equal-tee", "equal-cross"):
@@ -449,11 +513,78 @@ def check(path: Path, name: str) -> dict[str, Any]:
     splines = [s for s in surfaces if s.GetType() == GeomAbs_BSplineSurface]
     errors: list[float] = []
     tangency: list[float] = []
-    if name in ("mixed", "pyramid", "tapered-l"):
+    if name in ("cross-valley", "cross-crest"):
+        assert len(splines) == 9
+        sign = 1 if name == "cross-valley" else -1
+        profiles = [grid_profile(k, sign) for k in (0, 1)]
+        for face in splines:
+            for i in range(9):
+                for j in range(9):
+                    point, normal = sample(face, i/8, j/8)
+                    z, slopes = 20., []
+                    for x, (a, b, r, t, c) in zip(point.Coord()[:2], profiles, strict=True):
+                        if abs(x) <= t:
+                            d = math.sqrt(r*r-x*x)
+                            z += c-sign*d
+                            slopes.append(sign*x/d)
+                        else:
+                            z += a*x*x+b*abs(x)
+                            slopes.append(2*a*x+(b if x > 0 else -b))
+                    errors.append(abs(point.Z()-z))
+                    tangency.append(normal.Crossed(gp_Vec(-slopes[0], -slopes[1], 1.).Normalized()).Magnitude())
+            for j in range(9):
+                if face.UDegree() == 2:
+                    errors.append(abs(section_radius(*(face.Value(u, j/8) for u in (0., .5, 1.)))-3))
+                if face.VDegree() == 2:
+                    errors.append(abs(section_radius(*(face.Value(j/8, v) for v in (0., .5, 1.)))-5))
+    elif name in ("mixed", "pyramid", "tapered-l", "duo", "terrace"):
         planes = [s.Plane() for s in surfaces if s.GetType() == GeomAbs_Plane]
         balls = [s.Sphere() for s in surfaces if s.GetType() == GeomAbs_Sphere]
         saddles = []
-        if name == "tapered-l":
+        if name in ("duo", "terrace"):
+            feature = json.loads((Path(__file__).resolve().parents[1]/"fixtures"/"blends178"/f"{name}.json").read_text())["nodes"][-1]["feature"]
+            law = feature["network_radii"]
+            if name == "duo":
+                masks = [(1 << (2+i)) | (1 << (2+(i-1)%20)) | bit for bit in (1,2) for i in range(20)]
+                inside = [(i,i+20) for i in (2,3,7,8,12,13,17,18)]
+            else:
+                masks = [int(k,16) for k in 'a1.83.103.121.142.86.8c.148.98.118.b0.130.206.242.20c.248'.split('.')]
+                inside = [(4,7),(10,11)]
+            pairs = []
+            for i in range(len(planes)):
+                for j in range(i):
+                    ends = tuple(k for k, mask in enumerate(masks) if mask & (1<<i) and mask & (1<<j))
+                    if len(ends)==2:
+                        pairs.append(ends)
+            assert len(pairs)==len(law["edges"])
+            radii = [law["edges"][k] for k, pair in enumerate(pairs) if pair not in inside]
+            corners = [r for k,r in enumerate(law["vertices"]) if not any(k in pair for pair in inside)]
+            outer = [pair for pair in pairs if pair not in inside]
+            for pair in inside:
+                low, high, wall, *splines = splines
+                assert wall.UDegree()==1 and wall.VDegree()==6
+                axis = gp_Vec(wall.Value(0,.5), wall.Value(1,.5)).Normalized()
+                for i in range(9):
+                    def projected(v: float) -> gp_Pnt:
+                        """Remove axial translation before checking the cylinder."""
+                        q = wall.Value(i/8,v)
+                        return q.Translated(axis.Multiplied(-gp_Vec(gp_Pnt(),q).Dot(axis)))
+                    errors.append(abs(section_radius(*(projected(v) for v in (0., .5, 1.)))-law["edges"][pairs.index(pair)]))
+                for face, vertex in zip((low, high), pair, strict=True):
+                    u, end = min(((u,e) for u in (0.,1.) for e in (0.,1.)),
+                                 key=lambda ab: face.Value(ab[0],.5).Distance(wall.Value(ab[1],.5)))
+                    plane = min(planes, key=lambda p: p.Distance(face.Value(1-u,.5)))
+                    for j in range(9):
+                        t = j/8
+                        p, normal = sample(face, u, t)
+                        q, other = sample(wall, end, t)
+                        errors.extend([p.Distance(q), abs(section_radius(*(face.Value(z,t) for z in (0.,.5,1.)))-law["vertices"][vertex])])
+                        tangency.append(normal.Crossed(other).Magnitude())
+                        q, other = sample(face,1-u,t)
+                        errors.append(plane.Distance(q))
+                        tangency.append(other.Crossed(gp_Vec(plane.Axis().Direction())).Magnitude())
+                    saddles.extend((face,v) for v in (0.,1.))
+        elif name == "tapered-l":
             assert len(planes) == 8 and len(balls) == 10 and len(splines) == 54
             radii, corners = (1.2,)*17, (1.5,)*10
             bottom, top, wall, *splines = splines
@@ -517,15 +648,18 @@ def check(path: Path, name: str) -> dict[str, Any]:
                 t = i/8
                 errors.append(abs(section_radius(*(middle.Value(t, v) for v in (0., .5, 1.)))-radius))
             endpoints = PAIRS[k] if name == "mixed" else (0, 0)
+            if name in ("duo", "terrace"):
+                endpoints = outer[k]
             for ramp, vertex in zip((left, right), endpoints, strict=True):
                 # STEP may reverse the parameterization to preserve outward winding.
                 u, end = min(((i, j) for i in (0., 1.) for j in (0., 1.)),
                              key=lambda pair: ramp.Value(pair[0], .5).Distance(middle.Value(pair[1], .5)))
                 ball = min(balls, key=lambda b: b.Location().Distance(ramp.Value(1-u, .5)))
-                base = corners[vertex]
-                errors.append(abs(ball.Radius()-base))
+                base = law["vertices"][vertex] if name in ("duo", "terrace") else corners[vertex]
                 neighbor = next(((face, side) for face, side in saddles
                                  if face.Value(.5, side).Distance(ramp.Value(1-u, .5)) < TOL), None)
+                if not neighbor:
+                    errors.append(abs(ball.Radius()-base))
                 if neighbor:
                     saddles.remove(neighbor)
                     face, side = neighbor

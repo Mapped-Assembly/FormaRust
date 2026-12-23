@@ -2,6 +2,7 @@
 //! Solve the intersection of the signed normal offsets in transverse
 //! planes. Support parallel open trims and star-shaped closed contours.
 use super::*;
+mod grid;
 const BAD: &str = "Trim splits, becomes tangent or leaves the support";
 #[derive(Clone, Copy)]
 enum Sweep {
@@ -10,6 +11,7 @@ enum Sweep {
 }
 #[derive(Clone)]
 pub(super) struct Pair {
+    grid: Option<grid::Grid>,
     faces: Vec<Patch>,
     owners: Vec<usize>,
     ids: Vec<Id>,
@@ -27,6 +29,9 @@ struct Ray<'a> {
 }
 impl Pair {
     pub fn read(a: &Body, b: &Body, mode: Mode) -> Option<(Self, Solid)> {
+        if let Some(result) = Self::grid(a, b, mode) {
+            return Some(result);
+        }
         if let Some(result) = Self::extend(a, b, mode).or_else(|| Self::extend(b, a, mode)) {
             return Some(result);
         }
@@ -48,6 +53,7 @@ impl Pair {
         let sign = if mode == Mode::Union { 1. } else { -1. };
         for sweep in [Sweep::Linear(0), Sweep::Linear(1), Sweep::Radial] {
             let mut p = Self {
+                grid: None,
                 faces: vec![x.clone(), y.clone()],
                 owners: vec![],
                 ids: vec![a.id, b.id],
@@ -82,6 +88,7 @@ impl Pair {
             return None;
         };
         if frame.origin != other.origin
+            || old.grid.is_some()
             || frame.axes != other.axes
             || mode == Mode::Cut
             || (old.sign > 0.) != (mode == Mode::Union)
@@ -161,6 +168,9 @@ impl Pair {
         Ok(())
     }
     pub fn targets(&self, s: &Solid, picks: &mut Picks) {
+        if let Some(grid) = &self.grid {
+            return grid.targets(self, s, picks);
+        }
         for (i, path) in self.paths.iter().enumerate() {
             let role = match self.sweep {
                 Sweep::Linear(k) if self.paths.len() == 1 => k.to_string(),
@@ -184,6 +194,9 @@ impl Pair {
         }
     }
     pub fn blend(&self, laws: &Laws) -> R<Shell> {
+        if let Some(grid) = &self.grid {
+            return grid.blend(self, laws);
+        }
         let mut spans = match self.sweep {
             Sweep::Linear(_) => 2,
             Sweep::Radial => 16,
