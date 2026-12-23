@@ -187,7 +187,10 @@ mod tests {
         for id in ["mirror", "grain", "mold", "tread"] {
             let tile = d.finish_tile(2, id, 32, 3.).unwrap();
             assert_eq!(tile, d.finish_tile(2, id, 32, 3.).unwrap());
-            for p in tile.chunks_exact(8) {
+            let (pixels, remainder) = tile.as_chunks::<8>();
+            assert!(remainder.is_empty());
+            assert_eq!(pixels.len(), 32 * 32);
+            for p in pixels {
                 assert!(p[..5].iter().all(|v| (0.0..=1.).contains(v)));
                 assert!((p[5..].iter().map(|x| x * x).sum::<f32>() - 1.).abs() < 1e-5);
                 assert!(p[7] > 0.);
