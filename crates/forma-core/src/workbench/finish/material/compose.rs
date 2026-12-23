@@ -3,7 +3,7 @@ mod export;
 mod metric;
 use super::{Channels, Design, Layer, R};
 use crate::workbench::{
-    finish::{anchor, Target},
+    finish::{anchor, cut, Target},
     norm, sub, unit, Kind, Node,
 };
 use serde::{Deserialize, Serialize};
@@ -84,6 +84,7 @@ struct Face<'a> {
     target: Target,
     size: Pair,
     disk: bool,
+    coverage: Option<cut::Coverage>,
     metric: Option<metric::Metric>,
     layers: Vec<(&'a Layer, f64, Option<usize>)>,
 }
@@ -151,6 +152,7 @@ impl Design {
             target,
             size,
             disk,
+            coverage: cut::Coverage::for_design(&self.nodes, node, target)?,
             metric,
             layers,
         })
@@ -195,6 +197,9 @@ impl Design {
 impl Face<'_> {
     fn edge(&self, [u, v]: Pair) -> Option<f64> {
         let [w, h] = self.size;
+        if self.coverage.as_ref().is_some_and(|c| !c.contains([u, v])) {
+            return None;
+        }
         if self.disk {
             let d = (0.5 - (u - 0.5).hypot(v - 0.5)) * w;
             return (d >= 0.).then_some(d);
@@ -208,14 +213,7 @@ impl Face<'_> {
             if s.cut([u, v]) {
                 return None;
             }
-            for t in &self.metric.as_ref()?.trims {
-                for (a, b) in t.points.iter().zip(t.points.iter().cycle().skip(1)) {
-                    let (x, y) = ((u - a[0]) * w, (v - a[1]) * h);
-                    let (i, j) = ((b[0] - a[0]) * w, (b[1] - a[1]) * h);
-                    let k = ((x * i + y * j) / (i * i + j * j)).clamp(0., 1.);
-                    d = d.min((x - k * i).hypot(y - k * j));
-                }
-            }
+            return Some(self.metric.as_ref()?.edge([u, v], self.size));
         }
         Some(d)
     }

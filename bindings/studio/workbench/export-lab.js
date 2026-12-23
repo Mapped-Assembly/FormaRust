@@ -4,7 +4,7 @@ import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 
 const $=id=>document.getElementById(id);
 const source=new TextDecoder().decode(Uint8Array.from(atob($('recipe').textContent),c=>c.charCodeAt(0)));
-let worker,design,bytes,model,renderer,scene,camera,controls,sun;
+let worker,design,bytes,step,model,renderer,scene,camera,controls,sun;
 let busy=true,pending=false,refit=true;
 const owner=()=>design.nodes.find(n=>n.id===Number($('owner').value));
 const layer=()=>owner().finish.layers[Number($('layer').value)];
@@ -56,12 +56,12 @@ function dispose(root){
 function report(err){
   $('error').textContent=String(err);
   $('status').textContent='Cannot export';
-  $('glb').disabled=$('save').disabled=true;
+  $('step').disabled=$('glb').disabled=$('save').disabled=true;
 }
 function bake(){
   $('error').textContent='';
   $('status').textContent='Baking…';
-  $('glb').disabled=$('save').disabled=true;
+  $('step').disabled=$('glb').disabled=$('save').disabled=true;
   if(busy){pending=true;return;}
   busy=true;
   pending=false;
@@ -104,6 +104,9 @@ async function receive({data}){
     if(refit)fit();else render();
     refit=false;
     bytes=data.bytes;
+    step=data.step;
+    $('step').disabled=!step;
+    $('step').title=data.reason||'';
     const {width,height}=glb.parser.json.asset.extras;
     $('resolution').value=width+' × '+height;
     $('time').value=data.hit?'Cache hit':data.ms.toFixed(1)+' ms';
@@ -174,7 +177,15 @@ function start(){
   $('budget').onchange=bake;
   $('light').oninput=light;
   $('reset').onclick=fit;
-  $('restore').onclick=()=>load(source);
+  const examples=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob($('examples').textContent),c=>c.charCodeAt(0))));
+  if(examples.length){
+    $('gallery').hidden=false;
+    examples.unshift([JSON.parse(source).nodes.find(n=>n.finish)?.name||'Original',source]);
+    $('example').replaceChildren(...examples.map(([name],i)=>new Option(name,i)));
+    $('example').onchange=()=>load(examples[$('example').value][1]);
+  }
+  $('restore').onclick=()=>{$('example').value='0';load(source);};
+  $('step').onclick=()=>save('Finish.step',step,'model/step');
   $('open').onclick=()=>$('file').click();
   $('file').onchange=async e=>{
     try{
@@ -182,6 +193,7 @@ function start(){
       if(!file)return;
       if(file.size>1000000)throw Error('Design too large');
       load(await file.text());
+      $('example').selectedIndex=-1;
     }catch(err){report(err);}
     finally{e.target.value='';}
   };

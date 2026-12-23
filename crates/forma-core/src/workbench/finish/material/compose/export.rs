@@ -144,7 +144,8 @@ impl Face<'_> {
                 let mut chart = Geometry::default();
                 for (tri, coords) in display.mesh.into_iter().zip(display.uv) {
                     for (point, [u, v]) in tri.into_iter().zip(coords) {
-                        let [_, du, dv] = patch.jet(u, v);
+                        let [s0, t0] = s.wrap([u, v]);
+                        let [_, du, dv] = patch.jet(s0, t0);
                         let n = cross(du, dv);
                         if norm(n) < 1e-12 {
                             return Err("Singular sheet tangent".into());
@@ -161,42 +162,52 @@ impl Face<'_> {
                 return Ok([chart, Geometry::default()]);
             }
             Kind::Extrude { profile, .. } => {
-                let live = crate::workbench::finish::successor(&d.nodes, self.node.id)?
-                    .unwrap_or(self.node);
+                let history = cut::History::new(&d.nodes, self.node)?;
+                let live = history.live();
                 let body = scene
                     .bodies
                     .into_iter()
                     .find(|a| a.id == live.id)
                     .ok_or("Missing body")?;
-                let shape = body.shape.ok_or("Missing section")?;
-                let xy = match d
-                    .nodes
-                    .iter()
-                    .find(|a| a.id == *profile)
-                    .map(|a| &a.feature)
-                {
-                    Some(Kind::Rectangle { x, y, .. } | Kind::Circle { x, y, .. }) => [*x, *y, 0.],
-                    _ => return Err("Unsupported GLB profile".into()),
-                };
-                let center = if live.id == self.node.id {
-                    shape.world(xy)
+                if let Some(c) = &self.coverage {
+                    (body.mesh, c.origin, c.axes[0], c.axes[1])
                 } else {
-                    shape.origin
-                };
-                (body.mesh, center, shape.axes[0], shape.axes[1])
+                    let shape = body.shape.ok_or("Missing section")?;
+                    let xy = match d
+                        .nodes
+                        .iter()
+                        .find(|n| n.id == *profile)
+                        .map(|a| &a.feature)
+                    {
+                        Some(Kind::Rectangle { x, y, .. } | Kind::Circle { x, y, .. }) => {
+                            [*x, *y, 0.]
+                        }
+                        _ => return Err("Unsupported GLB profile".into()),
+                    };
+                    let center = if live.id == self.node.id {
+                        shape.world(xy)
+                    } else {
+                        shape.origin
+                    };
+                    (body.mesh, center, shape.axes[0], shape.axes[1])
+                }
             }
             _ => return Err("Unsupported GLB face".into()),
         };
         let axis = unit(cross(u, v));
         let mut groups = [Geometry::default(), Geometry::default()];
-        for face in mesh {
+        for (index, face) in mesh.into_iter().enumerate() {
             let n = normal(&face);
             let z = dot(axis, n);
-            let textured = match self.target {
-                Target::Cylinder => z.abs() < 1e-6,
-                Target::StartCap => z < -0.999999,
-                Target::EndCap => z > 0.999999,
-                _ => false,
+            let textured = if let Some(c) = &self.coverage {
+                c.inherited[index]
+            } else {
+                match self.target {
+                    Target::Cylinder => z.abs() < 1e-6,
+                    Target::StartCap => z < -0.999999,
+                    Target::EndCap => z > 0.999999,
+                    _ => false,
+                }
             };
             let group = &mut groups[usize::from(!textured)];
             for i in 2..face.len() {
@@ -205,28 +216,20 @@ impl Face<'_> {
                     let q = sub(p, origin);
                     [dot(q, u), dot(q, v), dot(q, axis)]
                 });
-                let seam = local.iter().all(|p| p[0] > 0.) && local.iter().any(|p| p[1] < -1e-9);
-                for (point, [x, y, height]) in tri.into_iter().zip(local) {
+                let mut cyl =
+                    local.map(|[x, y, z]| [(y.atan2(x) / TAU).rem_euclid(1.), 1. - z / h]);
+                cut::unwrap(&mut cyl, self.target == Target::Cylinder);
+                for ((point, [x, y, height]), uv) in tri.into_iter().zip(local).zip(cyl) {
                     if !textured {
                         let t = if z.abs() > 0.9 {
-                            u
+                            unit(sub(u, mul(n, dot(n, u))))
                         } else {
                             unit(cross(axis, n))
                         };
                         group.vertex(point, n, t, 1., [0., 0.]);
                     } else if self.target == Target::Cylinder {
                         let radial = unit(sub(sub(point, origin), mul(axis, height)));
-                        let mut s = (y.atan2(x) / TAU).rem_euclid(1.);
-                        if x > 0. && y.abs() < 1e-9 {
-                            s = if seam { 1. } else { 0. };
-                        }
-                        group.vertex(
-                            point,
-                            radial,
-                            unit(cross(axis, radial)),
-                            -1.,
-                            [s, 1. - height / h],
-                        );
+                        group.vertex(point, radial, unit(cross(axis, radial)), -1., uv);
                     } else {
                         let a = 0.5;
                         let sign = if self.target == Target::StartCap {
@@ -300,10 +303,15 @@ impl Design {
             bin.extend(bytes);
             bin.resize(bin.len().next_multiple_of(4), 0);
         }
+        let periodic = face
+            .metric
+            .as_ref()
+            .map_or([face.target == Target::Cylinder, false], |m| m.periodic);
+        let [wrap_s, wrap_t] = periodic.map(|p| if p { 10497 } else { 33071 });
         let mut manifest=serde_json::to_vec(&json!({
             "asset":{"version":"2.0","generator":"FormaRust","extras":{"owner":owner,"width":w,"height":h,"textureBytes":12*w*h,"requested":resolution}},
             "scene":0,"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0}],"meshes":[{"primitives":primitives}],
-            "materials":materials,"samplers":[{"wrapS":33071,"wrapT":33071,"minFilter":9987,"magFilter":9729}],
+            "materials":materials,"samplers":[{"wrapS":wrap_s,"wrapT":wrap_t,"minFilter":9987,"magFilter":9729}],
             "textures":textures,"images":images,"buffers":[{"byteLength":bin.len()}],"bufferViews":views,"accessors":access
         })).map_err(|e|e.to_string())?;
         manifest.resize(manifest.len().next_multiple_of(4), b' ');

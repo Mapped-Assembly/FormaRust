@@ -1,0 +1,105 @@
+// Offline web binding. All probes use the source owner, even after a split.
+import assert from 'node:assert/strict';
+import {readFileSync as read,writeFileSync as write,readdirSync} from 'node:fs';
+import {resolve} from 'node:path';
+const [pkg,folder]=process.argv.slice(2);
+const {default:init,CadDocument}=await import('data:text/javascript;base64,'+read(resolve(pkg,'forma_wasm.js')).toString('base64'));
+await init({module_or_path:read(resolve(pkg,'forma_wasm_bg.wasm'))});
+// Decode the actual painted triangles in millimetres. Check supports
+// independently of the stock UV probes and the kernel's face tags.
+function geometry(glb,m,name){
+  const data=new DataView(glb.buffer,glb.byteOffset,glb.byteLength);
+  const bin=28+data.getUint32(12,true);
+  const sheet=['sleeve','torus'].includes(name);
+  const cylinder=['barrel','crossbore'].includes(name);
+  let area=0;
+  for(const part of m.meshes[0].primitives){
+    const a=m.accessors[part.attributes.POSITION],v=m.bufferViews[a.bufferView];
+    assert.equal(a.count%3,0);
+    const vertex=i=>{
+      const offset=bin+v.byteOffset+a.byteOffset+i*v.byteStride;
+      const values=Array.from({length:12},(_,k)=>data.getFloat32(offset+4*k,true));
+      assert.ok(values.every(Number.isFinite));
+      const [x,z,y,nx,ny,nz,tx,ty,tz]=values;
+      assert.ok(Math.abs(nx*tx+ny*ty+nz*tz)<1e-5);
+      return [1000*x,-1000*y,1000*z];
+    };
+    for(let i=0;i<a.count;i+=3){
+      const tri=[vertex(i),vertex(i+1),vertex(i+2)];
+      if(sheet)continue;
+      const [[x,y],[b,c],[d,e]]=tri;
+      const painted=part.material===0;
+      if(cylinder){
+        if(painted)assert.ok(tri.every(([x,y])=>Math.abs(Math.hypot(x,y)-20)<1e-4));
+        if(name==='barrel'&&tri.every(([x])=>Math.abs(x-11)<1e-4))assert.ok(!painted);
+      }else{
+        assert.equal(painted,tri.every(p=>Math.abs(p[2]-3)<1e-4));
+        if(painted)area+=Math.abs((b-x)*(e-y)-(c-y)*(d-x))/2;
+      }
+    }
+  }
+  if(name==='split')assert.ok(Math.abs(area-3750)<.001);
+  if(name==='pocket')assert.ok(Math.abs(area-3800)<.001);
+}
+
+for(const file of readdirSync(folder).filter(p=>p.endsWith('.forma.json')).sort()){
+  const name=file.split('.')[0], {nodes}=JSON.parse(read(resolve(folder,file)));
+  const doc=new CadDocument(),copy=new CadDocument();
+  const owner=nodes.find(n=>n.finish).id;
+  const edit=(d,rev,n)=>JSON.parse(d.edit(rev,JSON.stringify({op:'load',nodes:n}),false));
+  const sample=(u,v)=>JSON.parse(doc.finish_sample(owner,'grain',u,v));
+  const stack=(u,v)=>JSON.parse(doc.finish_stack(owner,'grain',u,v));
+  const bake=d=>d.finish_glb(owner,'grain',192,3*1024*1024);
+  const removed=(u,v)=>{
+    assert.throws(()=>sample(u,v),/clipped/);
+    assert.throws(()=>stack(u,v),/clipped/);
+    assert.throws(()=>doc.finish_channels(owner,'grain',u,v,0.1),/clipped/);
+  };
+  try{
+    const state=edit(doc,0,nodes);
+    const glb=bake(doc);
+    const m=JSON.parse(new TextDecoder().decode(glb.slice(20,20+new DataView(glb.buffer).getUint32(12,true))));
+    geometry(glb,m,name);
+    assert.equal(m.images.length,3);
+    assert.equal(m.meshes[0].primitives.length,owner===1?1:2);
+    write(resolve(folder,name+'.glb'),glb);
+    write(resolve(folder,name+'.step'),doc.step());
+    edit(copy,0,state.nodes);
+    assert.ok(Buffer.from(bake(copy)).equals(Buffer.from(glb)));
+    if(owner===1){
+      const both=name==='torus';
+      assert.equal(m.samplers[0].wrapS,10497);
+      assert.equal(m.samplers[0].wrapT,both?10497:33071);
+      assert.deepEqual(stack(0,.1),stack(1,.1));
+      if(both)assert.deepEqual(stack(.25,0),stack(.25,1));
+      else {removed(0,.5);removed(1,.5);}
+    }else if(name==='barrel'||name==='crossbore'){
+      removed(0,.5);sample(.25,.5);
+      if(name==='crossbore')removed(.5,.5);
+      else sample(.5,.5);
+    }else{
+      if(name==='chain'){removed(.2625,.5);removed(.6875,.5);}
+      else removed(name==='tilted' ? .59 : .5,.5);
+      const probe=sample(.1,.5);
+      assert.deepEqual(JSON.parse(copy.finish_sample(owner,'grain',.1,.5)),probe);
+      if(name==='split'){
+        assert.equal(state.scene.bodies[0].boolean_result.solid_count,2);
+        sample(.9,.5);
+        const moved=structuredClone(nodes);
+        moved[3].pose.x=10;
+        edit(doc,1,moved);
+        assert.deepEqual(sample(.1,.5),probe);
+        sample(.5,.5);removed(.625,.5);
+        doc.edit(2,'{"op":"undo"}',false);
+        assert.ok(Buffer.from(bake(doc)).equals(Buffer.from(glb)));
+        const bad=structuredClone(nodes);
+        bad[2].feature.width=100;
+        bad[3].pose.z=1;
+        assert.throws(()=>edit(doc,3,bad),/Unresolved finish/);
+        assert.ok(Buffer.from(bake(doc)).equals(Buffer.from(glb)));
+      }
+    }
+    console.log(name,glb.length,'OK');
+  }catch(e){console.error(name,String(e).slice(0,320));process.exitCode=1;}
+  finally{doc.free();copy.free();}
+}

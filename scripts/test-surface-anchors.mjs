@@ -53,9 +53,9 @@ try {
     {id:4,feature:{kind:'extrude',profile:3,height:5},pose:{z:-1}},
     {id:5,feature:{kind:'boolean',left:2,right:4,mode:'cut',exact:true}},
   );
-  assert.throws(()=>edit(fork),/Unresolved finish/);
-  delete fork.nodes[1].finish;
   const split=edit(fork);
+  assert.throws(()=>sample(.5,.5,2),/clipped/);
+  sample(.1,.5,2); sample(.9,.5,2);
   assert.equal(split.scene.bodies[0].boolean_result.solid_count,2);
   const {nodes}=fixture('surface177/sleeve');
   nodes[0].finish=fixture('surface-recipes/plate').nodes[0].finish;

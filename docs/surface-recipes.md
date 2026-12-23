@@ -89,8 +89,16 @@ shortening the path across a hole.
 
 References follow the owner ID and face role through dimension, pose and
 tessellation edits. A removed owner cannot be sampled. One direct straight or annular
-detail retains the source chart. Branching successors and unrelated
-Boolean cuts fail without a unique mapping. Whole-part recipes, solver placements,
+detail retains the source chart. A single chain of pocket, opening and subtractive Boolean operations
+can split a finished extrusion. Keep the original owner ID. Its chart stays
+fixed in stock coordinates and covers every surviving fragment, even on
+disconnected solids. Newly exposed walls and pocket floors are neutral.
+Samples on removed material fail and removed texels have zero coverage.
+An ambiguous branch, competing recipe or entirely removed support fails
+the edit. The cutter can use any profile accepted by the Boolean solver.
+This does not add new Boolean solvers or guarantee STEP for mesh fallbacks.
+Coverage uses the output tessellation, so probes within a chord error of
+a curved cut can differ from an analytic intersection. Whole-part recipes, solver placements,
 mated solids and arbitrary profile caps have no unique supported chart.
 Invalid samples, singular endpoint frames and origins inside holes report
 errors. A full node replacement supplies its own recipe as in version 1.
@@ -194,14 +202,18 @@ contain the eight finish_tile floats followed by alpha. Holes have nine
 zeroes. Material detail uses the larger pixel dimension for filtering.
 Stencil and trim edges use point sampling.
 
-Rectangle and disk caps, cylinder sidewalls and regular, nonperiodic
+Rectangle and disk caps, cylinder sidewalls and regular
 NURBS sheets support baking. Each sheet uses a 129 × 129 grid of cumulative
 chord lengths. Bilinear interpolation follows U along the origin row and
 then V along the sample column. This approximates the quadrature probe and
 can underresolve tight bends or highly concentrated knot spans. Texture
 aspect and edge wear use the two centerline lengths. Trim membership uses
 the authored curves. Distance to a curved trim is estimated from its flattened
-segments. Split a periodic sheet at its seam before baking. The tessellator
+segments. On periodic axes the bake follows the same nearest copy rule
+as the probe. Trim distance considers adjacent copies, and a seam alone
+does not count as a wear edge. A closed untrimmed sheet reports the largest
+finite f64 for distance to an edge. A pattern whose pitch does not tile the
+circumference can still jump at the half-turn branch of the distance field. The tessellator
 keeps each triangle's parameter coordinates, including trim vertices.
 GLB UVs come from those parameters, with normals and tangents from the
 surface derivatives at each vertex.
@@ -317,15 +329,15 @@ The offline worker retains one result keyed by the complete node list,
 owner, requested resolution and budget. Camera and lighting never rebake.
 An edit during a bake queues only the latest state.
 
-* One selected owner per GLB, with one chart on a regular nonperiodic sheet,
+* One selected owner per GLB, with one chart on a regular sheet,
   rectangular or circular extrusion cap, or cylindrical wall. Other faces
   receive a separate neutral stock material. Mixed chart targets on the
   same owner and unsupported mappings fail explicitly.
 * Millimetres become metres. Right-handed Z-up becomes Y-up via (X,Z,−Y).
   UV origin is the image's upper left. Tangent points along chart +U,
   increasing V points down, and tangent W is −1 (+1 on the start cap).
-  Cylinder seams duplicate vertices. The sampler clamps and uses trilinear
-  minification.
+  Seams duplicate vertices. The sampler repeats on wrapped axes,
+  clamps on open axes and uses trilinear minification.
 * Three embedded RGBA8 PNGs carry sRGB base color with linear coverage
   alpha, linear (1, roughness, metallic, 1), and linear tangent normal
   (X, −Y, Z) scaled from [−1,1] to [0,1] with opaque alpha.
@@ -364,3 +376,27 @@ solid cap and a cylindrical seam. The offline browser check prints one
 cold navigation to Ready, edit to Ready, worker time, file sizes, the sum
 of Chromium process RSS sampled every 250 ms (shared pages can count
 multiple times), and 60 animation frame intervals while moving the light.
+
+### Reproduce the cut and periodic export checks
+
+Use the repository's matching wasm-bindgen CLI and a Rust toolchain with
+the wasm32-unknown-unknown target. The suite includes a split, a chained
+cut, an angled hole, a pocket, a cylinder sliced along a chord, a cross-bore,
+a sleeve trimmed across U and a torus periodic in U and V. The cross-bore
+uses bounded non-conic trims (exact=false) for unequal cylinder radii.
+With cadquery-ocp installed, run `python scripts/continuity/exchange.py target/cuts`
+after both exports to validate the STEP files independently.
+
+```sh
+python scripts/continuity/prepare.py target/cuts
+cargo run --locked -p forma-core --example cut_periodic -- target/cuts
+cargo build --locked --release -p forma-wasm --target wasm32-unknown-unknown
+wasm-bindgen --target web --out-dir target/web target/wasm32-unknown-unknown/release/forma_wasm.wasm
+node scripts/continuity/check.mjs target/web target/cuts
+npm ci --prefix bindings/studio
+node bindings/studio/build-finish-export.mjs target/web target/cuts/sleeve.forma.json target/cuts.html target/cuts
+```
+
+The optional last argument adds editable examples from a directory. Save
+STEP exports the full design geometry. Save GLB exports the selected finished
+part. Save design retains editable recipes and history.

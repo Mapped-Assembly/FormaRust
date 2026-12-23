@@ -348,11 +348,21 @@ impl Solid {
         Ok((layers, caps))
     }
     pub fn mesh(&self) -> R<Mesh> {
+        self.mesh_with_curves(&mut Vec::new())
+    }
+    pub(super) fn mesh_with_curves(&self, curved: &mut Vec<bool>) -> R<Mesh> {
         let (layers, caps) = self.boundary()?;
         let mut out = vec![];
         for l in layers {
             for w in l.loops {
-                let ring: Face = w.into_iter().flat_map(Edge::sample).collect();
+                let ring: Face = w
+                    .into_iter()
+                    .flat_map(|edge| {
+                        let pts = edge.sample();
+                        curved.extend(std::iter::repeat_n(edge.center.is_some(), pts.len()));
+                        pts
+                    })
+                    .collect();
                 for i in 0..ring.len() {
                     let a = ring[i];
                     let b = ring[(i + 1) % ring.len()];
@@ -369,6 +379,7 @@ impl Solid {
         for cap in caps {
             self.cap_mesh(&cap, &mut out)?
         }
+        curved.resize(out.len(), false);
         Ok(out)
     }
     fn cap_mesh(&self, c: &Cap, m: &mut Mesh) -> R<()> {

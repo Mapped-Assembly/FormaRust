@@ -8,6 +8,7 @@
 <h1>Portable finishes</h1>
 <section><article id="stage"><canvas id="view" aria-label="Orbit the exported GLB"></canvas><button id="reset">Reset view</button><span id="hint">Drag to orbit · Scroll to zoom</span></article>
 <aside><h2>Surface recipe</h2>
+<div id="gallery" hidden><label>Example<select id="example"></select></label></div>
 <label>Part<select id="owner"></select></label><label>Layer<select id="layer"></select></label>
 <label>Grain angle <output id="angleValue"></output><input id="angle" type="range" min="-360" max="360" step="any"></label>
 <label>Light angle <output id="lightValue">−25°</output><input id="light" type="range" min="-85" max="85" value="-25"></label>
@@ -16,9 +17,9 @@
 <div class="row">Rust bake <output id="time">—</output></div>
 <div class="row">GLB size <output id="size">—</output></div>
 <div id="maps"></div><p id="error" role="alert"></p></aside></section>
-<nav><button id="glb" disabled>Save GLB</button><button id="save" disabled>Save design</button><button id="open">Open design</button><input id="file" type="file" hidden accept=".json"><button id="restore">Restore original</button></nav>
-<p>GLB contains the displayed part and three embedded textures. Save the design to keep the editable layers and all parts. Release the grain slider to rebake.</p>
+<nav><button id="glb" disabled>Save GLB</button><button id="step" disabled>Save STEP</button><button id="save" disabled>Save design</button><button id="open">Open design</button><input id="file" type="file" hidden accept=".json"><button id="restore">Restore original</button></nav>
+<p>GLB contains the displayed part and three embedded textures. STEP contains the design geometry when available. Save the design to keep the editable layers and all parts. Release the grain slider to rebake.</p>
 </main>
 <script type="application/json" id="manifest">@@METADATA@@</script><script type="text/plain" id="license">@@LICENSE@@</script>
-<script type="text/plain" id="recipe">@@RECIPE@@</script><script type="text/plain" id="binary">@@BINARY@@</script>
+<script type="text/plain" id="examples">@@EXAMPLES@@</script><script type="text/plain" id="recipe">@@RECIPE@@</script><script type="text/plain" id="binary">@@BINARY@@</script>
 <script type="text/plain" id="worker">@@WORKER@@</script><script>@@APP@@</script></body></html>

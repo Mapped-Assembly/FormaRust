@@ -23,9 +23,11 @@ self.onmessage=async({data})=>{
         const layer=nodes.find(n=>n.id===owner)?.finish?.layers[0];
         if(!layer)throw Error('Select an owner with a finish');
         const bytes=doc.finish_glb(owner,layer.id,resolution,budget);
-        cached={key,bytes};
+        let step,reason;
+        try{step=doc.step();}catch(err){reason=String(err);}
+        cached={key,bytes,step,reason};
       }finally{doc.free();}
     }
-    self.postMessage({bytes:cached.bytes,hit,ms:performance.now()-start});
+    self.postMessage({bytes:cached.bytes,step:cached.step,reason:cached.reason,hit,ms:performance.now()-start});
   }catch(error){self.postMessage({error:String(error)});}
 };
