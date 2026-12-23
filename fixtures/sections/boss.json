@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": 1,
+      "feature": {
+        "kind": "rectangle",
+        "x": 0,
+        "y": 0,
+        "width": 80,
+        "height": 50
+      }
+    },
+    {
+      "id": 2,
+      "feature": {
+        "kind": "extrude",
+        "profile": 1,
+        "height": 3
+      }
+    },
+    {
+      "id": 3,
+      "feature": {
+        "kind": "circle",
+        "x": 0,
+        "y": 0,
+        "radius": 9
+      }
+    },
+    {
+      "id": 4,
+      "feature": {
+        "kind": "circle",
+        "x": 0,
+        "y": 0,
+        "radius": 4
+      }
+    },
+    {
+      "id": 5,
+      "feature": {
+        "kind": "loft",
+        "profile": 3,
+        "top": 4,
+        "height": 5
+      },
+      "pose": {
+        "z": 1
+      }
+    },
+    {
+      "id": 6,
+      "feature": {
+        "kind": "boolean",
+        "left": 2,
+        "right": 5,
+        "mode": "union",
+        "exact": true
+      }
+    }
+  ]
+}

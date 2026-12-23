@@ -127,8 +127,11 @@ A separate solver accepts a single layer of convex polygonal or round
 stock. The tool axis must align with the positive stock axis. Cuts can
 cross either cap or both. Each hole has its own depth interval. A blind
 hole ends with an uncoated face shared by preview and STEP topology.
-A fully enclosed void is outside this path. Intersections keep the overlap
-of the tool and stock depth intervals.
+A fully enclosed cut makes an inner STEP shell. Intersections keep the
+overlap of the tool and stock depth intervals. Unions can extend above,
+below or through both ends of the stock. Each projecting portion shares
+its attachment wire with the stock and closes at the exposed end.
+The restriction on finish inheritance to cuts still applies.
 Its control hull must fit strictly inside the stock and stay separated
 from prior holes. The tool can sweep a line and circular-arc contour along
 a quadratic translation, interpolate circles with changing center and
@@ -149,9 +152,14 @@ does not guarantee STEP export.
 An indexed cutter uses a feature with `kind: "mesh"`, `vertices` in mm
 and zero-based `triangles`. Supply one closed outward genus-zero shell,
 at most 2048 vertices and 4096 triangles. The importer handles matching
-horizontal polygon rings with vertical walls, or convex polyhedra with
+parallel polygon rings with perpendicular walls, or convex polyhedra with
 at most 96 distinct planes. Solver budgets still apply. Other shells
 are rejected. There is no automatic smoothing or mesh finish chart.
+
+The importer checks the first triangle normal and its three edge directions
+against all triangles. For a rotated prism it aligns the two caps and
+matches corresponding columns within 1e-9 mm per axial or radial test.
+The reported bound includes this alignment adjustment.
 
 For a convex prism of at least six sides, optional positive
 `cylinder_tolerance_mm` requests replacement with a cylinder about the

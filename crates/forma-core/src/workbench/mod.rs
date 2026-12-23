@@ -123,6 +123,8 @@ enum Kind {
     },
     Fillet {
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        axial_radii: Option<Vec<f64>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         edge_ref: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         end_radius: Option<f64>,
@@ -554,6 +556,7 @@ fn build(nodes: &[Node]) -> R<Scene> {
             Kind::Fillet {
                 body: n,
                 radius: r,
+                axial_radii,
                 corner,
                 end_radius,
                 edge_ref,
@@ -572,9 +575,12 @@ fn build(nodes: &[Node]) -> R<Scene> {
                 let label = |e: String| format!("Edge {index} on #{n}: {e}");
                 frame = parent.frame;
                 used.insert(*n);
+                if axial_radii.is_some() && !blend::special(index) {
+                    return Err("Select a prism network for axial radii".into());
+                }
                 if blend::special(index) || end != *r {
                     let (m, skin) = if blend::special(index) {
-                        blend::build(parent, index, *r, end)
+                        blend::build(parent, index, *r, end, axial_radii.as_deref())
                     } else {
                         spline::taper(
                             parent
@@ -607,6 +613,7 @@ fn build(nodes: &[Node]) -> R<Scene> {
                 corner,
                 edge_ref: None,
                 end_radius: None,
+                axial_radii: None,
             }
             | Kind::Chamfer {
                 body: n,
@@ -650,7 +657,7 @@ fn build(nodes: &[Node]) -> R<Scene> {
                     return Err("Use 4–64 Boolean preview steps".into());
                 }
                 let passage = flow::through(a, b, *mode).or_else(|| {
-                    if *mode == Mode::Intersect {
+                    if *mode != Mode::Cut {
                         flow::through(b, a, *mode)
                     } else {
                         None

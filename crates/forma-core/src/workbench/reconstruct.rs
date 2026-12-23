@@ -159,6 +159,90 @@ fn cylinder(ring: &Face, budget: f64) -> R<(kernel::Loop, f64)> {
     Ok((w, error))
 }
 
+// Every triangle is either a cap triangle or contains an axial edge.
+// Test those four directions against the complete indexed shell. Weld
+// projection roundoff only, charging the displacement to the fit budget.
+struct Frame {
+    ring: Face,
+    lo: f64,
+    hi: f64,
+    axes: [P; 3],
+    origin: P,
+    error: f64,
+}
+
+fn framed(mesh: &Mesh) -> Option<Frame> {
+    if let Some((ring, lo, hi)) = prism(mesh) {
+        return Some(Frame {
+            ring,
+            lo,
+            hi,
+            axes: BASIS,
+            origin: [0.; 3],
+            error: 0.,
+        });
+    }
+    let f = &mesh[0];
+    let o = f[0];
+    let trial = |z: P| -> Option<Frame> {
+        let x = unit(cross(if z[0].abs() < 0.8 { BASIS[0] } else { BASIS[1] }, z));
+        let axes = [x, cross(z, x), z];
+        let local = |p| axes.map(|a| dot(sub(p, o), a));
+        let mut points = BTreeMap::new();
+        for &p in mesh.iter().flatten() {
+            points.insert(p.map(f64::to_bits), local(p));
+        }
+        let (lo, hi) = points
+            .values()
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), p| {
+                (a.min(p[2]), b.max(p[2]))
+            });
+        let tol = 1e-9;
+        if hi - lo <= EPS {
+            return None;
+        }
+        let mut columns: Vec<P> = vec![];
+        let mut error: f64 = 0.;
+        for q in points.values_mut() {
+            let mut v = *q;
+            if (v[2] - lo).abs() < tol {
+                v[2] = lo
+            } else if (v[2] - hi).abs() < tol {
+                v[2] = hi
+            } else {
+                return None;
+            }
+            if let Some(p) = columns
+                .iter()
+                .find(|p| (p[0] - v[0]).hypot(p[1] - v[1]) < tol)
+            {
+                v[0] = p[0];
+                v[1] = p[1];
+            } else {
+                columns.push(v)
+            }
+            error = error.max(norm(sub(*q, v)));
+            *q = v;
+        }
+        let projected = mesh
+            .iter()
+            .map(|tri| tri.iter().map(|p| points[&p.map(f64::to_bits)]).collect())
+            .collect();
+        let (ring, lo, hi) = prism(&projected)?;
+        Some(Frame {
+            ring,
+            lo,
+            hi,
+            axes,
+            origin: o,
+            error,
+        })
+    };
+    std::iter::once(normal(f))
+        .chain((0..3).map(|i| unit(sub(f[i], f[(i + 1) % 3]))))
+        .find_map(trial)
+}
+
 pub(super) fn recover(
     id: Id,
     vertices: &[P],
@@ -166,28 +250,37 @@ pub(super) fn recover(
     budget: Option<f64>,
 ) -> R<Recovery> {
     let mesh = validate(vertices, triangles)?;
-    if let Some((ring, lo, hi)) = prism(&mesh) {
+    if let Some(Frame {
+        ring,
+        lo,
+        hi,
+        axes,
+        origin,
+        error: snap,
+    }) = framed(&mesh)
+    {
         let contour = kernel::polygon(&ring);
         kernel::Solid::extrude(contour.clone(), hi - lo)?;
         let (w, error) = if let Some(t) = budget {
-            cylinder(&ring, t)?
+            cylinder(&ring, t - snap)?
         } else {
             (contour, 0.)
         };
-        let shape = kernel::Solid::new(vec![kernel::Layer {
+        let mut shape = kernel::Solid::new(vec![kernel::Layer {
             lo,
             hi,
             loops: vec![w],
         }])?;
+        shape.align(axes, origin);
         return Ok(Recovery {
             mesh: shape.mesh()?,
             shape: Some(shape),
             planes: None,
-            report: json!({"support":if budget.is_some(){"cylinder"}else{"prism"},"max_error_mm":error}),
+            report: json!({"support":if budget.is_some(){"cylinder"}else{"prism"},"max_error_mm":error+snap}),
         });
     }
     if budget.is_some() {
-        return Err("Expected a pair of matching horizontal rings".into());
+        return Err("Expected a pair of matching parallel rings".into());
     }
     let mut surfaces: Vec<Surface> = vec![];
     let mut expr = Expr::Constant(true);

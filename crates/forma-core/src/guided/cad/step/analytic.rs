@@ -332,6 +332,7 @@ pub(super) fn emit(
             }
         }
     }
+    let mut cap_sides = BTreeMap::new();
     for cap in caps {
         for group in cap_groups(&cap.wires) {
             s.adj.push(vec![]);
@@ -339,6 +340,7 @@ pub(super) fn emit(
                 .iter()
                 .map(|w| crate::workbench::kernel::signed_area(w))
                 .sum();
+            cap_sides.insert(s.faces.len(), (cap.z, cap.up));
             flux.push(area * cap.z * if cap.up { 1. } else { -1. });
             let mut bounds = vec![];
             for w in group {
@@ -392,10 +394,21 @@ pub(super) fn emit(
                 faces.push(j)
             }
         }
-        if volume.abs() < 1e-10 {
-            return Err("Degenerate STEP shell".into());
-        }
-        let inner = volume < 0.;
+        // Wall flux does not vanish on tapered or bent supports.
+        // An enclosed void has an upward-facing lowest cap.
+        let inner = if flow.is_some() {
+            faces
+                .iter()
+                .filter_map(|j| cap_sides.get(j))
+                .min_by(|a, b| a.0.total_cmp(&b.0))
+                .ok_or("Missing section cap")?
+                .1
+        } else {
+            if volume.abs() < 1e-10 {
+                return Err("Degenerate STEP shell".into());
+            }
+            volume < 0.
+        };
         let items = faces
             .iter()
             .map(|&j| s.faces[j].emit(s.file, inner))

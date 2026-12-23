@@ -7,6 +7,7 @@ mod region;
 pub(super) fn inside(w: &Loop, p: P) -> bool {
     region::contains(std::slice::from_ref(w), p)
 }
+pub(super) use region::fillet_set;
 use region::*;
 pub(crate) use region::{Edge, Loop, Region};
 use std::f64::consts::PI;
