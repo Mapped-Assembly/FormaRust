@@ -26,6 +26,7 @@ fn closed_sewn_rims_corners_and_rails() {
     for name in [
         "terrace",
         "fork",
+        "rational-fork",
         "notch",
         "plinth",
         "duo",
@@ -96,6 +97,7 @@ fn closed_sewn_rims_corners_and_rails() {
                     | "terrace"
                     | "duo"
                     | "fork"
+                    | "rational-fork"
                     | "notch"
                     | "plinth"
             )
@@ -736,4 +738,24 @@ fn fork_keeps_three_contacts_and_rejects_a_broken_radius_law() {
     load(&mut doc, nodes).unwrap();
     assert_eq!(binding(&doc), key);
     assert_ne!(doc.step().unwrap(), before);
+}
+
+#[test]
+fn unequal_roofs_keep_independent_arm_radii_across_edits() {
+    let mut doc = Design::default();
+    let mut nodes = fixture("rational-fork");
+    load(&mut doc, nodes.clone()).unwrap();
+    let key = binding(&doc);
+    assert!(key.contains("/free/fork/"));
+    for i in 0..3 {
+        let step = doc.step().unwrap();
+        nodes[5]["feature"]["network_radii"]["edges"][i] = json!(1.05);
+        load(&mut doc, nodes.clone()).unwrap();
+        assert_ne!(doc.step().unwrap(), step);
+        assert_eq!(binding(&doc), key);
+    }
+    let step = doc.step().unwrap();
+    nodes[5]["feature"]["network_radii"]["edges"][1] = json!(80.);
+    assert!(load(&mut doc, nodes).is_err());
+    assert_eq!(doc.step().unwrap(), step);
 }

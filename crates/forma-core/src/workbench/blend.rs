@@ -276,6 +276,13 @@ pub(super) fn resolve(body: &Body, index: usize, saved: Option<&str>) -> R<(usiz
     }
     Ok((resolved, key))
 }
+pub(super) fn fork_target(body: &Body, index: usize) -> bool {
+    index == FREE
+        && matches!(
+            body.support.as_ref().map(|s| &s.body),
+            Some(Source::Free(p)) if p.is_fork()
+        )
+}
 pub(super) fn build(
     body: &Body,
     index: usize,
@@ -316,7 +323,20 @@ pub(super) fn build(
         frame,
     }) = &body.support
     {
-        return Chain::Free(p.clone(), Laws::from([(index, [r, end])])).build(frame);
+        let mut laws = Laws::from([(index, [r, end])]);
+        if let Some(law) = network_radii {
+            if !p.is_fork() || law.edges.len() != 3 || law.vertices.len() != 1 {
+                return Err("Expected three fork arms and one junction".into());
+            }
+            let ball = law.vertices[0];
+            positive(ball)?;
+            laws.insert(FREE, [ball, ball]);
+            for (i, &wall) in law.edges.iter().enumerate() {
+                positive(wall).map_err(|e| format!("Fork arm {}: {e}", i + 1))?;
+                laws.insert(FREE + i + 1, [ball, wall]);
+            }
+        }
+        return Chain::Free(p.clone(), laws).build(frame);
     }
     let (mut chain, s) = match &body.patch {
         Some((Skin::Blend(shell), s)) => (shell.1.clone().ok_or("No remaining blend support")?, s),

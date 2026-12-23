@@ -1,81 +1,61 @@
-//! A triple point of three quadratic height graphs with the same Hessian.
-//! Intersect three signed offsets for the junction ball. Transport each
-//! great-circle section to its exit wall in a pencil of cutting planes.
+//! Triple points of NURBS height graphs. Solve the three tangent planes
+//! simultaneously and trace each exposed branch in a pencil of sections.
 use super::*;
 
 const BAD_FORK: &str = "Fork lost a roof contact or reached another wall";
 
-#[derive(Clone, Copy)]
-struct Roof {
-    origin: P,
-    slope: P,
-    curvature: P,
+fn mix(p: P, q: P, t: f64) -> P {
+    add(p, mul(sub(q, p), t))
 }
-impl Roof {
-    fn read(p: &Patch, lo: P, hi: P) -> Option<Self> {
-        for s in [&p.u, &p.v] {
-            if s.degree != 2 || s.knots != [0., 0., 0., 1., 1., 1.] {
-                return None;
+
+#[derive(Clone, Copy)]
+struct Roof<'a>(&'a Patch);
+
+impl Roof<'_> {
+    fn jet(self, p: P) -> R<(P, P)> {
+        let [dx, dy, z] = self.0.height(p)?;
+        Ok(([p[0], p[1], z], unit([-dx, -dy, 1.])))
+    }
+
+    fn at(self, p: P) -> R<P> {
+        Ok(self.jet(p)?.0)
+    }
+
+    // Fit the original roof between a trim and a corner. Check stations
+    // between the collocation points, including the true rational weights.
+    fn link(self, p: P, q: P) -> R<Rail> {
+        let mut data = [[0.; 4]; 7];
+        for (i, v) in data.iter_mut().enumerate() {
+            *v = pole(self.at(mix(p, q, i as f64 / 6.))?, 1.);
+        }
+        let rail = fit::interpolate(data)?;
+        for i in (1..12).step_by(2) {
+            let t = i as f64 / 12.;
+            let gap = sub(xyz(fit::eval(&rail, t)), self.at(mix(p, q, t))?);
+            if norm(gap) > 1e-7 {
+                return Err("Fork roof exceeds the radial fit tolerance".into());
             }
         }
-        let [dx, dy, _] = sub(hi, lo);
-        let z = |i: usize, j: usize| p.net[i][j][2];
-        let origin = xyz(p.net[0][0]);
-        let slope = [
-            2. * (z(1, 0) - z(0, 0)) / dx,
-            2. * (z(0, 1) - z(0, 0)) / dy,
-            0.,
-        ];
-        let curvature = [
-            (z(2, 0) - 2. * z(1, 0) + z(0, 0)) / (dx * dx),
-            (z(0, 2) - 2. * z(0, 1) + z(0, 0)) / (dy * dy),
-            4. * (z(1, 1) - z(1, 0) - z(0, 1) + z(0, 0)) / (dx * dy),
-        ];
-        let roof = Self {
-            origin,
-            slope,
-            curvature,
-        };
-        for i in 0..3 {
-            for j in 0..3 {
-                let a = i as f64 / 2.;
-                let b = j as f64 / 2.;
-                let q = [lo[0] + a * dx, lo[1] + b * dy, 0.];
-                let [x, y, _, w] = p.net[i][j];
-                if w != 1. || x != q[0] || y != q[1] || norm(sub(roof.at(q), p.at(a, b))) > 1e-9 {
-                    return None;
-                }
-            }
+        Ok(rail)
+    }
+}
+
+fn junction(roofs: [Roof<'_>; 3], mut p: P) -> R<P> {
+    for _ in 0..24 {
+        let mut normals = [[0.; 3]; 3];
+        let mut heights = [0.; 3];
+        for (i, roof) in roofs.iter().enumerate() {
+            let (point, normal) = roof.jet(p)?;
+            normals[i] = normal;
+            heights[i] = dot(point, normal);
         }
-        Some(roof)
+        let next = meet(normals, heights).ok_or(BAD_FORK)?;
+        if norm(sub(next, p)) < 1e-10 {
+            return Ok(next);
+        }
+        p = next;
     }
-    fn at(self, mut p: P) -> P {
-        let [x, y, _] = sub(p, self.origin);
-        let [a, b, c] = self.curvature;
-        let linear = self.origin[2] + self.slope[0] * x + self.slope[1] * y;
-        p[2] = linear + a * x * x + b * y * y + c * x * y;
-        p
-    }
-    fn normal(self, p: P) -> P {
-        let [x, y, _] = sub(p, self.origin);
-        let [a, b, c] = self.curvature;
-        unit([
-            -self.slope[0] - 2. * a * x - c * y,
-            -self.slope[1] - 2. * b * y - c * x,
-            1.,
-        ])
-    }
-    // Exact quadratic restriction along a line in the footprint.
-    fn link(self, p: P, q: P) -> Rail {
-        let a = self.at(p);
-        let b = self.at(q);
-        let m = mul(add(a, b), 0.5);
-        vec![
-            pole(a, 1.),
-            pole(sub(mul(self.at(m), 2.), m), 1.),
-            pole(b, 1.),
-        ]
-    }
+    Err(BAD_FORK.into())
 }
 
 fn meet([a, b, c]: [P; 3], h: P) -> Option<P> {
@@ -91,29 +71,28 @@ fn meet([a, b, c]: [P; 3], h: P) -> Option<P> {
 
 #[derive(Clone)]
 pub(super) struct Fork {
-    roofs: [Roof; 3],
+    paths: Vec<Vec<P>>,
     node: P,
     corners: [P; 4],
     // Each side runs counterclockwise. Its endpoints name the exposed roofs.
     owners: [usize; 4],
     exits: [P; 4],
 }
+fn direction(a: P, b: P, out: P) -> Option<P> {
+    let mut axis = unit(cross(a, b));
+    if dot(axis, out) < 0. {
+        axis = mul(axis, -1.);
+    }
+    (dot(axis, out) >= 0.4).then_some(axis)
+}
+
 impl Fork {
     pub(super) fn read(p: &Pair) -> Option<Self> {
         let [a, b, c] = p.faces.as_slice() else {
             return None;
         };
-        let read = |q| Roof::read(q, p.lo, p.hi);
-        let roofs = [read(a)?, read(b)?, read(c)?];
-        let [x, y, z] = roofs;
-        for r in [y, z] {
-            if norm(sub(x.curvature, r.curvature)) * dot(sub(p.hi, p.lo), sub(p.hi, p.lo)) > 1e-9 {
-                return None;
-            }
-        }
-        let rows = [sub(x.slope, y.slope), sub(x.slope, z.slope), BASIS[2]];
-        let h = [y.origin[2] - x.origin[2], z.origin[2] - x.origin[2], 0.];
-        let node = x.at(add(p.lo, meet(rows, h)?));
+        let roofs = [Roof(a), Roof(b), Roof(c)];
+        let node = junction(roofs, mix(p.lo, p.hi, 0.5)).ok()?;
         for i in [0, 1] {
             if node[i] <= p.lo[i] + EPS || node[i] >= p.hi[i] - EPS {
                 return None;
@@ -121,68 +100,104 @@ impl Fork {
         }
         let corners = [p.lo, [p.hi[0], p.lo[1], 0.], p.hi, [p.lo[0], p.hi[1], 0.]];
         let mut owners = [0; 4];
+        let values = |q| -> Option<P> {
+            let [x, y, z] = roofs.map(|r| r.at(q));
+            Some(mul([x.ok()?[2], y.ok()?[2], z.ok()?[2]], p.sign))
+        };
         for (i, q) in corners.iter().enumerate() {
-            let values = roofs.map(|r| r.at(*q)[2] * p.sign);
-            owners[i] = (0..3).find(|&a| (0..3).all(|b| a == b || values[a] > values[b] + EPS))?;
+            let h = values(*q)?;
+            owners[i] = (0..3).find(|&a| (0..3).all(|b| a == b || h[a] > h[b] + EPS))?;
         }
         if !(0..3).all(|i| owners.contains(&i)) {
             return None;
         }
         let mut exits = corners;
+        let mut paths = vec![];
         for i in 0..4 {
             let j = (i + 1) % 4;
             let (a, b) = (owners[i], owners[j]);
+            let edge = |t| mix(corners[i], corners[j], t);
+            let mut switched = false;
+            for k in 1..=64 {
+                let h = values(edge(k as f64 / 64.))?;
+                if h.into_iter().any(|v| v > h[a].max(h[b]) + EPS) {
+                    return None;
+                }
+                if switched && h[a] > h[b] + EPS {
+                    return None;
+                }
+                switched |= h[b] > h[a] + EPS;
+            }
             if a == b {
                 continue;
             }
-            let diff = |q| roofs[a].at(q)[2] - roofs[b].at(q)[2];
-            let t = diff(corners[i]) / (diff(corners[i]) - diff(corners[j]));
-            let q = add(corners[i], mul(sub(corners[j], corners[i]), t));
-            exits[i] = roofs[a].at(q);
-            if (exits[i][2] - roofs[3 - a - b].at(q)[2]) * p.sign < EPS {
-                return None;
+            let (mut low, mut high) = (0., 1.);
+            for _ in 0..48 {
+                let t = (low + high) / 2.;
+                let h = values(edge(t))?;
+                if h[a] > h[b] {
+                    low = t;
+                } else {
+                    high = t;
+                }
             }
+            let exit = roofs[a].at(edge(low)).ok()?;
+            exits[i] = exit;
+            let [x, y] = [corners[i], corners[j]];
+            let out = unit(cross(sub(y, x), BASIS[2]));
+            let axis = direction(roofs[a].jet(node).ok()?.1, roofs[b].jet(node).ok()?.1, out)?;
+            let arm = Arm {
+                roofs: [roofs[a], roofs[b]],
+                corners: [x, y],
+                axis,
+                out,
+                center: node,
+                exit,
+                r: 0.,
+                end: 0.,
+            };
+            let mut path = vec![node];
+            for k in 1..=32 {
+                let q = xyz(arm.section(k as f64 / 32.).ok()?[0]);
+                let h = values(q)?;
+                if h[a] - h[3 - a - b] <= EPS || (h[a] - h[b]).abs() > 1e-8 {
+                    return None;
+                }
+                path.push(q);
+            }
+            paths.push(path);
         }
         Some(Self {
-            roofs,
             node,
             corners,
             owners,
             exits,
+            paths,
         })
     }
+
     pub(super) fn targets(&self, p: &Pair, s: &Solid, picks: &mut Picks) {
         let ids = self.owners.map(|i| p.ids[i]);
         let key = format!("free/fork/{}/{ids:?}", p.sign);
-        // All three branches are one selection. A lone branch has no
-        // tangent end condition at the common ball.
-        let mut path = vec![];
-        for i in 0..4 {
-            if self.owners[i] == self.owners[(i + 1) % 4] {
-                continue;
-            }
-            for j in (0..=16).chain((0..16).rev()) {
-                let q = add(
-                    self.node,
-                    mul(sub(self.exits[i], self.node), j as f64 / 16.),
-                );
-                path.push(s.world(self.roofs[self.owners[i]].at(q)));
-            }
+        for path in &self.paths {
+            let points: Vec<_> = path.iter().map(|&q| s.world(q)).collect();
+            picks.push(FREE, key.clone(), &points);
         }
-        picks.push(FREE, key, &path)
     }
-    fn ball(&self, r: f64) -> R<(P, [P; 3])> {
+
+    fn ball(&self, roofs: [Roof<'_>; 3], r: f64) -> R<(P, [P; 3])> {
         let mut contact = [self.node; 3];
         for _ in 0..32 {
             let mut normals = [BASIS[2]; 3];
             let mut heights = [0.; 3];
-            for (i, roof) in self.roofs.iter().enumerate() {
-                normals[i] = roof.normal(contact[i]);
-                heights[i] = dot(normals[i], roof.at(contact[i])) + r;
+            for (i, roof) in roofs.iter().enumerate() {
+                let (point, normal) = roof.jet(contact[i])?;
+                normals[i] = normal;
+                heights[i] = dot(normal, point) + r;
             }
             let center = meet(normals, heights).ok_or(BAD_FORK)?;
             let next = normals.map(|n| sub(center, mul(n, r)));
-            if (0..3).all(|i| norm(sub(contact[i], next[i])) < 1e-12) {
+            if (0..3).all(|i| norm(sub(contact[i], next[i])) < 1e-11) {
                 return Ok((center, normals));
             }
             contact = next;
@@ -190,13 +205,13 @@ impl Fork {
         Err(BAD_FORK.into())
     }
 
-    pub(super) fn blend(&self, laws: &Laws, sign: f64) -> R<Shell> {
-        let [start, end] = laws.get(&FREE).copied().unwrap_or_default();
-        if laws.keys().any(|&k| k != FREE) {
-            return Err("Reselect the three-arm fork".into());
-        }
+    pub(super) fn blend(&self, laws: &Laws, p: &Pair) -> R<Shell> {
+        let sign = p.sign;
+        let roofs = [Roof(&p.faces[0]), Roof(&p.faces[1]), Roof(&p.faces[2])];
+        let [start, default] = laws.get(&FREE).copied().unwrap_or_default();
+        let mut branch = 0;
         let r = start * sign;
-        let (center, normals) = self.ball(r)?;
+        let (center, normals) = self.ball(roofs, r)?;
         let mut shell = Shell::default();
         if r > 0. {
             shell.inward_corner(center, r, normals);
@@ -208,27 +223,24 @@ impl Fork {
             let j = (i + 1) % 4;
             let [a, b] = [self.owners[i], self.owners[j]];
             let [x, y] = [self.corners[i], self.corners[j]];
-            let [left, right] = [self.roofs[a], self.roofs[b]];
+            let [left, right] = [roofs[a], roofs[b]];
             let out = unit(cross(sub(y, x), BASIS[2]));
             let mut wall = vec![];
             if a == b {
-                let top = left.link(x, y);
-                let link = |&p| left.link(xyz(p), points[a]);
-                // A straight footprint edge gives a quadratic triangle.
-                let mut net: Vec<Rail> = top.iter().map(link).collect();
-                let mid = left.link(mul(add(x, y), 0.5), points[a]);
-                for (k, q) in mid.iter().enumerate() {
-                    let avg = mul(add(xyz(net[0][k]), xyz(net[2][k])), 0.5);
-                    net[1][k] = pole(sub(mul(xyz(*q), 2.), avg), 1.);
+                let mut rows = vec![];
+                for k in 0..=12 {
+                    let q = mix(x, y, k as f64 / 12.);
+                    rows.push(vec![(left.link(q, points[a])?, BASIS[2])]);
                 }
-                shell.patch(net, BASIS[2]);
-                wall.push(top);
+                if fit::strip(&mut shell, &rows)? > 1e-7 {
+                    return Err("Fork cap exceeds the fit tolerance".into());
+                }
+                wall.push(left.link(x, y)?);
             } else {
-                let mut axis = unit(cross(normals[a], normals[b]));
-                if dot(axis, out) < 0. {
-                    axis = mul(axis, -1.);
-                }
-                if dot(axis, out) < 0.4 || dot(sub(x, center), out) <= EPS {
+                branch += 1;
+                let end = laws.get(&(FREE + branch)).map_or(default, |law| law[1]);
+                let axis = direction(normals[a], normals[b], out).ok_or(BAD_FORK)?;
+                if dot(sub(x, center), out) <= EPS {
                     return Err(BAD_FORK.into());
                 }
                 let arm = Arm {
@@ -241,14 +253,16 @@ impl Fork {
                     r,
                     end: end * sign,
                 };
-                let edge = arm.build(&mut shell)?;
-                wall.push(left.link(x, xyz(edge[0])));
+                let edge = arm
+                    .build(&mut shell)
+                    .map_err(|e| format!("Fork arm {branch}: {e}"))?;
+                wall.push(left.link(x, xyz(edge[0]))?);
                 if r != 0. {
                     wall.push(edge.clone());
                 }
-                wall.push(right.link(xyz(edge[2]), y));
+                wall.push(right.link(xyz(edge[2]), y)?);
             }
-            wall.extend([line(right.at(y), y), line(y, x), line(x, left.at(x))]);
+            wall.extend([line(right.at(y)?, y), line(y, x), line(x, left.at(x)?)]);
             shell.plane(wall, out);
         }
         shell.polygon(&self.corners, mul(BASIS[2], -1.));
@@ -263,8 +277,8 @@ impl Fork {
     }
 }
 
-struct Arm {
-    roofs: [Roof; 2],
+struct Arm<'a> {
+    roofs: [Roof<'a>; 2],
     corners: [P; 2],
     axis: P,
     out: P,
@@ -273,7 +287,7 @@ struct Arm {
     r: f64,
     end: f64,
 }
-impl Arm {
+impl Arm<'_> {
     // Solve the two offsets within the current section. Project each
     // normal into that plane before offsetting its tangent line.
     fn section(&self, t: f64) -> R<Rail> {
@@ -291,15 +305,15 @@ impl Arm {
             let mut rhs = [h; 3];
             let mut dirs = [[0.; 3]; 2];
             for i in 0..2 {
-                let n = self.roofs[i].normal(q[i]);
+                let (point, n) = self.roofs[i].jet(q[i])?;
                 let d = unit(sub(n, mul(axis, dot(axis, n))));
                 rows[i] = n;
-                rhs[i] = dot(n, self.roofs[i].at(q[i])) + radius * dot(n, d);
+                rhs[i] = dot(n, point) + radius * dot(n, d);
                 dirs[i] = d;
             }
             let center = meet(rows, rhs).ok_or(BAD_FORK)?;
             let next = dirs.map(|d| sub(center, mul(d, radius)));
-            if (0..2).all(|i| norm(sub(q[i], next[i])) < 1e-12) {
+            if (0..2).all(|i| norm(sub(q[i], next[i])) < 1e-11) {
                 return Ok(corner::circle(center, -radius, dirs[0], dirs[1]));
             }
             q = next;
@@ -339,7 +353,7 @@ impl Arm {
                                 return Err(BAD_FORK.into());
                             }
                         }
-                        row.push((self.roofs[i].link(q, target), BASIS[2]));
+                        row.push((self.roofs[i].link(q, target)?, BASIS[2]));
                     }
                     prev = Some(contact);
                     if self.r != 0. {

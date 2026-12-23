@@ -201,9 +201,12 @@ impl Pair {
             );
         }
     }
+    pub(super) fn is_fork(&self) -> bool {
+        self.fork.is_some()
+    }
     pub fn blend(&self, laws: &Laws) -> R<Shell> {
         if let Some(fork) = &self.fork {
-            return fork.blend(laws, self.sign);
+            return fork.blend(laws, self);
         }
         if let Some(grid) = &self.grid {
             return grid.blend(self, laws);

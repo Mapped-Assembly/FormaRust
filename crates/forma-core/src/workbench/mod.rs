@@ -582,9 +582,12 @@ fn build(nodes: &[Node]) -> R<Scene> {
                 let label = |e: String| format!("Edge {index} on #{n}: {e}");
                 frame = parent.frame;
                 used.insert(*n);
-                if network_radii.is_some() && index != blend::NETWORK {
+                if network_radii.is_some()
+                    && index != blend::NETWORK
+                    && !blend::fork_target(parent, index)
+                {
                     return Err(label(
-                        "Select a convex edge network for network radii".into(),
+                        "Select an edge network or three-arm fork for network radii".into(),
                     ));
                 }
                 if (axial_radii.is_some() || lower_rim_radius.is_some()) && !blend::special(index) {

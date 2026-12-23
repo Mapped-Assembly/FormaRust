@@ -13,6 +13,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut errors = vec![];
     for name in [
         "fork",
+        "rational-fork",
         "notch",
         "plinth",
         "cross-valley",
