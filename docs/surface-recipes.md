@@ -34,8 +34,7 @@ A minimal assignment to the extrusion in the example follows.
 - At most 32 layers per node and 256 per design. The 512,000 byte edit bound
   also applies to the canonical reload request of a finished design.
 - Version 1 stores appearance intent only. Unknown effects including cuts are
-  rejected. Solid operations remain CAD features. Mask
-  evaluation (#189), physical
+  rejected. Solid operations remain CAD features. Physical
   features (#190) and rendered export (#191) are separate milestones.
   STEP exports geometry alone.
 
@@ -115,8 +114,8 @@ Open **Surface recipe → Compare committed layers**. Pick a layer and sweep
 the light. The inspector shades a curved reference sample with a common
 light and camera. The probe samples the actual supported face. Changing the
 preset resets pitch and roughness. Apply the edit to see the new result.
-Layers are evaluated independently. Masks, stacked shading and textured
-viewport or STEP output are outside this preview.
+Choose **Isolated material** for one layer or **All layers on selected face**
+for the composite UV map. The CAD viewport and STEP still show bare geometry.
 
 | Effect | Signal | Pitch (mm) | Nominal roughness |
 | --- | --- | ---: | ---: |
@@ -161,3 +160,58 @@ The bare and finished inspection packages must have identical CAD part
 records and MJCF, including inertia, collision geometry and contact settings.
 Inspection disables contacts and inherits default friction. This comparison
 checks unchanged exported inputs and does not measure sliding behavior.
+
+## Painted parts and markings
+
+Load [the wear fixture](../fixtures/surface-recipes/wear.json). The 100 × 60 mm
+sheet carries brushed steel, blue paint, a safety stripe and an F-189 stencil.
+The last two layers reference the paint coverage. In **Surface recipe**, edit
+the paint layer's **Edge wear** and **Wear variation**, apply the edit and
+open **Compare committed layers**. Set wear to zero for the clean panel.
+
+The optional `coating` object on a layer accepts the following fields.
+
+| Field | Meaning |
+| --- | --- |
+| `color` | Override linear RGB with three values in [0,1]. Other channels come from the material. |
+| `opacity` | Base coverage in [0,1], default 1. |
+| `region_mm` | Left, bottom, width and height in the tangent chart relative to the layer origin. Left and bottom are inclusive. Width and height range from 0.001 to 1,000,000 mm. |
+| `stencil` | Binary strings, top row first, fitted to the region. 1–64 equal-length rows, 1–256 columns. A 1 admits ink. |
+| `wear_mm` | Smoothstep from zero coverage at a physical edge to full coverage at this distance. Zero disables wear. Maximum 1,000,000 mm. |
+| `variation` | Value in [0,1] modulating wear width by up to ±95% using two bounded waves phased by seed and layer ID. |
+
+Coverage multiplies opacity, region, stencil, wear and any earlier mask's
+effective coverage. Layers on the same target composite bottom to top using
+source-over. RGB, roughness, metallic and height use straight values weighted
+by alpha. Normals are normalized after blending. A covered marking can
+therefore expose a previously painted region when reordered. The angle
+rotates material grain. Regions and stencils remain aligned to chart axes.
+
+`finish_stack(owner, layer_id, u, v)` selects a face by layer ID and returns
+all its composited channels, alpha and nearest edge distance in mm. Probes
+in cutouts fail. `finish_map(owner, layer_id, width, height)` covers normalized
+UV at pixel centers, top row first. Each dimension accepts 1–512. Pixels
+contain the eight finish_tile floats followed by alpha. Holes have nine
+zeroes. Material detail uses the larger pixel dimension for filtering.
+Stencil and trim edges use point sampling.
+
+Distances are measured on rectangle and disk caps, cylinder sidewalls
+(end rims only) and rectangular affine 2 × 2 sheets with equal weights
+and straight trim segments. Each sheet sample checks the current CAD trim
+and the nearest segment in mm. A rim belongs to the face. Unsupported
+charts return an error. Use the single-layer probe for curved sheets.
+
+~~~sh
+cargo test --locked -p forma-core --lib workbench::finish
+cargo build --locked -p forma-wasm --target wasm32-unknown-unknown
+wasm-bindgen --target web --out-dir target/masks target/wasm32-unknown-unknown/debug/forma_wasm.wasm
+node scripts/test-finish-masks.mjs target/masks
+npm ci --prefix bindings/studio
+node bindings/studio/build-material-lab.mjs target/masks target/Coating-Study.html wear
+~~~
+
+With variation off and 6 mm wear, expect metallic 1, 0.5 and 0 at 0, 3
+and 6 mm from the left edge. Moving loop 7 over the F removes the sample
+at UV (0.25, 0.5) and places (0.31, 0.5) 1 mm from the new rim. The offline
+test also transfers the stack to the solid from materials.json and compares
+the inspection MJCF and CAD part records with wear on and off.

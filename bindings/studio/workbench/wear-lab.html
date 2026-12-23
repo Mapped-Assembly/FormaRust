@@ -1,0 +1,25 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FormaRust · Coating study</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#162d38;background:#efeee9;font:15px system-ui,sans-serif}main{width:min(1150px,93%);margin:auto;padding:32px 0}header,.tools,.row,label{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{border-bottom:1px solid #bec5c6;padding-bottom:17px;font-size:21px;letter-spacing:-.04em}small,#status,output,.row span{font:600 12px ui-monospace,monospace;letter-spacing:.04em}small,#status{color:#346960;text-transform:uppercase}#status{background:#d6e8df;padding:8px;border-radius:6px}h1{font-size:clamp(30px,4vw,56px);letter-spacing:-.055em;margin:26px 0 5px;line-height:1.1}p{color:#526264;line-height:1.55;margin:8px 0 21px}
+section{display:grid;grid-template-columns:1fr 1fr;gap:16px}article{background:white;padding:15px;border-radius:14px;min-width:0;border:1px solid #d1d5d6}
+canvas{width:100%;display:block;cursor:crosshair;background:#212b31;border-radius:5px}h2{font-size:20px;margin:0;letter-spacing:-.035em}.row{margin-bottom:12px}.row span{color:#456476}
+.tools{background:#183641;color:white;padding:18px;border-radius:12px;margin-bottom:18px;font-size:14px}input{accent-color:#a0e7c4;width:124px}output{color:#adeac9}select,button{font:600 14px system-ui;color:#15343b;background:#f6f7f4;border:0;padding:10px;border-radius:7px;cursor:pointer}button{background:#a7eac9}.stats{min-height:22px;font:13px monospace;color:#31505c;margin-top:14px}footer{font-size:13px;color:#54676c;line-height:1.6;margin-top:19px}
+@media(max-width:760px){main{padding:16px 0}section{grid-template-columns:1fr;gap:10px}small{display:none}.tools{padding:12px;gap:9px}label{flex:1;white-space:nowrap;gap:6px;flex-wrap:nowrap}input{flex:1;width:70px}article{padding:10px}.stats{font-size:12px;margin-top:9px}h2{font-size:16px}select,button{font-size:12px}}
+</style><body><main>
+<header><strong>FormaRust</strong><small>Surface study &nbsp; / &nbsp; 02</small><span id="status">Loading WASM</span></header>
+<h1>Paint over brushed steel</h1>
+<p>Move the cutout through the serial to see the ink stop at the rim. Tap either panel to compare the same point on both finishes.</p>
+<div class="tools">
+<label>Wear <input id="wear" type="range" min="0" max="12" value="6"><output id="mm">6 mm</output></label>
+<label>Light <input id="light" type="range" min="-75" max="75" value="-18"><output id="deg">−18°</output></label>
+<label>Cutout <select id="hole"><option>Upper right</option><option>Through serial</option></select></label>
+<button id="seed">Change seed</button>
+</div>
+<section>
+<article><div class="row"><h2>Clean coating</h2><span>0 mm</span></div><canvas width="300" height="180" aria-label="Clean panel"></canvas><div class="stats"></div></article>
+<article><div class="row"><h2>Edge wear</h2><span id="depth"></span></div><canvas width="300" height="180" aria-label="Worn panel"></canvas><div class="stats"></div></article>
+</section>
+<footer>100 × 60 mm sheet · <span id="probe"></span><br>Rust / WebAssembly · The light and finish change appearance only. The cutout edits the sheet geometry.</footer>
+</main><script type="application/octet-stream" id="binary">WASM_DATA</script><script>APP_CONTENT</script></body></html>

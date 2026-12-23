@@ -45,6 +45,8 @@ struct Layer {
     roughness: f64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     mask: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    coating: Option<material::Coating>,
 }
 
 pub(super) fn validate(nodes: &[Node]) -> R<()> {
@@ -67,6 +69,9 @@ pub(super) fn validate(nodes: &[Node]) -> R<()> {
                     .all(|b| b.is_ascii_alphanumeric() || b"-_".contains(&b))
             {
                 return Err("Invalid finish layer ID".into());
+            }
+            if let Some(c) = &layer.coating {
+                c.validate()?;
             }
             let valid = match layer.target {
                 Target::Cylinder | Target::StartCap | Target::EndCap => {

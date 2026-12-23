@@ -1,6 +1,8 @@
 //! Appearance-only, band-limited surface signals. Distances and heights are in mm.
+mod compose;
 use super::{anchor, Effect, Layer};
 use crate::workbench::{add, cross, mul, rotate, unit, Design, P, R};
+pub(super) use compose::Coating;
 use serde::Serialize;
 use std::f64::consts::TAU;
 

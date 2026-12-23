@@ -599,6 +599,10 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
         node.finish.layers.forEach((layer, i) => {
           element('small', finish, layer.id + ' · ' + layer.target + (layer.mask ? ' · mask ' + layer.mask : ''));
           const path = '/finish/layers/' + i;
+          if(layer.coating){
+            field(finish,layer.coating,'wear_mm',path+'/coating','Edge wear (mm)');
+            field(finish,layer.coating,'variation',path+'/coating','Wear variation (0–1)');
+          }
           const appearance = element('select', element('label', finish, 'Finish'));
           for (const [effect,[title]] of Object.entries(finishes))
             element('option',appearance,title).value=effect;
