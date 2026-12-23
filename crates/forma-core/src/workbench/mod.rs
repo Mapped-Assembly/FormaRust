@@ -7,6 +7,7 @@ pub(crate) mod kernel;
 mod machine;
 mod mesh;
 mod profiles;
+mod reconstruct;
 pub mod solid_asset;
 mod solver;
 pub(crate) mod spatial;
@@ -54,6 +55,12 @@ enum Kind {
     },
     Nurbs {
         patch: spline::Patch,
+    },
+    Mesh {
+        vertices: Vec<P>,
+        triangles: Vec<[usize; 3]>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cylinder_tolerance_mm: Option<f64>,
     },
     Imported {
         layers: Vec<kernel::Layer>,
@@ -190,6 +197,8 @@ struct Body {
     ruled: Option<spatial::Model>,
     #[serde(skip)]
     field: Option<flow::Field>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    recovered_supports: BTreeMap<Id, Value>,
     boolean_result: Option<Value>,
     spline_step: bool,
     #[serde(skip)]
@@ -312,6 +321,7 @@ fn build(nodes: &[Node]) -> R<Scene> {
         let mut patch = None;
         let mut program = None;
         let mut frame = BASIS;
+        let mut recovered_supports = BTreeMap::new();
         let mut curved = vec![];
         let mut mesh = match &node.feature {
             Kind::Assembly { .. } => {
@@ -378,6 +388,18 @@ fn build(nodes: &[Node]) -> R<Scene> {
                 shape = Some(solid);
                 used.insert(*n);
                 m
+            }
+            Kind::Mesh {
+                vertices,
+                triangles,
+                cylinder_tolerance_mm,
+            } => {
+                let recovered =
+                    reconstruct::recover(id, vertices, triangles, *cylinder_tolerance_mm)?;
+                recovered_supports.insert(id, recovered.report);
+                shape = recovered.shape;
+                ruled = recovered.planes;
+                recovered.mesh
             }
             Kind::Imported { layers } => {
                 let solid = kernel::Solid::new(layers.clone())?;
@@ -471,8 +493,16 @@ fn build(nodes: &[Node]) -> R<Scene> {
                     ruled = spatial::Model::ruled(id, &rings[0], &rings[1]);
                 }
                 if ruled.is_none() {
-                    field = flow::Motion::loft(&curves[profile], &curves[top], &rings, *height)
-                        .map(|m| flow::Field::new(flow::Source::Moving(m)));
+                    if let Some(m) =
+                        flow::Motion::loft(&curves[profile], &curves[top], &rings, *height)
+                    {
+                        if curves[profile].iter().all(|e| e.center.is_none()) && m.safe() {
+                            program = spline::intersection::arrange::Program::twisted(
+                                id, &rings, *height,
+                            );
+                        }
+                        field = Some(flow::Field::new(flow::Source::Moving(m)));
+                    }
                 }
                 profiles::skin(&rings)?
             }
@@ -614,6 +644,8 @@ fn build(nodes: &[Node]) -> R<Scene> {
                 frame = body(left)?.frame;
                 used.extend([*left, *right]);
                 let (a, b) = (body(left)?, body(right)?);
+                recovered_supports.extend(a.recovered_supports.clone());
+                recovered_supports.extend(b.recovered_supports.clone());
                 if preview_steps.is_some_and(|n| !(4..=64).contains(&n)) {
                     return Err("Use 4–64 Boolean preview steps".into());
                 }
@@ -783,7 +815,7 @@ fn build(nodes: &[Node]) -> R<Scene> {
         {
             return Err("Invalid or out-of-range face".into());
         }
-        let boolean_result = if let Kind::Boolean {
+        let mut boolean_result = if let Kind::Boolean {
             left, right, mode, ..
         } = node.feature
         {
@@ -857,6 +889,15 @@ fn build(nodes: &[Node]) -> R<Scene> {
         } else {
             None
         };
+        if let Some(result) = &mut boolean_result {
+            if recovered_supports
+                .values()
+                .any(|r| r["support"] == "cylinder")
+            {
+                result["solver_quality"] = result["quality"].clone();
+                result["quality"] = json!("reconstructed");
+            }
+        }
         let mut picks = blend::Picks::collect(shape.as_ref(), patch.as_ref());
         if let Some(extra) = &support {
             extra.targets(&mut picks)?
@@ -884,6 +925,7 @@ fn build(nodes: &[Node]) -> R<Scene> {
                 patch,
                 spatial,
                 boolean_result,
+                recovered_supports,
                 shape,
                 bounds: bounds(&mesh),
                 volume: volume(&mesh),

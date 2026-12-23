@@ -3,6 +3,7 @@
 use super::*;
 use crate::workbench::spatial::{Expr, Model};
 mod curves;
+mod loft;
 mod measure;
 mod topology;
 mod wrapped;
