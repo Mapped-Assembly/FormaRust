@@ -291,7 +291,13 @@ pub(super) fn build(mut model: Model, origin: P, extent: f64, strict: bool) -> R
 
 // Sample both uses of an edge identically. Triangulate each ruled panel
 // in its monotone chart, never using display samples for STEP or volume.
-pub(super) fn mesh(s: &Boundary, n: usize, rot: [P; 3], origin: P) -> R<Mesh> {
+pub(super) fn mesh(
+    s: &Boundary,
+    n: usize,
+    rot: [P; 3],
+    origin: P,
+    curved: &mut Vec<bool>,
+) -> R<Mesh> {
     let local = |p| rot.map(|u| dot(u, sub(p, origin)));
     let mut result = vec![];
     for (f, p) in s.faces.iter().zip(&s.panels) {
@@ -340,6 +346,7 @@ pub(super) fn mesh(s: &Boundary, n: usize, rot: [P; 3], origin: P) -> R<Mesh> {
         }
         if p.chart.radius == 0. {
             planar_mesh(chains, f.surface.axis, p.forward, &seams, &mut result);
+            curved.resize(result.len(), false);
             continue;
         }
         let [a, b] = chains;
@@ -363,6 +370,7 @@ pub(super) fn mesh(s: &Boundary, n: usize, rot: [P; 3], origin: P) -> R<Mesh> {
                 }
             }
         }
+        curved.resize(result.len(), true);
     }
     Ok(result)
 }

@@ -52,8 +52,8 @@ Both paths expect grain phase 0.9431704373564571 turns and unchanged geometry
 after a glaze edit. The 80 × 50 × 3 mm plate has volume 12,000 mm³. A cyclic
 mask must leave revision 1 available for the next valid edit.
 [Benchmark inputs](../fixtures/surface-recipes/benchmarks.json) pin initial
-dimensions and comparison tolerances for #192. Independent grip authorship,
-image baselines and physical measurements remain outstanding.
+dimensions and comparison tolerances for #192. See the [acceptance bench](surface-acceptance.md)
+for the published grip reference, image comparisons and geometry checks.
 
 ## Metric face anchors
 
@@ -88,9 +88,17 @@ convergence check returns an error. Trimmed regions mask samples without
 shortening the path across a hole.
 
 References follow the owner ID and face role through dimension, pose and
-tessellation edits. A removed owner cannot be sampled. Consuming a finished
-body with a cut is conservatively rejected without a unique mapping. Clear
-the finish before changing ownership. Whole-part recipes, solver placements,
+tessellation edits. A removed owner cannot be sampled. One direct straight or annular
+detail retains the source chart. A single chain of pocket, opening and subtractive Boolean operations
+can split a finished extrusion. Keep the original owner ID. Its chart stays
+fixed in stock coordinates and covers every surviving fragment, even on
+disconnected solids. Newly exposed walls and pocket floors are neutral.
+Samples on removed material fail and removed texels have zero coverage.
+An ambiguous branch, competing recipe or entirely removed support fails
+the edit. The cutter can use any profile accepted by the Boolean solver.
+This does not add new Boolean solvers or guarantee STEP for mesh fallbacks.
+Coverage uses the output tessellation, so probes within a chord error of
+a curved cut can differ from an analytic intersection. Whole-part recipes, solver placements,
 mated solids and arbitrary profile caps have no unique supported chart.
 Invalid samples, singular endpoint frames and origins inside holes report
 errors. A full node replacement supplies its own recipe as in version 1.
@@ -194,11 +202,21 @@ contain the eight finish_tile floats followed by alpha. Holes have nine
 zeroes. Material detail uses the larger pixel dimension for filtering.
 Stencil and trim edges use point sampling.
 
-Distances are measured on rectangle and disk caps, cylinder sidewalls
-(end rims only) and rectangular affine 2 × 2 sheets with equal weights
-and straight trim segments. Each sheet sample checks the current CAD trim
-and the nearest segment in mm. A rim belongs to the face. Unsupported
-charts return an error. Use the single-layer probe for curved sheets.
+Rectangle and disk caps, cylinder sidewalls and regular
+NURBS sheets support baking. Each sheet uses a 129 × 129 grid of cumulative
+chord lengths. Bilinear interpolation follows U along the origin row and
+then V along the sample column. This approximates the quadrature probe and
+can underresolve tight bends or highly concentrated knot spans. Texture
+aspect and edge wear use the two centerline lengths. Trim membership uses
+the authored curves. Distance to a curved trim is estimated from its flattened
+segments. On periodic axes the bake follows the same nearest copy rule
+as the probe. Trim distance considers adjacent copies, and a seam alone
+does not count as a wear edge. A closed untrimmed sheet reports the largest
+finite f64 for distance to an edge. A pattern whose pitch does not tile the
+circumference can still jump at the half-turn branch of the distance field. The tessellator
+keeps each triangle's parameter coordinates, including trim vertices.
+GLB UVs come from those parameters, with normals and tangents from the
+surface derivatives at each vertex.
 
 ~~~sh
 cargo test --locked -p forma-core --lib workbench::finish
@@ -230,9 +248,12 @@ python scripts/verify-coating-study.py target/Coating-Study.html
 Select an untrimmed extrusion, choose **Detail**, edit the pattern and apply.
 A detail is a solid feature in the revision history. The pattern consumes
 its source body and inherits the stock material unless explicitly overridden.
-Clear any appearance recipe on the consumed body first. Reattach finishes
-only to supported targets. The feature's own pose applies after the source
-placement.
+Keep the recipe on the source extrusion. The original chart covers
+parallel groove floors, lands and tread crowns. Transverse risers use bare
+stock. At a step boundary the probe selects the band. Circumferential
+distance uses the original cylinder radius to preserve registration.
+A separate placement or competing recipe on the successor, two detail
+successors, or a consumed output without a live target fails explicitly.
 
 ~~~json
 {"op":"add","node":{"id":3,"feature":{"kind":"detail","body":2,
@@ -291,3 +312,91 @@ and [grip](../fixtures/surface-recipes/detail/grip.json) use 3 mm wide
 bands at 1.5 mm radial depth. Change stock radius from 12 to 15 mm.
 Check both radii against the volume of the original cylinder plus the
 signed annulus volume times the repeat count.
+
+## Portable finishes
+
+Open the single HTML file in a browser with WebGL2, workers and gzip
+DecompressionStream. Drag to orbit, scroll to zoom and move the light to see
+the grain. Release the angle slider to rebake. **Save design** keeps all
+workbench nodes and procedural recipes. **Open design** restores them, even
+after reloading the page. **Save GLB** writes the exact bytes displayed by
+Three.js GLTFLoader. Light, camera, budget and cache are session settings.
+
+The Rust `Design::finish_glb(owner, layer_id, resolution, budget)` method
+calls the same finish stack and map evaluator as the material editor.
+The layer identifies the chart. All layers on it are baked in order.
+The offline worker retains one result keyed by the complete node list,
+owner, requested resolution and budget. Camera and lighting never rebake.
+An edit during a bake queues only the latest state.
+
+* One selected owner per GLB, with one chart on a regular sheet,
+  rectangular or circular extrusion cap, or cylindrical wall. Other faces
+  receive a separate neutral stock material. Mixed chart targets on the
+  same owner and unsupported mappings fail explicitly.
+* Millimetres become metres. Right-handed Z-up becomes Y-up via (X,Z,−Y).
+  UV origin is the image's upper left. Tangent points along chart +U,
+  increasing V points down, and tangent W is −1 (+1 on the start cap).
+  Seams duplicate vertices. The sampler repeats on wrapped axes,
+  clamps on open axes and uses trilinear minification.
+* Three embedded RGBA8 PNGs carry sRGB base color with linear coverage
+  alpha, linear (1, roughness, metallic, 1), and linear tangent normal
+  (X, −Y, Z) scaled from [−1,1] to [0,1] with opaque alpha.
+* Request 16–512 pixels on the long edge. The short edge rounds to the
+  aspect ratio with a one-pixel minimum. Halve the long edge until the
+  three decoded base levels fit (12 × width × height bytes), stopping at
+  16 with an error if necessary. The budget excludes geometry, scratch
+  buffers, encoded files, mipmaps and renderer memory. Read actual size
+  and textureBytes from asset.extras. Fine grain can filter to a constant.
+* GLB retains tessellation and sampled appearance. It loses exact geometry,
+  procedural edits, other owners and simulation state. Normal detail adds
+  no displacement or contact geometry. STEP stays geometry-only.
+
+### Reproduce the offline check
+
+Use wasm-bindgen CLI 0.2.108 and a wasm32-unknown-unknown Rust target.
+From the repository root run
+
+```sh
+npm ci --prefix bindings/studio
+cargo test --locked -p forma-core --lib workbench::finish
+cargo build --locked --profile release --config 'profile.release.opt-level=1' -p forma-wasm --target wasm32-unknown-unknown
+wasm-bindgen --target web --out-dir target/optimized target/wasm32-unknown-unknown/release/forma_wasm.wasm
+node scripts/test-finish-glb.mjs target/optimized target/Portable-Finish.glb
+python scripts/html/build.py --finish-wasm target/optimized --finish fixtures/surface-recipes/portable.json --output target/Portable-Finish.html
+python -m pip install playwright psutil Pillow
+python -m playwright install chromium
+python scripts/html/verify_finish.py target/Portable-Finish.html target/Portable-Finish.glb
+```
+
+The 100 × 60 mm trimmed fixture should produce 256 × 154 at 512 KiB,
+64 × 38 at 32 KiB and an error at one byte. Changing 20° to 75° should
+change the decoded normal pixels. Reopening the saved design should
+reproduce the edited GLB byte for byte. The Node check also exercises a
+solid cap and a cylindrical seam. The offline browser check prints one
+cold navigation to Ready, edit to Ready, worker time, file sizes, the sum
+of Chromium process RSS sampled every 250 ms (shared pages can count
+multiple times), and 60 animation frame intervals while moving the light.
+
+### Reproduce the cut and periodic export checks
+
+Use the repository's matching wasm-bindgen CLI and a Rust toolchain with
+the wasm32-unknown-unknown target. The suite includes a split, a chained
+cut, an angled hole, a pocket, a cylinder sliced along a chord, a cross-bore,
+a sleeve trimmed across U and a torus periodic in U and V. The cross-bore
+uses bounded non-conic trims (exact=false) for unequal cylinder radii.
+With cadquery-ocp installed, run `python scripts/continuity/exchange.py target/cuts`
+after both exports to validate the STEP files independently.
+
+```sh
+python scripts/continuity/prepare.py target/cuts
+cargo run --locked -p forma-core --example cut_periodic -- target/cuts
+cargo build --locked --release -p forma-wasm --target wasm32-unknown-unknown
+wasm-bindgen --target web --out-dir target/web target/wasm32-unknown-unknown/release/forma_wasm.wasm
+node scripts/continuity/check.mjs target/web target/cuts
+npm ci --prefix bindings/studio
+node bindings/studio/build-finish-export.mjs target/web target/cuts/sleeve.forma.json target/cuts.html target/cuts
+```
+
+The optional last argument adds editable examples from a directory. Save
+STEP exports the full design geometry. Save GLB exports the selected finished
+part. Save design retains editable recipes and history.

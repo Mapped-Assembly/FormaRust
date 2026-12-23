@@ -80,13 +80,14 @@ fn audit(tris: &[Triangle], periodic: [bool; 2], trims: &[Trim]) -> R<(usize, us
     Ok((boundary, seam))
 }
 
+type Refined = (Mesh, Vec<[[f64; 2]; 3]>, f64, usize, usize);
 pub(super) fn refine(
     p: &Patch,
     periodic: [bool; 2],
     mut tris: Vec<Triangle>,
     tol: f64,
     trims: &[Trim],
-) -> R<(Mesh, f64, usize, usize)> {
+) -> R<Refined> {
     let mut values = BTreeMap::new();
     let mut at = |q| -> R<P> {
         let k = key(q, periodic);
@@ -140,7 +141,8 @@ pub(super) fn refine(
         }
         if marked.is_empty() {
             let (boundary, seam) = audit(&tris, periodic, trims)?;
-            return Ok((mesh, worst, boundary, seam));
+            let uv = tris.into_iter().map(|t| t.map(params)).collect();
+            return Ok((mesh, uv, worst, boundary, seam));
         }
         let mut next = vec![];
         for t in tris {

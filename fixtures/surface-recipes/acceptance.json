@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "thresholds": "benchmarks.json",
+  "tile_px": [128, 256],
+  "max_volume_error_mm3": 0.000001,
+  "max_mass_error_kg": 0.000000001,
+  "min_changed_pixels": 500,
+  "budgets": {"html_bytes": 8000000, "cold_ms": 30000, "rebuild_ms": 15000, "light_ms": 2000},
+  "supports": {
+    "armor": {"stock": "plate.json", "target":"sheet", "effect":"brush", "roughness":0.42, "view":[0,12]},
+    "pump": {"stock":"detail/engraving.json", "target":"end_cap", "effect":"brush", "roughness":0.32, "view":[-32,30]},
+    "grip": {"stock":"detail/grip.json", "target":"cylinder", "effect":"rubber", "roughness":0.74, "view":[-28,16]}
+  }
+}

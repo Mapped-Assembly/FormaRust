@@ -1,8 +1,6 @@
 //! Metric coordinates on authored supports, independent of tessellation.
 use super::{Layer, Target};
-use crate::workbench::{
-    add, cross, mul, norm, rotate, spline, unit, Design, Kind, Mate, Node, P, R,
-};
+use crate::workbench::{add, cross, mul, norm, spline, unit, Design, Kind, Mate, Node, P, R};
 use serde_json::{json, Value};
 use std::f64::consts::TAU;
 
@@ -134,13 +132,20 @@ pub(super) fn frame(nodes: &[Node], node: &Node, layer: &Layer, q: Uv) -> R<Fram
                 .iter()
                 .find(|n| n.id == *profile)
                 .ok_or("Deleted finish profile")?;
+            let history = super::cut::History::new(nodes, node)?;
+            let relief = |t, length| {
+                history
+                    .detail()
+                    .map_or(Ok(0.), |p| p.displacement(t, length))
+            };
             if layer.target == Target::Cylinder {
                 let Kind::Circle { x, y, radius } = sketch.feature else {
                     return Err("Unresolved cylindrical support".into());
                 };
                 let (sn, cs) = (TAU * s).sin_cos();
+                let outer = radius + relief(t * height, *height)?;
                 return Ok(Frame {
-                    point: [x + radius * cs, y + radius * sn, height * t],
+                    point: [x + outer * cs, y + outer * sn, height * t],
                     u: [-sn, cs, 0.],
                     normal: [cs, sn, 0.],
                     mm: [TAU * radius * offset(ds, true), height * dt],
@@ -170,6 +175,11 @@ pub(super) fn frame(nodes: &[Node], node: &Node, layer: &Layer, q: Uv) -> R<Fram
                 _ => return Err("Unsupported finish cap profile".into()),
             };
             let sign = if z == 0. { -1. } else { 1. };
+            let z = if z > 0. && matches!(sketch.feature, Kind::Rectangle { .. }) {
+                z + relief(s * w, w)?
+            } else {
+                z
+            };
             Ok(Frame {
                 point: [x + w * (s - 0.5), y + h * (t - 0.5), z],
                 u: [1., 0., 0.],
@@ -179,6 +189,19 @@ pub(super) fn frame(nodes: &[Node], node: &Node, layer: &Layer, q: Uv) -> R<Fram
         }
         _ => Err("Unresolved finish support".into()),
     }
+}
+
+pub(super) fn probe(nodes: &[Node], node: &Node, layer: &Layer, q: Uv) -> R<Frame> {
+    let mut f = frame(nodes, node, layer, q)?;
+    if super::cut::Coverage::for_design(nodes, node, layer.target)?.is_some_and(|c| !c.contains(q))
+    {
+        return Err("Finish sample clipped by cut".into());
+    }
+    let history = super::cut::History::new(nodes, node)?;
+    f.point = history.world(f.point);
+    f.normal = history.direction(f.normal);
+    f.u = history.direction(f.u);
+    Ok(f)
 }
 
 pub(super) fn validate(nodes: &[Node], node: &Node, layer: &Layer) -> R<()> {
@@ -198,14 +221,12 @@ impl Design {
             .as_ref()
             .and_then(|r| r.layers.iter().find(|l| l.id == id))
             .ok_or("Unknown finish layer")?;
-        let f = frame(&self.nodes, node, layer, [u, v])?;
+        let f = probe(&self.nodes, node, layer, [u, v])?;
         let (sn, cs) = layer.angle_deg.to_radians().sin_cos();
         let tangent = add(mul(f.u, cs), mul(cross(f.normal, f.u), sn));
         let distance = cs * f.mm[0] + sn * f.mm[1];
         let turns = distance / layer.pitch_mm + self.finish_phase(owner, id)?;
-        let pose = node.pose;
-        let point = add(rotate(f.point, pose), [pose.x, pose.y, pose.z]);
-        let result: Value = json!({"point_mm":point,"normal":rotate(f.normal,pose),"tangent":rotate(tangent,pose),"offset_mm":f.mm,"distance_mm":distance,"turns":turns,"phase":turns.rem_euclid(1.)});
+        let result: Value = json!({"point_mm":f.point,"normal":f.normal,"tangent":tangent,"offset_mm":f.mm,"distance_mm":distance,"turns":turns,"phase":turns.rem_euclid(1.)});
         Ok(result.to_string())
     }
 }
@@ -256,6 +277,47 @@ mod tests {
             let dist = |u| sample(&d, 2, u, 0.5)["distance_mm"].as_f64().unwrap();
             near(dist(u) - dist(1. - u), 2.);
             near(dist(1.), dist(0.));
+        }
+    }
+
+    #[test]
+    fn cut_preserves_both_fragments_in_the_transformed_stock_frame() {
+        let mut j: Value = serde_json::from_str(BRUSH).unwrap();
+        j["nodes"].as_array_mut().unwrap().extend([
+            json!({"id":3,"feature":{"kind":"rectangle","x":0,"y":0,"width":4,"height":60}}),
+            json!({"id":4,"feature":{"kind":"extrude","profile":3,"height":5},"pose":{"z":-1}}),
+            json!({"id":5,"feature":{"kind":"boolean","left":2,"right":4,"mode":"cut","exact":true},"pose":{"yaw":90,"x":8}})
+        ]);
+        let doc = load(&j);
+        for (u, y) in [(0.1, -32.), (0.9, 32.)] {
+            let p = sample(&doc, 2, u, 0.5);
+            near(p["point_mm"][0].as_f64().unwrap(), 8.);
+            near(p["point_mm"][1].as_f64().unwrap(), y);
+        }
+        assert!(doc
+            .finish_sample(2, "grain", 0.5, 0.5)
+            .unwrap_err()
+            .contains("clipped"));
+        assert!(doc.finish_glb(2, "grain", 32, 65536).is_ok());
+    }
+
+    #[test]
+    fn torus_wraps_both_baked_axes() {
+        let mut t: Value = serde_json::from_str(include_str!(
+            "../../../../../fixtures/surface177/torus.json"
+        ))
+        .unwrap();
+        let plate: Value = serde_json::from_str(PLATE).unwrap();
+        t["nodes"][0]["finish"] = plate["nodes"][0]["finish"].clone();
+        let d = load(&json!({"op":"load","nodes":t["nodes"]}));
+        let at = |u, v| d.finish_stack(1, "grain", u, v).unwrap();
+        assert_eq!(at(0., 0.1), at(1., 0.1));
+        assert_eq!(at(0.25, 0.), at(0.25, 1.));
+        let glb = d.finish_glb(1, "grain", 32, 65536).unwrap();
+        let len = u32::from_le_bytes(glb[12..16].try_into().unwrap()) as usize;
+        let header: Value = serde_json::from_slice(&glb[20..20 + len]).unwrap();
+        for axis in ["wrapS", "wrapT"] {
+            assert_eq!(header["samplers"][0][axis], 10497);
         }
     }
 
@@ -317,10 +379,11 @@ mod tests {
         let mut d = Design::default();
         d.edit(0, BRUSH, false).unwrap();
         let split = r#"{"op":"add","node":{"id":3,"feature":{"kind":"opening","body":2,"x":0,"y":0,"width":4,"height":4}}}"#;
+        d.edit(1, split, false).unwrap();
         assert!(d
-            .edit(1, split, false)
+            .finish_sample(2, "grain", 0.5, 0.5)
             .unwrap_err()
-            .contains("Unresolved finish"));
-        assert!(d.finish_sample(2, "grain", 0.5, 0.5).is_ok());
+            .contains("clipped"));
+        assert!(d.finish_sample(2, "grain", 0.6, 0.5).is_ok());
     }
 }

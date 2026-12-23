@@ -1,0 +1,62 @@
+"""Build reproducible subtractive and periodic cases for Rust and browser runs."""
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parents[2] / "fixtures"
+
+
+def fixture(name: str) -> list[dict[str, Any]]:
+    """Read a workbench feature list without changing the original fixture."""
+    return json.loads((ROOT / (name + ".json")).read_text())["nodes"]
+
+
+def stock(cylinder: bool = False) -> list[dict[str, Any]]:
+    """Return one finished stock extrusion with a single chart."""
+    nodes = fixture("surface-recipes/brush")
+    if cylinder:
+        nodes[0]["feature"] = dict(kind="circle", radius=20, x=0, y=0)
+        nodes[1]["feature"]["height"] = 42
+        for layer in nodes[1]["finish"]["layers"]:
+            layer.update(target="cylinder", origin_uv=[0,.5], angle_deg=90)
+    return nodes
+
+
+def subtract(nodes: list[dict[str, Any]], profile: dict[str, Any], height: float,
+             **pose: float) -> list[dict[str, Any]]:
+    """Append an arbitrary extrusion cutter to the preceding result."""
+    i = len(nodes)+1
+    return nodes + [
+        dict(id=i,feature=profile),
+        dict(id=i+1,feature=dict(kind="extrude",profile=i,height=height),pose=pose),
+        dict(id=i+2,feature=dict(kind="boolean",left=i-1,right=i+1,mode="cut",exact=True))]
+
+
+def main(folder: Path) -> None:
+    """Generate named editable files shared by both hosts."""
+    folder.mkdir(parents=True,exist_ok=True)
+    cases = {}
+    slot = dict(kind="rectangle",x=0,y=0,width=5,height=65)
+    disk = dict(kind="circle",x=0,y=0,radius=6)
+    cases["split"] = subtract(stock(),slot,8,z=-2)
+    first = subtract(stock(),disk,9,x=-19,z=-3)
+    cases["chain"] = subtract(first,dict(slot,width=8,height=27),6,x=15,z=-2,yaw=32)
+    cases["tilted"] = subtract(stock(),disk,30,z=-10,pitch=30)
+    cases["pocket"] = stock()+[dict(id=3,feature=dict(kind="pocket",body=2,width=20,height=10,x=0,y=0,depth=1))]
+    cases["barrel"] = subtract(stock(True),dict(slot,width=20),60,x=21,z=-5)
+    cases["crossbore"] = subtract(stock(True),disk,60,x=-30,z=21,pitch=90)
+    # Unequal perpendicular cylinders need a bounded non-conic trim.
+    cases["crossbore"][-1]["feature"]["exact"] = False
+    for name in ("sleeve","torus"):
+        nodes = fixture("surface177/"+name)
+        recipe = fixture("surface-recipes/plate")[0]["finish"]
+        recipe["layers"][0].update(origin_uv=[0,.1],pitch_mm=4,angle_deg=90)
+        nodes[0]["finish"] = recipe
+        cases[name] = nodes
+    for name,nodes in cases.items():
+        (folder/(name+".forma.json")).write_text(json.dumps(dict(version=1,nodes=nodes),indent=2)+"\n")
+
+
+if __name__ == "__main__":
+    main(Path(sys.argv[1]))

@@ -175,6 +175,10 @@ struct Node {
 }
 #[derive(Serialize)]
 struct Body {
+    // Face-aligned support flags for cut finish transfer. A flat chord
+    // can have every vertex on the original cylinder.
+    #[serde(skip)]
+    curved: Vec<bool>,
     #[serde(skip)]
     support: Option<blend::SupportSet>,
     #[serde(skip)]
@@ -301,6 +305,7 @@ fn build(nodes: &[Node]) -> R<Scene> {
         let mut patch = None;
         let mut program = None;
         let mut frame = BASIS;
+        let mut curved = vec![];
         let mut mesh = match &node.feature {
             Kind::Assembly { .. } => {
                 if nodes.last().map(|n| n.id) != Some(id) {
@@ -429,7 +434,7 @@ fn build(nodes: &[Node]) -> R<Scene> {
                     tool.origin[2] = hi[2] - depth;
                     if a.compatible(&tool) {
                         let solid = a.boolean(&tool, Mode::Cut)?;
-                        let m = solid.mesh()?;
+                        let m = solid.mesh_with_curves(&mut curved)?;
                         shape = Some(solid);
                         m
                     } else {
@@ -608,13 +613,17 @@ fn build(nodes: &[Node]) -> R<Scene> {
                                         e
                                     }
                                 })?;
-                                let m = solid.mesh()?;
+                                let m = solid.mesh_with_curves(&mut curved)?;
                                 shape = Some(solid);
                                 m
                             }
                             _ => match spatial::boolean(a, b, *mode, *exact) {
                                 Ok(s) => {
-                                    let m = s.mesh(24)?;
+                                    let m = if matches!(mode, Mode::Cut) {
+                                        s.mesh_with_curves(24, &mut curved)?
+                                    } else {
+                                        s.mesh(24)?
+                                    };
                                     spatial = Some(s);
                                     m
                                 }
@@ -769,6 +778,7 @@ fn build(nodes: &[Node]) -> R<Scene> {
         bodies.insert(
             id,
             Body {
+                curved,
                 id,
                 support,
                 blend_edges: picks.segments,

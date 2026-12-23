@@ -1,5 +1,6 @@
 //! Versioned appearance data. Geometry edits remain explicit CAD features.
 mod anchor;
+mod cut;
 mod material;
 use super::{Kind, Node, Scene, R};
 use serde::{Deserialize, Serialize};
@@ -106,14 +107,22 @@ pub(super) fn validate(nodes: &[Node]) -> R<()> {
 pub(super) fn check_owners(nodes: &[Node], scene: &Scene) -> R<()> {
     for n in nodes {
         let Some(recipe) = &n.finish else { continue };
-        if !matches!(n.feature, Kind::Surface { .. }) && !scene.bodies.iter().any(|b| b.id == n.id)
+        let history = cut::History::new(nodes, n)?;
+        let live = history.live();
+        if !matches!(n.feature, Kind::Surface { .. })
+            && !scene.bodies.iter().any(|b| b.id == live.id)
         {
             return Err(format!(
                 "Unresolved finish target {}: removed or split support. Clear the finish and select one output face.",
                 n.id
             ));
         }
+        let mut checked = Vec::new();
         for layer in &recipe.layers {
+            if history.cut() && !checked.contains(&layer.target) {
+                cut::Coverage::new(nodes, &history, layer.target, scene)?;
+                checked.push(layer.target);
+            }
             if layer.origin_uv.is_some() || layer.target == Target::Cylinder {
                 anchor::validate(nodes, n, layer)?;
             }

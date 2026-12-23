@@ -89,7 +89,7 @@ impl Trim {
     }
 }
 impl Surface {
-    pub(super) fn wrap(&self, mut q: U) -> U {
+    pub(in crate::workbench) fn wrap(&self, mut q: U) -> U {
         for (x, axis) in q.iter_mut().zip([&self.u, &self.v]) {
             *x = if axis.periodic {
                 x.rem_euclid(1.)
@@ -107,7 +107,7 @@ impl Surface {
             })
         })
     }
-    pub(super) fn flatten(&self, p: &Patch) -> R<Vec<Trim>> {
+    pub(in crate::workbench) fn flatten(&self, p: &Patch) -> R<Vec<Trim>> {
         if self.trims.len() > 12 || self.trims.iter().map(|t| t.points.len()).sum::<usize>() > 128 {
             return Err(BUDGET.into());
         }

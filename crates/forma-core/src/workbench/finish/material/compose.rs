@@ -1,8 +1,9 @@
 //! Ordered appearance layers in metric face coordinates.
+mod export;
+mod metric;
 use super::{Channels, Design, Layer, R};
 use crate::workbench::{
-    dot,
-    finish::{anchor, Target},
+    finish::{anchor, cut, Target},
     norm, sub, unit, Kind, Node,
 };
 use serde::{Deserialize, Serialize};
@@ -83,6 +84,8 @@ struct Face<'a> {
     target: Target,
     size: Pair,
     disk: bool,
+    coverage: Option<cut::Coverage>,
+    metric: Option<metric::Metric>,
     layers: Vec<(&'a Layer, f64, Option<usize>)>,
 }
 
@@ -101,6 +104,7 @@ impl Design {
             .ok_or("Missing layer")?;
         let target = selected.target;
         let mut disk = false;
+        let mut metric = None;
         let size = match &node.feature {
             Kind::Extrude { profile, height } => {
                 anchor::validate(&self.nodes, node, selected)?;
@@ -122,27 +126,10 @@ impl Design {
                 }
             }
             Kind::Surface { surface: s } => {
-                let n = &s.net;
-                let p = |a: [f64; 4]| [a[0], a[1], a[2]];
-                if n.len() != 2
-                    || n[0].len() != 2
-                    || s.trims
-                        .iter()
-                        .any(|t| t.handles.iter().any(Option::is_some))
-                    || n.iter().flatten().any(|a| a[3] != n[0][0][3])
-                {
-                    return Err("Stack requires an affine sheet with straight trims".into());
-                }
-                let u = sub(p(n[1][0]), p(n[0][0]));
-                let v = sub(p(n[0][1]), p(n[0][0]));
-                if norm(u) < 1e-9
-                    || norm(v) < 1e-9
-                    || dot(unit(u), unit(v)).abs() > 1e-10
-                    || norm(sub(sub(p(n[1][1]), p(n[0][1])), u)) > 1e-8
-                {
-                    return Err("Stack requires rectangular metric axes".into());
-                }
-                [norm(u), norm(v)]
+                let grid = metric::Metric::new(s)?;
+                let dimensions = grid.size();
+                metric = Some(grid);
+                dimensions
             }
             _ => return Err("Unsupported stack target".into()),
         };
@@ -165,6 +152,8 @@ impl Design {
             target,
             size,
             disk,
+            coverage: cut::Coverage::for_design(&self.nodes, node, target)?,
+            metric,
             layers,
         })
     }
@@ -208,6 +197,9 @@ impl Design {
 impl Face<'_> {
     fn edge(&self, [u, v]: Pair) -> Option<f64> {
         let [w, h] = self.size;
+        if self.coverage.as_ref().is_some_and(|c| !c.contains([u, v])) {
+            return None;
+        }
         if self.disk {
             let d = (0.5 - (u - 0.5).hypot(v - 0.5)) * w;
             return (d >= 0.).then_some(d);
@@ -221,14 +213,7 @@ impl Face<'_> {
             if s.cut([u, v]) {
                 return None;
             }
-            for t in &s.trims {
-                for (a, b) in t.points.iter().zip(t.points.iter().cycle().skip(1)) {
-                    let (x, y) = ((u - a[0]) * w, (v - a[1]) * h);
-                    let (i, j) = ((b[0] - a[0]) * w, (b[1] - a[1]) * h);
-                    let k = ((x * i + y * j) / (i * i + j * j)).clamp(0., 1.);
-                    d = d.min((x - k * i).hypot(y - k * j));
-                }
-            }
+            return Some(self.metric.as_ref()?.edge([u, v], self.size));
         }
         Some(d)
     }
@@ -249,16 +234,20 @@ impl Face<'_> {
             if self.target == Target::Cylinder {
                 x = (x + 0.5).rem_euclid(1.) - 0.5;
             }
-            let mm = [
-                x * self.size[0],
-                (q[1] - v)
-                    * self.size[1]
-                    * if self.target == Target::StartCap {
-                        -1.
-                    } else {
-                        1.
-                    },
-            ];
+            let mm = if let Some(grid) = &self.metric {
+                grid.offset([u, v], q)
+            } else {
+                [
+                    x * self.size[0],
+                    (q[1] - v)
+                        * self.size[1]
+                        * if self.target == Target::StartCap {
+                            -1.
+                        } else {
+                            1.
+                        },
+                ]
+            };
             let a = l
                 .coating
                 .as_ref()

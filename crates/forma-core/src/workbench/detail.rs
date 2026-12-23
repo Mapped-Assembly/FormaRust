@@ -55,6 +55,20 @@ impl Pattern {
         spans.push((last, length, false));
         Ok(spans)
     }
+    // Follow an authored chart onto parallel floors and tread crowns.
+    // Vertical risers have no unique coordinate in that chart.
+    pub(super) fn displacement(&self, t: f64, length: f64) -> R<f64> {
+        for (a, b, band) in self.spans(length)? {
+            if band && (a..=b).contains(&t) {
+                return Ok(if matches!(self.direction, Direction::Cut) {
+                    -self.depth_mm
+                } else {
+                    self.depth_mm
+                });
+            }
+        }
+        Ok(0.)
+    }
     pub(super) fn build(&self, nodes: &[Node], parent: &Body) -> R<Solid> {
         let feature = |id| nodes.iter().find(|n| n.id == id).map(|n| &n.feature);
         let Some(Kind::Extrude { profile, height }) = feature(parent.id) else {

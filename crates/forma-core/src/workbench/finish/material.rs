@@ -1,7 +1,7 @@
 //! Appearance-only, band-limited surface signals. Distances and heights are in mm.
 mod compose;
 use super::{anchor, Effect, Layer};
-use crate::workbench::{add, cross, mul, rotate, unit, Design, P, R};
+use crate::workbench::{add, cross, mul, unit, Design, P, R};
 pub(super) use compose::Coating;
 use serde::Serialize;
 use std::f64::consts::TAU;
@@ -128,17 +128,17 @@ impl Design {
             .as_ref()
             .and_then(|r| r.layers.iter().find(|l| l.id == id))
             .ok_or("Missing layer")?;
-        let frame = anchor::frame(&self.nodes, node, layer, [u, v])?;
+        let frame = anchor::probe(&self.nodes, node, layer, [u, v])?;
         let material = layer.channels(phase, frame.mm, footprint);
         let [x, y, z] = material.normal_ts;
-        let normal = rotate(
-            add(
-                mul(frame.normal, z),
-                add(mul(frame.u, x), mul(cross(frame.normal, frame.u), y)),
-            ),
-            node.pose,
+        let normal = add(
+            mul(frame.normal, z),
+            add(mul(frame.u, x), mul(cross(frame.normal, frame.u), y)),
         );
-        Ok(serde_json::json!({"channels":material,"normal_world":normal,"point_mm":add(rotate(frame.point,node.pose),[node.pose.x,node.pose.y,node.pose.z])}).to_string())
+        Ok(
+            serde_json::json!({"channels":material,"normal_world":normal,"point_mm":frame.point})
+                .to_string(),
+        )
     }
 
     /// Pixel centers on a local tangent coupon, +U right, +V up. Eight floats per pixel.
