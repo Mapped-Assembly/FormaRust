@@ -245,12 +245,22 @@ The resulting graph contains a vertical inside edge and a horizontal
 one. The solver uses oriented incident panels to distinguish reflex
 turns from convex turns. It checks that both half-edges cover their
 shared segment. The two end planes of each reflex edge are recovered
-from the vertex masks. Each end must have three incident supports,
-with one reflex edge and two convex neighbors. The graph requires
+from the vertex masks. Each end must have three incident supports.
+Isolated reflex edges retain a constant radius between rolling rims.
+The graph requires
 one boundary loop per support, positive clearance and consistent
 winding. Coplanar splits and contact with a remote plane can cause
 conservative rejection. The independent volume check subtracts the
 corner octants, rim sweeps and integrated cubic shoulders.
+
+The notch and plinth exercise three and two inside edges meeting at
+a vertex, respectively. Three inside edges meet on an inward-facing
+sphere. At a mixed vertex the two edges of the same kind approach the
+junction radius. The third edge keeps its own radius at that end.
+A rational quarter turn joins them. For connected inside networks this
+requires the end plane to be perpendicular to both sides of the third
+edge. The reference volumes integrate signed spherical octants, sweeps
+and cubic shoulders. Both fixtures have 21 edge and 14 vertex controls.
 
 Duo exercises a 60-edge tapered wrench. The stored reference volume
 comes from the earlier dense STEP export. The test independently

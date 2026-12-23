@@ -162,8 +162,8 @@ impl Pair {
 impl Grid {
     pub(super) fn targets(&self, p: &Pair, s: &Solid, picks: &mut Picks) {
         let key = format!(
-            "grid/{}/{:?}/{:?}/{:?}/{:?}",
-            p.sign, p.ids, self.ids, p.owners, self.other.owners
+            "grid/{:?}/{}/{:?}/{:?}/{:?}/{:?}",
+            p.sweep, p.sign, p.ids, self.ids, p.owners, self.other.owners
         );
         for (i, path) in p.paths.iter().chain(&self.other.paths).enumerate() {
             let points: Vec<_> = path.iter().map(|&q| s.world(q)).collect();

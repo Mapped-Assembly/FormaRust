@@ -20,7 +20,7 @@ from OCP.TopExp import TopExp_Explorer
 from OCP.TopoDS import TopoDS
 from OCP.gp import gp_Pnt, gp_Vec
 
-CASES = ("cross-crest", "cross-valley", "terrace", "duo", "boss", "variable", "bore", "junction", "corner", "rail",
+CASES = ("notch", "plinth", "cross-crest", "cross-valley", "terrace", "duo", "boss", "variable", "bore", "junction", "corner", "rail",
          "oblique", "ring-chain", "rail-chain", "ridge", "valley",
          "network", "mixed", "pyramid", "tapered-l", "three-roofs", "crown", "trough", "tee", "cross", "passage",
          "equal-tee", "equal-cross", "angled-tee", "reentrant", "asymmetric", "loop", "split")
@@ -407,10 +407,63 @@ def terrace_volume() -> float:
     return total
 
 
+def joined_volume(name: str) -> float:
+    """Integrate signed octants, quarter-turn saddles and cubic strip sections."""
+    if name == "notch":
+        points = [(0,0,0),(40,0,0),(40,16,14),(40,32,0),(40,32,14),(20,32,14),
+                  (0,32,0),(20,16,14),(20,32,26),(20,16,26),(0,32,26),
+                  (0,0,26),(40,0,26),(40,16,26)]
+        keys = "49.43.a2.46.86.94.4c.b0.114.130.10c.109.103.122"
+        inside = {(2,7),(5,7),(7,9)}
+        total = 40*32*26-20*16*12
+    else:
+        points = [(0,32,0),(0,0,0),(0,0,14),(0,32,14),(40,0,0),(40,0,14),
+                  (40,16,14),(40,32,0),(20,32,14),(20,16,14),(40,16,26),
+                  (20,16,26),(40,32,26),(20,32,26)]
+        keys = "49.43.83.89.46.86.94.4c.a8.b0.114.130.10c.128"
+        inside = {(6,9),(8,9)}
+        total = 40*32*14+20*16*12
+    masks = [int(k, 16) for k in keys.split(".")]
+    edges = []
+    for i in range(9):
+        for j in range(i):
+            pair = tuple(k for k,m in enumerate(masks) if m & (1<<i) and m & (1<<j))
+            if len(pair) == 2:
+                edges.append(pair)
+    assert len(edges) == 21
+    loss = 1-math.pi/4
+    ends = {}
+    for i in range(14):
+        adjacent = [e for e in edges if i in e]
+        count = sum(e in inside for e in adjacent)
+        sign = 1 if count < 2 else -1
+        r = 1.5+.25*(i%2)
+        if count in (0,3):
+            total -= sign*(1-math.pi/6)*r**3
+            for e in adjacent:
+                ends[i,e] = (r,r)
+        else:
+            carrier, = (e for e in adjacent if (e in inside) == (count == 1))
+            b = 1.5+.25*(edges.index(carrier)%3)
+            total += sign*(loss*b*b*r-math.pi/2*(b*loss*r*r+(5/6-math.pi/4)*r**3))
+            for e in adjacent:
+                ends[i,e] = (r,b) if e == carrier else (b,r)
+    for k,e in enumerate(edges):
+        u,v = e
+        (left,a),(right,b) = ends[u,e],ends[v,e]
+        length = math.dist(points[u],points[v])-left-right
+        r = 1.5+.25*(k%3)
+        mean = r*r+(r*(a+b-2*r)+13*((a-r)**2+(b-r)**2)/35)/3
+        total += (1 if e in inside else -1)*loss*length*mean
+    return total
+
+
 def volume(name: str) -> float:
     """Integrate the removed or added quarter-round sections analytically."""
     if name in ("cross-crest", "cross-valley"):
         return grid_volume(1 if name == "cross-valley" else -1)
+    if name in ("notch","plinth"):
+        return joined_volume(name)
     if name == "terrace":
         return terrace_volume()
     if name == "duo":
@@ -537,6 +590,30 @@ def check(path: Path, name: str) -> dict[str, Any]:
                     errors.append(abs(section_radius(*(face.Value(u, j/8) for u in (0., .5, 1.)))-3))
                 if face.VDegree() == 2:
                     errors.append(abs(section_radius(*(face.Value(j/8, v) for v in (0., .5, 1.)))-5))
+    elif name in ("notch", "plinth"):
+        planes = [s.Plane() for s in surfaces if s.GetType() == GeomAbs_Plane]
+        balls = [s.Sphere() for s in surfaces if s.GetType() == GeomAbs_Sphere]
+        assert (len(planes), len(balls), len(splines)) == (9, 11, 66)
+        if name == "notch":
+            center = gp_Pnt(21.75, 17.75, 15.75)
+            errors.append(min(ball.Location().Distance(center) for ball in balls))
+        for saddle, vertex in zip(splines[:3], (2,5,9) if name == "notch" else (6,8,9), strict=True):
+            for i in range(9):
+                radius = section_radius(*(saddle.Value(u, i/8) for u in (0., .5, 1.)))
+                errors.append(abs(radius-(1.5+.25*(vertex%2))))
+        for k in range(21):
+            strips = splines[3+3*k:6+3*k]
+            assert [s.UDegree() for s in strips] == [3,1,3]
+            for strip in strips:
+                for v in (0., 1.):
+                    plane = min(planes, key=lambda p: sum(p.Distance(strip.Value(t,v)) for t in (0., .5, 1.)))
+                    for i in range(9):
+                        point, normal = sample(strip,i/8,v)
+                        errors.append(plane.Distance(point))
+                        tangency.append(normal.Crossed(gp_Vec(plane.Axis().Direction())).Magnitude())
+            for i in range(9):
+                radius = section_radius(*(strips[1].Value(i/8,v) for v in (0., .5, 1.)))
+                errors.append(abs(radius-(1.5+.25*(k%3))))
     elif name in ("mixed", "pyramid", "tapered-l", "duo", "terrace"):
         planes = [s.Plane() for s in surfaces if s.GetType() == GeomAbs_Plane]
         balls = [s.Sphere() for s in surfaces if s.GetType() == GeomAbs_Sphere]

@@ -25,6 +25,8 @@ fn binding(doc: &Design) -> String {
 fn closed_sewn_rims_corners_and_rails() {
     for name in [
         "terrace",
+        "notch",
+        "plinth",
         "duo",
         "cross-crest",
         "cross-valley",
@@ -86,7 +88,14 @@ fn closed_sewn_rims_corners_and_rails() {
             step.contains("SPHERICAL_SURFACE"),
             matches!(
                 name,
-                "corner" | "oblique" | "network" | "tapered-l" | "terrace" | "duo"
+                "corner"
+                    | "oblique"
+                    | "network"
+                    | "tapered-l"
+                    | "terrace"
+                    | "duo"
+                    | "notch"
+                    | "plinth"
             )
         );
         let mut restored = Design::default();
@@ -688,4 +697,24 @@ fn terrace_has_independent_horizontal_and_vertical_reflex_edges() {
         .unwrap_err()
         .contains("Network edge"));
     assert_eq!(doc.step().unwrap(), valid);
+}
+
+#[test]
+fn joined_inside_edges_regenerate_and_reject_overlapping_setbacks() {
+    for (name, vertex) in [("notch", 7), ("plinth", 9)] {
+        let mut doc = Design::default();
+        load(&mut doc, fixture(name)).unwrap();
+        let key = binding(&doc);
+        let before = doc.step().unwrap();
+        let mut nodes = saved(&doc);
+        nodes[5]["feature"]["network_radii"]["vertices"][vertex] = json!(1.9);
+        load(&mut doc, nodes).unwrap();
+        assert_eq!(binding(&doc), key);
+        let changed = doc.step().unwrap();
+        assert_ne!(before, changed);
+        let mut nodes = saved(&doc);
+        nodes[5]["feature"]["network_radii"]["vertices"][vertex] = json!(30);
+        assert!(load(&mut doc, nodes).is_err());
+        assert_eq!(doc.step().unwrap(), changed);
+    }
 }

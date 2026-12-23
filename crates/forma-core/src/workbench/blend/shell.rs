@@ -13,6 +13,7 @@ pub(crate) enum Support {
         radius: f64,
         axis: P,
         reference: P,
+        inward: bool,
     },
 }
 pub(crate) struct Piece {
@@ -126,12 +127,21 @@ impl Shell {
         self.0.push(Piece {
             edges,
             support: Support::Sphere {
+                inward: false,
                 center,
                 radius,
                 axis,
                 reference,
             },
         })
+    }
+    pub(super) fn inward_corner(&mut self, center: P, radius: f64, normals: [P; 3]) {
+        self.spherical_corner(center, normals.map(|n| mul(n, -1.)), radius);
+        let piece = self.0.last_mut().unwrap();
+        reverse(&mut piece.edges);
+        if let Support::Sphere { inward, .. } = &mut piece.support {
+            *inward = true
+        }
     }
     pub(super) fn mesh(&self, stock: &Solid) -> R<Mesh> {
         let mut mesh = vec![];

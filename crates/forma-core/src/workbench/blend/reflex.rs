@@ -278,7 +278,7 @@ impl Loft {
             return None;
         }
         let mut inside = vec![];
-        let mut occupied = BTreeSet::new();
+
         for (u, &(p, mask)) in points.iter().enumerate() {
             let neighbors: Vec<_> = links
                 .iter()
@@ -338,7 +338,6 @@ impl Loft {
                     for at in [u, v] {
                         let cap = points[at].1 & !pair;
                         if cap.count_ones() != 1
-                            || !occupied.insert(at)
                             || dot(dir, planes[cap.trailing_zeros() as usize].0).abs() < 0.5
                         {
                             return None;
@@ -367,5 +366,119 @@ impl Loft {
                 inside,
             }),
         })
+    }
+}
+
+// Treat the two majority-sign edges as rims and the remaining edge as
+// their carrier. Reversing all three signs gives the complementary saddle.
+// In a normal end plane both seams are circular, so a shoulder can meet
+// another saddle or an inward ball at the far end without a degree change.
+impl Loft {
+    pub(super) fn shared(&self) -> bool {
+        self.inside.iter().enumerate().any(|(i, e)| {
+            self.inside[..i]
+                .iter()
+                .any(|f| e.iter().any(|v| f.contains(v)))
+        })
+    }
+}
+impl network::Network {
+    pub(super) fn joined_corners(
+        &self,
+        law: &NetworkRadii,
+        shell: &mut Shell,
+        faces: &mut [Vec<Rail>],
+        centers: &mut [BTreeMap<u32, P>],
+    ) -> R<BTreeSet<(usize, u32)>> {
+        let Some(graph) = self.loft.as_ref() else {
+            return Ok(BTreeSet::new());
+        };
+        let mut carriers = BTreeSet::new();
+        for (id, &mask) in graph.masks.iter().enumerate() {
+            let inner: Vec<_> = graph
+                .inside
+                .iter()
+                .filter(|e| e.contains(&id))
+                .map(|&[a, b]| graph.masks[a] & graph.masks[b])
+                .collect();
+            if inner.is_empty() {
+                continue;
+            }
+            let error = |why: &str| format!("Junction {}: {why}", id + 1);
+            let p = self.vertices[id];
+            let r = law.vertices[id];
+            let ids: Vec<_> = (0..self.planes.len())
+                .filter(|i| mask & (1 << i) != 0)
+                .collect();
+            let &[a, b, c] = ids.as_slice() else {
+                return Err(error("Expected three supports"));
+            };
+            if inner.len() == 3 {
+                let normals = [a, b, c].map(|i| self.planes[i].0);
+                let [x, y, z] = normals;
+                let det = dot(x, cross(y, z));
+                if det.abs() < EPS {
+                    return Err(error("Singular inward corner"));
+                }
+                let shift = mul(add(add(cross(x, y), cross(y, z)), cross(z, x)), r / det);
+                if norm(shift) >= graph.clearance * 0.5 {
+                    return Err(error("Inward ball exceeds clearance"));
+                }
+                let center = add(p, shift);
+                for edge in inner {
+                    centers[id].insert(edge, center);
+                }
+                shell.inward_corner(center, r, normals);
+                continue;
+            }
+            let sign = if inner.len() == 1 { 1. } else { -1. };
+            let pair = if inner.len() == 1 {
+                inner[0]
+            } else {
+                inner[0] ^ inner[1]
+            };
+            let (a, b, c) = (
+                pair.trailing_zeros() as usize,
+                31 - pair.leading_zeros() as usize,
+                (mask & !pair).trailing_zeros() as usize,
+            );
+            let [x, y, z] = [a, b, c].map(|i| self.planes[i].0);
+            if dot(x, z).abs() > 1e-10 || dot(y, z).abs() > 1e-10 {
+                return Err(error("A shared saddle requires a normal end plane"));
+            }
+            let k = self
+                .edges
+                .iter()
+                .position(|&(u, v)| self.mask(u) & self.mask(v) == pair)
+                .ok_or_else(|| error("Missing carrier"))?;
+            let big = law.edges[k];
+            let origin = add(p, mul(add(x, y), sign * big / (1. + dot(x, y))));
+            let center = sub(origin, mul(z, sign * r));
+            let ring = |q, r| corner::circle(q, r, mul(x, -sign), mul(y, -sign));
+            let mut middle = ring(origin, big);
+            for q in &mut middle {
+                q[3] *= W
+            }
+            let cap = ring(origin, big + r);
+            let net = vec![ring(center, big), middle, cap.clone()];
+            if net
+                .iter()
+                .flatten()
+                .any(|&q| norm(sub(xyz(q), p)) >= graph.clearance * 0.5)
+            {
+                return Err(error("Saddle exceeds local clearance"));
+            }
+            shell.patch(net, add(unit(add(x, y)), z));
+            faces[c].push(cap);
+            centers[id].insert(pair, center);
+            carriers.insert((id, pair));
+            for j in [a, b] {
+                centers[id].insert(
+                    1 << j | 1 << c,
+                    sub(center, mul(self.planes[j].0, sign * (big + r))),
+                );
+            }
+        }
+        Ok(carriers)
     }
 }

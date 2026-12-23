@@ -4,7 +4,7 @@
 use super::*;
 mod grid;
 const BAD: &str = "Trim splits, becomes tangent or leaves the support";
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 enum Sweep {
     Linear(usize),
     Radial,

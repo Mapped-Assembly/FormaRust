@@ -95,6 +95,7 @@ pub(super) fn emit(
                 radius,
                 axis,
                 reference,
+                ..
             } => {
                 let f = frame(file, shape, *center, *axis, *reference);
                 file.add(format!("SPHERICAL_SURFACE('',{f},{radius:.16E})"))
@@ -104,7 +105,7 @@ pub(super) fn emit(
             FaceSpec {
                 rings: vec![ring],
                 surface,
-                forward: true,
+                forward: !matches!(piece.support, Support::Sphere { inward: true, .. }),
             }
             .emit(file, false),
         );

@@ -215,6 +215,7 @@ impl Network {
             shell.0.push(Piece {
                 edges,
                 support: Support::Sphere {
+                    inward: false,
                     center: p,
                     radius: r,
                     axis,
@@ -335,6 +336,7 @@ impl Network {
             shell.0.push(Piece {
                 edges,
                 support: Support::Sphere {
+                    inward: false,
                     center,
                     radius,
                     axis: unit(cross(mid, ns[0])),
@@ -357,7 +359,13 @@ impl Network {
         for &r in law.edges.iter().chain(&law.vertices) {
             positive(r)?;
         }
-        self.inside_edges(law, &mut shell, &mut faces, &mut centers)?;
+        let shared = self.loft.as_ref().is_some_and(reflex::Loft::shared);
+        let carriers = if shared {
+            self.joined_corners(law, &mut shell, &mut faces, &mut centers)?
+        } else {
+            self.inside_edges(law, &mut shell, &mut faces, &mut centers)?;
+            BTreeSet::new()
+        };
         for (i, (&v, &r)) in self.vertices.iter().zip(&law.vertices).enumerate() {
             if !centers[i].is_empty() {
                 continue;
@@ -393,22 +401,30 @@ impl Network {
             let axis = unit(sub(q, p));
             let bis = mul(add(a, b), 1. / (1. + dot(a, b)));
             let (u, v) = (vertex(p), vertex(q));
-            if self
+            let inward = self
                 .loft
                 .as_ref()
-                .is_some_and(|loft| loft.inside.contains(&[u, v]))
-            {
+                .is_some_and(|g| g.inside.contains(&[u, v]));
+            if inward && !shared {
                 continue;
             }
-            let (ru, rv) = (law.vertices[u], law.vertices[v]);
+            let sign = if inward { -1. } else { 1. };
+            let radius = |id: usize| {
+                if carriers.contains(&(id, pair)) {
+                    r
+                } else {
+                    law.vertices[id]
+                }
+            };
+            let (ru, rv) = (radius(u), radius(v));
             let center = |idx: usize| {
                 centers[idx]
                     .get(&pair)
                     .copied()
                     .ok_or_else(|| err("Missing junction contact"))
             };
-            let start = add(center(u)?, mul(bis, ru));
-            let end = add(center(v)?, mul(bis, rv));
+            let start = add(center(u)?, mul(bis, sign * ru));
+            let end = add(center(v)?, mul(bis, sign * rv));
             let length = dot(sub(end, start), axis);
             if length <= EPS || dot(sub(start, p), axis) < -EPS || dot(sub(q, end), axis) < -EPS {
                 return Err(err("Corner setbacks overlap or leave the edge"));
@@ -438,7 +454,12 @@ impl Network {
                 for (m, &radius) in values.iter().enumerate() {
                     let t = (segment as f64 + m as f64 / (values.len() - 1) as f64) / 3.;
                     let apex = add(start, mul(sub(end, start), t));
-                    let row = corner::circle(sub(apex, mul(bis, radius)), radius, a, b);
+                    let row = corner::circle(
+                        sub(apex, mul(bis, sign * radius)),
+                        radius,
+                        mul(a, sign),
+                        mul(b, sign),
+                    );
                     if self.loft.is_none()
                         && row
                             .iter()
