@@ -89,7 +89,7 @@ impl Trim {
     }
 }
 impl Surface {
-    pub(super) fn wrap(&self, mut q: U) -> U {
+    pub(in crate::workbench) fn wrap(&self, mut q: U) -> U {
         for (x, axis) in q.iter_mut().zip([&self.u, &self.v]) {
             *x = if axis.periodic {
                 x.rem_euclid(1.)
@@ -99,7 +99,7 @@ impl Surface {
         }
         q
     }
-    pub(super) fn cut(&self, q: U) -> bool {
+    pub(in crate::workbench) fn cut(&self, q: U) -> bool {
         let copies = |closed| if closed { -1..=1 } else { 0..=0 };
         self.trims.iter().any(|w| {
             copies(self.u.periodic).any(|i| {
@@ -107,7 +107,7 @@ impl Surface {
             })
         })
     }
-    pub(super) fn flatten(&self, p: &Patch) -> R<Vec<Trim>> {
+    pub(in crate::workbench) fn flatten(&self, p: &Patch) -> R<Vec<Trim>> {
         if self.trims.len() > 12 || self.trims.iter().map(|t| t.points.len()).sum::<usize>() > 128 {
             return Err(BUDGET.into());
         }

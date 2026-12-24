@@ -1,0 +1,5 @@
+{"op":"load","nodes":[
+  {"id":1,"feature":{"kind":"circle","x":0,"y":0,"radius":12}},
+  {"id":2,"feature":{"kind":"extrude","profile":1,"height":60}},
+  {"id":3,"feature":{"kind":"detail","body":2,"pattern":{"profile":"annular","direction":"raise","width_mm":3,"depth_mm":1.5,"spacing_mm":9,"offset_mm":0,"count":6}}}
+]}

@@ -1,9 +1,13 @@
 //! Interactive CAD document. The same transactions drive manual and model edits.
 pub(crate) mod blend;
+mod detail;
+mod finish;
+pub(crate) mod flow;
 pub(crate) mod kernel;
 mod machine;
 mod mesh;
 mod profiles;
+mod reconstruct;
 pub mod solid_asset;
 mod solver;
 pub(crate) mod spatial;
@@ -52,6 +56,12 @@ enum Kind {
     Nurbs {
         patch: spline::Patch,
     },
+    Mesh {
+        vertices: Vec<P>,
+        triangles: Vec<[usize; 3]>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cylinder_tolerance_mm: Option<f64>,
+    },
     Imported {
         layers: Vec<kernel::Layer>,
     },
@@ -71,6 +81,10 @@ enum Kind {
         y: f64,
         segments: Vec<Segment>,
         closing: f64,
+    },
+    Detail {
+        body: Id,
+        pattern: detail::Pattern,
     },
     Pocket {
         body: Id,
@@ -108,6 +122,12 @@ enum Kind {
         bend: f64,
     },
     Fillet {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        network_radii: Option<blend::NetworkRadii>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        axial_radii: Option<Vec<f64>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        lower_rim_radius: Option<f64>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         edge_ref: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -156,6 +176,8 @@ struct Pose {
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Node {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    finish: Option<finish::Recipe>,
     id: Id,
     feature: Kind,
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -167,12 +189,22 @@ struct Node {
 }
 #[derive(Serialize)]
 struct Body {
+    // Face-aligned support flags for cut finish transfer. A flat chord
+    // can have every vertex on the original cylinder.
+    #[serde(skip)]
+    curved: Vec<bool>,
     #[serde(skip)]
     support: Option<blend::SupportSet>,
     #[serde(skip)]
     shape: Option<kernel::Solid>,
     #[serde(skip)]
     spatial: Option<spatial::Boundary>,
+    #[serde(skip)]
+    ruled: Option<spatial::Model>,
+    #[serde(skip)]
+    field: Option<flow::Field>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    recovered_supports: BTreeMap<Id, Value>,
     boolean_result: Option<Value>,
     spline_step: bool,
     #[serde(skip)]
@@ -182,6 +214,9 @@ struct Body {
     analytic_volume: Option<f64>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     blend_refs: BTreeMap<usize, String>,
+    // Junctions, then independent arms including shared bridges, in solver order.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    linked_radii: Option<(usize, usize)>,
     blend_edges: Vec<(usize, P, P)>,
     id: Id,
     mesh: Mesh,
@@ -273,6 +308,7 @@ fn references_body(node: &Node, id: Id) -> bool {
         || match node.feature {
             Kind::Fillet { body, .. }
             | Kind::Chamfer { body, .. }
+            | Kind::Detail { body, .. }
             | Kind::Pocket { body, .. }
             | Kind::Opening { body, .. } => body == id,
             Kind::Boolean { left, right, .. } => left == id || right == id,
@@ -302,10 +338,14 @@ fn build(nodes: &[Node]) -> R<Scene> {
         let mut source = None;
         let mut shape = None;
         let mut spatial = None;
+        let mut ruled = None;
+        let mut field = None;
         let mut support = None;
         let mut patch = None;
         let mut program = None;
         let mut frame = BASIS;
+        let mut recovered_supports = BTreeMap::new();
+        let mut curved = vec![];
         let mut mesh = match &node.feature {
             Kind::Assembly { .. } => {
                 if nodes.last().map(|n| n.id) != Some(id) {
@@ -345,14 +385,18 @@ fn build(nodes: &[Node]) -> R<Scene> {
                     patch = Some(pair);
                     program = Some(history);
                     m
-                } else if let Some(solid) = sweep? {
-                    frame = solid.axes;
-                    let m = solid.mesh()?;
-                    shape = Some(solid);
+                } else if let Some((source, m, skin)) = blend::SupportSet::folded(roof)? {
+                    patch = Some((skin, source.frame.clone()));
+                    support = Some(source);
                     m
                 } else if let Some(result) = blend::folded(roof, id) {
                     let (m, pair) = result?;
                     patch = Some(pair);
+                    m
+                } else if let Some(solid) = sweep? {
+                    frame = solid.axes;
+                    let m = solid.mesh()?;
+                    shape = Some(solid);
                     m
                 } else {
                     let m = roof.mesh()?;
@@ -365,6 +409,28 @@ fn build(nodes: &[Node]) -> R<Scene> {
                     patch = Some((spline::Skin::Roof(roof.clone()), stock));
                     m
                 }
+            }
+            Kind::Detail { body: n, pattern } => {
+                let parent = body(n)?;
+                let solid = pattern.build(nodes, parent)?;
+                let m = solid.mesh()?;
+                crate::guided::cad::step::validate_section(&solid)?;
+                frame = parent.frame;
+                shape = Some(solid);
+                used.insert(*n);
+                m
+            }
+            Kind::Mesh {
+                vertices,
+                triangles,
+                cylinder_tolerance_mm,
+            } => {
+                let recovered =
+                    reconstruct::recover(id, vertices, triangles, *cylinder_tolerance_mm)?;
+                recovered_supports.insert(id, recovered.report);
+                shape = recovered.shape;
+                ruled = recovered.planes;
+                recovered.mesh
             }
             Kind::Imported { layers } => {
                 let solid = kernel::Solid::new(layers.clone())?;
@@ -428,7 +494,7 @@ fn build(nodes: &[Node]) -> R<Scene> {
                     tool.origin[2] = hi[2] - depth;
                     if a.compatible(&tool) {
                         let solid = a.boolean(&tool, Mode::Cut)?;
-                        let m = solid.mesh()?;
+                        let m = solid.mesh_with_curves(&mut curved)?;
                         shape = Some(solid);
                         m
                     } else {
@@ -449,7 +515,29 @@ fn build(nodes: &[Node]) -> R<Scene> {
                 profile,
                 top,
                 height,
-            } => profiles::loft(get(profile)?, get(top)?, *height)?,
+            } => {
+                let rings = profiles::loft_rings(get(profile)?, get(top)?, *height)?;
+                if [profile, top]
+                    .iter()
+                    .all(|i| curves[*i].iter().all(|e| e.center.is_none()))
+                {
+                    ruled = spatial::Model::ruled(id, &rings[0], &rings[1]);
+                    support = blend::SupportSet::loft(&rings);
+                }
+                if ruled.is_none() {
+                    if let Some(m) =
+                        flow::Motion::loft(&curves[profile], &curves[top], &rings, *height)
+                    {
+                        if curves[profile].iter().all(|e| e.center.is_none()) && m.safe() {
+                            program = spline::intersection::arrange::Program::twisted(
+                                id, &rings, *height,
+                            );
+                        }
+                        field = Some(flow::Field::new(flow::Source::Moving(m)));
+                    }
+                }
+                profiles::skin(&rings)?
+            }
             Kind::Revolve { profile, offset } => {
                 let p = get(profile)?;
                 if let Some(s) = kernel::ring(p, *offset)? {
@@ -457,6 +545,10 @@ fn build(nodes: &[Node]) -> R<Scene> {
                     shape = Some(s);
                     m
                 } else {
+                    field = Some(flow::Field::new(flow::Source::Turn(
+                        curves[profile].clone(),
+                        *offset,
+                    )));
                     profiles::revolve(p, *offset)?
                 }
             }
@@ -466,10 +558,37 @@ fn build(nodes: &[Node]) -> R<Scene> {
                 dx,
                 dy,
                 bend,
-            } => profiles::sweep(get(profile)?, *height, *dx, *dy, *bend)?,
+            } => {
+                let base = get(profile)?;
+                if *bend == 0. && curves[profile].iter().all(|e| e.center.is_none()) {
+                    let top = base.iter().map(|&p| add(p, [*dx, *dy, *height])).collect();
+                    ruled = spatial::Model::ruled(id, base, &top);
+                }
+                if ruled.is_none() {
+                    field = Some(flow::Field::new(flow::Source::Moving(flow::Motion::sweep(
+                        &curves[profile],
+                        *height,
+                        *dx,
+                        *dy,
+                        *bend,
+                    ))));
+                }
+                if *bend != 0. {
+                    program = spline::intersection::arrange::Program::bent(
+                        id,
+                        &curves[profile],
+                        [*dx, *dy, *height],
+                        *bend,
+                    );
+                }
+                profiles::sweep(base, *height, *dx, *dy, *bend)?
+            }
             Kind::Fillet {
                 body: n,
                 radius: r,
+                network_radii,
+                axial_radii,
+                lower_rim_radius,
                 corner,
                 end_radius,
                 edge_ref,
@@ -488,9 +607,28 @@ fn build(nodes: &[Node]) -> R<Scene> {
                 let label = |e: String| format!("Edge {index} on #{n}: {e}");
                 frame = parent.frame;
                 used.insert(*n);
+                if network_radii.is_some()
+                    && index != blend::NETWORK
+                    && !blend::fork_target(parent, index)
+                {
+                    return Err(label(
+                        "Select an edge network or three-arm fork for network radii".into(),
+                    ));
+                }
+                if (axial_radii.is_some() || lower_rim_radius.is_some()) && !blend::special(index) {
+                    return Err("Select a prism network for separate upright or rim radii".into());
+                }
                 if blend::special(index) || end != *r {
                     let (m, skin) = if blend::special(index) {
-                        blend::build(parent, index, *r, end)
+                        blend::build(
+                            parent,
+                            index,
+                            *r,
+                            end,
+                            axial_radii.as_deref(),
+                            *lower_rim_radius,
+                            network_radii.as_ref(),
+                        )
                     } else {
                         spline::taper(
                             parent
@@ -523,6 +661,9 @@ fn build(nodes: &[Node]) -> R<Scene> {
                 corner,
                 edge_ref: None,
                 end_radius: None,
+                network_radii: None,
+                axial_radii: None,
+                lower_rim_radius: None,
             }
             | Kind::Chamfer {
                 body: n,
@@ -560,16 +701,38 @@ fn build(nodes: &[Node]) -> R<Scene> {
                 frame = body(left)?.frame;
                 used.extend([*left, *right]);
                 let (a, b) = (body(left)?, body(right)?);
+                recovered_supports.extend(a.recovered_supports.clone());
+                recovered_supports.extend(b.recovered_supports.clone());
                 if preview_steps.is_some_and(|n| !(4..=64).contains(&n)) {
                     return Err("Use 4–64 Boolean preview steps".into());
                 }
-                if a.patch.is_some() || b.patch.is_some() {
+                let passage = flow::through(a, b, *mode).or_else(|| {
+                    if *mode != Mode::Cut {
+                        flow::through(b, a, *mode)
+                    } else {
+                        None
+                    }
+                });
+                if a.field.is_some() || b.field.is_some() {
+                    field = flow::Field::from(a)
+                        .zip(flow::Field::from(b))
+                        .map(|(x, y)| flow::Field::new(flow::Source::Pair(*mode, x, y)));
+                }
+                if a.patch.is_some()
+                    || b.patch.is_some()
+                    || a.program.is_some()
+                    || b.program.is_some()
+                {
                     program = spline::intersection::arrange::Program::join(a, b, *mode).ok();
                 }
                 if *mode == Mode::Union {
                     support = blend::SupportSet::pipe(a, b);
                 }
-                if let Some(result) = blend::cross_roofs(a, b, *mode) {
+                if let Some(pair) = passage {
+                    let m = spline::intersection::mesh(&pair, 24)?;
+                    patch = Some(pair);
+                    m
+                } else if let Some(result) = blend::cross_roofs(a, b, *mode) {
                     let (m, pair) = result?;
                     patch = Some(pair);
                     m
@@ -593,6 +756,9 @@ fn build(nodes: &[Node]) -> R<Scene> {
                         Some(Ok(pair)) => Some(Ok(pair)),
                         other if *exact || program.is_none() => other,
                         Some(Err(e)) if e.starts_with("Empty") => Some(Err(e)),
+                        None if a.patch.is_none() && b.patch.is_none() => {
+                            program.as_ref().and_then(|p| p.solve().ok().map(Ok))
+                        }
                         _ => program.as_ref().map(|p| p.solve()),
                     };
                     if let Some(result) = result {
@@ -614,13 +780,17 @@ fn build(nodes: &[Node]) -> R<Scene> {
                                         e
                                     }
                                 })?;
-                                let m = solid.mesh()?;
+                                let m = solid.mesh_with_curves(&mut curved)?;
                                 shape = Some(solid);
                                 m
                             }
                             _ => match spatial::boolean(a, b, *mode, *exact) {
                                 Ok(s) => {
-                                    let m = s.mesh(24)?;
+                                    let m = if matches!(mode, Mode::Cut) {
+                                        s.mesh_with_curves(24, &mut curved)?
+                                    } else {
+                                        s.mesh(24)?
+                                    };
                                     spatial = Some(s);
                                     m
                                 }
@@ -652,10 +822,12 @@ fn build(nodes: &[Node]) -> R<Scene> {
         if count > 100_000 || mesh.len() > 20_000 {
             return Err("Too many faces. Simplify the design".into());
         }
-        if matches!(node.feature, Kind::Loft { .. })
-            || spatial
-                .as_ref()
-                .is_some_and(|s| s.faces.iter().all(|f| f.surface.radius == 0.))
+        if let Some(boundary) = spatial
+            .as_ref()
+            .filter(|s| s.faces.iter().all(|f| f.surface.radius == 0.))
+        {
+            support = blend::SupportSet::planar_boundary(boundary);
+        } else if matches!(node.feature, Kind::Loft { .. })
             || shape.as_ref().is_some_and(|s| {
                 s.layers
                     .iter()
@@ -663,7 +835,7 @@ fn build(nodes: &[Node]) -> R<Scene> {
                     .all(|e| e.center.is_none())
             })
         {
-            support = blend::SupportSet::network(&mesh);
+            support = support.or_else(|| blend::SupportSet::network(&mesh));
         }
         let input = frame;
         let anchor = mesh[0][0];
@@ -678,6 +850,18 @@ fn build(nodes: &[Node]) -> R<Scene> {
             let rotate = |p| map(frame, input.map(|u| dot(p, u)));
             p.align(BASIS.map(rotate), sub(mesh[0][0], rotate(anchor)));
         }
+        if let Some(f) = &mut field {
+            let rotate = |p| map(frame, input.map(|u| dot(p, u)));
+            f.place(BASIS.map(rotate), sub(mesh[0][0], rotate(anchor)));
+        }
+        if let Some(model) = &mut ruled {
+            let rotate = |p| map(frame, input.map(|u| dot(p, u)));
+            let delta = sub(mesh[0][0], rotate(anchor));
+            for s in &mut model.surfaces {
+                s.origin = add(rotate(s.origin), delta);
+                s.axis = rotate(s.axis);
+            }
+        }
         if let Some(s) = spatial.as_mut() {
             let rotate = |p| map(frame, input.map(|u| dot(p, u)));
             s.align(BASIS.map(rotate), sub(mesh[0][0], rotate(anchor)));
@@ -687,9 +871,17 @@ fn build(nodes: &[Node]) -> R<Scene> {
             .or_else(|| patch.as_mut().map(|pair| &mut pair.1))
         {
             let rotate = |p| map(frame, input.map(|u| dot(p, u)));
-            // Repeatedly multiplying an unchanged local frame by its
-            // transpose introduces drift along long feature chains.
-            if frame != input || mesh[0][0] != anchor {
+            // Preserve the established stock placement. Only subsequent member
+            // overrides reuse the same frame through long chains of edits.
+            if !matches!(
+                node.feature,
+                Kind::Fillet {
+                    corner: 410_000..=499_999,
+                    ..
+                }
+            ) || frame != input
+                || mesh[0][0] != anchor
+            {
                 s.align(BASIS.map(rotate), sub(mesh[0][0], rotate(anchor)));
             }
         }
@@ -701,7 +893,7 @@ fn build(nodes: &[Node]) -> R<Scene> {
         {
             return Err("Invalid or out-of-range face".into());
         }
-        let boolean_result = if let Kind::Boolean {
+        let mut boolean_result = if let Kind::Boolean {
             left, right, mode, ..
         } = node.feature
         {
@@ -730,8 +922,11 @@ fn build(nodes: &[Node]) -> R<Scene> {
                     "solid"
                 }
             };
-            Some(if let Some((skin, _)) = &patch {
+            Some(if let Some((skin, stock)) = &patch {
                 match skin {
+                    spline::Skin::Flow(f) => {
+                        json!({"quality":"exact","operands":operands,"status":"solid","solid_count":1,"volume_mm3":f.volume(stock)})
+                    }
                     spline::Skin::Blend(shell)
                         if shell.fitted()
                             || support.as_ref().is_some_and(blend::SupportSet::fitted) =>
@@ -768,11 +963,20 @@ fn build(nodes: &[Node]) -> R<Scene> {
                 let count = crate::guided::cad::step::validate_section(s)?;
                 json!({"quality":"exact","operands":operands,"volume_mm3":s.volume(),"solid_count":count,"status":status(s.volume(),count)})
             } else {
-                json!({"quality":"faceted","operands":operands})
+                json!({"quality":"faceted","operands":operands,"coverage":if field.is_some(){"source"}else{"faceted"}})
             })
         } else {
             None
         };
+        if let Some(result) = &mut boolean_result {
+            if recovered_supports
+                .values()
+                .any(|r| r["support"] == "cylinder")
+            {
+                result["solver_quality"] = result["quality"].clone();
+                result["quality"] = json!("reconstructed");
+            }
+        }
         let mut picks = blend::Picks::collect(shape.as_ref(), patch.as_ref());
         if let Some(extra) = &support {
             extra.targets(&mut picks)?
@@ -793,19 +997,28 @@ fn build(nodes: &[Node]) -> R<Scene> {
         bodies.insert(
             id,
             Body {
+                ruled,
+                field,
+                curved,
                 id,
+                linked_radii: support.as_ref().and_then(blend::SupportSet::linked_radii),
                 support,
                 blend_edges: picks.segments,
                 blend_refs: picks.keys,
                 spline_step: patch.is_some(),
                 program,
-                patch,
                 analytic_volume: shape
                     .as_ref()
                     .map(kernel::Solid::volume)
-                    .or_else(|| spatial.as_ref().filter(|s| !s.bounded).map(|s| s.volume)),
+                    .or_else(|| spatial.as_ref().filter(|s| !s.bounded).map(|s| s.volume))
+                    .or_else(|| match &patch {
+                        Some((spline::Skin::Flow(f), s)) => Some(f.volume(s)),
+                        _ => None,
+                    }),
+                patch,
                 spatial,
                 boolean_result,
+                recovered_supports,
                 shape,
                 bounds: bounds(&mesh),
                 volume: volume(&mesh),
@@ -865,6 +1078,14 @@ fn build(nodes: &[Node]) -> R<Scene> {
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "lowercase", deny_unknown_fields)]
 enum Action {
+    Finish {
+        id: Id,
+        recipe: finish::Recipe,
+    },
+    #[serde(rename = "clear_finish")]
+    ClearFinish {
+        id: Id,
+    },
     Add {
         node: Node,
     },
@@ -943,6 +1164,8 @@ impl Design {
         let undo = matches!(action, Action::Undo);
         let redo = matches!(action, Action::Redo);
         match action {
+            Action::Finish { id, recipe } => next[find(id)?].finish = Some(recipe),
+            Action::ClearFinish { id } => next[find(id)?].finish = None,
             Action::Add { node } => {
                 let end = next.len();
                 let insert =
@@ -998,7 +1221,9 @@ impl Design {
             Action::Undo => next = self.undo.last().ok_or("Nothing to undo")?.clone(),
             Action::Redo => next = self.redo.last().ok_or("Nothing to redo")?.clone(),
         }
+        finish::validate(&next)?;
         let mut scene = build(&next)?;
+        finish::check_owners(&next, &scene)?;
         for node in &mut next {
             if let Kind::Fillet {
                 corner, edge_ref, ..
@@ -1026,6 +1251,7 @@ impl Design {
             if let Some(
                 pair @ (
                     spline::Skin::Trimmed(_)
+                    | spline::Skin::Flow(_)
                     | spline::Skin::Window(_)
                     | spline::Skin::Arrangement(_),
                     _,
@@ -1044,6 +1270,11 @@ impl Design {
             if b.mesh.len() > 20_000 || shown > 100_000 {
                 return Err("Reduce Boolean preview steps".into());
             }
+        }
+        if next.iter().any(|n| n.finish.is_some())
+            && json!({"op":"load","nodes":&next}).to_string().len() > 512_000
+        {
+            return Err("Finished design exceeds the reload limit".into());
         }
         if !preview {
             let old = std::mem::replace(&mut self.nodes, next.clone());

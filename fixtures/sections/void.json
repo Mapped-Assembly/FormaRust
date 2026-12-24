@@ -1,0 +1,81 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": 1,
+      "feature": {
+        "kind": "rectangle",
+        "x": 0,
+        "y": 0,
+        "width": 80,
+        "height": 50
+      }
+    },
+    {
+      "id": 2,
+      "feature": {
+        "kind": "extrude",
+        "profile": 1,
+        "height": 10
+      }
+    },
+    {
+      "id": 3,
+      "feature": {
+        "kind": "rectangle",
+        "x": 0,
+        "y": 0,
+        "width": 16,
+        "height": 16
+      }
+    },
+    {
+      "id": 4,
+      "feature": {
+        "kind": "path",
+        "x": -1.6,
+        "y": -11.2,
+        "closing": 0,
+        "segments": [
+          {
+            "length": 16,
+            "angle": 36.86989764584402,
+            "sweep": 0
+          },
+          {
+            "length": 16,
+            "angle": 126.86989764584402,
+            "sweep": 0
+          },
+          {
+            "length": 16,
+            "angle": 216.86989764584402,
+            "sweep": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": 5,
+      "feature": {
+        "kind": "loft",
+        "profile": 3,
+        "top": 4,
+        "height": 5
+      },
+      "pose": {
+        "z": 2
+      }
+    },
+    {
+      "id": 6,
+      "feature": {
+        "kind": "boolean",
+        "left": 2,
+        "right": 5,
+        "mode": "cut",
+        "exact": true
+      }
+    }
+  ]
+}

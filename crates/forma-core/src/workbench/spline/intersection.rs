@@ -360,6 +360,7 @@ pub(in crate::workbench) fn boolean(
 
 pub(in crate::workbench) fn mesh((skin, stock): &(Skin, kernel::Solid), n: usize) -> R<Mesh> {
     match skin {
+        Skin::Flow(f) => f.mesh(stock, n),
         Skin::Arrangement(s) => s.mesh(n, stock),
         Skin::Trimmed(s) => s.mesh(n, stock),
         Skin::Window(w) => w.mesh(stock, n.min(32)),

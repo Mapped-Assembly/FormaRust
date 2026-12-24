@@ -335,14 +335,18 @@ pub(super) fn validate(r: &Region) -> R<()> {
     Ok(())
 }
 pub(super) fn fillet(r: &Region, radius: f64, corner: usize) -> R<Region> {
-    positive(radius)?;
-    fillet_law(r, corner, |_| radius)
+    fillet_set(r, radius, corner, None)
 }
-pub(in crate::workbench) fn fillet_law(
+pub(in crate::workbench) fn fillet_set(
     r: &Region,
+    radius: f64,
     corner: usize,
-    radius: impl Fn(usize) -> f64,
+    radii: Option<&[f64]>,
 ) -> R<Region> {
+    positive(radius)?;
+    if radii.is_some_and(|v| v.len() != r.iter().map(Vec::len).sum::<usize>()) {
+        return Err("Expected one axial radius per prism vertex".into());
+    }
     let mut result = vec![];
     let mut number = 0;
     let mut changed = false;
@@ -361,7 +365,9 @@ pub(in crate::workbench) fn fillet_law(
             if turn.abs() < 1e-8 {
                 continue;
             }
-            let d = radius(number - 1) * turn.signum();
+            let size = radii.map_or(radius, |v| v[number - 1]);
+            positive(size)?;
+            let d = size * turn.signum();
             let center = a
                 .offset(d)?
                 .hits(b.offset(d)?)

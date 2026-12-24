@@ -100,9 +100,66 @@ pub(super) struct Model {
     pub(super) expr: Expr,
 }
 impl Model {
+    // A horizontal slice of a planar-sided loft has the same directed
+    // edge rays at every station. Use the original planes in the parity
+    // expression, including at reflex corners. No diagonal triangle planes.
+    pub(super) fn ruled(id: Id, a: &Face, b: &Face) -> Option<Self> {
+        if a.len() != b.len() || !(3..=30).contains(&a.len()) {
+            return None;
+        }
+        let mut surfaces = vec![];
+        let mut plane = |origin, axis| {
+            let index = surfaces.len();
+            surfaces.push(Surface {
+                origin,
+                axis,
+                radius: 0.,
+                source: id,
+                index,
+            });
+            Expr::Half(index)
+        };
+        let mut sides = vec![];
+        for i in 0..a.len() {
+            let j = (i + 1) % a.len();
+            let edge = sub(a[j], a[i]);
+            let other = sub(b[j], b[i]);
+            if norm(edge) < EPS || norm(other) < EPS || dot(edge, other) <= 0. {
+                return None;
+            }
+            let n = unit(cross(edge, sub(b[i], a[i])));
+            if dot(n, other).abs() > 1e-10 {
+                return None;
+            }
+            sides.push((plane(a[i], n), unit(cross(edge, BASIS[2])), unit(edge)));
+        }
+        let expr = chord_region(&sides)
+            .ok()?
+            .join(Mode::Intersect, plane(a[0], mul(BASIS[2], -1.)))
+            .join(Mode::Intersect, plane(b[0], BASIS[2]));
+        Some(Self { surfaces, expr })
+    }
+
+    pub(super) fn contains(&self, p: P) -> bool {
+        self.expr.test(&|i| {
+            let s = self.surfaces[i];
+            let v = sub(p, s.origin);
+            let z = dot(v, s.axis);
+            if s.radius == 0. {
+                z <= 0.
+            } else {
+                let r = sub(v, mul(s.axis, z));
+                dot(r, r) <= s.radius * s.radius
+            }
+        })
+    }
+
     pub(super) fn from(body: &Body) -> R<Self> {
         if let Some(b) = &body.spatial {
             return Ok(b.model.clone());
+        }
+        if let Some(model) = &body.ruled {
+            return Ok(model.clone());
         }
         let s = body.shape.as_ref().ok_or(UNSUP)?;
         Self::section(s, body.id)

@@ -1,0 +1,5 @@
+{"op":"load","nodes":[
+  {"id":1,"feature":{"kind":"rectangle","x":0,"y":0,"width":80,"height":50}},
+  {"id":2,"feature":{"kind":"extrude","profile":1,"height":6},"material":"aluminum"},
+  {"id":3,"feature":{"kind":"detail","body":2,"pattern":{"profile":"straight","direction":"cut","width_mm":4,"depth_mm":2,"spacing_mm":12,"offset_mm":0,"count":1}}}
+]}

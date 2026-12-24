@@ -6,7 +6,8 @@ use super::{extended_base, finish, header, sub, File, Point};
 impl File {
     pub(super) fn unit_direction(&mut self, vector: Point) -> String {
         let n = vector[0].hypot(vector[1]).hypot(vector[2]);
-        self.direction_ratios(vector.map(|a| a / n))
+        let d = vector.map(|a| a / n);
+        self.direction_ratios(d)
     }
     pub(super) fn direction_ratios(&mut self, d: Point) -> String {
         let [x, y, z] = self.placement.map_or(d, |pose| pose.vector(d));

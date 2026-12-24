@@ -4,7 +4,10 @@ use super::*;
 mod read;
 mod reframe;
 mod region;
-pub(super) use region::fillet_law;
+pub(super) fn inside(w: &Loop, p: P) -> bool {
+    region::contains(std::slice::from_ref(w), p)
+}
+pub(super) use region::fillet_set;
 use region::*;
 pub(crate) use region::{Edge, Loop, Region};
 use std::f64::consts::PI;
@@ -139,6 +142,12 @@ impl Solid {
             hi: h,
             loops: vec![w],
         }])
+    }
+    pub(super) fn contains(&self, point: P) -> bool {
+        let [x, y, z] = self.axes.map(|axis| dot(sub(point, self.origin), axis));
+        self.layers
+            .iter()
+            .any(|l| z >= l.lo && z <= l.hi && region::contains(&l.loops, [x, y, 0.]))
     }
     pub fn world(&self, p: P) -> P {
         add(self.origin, transform(self.axes, p))
@@ -349,11 +358,21 @@ impl Solid {
         Ok((layers, caps))
     }
     pub fn mesh(&self) -> R<Mesh> {
+        self.mesh_with_curves(&mut Vec::new())
+    }
+    pub(super) fn mesh_with_curves(&self, curved: &mut Vec<bool>) -> R<Mesh> {
         let (layers, caps) = self.boundary()?;
         let mut out = vec![];
         for l in layers {
             for w in l.loops {
-                let ring: Face = w.into_iter().flat_map(Edge::sample).collect();
+                let ring: Face = w
+                    .into_iter()
+                    .flat_map(|edge| {
+                        let pts = edge.sample();
+                        curved.extend(std::iter::repeat_n(edge.center.is_some(), pts.len()));
+                        pts
+                    })
+                    .collect();
                 for i in 0..ring.len() {
                     let a = ring[i];
                     let b = ring[(i + 1) % ring.len()];
@@ -370,9 +389,10 @@ impl Solid {
         for cap in caps {
             self.cap_mesh(&cap, &mut out)?
         }
+        curved.resize(out.len(), false);
         Ok(out)
     }
-    fn cap_mesh(&self, c: &Cap, m: &mut Mesh) -> R<()> {
+    pub(super) fn cap_mesh(&self, c: &Cap, m: &mut Mesh) -> R<()> {
         // Even-odd vertical decomposition supports concave boundaries and islands.
         let mut lines = vec![];
         let mut xs = vec![];

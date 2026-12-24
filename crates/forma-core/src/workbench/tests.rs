@@ -1196,3 +1196,62 @@ fn knot_edit_preserves_weighted_step_and_history() {
     }
     assert_eq!(doc.revision, 6);
 }
+
+fn section_fixture(name: &str) -> Value {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../fixtures/sections")
+        .join(format!("{name}.json"));
+    serde_json::from_slice::<Value>(&std::fs::read(path).unwrap()).unwrap()["nodes"].take()
+}
+
+#[test]
+fn moving_sections_keep_both_ends_and_cavity_orientation() {
+    let mut nodes = section_fixture("boss");
+    let pi = std::f64::consts::PI;
+    for (z, extra) in [(1., 93.), (-1., (217. + 61.) / 3.)] {
+        nodes[4]["pose"]["z"] = json!(z);
+        for (left, right) in [(2, 5), (5, 2)] {
+            nodes[5]["feature"]["left"] = json!(left);
+            nodes[5]["feature"]["right"] = json!(right);
+            let s = scene(nodes.clone()).unwrap();
+            let result = s.bodies[0].boolean_result.as_ref().unwrap();
+            assert_eq!(result["quality"], "exact");
+            close(result["volume_mm3"].as_f64().unwrap(), 12000. + pi * extra);
+        }
+    }
+    let mut doc = Design::default();
+    let load = |nodes| json!({"op":"load","nodes":nodes}).to_string();
+    doc.edit(0, &load(section_fixture("void")), false).unwrap();
+    let step = doc.step().unwrap();
+    assert!(step.contains("BREP_WITH_VOIDS"));
+    let mut bad = section_fixture("void");
+    bad[4]["pose"]["x"] = json!(38);
+    assert!(doc.edit(1, &load(bad), false).is_err());
+    assert_eq!(doc.step().unwrap(), step);
+}
+
+#[test]
+fn independently_sized_prism_vertices_and_tilted_mesh_budget() {
+    let mut nodes = section_fixture("corners");
+    let s = scene(nodes.clone()).unwrap();
+    assert!(s.bodies[0].spline_step);
+    for radii in [
+        json!([2, 3]),
+        json!([1, 3, 4, 5, 3, 4]),
+        json!([2, 3, 4, 35, 3, 4]),
+    ] {
+        nodes[2]["feature"]["axial_radii"] = radii;
+        assert!(scene(nodes.clone()).is_err());
+    }
+    let mut mesh = section_fixture("tilted");
+    let body = scene(mesh.clone()).unwrap().bodies.remove(0);
+    assert_eq!(body.boolean_result.unwrap()["quality"], "reconstructed");
+    close(
+        body.recovered_supports[&3]["max_error_mm"]
+            .as_f64()
+            .unwrap(),
+        6. * (1. - (std::f64::consts::PI / 16.).cos()),
+    );
+    mesh[2]["feature"]["cylinder_tolerance_mm"] = json!(0.01);
+    assert!(scene(mesh).is_err());
+}

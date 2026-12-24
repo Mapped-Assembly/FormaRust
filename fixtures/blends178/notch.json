@@ -5,10 +5,10 @@
       "id": 1,
       "feature": {
         "kind": "rectangle",
-        "x": 0,
-        "y": 0,
-        "width": 48,
-        "height": 40
+        "x": 20,
+        "y": 16,
+        "width": 40,
+        "height": 32
       }
     },
     {
@@ -16,17 +16,17 @@
       "feature": {
         "kind": "extrude",
         "profile": 1,
-        "height": 30
+        "height": 26
       }
     },
     {
       "id": 3,
       "feature": {
         "kind": "rectangle",
-        "x": 15,
-        "y": 12.5,
-        "width": 30,
-        "height": 25
+        "x": 30,
+        "y": 24,
+        "width": 20,
+        "height": 16
       }
     },
     {
@@ -34,10 +34,10 @@
       "feature": {
         "kind": "extrude",
         "profile": 3,
-        "height": 30
+        "height": 12
       },
       "pose": {
-        "z": 15
+        "z": 14
       }
     },
     {
@@ -47,7 +47,7 @@
         "left": 2,
         "right": 4,
         "mode": "cut",
-        "exact": true
+        "exact": false
       }
     },
     {
@@ -55,62 +55,49 @@
       "feature": {
         "kind": "fillet",
         "body": 5,
-        "corner": 400002,
-        "radius": 2
-      }
-    },
-    {
-      "id": 7,
-      "feature": {
-        "body": 6,
-        "kind": "fillet",
+        "corner": 400000,
         "radius": 1.5,
-        "corner": 430000
-      }
-    },
-    {
-      "id": 8,
-      "feature": {
-        "body": 7,
-        "kind": "fillet",
-        "radius": 2.75,
-        "corner": 430007
-      }
-    },
-    {
-      "id": 9,
-      "feature": {
-        "body": 8,
-        "kind": "fillet",
-        "radius": 3.25,
-        "corner": 430014
-      }
-    },
-    {
-      "id": 10,
-      "feature": {
-        "body": 9,
-        "kind": "fillet",
-        "radius": 1.25,
-        "corner": 430003
-      }
-    },
-    {
-      "id": 11,
-      "feature": {
-        "body": 10,
-        "kind": "fillet",
-        "radius": 2.5,
-        "corner": 430010
-      }
-    },
-    {
-      "id": 12,
-      "feature": {
-        "body": 11,
-        "kind": "fillet",
-        "radius": 3.5,
-        "corner": 430017
+        "network_radii": {
+          "edges": [
+            1.5,
+            1.75,
+            2.0,
+            1.5,
+            1.75,
+            2.0,
+            1.5,
+            1.75,
+            2.0,
+            1.5,
+            1.75,
+            2.0,
+            1.5,
+            1.75,
+            2.0,
+            1.5,
+            1.75,
+            2.0,
+            1.5,
+            1.75,
+            2.0
+          ],
+          "vertices": [
+            1.5,
+            1.75,
+            1.5,
+            1.75,
+            1.5,
+            1.75,
+            1.5,
+            1.75,
+            1.5,
+            1.75,
+            1.5,
+            1.75,
+            1.5,
+            1.75
+          ]
+        }
       }
     }
   ]

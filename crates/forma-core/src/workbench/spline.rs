@@ -34,7 +34,7 @@ impl Spline {
         Ok(())
     }
     // Basis functions on one non-empty span, including the upper endpoint.
-    fn basis(&self, t: f64) -> Vec<f64> {
+    pub(super) fn basis(&self, t: f64) -> Vec<f64> {
         let k = &self.knots;
         let n = k.len() - self.degree - 1;
         let span = k.partition_point(|&x| x <= t).min(n) - 1;
@@ -177,6 +177,7 @@ impl Patch {
 }
 
 pub(crate) enum Skin {
+    Flow(Box<super::flow::Flow>),
     Blend(super::blend::shell::Shell),
     Arrangement(Box<intersection::arrange::Boundary>),
     Window(Box<intersection::window::Window>),

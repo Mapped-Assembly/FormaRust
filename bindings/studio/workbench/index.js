@@ -1,3 +1,4 @@
+import { finishes, preview as finishPreview } from './finish.js';
 import { curve, curveEditor } from './curve.js';
 import { sheet, sheetEditor } from './surface.js';
 import layout from './layout.html';
@@ -33,6 +34,7 @@ const captions = {
   assembly:
     'Offsets use local coordinates relative to the initial bounding center. Angles use degrees. Remove the drive angle to free the linkage. Simulation supports rigid inspection of the solved pose.',
 
+  detail: 'Straight crosses a rectangular top along Y. Annular wraps a cylinder. Spacing is center to center. Offset moves the pattern from the middle.',
   pocket: 'Blind cut from the upper face. X and Y are offsets from the stock center.',
   opening: 'Through cut. Depth follows the stock thickness.',
   path: 'Each length and angle drives the next point. Zero sweep draws a line. The final edge returns to the start.',
@@ -220,6 +222,10 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
       loft: { profile, top: sketches.filter((id) => id !== profile).at(-1), height: 30 },
       sweep: { profile, height: 65, dx: 0, dy: 0, bend: 15 },
       fillet: { body, radius: 2, corner: 0 },
+      detail: {body, pattern: {
+        profile: state.nodes.some(n=>n.id===state.nodes.find(s=>s.id===body)?.feature.profile && n.feature.kind==='circle')?'annular':'straight',
+        direction:'cut', width_mm:2, depth_mm:1, spacing_mm:6, offset_mm:0, count:1,
+      }},
       chamfer: { body, distance: 2, corner: 0 },
       boolean: { left: solids.at(-2), right: solids.at(-1), mode: 'cut', exact: true },
     }[kind];
@@ -263,6 +269,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
       .filter((n) => !isSketch(n.id) && !['assembly', 'surface', 'curve'].includes(n.feature.kind))
       .map((n) => n.id);
     const dimensions = {};
+    let prismTurns = '', networkKey = '', forkKey = f.edge_ref || '', linkedRadii, refreshRadii;
     element('div', area, (operation ? 'Add ' : '#' + id + ' · ') + label(f.kind), 'wb-label');
     const pad = element('div', area, '', 'wb-pad');
     pad.oninput = () => {
@@ -415,19 +422,182 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
       const toggle = element('input', element('label', pad, 'Variable radius'));
       toggle.type = 'checkbox';
       toggle.id = 'wb-variable';
-      toggle.checked = f.end_radius != null;
+      toggle.checked = f.end_radius != null || f.lower_rim_radius != null || !!f.network_radii;
       const extra = element('div', pad);
       const refresh = () => {
         extra.replaceChildren();
+        for (const k of Object.keys(dimensions)) {
+          if (k.startsWith('feature_network_radii_') || k.startsWith('feature_axial_radii_') || ['feature_end_radius', 'feature_lower_rim_radius'].includes(k))
+            delete dimensions[k];
+        }
         const prism = f.corner === 400001;
+        const network = f.corner === 400000;
+        const linked = f.corner === 600000 && forkKey.includes('free/linked/');
+        const fork = linked || (f.corner === 600000 && forkKey.includes('free/fork/'));
+        if (!network && !fork) delete f.network_radii;
+        if (fork) {
+          toggle.onchange = refresh;
+          toggle.parentNode.firstChild.nodeValue = 'Variable radius';
+          const base = pad.querySelector('[data-field="/feature/radius"]');
+          if (base) base.parentNode.firstChild.nodeValue = f.network_radii ? 'Default radius' : 'Junction radius';
+          if (!toggle.checked) {
+            delete f.network_radii;
+            delete f.end_radius;
+            return;
+          }
+          const custom = element('input', element('label', extra, 'Individual arms'));
+          custom.type = 'checkbox';
+          custom.id = 'wb-fork-arms';
+          custom.checked = !!f.network_radii;
+          const [junctions, arms] = linked ? linkedRadii || [] : [1, 3];
+          // A shared bridge has one radius. Use the solver counts even on cyclic layouts.
+          custom.disabled = !junctions || !arms;
+          custom.onchange = () => {
+            if (custom.checked) {
+              f.network_radii = {
+                edges: Array(arms).fill(f.end_radius ?? f.radius),
+                vertices: Array(junctions).fill(f.radius),
+              };
+              delete f.end_radius;
+            } else {
+              f.end_radius = f.network_radii.edges[0];
+              delete f.network_radii;
+            }
+            refresh();
+          };
+          if (!custom.checked) {
+            f.end_radius ??= f.radius;
+            field(extra, f, 'end_radius', '/feature', linked ? 'All arm and bridge radii' : 'All wall radii');
+          } else if (linked) {
+            f.network_radii.edges.forEach((_, i) =>
+              field(extra, f.network_radii.edges, String(i), '/feature/network_radii/edges', 'Arm or bridge ' + (i + 1)));
+            f.network_radii.vertices.forEach((_, i) =>
+              field(extra, f.network_radii.vertices, String(i), '/feature/network_radii/vertices', 'Junction ' + (i + 1)));
+          } else {
+            const ids = JSON.parse(forkKey.split('/').at(-1));
+            let k = 0;
+            ids.forEach((id, i) => {
+              const next = ids[(i + 1) % ids.length];
+              if (id !== next) field(extra, f.network_radii.edges, String(k++), '/feature/network_radii/edges',
+                'Arm · roofs ' + id + ' and ' + next);
+            });
+            field(extra, f.network_radii.vertices, '0', '/feature/network_radii/vertices', 'Junction radius');
+          }
+          return;
+        }
+        if (network && networkKey.startsWith('fold/')) {
+          const creases = JSON.parse(networkKey.split('/').at(-1)).filter((turn) => turn !== 0);
+          toggle.parentNode.firstChild.nodeValue = 'Individual crease radii';
+          toggle.checked = !!f.network_radii;
+          toggle.onchange = () => {
+            if (toggle.checked) f.network_radii = {edges: Array(creases.length).fill(f.radius), vertices: []};
+            else delete f.network_radii;
+            refresh();
+          };
+          delete f.end_radius;
+          const base = pad.querySelector('[data-field="/feature/radius"]');
+          if (base) base.parentNode.firstChild.nodeValue = toggle.checked ? 'Default radius' : 'Radius';
+          if (toggle.checked) {
+            f.network_radii.edges.forEach((_, i) =>
+              field(extra, f.network_radii.edges, String(i), '/feature/network_radii/edges', 'Crease ' + (i + 1)));
+          }
+          return;
+        }
+        if (network && networkKey) {
+          const [, count, , topology, kind, inside] = networkKey.split('/');
+          const reflex = kind === 'reflex' ? JSON.parse(inside) : [];
+          const reentrant = kind === 'inside' ? JSON.parse(inside) : [];
+          const masks = topology.split('.').map((v) => parseInt(v, 16));
+          const endpoints = [];
+          for (let i = 0; i < Number(count); i++) {
+            for (let j = 0; j < i; j++) {
+              const pair = (1 << i) | (1 << j);
+              const vs = masks.flatMap((m, k) => (m & pair) === pair ? [k + 1] : []);
+              if (vs.length === 2) {
+                const upright = (reflex.includes(vs[0] - 1) && vs[1] - vs[0] === masks.length / 2) ||
+                  reentrant.some(([a, b]) => vs[0] === a + 1 && vs[1] === b + 1);
+                endpoints.push(vs.join('–') + (upright ? ' · inside' : ''));
+              }
+            }
+          }
+          toggle.parentNode.firstChild.nodeValue = 'Individual edges and junctions';
+          toggle.checked = !!f.network_radii;
+          toggle.onchange = () => {
+            if (toggle.checked) f.network_radii = {
+              edges: Array(endpoints.length).fill(f.radius),
+              vertices: Array(masks.length).fill(f.radius),
+            };
+            else delete f.network_radii;
+            refresh();
+          };
+          delete f.end_radius;
+          const base = pad.querySelector('[data-field="/feature/radius"]');
+          if (base) base.parentNode.firstChild.nodeValue = toggle.checked ? 'Default radius' : 'Radius';
+          if (toggle.checked) {
+            element('small', extra, new Set(reentrant.flat()).size < reentrant.length * 2
+              ? 'At mixed corners, the two edges of the same kind meet at the junction radius. The third keeps its edge radius. Values are in mm.'
+              : reflex.length || reentrant.length
+              ? 'Inside edges keep a constant radius. Junction values at their ends control the rolling rims. Values are in mm.'
+              : 'Edges keep their radius over the middle third and ease into the junction balls. Values are in mm.');
+            for (const key of ['edges', 'vertices']) {
+              f.network_radii[key].forEach((_, i) => {
+                const name = key === 'edges' ? 'Edge ' + (i + 1) + ' · V' + endpoints[i] : 'Junction ' + (i + 1);
+                field(extra, f.network_radii[key], String(i), '/feature/network_radii/' + key, name);
+                const input = extra.lastElementChild.querySelector('input');
+                input.onfocus = () => draw();
+                input.onblur = () => draw();
+              });
+            }
+          }
+          return;
+        }
+        toggle.onchange = refresh;
         toggle.parentNode.firstChild.nodeValue = prism ? 'Separate rim radius' : 'Variable radius';
         const radius = pad.querySelector('[data-field="/feature/radius"]');
-        if (radius) radius.parentNode.firstChild.nodeValue = prism ? 'Upright radius' : 'Radius';
+        if (!prism) {
+          delete f.lower_rim_radius;
+          delete f.axial_radii;
+        }
+        if (radius) radius.parentNode.firstChild.nodeValue = prism
+          ? (f.axial_radii ? 'Default radius' : 'Upright radius') : 'Radius';
         if (toggle.checked) {
           f.end_radius ??= f.radius;
-          field(extra, f, 'end_radius', '/feature', prism ? 'Rim radius' : 'End radius');
-        } else delete f.end_radius;
+          field(extra, f, 'end_radius', '/feature',
+            prism ? (f.lower_rim_radius != null ? 'Upper rim (mm)' : 'Both rims (mm)') : 'End radius');
+          if (prism) {
+            const split = element('input', element('label', extra, 'Different lower rim'));
+            split.type = 'checkbox';
+            split.id = 'wb-split-rims';
+            split.checked = f.lower_rim_radius != null;
+            split.onchange = () => {
+              if (split.checked) f.lower_rim_radius = f.end_radius;
+              else delete f.lower_rim_radius;
+              refresh();
+            };
+            if (split.checked) field(extra, f, 'lower_rim_radius', '/feature', 'Lower rim (mm)');
+          }
+        } else {
+          delete f.end_radius;
+          delete f.lower_rim_radius;
+        }
+        if (prism && prismTurns) {
+          const custom = element('input', element('label', extra, 'Individual uprights'));
+          custom.type = 'checkbox';
+          custom.id = 'wb-custom-uprights';
+          custom.checked = !!f.axial_radii;
+          custom.onchange = () => {
+            if (custom.checked) f.axial_radii = Array(prismTurns.length).fill(f.radius);
+            else delete f.axial_radii;
+            refresh();
+          };
+          if (custom.checked) {
+            element('small', extra, 'Counterclockwise from the first profile vertex. Values replace the default upright radius.');
+            f.axial_radii.forEach((_, i) => field(extra, f.axial_radii, String(i), '/feature/axial_radii',
+              'Vertex ' + (i + 1) + (prismTurns[i] === '-' ? ' · inside' : '') + ' (mm)'));
+          }
+        }
       };
+      refreshRadii = refresh;
       toggle.onchange = refresh;
       refresh();
     }
@@ -485,8 +655,20 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
       );
     }
     for (const k of Object.keys(f)) {
-      if (['grounded', 'constraints', 'patch', 'surface', 'curve', 'end_radius', 'edge_ref', 'exact'].includes(k)) continue;
+      if (['grounded', 'constraints', 'patch', 'surface', 'curve', 'end_radius', 'lower_rim_radius', 'axial_radii', 'network_radii', 'edge_ref', 'exact'].includes(k)) continue;
       if (k === 'kind' || k === 'layers') continue;
+      if (k === 'pattern') {
+        for (const [key, options] of [['profile',['straight','annular']],['direction',['cut','raise']]]) {
+          const select=element('select',element('label',pad,label(key)));
+          for(const value of options) element('option',select,label(value)).value=value;
+          select.value=f.pattern[key];
+          select.dataset.field='/feature/pattern/'+key;
+          select.onchange=()=>{f.pattern[key]=select.value;};
+        }
+        for(const key of ['width_mm','depth_mm','spacing_mm','offset_mm','count'])
+          field(pad,f.pattern,key,'/feature/pattern',label(key.replace('_mm',' (mm)')));
+        continue;
+      }
       if (k === 'segments') {
         f.segments.forEach((s, i) => {
           const box = element('details', pad);
@@ -508,6 +690,10 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
             solid = edit({ op: 'load', nodes: earlier }, true).scene.bodies.find((b) => b.id === id);
           } catch (e) { fail(e); }
         }
+        linkedRadii = solid?.linked_radii;
+        networkKey = solid?.blend_refs?.[400000] || '';
+        forkKey = solid?.blend_refs?.[600000] || f.edge_ref || '';
+        prismTurns = solid?.blend_refs?.[400001]?.split('/').at(-1) || '';
         pick.replaceChildren();
         const hasEdges = Object.values(solid?.blend_refs || {}).some((s) => s.startsWith('edge/'));
         element('option', pick, hasEdges ? 'All sharp axial edges' : 'Select a rim or rail').value = 0;
@@ -517,7 +703,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
           if (kind === 'corners') name = 'Independent corners · ' + axis + ' edges';
           if (kind === 'independent') name = 'Independent edge ' + (Number(axis) + 1);
           if (kind === 'graph') name = 'Branch ' + ['U', 'V'][axis] + side + ' · span ' + (Number(key.split('/')[3]) + 1);
-          if (kind === 'fold') name = ['Folded left rim', 'Folded right rim', 'Folded intersection'][Number(axis) - 700000];
+          if (kind === 'fold' && Number(index) >= 700000) name = ['Folded left rim', 'Folded right rim', 'Folded intersection'][Number(axis) - 700000];
           if (kind === 'fork' || kind === 'tangent') {
             name = (kind === 'fork' ? 'Branch ' : 'Tangent trim ') + ['−X', '+X', '−Y', '+Y'][axis];
           }
@@ -526,12 +712,15 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
             name = label + ' ' + (Number(side) + 1);
           }
           if (kind === 'network') name = axis === 'prism' ? 'Uprights and rims · ' + side + ' edges' : 'Round all ' + side + ' connected edges';
+          if (kind === 'fold' && Number(index) === 400000) name = 'Return fold · all creases';
           if (kind === 'branch') name = key.includes('/bore/') ? 'Pipe junction · outer and bore' : 'Branch junction';
           if (kind === 'free') {
             const trim = axis.startsWith('loop-') ? 'Closed trim' : 'Surface intersection';
             const part = axis.includes('-') ? ' ' + (1 + Number(axis.split('-').at(-1))) : '';
             name = trim + part + ' · faces ' + key.split('/').slice(2).join(' / ');
           }
+          if (kind === 'free' && axis === 'fork') name = 'Three-arm junction';
+          if (kind === 'free' && axis === 'linked') name = 'Linked junctions';
           if (kind === 'seam') name = 'Trim intersection · faces ' + key.split('/').slice(2).join(' / ');
           if (kind === 'ball' && axis === 'prism') {
             name = 'Rolling corner · vertex ' + (Number(index) % 4 + 1) + (side === '1' ? ' top' : ' bottom');
@@ -558,7 +747,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
       input.addEventListener('input', () => {
         delete f.edge_ref;
         pick.value = input.value;
-        pad.querySelector('#wb-variable').onchange();
+        refreshRadii();
       });
       source.addEventListener('change', () => {
         input.value = '0';
@@ -566,7 +755,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
         refresh();
       });
       refresh();
-      pad.querySelector('#wb-variable').onchange();
+      refreshRadii();
       if (f.edge_ref) element('small', pad, 'Bound to body #' + f.body + ' · ' + pick.selectedOptions[0]?.textContent);
     }
     if (!['path', 'circle', 'rectangle', 'assembly', 'surface', 'curve'].includes(f.kind)) {
@@ -587,6 +776,103 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
       m.onchange = () => (node.material = m.value);
       if (!node.material)
         element('small', pad, 'Inherit uses the input solid or aluminum for new stock.');
+    }
+    if (!operation && (f.kind === 'surface' || state.scene.bodies.some((body) => body.id === id))) {
+      const finish = element('details', pad);
+      finish.id = 'wb-finish';
+      const assign = (cmd) => {
+        if (pendingChanges) {
+          note('Apply your edits before changing the recipe.', true);
+          return;
+        }
+        commit(cmd);
+      };
+      let pendingChanges = false;
+      pad.addEventListener('input', (e) => {
+        if (e.target.dataset.field) pendingChanges = true;
+      });
+      element('summary', finish, node.finish ? 'Surface recipe · ' + node.finish.layers.length : 'Surface recipe');
+      element('small', finish, 'Appearance data only. The viewport and STEP show bare geometry.');
+      if (node.finish) {
+        finishPreview(finish, doc, id, node.finish.layers, element, button);
+        node.finish.layers.forEach((layer, i) => {
+          element('small', finish, layer.id + ' · ' + layer.target + (layer.mask ? ' · mask ' + layer.mask : ''));
+          const path = '/finish/layers/' + i;
+          if(layer.coating){
+            field(finish,layer.coating,'wear_mm',path+'/coating','Edge wear (mm)');
+            field(finish,layer.coating,'variation',path+'/coating','Wear variation (0–1)');
+          }
+          const appearance = element('select', element('label', finish, 'Finish'));
+          for (const [effect,[title]] of Object.entries(finishes))
+            element('option',appearance,title).value=effect;
+          appearance.value=layer.effect;
+          appearance.dataset.field=path+'/effect';
+          appearance.onchange=()=>{
+            layer.effect=appearance.value;
+            const [,pitch,roughness]=finishes[layer.effect];
+            for(const [key,value] of [['pitch_mm',pitch],['roughness',roughness]]) {
+              layer[key]=value;
+              finish.querySelector('[data-field="'+path+'/'+key+'"]').value=value;
+            }
+          };
+          field(finish, layer, 'pitch_mm', path, 'Pitch (mm)');
+          field(finish, layer, 'angle_deg', path, 'Direction (°)');
+          field(finish, layer, 'roughness', path, 'Roughness');
+          if (layer.target === 'part') {
+            element('small', finish, 'Select a specific face for metric coordinates.');
+            return;
+          }
+          const origin = layer.origin_uv || [0.5, 0.5];
+          for (const [index, axis] of ['U', 'V'].entries()) {
+            const input = element('input', element('label', finish, 'Origin ' + axis));
+            Object.assign(input, { type: 'number', min: '0', max: '1', step: 'any', required: true, value: origin[index] });
+            input.dataset.field = path + '/origin_uv/' + index;
+            input.oninput = () => {
+              origin[index] = input.valueAsNumber;
+              layer.origin_uv = origin;
+            };
+          }
+          const probe = element('details', finish);
+          element('summary', probe, 'Probe committed surface');
+          const sliders = ['U', 'V'].map((axis, index) => {
+            const slider = element('input', element('label', probe, axis));
+            Object.assign(slider, { type: 'range', min: '0', max: '1', step: '0.001', value: origin[index] });
+            slider.oninput = (e) => {
+              e.stopPropagation();
+              measure();
+            };
+            return slider;
+          });
+          const result = element('small', probe);
+          function measure() {
+            const uv = sliders.map((slider) => slider.valueAsNumber);
+            try {
+              const sample = JSON.parse(doc.finish_sample(id, layer.id, ...uv));
+              const {channels} = JSON.parse(doc.finish_channels(id, layer.id, ...uv, 0));
+              result.textContent = 'UV ' + uv.join(', ') + ' · ' + sample.distance_mm.toFixed(3)
+                + ' mm · ' + sample.turns.toFixed(3) + ' cycles · ' + (channels.height_mm*1000).toFixed(2) + ' µm · roughness ' + channels.roughness.toFixed(3);
+            } catch (error) {
+              result.textContent = String(error);
+            }
+          }
+          probe.ontoggle = () => { if (probe.open) measure(); };
+        });
+        button(finish, 'Remove recipe', () => assign({ op: 'clear_finish', id }));
+      } else {
+        const target = element('select', element('label', finish, 'Apply to'));
+        const targets = f.kind === 'surface' ? ['sheet'] : f.kind === 'extrude' ? ['part', 'start_cap', 'end_cap'] : ['part'];
+        if (f.kind === 'extrude' && earlier.some((n) => n.id === f.profile && n.feature.kind === 'circle'))
+          targets.push('cylinder');
+        for (const name of targets) element('option', target, name.replace('_', ' ')).value = name;
+        const effect = element('select',element('label',finish,'Finish'));
+        for(const [key,[title]] of Object.entries(finishes)) element('option',effect,title).value=key;
+        effect.value='brush';
+        button(finish, 'Assign finish', () => assign({
+          op: 'finish', id, recipe: { version: 1, seed: 73, layers: [
+            { id: 'grain', target: target.value, effect: effect.value, pitch_mm: finishes[effect.value][1], angle_deg: 30, roughness: finishes[effect.value][2] },
+          ] },
+        }));
+      }
     }
     element('small', pad, captions[f.kind]);
     if (!['path', 'circle', 'rectangle', 'assembly'].includes(f.kind)) {
@@ -862,10 +1148,11 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
     }
     view.draw(scene, selected, plan, draft(), grid(), current()?.feature);
     const edge = blendTarget();
-    for (const [id, a, b] of edge?.edges || [])
+    const focused = document.activeElement?.dataset?.field?.match(/^\/feature\/network_radii\/edges\/(\d+)$/);
+    for (const [i, [id, a, b]] of (edge?.edges || []).entries())
       view.line(
         [a, b],
-        id === edge.input.valueAsNumber ? '#ffdf72' : '#55e6cc',
+        focused && +focused[1] === i ? '#ff705c' : id === edge.input.valueAsNumber ? '#ffdf72' : '#55e6cc',
         id === edge.input.valueAsNumber ? 5 : 2,
       );
   }
@@ -887,7 +1174,8 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
     if (!target) return false;
     let best = 11,
       selectedEdge;
-    for (const [id, a, b] of target.edges) {
+    let selectedIndex;
+    for (const [index, [id, a, b]] of target.edges.entries()) {
       const [u, v] = view.project(a),
         [s, t] = view.project(b);
       const dx = s - u,
@@ -896,10 +1184,17 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
       const dist = Math.hypot(x - u - dx * k, y - v - dy * k);
       if (dist < best) {
         best = dist;
+        selectedIndex = index;
         selectedEdge = id;
       }
     }
     if (selectedEdge) {
+      const section = root.querySelector('[data-field="/feature/network_radii/edges/' + selectedIndex + '"]');
+      if (section) {
+        section.focus();
+        section.select();
+        return true;
+      }
       target.input.value = selectedEdge;
       target.input.dispatchEvent(new Event('input', { bubbles: true }));
       note('Edge ' + selectedEdge + ' selected · Set radius and apply');
@@ -1046,6 +1341,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
     'curve',
     'fillet',
     'chamfer',
+    'detail',
     'boolean',
     'assembly',
   ])

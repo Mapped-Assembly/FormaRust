@@ -73,6 +73,7 @@ impl Design {
             }
             let profile = nodes.len() as Id + 1;
             nodes.push(Node {
+                finish: None,
                 id: profile,
                 name: format!("{name} sketch"),
                 material: String::new(),
@@ -86,6 +87,7 @@ impl Design {
             });
             let mut body = profile + 1;
             nodes.push(Node {
+                finish: None,
                 id: body,
                 name: name.clone(),
                 material: alloy,
@@ -119,6 +121,7 @@ impl Design {
                 };
                 body += 1;
                 nodes.push(Node {
+                    finish: None,
                     id: body,
                     name: String::new(),
                     material: String::new(),
@@ -162,7 +165,8 @@ impl Design {
         let mut cuts = BTreeMap::<Id, Vec<Value>>::new();
         for n in &self.nodes {
             let input = match n.feature {
-                Kind::Fillet { body, .. }
+                Kind::Detail { body, .. }
+                | Kind::Fillet { body, .. }
                 | Kind::Chamfer { body, .. }
                 | Kind::Pocket { body, .. }
                 | Kind::Opening { body, .. } => Some(body),
@@ -246,6 +250,15 @@ impl Design {
         let (_, package) =
             compile_bundle(xml, report, bundle, motion).map_err(|e| e.to_string())?;
         files.extend(package);
+        for b in &bodies {
+            if self
+                .nodes
+                .iter()
+                .any(|n| n.id == b.id && matches!(n.feature, Kind::Detail { .. }))
+            {
+                files.insert(format!("collision-{}.xml", b.id), detail::collision(b)?);
+            }
+        }
         files.insert("design.forma.json".to_string(), document);
         serde_json::to_string(&files).map_err(|e| e.to_string())
     }

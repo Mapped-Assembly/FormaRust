@@ -303,11 +303,18 @@ impl Boundary {
         }
     }
     pub(in crate::workbench) fn mesh(&self, n: usize) -> R<Mesh> {
+        self.mesh_with_curves(n, &mut Vec::new())
+    }
+    pub(in crate::workbench) fn mesh_with_curves(
+        &self,
+        n: usize,
+        curved: &mut Vec<bool>,
+    ) -> R<Mesh> {
         if !(4..=64).contains(&n) {
             return Err("Use 4–64 Boolean preview steps".into());
         }
         if !self.panels.is_empty() {
-            return charts::mesh(self, n, self.rot, self.origin);
+            return charts::mesh(self, n, self.rot, self.origin, curved);
         }
         let mut m = vec![];
         for strip in &self.strips {
@@ -336,6 +343,7 @@ impl Boundary {
                 }
                 prev = next
             }
+            curved.resize(m.len(), self.model.surfaces[strip.face].radius > 0.);
         }
         Ok(m)
     }

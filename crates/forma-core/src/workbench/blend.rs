@@ -16,6 +16,8 @@ mod ortho;
 mod pipe;
 mod prism;
 mod rail;
+mod reflex;
+mod section;
 pub(crate) mod shell;
 mod turn;
 use shell::*;
@@ -23,20 +25,36 @@ const RIM: usize = 100_000;
 const BALL: usize = 200_000;
 const RAIL: usize = 300_000;
 
-const NETWORK: usize = 400_000;
+pub(super) const NETWORK: usize = 400_000;
 const PIPE: usize = 500_000;
 const FREE: usize = 600_000;
 
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct NetworkRadii {
+    edges: Vec<f64>,
+    vertices: Vec<f64>,
+}
 pub(super) struct SupportSet {
     pub frame: Solid,
     body: Source,
 }
 enum Source {
     Network(network::Network),
+    Fold(fold::Fold),
     Pipe(pipe::Joint),
     Free(Box<free::Pair>),
 }
 impl SupportSet {
+    pub fn folded(p: &Patch) -> R<Option<(Self, Mesh, Skin)>> {
+        let Some(fold) = fold::Fold::read(p)? else {
+            return Ok(None);
+        };
+        let shell = fold.build(0., None)?;
+        let source = Self::new(Source::Fold(fold));
+        let mesh = shell.mesh(&source.frame)?;
+        Ok(Some((source, mesh, Skin::Blend(shell))))
+    }
     fn new(body: Source) -> Self {
         Self {
             body,
@@ -47,8 +65,38 @@ impl SupportSet {
             },
         }
     }
+    pub fn loft(rings: &[Face; 2]) -> Option<Self> {
+        reflex::Loft::read(rings).map(|n| Self::new(Source::Network(n)))
+    }
     pub fn network(mesh: &Mesh) -> Option<Self> {
-        network::Network::read(mesh).map(|n| Self::new(Source::Network(n)))
+        network::Network::read(mesh)
+            .or_else(|| reflex::Loft::panels(mesh))
+            .map(|n| Self::new(Source::Network(n)))
+    }
+    pub fn planar_boundary(b: &spatial::Boundary) -> Option<Self> {
+        // A spatial preview contains arbitrary station splits. Read the
+        // analytic plane loops, so sampling density cannot change a pick.
+        if b.faces.iter().any(|f| f.surface.radius != 0.)
+            || b.edges
+                .iter()
+                .any(|e| !matches!(e.curve, spatial::Curve::Line))
+        {
+            return None;
+        }
+        let faces = b
+            .faces
+            .iter()
+            .map(|f| {
+                f.edges
+                    .iter()
+                    .map(|&(i, forward)| {
+                        let edge = &b.edges[i];
+                        b.points[if forward { edge.start } else { edge.end }]
+                    })
+                    .collect()
+            })
+            .collect();
+        Self::network(&faces)
     }
     pub fn pipe(a: &Body, b: &Body) -> Option<Self> {
         pipe::Joint::read(a, b).map(|j| Self::new(Source::Pipe(j)))
@@ -95,11 +143,18 @@ impl SupportSet {
     }
     pub fn targets(&self, picks: &mut Picks) -> R<()> {
         match &self.body {
+            Source::Fold(f) => f.targets(&self.frame, picks),
             Source::Network(n) => n.targets(&self.frame, picks),
             Source::Pipe(j) => j.targets(&self.frame, picks)?,
             Source::Free(p) => p.targets(&self.frame, picks),
         }
         Ok(())
+    }
+    pub fn linked_radii(&self) -> Option<(usize, usize)> {
+        match &self.body {
+            Source::Free(pair) => pair.junction_counts(),
+            _ => None,
+        }
     }
     pub fn fitted(&self) -> bool {
         matches!(self.body, Source::Free(_) | Source::Pipe(_))
@@ -111,10 +166,10 @@ impl SupportSet {
 type Laws = BTreeMap<usize, [f64; 2]>;
 #[derive(Clone)]
 enum Chain {
-    Network(network::Network, f64, Laws),
+    Network(Box<network::Network>, f64, Laws),
     Ortho(Box<ortho::Corners>, f64, Laws),
     Prism([f64; 2], Laws),
-    Fold(Box<fold::Fold>, Laws),
+    Fold(Box<section::Fold>, Laws),
     Graph(Box<graph::Graph>, Laws),
     Junction(Box<junction::Junction>, Laws),
     Turn(Laws),
@@ -137,9 +192,9 @@ impl Chain {
     }
     fn build(self, s: &Solid) -> R<(Mesh, (Skin, Solid))> {
         let mut shell = match &self {
-            Self::Network(n, r, l) => n.mixed(*r, l)?,
+            Self::Network(n, r, l) => n.members(*r, l)?,
             Self::Ortho(c, r, l) => c.blend(*r, l)?,
-            Self::Prism([r, t], l) => prism::blend(s, *r, *t, l)?,
+            Self::Prism([r, t], l) => prism::members(s, *r, *t, l)?,
             Self::Turn(l) => turn::Profile::read(s)
                 .ok_or("Expected coaxial circular walls")?
                 .blend(l)?,
@@ -172,6 +227,7 @@ impl Picks {
             if let Some(net) = ortho::Corners::read(s) {
                 net.targets(s, &mut picks, false)
             }
+
             let edges = s.edges();
             if !edges.is_empty() {
                 let local = |p| s.axes.map(|d| dot(sub(p, s.origin), d));
@@ -242,6 +298,17 @@ impl Picks {
 pub(super) fn resolve(body: &Body, index: usize, saved: Option<&str>) -> R<(usize, String)> {
     let refs = &body.blend_refs;
     let key = match saved {
+        // Older uniform networks stored counts alone. Upgrade their binding
+        // to the ordered support incidences before allowing local overrides.
+        Some(s)
+            if index == NETWORK
+                && s.split('/').count() == 4
+                && refs
+                    .get(&index)
+                    .is_some_and(|v| format!("{}/{v}", body.id).starts_with(&format!("{s}/"))) =>
+        {
+            format!("{}/{}", body.id, refs[&index])
+        }
         Some(s) => s.to_string(),
         None => format!(
             "{}/{}",
@@ -263,9 +330,35 @@ pub(super) fn resolve(body: &Body, index: usize, saved: Option<&str>) -> R<(usiz
     }
     Ok((resolved, key))
 }
-pub(super) fn build(body: &Body, index: usize, r: f64, end: f64) -> R<(Mesh, (Skin, Solid))> {
+pub(super) fn fork_target(body: &Body, index: usize) -> bool {
+    index == FREE
+        && matches!(
+            body.support.as_ref().map(|s| &s.body),
+            Some(Source::Free(p)) if p.is_fork()
+        )
+}
+pub(super) fn build(
+    body: &Body,
+    index: usize,
+    r: f64,
+    end: f64,
+    radii: Option<&[f64]>,
+    lower: Option<f64>,
+    network_radii: Option<&NetworkRadii>,
+) -> R<(Mesh, (Skin, Solid))> {
     positive(r)?;
     positive(end)?;
+    if index == prism::ID {
+        let s = body.shape.as_ref().ok_or("Missing prismatic supports")?;
+        if radii.is_none() && lower.is_none() {
+            return Chain::Prism([r, end], Laws::new()).build(s);
+        }
+        let shell = prism::blend(s, r, [lower.unwrap_or(end), end], radii)?;
+        return Ok((shell.mesh(s)?, (Skin::Blend(shell), s.clone())));
+    }
+    if radii.is_some() || lower.is_some() {
+        return Err("Select a prism network for separate upright or rim radii".into());
+    }
     if index == ortho::ALL {
         if r != end {
             return Err("Choose the base radius, then edit each edge individually".into());
@@ -274,18 +367,20 @@ pub(super) fn build(body: &Body, index: usize, r: f64, end: f64) -> R<(Mesh, (Sk
         let net = ortho::Corners::read(s).ok_or("Missing corner graph")?;
         return Chain::Ortho(Box::new(net), r, Laws::new()).build(s);
     }
-    if index == prism::ID {
-        let s = body.shape.as_ref().ok_or("Missing prismatic supports")?;
-        return Chain::Prism([r, end], Laws::new()).build(s);
-    }
     if matches!(index, NETWORK | PIPE) {
         let support = body.support.as_ref().ok_or("Missing blend supports")?;
         let shell = match &support.body {
             Source::Free(_) => return Err("Reselect the surface trim".into()),
             _ if r != end => return Err("Use one ball radius across a connected network".into()),
-            Source::Network(n) => {
-                return Chain::Network(n.clone(), r, Laws::new()).build(&support.frame)
-            }
+            Source::Network(n) => match network_radii {
+                Some(law) => n.mixed(law)?,
+                None if n.loft.is_none() => {
+                    return Chain::Network(Box::new(n.clone()), r, Laws::new())
+                        .build(&support.frame)
+                }
+                None => n.blend(r)?,
+            },
+            Source::Fold(f) => f.build(r, network_radii)?,
             Source::Pipe(j) => j.blend(r)?,
         };
         return Ok((
@@ -298,7 +393,35 @@ pub(super) fn build(body: &Body, index: usize, r: f64, end: f64) -> R<(Mesh, (Sk
         frame,
     }) = &body.support
     {
-        return Chain::Free(p.clone(), Laws::from([(index, [r, end])])).build(frame);
+        let mut laws = Laws::from([(index, [r, end])]);
+        if let Some(law) = network_radii {
+            if let Some((count, edges)) = p.junction_counts() {
+                if law.edges.len() != edges || law.vertices.len() != count {
+                    return Err(format!("Expected {edges} arms and {count} junctions"));
+                }
+                for &value in law.edges.iter().chain(&law.vertices) {
+                    positive(value)?;
+                }
+                for (i, &r) in law.vertices.iter().enumerate() {
+                    laws.insert(FREE + law.edges.len() + 1 + i, [r, r]);
+                }
+                for (i, &r) in law.edges.iter().enumerate() {
+                    laws.insert(FREE + 1 + i, [r, r]);
+                }
+                return Chain::Free(p.clone(), laws).build(frame);
+            }
+            if !p.is_fork() || law.edges.len() != 3 || law.vertices.len() != 1 {
+                return Err("Expected three fork arms and one junction".into());
+            }
+            let ball = law.vertices[0];
+            positive(ball)?;
+            laws.insert(FREE, [ball, ball]);
+            for (i, &wall) in law.edges.iter().enumerate() {
+                positive(wall).map_err(|e| format!("Fork arm {}: {e}", i + 1))?;
+                laws.insert(FREE + i + 1, [ball, wall]);
+            }
+        }
+        return Chain::Free(p.clone(), laws).build(frame);
     }
     let (mut chain, s) = match &body.patch {
         Some((Skin::Blend(shell), s)) => (shell.1.clone().ok_or("No remaining blend support")?, s),
@@ -343,7 +466,7 @@ pub(super) fn build(body: &Body, index: usize, r: f64, end: f64) -> R<(Mesh, (Sk
 }
 
 pub(super) fn folded(roof: &Patch, id: Id) -> Option<R<(Mesh, (Skin, Solid))>> {
-    let profile = fold::Fold::read(roof, id)?;
+    let profile = section::Fold::read(roof, id)?;
     Some(
         roof.stock()
             .and_then(|s| Chain::Fold(Box::new(profile), Laws::new()).build(&s)),
@@ -356,7 +479,7 @@ pub(super) fn section_pair(a: &Body, b: &Body, mode: Mode) -> Option<R<(Mesh, (S
     if let Some((g, s)) = graph::Graph::read(a, b, mode) {
         return Some(Chain::Graph(Box::new(g), Laws::new()).build(&s));
     }
-    let (profile, s) = fold::Fold::cross(a, b, mode)?;
+    let (profile, s) = section::Fold::cross(a, b, mode)?;
     Some(Chain::Fold(Box::new(profile), Laws::new()).build(&s))
 }
 impl Shell {

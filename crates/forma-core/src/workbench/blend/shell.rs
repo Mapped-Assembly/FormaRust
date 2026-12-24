@@ -13,6 +13,7 @@ pub(crate) enum Support {
         radius: f64,
         axis: P,
         reference: P,
+        inward: bool,
     },
 }
 pub(crate) struct Piece {
@@ -93,6 +94,31 @@ impl Shell {
             support: Support::Patch(s),
         })
     }
+    // The two trims on this cylinder have the same angular parameter.
+    // Elevate the circular row in homogeneous coordinates for the surface,
+    // retaining the original quadratic edge for its neighboring shoulder.
+    pub(super) fn collar(&mut self, trim: Rail, arc: Rail, out: P) -> R<()> {
+        let samples = std::array::from_fn(|i| fit::eval(&arc, i as f64 / 6.));
+        let elevated = fit::interpolate(samples)?;
+        self.patch(vec![trim, elevated], out);
+        let face = self.0.last_mut().unwrap();
+        for edge in &mut face.edges {
+            if edge.len() != 7 {
+                continue;
+            }
+            let near = |i| norm(sub(xyz(edge[0]), xyz(arc[i]))) < 1e-9;
+            if near(0) {
+                *edge = arc;
+                return Ok(());
+            }
+            if near(2) {
+                *edge = arc.into_iter().rev().collect();
+                return Ok(());
+            }
+        }
+        Err("Could not sew the carrier circle".into())
+    }
+
     pub(super) fn plane(&mut self, mut edges: Vec<Rail>, out: P) {
         let pts = edges.iter().map(|e| xyz(e[0])).collect();
         if dot(normal(&pts), out) < 0. {
@@ -126,12 +152,21 @@ impl Shell {
         self.0.push(Piece {
             edges,
             support: Support::Sphere {
+                inward: false,
                 center,
                 radius,
                 axis,
                 reference,
             },
         })
+    }
+    pub(super) fn inward_corner(&mut self, center: P, radius: f64, normals: [P; 3]) {
+        self.spherical_corner(center, normals.map(|n| mul(n, -1.)), radius);
+        let piece = self.0.last_mut().unwrap();
+        reverse(&mut piece.edges);
+        if let Support::Sphere { inward, .. } = &mut piece.support {
+            *inward = true
+        }
     }
     pub(super) fn mesh(&self, stock: &Solid) -> R<Mesh> {
         let mut mesh = vec![];
@@ -141,9 +176,79 @@ impl Shell {
             .0
             .iter()
             .any(|f| matches!(&f.support,Support::Patch(s) if s.net.len()==7));
-        let mixed =
-            matches!(&self.1,Some(Chain::Network(_,_,l) | Chain::Prism(_,l)) if !l.is_empty());
+        // A mixed planar network uses cubic shoulders and their matching
+        // planar rails. Use fewer longitudinal samples on large
+        // networks. The STEP patches stay exact.
+        let mixed = self.0.len() > 50
+            && self
+                .0
+                .iter()
+                .any(|p| matches!(p.support, Support::Sphere { .. }));
+        // Predict the face budget before sampling. Use one shared schedule
+        // for all sphere rims, strips and trimming curves in a large graph.
+        let compact = mixed
+            && self
+                .0
+                .iter()
+                .map(|piece| match &piece.support {
+                    Support::Sphere { .. } => piece.edges.len() * N * 11,
+                    Support::Plane(_) => piece.edges.len() * N,
+                    Support::Patch(p) => {
+                        let count = |n| {
+                            if n == 2 {
+                                1
+                            } else if n == 4 {
+                                8
+                            } else {
+                                N
+                            }
+                        };
+                        2 * count(p.net.len()) * count(p.net[0].len())
+                    }
+                })
+                .sum::<usize>()
+                > 20_000;
+        let collar = self.0.iter().any(|f| {
+            matches!(&f.support, Support::Patch(s) if s.net.len() == 2 && s.net[0].len() == 7)
+                && f.edges.iter().any(|e| e.len() == 3)
+        });
+        // Refining both directions of a roof fan multiplies its patch
+        // count. Reserve the sphere and wall triangles first. Every
+        // degree-six boundary must use the same number of samples.
+        let mut span_steps = 8;
+        if compact && fitted {
+            let budget = |k: usize| {
+                let count = |n| match n {
+                    2 => 1,
+                    4 => 4,
+                    7 => k,
+                    _ => 8,
+                };
+                self.0
+                    .iter()
+                    .map(|piece| match &piece.support {
+                        Support::Sphere { .. } => piece.edges.len() * 8 * 5,
+                        Support::Plane(_) => piece.edges.iter().map(|e| count(e.len())).sum(),
+                        Support::Patch(p) => 2 * count(p.net.len()) * count(p.net[0].len()),
+                    })
+                    .sum::<usize>()
+            };
+            while span_steps > 4 && budget(span_steps) > 20_000 {
+                span_steps -= 1;
+            }
+        }
         let subdivisions = |n| {
+            if compact {
+                return match n {
+                    2 => 1,
+                    4 => 4,
+                    7 => span_steps,
+                    _ => 8,
+                };
+            }
+            if (mixed || collar) && n == 7 && !fitted {
+                return N;
+            }
             if mixed && n == 4 {
                 return 8;
             }
@@ -199,17 +304,35 @@ impl Shell {
                         .all(|(&a, &b)| dot(cross(sub(a, mid), sub(b, mid)), *out) > 0.)
                     {
                         mesh.extend(pairs.map(|(&a, &b)| vec![mid, a, b]));
+                    } else if out[2].abs() == 1. {
+                        // A reentrant outline may not admit a central fan.
+                        // Ear clipping keeps every shared rim sample.
+                        if out[2] < 0. {
+                            boundary.reverse()
+                        }
+                        for f in profiles::cap(&boundary)? {
+                            for i in 1..f.len() - 1 {
+                                let mut tri = vec![f[0], f[i], f[i + 1]];
+                                if out[2] < 0. {
+                                    tri.reverse()
+                                }
+                                mesh.push(tri)
+                            }
+                        }
                     } else {
-                        // Ear clipping in a local plane also handles folded
-                        // sections and oblique walls with varying setbacks.
+                        // Clip in the local plane. Carry the original index through
+                        // triangulation to avoid a second floating-point transform.
                         let x = unit(sub(boundary[1], boundary[0]));
-                        let y = unit(cross(*out, x));
-                        let points = boundary
+                        let y = cross(*out, x);
+                        let flat = boundary
                             .iter()
                             .enumerate()
-                            .map(|(i, &p)| [dot(p, x), dot(p, y), i as f64])
+                            .map(|(i, &v)| {
+                                let q = sub(v, boundary[0]);
+                                [dot(q, x), dot(q, y), i as f64]
+                            })
                             .collect();
-                        for f in profiles::cap(&points)? {
+                        for f in profiles::cap(&flat)? {
                             let pt = |i: usize| boundary[f[i][2] as usize];
                             for i in 1..f.len() - 1 {
                                 mesh.push(vec![pt(0), pt(i), pt(i + 1)])
@@ -220,7 +343,7 @@ impl Shell {
                 Support::Sphere { center, radius, .. } => {
                     // Concentric rings on the sphere. The outer ring uses
                     // the exact same rational samples as the cylinders.
-                    let rings = if mixed {
+                    let rings = if compact {
                         3
                     } else if self.0.len() > 10 {
                         6
@@ -234,11 +357,14 @@ impl Shell {
                     );
                     for e in &face.edges {
                         let at = |i: usize, j: usize| {
-                            let d = unit(sub(sample(e, i), *center));
+                            let d = unit(sub(
+                                xyz(fit::eval(e, i as f64 / subdivisions(e.len()) as f64)),
+                                *center,
+                            ));
                             let v = add(mul(axis, (rings - j) as f64), mul(d, j as f64));
                             add(*center, mul(unit(v), *radius))
                         };
-                        for i in 0..N {
+                        for i in 0..subdivisions(e.len()) {
                             for j in 0..rings {
                                 mesh.push(vec![at(i, j), at(i, j + 1), at(i + 1, j + 1)]);
                                 if j > 0 {
@@ -258,32 +384,43 @@ impl Shell {
         for tri in &mut mesh {
             let mut ids = [0; 3];
             for (i, p) in tri.iter_mut().enumerate() {
-                // The same rail can be evaluated in opposite directions.
-                // At a half-grid coordinate even a one-ulp difference
-                // can put matching samples in different buckets.
-                let bucket = |x: f64| (x * 1e8).round() as i64;
-                let mut key = p.map(bucket);
-                if !points.contains_key(&key) {
-                    let [x, y, z] = p.map(|v| bucket(v - 1e-10)..=bucket(v + 1e-10));
-                    'search: for a in x {
-                        for b in y.clone() {
-                            for c in z.clone() {
-                                let other = [a, b, c];
-                                if points
-                                    .get(&other)
-                                    .is_some_and(|&(_, q, _)| norm(sub(q, *p)) < 1e-10)
-                                {
-                                    key = other;
-                                    break 'search;
+                let key = p.map(|v| (v * 1e8).round() as i64);
+                // Opposite evaluations of a shared rational rail can land on
+                // either side of a quantization boundary. Probe only those
+                // neighboring cells and verify the actual local distance.
+                let mut found = points.get(&key);
+                if found.is_none() {
+                    let shift: [i64; 3] = std::array::from_fn(|k| {
+                        let delta = p[k] * 1e8 - key[k] as f64;
+                        if delta.abs() >= 0.49 {
+                            delta.signum() as i64
+                        } else {
+                            0
+                        }
+                    });
+                    if shift != [0; 3] {
+                        let mask =
+                            (0..3).fold(0u8, |bits, k| bits | (u8::from(shift[k] != 0) << k));
+                        let mut bits = mask;
+                        while bits != 0 {
+                            let candidate = std::array::from_fn(|k| {
+                                key[k] + if bits & (1 << k) != 0 { shift[k] } else { 0 }
+                            });
+                            if let Some(entry) = points.get(&candidate) {
+                                if norm(sub(entry.2, *p)) <= 1e-10 {
+                                    found = Some(entry);
+                                    break;
                                 }
                             }
+                            bits = (bits - 1) & mask;
                         }
                     }
                 }
-                let next = points.len();
-                let (id, _, world) = *points
-                    .entry(key)
-                    .or_insert_with(|| (next, *p, stock.world(*p)));
+                let (id, world, _) = found.copied().unwrap_or_else(|| {
+                    let entry = (points.len(), stock.world(*p), *p);
+                    points.insert(key, entry);
+                    entry
+                });
                 ids[i] = id;
                 *p = world;
             }

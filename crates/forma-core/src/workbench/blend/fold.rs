@@ -1,401 +1,443 @@
-//! Sweep parametric cross sections. A transverse curve may reverse its
-//! Y projection while remaining regular in YZ. Never invert it as z(x,y).
+//! Return folds in rational cross sections. Work in section coordinates,
+//! where an overhang has a single parameter even at a vertical tangent.
 use super::*;
-const LEFT: usize = 700_000;
-const RIGHT: usize = LEFT + 1;
-const SEAM: usize = LEFT + 2;
-const BAD: &str = "Folded section loses contact or reaches another trim";
 
-#[derive(Clone)]
+const BAD: &str = "Fold contacts overlap or leave their spans";
+
 pub(super) struct Fold {
-    a: Patch,
-    b: Option<Patch>,
-    ids: [Id; 2],
-    sign: f64,
-    seam: Vec<P>,
+    spans: Vec<Rail>,
+    width: f64,
+    chart: Option<Patch>,
+    turns: Vec<i8>,
+    smooth: Vec<usize>,
 }
 
-fn split(edge: &Rail, t: f64) -> [Rail; 2] {
-    let mut q = edge.clone();
-    let (mut left, mut right) = (vec![q[0]], vec![*q.last().unwrap()]);
-    while q.len() > 1 {
-        q = q
-            .windows(2)
-            .map(|w| {
-                let a = w[0][3] * (1. - t);
-                let b = w[1][3] * t;
-                pole(
-                    mul(add(mul(xyz(w[0]), a), mul(xyz(w[1]), b)), 1. / (a + b)),
-                    a + b,
-                )
-            })
-            .collect();
-        left.push(q[0]);
-        right.push(*q.last().unwrap())
+// Rational de Casteljau subdivision in Euclidean pole + weight storage.
+fn split(edge: &Rail, t: f64) -> (Rail, Rail) {
+    let mut row = edge.clone();
+    let mut left = vec![];
+    let mut right = vec![];
+    for n in (1..=edge.len()).rev() {
+        left.push(row[0]);
+        right.push(row[n - 1]);
+        for i in 0..n - 1 {
+            let a = row[i];
+            let b = row[i + 1];
+            let w = (1. - t) * a[3] + t * b[3];
+            row[i] = pole(add(xyz(a), mul(sub(xyz(b), xyz(a)), t * b[3] / w)), w);
+        }
     }
     right.reverse();
-    [left, right]
-}
-fn piece(e: &Rail, a: f64, b: f64) -> R<Rail> {
-    if a + 1e-7 >= b || a < 0. || b > 1. {
-        return Err(BAD.into());
-    }
-    Ok(split(&split(e, b)[0], a / b)[1].clone())
-}
-fn at(edge: &Rail, t: f64) -> (P, P) {
-    let pt = |v| xyz(fit::eval(edge, v));
-    // The last de Casteljau segment gives the exact tangent direction
-    // for a rational Bernstein curve, including endpoint evaluations.
-    let a = xyz(fit::eval(&edge[..edge.len() - 1].to_vec(), t));
-    let b = xyz(fit::eval(&edge[1..].to_vec(), t));
-    (pt(t), unit(cross(BASIS[0], sub(b, a))))
-}
-fn wedge(a: P, b: P) -> f64 {
-    cross(a, b)[0]
-}
-fn crossing(a: &Rail, b: &Rail) -> R<[f64; 2]> {
-    let sample = |e: &Rail| {
-        (0..=32)
-            .map(|i| xyz(fit::eval(e, i as f64 / 32.)))
-            .collect::<Vec<_>>()
-    };
-    let (x, y) = (sample(a), sample(b));
-    let mut seed = None;
-    for (i, p) in x.windows(2).enumerate() {
-        for (j, q) in y.windows(2).enumerate() {
-            let (u, v, d) = (sub(p[1], p[0]), sub(q[1], q[0]), sub(q[0], p[0]));
-            let det = wedge(u, v);
-            if det.abs() < 1e-12 {
-                continue;
-            }
-            let (s, t) = (wedge(d, v) / det, wedge(d, u) / det);
-            let hit = -1e-8..=1. + 1e-8;
-            if hit.contains(&s) && hit.contains(&t) {
-                let root = [(i as f64 + s) / 32., (j as f64 + t) / 32.];
-                if seed.is_some_and(|p: [f64; 2]| (p[0] - root[0]).abs() > 1e-7) {
-                    return Err(BAD.into());
-                }
-                seed = Some(root)
-            }
-        }
-    }
-    seed.ok_or(BAD.into())
+    (left, right)
 }
 
-// Solve C_a(u)+d N_a(u) = C_b(v)+d N_b(v) directly on the curves.
-fn solve(a: &Rail, b: &Rail, [mut u, mut v]: [f64; 2], d: f64) -> R<([f64; 2], Rail)> {
-    let offset = |e, t| {
-        let (p, n) = at(e, t);
-        add(p, mul(n, d))
-    };
+fn offset(edge: &Rail, t: f64, r: f64) -> (P, P) {
+    let (a, b) = split(edge, t);
+    let tangent = sub(xyz(b[1]), xyz(a[a.len() - 2]));
+    let normal = unit(cross(tangent, BASIS[1]));
+    (add(xyz(b[0]), mul(normal, r)), normal)
+}
+
+fn contact(a: &Rail, b: &Rail, r: f64) -> R<(f64, f64, Rail)> {
+    let (mut u, mut v) = (1., 0.);
     for _ in 0..24 {
-        let c = offset(a, u);
-        let delta = sub(offset(b, v), c);
-        if norm(delta) < 1e-10 {
-            let (p, n) = at(a, u);
-            let (q, m) = at(b, v);
-            if u <= 0.
-                || v >= 1.
-                || !norm(c).is_finite()
-                || dot(n, m).abs() > 1. - 1e-8
-                || c[2] <= d.abs()
-            {
-                return Err(BAD.into());
+        let (p, x) = offset(a, u, r);
+        let (q, y) = offset(b, v, r);
+        let gap = sub(q, p);
+        if norm(gap) < 1e-11 {
+            if dot(x, y) <= -1. + EPS || cross(x, y)[1] * r >= 0. {
+                break;
             }
-            let mut arc = corner::circle(c, -d, n, m);
-            arc[0] = pole(p, 1.);
-            arc[2] = pole(q, 1.);
-            return Ok(([u, v], arc));
+            return Ok((u, v, corner::circle(p, -r, x, y)));
         }
-        let derivative = |e, t: f64| {
+        let derivative = |rail, t: f64| {
             let lo = (t - 1e-6).max(0.);
             let hi = (t + 1e-6).min(1.);
-            mul(sub(offset(e, hi), offset(e, lo)), 1. / (hi - lo))
+            mul(
+                sub(offset(rail, hi, r).0, offset(rail, lo, r).0),
+                1. / (hi - lo),
+            )
         };
-        let (x, y) = (derivative(a, u), derivative(b, v));
-        let det = wedge(x, y);
-        if det.abs() < 1e-9 {
-            return Err(BAD.into());
+        let du = derivative(a, u);
+        let dv = derivative(b, v);
+        let det = cross(du, dv)[1];
+        if det.abs() < EPS {
+            break;
         }
-        u += wedge(delta, y) / det;
-        v += wedge(delta, x) / det;
-        if !(0. ..=1.).contains(&u) || !(0. ..=1.).contains(&v) {
-            return Err(BAD.into());
+        u += cross(gap, dv)[1] / det;
+        v += cross(gap, du)[1] / det;
+        if !(0.0..1.).contains(&u) || !(0.0..1.).contains(&v) {
+            break;
         }
     }
     Err(BAD.into())
 }
-fn compatible(p: &Patch) -> bool {
-    let m = p.net.len();
-    let n = p.net.first().map_or(0, Vec::len);
-    if p.u.validate(m).is_err()
-        || p.v.validate(n).is_err()
-        || !(4..=56).contains(&p.steps)
-        || m != p.u.degree + 1
-        || n != p.v.degree + 1
-    {
-        return false;
-    }
-    let (lo, hi) = (p.net[0][0][1], p.net[0][n - 1][1]);
-    hi > lo + EPS
-        && p.net.iter().enumerate().all(|(i, row)| {
-            row.len() == n
-                && row[0][1] == lo
-                && row[n - 1][1] == hi
-                && (i == 0 || row[0][0] > p.net[i - 1][0][0] + EPS)
-                && row.iter().enumerate().all(|(j, &[x, y, z, w])| {
-                    x == row[0][0]
-                        && z > EPS
-                        && (0.001..=1000.).contains(&w)
-                        && w == p.net[0][j][3]
-                        && (j == 0 || j == n - 1 || (lo < y && y < hi))
-                })
-        })
-}
-// Positive rational weights are identical down each column. After any
-// transverse split, a longitudinal section is therefore a convex combination
-// of the split rows with the SAME coefficients at every transverse pole.
-// Prove injectivity for the whole span, including between display stations.
-fn embedded(rows: &[Rail]) -> bool {
-    let monotone = |pieces: &[Vec<Rail>]| {
-        let a = &pieces[0][0];
-        let b = &pieces.last().unwrap()[0];
-        let d = unit(sub(xyz(*b.last().unwrap()), xyz(a[0])));
-        pieces.iter().flatten().all(|row| {
-            row.windows(2)
-                .all(|w| dot(d, sub(xyz(w[1]), xyz(w[0]))) > EPS)
-        })
-    };
-    let mut parts = vec![rows.to_vec()];
-    for _ in 0..=6 {
-        if parts.windows(2).all(&monotone)
-            && (parts.len() > 1 || monotone(&parts))
-            && parts.iter().enumerate().all(|(i, x)| {
-                parts.iter().skip(i + 2).all(|y| {
-                    // A separating direction can be different for each pair.
-                    let mid = |r: &Rail| xyz(fit::eval(r, 0.5));
-                    let chord = unit(sub(mid(&y[0]), mid(&x[0])));
-                    [
-                        chord,
-                        BASIS[1],
-                        BASIS[2],
-                        mul(BASIS[1], -1.),
-                        mul(BASIS[2], -1.),
-                    ]
-                    .iter()
-                    .any(|&d| {
-                        x.iter().zip(y).all(|(a, b)| {
-                            let hi = a
-                                .iter()
-                                .map(|&p| dot(d, xyz(p)))
-                                .fold(f64::NEG_INFINITY, f64::max);
-                            b.iter().all(|&p| dot(d, xyz(p)) > hi + EPS)
-                        })
-                    })
-                })
-            })
-        {
-            return true;
-        }
-        let mut next = vec![];
-        for piece in parts {
-            let (l, r): (Vec<_>, Vec<_>) = piece
-                .iter()
-                .map(|e| {
-                    let [a, b] = split(e, 0.5);
-                    (a, b)
-                })
-                .unzip();
-            next.extend([l, r])
-        }
-        parts = next;
-    }
-    false
-}
-fn section(p: &Patch, t: f64) -> Rail {
-    (0..p.net[0].len())
-        .map(|j| fit::eval(&p.net.iter().map(|row| row[j]).collect(), t))
-        .collect()
-}
+
 impl Fold {
-    pub fn read(p: &Patch, id: Id) -> Option<Self> {
-        if !compatible(p)
-            || !p
-                .net
-                .iter()
-                .any(|row| row.windows(2).any(|w| w[0][1] > w[1][1]))
+    pub(super) fn read(p: &Patch) -> R<Option<Self>> {
+        if p.net.len() < 3
+            || p.net.iter().any(Vec::is_empty)
+            || !p.net.windows(2).any(|r| r[0][0][0] > r[1][0][0])
+            || p.net.first() == p.net.last()
         {
-            return None;
+            return Ok(None);
         }
-        let sign = (p.net[0][1][2] - p.net[0][0][2]).signum();
-        if p.net
-            .iter()
-            .any(|row| row.windows(2).any(|w| (w[1][2] - w[0][2]) * sign <= EPS))
-            && !embedded(&p.net)
+        let m = p.net[0].len();
+        p.u.validate(p.net.len())?;
+        p.v.validate(m)?;
+        if !(4..=56).contains(&p.steps)
+            || p.net.iter().any(|row| row.len() != m)
+            || p.net[0].windows(2).any(|w| w[1][1] - w[0][1] < 0.001)
         {
-            return None;
+            return Err("Expected ordered transverse stations on the return fold".into());
         }
-        Some(Self {
-            a: p.clone(),
-            b: None,
-            ids: [id, id],
-            sign: 1.,
-            seam: vec![],
-        })
-    }
-    fn source(body: &Body) -> Option<(&Patch, &Solid, bool)> {
-        let (skin, s) = body.patch.as_ref()?;
-        match skin {
-            Skin::Roof(p) if compatible(p) => Some((p, s, false)),
-            Skin::Blend(shell) => match shell.1.as_ref()? {
-                Chain::Fold(f, l) if l.is_empty() && f.b.is_none() => Some((&f.a, s, true)),
-                _ => None,
-            },
-            _ => None,
-        }
-    }
-    pub fn cross(a: &Body, b: &Body, mode: Mode) -> Option<(Self, Solid)> {
-        let (p, s, m) = Self::source(a)?;
-        let (q, t, n) = Self::source(b)?;
-        if !(m || n)
-            || mode == Mode::Cut
-            || s.axes != t.axes
-            || s.origin != t.origin
-            || p.net.len() != q.net.len()
-            || p.net.iter().zip(&q.net).any(|(u, v)| {
-                u[0][0] != v[0][0]
-                    || u[0][1] != v[0][1]
-                    || u.last().unwrap()[1] != v.last().unwrap()[1]
-            })
+        if p.v.knots[p.v.degree + 1..m]
+            .windows(p.v.degree)
+            .any(|w| w[0] == w[w.len() - 1])
         {
-            return None;
+            return Err("A transverse crease requires a separate junction".into());
         }
-        let sign = if mode == Mode::Union { 1. } else { -1. };
-        let (p, q, ids) = if sign * (p.at(0., 0.)[2] - q.at(0., 0.)[2]) > 0. {
-            (p, q, [a.id, b.id])
-        } else {
-            (q, p, [b.id, a.id])
-        };
-        let mut seam = vec![];
-        for i in 0..=32 {
-            let t = i as f64 / 32.;
-            let (x, y) = (section(p, t), section(q, t));
-            if sign * (x[0][2] - y[0][2]) <= EPS || sign * (y.last()?[2] - x.last()?[2]) <= EPS {
-                return None;
-            }
-            let ([u, _], _) = solve(&x, &y, crossing(&x, &y).ok()?, 0.).ok()?;
-            seam.push(at(&x, u).0)
-        }
-        Some((
-            Self {
-                a: p.clone(),
-                b: Some(q.clone()),
-                ids,
-                sign,
-                seam,
-            },
-            s.clone(),
-        ))
-    }
-    pub fn targets(&self, s: &Solid, picks: &mut Picks) {
-        for (id, p, t) in [
-            (LEFT, &self.a, 0.),
-            (RIGHT, self.b.as_ref().unwrap_or(&self.a), 1.),
-        ] {
-            let path = (0..=32)
-                .map(|i| s.world(p.at(i as f64 / 32., t)))
-                .collect::<Vec<_>>();
-            picks.push(id, format!("fold/{id}/{:?}", self.ids), &path)
-        }
-        if self.b.is_some() {
-            picks.push(
-                SEAM,
-                format!("fold/{SEAM}/{:?}", self.ids),
-                &self.seam.iter().map(|&p| s.world(p)).collect::<Vec<_>>(),
-            )
-        }
-    }
-    fn row(&self, t: f64, laws: &Laws) -> R<fit::Section> {
-        let radius = |id| laws.get(&id).map_or(0., |&[a, b]| a + t * (b - a));
-        let a = section(&self.a, t);
-        let b = self.b.as_ref().map(|p| section(p, t));
-        let end = b.as_ref().unwrap_or(&a);
-        let (p, q) = (xyz(a[0]), xyz(*end.last().unwrap()));
-        let floor = |p: P| [p[0], p[1], 0.];
-        let (left, right) = (line(floor(p), p), line(q, floor(q)));
-        let mut row = vec![];
-        let mut push = |e: Rail| {
-            let n = at(&e, 0.5).1;
-            row.push((e, n))
-        };
-        let mut start = 0.;
-        if radius(LEFT) > 0. {
-            let ([u, v], arc) = solve(&left, &a, [1., 0.], -radius(LEFT))?;
-            push(piece(&left, 0., u)?);
-            push(arc);
-            start = v
-        } else {
-            push(left)
-        }
-        if let Some(b) = &b {
-            let (uv, _) = solve(&a, b, crossing(&a, b)?, 0.)?;
-            let r = radius(SEAM);
-            let ([u, v], arc) = solve(&a, b, uv, r * self.sign)?;
-            if r > 0. && (u >= uv[0] || v <= uv[1]) {
-                return Err(BAD.into());
-            }
-            push(piece(&a, start, u)?);
-            if r > 0. {
-                push(arc)
-            }
-            start = v;
-        }
-        if radius(RIGHT) > 0. {
-            let ([u, v], arc) = solve(end, &right, [1., 0.], -radius(RIGHT))?;
-            push(piece(end, start, u)?);
-            push(arc);
-            push(piece(&right, v, 1.)?)
-        } else {
-            push(piece(end, start, 1.)?);
-            push(right)
-        }
-        push(line(floor(q), floor(p)));
-        // A converged local offset can still hit a distant part of the fold.
-        let profile = row
-            .iter()
-            .flat_map(|(e, _)| {
-                let n = if e.len() == 2 { 1 } else { 24 };
-                (0..n).map(move |i| {
-                    let [_, y, z] = xyz(fit::eval(e, i as f64 / n as f64));
-                    [y, z, 0.]
-                })
-            })
-            .collect::<Vec<_>>();
-        profiles::simple(&profile).map_err(|_| BAD)?;
-        Ok(row)
-    }
-    pub fn blend(&self, laws: &Laws) -> R<Shell> {
-        for count in [1, 2, 4, 8, 16, 32] {
-            let mut shell = Shell::default();
-            let mut error = 0_f64;
-            for i in 0..count {
-                let rows = (0..=12)
-                    .map(|j| self.row((i * 12 + j) as f64 / (12 * count) as f64, laws))
-                    .collect::<R<Vec<_>>>()?;
-                error = error.max(fit::strip(&mut shell, &rows)?);
-                for (j, side) in [(0, -1.), (12, 1.)] {
-                    if (i == 0 && j == 0) || (i == count - 1 && j == 12) {
-                        shell.plane(
-                            rows[j].iter().map(|(e, _)| e.clone()).collect(),
-                            mul(BASIS[0], side),
-                        )
-                    }
+        let last = p.net.last().unwrap();
+        for row in &p.net {
+            for (j, &[x, y, z, w]) in row.iter().enumerate() {
+                // Equal relative column weights keep each V station planar.
+                if y != p.net[0][j][1]
+                    || z < 0.001
+                    || !(0.001..=1000.).contains(&w)
+                    || (w / row[0][3] - p.net[0][j][3] / p.net[0][0][3]).abs() > 1e-12
+                    || last[j][0] <= p.net[0][j][0]
+                    || x < p.net[0][j][0]
+                    || x > last[j][0]
+                {
+                    return Err("Expected bounded fold sections with common Y stations".into());
                 }
             }
-            if error < 2e-7 {
+        }
+        let width = p.net[0][m - 1][1] - p.net[0][0][1];
+        let straight = m == 2
+            && p.net
+                .iter()
+                .all(|r| r[0][0] == r[1][0] && r[0][2..] == r[1][2..]);
+        // Extract Bézier spans on a working chart only. Smooth U knots
+        // subdivide the stock but must not change an existing crease pick.
+        let mut chart = p.clone();
+        let d = p.u.degree;
+        let mut smooth = vec![];
+        for (i, knots) in p.u.knots[d + 1..p.net.len()]
+            .chunk_by(|a, b| a == b)
+            .enumerate()
+        {
+            if knots.len() < d {
+                smooth.push(i);
+                for _ in knots.len()..d {
+                    chart.refine_clamped(spline::Direction::U, knots[0])?;
+                }
+            }
+        }
+        let mut first = Self::station(&chart, 0., width)?;
+        if smooth.iter().any(|&i| first.turns[i] != 0) {
+            return Err("Unresolved tangent at a smooth fold knot".into());
+        }
+        first.smooth = smooth;
+        if !straight {
+            first.chart = Some(chart);
+        }
+        Ok(Some(first))
+    }
+
+    // Contract the transverse basis in homogeneous coordinates. The
+    // remaining U control polygon is still rational.
+    fn transverse(row: &[Pole], basis: &[f64]) -> Pole {
+        let mut position = [0.; 3];
+        let mut weight = 0.;
+        for (&q, &b) in row.iter().zip(basis) {
+            let w = q[3] * b;
+            position = add(position, mul(xyz(q), w));
+            weight += w;
+        }
+        pole(mul(position, 1. / weight), weight)
+    }
+
+    fn station(p: &Patch, t: f64, width: f64) -> R<Self> {
+        let d = p.u.degree;
+        if !(p.net.len() - 1).is_multiple_of(d)
+            || p.u.knots[d + 1..p.net.len()]
+                .chunks(d)
+                .any(|c| c.iter().any(|&k| k != c[0]))
+        {
+            return Err("Use full-multiplicity span breaks on return folds".into());
+        }
+        let basis = p.v.basis(t);
+        let spans: Vec<Rail> = p
+            .net
+            .windows(d + 1)
+            .step_by(d)
+            .map(|rows| rows.iter().map(|r| Self::transverse(r, &basis)).collect())
+            .collect();
+        if !simple(&spans) {
+            return Err(BAD.into());
+        }
+        let turns = spans
+            .windows(2)
+            .map(|w| {
+                let a = offset(&w[0], 1., 0.).1;
+                let b = offset(&w[1], 0., 0.).1;
+                let turn = cross(a, b)[1];
+                if turn.abs() < EPS {
+                    0
+                } else if turn > 0. {
+                    -1
+                } else {
+                    1
+                }
+            })
+            .collect();
+        Ok(Self {
+            spans,
+            width,
+            turns,
+            smooth: vec![],
+            chart: None,
+        })
+    }
+
+    pub(super) fn targets(&self, s: &Solid, picks: &mut Picks) {
+        let binding: Vec<_> = self
+            .turns
+            .iter()
+            .enumerate()
+            .filter_map(|(i, &turn)| (!self.smooth.contains(&i)).then_some(turn))
+            .collect();
+        for (i, &turn) in self.turns.iter().enumerate() {
+            if turn != 0 {
+                let a = xyz(self.spans[i + 1][0]);
+                let b = add(a, mul(BASIS[1], self.width));
+                if let Some(chart) = &self.chart {
+                    let rail = &chart.net[(i + 1) * chart.u.degree];
+                    let points: Vec<_> = (0..=32)
+                        .map(|k| {
+                            s.world(xyz(Self::transverse(rail, &chart.v.basis(k as f64 / 32.))))
+                        })
+                        .collect();
+                    picks.push(NETWORK, format!("fold/sheet/{binding:?}"), &points);
+                    continue;
+                }
+                picks.push(
+                    NETWORK,
+                    format!("fold/{binding:?}"),
+                    &[s.world(a), s.world(b)],
+                );
+            }
+        }
+    }
+
+    fn profile(&self, radius: f64, law: Option<&NetworkRadii>) -> R<Vec<Rail>> {
+        let count = self.turns.iter().filter(|&&t| t != 0).count();
+        if law.is_some_and(|l| l.edges.len() != count || !l.vertices.is_empty()) {
+            return Err("Expected one radius per fold crease and no vertex radii".into());
+        }
+        let mut profile = vec![];
+        let mut start = 0.;
+        let mut crease = 0;
+        for (i, span) in self.spans.iter().enumerate() {
+            let turn = self.turns.get(i).copied().unwrap_or(0);
+            let (end, next, arc) = if radius > 0. && turn != 0 {
+                let r = law.map_or(radius, |l| l.edges[crease]);
+                positive(r)?;
+                crease += 1;
+                contact(span, &self.spans[i + 1], r * turn as f64)?
+            } else {
+                (1., 0., vec![])
+            };
+            if end - start <= EPS {
+                return Err(BAD.into());
+            }
+            let mut trimmed = split(&split(span, end).0, start / end).1;
+            // A projective change of parameter makes both transverse
+            // seams unit-weight without moving the rational curve.
+            let w = trimmed[0][3];
+            let ratio = w / trimmed.last().unwrap()[3];
+            let degree = trimmed.len() - 1;
+            for (j, p) in trimmed.iter_mut().enumerate() {
+                // Use the same IEEE square root on native and WASM. Their
+                // general pow implementations can round x^0.5 differently.
+                let factor = if degree == 2 && j == 1 {
+                    ratio.sqrt()
+                } else {
+                    ratio.powf(j as f64 / degree as f64)
+                };
+                p[3] *= factor / w;
+            }
+            profile.push(trimmed);
+            if !arc.is_empty() {
+                profile.push(arc);
+            }
+            start = next;
+        }
+        let a = xyz(profile[0][0]);
+        let b = xyz(*profile.last().unwrap().last().unwrap());
+        if !simple(&profile)
+            || profile.iter().any(|e| {
+                e.iter()
+                    .any(|q| q[2] <= EPS || q[0] < a[0] - EPS || q[0] > b[0] + EPS)
+            })
+        {
+            return Err(BAD.into());
+        }
+        let lo = [a[0], a[1], 0.];
+        let hi = [b[0], b[1], 0.];
+        profile.extend([line(b, hi), line(hi, lo), line(lo, a)]);
+        Ok(profile)
+    }
+
+    fn sheet(&self, p: &Patch, radius: f64, law: Option<&NetworkRadii>) -> R<Shell> {
+        // Refine all strips together. A change in the crease sequence would
+        // invalidate both the selection and the correspondence of the rows.
+        let intervals: Vec<_> = p.v.knots.windows(2).filter(|w| w[0] < w[1]).collect();
+        for count in [1, 2, 4, 8, 16] {
+            let mut shell = Shell::default();
+            let mut error = 0_f64;
+            for interval in &intervals {
+                for span in 0..count {
+                    let mut rows = vec![];
+                    for k in 0..=12 {
+                        let f = (span * 12 + k) as f64 / (count * 12) as f64;
+                        let t = interval[0] * (1. - f) + interval[1] * f;
+                        let section = Self::station(p, t, self.width)?;
+                        if section.turns != self.turns {
+                            return Err(
+                                "Fold crease changes sign or vanishes along the sheet".into()
+                            );
+                        }
+                        let profile = section.profile(radius, law)?;
+                        if span == 0 && k == 0 && interval[0] == 0. {
+                            shell.plane(profile.clone(), mul(BASIS[1], -1.));
+                        }
+                        if span + 1 == count && k == 12 && interval[1] == 1. {
+                            shell.plane(profile.clone(), BASIS[1]);
+                        }
+                        rows.push(
+                            profile
+                                .into_iter()
+                                .map(|rail| {
+                                    let chord = sub(xyz(*rail.last().unwrap()), xyz(rail[0]));
+                                    (rail, cross(chord, BASIS[1]))
+                                })
+                                .collect(),
+                        );
+                    }
+                    error = error.max(fit::strip(&mut shell, &rows)?);
+                }
+            }
+            if error < 1e-9 {
                 return Ok(shell);
             }
         }
-        Err(BAD.into())
+        Err("Fold exceeds the transverse fit tolerance".into())
     }
+
+    pub(super) fn build(&self, radius: f64, law: Option<&NetworkRadii>) -> R<Shell> {
+        if let Some(chart) = &self.chart {
+            return self.sheet(chart, radius, law);
+        }
+        let profile = self.profile(radius, law)?;
+        let mut shell = Shell::default();
+        let mut back = vec![];
+        for edge in &profile {
+            let far: Rail = edge
+                .iter()
+                .map(|&q| pole(add(xyz(q), mul(BASIS[1], self.width)), q[3]))
+                .collect();
+            let chord = sub(xyz(*edge.last().unwrap()), xyz(edge[0]));
+            shell.patch(vec![edge.clone(), far.clone()], cross(chord, BASIS[1]));
+            back.push(far);
+        }
+        shell.plane(profile, mul(BASIS[1], -1.));
+        shell.plane(back, BASIS[1]);
+        Ok(shell)
+    }
+}
+
+// Intersect the half-lines dx*s + sign*dz > 0 for every control
+// segment. Positive rational weights preserve strict projected order.
+fn ordered<'a>(pairs: impl Iterator<Item = (&'a Pole, &'a Pole)>) -> bool {
+    let mut ranges = [(f64::NEG_INFINITY, f64::INFINITY); 2];
+    for (a, b) in pairs {
+        let [dx, _, dz] = sub(xyz(*b), xyz(*a));
+        if !dx.is_finite() || !dz.is_finite() {
+            return false;
+        }
+        for ((lo, hi), sign) in ranges.iter_mut().zip([1., -1.]) {
+            let need = EPS - sign * dz;
+            if dx > 0. {
+                *lo = lo.max(need / dx);
+            } else if dx < 0. {
+                *hi = hi.min(need / dx);
+            } else if need >= 0. {
+                *lo = *hi;
+            }
+        }
+    }
+    ranges.iter().any(|(lo, hi)| lo < hi)
+}
+
+// Positive-weight Bezier curves stay in their control hulls. Every
+// contiguous subchain with a strict projection is simple. When a return
+// loses that projection, certify separation from earlier spans by boxes.
+fn simple(spans: &[Rail]) -> bool {
+    if separated(spans) {
+        return true;
+    }
+    if spans.len() > 64 {
+        return false;
+    }
+    let refined: Vec<_> = spans
+        .iter()
+        .flat_map(|edge| {
+            let (a, b) = split(edge, 0.5);
+            [a, b]
+        })
+        .collect();
+    separated(&refined)
+}
+
+fn separated(spans: &[Rail]) -> bool {
+    let monotone =
+        |chain: &[Rail]| ordered(chain.iter().flat_map(|e| e.iter().zip(e.iter().skip(1))));
+    if monotone(spans) {
+        return true;
+    }
+    if spans.len() > 128 {
+        return false;
+    }
+    let bounds: Vec<_> = spans
+        .iter()
+        .map(|e| {
+            [0, 2].map(|k| {
+                e.iter()
+                    .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), q| {
+                        (lo.min(q[k]), hi.max(q[k]))
+                    })
+            })
+        })
+        .collect();
+    for (i, span) in spans.iter().enumerate() {
+        if !monotone(std::slice::from_ref(span)) {
+            return false;
+        }
+        for j in (0..i).rev() {
+            if monotone(&spans[j..=i]) {
+                continue;
+            }
+            if j + 1 == i
+                || !bounds[i]
+                    .iter()
+                    .zip(bounds[j])
+                    .any(|(&(a, b), (c, d))| b + EPS < c || d + EPS < a)
+            {
+                return false;
+            }
+        }
+    }
+    true
 }

@@ -14,18 +14,24 @@
     {
       "id": 2,
       "feature": {
-        "kind": "extrude",
-        "profile": 1,
+        "kind": "rectangle",
+        "x": 0,
+        "y": 0,
+        "width": 30,
         "height": 20
       }
     },
     {
       "id": 3,
       "feature": {
-        "kind": "fillet",
-        "body": 2,
-        "corner": 400000,
-        "radius": 2
+        "kind": "loft",
+        "profile": 1,
+        "top": 2,
+        "height": 20
+      },
+      "pose": {
+        "roll": 12,
+        "yaw": 21
       }
     },
     {
@@ -33,45 +39,34 @@
       "feature": {
         "kind": "fillet",
         "body": 3,
-        "corner": 410000,
-        "radius": 3
-      }
-    },
-    {
-      "id": 5,
-      "feature": {
-        "kind": "fillet",
-        "body": 4,
-        "corner": 410001,
-        "radius": 1.5,
-        "end_radius": 2.5
-      }
-    },
-    {
-      "id": 6,
-      "feature": {
-        "kind": "fillet",
-        "body": 5,
-        "corner": 410002,
-        "radius": 4
-      }
-    },
-    {
-      "id": 7,
-      "feature": {
-        "kind": "fillet",
-        "body": 6,
-        "corner": 410004,
-        "radius": 3.5
-      }
-    },
-    {
-      "id": 8,
-      "feature": {
-        "kind": "fillet",
-        "body": 7,
-        "corner": 410005,
-        "radius": 2.8
+        "corner": 400000,
+        "radius": 2,
+        "network_radii": {
+          "edges": [
+            1.5,
+            2.2,
+            2.6,
+            1.7,
+            2.3,
+            1.9,
+            1.6,
+            2.1,
+            1.8,
+            2.4,
+            2.5,
+            2.0
+          ],
+          "vertices": [
+            1.85,
+            1.95,
+            2.05,
+            2.15,
+            2.25,
+            1.75,
+            2.35,
+            1.65
+          ]
+        }
       }
     }
   ]
