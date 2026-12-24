@@ -23,6 +23,17 @@ impl Patch {
         if !(0. < t && t < 1.) || k.iter().any(|&x| x != t && (x - t).abs() < 1e-9) {
             return Err("Use an interior knot at least 1e-9 from other distinct knots".into());
         }
+        self.refine_clamped(axis, t)?;
+        self.validate()
+    }
+
+    // Internal Bézier extraction may exceed the authoring pole limit.
+    // The caller validates the input chart and supplies an interior knot.
+    pub(in crate::workbench) fn refine_clamped(&mut self, axis: Direction, t: f64) -> R<()> {
+        let along_u = matches!(axis, Direction::U);
+        let spline = if along_u { &self.u } else { &self.v };
+        let p = spline.degree;
+        let k = &spline.knots;
         let end = k.partition_point(|&x| x <= t);
         let mult = end - k.partition_point(|&x| x < t);
         if mult >= p {
@@ -70,7 +81,7 @@ impl Patch {
         let spline = if along_u { &mut self.u } else { &mut self.v };
         spline.knots.insert(end, t);
         self.net = net;
-        self.validate()
+        Ok(())
     }
 }
 

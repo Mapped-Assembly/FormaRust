@@ -15,6 +15,7 @@ from playwright.sync_api import Browser, CDPSession, Page, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1] / "fixtures" / "blends178"
 CASES = ("linked-forks", "bowed-bridge", "fork-chain", "fork-ladder",
+         "return-fold", "warped-fold", "multispan-fold", "smooth-fold",
          "cubic-fork", "skew-notch", "skew-plinth", "rational-fork", "fork", "notch", "plinth", "cross-crest", "cross-valley", "terrace", "duo", "three-roofs", "tapered-l", "mixed", "pyramid", "boss", "variable", "bore", "junction", "corner", "rail",
          "oblique", "ring-chain", "rail-chain", "ridge", "valley",
          "network", "crown", "trough", "tee", "cross", "passage",
@@ -293,10 +294,10 @@ def exercise(html: Path, native: Path, cases: tuple[str, ...] = CASES, *,
                        native_step_bytes_match=True, reopened=True)
             if trace:
                 row["step_sha256"] = sha256(step).hexdigest()
-            if "/free/linked/" in target:
+            if "/free/linked/" in target or "/fold/" in target:
                 # Reopening must expose the complete persisted law for subsequent edits.
                 law = json.loads(saved.read_text())["nodes"][-1]["feature"]["network_radii"]
-                assert page.is_checked("#wb-fork-arms"), name
+                assert page.is_checked("#wb-variable" if "/fold/" in target else "#wb-fork-arms"), name
                 for group, values in law.items():
                     selector = f'[data-field^="/feature/network_radii/{group}/"]'
                     inputs = page.locator(selector).evaluate_all("fields => fields.map(f => f.valueAsNumber)")
@@ -305,9 +306,9 @@ def exercise(html: Path, native: Path, cases: tuple[str, ...] = CASES, *,
                     ), (name, group)
             if load_only:
                 return row
-            if name in ("mixed", "pyramid", "tapered-l", "boss"):
+            if name in ("mixed", "pyramid", "tapered-l", "smooth-fold", "boss"):
                 phase("post-reopen edits")
-            if name in ("mixed", "pyramid", "tapered-l"):
+            if name in ("mixed", "pyramid", "tapered-l", "smooth-fold"):
                 law = chain[0]["network_radii"]
                 for group, values in law.items():
                     for i, radius in enumerate(values):
@@ -317,7 +318,8 @@ def exercise(html: Path, native: Path, cases: tuple[str, ...] = CASES, *,
                 edge = '[data-field="/feature/network_radii/edges/0"]'
                 page.fill(edge, "80")
                 page.click("#wb-apply")
-                assert "Network edge 1" in page.inner_text("#wb-status.bad")
+                diagnostic = "Edge 400000" if name == "smooth-fold" else "Network edge 1"
+                assert diagnostic in page.inner_text("#wb-status.bad")
                 assert page.inner_text("#wb-rev") == rev
                 assert download("step", "rejected.step").read_bytes() == step
                 page.fill(edge, str(law["edges"][0]+.1))
@@ -393,7 +395,7 @@ def exercise(html: Path, native: Path, cases: tuple[str, ...] = CASES, *,
                 browser.close()
         assert not failures, failures
         edited = set() if load_only else set(cases)
-        checks = bool({"boss", "tapered-l", "pyramid", "mixed"} & edited)
+        checks = bool({"boss", "tapered-l", "pyramid", "mixed", "smooth-fold"} & edited)
         result = dict(chromium=browser.version, network_attempts=0, page_errors=0,
                     viewport_pick="boss" in edited, atomic_rejection=checks, undo_redo=checks,
                     resized=bool({"boss", "tapered-l"} & edited), cases=rows)

@@ -9,6 +9,7 @@ pub(super) struct Fold {
     width: f64,
     chart: Option<Patch>,
     turns: Vec<i8>,
+    smooth: Vec<usize>,
 }
 
 // Rational de Casteljau subdivision in Euclidean pole + weight storage.
@@ -117,9 +118,29 @@ impl Fold {
             && p.net
                 .iter()
                 .all(|r| r[0][0] == r[1][0] && r[0][2..] == r[1][2..]);
-        let mut first = Self::station(p, 0., width)?;
+        // Extract Bézier spans on a working chart only. Smooth U knots
+        // subdivide the stock but must not change an existing crease pick.
+        let mut chart = p.clone();
+        let d = p.u.degree;
+        let mut smooth = vec![];
+        for (i, knots) in p.u.knots[d + 1..p.net.len()]
+            .chunk_by(|a, b| a == b)
+            .enumerate()
+        {
+            if knots.len() < d {
+                smooth.push(i);
+                for _ in knots.len()..d {
+                    chart.refine_clamped(spline::Direction::U, knots[0])?;
+                }
+            }
+        }
+        let mut first = Self::station(&chart, 0., width)?;
+        if smooth.iter().any(|&i| first.turns[i] != 0) {
+            return Err("Unresolved tangent at a smooth fold knot".into());
+        }
+        first.smooth = smooth;
         if !straight {
-            first.chart = Some(p.clone());
+            first.chart = Some(chart);
         }
         Ok(Some(first))
     }
@@ -175,11 +196,18 @@ impl Fold {
             spans,
             width,
             turns,
+            smooth: vec![],
             chart: None,
         })
     }
 
     pub(super) fn targets(&self, s: &Solid, picks: &mut Picks) {
+        let binding: Vec<_> = self
+            .turns
+            .iter()
+            .enumerate()
+            .filter_map(|(i, &turn)| (!self.smooth.contains(&i)).then_some(turn))
+            .collect();
         for (i, &turn) in self.turns.iter().enumerate() {
             if turn != 0 {
                 let a = xyz(self.spans[i + 1][0]);
@@ -191,12 +219,12 @@ impl Fold {
                             s.world(xyz(Self::transverse(rail, &chart.v.basis(k as f64 / 32.))))
                         })
                         .collect();
-                    picks.push(NETWORK, format!("fold/sheet/{:?}", self.turns), &points);
+                    picks.push(NETWORK, format!("fold/sheet/{binding:?}"), &points);
                     continue;
                 }
                 picks.push(
                     NETWORK,
-                    format!("fold/{:?}", self.turns),
+                    format!("fold/{binding:?}"),
                     &[s.world(a), s.world(b)],
                 );
             }
@@ -231,7 +259,14 @@ impl Fold {
             let ratio = w / trimmed.last().unwrap()[3];
             let degree = trimmed.len() - 1;
             for (j, p) in trimmed.iter_mut().enumerate() {
-                p[3] *= ratio.powf(j as f64 / degree as f64) / w;
+                // Use the same IEEE square root on native and WASM. Their
+                // general pow implementations can round x^0.5 differently.
+                let factor = if degree == 2 && j == 1 {
+                    ratio.sqrt()
+                } else {
+                    ratio.powf(j as f64 / degree as f64)
+                };
+                p[3] *= factor / w;
             }
             profile.push(trimmed);
             if !arc.is_empty() {

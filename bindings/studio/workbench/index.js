@@ -485,6 +485,24 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
           }
           return;
         }
+        if (network && networkKey.startsWith('fold/')) {
+          const creases = JSON.parse(networkKey.split('/').at(-1)).filter((turn) => turn !== 0);
+          toggle.parentNode.firstChild.nodeValue = 'Individual crease radii';
+          toggle.checked = !!f.network_radii;
+          toggle.onchange = () => {
+            if (toggle.checked) f.network_radii = {edges: Array(creases.length).fill(f.radius), vertices: []};
+            else delete f.network_radii;
+            refresh();
+          };
+          delete f.end_radius;
+          const base = pad.querySelector('[data-field="/feature/radius"]');
+          if (base) base.parentNode.firstChild.nodeValue = toggle.checked ? 'Default radius' : 'Radius';
+          if (toggle.checked) {
+            f.network_radii.edges.forEach((_, i) =>
+              field(extra, f.network_radii.edges, String(i), '/feature/network_radii/edges', 'Crease ' + (i + 1)));
+          }
+          return;
+        }
         if (network && networkKey) {
           const [, count, , topology, kind, inside] = networkKey.split('/');
           const reflex = kind === 'reflex' ? JSON.parse(inside) : [];
@@ -683,6 +701,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
           const [kind, axis, side] = key.split('/');
           let name = 'Edge ' + index;
           if (kind === 'network') name = axis === 'prism' ? 'Uprights and rims · ' + side + ' edges' : 'Round all ' + side + ' connected edges';
+          if (kind === 'fold') name = 'Return fold · all creases';
           if (kind === 'branch') name = key.includes('/bore/') ? 'Pipe junction · outer and bore' : 'Branch junction';
           if (kind === 'free') {
             const trim = axis.startsWith('loop-') ? 'Closed trim' : 'Surface intersection';
