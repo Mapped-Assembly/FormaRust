@@ -78,10 +78,11 @@ fn meet([a, b, c]: [P; 3], h: P) -> Option<P> {
 pub(super) struct Fork {
     paths: Vec<Vec<P>>,
     node: P,
-    corners: [P; 4],
+    corners: Vec<P>,
+    polygonal: bool,
     // Each side runs counterclockwise. Its endpoints name the exposed roofs.
-    owners: [usize; 4],
-    exits: [P; 4],
+    owners: Vec<usize>,
+    exits: Vec<P>,
 }
 fn direction(a: P, b: P, out: P) -> Option<P> {
     let mut axis = unit(cross(a, b));
@@ -93,6 +94,14 @@ fn direction(a: P, b: P, out: P) -> Option<P> {
 
 impl Fork {
     pub(super) fn read(p: &Pair) -> Option<Self> {
+        Self::polygon(
+            p,
+            vec![p.lo, [p.hi[0], p.lo[1], 0.], p.hi, [p.lo[0], p.hi[1], 0.]],
+            false,
+        )
+    }
+
+    fn polygon(p: &Pair, corners: Vec<P>, polygonal: bool) -> Option<Self> {
         let [a, b, c] = p.faces.as_slice() else {
             return None;
         };
@@ -103,8 +112,7 @@ impl Fork {
                 return None;
             }
         }
-        let corners = [p.lo, [p.hi[0], p.lo[1], 0.], p.hi, [p.lo[0], p.hi[1], 0.]];
-        let mut owners = [0; 4];
+        let mut owners = vec![0; corners.len()];
         let values = |q| -> Option<P> {
             let [x, y, z] = roofs.map(|r| r.at(q));
             Some(mul([x.ok()?[2], y.ok()?[2], z.ok()?[2]], p.sign))
@@ -116,10 +124,10 @@ impl Fork {
         if !(0..3).all(|i| owners.contains(&i)) {
             return None;
         }
-        let mut exits = corners;
+        let mut exits = corners.clone();
         let mut paths = vec![];
-        for i in 0..4 {
-            let j = (i + 1) % 4;
+        for i in 0..corners.len() {
+            let j = (i + 1) % corners.len();
             let (a, b) = (owners[i], owners[j]);
             let edge = |t| mix(corners[i], corners[j], t);
             let mut switched = false;
@@ -152,6 +160,7 @@ impl Fork {
             let out = unit(cross(sub(y, x), BASIS[2]));
             let axis = direction(roofs[a].jet(node).ok()?.1, roofs[b].jet(node).ok()?.1, out)?;
             let arm = Arm {
+                polygonal,
                 roofs: [roofs[a], roofs[b]],
                 corners: [x, y],
                 axis,
@@ -172,7 +181,11 @@ impl Fork {
             }
             paths.push(path);
         }
+        if paths.len() != 3 {
+            return None;
+        }
         Some(Self {
+            polygonal,
             node,
             corners,
             owners,
@@ -182,7 +195,7 @@ impl Fork {
     }
 
     pub(super) fn targets(&self, p: &Pair, s: &Solid, picks: &mut Picks) {
-        let ids = self.owners.map(|i| p.ids[i]);
+        let ids: Vec<_> = self.owners.iter().map(|&i| p.ids[i]).collect();
         let key = format!("free/fork/{}/{ids:?}", p.sign);
         for path in &self.paths {
             let points: Vec<_> = path.iter().map(|&q| s.world(q)).collect();
@@ -236,8 +249,8 @@ impl Fork {
             shell.spherical_corner(center, normals, -r);
         }
         let points = normals.map(|n| sub(center, mul(n, r)));
-        for i in 0..4 {
-            let j = (i + 1) % 4;
+        for i in 0..self.corners.len() {
+            let j = (i + 1) % self.corners.len();
             let [a, b] = [self.owners[i], self.owners[j]];
             let [x, y] = [self.corners[i], self.corners[j]];
             let [left, right] = [roofs[a], roofs[b]];
@@ -264,6 +277,7 @@ impl Fork {
                     return Err(BAD_FORK.into());
                 }
                 let arm = Arm {
+                    polygonal: self.polygonal,
                     roofs: [left, right],
                     corners: [x, y],
                     axis,
@@ -298,6 +312,7 @@ impl Fork {
 }
 
 struct Arm<'a> {
+    polygonal: bool,
     roofs: [Roof<'a>; 2],
     corners: [P; 2],
     axis: P,
@@ -315,10 +330,17 @@ impl Arm<'_> {
         let radius = self.r + (self.end - self.r) * t * t * (3. - 2. * t);
         let a = mul(self.axis, 1. - t);
         let b = mul(self.out, t);
-        let plane = add(a, b);
-        let h = dot(a, self.center) + dot(b, self.exit);
+        let seed = mix(self.center, self.exit, t);
+        // At a polygon seam both halves must approach the same family
+        // of parallel sections. Stop rotating the plane at the splice
+        // while its origin continues advancing through the wall.
+        let (plane, h) = if self.polygonal {
+            let n = mix(self.axis, self.out, t * t * (3. - 2. * t));
+            (n, dot(n, seed))
+        } else {
+            (add(a, b), dot(a, self.center) + dot(b, self.exit))
+        };
         let axis = unit(plane);
-        let seed = add(self.center, mul(sub(self.exit, self.center), t));
         let mut q = [seed; 2];
         for _ in 0..32 {
             let mut rows = [plane; 3];
@@ -446,17 +468,24 @@ fn quadratic_station(face: &Patch, axis: usize, mid: f64) -> bool {
     })
 }
 
-// Partition triple points into cells and pair their shared walls.
-// The two shared roofs must be stationary at the partition so that
-// the circular sections have the same tangent plane at the splice.
+// Preserve the saved layout codes for X chains (0), Y chains (1)
+// and grids (2). Polygonal cells carry explicit edge adjacency.
+const VORONOI: usize = 3;
 #[derive(Clone)]
 pub(super) struct Linked {
     axis: usize,
     pub(super) parts: Vec<Pair>,
     // Each internal wall is paired once, including walls without a trim.
-    walls: Vec<(usize, usize, usize)>,
-    arms: Vec<[usize; 4]>,
+    walls: Vec<Wall>,
+    arms: Vec<Vec<usize>>,
     pub(super) edge_count: usize,
+}
+
+#[derive(Clone)]
+struct Wall {
+    cells: [usize; 2],
+    edges: [usize; 2],
+    normal: P,
 }
 
 impl Linked {
@@ -537,7 +566,8 @@ impl Linked {
                 return Some(link);
             }
         }
-        None
+        nodes.sort_by_key(|&(_, ids)| ids);
+        Self::voronoi(p, &nodes)
     }
 
     fn partition(p: &Pair, axis: usize, nodes: &[(P, [usize; 3])], cuts: &[f64]) -> Option<Self> {
@@ -570,10 +600,18 @@ impl Linked {
                 }
             }
             if col > 0 {
-                walls.push((index - 1, index, 0));
+                walls.push(Wall {
+                    cells: [index - 1, index],
+                    edges: [1, 3],
+                    normal: BASIS[0],
+                });
             }
             if row > 0 {
-                walls.push((index - cols, index, 1));
+                walls.push(Wall {
+                    cells: [index - cols, index],
+                    edges: [2, 0],
+                    normal: BASIS[1],
+                });
             }
             part.faces = ids.map(|i| p.faces[i].clone()).into();
             part.ids = ids.map(|i| p.ids[i]).into();
@@ -600,14 +638,21 @@ impl Linked {
             part.fork = Some(Box::new(fork));
             parts.push(part);
         }
-        let mut arms = vec![[0; 4]; parts.len()];
+        Self::connect(axis, parts, walls)
+    }
+
+    fn connect(axis: usize, parts: Vec<Pair>, walls: Vec<Wall>) -> Option<Self> {
+        let mut arms: Vec<_> = parts
+            .iter()
+            .map(|part| vec![0; part.fork.as_ref().unwrap().owners.len()])
+            .collect();
         let mut bridges = vec![];
-        for &(a, b, k) in &walls {
-            let i = 1 + k;
-            let j = (i + 2) % 4;
+        for wall in &walls {
+            let [a, b] = wall.cells;
+            let [i, j] = wall.edges;
             let owners = |cell: usize, edge: usize| {
                 let f = parts[cell].fork.as_ref().unwrap();
-                [f.owners[edge], f.owners[(edge + 1) % 4]]
+                [f.owners[edge], f.owners[(edge + 1) % f.owners.len()]]
             };
             let left = owners(a, i);
             let right = owners(b, j);
@@ -615,9 +660,11 @@ impl Linked {
                 return None;
             }
             if left[0] != left[1] {
-                if !left
-                    .iter()
-                    .all(|&v| stationary(&parts[a].faces[v], k, parts[a].hi[k]))
+                let k = usize::from(i == 2);
+                if axis != VORONOI
+                    && !left
+                        .iter()
+                        .all(|&v| stationary(&parts[a].faces[v], k, parts[a].hi[k]))
                 {
                     return None;
                 }
@@ -628,9 +675,9 @@ impl Linked {
         }
         let mut edge_count = 0;
         for (part, slots) in parts.iter().zip(&mut arms) {
-            let owners = part.fork.as_ref()?.owners;
+            let owners = &part.fork.as_ref()?.owners;
             for (i, slot) in slots.iter_mut().enumerate() {
-                if *slot == 0 && owners[i] != owners[(i + 1) % 4] {
+                if *slot == 0 && owners[i] != owners[(i + 1) % owners.len()] {
                     edge_count += 1;
                     *slot = edge_count;
                 }
@@ -654,10 +701,18 @@ impl Linked {
         let ids: Vec<_> = self
             .parts
             .iter()
-            .map(|part| part.fork.as_ref().unwrap().owners.map(|i| part.ids[i]))
+            .map(|part| {
+                part.fork
+                    .as_ref()
+                    .unwrap()
+                    .owners
+                    .iter()
+                    .map(|&i| part.ids[i])
+                    .collect::<Vec<_>>()
+            })
             .collect();
         let mut key = format!("free/linked/{}/{}/{ids:?}", p.sign, self.axis);
-        if self.axis == 2 {
+        if self.axis >= 2 {
             key.push_str(&format!("/{projection:?}", projection = self.arms));
         }
         for part in &self.parts {
@@ -680,8 +735,8 @@ impl Linked {
                     .get(&(FREE + self.edge_count + 1 + side))
                     .map_or(r, |v| v[0]);
                 local.insert(FREE, [ball, ball]);
-                for i in 0..4 {
-                    if fork.owners[i] == fork.owners[(i + 1) % 4] {
+                for i in 0..fork.owners.len() {
+                    if fork.owners[i] == fork.owners[(i + 1) % fork.owners.len()] {
                         continue;
                     }
                     let k = self.arms[side][i];
@@ -694,7 +749,8 @@ impl Linked {
                     .map_err(|e| format!("Junction {}: {e}", side + 1))?,
             );
         }
-        for &(a, b, k) in &self.walls {
+        for seam_wall in &self.walls {
+            let [a, b] = seam_wall.cells;
             let wall = |half: &mut Shell, out: P| -> R<Vec<Rail>> {
                 let wall = half
                     .0
@@ -705,8 +761,8 @@ impl Linked {
                     .ok_or(BAD_FORK)?;
                 Ok(half.0.remove(wall).edges)
             };
-            let mut seam = wall(&mut shells[a], BASIS[k])?;
-            let edges = wall(&mut shells[b], mul(BASIS[k], -1.))?;
+            let mut seam = wall(&mut shells[a], seam_wall.normal)?;
+            let edges = wall(&mut shells[b], mul(seam_wall.normal, -1.))?;
             for edge in edges {
                 let i = seam
                     .iter()
@@ -727,5 +783,149 @@ impl Linked {
             shell.0.extend(half.0);
         }
         Ok(shell)
+    }
+}
+
+// Intersect the stock with the closer half-plane for every other
+// junction. All comparisons here are in the stock's XY chart.
+fn cell(p: &Pair, site: P, nodes: &[(P, [usize; 3])], index: usize) -> Option<Vec<P>> {
+    let mut poly = vec![p.lo, [p.hi[0], p.lo[1], 0.], p.hi, [p.lo[0], p.hi[1], 0.]];
+    for (i, &(other, _)) in nodes.iter().enumerate() {
+        if i == index {
+            continue;
+        }
+        let mut delta = sub(other, site);
+        delta[2] = 0.;
+        if norm(delta) < EPS {
+            return None;
+        }
+        let normal = unit(delta);
+        let mid = mix(site, other, 0.5);
+        let distance = |q| dot(sub(q, mid), normal);
+        let mut clipped = vec![];
+        for (&a, &b) in poly.iter().zip(poly.iter().cycle().skip(1)) {
+            let (u, v) = (distance(a), distance(b));
+            if u <= 1e-11 {
+                clipped.push(a);
+            }
+            if (u > 1e-11 && v < -1e-11) || (v > 1e-11 && u < -1e-11) {
+                clipped.push(mix(a, b, u / (u - v)));
+            }
+        }
+        if clipped.len() < 3 {
+            return None;
+        }
+        poly = clipped;
+    }
+    Some(poly)
+}
+
+fn exterior(p: &Pair, a: P, b: P) -> bool {
+    (0..2).any(|k| {
+        [p.lo[k], p.hi[k]]
+            .iter()
+            .any(|&h| (a[k] - h).abs() < 1e-10 && (b[k] - h).abs() < 1e-10)
+    })
+}
+
+// Two arms of a peripheral junction can exit through one stock side.
+// Insert a vertex inside the intervening owner's interval so each fan
+// ends at one transition. Internal walls always retain paired vertices.
+fn split_exits(p: &Pair, poly: &[P]) -> Option<Vec<P>> {
+    let owner = |q| {
+        let mut best = (0, f64::NEG_INFINITY);
+        for (i, f) in p.faces.iter().enumerate() {
+            let z = Roof(f).at(q).ok()?[2] * p.sign;
+            if z > best.1 {
+                best = (i, z);
+            }
+        }
+        Some(best.0)
+    };
+    let mut result = vec![];
+    for (&a, &b) in poly.iter().zip(poly.iter().cycle().skip(1)) {
+        result.push(a);
+        if !exterior(p, a, b) {
+            continue;
+        }
+        let ends = [owner(a)?, owner(b)?];
+        let mut interval = None;
+        for j in 1..64 {
+            let t = j as f64 / 64.;
+            if !ends.contains(&owner(mix(a, b, t))?) {
+                let range = interval.get_or_insert((t, t));
+                range.1 = t;
+            }
+        }
+        if let Some((l, h)) = interval {
+            result.push(mix(a, b, (l + h) * 0.5));
+        }
+    }
+    Some(result)
+}
+
+impl Linked {
+    fn voronoi(p: &Pair, nodes: &[(P, [usize; 3])]) -> Option<Self> {
+        let mut parts = vec![];
+        let mut walls = vec![];
+        let mut pending: Vec<(usize, usize, P, P)> = vec![];
+        for (index, &(site, ids)) in nodes.iter().enumerate() {
+            let poly = cell(p, site, nodes, index)?;
+            let mut part = p.clone();
+            part.faces = ids.map(|i| p.faces[i].clone()).into();
+            part.ids = ids.map(|i| p.ids[i]).into();
+            let poly = split_exits(&part, &poly)?;
+            for (i, (&a, &b)) in poly.iter().zip(poly.iter().cycle().skip(1)).enumerate() {
+                if norm(sub(a, b)) < EPS {
+                    return None;
+                }
+                // Sample each triangle from the junction to a wall. A
+                // missing fourth owner invalidates this decomposition.
+                for j in 1..=16 {
+                    for k in 0..=j {
+                        let q = mix(site, mix(a, b, k as f64 / j as f64), j as f64 / 16.);
+                        let mut top = f64::NEG_INFINITY;
+                        let mut hidden = f64::NEG_INFINITY;
+                        for (l, face) in p.faces.iter().enumerate() {
+                            let h = Roof(face).at(q).ok()?[2] * p.sign;
+                            if ids.contains(&l) {
+                                top = top.max(h);
+                            } else {
+                                hidden = hidden.max(h);
+                            }
+                        }
+                        if hidden + EPS >= top {
+                            return None;
+                        }
+                    }
+                }
+                if exterior(p, a, b) {
+                    continue;
+                }
+                if let Some(pos) = pending
+                    .iter()
+                    .position(|&(_, _, x, y)| norm(sub(x, b)) < 1e-9 && norm(sub(y, a)) < 1e-9)
+                {
+                    let (other, j, x, y) = pending.swap_remove(pos);
+                    walls.push(Wall {
+                        cells: [other, index],
+                        edges: [j, i],
+                        normal: unit(cross(sub(y, x), BASIS[2])),
+                    });
+                } else {
+                    pending.push((index, i, a, b));
+                }
+            }
+            let fork = Fork::polygon(&part, poly, true)?;
+            if norm(sub(fork.node, site)) > 1e-7 {
+                return None;
+            }
+            part.fork = Some(Box::new(fork));
+            parts.push(part);
+        }
+        if !pending.is_empty() {
+            return None;
+        }
+        Self::connect(VORONOI, parts, walls)
     }
 }

@@ -64,6 +64,18 @@ def bridge(name: str, faces: list[Surface]) -> None:
         radii.append(a.Distance(b) * b.Distance(c) * c.Distance(a) / (2 * area))
     for expected in law["edges"]:
         assert min(abs(x - expected) for x in radii) < 1e-7
+    if name in {"oblique-loop", "oblique-tree", "oblique-double-exit"}:
+        # Unique design radii identify each pair without assuming a
+        # coordinate plane. Both transverse chords must be oblique.
+        for expected in law["edges"][-3:]:
+            joined = [(s, t) for (s, t), radius in zip(ends, radii, strict=True)
+                      if abs(radius - expected) < 1e-7]
+            assert len(joined) == 2
+            for s, t in joined:
+                chord = gp_Vec(s.Value(t, 0.), s.Value(t, 1.))
+                assert min(abs(chord.X()), abs(chord.Y())) > 1e-5
+            check_splice(*joined)
+        return
     if name == "fork-ladder":
         # Four exterior arms followed by seven bridges in row order.
         # Several bridges lie in one plane, so match each by both its
@@ -141,7 +153,11 @@ def fold(name: str, faces: list[Surface]) -> None:
 
 
 if __name__ == "__main__":
-    for case in sys.argv[2:] or ["return-fold", "warped-fold", "linked-forks", "bowed-bridge", "fork-chain", "fork-ladder", "multispan-fold", "smooth-fold"]:
+    for case in sys.argv[2:] or [
+        "return-fold", "warped-fold", "multispan-fold", "smooth-fold",
+        "linked-forks", "bowed-bridge", "fork-chain", "fork-ladder",
+        "oblique-loop", "oblique-tree", "oblique-double-exit",
+    ]:
         print(case, flush=True)
         surfaces = read(Path(sys.argv[1]) / f"{case}.step")
         if case.endswith("-fold"):
