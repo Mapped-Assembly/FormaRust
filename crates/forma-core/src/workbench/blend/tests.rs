@@ -796,11 +796,19 @@ fn inward_fans_meet_mixed_saddles() {
         let net = reflex::Loft::panels(&mesh).unwrap();
         let law = NetworkRadii {
             edges: (0..net.edges.len())
-                .map(|k| 0.35 + 0.01 * k as f64)
+                .map(|k| 0.55 + 0.005 * k as f64)
                 .collect(),
             vertices: vec![0.45; net.vertices.len()],
         };
-        let shell = net.mixed(&law).unwrap();
+        // A short carrier radius pulls the saddle behind its rim endpoint.
+        if n == 7 {
+            let short = NetworkRadii {
+                edges: vec![0.35; net.edges.len()],
+                vertices: law.vertices.clone(),
+            };
+            assert!(matches!(net.mixed(&short), Err(e) if e.contains("setbacks")));
+        }
+        let shell = net.mixed(&law).unwrap_or_else(|e| panic!("Fan {n}: {e}"));
         assert!(shell.0.iter().any(
             |p| p.edges.len() == n && matches!(p.support, Support::Sphere { inward: true, .. })
         ));
