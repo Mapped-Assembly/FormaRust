@@ -383,8 +383,17 @@ checks do not certify arbitrary surfaces between stations.
   bridge midpoint. Both halves use the same section there with zero
   radius slope. The solver checks opposing boundary rails before removing
   the two partition walls. The common roofs must be invariant along
-  the bridge axis or mirror-symmetric about the partition. For example,
+  the bridge axis, mirror-symmetric about the partition, or quadratic
+  with a stationary section there. For example,
   `bowed-bridge.json` has a quadratic lift in both common roofs. The hidden roof is checked at sampled stations.
+- `fork-chain.json` exposes three triple points on five graphs.
+  The solver orders visible junctions along a common axis and puts
+  each partition halfway between successive points. It retains the
+  original stock midpoint for compatible two-junction bindings. For
+  N ordered nodes, specify N vertex radii, N+2 exterior arm radii in
+  node and wall order, then N-1 bridge radii in increasing axis order.
+  Each cell must have three visible roofs. This supports chains of up
+  to eight triple points, subject to visibility, fit and mesh budgets.
 - `return-fold.json` uses a rational profile extruded along Y. X reverses
   twice, so the profile cannot be evaluated as a single height over XY.
   Select 400000 and supply one edge radius per sharp crease in increasing
@@ -398,17 +407,24 @@ checks do not certify arbitrary surfaces between stations.
   and refine degree-six strips together to a sampled 1e-9 fit tolerance.
   Radii refer to these sections. The selected creases must keep their
   order and turning signs throughout the sheet.
+- `multispan-fold.json` adds an interior transverse knot at V = 0.4.
+  The station solver contracts the rational basis at each V and
+  splits the surface fit at every distinct knot. Interior knots must
+  preserve at least first-derivative continuity across the sheet.
 - The panel solver handles all-inward higher-valence fans by reversing
   the local offset problem and the resulting orientation. The Rust
   regression joins 4, 5 and 7 inward edges to trivalent saddles with
   different edge radii. A separate four-way test joins two opposite valleys
   and two ridges. The tensor saddle requires matching projected cylinder
   sections and transverse tangents parallel to each incident generator.
+  A second four-way case ends one valley against a pair of convex
+  end planes at each end. Two rolling sections must meet on the same
+  sphere at the valley bisector. Incompatible cap pairs are rejected.
   Other mixed higher-valence sign patterns remain unsupported.
 
 Run `python -I scripts/check-folded-junctions.py target/blends178` after
 the exchange example, with cadquery-ocp, NumPy and SciPy installed.
-It measures the four folded and linked fixtures independently. The
-four-way panel saddle is covered separately by Rust kernel tests.
+It measures the six folded and linked fixtures independently. The
+four-way panel geometry is covered separately by Rust kernel tests.
 These cases do not establish support for arbitrary branch graphs or
 unrestricted folded surfaces.

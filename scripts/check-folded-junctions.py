@@ -49,10 +49,12 @@ def contact(s: Surface, u: float, v: float) -> tuple[gp_Pnt, gp_Vec]:
     return p, a.Crossed(b).Normalized()
 
 
-def bridge(faces: list[Surface]) -> None:
-    """Measure the shared section, junction balls and four arm radii."""
+def bridge(name: str, faces: list[Surface]) -> None:
+    """Measure each shared section, junction ball and exterior arm radius."""
     balls = sorted(s.Sphere().Radius() for s in faces if s.GetType() == GeomAbs_Sphere)
-    assert np.allclose(balls, [0.85, 1.05], atol=1e-7, rtol=0) and len(balls) == 2
+    law = json.loads((FIXTURES / f"{name}.json").read_text())["nodes"][-1]["feature"]["network_radii"]
+    assert len(balls) == len(law["vertices"])
+    assert np.allclose(balls, sorted(law["vertices"]), atol=1e-7, rtol=0)
     ends = [(s, t) for s in faces if s.GetType() == GeomAbs_BSplineSurface
             and s.VDegree() == 2 for t in (0., 1.)]
     radii = []
@@ -60,9 +62,18 @@ def bridge(faces: list[Surface]) -> None:
         a, b, c = (s.Value(t, v) for v in (0., 0.5, 1.))
         area = gp_Vec(a, b).Crossed(gp_Vec(a, c)).Magnitude()
         radii.append(a.Distance(b) * b.Distance(c) * c.Distance(a) / (2 * area))
-    for expected in (0.8, 1.2, 0.9, 0.7, 1.15):
+    for expected in law["edges"]:
         assert min(abs(x - expected) for x in radii) < 1e-7
-    (left, u), (right, w) = [(s, t) for s, t in ends if abs(s.Value(t, 0.5).Y()) < 1e-9]
+    stations = [-10., 10.] if name == "fork-chain" else [0.]
+    for station in stations:
+        joined = [(s, t) for s, t in ends if abs(s.Value(t, 0.5).Y() - station) < 1e-9]
+        assert len(joined) == 2
+        check_splice(*joined)
+
+
+def check_splice(first: tuple[Surface, float], last: tuple[Surface, float]) -> None:
+    """Compare two independently exported circular boundaries and normals."""
+    (left, u), (right, w) = first, last
     flip = left.Value(u, 0.).Distance(right.Value(w, 0.)) > 1e-9
     gap = sine = 0.
     for t in np.linspace(0., 1., 65):
@@ -90,7 +101,7 @@ def fold(name: str, faces: list[Surface]) -> None:
         assert len(curves) == 5
         curves.sort(key=lambda s: s.Value(0.5, 0.5).Z())
         for u in np.linspace(0., 1., 17):
-            # The benchmark uses uniformly spaced Y controls with equal V weights.
+            # These fixtures use Greville ordinates in Y with equal V weights.
             t = curves[0].Value(u, 0.5).Y() / 25.
             profile = BSpline(patch["u"]["knots"], along(t), patch["u"]["degree"])
             for i, s in enumerate(curves):
@@ -114,10 +125,10 @@ def fold(name: str, faces: list[Surface]) -> None:
 
 
 if __name__ == "__main__":
-    for case in sys.argv[2:] or ["return-fold", "warped-fold", "linked-forks", "bowed-bridge"]:
+    for case in sys.argv[2:] or ["return-fold", "warped-fold", "linked-forks", "bowed-bridge", "fork-chain", "multispan-fold"]:
         print(case, flush=True)
         surfaces = read(Path(sys.argv[1]) / f"{case}.step")
         if case.endswith("-fold"):
             fold(case, surfaces)
         else:
-            bridge(surfaces)
+            bridge(case, surfaces)

@@ -457,17 +457,19 @@ impl Network {
             }
             // A paired split cap has two circular seams at each end.
             // Carry the same normal partition down the full cylinder.
-            let split=|id:usize| carriers.contains(&(id,pair)) && self.mask(self.vertices[id]).count_ones()==4;
-            if inward && (split(u)||split(v)) {
+            let split = |id: usize| {
+                carriers.contains(&(id, pair)) && self.mask(self.vertices[id]).count_ones() == 4
+            };
+            if inward && (split(u) || split(v)) {
                 if !split(u) || !split(v) {
                     return Err(err("Valley requires matching split caps"));
                 }
-                let mid=unit(add(a,b));
-                for (x,y,face,index) in [(a,mid,i,0),(mid,b,j,2)] {
-                    let first=corner::circle(center(u)?,-r,x,y);
-                    let last=corner::circle(center(v)?,-r,x,y);
-                    faces[face].push(line(xyz(first[index]),xyz(last[index])));
-                    shell.patch(vec![first,last],add(x,y));
+                let mid = unit(add(a, b));
+                for (x, y, face, index) in [(a, mid, i, 0), (mid, b, j, 2)] {
+                    let first = corner::circle(center(u)?, -r, x, y);
+                    let last = corner::circle(center(v)?, -r, x, y);
+                    faces[face].push(line(xyz(first[index]), xyz(last[index])));
+                    shell.patch(vec![first, last], add(x, y));
                 }
                 continue;
             }

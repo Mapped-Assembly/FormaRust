@@ -376,9 +376,10 @@ impl Loft {
 impl Loft {
     pub(super) fn shared(&self) -> bool {
         self.inside.iter().enumerate().any(|(i, e)| {
-            e.iter().any(|&v| self.masks[v].count_ones() > 3) || self.inside[..i]
-                .iter()
-                .any(|f| e.iter().any(|v| f.contains(v)))
+            e.iter().any(|&v| self.masks[v].count_ones() > 3)
+                || self.inside[..i]
+                    .iter()
+                    .any(|f| e.iter().any(|v| f.contains(v)))
         })
     }
 }
@@ -410,9 +411,10 @@ impl network::Network {
             let ids: Vec<_> = (0..self.planes.len())
                 .filter(|i| mask & (1 << i) != 0)
                 .collect();
-            if ids.len()==4 && inner.len()==1 {
-                self.split_cap(id,inner[0],law,shell,faces,&mut centers[id]).map_err(|e|error(&e))?;
-                carriers.insert((id,inner[0]));
+            if ids.len() == 4 && inner.len() == 1 {
+                self.split_cap(id, inner[0], law, shell, faces, &mut centers[id])
+                    .map_err(|e| error(&e))?;
+                carriers.insert((id, inner[0]));
                 continue;
             }
             if ids.len() == 4 && inner.len() == 2 && inner[0] & inner[1] == 0 {
@@ -643,65 +645,104 @@ impl network::Network {
 // half of the valley rim on its own plane. At the switch both centers
 // must coincide to support a common spherical triangle.
 impl network::Network {
-    fn split_cap(&self,id:usize,pair:u32,law:&NetworkRadii,shell:&mut Shell,faces:&mut [Vec<Rail>],centers:&mut BTreeMap<u32,P>)->R<()> {
-        let p=self.vertices[id];
-        let r=law.vertices[id];
-        let bound=self.loft.as_ref().unwrap().clearance*0.5;
-        let bad="Expected paired bisecting valley caps";
-        let mut incident=BTreeMap::new();
-        for (k,&(u,v)) in self.edges.iter().enumerate() {
-            let q=if u==p { v } else if v==p { u } else { continue };
-            incident.insert(self.mask(p)&self.mask(q),(k,q));
+    fn split_cap(
+        &self,
+        id: usize,
+        pair: u32,
+        law: &NetworkRadii,
+        shell: &mut Shell,
+        faces: &mut [Vec<Rail>],
+        centers: &mut BTreeMap<u32, P>,
+    ) -> R<()> {
+        let p = self.vertices[id];
+        let r = law.vertices[id];
+        let bound = self.loft.as_ref().unwrap().clearance * 0.5;
+        let bad = "Expected paired bisecting valley caps";
+        let mut incident = BTreeMap::new();
+        for (k, &(u, v)) in self.edges.iter().enumerate() {
+            let q = if u == p {
+                v
+            } else if v == p {
+                u
+            } else {
+                continue;
+            };
+            incident.insert(self.mask(p) & self.mask(q), (k, q));
         }
-        let &(k,q)=incident.get(&pair).ok_or(bad)?;
-        let axis=unit(sub(q,p));
-        let big=law.edges[k];
-        let [a,b]=[pair.trailing_zeros() as usize,31-pair.leading_zeros() as usize];
-        let cap=|i:usize| -> R<usize> {
-            let side=incident.keys().copied().find(|&m|m!=pair && m&(1<<i)!=0).ok_or(bad)?;
+        let &(k, q) = incident.get(&pair).ok_or(bad)?;
+        let axis = unit(sub(q, p));
+        let big = law.edges[k];
+        let [a, b] = [
+            pair.trailing_zeros() as usize,
+            31 - pair.leading_zeros() as usize,
+        ];
+        let cap = |i: usize| -> R<usize> {
+            let side = incident
+                .keys()
+                .copied()
+                .find(|&m| m != pair && m & (1 << i) != 0)
+                .ok_or(bad)?;
             Ok((side & !pair).trailing_zeros() as usize)
         };
-        let (c,d)=(cap(a)?,cap(b)?);
-        let ridge=1<<c | 1<<d;
-        if c==d || !incident.contains_key(&ridge) {
+        let (c, d) = (cap(a)?, cap(b)?);
+        let ridge = 1 << c | 1 << d;
+        if c == d || !incident.contains_key(&ridge) {
             return Err(bad.into());
         }
-        let [x,y,z,w]=[a,b,c,d].map(|i|self.planes[i].0);
-        if dot(z,axis)>-0.5 || dot(w,axis)>-0.5 {
+        let [x, y, z, w] = [a, b, c, d].map(|i| self.planes[i].0);
+        if dot(z, axis) > -0.5 || dot(w, axis) > -0.5 {
             return Err(bad.into());
         }
-        let mid=unit(add(x,y));
-        let origin=add(p,mul(add(x,y),big/(1.+dot(x,y))));
+        let mid = unit(add(x, y));
+        let origin = add(p, mul(add(x, y), big / (1. + dot(x, y))));
         // saddle() places its base at the bisector of its input normals.
         // Shift the virtual apex onto the actual carrier axis, keeping
         // the original end plane unchanged.
-        let section=|u:P,v:P,n:P| {
-            let delta=sub(mul(add(x,y),big/(1.+dot(x,y))),mul(add(u,v),big/(1.+dot(u,v))));
-            let virtual_p=add(p,sub(delta,mul(axis,dot(delta,n)/dot(axis,n))));
-            saddle(virtual_p,axis,[u,v,n],big,r)
+        let section = |u: P, v: P, n: P| {
+            let delta = sub(
+                mul(add(x, y), big / (1. + dot(x, y))),
+                mul(add(u, v), big / (1. + dot(u, v))),
+            );
+            let virtual_p = add(p, sub(delta, mul(axis, dot(delta, n) / dot(axis, n))));
+            saddle(virtual_p, axis, [u, v, n], big, r)
         };
-        let (left,[start,ball])=section(x,mid,z)?;
-        let (right,[other,end])=section(mid,y,w)?;
-        if norm(sub(ball,other))>1e-10 || dot(sub(start,p),w)+r>EPS || dot(sub(end,p),z)+r>EPS {
+        let (left, [start, ball]) = section(x, mid, z)?;
+        let (right, [other, end]) = section(mid, y, w)?;
+        if norm(sub(ball, other)) > 1e-10
+            || dot(sub(start, p), w) + r > EPS
+            || dot(sub(end, p), z) + r > EPS
+        {
             return Err(bad.into());
         }
-        let depth=left[0].iter().chain(&right[0]).map(|&q|dot(sub(xyz(q),origin),axis)).fold(0_f64,f64::max)+0.25*r;
-        let center=add(origin,mul(axis,depth));
-        for (rim,u,v,n,side,top,index) in [(left,x,mid,z,a,c,0),(right,mid,y,w,b,d,1)] {
-            let arc=corner::circle(center,-big,u,v);
-            if rim.iter().flatten().chain(&arc).any(|&q|norm(sub(xyz(q),p))>=bound) {
+        let depth = left[0]
+            .iter()
+            .chain(&right[0])
+            .map(|&q| dot(sub(xyz(q), origin), axis))
+            .fold(0_f64, f64::max)
+            + 0.25 * r;
+        let center = add(origin, mul(axis, depth));
+        for (rim, u, v, n, side, top, index) in
+            [(left, x, mid, z, a, c, 0), (right, mid, y, w, b, d, 1)]
+        {
+            let arc = corner::circle(center, -big, u, v);
+            if rim
+                .iter()
+                .flatten()
+                .chain(&arc)
+                .any(|&q| norm(sub(xyz(q), p)) >= bound)
+            {
                 return Err("Split cap exceeds local clearance".into());
             }
-            faces[side].push(line(xyz(rim[0][6*index]),xyz(arc[2*index])));
+            faces[side].push(line(xyz(rim[0][6 * index]), xyz(arc[2 * index])));
             faces[top].push(rim[2].clone());
-            shell.collar(rim[0].clone(),arc,add(u,v))?;
-            shell.patch(rim.into(),add(unit(add(u,v)),n));
+            shell.collar(rim[0].clone(), arc, add(u, v))?;
+            shell.patch(rim.into(), add(unit(add(u, v)), n));
         }
-        shell.spherical_corner(ball,[mid,z,w],r);
-        centers.insert(pair,center);
-        centers.insert(ridge,ball);
-        centers.insert(1<<a|1<<c,start);
-        centers.insert(1<<b|1<<d,end);
+        shell.spherical_corner(ball, [mid, z, w], r);
+        centers.insert(pair, center);
+        centers.insert(ridge, ball);
+        centers.insert(1 << a | 1 << c, start);
+        centers.insert(1 << b | 1 << d, end);
         Ok(())
     }
 }
