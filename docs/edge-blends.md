@@ -407,8 +407,32 @@ checks do not certify arbitrary surfaces between stations.
   two with three internal neighbors. It has four exterior arms and
   seven bridges. Each intervening Boolean must retain a supported surface arrangement.
   The solver searches up to 12 junctions on at most 10 roofs. Shared
-  trims still require stationary sections. Irregular layouts without
-  compatible rectangular cells are outside this path.
+  trims in this layout require stationary sections.
+- When neither a chain nor a grid works, layout 3 clips a Voronoi
+  polygon around each visible triple point in the stock XY plane.
+  Each cell uses its three original NURBS roofs. Neighbors must agree
+  on the exposed owners and reverse each shared boundary. Section
+  planes stop rotating at the join so the two halves approach a common
+  orientation, even when the roof slope along the bridge is nonzero.
+  The two halves share a radius with zero derivative at the splice.
+  The kernel compares the fitted seam poles and weights before sewing.
+- `oblique-loop.json` has three oblique bridges forming a triangle.
+  `oblique-tree.json` has a central triangular cell with three internal
+  neighbors, six exterior arms and three bridges. In
+  `oblique-double-exit.json`, two arms leave through the same stock
+  side. The solver splits that side inside the intervening roof region.
+  For layout 3, order
+  nodes lexicographically by the triples of source face indices.
+  The binding lists each cell's owners and arm indices in polygon order.
+  Zero means no arm, a single occurrence means an exterior exit, and
+  two occurrences identify the halves of one bridge. Supply one radius
+  per positive index, followed separately by the vertex radii.
+- This search still needs one detectable triple point per contributing
+  roof triple and a compatible clipped cell at each point. Visibility
+  is sampled on triangles from the node to each wall. A fourth exposed
+  roof, a grazing arm, an ambiguous corner or an unmatched seam can
+  prevent selection. A valid graph may require a different partition.
+  Polygonal routing retains the existing roof, node and display budgets.
 - `return-fold.json` uses a rational profile extruded along Y. X reverses
   twice, so the profile cannot be evaluated as a single height over XY.
   Select 400000 and supply one edge radius per sharp crease in increasing
@@ -450,7 +474,7 @@ checks do not certify arbitrary surfaces between stations.
 
 Run `python -I scripts/check-folded-junctions.py target/blends178` after
 the exchange example, with cadquery-ocp, NumPy and SciPy installed.
-It measures the seven folded and linked fixtures independently. The
+It measures the ten folded and linked fixtures independently. The
 four-way panel geometry is covered separately by Rust kernel tests.
 These cases do not establish support for arbitrary branch graphs or
 unrestricted folded surfaces.

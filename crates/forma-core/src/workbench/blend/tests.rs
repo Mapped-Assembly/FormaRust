@@ -1103,3 +1103,49 @@ fn two_branches_link_six_forks() {
     load(&mut doc, nodes).unwrap();
     doc.step().unwrap();
 }
+
+#[test]
+fn oblique_loop_keeps_all_three_bridges() {
+    let mut doc = Design::default();
+    let mut nodes = fixture("oblique-loop");
+    load(&mut doc, nodes.clone()).unwrap();
+    let key = binding(&doc);
+    assert!(key.contains("free/linked/1/3/"));
+    let mut step = doc.step().unwrap();
+    for i in 3..6 {
+        nodes[7]["feature"]["network_radii"]["edges"][i] = json!(0.94);
+        load(&mut doc, nodes.clone()).unwrap();
+        assert_eq!(binding(&doc), key);
+        let edited = doc.step().unwrap();
+        assert_ne!(edited, step);
+        step = edited;
+    }
+    nodes[7]["feature"]["network_radii"]["edges"][4] = json!(100.);
+    assert!(load(&mut doc, nodes).is_err());
+    assert_eq!(step, doc.step().unwrap());
+}
+
+#[test]
+fn central_fork_sews_to_three_peripheral_junctions() {
+    let mut doc = Design::default();
+    load(&mut doc, fixture("oblique-tree")).unwrap();
+    assert!(binding(&doc).contains("/[[7, 8, 9],"));
+    let mut reopened = Design::default();
+    load(&mut reopened, saved(&doc)).unwrap();
+    assert_eq!(binding(&reopened), binding(&doc));
+    assert_eq!(reopened.step().unwrap(), doc.step().unwrap());
+}
+
+#[test]
+fn two_arms_can_exit_one_stock_side() {
+    let mut doc = Design::default();
+    let mut nodes = fixture("oblique-double-exit");
+    load(&mut doc, nodes.clone()).unwrap();
+    let step = doc.step().unwrap();
+    nodes[11]["feature"]["network_radii"]["edges"]
+        .as_array_mut()
+        .unwrap()
+        .pop();
+    assert!(load(&mut doc, nodes).is_err());
+    assert_eq!(doc.step().unwrap(), step);
+}
