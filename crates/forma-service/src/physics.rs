@@ -2,6 +2,7 @@
 mod checkpoint;
 mod portable;
 pub use portable::job;
+pub mod navigation;
 mod rolling;
 pub use rolling::rolling;
 mod supply;

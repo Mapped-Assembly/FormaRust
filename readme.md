@@ -10,6 +10,8 @@ Browser execution and editing now share the Rust core through [WASM bindings](do
 
 [Generate a MuJoCo simulation from guided CAD](scripts/html/README.md#generate-physics-from-guided-cad). Run a rigid assembly on a rotary inspection fixture, inspect its mass and inertia, and bring the offline checkpoint back to Rust.
 
+See the [mobile navigation preview](docs/navigation.md) for read-only pathfinding from MuJoCo geometry.
+
 See the [portability matrix and replay commands](docs/portability.md).
 
 Shared ownership and migration status: [scene authority](docs/scene-authority.md).

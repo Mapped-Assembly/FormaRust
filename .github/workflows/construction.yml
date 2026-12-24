@@ -8,6 +8,7 @@ on:
       - 'Cargo.toml'
       - 'crates/forma-core/**'
       - 'crates/forma-service/src/physics/**'
+      - 'crates/forma-service/tests/navigation.rs'
       - 'crates/forma-service/src/physics.rs'
       - 'scripts/embodied_p8.py'
       - 'scripts/p8_baseline.py'
@@ -82,6 +83,8 @@ jobs:
         with:
           toolchain: '1.95.0'
       - uses: ./.github/actions/native-service
+      - name: Check mobile navigation against live MuJoCo geometry
+        run: cargo test --release --locked -p forma-service --features mujoco --test navigation
       - name: Verify frozen policy, commitments and physical challenge paths
         run: |
           python scripts/test_heldout.py
