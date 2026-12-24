@@ -144,6 +144,12 @@ impl SupportSet {
         }
         Ok(())
     }
+    pub fn linked_radii(&self) -> Option<(usize, usize)> {
+        match &self.body {
+            Source::Free(pair) => pair.junction_counts(),
+            _ => None,
+        }
+    }
     pub fn fitted(&self) -> bool {
         matches!(self.body, Source::Free(_) | Source::Pipe(_))
     }

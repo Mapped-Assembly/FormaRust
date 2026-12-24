@@ -14,7 +14,8 @@ from typing import Any, TextIO
 from playwright.sync_api import Browser, CDPSession, Page, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1] / "fixtures" / "blends178"
-CASES = ("cubic-fork", "skew-notch", "skew-plinth", "rational-fork", "fork", "notch", "plinth", "cross-crest", "cross-valley", "terrace", "duo", "three-roofs", "tapered-l", "mixed", "pyramid", "boss", "variable", "bore", "junction", "corner", "rail",
+CASES = ("linked-forks", "bowed-bridge", "fork-chain", "fork-ladder",
+         "cubic-fork", "skew-notch", "skew-plinth", "rational-fork", "fork", "notch", "plinth", "cross-crest", "cross-valley", "terrace", "duo", "three-roofs", "tapered-l", "mixed", "pyramid", "boss", "variable", "bore", "junction", "corner", "rail",
          "oblique", "ring-chain", "rail-chain", "ridge", "valley",
          "network", "crown", "trough", "tee", "cross", "passage",
          "equal-tee", "equal-cross", "reentrant", "asymmetric", "loop", "split", "angled-tee")
@@ -254,7 +255,7 @@ def exercise(html: Path, native: Path, cases: tuple[str, ...] = CASES, *,
                 page.fill('[data-field="/feature/radius"]', str(feature["radius"]))
                 if "network_radii" in feature:
                     page.check("#wb-variable")
-                    if name in ("rational-fork", "cubic-fork"):
+                    if feature["corner"] == 600000:
                         page.check("#wb-fork-arms")
                     # Populate the whole law through Studio's number inputs.
                     # Bubble once so a 100-field network needs one redraw.
@@ -292,6 +293,16 @@ def exercise(html: Path, native: Path, cases: tuple[str, ...] = CASES, *,
                        native_step_bytes_match=True, reopened=True)
             if trace:
                 row["step_sha256"] = sha256(step).hexdigest()
+            if "/free/linked/" in target:
+                # Reopening must expose the complete persisted law for subsequent edits.
+                law = json.loads(saved.read_text())["nodes"][-1]["feature"]["network_radii"]
+                assert page.is_checked("#wb-fork-arms"), name
+                for group, values in law.items():
+                    selector = f'[data-field^="/feature/network_radii/{group}/"]'
+                    inputs = page.locator(selector).evaluate_all("fields => fields.map(f => f.valueAsNumber)")
+                    assert len(inputs) == len(values) and all(
+                        abs(actual - expected) <= 5.01e-7 for actual, expected in zip(inputs, values)
+                    ), (name, group)
             if load_only:
                 return row
             if name in ("mixed", "pyramid", "tapered-l", "boss"):
