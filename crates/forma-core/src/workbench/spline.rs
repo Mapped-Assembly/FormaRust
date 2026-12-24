@@ -15,7 +15,7 @@ pub(crate) struct Spline {
     pub knots: Vec<f64>,
 }
 impl Spline {
-    fn validate(&self, count: usize) -> R<()> {
+    pub(super) fn validate(&self, count: usize) -> R<()> {
         let p = self.degree;
         let k = &self.knots;
         if !(1..=6).contains(&p)

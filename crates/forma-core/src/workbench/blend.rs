@@ -5,6 +5,7 @@ use kernel::Solid;
 use spline::{Patch, Skin};
 mod corner;
 mod fit;
+mod fold;
 mod free;
 mod network;
 mod pipe;
@@ -34,10 +35,20 @@ pub(super) struct SupportSet {
 }
 enum Source {
     Network(network::Network),
+    Fold(fold::Fold),
     Pipe(pipe::Joint),
     Free(Box<free::Pair>),
 }
 impl SupportSet {
+    pub fn folded(p: &Patch) -> R<Option<(Self, Mesh, Skin)>> {
+        let Some(fold) = fold::Fold::read(p)? else {
+            return Ok(None);
+        };
+        let shell = fold.build(0., None)?;
+        let source = Self::new(Source::Fold(fold));
+        let mesh = shell.mesh(&source.frame)?;
+        Ok(Some((source, mesh, Skin::Blend(shell))))
+    }
     fn new(body: Source) -> Self {
         Self {
             body,
@@ -126,6 +137,7 @@ impl SupportSet {
     }
     pub fn targets(&self, picks: &mut Picks) -> R<()> {
         match &self.body {
+            Source::Fold(f) => f.targets(&self.frame, picks),
             Source::Network(n) => n.targets(&self.frame, picks),
             Source::Pipe(j) => j.targets(&self.frame, picks)?,
             Source::Free(p) => p.targets(&self.frame, picks),
@@ -311,6 +323,7 @@ pub(super) fn build(
                 Some(law) => n.mixed(law)?,
                 None => n.blend(r)?,
             },
+            Source::Fold(f) => f.build(r, network_radii)?,
             Source::Pipe(j) => j.blend(r)?,
         };
         return Ok((

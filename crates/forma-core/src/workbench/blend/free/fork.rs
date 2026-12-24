@@ -429,7 +429,11 @@ impl Linked {
                             let mut q = mix(part.lo, part.hi, i as f64 / 16.);
                             q[1] = mix(part.lo, part.hi, j as f64 / 16.)[1];
                             let h = removed.at(q).ok()?[2] * p.sign;
-                            if !part.faces.iter().any(|f| Roof(f).at(q).is_ok_and(|v| v[2] * p.sign > h + EPS)) {
+                            if !part
+                                .faces
+                                .iter()
+                                .any(|f| Roof(f).at(q).is_ok_and(|v| v[2] * p.sign > h + EPS))
+                            {
                                 return None;
                             }
                         }
@@ -440,7 +444,7 @@ impl Linked {
                     for (i, row) in net.iter().enumerate() {
                         for (j, q) in row.iter().enumerate() {
                             let t = if axis == 0 { net[0][j] } else { net[i][0] };
-                            if q[1-axis] != t[1-axis] || q[2..] != t[2..] {
+                            if q[1 - axis] != t[1 - axis] || q[2..] != t[2..] {
                                 return None;
                             }
                         }
@@ -466,9 +470,10 @@ impl Linked {
     }
 
     pub(super) fn targets(&self, p: &Pair, s: &Solid, picks: &mut Picks) {
-        let ids = self.parts.each_ref().map(|part| {
-            part.fork.as_ref().unwrap().owners.map(|i| part.ids[i])
-        });
+        let ids = self
+            .parts
+            .each_ref()
+            .map(|part| part.fork.as_ref().unwrap().owners.map(|i| part.ids[i]));
         let key = format!("free/linked/{}/{}/{ids:?}", p.sign, self.axis);
         for part in &self.parts {
             for path in &part.fork.as_ref().unwrap().paths {
@@ -490,31 +495,39 @@ impl Linked {
                 let ball = if laws.len() == 1 || side == 0 { r } else { end };
                 local.insert(FREE, [ball, ball]);
                 for i in 0..4 {
-                    if fork.owners[i] == fork.owners[(i+1)%4] {
+                    if fork.owners[i] == fork.owners[(i + 1) % 4] {
                         continue;
                     }
-                    let k = if i == ([1,2][self.axis]+2*side)%4 {
+                    let k = if i == ([1, 2][self.axis] + 2 * side) % 4 {
                         5
                     } else {
                         exit += 1;
                         exit - 1
                     };
-                    let tip = laws.get(&(FREE+k)).map_or(end, |x| x[0]);
-                    local.insert(FREE+local.len(), [ball, tip]);
+                    let tip = laws.get(&(FREE + k)).map_or(end, |x| x[0]);
+                    local.insert(FREE + local.len(), [ball, tip]);
                 }
             }
             let mut half = fork.blend(&local, part)?;
-            let wall = half.0.iter().position(|p| matches!(p.support, Support::Plane(n) if n == out)).ok_or(BAD_FORK)?;
+            let wall = half
+                .0
+                .iter()
+                .position(|p| matches!(p.support, Support::Plane(n) if n == out))
+                .ok_or(BAD_FORK)?;
             let edges = half.0.remove(wall).edges;
             if side == 0 {
                 seam = edges;
             } else {
                 for edge in edges {
-                    let i = seam.iter().position(|other| {
-                        other.len() == edge.len() && other.iter().rev().zip(&edge).all(|(a,b)| {
-                            norm(sub(xyz(*a), xyz(*b))) < 1e-9 && (a[3]-b[3]).abs() < 1e-9
+                    let i = seam
+                        .iter()
+                        .position(|other| {
+                            other.len() == edge.len()
+                                && other.iter().rev().zip(&edge).all(|(a, b)| {
+                                    norm(sub(xyz(*a), xyz(*b))) < 1e-9 && (a[3] - b[3]).abs() < 1e-9
+                                })
                         })
-                    }).ok_or("Incompatible junction sections")?;
+                        .ok_or("Incompatible junction sections")?;
                     seam.swap_remove(i);
                 }
                 if !seam.is_empty() {

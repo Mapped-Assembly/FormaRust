@@ -368,6 +368,10 @@ fn build(nodes: &[Node]) -> R<Scene> {
                     patch = Some(pair);
                     program = Some(history);
                     m
+                } else if let Some((source, m, skin)) = blend::SupportSet::folded(roof)? {
+                    patch = Some((skin, source.frame.clone()));
+                    support = Some(source);
+                    m
                 } else if let Some(solid) = sweep? {
                     frame = solid.axes;
                     let m = solid.mesh()?;

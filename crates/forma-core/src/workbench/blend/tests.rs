@@ -27,6 +27,7 @@ fn closed_sewn_rims_corners_and_rails() {
         "terrace",
         "fork",
         "linked-forks",
+        "return-fold",
         "rational-fork",
         "cubic-fork",
         "skew-notch",
@@ -800,12 +801,15 @@ fn inward_fans_meet_mixed_saddles() {
             vertices: vec![0.45; net.vertices.len()],
         };
         let shell = net.mixed(&law).unwrap();
-        assert!(shell.0.iter().any(|p| p.edges.len() == n
-            && matches!(p.support, Support::Sphere { inward: true, .. })));
-        shell.mesh(&Solid {
-            origin: [0.; 3],
-            axes: BASIS,
-            layers: vec![],
-        }).unwrap();
+        assert!(shell.0.iter().any(
+            |p| p.edges.len() == n && matches!(p.support, Support::Sphere { inward: true, .. })
+        ));
+        shell
+            .mesh(&Solid {
+                origin: [0.; 3],
+                axes: BASIS,
+                layers: vec![],
+            })
+            .unwrap();
     }
 }
