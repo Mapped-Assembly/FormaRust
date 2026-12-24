@@ -74,7 +74,8 @@ fn contact(a: &Rail, b: &Rail, r: f64) -> R<(f64, f64, Rail)> {
 
 impl Fold {
     pub(super) fn read(p: &Patch) -> R<Option<Self>> {
-        if p.net.len() < 3 || p.net.iter().any(Vec::is_empty)
+        if p.net.len() < 3
+            || p.net.iter().any(Vec::is_empty)
             || !p.net.windows(2).any(|r| r[0][0][0] > r[1][0][0])
             || p.net.first() == p.net.last()
         {
@@ -83,28 +84,37 @@ impl Fold {
         let m = p.net[0].len();
         p.u.validate(p.net.len())?;
         p.v.validate(m)?;
-        if m != p.v.degree + 1 || !(4..=56).contains(&p.steps)
+        if m != p.v.degree + 1
+            || !(4..=56).contains(&p.steps)
             || p.net.iter().any(|row| row.len() != m)
             || p.net[0].windows(2).any(|w| w[1][1] - w[0][1] < 0.001)
         {
             return Err("Expected a single transverse span on the return fold".into());
         }
         let last = p.net.last().unwrap();
-        for (i,row) in p.net.iter().enumerate() {
-            for (j,&[x,y,z,w]) in row.iter().enumerate() {
+        for (i, row) in p.net.iter().enumerate() {
+            for (j, &[x, y, z, w]) in row.iter().enumerate() {
                 // Equal relative column weights keep each V station planar.
-                if y != p.net[0][j][1] || z < 0.001
+                if y != p.net[0][j][1]
+                    || z < 0.001
                     || !(0.001..=1000.).contains(&w)
                     || (w / row[0][3] - p.net[0][j][3] / p.net[0][0][3]).abs() > 1e-12
-                    || last[j][0] <= p.net[0][j][0] || x < p.net[0][j][0] || x > last[j][0]
-                    || (i > 0 && z <= p.net[i-1][j][2])
+                    || last[j][0] <= p.net[0][j][0]
+                    || x < p.net[0][j][0]
+                    || x > last[j][0]
+                    || (i > 0 && z <= p.net[i - 1][j][2])
                 {
-                    return Err("Expected height-ordered fold sections with common Y stations".into());
+                    return Err(
+                        "Expected height-ordered fold sections with common Y stations".into(),
+                    );
                 }
             }
         }
-        let width = p.net[0][m-1][1] - p.net[0][0][1];
-        let straight = m == 2 && p.net.iter().all(|r| r[0][0] == r[1][0] && r[0][2..] == r[1][2..]);
+        let width = p.net[0][m - 1][1] - p.net[0][0][1];
+        let straight = m == 2
+            && p.net
+                .iter()
+                .all(|r| r[0][0] == r[1][0] && r[0][2..] == r[1][2..]);
         let mut first = Self::station(p, 0., width)?;
         if !straight {
             first.chart = Some(p.clone());
@@ -142,7 +152,12 @@ impl Fold {
                 }
             })
             .collect();
-        Ok(Self { spans, width, turns, chart: None })
+        Ok(Self {
+            spans,
+            width,
+            turns,
+            chart: None,
+        })
     }
 
     pub(super) fn targets(&self, s: &Solid, picks: &mut Picks) {
@@ -151,9 +166,11 @@ impl Fold {
                 let a = xyz(self.spans[i + 1][0]);
                 let b = add(a, mul(BASIS[1], self.width));
                 if let Some(chart) = &self.chart {
-                    let rail = &chart.net[(i+1)*chart.u.degree];
-                    let points: Vec<_> = (0..=32).map(|k| s.world(xyz(fit::eval(rail,k as f64/32.)))).collect();
-                    picks.push(NETWORK,format!("fold/sheet/{:?}",self.turns),&points);
+                    let rail = &chart.net[(i + 1) * chart.u.degree];
+                    let points: Vec<_> = (0..=32)
+                        .map(|k| s.world(xyz(fit::eval(rail, k as f64 / 32.))))
+                        .collect();
+                    picks.push(NETWORK, format!("fold/sheet/{:?}", self.turns), &points);
                     continue;
                 }
                 picks.push(
@@ -218,30 +235,35 @@ impl Fold {
     fn sheet(&self, p: &Patch, radius: f64, law: Option<&NetworkRadii>) -> R<Shell> {
         // Refine all strips together. A change in the crease sequence would
         // invalidate both the selection and the correspondence of the rows.
-        for count in [1,2,4,8,16] {
+        for count in [1, 2, 4, 8, 16] {
             let mut shell = Shell::default();
             let mut error = 0_f64;
             for span in 0..count {
                 let mut rows = vec![];
                 for k in 0..=12 {
                     let t = (span * 12 + k) as f64 / (count * 12) as f64;
-                    let section = Self::station(p,t,self.width)?;
+                    let section = Self::station(p, t, self.width)?;
                     if section.turns != self.turns {
                         return Err("Fold crease changes sign or vanishes along the sheet".into());
                     }
-                    let profile = section.profile(radius,law)?;
+                    let profile = section.profile(radius, law)?;
                     if span == 0 && k == 0 {
-                        shell.plane(profile.clone(),mul(BASIS[1],-1.));
+                        shell.plane(profile.clone(), mul(BASIS[1], -1.));
                     }
                     if span + 1 == count && k == 12 {
-                        shell.plane(profile.clone(),BASIS[1]);
+                        shell.plane(profile.clone(), BASIS[1]);
                     }
-                    rows.push(profile.into_iter().map(|rail| {
-                        let chord = sub(xyz(*rail.last().unwrap()),xyz(rail[0]));
-                        (rail,cross(chord,BASIS[1]))
-                    }).collect());
+                    rows.push(
+                        profile
+                            .into_iter()
+                            .map(|rail| {
+                                let chord = sub(xyz(*rail.last().unwrap()), xyz(rail[0]));
+                                (rail, cross(chord, BASIS[1]))
+                            })
+                            .collect(),
+                    );
                 }
-                error = error.max(fit::strip(&mut shell,&rows)?);
+                error = error.max(fit::strip(&mut shell, &rows)?);
             }
             if error < 1e-9 {
                 return Ok(shell);
@@ -252,9 +274,9 @@ impl Fold {
 
     pub(super) fn build(&self, radius: f64, law: Option<&NetworkRadii>) -> R<Shell> {
         if let Some(chart) = &self.chart {
-            return self.sheet(chart,radius,law);
+            return self.sheet(chart, radius, law);
         }
-        let profile = self.profile(radius,law)?;
+        let profile = self.profile(radius, law)?;
         let mut shell = Shell::default();
         let mut back = vec![];
         for edge in &profile {

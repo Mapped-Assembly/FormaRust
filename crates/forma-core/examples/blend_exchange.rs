@@ -14,6 +14,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     for name in [
         "fork",
         "linked-forks",
+        "bowed-bridge",
         "return-fold",
         "warped-fold",
         "rational-fork",

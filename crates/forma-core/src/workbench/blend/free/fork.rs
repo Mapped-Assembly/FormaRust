@@ -393,8 +393,34 @@ impl Arm<'_> {
     }
 }
 
+// A mirror-symmetric rational chart has zero transverse height slope at
+// the mirror plane. Compare weights and knots as well as control positions.
+// An extrusion is stationary even with an asymmetric parameterization.
+fn stationary(face: &Patch, axis: usize, mid: f64) -> bool {
+    let net = &face.net;
+    let knots = [&face.u.knots, &face.v.knots][axis];
+    let mut symmetric = knots
+        .iter()
+        .zip(knots.iter().rev())
+        .all(|(a, b)| (a + b - 1.).abs() < 1e-13);
+    let mut straight = true;
+    for (i, row) in net.iter().enumerate() {
+        for (j, q) in row.iter().enumerate() {
+            let (base, mirror) = if axis == 0 {
+                (net[0][j], net[net.len() - 1 - i][j])
+            } else {
+                (row[0], row[row.len() - 1 - j])
+            };
+            let same = |t: Pole| q[1 - axis] == t[1 - axis] && q[2..] == t[2..];
+            straight &= same(base);
+            symmetric &= same(mirror) && (q[axis] + mirror[axis] - 2. * mid).abs() < 1e-11;
+        }
+    }
+    straight || symmetric
+}
+
 // Split a pair of triple points across a common transverse section.
-// The two shared roofs must be stationary along the connector so that
+// The two shared roofs must be stationary at the partition so that
 // the circular sections have the same tangent plane at the splice.
 #[derive(Clone)]
 pub(super) struct Linked {
@@ -439,16 +465,8 @@ impl Linked {
                         }
                     }
                 }
-                for id in [a, b] {
-                    let net = &part.faces[id].net;
-                    for (i, row) in net.iter().enumerate() {
-                        for (j, q) in row.iter().enumerate() {
-                            let t = if axis == 0 { net[0][j] } else { net[i][0] };
-                            if q[1 - axis] != t[1 - axis] || q[2..] != t[2..] {
-                                return None;
-                            }
-                        }
-                    }
+                if ![a, b].iter().all(|&id| stationary(&part.faces[id], axis, mid)) {
+                    return None;
                 }
                 part.fork = Some(Box::new(fork));
                 Some(part)

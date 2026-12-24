@@ -383,19 +383,32 @@ checks do not certify arbitrary surfaces between stations.
   bridge midpoint. Both halves use the same section there with zero
   radius slope. The solver checks opposing boundary rails before removing
   the two partition walls. The common roofs must be invariant along
-  the bridge axis. The hidden roof is checked at sampled stations.
+  the bridge axis or mirror-symmetric about the partition. For example,
+  `bowed-bridge.json` has a quadratic lift in both common roofs. The hidden roof is checked at sampled stations.
 - `return-fold.json` uses a rational profile extruded along Y. X reverses
   twice, so the profile cannot be evaluated as a single height over XY.
   Select 400000 and supply one edge radius per sharp crease in increasing
   U order, with an empty vertex list. Normal offsets locate both contacts.
   Homogeneous subdivision preserves the original spans and circular
-  inserts use rational quadratics. This path requires increasing Z,
-  a two-column linear extrusion and full-multiplicity interior breaks.
+  inserts use rational quadratics. This path requires increasing Z
+  and full-multiplicity interior breaks along U.
+- `warped-fold.json` varies both crease positions and slopes over one
+  transverse rational span. The Y controls and relative column weights
+  must be common across the profile. Trim each station in its XZ plane
+  and refine degree-six strips together to a sampled 1e-9 fit tolerance.
+  Radii refer to these sections. The selected creases must keep their
+  order and turning signs throughout the sheet.
 - The panel solver handles all-inward higher-valence fans by reversing
   the local offset problem and the resulting orientation. The Rust
   regression joins 4, 5 and 7 inward edges to trivalent saddles with
-  different edge radii. Mixed convex and reflex signs at a single
-  higher-valence vertex remain unsupported.
+  different edge radii. A separate four-way test joins two opposite valleys
+  and two ridges. The tensor saddle requires matching projected cylinder
+  sections and transverse tangents parallel to each incident generator.
+  Other mixed higher-valence sign patterns remain unsupported.
 
+Run `python -I scripts/check-folded-junctions.py target/blends178` after
+the exchange example, with cadquery-ocp, NumPy and SciPy installed.
+It measures the four folded and linked fixtures independently. The
+four-way panel saddle is covered separately by Rust kernel tests.
 These cases do not establish support for arbitrary branch graphs or
-folds that vary along both surface parameters.
+unrestricted folded surfaces.

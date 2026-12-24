@@ -27,6 +27,7 @@ fn closed_sewn_rims_corners_and_rails() {
         "terrace",
         "fork",
         "linked-forks",
+        "bowed-bridge",
         "return-fold",
         "warped-fold",
         "rational-fork",
@@ -104,6 +105,7 @@ fn closed_sewn_rims_corners_and_rails() {
                     | "duo"
                     | "fork"
                     | "linked-forks"
+                    | "bowed-bridge"
                     | "rational-fork"
                     | "cubic-fork"
                     | "skew-notch"
@@ -825,7 +827,12 @@ fn inward_fans_meet_mixed_saddles() {
 
 #[test]
 fn linked_and_folded_radius_edits_are_atomic() {
-    for (name, feature, count) in [("linked-forks", 7usize, 5usize), ("return-fold", 1, 2), ("warped-fold", 1, 2)] {
+    for (name, feature, count) in [
+        ("linked-forks", 7usize, 5usize),
+        ("return-fold", 1, 2),
+        ("warped-fold", 1, 2),
+        ("bowed-bridge", 7, 5),
+    ] {
         let mut doc = Design::default();
         let mut nodes = fixture(name);
         load(&mut doc, nodes.clone()).unwrap();
@@ -894,4 +901,17 @@ fn crossing_saddle_with_two_valleys_and_two_ridges() {
     let du = sub(saddle.at(0.55, 0.5), point);
     let dv = sub(saddle.at(0.5, 0.55), point);
     assert!(du[2] * dv[2] < 0.);
+}
+
+#[test]
+fn warped_fold_rejects_crease_reversal() {
+    let mut doc = Design::default();
+    let mut nodes = fixture("warped-fold");
+    load(&mut doc, nodes.clone()).unwrap();
+    let before = doc.step().unwrap();
+    let net = &mut nodes[0]["feature"]["patch"]["net"];
+    net[1][2][0] = json!(15.);
+    net[2][2][0] = json!(15.);
+    assert!(load(&mut doc, nodes).is_err());
+    assert_eq!(doc.step().unwrap(), before);
 }
