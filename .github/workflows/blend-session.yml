@@ -1,0 +1,125 @@
+name: Offline Chromium blend sessions
+
+on:
+  schedule:
+    - cron: '23 7 * * *'
+  workflow_dispatch:
+  pull_request:
+    branches: [main, dev]
+    paths:
+      - .github/workflows/blend-session.yml
+      - scripts/verify-blends.py
+      - scripts/summarize-blend-session.py
+      - scripts/test-blend-session.py
+
+permissions:
+  contents: read
+
+concurrency:
+  group: blend-session-${{ github.event.pull_request.number || 'dev' }}
+  cancel-in-progress: false
+
+jobs:
+  chromium:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 105
+    defaults:
+      run:
+        shell: bash
+    env:
+      OUT: target/blend-session
+      CARGO_PROFILE_DEV_DEBUG: '0'
+    steps:
+      # The default branch owns the schedule. Test the dev PR merge tree on PRs to dev.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'pull_request' && github.base_ref == 'dev' && github.sha || 'dev' }}
+          persist-credentials: false
+      - name: Identify the checkout and host
+        run: |
+          mkdir -p "$OUT"
+          git rev-parse HEAD | tee "$OUT/revision.txt"
+          echo "Tested commit $(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
+          uname -a > "$OUT/host.txt"
+          df -h /dev/shm >> "$OUT/host.txt"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install browser and pinned WASM tooling
+        run: |
+          python -m venv .session-env
+          .session-env/bin/python -m pip install playwright==1.62.0
+          .session-env/bin/python -m playwright install --with-deps chromium --only-shell
+          cargo install wasm-bindgen-cli --version 0.2.108 --locked
+          { rustc -V; wasm-bindgen -V; node -v; .session-env/bin/python -V; .session-env/bin/python -m pip freeze; } > "$OUT/tools.txt"
+      - name: Build native references and offline Studio from the same source
+        id: build
+        run: |
+          cargo run --locked -p forma-core --example blend_exchange -- "$OUT/native" > "$OUT/native.log"
+          FORMA_WORKBENCH=1 bash scripts/build-studio.sh "$OUT/studio.html"
+          sha256sum "$OUT"/native/*.step "$OUT/studio.html" > "$OUT/sha256.txt"
+      - name: Compare persistent and fresh pages for both workloads
+        timeout-minutes: 72
+        run: |
+          set -euo pipefail
+          python=.session-env/bin/python
+          args=(--rounds 3)
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            args=(--rounds 1 --cases duo tapered-l mixed pyramid boss)
+          fi
+          record_memory() {
+            for file in /proc/meminfo /proc/pressure/memory /sys/fs/cgroup/memory.{events,current,max}; do
+              if [[ -r "$file" ]]; then echo "$file"; cat "$file"; fi
+            done
+          }
+          status=0
+          for mode in loads edits; do
+            extra=()
+            if [[ "$mode" == loads ]]; then extra=(--load-only); fi
+            record_memory > "$OUT/$mode-before.txt"
+            if DEBUG=pw:browser timeout --kill-after=30s 34m "$python" -I scripts/verify-blends.py \
+                "$OUT/studio.html" "$OUT/native" --session-log "$OUT/$mode.jsonl" \
+                "${args[@]}" "${extra[@]}" > "$OUT/$mode.json" 2> "$OUT/$mode.stderr" &&
+               "$python" -I scripts/summarize-blend-session.py "$OUT/$mode.jsonl" "$OUT/native" \
+                > "$OUT/$mode-summary.json"; then
+              echo "### $mode" >> "$GITHUB_STEP_SUMMARY"
+              echo '~~~json' >> "$GITHUB_STEP_SUMMARY"
+              cat "$OUT/$mode-summary.json" >> "$GITHUB_STEP_SUMMARY"
+              echo '~~~' >> "$GITHUB_STEP_SUMMARY"
+            else
+              status=1
+              echo "::error::Failed $mode workload. See the session artifact for the last attempted operation."
+              tail -n 4 "$OUT/$mode.jsonl" || true
+              tail -n 20 "$OUT/$mode.stderr" || true
+            fi
+            record_memory > "$OUT/$mode-after.txt"
+          done
+          exit "$status"
+      - name: Verify detached DOM cleanup and deliberate failures separately
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 5
+        run: |
+          .session-env/bin/python -I scripts/test-blend-session.py "$OUT/studio.html" "$OUT/native" 2>&1 | tee "$OUT/fault-tests.log"
+      - name: Preserve trace and memory diagnostics even on failure
+        if: always()
+        run: |
+          mkdir -p "$OUT"
+          for file in /proc/meminfo /proc/pressure/memory /sys/fs/cgroup/memory.{events,current,max}; do
+            if [[ -r "$file" ]]; then echo "$file"; cat "$file"; fi
+          done > "$OUT/final-memory.txt"
+          if [[ "${{ job.status }}" == success ]]; then
+            rm -f "$OUT/studio.html"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: blend-session-${{ github.run_id }}-${{ github.run_attempt }}
+          path: target/blend-session/
+          retention-days: 14
+          if-no-files-found: error
