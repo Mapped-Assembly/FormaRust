@@ -30,6 +30,7 @@ fn closed_sewn_rims_corners_and_rails() {
         "bowed-bridge",
         "return-fold",
         "warped-fold",
+        "multispan-fold",
         "rational-fork",
         "cubic-fork",
         "skew-notch",
@@ -831,6 +832,7 @@ fn linked_and_folded_radius_edits_are_atomic() {
         ("linked-forks", 7usize, 5usize),
         ("return-fold", 1, 2),
         ("warped-fold", 1, 2),
+        ("multispan-fold", 1, 2),
         ("bowed-bridge", 7, 5),
     ] {
         let mut doc = Design::default();

@@ -17,6 +17,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "bowed-bridge",
         "return-fold",
         "warped-fold",
+        "multispan-fold",
         "rational-fork",
         "cubic-fork",
         "skew-notch",
