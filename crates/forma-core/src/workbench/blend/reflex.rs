@@ -410,6 +410,11 @@ impl network::Network {
             let ids: Vec<_> = (0..self.planes.len())
                 .filter(|i| mask & (1 << i) != 0)
                 .collect();
+            if ids.len() == 4 && inner.len() == 2 && inner[0] & inner[1] == 0 {
+                self.cross_saddle(id, r, [inner[0], inner[1]], shell, faces, &mut centers[id])
+                    .map_err(|e| error(&e))?;
+                continue;
+            }
             let &[a, b, c] = ids.as_slice() else {
                 return Err(error("Expected three supports"));
             };
@@ -513,5 +518,97 @@ impl network::Network {
             }
         }
         Ok(carriers)
+    }
+}
+
+// Two opposing valleys and two ridges. Project one section of each
+// cylinder along its generator. Their tensor sum gives the central
+// saddle. Accept it only when all four boundaries lie on their actual
+// cylinders and the transverse tangents follow the generators.
+impl network::Network {
+    fn cross_saddle(
+        &self,
+        id: usize,
+        r: f64,
+        valleys: [u32; 2],
+        shell: &mut Shell,
+        faces: &mut [Vec<Rail>],
+        centers: &mut BTreeMap<u32, P>,
+    ) -> R<()> {
+        let p = self.vertices[id];
+        let bound = self.loft.as_ref().unwrap().clearance * 0.5;
+        let bad = "Incompatible crossing cylinders";
+        let mut arms = vec![];
+        for &(a,b) in &self.edges {
+            let q = if a == p { b } else if b == p { a } else { continue };
+            let pair = self.mask(p) & self.mask(q);
+            arms.push((pair,unit(sub(q,p))));
+        }
+        arms.sort_by_key(|&(pair,_)| (!valleys.contains(&pair),pair));
+        if arms.len()!=4 || arms[2].0 & arms[3].0 != 0 {
+            return Err(bad.into());
+        }
+        let mut sections = vec![];
+        for (k,&(pair,axis)) in arms.iter().enumerate() {
+            let other = if k < 2 {2} else {0};
+            let ids = [other,other+1].map(|j| (pair & arms[j].0).trailing_zeros() as usize);
+            if ids.iter().any(|&i| i>=self.planes.len()) {
+                return Err(bad.into());
+            }
+            let [a,b] = ids.map(|i| self.planes[i].0);
+            let sign = if k < 2 {-1.} else {1.};
+            let offset = mul(add(a,b),-sign*r/(1.+dot(a,b)));
+            let arc = corner::circle(offset,sign*r,a,b);
+            let transverse = sub(arms[k&!1].1,arms[k|1].1);
+            let d = dot(axis,transverse);
+            if d.abs() < EPS {
+                return Err(bad.into());
+            }
+            let projected: Rail = arc.iter().map(|&q| {
+                let v = xyz(q);
+                pole(sub(v,mul(axis,dot(v,transverse)/d)),q[3])
+            }).collect();
+            sections.push((ids,offset,arc,projected));
+        }
+        let mut net = vec![];
+        for &u in &sections[2].3 {
+            let mut row = vec![];
+            for &v in &sections[0].3 {
+                row.push(pole(add(p,add(xyz(u),xyz(v))),u[3]*v[3]));
+            }
+            net.push(row);
+        }
+        for (k,&(pair,axis)) in arms.iter().enumerate() {
+            let (ids,offset,arc,_) = &sections[k];
+            let at = |i:usize,j:usize| if k<2 { net[i][j] } else { net[j][i] };
+            let mut trim = vec![];
+            let mut depth = 0_f64;
+            for (j,&control) in arc.iter().enumerate() {
+                let q = at(2*(k%2),j);
+                let v = sub(sub(xyz(q),p),xyz(control));
+                let tangent = sub(xyz(q),xyz(at(1,j)));
+                if norm(cross(axis,v)) > 1e-10 || (q[3]-control[3]).abs()>1e-10
+                    || norm(cross(axis,tangent))>1e-10 || dot(axis,tangent)<=EPS {
+                    return Err(bad.into());
+                }
+                depth = depth.max(dot(v,axis));
+                trim.push(q);
+            }
+            let shift = mul(axis,depth+0.25*r);
+            let end: Rail = arc.iter().map(|&q|pole(add(p,add(xyz(q),shift)),q[3])).collect();
+            if trim.iter().chain(&end).any(|&q|norm(sub(xyz(q),p))>=bound) {
+                return Err("Cross saddle exceeds local clearance".into());
+            }
+            for (i,&face) in ids.iter().enumerate() {
+                faces[face].push(line(xyz(trim[2*i]),xyz(end[2*i])));
+            }
+            let [a,b] = ids.map(|i|self.planes[i].0);
+            shell.patch(vec![trim,end],add(a,b));
+            centers.insert(pair,add(p,add(*offset,shift)));
+        }
+        let out = valleys.iter().flat_map(|&mask| (0..self.planes.len()).filter(move |i| mask & (1<<i)!=0))
+            .fold([0.;3],|n,i|add(n,self.planes[i].0));
+        shell.patch(net,out);
+        Ok(())
     }
 }

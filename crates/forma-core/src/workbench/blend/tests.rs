@@ -844,3 +844,33 @@ fn linked_and_folded_radius_edits_are_atomic() {
         assert_eq!(doc.step().unwrap(), before);
     }
 }
+
+#[test]
+fn crossing_saddle_with_two_valleys_and_two_ridges() {
+    let height = |x:f64,y:f64| [x,y,22.+0.4*x.abs()-0.25*y.abs()];
+    let corners = [height(25.,18.),height(-25.,18.),height(-25.,-18.),height(25.,-18.)];
+    let floor = corners.map(|[x,y,_]| [x,y,0.]);
+    let mid = [height(0.,18.),height(-25.,0.),height(0.,-18.),height(25.,0.)];
+    let mut mesh: Mesh = vec![floor.into_iter().rev().collect()];
+    for i in 0..4 {
+        let j=(i+1)%4;
+        mesh.push(vec![floor[i],floor[j],corners[j],mid[i],corners[i]]);
+        mesh.push(vec![height(0.,0.),mid[(i+3)%4],corners[i],mid[i]]);
+    }
+    let net=reflex::Loft::panels(&mesh).unwrap();
+    let law=NetworkRadii{
+        edges:(0..net.edges.len()).map(|i| 0.55+0.005*i as f64).collect(),
+        vertices:vec![0.36;net.vertices.len()],
+    };
+    let shell=net.mixed(&law).unwrap();
+    let stock=Solid{origin:[0.;3],axes:BASIS,layers:vec![]};
+    shell.mesh(&stock).unwrap();
+    let saddle=shell.0.iter().find_map(|piece| match &piece.support {
+        Support::Patch(s) if s.net.len()==3 && s.net[0].len()==3 => Some(s),
+        _ => None,
+    }).unwrap();
+    let point=saddle.at(0.5,0.5);
+    let du=sub(saddle.at(0.55,0.5),point);
+    let dv=sub(saddle.at(0.5,0.55),point);
+    assert!(du[2]*dv[2]<0.);
+}
