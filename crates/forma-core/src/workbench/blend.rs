@@ -340,7 +340,10 @@ pub(super) fn build(
         if let Some(law) = network_radii {
             if let Some(count) = p.junction_count() {
                 if law.edges.len() != 2 * count + 1 || law.vertices.len() != count {
-                    return Err(format!("Expected {} arms and {count} junctions", 2 * count + 1));
+                    return Err(format!(
+                        "Expected {} arms and {count} junctions",
+                        2 * count + 1
+                    ));
                 }
                 for &value in law.edges.iter().chain(&law.vertices) {
                     positive(value)?;

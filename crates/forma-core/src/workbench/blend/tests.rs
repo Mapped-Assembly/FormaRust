@@ -920,3 +920,26 @@ fn warped_fold_rejects_crease_reversal() {
     assert!(load(&mut doc, nodes).is_err());
     assert_eq!(doc.step().unwrap(), before);
 }
+
+#[test]
+fn paired_valley_caps_meet_two_convex_end_planes() {
+    let ring=[[-15.,-15.],[0.,-20.],[15.,-15.],[15.,15.],[0.,20.],[-15.,15.]];
+    let base=ring.map(|[x,y]|[x,y,0.]);
+    let top=ring.map(|[x,y]|[x,y,10.+0.5*f64::abs(x)]);
+    let mut mesh:Mesh=vec![base.into_iter().rev().collect()];
+    for i in 0..6 {
+        let j=(i+1)%6;
+        mesh.push(vec![base[i],base[j],top[j],top[i]]);
+    }
+    mesh.push(vec![top[0],top[1],top[4],top[5]]);
+    mesh.push(vec![top[1],top[2],top[3],top[4]]);
+    let net=reflex::Loft::panels(&mesh).unwrap();
+    let law=NetworkRadii{
+        edges:(0..net.edges.len()).map(|i|0.7+0.005*i as f64).collect(),
+        vertices:vec![0.4;net.vertices.len()],
+    };
+    let shell=net.mixed(&law).unwrap();
+    let stock=Solid{origin:[0.;3],axes:BASIS,layers:vec![]};
+    shell.mesh(&stock).unwrap();
+    assert_eq!(shell.0.iter().filter(|piece|matches!(piece.support,Support::Sphere{..})).count(),net.vertices.len());
+}
