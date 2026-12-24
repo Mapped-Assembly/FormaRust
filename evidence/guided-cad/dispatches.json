@@ -1,0 +1,31 @@
+[
+  [
+    {
+      "attempt": 1,
+      "component": "base",
+      "dispatch": "generate_step"
+    }
+  ],
+  [
+    {
+      "attempt": 1,
+      "component": "aluminum_post",
+      "dispatch": "generate_step"
+    }
+  ],
+  [
+    {
+      "attempt": 2,
+      "component": "aluminum_post",
+      "dispatch": "generate_step"
+    }
+  ],
+  [
+    {
+      "attempt": 1,
+      "component": "brass_sign",
+      "dispatch": "generate_step"
+    }
+  ],
+  []
+]

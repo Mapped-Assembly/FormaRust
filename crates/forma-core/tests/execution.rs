@@ -173,3 +173,73 @@ fn interactive_actions_preserve_clock_and_reject_stale_or_duplicate_requests() {
         .dispatch(request("after-cancel", revision, 3.0))
         .is_err());
 }
+
+fn constrained(limits: Value, initial: Feedback) -> Result<Execution, Error> {
+    use sha2::{Digest, Sha256};
+    let (mut p, mut t, mut config) = inputs();
+    config["motion_limits"] = limits;
+    let pin = format!("{:x}", Sha256::digest(serde_json::to_vec(&config).unwrap()));
+    p["adapter"]["configuration_sha256"] = json!(pin);
+    t["configuration_sha256"] = json!(pin);
+    Execution::new(&p, &t, &config, 0.01, initial)
+}
+
+fn motion_limits() -> Value {
+    json!({"enforce_axis_bounds":true,"projections":[{"body":"slide","reference":"base",
+        "direction":[0.6,0.8,0.0],"minimum_mm":4.9,"maximum_mm":5.1}]})
+}
+
+fn measured(tick: usize) -> Feedback {
+    let mut f = feedback(tick as f64 * 0.01, tick as f64 * 0.1, 3.);
+    for (body, x, y) in [("slide", 7., 5.), ("base", 4., 1.)] {
+        f.observations.insert(format!("body:{body}:x_mm"), x);
+        f.observations.insert(format!("body:{body}:y_mm"), y);
+    }
+    f
+}
+
+#[test]
+fn bad_motion_limits_or_missing_reference_fail_before_stepping() {
+    let mut invalid = motion_limits();
+    invalid["projections"][0]["direction"] = json!([1., 2., 3.]);
+    assert!(constrained(invalid, measured(0)).is_err());
+    let mut initial = measured(0);
+    initial.observations.remove("body:base:y_mm");
+    assert!(constrained(motion_limits(), initial).is_err());
+}
+
+#[test]
+fn a_single_bad_tick_rejects_the_entire_move_and_keeps_last_good_feedback() {
+    struct Spike(usize, &'static str);
+    impl Physics for Spike {
+        fn step(&mut self, _: &BTreeMap<String, f64>) -> Result<Feedback, Error> {
+            self.0 += 1;
+            let mut f = measured(self.0);
+            if self.0 == 4 {
+                match self.1 {
+                    "axis" => *f.positions.get_mut("axis").unwrap() = 10.1,
+                    "above" => *f.observations.get_mut("body:slide:y_mm").unwrap() += 1.,
+                    "below" => *f.observations.get_mut("body:base:x_mm").unwrap() += 1.,
+                    _ => {
+                        f.observations.remove("body:base:x_mm");
+                    }
+                }
+            }
+            Ok(f)
+        }
+    }
+    for mode in ["axis", "above", "below", "missing"] {
+        let mut run = constrained(motion_limits(), measured(0)).unwrap();
+        let mut physics = Spike(0, mode);
+        run.start().unwrap();
+        assert!(run.advance(0.1, &mut physics).is_err());
+        assert_eq!(physics.0, 4);
+        let report = run.snapshot();
+        assert_eq!(report["status"], "faulted");
+        assert_eq!(report["receipts"], json!([]));
+        assert_eq!(report["feedback"]["time_s"], 0.03);
+        assert_eq!(report["fault_diagnostic"]["sample_time_s"], 0.04);
+        assert_eq!(report["fault_diagnostic"]["feedback_valid"], false);
+        assert!(run.start().is_err());
+    }
+}

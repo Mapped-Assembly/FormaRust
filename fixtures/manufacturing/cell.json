@@ -1,0 +1,171 @@
+{
+  "axes": {
+    "press0": [
+      260,
+      140
+    ],
+    "press1": [
+      260,
+      140
+    ],
+    "gauge": [
+      65,
+      100
+    ]
+  },
+  "units": {
+    "fixture": "plate",
+    "pin0": "pin0",
+    "pin1": "pin1"
+  },
+  "goal": {
+    "verified": 1
+  },
+  "capabilities": [
+    {
+      "axis": "gauge",
+      "machine": "tester",
+      "stroke": 57,
+      "inputs": {
+        "seated0": 1,
+        "seated1": 1,
+        "fixture": 1
+      },
+      "outputs": {
+        "verified": 1
+      },
+      "contact": [
+        "probe0",
+        "pin0Skin"
+      ],
+      "during": [
+        [
+          "body:pin0:z_mm",
+          39,
+          41
+        ],
+        [
+          "body:pin1:z_mm",
+          39,
+          41
+        ],
+        [
+          "probe0",
+          "pin0Skin",
+          3
+        ],
+        [
+          "probe1",
+          "pin1Skin",
+          3
+        ],
+        [
+          "base",
+          "pin0Skin",
+          2
+        ],
+        [
+          "base",
+          "pin1Skin",
+          2
+        ]
+      ],
+      "after": [
+        [
+          "body:pin0:z_mm",
+          39,
+          41
+        ],
+        [
+          "body:pin1:z_mm",
+          39,
+          41
+        ]
+      ]
+    },
+    {
+      "axis": "press0",
+      "machine": "press0",
+      "stroke": 66.5,
+      "inputs": {
+        "pin0": 1
+      },
+      "outputs": {
+        "seated0": 1
+      },
+      "contact": [
+        "press0Tip",
+        "pin0Skin"
+      ],
+      "during": [
+        [
+          "body:pin0:z_mm",
+          39,
+          41
+        ],
+        [
+          "pin0Skin",
+          "base",
+          3
+        ],
+        [
+          "press0Tip",
+          "pin0Skin",
+          2
+        ]
+      ],
+      "after": [
+        [
+          "body:pin0:z_mm",
+          39,
+          41
+        ]
+      ],
+      "tools": {
+        "fixture": 1
+      }
+    },
+    {
+      "axis": "press1",
+      "machine": "press1",
+      "stroke": 66.5,
+      "inputs": {
+        "pin1": 1
+      },
+      "outputs": {
+        "seated1": 1
+      },
+      "contact": [
+        "press1Tip",
+        "pin1Skin"
+      ],
+      "during": [
+        [
+          "body:pin1:z_mm",
+          39,
+          41
+        ],
+        [
+          "pin1Skin",
+          "base",
+          3
+        ],
+        [
+          "press1Tip",
+          "pin1Skin",
+          2
+        ]
+      ],
+      "after": [
+        [
+          "body:pin1:z_mm",
+          39,
+          41
+        ]
+      ],
+      "tools": {
+        "fixture": 1
+      }
+    }
+  ]
+}

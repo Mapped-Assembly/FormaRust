@@ -6,9 +6,26 @@ use forma_core::{
 use std::collections::BTreeMap;
 use wasm_bindgen::prelude::*;
 
-struct Engine(js_sys::Function);
+mod buffer;
+struct Engine(js_sys::Function, Option<buffer::Buffer>);
+
+impl Engine {
+    fn new(step: js_sys::Function) -> Result<Self, Error> {
+        let buffer = buffer::Buffer::layout(&step)?;
+        Ok(Self(step, buffer))
+    }
+}
 impl Physics for Engine {
+    fn recycle(&mut self, previous: Feedback) {
+        if let Some(buf) = &mut self.1 {
+            buf.recycle(previous);
+        }
+    }
     fn step(&mut self, controls: &BTreeMap<String, f64>) -> Result<Feedback, Error> {
+        if let Some(buffer) = &mut self.1 {
+            return buffer.step(&self.0, controls);
+        }
+        // Compatibility for external hosts using the original low-level callback.
         let result = self
             .0
             .call1(
@@ -83,7 +100,7 @@ impl Runtime {
             .map_err(js_error)?;
         Ok(Self {
             execution,
-            engine: Engine(step),
+            engine: Engine::new(step).map_err(js_error)?,
             config,
             diagnostic_scope: Some(request.scope.geoms.clone()),
             diagnostic_bodies: request.scope.bodies.clone(),
@@ -281,7 +298,7 @@ impl Runtime {
                     reset.call0(&JsValue::NULL).map_err(|_| {
                         Error::new("PHYSICS", "plan", "Cannot reset disposable state")
                     })?;
-                    Ok(Engine(step.clone()))
+                    Engine::new(step.clone())
                 },
             )
         } else {
@@ -291,7 +308,7 @@ impl Runtime {
                 &request,
                 &goal,
                 solved.as_ref(),
-                &mut Engine(step),
+                &mut Engine::new(step).map_err(js_error)?,
                 &self.geometry_bodies,
             )
         }
@@ -360,7 +377,7 @@ impl Runtime {
                     &request,
                     &goal,
                     &targets,
-                    &mut Engine(step),
+                    &mut Engine::new(step).map_err(js_error)?,
                     &self.geometry_bodies,
                 )
                 .map_err(js_error)?
@@ -387,13 +404,78 @@ impl Runtime {
         Ok(Self {
             execution: Execution::new(&package, &task, &config, timestep, initial)
                 .map_err(js_error)?,
-            engine: Engine(step),
+            engine: Engine::new(step).map_err(js_error)?,
             config,
             diagnostic_scope: None,
             diagnostic_bodies: Default::default(),
             geometry_bodies: Default::default(),
             preview_request: None,
         })
+    }
+    /// Revalidate both halves of a portable job before exposing them to the page.
+    pub fn restore_job(
+        &mut self,
+        manifest: &str,
+        checkpoint: &str,
+        feedback: &str,
+    ) -> Result<Option<String>, JsValue> {
+        let job = forma_core::portable::Job::read(checkpoint).map_err(js_error)?;
+        let manifest = serde_json::from_str(manifest).map_err(js_error)?;
+        job.verify_cad_source(&manifest).map_err(js_error)?;
+        self.execution
+            .restore_dwell(
+                &manifest,
+                job.simulation().clone(),
+                serde_json::from_str(feedback).map_err(js_error)?,
+            )
+            .map_err(js_error)?;
+        Ok(job.guided().map(|turn| turn.to_string()))
+    }
+
+    /// Seal one new revision using the live Rust scheduler at this boundary.
+    pub fn save_job(
+        &self,
+        manifest: &str,
+        checkpoint: &str,
+        guided: Option<String>,
+        state: &str,
+    ) -> Result<String, JsValue> {
+        let mut job = forma_core::portable::Job::read(checkpoint).map_err(js_error)?;
+        let sim = self
+            .execution
+            .save_dwell(
+                &serde_json::from_str(manifest).map_err(js_error)?,
+                serde_json::from_str(state).map_err(js_error)?,
+            )
+            .map_err(js_error)?;
+        job.advance(
+            guided
+                .map(|v| serde_json::from_str(&v))
+                .transpose()
+                .map_err(js_error)?,
+            sim,
+        )
+        .map_err(js_error)?;
+        Ok(job.write())
+    }
+
+    /// Start bounded-history, repeated shaft motion from the validated home pose.
+    pub fn repeat_shaft(&mut self, rate: u32) -> Result<(), JsValue> {
+        self.execution.repeat_shaft(rate).map_err(js_error)
+    }
+    pub fn queue_shaft_rate(&mut self, rate: u32) -> Result<(), JsValue> {
+        self.execution.queue_shaft_rate(rate).map_err(js_error)
+    }
+    pub fn shaft_progress(&self) -> String {
+        self.execution.shaft_progress().to_string()
+    }
+    pub fn save_shaft(&self) -> Result<String, JsValue> {
+        self.execution.save_shaft().map_err(js_error)
+    }
+    pub fn restore_shaft(&mut self, cursor: &str, actual: &str) -> Result<(), JsValue> {
+        self.execution
+            .restore_shaft(cursor, serde_json::from_str(actual).map_err(js_error)?)
+            .map_err(js_error)
     }
     /// Resume the Rust-owned simulation clock.
     pub fn start(&mut self) -> Result<(), JsValue> {
@@ -571,4 +653,238 @@ impl Lifecycle {
 #[wasm_bindgen]
 pub fn factory(input: &str) -> String {
     forma_core::factory::run_json(input)
+}
+
+/// Inspect or answer a guided turn offline. Only the journal is authoritative.
+#[wasm_bindgen]
+pub fn guided_turn(
+    checkpoint: &str,
+    submission: Option<String>,
+    recover: bool,
+) -> Result<String, JsValue> {
+    let turn = serde_json::from_str(checkpoint).map_err(js_error)?;
+    let mut run = forma_core::guided::Run::restore(&turn).map_err(js_error)?;
+    if recover {
+        let id = run
+            .inflight()
+            .ok_or_else(|| js_error("No interrupted inference"))?
+            .to_owned();
+        run.finish(&id, forma_core::guided::Outcome::Interrupted)
+            .map_err(js_error)?;
+    }
+    if let Some(answer) = submission {
+        run.submit(&serde_json::from_str(&answer).map_err(js_error)?)
+            .map_err(js_error)?;
+    }
+    serde_json::to_string(&run.turn()).map_err(js_error)
+}
+
+/// An isolated local design session. No network, filesystem or native service.
+#[wasm_bindgen]
+pub struct Studio(forma_core::guided::studio::StudioJob);
+
+#[wasm_bindgen]
+impl Studio {
+    /// Create a guided machine from a blank workspace.
+    #[wasm_bindgen(constructor)]
+    pub fn new(id: &str, brief: &str, motion: &str) -> Result<Self, JsValue> {
+        forma_core::guided::studio::StudioJob::start(id, brief, motion)
+            .map(Self)
+            .map_err(js_error)
+    }
+    /// Validate and resume an IndexedDB checkpoint.
+    pub fn restore(checkpoint: &str) -> Result<Self, JsValue> {
+        forma_core::guided::studio::StudioJob::restore(checkpoint)
+            .map(Self)
+            .map_err(js_error)
+    }
+    /// A lossless journal including accepted STEP files.
+    pub fn checkpoint(&self) -> Result<String, JsValue> {
+        self.0.checkpoint().map_err(js_error)
+    }
+    /// Return a local model request or the completed machine files.
+    pub fn next(&mut self, model: &str) -> Result<String, JsValue> {
+        self.0.next(model).map(|v| v.to_string()).map_err(js_error)
+    }
+    /// Apply one JSON completion to the reserved task.
+    pub fn answer(&mut self, raw: &str) -> Result<(), JsValue> {
+        self.0.answer(raw).map_err(js_error)
+    }
+}
+
+/// Stock dimensions and machining profiles for the browser parts library.
+#[wasm_bindgen]
+pub fn part_recipes() -> String {
+    forma_core::guided::cad::catalog::RECIPES.to_owned()
+}
+
+/// Create a replayable Studio checkpoint with explicit operator dimensions.
+#[wasm_bindgen]
+pub fn catalog_checkpoint(
+    id: &str,
+    name: &str,
+    material: &str,
+    w: f64,
+    h: f64,
+    t: f64,
+    bore: f64,
+) -> Result<String, JsValue> {
+    forma_core::guided::studio::catalog_checkpoint(id, name, material, [w, h, t], bore)
+        .map_err(js_error)
+}
+
+/// Generate an entire pinned test machine in the browser, with binary-safe file transfer.
+#[wasm_bindgen]
+pub struct RadialCase(BTreeMap<String, String>);
+
+#[wasm_bindgen]
+impl RadialCase {
+    /// Generate the EC 45 educational reconstruction in this browser.
+    pub fn ec45() -> Result<RadialCase, JsValue> {
+        forma_core::guided::cad::radial::motor::build()
+            .map(Self)
+            .map_err(js_error)
+    }
+    /// Compile the drawing-based PR4 case, including the home-pose STEP.
+    pub fn pr4() -> Result<RadialCase, JsValue> {
+        forma_core::guided::cad::radial::pump::build()
+            .map(Self)
+            .map_err(js_error)
+    }
+    #[wasm_bindgen(constructor)]
+    pub fn new(banks: usize, rate: u32, mode: &str) -> Result<RadialCase, JsValue> {
+        forma_core::guided::cad::radial::build(banks, rate, mode)
+            .map(Self)
+            .map_err(js_error)
+    }
+
+    pub fn file(&self, key: &str) -> Result<Vec<u8>, JsValue> {
+        self.0
+            .get(key)
+            .map(|s| s.as_bytes().to_vec())
+            .ok_or_else(|| JsValue::from_str("Unknown machine file"))
+    }
+}
+
+/// Star-connected BLDC bridge. The browser supplies measured MuJoCo hinge state.
+#[wasm_bindgen]
+#[derive(Default)]
+pub struct MotorDrive(forma_core::guided::cad::radial::motor::drive::Drive);
+
+#[wasm_bindgen]
+impl MotorDrive {
+    /// Start with zero winding currents.
+    #[wasm_bindgen(constructor)]
+    pub fn new() -> Self {
+        Self::default()
+    }
+    /// Net torque in N m for the next 20 µs step.
+    pub fn torque(
+        &mut self,
+        angle: f64,
+        omega: f64,
+        bus: f64,
+        brake: f64,
+        inertia: f64,
+    ) -> Result<f64, JsValue> {
+        self.0
+            .step(angle, omega, bus, brake, inertia)
+            .map_err(js_error)
+    }
+    /// Read averaged dynamometer and instantaneous phase measurements.
+    pub fn readings(&self) -> Vec<f64> {
+        self.0.readings()
+    }
+}
+
+/// Persistent parametric document for the offline workbench.
+#[wasm_bindgen]
+#[derive(Default)]
+pub struct CadDocument(forma_core::workbench::Design);
+#[wasm_bindgen]
+impl CadDocument {
+    #[wasm_bindgen(constructor)]
+    pub fn new() -> Self {
+        Self::default()
+    }
+    pub fn edit(&mut self, revision: u32, json: &str, preview: bool) -> Result<String, JsValue> {
+        self.0.edit(revision, json, preview).map_err(js_error)
+    }
+    pub fn finish_glb(
+        &self,
+        owner: u32,
+        id: &str,
+        resolution: u32,
+        budget: u32,
+    ) -> Result<Vec<u8>, JsValue> {
+        self.0
+            .finish_glb(owner, id, resolution, budget)
+            .map_err(js_error)
+    }
+    pub fn finish_stack(&self, owner: u32, id: &str, u: f64, v: f64) -> Result<String, JsValue> {
+        self.0.finish_stack(owner, id, u, v).map_err(js_error)
+    }
+    pub fn finish_map(
+        &self,
+        owner: u32,
+        id: &str,
+        width: u32,
+        height: u32,
+    ) -> Result<Vec<f32>, JsValue> {
+        self.0
+            .finish_map(owner, id, width, height)
+            .map_err(js_error)
+    }
+    pub fn finish_channels(
+        &self,
+        owner: u32,
+        id: &str,
+        u: f64,
+        v: f64,
+        footprint: f64,
+    ) -> Result<String, JsValue> {
+        self.0
+            .finish_channels(owner, id, u, v, footprint)
+            .map_err(js_error)
+    }
+    pub fn finish_tile(
+        &self,
+        owner: u32,
+        id: &str,
+        size: u32,
+        width_mm: f64,
+    ) -> Result<Vec<f32>, JsValue> {
+        self.0
+            .finish_tile(owner, id, size, width_mm)
+            .map_err(js_error)
+    }
+    pub fn finish_sample(&self, owner: u32, id: &str, u: f64, v: f64) -> Result<String, JsValue> {
+        self.0.finish_sample(owner, id, u, v).map_err(js_error)
+    }
+    pub fn finish_phase(&self, owner: u32, layer_id: &str) -> Result<f64, JsValue> {
+        self.0.finish_phase(owner, layer_id).map_err(js_error)
+    }
+    /// Evaluate, project or intersect on the committed sheet.
+    pub fn surface_query(&self, id: u32, request: &str) -> Result<String, JsValue> {
+        self.0.surface_query(id, request).map_err(js_error)
+    }
+    pub fn step(&self) -> Result<String, JsValue> {
+        self.0.step().map_err(js_error)
+    }
+}
+
+#[wasm_bindgen]
+impl CadDocument {
+    /// Read STEP stock into a candidate design without changing the revision.
+    pub fn read_step(&self, text: &str) -> Result<String, JsValue> {
+        forma_core::workbench::Design::import_step(text).map_err(js_error)
+    }
+    /// Recreate a guided machine as editable features, checking the original poses and volumes.
+    pub fn from_guided(cad: &str) -> Result<String, JsValue> {
+        forma_core::workbench::Design::guided_document(cad).map_err(js_error)
+    }
+    /// Generate a fresh machine from this document's current solved solids.
+    pub fn machine(&self, motion: &str) -> Result<String, JsValue> {
+        self.0.machine(motion).map_err(js_error)
+    }
 }

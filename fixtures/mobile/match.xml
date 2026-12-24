@@ -1,0 +1,30 @@
+<worldbody>
+  <body name="rival" pos="-.48 -.705 .025">
+    <joint name="rivalY" type="slide" axis="0 1 0" range="-.36 .36" damping="10" />
+    <joint name="rivalZ" type="slide" axis="0 0 1" damping="8" />
+    <joint name="slideGate" type="slide" axis="1 0 0" damping="10" range="-.36 .36" />
+    <geom name="rivalDeck" pos="0 0 0.018" size="0.055 0.073 0.019" rgba=".90 .08 .14 1" mass="4" />
+    <geom name="rivalPack" pos="0 -0.02 0.046" size="0.043 0.043 0.01" rgba=".08 .15 .2 1" mass="0.2" />
+    <body name="rival-1-1" pos="-0.066 -0.05 0">
+      <joint name="rival-1-1" type="ball" damping="0.0002" />
+      <geom name="rival-1-1" pos="0 0 0" size=".025" rgba=".08 .15 .2 1" type="sphere" mass="0.06" />
+    </body>
+    <body name="rival-11" pos="-0.066 0.05 0">
+      <joint name="rival-11" type="ball" damping="0.0002" />
+      <geom name="rival-11" pos="0 0 0" size=".025" rgba=".08 .15 .2 1" type="sphere" mass="0.06" />
+    </body>
+    <body name="rival1-1" pos="0.066 -0.05 0">
+      <joint name="rival1-1" type="ball" damping="0.0002" />
+      <geom name="rival1-1" pos="0 0 0" size=".025" rgba=".08 .15 .2 1" type="sphere" mass="0.06" />
+    </body>
+    <body name="rival11" pos="0.066 0.05 0">
+      <joint name="rival11" type="ball" damping="0.0002" />
+      <geom name="rival11" pos="0 0 0" size=".025" rgba=".08 .15 .2 1" type="sphere" mass="0.06" />
+    </body>
+    <geom name="bumper" pos=".095 0 .012" size=".004 .041 .018" rgba=".98 .19 .23 1" mass="0.05" />
+  </body>
+  <body name="cargo" pos="-.335 -.705 .037">
+    <freejoint />
+    <geom name="load" type="box" size=".041 .04 .037" pos="0 0 0" mass=".6" rgba=".87 .37 .17 1" />
+  </body>
+</worldbody>

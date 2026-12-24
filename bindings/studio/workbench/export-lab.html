@@ -1,0 +1,25 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FormaRust · Portable finishes</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f2ee;color:#142d34;font:15px system-ui}main{width:min(1210px,94%);margin:22px auto}header,.row,label,nav,footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:9px}header{border-bottom:1px solid #becacb;padding-bottom:14px;font-size:20px}small,output,#status,.chip{font:600 12px ui-monospace,monospace;letter-spacing:.035em;color:#3a675e}#status{border-radius:6px;background:#d4eae0;padding:8px}h1{font-size:clamp(27px,3vw,44px);letter-spacing:-.045em;margin:19px 0}button,select{font:600 14px system-ui;background:#fff;color:#224047;border:1px solid #c4d0ce;padding:10px 13px;border-radius:7px;cursor:pointer}button:hover{background:#def4ea}button:disabled{opacity:.5}#glb{background:#9af2cc;border-color:#75d9b1}section{display:grid;grid-template-columns:minmax(0,1fr) 326px;gap:15px}article,aside{background:white;border:1px solid #cdd6d4;border-radius:14px;min-width:0}article{position:relative;background:radial-gradient(ellipse,#395468,#142532);min-height:490px;overflow:hidden}canvas{position:absolute;width:100%;height:100%;touch-action:none;cursor:grab}#reset{position:absolute;right:15px;top:15px}#hint{position:absolute;bottom:17px;left:18px;color:#cddae4;font-size:13px;pointer-events:none}aside{padding:20px}h2{font-size:18px;margin:0 0 14px;letter-spacing:-.03em}label{margin-top:16px;font-size:14px}select{min-width:0;max-width:68%}input[type=range]{width:100%;accent-color:#137566}hr{border:0;border-top:1px solid #dfe4e4;margin:17px 0}.row{font-size:14px;margin-top:8px}nav{margin-top:16px;justify-content:start}footer,p{font-size:13px;line-height:1.55;color:#4b6269}#error{color:#993318}#maps{display:flex;gap:8px;margin-top:12px}figure{margin:0;flex:1;min-width:0}img{width:100%;height:54px;object-fit:contain;background:#203544;border-radius:4px}figcaption{font:11px monospace;color:#40616b;margin-top:3px}
+@media(max-width:790px){section{grid-template-columns:1fr}article{min-height:295px}header small{display:none}main{margin-top:12px}aside{padding:14px}button,select{font-size:12px;padding:8px}label{margin-top:10px}nav{gap:7px}}
+</style><body><main>
+<header><b>FormaRust</b><small>SURFACE STUDY &nbsp; / &nbsp; 04</small><span id="status" role="status">Loading WASM</span></header>
+<h1>Portable finishes</h1>
+<section><article id="stage"><canvas id="view" aria-label="Orbit the exported GLB"></canvas><button id="reset">Reset view</button><span id="hint">Drag to orbit · Scroll to zoom</span></article>
+<aside><h2>Surface recipe</h2>
+<div id="gallery" hidden><label>Example<select id="example"></select></label></div>
+<label>Part<select id="owner"></select></label><label>Layer<select id="layer"></select></label>
+<label>Grain angle <output id="angleValue"></output><input id="angle" type="range" min="-360" max="360" step="any"></label>
+<label>Light angle <output id="lightValue">−25°</output><input id="light" type="range" min="-85" max="85" value="-25"></label>
+<label>Texture budget<select id="budget"><option value="3145728">3 MiB</option><option value="524288" selected>512 KiB</option><option value="131072">128 KiB</option><option value="32768">32 KiB</option></select></label>
+<hr><div class="row">Resolution <output id="resolution">—</output></div>
+<div class="row">Rust bake <output id="time">—</output></div>
+<div class="row">GLB size <output id="size">—</output></div>
+<div id="maps"></div><p id="error" role="alert"></p></aside></section>
+<nav><button id="glb" disabled>Save GLB</button><button id="step" disabled>Save STEP</button><button id="save" disabled>Save design</button><button id="open">Open design</button><input id="file" type="file" hidden accept=".json"><button id="restore">Restore original</button></nav>
+<p>GLB contains the displayed part and three embedded textures. STEP contains the design geometry when available. Save the design to keep the editable layers and all parts. Release the grain slider to rebake.</p>
+</main>
+<script type="application/json" id="manifest">@@METADATA@@</script><script type="text/plain" id="license">@@LICENSE@@</script>
+<script type="text/plain" id="examples">@@EXAMPLES@@</script><script type="text/plain" id="recipe">@@RECIPE@@</script><script type="text/plain" id="binary">@@BINARY@@</script>
+<script type="text/plain" id="worker">@@WORKER@@</script><script>@@APP@@</script></body></html>

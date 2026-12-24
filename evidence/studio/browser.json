@@ -1,0 +1,75 @@
+{
+  "brief": "Design a mechanical linear positioning stage. Start with a solid steel base 260 mm wide, 110 mm high and 16 mm thick. Mount an aluminum carriage 100 mm wide, 80 mm high and 22 mm thick on the top face of the base with a shallow rectangular pocket. Centre the carriage on the base.",
+  "assembly_sha256": "5b03177036f66827f6e65fab0e2a5fb0b898f2f6551600c27ca999389b2679cb",
+  "engine": "4.1.0",
+  "mass_kg": 4.037660000000001,
+  "observed_x_mm": [
+    64.00006735700907,
+    -6.735700906672843e-05,
+    -64.00006735700907,
+    6.735700906672843e-05
+  ],
+  "pocket": {
+    "depth_mm": 5.5,
+    "height_mm": 40.0,
+    "kind": "pocket",
+    "offset_mm": [
+      0.0,
+      0.0
+    ],
+    "width_mm": 50.0
+  },
+  "seconds": 4.695999999999705,
+  "feature_attempts": [
+    {
+      "model": "qwen.gguf",
+      "outcome": {
+        "answer": {
+          "features": [],
+          "mates": {}
+        }
+      },
+      "task": "feature/base_1"
+    },
+    {
+      "model": "qwen.gguf",
+      "outcome": "interrupted",
+      "task": "feature/aluminum_carriage"
+    },
+    {
+      "model": "qwen.gguf",
+      "outcome": {
+        "answer": {
+          "features": [
+            {
+              "depth_mm": 5.5,
+              "height_mm": 40.0,
+              "kind": "pocket",
+              "width_mm": 50.0
+            }
+          ],
+          "mates": {
+            "base_1": {
+              "child_face": "bottom",
+              "parent_face": "top"
+            }
+          }
+        }
+      },
+      "task": "feature/aluminum_carriage"
+    }
+  ],
+  "model_sha256": "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db",
+  "chromium": "143.0.7499.0",
+  "offline": true,
+  "external_requests": [],
+  "interrupted": true,
+  "reloaded_without_model": true,
+  "model": "Qwen2.5-0.5B-Instruct-Q4_K_M.gguf",
+  "wllama": "4.1.0",
+  "driver": "scripts/verify-browser-studio.py --interrupt",
+  "native_service": false,
+  "model_server": false,
+  "html_sha256": "d6a3c860e58d7a90506a89c02e2f4a882684b47afd1138ca10f468575ea128c9",
+  "independent_step_check": "scripts/html/verify_cad.py check_step after export verified both volumes and combined Z inertia"
+}

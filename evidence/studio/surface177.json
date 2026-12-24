@@ -1,0 +1,122 @@
+{
+  "chromium": "151.0.7922.34",
+  "network_attempts": 0,
+  "page_errors": 0,
+  "wrapped_drag": true,
+  "undo_redo": true,
+  "reopen": true,
+  "rollback": true,
+  "insert_vertex": true,
+  "add_delete_loop": true,
+  "curved_split": true,
+  "invalid_arc_rollback": true,
+  "corrupt_step_rollback": true,
+  "step_roundtrip": [
+    "sleeve",
+    "torus",
+    "loft",
+    "blade"
+  ],
+  "native_step_bytes_match": true,
+  "projected_distance_mm": 1.9999999999999964,
+  "intersection_parameters": [
+    0.2642977396033758,
+    0.7357022603955057
+  ],
+  "through_hole_hits": 0,
+  "occt_imports": [
+    "sleeve",
+    "torus",
+    "loft",
+    "blade",
+    "patch",
+    "circle"
+  ],
+  "circle_midpoint": [
+    7.071067811866251,
+    7.071067811866251,
+    0
+  ],
+  "periodic_curve_refined": true,
+  "tangent": 0.3,
+  "nearby_crossings": [
+    0.2993636013590435,
+    0.3006363961019407
+  ],
+  "coincident_ranges": [
+    [
+      2,
+      3.3000000000000003
+    ],
+    [
+      3.6999999999999997,
+      4
+    ]
+  ],
+  "native_wasm": [
+    {
+      "case": "sleeve",
+      "tolerance_mm": 0.35,
+      "triangles": 610,
+      "boundary_edges": 80,
+      "seam_edges": 3,
+      "sampled_error_mm": 0.345029588
+    },
+    {
+      "case": "sleeve",
+      "tolerance_mm": 0.09,
+      "triangles": 2320,
+      "boundary_edges": 158,
+      "seam_edges": 6,
+      "sampled_error_mm": 0.088553007
+    },
+    {
+      "case": "torus",
+      "tolerance_mm": 0.35,
+      "triangles": 1216,
+      "boundary_edges": 0,
+      "seam_edges": 48,
+      "sampled_error_mm": 0.322251634
+    },
+    {
+      "case": "torus",
+      "tolerance_mm": 0.09,
+      "triangles": 4512,
+      "boundary_edges": 0,
+      "seam_edges": 96,
+      "sampled_error_mm": 0.089295528
+    },
+    {
+      "case": "loft",
+      "tolerance_mm": 0.35,
+      "triangles": 82,
+      "boundary_edges": 24,
+      "seam_edges": 0,
+      "sampled_error_mm": 0.346435547
+    },
+    {
+      "case": "loft",
+      "tolerance_mm": 0.09,
+      "triangles": 391,
+      "boundary_edges": 41,
+      "seam_edges": 0,
+      "sampled_error_mm": 0.08870697
+    },
+    {
+      "case": "blade",
+      "tolerance_mm": 0.35,
+      "triangles": 234,
+      "boundary_edges": 82,
+      "seam_edges": 0,
+      "sampled_error_mm": 0.325604998
+    },
+    {
+      "case": "blade",
+      "tolerance_mm": 0.09,
+      "triangles": 1910,
+      "boundary_edges": 166,
+      "seam_edges": 0,
+      "sampled_error_mm": 0.084197323
+    }
+  ]
+}

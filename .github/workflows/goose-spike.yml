@@ -2,48 +2,40 @@ name: Goose P0 spike
 on:
   pull_request:
     paths:
-      - 'spikes/goose/**'
+      - '.github/workflows/goose-spike.yml'
+      - '.github/actions/native-service/**'
+      - 'Cargo.lock'
+      - 'Cargo.toml'
       - 'crates/forma-core/**'
       - 'crates/forma-service/src/physics/**'
       - 'crates/forma-service/src/physics.rs'
-      - 'scripts/check-embodied-vision.py'
-      - 'scripts/check-agent-programs.py'
-      - 'scripts/validate-embodied-p57.py'
       - 'scripts/embodied_p8.py'
       - 'scripts/p8_baseline.py'
       - 'scripts/run-embodied-p8.py'
-      - 'scripts/check-embodied-p9.py'
-      - 'scripts/run-embodied-p9.py'
-      - 'scripts/run-production.py'
-      - 'scripts/assemble-locator.py'
-      - 'scripts/bridge_tooling.py'
-      - 'scripts/check-bridge.py'
-      - 'scripts/verify-locator.py'
-      - 'scripts/register-locator.py'
-      - 'scripts/produce-spacers.py'
-      - 'scripts/replay-embodied-session.py'
-      - 'fixtures/grasp-gantry/**'
-      - 'fixtures/production/**'
-      - 'scripts/verify-embodied-p5-feasibility.py'
-      - 'evidence/embodied-p8/live/holdout/**'
-      - 'scripts/prepare-gantry-manipulation.py'
       - 'scripts/run-embodied-p5.py'
-      - 'scripts/prepare-embodied-p56.py'
-      - 'scripts/check-so101-startup.py'
-      - 'scripts/check-so101-closure.py'
-      - 'scripts/prepare-regulated-closure.py'
-      - 'scripts/test-embodied-p5-budget.py'
+      - 'scripts/prepare-gantry-manipulation.py'
       - 'scripts/replay-embodied-session.py'
       - 'scripts/evaluate-embodied-session.py'
+      - 'scripts/prepare-embodied-p56.py'
       - 'scripts/report-embodied-p56.py'
-      - 'scripts/embodied_playback.py'
-      - 'scripts/recorded_pose.py'
-      - 'scripts/render-manipulation-evidence.py'
-      - 'scripts/export-embodied-playback.py'
-      - 'scripts/test-embodied-playback.py'
-      - 'scripts/playback/**'
+      - 'scripts/prepare-regulated-closure.py'
       - 'evidence/embodied-p5.6/**'
-      - '.github/workflows/goose-spike.yml'
+      - 'evidence/embodied-p5/**'
+      - 'evidence/embodied-p5.3/input-blobs/**'
+      - 'spikes/goose/**'
+      - 'fixtures/grasp-gantry/**'
+      - 'evidence/embodied-p8/live/holdout/**'
+      - 'evidence/embodied-p5.3-v3/**'
+      - 'scripts/prepare-trajectory-validation.py'
+      - 'scripts/check-embodied-vision.py'
+      - 'scripts/check-agent-programs.py'
+      - 'scripts/validate-embodied-p57.py'
+      - 'scripts/check-embodied-p9.py'
+      - 'scripts/run-embodied-p9.py'
+      - 'scripts/verify-embodied-p5-feasibility.py'
+      - 'scripts/check-so101-startup.py'
+      - 'scripts/check-so101-closure.py'
+      - 'scripts/test-embodied-p5-budget.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -61,26 +53,15 @@ jobs:
         with:
           toolchain: '1.95.0'
       - run: cargo test --locked --manifest-path spikes/goose/Cargo.toml
-      - run: cargo tree --locked --manifest-path spikes/goose/Cargo.toml
-      - uses: actions/setup-python@v5
+      - uses: ./.github/actions/native-service
         if: runner.os == 'Linux'
-        with:
-          python-version: '3.12'
       - name: Replan on a real native fixture and replay the tool trace without inference
         if: runner.os == 'Linux'
         env:
           FORMA_TEST_BINARY: target/release/forma-service
           FORMA_TRAJECTORY_FIXTURE: /tmp/planning/fixtures/gantry-obstacle
           FORMA_PLAN_RECORD: /tmp/plan-session.json
-          MUJOCO_DYNAMIC_LINK_DIR: /tmp/forma-mujoco
-          LD_LIBRARY_PATH: /tmp/forma-mujoco
         run: |
-          pip install mujoco==4.1.0
-          mkdir -p /tmp/forma-mujoco
-          lib=$(python -c "import mujoco,pathlib;print(pathlib.Path(mujoco.__file__).parent/'libmujoco.so.4.1.0')")
-          ln -s "$lib" /tmp/forma-mujoco/libmujoco.so
-          ln -s "$lib" /tmp/forma-mujoco/libmujoco.so.4.1.0
-          cargo build --locked --release -p forma-service --features mujoco
           python scripts/prepare-trajectory-validation.py /tmp/planning
           export FORMA_TEST_BINARY="$PWD/$FORMA_TEST_BINARY"
           cargo test --locked --manifest-path spikes/goose/Cargo.toml --bin live_reasoning offline_provider_contract -- --ignored
@@ -93,88 +74,9 @@ jobs:
           python scripts/check-so101-closure.py "$FORMA_TEST_BINARY" /tmp/so101-startup/fixture
           cargo test --locked --manifest-path spikes/goose/Cargo.toml --bin live_reasoning replan_from_observations -- --ignored
           python scripts/replay-embodied-session.py "$FORMA_TEST_BINARY" "$FORMA_TRAJECTORY_FIXTURE" "$FORMA_PLAN_RECORD" /tmp/plan-replay.json
-      - name: Assemble and replay the unverified twin-stop locator
-        if: runner.os == 'Linux'
-        env:
-          LD_LIBRARY_PATH: /tmp/forma-mujoco
-        run: python scripts/assemble-locator.py target/release/forma-service /tmp/locator
-      - uses: actions/upload-artifact@v4
-        if: always() && runner.os == 'Linux'
-        with:
-          name: golden-epic-locator-assembly
-          path: /tmp/locator/
-          retention-days: 14
-      - name: Verify locator alignment and reject the missing stop
-        if: runner.os == 'Linux'
-        env:
-          LD_LIBRARY_PATH: /tmp/forma-mujoco
-        run: python scripts/verify-locator.py target/release/forma-service /tmp/locator-load
-      - uses: actions/upload-artifact@v4
-        if: always() && runner.os == 'Linux'
-        with:
-          name: golden-epic-locator-load
-          path: /tmp/locator-load/
-          retention-days: 14
-      - name: Register the verified locator and check exclusive reservations
-        if: runner.os == 'Linux'
-        env:
-          MUJOCO_DYNAMIC_LINK_DIR: /tmp/forma-mujoco
-          LD_LIBRARY_PATH: /tmp/forma-mujoco
-        run: |
-          cargo test --release --locked -p forma-service --features mujoco tooling_revokes
-          python scripts/register-locator.py target/release/forma-service /tmp/locator-load /tmp/locator-registration
-      - uses: actions/upload-artifact@v4
-        if: always() && runner.os == 'Linux'
-        with:
-          name: golden-epic-locator-registration
-          path: /tmp/locator-registration/
-          retention-days: 14
-      - name: Verify the longer locator and reproduce two spacer alignments
-        if: runner.os == 'Linux'
-        env:
-          LD_LIBRARY_PATH: /tmp/forma-mujoco
-        run: |
-          binary=target/release/forma-service
-          python scripts/verify-locator.py "$binary" /tmp/spacers/verification --batch fixtures/production/locator/batch.json
-          python scripts/produce-spacers.py "$binary" /tmp/spacers/verification /tmp/spacers/batch
-          python scripts/produce-spacers.py "$binary" /tmp/spacers/verification /tmp/spacers/repeat --compare-trace /tmp/spacers/batch/production.json.gz
-      - uses: actions/upload-artifact@v4
-        if: always() && runner.os == 'Linux'
-        with:
-          name: golden-epic-spacer-batch
-          path: /tmp/spacers/
-          retention-days: 14
-      - name: Assemble and verify the P10 modular weight without inference
-        if: runner.os == 'Linux'
-        env:
-          LD_LIBRARY_PATH: /tmp/forma-mujoco
-        run: python scripts/run-production.py target/release/forma-service /tmp/p10 --grams 75
-      - uses: actions/upload-artifact@v4
-        if: always() && runner.os == 'Linux'
-        with:
-          name: p10-modular-weight
-          path: /tmp/p10/
-          retention-days: 14
-      - name: Assemble and proof-load a second fixture on measured spacer supports
-        if: runner.os == 'Linux'
-        env:
-          LD_LIBRARY_PATH: /tmp/forma-mujoco
-        run: |
-          binary=target/release/forma-service
-          python scripts/verify-locator.py "$binary" /tmp/bridge/verification --batch fixtures/production/locator/batch.json --tooling fixtures/production/locator/bridge.json
-          python scripts/produce-spacers.py "$binary" /tmp/bridge/verification /tmp/bridge/run
-          python scripts/check-bridge.py /tmp/bridge/verification /tmp/bridge/run
-          python scripts/produce-spacers.py "$binary" /tmp/bridge/verification /tmp/bridge/repeat --compare-trace /tmp/bridge/run/production.json.gz
-      - uses: actions/upload-artifact@v4
-        if: always() && runner.os == 'Linux'
-        with:
-          name: golden-epic-bridge
-          path: /tmp/bridge/
-          retention-days: 14
       - name: Check P9 archived decisions, recovery and new layouts without inference
         if: runner.os == 'Linux'
         env:
-          LD_LIBRARY_PATH: /tmp/forma-mujoco
           FORMA_TEST_BINARY: target/release/forma-service
         run: |
           export FORMA_TEST_BINARY="$PWD/$FORMA_TEST_BINARY"
@@ -193,8 +95,6 @@ jobs:
           retention-days: 14
       - name: Run P8 reference policies, independent scoring and native replay
         if: runner.os == 'Linux'
-        env:
-          LD_LIBRARY_PATH: /tmp/forma-mujoco
         run: |
           python scripts/run-embodied-p8.py target/release/forma-service /tmp/p8/development --split development
           python scripts/run-embodied-p8.py target/release/forma-service /tmp/p8/holdout --split holdout
@@ -206,15 +106,12 @@ jobs:
           retention-days: 14
       - name: Exercise all recorded P5.6 planning goals through Goose without inference
         if: runner.os == 'Linux'
-        env:
-          LD_LIBRARY_PATH: /tmp/forma-mujoco
         run: |
           python scripts/test-embodied-p5-budget.py
           python scripts/validate-embodied-p57.py target/release/forma-service /tmp/p57
       - name: Verify scoped SO-101 images, provider payload and deterministic replay offline
         if: runner.os == 'Linux'
         env:
-          LD_LIBRARY_PATH: /tmp/forma-mujoco
           FORMA_TEST_BINARY: target/release/forma-service
           FORMA_CAMERA_FIXTURE: /tmp/p57/prepared/A/5108/fixture
           FORMA_CAMERA_RECORD: /tmp/vision/session.json
@@ -234,37 +131,4 @@ jobs:
             /tmp/p57/summary.json
             /tmp/p57/context.json
             /tmp/p57/traces/*.json
-          retention-days: 14
-  playback:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with:
-          repository: Mapped-Assembly/OpenIndustries
-          ref: 913e87c1904422943eefc66c38aff8325384f48b
-          path: oi-consumer
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Install the OI viewer and headless capture dependencies
-        run: |
-          npm ci --ignore-scripts --prefix oi-consumer
-          python -m pip install mujoco==4.1.0 Pillow playwright
-          python -m playwright install --with-deps chromium --only-shell
-      - name: Re-score 24 trials and capture the held-lift trial offline
-        run: |
-          python scripts/prepare-embodied-p56.py /tmp/p7-prepared
-          python scripts/test-embodied-playback.py /tmp/p7-prepared
-          python scripts/export-embodied-playback.py evidence/embodied-p5.6/live-A/5108 /tmp/p7-prepared/A/5108/fixture oi-consumer /tmp/playback --gif
-      - uses: actions/upload-artifact@v4
-        with:
-          name: so101-playback
-          path: /tmp/playback/
-          if-no-files-found: error
           retention-days: 14

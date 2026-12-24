@@ -1,0 +1,35 @@
+{
+  "axes": {"seat":[46.5,100], "park":[81.5,100], "north":[46.5,100], "south":[46.5,100]},
+  "units": {"loose_sill":"sill", "setting_gauge":"gauge", "loose_cover":"cover"},
+  "goal": {"closed_crossing":1},
+  "capabilities": [
+    {
+      "axis":"seat", "machine":"sill_press", "stroke":46.5,
+      "inputs":{"loose_sill":1}, "outputs":{"seated_sill":1}, "tools":{"setting_gauge":1},
+      "contact":["sill_shoe","sill_block"],
+      "during":[["sill_shoe","sill_block",1],["sill_block","gauge_bar",1],["body:sill:x_mm",39,41]],
+      "after":[["body:sill:x_mm",39,41],["body:gauge:y_mm",-1,1]]
+    },
+    {
+      "axis":"park", "machine":"keeper_press", "stroke":81.5,
+      "inputs":{"setting_gauge":1}, "outputs":{"side_keeper":1}, "tools":{},
+      "contact":["keeper_shoe","gauge_bar"],
+      "during":[["keeper_shoe","gauge_bar",1],["gauge_bar","keeper_stop",1],["body:gauge:y_mm",74,76]],
+      "after":[["body:gauge:y_mm",74,76]]
+    },
+    {
+      "axis":"north", "machine":"north_press", "stroke":46.5,
+      "inputs":{"loose_cover":1,"seated_sill":1,"side_keeper":1}, "outputs":{"closed_crossing":1}, "tools":{},
+      "contact":["north_shoe","cover_plate"],
+      "during":[["north_shoe","cover_plate",1],["cover_plate","cover_stop",1],["body:cover:x_mm",39,41]],
+      "after":[["body:cover:x_mm",39,41],["body:sill:x_mm",39,41],["body:gauge:y_mm",74,76]]
+    },
+    {
+      "axis":"south", "machine":"south_press", "stroke":46.5,
+      "inputs":{"loose_cover":1,"seated_sill":1,"side_keeper":1}, "outputs":{"closed_crossing":1}, "tools":{},
+      "contact":["south_shoe","cover_plate"],
+      "during":[["south_shoe","cover_plate",1],["cover_plate","cover_stop",1],["body:cover:x_mm",39,41]],
+      "after":[["body:cover:x_mm",39,41],["body:sill:x_mm",39,41],["body:gauge:y_mm",74,76]]
+    }
+  ]
+}

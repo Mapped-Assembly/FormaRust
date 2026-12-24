@@ -1,0 +1,148 @@
+name: Native construction
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/construction.yml'
+      - '.github/actions/native-service/**'
+      - 'Cargo.lock'
+      - 'Cargo.toml'
+      - 'crates/forma-core/**'
+      - 'crates/forma-service/src/physics/**'
+      - 'crates/forma-service/tests/navigation.rs'
+      - 'crates/forma-service/src/physics.rs'
+      - 'scripts/embodied_p8.py'
+      - 'scripts/p8_baseline.py'
+      - 'scripts/run-embodied-p8.py'
+      - 'scripts/run-embodied-p5.py'
+      - 'scripts/prepare-gantry-manipulation.py'
+      - 'scripts/replay-embodied-session.py'
+      - 'scripts/evaluate-embodied-session.py'
+      - 'scripts/run-production.py'
+      - 'scripts/physical_sandboxes.py'
+      - 'scripts/servo_assembly.py'
+      - 'scripts/run_transfer.py'
+      - 'scripts/run_heldout.py'
+      - 'scripts/test_heldout.py'
+      - 'scripts/counterfactual.py'
+      - 'scripts/test_counterfactual.py'
+      - 'scripts/uncertain_policy.py'
+      - 'scripts/production_event.py'
+      - 'scripts/run_uncertainty.py'
+      - 'scripts/test_uncertainty.py'
+      - 'scripts/information_policy.py'
+      - 'scripts/test_information.py'
+      - 'scripts/exploration_policy.py'
+      - 'scripts/run_exploration.py'
+      - 'scripts/test_exploration.py'
+      - 'fixtures/exploration/**'
+      - 'fixtures/commitment/**'
+      - 'fixtures/change/**'
+      - 'fixtures/risk/**'
+      - 'fixtures/e2e/**'
+      - 'scripts/probe_memory.py'
+      - 'scripts/run_e2e.py'
+      - 'scripts/test_e2e.py'
+      - 'scripts/risk_policy.py'
+      - 'scripts/run_risk.py'
+      - 'scripts/test_risk.py'
+      - 'scripts/change_policy.py'
+      - 'scripts/run_change.py'
+      - 'scripts/test_change.py'
+      - 'scripts/commit_machine.py'
+      - 'scripts/commit_policy.py'
+      - 'scripts/run_commitment.py'
+      - 'scripts/test_commitment.py'
+      - 'fixtures/information/**'
+      - 'fixtures/uncertainty/**'
+      - 'fixtures/heldout21/**'
+      - 'fixtures/heldout/**'
+      - 'scripts/test_transfer.py'
+      - 'scripts/team_production.py'
+      - 'fixtures/production/trials.json'
+      - 'fixtures/freight/**'
+      - 'fixtures/manufacturing/**'
+      - 'scripts/planar_travel.py'
+      - 'scripts/live_travel.py'
+      - 'fixtures/assembly/**'
+      - 'fixtures/mobile/**'
+      - 'scripts/contested.py'
+      - 'scripts/test_contested.py'
+      - 'scripts/test_live_travel.py'
+      - 'scripts/test_planar_travel.py'
+      - 'scripts/check_servo_assembly.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  construction:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: '1.95.0'
+      - name: Check mobile navigation against live MuJoCo geometry
+        run: cargo test --release --locked -p forma-service --features mujoco --test navigation
+      - uses: ./.github/actions/native-service
+      - name: Verify frozen policy, commitments and physical challenge paths
+        run: |
+          python scripts/test_heldout.py
+          python scripts/run_heldout.py /tmp/challenge-check --preflight
+          python scripts/test_counterfactual.py
+          python scripts/run_heldout.py /tmp/lookahead-check --suite p21 --preflight
+          FORMA_TRANSFER_BINARY=target/release/forma-service python scripts/test_uncertainty.py
+          python scripts/run_uncertainty.py /tmp/uncertainty-check --preflight
+          python scripts/test_information.py
+          python scripts/run_uncertainty.py /tmp/information-check --information --preflight
+      - name: Verify reversible physical experiments and learned effects
+        run: |
+          FORMA_TRANSFER_BINARY=target/release/forma-service python scripts/test_exploration.py
+          python scripts/run_exploration.py /tmp/exploration-check --preflight
+      - name: Check one-shot decisions under changing controls
+        run: FORMA_TRANSFER_BINARY=target/release/forma-service python scripts/test_commitment.py
+      - name: Check unannounced control changes and indistinguishable histories
+        run: FORMA_TRANSFER_BINARY=target/release/forma-service python scripts/test_change.py
+      - name: Verify risk pricing and matched one-shot outcomes
+        run: FORMA_TRANSFER_BINARY=target/release/forma-service python scripts/test_risk.py
+      - name: Verify cold starts, cross-machine memory and native replay
+        run: FORMA_TRANSFER_BINARY=target/release/forma-service python scripts/test_e2e.py
+      - name: Exercise public production cells with an offline test double
+        run: FORMA_TRANSFER_BINARY=target/release/forma-service python scripts/test_transfer.py
+      - name: Prove native assembly and reject a disconnected anchor
+        run: python scripts/check_servo_assembly.py target/release/forma-service fixtures/assembly /tmp/assembly
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-assembly
+          path: /tmp/assembly/
+          retention-days: 14
+      - name: Check unobstructed, shifted and blocked planar paths
+        run: |
+          python scripts/test_planar_travel.py
+          python scripts/test_live_travel.py
+          python scripts/test_contested.py
+      - name: Verify mobile deployment, rolling travel and anchor reactions
+        run: python scripts/check_servo_assembly.py target/release/forma-service fixtures/mobile /tmp/mobile
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-mobile
+          path: /tmp/mobile/
+          retention-days: 14
+      - name: Verify competing teams against one simulated deadline
+        run: |
+          python scripts/contested.py target/release/forma-service fixtures/mobile /tmp/matches/reactive
+          python scripts/contested.py target/release/forma-service fixtures/mobile /tmp/matches/protected --protect
+          python - <<'PYTHON'
+          import json, pathlib
+          for trial, team in [('reactive', 'red'), ('protected', 'blue')]:
+              result = json.loads((pathlib.Path('/tmp/matches') / trial / 'match.json').read_text())
+              assert result['winner'] == team and result['load_motion_mm'] >= 150, result
+          PYTHON
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-contest
+          path: /tmp/matches/
+          retention-days: 14

@@ -1,0 +1,1462 @@
+{
+  "chromium": "143.0.7499.0",
+  "network_attempts": 0,
+  "page_errors": 0,
+  "rejected_exact_edit_preserved_step": true,
+  "preview_step_identical": true,
+  "three_axis_edit_undo_identical": true,
+  "limits": {
+    "scales": [
+      0.1,
+      1,
+      10
+    ],
+    "angles_deg": [
+      90,
+      37
+    ],
+    "radius_mm": 10,
+    "length_mm": 100,
+    "trim_mm": 1e-06,
+    "native_relative": 1e-08,
+    "step_relative": 1e-05,
+    "preview_steps": [
+      8,
+      32
+    ],
+    "reference": "Equal radii with centered axes and clear caps have common volume 16*r^3/(3*sin(angle)). For finite or offset cases compare with independent OCCT operations on the original primitives. Each STEP edge must have exactly two opposite uses."
+  },
+  "multiaxis": {
+    "scales": [
+      0.1,
+      1,
+      10
+    ],
+    "length_mm": 100,
+    "orthogonal_radii_mm": [
+      10,
+      10,
+      10
+    ],
+    "unequal_radii_mm": [
+      13,
+      8,
+      6
+    ],
+    "third_axis": {
+      "pitch": 68,
+      "yaw": 71,
+      "center_mm": [
+        3,
+        2,
+        4
+      ]
+    },
+    "block_mm": [
+      60,
+      44,
+      40
+    ],
+    "block_bores_mm": [
+      10,
+      8,
+      6
+    ],
+    "reference": "Centered orthogonal equal cylinders share 8*(2-sqrt(2))*r^3. Inclusion-exclusion with 16*r^3/3 for each pair gives the union. Use independent OCCT operations for offset and unequal cases.",
+    "native_relative": 1e-08,
+    "step_relative": 1e-05,
+    "trim_mm": 1e-06
+  },
+  "clevis": {
+    "width_mm": 60,
+    "depth_mm": 44,
+    "thickness_mm": 24,
+    "slot_width_mm": 20,
+    "slot_depth_mm": 24,
+    "pin_radius_mm": 4,
+    "pitch_deg": 82,
+    "pin_y_mm": 10,
+    "pin_length_mm": 100,
+    "overlap_mm": [
+      0.1,
+      0.01,
+      0.001,
+      0.0001
+    ],
+    "removal_relative": 0.001
+  },
+  "cases": {
+    "clevis-cut-0.1": {
+      "quality": "exact",
+      "solids": 1,
+      "native": 46.039710010835904,
+      "wasm": 46.039710010835904,
+      "reference": 46.03971001043343,
+      "native_step": {
+        "volume": 46.03971001043348,
+        "paired_edges": 164
+      },
+      "wasm_step": {
+        "volume": 46.03971001043348,
+        "paired_edges": 164
+      }
+    },
+    "clevis-intersect-0.1": {
+      "quality": "exact",
+      "solids": 2,
+      "native": 2.0303788052554843,
+      "wasm": 2.0303788052554843,
+      "reference": 2.030378805258819,
+      "native_step": {
+        "volume": 2.0303788052588185,
+        "paired_edges": 36
+      },
+      "wasm_step": {
+        "volume": 2.0303788052588185,
+        "paired_edges": 36
+      }
+    },
+    "clevis-union-0.1": {
+      "quality": "exact",
+      "solids": 1,
+      "native": 51.06625825657971,
+      "wasm": 51.06625825657971,
+      "reference": 51.0662582561771,
+      "native_step": {
+        "volume": 51.06625825617712,
+        "paired_edges": 184
+      },
+      "wasm_step": {
+        "volume": 51.06625825617712,
+        "paired_edges": 184
+      }
+    },
+    "fork-cut-1": {
+      "quality": "exact",
+      "solids": 1,
+      "native": 49809.62119474115,
+      "wasm": 49809.621194741136,
+      "reference": 49809.62119474118,
+      "native_step": {
+        "volume": 49809.62119474118,
+        "paired_edges": 662
+      },
+      "wasm_step": {
+        "volume": 49809.62119474118,
+        "paired_edges": 662
+      }
+    },
+    "fork-intersect-1": {
+      "quality": "exact",
+      "solids": 2,
+      "native": 2030.3788052588188,
+      "wasm": 2030.378805258819,
+      "reference": 2030.3788052588188,
+      "native_step": {
+        "volume": 2030.3788052588193,
+        "paired_edges": 156
+      },
+      "wasm_step": {
+        "volume": 2030.3788052588197,
+        "paired_edges": 156
+      }
+    },
+    "fork-union-1": {
+      "quality": "exact",
+      "solids": 1,
+      "native": 54836.169440484875,
+      "wasm": 54836.16944048485,
+      "reference": 54836.169440484846,
+      "native_step": {
+        "volume": 54836.169440484795,
+        "paired_edges": 740
+      },
+      "wasm_step": {
+        "volume": 54836.169440484795,
+        "paired_edges": 740
+      }
+    },
+    "clevis-cut-1": {
+      "quality": "exact",
+      "solids": 1,
+      "native": 46039.710010835886,
+      "wasm": 46039.710010835886,
+      "reference": 46039.71001043343,
+      "native_step": {
+        "volume": 46039.710010433446,
+        "paired_edges": 164
+      },
+      "wasm_step": {
+        "volume": 46039.710010433446,
+        "paired_edges": 164
+      }
+    },
+    "clevis-intersect-1": {
+      "quality": "exact",
+      "solids": 2,
+      "native": 2030.3788052554842,
+      "wasm": 2030.378805255484,
+      "reference": 2030.3788052588188,
+      "native_step": {
+        "volume": 2030.3788052588177,
+        "paired_edges": 36
+      },
+      "wasm_step": {
+        "volume": 2030.3788052588177,
+        "paired_edges": 36
+      }
+    },
+    "clevis-union-1": {
+      "quality": "exact",
+      "solids": 1,
+      "native": 51066.2582565797,
+      "wasm": 51066.2582565797,
+      "reference": 51066.2582561771,
+      "native_step": {
+        "volume": 51066.258256177105,
+        "paired_edges": 184
+      },
+      "wasm_step": {
+        "volume": 51066.258256177105,
+        "paired_edges": 184
+      }
+    },
+    "slot-wall": {
+      "quality": "bounded",
+      "solids": 1,
+      "native": 45789.010728461304,
+      "wasm": 45789.010728461304,
+      "reference": 45789.01072869528,
+      "reference_source": "independent OCCT construction",
+      "native_step": {
+        "volume": 45789.01069236624,
+        "paired_edges": 133
+      },
+      "wasm_step": {
+        "volume": 45789.01069236624,
+        "paired_edges": 133
+      }
+    },
+    "clevis-cut-10": {
+      "quality": "exact",
+      "solids": 1,
+      "native": 46039710.01083587,
+      "wasm": 46039710.01083587,
+      "reference": 46039710.01043343,
+      "native_step": {
+        "volume": 46039710.01043343,
+        "paired_edges": 172
+      },
+      "wasm_step": {
+        "volume": 46039710.01043343,
+        "paired_edges": 172
+      }
+    },
+    "clevis-intersect-10": {
+      "quality": "exact",
+      "solids": 2,
+      "native": 2030378.8052554862,
+      "wasm": 2030378.8052554862,
+      "reference": 2030378.805258819,
+      "native_step": {
+        "volume": 2030378.8052588177,
+        "paired_edges": 36
+      },
+      "wasm_step": {
+        "volume": 2030378.8052588177,
+        "paired_edges": 36
+      }
+    },
+    "clevis-union-10": {
+      "quality": "exact",
+      "solids": 1,
+      "native": 51066258.25657965,
+      "wasm": 51066258.25657965,
+      "reference": 51066258.2561771,
+      "native_step": {
+        "volume": 51066258.25617707,
+        "paired_edges": 192
+      },
+      "wasm_step": {
+        "volume": 51066258.25617707,
+        "paired_edges": 192
+      }
+    },
+    "star-6": {
+      "quality": "exact",
+      "solids": 1,
+      "native": 5318.090357302707,
+      "wasm": 5318.090357302706,
+      "reference": 5318.0903572606185,
+      "native_step": {
+        "volume": 5318.09035726062,
+        "paired_edges": 592
+      },
+      "wasm_step": {
+        "volume": 5318.09035726062,
+        "paired_edges": 592
+      }
+    },
+    "star-10": {
+      "quality": "exact",
+      "solids": 1,
+      "native": 5480.396256052888,
+      "wasm": 5480.396256052888,
+      "reference": 5480.396256009673,
+      "native_step": {
+        "volume": 5480.396256009677,
+        "paired_edges": 1942
+      },
+      "wasm_step": {
+        "volume": 5480.396256009672,
+        "paired_edges": 1942
+      }
+    },
+    "grazing-cut-0.1": {
+      "quality": "bounded",
+      "solids": 1,
+      "native": 31415.68400075715,
+      "wasm": 31415.68400075715,
+      "reference": 31415.68400075714,
+      "native_step": {
+        "volume": 31415.684000825753,
+        "paired_edges": 30
+      },
+      "wasm_step": {
+        "volume": 31415.684000825753,
+        "paired_edges": 30
+      }
+    },
+    "grazing-intersect-0.1": {
+      "quality": "bounded",
+      "solids": 1,
+      "native": 0.24253514079056085,
+      "wasm": 0.24253514079056085,
+      "reference": 0.2425351407905617,
+      "native_step": {
+        "volume": 0.2425350750123224,
+        "paired_edges": 6
+      },
+      "wasm_step": {
+        "volume": 0.2425350750123224,
+        "paired_edges": 6
+      }
+    },
+    "grazing-union-0.1": {
+      "quality": "bounded",
+      "solids": 1,
+      "native": 42725.4175536804,
+      "wasm": 42725.4175536804,
+      "reference": 42725.417553680396,
+      "native_step": {
+        "volume": 42725.41755374682,
+        "paired_edges": 54
+      },
+      "wasm_step": {
+        "volume": 42725.41755374682,
+        "paired_edges": 54
+      }
+    },
+    "grazing-cut-0.01": {
+      "quality": "bounded",
+      "solids": 1,
+      "native": 31415.92410324193,
+      "wasm": 31415.92410324193,
+      "reference": 31415.924103241923,
+      "native_step": {
+        "volume": 31415.924103243193,
+        "paired_edges": 30
+      },
+      "wasm_step": {
+        "volume": 31415.924103243193,
+        "paired_edges": 30
+      }
+    },
+    "grazing-intersect-0.01": {
+      "quality": "bounded",
+      "solids": 1,
+      "native": 0.0024326560075857407,
+      "wasm": 0.0024326560075857407,
+      "reference": 0.0024326560075857806,
+      "native_step": {
+        "volume": 0.0024326549066758865,
+        "paired_edges": 6
+      },
+      "wasm_step": {
+        "volume": 0.0024326549066758865,
+        "paired_edges": 6
+      }
+    },
+    "grazing-union-0.01": {
+      "quality": "bounded",
+      "solids": 1,
+      "native": 42725.65765616518,
+      "wasm": 42725.65765616518,
+      "reference": 42725.657656165175,
+      "native_step": {
+        "volume": 42725.65765616646,
+        "paired_edges": 54
+      },
+      "wasm_step": {
+        "volume": 42725.65765616646,
+        "paired_edges": 54
+      }
+    },
+    "grazing-cut-0.001": {
+      "quality": "bounded",
+      "solids": 1,
+      "native": 31415.926511564074,
+      "wasm": 31415.926511564074,
+      "reference": 31415.92651156407,
+      "native_step": {
+        "volume": 31415.926511564227,
+        "paired_edges": 30
+      },
+      "wasm_step": {
+        "volume": 31415.926511564227,
+        "paired_edges": 30
+      }
+    },
+    "grazing-intersect-0.001": {
+      "quality": "bounded",
+      "solids": 1,
+      "native": 2.4333860895848227e-05,
+      "wasm": 2.4333860895848227e-05,
+      "reference": 2.4333860895881556e-05,
+      "native_step": {
+        "volume": 2.433385146936345e-05,
+        "paired_edges": 6
+      },
+      "wasm_step": {
+        "volume": 2.433385146936345e-05,
+        "paired_edges": 6
+      }
+    },
+    "grazing-union-0.001": {
+      "quality": "bounded",
+      "solids": 1,
+      "native": 42725.66006448731,
+      "wasm": 42725.66006448731,
+      "reference": 42725.660064487325,
+      "native_step": {
+        "volume": 42725.660064487565,
+        "paired_edges": 54
+      },
+      "wasm_step": {
+        "volume": 42725.660064487565,
+        "paired_edges": 54
+      }
+    },
+    "grazing-cut-0.0001": {
+      "quality": "bounded",
+      "solids": 1,
+      "native": 31415.926535654602,
+      "wasm": 31415.926535654595,
+      "reference": 31415.926535654587,
+      "native_step": {
+        "volume": 31415.926535654733,
+        "paired_edges": 30
+      },
+      "wasm_step": {
+        "volume": 31415.926535654733,
+        "paired_edges": 30
+      }
+    },
+    "grazing-intersect-0.0001": {
+      "quality": "bounded",
+      "solids": 1,
+      "native": 2.433459094005251e-07,
+      "wasm": 2.433459094005251e-07,
+      "reference": 2.4334590940225907e-07,
+      "native_step": {
+        "volume": 2.4334538465373114e-07,
+        "paired_edges": 6
+      },
+      "wasm_step": {
+        "volume": 2.4334538465373114e-07,
+        "paired_edges": 6
+      }
+    },
+    "grazing-union-0.0001": {
+      "quality": "bounded",
+      "solids": 1,
+      "native": 42725.660088577846,
+      "wasm": 42725.660088577846,
+      "reference": 42725.66008857784,
+      "native_step": {
+        "volume": 42725.6600885781,
+        "paired_edges": 54
+      },
+      "wasm_step": {
+        "volume": 42725.6600885781,
+        "paired_edges": 54
+      }
+    },
+    "orthogonal-intersect": {
+      "quality": "exact",
+      "solids": 1,
+      "native": 4686.29150106166,
+      "wasm": 4686.29150106166,
+      "reference": 4686.291501015239,
+      "native_step": {
+        "volume": 4686.29150433846,
+        "paired_edges": 36
+      },
+      "wasm_step": {
+        "volume": 4686.29150433846,
+        "paired_edges": 36
+      }
+    },
+    "orthogonal-union": {
+      "quality": "exact",
+      "solids": 1,
+      "native": 82934.07110930278,
+      "wasm": 82934.07110930278,
+      "reference": 82934.07110870903,
+      "native_step": {
+        "volume": 82934.07110068602,
+        "paired_edges": 126
+      },
+      "wasm_step": {
+        "volume": 82934.07110068602,
+        "paired_edges": 126
+      }
+    },
+    "orthogonal-cut": {
+      "quality": "exact",
+      "solids": 2,
+      "native": 25435.55137042769,
+      "wasm": 25435.55137042769,
+      "reference": 25435.551370246507,
+      "native_step": {
+        "volume": 25435.55137029491,
+        "paired_edges": 66
+      },
+      "wasm_step": {
+        "volume": 25435.55137029491,
+        "paired_edges": 66
+      }
+    },
+    "unequal-intersect": {
+      "quality": "bounded",
+      "solids": 1,
+      "native": 1671.2426013554214,
+      "wasm": 1671.2426013554214,
+      "reference": 1671.2426013716513,
+      "reference_source": "independent OCCT construction",
+      "native_step": {
+        "volume": 1671.2425320750017,
+        "paired_edges": 14
+      },
+      "wasm_step": {
+        "volume": 1671.2425320750017,
+        "paired_edges": 14
+      }
+    },
+    "unequal-union": {
+      "quality": "bounded",
+      "solids": 1,
+      "native": 76682.08798884488,
+      "wasm": 76682.08798884488,
+      "reference": 76682.08798733342,
+      "reference_source": "independent OCCT construction",
+      "native_step": {
+        "volume": 76682.08809380296,
+        "paired_edges": 138
+      },
+      "wasm_step": {
+        "volume": 76682.08809380296,
+        "paired_edges": 138
+      }
+    },
+    "unequal-cut": {
+      "quality": "bounded",
+      "solids": 1,
+      "native": 46937.4040541217,
+      "wasm": 46937.404054121704,
+      "reference": 46937.40405283034,
+      "reference_source": "independent OCCT construction",
+      "native_step": {
+        "volume": 46937.404089979995,
+        "paired_edges": 116
+      },
+      "wasm_step": {
+        "volume": 46937.404089979995,
+        "paired_edges": 116
+      }
+    },
+    "offset-intersect": {
+      "quality": "bounded",
+      "solids": 1,
+      "native": 1557.0324008919035,
+      "wasm": 1557.0324008919035,
+      "reference": 1557.0324018061215,
+      "reference_source": "independent OCCT construction",
+      "native_step": {
+        "volume": 1557.0323821082757,
+        "paired_edges": 30
+      },
+      "wasm_step": {
+        "volume": 1557.0323821082757,
+        "paired_edges": 30
+      }
+    },
+    "offset-union": {
+      "quality": "bounded",
+      "solids": 1,
+      "native": 76506.94879250425,
+      "wasm": 76506.94879250425,
+      "reference": 76506.94879135206,
+      "reference_source": "independent OCCT construction",
+      "native_step": {
+        "volume": 76506.94885855002,
+        "paired_edges": 207
+      },
+      "wasm_step": {
+        "volume": 76506.94885855002,
+        "paired_edges": 207
+      }
+    },
+    "offset-cut": {
+      "quality": "bounded",
+      "solids": 1,
+      "native": 46648.05465732774,
+      "wasm": 46648.05465732774,
+      "reference": 46648.05465746181,
+      "reference_source": "independent OCCT construction",
+      "native_step": {
+        "volume": 46648.05470449396,
+        "paired_edges": 173
+      },
+      "wasm_step": {
+        "volume": 46648.05470449396,
+        "paired_edges": 173
+      }
+    },
+    "block": {
+      "quality": "bounded",
+      "solids": 1,
+      "native": 81815.00653837662,
+      "wasm": 81815.00653837662,
+      "reference": 81815.00653822035,
+      "reference_source": "independent OCCT construction",
+      "native_step": {
+        "volume": 81815.00645589158,
+        "paired_edges": 196
+      },
+      "wasm_step": {
+        "volume": 81815.00645589158,
+        "paired_edges": 196
+      }
+    },
+    "rounded": {
+      "quality": "bounded",
+      "solids": 1,
+      "native": 80578.89995919356,
+      "wasm": 80578.89995919356,
+      "reference": 80578.89995938964,
+      "reference_source": "independent OCCT construction",
+      "native_step": {
+        "volume": 80578.89978236088,
+        "paired_edges": 288
+      },
+      "wasm_step": {
+        "volume": 80578.89978236088,
+        "paired_edges": 288
+      }
+    },
+    "edited": {
+      "quality": "bounded",
+      "solids": 1,
+      "native": 79507.78289409318,
+      "wasm": 79507.78289409318,
+      "reference": 79507.78289392861,
+      "reference_source": "independent OCCT construction",
+      "native_step": {
+        "volume": 79507.78287399195,
+        "paired_edges": 376
+      },
+      "wasm_step": {
+        "volume": 79507.78287399195,
+        "paired_edges": 376
+      }
+    },
+    "block_x0.1": {
+      "quality": "bounded",
+      "solids": 1,
+      "native": 81.81500653837658,
+      "wasm": 81.81500653837658,
+      "reference": 81.81500653822036,
+      "reference_source": "independent OCCT construction",
+      "native_step": {
+        "volume": 81.8150057829575,
+        "paired_edges": 196
+      },
+      "wasm_step": {
+        "volume": 81.8150057829575,
+        "paired_edges": 196
+      }
+    },
+    "block_x10": {
+      "quality": "bounded",
+      "solids": 1,
+      "native": 81815006.5383765,
+      "wasm": 81815006.5383765,
+      "reference": 81815006.53822035,
+      "reference_source": "independent OCCT construction",
+      "native_step": {
+        "volume": 81815006.52292685,
+        "paired_edges": 196
+      },
+      "wasm_step": {
+        "volume": 81815006.52292685,
+        "paired_edges": 196
+      }
+    },
+    "rounded_x0.1": {
+      "quality": "bounded",
+      "solids": 1,
+      "native": 80.5788999591937,
+      "wasm": 80.57889995919369,
+      "reference": 80.57889995938966,
+      "reference_source": "independent OCCT construction",
+      "native_step": {
+        "volume": 80.5788996975449,
+        "paired_edges": 284
+      },
+      "wasm_step": {
+        "volume": 80.5788996975449,
+        "paired_edges": 284
+      }
+    },
+    "rounded_x10": {
+      "quality": "bounded",
+      "solids": 1,
+      "native": 80578899.9591936,
+      "wasm": 80578899.9591936,
+      "reference": 80578899.95938964,
+      "reference_source": "independent OCCT construction",
+      "native_step": {
+        "volume": 80578899.94389269,
+        "paired_edges": 288
+      },
+      "wasm_step": {
+        "volume": 80578899.94389269,
+        "paired_edges": 288
+      }
+    },
+    "orthogonal-intersect_x0.1": {
+      "quality": "exact",
+      "solids": 1,
+      "native": 4.686291501061659,
+      "wasm": 4.6862915010616595,
+      "reference": 4.686291501015241,
+      "native_step": {
+        "volume": 4.686291504338461,
+        "paired_edges": 36
+      },
+      "wasm_step": {
+        "volume": 4.686291504338461,
+        "paired_edges": 36
+      }
+    },
+    "orthogonal-intersect_x10": {
+      "quality": "exact",
+      "solids": 1,
+      "native": 4686291.501061659,
+      "wasm": 4686291.501061659,
+      "reference": 4686291.501015239,
+      "native_step": {
+        "volume": 4686291.504338463,
+        "paired_edges": 36
+      },
+      "wasm_step": {
+        "volume": 4686291.504338463,
+        "paired_edges": 36
+      }
+    },
+    "offset-cut_x0.1": {
+      "quality": "bounded",
+      "solids": 1,
+      "native": 46.64805465732777,
+      "wasm": 46.64805465732777,
+      "reference": 46.64805465746183,
+      "reference_source": "independent OCCT construction",
+      "native_step": {
+        "volume": 46.64805494238235,
+        "paired_edges": 173
+      },
+      "wasm_step": {
+        "volume": 46.64805494238235,
+        "paired_edges": 173
+      }
+    },
+    "offset-cut_x10": {
+      "quality": "bounded",
+      "solids": 1,
+      "native": 46648054.657327734,
+      "wasm": 46648054.657327734,
+      "reference": 46648054.657461815,
+      "reference_source": "independent OCCT construction",
+      "native_step": {
+        "volume": 46648054.66349261,
+        "paired_edges": 173
+      },
+      "wasm_step": {
+        "volume": 46648054.66349261,
+        "paired_edges": 173
+      }
+    },
+    "90-intersect-0.1": {
+      "quality": "exact",
+      "solids": 1,
+      "native": 5.333333333333332,
+      "wasm": 5.333333333333332,
+      "reference": 5.333333333333333,
+      "native_step": {
+        "volume": 5.333333363735997,
+        "paired_edges": 12
+      },
+      "wasm_step": {
+        "volume": 5.333333363735997,
+        "paired_edges": 12
+      }
+    },
+    "90-union-0.1": {
+      "quality": "exact",
+      "solids": 1,
+      "native": 57.49851973846253,
+      "wasm": 57.49851973846253,
+      "reference": 57.49851973846253,
+      "native_step": {
+        "volume": 57.498519708059874,
+        "paired_edges": 44
+      },
+      "wasm_step": {
+        "volume": 57.498519708059874,
+        "paired_edges": 44
+      }
+    },
+    "90-cut-0.1": {
+      "quality": "exact",
+      "solids": 2,
+      "native": 26.08259320256461,
+      "wasm": 26.08259320256461,
+      "reference": 26.0825932025646,
+      "native_step": {
+        "volume": 26.082593247729353,
+        "paired_edges": 28
+      },
+      "wasm_step": {
+        "volume": 26.082593247729353,
+        "paired_edges": 28
+      }
+    },
+    "37-intersect-0.1": {
+      "quality": "exact",
+      "solids": 1,
+      "native": 8.862080752653247,
+      "wasm": 8.862080752653247,
+      "reference": 8.862080752653243,
+      "native_step": {
+        "volume": 8.862080803171533,
+        "paired_edges": 12
+      },
+      "wasm_step": {
+        "volume": 8.862080803171533,
+        "paired_edges": 12
+      }
+    },
+    "37-union-0.1": {
+      "quality": "exact",
+      "solids": 1,
+      "native": 53.96977231914263,
+      "wasm": 53.96977231914263,
+      "reference": 53.96977231914262,
+      "native_step": {
+        "volume": 53.96977226862434,
+        "paired_edges": 44
+      },
+      "wasm_step": {
+        "volume": 53.96977226862434,
+        "paired_edges": 44
+      }
+    },
+    "37-cut-0.1": {
+      "quality": "exact",
+      "solids": 2,
+      "native": 22.55384578324469,
+      "wasm": 22.55384578324469,
+      "reference": 22.55384578324469,
+      "native_step": {
+        "volume": 22.553845813421866,
+        "paired_edges": 28
+      },
+      "wasm_step": {
+        "volume": 22.553845813421866,
+        "paired_edges": 28
+      }
+    },
+    "90-intersect-1": {
+      "quality": "exact",
+      "solids": 1,
+      "native": 5333.333333333336,
+      "wasm": 5333.333333333336,
+      "reference": 5333.333333333333,
+      "native_step": {
+        "volume": 5333.333363735998,
+        "paired_edges": 12
+      },
+      "wasm_step": {
+        "volume": 5333.333363735998,
+        "paired_edges": 12
+      }
+    },
+    "90-union-1": {
+      "quality": "exact",
+      "solids": 1,
+      "native": 57498.51973846256,
+      "wasm": 57498.51973846255,
+      "reference": 57498.51973846253,
+      "native_step": {
+        "volume": 57498.51970805985,
+        "paired_edges": 44
+      },
+      "wasm_step": {
+        "volume": 57498.51970805985,
+        "paired_edges": 44
+      }
+    },
+    "90-cut-1": {
+      "quality": "exact",
+      "solids": 2,
+      "native": 26082.5932025646,
+      "wasm": 26082.5932025646,
+      "reference": 26082.5932025646,
+      "native_step": {
+        "volume": 26082.593247729354,
+        "paired_edges": 28
+      },
+      "wasm_step": {
+        "volume": 26082.593247729354,
+        "paired_edges": 28
+      }
+    },
+    "37-intersect-1": {
+      "quality": "exact",
+      "solids": 1,
+      "native": 8862.080752653246,
+      "wasm": 8862.080752653244,
+      "reference": 8862.080752653244,
+      "native_step": {
+        "volume": 8862.080803171533,
+        "paired_edges": 12
+      },
+      "wasm_step": {
+        "volume": 8862.080803171533,
+        "paired_edges": 12
+      }
+    },
+    "37-union-1": {
+      "quality": "exact",
+      "solids": 1,
+      "native": 53969.77231914263,
+      "wasm": 53969.77231914261,
+      "reference": 53969.77231914262,
+      "native_step": {
+        "volume": 53969.77226862433,
+        "paired_edges": 44
+      },
+      "wasm_step": {
+        "volume": 53969.77226862433,
+        "paired_edges": 44
+      }
+    },
+    "37-cut-1": {
+      "quality": "exact",
+      "solids": 2,
+      "native": 22553.845783244687,
+      "wasm": 22553.845783244687,
+      "reference": 22553.845783244687,
+      "native_step": {
+        "volume": 22553.84581342186,
+        "paired_edges": 28
+      },
+      "wasm_step": {
+        "volume": 22553.84581342186,
+        "paired_edges": 28
+      }
+    },
+    "90-intersect-10": {
+      "quality": "exact",
+      "solids": 1,
+      "native": 5333333.333333335,
+      "wasm": 5333333.333333335,
+      "reference": 5333333.333333333,
+      "native_step": {
+        "volume": 5333333.363735998,
+        "paired_edges": 12
+      },
+      "wasm_step": {
+        "volume": 5333333.363735998,
+        "paired_edges": 12
+      }
+    },
+    "90-union-10": {
+      "quality": "exact",
+      "solids": 1,
+      "native": 57498519.73846254,
+      "wasm": 57498519.73846252,
+      "reference": 57498519.73846253,
+      "native_step": {
+        "volume": 57498519.708059885,
+        "paired_edges": 44
+      },
+      "wasm_step": {
+        "volume": 57498519.708059885,
+        "paired_edges": 44
+      }
+    },
+    "90-cut-10": {
+      "quality": "exact",
+      "solids": 2,
+      "native": 26082593.202564605,
+      "wasm": 26082593.202564597,
+      "reference": 26082593.2025646,
+      "native_step": {
+        "volume": 26082593.247729354,
+        "paired_edges": 28
+      },
+      "wasm_step": {
+        "volume": 26082593.247729354,
+        "paired_edges": 28
+      }
+    },
+    "37-intersect-10": {
+      "quality": "exact",
+      "solids": 1,
+      "native": 8862080.75265325,
+      "wasm": 8862080.75265325,
+      "reference": 8862080.752653243,
+      "native_step": {
+        "volume": 8862080.803171534,
+        "paired_edges": 12
+      },
+      "wasm_step": {
+        "volume": 8862080.803171534,
+        "paired_edges": 12
+      }
+    },
+    "37-union-10": {
+      "quality": "exact",
+      "solids": 1,
+      "native": 53969772.319142655,
+      "wasm": 53969772.31914265,
+      "reference": 53969772.319142625,
+      "native_step": {
+        "volume": 53969772.268624336,
+        "paired_edges": 44
+      },
+      "wasm_step": {
+        "volume": 53969772.268624336,
+        "paired_edges": 44
+      }
+    },
+    "37-cut-10": {
+      "quality": "exact",
+      "solids": 2,
+      "native": 22553845.78324469,
+      "wasm": 22553845.783244684,
+      "reference": 22553845.78324469,
+      "native_step": {
+        "volume": 22553845.813421868,
+        "paired_edges": 28
+      },
+      "wasm_step": {
+        "volume": 22553845.813421868,
+        "paired_edges": 28
+      }
+    },
+    "skew-cut": {
+      "quality": "bounded",
+      "solids": 1,
+      "native": 26812.77562858123,
+      "wasm": 26812.77562858123,
+      "reference": 26812.775628051622,
+      "reference_source": "independent OCCT construction",
+      "native_step": {
+        "volume": 26812.775733910865,
+        "paired_edges": 54
+      },
+      "wasm_step": {
+        "volume": 26812.775733910865,
+        "paired_edges": 54
+      }
+    },
+    "skew-intersect": {
+      "quality": "bounded",
+      "solids": 1,
+      "native": 4603.150907316705,
+      "wasm": 4603.1509073167035,
+      "reference": 4603.15090794324,
+      "reference_source": "independent OCCT construction",
+      "native_step": {
+        "volume": 4603.150807533548,
+        "paired_edges": 22
+      },
+      "wasm_step": {
+        "volume": 4603.150807533548,
+        "paired_edges": 22
+      }
+    },
+    "skew-union": {
+      "quality": "bounded",
+      "solids": 1,
+      "native": 46918.96861155591,
+      "wasm": 46918.96861155591,
+      "reference": 46918.96861098007,
+      "reference_source": "independent OCCT construction",
+      "native_step": {
+        "volume": 46918.9687112319,
+        "paired_edges": 86
+      },
+      "wasm_step": {
+        "volume": 46918.9687112319,
+        "paired_edges": 86
+      }
+    },
+    "short": {
+      "quality": "exact",
+      "solids": 1,
+      "native": 5943.421761097157,
+      "wasm": 5943.421761097158,
+      "reference": 5943.421761892613,
+      "reference_source": "independent OCCT construction",
+      "native_step": {
+        "volume": 5943.42175836655,
+        "paired_edges": 40
+      },
+      "wasm_step": {
+        "volume": 5943.42175836655,
+        "paired_edges": 40
+      }
+    },
+    "cavity": {
+      "quality": "exact",
+      "solids": 1,
+      "native": 63083.18048408306,
+      "wasm": 63083.18048408306,
+      "reference": 63083.180484083045,
+      "native_step": {
+        "volume": 63083.18048408307,
+        "paired_edges": 44
+      },
+      "wasm_step": {
+        "volume": 63083.18048408307,
+        "paired_edges": 44
+      }
+    },
+    "cross": {
+      "quality": "bounded",
+      "solids": 1,
+      "native": 28368.622034701773,
+      "wasm": 28368.622034701773,
+      "reference": 28368.622033788444,
+      "reference_source": "independent OCCT construction",
+      "native_step": {
+        "volume": 28368.622077939235,
+        "paired_edges": 261
+      },
+      "wasm_step": {
+        "volume": 28368.622077939235,
+        "paired_edges": 261
+      }
+    },
+    "tube": {
+      "quality": "bounded",
+      "solids": 1,
+      "native": 36881.836617138535,
+      "wasm": 36881.836617138535,
+      "reference": 36881.83661627822,
+      "reference_source": "independent OCCT construction",
+      "native_step": {
+        "volume": 36881.83669452637,
+        "paired_edges": 180
+      },
+      "wasm_step": {
+        "volume": 36881.83669452637,
+        "paired_edges": 180
+      }
+    },
+    "plate": {
+      "quality": "exact",
+      "solids": 1,
+      "native": 37875.56615677729,
+      "wasm": 37875.56615677729,
+      "reference": 37875.5661567773,
+      "native_step": {
+        "volume": 37875.566156777306,
+        "paired_edges": 190
+      },
+      "wasm_step": {
+        "volume": 37875.566156777306,
+        "paired_edges": 190
+      }
+    },
+    "turned": {
+      "quality": "exact",
+      "solids": 1,
+      "native": 8862.080752653243,
+      "wasm": 8862.08075265324,
+      "reference": 8862.080752653244,
+      "native_step": {
+        "volume": 8862.080803171535,
+        "paired_edges": 12
+      },
+      "wasm_step": {
+        "volume": 8862.080803171533,
+        "paired_edges": 12
+      }
+    },
+    "skew-cut_x0.1": {
+      "quality": "bounded",
+      "solids": 1,
+      "native": 26.812775628581235,
+      "wasm": 26.812775628581235,
+      "reference": 26.81277562805163,
+      "reference_source": "independent OCCT construction",
+      "native_step": {
+        "volume": 26.81277616301715,
+        "paired_edges": 54
+      },
+      "wasm_step": {
+        "volume": 26.81277616301715,
+        "paired_edges": 54
+      }
+    },
+    "skew-cut_x10": {
+      "quality": "bounded",
+      "solids": 1,
+      "native": 26812775.628581226,
+      "wasm": 26812775.628581226,
+      "reference": 26812775.628051624,
+      "reference_source": "independent OCCT construction",
+      "native_step": {
+        "volume": 26812775.63805115,
+        "paired_edges": 54
+      },
+      "wasm_step": {
+        "volume": 26812775.63805115,
+        "paired_edges": 54
+      }
+    },
+    "skew-union_x0.1": {
+      "quality": "bounded",
+      "solids": 1,
+      "native": 46.918968611555904,
+      "wasm": 46.918968611555904,
+      "reference": 46.91896861098008,
+      "reference_source": "independent OCCT construction",
+      "native_step": {
+        "volume": 46.91896913613012,
+        "paired_edges": 86
+      },
+      "wasm_step": {
+        "volume": 46.91896913613012,
+        "paired_edges": 86
+      }
+    },
+    "skew-union_x10": {
+      "quality": "bounded",
+      "solids": 1,
+      "native": 46918968.6115559,
+      "wasm": 46918968.6115559,
+      "reference": 46918968.61098007,
+      "reference_source": "independent OCCT construction",
+      "native_step": {
+        "volume": 46918968.62043211,
+        "paired_edges": 86
+      },
+      "wasm_step": {
+        "volume": 46918968.62043211,
+        "paired_edges": 86
+      }
+    },
+    "skew-intersect_x0.1": {
+      "quality": "bounded",
+      "solids": 1,
+      "native": 4.6031509073167065,
+      "wasm": 4.603150907316706,
+      "reference": 4.603150907943241,
+      "reference_source": "independent OCCT construction",
+      "native_step": {
+        "volume": 4.603150382555571,
+        "paired_edges": 22
+      },
+      "wasm_step": {
+        "volume": 4.603150382555571,
+        "paired_edges": 22
+      }
+    },
+    "skew-intersect_x10": {
+      "quality": "bounded",
+      "solids": 1,
+      "native": 4603150.907316704,
+      "wasm": 4603150.907316704,
+      "reference": 4603150.907943239,
+      "reference_source": "independent OCCT construction",
+      "native_step": {
+        "volume": 4603150.898429245,
+        "paired_edges": 22
+      },
+      "wasm_step": {
+        "volume": 4603150.898429245,
+        "paired_edges": 22
+      }
+    },
+    "tube_x0.1": {
+      "quality": "bounded",
+      "solids": 1,
+      "native": 36.881836617138546,
+      "wasm": 36.881836617138546,
+      "reference": 36.88183661627823,
+      "reference_source": "independent OCCT construction",
+      "native_step": {
+        "volume": 36.88183666672464,
+        "paired_edges": 180
+      },
+      "wasm_step": {
+        "volume": 36.88183666672464,
+        "paired_edges": 180
+      }
+    },
+    "tube_x10": {
+      "quality": "bounded",
+      "solids": 1,
+      "native": 36881836.61713853,
+      "wasm": 36881836.61713851,
+      "reference": 36881836.616278216,
+      "reference_source": "independent OCCT construction",
+      "native_step": {
+        "volume": 36881836.61645084,
+        "paired_edges": 180
+      },
+      "wasm_step": {
+        "volume": 36881836.61645084,
+        "paired_edges": 180
+      }
+    },
+    "cross_x0.1": {
+      "quality": "bounded",
+      "solids": 1,
+      "native": 28.3686220347018,
+      "wasm": 28.3686220347018,
+      "reference": 28.36862203378845,
+      "reference_source": "independent OCCT construction",
+      "native_step": {
+        "volume": 28.368622159909794,
+        "paired_edges": 261
+      },
+      "wasm_step": {
+        "volume": 28.368622159909794,
+        "paired_edges": 261
+      }
+    },
+    "cross_x10": {
+      "quality": "bounded",
+      "solids": 1,
+      "native": 28368622.034701787,
+      "wasm": 28368622.034701787,
+      "reference": 28368622.033788443,
+      "reference_source": "independent OCCT construction",
+      "native_step": {
+        "volume": 28368622.042376116,
+        "paired_edges": 261
+      },
+      "wasm_step": {
+        "volume": 28368622.042376116,
+        "paired_edges": 261
+      }
+    },
+    "cavity_x0.1": {
+      "quality": "exact",
+      "solids": 1,
+      "native": 63.083180484083066,
+      "wasm": 63.08318048408304,
+      "reference": 63.08318048408306,
+      "native_step": {
+        "volume": 63.083180484083044,
+        "paired_edges": 44
+      },
+      "wasm_step": {
+        "volume": 63.083180484083044,
+        "paired_edges": 44
+      }
+    },
+    "cavity_x10": {
+      "quality": "exact",
+      "solids": 1,
+      "native": 63083180.48408303,
+      "wasm": 63083180.48408303,
+      "reference": 63083180.48408304,
+      "native_step": {
+        "volume": 63083180.48408304,
+        "paired_edges": 44
+      },
+      "wasm_step": {
+        "volume": 63083180.48408304,
+        "paired_edges": 44
+      }
+    },
+    "plate_x0.1": {
+      "quality": "exact",
+      "solids": 1,
+      "native": 37.87556615677731,
+      "wasm": 37.8755661567773,
+      "reference": 37.87556615677731,
+      "native_step": {
+        "volume": 37.87556615677729,
+        "paired_edges": 190
+      },
+      "wasm_step": {
+        "volume": 37.87556615677729,
+        "paired_edges": 190
+      }
+    },
+    "plate_x10": {
+      "quality": "exact",
+      "solids": 1,
+      "native": 37875566.15677729,
+      "wasm": 37875566.15677729,
+      "reference": 37875566.1567773,
+      "native_step": {
+        "volume": 37875566.156777315,
+        "paired_edges": 190
+      },
+      "wasm_step": {
+        "volume": 37875566.156777315,
+        "paired_edges": 190
+      }
+    }
+  },
+  "Clevis": {
+    "volume": 46039.71001043344,
+    "paired_edges": 164
+  },
+  "Pin-Intersection": {
+    "volume": 2030.3788052588177,
+    "paired_edges": 36
+  },
+  "demo": {
+    "volume": 36881.836694526384,
+    "paired_edges": 180
+  },
+  "three_axis": {
+    "volume": 80578.89978236087,
+    "paired_edges": 288
+  },
+  "edited_axis": {
+    "volume": 79507.78287399195,
+    "paired_edges": 376
+  }
+}

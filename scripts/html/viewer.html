@@ -1,10 +1,13 @@
 <!doctype html><html lang="en"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
 <title>Forma | Workcell</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#101719;color:#eef6f4;font:16px system-ui}main{max-width:840px;margin:auto;padding:5vh 5vw}
+*{box-sizing:border-box}body{margin:0;background:#101719;color:#eef6f4;font:16px system-ui,sans-serif}main{max-width:840px;margin:auto;padding:5vh 5vw}
 header,section,nav{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 header,b,summary{color:#88eed0;font:600 13px monospace;letter-spacing:1px}h1{font-size:clamp(32px,6vw,56px);letter-spacing:-2px;margin:.55em 0}
 select,button{font:inherit;background:#263538;color:inherit;border:1px solid #435053;padding:12px 16px;border-radius:9px;cursor:pointer}button:first-child{background:#94f0cd;color:#102327;font-weight:bold;flex:1}
+select{font:16px sans-serif;height:44px;padding:0 12px;max-width:100%}
+#force{flex:1;min-width:115px;accent-color:#94f0cd}#reading{min-width:62px;text-align:right}
+#events{overflow-wrap:anywhere}#events p{font:13px/1.5 monospace}
 button:disabled{opacity:.45}article{background:#1a2629;padding:24px;border-radius:16px;margin:18px 0}
 output{font:500 32px monospace}meter{display:block;width:100%;height:28px;accent-color:#86ebc5}p,small{color:#adbfbd;line-height:1.5}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}summary{cursor:pointer;padding:14px 0}#status{color:#ffd08b}
@@ -12,15 +15,54 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}summary{cursor:po
 #queue{display:flex;flex-wrap:wrap;gap:7px}#queue div{flex:1;background:#203336;border-radius:8px;padding:10px;text-transform:capitalize;overflow-wrap:anywhere}
 #queue small{text-transform:none;display:block;font:11px monospace;margin-top:5px}#note{font-size:13px;line-height:1.4}
 @media(max-width:560px){main{padding:17px}article{padding:14px;margin:10px 0}h1{font-size:27px}button{padding:11px}#info{overflow-wrap:anywhere}}
-body.multi #axes{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
-body.multi output{font-size:20px}body.multi #axes p{margin:5px}
+body.multi #axes,body.resume #axes{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+body.multi output,body.resume output{font-size:20px}body.multi #axes p,body.resume #axes p{margin:5px}
 body.multi #queue{display:grid;grid-template-columns:repeat(auto-fit,minmax(94px,1fr))}
 body.multi #queue div{font-size:13px}body.multi #events{overflow-wrap:anywhere}
-body.multi nav{position:sticky;bottom:0;padding:10px 0;background:#101719}
+body.multi nav,body.resume nav{position:sticky;bottom:0;padding:10px 0;background:#101719}
+#portable{overflow-wrap:anywhere}#portable h2{font-size:21px;margin:10px 0}
+#jobId{font:12px monospace;color:#adbfbd}#problem,#finding{color:#ffd08b}
+#guided textarea{display:block;width:100%;background:#101719;border:1px solid #527372;border-radius:8px;color:inherit;padding:12px;font:15px/1.4 monospace;margin:10px 0}
+#copies{font-size:14px}#save{background:#94f0cd;color:#102327;font-weight:bold}
+#portable button{margin:3px 0}button:focus-visible{outline:2px solid #ffd08b}
+body.cad main{padding:24px 18px;max-width:850px}
+body.cad #cell{touch-action:none;cursor:grab;background:radial-gradient(ellipse,#294248,#101b20);border:1px solid #2e4649}
+body.cad #cell:active{cursor:grabbing}body.cad #cases{display:none}
+#parts{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));font-size:14px;gap:10px;margin:16px 0}
+#parts i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:8px}
+#cadPanel{margin:16px 0}#cadPanel button{font-size:14px;padding:9px 12px}
+body.cad #note{font:15px monospace;color:#bde0dc}
+body.cad h1{font-size:clamp(28px,5vw,43px)}
 </style>
 <main><header>FORMA / LIVE WORKCELL <span id=engine>Offline · WASM</span></header>
 <h1>Machine cycle</h1>
+<div id=cadPanel hidden>
+<section><b id=mass></b><button id=view>Reset view</button><button id=stepFile>Download STEP</button></section>
+<div id=parts></div><small>Drag to orbit. Rigid mounts on a vertical spindle. Mass uses nominal material densities.</small>
+</div>
+<div id=portable hidden>
+<section><b id=revision></b><span id=jobId></span></section>
+<article id=guided hidden>
+<b>GUIDED PROJECT</b><h2 id=action></h2>
+<p id=waiting></p><p id=finding></p>
+<details><summary>Brief and accepted work</summary><pre id=accepted></pre></details>
+<details><summary>Instructions, inputs and response schema</summary><pre id=schema></pre></details>
+<div id=manual>
+<label for=answer>Answer this step with JSON</label>
+<textarea id=answer rows=4 spellcheck=false></textarea>
+<button id=submit>Validate and continue</button>
+</div>
+<button id=recover hidden>Recover interrupted step</button>
+</article>
+<section><button id=save>Save updated HTML</button><button id=step>Advance 20 ms</button></section>
+<p id=copies role=status></p><p id=problem role=alert></p>
+</div>
 <section><select aria-label="Project" id=cases></select><b id=status>Loading</b></section>
+<div id=resumePanel hidden>
+<p id=boundary></p>
+<section><label for=axis>External load</label><select id=axis></select>
+<input id=force type=range min=-5 max=5 step=0.1 value=0 aria-label="Applied load"><b id=reading></b></section>
+</div>
 <div id=line hidden><section><b>LIVE TRANSFER</b><span id=load></span></section>
 <canvas id=cell width=1080 height=456 aria-label="Simulated box geometry"></canvas>
 <div id=queue></div><p id=note></p>
@@ -28,30 +70,149 @@ body.multi nav{position:sticky;bottom:0;padding:10px 0;background:#101719}
 <article><section><b>AXIS FEEDBACK</b><span id=clock></span></section><div id=axes></div></article>
 <nav><button id=run disabled>Run cycle</button><button id=pause disabled>Pause</button><button id=reset disabled>Reset</button></nav>
 <p id=info></p><div id=events></div>
-<small>Live simulated motion. Each project starts at its declared neutral state. Switching projects resets the machine. Receipts come from the Rust controller.</small>
+<small id=help>Live simulated motion. Each project starts at its declared neutral state. Switching projects resets the machine. Receipts come from the Rust controller.</small>
 <details><summary>Task and build manifest</summary><pre id=manifest></pre></details>
 <details><summary>MuJoCo notices</summary><pre id=licenses></pre></details></main>
+<script type="application/json" id="forma-data">/*DATA*/</script>
 <script type=module>
-const $=id=>document.getElementById(id), data=/*DATA*/, m=data.modules;
+const $=id=>document.getElementById(id), island=$('forma-data');
+const data=JSON.parse(island.textContent),m=data.modules;
+// Keep one pristine template. Never serialize a live DOM, answers in progress,
+// accumulated downloads or a previous file inside a new one.
+const template='<!doctype html>'+document.documentElement.outerHTML;
+const start=template.indexOf(island.textContent),end=start+island.textContent.length;
+let previous,turn;
 $('licenses').textContent=(/*LICENSES*/).join('\n');
-const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)), decode=s=>new TextDecoder().decode(bytes(s));
+function bytes(s){
+ const raw=atob(s),buf=new Uint8Array(raw.length);
+ for(let i=0;i<raw.length;i++)buf[i]=raw.charCodeAt(i);
+ return buf;
+}
+const decode=s=>new TextDecoder().decode(bytes(s));
 const url=src=>URL.createObjectURL(new Blob([src],{type:'text/javascript'}));
-const adapter=decode(m.adapter).replaceAll('./pkg/forma_wasm.js',url(decode(m.glue)))
+const requireCheckpoint=/*CHECKPOINT*/;
+const modulePaths=/*MODULE_PATHS*/;
+async function digest(buf){
+ const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',buf));
+ return Array.from(hash,x=>x.toString(16).padStart(2,'0')).join('');
+}
+async function verify(entries,pins){
+ if(!pins||Object.keys(entries).length!==Object.keys(pins).length)throw Error('Incomplete manifest');
+ for(const [name,encoded] of Object.entries(entries)){
+  if(await digest(bytes(encoded))!==pins[name])
+   throw Error('Incompatible or damaged '+name);
+ }
+}
+async function verifyBundle(){
+ if(!requireCheckpoint)return;
+ if(data.cases.length!==1)throw Error('Expected one checkpoint');
+ const {manifest,files,checkpoint}=data.cases[0];
+ if(!checkpoint||!manifest?.checkpoint_sha256)throw Error('Missing checkpoint');
+ await verify({checkpoint},{checkpoint:manifest.checkpoint_sha256});
+ await verify(files,manifest.files);
+ await verify(Object.fromEntries(Object.entries(m).map(([k,v])=>[modulePaths[k],v])),manifest.runtime.modules);
+}
+function moduleUrl(){
+ const adapter=decode(m.adapter).replaceAll('./pkg/forma_wasm.js',url(decode(m.glue)))
 .replace('./integration-state.js',url(decode(m.integration))).replace('@mujoco/mujoco',url(decode(m.engine)))
 .replace('await loadMujoco()', 'await loadMujoco({locateFile:p=>p,wasmBinary:globalThis.mjBytes})');
-globalThis.mjBytes=bytes(m.physics);
+ globalThis.mjBytes=bytes(m.physics);return url(adapter);
+}
+let dt,steps,loadApplied,task;
+const axis=$('axis'),force=$('force');
+function showLoad(){$('reading').textContent=Number(force.value).toFixed(1)+(axis.selectedOptions[0]?.dataset.unit==='mm'?' N':' Nm')}
+axis.onchange=force.oninput=showLoad;
 let binding=null, playing=false, sim, timer, gauges=[], openRuntime;
 const select=$('cases');
 data.cases.forEach((c,i)=>select.add(new Option(c.label,i)));
 function stop(){clearTimeout(timer);playing=false;$('pause').disabled=true}
 function error(e){stop();$('status').textContent='Unavailable';$('info').textContent=String(e);$('run').disabled=true;console.error(e)}
+// The material cells share edges and have coplanar surfaces. Depth-test their
+// visible faces per pixel so the base cannot paint over a pocket or opening.
+let cad=null,az=.65,el=.47,zoom=1;
+function cadProject([x,y,z]){
+ const u=x*Math.cos(az)+y*Math.sin(az),v=x*Math.sin(az)-y*Math.cos(az);
+ return [u,v*Math.sin(el)-z*Math.cos(el),v*Math.cos(el)+z*Math.sin(el)];
+}
+function drawMaterial(ctx,W,H,faces){
+ const img=ctx.createImageData(W,H),pixels=img.data,depth=new Float32Array(W*H).fill(-Infinity);
+ for(const f of faces){
+  const pts=f.pts.map(([x,y,z])=>[W/2+x*zoom,H/2+y*zoom,z*zoom]);
+  const [[x,y,z],a,,b]=pts;
+  const u=a[0]-x,v=a[1]-y,w=b[0]-x,h=b[1]-y,area=u*h-w*v;
+  if(area<1e-6)continue;
+  const left=Math.max(0,Math.ceil(Math.min(...pts.map(p=>p[0]))));
+  const right=Math.min(W-1,Math.floor(Math.max(...pts.map(p=>p[0]))));
+  const bottom=Math.min(H-1,Math.floor(Math.max(...pts.map(p=>p[1]))));
+  const dz=a[2]-z,ez=b[2]-z;
+  const nx=(v*ez-dz*h)/area,ny=(dz*w-u*ez)/area;
+  const shade=(f.recessed ? .76 : 1)*(.72+(.18-.24*nx-.43*ny)/Math.hypot(nx,ny,1));
+  const [r,g,blue]=f.rgb.map(c=>255*c*shade);
+  for(let j=Math.max(0,Math.ceil(Math.min(...pts.map(p=>p[1]))));j<=bottom;j++){
+   for(let i=left;i<=right;i++){
+    const s=((i-x)*h-(j-y)*w)/area,t=((j-y)*u-(i-x)*v)/area;
+    if(s<0||s>1||t<0||t>1)continue;
+    const d=z+dz*s+ez*t,k=j*W+i;
+    if(d<depth[k])continue;
+    depth[k]=d;
+    const light=.95+.09*(1-j/H);
+    pixels[k*4]=r*light;pixels[k*4+1]=g*light;pixels[k*4+2]=blue*light;pixels[k*4+3]=255;
+   }
+  }
+ }
+ ctx.putImageData(img,0,0);
+}
+function setupCad(c,model){
+ const canvas=$('cell');
+ document.body.classList.toggle('cad',!!cad);
+ $('cadPanel').hidden=!cad;
+ if(!cad){
+  if(canvas.height!==456){
+   $('resumePanel').after($('line'));canvas.height=456;
+   canvas.onpointerdown=canvas.onpointermove=null;
+  }
+  return;
+ }
+ document.querySelector('h1').textContent='Rotary inspection';
+ $('cadPanel').prepend($('line'));
+ if(requireCheckpoint)$('cadPanel').after(document.querySelector('nav'));
+ canvas.height=640;
+ const radius=Math.max(...model.geoms.map(g=>{
+  const part=cad.parts.find(p=>p.body===model.bodies.find(b=>b.index===g.body)?.name);
+  return Math.hypot(...g.size_mm.map((s,i)=>Math.abs(g.position_mm[i]+part.center_mm[i]-cad.pivot_mm[i])+s));
+ }));
+ zoom=canvas.height*.53/radius;
+ $('mass').textContent=cad.parts.length+' parts · '+cad.mass_kg.toFixed(3)+' kg · '+cad.inertia_z_kg_m2.toPrecision(4)+' kg·m²';
+ $('parts').replaceChildren(...cad.parts.map(p=>{
+  const cell=document.createElement('div'),swatch=document.createElement('i');
+  const body=model.bodies.find(b=>b.name===p.body);
+  const rgb=model.geoms.find(g=>g.body===body.index).color.slice(0,3);
+  swatch.style.background='rgb('+rgb.map(v=>Math.round(255*v)).join(',')+')';
+  cell.append(swatch,p.id+' · '+p.material+' · '+(p.mass_kg*1000).toFixed(1)+' g');
+  return cell;
+ }));
+ $('stepFile').onclick=()=>{
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([bytes(c.files['assembly.step'])],{type:'application/step'}));
+  a.download='assembly.step';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+ };
+ let last;
+ canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);last=e};
+ canvas.onpointermove=e=>{
+  if(!last||!canvas.hasPointerCapture(e.pointerId))return;
+  az+=(e.clientX-last.clientX)*.01;
+  el=Math.max(-1.45,Math.min(1.45,el+(e.clientY-last.clientY)*.01));
+  last=e;if(!playing)drawBoxes(sim.model,sim.frame());
+ };
+ $('view').onclick=()=>{az=.65;el=.47;drawBoxes(sim.model,sim.frame())};
+}
 // Render oriented box geometry directly from the model and live MuJoCo frame.
 function drawBoxes(model,frame){
  const canvas=$('cell'),ctx=canvas.getContext('2d'),W=canvas.width,H=canvas.height;
  const bodies=new Map(frame.bodies.map(b=>[b.index,b]));
  const rotate=(m,v)=>[0,1,2].map(i=>m[i*3]*v[0]+m[i*3+1]*v[1]+m[i*3+2]*v[2]);
  const add=(a,b)=>a.map((x,i)=>x+b[i]);
- const project=binding?.parallel?.length>4?([x,y,z])=>[y+.14*x,.85*x-.65*z,.6*x+.8*z]:([x,y,z])=>[.94*x+.34*y,.18*x-.50*y-.85*z,.29*x-.8*y+.53*z];
+ const project=cad?cadProject:binding?.parallel?.length>4?([x,y,z])=>[y+.14*x,.85*x-.65*z,.6*x+.8*z]:([x,y,z])=>[.94*x+.34*y,.18*x-.50*y-.85*z,.29*x-.8*y+.53*z];
  const faces=[],all=[];
  for(const g of model.geoms){
   if(g.type!==6)continue;
@@ -62,16 +223,27 @@ function drawBoxes(model,frame){
    return project(b?add(b.position_mm,rotate(b.rotation,p)):p);
   });
   all.push(...corners);
+  const part=cad?.parts.find(p=>p.body===model.bodies.find(item=>item.index===g.body)?.name);
+  const stock=part&&cad.features_and_mates.find(a=>a.component.id===part.id).component;
   const depth=corners.reduce((s,p)=>s+p[2],0)/8;
   for(const ids of [[0,1,3,2],[4,6,7,5],[0,4,5,1],[2,3,7,6],[0,2,6,4],[1,5,7,3]]){
    const pts=ids.map(i=>corners[i]),[a,c,d]=pts;
    const area=(c[0]-a[0])*(d[1]-a[1])-(c[1]-a[1])*(d[0]-a[0]);
    if(area<=0)continue;
    const shade=ids.every(i=>i>=4) ? 1.08 : ids.every(i=>i&1) ? .65 : .86;
-   faces.push({pts,depth,color:'rgb('+g.color.slice(0,3).map(v=>Math.round(v*shade*255)).join(',')+')'});
+   let recessed=false;
+   if(stock){
+    // Body-local box axes are aligned with the solved frame at rest.
+    const k=[0,1,2].find(k=>ids.every(n=>!((ids[0]^n)&(1<<k))));
+    const span=stock.dimensions_mm[part.pose.axes.findIndex(v=>v[k]!==0)];
+    const side=ids[0]&(1<<k)?1:-1;
+    recessed=side*g.position_mm[k]+g.size_mm[k]<span/2-1e-6;
+   }
+   faces.push({pts,depth,recessed,rgb:g.color.slice(0,3),color:'rgb('+g.color.slice(0,3).map(v=>Math.round(v*shade*255)).join(',')+')'});
   }
  }
  if(!all.length)return;
+ if(cad)return drawMaterial(ctx,W,H,faces);
  const xs=all.map(p=>p[0]),ys=all.map(p=>p[1]);
  const xmin=Math.min(...xs),xmax=Math.max(...xs),ymin=Math.min(...ys),ymax=Math.max(...ys);
  const scale=Math.min(W*.9/(xmax-xmin),H*.83/(ymax-ymin));
@@ -84,6 +256,12 @@ function drawBoxes(model,frame){
 }
 function factoryView(s){
  const f=s.factory;
+ if(requireCheckpoint||cad){
+  $('line').hidden=false;$('queue').hidden=true;$('line').querySelector('details').hidden=true;
+  $('line').querySelector('b').textContent=cad?'CAD  /  RIGID ASSEMBLY':'SIMULATED MACHINE';
+  $('load').textContent='Tick '+Math.round(s.feedback.time_s/dt);
+  drawBoxes(sim.model,sim.frame());return;
+ }
  $('line').hidden=!f;
  if(!f){if(binding)throw Error('Missing factory feedback adapter');return;}
  if(f.error)throw Error(f.error.message);
@@ -129,15 +307,77 @@ function factoryView(s){
   'MuJoCo simulates the transfer. Other jobs use virtual time. Dispatch changes the ledger only.';
 }
 
+function showTurn(){
+ turn=sim.guidedTurn();
+ $('guided').hidden=!turn;
+ if(!turn)return;
+ const next=turn.next_action;
+ $('action').textContent=next?(next.task_id||next.kind):'Guided workflow complete';
+ $('waiting').textContent=turn.accepted.length+' accepted · '+(turn.status==='awaiting_agent'?
+  'Waiting for a local model or manual answer · '+turn.remaining_attempts+(turn.remaining_attempts===1?' attempt left':' attempts left'):turn.status);
+ $('finding').textContent=(next?.findings||[]).join(' ');
+ $('schema').textContent=JSON.stringify(next||turn.result,null,2);
+ $('accepted').textContent=turn.continuation.state.brief+'\n'+JSON.stringify(turn.accepted,null,2);
+ $('manual').hidden=!turn.submission_template;
+ $('recover').hidden=turn.status!=='in_flight';
+}
+function answer(recover){
+ try{
+  sim.answerTurn(recover?undefined:{...turn.submission_template,response:JSON.parse($('answer').value)},recover);
+  $('answer').value='';$('problem').textContent='';
+  showTurn();
+  $('copies').textContent='The guided step changed. Save updated HTML to keep this progress.';
+ }catch(e){$('problem').textContent=e.message}
+}
+$('recover').onclick=()=>answer(true);
+$('submit').onclick=()=>answer(false);
+function describe(job){
+ $('revision').textContent='CHECKPOINT R'+job.revision;
+ $('jobId').textContent='Job '+job.job_id;
+}
+$('save').onclick=async()=>{
+ $('save').disabled=true;
+ try{
+  if(playing)$('pause').click();
+  const raw=sim.saveJob(previous),job=JSON.parse(raw),buf=new TextEncoder().encode(raw);
+  let binary='';
+  for(let i=0;i<buf.length;i+=32768)binary+=String.fromCharCode(...buf.subarray(i,i+32768));
+  // Keep pinned manifest bytes intact (JSON.stringify turns 0.0 into 0).
+  const c=data.cases[0],hash=await digest(buf);
+  const payload=island.textContent
+   .replace(JSON.stringify(c.checkpoint),JSON.stringify(btoa(binary)))
+   .replace(JSON.stringify(c.manifest.checkpoint_sha256),JSON.stringify(hash));
+  const link=document.createElement('a');
+  link.href=URL.createObjectURL(new Blob([template.slice(0,start),payload,template.slice(end)],{type:'text/html'}));
+  link.download='Forma-'+job.job_id.replace(/[^a-z0-9_-]/gi,'_').slice(0,48)+'-r'+job.revision+'.html';
+  link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+  previous=raw;describe(job);
+  $('problem').textContent='';
+  $('copies').textContent='Latest copy · '+link.download+' · tick '+job.simulation.tick+'. The opened file stays unchanged.';
+ }catch(e){$('problem').textContent=e.message}
+ finally{$('save').disabled=false}
+};
 function paint(){
  const s=sim.snapshot(), f=s.feedback;
  factoryView(s);
  window.report={...s,engine_version:sim.engineVersion};
+ if(requireCheckpoint){
+  $('step').disabled=s.status!=='paused';
+  window.report.steps_since_restore=steps;
+  window.report.tick=Math.round(f.time_s/dt);
+  $('note').textContent=s.status==='completed'?'Cycle complete':(s.status==='faulted'?'Stopped at ':'Current action · ')+task.actions[s.action_index].action_id;
+ }
+ if(cad)$('note').textContent=f.positions.yaw.toFixed(2)+'°  ·  '+f.time_s.toFixed(3)+' s  ·  '+(s.status==='completed'?'Cycle complete':task.actions[s.action_index].action_id);
  $('status').textContent=s.status.toUpperCase();
  $('clock').textContent=f.time_s.toFixed(3)+' s';
  for(const [a,o,g] of gauges){const v=f.positions[a.axis_id];o.textContent=v.toFixed(3)+' '+a.unit;g.value=v}
- $('events').replaceChildren(...s.receipts.map((r,i)=>{const p=document.createElement('p');p.textContent='✓ '+(i+1)+'  '+r.action_id+' · '+r.time_s.toFixed(3)+' s · '+JSON.stringify(r.positions);return p}));
- $('info').textContent=s.error?JSON.stringify(s.error):s.receipts.length+' / '+s.action_count+' actions confirmed';
+ $('events').replaceChildren(...s.receipts.map((r,i)=>{
+  const p=document.createElement('p');
+  const positions=requireCheckpoint?gauges.map(([a])=>a.label+' '+r.positions[a.axis_id].toFixed(3)+' '+a.unit).join(' · '):JSON.stringify(r.positions);
+  p.textContent='✓ '+(i+1)+'  '+r.action_id+' · '+r.time_s.toFixed(3)+' s · '+positions;
+  return p;
+ }));
+ $('info').textContent=s.error?JSON.stringify(s.error):s.receipts.length+' / '+s.action_count+' actions confirmed'+(requireCheckpoint&&s.receipts.length?' · Last completed · '+s.receipts.at(-1).action_id:'');
  if(['completed','faulted','cancelled'].includes(s.status)){stop();$('run').disabled=true}
 }
 async function load(){
@@ -145,7 +385,8 @@ async function load(){
  $('status').textContent='Loading';sim?.dispose();sim=null;
  const c=data.cases[+select.value],files=new Map(Object.entries(c.files).map(([k,v])=>[k,bytes(v)]));
  const json=k=>JSON.parse(decode(c.files[k]));
- binding=json('task.json').factory;
+ task=json('task.json');binding=task.factory;
+ cad=c.manifest.cad_source_sha256?json('cad.json'):null;
  document.body.classList.toggle('multi',!!binding?.parallel?.length);
  document.querySelector('h1').textContent=binding?.project.name??'Machine cycle';
  $('manifest').textContent=JSON.stringify([json('task.json'),c.manifest],null,2);
@@ -153,16 +394,48 @@ async function load(){
  const p=document.createElement('p'),o=document.createElement('output'),g=document.createElement('meter');
  p.textContent=a.label+'  /  '+a.minimum+' – '+a.maximum+' '+a.unit;g.min=a.minimum;g.max=a.maximum;
  $('axes').append(p,o,g);return [a,o,g]});
- sim=await openRuntime(files,'machine-package.json','task.json',{module_or_path:bytes(m.rust)});
+ steps=0;loadApplied=false;dt=c.manifest.timestep_s;
+ const resume=requireCheckpoint?{manifest:c.manifest,checkpoint:decode(c.checkpoint)}:undefined;
+ sim=await openRuntime(files,'machine-package.json','task.json',{module_or_path:bytes(m.rust)},()=>steps++,resume);
+ if(resume){
+  previous=resume.checkpoint;
+  const job=JSON.parse(previous),saved=job.simulation;
+  describe(job);showTurn();$('portable').hidden=false;
+  $('answer').value='';$('problem').textContent='';
+  $('copies').textContent='Opened revision '+job.revision+'. Save a new file to carry changes to another device.';
+  if(saved.timestep_s!==dt||sim.snapshot().status!==(saved.completed?'completed':'paused')||steps!==0)throw Error('Expected a paused restore');
+  document.body.classList.add('resume');
+  $('resumePanel').hidden=false;
+  $('boundary').textContent='Opened at tick '+saved.tick+' · '+(saved.completed?'Cycle complete':
+   saved.action_id+(saved.satisfied_since==null?' in motion':' · '+Math.round(saved.remaining_dwell_s*1000)+' ms of dwell remaining'));
+  $('reset').textContent='Reopen save';
+  document.querySelector('h1').textContent=turn?'Portable job':'Resume machine cycle';
+  $('help').textContent='Resume with zero load for the original cycle. Change the load before resuming to test a different outcome. Reopen save returns to the saved tick.';
+  axis.replaceChildren(...gauges.map(([a])=>{
+   const opt=new Option(a.label,a.axis_id);opt.dataset.unit=a.unit;return opt;
+  }));
+  force.value=0;axis.disabled=force.disabled=false;showLoad();
+ }
+ setupCad(c,sim.model);
  $('engine').textContent='MuJoCo '+sim.engineVersion+' · WASM';
- select.disabled=$('run').disabled=$('reset').disabled=false;$('run').textContent='Run cycle';paint();
+ select.disabled=$('run').disabled=$('reset').disabled=false;$('run').textContent=resume?'Resume':'Run cycle';paint();
 }
 function tick(){
  try{try{sim.advance(.02)}catch(e){if(sim.snapshot().status!=='faulted')throw e}
  paint();if(playing)timer=setTimeout(tick,20)}catch(e){error(e)}
 }
-$('run').onclick=()=>{try{sim.start();playing=true;$('run').disabled=true;$('pause').disabled=false;tick()}catch(e){error(e)}};
+function startCycle(){
+ if(requireCheckpoint&&!loadApplied){
+  sim.applyLoad(axis.value,Number(force.value));loadApplied=true;
+  axis.disabled=force.disabled=true;
+ }
+ sim.start();
+}
+$('step').onclick=()=>{try{
+ startCycle();sim.advance(.02);sim.pause();paint();
+}catch(e){error(e)}};
+$('run').onclick=()=>{try{startCycle();playing=true;$('run').disabled=true;$('pause').disabled=false;tick()}catch(e){error(e)}};
 $('pause').onclick=()=>{stop();sim.pause();$('run').disabled=false;$('run').textContent='Resume';paint()};
 select.onchange=$('reset').onclick=()=>load().catch(error);
-try{({openRuntime}=await import(url(adapter)));await load()}catch(e){error(e)}
+try{await verifyBundle();({openRuntime}=await import(moduleUrl()));await load()}catch(e){error(e)}
 </script></html>

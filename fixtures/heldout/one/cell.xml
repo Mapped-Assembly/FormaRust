@@ -1,0 +1,54 @@
+<mujoco model="Field drain crossing">
+  <option timestep=".001" integrator="implicitfast" cone="elliptic"/>
+  <default>
+    <geom type="box" solref=".004 1" solimp=".95 .99 .001"/>
+    <default class="stock">
+      <joint type="slide" frictionloss="1.2" damping="3"/>
+      <geom mass=".20"/>
+    </default>
+    <default class="drive">
+      <joint type="slide" range="-.01 .0565" limited="true"/>
+      <geom mass=".25" rgba=".91 .45 .11 1"/>
+    </default>
+    <position kp="8000" kv="95" forcerange="-30 30" forcelimited="true"/>
+  </default>
+  <worldbody>
+    <geom name="bed" pos=".025 .026 .001" size=".120 .095 .003" rgba=".34 .36 .36 1"/>
+    <geom name="keeper_stop" pos=".065 .112 .015" size=".010 .005 .010"/>
+    <geom name="cover_stop" pos=".065 0 .035" size=".005 .032 .009"/>
+    <body name="sill" pos="0 0 .015" childclass="stock">
+      <joint name="sill_rail" axis="1 0 0"/>
+      <geom name="sill_block" pos="0 0 0" size=".015 .030 .010" rgba=".66 .63 .52 1"/>
+    </body>
+    <body name="gauge" pos=".065 0 .015" childclass="stock">
+      <joint name="gauge_rail" axis="0 1 0"/>
+      <geom name="gauge_bar" pos="0 0 0" size=".010 .032 .010" rgba=".89 .78 .26 1"/>
+    </body>
+    <body name="cover" pos="0 0 .035" childclass="stock">
+      <joint name="cover_rail" axis="1 0 0"/>
+      <geom name="cover_plate" pos="0 0 0" size=".020 .032 .009" rgba=".28 .50 .63 1"/>
+    </body>
+    <body name="sill_ram" pos="-.030 0 .015" childclass="drive">
+      <joint name="seat" axis="1 0 0"/>
+      <geom name="sill_shoe" pos="0 0 0" size=".010 .022 .008"/>
+    </body>
+    <body name="keeper_ram" pos=".065 -.047 .015" childclass="drive">
+      <joint name="park" axis="0 1 0" range="-.01 .0915"/>
+      <geom name="keeper_shoe" pos="0 0 0" size=".008 .010 .008"/>
+    </body>
+    <body name="north_ram" pos="-.035 .016 .035" childclass="drive">
+      <joint name="north" axis="1 0 0"/>
+      <geom name="north_shoe" pos="0 0 0" size=".010 .010 .008"/>
+    </body>
+    <body name="south_ram" pos="-.035 -.016 .035" childclass="drive">
+      <joint name="south" axis="1 0 0"/>
+      <geom name="south_shoe" pos="0 0 0" size=".010 .010 .008"/>
+    </body>
+  </worldbody>
+  <actuator>
+    <position name="seat" joint="seat"/>
+    <position name="park" joint="park"/>
+    <position name="north" joint="north"/>
+    <position name="south" joint="south"/>
+  </actuator>
+</mujoco>

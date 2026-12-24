@@ -1,0 +1,24 @@
+{
+  "model": "Qwen2.5-1.5B-Instruct Q4_K_M",
+  "weights": "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e",
+  "policy": {
+    "scripts/team_llm.py": "1bd27f3807cb45c091f245b5a9b38156483731a426d73317e6bddcc893fbffc1",
+    "scripts/team_objectives.py": "80199b57e59206c3a73f3886c0598f9601120d24132feb47533eca10b0c1c64d",
+    "scripts/team_observation.py": "a7b28250152c440295cc992ededb2e2d31b739ac76f8e8f1c9e71dc702c0eb17",
+    "scripts/team_plans.py": "3660bbd6cfadd95107ade2c3f1388aadd4464ae93015744f4e5de9465f25a5cf",
+    "scripts/team_policy.py": "26d1398b1b0f5951c423a39d46b7ffe792486cb3ff01c6cb54fd98c2df78940f",
+    "scripts/embodied_p8.py": "5b8cb74b9edfe37eaed6d77e115305c5f1e7ddedf54d7797e45187960bfb58be",
+    "scripts/exploration_policy.py": "c015481854bddebe9865039a383418ffbdadae7fdef6566934ddcc150f502fea"
+  },
+  "base": "e7ef401287053b0d07ff9b4cddb03fb3305635d1",
+  "actions": 6,
+  "calls": 2,
+  "permutations": 6,
+  "control": "reverse first target direction",
+  "public": [
+    "unordered tool origins",
+    "passive body positions",
+    "ordered body targets",
+    "measured before, held and released positions"
+  ]
+}

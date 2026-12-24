@@ -1,4 +1,5 @@
 //! CLI conversion and local HTTP entry point.
+mod guided;
 mod http;
 #[cfg(feature = "mujoco")]
 mod physics;
@@ -122,6 +123,12 @@ async fn serve(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
 /// Preserve the existing import/validation CLI while exposing the service.
 async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().is_some_and(|s| s == "studio") {
+        return guided::studio::serve(&args[1..]).await;
+    }
+    if args.first().is_some_and(|s| s == "guided") {
+        return guided::cli(&args[1..]);
+    }
     if args.first().is_some_and(|s| s == "package") {
         return scene_package::cli(&args[1..]).map_err(Into::into);
     }
@@ -138,12 +145,17 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             return Err("Build forma-service with --features mujoco for native execution".into());
         }
     }
-    if args
-        .first()
-        .is_some_and(|s| matches!(s.as_str(), "execute" | "stream" | "rolling" | "navigate"))
-    {
+    if args.first().is_some_and(|s| {
+        matches!(
+            s.as_str(),
+            "execute" | "stream" | "rolling" | "job" | "navigate"
+        )
+    }) {
         #[cfg(feature = "mujoco")]
         {
+            if args[0] == "job" {
+                return physics::job(&args[1..]);
+            }
             if args[0] == "navigate" {
                 return physics::navigation::run(&args[1..]);
             }

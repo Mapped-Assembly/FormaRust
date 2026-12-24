@@ -1,0 +1,272 @@
+{
+  "brief": "Build a mechanical rotary tool carousel. Stack these parts in order from bottom to top. Start with a flared steel pedestal 230 mm wide, 230 mm high and 114 mm thick with a recessed bearing seat. Fit a brass bushing 96 mm wide, 96 mm high and 38 mm thick in the pedestal. Fit a stepped steel spindle 104 mm wide, 104 mm high and 136 mm thick through the bushing. Mount a dished aluminum carrier 308 mm wide, 308 mm high and 58 mm thick with a ring of 8 sockets on the spindle. Fit a tapered steel tool holder 46 mm wide, 46 mm high and 86 mm thick in each socket. Index every tool in turn.",
+  "assembly_sha256": "da159725e12e38d742197afefefe2bf9079155a61f0facf3447464c3a1176fb1",
+  "engine": "4.1.0",
+  "mass_kg": 27.730393967628885,
+  "pitch_mm": 123.2,
+  "alignment_errors_mm": [
+    0.0,
+    0.00014174396541224556,
+    0.00014174396541603686,
+    0.00014174396543306224,
+    0.00014174396542897865,
+    0.00014174396544000114,
+    0.0001417439653285399,
+    0.00014174396521795653,
+    0.00014174425743154328
+  ],
+  "actions": 9,
+  "html_sha256": "665278374d25552cce43477ef389fb08ed6c63c2f7d36f55a5b5e4f885c2d3c1",
+  "wall_seconds": 215.5,
+  "model_sha256": "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db",
+  "chromium": "143.0.7499.0",
+  "offline": true,
+  "external_requests": [],
+  "interrupted": true,
+  "reloaded_without_model": true,
+  "feature_attempts": [
+    {
+      "model": "qwen.gguf",
+      "outcome": {
+        "answer": {
+          "waist_percent": 56
+        }
+      },
+      "task": "feature/pedestal"
+    },
+    {
+      "model": "qwen.gguf",
+      "outcome": {
+        "answer": {
+          "journal_diameter_mm": 38
+        }
+      },
+      "task": "feature/brass_bushing"
+    },
+    {
+      "model": "qwen.gguf",
+      "outcome": {
+        "answer": {
+          "passage_percent": 32
+        }
+      },
+      "task": "feature/steel_spindle"
+    },
+    {
+      "model": "qwen.gguf",
+      "outcome": {
+        "answer": {
+          "pitch_percent": 80
+        }
+      },
+      "task": "feature/carrier"
+    },
+    {
+      "model": "qwen.gguf",
+      "outcome": "interrupted",
+      "task": "feature/steel_tool_holder"
+    },
+    {
+      "model": "qwen.gguf",
+      "outcome": {
+        "answer": {
+          "neck_percent": 56
+        }
+      },
+      "task": "feature/steel_tool_holder"
+    }
+  ],
+  "prototype_step_sha256": [
+    "e0e546fca52c2f2b0fd552354f8b50a963e71e087024e5a0e2a75809c9ea64cf",
+    "ace8e8cbef57872848ec9f43681613f47ee1b97cb0074e1d0da2990065cc18a2",
+    "a60bd79292ab2e68ad00e52e5e3f0f99b49dc7fb4bfedceb2444910dd8dc90e1",
+    "8707867a03884119d145ac8e00b182cf32562a504583b55ee4d769f9244dc298",
+    "d99025f2992b5fd8229b71ea9084b0094956bd67833c3d1b39102f3dec5c632d"
+  ],
+  "readback": {
+    "ocp": "7.8.1.1",
+    "files": [
+      {
+        "file": "assembly.step",
+        "sha256": "da159725e12e38d742197afefefe2bf9079155a61f0facf3447464c3a1176fb1",
+        "cylindrical_faces": 111,
+        "conical_surfaces": 99,
+        "solids": [
+          {
+            "id": "pedestal",
+            "closed": true,
+            "volume_mm3": 1827401.1037851984
+          },
+          {
+            "id": "brass_bushing",
+            "closed": true,
+            "volume_mm3": 140201.85166214264
+          },
+          {
+            "id": "steel_spindle",
+            "closed": true,
+            "volume_mm3": 339582.2342557969
+          },
+          {
+            "id": "carrier",
+            "closed": true,
+            "volume_mm3": 1965857.61639637
+          },
+          {
+            "id": "steel_tool_holder",
+            "closed": true,
+            "volume_mm3": 67198.14427720793
+          },
+          {
+            "id": "steel_tool_holder",
+            "closed": true,
+            "volume_mm3": 67198.1442772079
+          },
+          {
+            "id": "steel_tool_holder",
+            "closed": true,
+            "volume_mm3": 67198.14427720793
+          },
+          {
+            "id": "steel_tool_holder",
+            "closed": true,
+            "volume_mm3": 67198.14427720793
+          },
+          {
+            "id": "steel_tool_holder",
+            "closed": true,
+            "volume_mm3": 67198.1442772079
+          },
+          {
+            "id": "steel_tool_holder",
+            "closed": true,
+            "volume_mm3": 67198.14427720789
+          },
+          {
+            "id": "steel_tool_holder",
+            "closed": true,
+            "volume_mm3": 67198.14427720787
+          },
+          {
+            "id": "steel_tool_holder",
+            "closed": true,
+            "volume_mm3": 67198.1442772079
+          }
+        ],
+        "validated": true,
+        "measured_radial_gaps_mm": {
+          "seat": 0.04,
+          "journal": 0.06,
+          "pilot": 0.04,
+          "sockets": [
+            0.08,
+            0.08,
+            0.08,
+            0.08,
+            0.08,
+            0.08,
+            0.08,
+            0.08
+          ]
+        },
+        "pairs_without_interference": 66
+      },
+      {
+        "file": "001-pedestal.step",
+        "sha256": "e0e546fca52c2f2b0fd552354f8b50a963e71e087024e5a0e2a75809c9ea64cf",
+        "cylindrical_faces": 7,
+        "conical_surfaces": 7,
+        "solids": [
+          {
+            "id": "pedestal",
+            "closed": true,
+            "volume_mm3": 1827401.1037851984
+          }
+        ],
+        "validated": true
+      },
+      {
+        "file": "002-brass_bushing.step",
+        "sha256": "ace8e8cbef57872848ec9f43681613f47ee1b97cb0074e1d0da2990065cc18a2",
+        "cylindrical_faces": 5,
+        "conical_surfaces": 5,
+        "solids": [
+          {
+            "id": "brass_bushing",
+            "closed": true,
+            "volume_mm3": 140201.85166214264
+          }
+        ],
+        "validated": true
+      },
+      {
+        "file": "003-steel_spindle.step",
+        "sha256": "a60bd79292ab2e68ad00e52e5e3f0f99b49dc7fb4bfedceb2444910dd8dc90e1",
+        "cylindrical_faces": 5,
+        "conical_surfaces": 5,
+        "solids": [
+          {
+            "id": "steel_spindle",
+            "closed": true,
+            "volume_mm3": 339582.2342557969
+          }
+        ],
+        "validated": true
+      },
+      {
+        "file": "004-carrier.step",
+        "sha256": "8707867a03884119d145ac8e00b182cf32562a504583b55ee4d769f9244dc298",
+        "cylindrical_faces": 38,
+        "conical_surfaces": 10,
+        "solids": [
+          {
+            "id": "carrier",
+            "closed": true,
+            "volume_mm3": 1965857.61639637
+          }
+        ],
+        "validated": true
+      },
+      {
+        "file": "005-steel_tool_holder.step",
+        "sha256": "d99025f2992b5fd8229b71ea9084b0094956bd67833c3d1b39102f3dec5c632d",
+        "cylindrical_faces": 7,
+        "conical_surfaces": 9,
+        "solids": [
+          {
+            "id": "steel_tool_holder",
+            "closed": true,
+            "volume_mm3": 67198.14427720793
+          }
+        ],
+        "validated": true
+      }
+    ]
+  },
+  "native_checkpoint_replay_identical": [
+    "assembly.step",
+    "model.xml",
+    "cad.json",
+    "machine-package.json",
+    "configuration.json",
+    "task.json"
+  ],
+  "saved_machine": {
+    "offline": true,
+    "model_loaded": false,
+    "external_requests": [],
+    "html_sha256": "6cd5e02eaa58f50fdfcaac64e643236b4736e31fac1fc276d200b74a6bb3fb7b",
+    "actions": 9,
+    "identical_files": [
+      "assembly.step",
+      "model.xml",
+      "cad.json",
+      "machine-package.json",
+      "configuration.json",
+      "task.json",
+      "simulation.json"
+    ],
+    "simulation_sha256": "fbc6c6f5f0134a690c09271b847f6403dca1c6bf318876bbf953a8e0a65e5e38"
+  },
+  "scope": "Concept assembly with prescribed ideal C-axis motion. Fit and interference checks apply to the nominal home pose. The STEP reader is external QA only."
+}

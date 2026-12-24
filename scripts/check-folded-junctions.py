@@ -1,0 +1,166 @@
+"""Inspect blend_exchange STEP files independently with cadquery-ocp, NumPy and SciPy."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import sys
+from typing import Iterator
+
+import numpy as np
+from scipy.interpolate import BSpline
+from scipy.optimize import brentq
+from OCP.BRepAdaptor import BRepAdaptor_Surface as Surface
+from OCP.BRepAlgoAPI import BRepAlgoAPI_Check
+from OCP.BRepCheck import BRepCheck_Analyzer
+from OCP.GeomAbs import GeomAbs_BSplineSurface, GeomAbs_Sphere
+from OCP.IFSelect import IFSelect_RetDone
+from OCP.STEPControl import STEPControl_Reader
+from OCP.TopAbs import TopAbs_FACE, TopAbs_SOLID, TopAbs_ShapeEnum
+from OCP.TopExp import TopExp_Explorer
+from OCP.TopoDS import TopoDS, TopoDS_Shape
+from OCP.gp import gp_Pnt, gp_Vec
+
+FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "blends178"
+
+
+def shapes(shape: TopoDS_Shape, kind: TopAbs_ShapeEnum) -> Iterator[TopoDS_Shape]:
+    """Iterate all matching subshapes in the imported topology."""
+    explorer = TopExp_Explorer(shape, kind)
+    while explorer.More():
+        yield explorer.Current()
+        explorer.Next()
+
+
+def read(path: Path) -> list[Surface]:
+    """Require a single valid solid with no self-intersections or small edges."""
+    reader = STEPControl_Reader()
+    assert reader.ReadFile(str(path)) == IFSelect_RetDone
+    assert reader.TransferRoots() == 1
+    solid, = shapes(reader.OneShape(), TopAbs_SOLID)
+    assert BRepCheck_Analyzer(solid).IsValid()
+    assert BRepAlgoAPI_Check(solid, True, True).IsValid()
+    return [Surface(TopoDS.Face_s(f)) for f in shapes(solid, TopAbs_FACE)]
+
+
+def contact(s: Surface, u: float, v: float) -> tuple[gp_Pnt, gp_Vec]:
+    """Return the position and unit surface normal at a contact station."""
+    p, a, b = gp_Pnt(), gp_Vec(), gp_Vec()
+    s.D1(u, v, p, a, b)
+    return p, a.Crossed(b).Normalized()
+
+
+def bridge(name: str, faces: list[Surface]) -> None:
+    """Measure each shared section, junction ball and exterior arm radius."""
+    balls = sorted(s.Sphere().Radius() for s in faces if s.GetType() == GeomAbs_Sphere)
+    law = json.loads((FIXTURES / f"{name}.json").read_text())["nodes"][-1]["feature"]["network_radii"]
+    assert len(balls) == len(law["vertices"])
+    assert np.allclose(balls, sorted(law["vertices"]), atol=1e-7, rtol=0)
+    ends = [(s, t) for s in faces if s.GetType() == GeomAbs_BSplineSurface
+            and s.VDegree() == 2 for t in (0., 1.)]
+    radii = []
+    for s, t in ends:
+        a, b, c = (s.Value(t, v) for v in (0., 0.5, 1.))
+        area = gp_Vec(a, b).Crossed(gp_Vec(a, c)).Magnitude()
+        radii.append(a.Distance(b) * b.Distance(c) * c.Distance(a) / (2 * area))
+    for expected in law["edges"]:
+        assert min(abs(x - expected) for x in radii) < 1e-7
+    if name in {"oblique-loop", "oblique-tree", "oblique-double-exit"}:
+        # Unique design radii identify each pair without assuming a
+        # coordinate plane. Both transverse chords must be oblique.
+        for expected in law["edges"][-3:]:
+            joined = [(s, t) for (s, t), radius in zip(ends, radii, strict=True)
+                      if abs(radius - expected) < 1e-7]
+            assert len(joined) == 2
+            for s, t in joined:
+                chord = gp_Vec(s.Value(t, 0.), s.Value(t, 1.))
+                assert min(abs(chord.X()), abs(chord.Y())) > 1e-5
+            check_splice(*joined)
+        return
+    if name == "fork-ladder":
+        # Four exterior arms followed by seven bridges in row order.
+        # Several bridges lie in one plane, so match each by both its
+        # location and its independently measured circular radius.
+        sections = [(1, 0.), (2, -10.), (1, 0.), (2, -10.),
+                    (2, 10.), (1, 0.), (2, 10.)]
+        for (axis, station), expected in zip(sections, law["edges"][4:], strict=True):
+            joined = [(s, t) for (s, t), radius in zip(ends, radii, strict=True)
+                      if abs(radius - expected) < 1e-7
+                      and abs(s.Value(t, 0.5).Coord(axis) - station) < 1e-9]
+            assert len(joined) == 2
+            check_splice(*joined)
+        return
+    stations = [-10., 10.] if name == "fork-chain" else [0.]
+    for station in stations:
+        joined = [(s, t) for s, t in ends if abs(s.Value(t, 0.5).Y() - station) < 1e-9]
+        assert len(joined) == 2
+        check_splice(*joined)
+
+
+def check_splice(first: tuple[Surface, float], last: tuple[Surface, float]) -> None:
+    """Compare two independently exported circular boundaries and normals."""
+    (left, u), (right, w) = first, last
+    flip = left.Value(u, 0.).Distance(right.Value(w, 0.)) > 1e-9
+    gap = sine = 0.
+    for t in np.linspace(0., 1., 65):
+        p, x = contact(left, u, t)
+        q, y = contact(right, w, 1. - t if flip else t)
+        gap = max(gap, p.Distance(q))
+        sine = max(sine, x.Crossed(y).Magnitude())
+    print("Bridge gap and tangent sine", gap, sine)
+    assert gap < 1e-7 and sine < 2e-6
+
+
+def fold(name: str, faces: list[Surface]) -> None:
+    """Compare trimmed strips per band with the rational design and crease laws."""
+    patch = json.loads((FIXTURES / f"{name}.json").read_text())["nodes"][0]["feature"]["patch"]
+    net = np.array(patch["net"], dtype=float)
+    net[:, :, :3] *= net[:, :, 3:]
+    along = BSpline(patch["v"]["knots"], net, patch["v"]["degree"], axis=1)
+    groups: dict[float, list[Surface]] = {}
+    for s in faces:
+        if s.GetType() == GeomAbs_BSplineSurface and s.VDegree() == 2:
+            groups.setdefault(round(s.Value(0.5, 0.5).Y(), 7), []).append(s)
+    assert groups
+    # The two extra smooth spans flank the creases and have no arcs of their own.
+    arcs = {2: 1.3, 4: 2.1} if name == "smooth-fold" else {1: 1.3, 3: 2.1}
+    strips = len(set(patch["u"]["knots"])) - 1 + len(arcs)
+    gap = sine = radius = source = 0.
+    for curves in groups.values():
+        assert len(curves) == strips
+        curves.sort(key=lambda s: s.Value(0.5, 0.5).Z())
+        for u in np.linspace(0., 1., 17):
+            # These fixtures use Greville ordinates in Y with equal V weights.
+            t = curves[0].Value(u, 0.5).Y() / 25.
+            profile = BSpline(patch["u"]["knots"], along(t), patch["u"]["degree"])
+            for i, s in enumerate(curves):
+                for v in (0.125, 0.375, 0.625, 0.875):
+                    p, a, b = gp_Pnt(), gp_Vec(), gp_Vec()
+                    aa, bb, ab = gp_Vec(), gp_Vec(), gp_Vec()
+                    s.D2(u, v, p, a, b, aa, bb, ab)
+                    if i in arcs:
+                        r = b.Magnitude() ** 3 / b.Crossed(bb).Magnitude()
+                        radius = max(radius, abs(r - arcs[i]))
+                    else:
+                        k = brentq(lambda x: profile(x)[2] / profile(x)[3] - p.Z(), 0., 1.)
+                        source = max(source, abs(profile(k)[0] / profile(k)[3] - p.X()))
+                if i:
+                    p, x = contact(curves[i - 1], u, 1.)
+                    q, y = contact(s, u, 0.)
+                    gap = max(gap, p.Distance(q))
+                    sine = max(sine, x.Crossed(y).Magnitude())
+    print("Fold gap, tangent sine, radius error and source error", gap, sine, radius, source)
+    assert gap < 1e-7 and max(sine, radius, source) < 2e-6
+
+
+if __name__ == "__main__":
+    for case in sys.argv[2:] or [
+        "return-fold", "warped-fold", "multispan-fold", "smooth-fold",
+        "linked-forks", "bowed-bridge", "fork-chain", "fork-ladder",
+        "oblique-loop", "oblique-tree", "oblique-double-exit",
+    ]:
+        print(case, flush=True)
+        surfaces = read(Path(sys.argv[1]) / f"{case}.step")
+        if case.endswith("-fold"):
+            fold(case, surfaces)
+        else:
+            bridge(case, surfaces)

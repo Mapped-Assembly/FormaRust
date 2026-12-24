@@ -1,0 +1,66 @@
+<mujoco model="Rail survey jig">
+  <option timestep=".001" integrator="implicitfast" cone="elliptic"/>
+  <default>
+    <geom type="box" solref=".004 1" solimp=".95 .99 .001"/>
+  </default>
+  <worldbody>
+    <geom name="bolt_stop" pos=".027 .021 0" size=".003 .002 .005"/>
+    <geom name="scope_stop" pos="0 .027 0" size=".009 .003 .005"/>
+    <body name="bolt" pos="0 .021 0">
+      <joint name="bolt_guide" type="slide" axis="1 0 0" damping="10" frictionloss="1.2"/>
+      <geom name="bolt_face" pos="0 0 0" size=".006 .002 .005" mass=".3"/>
+    </body>
+    <body name="telescope" pos="0 0 0">
+      <joint name="telescope_guide" type="slide" axis="0 1 0" damping="10" frictionloss="1.2"/>
+      <geom name="scope_face" pos="0 0 0" size=".009 .008 .005" mass=".3"/>
+    </body>
+    <body name="bolt_ram" pos="-.016 .021 0">
+      <joint name="unlock" type="slide" axis="1 0 0" damping="10" limited="true" range="-.01 .0345"/>
+      <geom name="bolt_tip" pos="0 0 0" size=".005 .002 .005" mass=".3"/>
+    </body>
+    <body name="scope_ram" pos="0 -.018 0">
+      <joint name="sight" type="slide" axis="0 1 0" damping="10" limited="true" range="-.01 .0325"/>
+      <geom name="scope_tip" pos="0 0 0" size=".006 .005 .005" mass=".3"/>
+    </body>
+    <body name="index" pos="0 0.055 0">
+      <joint name="index_guide" type="slide" axis="1 0 0" damping="10" frictionloss="1.2"/>
+      <geom name="index_face" pos="0 0 0" size=".006 .009 .005" mass=".3"/>
+    </body>
+    <geom name="east_key_north" pos="0.021 0.062 0" size=".003 .002 .005"/>
+    <geom name="east_key_south" pos="0.021 0.048 0" size=".003 .002 .005"/>
+    <body name="east_key_ram" pos="-0.028 0.055 0">
+      <joint name="key_east" type="slide" axis="1 0 0" damping="10" limited="true" range="-.01 .0405"/>
+      <geom name="east_key_tip" pos="0 0 0" size=".005 .003 .005" mass=".3"/>
+    </body>
+    <geom name="west_key_north" pos="-0.021 0.062 0" size=".003 .002 .005"/>
+    <geom name="west_key_south" pos="-0.021 0.048 0" size=".003 .002 .005"/>
+    <body name="west_key_ram" pos="0.028 0.055 0">
+      <joint name="key_west" type="slide" axis="-1 0 0" damping="10" limited="true" range="-.01 .0405"/>
+      <geom name="west_key_tip" pos="0 0 0" size=".005 .003 .005" mass=".3"/>
+    </body>
+    <body name="shoe" pos="0 0.076 0">
+      <joint name="shoe_guide" type="slide" axis="1 0 0" damping="10" frictionloss="1.2"/>
+      <geom name="shoe_face" pos="0 0 0" size=".006 .009 .005" mass=".3"/>
+    </body>
+    <geom name="east_jack_north" pos="0.021 0.083 0" size=".003 .002 .005"/>
+    <geom name="east_jack_south" pos="0.021 0.069 0" size=".003 .002 .005"/>
+    <body name="east_jack_ram" pos="-0.028 0.076 0">
+      <joint name="set_east" type="slide" axis="1 0 0" damping="10" limited="true" range="-.01 .0405"/>
+      <geom name="east_jack_tip" pos="0 0 0" size=".005 .003 .005" mass=".3"/>
+    </body>
+    <geom name="west_jack_north" pos="-0.021 0.083 0" size=".003 .002 .005"/>
+    <geom name="west_jack_south" pos="-0.021 0.069 0" size=".003 .002 .005"/>
+    <body name="west_jack_ram" pos="0.028 0.076 0">
+      <joint name="set_west" type="slide" axis="-1 0 0" damping="10" limited="true" range="-.01 .0405"/>
+      <geom name="west_jack_tip" pos="0 0 0" size=".005 .003 .005" mass=".3"/>
+    </body>
+  </worldbody>
+  <actuator>
+    <position name="unlock" joint="unlock" kp="8000" kv="95" forcelimited="true" forcerange="-30 30"/>
+    <position name="sight" joint="sight" kp="8000" kv="95" forcelimited="true" forcerange="-30 30"/>
+    <position name="key_east" joint="key_east" kp="8000" kv="95" forcelimited="true" forcerange="-30 30"/>
+    <position name="key_west" joint="key_west" kp="8000" kv="95" forcelimited="true" forcerange="-30 30"/>
+    <position name="set_east" joint="set_east" kp="8000" kv="95" forcelimited="true" forcerange="-30 30"/>
+    <position name="set_west" joint="set_west" kp="8000" kv="95" forcelimited="true" forcerange="-30 30"/>
+  </actuator>
+</mujoco>

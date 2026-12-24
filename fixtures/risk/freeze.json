@@ -1,0 +1,8 @@
+{
+  "base": "a9c232f56c389262cf5a54e97c8ff354de63334b",
+  "files": {
+    "scripts/risk_policy.py": "1a421ae7d785e38357e446d02982e2c97c1d2cd4adfdc1cc2f2aa40fdfdb0292",
+    "fixtures/risk/prices.json": "3f013f99aa9e26f695e1a8f3cf724a8d5eeb02283608626f8f8315b912cbc56d",
+    "fixtures/change/freeze.json": "c438f8582df6c10d992a2e1345b791c74a529d9403f0d948928da4d63312f2ab"
+  }
+}

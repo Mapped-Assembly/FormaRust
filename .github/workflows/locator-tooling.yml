@@ -1,0 +1,90 @@
+name: Locator tooling
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/locator-tooling.yml'
+      - '.github/actions/native-service/**'
+      - 'Cargo.lock'
+      - 'Cargo.toml'
+      - 'crates/forma-core/**'
+      - 'crates/forma-service/src/physics/**'
+      - 'crates/forma-service/src/physics.rs'
+      - 'scripts/embodied_p8.py'
+      - 'scripts/p8_baseline.py'
+      - 'scripts/run-embodied-p8.py'
+      - 'scripts/run-embodied-p5.py'
+      - 'scripts/prepare-gantry-manipulation.py'
+      - 'scripts/replay-embodied-session.py'
+      - 'scripts/evaluate-embodied-session.py'
+      - 'scripts/run-production.py'
+      - 'fixtures/production/locator/**'
+      - 'scripts/assemble-locator.py'
+      - 'scripts/bridge_tooling.py'
+      - 'scripts/check-bridge.py'
+      - 'scripts/verify-locator.py'
+      - 'scripts/register-locator.py'
+      - 'scripts/produce-spacers.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tooling:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: '1.95.0'
+      - uses: ./.github/actions/native-service
+      - name: Assemble and replay the unverified twin-stop locator
+        run: python scripts/assemble-locator.py target/release/forma-service /tmp/locator
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: golden-epic-locator-assembly
+          path: /tmp/locator/
+          retention-days: 14
+      - name: Verify locator alignment and reject the missing stop
+        run: python scripts/verify-locator.py target/release/forma-service /tmp/locator-load
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: golden-epic-locator-load
+          path: /tmp/locator-load/
+          retention-days: 14
+      - name: Register the verified locator and check exclusive reservations
+        run: |
+          cargo test --release --locked -p forma-service --features mujoco tooling_revokes
+          python scripts/register-locator.py target/release/forma-service /tmp/locator-load /tmp/locator-registration
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: golden-epic-locator-registration
+          path: /tmp/locator-registration/
+          retention-days: 14
+      - name: Verify the longer locator and reproduce two spacer alignments
+        run: |
+          binary=target/release/forma-service
+          python scripts/verify-locator.py "$binary" /tmp/spacers/verification --batch fixtures/production/locator/batch.json
+          python scripts/produce-spacers.py "$binary" /tmp/spacers/verification /tmp/spacers/batch
+          python scripts/produce-spacers.py "$binary" /tmp/spacers/verification /tmp/spacers/repeat --compare-trace /tmp/spacers/batch/production.json.gz
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: golden-epic-spacer-batch
+          path: /tmp/spacers/
+          retention-days: 14
+      - name: Assemble and proof-load a second fixture on measured spacer supports
+        run: |
+          binary=target/release/forma-service
+          python scripts/verify-locator.py "$binary" /tmp/bridge/verification --batch fixtures/production/locator/batch.json --tooling fixtures/production/locator/bridge.json
+          python scripts/produce-spacers.py "$binary" /tmp/bridge/verification /tmp/bridge/run
+          python scripts/check-bridge.py /tmp/bridge/verification /tmp/bridge/run
+          python scripts/produce-spacers.py "$binary" /tmp/bridge/verification /tmp/bridge/repeat --compare-trace /tmp/bridge/run/production.json.gz
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: golden-epic-bridge
+          path: /tmp/bridge/
+          retention-days: 14

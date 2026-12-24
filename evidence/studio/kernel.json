@@ -1,0 +1,105 @@
+{
+  "free_dof": 1,
+  "driven_dof": 0,
+  "drive_angles_deg": [
+    52,
+    35,
+    74,
+    103
+  ],
+  "roof_mm3": 56430.71364370923,
+  "raised_mm3": 60332.62226977724,
+  "tapered_mm3": 17557.920003381623,
+  "cavity_mm3": 22869.026644707665,
+  "inch_converted_mm3": 374756203.24452996,
+  "features": 49,
+  "cover": {
+    "volume_mm3": 66165.29403287,
+    "cylinders": 136,
+    "planes": 28,
+    "radii_mm": [
+      3.5,
+      4.0,
+      7.0,
+      12.0,
+      14.0,
+      20.0,
+      26.0,
+      43.0
+    ],
+    "centroid_mm": [
+      0.0,
+      0.0,
+      6.6078957
+    ]
+  },
+  "edited": {
+    "volume_mm3": 66112.74076762,
+    "cylinders": 136,
+    "planes": 28,
+    "radii_mm": [
+      2.25,
+      3.5,
+      4.0,
+      7.0,
+      12.0,
+      14.0,
+      20.0,
+      26.0,
+      43.0
+    ],
+    "centroid_mm": [
+      0.0,
+      0.0,
+      6.6091739
+    ]
+  },
+  "roundtrips": [
+    "Forma",
+    "Open Cascade"
+  ],
+  "foreign_cylinder": {
+    "volume_mm3": 3232.69884054,
+    "cylinders": 4,
+    "planes": 2,
+    "radii_mm": [
+      7.0
+    ],
+    "centroid_mm": [
+      0.0,
+      0.0,
+      10.5
+    ]
+  },
+  "selected_edge": 10,
+  "rim_blend": {
+    "volume_mm3": 17974.24777961,
+    "cylinders": 1,
+    "planes": 6,
+    "radii_mm": [
+      2.0
+    ],
+    "centroid_mm": [
+      20.0280145,
+      15.0,
+      7.4898946
+    ]
+  },
+  "transverse_bore": {
+    "volume_mm3": 16058.40734641,
+    "cylinders": 4,
+    "planes": 6,
+    "radii_mm": [
+      5.0
+    ],
+    "centroid_mm": [
+      4.6890008,
+      0.6628026,
+      6.4596484
+    ]
+  },
+  "simulation": "4 / 4 actions verified",
+  "chromium": "143.0.7499.0",
+  "network_attempts": 0,
+  "page_errors": 0
+}

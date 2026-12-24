@@ -1,0 +1,59 @@
+<mujoco model="Emergency pump foundation">
+  <option gravity="0 0 0" timestep=".001" integrator="implicitfast" cone="elliptic"/>
+  <default>
+    <geom type="box" solref=".004 1" solimp=".95 .99 .001"/>
+    <joint type="slide" damping="10"/>
+    <position kp="8000" kv="95" forcerange="-30 30"/>
+  </default>
+  <worldbody>
+    <geom name="east_abutment" pos=".055 0 0" size=".005 .020 .005"/>
+    <geom name="north_abutment" pos="0 .055 0" size=".020 .005 .005"/>
+    <geom name="corner_post" pos=".032 .032 -.009" size=".009 .009 .015"/>
+
+    <body name="plate" pos="0 0 0">
+      <joint name="plate_x" axis="1 0 0" frictionloss="1.2"/>
+      <joint name="plate_y" axis="0 1 0" frictionloss="1.2"/>
+      <geom name="slab" pos="0 0 0" size=".020 .020 .005" mass=".3"/>
+    </body>
+    <body name="head" pos=".032 .032 .030">
+      <joint name="head_z" axis="0 0 -1" frictionloss="5"/>
+      <geom name="head_block" pos="0 0 0" size=".010 .010 .004" mass=".3"/>
+    </body>
+    <body name="short_bracket" pos=".032 .010 .029">
+      <joint name="short_z" axis="0 0 -1" frictionloss="5"/>
+      <geom name="short_foot" pos="0 0 0" size=".009 .011 .004" mass=".3"/>
+    </body>
+    <body name="long_bracket" pos=".006 .032 .029">
+      <joint name="long_z" axis="0 0 -1" frictionloss="5"/>
+      <geom name="long_foot" pos="0 0 0" size=".015 .006 .004" mass=".3"/>
+    </body>
+
+    <body name="head_ram" pos=".032 .032 .044">
+      <joint name="seat" axis="0 0 -1" range="-.01 .0365"/>
+      <geom name="head_tip" pos="0 0 0" size=".007 .007 .005" mass=".3"/>
+    </body>
+    <body name="west_ram" pos="-.030 0 0">
+      <joint name="east" axis="1 0 0" range="-.01 .0465"/>
+      <geom name="west_tip" pos="0 0 0" size=".005 .012 .004" mass=".3"/>
+    </body>
+    <body name="south_ram" pos="0 -.030 0">
+      <joint name="north" axis="0 1 0" range="-.01 .0465"/>
+      <geom name="south_tip" pos="0 0 0" size=".012 .005 .004" mass=".3"/>
+    </body>
+    <body name="short_ram" pos=".032 .010 .043">
+      <joint name="bed_short" axis="0 0 -1" range="-.01 .0365"/>
+      <geom name="short_tip" pos="0 0 0" size=".007 .007 .005" mass=".3"/>
+    </body>
+    <body name="long_ram" pos=".006 .032 .043">
+      <joint name="bed_long" axis="0 0 -1" range="-.01 .0365"/>
+      <geom name="long_tip" pos="0 0 0" size=".010 .005 .005" mass=".3"/>
+    </body>
+  </worldbody>
+  <actuator>
+    <position name="seat" joint="seat"/>
+    <position name="east" joint="east"/>
+    <position name="north" joint="north"/>
+    <position name="bed_short" joint="bed_short"/>
+    <position name="bed_long" joint="bed_long"/>
+  </actuator>
+</mujoco>

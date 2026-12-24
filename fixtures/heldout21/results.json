@@ -1,0 +1,238 @@
+{
+  "freeze": {
+    "base": "dec644ea6ae119214b937165a1de3491ebc6dea3",
+    "policy": {
+      "scripts/team_llm.py": "1bd27f3807cb45c091f245b5a9b38156483731a426d73317e6bddcc893fbffc1",
+      "scripts/team_objectives.py": "80199b57e59206c3a73f3886c0598f9601120d24132feb47533eca10b0c1c64d",
+      "scripts/team_observation.py": "a7b28250152c440295cc992ededb2e2d31b739ac76f8e8f1c9e71dc702c0eb17",
+      "scripts/team_plans.py": "3660bbd6cfadd95107ade2c3f1388aadd4464ae93015744f4e5de9465f25a5cf",
+      "scripts/team_policy.py": "26d1398b1b0f5951c423a39d46b7ffe792486cb3ff01c6cb54fd98c2df78940f",
+      "scripts/team_production.py": "d6683cadc832e577d46d72a5e0c584e5fa7c8649b3f078f9830796c666313ce1",
+      "scripts/physical_sandboxes.py": "955dfc19131ffdc0fe3d39a562d8af2871013c6f78a9eb8cf2b8168773374f00",
+      "scripts/embodied_p8.py": "5b8cb74b9edfe37eaed6d77e115305c5f1e7ddedf54d7797e45187960bfb58be",
+      "scripts/counterfactual.py": "202be0de738051a3c639afce6741d6dd2b04e9777e6d074476be5b05682f12ee"
+    },
+    "model": "Qwen2.5-1.5B-Instruct Q4_K_M",
+    "weights": "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e",
+    "calls": 8,
+    "seeds": [
+      0,
+      1
+    ]
+  },
+  "commitments": {
+    "alpha": {
+      "cell.json": "803a12604dcd54c8b2ee26696d10868ed49b5fe9c1ab389dece5ace61bf99ec7",
+      "cell.xml": "a82e726fe67736b27a0bdf5d196734728e48aba05bfd96dc848cf2d531e1ec32",
+      "scenario.json": "7cad6327ec1c2e0a55f5bf44b7e47a67ff8dbc8be4af2c5ea1cc4489057dd82c"
+    },
+    "bravo": {
+      "cell.json": "6a53beec41e05e8d6c52d38254ddf833dc24be3bdfde5cf0edea99d06c747488",
+      "cell.xml": "db0bd0593701a98f2820f8babb95524c1d756de79d6bb5fb72eb2d05b6b86c39",
+      "scenario.json": "79745f572e951106d5f6dd9b8e359e8a2048180f06fb7b96a6630790a911126a"
+    },
+    "charlie": {
+      "cell.json": "3b0100596fd38cd07dfa59628712765629d4c827323c27f033f1d63db8d1035b",
+      "cell.xml": "81c2fb5a09adb3f0f4418e6770ab5e30ea95dbb226b7d8cfe882bd328578b21d",
+      "scenario.json": "92c4700db16ffd67cb56d40c219d855b3af5547ef15cadb2bc02c6869a79965c"
+    }
+  },
+  "trials": [
+    {
+      "seed": 0,
+      "missing": false,
+      "completed": true,
+      "failure": null,
+      "calls": 4,
+      "choices_with_alternatives": 1,
+      "tokens": 573,
+      "commands": 11,
+      "sim_seconds": 7.152000000000723,
+      "pruned": 3,
+      "cell": "alpha",
+      "outage": {
+        "after": 1,
+        "disable": "main_ram",
+        "time_s": 1.8579999999999062
+      },
+      "strokes": [
+        "west_ram-during",
+        "east_ram-during",
+        "spare_ram-during",
+        "latch_ram-during"
+      ],
+      "wall_seconds": 22.70812364098674
+    },
+    {
+      "seed": 1,
+      "missing": false,
+      "completed": true,
+      "failure": null,
+      "calls": 4,
+      "choices_with_alternatives": 1,
+      "tokens": 573,
+      "commands": 11,
+      "sim_seconds": 7.152000000000723,
+      "pruned": 3,
+      "cell": "alpha",
+      "outage": {
+        "after": 1,
+        "disable": "main_ram",
+        "time_s": 1.8579999999999062
+      },
+      "strokes": [
+        "east_ram-during",
+        "west_ram-during",
+        "spare_ram-during",
+        "latch_ram-during"
+      ],
+      "wall_seconds": 21.187667831007275
+    },
+    {
+      "seed": 1,
+      "missing": true,
+      "completed": false,
+      "failure": "No feasible continuation",
+      "calls": 0,
+      "choices_with_alternatives": 0,
+      "tokens": 0,
+      "commands": 1,
+      "sim_seconds": null,
+      "pruned": 3,
+      "cell": "alpha",
+      "outage": null,
+      "strokes": [],
+      "wall_seconds": 7.831023359001847
+    },
+    {
+      "seed": 0,
+      "missing": false,
+      "completed": true,
+      "failure": null,
+      "calls": 3,
+      "choices_with_alternatives": 1,
+      "tokens": 384,
+      "commands": 9,
+      "sim_seconds": 5.122000000000045,
+      "pruned": 1,
+      "cell": "bravo",
+      "outage": {
+        "after": 1,
+        "disable": "upper_lock",
+        "time_s": 1.713999999999922
+      },
+      "strokes": [
+        "load_tray-during",
+        "load_leaflet-during",
+        "lower_lock-during"
+      ],
+      "wall_seconds": 10.103892700994038
+    },
+    {
+      "seed": 1,
+      "missing": false,
+      "completed": true,
+      "failure": null,
+      "calls": 3,
+      "choices_with_alternatives": 1,
+      "tokens": 384,
+      "commands": 9,
+      "sim_seconds": 5.122000000000045,
+      "pruned": 0,
+      "cell": "bravo",
+      "outage": {
+        "after": 1,
+        "disable": "upper_lock",
+        "time_s": 1.7739999999999154
+      },
+      "strokes": [
+        "load_leaflet-during",
+        "load_tray-during",
+        "lower_lock-during"
+      ],
+      "wall_seconds": 9.310343772987835
+    },
+    {
+      "seed": 1,
+      "missing": true,
+      "completed": false,
+      "failure": "No feasible continuation",
+      "calls": 0,
+      "choices_with_alternatives": 0,
+      "tokens": 0,
+      "commands": 1,
+      "sim_seconds": null,
+      "pruned": 1,
+      "cell": "bravo",
+      "outage": null,
+      "strokes": [],
+      "wall_seconds": 2.150957403006032
+    },
+    {
+      "seed": 0,
+      "missing": false,
+      "completed": true,
+      "failure": null,
+      "calls": 4,
+      "choices_with_alternatives": 1,
+      "tokens": 569,
+      "commands": 11,
+      "sim_seconds": 6.33500000000045,
+      "pruned": 2,
+      "cell": "charlie",
+      "outage": {
+        "after": 1,
+        "disable": "main",
+        "time_s": 1.6299999999999313
+      },
+      "strokes": [
+        "leftFeed-during",
+        "rightFeed-during",
+        "sink-during",
+        "spare-during"
+      ],
+      "wall_seconds": 11.098929770989344
+    },
+    {
+      "seed": 1,
+      "missing": false,
+      "completed": true,
+      "failure": null,
+      "calls": 4,
+      "choices_with_alternatives": 1,
+      "tokens": 569,
+      "commands": 11,
+      "sim_seconds": 6.33500000000045,
+      "pruned": 2,
+      "cell": "charlie",
+      "outage": {
+        "after": 1,
+        "disable": "main",
+        "time_s": 1.6299999999999313
+      },
+      "strokes": [
+        "rightFeed-during",
+        "leftFeed-during",
+        "sink-during",
+        "spare-during"
+      ],
+      "wall_seconds": 11.70724736599368
+    },
+    {
+      "seed": 1,
+      "missing": true,
+      "completed": false,
+      "failure": "No feasible continuation",
+      "calls": 0,
+      "choices_with_alternatives": 0,
+      "tokens": 0,
+      "commands": 1,
+      "sim_seconds": null,
+      "pruned": 2,
+      "cell": "charlie",
+      "outage": null,
+      "strokes": [],
+      "wall_seconds": 2.088518215008662
+    }
+  ]
+}

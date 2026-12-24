@@ -1,0 +1,140 @@
+{
+  "axes": {
+    "push0": [
+      260,
+      140
+    ],
+    "push1": [
+      260,
+      140
+    ]
+  },
+  "units": {
+    "crate0": "crate0",
+    "crate1": "crate1"
+  },
+  "goal": {
+    "docked0": 1,
+    "docked1": 1
+  },
+  "capabilities": [
+    {
+      "axis": "push0",
+      "machine": "push0",
+      "stroke": 241.3,
+      "inputs": {
+        "crate0": 1
+      },
+      "outputs": {
+        "docked0": 1
+      },
+      "contact": [
+        "push0Tip",
+        "crate0Skin"
+      ],
+      "during": [
+        [
+          "body:crate0:x_mm",
+          98,
+          102
+        ],
+        [
+          "body:crate0:y_mm",
+          -82.0,
+          -78.0
+        ],
+        [
+          "deck",
+          "crate0Skin",
+          4
+        ],
+        [
+          "crate0Skin",
+          "stop0",
+          2
+        ],
+        [
+          "push0Tip",
+          "crate0Skin",
+          2
+        ]
+      ],
+      "after": [
+        [
+          "body:crate0:x_mm",
+          98,
+          102
+        ],
+        [
+          "body:crate0:y_mm",
+          -82.0,
+          -78.0
+        ],
+        [
+          "deck",
+          "crate0Skin",
+          4
+        ]
+      ]
+    },
+    {
+      "axis": "push1",
+      "machine": "push1",
+      "stroke": 241.3,
+      "inputs": {
+        "crate1": 1
+      },
+      "outputs": {
+        "docked1": 1
+      },
+      "contact": [
+        "push1Tip",
+        "crate1Skin"
+      ],
+      "during": [
+        [
+          "body:crate1:x_mm",
+          98,
+          102
+        ],
+        [
+          "body:crate1:y_mm",
+          78.0,
+          82.0
+        ],
+        [
+          "deck",
+          "crate1Skin",
+          4
+        ],
+        [
+          "crate1Skin",
+          "stop1",
+          2
+        ],
+        [
+          "push1Tip",
+          "crate1Skin",
+          2
+        ]
+      ],
+      "after": [
+        [
+          "body:crate1:x_mm",
+          98,
+          102
+        ],
+        [
+          "body:crate1:y_mm",
+          78.0,
+          82.0
+        ],
+        [
+          "deck",
+          "crate1Skin",
+          4
+        ]
+      ]
+    }
+  ]
+}

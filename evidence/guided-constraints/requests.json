@@ -1,0 +1,109 @@
+[
+  {
+    "prompt": {
+      "findings": [],
+      "inputs": {
+        "component": "base",
+        "source": "Start with a solid aluminum base 100 mm wide, 80 mm high and 60 mm thick",
+        "supports": []
+      }
+    },
+    "raw_content": "{\n  \"features\": [],\n  \"mates\": {\n    }\n  }"
+  },
+  {
+    "prompt": {
+      "findings": [],
+      "inputs": {
+        "component": "lid",
+        "source": "Mount a steel lid 90 mm wide, 70 mm high and 5 mm thick on the top face of the base with a shallow rectangular pocket",
+        "suggested_cut": {
+          "depth_mm": 1.25,
+          "height_mm": 35.0,
+          "width_mm": 45.0
+        },
+        "supports": [
+          "base"
+        ]
+      }
+    },
+    "raw_content": "{\n  \"features\": [\n    {\n      \"depth_mm\": 1.25,\n      \"height_mm\": 35.0,\n      \"kind\": \"pocket\",\n      \"width_mm\": 45.0\n    }\n  ],\n  \"mates\": {\n    \"base\": {\n      \"parent_face\": \"top\",\n      \"child_face\": \"bottom\",\n      \"quarter_turns\": 0\n    }\n  }\n}"
+  },
+  {
+    "prompt": {
+      "findings": [],
+      "inputs": {
+        "component": "panel",
+        "source": "Mount a brass panel 40 mm wide, 50 mm high and 4 mm thick on the right face of the base with a rectangular through opening",
+        "suggested_cut": {
+          "height_mm": 25.0,
+          "width_mm": 20.0
+        },
+        "supports": [
+          "base"
+        ]
+      }
+    },
+    "raw_content": "{\n  \"features\": [\n    {\n      \"height_mm\": 25.0,\n      \"kind\": \"through\",\n      \"width_mm\": 20.0,\n      \"offset_mm\": [\n        0.0,\n        0.0\n      ]\n    }\n  ],\n  \"mates\": {\n    \"base\": {\n      \"parent_face\": \"right\",\n      \"child_face\": \"bottom\",\n      \"quarter_turns\": 0\n    }\n  }\n}",
+    "injected": {
+      "features": [
+        {
+          "height_mm": 25.0,
+          "kind": "through",
+          "width_mm": 20.0,
+          "offset_mm": [
+            0.0,
+            0.0
+          ]
+        }
+      ],
+      "mates": {
+        "base": {
+          "parent_face": "right",
+          "child_face": "bottom",
+          "quarter_turns": 0,
+          "offset_mm": [
+            999,
+            0
+          ]
+        }
+      }
+    }
+  },
+  {
+    "prompt": {
+      "findings": [
+        "No feasible face mate. base: No solid contact at the specified face offset. Check the face, turn and offset_mm."
+      ],
+      "inputs": {
+        "component": "panel",
+        "source": "Mount a brass panel 40 mm wide, 50 mm high and 4 mm thick on the right face of the base with a rectangular through opening",
+        "suggested_cut": {
+          "height_mm": 25.0,
+          "width_mm": 20.0
+        },
+        "supports": [
+          "base"
+        ]
+      }
+    },
+    "raw_content": "{\n  \"features\": [\n    {\n      \"height_mm\": 25.0,\n      \"kind\": \"through\",\n      \"width_mm\": 20.0,\n      \"offset_mm\": [\n        0.0,\n        0.0\n      ]\n    }\n  ],\n  \"mates\": {\n    \"base\": {\n      \"parent_face\": \"right\",\n      \"child_face\": \"bottom\",\n      \"quarter_turns\": 0\n    }\n  }\n}"
+  },
+  {
+    "prompt": {
+      "findings": [],
+      "inputs": {
+        "component": "cover",
+        "source": "Mount a nylon cover 70 mm wide, 40 mm high and 6 mm thick on the front face of the base with a shallow rectangular pocket",
+        "suggested_cut": {
+          "depth_mm": 1.5,
+          "height_mm": 20.0,
+          "width_mm": 35.0
+        },
+        "supports": [
+          "base"
+        ]
+      }
+    },
+    "raw_content": "{\n  \"features\": [\n    {\n      \"depth_mm\": 1.5,\n      \"height_mm\": 20.0,\n      \"kind\": \"pocket\",\n      \"width_mm\": 35.0\n    }\n  ],\n  \"mates\": {\n    \"base\": {\n      \"parent_face\": \"front\",\n      \"child_face\": \"bottom\",\n      \"quarter_turns\": 0\n    }\n  }\n}"
+  }
+]

@@ -1,0 +1,54 @@
+name: Production sandboxes
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/production-sandboxes.yml'
+      - '.github/actions/native-service/**'
+      - 'Cargo.lock'
+      - 'Cargo.toml'
+      - 'crates/forma-core/**'
+      - 'crates/forma-service/src/physics/**'
+      - 'crates/forma-service/src/physics.rs'
+      - 'scripts/embodied_p8.py'
+      - 'scripts/p8_baseline.py'
+      - 'scripts/run-embodied-p8.py'
+      - 'scripts/run-embodied-p5.py'
+      - 'scripts/prepare-gantry-manipulation.py'
+      - 'scripts/replay-embodied-session.py'
+      - 'scripts/evaluate-embodied-session.py'
+      - 'scripts/run-production.py'
+      - 'fixtures/production/*.json'
+      - 'scripts/physical_sandboxes.py'
+      - 'scripts/test_physical_sandboxes.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  production:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: '1.95.0'
+      - uses: ./.github/actions/native-service
+      - name: Run three opaque orders in fresh native sessions and verify replay
+        run: |
+          python scripts/test_physical_sandboxes.py
+          python scripts/physical_sandboxes.py target/release/forma-service /tmp/forma-p1 \
+            fixtures/production/{shelter,freight,brackets}.json --seed 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sandbox-physical-traces
+          path: /tmp/forma-p1/
+          retention-days: 14
+      - name: Assemble and verify the P10 modular weight without inference
+        run: python scripts/run-production.py target/release/forma-service /tmp/p10 --grams 75
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p10-modular-weight
+          path: /tmp/p10/
+          retention-days: 14

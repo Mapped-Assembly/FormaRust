@@ -1,0 +1,7 @@
+{
+  "omit": "sole_plate",
+  "events": [
+    {"after": 1, "disable": ["bed_short"]},
+    {"after": 1, "disable": ["bed_long"]}
+  ]
+}

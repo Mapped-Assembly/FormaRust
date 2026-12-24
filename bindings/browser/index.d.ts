@@ -35,8 +35,32 @@ export interface RuntimeHandle {
  snapshot():ExecutionSnapshot;
  frame():{provenance:'simulated-ground-truth';configuration_sha256:string;time_s:number;bodies:{index:number;position_mm:number[];rotation:number[]}[]};
 }
+/** Model-pinned simulation checkpoint for the radial drive only. */
+export interface ShaftCheckpoint {
+ pin:string; engine:string; state:{spec:number;values:number[]}; cursor:string;
+}
+export interface ShaftProgress {
+ status:string;tick:number;leg:number;shaft:number;error:string|null;
+ fault:Record<string,unknown>|null;
+ cycle:{count:number;start_tick:number;leg_tick:number;last_ticks:number;
+  home_deg:number;max_home_deg:number;rate:number;requested:number}|null;
+}
 /** Direct host binding, also usable for headless benchmarking. */
-export function openRuntime(files:Map<string,Uint8Array>,packagePath?:string,taskPath?:string|null,wasmOptions?:unknown):Promise<RuntimeHandle & {
+export function openRuntime(files:Map<string,Uint8Array>,packagePath?:string,taskPath?:string|null,wasmOptions?:unknown,
+ diagnosticObserver?:(feedback:ExecutionSnapshot['feedback'],controls:Record<string,number>)=>void,
+ resume?:{manifest:Record<string,unknown>;checkpoint:string},engineOptions?:{wasmBinary:Uint8Array},
+ stepTiming?:(engineMs:number,feedbackMs:number,feedbackBytes:number)=>void):Promise<RuntimeHandle & {
+ /** Available only on radial packages. Rates are commanded degrees per second. */
+ repeatShaft?(rate:number):void;
+ queueRate?(rate:number):void;
+ progress?():ShaftProgress;
+ injectFault?(mode:'weak'|'missing'|'limited'):void;
+ saveShaft?():ShaftCheckpoint;
+ restoreShaft?(checkpoint:ShaftCheckpoint):void;
+ guidedTurn?():Record<string,unknown>|null;
+ answerTurn?(submission?:Record<string,unknown>,recover?:boolean):void;
+ saveJob?(previous:string):string;
+ applyLoad?(axis:string,value:number):void;
  advance(seconds:number):void; observe(request:unknown):unknown;
  /** Advance an idle stationary scene once at revision zero and measure convergence. */
  settle(epoch:string,revision:number):{
@@ -51,7 +75,7 @@ export function openRuntime(files:Map<string,Uint8Array>,packagePath?:string,tas
  integrationState():{spec:number;values:number[]}|null;
 }>;
 /** Execute in a browser worker, independent of viewport frame rate. */
-export function openWorkerRuntime(files:Map<string,Uint8Array>,packagePath:string,taskPath:string):Promise<RuntimeHandle>;
+export function openWorkerRuntime(files:Map<string,Uint8Array>,packagePath:string,taskPath:string,embedded?:{workerUrl:string;forma:Uint8Array;mujoco:Uint8Array}):Promise<RuntimeHandle>;
 /** Bind the existing core editor; all commits and history remain in Rust. */
 export function openScene(document:unknown,id:string):Promise<Scene>;
 

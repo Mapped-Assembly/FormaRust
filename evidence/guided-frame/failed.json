@@ -1,0 +1,105 @@
+{
+  "accepted": [
+    {
+      "component": {
+        "assumptions": null,
+        "dimensions_mm": [
+          120.0,
+          80.0,
+          6.0
+        ],
+        "id": "base",
+        "material": "aluminum",
+        "supports": []
+      },
+      "feature": "centered_rectangular_through_cut",
+      "placement": {
+        "contact_area_mm2": null,
+        "origin_mm": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rim_mm": [
+          11.0,
+          11.0
+        ],
+        "volume_mm3": 23496.0,
+        "window_mm": [
+          98.0,
+          58.0
+        ]
+      },
+      "requires_review": true
+    }
+  ],
+  "complete": false,
+  "findings": [
+    "Interface mismatch. Copy width_mm=98 and height_mm=58"
+  ],
+  "format": "forma.window-stack-v1",
+  "next": {
+    "inputs": {
+      "component": "spacer",
+      "required_window_mm": {
+        "height_mm": 58.0,
+        "width_mm": 98.0
+      },
+      "supports": [
+        "base"
+      ]
+    },
+    "instructions": "Copy the exact required_window_mm width and height from the supporting plate. The rectangular through-window must match exactly.",
+    "kind": "through_window",
+    "response_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "height_mm": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "width_mm": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        }
+      },
+      "required": [
+        "height_mm",
+        "width_mm"
+      ],
+      "type": "object"
+    },
+    "task_id": "feature/spacer"
+  },
+  "remaining_attempts": 1,
+  "sha256": "780d27d24d661a116258a20d3141e438c68dcd36b64e6a92131b154ec4a0fecd",
+  "state": {
+    "assembly_sha256": null,
+    "attempts": [
+      {
+        "model": "qwen-local",
+        "outcome": {
+          "answer": {
+            "height_mm": 58.0,
+            "width_mm": 98.0
+          }
+        },
+        "task": "feature/base"
+      },
+      {
+        "model": "qwen-local",
+        "outcome": {
+          "answer": {
+            "height_mm": 58.0,
+            "width_mm": 97.0
+          }
+        },
+        "task": "feature/spacer"
+      }
+    ],
+    "files": [
+      "b53b2c88579e0ba92c22302d52bdf1465f5ff707aa92d39698516ed098134735"
+    ],
+    "source_sha256": "408e0235daf1baa254fd741e9b82f09348895fd251f55aee081eb2f4bf06a188"
+  }
+}

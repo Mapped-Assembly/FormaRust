@@ -1,0 +1,71 @@
+[
+  {
+    "prompt": {
+      "findings": [],
+      "inputs": {
+        "brief": "I need a three-layer mechanical frame for a small display. Start with an aluminum base 120 mm wide, 80 mm high and 6 mm thick. Mount a nylon spacer 110 mm wide, 70 mm high and 8 mm thick on the base. Mount a steel cover 100 mm wide, 60 mm high and 3 mm thick on the spacer. Stack the plates face to face with matching centered rectangular through windows. Choose a practical common window size. Design only these three mechanical parts.",
+        "component": "base",
+        "maximum_window_mm": {
+          "height_mm": 58.0,
+          "width_mm": 98.0
+        },
+        "supports": []
+      }
+    },
+    "raw_content": "{\n  \"height_mm\": 58.0,\n  \"width_mm\": 98.0\n}"
+  },
+  {
+    "prompt": {
+      "findings": [],
+      "inputs": {
+        "component": "spacer",
+        "required_window_mm": {
+          "height_mm": 58.0,
+          "width_mm": 98.0
+        },
+        "supports": [
+          "base"
+        ]
+      }
+    },
+    "raw_content": "{\n  \"height_mm\": 58.0,\n  \"width_mm\": 98.0\n}",
+    "injected": {
+      "height_mm": 58.0,
+      "width_mm": 97.0
+    }
+  },
+  {
+    "prompt": {
+      "findings": [
+        "Interface mismatch. Copy width_mm=98 and height_mm=58"
+      ],
+      "inputs": {
+        "component": "spacer",
+        "required_window_mm": {
+          "height_mm": 58.0,
+          "width_mm": 98.0
+        },
+        "supports": [
+          "base"
+        ]
+      }
+    },
+    "raw_content": "{\n  \"height_mm\": 58.0,\n  \"width_mm\": 98.0\n}"
+  },
+  {
+    "prompt": {
+      "findings": [],
+      "inputs": {
+        "component": "cover",
+        "required_window_mm": {
+          "height_mm": 58.0,
+          "width_mm": 98.0
+        },
+        "supports": [
+          "spacer"
+        ]
+      }
+    },
+    "raw_content": "{\n  \"height_mm\": 58.0,\n  \"width_mm\": 98.0\n}"
+  }
+]

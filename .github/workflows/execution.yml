@@ -36,6 +36,38 @@ jobs:
           cargo test --locked -p forma-service --features mujoco
           ./scripts/build-browser.sh
           npm ci --prefix bindings/browser
+      - name: Save a live dwell and terminate its native owner
+        env:
+          LD_LIBRARY_PATH: /tmp/forma-mujoco
+        run: |
+          python scripts/html/verify_resume.py capture target/handoff
+          cp scripts/html/verify_resume.py target/handoff/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-dwell-handoff
+          path: target/handoff/
+          retention-days: 7
+      - name: Round-trip a guided job through fresh offline touch browsers
+        env:
+          LD_LIBRARY_PATH: /tmp/forma-mujoco
+        run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+          python scripts/html/verify_roundtrip.py target/roundtrip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: portable-job-roundtrip
+          path: target/roundtrip/
+          retention-days: 7
+      - name: Verify cut CAD geometry, inertia and offline simulation round trip
+        env:
+          LD_LIBRARY_PATH: /tmp/forma-mujoco
+        run: python scripts/html/verify_cad.py target/cad-roundtrip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cad-physics-roundtrip
+          path: target/cad-roundtrip/
+          retention-days: 7
       - name: Check physical completion and collision rejection on both hosts
         env:
           LD_LIBRARY_PATH: /tmp/forma-mujoco
@@ -116,4 +148,27 @@ jobs:
           name: release-replay
           path: /tmp/release-*/
           if-no-files-found: ignore
+          retention-days: 14
+
+  offline-resume:
+    needs: physics
+    runs-on: ubuntu-24.04
+    # A separate VM without a checkout, Forma installation or source workspace.
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: native-dwell-handoff
+          path: handoff
+      - name: Verify file-only resume with Chromium networking disabled
+        run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+          python handoff/verify_resume.py verify handoff
+      - uses: actions/upload-artifact@v4
+        with:
+          name: offline-resume-results
+          path: handoff/resume-results.json
           retention-days: 14

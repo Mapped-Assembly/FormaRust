@@ -1,0 +1,120 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": 1,
+      "feature": {
+        "kind": "rectangle",
+        "x": 20,
+        "y": 16,
+        "width": 40,
+        "height": 32
+      }
+    },
+    {
+      "id": 2,
+      "feature": {
+        "kind": "extrude",
+        "profile": 1,
+        "height": 26
+      }
+    },
+    {
+      "id": 3,
+      "feature": {
+        "kind": "path",
+        "x": 20,
+        "y": 16,
+        "closing": 0,
+        "segments": [
+          {
+            "length": 30,
+            "angle": 0,
+            "sweep": 0
+          },
+          {
+            "length": 24,
+            "angle": 90,
+            "sweep": 0
+          },
+          {
+            "length": 27.6,
+            "angle": 180,
+            "sweep": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": 4,
+      "feature": {
+        "kind": "extrude",
+        "profile": 3,
+        "height": 12
+      },
+      "pose": {
+        "z": 14
+      }
+    },
+    {
+      "id": 5,
+      "feature": {
+        "kind": "boolean",
+        "left": 2,
+        "right": 4,
+        "mode": "cut",
+        "exact": false
+      }
+    },
+    {
+      "id": 6,
+      "feature": {
+        "kind": "fillet",
+        "body": 5,
+        "corner": 400000,
+        "radius": 1.5,
+        "network_radii": {
+          "edges": [
+            1.5,
+            1.75,
+            2,
+            1.5,
+            1.75,
+            2,
+            1.5,
+            1.75,
+            2,
+            1.5,
+            1.75,
+            2,
+            1.5,
+            1.75,
+            2,
+            1.5,
+            1.75,
+            2,
+            1.5,
+            1.75,
+            2
+          ],
+          "vertices": [
+            1.5,
+            1.75,
+            1.5,
+            1.75,
+            1.5,
+            1.75,
+            1.5,
+            1.75,
+            1.5,
+            1.75,
+            1.5,
+            1.75,
+            1.5,
+            1.75
+          ]
+        }
+      }
+    }
+  ]
+}

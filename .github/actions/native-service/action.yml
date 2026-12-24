@@ -1,0 +1,20 @@
+name: Build Linux physics service
+description: Build the locked native executable with the MuJoCo runtime used by simulation checks
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - shell: bash
+      run: |
+        python -m pip install mujoco==4.1.0
+        lib=$(python -c "import mujoco,pathlib;print(pathlib.Path(mujoco.__file__).parent/'libmujoco.so.4.1.0')")
+        mkdir -p /tmp/forma-mujoco
+        ln -s "$lib" /tmp/forma-mujoco/libmujoco.so
+        ln -s "$lib" /tmp/forma-mujoco/libmujoco.so.4.1.0
+        export MUJOCO_DYNAMIC_LINK_DIR=/tmp/forma-mujoco
+        export LD_LIBRARY_PATH="/tmp/forma-mujoco${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+        echo "MUJOCO_DYNAMIC_LINK_DIR=$MUJOCO_DYNAMIC_LINK_DIR" >> "$GITHUB_ENV"
+        echo "LD_LIBRARY_PATH=$LD_LIBRARY_PATH" >> "$GITHUB_ENV"
+        cargo build --locked --release -p forma-service --features mujoco

@@ -1,6 +1,10 @@
 //! Single-owner machine execution. Physics bindings only exchange controls and observations.
+mod checkpoint;
+mod cycle;
+mod motion;
 pub mod stream;
 use crate::Error;
+pub use checkpoint::DwellCheckpoint;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -11,6 +15,8 @@ type Map = BTreeMap<String, f64>;
 pub trait Physics {
     /// Advance exactly one model timestep using complete axis controls.
     fn step(&mut self, controls: &Map) -> Result<Feedback, Error>;
+    /// Reuse storage only after a replacement sample has been accepted.
+    fn recycle(&mut self, _previous: Feedback) {}
 }
 /// Observed state from the physics engine; never commanded positions.
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -393,6 +399,8 @@ pub struct Execution {
     clearances: Vec<(String, Clearance)>,
     recovery: Option<Value>,
     limits: Value,
+    motion: motion::Motion,
+    cycle: Option<cycle::Cycle>,
     interactive: Option<Interactive>,
     actions: Vec<(Action, Map)>,
     axes: Vec<Axis>,
@@ -925,6 +933,8 @@ impl Execution {
             clearances,
             recovery: None,
             limits: config["physical_limits"].clone(),
+            motion: motion::Motion::compile(config)?,
+            cycle: None,
             interactive,
             axes,
             actions,
@@ -1204,6 +1214,10 @@ impl Execution {
         self.release = None;
         self.closure_measurements = None;
         let (action, targets) = &self.actions[self.current];
+        if let Some(cycle) = &self.cycle {
+            self.duration = 360. / f64::from(cycle.rate);
+            return;
+        }
         self.duration = targets
             .iter()
             .map(|(id, v)| {
@@ -1256,7 +1270,7 @@ impl Execution {
         {
             return Err(fail("Incomplete or nonfinite physics feedback"));
         }
-        Ok(())
+        self.motion.check(&self.axes, f)
     }
     /// Start or resume. Completed and faulted runs require a new instance.
     pub fn start(&mut self) -> Result<(), Error> {
@@ -1754,6 +1768,10 @@ impl Execution {
                         }
                     }
                 }
+                if self.cycle.is_some() {
+                    self.next_stroke();
+                    return Ok(());
+                }
                 self.receipts.push(json!({"action_id":action.action_id,"status":"completed","time_s":self.feedback.time_s,"positions":self.feedback.positions,"observations":self.feedback.observations,"dwell_s":self.feedback.time_s-since,"contact_object":self.contact_candidate}));
                 self.current += 1;
                 if self.current == self.actions.len() {
@@ -2067,10 +2085,11 @@ impl Execution {
                 return Err(error);
             }
         };
-        self.accept_sample(feedback)
+        physics.recycle(self.accept_sample(feedback)?);
+        Ok(())
     }
 
-    fn accept_sample(&mut self, feedback: Feedback) -> Result<(), Error> {
+    fn accept_sample(&mut self, feedback: Feedback) -> Result<Feedback, Error> {
         let validation = self.validate_feedback(&feedback);
         // Diagnostic measurements only; rejected samples never become authoritative state.
         if self.status == "running" {
@@ -2127,6 +2146,8 @@ impl Execution {
                 "Physical penetration limit exceeded" => "penetration_limit",
                 "Native joint excursion limit exceeded" => "joint_excursion_limit",
                 "Incomplete or nonfinite physics feedback" => "invalid_feedback",
+                msg if msg.starts_with("Motion axis ") => "axis_envelope",
+                msg if msg.starts_with("Motion projection ") => "projection_envelope",
                 _ => "engine_or_validation_fault",
             };
             self.record_fault(code, &error, Some(&feedback));
@@ -2137,14 +2158,14 @@ impl Execution {
             self.record_fault("physics_clock", &error, Some(&feedback));
             return Err(error);
         }
-        self.feedback = feedback;
+        let previous = std::mem::replace(&mut self.feedback, feedback);
         // Refresh evidence from the accepted sample without applying a second control step.
         self.maintain_grasp(false);
         // A validated physics step changes observable state.
         if let Some(session) = self.interactive.as_mut() {
             session.revision = session.revision.saturating_add(1);
         }
-        Ok(())
+        Ok(previous)
     }
     /// Advance idle physics for a bounded interval while retaining current actuator controls.
     /// Each step uses the same feedback validation and revision updates as an action.

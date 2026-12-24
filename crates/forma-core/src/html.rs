@@ -94,7 +94,9 @@ pub fn live_manifest(
         "{:x}",
         Sha256::digest(serde_json::to_vec(&hashes).map_err(|_| invalid("files"))?)
     );
-    Ok(
-        json!({"format":"forma.html.experimental","version":1,"mode":"live","machine":task["machine_id"],"source_sha256":digest,"files":hashes,"runtime":runtime,"initial_axes":positions,"units":units,"timestep_s":dt,"seed":null,"requires":["WebAssembly","ES modules","blob URLs"],"recording":null}),
-    )
+    let mut manifest = json!({"format":"forma.html.experimental","version":1,"mode":"live","machine":task["machine_id"],"source_sha256":digest,"files":hashes,"runtime":runtime,"initial_axes":positions,"units":units,"timestep_s":dt,"seed":null,"requires":["WebAssembly","ES modules","blob URLs"],"recording":null});
+    if let Some(source) = cfg.get("cad_source_sha256") {
+        manifest["cad_source_sha256"] = source.clone();
+    }
+    Ok(manifest)
 }

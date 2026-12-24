@@ -5,7 +5,9 @@ self.onmessage=async({data})=>{
  try {
   if(data.command==='load'){
    if(runtime)throw Error('One runtime per worker');
-   runtime=await openRuntime(data.files,data.packagePath,data.taskPath);last=performance.now();
+   runtime=await openRuntime(data.files,data.packagePath,data.taskPath,
+     data.forma?{module_or_path:data.forma}:undefined,undefined,undefined,
+     data.mujoco?{wasmBinary:data.mujoco,locateFile:path=>path}:undefined);last=performance.now();
    self.postMessage({model:runtime.model,engineVersion:runtime.engineVersion,snapshot:runtime.snapshot(),frame:runtime.frame()});
    timer=setInterval(()=>{const now=performance.now();try{runtime.advance(Math.min((now-last)/1000,.1));}catch(error){self.postMessage({error:String(error)});}last=now;
     if(now-sent>=1000/60){self.postMessage({snapshot:runtime.snapshot(),frame:runtime.frame()});sent=now;}

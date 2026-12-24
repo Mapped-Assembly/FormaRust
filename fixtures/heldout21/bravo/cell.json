@@ -1,0 +1,44 @@
+{
+  "axes": {
+    "load_tray": [40, 100],
+    "load_leaflet": [40, 100],
+    "upper_lock": [35, 100],
+    "lower_lock": [35, 100]
+  },
+  "units": {
+    "sample": "sample_tray",
+    "insert": "leaflet_pack",
+    "open_keeper": "keeper"
+  },
+  "goal": {"secured_sample": 1, "packed_insert": 1},
+  "capabilities": [
+    {
+      "axis": "load_tray", "machine": "tray_loader", "stroke": 35.5,
+      "inputs": {"sample": 1}, "outputs": {"seated_sample": 1}, "tools": {"open_keeper": 1},
+      "contact": ["sample_face", "tray"],
+      "during": [["sample_face", "tray", 1], ["tray", "datum", 1], ["body:sample_tray:x_mm", 29, 31]],
+      "after": [["body:sample_tray:x_mm", 29, 31]]
+    },
+    {
+      "axis": "load_leaflet", "machine": "insert_loader", "stroke": 38.5,
+      "inputs": {"insert": 1}, "outputs": {"packed_insert": 1}, "tools": {"open_keeper": 1},
+      "contact": ["paper_face", "leaflets"],
+      "during": [["paper_face", "leaflets", 1], ["leaflets", "datum", 1], ["body:leaflet_pack:x_mm", 32, 34]],
+      "after": [["body:leaflet_pack:x_mm", 32, 34]]
+    },
+    {
+      "axis": "upper_lock", "machine": "upper_indexer", "stroke": 31.5,
+      "inputs": {"open_keeper": 1, "seated_sample": 1}, "outputs": {"secured_sample": 1}, "tools": {},
+      "contact": ["upper_face", "datum"],
+      "during": [["upper_face", "datum", 1], ["datum", "index_stop", 1], ["body:keeper:y_mm", 25, 27]],
+      "after": [["body:keeper:y_mm", 25, 27], ["body:sample_tray:x_mm", 29, 31]]
+    },
+    {
+      "axis": "lower_lock", "machine": "lower_indexer", "stroke": 31.5,
+      "inputs": {"open_keeper": 1, "seated_sample": 1}, "outputs": {"secured_sample": 1}, "tools": {},
+      "contact": ["lower_face", "datum"],
+      "during": [["lower_face", "datum", 1], ["datum", "index_stop", 1], ["body:keeper:y_mm", 25, 27]],
+      "after": [["body:keeper:y_mm", 25, 27], ["body:sample_tray:x_mm", 29, 31]]
+    }
+  ]
+}
