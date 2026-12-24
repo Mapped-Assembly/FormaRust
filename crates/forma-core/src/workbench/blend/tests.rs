@@ -27,6 +27,7 @@ fn closed_sewn_rims_corners_and_rails() {
         "terrace",
         "fork",
         "linked-forks",
+        "fork-chain",
         "bowed-bridge",
         "return-fold",
         "warped-fold",
@@ -106,6 +107,7 @@ fn closed_sewn_rims_corners_and_rails() {
                     | "duo"
                     | "fork"
                     | "linked-forks"
+                    | "fork-chain"
                     | "bowed-bridge"
                     | "rational-fork"
                     | "cubic-fork"
@@ -834,6 +836,7 @@ fn linked_and_folded_radius_edits_are_atomic() {
         ("warped-fold", 1, 2),
         ("multispan-fold", 1, 2),
         ("bowed-bridge", 7, 5),
+        ("fork-chain", 9, 7),
     ] {
         let mut doc = Design::default();
         let mut nodes = fixture(name);

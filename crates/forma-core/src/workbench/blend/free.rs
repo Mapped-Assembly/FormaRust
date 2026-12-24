@@ -94,11 +94,10 @@ impl Pair {
         };
         if frame.origin != other.origin
             || old.grid.is_some()
-            || old.linked.is_some()
             || frame.axes != other.axes
             || mode == Mode::Cut
             || (old.sign > 0.) != (mode == Mode::Union)
-            || old.faces.len() >= 5
+            || old.faces.len() >= if old.linked.is_some() { 10 } else { 5 }
             || old.lo[..2] != face.at(0., 0.)[..2]
             || old.hi[..2] != face.at(1., 1.)[..2]
         {
@@ -107,7 +106,7 @@ impl Pair {
         let mut p = old.as_ref().clone();
         p.faces.push(face.clone());
         p.ids.push(next.id);
-        if p.fork.take().is_some() {
+        if p.fork.take().is_some() || p.linked.take().is_some() {
             p.linked = Some(Box::new(fork::Linked::read(&p)?));
             return Some((p, frame.clone()));
         }
@@ -213,8 +212,8 @@ impl Pair {
     pub(super) fn is_fork(&self) -> bool {
         self.fork.is_some() || self.linked.is_some()
     }
-    pub(super) fn linked(&self) -> bool {
-        self.linked.is_some()
+    pub(super) fn junction_count(&self) -> Option<usize> {
+        self.linked.as_ref().map(|group| group.parts.len())
     }
     pub fn blend(&self, laws: &Laws) -> R<Shell> {
         if let Some(fork) = &self.fork {

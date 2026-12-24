@@ -90,7 +90,10 @@ impl Fold {
         {
             return Err("Expected ordered transverse stations on the return fold".into());
         }
-        if p.v.knots[p.v.degree+1..m].windows(p.v.degree).any(|w| w[0] == w[w.len()-1]) {
+        if p.v.knots[p.v.degree + 1..m]
+            .windows(p.v.degree)
+            .any(|w| w[0] == w[w.len() - 1])
+        {
             return Err("A transverse crease requires a separate junction".into());
         }
         let last = p.net.last().unwrap();
@@ -127,14 +130,14 @@ impl Fold {
     // Contract the transverse basis in homogeneous coordinates. The
     // remaining U control polygon is still rational.
     fn transverse(row: &[Pole], basis: &[f64]) -> Pole {
-        let mut position = [0.;3];
+        let mut position = [0.; 3];
         let mut weight = 0.;
-        for (&q,&b) in row.iter().zip(basis) {
-            let w = q[3]*b;
-            position = add(position,mul(xyz(q),w));
+        for (&q, &b) in row.iter().zip(basis) {
+            let w = q[3] * b;
+            position = add(position, mul(xyz(q), w));
             weight += w;
         }
-        pole(mul(position,1./weight),weight)
+        pole(mul(position, 1. / weight), weight)
     }
 
     fn station(p: &Patch, t: f64, width: f64) -> R<Self> {
@@ -184,7 +187,9 @@ impl Fold {
                 if let Some(chart) = &self.chart {
                     let rail = &chart.net[(i + 1) * chart.u.degree];
                     let points: Vec<_> = (0..=32)
-                        .map(|k| s.world(xyz(Self::transverse(rail, &chart.v.basis(k as f64 / 32.)))))
+                        .map(|k| {
+                            s.world(xyz(Self::transverse(rail, &chart.v.basis(k as f64 / 32.))))
+                        })
                         .collect();
                     picks.push(NETWORK, format!("fold/sheet/{:?}", self.turns), &points);
                     continue;
@@ -251,39 +256,41 @@ impl Fold {
     fn sheet(&self, p: &Patch, radius: f64, law: Option<&NetworkRadii>) -> R<Shell> {
         // Refine all strips together. A change in the crease sequence would
         // invalidate both the selection and the correspondence of the rows.
-        let intervals: Vec<_> = p.v.knots.windows(2).filter(|w| w[0]<w[1]).collect();
+        let intervals: Vec<_> = p.v.knots.windows(2).filter(|w| w[0] < w[1]).collect();
         for count in [1, 2, 4, 8, 16] {
             let mut shell = Shell::default();
             let mut error = 0_f64;
             for interval in &intervals {
-            for span in 0..count {
-                let mut rows = vec![];
-                for k in 0..=12 {
-                    let f = (span * 12 + k) as f64 / (count * 12) as f64;
-                    let t = interval[0]*(1.-f)+interval[1]*f;
-                    let section = Self::station(p, t, self.width)?;
-                    if section.turns != self.turns {
-                        return Err("Fold crease changes sign or vanishes along the sheet".into());
+                for span in 0..count {
+                    let mut rows = vec![];
+                    for k in 0..=12 {
+                        let f = (span * 12 + k) as f64 / (count * 12) as f64;
+                        let t = interval[0] * (1. - f) + interval[1] * f;
+                        let section = Self::station(p, t, self.width)?;
+                        if section.turns != self.turns {
+                            return Err(
+                                "Fold crease changes sign or vanishes along the sheet".into()
+                            );
+                        }
+                        let profile = section.profile(radius, law)?;
+                        if span == 0 && k == 0 && interval[0] == 0. {
+                            shell.plane(profile.clone(), mul(BASIS[1], -1.));
+                        }
+                        if span + 1 == count && k == 12 && interval[1] == 1. {
+                            shell.plane(profile.clone(), BASIS[1]);
+                        }
+                        rows.push(
+                            profile
+                                .into_iter()
+                                .map(|rail| {
+                                    let chord = sub(xyz(*rail.last().unwrap()), xyz(rail[0]));
+                                    (rail, cross(chord, BASIS[1]))
+                                })
+                                .collect(),
+                        );
                     }
-                    let profile = section.profile(radius, law)?;
-                    if span == 0 && k == 0 && interval[0] == 0. {
-                        shell.plane(profile.clone(), mul(BASIS[1], -1.));
-                    }
-                    if span + 1 == count && k == 12 && interval[1] == 1. {
-                        shell.plane(profile.clone(), BASIS[1]);
-                    }
-                    rows.push(
-                        profile
-                            .into_iter()
-                            .map(|rail| {
-                                let chord = sub(xyz(*rail.last().unwrap()), xyz(rail[0]));
-                                (rail, cross(chord, BASIS[1]))
-                            })
-                            .collect(),
-                    );
+                    error = error.max(fit::strip(&mut shell, &rows)?);
                 }
-                error = error.max(fit::strip(&mut shell, &rows)?);
-            }
             }
             if error < 1e-9 {
                 return Ok(shell);
