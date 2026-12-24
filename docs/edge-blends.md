@@ -288,7 +288,11 @@ For a fork, `network_radii.vertices` contains one ball radius and
 footprint counterclockwise from minimum X and Y, skipping uncut sides.
 The Studio controls identify each arm by the incident roof IDs.
 The rational-fork fixture uses R1.2 at the ball and R0.85, R1.45 and
-R1.85 at the walls.
+R1.85 at the walls. The cubic-fork fixture adds a weighted cubic
+surface with an interior knot at 0.45. For heavily subdivided forks
+the mesh exporter estimates the cost of all patches, spheres and walls
+before choosing a common sample count for degree-six seams. This only
+affects display tessellation. The STEP surface uses all fitted poles.
 
 The solver uses the original NURBS height and gradient at each contact.
 It intersects three tangent planes to find the triple point and repeats

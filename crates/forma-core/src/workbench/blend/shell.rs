@@ -212,11 +212,37 @@ impl Shell {
             matches!(&f.support, Support::Patch(s) if s.net.len() == 2 && s.net[0].len() == 7)
                 && f.edges.iter().any(|e| e.len() == 3)
         });
+        // Refining both directions of a roof fan multiplies its patch
+        // count. Reserve the sphere and wall triangles first. Every
+        // degree-six boundary must use the same number of samples.
+        let mut span_steps = 8;
+        if compact && fitted {
+            let budget = |k: usize| {
+                let count = |n| match n {
+                    2 => 1,
+                    4 => 4,
+                    7 => k,
+                    _ => 8,
+                };
+                self.0
+                    .iter()
+                    .map(|piece| match &piece.support {
+                        Support::Sphere { .. } => piece.edges.len() * 8 * 5,
+                        Support::Plane(_) => piece.edges.iter().map(|e| count(e.len())).sum(),
+                        Support::Patch(p) => 2 * count(p.net.len()) * count(p.net[0].len()),
+                    })
+                    .sum::<usize>()
+            };
+            while span_steps > 4 && budget(span_steps) > 20_000 {
+                span_steps -= 1;
+            }
+        }
         let subdivisions = |n| {
             if compact {
                 return match n {
                     2 => 1,
                     4 => 4,
+                    7 => span_steps,
                     _ => 8,
                 };
             }

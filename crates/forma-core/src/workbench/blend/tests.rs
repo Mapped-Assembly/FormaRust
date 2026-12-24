@@ -27,6 +27,7 @@ fn closed_sewn_rims_corners_and_rails() {
         "terrace",
         "fork",
         "rational-fork",
+        "cubic-fork",
         "skew-notch",
         "skew-plinth",
         "notch",
@@ -100,6 +101,7 @@ fn closed_sewn_rims_corners_and_rails() {
                     | "duo"
                     | "fork"
                     | "rational-fork"
+                    | "cubic-fork"
                     | "skew-notch"
                     | "skew-plinth"
                     | "notch"

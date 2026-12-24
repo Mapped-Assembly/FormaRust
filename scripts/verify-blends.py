@@ -12,7 +12,7 @@ from typing import Any
 from playwright.sync_api import Page, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1] / "fixtures" / "blends178"
-CASES = ("skew-notch", "skew-plinth", "rational-fork", "fork", "notch", "plinth", "cross-crest", "cross-valley", "terrace", "duo", "three-roofs", "tapered-l", "mixed", "pyramid", "boss", "variable", "bore", "junction", "corner", "rail",
+CASES = ("cubic-fork", "skew-notch", "skew-plinth", "rational-fork", "fork", "notch", "plinth", "cross-crest", "cross-valley", "terrace", "duo", "three-roofs", "tapered-l", "mixed", "pyramid", "boss", "variable", "bore", "junction", "corner", "rail",
          "oblique", "ring-chain", "rail-chain", "ridge", "valley",
          "network", "crown", "trough", "tee", "cross", "passage",
          "equal-tee", "equal-cross", "reentrant", "asymmetric", "loop", "split", "angled-tee")
@@ -96,7 +96,7 @@ def exercise(html: Path, native: Path, cases: tuple[str, ...] = CASES) -> dict[s
                 page.fill('[data-field="/feature/radius"]', str(feature["radius"]))
                 if "network_radii" in feature:
                     page.check("#wb-variable")
-                    if name == "rational-fork":
+                    if name in ("rational-fork", "cubic-fork"):
                         page.check("#wb-fork-arms")
                     # Populate the whole law through Studio's number inputs.
                     # Bubble once so a 100-field network needs one redraw.
