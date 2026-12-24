@@ -216,6 +216,7 @@ impl Loft {
         }
         let mut planes: Vec<(P, f64)> = vec![];
         let mut points: Vec<(P, u32)> = vec![];
+        let mut bounds = Vec::new();
         for face in mesh {
             let n = normal(face);
             if !norm(n).is_finite() {
@@ -229,6 +230,17 @@ impl Loft {
                     planes.push((n, h));
                     planes.len() - 1
                 });
+            // A support plane extends beyond its panel. Bound distance to
+            // each finite panel by both its plane and its enclosing box.
+            let mut lo = face[0];
+            let mut hi = face[0];
+            for q in face {
+                for k in 0..3 {
+                    lo[k] = lo[k].min(q[k]);
+                    hi[k] = hi[k].max(q[k]);
+                }
+            }
+            bounds.push((i, lo, hi));
             if i >= 32 {
                 return None;
             }
@@ -249,9 +261,12 @@ impl Loft {
         }
         let mut clearance = f64::INFINITY;
         for &(p, m) in &points {
-            for (i, &(n, h)) in planes.iter().enumerate() {
+            for &(i, lo, hi) in &bounds {
                 if m & (1 << i) == 0 {
-                    clearance = clearance.min((dot(n, p) - h).abs())
+                    let (n, h) = planes[i];
+                    let closest = std::array::from_fn(|k| p[k].clamp(lo[k], hi[k]));
+                    let distance = (dot(n, p) - h).abs().max(norm(sub(p, closest)));
+                    clearance = clearance.min(distance)
                 }
             }
         }
@@ -411,7 +426,20 @@ impl network::Network {
             let ids: Vec<_> = (0..self.planes.len())
                 .filter(|i| mask & (1 << i) != 0)
                 .collect();
-            if ids.len() == 4 && inner.len() == 1 {
+            // Carry the bisector seam through a trivalent end too when
+            // the other end of this valley has a split cap.
+            if inner.len() == 1
+                && (ids.len() == 4
+                    || (ids.len() == 3
+                        && graph.inside.iter().any(|edge| {
+                            edge.contains(&id)
+                                && edge.iter().any(|&v| {
+                                    graph.masks[v].count_ones() == 4
+                                        && graph.inside.iter().filter(|e| e.contains(&v)).count()
+                                            == 1
+                                })
+                        })))
+            {
                 self.split_cap(id, inner[0], law, shell, faces, &mut centers[id])
                     .map_err(|e| error(&e))?;
                 carriers.insert((id, inner[0]));
@@ -686,7 +714,7 @@ impl network::Network {
         };
         let (c, d) = (cap(a)?, cap(b)?);
         let ridge = 1 << c | 1 << d;
-        if c == d || !incident.contains_key(&ridge) {
+        if (c == d && incident.len() != 3) || (c != d && !incident.contains_key(&ridge)) {
             return Err(bad.into());
         }
         let [x, y, z, w] = [a, b, c, d].map(|i| self.planes[i].0);
@@ -738,9 +766,11 @@ impl network::Network {
             shell.collar(rim[0].clone(), arc, add(u, v))?;
             shell.patch(rim.into(), add(unit(add(u, v)), n));
         }
-        shell.spherical_corner(ball, [mid, z, w], r);
+        if c != d {
+            shell.spherical_corner(ball, [mid, z, w], r);
+            centers.insert(ridge, ball);
+        }
         centers.insert(pair, center);
-        centers.insert(ridge, ball);
         centers.insert(1 << a | 1 << c, start);
         centers.insert(1 << b | 1 << d, end);
         Ok(())

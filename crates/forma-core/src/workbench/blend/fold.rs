@@ -97,7 +97,7 @@ impl Fold {
             return Err("A transverse crease requires a separate junction".into());
         }
         let last = p.net.last().unwrap();
-        for (i, row) in p.net.iter().enumerate() {
+        for row in &p.net {
             for (j, &[x, y, z, w]) in row.iter().enumerate() {
                 // Equal relative column weights keep each V station planar.
                 if y != p.net[0][j][1]
@@ -107,11 +107,8 @@ impl Fold {
                     || last[j][0] <= p.net[0][j][0]
                     || x < p.net[0][j][0]
                     || x > last[j][0]
-                    || (i > 0 && z <= p.net[i - 1][j][2])
                 {
-                    return Err(
-                        "Expected height-ordered fold sections with common Y stations".into(),
-                    );
+                    return Err("Expected bounded fold sections with common Y stations".into());
                 }
             }
         }
@@ -156,6 +153,9 @@ impl Fold {
             .step_by(d)
             .map(|rows| rows.iter().map(|r| Self::transverse(r, &basis)).collect())
             .collect();
+        if !simple(&spans) {
+            return Err(BAD.into());
+        }
         let turns = spans
             .windows(2)
             .map(|w| {
@@ -241,10 +241,12 @@ impl Fold {
         }
         let a = xyz(profile[0][0]);
         let b = xyz(*profile.last().unwrap().last().unwrap());
-        if profile.iter().any(|e| {
-            e.windows(2).any(|w| w[0][2] >= w[1][2])
-                || e.iter().any(|q| q[0] < a[0] - EPS || q[0] > b[0] + EPS)
-        }) {
+        if !simple(&profile)
+            || profile.iter().any(|e| {
+                e.iter()
+                    .any(|q| q[2] <= EPS || q[0] < a[0] - EPS || q[0] > b[0] + EPS)
+            })
+        {
             return Err(BAD.into());
         }
         let lo = [a[0], a[1], 0.];
@@ -319,4 +321,88 @@ impl Fold {
         shell.plane(back, BASIS[1]);
         Ok(shell)
     }
+}
+
+// Intersect the half-lines dx*s + sign*dz > 0 for every control
+// segment. Positive rational weights preserve strict projected order.
+fn ordered<'a>(pairs: impl Iterator<Item = (&'a Pole, &'a Pole)>) -> bool {
+    let mut ranges = [(f64::NEG_INFINITY, f64::INFINITY); 2];
+    for (a, b) in pairs {
+        let [dx, _, dz] = sub(xyz(*b), xyz(*a));
+        if !dx.is_finite() || !dz.is_finite() {
+            return false;
+        }
+        for ((lo, hi), sign) in ranges.iter_mut().zip([1., -1.]) {
+            let need = EPS - sign * dz;
+            if dx > 0. {
+                *lo = lo.max(need / dx);
+            } else if dx < 0. {
+                *hi = hi.min(need / dx);
+            } else if need >= 0. {
+                *lo = *hi;
+            }
+        }
+    }
+    ranges.iter().any(|(lo, hi)| lo < hi)
+}
+
+// Positive-weight Bezier curves stay in their control hulls. Every
+// contiguous subchain with a strict projection is simple. When a return
+// loses that projection, certify separation from earlier spans by boxes.
+fn simple(spans: &[Rail]) -> bool {
+    if separated(spans) {
+        return true;
+    }
+    if spans.len() > 64 {
+        return false;
+    }
+    let refined: Vec<_> = spans
+        .iter()
+        .flat_map(|edge| {
+            let (a, b) = split(edge, 0.5);
+            [a, b]
+        })
+        .collect();
+    separated(&refined)
+}
+
+fn separated(spans: &[Rail]) -> bool {
+    let monotone =
+        |chain: &[Rail]| ordered(chain.iter().flat_map(|e| e.iter().zip(e.iter().skip(1))));
+    if monotone(spans) {
+        return true;
+    }
+    if spans.len() > 128 {
+        return false;
+    }
+    let bounds: Vec<_> = spans
+        .iter()
+        .map(|e| {
+            [0, 2].map(|k| {
+                e.iter()
+                    .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), q| {
+                        (lo.min(q[k]), hi.max(q[k]))
+                    })
+            })
+        })
+        .collect();
+    for (i, span) in spans.iter().enumerate() {
+        if !monotone(std::slice::from_ref(span)) {
+            return false;
+        }
+        for j in (0..i).rev() {
+            if monotone(&spans[j..=i]) {
+                continue;
+            }
+            if j + 1 == i
+                || !bounds[i]
+                    .iter()
+                    .zip(bounds[j])
+                    .any(|(&(a, b), (c, d))| b + EPS < c || d + EPS < a)
+            {
+                return false;
+            }
+        }
+    }
+    true
 }

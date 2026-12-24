@@ -338,12 +338,9 @@ pub(super) fn build(
     {
         let mut laws = Laws::from([(index, [r, end])]);
         if let Some(law) = network_radii {
-            if let Some(count) = p.junction_count() {
-                if law.edges.len() != 2 * count + 1 || law.vertices.len() != count {
-                    return Err(format!(
-                        "Expected {} arms and {count} junctions",
-                        2 * count + 1
-                    ));
+            if let Some((count, edges)) = p.junction_counts() {
+                if law.edges.len() != edges || law.vertices.len() != count {
+                    return Err(format!("Expected {edges} arms and {count} junctions"));
                 }
                 for &value in law.edges.iter().chain(&law.vertices) {
                     positive(value)?;

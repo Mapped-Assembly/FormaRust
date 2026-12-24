@@ -461,7 +461,7 @@ impl Network {
                 carriers.contains(&(id, pair)) && self.mask(self.vertices[id]).count_ones() == 4
             };
             if inward && (split(u) || split(v)) {
-                if !split(u) || !split(v) {
+                if !carriers.contains(&(u, pair)) || !carriers.contains(&(v, pair)) {
                     return Err(err("Valley requires matching split caps"));
                 }
                 let mid = unit(add(a, b));

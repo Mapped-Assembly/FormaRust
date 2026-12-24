@@ -64,6 +64,19 @@ def bridge(name: str, faces: list[Surface]) -> None:
         radii.append(a.Distance(b) * b.Distance(c) * c.Distance(a) / (2 * area))
     for expected in law["edges"]:
         assert min(abs(x - expected) for x in radii) < 1e-7
+    if name == "fork-ladder":
+        # Four exterior arms followed by seven bridges in row order.
+        # Several bridges lie in one plane, so match each by both its
+        # location and its independently measured circular radius.
+        sections = [(1, 0.), (2, -10.), (1, 0.), (2, -10.),
+                    (2, 10.), (1, 0.), (2, 10.)]
+        for (axis, station), expected in zip(sections, law["edges"][4:], strict=True):
+            joined = [(s, t) for (s, t), radius in zip(ends, radii, strict=True)
+                      if abs(radius - expected) < 1e-7
+                      and abs(s.Value(t, 0.5).Coord(axis) - station) < 1e-9]
+            assert len(joined) == 2
+            check_splice(*joined)
+        return
     stations = [-10., 10.] if name == "fork-chain" else [0.]
     for station in stations:
         joined = [(s, t) for s, t in ends if abs(s.Value(t, 0.5).Y() - station) < 1e-9]
@@ -125,7 +138,7 @@ def fold(name: str, faces: list[Surface]) -> None:
 
 
 if __name__ == "__main__":
-    for case in sys.argv[2:] or ["return-fold", "warped-fold", "linked-forks", "bowed-bridge", "fork-chain", "multispan-fold"]:
+    for case in sys.argv[2:] or ["return-fold", "warped-fold", "linked-forks", "bowed-bridge", "fork-chain", "fork-ladder", "multispan-fold"]:
         print(case, flush=True)
         surfaces = read(Path(sys.argv[1]) / f"{case}.step")
         if case.endswith("-fold"):

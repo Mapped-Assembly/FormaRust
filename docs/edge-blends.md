@@ -394,13 +394,34 @@ checks do not certify arbitrary surfaces between stations.
   node and wall order, then N-1 bridge radii in increasing axis order.
   Each cell must have three visible roofs. This supports chains of up
   to eight triple points, subject to visibility, fit and mesh budgets.
+- In a rectangular arrangement of triple points, each cell has three
+  incident arms. The solver pairs internal walls by their two roof owners
+  and verifies reversed boundary curves and weights before sewing. A
+  closed loop has fewer independent radii than a chain with as many nodes.
+  Order junctions by row from low Y, then by increasing X. Specify exterior
+  arms first in junction order, walking each cell from its bottom edge
+  counterclockwise. Then specify bridges in junction order, left before
+  bottom at each cell. The regression `four_forks_close_a_loop` checks
+  four junctions, four exterior arms and four bridges across five roofs.
+  `fork-ladder.json` joins two loops with six triple points, including
+  two with three internal neighbors. It has four exterior arms and
+  seven bridges. Each intervening Boolean must retain a supported surface arrangement.
+  The solver searches up to 12 junctions on at most 10 roofs. Shared
+  trims still require stationary sections. Irregular layouts without
+  compatible rectangular cells are outside this path.
 - `return-fold.json` uses a rational profile extruded along Y. X reverses
   twice, so the profile cannot be evaluated as a single height over XY.
   Select 400000 and supply one edge radius per sharp crease in increasing
   U order, with an empty vertex list. Normal offsets locate both contacts.
   Homogeneous subdivision preserves the original spans and circular
-  inserts use rational quadratics. This path requires increasing Z
-  and full-multiplicity interior breaks along U.
+  inserts use rational quadratics. The profile can reverse in both X and Z.
+  At each evaluated station the solver checks the input and trimmed
+  spans for strict order along a common direction in the XZ plane.
+  Where a single projection fails, it checks local orders and separation
+  of nonadjacent control boxes, retrying with one midpoint subdivision.
+  The fallback checks up to 128 spans after subdivision. This remains a
+  sampled check along V.
+  Full-multiplicity interior breaks along U are still required.
 - `warped-fold.json` varies both crease positions and slopes over one
   transverse rational span. The Y controls and relative column weights
   must be common across the profile. Trim each station in its XZ plane
@@ -419,12 +440,17 @@ checks do not certify arbitrary surfaces between stations.
   sections and transverse tangents parallel to each incident generator.
   A second four-way case ends one valley against a pair of convex
   end planes at each end. Two rolling sections must meet on the same
-  sphere at the valley bisector. Incompatible cap pairs are rejected.
+  sphere at the valley bisector. The opposing end may be trivalent.
+  In that case both pieces share a single cap plane and the split
+  continues along the cylinder without adding a spherical ridge.
+  Incompatible cap pairs are rejected. Clearance uses the larger of
+  plane distance and distance to the enclosing box of each unrelated
+  finite panel, both conservative lower bounds on panel distance.
   Other mixed higher-valence sign patterns remain unsupported.
 
 Run `python -I scripts/check-folded-junctions.py target/blends178` after
 the exchange example, with cadquery-ocp, NumPy and SciPy installed.
-It measures the six folded and linked fixtures independently. The
+It measures the seven folded and linked fixtures independently. The
 four-way panel geometry is covered separately by Rust kernel tests.
 These cases do not establish support for arbitrary branch graphs or
 unrestricted folded surfaces.

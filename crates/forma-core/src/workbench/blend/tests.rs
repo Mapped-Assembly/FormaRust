@@ -963,3 +963,143 @@ fn paired_valley_caps_meet_two_convex_end_planes() {
         net.vertices.len()
     );
 }
+
+#[test]
+fn valley_with_three_and_four_way_ends() {
+    let ring = [
+        [-15., -15.],
+        [0., -20.],
+        [15., -15.],
+        [15., 15.],
+        [-15., 15.],
+    ];
+    let base = ring.map(|[x, y]| [x, y, 0.]);
+    let t = ring.map(|[x, y]| [x, y, 10. + 0.5 * f64::abs(x)]);
+    let m = [0., 15., 10.];
+    let mut mesh: Mesh = vec![base.into_iter().rev().collect()];
+    for i in 0..5 {
+        let j = (i + 1) % 5;
+        let mut face = vec![base[i], base[j], t[j]];
+        if i == 3 {
+            face.push(m);
+        }
+        face.push(t[i]);
+        mesh.push(face);
+    }
+    mesh.push(vec![t[0], t[1], m, t[4]]);
+    mesh.push(vec![t[1], t[2], t[3], m]);
+    let net = reflex::Loft::panels(&mesh).unwrap();
+    let mut law = NetworkRadii {
+        edges: (0..net.edges.len())
+            .map(|i| 0.7 + 0.005 * i as f64)
+            .collect(),
+        vertices: vec![0.4; net.vertices.len()],
+    };
+    let shell = net.mixed(&law).unwrap();
+    shell
+        .mesh(&Solid {
+            origin: [0.; 3],
+            axes: BASIS,
+            layers: vec![],
+        })
+        .unwrap();
+    law.edges.fill(30.);
+    assert!(net.mixed(&law).is_err());
+}
+
+#[test]
+fn fold_with_reversals_in_both_coordinates() {
+    let mut nodes = fixture("return-fold");
+    let net = &mut nodes[0]["feature"]["patch"]["net"];
+    for j in 0..2 {
+        net[1][j][2] = json!(7.);
+    }
+    let mut doc = Design::default();
+    load(&mut doc, nodes.clone()).unwrap();
+    let step = doc.step().unwrap();
+    load(&mut doc, nodes.clone()).unwrap();
+    assert_eq!(step, doc.step().unwrap());
+    for j in 0..2 {
+        nodes[0]["feature"]["patch"]["net"][3][j][2] = json!(9.);
+    }
+    assert!(load(&mut doc, nodes).is_err());
+    assert_eq!(step, doc.step().unwrap());
+}
+
+#[test]
+fn four_forks_close_a_loop() {
+    let mut nodes = fixture("fork-chain");
+    for (i, dx, dy, h) in [
+        (3, 0., 0., 40.),
+        (1, 0.45, 0., 34.),
+        (0, 0., 0.3, 36.),
+        (5, -0.45, 0., 34.),
+        (7, 0., -0.3, 36.),
+    ] {
+        for row in nodes[i]["feature"]["patch"]["net"].as_array_mut().unwrap() {
+            for q in row.as_array_mut().unwrap() {
+                let (x, y) = (q[0].as_f64().unwrap(), q[1].as_f64().unwrap());
+                // Common quadratic crown keeps each splice stationary.
+                let crown = |v: f64| if v == 0. { 1. } else { 0. };
+                q[2] = json!(h + crown(x) + crown(y) + dx * x + dy * y);
+            }
+        }
+    }
+    nodes[9]["feature"]["network_radii"] =
+        json!({"edges":[0.65,0.8,0.92,0.95,0.83,0.79,0.87,0.72],"vertices":[0.7,0.9,0.75,0.81]});
+    let mut doc = Design::default();
+    load(&mut doc, nodes.clone()).unwrap();
+    let key = binding(&doc);
+    let before = doc.step().unwrap();
+    nodes[9]["feature"]["network_radii"]["edges"][7] = json!(0.87);
+    load(&mut doc, nodes.clone()).unwrap();
+    assert_eq!(binding(&doc), key);
+    let edited = doc.step().unwrap();
+    assert_ne!(edited, before);
+    let mut reopened = Design::default();
+    load(&mut reopened, saved(&doc)).unwrap();
+    assert_eq!(reopened.step().unwrap(), edited);
+    nodes[9]["feature"]["network_radii"]["edges"]
+        .as_array_mut()
+        .unwrap()
+        .pop();
+    assert!(load(&mut doc, nodes).is_err());
+    assert_eq!(doc.step().unwrap(), edited);
+}
+
+#[test]
+fn separated_fold_spans_have_no_global_projection() {
+    let mut nodes = fixture("return-fold");
+    for (i, z) in [8., 10., 12., 17., 26., 17., 14.].into_iter().enumerate() {
+        for j in 0..2 {
+            nodes[0]["feature"]["patch"]["net"][i][j][2] = json!(z);
+        }
+    }
+    nodes[1]["feature"]["network_radii"]["edges"] = json!([0.35, 0.3]);
+    let mut doc = Design::default();
+    load(&mut doc, nodes.clone()).unwrap();
+    let step = doc.step().unwrap();
+    // The final span now crosses the first one.
+    for j in 0..2 {
+        nodes[0]["feature"]["patch"]["net"][5][j][0] = json!(15.);
+        nodes[0]["feature"]["patch"]["net"][5][j][2] = json!(1.);
+        nodes[0]["feature"]["patch"]["net"][6][j][2] = json!(2.);
+    }
+    assert!(load(&mut doc, nodes).is_err());
+    assert_eq!(doc.step().unwrap(), step);
+}
+
+#[test]
+fn two_branches_link_six_forks() {
+    let mut doc = Design::default();
+    let nodes = fixture("fork-ladder");
+    for n in [5, 7, 9, 11] {
+        let mut subset = nodes.as_array().unwrap()[..n].to_vec();
+        subset.push(
+            json!({"id":n+1,"feature":{"kind":"fillet","corner":600000,"body":n,"radius":0.5}}),
+        );
+        load(&mut doc, json!(subset)).unwrap_or_else(|e| panic!("node {n}: {e}"));
+    }
+    load(&mut doc, nodes).unwrap();
+    doc.step().unwrap();
+}

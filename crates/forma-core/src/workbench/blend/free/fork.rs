@@ -446,13 +446,17 @@ fn quadratic_station(face: &Patch, axis: usize, mid: f64) -> bool {
     })
 }
 
-// Split a chain of triple points across common transverse sections.
+// Partition triple points into cells and pair their shared walls.
 // The two shared roofs must be stationary at the partition so that
 // the circular sections have the same tangent plane at the splice.
 #[derive(Clone)]
 pub(super) struct Linked {
     axis: usize,
     pub(super) parts: Vec<Pair>,
+    // Each internal wall is paired once, including walls without a trim.
+    walls: Vec<(usize, usize, usize)>,
+    arms: Vec<[usize; 4]>,
+    pub(super) edge_count: usize,
 }
 
 impl Linked {
@@ -478,7 +482,7 @@ impl Linked {
                 }
             }
         }
-        if nodes.len() + 2 != p.faces.len() {
+        if !(2..=12).contains(&nodes.len()) {
             return None;
         }
         for axis in 0..2 {
@@ -500,38 +504,82 @@ impl Linked {
                 return Some(link);
             }
         }
+        // Try a two-dimensional arrangement. A cell can connect to
+        // three neighbors and cycles need no artificial terminal arm.
+        for cols in 2..=nodes.len() / 2 {
+            if !nodes.len().is_multiple_of(cols) {
+                continue;
+            }
+            nodes.sort_by(|a, b| a.0[1].total_cmp(&b.0[1]));
+            for row in nodes.chunks_mut(cols) {
+                row.sort_by(|a, b| a.0[0].total_cmp(&b.0[0]));
+            }
+            let cuts = |axis: usize, count: usize| {
+                let mut cuts = vec![p.lo[axis]];
+                for k in 1..count {
+                    let mut low = f64::NEG_INFINITY;
+                    let mut high = f64::INFINITY;
+                    for (i, (q, _)) in nodes.iter().enumerate() {
+                        if [i % cols, i / cols][axis] < k {
+                            low = low.max(q[axis]);
+                        } else {
+                            high = high.min(q[axis]);
+                        }
+                    }
+                    cuts.push((low + high) * 0.5);
+                }
+                cuts.push(p.hi[axis]);
+                cuts
+            };
+            if let Some(link) =
+                Self::cells(p, 2, &nodes, &cuts(0, cols), &cuts(1, nodes.len() / cols))
+            {
+                return Some(link);
+            }
+        }
         None
     }
 
     fn partition(p: &Pair, axis: usize, nodes: &[(P, [usize; 3])], cuts: &[f64]) -> Option<Self> {
+        if axis == 0 {
+            Self::cells(p, axis, nodes, cuts, &[p.lo[1], p.hi[1]])
+        } else {
+            Self::cells(p, axis, nodes, &[p.lo[0], p.hi[0]], cuts)
+        }
+    }
+
+    fn cells(
+        p: &Pair,
+        axis: usize,
+        nodes: &[(P, [usize; 3])],
+        xs: &[f64],
+        ys: &[f64],
+    ) -> Option<Self> {
+        let cols = xs.len() - 1;
         let mut parts = vec![];
+        let mut walls = vec![];
         for (index, &(node, ids)) in nodes.iter().enumerate() {
             let mut part = p.clone();
-            part.lo[axis] = cuts[index];
-            part.hi[axis] = cuts[index + 1];
-            if node[axis] <= part.lo[axis] + EPS || node[axis] >= part.hi[axis] - EPS {
-                return None;
+            let col = index % cols;
+            let row = index / cols;
+            for (k, cut, i) in [(0, xs, col), (1, ys, row)] {
+                part.lo[k] = cut[i];
+                part.hi[k] = cut[i + 1];
+                if node[k] <= part.lo[k] + EPS || node[k] >= part.hi[k] - EPS {
+                    return None;
+                }
+            }
+            if col > 0 {
+                walls.push((index - 1, index, 0));
+            }
+            if row > 0 {
+                walls.push((index - cols, index, 1));
             }
             part.faces = ids.map(|i| p.faces[i].clone()).into();
             part.ids = ids.map(|i| p.ids[i]).into();
             let fork = Fork::read(&part)?;
             if norm(sub(fork.node, node)) > 1e-7 {
                 return None;
-            }
-            for (side, bound) in [part.lo[axis], part.hi[axis]].into_iter().enumerate() {
-                if index + side == 0 || index + side == nodes.len() {
-                    continue;
-                }
-                let edge = ([3, 0][axis] + side * 2) % 4;
-                let [a, b] = [fork.owners[edge], fork.owners[(edge + 1) % 4]];
-                let neighbor = nodes[index + 2 * side - 1].1;
-                if a == b
-                    || ![a, b].iter().all(|&i| {
-                        neighbor.contains(&ids[i]) && stationary(&part.faces[i], axis, bound)
-                    })
-                {
-                    return None;
-                }
             }
             // Reject a fourth graph becoming visible within this cell.
             for i in 0..=16 {
@@ -552,7 +600,54 @@ impl Linked {
             part.fork = Some(Box::new(fork));
             parts.push(part);
         }
-        Some(Self { axis, parts })
+        let mut arms = vec![[0; 4]; parts.len()];
+        let mut bridges = vec![];
+        for &(a, b, k) in &walls {
+            let i = 1 + k;
+            let j = (i + 2) % 4;
+            let owners = |cell: usize, edge: usize| {
+                let f = parts[cell].fork.as_ref().unwrap();
+                [f.owners[edge], f.owners[(edge + 1) % 4]]
+            };
+            let left = owners(a, i);
+            let right = owners(b, j);
+            if left.map(|v| parts[a].ids[v]) != [right[1], right[0]].map(|v| parts[b].ids[v]) {
+                return None;
+            }
+            if left[0] != left[1] {
+                if !left
+                    .iter()
+                    .all(|&v| stationary(&parts[a].faces[v], k, parts[a].hi[k]))
+                {
+                    return None;
+                }
+                arms[a][i] = usize::MAX;
+                arms[b][j] = usize::MAX;
+                bridges.push((a, i, b, j));
+            }
+        }
+        let mut edge_count = 0;
+        for (part, slots) in parts.iter().zip(&mut arms) {
+            let owners = part.fork.as_ref()?.owners;
+            for (i, slot) in slots.iter_mut().enumerate() {
+                if *slot == 0 && owners[i] != owners[(i + 1) % 4] {
+                    edge_count += 1;
+                    *slot = edge_count;
+                }
+            }
+        }
+        for (a, i, b, j) in bridges {
+            edge_count += 1;
+            arms[a][i] = edge_count;
+            arms[b][j] = edge_count;
+        }
+        Some(Self {
+            axis,
+            parts,
+            walls,
+            arms,
+            edge_count,
+        })
     }
 
     pub(super) fn targets(&self, p: &Pair, s: &Solid, picks: &mut Picks) {
@@ -561,7 +656,10 @@ impl Linked {
             .iter()
             .map(|part| part.fork.as_ref().unwrap().owners.map(|i| part.ids[i]))
             .collect();
-        let key = format!("free/linked/{}/{}/{ids:?}", p.sign, self.axis);
+        let mut key = format!("free/linked/{}/{}/{ids:?}", p.sign, self.axis);
+        if self.axis == 2 {
+            key.push_str(&format!("/{projection:?}", projection = self.arms));
+        }
         for part in &self.parts {
             for path in &part.fork.as_ref().unwrap().paths {
                 let points: Vec<_> = path.iter().map(|&q| s.world(q)).collect();
@@ -572,61 +670,60 @@ impl Linked {
 
     pub(super) fn blend(&self, laws: &Laws) -> R<Shell> {
         let mut shell = Shell::default();
-        let mut seam: Vec<Rail> = vec![];
-        let mut exit = 1;
+        let mut shells = vec![];
         for (side, part) in self.parts.iter().enumerate() {
             let fork = part.fork.as_ref().unwrap();
-            let count = self.parts.len();
+
             let mut local = Laws::new();
             if let Some(&[r, end]) = laws.get(&FREE) {
-                let ball = laws.get(&(FREE + 2 * count + 2 + side)).map_or(r, |v| v[0]);
+                let ball = laws
+                    .get(&(FREE + self.edge_count + 1 + side))
+                    .map_or(r, |v| v[0]);
                 local.insert(FREE, [ball, ball]);
                 for i in 0..4 {
                     if fork.owners[i] == fork.owners[(i + 1) % 4] {
                         continue;
                     }
-                    let k = if i == [1, 2][self.axis] && side + 1 < count {
-                        count + 3 + side
-                    } else if i == [3, 0][self.axis] && side > 0 {
-                        count + 2 + side
-                    } else {
-                        exit += 1;
-                        exit - 1
-                    };
+                    let k = self.arms[side][i];
                     let tip = laws.get(&(FREE + k)).map_or(end, |x| x[0]);
                     local.insert(FREE + local.len(), [ball, tip]);
                 }
             }
-            let mut half = fork.blend(&local, part)?;
+            shells.push(
+                fork.blend(&local, part)
+                    .map_err(|e| format!("Junction {}: {e}", side + 1))?,
+            );
+        }
+        for &(a, b, k) in &self.walls {
             let wall = |half: &mut Shell, out: P| -> R<Vec<Rail>> {
                 let wall = half
                     .0
                     .iter()
-                    .position(|p| matches!(p.support, Support::Plane(n) if n == out))
+                    .position(
+                        |p| matches!(p.support, Support::Plane(n) if norm(sub(n,out)) < 1e-12),
+                    )
                     .ok_or(BAD_FORK)?;
                 Ok(half.0.remove(wall).edges)
             };
-            if side > 0 {
-                let edges = wall(&mut half, mul(BASIS[self.axis], -1.))?;
-                for edge in edges {
-                    let i = seam
-                        .iter()
-                        .position(|other| {
-                            other.len() == edge.len()
-                                && other.iter().rev().zip(&edge).all(|(a, b)| {
-                                    norm(sub(xyz(*a), xyz(*b))) < 1e-9 && (a[3] - b[3]).abs() < 1e-9
-                                })
-                        })
-                        .ok_or("Incompatible junction sections")?;
-                    seam.swap_remove(i);
-                }
-                if !seam.is_empty() {
-                    return Err(BAD_FORK.into());
-                }
+            let mut seam = wall(&mut shells[a], BASIS[k])?;
+            let edges = wall(&mut shells[b], mul(BASIS[k], -1.))?;
+            for edge in edges {
+                let i = seam
+                    .iter()
+                    .position(|other| {
+                        other.len() == edge.len()
+                            && other.iter().rev().zip(&edge).all(|(a, b)| {
+                                norm(sub(xyz(*a), xyz(*b))) < 1e-9 && (a[3] - b[3]).abs() < 1e-9
+                            })
+                    })
+                    .ok_or("Incompatible junction sections")?;
+                seam.swap_remove(i);
             }
-            if side + 1 < count {
-                seam = wall(&mut half, BASIS[self.axis])?;
+            if !seam.is_empty() {
+                return Err(BAD_FORK.into());
             }
+        }
+        for half in shells {
             shell.0.extend(half.0);
         }
         Ok(shell)

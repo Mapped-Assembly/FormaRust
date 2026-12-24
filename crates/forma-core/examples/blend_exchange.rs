@@ -15,6 +15,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "fork",
         "linked-forks",
         "fork-chain",
+        "fork-ladder",
         "bowed-bridge",
         "return-fold",
         "warped-fold",

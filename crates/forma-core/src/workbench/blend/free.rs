@@ -212,8 +212,10 @@ impl Pair {
     pub(super) fn is_fork(&self) -> bool {
         self.fork.is_some() || self.linked.is_some()
     }
-    pub(super) fn junction_count(&self) -> Option<usize> {
-        self.linked.as_ref().map(|group| group.parts.len())
+    pub(super) fn junction_counts(&self) -> Option<(usize, usize)> {
+        self.linked
+            .as_ref()
+            .map(|group| (group.parts.len(), group.edge_count))
     }
     pub fn blend(&self, laws: &Laws) -> R<Shell> {
         if let Some(fork) = &self.fork {
