@@ -314,12 +314,7 @@ impl Network {
                 if dot(cross(a, b), mid) <= EPS {
                     return Err("Ambiguous corner cycle".into());
                 }
-                let id = |n| {
-                    ids.iter()
-                        .copied()
-                        .find(|&i| normal(i) == n)
-                        .unwrap()
-                };
+                let id = |n| ids.iter().copied().find(|&i| normal(i) == n).unwrap();
                 let (i, j) = (id(a), id(b));
                 let pair = (1 << i) | (1 << j);
                 let arc = corner::circle(center, radius, a, b);

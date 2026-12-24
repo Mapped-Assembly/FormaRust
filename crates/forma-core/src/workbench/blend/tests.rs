@@ -26,6 +26,7 @@ fn closed_sewn_rims_corners_and_rails() {
     for name in [
         "terrace",
         "fork",
+        "linked-forks",
         "rational-fork",
         "cubic-fork",
         "skew-notch",
@@ -100,6 +101,7 @@ fn closed_sewn_rims_corners_and_rails() {
                     | "terrace"
                     | "duo"
                     | "fork"
+                    | "linked-forks"
                     | "rational-fork"
                     | "cubic-fork"
                     | "skew-notch"
@@ -781,12 +783,20 @@ fn inward_fans_meet_mixed_saddles() {
         let mut mesh: Mesh = vec![(0..n).rev().map(|i| ring(i, 0.)).collect()];
         for i in 0..n {
             let j = (i + 1) % n;
-            mesh.push(vec![ring(i, 0.), ring(j, 0.), ring(j, 30.), valley(i), ring(i, 30.)]);
+            mesh.push(vec![
+                ring(i, 0.),
+                ring(j, 0.),
+                ring(j, 30.),
+                valley(i),
+                ring(i, 30.),
+            ]);
             mesh.push(vec![apex, valley((i + n - 1) % n), ring(i, 30.), valley(i)]);
         }
         let net = reflex::Loft::panels(&mesh).unwrap();
         let law = NetworkRadii {
-            edges: (0..net.edges.len()).map(|k| 0.35 + 0.01 * k as f64).collect(),
+            edges: (0..net.edges.len())
+                .map(|k| 0.35 + 0.01 * k as f64)
+                .collect(),
             vertices: vec![0.45; net.vertices.len()],
         };
         let shell = net.mixed(&law).unwrap();

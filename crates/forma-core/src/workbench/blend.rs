@@ -325,6 +325,19 @@ pub(super) fn build(
     {
         let mut laws = Laws::from([(index, [r, end])]);
         if let Some(law) = network_radii {
+            if p.linked() {
+                if law.edges.len() != 5 || law.vertices.len() != 2 {
+                    return Err("Expected four exits, one bridge and two junctions".into());
+                }
+                for &value in law.edges.iter().chain(&law.vertices) {
+                    positive(value)?;
+                }
+                laws.insert(FREE, [law.vertices[0], law.vertices[1]]);
+                for (i, &r) in law.edges.iter().enumerate() {
+                    laws.insert(FREE + 1 + i, [r, r]);
+                }
+                return Chain::Free(p.clone(), laws).build(frame);
+            }
             if !p.is_fork() || law.edges.len() != 3 || law.vertices.len() != 1 {
                 return Err("Expected three fork arms and one junction".into());
             }

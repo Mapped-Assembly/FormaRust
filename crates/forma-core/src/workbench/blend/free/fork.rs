@@ -392,3 +392,137 @@ impl Arm<'_> {
         Err("Fork fit exceeds the contact tolerance".into())
     }
 }
+
+// Split a pair of triple points across a common transverse section.
+// The two shared roofs must be stationary along the connector so that
+// the circular sections have the same tangent plane at the splice.
+#[derive(Clone)]
+pub(super) struct Linked {
+    axis: usize,
+    parts: [Pair; 2],
+}
+
+impl Linked {
+    pub(super) fn read(p: &Pair) -> Option<Self> {
+        for axis in 0..2 {
+            let mid = (p.lo[axis] + p.hi[axis]) * 0.5;
+            let half = |side: usize, hidden: usize| -> Option<Pair> {
+                let mut part = p.clone();
+                if side == 0 {
+                    part.hi[axis] = mid;
+                } else {
+                    part.lo[axis] = mid;
+                }
+                part.ids.remove(hidden);
+                let hidden_face = part.faces.remove(hidden);
+                let removed = Roof(&hidden_face);
+                let fork = Fork::read(&part)?;
+                let edge = [1, 2][axis] + side * 2;
+                let [a, b] = [fork.owners[edge % 4], fork.owners[(edge + 1) % 4]];
+                if a == b {
+                    return None;
+                }
+                // Check that the fourth chart stays behind the exposed envelope.
+                {
+                    for i in 0..=16 {
+                        for j in 0..=16 {
+                            let mut q = mix(part.lo, part.hi, i as f64 / 16.);
+                            q[1] = mix(part.lo, part.hi, j as f64 / 16.)[1];
+                            let h = removed.at(q).ok()?[2] * p.sign;
+                            if !part.faces.iter().any(|f| Roof(f).at(q).is_ok_and(|v| v[2] * p.sign > h + EPS)) {
+                                return None;
+                            }
+                        }
+                    }
+                }
+                for id in [a, b] {
+                    let net = &part.faces[id].net;
+                    for (i, row) in net.iter().enumerate() {
+                        for (j, q) in row.iter().enumerate() {
+                            let t = if axis == 0 { net[0][j] } else { net[i][0] };
+                            if q[1-axis] != t[1-axis] || q[2..] != t[2..] {
+                                return None;
+                            }
+                        }
+                    }
+                }
+                part.fork = Some(Box::new(fork));
+                Some(part)
+            };
+            let mut parts = vec![];
+            for side in 0..2 {
+                let Some(part) = (0..4).find_map(|id| half(side, id)) else {
+                    break;
+                };
+                parts.push(part);
+            }
+            if let Ok(parts) = <[Pair; 2]>::try_from(parts) {
+                if parts[0].ids != parts[1].ids {
+                    return Some(Self { axis, parts });
+                }
+            }
+        }
+        None
+    }
+
+    pub(super) fn targets(&self, p: &Pair, s: &Solid, picks: &mut Picks) {
+        let ids = self.parts.each_ref().map(|part| {
+            part.fork.as_ref().unwrap().owners.map(|i| part.ids[i])
+        });
+        let key = format!("free/linked/{}/{}/{ids:?}", p.sign, self.axis);
+        for part in &self.parts {
+            for path in &part.fork.as_ref().unwrap().paths {
+                let points: Vec<_> = path.iter().map(|&q| s.world(q)).collect();
+                picks.push(FREE, key.clone(), &points);
+            }
+        }
+    }
+
+    pub(super) fn blend(&self, laws: &Laws) -> R<Shell> {
+        let mut shell = Shell::default();
+        let mut seam = vec![];
+        let mut exit = 1;
+        for (side, part) in self.parts.iter().enumerate() {
+            let fork = part.fork.as_ref().unwrap();
+            let out = mul(BASIS[self.axis], if side == 0 { 1. } else { -1. });
+            let mut local = Laws::new();
+            if let Some(&[r, end]) = laws.get(&FREE) {
+                let ball = if laws.len() == 1 || side == 0 { r } else { end };
+                local.insert(FREE, [ball, ball]);
+                for i in 0..4 {
+                    if fork.owners[i] == fork.owners[(i+1)%4] {
+                        continue;
+                    }
+                    let k = if i == ([1,2][self.axis]+2*side)%4 {
+                        5
+                    } else {
+                        exit += 1;
+                        exit - 1
+                    };
+                    let tip = laws.get(&(FREE+k)).map_or(end, |x| x[0]);
+                    local.insert(FREE+local.len(), [ball, tip]);
+                }
+            }
+            let mut half = fork.blend(&local, part)?;
+            let wall = half.0.iter().position(|p| matches!(p.support, Support::Plane(n) if n == out)).ok_or(BAD_FORK)?;
+            let edges = half.0.remove(wall).edges;
+            if side == 0 {
+                seam = edges;
+            } else {
+                for edge in edges {
+                    let i = seam.iter().position(|other| {
+                        other.len() == edge.len() && other.iter().rev().zip(&edge).all(|(a,b)| {
+                            norm(sub(xyz(*a), xyz(*b))) < 1e-9 && (a[3]-b[3]).abs() < 1e-9
+                        })
+                    }).ok_or("Incompatible junction sections")?;
+                    seam.swap_remove(i);
+                }
+                if !seam.is_empty() {
+                    return Err(BAD_FORK.into());
+                }
+            }
+            shell.0.extend(half.0);
+        }
+        Ok(shell)
+    }
+}

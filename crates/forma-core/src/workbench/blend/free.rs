@@ -12,6 +12,7 @@ enum Sweep {
 }
 #[derive(Clone)]
 pub(super) struct Pair {
+    linked: Option<Box<fork::Linked>>,
     fork: Option<Box<fork::Fork>>,
     grid: Option<grid::Grid>,
     faces: Vec<Patch>,
@@ -55,6 +56,7 @@ impl Pair {
         let sign = if mode == Mode::Union { 1. } else { -1. };
         for sweep in [Sweep::Linear(0), Sweep::Linear(1), Sweep::Radial] {
             let mut p = Self {
+                linked: None,
                 fork: None,
                 grid: None,
                 faces: vec![x.clone(), y.clone()],
@@ -92,7 +94,7 @@ impl Pair {
         };
         if frame.origin != other.origin
             || old.grid.is_some()
-            || old.fork.is_some()
+            || old.linked.is_some()
             || frame.axes != other.axes
             || mode == Mode::Cut
             || (old.sign > 0.) != (mode == Mode::Union)
@@ -105,6 +107,10 @@ impl Pair {
         let mut p = old.as_ref().clone();
         p.faces.push(face.clone());
         p.ids.push(next.id);
+        if p.fork.take().is_some() {
+            p.linked = Some(Box::new(fork::Linked::read(&p)?));
+            return Some((p, frame.clone()));
+        }
         for sweep in [Sweep::Linear(0), Sweep::Linear(1), Sweep::Radial] {
             p.sweep = sweep;
             p.paths.clear();
@@ -173,6 +179,9 @@ impl Pair {
         Ok(())
     }
     pub fn targets(&self, s: &Solid, picks: &mut Picks) {
+        if let Some(linked) = &self.linked {
+            return linked.targets(self, s, picks);
+        }
         if let Some(fork) = &self.fork {
             return fork.targets(self, s, picks);
         }
@@ -202,11 +211,17 @@ impl Pair {
         }
     }
     pub(super) fn is_fork(&self) -> bool {
-        self.fork.is_some()
+        self.fork.is_some() || self.linked.is_some()
+    }
+    pub(super) fn linked(&self) -> bool {
+        self.linked.is_some()
     }
     pub fn blend(&self, laws: &Laws) -> R<Shell> {
         if let Some(fork) = &self.fork {
             return fork.blend(laws, self);
+        }
+        if let Some(linked) = &self.linked {
+            return linked.blend(laws);
         }
         if let Some(grid) = &self.grid {
             return grid.blend(self, laws);
