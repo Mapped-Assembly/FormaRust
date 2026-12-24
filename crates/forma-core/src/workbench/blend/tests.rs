@@ -813,3 +813,26 @@ fn inward_fans_meet_mixed_saddles() {
             .unwrap();
     }
 }
+
+#[test]
+fn linked_and_folded_radius_edits_are_atomic() {
+    for (name, feature, count) in [("linked-forks", 7usize, 5usize), ("return-fold", 1, 2)] {
+        let mut doc = Design::default();
+        let mut nodes = fixture(name);
+        load(&mut doc, nodes.clone()).unwrap();
+        let key = binding(&doc);
+        for i in 0..count {
+            let before = doc.step().unwrap();
+            nodes[feature]["feature"]["network_radii"]["edges"][i] = json!(1.01);
+            load(&mut doc, nodes.clone()).unwrap();
+            assert_ne!(doc.step().unwrap(), before);
+            assert_eq!(binding(&doc), key);
+        }
+        let before = doc.step().unwrap();
+        nodes[feature]["feature"]["network_radii"]["edges"][count - 1] = json!(100.);
+        assert!(load(&mut doc, nodes.clone()).is_err());
+        nodes[feature]["feature"]["network_radii"]["edges"] = json!([1.]);
+        assert!(load(&mut doc, nodes).is_err());
+        assert_eq!(doc.step().unwrap(), before);
+    }
+}

@@ -372,3 +372,30 @@ body formula for the rounded loft and projected area flux for the branch
 saddles. The hollow fixture also checks the two handles in its mesh
 and the contact radii of the inner and outer walls. The sample
 checks do not certify arbitrary surfaces between stations.
+
+### Linked junctions and return folds
+
+- `linked-forks.json` uses four roof equations and one selection at 600000.
+  Two triple points share a circular section at the stock midplane.
+  In `network_radii`, vertices are ordered low half then high half.
+  Edges 1–4 are the exterior arms, in the same half order and then
+  counterclockwise from the bottom wall. Edge 5 sets the radius at the
+  bridge midpoint. Both halves use the same section there with zero
+  radius slope. The solver checks opposing boundary rails before removing
+  the two partition walls. The common roofs must be invariant along
+  the bridge axis. The hidden roof is checked at sampled stations.
+- `return-fold.json` uses a rational profile extruded along Y. X reverses
+  twice, so the profile cannot be evaluated as a single height over XY.
+  Select 400000 and supply one edge radius per sharp crease in increasing
+  U order, with an empty vertex list. Normal offsets locate both contacts.
+  Homogeneous subdivision preserves the original spans and circular
+  inserts use rational quadratics. This path requires increasing Z,
+  a two-column linear extrusion and full-multiplicity interior breaks.
+- The panel solver handles all-inward higher-valence fans by reversing
+  the local offset problem and the resulting orientation. The Rust
+  regression joins 4, 5 and 7 inward edges to trivalent saddles with
+  different edge radii. Mixed convex and reflex signs at a single
+  higher-valence vertex remain unsupported.
+
+These cases do not establish support for arbitrary branch graphs or
+folds that vary along both surface parameters.
