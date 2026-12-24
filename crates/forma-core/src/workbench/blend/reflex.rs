@@ -337,8 +337,8 @@ impl Loft {
                     let dir = unit(sub(points[v].0, p));
                     for at in [u, v] {
                         let cap = points[at].1 & !pair;
-                        if cap.count_ones() != 1
-                            || dot(dir, planes[cap.trailing_zeros() as usize].0).abs() < 0.5
+                        if cap.count_ones() == 1
+                            && dot(dir, planes[cap.trailing_zeros() as usize].0).abs() < 0.5
                         {
                             return None;
                         }
@@ -401,7 +401,7 @@ impl network::Network {
                 .filter(|e| e.contains(&id))
                 .map(|&[a, b]| graph.masks[a] & graph.masks[b])
                 .collect();
-            if inner.is_empty() {
+            if inner.is_empty() || (inner.len() > 3 && inner.len() == mask.count_ones() as usize) {
                 continue;
             }
             let error = |why: &str| format!("Junction {}: {why}", id + 1);

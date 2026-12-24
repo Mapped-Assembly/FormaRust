@@ -237,20 +237,24 @@ impl Network {
         &self,
         v: P,
         radius: f64,
+        inward: bool,
         shell: &mut Shell,
         faces: &mut [Vec<Rail>],
     ) -> R<BTreeMap<u32, P>> {
+        // An all-reflex vertex is the complement of a convex fan.
+        let sign = if inward { -1. } else { 1. };
+        let normal = |i: usize| mul(self.planes[i].0, sign);
         let mask = self.mask(v);
         let ids: Vec<_> = (0..self.planes.len())
             .filter(|i| mask & (1 << i) != 0)
             .collect();
         let mut centers = BTreeMap::<u32, P>::new();
         for (i, &ai) in ids.iter().enumerate() {
-            let a = self.planes[ai].0;
+            let a = normal(ai);
             for (j, &bi) in ids[..i].iter().enumerate() {
-                let b = self.planes[bi].0;
+                let b = normal(bi);
                 for &ci in &ids[..j] {
-                    let c = self.planes[ci].0;
+                    let c = normal(ci);
                     let det = dot(a, cross(b, c));
                     if det.abs() < 1e-9 {
                         continue;
@@ -262,7 +266,7 @@ impl Network {
                     let point = add(v, shift);
                     let mut active = 0u32;
                     for &id in &ids {
-                        let gap = dot(self.planes[id].0, shift) + radius;
+                        let gap = dot(normal(id), shift) + radius;
                         if gap > 1e-9 {
                             active = 0;
                             break;
@@ -298,7 +302,7 @@ impl Network {
             let mut ns: Vec<_> = ids
                 .iter()
                 .filter(|&&i| active & (1 << i) != 0)
-                .map(|&i| self.planes[i].0)
+                .map(|&i| normal(i))
                 .collect();
             // The polar axis orders normals on their small circle, but
             // can fall outside an obtuse spherical triangle. Use the
@@ -313,7 +317,7 @@ impl Network {
                 let id = |n| {
                     ids.iter()
                         .copied()
-                        .find(|&i| self.planes[i].0 == n)
+                        .find(|&i| normal(i) == n)
                         .unwrap()
                 };
                 let (i, j) = (id(a), id(b));
@@ -326,17 +330,23 @@ impl Network {
                     let prev = corner::circle(other, radius, a, b);
                     faces[i].push(line(xyz(prev[0]), xyz(arc[0])));
                     faces[j].push(line(xyz(prev[2]), xyz(arc[2])));
-                    shell.patch(vec![prev, arc.clone()], add(a, b));
+                    shell.patch(vec![prev, arc.clone()], mul(add(a, b), sign));
                     bridges += 1;
                 } else {
                     boundary.insert(pair, center);
                 }
                 edges.push(arc);
             }
+            if inward {
+                edges.reverse();
+                for arc in &mut edges {
+                    arc.reverse();
+                }
+            }
             shell.0.push(Piece {
                 edges,
                 support: Support::Sphere {
-                    inward: false,
+                    inward,
                     center,
                     radius,
                     axis: unit(cross(mid, ns[0])),
@@ -370,8 +380,12 @@ impl Network {
             if !centers[i].is_empty() {
                 continue;
             }
+            let inward = self
+                .loft
+                .as_ref()
+                .is_some_and(|g| g.inside.iter().any(|edge| edge.contains(&i)));
             centers[i] = self
-                .junction(v, r, &mut shell, &mut faces)
+                .junction(v, r, inward, &mut shell, &mut faces)
                 .map_err(|e| format!("Vertex {}: {e}", i + 1))?;
             if let Some(loft) = &self.loft {
                 if centers[i]

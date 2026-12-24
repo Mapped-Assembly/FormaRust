@@ -765,3 +765,37 @@ fn unequal_roofs_keep_independent_arm_radii_across_edits() {
     assert!(load(&mut doc, nodes).is_err());
     assert_eq!(doc.step().unwrap(), step);
 }
+
+#[test]
+fn inward_fans_meet_mixed_saddles() {
+    for n in [4, 5, 7] {
+        let ring = |i: usize, z| {
+            let a = std::f64::consts::TAU * i as f64 / n as f64;
+            [30. * a.cos(), 30. * a.sin(), z]
+        };
+        let apex = [0., 0., 10.];
+        let valley = |i| {
+            let p = mul(add(ring(i, 0.), ring((i + 1) % n, 0.)), 0.5);
+            [p[0], p[1], 10. + dot(p, ring(i, 0.)) / 45.]
+        };
+        let mut mesh: Mesh = vec![(0..n).rev().map(|i| ring(i, 0.)).collect()];
+        for i in 0..n {
+            let j = (i + 1) % n;
+            mesh.push(vec![ring(i, 0.), ring(j, 0.), ring(j, 30.), valley(i), ring(i, 30.)]);
+            mesh.push(vec![apex, valley((i + n - 1) % n), ring(i, 30.), valley(i)]);
+        }
+        let net = reflex::Loft::panels(&mesh).unwrap();
+        let law = NetworkRadii {
+            edges: (0..net.edges.len()).map(|k| 0.35 + 0.01 * k as f64).collect(),
+            vertices: vec![0.45; net.vertices.len()],
+        };
+        let shell = net.mixed(&law).unwrap();
+        assert!(shell.0.iter().any(|p| p.edges.len() == n
+            && matches!(p.support, Support::Sphere { inward: true, .. })));
+        shell.mesh(&Solid {
+            origin: [0.; 3],
+            axes: BASIS,
+            layers: vec![],
+        }).unwrap();
+    }
+}
