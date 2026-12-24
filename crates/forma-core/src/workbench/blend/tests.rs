@@ -24,6 +24,18 @@ fn binding(doc: &Design) -> String {
 #[test]
 fn closed_sewn_rims_corners_and_rails() {
     for name in [
+        "fold-contact",
+        "fold",
+        "saddle-fork",
+        "loft-all",
+        "mixed-l",
+        "mixed-members",
+        "independent-notch",
+        "pinch",
+        "quartic",
+        "section-return",
+        "river",
+        "weave",
         "terrace",
         "fork",
         "linked-forks",
@@ -101,6 +113,8 @@ fn closed_sewn_rims_corners_and_rails() {
             matches!(
                 name,
                 "corner"
+                    | "loft-all"
+                    | "mixed-members"
                     | "oblique"
                     | "network"
                     | "tapered-l"
@@ -241,6 +255,14 @@ fn all_octants_survive_rigid_placement() {
 #[test]
 fn chain_rebuild_is_independent_of_fillet_order() {
     for (name, first) in [
+        ("independent-notch", 6),
+        ("section-return", 1),
+        ("weave", 3),
+        ("mixed-members", 3),
+        ("mixed-l", 3),
+        ("saddle-fork", 3),
+        ("pinch", 3),
+        ("fold", 1),
         ("ring-chain", 5),
         ("rail-chain", 1),
         ("split", 3),
@@ -1215,4 +1237,162 @@ fn two_arms_can_exit_one_stock_side() {
         .pop();
     assert!(load(&mut doc, nodes).is_err());
     assert_eq!(doc.step().unwrap(), step);
+}
+
+#[test]
+fn section_and_member_overruns_leave_the_prior_solid_untouched() {
+    for name in [
+        "independent-notch",
+        "section-return",
+        "weave",
+        "mixed-members",
+        "mixed-l",
+        "fold",
+        "fold-contact",
+        "saddle-fork",
+        "pinch",
+    ] {
+        let mut doc = Design::default();
+        let data = fixture(name);
+        let last = data.as_array().unwrap().last().unwrap();
+        let edge = last["feature"]["corner"].as_u64().unwrap();
+        load(&mut doc, data.clone()).unwrap();
+        let before = doc.step().unwrap();
+        let revision = doc.revision;
+        let edit = json!({"op":"set","id":last["id"],"field":"/feature/radius","value":1000});
+        let err = apply(&mut doc, edit).unwrap_err();
+        assert!(err.contains(&format!("Edge {edge}")), "{name}: {err}");
+        assert_eq!(doc.revision, revision);
+        assert_eq!(doc.step().unwrap(), before);
+    }
+}
+
+#[test]
+fn stable_network_resize_and_tangent_reselection() {
+    let mut doc = Design::default();
+    load(&mut doc, fixture("mixed-members")).unwrap();
+    let refs = saved(&doc);
+    let before = doc.step().unwrap();
+    apply(
+        &mut doc,
+        json!({"op":"set","id":1,"field":"/feature/width","value":48}),
+    )
+    .unwrap();
+    let after = doc.step().unwrap();
+    assert_ne!(before, after);
+    assert_eq!(
+        refs.as_array().unwrap()[2..],
+        saved(&doc).as_array().unwrap()[2..]
+    );
+    apply(&mut doc, json!({"op":"undo"})).unwrap();
+    assert_eq!(doc.step().unwrap(), before);
+    apply(&mut doc, json!({"op":"redo"})).unwrap();
+    assert_eq!(doc.step().unwrap(), after);
+
+    let mut fork = fixture("saddle-fork");
+    fork.as_array_mut().unwrap().truncate(4);
+    load(&mut doc, fork).unwrap();
+    let mut pinch = fixture("pinch");
+    pinch[3]["feature"]["edge_ref"] = json!(binding(&doc));
+    let before = doc.step().unwrap();
+    assert!(load(&mut doc, pinch).unwrap_err().contains("Reselect"));
+    assert_eq!(doc.step().unwrap(), before);
+}
+
+#[test]
+fn every_network_member_can_have_a_distinct_radius() {
+    for (name, keep, base, n) in [
+        ("mixed-members", 3, 410000, 12),
+        ("network", 4, 410000, 12),
+        ("mixed-l", 3, 420000, 18),
+    ] {
+        let mut data = fixture(name);
+        let nodes = data.as_array_mut().unwrap();
+        nodes.truncate(keep);
+        for i in 0..n {
+            let radius = if name == "mixed-l" {
+                (if i % 3 == 0 { 3. } else { 1. }) + i as f64 / 16.
+            } else {
+                1.25 + i as f64 / 8.
+            };
+            let body = nodes.len();
+            nodes.push(json!({"id":body+1,"feature":{"kind":"fillet","body":body,"corner":base+i,"radius":radius}}));
+        }
+        let mut doc = Design::default();
+        let reply = load(&mut doc, data).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let bodies = reply["scene"]["bodies"].as_array().unwrap();
+        assert_eq!(bodies.len(), 1);
+        assert!(bodies[0]["blend_refs"]
+            .as_object()
+            .is_none_or(|r| r.is_empty()));
+        assert!(doc.step().unwrap().contains("MANIFOLD_SOLID_BREP"));
+    }
+}
+
+#[test]
+fn a_consumed_network_remains_available_to_a_second_child() {
+    let mut data = fixture("mixed-members");
+    let nodes = data.as_array_mut().unwrap();
+    nodes.truncate(4);
+    nodes.push(json!({"id":5,"feature":{"kind":"fillet","body":3,"corner":410001,"radius":2.5},"pose":{"x":80}}));
+    let reply = load(&mut Design::default(), data).unwrap();
+    assert_eq!(reply["scene"]["bodies"].as_array().unwrap().len(), 2);
+}
+
+#[test]
+fn split_contacts_and_lost_multiplicity_invalidate_branch_picks() {
+    let mut doc = Design::default();
+    let mut river = fixture("river");
+    river.as_array_mut().unwrap().truncate(4);
+    load(&mut doc, river).unwrap();
+    let step = doc.step().unwrap();
+    let revision = doc.revision;
+    for name in ["weave", "quartic"] {
+        let mut next = fixture(name);
+        next[3]["feature"]["edge_ref"] = json!(binding(&doc));
+        let err = load(&mut doc, next).unwrap_err();
+        assert!(err.contains("Reselect"), "{err}");
+        assert_eq!(doc.revision, revision);
+        assert_eq!(doc.step().unwrap(), step);
+    }
+}
+
+#[test]
+fn corner_graph_survives_resize_but_rejects_removed_notch() {
+    let mut doc = Design::default();
+    load(&mut doc, fixture("independent-notch")).unwrap();
+    let old = doc.step().unwrap();
+    let key = binding(&doc);
+    apply(
+        &mut doc,
+        json!({"op":"set","id":1,"field":"/feature/width","value":50}),
+    )
+    .unwrap();
+    assert_eq!(binding(&doc), key);
+    assert_ne!(doc.step().unwrap(), old);
+    apply(&mut doc, json!({"op":"undo"})).unwrap();
+    assert_eq!(doc.step().unwrap(), old);
+    let mut data = saved(&doc);
+    data[3]["pose"]["z"] = json!(0);
+    let err = load(&mut doc, data).unwrap_err();
+    assert!(err.contains("Reselect"), "{err}");
+    assert_eq!(doc.step().unwrap(), old);
+}
+
+#[test]
+fn every_edge_of_a_notched_block_can_keep_its_own_radius() {
+    let mut data = fixture("independent-notch");
+    let nodes = data.as_array_mut().unwrap();
+    nodes.truncate(6);
+    for k in 0..21 {
+        nodes.push(json!({"id":k+7,"feature":{"body":k+6,"kind":"fillet","corner":430000+k,"radius":1.25+0.0625*k as f64}}));
+    }
+    let mut doc = Design::default();
+    let state = load(&mut doc, data).unwrap();
+    assert!(state["scene"]["bodies"][0]["blend_refs"]
+        .as_object()
+        .is_none_or(|r| r.is_empty()));
+    let step = doc.step().unwrap();
+    assert_eq!(step.matches("B_SPLINE_SURFACE(1,6,").count(), 21);
+    assert!(!step.contains("SPHERICAL_SURFACE"));
 }

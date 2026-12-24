@@ -15,11 +15,14 @@ from playwright.sync_api import Browser, CDPSession, Page, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1] / "fixtures" / "blends178"
 CASES = ("linked-forks", "bowed-bridge", "fork-chain", "fork-ladder",
+         "oblique-loop", "oblique-tree", "oblique-double-exit",
          "return-fold", "warped-fold", "multispan-fold", "smooth-fold",
          "cubic-fork", "skew-notch", "skew-plinth", "rational-fork", "fork", "notch", "plinth", "cross-crest", "cross-valley", "terrace", "duo", "three-roofs", "tapered-l", "mixed", "pyramid", "boss", "variable", "bore", "junction", "corner", "rail",
          "oblique", "ring-chain", "rail-chain", "ridge", "valley",
          "network", "crown", "trough", "tee", "cross", "passage",
-         "equal-tee", "equal-cross", "reentrant", "asymmetric", "loop", "split", "angled-tee")
+         "equal-tee", "equal-cross", "reentrant", "asymmetric", "loop", "split", "angled-tee",
+         "fold-contact", "fold", "saddle-fork", "loft-all", "mixed-l", "mixed-members",
+         "independent-notch", "pinch", "quartic", "section-return", "river", "weave")
 
 
 def pick_upper_rim(page: Page) -> None:
@@ -294,7 +297,7 @@ def exercise(html: Path, native: Path, cases: tuple[str, ...] = CASES, *,
                        native_step_bytes_match=True, reopened=True)
             if trace:
                 row["step_sha256"] = sha256(step).hexdigest()
-            if "/free/linked/" in target or "/fold/" in target:
+            if "/free/linked/" in target or "/fold/[" in target or "/fold/sheet/" in target:
                 # Reopening must expose the complete persisted law for subsequent edits.
                 law = json.loads(saved.read_text())["nodes"][-1]["feature"]["network_radii"]
                 assert page.is_checked("#wb-variable" if "/fold/" in target else "#wb-fork-arms"), name

@@ -62,6 +62,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "rail-chain",
         "ridge",
         "valley",
+        "fold-contact",
+        "fold",
+        "saddle-fork",
+        "loft-all",
+        "mixed-l",
+        "mixed-members",
+        "independent-notch",
+        "pinch",
+        "quartic",
+        "section-return",
+        "river",
+        "weave",
     ] {
         let export = || -> Result<(), Box<dyn std::error::Error>> {
             let mut design = Design::default();

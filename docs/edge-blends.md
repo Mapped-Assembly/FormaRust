@@ -1,6 +1,6 @@
 # Selecting and regenerating edge blends
 
-In Studio, open one of the [23 editable designs](../fixtures/blends178).
+In Studio, open one of the [editable designs](../fixtures/blends178).
 Select the fillet in the tree and edit its radius. To pick a new target in
 3D, start a **Fillet** on the source solid and click a highlighted edge.
 A circular pick selects the entire tangent chain, including all four
@@ -14,6 +14,18 @@ fillet on a rim or spline result to see the remaining sharp edges.
 
 | Fixture | Target and expected result |
 |---|---|
+| fold | A quintic reverses in Y while rising from 10 to 30 mm. Round the left rim from 1.5 to 2.5 mm and the right rim at 2 mm. |
+| fold-contact | Intersect the same overhang with a second roof in a union. Round the interior contact at 2 mm. |
+| saddle-fork | The union of z = 20 ± xy/80 on a 40 × 30 mm rectangle has four branches. Use 2, 3, 1.5 and 2.5 mm in −X, +X, −Y and +Y order. |
+| pinch | Intersect z = 20 ± 0.0006 x²y on the same rectangle. The 2 and 3 mm trims collapse at the tangent line x = 0. |
+| loft-all | Override every edge of the rotated tapered loft with 12 different values from 1.25 to 2.625 mm. Check all three runs per edge against the original supporting planes. |
+| mixed-members | Apply a 2 mm network to a 40 × 30 × 20 mm block. Five individual overrides include a 1.5 to 2.5 mm law and three different edge radii around one vertex. |
+| mixed-l | Change one convex and one concave upright to 5 and 3 mm and the two long straight rim runs to 3 and 1.5 mm. |
+| section-return | Round both rims on a section with a backward Y run and a height maximum at v = 5/6. |
+| river | Two vertical creases cross a parabola at x = ±8 mm. Seven spans get independent 2 mm blends. |
+| weave | Follow both parabolas x = y²/100 and y = x²/100 into a common saddle. Neither is a parameter line. |
+| quartic | Round the two creases on the union of z = 20 ± 10⁻⁶ x⁴y. The sheets touch to fourth order along x = 0. |
+| independent-notch | Remove the upper positive octant of a 48 × 40 × 30 mm block. Six overrides on 21 edges include three different constant radii at one corner. |
 | boss | Upper outer rim of a cylinder of radius 20 and height 12 mm. A 3 mm fillet removes material. |
 | bore | Upper rim of an 8 mm radius through bore in that cylinder. The opening grows to radius 11 mm. |
 | junction | Concave foot of an 8 mm radius boss on the 20 mm radius base. A 3 mm root fillet adds material. |
@@ -511,3 +523,89 @@ The quadratic weight normalization now uses a square root for the middle
 pole. On Linux, the general power function previously produced a different
 last-bit rounding from WASM on `multispan-fold`. Regenerate native STEP
 references with the tested revision. Browser comparisons use exact bytes.
+
+## Section and member edits
+
+### Folded and branching trims
+
+For an overhanging section the kernel works in the YZ plane at each
+longitudinal station. It intersects parametric curve offsets, splits
+the rational curves at the contact parameters and fits strips between
+stations. The outward normal can point below the XY plane. **Folded left
+rim**, **Folded right rim** and **Folded intersection** can be selected
+separately. Use fitted Boolean mode for the intersection.
+
+On a saddle, pick each outgoing **Branch** separately. The two flanks
+have the same tangent plane at the common vertex. At a double root,
+the faces touch without exchanging sides in one direction. Only the
+two outgoing creases have selectable **Tangent trim** handles. There
+is no extra edge along the smooth contact. The radius law starts at
+the vertex and ends at the outside wall. The limiting circle has a
+finite radius and zero angular extent. The four retained quadrants use
+the same contact curves as the rounded strips. The solver checks the
+orientation of sampled cells and rejects overlaps.
+
+A folded section may change direction in height as well as width. The
+kernel splits the Bernstein curves and checks for common monotone
+projections on adjacent pieces and separating directions on distant
+pieces. This test includes the longitudinal control rows. If it cannot
+establish that the untrimmed section is simple it declines the fold.
+
+For more general networks, use fitted union or intersection with a common
+spline chart. The solver detects shared roots of entire sections and
+follows the remaining roots through the chart. At a repeated root the
+new edge list excludes the smooth contact. If neither branch follows a
+parameter line, the solver locates the saddle by solving for zero gradient
+and checking the height difference and the Hessian. Each branch between
+two junctions or between a junction and the wall has its own pick.
+The section solver intersects normal offsets on the two actual flanks.
+The four boundary curves of each cell interpolate its projection, which
+is then lifted onto the retained roof. The kernel checks for reversed
+cells, wrong owners, overlapping contacts and fitting error.
+
+### Editing individual network members
+
+After a uniform convex network or a prism with a common rim radius, add another fillet to the resulting body
+and select a highlighted edge. Additional edits can be made in any
+order. The original network sets the vertex ball radius. An override
+sets the middle third of the edge, with cubic ramps to the two balls.
+An optional second radius varies the middle third between the two
+values. Each third interpolates its end values using 3t² − 2t³, so the
+radius derivative is zero at each join. Every transverse section is a
+rational circular arc, with tangency to both supporting planes.
+
+On a polygon prism an upright override sets its entire radius, which
+must be at least the rim radius. Upper and lower straight edges have
+independent overrides with the same cubic ramps into the rim corners.
+The selected edges retain the original incident supports. A consumed
+member disappears from the list. Edit its existing feature to change it.
+
+Choose **Independent corners** on orthogonal stock to carry each
+constant radius to the corner itself. This option is separate from the
+rolling-ball network above. Start with a default radius, then select
+**Independent edge** on the result for each override. On a variable
+member the two radii apply at the ends of its run. The corner patches
+use two rational quarter turns and match the tangent plane of each
+incident cylinder. A reentrant upright produces an extra planar arc at
+the cap. End sections are shared with the edge strips even when adjoining
+corners choose different polar axes. No common vertex sphere is required.
+
+### Limits and regression checks
+
+The YZ section fixtures use a single Bernstein span per direction,
+common X stations, separable weights and a simple section. The fitted
+intersection requires one transverse crossing. The XZ return folds
+above retain their own crease picks and smooth U knots.
+
+The branching solver needs a shared rectangular single-span chart with
+matching XY controls and weights. It handles two ordered families with
+four arms at each simple interior saddle. Repeated section roots can
+reach the spline degree. Detached cycles, cusps and unrestricted valence
+remain open. The independent corner path requires orthogonal stock,
+three edges per vertex and a support grid of at most 32,768 points.
+
+Use the normal exchange and browser commands above. The twelve recovered
+cases include `mixed-members`, `saddle-fork`, `independent-notch` and
+`section-return`. These have different geometry from `mixed`, `fork`,
+`notch` and `return-fold`. Keep both sets of references when comparing
+volumes and contacts in `scripts/check-blends.py`.

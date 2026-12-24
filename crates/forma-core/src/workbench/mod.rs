@@ -301,6 +301,20 @@ fn place(m: &mut Mesh, a: Pose, bodies: &BTreeMap<Id, Body>, input: [P; 3]) -> R
     }
     Ok(frame)
 }
+// Keep a consumed body alive for forks in the history, Boolean operands
+// and placement references, even when it is no longer displayed.
+fn references_body(node: &Node, id: Id) -> bool {
+    node.pose.parent == id
+        || match node.feature {
+            Kind::Fillet { body, .. }
+            | Kind::Chamfer { body, .. }
+            | Kind::Detail { body, .. }
+            | Kind::Pocket { body, .. }
+            | Kind::Opening { body, .. } => body == id,
+            Kind::Boolean { left, right, .. } => left == id || right == id,
+            _ => false,
+        }
+}
 fn build(nodes: &[Node]) -> R<Scene> {
     if nodes.len() > 96 {
         return Err("Maximum 96 features".into());
@@ -314,7 +328,7 @@ fn build(nodes: &[Node]) -> R<Scene> {
     let mut used = BTreeSet::new();
     let mut ids = BTreeSet::new();
     let mut count = 0;
-    for node in nodes {
+    for (index, node) in nodes.iter().enumerate() {
         let id = node.id;
         if id == 0 || id > 1_000_000 || !ids.insert(id) {
             return Err("Expected a unique positive feature ID".into());
@@ -374,6 +388,10 @@ fn build(nodes: &[Node]) -> R<Scene> {
                 } else if let Some((source, m, skin)) = blend::SupportSet::folded(roof)? {
                     patch = Some((skin, source.frame.clone()));
                     support = Some(source);
+                    m
+                } else if let Some(result) = blend::folded(roof, id) {
+                    let (m, pair) = result?;
+                    patch = Some(pair);
                     m
                 } else if let Some(solid) = sweep? {
                     frame = solid.axes;
@@ -718,6 +736,13 @@ fn build(nodes: &[Node]) -> R<Scene> {
                     let (m, pair) = result?;
                     patch = Some(pair);
                     m
+                } else if let Some(result) = (!*exact)
+                    .then(|| blend::section_pair(a, b, *mode))
+                    .flatten()
+                {
+                    let (m, pair) = result?;
+                    patch = Some(pair);
+                    m
                 } else if let Some((candidate, m, skin)) = (!*exact)
                     .then(|| blend::SupportSet::free(a, b, *mode))
                     .flatten()
@@ -846,7 +871,19 @@ fn build(nodes: &[Node]) -> R<Scene> {
             .or_else(|| patch.as_mut().map(|pair| &mut pair.1))
         {
             let rotate = |p| map(frame, input.map(|u| dot(p, u)));
-            s.align(BASIS.map(rotate), sub(mesh[0][0], rotate(anchor)));
+            // Preserve the established stock placement. Only subsequent member
+            // overrides reuse the same frame through long chains of edits.
+            if !matches!(
+                node.feature,
+                Kind::Fillet {
+                    corner: 410_000..=499_999,
+                    ..
+                }
+            ) || frame != input
+                || mesh[0][0] != anchor
+            {
+                s.align(BASIS.map(rotate), sub(mesh[0][0], rotate(anchor)));
+            }
         }
         if mesh
             .iter()
@@ -890,8 +927,9 @@ fn build(nodes: &[Node]) -> R<Scene> {
                     spline::Skin::Flow(f) => {
                         json!({"quality":"exact","operands":operands,"status":"solid","solid_count":1,"volume_mm3":f.volume(stock)})
                     }
-                    spline::Skin::Blend(_)
-                        if support.as_ref().is_some_and(blend::SupportSet::fitted) =>
+                    spline::Skin::Blend(shell)
+                        if shell.fitted()
+                            || support.as_ref().is_some_and(blend::SupportSet::fitted) =>
                     {
                         json!({"quality":"fitted","operands":operands,"status":"solid","solid_count":1,"sample_tolerance_mm":2e-7,"mesh_volume_mm3":volume(&mesh)})
                     }
@@ -942,6 +980,19 @@ fn build(nodes: &[Node]) -> R<Scene> {
         let mut picks = blend::Picks::collect(shape.as_ref(), patch.as_ref());
         if let Some(extra) = &support {
             extra.targets(&mut picks)?
+        }
+        // Each fillet already owns its rebuilt support chain. Release
+        // spent input meshes after placement and before the next edit.
+        // Both the live scene and the current build peak stay bounded.
+        if let Kind::Fillet { body: parent, .. } = node.feature {
+            if !nodes[index + 1..]
+                .iter()
+                .any(|next| references_body(next, parent))
+            {
+                if let Some(previous) = bodies.remove(&parent) {
+                    count -= previous.mesh.len();
+                }
+            }
         }
         bodies.insert(
             id,

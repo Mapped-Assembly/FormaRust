@@ -2,6 +2,7 @@
 //! so a single vertex ball cannot mate all three cylinders.
 use super::*;
 
+#[derive(Clone)]
 pub(super) struct Loft {
     pub inside: Vec<[usize; 2]>,
     pub masks: Vec<u32>,

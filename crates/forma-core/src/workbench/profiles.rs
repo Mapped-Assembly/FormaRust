@@ -27,6 +27,14 @@ fn check(mut p: Face) -> R<Face> {
     if !(3..=256).contains(&n) || area(&p).abs() < EPS {
         return Err("Use a closed profile with 3–256 samples and positive area".into());
     }
+    simple(&p)?;
+    if area(&p) < 0. {
+        p.reverse()
+    }
+    Ok(p)
+}
+pub(super) fn simple(p: &[P]) -> R<()> {
+    let n = p.len();
     for i in 0..n {
         let j = (i + 1) % n;
         if norm(sub(p[i], p[j])) < EPS {
@@ -39,10 +47,7 @@ fn check(mut p: Face) -> R<Face> {
             }
         }
     }
-    if area(&p) < 0. {
-        p.reverse()
-    }
-    Ok(p)
+    Ok(())
 }
 fn arc(p: &mut Face, a: P, b: P, sweep: f64) -> R<()> {
     if sweep.abs() < EPS {

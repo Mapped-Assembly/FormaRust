@@ -700,8 +700,19 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
         for (const [index, key] of Object.entries(solid?.blend_refs || {})) {
           const [kind, axis, side] = key.split('/');
           let name = 'Edge ' + index;
+          if (kind === 'corners') name = 'Independent corners · ' + axis + ' edges';
+          if (kind === 'independent') name = 'Independent edge ' + (Number(axis) + 1);
+          if (kind === 'graph') name = 'Branch ' + ['U', 'V'][axis] + side + ' · span ' + (Number(key.split('/')[3]) + 1);
+          if (kind === 'fold' && Number(index) >= 700000) name = ['Folded left rim', 'Folded right rim', 'Folded intersection'][Number(axis) - 700000];
+          if (kind === 'fork' || kind === 'tangent') {
+            name = (kind === 'fork' ? 'Branch ' : 'Tangent trim ') + ['−X', '+X', '−Y', '+Y'][axis];
+          }
+          if (kind === 'member') {
+            const label = Number(index) < 420000 ? 'Network edge' : ['Upright', 'Lower rim', 'Upper rim'][axis];
+            name = label + ' ' + (Number(side) + 1);
+          }
           if (kind === 'network') name = axis === 'prism' ? 'Uprights and rims · ' + side + ' edges' : 'Round all ' + side + ' connected edges';
-          if (kind === 'fold') name = 'Return fold · all creases';
+          if (kind === 'fold' && Number(index) === 400000) name = 'Return fold · all creases';
           if (kind === 'branch') name = key.includes('/bore/') ? 'Pipe junction · outer and bore' : 'Branch junction';
           if (kind === 'free') {
             const trim = axis.startsWith('loop-') ? 'Closed trim' : 'Surface intersection';
