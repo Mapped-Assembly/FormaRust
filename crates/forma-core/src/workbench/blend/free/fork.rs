@@ -465,7 +465,10 @@ impl Linked {
                         }
                     }
                 }
-                if ![a, b].iter().all(|&id| stationary(&part.faces[id], axis, mid)) {
+                if ![a, b]
+                    .iter()
+                    .all(|&id| stationary(&part.faces[id], axis, mid))
+                {
                     return None;
                 }
                 part.fork = Some(Box::new(fork));
