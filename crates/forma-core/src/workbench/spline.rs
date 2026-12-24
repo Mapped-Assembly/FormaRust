@@ -15,7 +15,7 @@ pub(crate) struct Spline {
     pub knots: Vec<f64>,
 }
 impl Spline {
-    fn validate(&self, count: usize) -> R<()> {
+    pub(super) fn validate(&self, count: usize) -> R<()> {
         let p = self.degree;
         let k = &self.knots;
         if !(1..=6).contains(&p)
@@ -34,7 +34,7 @@ impl Spline {
         Ok(())
     }
     // Basis functions on one non-empty span, including the upper endpoint.
-    fn basis(&self, t: f64) -> Vec<f64> {
+    pub(super) fn basis(&self, t: f64) -> Vec<f64> {
         let k = &self.knots;
         let n = k.len() - self.degree - 1;
         let span = k.partition_point(|&x| x <= t).min(n) - 1;

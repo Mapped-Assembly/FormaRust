@@ -223,6 +223,98 @@ commit. Unrelated node order does not participate in the key. This is
 conservative geometric matching. Some edits
 that move individual features will require a new selection.
 
+### Crossing section chains and inside edges on different axes
+
+The cross-valley and cross-crest cases combine two Boolean pairs of
+quadratic roofs. Each source has height
+`20 + .005 x² + .0025 y² ± .4 x ± .3 y` on a 40 mm square. Union
+selects the high branches and intersection selects the low branches.
+The two trim chains meet in the interior. Apply 3 mm to 600000 and
+5 mm to 600001, in either order. The contact solver intersects the
+offsets on each axis separately and combines the rational curves with
+product weights. The crossing preserves each transverse radius and
+the contact tangent planes. Each chain has a constant section radius.
+These radii describe planar sections. They do not specify a rolling
+sphere tangent to all four roofs. This decomposition requires matching
+knot spaces and separable rational height functions, with corresponding
+roofs differing by the same transverse lift. The independent check
+integrates the two circular sections and samples both partial derivatives.
+
+The terrace case unites an L-shaped extrusion and a taller block.
+The resulting graph contains a vertical inside edge and a horizontal
+one. The solver uses oriented incident panels to distinguish reflex
+turns from convex turns. It checks that both half-edges cover their
+shared segment. The two end planes of each reflex edge are recovered
+from the vertex masks. Each end must have three incident supports.
+Isolated reflex edges retain a constant radius between rolling rims.
+The graph requires
+one boundary loop per support, positive clearance and consistent
+winding. Coplanar splits and contact with a remote plane can cause
+conservative rejection. The independent volume check subtracts the
+corner octants, rim sweeps and integrated cubic shoulders.
+
+The notch and plinth exercise three and two inside edges meeting at
+a vertex, respectively. Three inside edges meet on an inward-facing
+sphere. At a mixed vertex the two edges of the same kind approach the
+junction radius. The third edge keeps its own radius at that end.
+A rational rolling rim joins them. When the end plane is oblique,
+the two skew fixtures use a cylindrical transition between the oblique
+rim and the first circular station on the third edge. The two cuts
+have the same angular parameter. The ruled patch uses degree elevation
+to keep the circular profile and share its original quadratic edge.
+The axis must have at least 0.5 absolute dot product with the end normal. The reference volumes integrate signed spherical octants, sweeps
+and cubic shoulders. Both fixtures have 21 edge and 14 vertex controls.
+
+Duo exercises a 60-edge tapered wrench. The stored reference volume
+comes from the earlier dense STEP export. The test independently
+checks the physical radii and tangents on the exchanged faces.
+Large mixed networks share a reduced display sampling schedule on
+both sides of every seam. STEP still uses the original rational nets.
+
+### Three-way roof forks
+
+The fork fixture uses three quadratic height functions in millimetres.
+Each has the same base of `20 + 0.005 x² + 0.0025 y²`, plus one of
+`−0.4 x − 0.3 y`, `0.4 x − 0.3 y` and `0.3 y`. The upper envelope has
+a Y at (0, 0, 20). Selecting any arm selects the whole fork. The stored
+reference includes the operation sign and the exposed roof ID at each
+corner of the footprint. Moving a branch to a different exit side
+invalidates that selection.
+
+The start radius specifies the common tangent ball. The optional end
+radius applies to all three walls unless individual arm values are set.
+For a fork, `network_radii.vertices` contains one ball radius and
+`network_radii.edges` contains three wall radii. Their order follows the
+footprint counterclockwise from minimum X and Y, skipping uncut sides.
+The Studio controls identify each arm by the incident roof IDs.
+The rational-fork fixture uses R1.2 at the ball and R0.85, R1.45 and
+R1.85 at the walls. The cubic-fork fixture adds a weighted cubic
+surface with an interior knot at 0.45. For heavily subdivided forks
+the mesh exporter estimates the cost of all patches, spheres and walls
+before choosing a common sample count for degree-six seams. This only
+affects display tessellation. The STEP surface uses all fitted poles.
+
+The solver uses the original NURBS height and gradient at each contact.
+It intersects three tangent planes to find the triple point and repeats
+the solve on offset surfaces for the ball. The plane of each section
+turns from the two ball normals to the exit wall. A smooth cubic law
+changes the radius with zero end slopes. The radius is measured in
+the section plane. The junction itself uses a rolling ball.
+
+The construction accepts different curvatures, degrees, weights and
+knots when the roofs are height graphs on the same rectangular footprint.
+It requires a single transverse interior triple point with three distinct
+exit sides. Boundary and branch sampling can miss short extra crossings.
+The solver checks intermediate contact samples and subdivides matching
+roof and wall spans together when a radial fit exceeds tolerance.
+It rejects tangencies, local fan reversals, wall overruns and exhausted
+fit budgets. Folds, multiple competing triple points, general higher
+valence and arbitrary mixed concave corners are still outside this path.
+
+At R1 the ball center is approximately (0, 0.123794, 21.081593).
+The independent check samples the exchanged radii and both tangent
+directions against the original roof equations.
+
 ### Current boundaries
 
 Circular rim chains need coaxial stock with a single material interval
@@ -230,7 +322,7 @@ per layer. The freeform solver accepts up to five height graphs in a common
 rectangular domain with one to four consistently ordered transverse
 crossings. Extending a chain requires an existing supported graph trim
 and one new roof. Sampling can miss narrow changes between stations.
-Three surfaces meeting at a single trim point, branches and changes in
+Outside the separable crossing and three-roof fork cases, triple points, branches and changes in
 the order of exposed surfaces are outside this construction. Closed contours must be star-shaped about the footprint
 center. A crossing that forks, turns tangent, disappears or crosses an
 outer boundary within the sweep needs a different decomposition. Folded
@@ -243,8 +335,7 @@ extrusion with at most 32 edges. The concave loft path requires 4–30
 straight segments, upright axial direction cosine of at least 0.5, and
 enough space for each local trim within half the estimated clearance.
 General concave solids remain open under #178.
-A deep valley may be rejected if the end cap cannot be triangulated
-from its center without overlap. Keep the JSON design for
+A deep valley may be rejected if its end cap cannot be triangulated without overlap. Keep the JSON design for
 editing. The workbench STEP importer does not yet reconstruct these general
 multi-face solids.
 
@@ -263,7 +354,9 @@ python -I scripts/verify-blends.py target/Blends.html target/blends178
 
 The browser run builds each chain in order and checks native STEP bytes,
 all saved edge bindings, reopen, resize,
-invalid radius rollback and undo/redo. In a separate environment with
+invalid radius rollback and undo/redo. On memory-constrained runners,
+add `--batch-size 6` to start fresh Chromium sessions. The report counts
+sessions. Only a single-session run exercises long-session stability. In a separate environment with
 cadquery-ocp, run the independent check.
 
 ```bash
@@ -272,10 +365,92 @@ python -I scripts/check-blends.py target/blends178
 
 The independent check requires one valid solid, a small-edge and
 self-intersection check, relative volume error under 1e-7, radius errors
-under 1e-7 mm and tangent sine under 1e-7 for analytic cases. The ten
+under 1e-7 mm and tangent sine under 1e-7 for analytic cases. The eleven
 fitted surface and branch cases allow 2e-6 mm radius error and 2e-6
 tangent sine. Independent volumes use section integration, the parallel
 body formula for the rounded loft and projected area flux for the branch
 saddles. The hollow fixture also checks the two handles in its mesh
 and the contact radii of the inner and outer walls. The sample
 checks do not certify arbitrary surfaces between stations.
+
+### Linked junctions and return folds
+
+- `linked-forks.json` uses four roof equations and one selection at 600000.
+  Two triple points share a circular section at the stock midplane.
+  In `network_radii`, vertices are ordered low half then high half.
+  Edges 1–4 are the exterior arms, in the same half order and then
+  counterclockwise from the bottom wall. Edge 5 sets the radius at the
+  bridge midpoint. Both halves use the same section there with zero
+  radius slope. The solver checks opposing boundary rails before removing
+  the two partition walls. The common roofs must be invariant along
+  the bridge axis, mirror-symmetric about the partition, or quadratic
+  with a stationary section there. For example,
+  `bowed-bridge.json` has a quadratic lift in both common roofs. The hidden roof is checked at sampled stations.
+- `fork-chain.json` exposes three triple points on five graphs.
+  The solver orders visible junctions along a common axis and puts
+  each partition halfway between successive points. It retains the
+  original stock midpoint for compatible two-junction bindings. For
+  N ordered nodes, specify N vertex radii, N+2 exterior arm radii in
+  node and wall order, then N-1 bridge radii in increasing axis order.
+  Each cell must have three visible roofs. This supports chains of up
+  to eight triple points, subject to visibility, fit and mesh budgets.
+- In a rectangular arrangement of triple points, each cell has three
+  incident arms. The solver pairs internal walls by their two roof owners
+  and verifies reversed boundary curves and weights before sewing. A
+  closed loop has fewer independent radii than a chain with as many nodes.
+  Order junctions by row from low Y, then by increasing X. Specify exterior
+  arms first in junction order, walking each cell from its bottom edge
+  counterclockwise. Then specify bridges in junction order, left before
+  bottom at each cell. The regression `four_forks_close_a_loop` checks
+  four junctions, four exterior arms and four bridges across five roofs.
+  `fork-ladder.json` joins two loops with six triple points, including
+  two with three internal neighbors. It has four exterior arms and
+  seven bridges. Each intervening Boolean must retain a supported surface arrangement.
+  The solver searches up to 12 junctions on at most 10 roofs. Shared
+  trims still require stationary sections. Irregular layouts without
+  compatible rectangular cells are outside this path.
+- `return-fold.json` uses a rational profile extruded along Y. X reverses
+  twice, so the profile cannot be evaluated as a single height over XY.
+  Select 400000 and supply one edge radius per sharp crease in increasing
+  U order, with an empty vertex list. Normal offsets locate both contacts.
+  Homogeneous subdivision preserves the original spans and circular
+  inserts use rational quadratics. The profile can reverse in both X and Z.
+  At each evaluated station the solver checks the input and trimmed
+  spans for strict order along a common direction in the XZ plane.
+  Where a single projection fails, it checks local orders and separation
+  of nonadjacent control boxes, retrying with one midpoint subdivision.
+  The fallback checks up to 128 spans after subdivision. This remains a
+  sampled check along V.
+  Full-multiplicity interior breaks along U are still required.
+- `warped-fold.json` varies both crease positions and slopes over one
+  transverse rational span. The Y controls and relative column weights
+  must be common across the profile. Trim each station in its XZ plane
+  and refine degree-six strips together to a sampled 1e-9 fit tolerance.
+  Radii refer to these sections. The selected creases must keep their
+  order and turning signs throughout the sheet.
+- `multispan-fold.json` adds an interior transverse knot at V = 0.4.
+  The station solver contracts the rational basis at each V and
+  splits the surface fit at every distinct knot. Interior knots must
+  preserve at least first-derivative continuity across the sheet.
+- The panel solver handles all-inward higher-valence fans by reversing
+  the local offset problem and the resulting orientation. The Rust
+  regression joins 4, 5 and 7 inward edges to trivalent saddles with
+  different edge radii. A separate four-way test joins two opposite valleys
+  and two ridges. The tensor saddle requires matching projected cylinder
+  sections and transverse tangents parallel to each incident generator.
+  A second four-way case ends one valley against a pair of convex
+  end planes at each end. Two rolling sections must meet on the same
+  sphere at the valley bisector. The opposing end may be trivalent.
+  In that case both pieces share a single cap plane and the split
+  continues along the cylinder without adding a spherical ridge.
+  Incompatible cap pairs are rejected. Clearance uses the larger of
+  plane distance and distance to the enclosing box of each unrelated
+  finite panel, both conservative lower bounds on panel distance.
+  Other mixed higher-valence sign patterns remain unsupported.
+
+Run `python -I scripts/check-folded-junctions.py target/blends178` after
+the exchange example, with cadquery-ocp, NumPy and SciPy installed.
+It measures the seven folded and linked fixtures independently. The
+four-way panel geometry is covered separately by Rust kernel tests.
+These cases do not establish support for arbitrary branch graphs or
+unrestricted folded surfaces.

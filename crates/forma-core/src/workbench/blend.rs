@@ -5,6 +5,7 @@ use kernel::Solid;
 use spline::{Patch, Skin};
 mod corner;
 mod fit;
+mod fold;
 mod free;
 mod network;
 mod pipe;
@@ -34,10 +35,20 @@ pub(super) struct SupportSet {
 }
 enum Source {
     Network(network::Network),
+    Fold(fold::Fold),
     Pipe(pipe::Joint),
     Free(Box<free::Pair>),
 }
 impl SupportSet {
+    pub fn folded(p: &Patch) -> R<Option<(Self, Mesh, Skin)>> {
+        let Some(fold) = fold::Fold::read(p)? else {
+            return Ok(None);
+        };
+        let shell = fold.build(0., None)?;
+        let source = Self::new(Source::Fold(fold));
+        let mesh = shell.mesh(&source.frame)?;
+        Ok(Some((source, mesh, Skin::Blend(shell))))
+    }
     fn new(body: Source) -> Self {
         Self {
             body,
@@ -52,7 +63,9 @@ impl SupportSet {
         reflex::Loft::read(rings).map(|n| Self::new(Source::Network(n)))
     }
     pub fn network(mesh: &Mesh) -> Option<Self> {
-        network::Network::read(mesh).map(|n| Self::new(Source::Network(n)))
+        network::Network::read(mesh)
+            .or_else(|| reflex::Loft::panels(mesh))
+            .map(|n| Self::new(Source::Network(n)))
     }
     pub fn planar_boundary(b: &spatial::Boundary) -> Option<Self> {
         // A spatial preview contains arbitrary station splits. Read the
@@ -124,6 +137,7 @@ impl SupportSet {
     }
     pub fn targets(&self, picks: &mut Picks) -> R<()> {
         match &self.body {
+            Source::Fold(f) => f.targets(&self.frame, picks),
             Source::Network(n) => n.targets(&self.frame, picks),
             Source::Pipe(j) => j.targets(&self.frame, picks)?,
             Source::Free(p) => p.targets(&self.frame, picks),
@@ -274,6 +288,13 @@ pub(super) fn resolve(body: &Body, index: usize, saved: Option<&str>) -> R<(usiz
     }
     Ok((resolved, key))
 }
+pub(super) fn fork_target(body: &Body, index: usize) -> bool {
+    index == FREE
+        && matches!(
+            body.support.as_ref().map(|s| &s.body),
+            Some(Source::Free(p)) if p.is_fork()
+        )
+}
 pub(super) fn build(
     body: &Body,
     index: usize,
@@ -302,6 +323,7 @@ pub(super) fn build(
                 Some(law) => n.mixed(law)?,
                 None => n.blend(r)?,
             },
+            Source::Fold(f) => f.build(r, network_radii)?,
             Source::Pipe(j) => j.blend(r)?,
         };
         return Ok((
@@ -314,7 +336,35 @@ pub(super) fn build(
         frame,
     }) = &body.support
     {
-        return Chain::Free(p.clone(), Laws::from([(index, [r, end])])).build(frame);
+        let mut laws = Laws::from([(index, [r, end])]);
+        if let Some(law) = network_radii {
+            if let Some((count, edges)) = p.junction_counts() {
+                if law.edges.len() != edges || law.vertices.len() != count {
+                    return Err(format!("Expected {edges} arms and {count} junctions"));
+                }
+                for &value in law.edges.iter().chain(&law.vertices) {
+                    positive(value)?;
+                }
+                for (i, &r) in law.vertices.iter().enumerate() {
+                    laws.insert(FREE + law.edges.len() + 1 + i, [r, r]);
+                }
+                for (i, &r) in law.edges.iter().enumerate() {
+                    laws.insert(FREE + 1 + i, [r, r]);
+                }
+                return Chain::Free(p.clone(), laws).build(frame);
+            }
+            if !p.is_fork() || law.edges.len() != 3 || law.vertices.len() != 1 {
+                return Err("Expected three fork arms and one junction".into());
+            }
+            let ball = law.vertices[0];
+            positive(ball)?;
+            laws.insert(FREE, [ball, ball]);
+            for (i, &wall) in law.edges.iter().enumerate() {
+                positive(wall).map_err(|e| format!("Fork arm {}: {e}", i + 1))?;
+                laws.insert(FREE + i + 1, [ball, wall]);
+            }
+        }
+        return Chain::Free(p.clone(), laws).build(frame);
     }
     let (mut chain, s) = match &body.patch {
         Some((Skin::Blend(shell), s)) => (shell.1.clone().ok_or("No remaining blend support")?, s),

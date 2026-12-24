@@ -12,7 +12,7 @@ from typing import Any
 from playwright.sync_api import Page, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1] / "fixtures" / "blends178"
-CASES = ("three-roofs", "tapered-l", "mixed", "pyramid", "boss", "variable", "bore", "junction", "corner", "rail",
+CASES = ("cubic-fork", "skew-notch", "skew-plinth", "rational-fork", "fork", "notch", "plinth", "cross-crest", "cross-valley", "terrace", "duo", "three-roofs", "tapered-l", "mixed", "pyramid", "boss", "variable", "bore", "junction", "corner", "rail",
          "oblique", "ring-chain", "rail-chain", "ridge", "valley",
          "network", "crown", "trough", "tee", "cross", "passage",
          "equal-tee", "equal-cross", "reentrant", "asymmetric", "loop", "split", "angled-tee")
@@ -31,7 +31,7 @@ def pick_upper_rim(page: Page) -> None:
     canvas.click(position={"x": x, "y": y})
 
 
-def exercise(html: Path, native: Path) -> dict[str, Any]:
+def exercise(html: Path, native: Path, cases: tuple[str, ...] = CASES) -> dict[str, Any]:
     """Create every blend in Studio, test rollback, resize the boss and reopen."""
     assert not any(find_spec(k) for k in ("formacad", "opencad", "OCP", "cadquery"))
     with TemporaryDirectory() as tmp, sync_playwright() as pw:
@@ -78,7 +78,7 @@ def exercise(html: Path, native: Path) -> dict[str, Any]:
                     if node["feature"]["kind"] == "fillet"]
 
         rows = []
-        for name in CASES:
+        for name in cases:
             doc = json.loads((ROOT / f"{name}.json").read_text())
             chain = []
             while doc["nodes"][-1]["feature"]["kind"] == "fillet":
@@ -96,9 +96,18 @@ def exercise(html: Path, native: Path) -> dict[str, Any]:
                 page.fill('[data-field="/feature/radius"]', str(feature["radius"]))
                 if "network_radii" in feature:
                     page.check("#wb-variable")
-                    for group, radii in feature["network_radii"].items():
-                        for i, value in enumerate(radii):
-                            page.fill(f'[data-field="/feature/network_radii/{group}/{i}"]', str(value))
+                    if name in ("rational-fork", "cubic-fork"):
+                        page.check("#wb-fork-arms")
+                    # Populate the whole law through Studio's number inputs.
+                    # Bubble once so a 100-field network needs one redraw.
+                    page.eval_on_selector_all('[data-field^="/feature/network_radii/"]', """(fields,law)=>{
+                        if(fields.length!==law.edges.length+law.vertices.length) throw Error("missing control");
+                        fields.forEach((input,i)=>{
+                            const [, , ,group,index]=input.dataset.field.split('/');
+                            input.value=law[group][index];
+                            input.dispatchEvent(new Event("input",{bubbles:i===fields.length-1}));
+                        });
+                    }""", feature["network_radii"])
                 if "end_radius" in feature:
                     page.check("#wb-variable")
                     page.fill('[data-field="/feature/end_radius"]', str(feature["end_radius"]))
@@ -172,15 +181,29 @@ def exercise(html: Path, native: Path) -> dict[str, Any]:
         version = browser.version
         browser.close()
         assert not failures, failures
-        return dict(chromium=version, network_attempts=0, page_errors=0, viewport_pick=True,
-                    atomic_rejection=True, undo_redo=True, resized=True, cases=rows)
+        return dict(chromium=version, network_attempts=0, page_errors=0, viewport_pick="boss" in cases,
+                    atomic_rejection=bool({"boss", "tapered-l", "pyramid", "mixed"}.intersection(cases)),
+                    undo_redo=bool({"boss", "tapered-l", "pyramid", "mixed"}.intersection(cases)),
+                    resized=bool({"boss", "tapered-l"}.intersection(cases)), cases=rows)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("html", type=Path)
     parser.add_argument("native", type=Path)
+    parser.add_argument("--batch-size", type=int, default=len(CASES),
+                        help="Start a fresh offline Chromium process after this many designs")
     args = parser.parse_args()
+    if args.batch_size < 1:
+        parser.error("--batch-size must be positive")
     if not __debug__:
         raise ValueError("Run with assertions enabled")
-    print(json.dumps(exercise(args.html, args.native), indent=2))
+    reports = [exercise(args.html, args.native, CASES[i:i+args.batch_size])
+               for i in range(0, len(CASES), args.batch_size)]
+    summary = reports[0].copy()
+    summary["browser_sessions"] = len(reports)
+    for field in ("viewport_pick", "atomic_rejection", "undo_redo", "resized"):
+        summary[field] = any(report[field] for report in reports)
+    summary["cases"] = [row for report in reports for row in report["cases"]]
+    assert tuple(row["case"] for row in summary["cases"]) == CASES
+    print(json.dumps(summary, indent=2))

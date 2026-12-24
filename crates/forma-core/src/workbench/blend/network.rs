@@ -116,7 +116,11 @@ impl Network {
             topology
         );
         let key = if let Some(loft) = &self.loft {
-            format!("{key}/reflex/{:?}", loft.reflex)
+            if loft.reflex.is_empty() {
+                format!("{key}/inside/{:?}", loft.inside)
+            } else {
+                format!("{key}/reflex/{:?}", loft.reflex)
+            }
         } else {
             key
         };
@@ -211,6 +215,7 @@ impl Network {
             shell.0.push(Piece {
                 edges,
                 support: Support::Sphere {
+                    inward: false,
                     center: p,
                     radius: r,
                     axis,
@@ -232,20 +237,24 @@ impl Network {
         &self,
         v: P,
         radius: f64,
+        inward: bool,
         shell: &mut Shell,
         faces: &mut [Vec<Rail>],
     ) -> R<BTreeMap<u32, P>> {
+        // An all-reflex vertex is the complement of a convex fan.
+        let sign = if inward { -1. } else { 1. };
+        let normal = |i: usize| mul(self.planes[i].0, sign);
         let mask = self.mask(v);
         let ids: Vec<_> = (0..self.planes.len())
             .filter(|i| mask & (1 << i) != 0)
             .collect();
         let mut centers = BTreeMap::<u32, P>::new();
         for (i, &ai) in ids.iter().enumerate() {
-            let a = self.planes[ai].0;
+            let a = normal(ai);
             for (j, &bi) in ids[..i].iter().enumerate() {
-                let b = self.planes[bi].0;
+                let b = normal(bi);
                 for &ci in &ids[..j] {
-                    let c = self.planes[ci].0;
+                    let c = normal(ci);
                     let det = dot(a, cross(b, c));
                     if det.abs() < 1e-9 {
                         continue;
@@ -257,7 +266,7 @@ impl Network {
                     let point = add(v, shift);
                     let mut active = 0u32;
                     for &id in &ids {
-                        let gap = dot(self.planes[id].0, shift) + radius;
+                        let gap = dot(normal(id), shift) + radius;
                         if gap > 1e-9 {
                             active = 0;
                             break;
@@ -293,7 +302,7 @@ impl Network {
             let mut ns: Vec<_> = ids
                 .iter()
                 .filter(|&&i| active & (1 << i) != 0)
-                .map(|&i| self.planes[i].0)
+                .map(|&i| normal(i))
                 .collect();
             // The polar axis orders normals on their small circle, but
             // can fall outside an obtuse spherical triangle. Use the
@@ -305,12 +314,7 @@ impl Network {
                 if dot(cross(a, b), mid) <= EPS {
                     return Err("Ambiguous corner cycle".into());
                 }
-                let id = |n| {
-                    ids.iter()
-                        .copied()
-                        .find(|&i| self.planes[i].0 == n)
-                        .unwrap()
-                };
+                let id = |n| ids.iter().copied().find(|&i| normal(i) == n).unwrap();
                 let (i, j) = (id(a), id(b));
                 let pair = (1 << i) | (1 << j);
                 let arc = corner::circle(center, radius, a, b);
@@ -321,16 +325,23 @@ impl Network {
                     let prev = corner::circle(other, radius, a, b);
                     faces[i].push(line(xyz(prev[0]), xyz(arc[0])));
                     faces[j].push(line(xyz(prev[2]), xyz(arc[2])));
-                    shell.patch(vec![prev, arc.clone()], add(a, b));
+                    shell.patch(vec![prev, arc.clone()], mul(add(a, b), sign));
                     bridges += 1;
                 } else {
                     boundary.insert(pair, center);
                 }
                 edges.push(arc);
             }
+            if inward {
+                edges.reverse();
+                for arc in &mut edges {
+                    arc.reverse();
+                }
+            }
             shell.0.push(Piece {
                 edges,
                 support: Support::Sphere {
+                    inward,
                     center,
                     radius,
                     axis: unit(cross(mid, ns[0])),
@@ -353,13 +364,23 @@ impl Network {
         for &r in law.edges.iter().chain(&law.vertices) {
             positive(r)?;
         }
-        self.inside_edges(law, &mut shell, &mut faces, &mut centers)?;
+        let shared = self.loft.as_ref().is_some_and(reflex::Loft::shared);
+        let carriers = if shared {
+            self.joined_corners(law, &mut shell, &mut faces, &mut centers)?
+        } else {
+            self.inside_edges(law, &mut shell, &mut faces, &mut centers)?;
+            BTreeSet::new()
+        };
         for (i, (&v, &r)) in self.vertices.iter().zip(&law.vertices).enumerate() {
             if !centers[i].is_empty() {
                 continue;
             }
+            let inward = self
+                .loft
+                .as_ref()
+                .is_some_and(|g| g.inside.iter().any(|edge| edge.contains(&i)));
             centers[i] = self
-                .junction(v, r, &mut shell, &mut faces)
+                .junction(v, r, inward, &mut shell, &mut faces)
                 .map_err(|e| format!("Vertex {}: {e}", i + 1))?;
             if let Some(loft) = &self.loft {
                 if centers[i]
@@ -389,22 +410,30 @@ impl Network {
             let axis = unit(sub(q, p));
             let bis = mul(add(a, b), 1. / (1. + dot(a, b)));
             let (u, v) = (vertex(p), vertex(q));
-            if self
+            let inward = self
                 .loft
                 .as_ref()
-                .is_some_and(|loft| loft.reflex.contains(&u) && v == u + self.vertices.len() / 2)
-            {
+                .is_some_and(|g| g.inside.contains(&[u, v]));
+            if inward && !shared {
                 continue;
             }
-            let (ru, rv) = (law.vertices[u], law.vertices[v]);
+            let sign = if inward { -1. } else { 1. };
+            let radius = |id: usize| {
+                if carriers.contains(&(id, pair)) {
+                    r
+                } else {
+                    law.vertices[id]
+                }
+            };
+            let (ru, rv) = (radius(u), radius(v));
             let center = |idx: usize| {
                 centers[idx]
                     .get(&pair)
                     .copied()
                     .ok_or_else(|| err("Missing junction contact"))
             };
-            let start = add(center(u)?, mul(bis, ru));
-            let end = add(center(v)?, mul(bis, rv));
+            let start = add(center(u)?, mul(bis, sign * ru));
+            let end = add(center(v)?, mul(bis, sign * rv));
             let length = dot(sub(end, start), axis);
             if length <= EPS || dot(sub(start, p), axis) < -EPS || dot(sub(q, end), axis) < -EPS {
                 return Err(err("Corner setbacks overlap or leave the edge"));
@@ -426,6 +455,24 @@ impl Network {
             } else if clearance <= (norm(bis) - 1.) * (r.max(ru).max(rv) + slope * reach) + EPS {
                 return Err(err("Radius transition may fold across a neighboring face"));
             }
+            // A paired split cap has two circular seams at each end.
+            // Carry the same normal partition down the full cylinder.
+            let split = |id: usize| {
+                carriers.contains(&(id, pair)) && self.mask(self.vertices[id]).count_ones() == 4
+            };
+            if inward && (split(u) || split(v)) {
+                if !carriers.contains(&(u, pair)) || !carriers.contains(&(v, pair)) {
+                    return Err(err("Valley requires matching split caps"));
+                }
+                let mid = unit(add(a, b));
+                for (x, y, face, index) in [(a, mid, i, 0), (mid, b, j, 2)] {
+                    let first = corner::circle(center(u)?, -r, x, y);
+                    let last = corner::circle(center(v)?, -r, x, y);
+                    faces[face].push(line(xyz(first[index]), xyz(last[index])));
+                    shell.patch(vec![first, last], add(x, y));
+                }
+                continue;
+            }
             // Exact cubic smoothstep shoulders have zero end slope. The
             // central third is an exact cylinder at the requested radius.
             let spans: [&[f64]; 3] = [&[ru, ru, r, r], &[r, r], &[r, r, rv, rv]];
@@ -434,7 +481,12 @@ impl Network {
                 for (m, &radius) in values.iter().enumerate() {
                     let t = (segment as f64 + m as f64 / (values.len() - 1) as f64) / 3.;
                     let apex = add(start, mul(sub(end, start), t));
-                    let row = corner::circle(sub(apex, mul(bis, radius)), radius, a, b);
+                    let row = corner::circle(
+                        sub(apex, mul(bis, sign * radius)),
+                        radius,
+                        mul(a, sign),
+                        mul(b, sign),
+                    );
                     if self.loft.is_none()
                         && row
                             .iter()

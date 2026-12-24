@@ -2,14 +2,19 @@
 //! Solve the intersection of the signed normal offsets in transverse
 //! planes. Support parallel open trims and star-shaped closed contours.
 use super::*;
+mod fork;
+mod grid;
 const BAD: &str = "Trim splits, becomes tangent or leaves the support";
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 enum Sweep {
     Linear(usize),
     Radial,
 }
 #[derive(Clone)]
 pub(super) struct Pair {
+    linked: Option<Box<fork::Linked>>,
+    fork: Option<Box<fork::Fork>>,
+    grid: Option<grid::Grid>,
     faces: Vec<Patch>,
     owners: Vec<usize>,
     ids: Vec<Id>,
@@ -27,6 +32,9 @@ struct Ray<'a> {
 }
 impl Pair {
     pub fn read(a: &Body, b: &Body, mode: Mode) -> Option<(Self, Solid)> {
+        if let Some(result) = Self::grid(a, b, mode) {
+            return Some(result);
+        }
         if let Some(result) = Self::extend(a, b, mode).or_else(|| Self::extend(b, a, mode)) {
             return Some(result);
         }
@@ -48,6 +56,9 @@ impl Pair {
         let sign = if mode == Mode::Union { 1. } else { -1. };
         for sweep in [Sweep::Linear(0), Sweep::Linear(1), Sweep::Radial] {
             let mut p = Self {
+                linked: None,
+                fork: None,
+                grid: None,
                 faces: vec![x.clone(), y.clone()],
                 owners: vec![],
                 ids: vec![a.id, b.id],
@@ -82,10 +93,11 @@ impl Pair {
             return None;
         };
         if frame.origin != other.origin
+            || old.grid.is_some()
             || frame.axes != other.axes
             || mode == Mode::Cut
             || (old.sign > 0.) != (mode == Mode::Union)
-            || old.faces.len() >= 5
+            || old.faces.len() >= if old.linked.is_some() { 10 } else { 5 }
             || old.lo[..2] != face.at(0., 0.)[..2]
             || old.hi[..2] != face.at(1., 1.)[..2]
         {
@@ -94,6 +106,10 @@ impl Pair {
         let mut p = old.as_ref().clone();
         p.faces.push(face.clone());
         p.ids.push(next.id);
+        if p.fork.take().is_some() || p.linked.take().is_some() {
+            p.linked = Some(Box::new(fork::Linked::read(&p)?));
+            return Some((p, frame.clone()));
+        }
         for sweep in [Sweep::Linear(0), Sweep::Linear(1), Sweep::Radial] {
             p.sweep = sweep;
             p.paths.clear();
@@ -102,7 +118,8 @@ impl Pair {
                 return Some((p, frame.clone()));
             }
         }
-        None
+        p.fork = Some(Box::new(fork::Fork::read(&p)?));
+        Some((p, frame.clone()))
     }
     fn ray(&self, t: f64) -> Ray<'_> {
         let mut start = self.lo;
@@ -161,6 +178,15 @@ impl Pair {
         Ok(())
     }
     pub fn targets(&self, s: &Solid, picks: &mut Picks) {
+        if let Some(linked) = &self.linked {
+            return linked.targets(self, s, picks);
+        }
+        if let Some(fork) = &self.fork {
+            return fork.targets(self, s, picks);
+        }
+        if let Some(grid) = &self.grid {
+            return grid.targets(self, s, picks);
+        }
         for (i, path) in self.paths.iter().enumerate() {
             let role = match self.sweep {
                 Sweep::Linear(k) if self.paths.len() == 1 => k.to_string(),
@@ -183,7 +209,24 @@ impl Pair {
             );
         }
     }
+    pub(super) fn is_fork(&self) -> bool {
+        self.fork.is_some() || self.linked.is_some()
+    }
+    pub(super) fn junction_counts(&self) -> Option<(usize, usize)> {
+        self.linked
+            .as_ref()
+            .map(|group| (group.parts.len(), group.edge_count))
+    }
     pub fn blend(&self, laws: &Laws) -> R<Shell> {
+        if let Some(fork) = &self.fork {
+            return fork.blend(laws, self);
+        }
+        if let Some(linked) = &self.linked {
+            return linked.blend(laws);
+        }
+        if let Some(grid) = &self.grid {
+            return grid.blend(self, laws);
+        }
         let mut spans = match self.sweep {
             Sweep::Linear(_) => 2,
             Sweep::Radial => 16,

@@ -24,6 +24,23 @@ fn binding(doc: &Design) -> String {
 #[test]
 fn closed_sewn_rims_corners_and_rails() {
     for name in [
+        "terrace",
+        "fork",
+        "linked-forks",
+        "fork-chain",
+        "bowed-bridge",
+        "return-fold",
+        "warped-fold",
+        "multispan-fold",
+        "rational-fork",
+        "cubic-fork",
+        "skew-notch",
+        "skew-plinth",
+        "notch",
+        "plinth",
+        "duo",
+        "cross-crest",
+        "cross-valley",
         "three-roofs",
         "tapered-l",
         "angled-tee",
@@ -80,7 +97,25 @@ fn closed_sewn_rims_corners_and_rails() {
         assert!(step.contains("RATIONAL_B_SPLINE_SURFACE") && step.contains("MANIFOLD_SOLID_BREP"));
         assert_eq!(
             step.contains("SPHERICAL_SURFACE"),
-            matches!(name, "corner" | "oblique" | "network" | "tapered-l")
+            matches!(
+                name,
+                "corner"
+                    | "oblique"
+                    | "network"
+                    | "tapered-l"
+                    | "terrace"
+                    | "duo"
+                    | "fork"
+                    | "linked-forks"
+                    | "fork-chain"
+                    | "bowed-bridge"
+                    | "rational-fork"
+                    | "cubic-fork"
+                    | "skew-notch"
+                    | "skew-plinth"
+                    | "notch"
+                    | "plinth"
+            )
         );
         let mut restored = Design::default();
         load(&mut restored, saved(&doc)).unwrap();
@@ -625,4 +660,446 @@ fn rounding_neighbors_do_not_hide_open_or_duplicate_faces() {
     assert!(build(2e-13, false).is_ok());
     assert!(build(2e-8, false).unwrap_err().contains("Open blend seam"));
     assert!(build(0., true).unwrap_err().contains("overlapping"));
+}
+
+#[test]
+fn crossing_chains_are_commutative_and_fail_atomically() {
+    for name in ["cross-crest", "cross-valley"] {
+        let mut doc = Design::default();
+        let nodes = fixture(name);
+        load(&mut doc, nodes.clone()).unwrap();
+        let step = doc.step().unwrap();
+        let key = binding(&doc);
+        assert!(key.contains("/free/grid/"));
+        let rev = doc.revision;
+        let err = apply(
+            &mut doc,
+            json!({"op":"set","id":9,"field":"/feature/radius","value":200}),
+        )
+        .unwrap_err();
+        assert!(err.contains("Edge 600001"), "{err}");
+        assert_eq!(doc.revision, rev);
+        assert_eq!(doc.step().unwrap(), step);
+        let mut swapped = nodes;
+        for (i, j) in [(7, 8), (8, 7)] {
+            swapped[i]["feature"]["corner"] = json!(600000 + j - 7);
+            swapped[i]["feature"]["radius"] = json!(if j == 7 { 3 } else { 5 });
+        }
+        load(&mut doc, swapped).unwrap();
+        assert_eq!(doc.step().unwrap(), step);
+        let mut stale = saved(&doc);
+        stale[4]["id"] = json!(55);
+        stale[5]["feature"]["right"] = json!(55);
+        assert!(load(&mut doc, stale).unwrap_err().contains("Reselect"));
+        assert_eq!(doc.step().unwrap(), step);
+    }
+}
+
+#[test]
+fn terrace_has_independent_horizontal_and_vertical_reflex_edges() {
+    let mut doc = Design::default();
+    load(&mut doc, fixture("terrace")).unwrap();
+    let key = binding(&doc);
+    assert!(key.ends_with("/inside/[[4, 7], [10, 11]]"));
+    let step = doc.step().unwrap();
+    apply(
+        &mut doc,
+        json!({"op":"set","id":4,"field":"/feature/height","value":32}),
+    )
+    .unwrap();
+    assert_eq!(binding(&doc), key);
+    assert_ne!(doc.step().unwrap(), step);
+    let valid = doc.step().unwrap();
+    let mut invalid = saved(&doc);
+    invalid[5]["feature"]["network_radii"]["edges"][0] = json!(60);
+    assert!(load(&mut doc, invalid)
+        .unwrap_err()
+        .contains("Network edge"));
+    assert_eq!(doc.step().unwrap(), valid);
+}
+
+#[test]
+fn joined_inside_edges_regenerate_and_reject_overlapping_setbacks() {
+    for (name, vertex) in [("notch", 7), ("plinth", 9)] {
+        let mut doc = Design::default();
+        load(&mut doc, fixture(name)).unwrap();
+        let key = binding(&doc);
+        let before = doc.step().unwrap();
+        let mut nodes = saved(&doc);
+        nodes[5]["feature"]["network_radii"]["vertices"][vertex] = json!(1.9);
+        load(&mut doc, nodes).unwrap();
+        assert_eq!(binding(&doc), key);
+        let changed = doc.step().unwrap();
+        assert_ne!(before, changed);
+        let mut nodes = saved(&doc);
+        nodes[5]["feature"]["network_radii"]["vertices"][vertex] = json!(30);
+        assert!(load(&mut doc, nodes).is_err());
+        assert_eq!(doc.step().unwrap(), changed);
+    }
+}
+
+#[test]
+fn fork_keeps_three_contacts_and_rejects_a_broken_radius_law() {
+    let mut doc = Design::default();
+    let mut nodes = fixture("fork");
+    load(&mut doc, nodes.clone()).unwrap();
+    let key = binding(&doc);
+    assert!(key.contains("/free/fork/"));
+    let before = doc.step().unwrap();
+    nodes[5]["feature"]["end_radius"] = json!(80.);
+    assert!(load(&mut doc, nodes.clone()).is_err());
+    assert_eq!(doc.step().unwrap(), before);
+    nodes[5]["feature"]["end_radius"] = json!(1.5);
+    load(&mut doc, nodes).unwrap();
+    assert_eq!(binding(&doc), key);
+    assert_ne!(doc.step().unwrap(), before);
+}
+
+#[test]
+fn unequal_roofs_keep_independent_arm_radii_across_edits() {
+    let mut doc = Design::default();
+    let mut nodes = fixture("rational-fork");
+    load(&mut doc, nodes.clone()).unwrap();
+    let key = binding(&doc);
+    assert!(key.contains("/free/fork/"));
+    for i in 0..3 {
+        let step = doc.step().unwrap();
+        nodes[5]["feature"]["network_radii"]["edges"][i] = json!(1.05);
+        load(&mut doc, nodes.clone()).unwrap();
+        assert_ne!(doc.step().unwrap(), step);
+        assert_eq!(binding(&doc), key);
+    }
+    let step = doc.step().unwrap();
+    nodes[5]["feature"]["network_radii"]["edges"][1] = json!(80.);
+    assert!(load(&mut doc, nodes).is_err());
+    assert_eq!(doc.step().unwrap(), step);
+}
+
+#[test]
+fn inward_fans_meet_mixed_saddles() {
+    for n in [4, 5, 7] {
+        let ring = |i: usize, z| {
+            let a = std::f64::consts::TAU * i as f64 / n as f64;
+            [30. * a.cos(), 30. * a.sin(), z]
+        };
+        let apex = [0., 0., 10.];
+        let valley = |i| {
+            let p = mul(add(ring(i, 0.), ring((i + 1) % n, 0.)), 0.5);
+            [p[0], p[1], 10. + dot(p, ring(i, 0.)) / 45.]
+        };
+        let mut mesh: Mesh = vec![(0..n).rev().map(|i| ring(i, 0.)).collect()];
+        for i in 0..n {
+            let j = (i + 1) % n;
+            mesh.push(vec![
+                ring(i, 0.),
+                ring(j, 0.),
+                ring(j, 30.),
+                valley(i),
+                ring(i, 30.),
+            ]);
+            mesh.push(vec![apex, valley((i + n - 1) % n), ring(i, 30.), valley(i)]);
+        }
+        let net = reflex::Loft::panels(&mesh).unwrap();
+        let law = NetworkRadii {
+            edges: (0..net.edges.len())
+                .map(|k| 0.55 + 0.005 * k as f64)
+                .collect(),
+            vertices: vec![0.45; net.vertices.len()],
+        };
+        // A short carrier radius pulls the saddle behind its rim endpoint.
+        if n == 7 {
+            let short = NetworkRadii {
+                edges: vec![0.35; net.edges.len()],
+                vertices: law.vertices.clone(),
+            };
+            assert!(matches!(net.mixed(&short), Err(e) if e.contains("setbacks")));
+        }
+        let shell = net.mixed(&law).unwrap_or_else(|e| panic!("Fan {n}: {e}"));
+        assert!(shell.0.iter().any(
+            |p| p.edges.len() == n && matches!(p.support, Support::Sphere { inward: true, .. })
+        ));
+        shell
+            .mesh(&Solid {
+                origin: [0.; 3],
+                axes: BASIS,
+                layers: vec![],
+            })
+            .unwrap();
+    }
+}
+
+#[test]
+fn linked_and_folded_radius_edits_are_atomic() {
+    for (name, feature, count) in [
+        ("linked-forks", 7usize, 5usize),
+        ("return-fold", 1, 2),
+        ("warped-fold", 1, 2),
+        ("multispan-fold", 1, 2),
+        ("bowed-bridge", 7, 5),
+        ("fork-chain", 9, 7),
+    ] {
+        let mut doc = Design::default();
+        let mut nodes = fixture(name);
+        load(&mut doc, nodes.clone()).unwrap();
+        let key = binding(&doc);
+        for i in 0..count {
+            let before = doc.step().unwrap();
+            nodes[feature]["feature"]["network_radii"]["edges"][i] = json!(1.01);
+            load(&mut doc, nodes.clone()).unwrap();
+            assert_ne!(doc.step().unwrap(), before);
+            assert_eq!(binding(&doc), key);
+        }
+        let before = doc.step().unwrap();
+        nodes[feature]["feature"]["network_radii"]["edges"][count - 1] = json!(100.);
+        assert!(load(&mut doc, nodes.clone()).is_err());
+        nodes[feature]["feature"]["network_radii"]["edges"] = json!([1.]);
+        assert!(load(&mut doc, nodes).is_err());
+        assert_eq!(doc.step().unwrap(), before);
+    }
+}
+
+#[test]
+fn crossing_saddle_with_two_valleys_and_two_ridges() {
+    let height = |x: f64, y: f64| [x, y, 22. + 0.4 * x.abs() - 0.25 * y.abs()];
+    let corners = [
+        height(25., 18.),
+        height(-25., 18.),
+        height(-25., -18.),
+        height(25., -18.),
+    ];
+    let floor = corners.map(|[x, y, _]| [x, y, 0.]);
+    let mid = [
+        height(0., 18.),
+        height(-25., 0.),
+        height(0., -18.),
+        height(25., 0.),
+    ];
+    let mut mesh: Mesh = vec![floor.into_iter().rev().collect()];
+    for i in 0..4 {
+        let j = (i + 1) % 4;
+        mesh.push(vec![floor[i], floor[j], corners[j], mid[i], corners[i]]);
+        mesh.push(vec![height(0., 0.), mid[(i + 3) % 4], corners[i], mid[i]]);
+    }
+    let net = reflex::Loft::panels(&mesh).unwrap();
+    let law = NetworkRadii {
+        edges: (0..net.edges.len())
+            .map(|i| 0.55 + 0.005 * i as f64)
+            .collect(),
+        vertices: vec![0.36; net.vertices.len()],
+    };
+    let shell = net.mixed(&law).unwrap();
+    let stock = Solid {
+        origin: [0.; 3],
+        axes: BASIS,
+        layers: vec![],
+    };
+    shell.mesh(&stock).unwrap();
+    let saddle = shell
+        .0
+        .iter()
+        .find_map(|piece| match &piece.support {
+            Support::Patch(s) if s.net.len() == 3 && s.net[0].len() == 3 => Some(s),
+            _ => None,
+        })
+        .unwrap();
+    let point = saddle.at(0.5, 0.5);
+    let du = sub(saddle.at(0.55, 0.5), point);
+    let dv = sub(saddle.at(0.5, 0.55), point);
+    assert!(du[2] * dv[2] < 0.);
+}
+
+#[test]
+fn warped_fold_rejects_crease_reversal() {
+    let mut doc = Design::default();
+    let mut nodes = fixture("warped-fold");
+    load(&mut doc, nodes.clone()).unwrap();
+    let before = doc.step().unwrap();
+    let net = &mut nodes[0]["feature"]["patch"]["net"];
+    net[1][2][0] = json!(15.);
+    net[2][2][0] = json!(15.);
+    assert!(load(&mut doc, nodes).is_err());
+    assert_eq!(doc.step().unwrap(), before);
+}
+
+#[test]
+fn paired_valley_caps_meet_two_convex_end_planes() {
+    let ring = [
+        [-15., -15.],
+        [0., -20.],
+        [15., -15.],
+        [15., 15.],
+        [0., 20.],
+        [-15., 15.],
+    ];
+    let base = ring.map(|[x, y]| [x, y, 0.]);
+    let top = ring.map(|[x, y]| [x, y, 10. + 0.5 * f64::abs(x)]);
+    let mut mesh: Mesh = vec![base.into_iter().rev().collect()];
+    for i in 0..6 {
+        let j = (i + 1) % 6;
+        mesh.push(vec![base[i], base[j], top[j], top[i]]);
+    }
+    mesh.push(vec![top[0], top[1], top[4], top[5]]);
+    mesh.push(vec![top[1], top[2], top[3], top[4]]);
+    let net = reflex::Loft::panels(&mesh).unwrap();
+    let law = NetworkRadii {
+        edges: (0..net.edges.len())
+            .map(|i| 0.7 + 0.005 * i as f64)
+            .collect(),
+        vertices: vec![0.4; net.vertices.len()],
+    };
+    let shell = net.mixed(&law).unwrap();
+    let stock = Solid {
+        origin: [0.; 3],
+        axes: BASIS,
+        layers: vec![],
+    };
+    shell.mesh(&stock).unwrap();
+    assert_eq!(
+        shell
+            .0
+            .iter()
+            .filter(|piece| matches!(piece.support, Support::Sphere { .. }))
+            .count(),
+        net.vertices.len()
+    );
+}
+
+#[test]
+fn valley_with_three_and_four_way_ends() {
+    let ring = [
+        [-15., -15.],
+        [0., -20.],
+        [15., -15.],
+        [15., 15.],
+        [-15., 15.],
+    ];
+    let base = ring.map(|[x, y]| [x, y, 0.]);
+    let t = ring.map(|[x, y]| [x, y, 10. + 0.5 * f64::abs(x)]);
+    let m = [0., 15., 10.];
+    let mut mesh: Mesh = vec![base.into_iter().rev().collect()];
+    for i in 0..5 {
+        let j = (i + 1) % 5;
+        let mut face = vec![base[i], base[j], t[j]];
+        if i == 3 {
+            face.push(m);
+        }
+        face.push(t[i]);
+        mesh.push(face);
+    }
+    mesh.push(vec![t[0], t[1], m, t[4]]);
+    mesh.push(vec![t[1], t[2], t[3], m]);
+    let net = reflex::Loft::panels(&mesh).unwrap();
+    let mut law = NetworkRadii {
+        edges: (0..net.edges.len())
+            .map(|i| 0.7 + 0.005 * i as f64)
+            .collect(),
+        vertices: vec![0.4; net.vertices.len()],
+    };
+    let shell = net.mixed(&law).unwrap();
+    shell
+        .mesh(&Solid {
+            origin: [0.; 3],
+            axes: BASIS,
+            layers: vec![],
+        })
+        .unwrap();
+    law.edges.fill(30.);
+    assert!(net.mixed(&law).is_err());
+}
+
+#[test]
+fn fold_with_reversals_in_both_coordinates() {
+    let mut nodes = fixture("return-fold");
+    let net = &mut nodes[0]["feature"]["patch"]["net"];
+    for j in 0..2 {
+        net[1][j][2] = json!(7.);
+    }
+    let mut doc = Design::default();
+    load(&mut doc, nodes.clone()).unwrap();
+    let step = doc.step().unwrap();
+    load(&mut doc, nodes.clone()).unwrap();
+    assert_eq!(step, doc.step().unwrap());
+    for j in 0..2 {
+        nodes[0]["feature"]["patch"]["net"][3][j][2] = json!(9.);
+    }
+    assert!(load(&mut doc, nodes).is_err());
+    assert_eq!(step, doc.step().unwrap());
+}
+
+#[test]
+fn four_forks_close_a_loop() {
+    let mut nodes = fixture("fork-chain");
+    for (i, dx, dy, h) in [
+        (3, 0., 0., 40.),
+        (1, 0.45, 0., 34.),
+        (0, 0., 0.3, 36.),
+        (5, -0.45, 0., 34.),
+        (7, 0., -0.3, 36.),
+    ] {
+        for row in nodes[i]["feature"]["patch"]["net"].as_array_mut().unwrap() {
+            for q in row.as_array_mut().unwrap() {
+                let (x, y) = (q[0].as_f64().unwrap(), q[1].as_f64().unwrap());
+                // Common quadratic crown keeps each splice stationary.
+                let crown = |v: f64| if v == 0. { 1. } else { 0. };
+                q[2] = json!(h + crown(x) + crown(y) + dx * x + dy * y);
+            }
+        }
+    }
+    nodes[9]["feature"]["network_radii"] =
+        json!({"edges":[0.65,0.8,0.92,0.95,0.83,0.79,0.87,0.72],"vertices":[0.7,0.9,0.75,0.81]});
+    let mut doc = Design::default();
+    load(&mut doc, nodes.clone()).unwrap();
+    let key = binding(&doc);
+    let before = doc.step().unwrap();
+    nodes[9]["feature"]["network_radii"]["edges"][7] = json!(0.87);
+    load(&mut doc, nodes.clone()).unwrap();
+    assert_eq!(binding(&doc), key);
+    let edited = doc.step().unwrap();
+    assert_ne!(edited, before);
+    let mut reopened = Design::default();
+    load(&mut reopened, saved(&doc)).unwrap();
+    assert_eq!(reopened.step().unwrap(), edited);
+    nodes[9]["feature"]["network_radii"]["edges"]
+        .as_array_mut()
+        .unwrap()
+        .pop();
+    assert!(load(&mut doc, nodes).is_err());
+    assert_eq!(doc.step().unwrap(), edited);
+}
+
+#[test]
+fn separated_fold_spans_have_no_global_projection() {
+    let mut nodes = fixture("return-fold");
+    for (i, z) in [8., 10., 12., 17., 26., 17., 14.].into_iter().enumerate() {
+        for j in 0..2 {
+            nodes[0]["feature"]["patch"]["net"][i][j][2] = json!(z);
+        }
+    }
+    nodes[1]["feature"]["network_radii"]["edges"] = json!([0.35, 0.3]);
+    let mut doc = Design::default();
+    load(&mut doc, nodes.clone()).unwrap();
+    let step = doc.step().unwrap();
+    // The final span now crosses the first one.
+    for j in 0..2 {
+        nodes[0]["feature"]["patch"]["net"][5][j][0] = json!(15.);
+        nodes[0]["feature"]["patch"]["net"][5][j][2] = json!(1.);
+        nodes[0]["feature"]["patch"]["net"][6][j][2] = json!(2.);
+    }
+    assert!(load(&mut doc, nodes).is_err());
+    assert_eq!(doc.step().unwrap(), step);
+}
+
+#[test]
+fn two_branches_link_six_forks() {
+    let mut doc = Design::default();
+    let nodes = fixture("fork-ladder");
+    for n in [5, 7, 9, 11] {
+        let mut subset = nodes.as_array().unwrap()[..n].to_vec();
+        subset.push(
+            json!({"id":n+1,"feature":{"kind":"fillet","corner":600000,"body":n,"radius":0.5}}),
+        );
+        load(&mut doc, json!(subset)).unwrap_or_else(|e| panic!("node {n}: {e}"));
+    }
+    load(&mut doc, nodes).unwrap();
+    doc.step().unwrap();
 }

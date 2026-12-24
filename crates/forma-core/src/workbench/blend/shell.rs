@@ -13,6 +13,7 @@ pub(crate) enum Support {
         radius: f64,
         axis: P,
         reference: P,
+        inward: bool,
     },
 }
 pub(crate) struct Piece {
@@ -93,6 +94,31 @@ impl Shell {
             support: Support::Patch(s),
         })
     }
+    // The two trims on this cylinder have the same angular parameter.
+    // Elevate the circular row in homogeneous coordinates for the surface,
+    // retaining the original quadratic edge for its neighboring shoulder.
+    pub(super) fn collar(&mut self, trim: Rail, arc: Rail, out: P) -> R<()> {
+        let samples = std::array::from_fn(|i| fit::eval(&arc, i as f64 / 6.));
+        let elevated = fit::interpolate(samples)?;
+        self.patch(vec![trim, elevated], out);
+        let face = self.0.last_mut().unwrap();
+        for edge in &mut face.edges {
+            if edge.len() != 7 {
+                continue;
+            }
+            let near = |i| norm(sub(xyz(edge[0]), xyz(arc[i]))) < 1e-9;
+            if near(0) {
+                *edge = arc;
+                return Ok(());
+            }
+            if near(2) {
+                *edge = arc.into_iter().rev().collect();
+                return Ok(());
+            }
+        }
+        Err("Could not sew the carrier circle".into())
+    }
+
     pub(super) fn plane(&mut self, mut edges: Vec<Rail>, out: P) {
         let pts = edges.iter().map(|e| xyz(e[0])).collect();
         if dot(normal(&pts), out) < 0. {
@@ -126,12 +152,21 @@ impl Shell {
         self.0.push(Piece {
             edges,
             support: Support::Sphere {
+                inward: false,
                 center,
                 radius,
                 axis,
                 reference,
             },
         })
+    }
+    pub(super) fn inward_corner(&mut self, center: P, radius: f64, normals: [P; 3]) {
+        self.spherical_corner(center, normals.map(|n| mul(n, -1.)), radius);
+        let piece = self.0.last_mut().unwrap();
+        reverse(&mut piece.edges);
+        if let Support::Sphere { inward, .. } = &mut piece.support {
+            *inward = true
+        }
     }
     pub(super) fn mesh(&self, stock: &Solid) -> R<Mesh> {
         let mut mesh = vec![];
@@ -142,15 +177,76 @@ impl Shell {
             .iter()
             .any(|f| matches!(&f.support,Support::Patch(s) if s.net.len()==7));
         // A mixed planar network uses cubic shoulders and their matching
-        // planar rails. Reduce only longitudinal display sampling on large
-        // networks. The transverse circles and STEP patches stay exact.
+        // planar rails. Use fewer longitudinal samples on large
+        // networks. The STEP patches stay exact.
         let mixed = self.0.len() > 50
             && self
                 .0
                 .iter()
                 .any(|p| matches!(p.support, Support::Sphere { .. }));
+        // Predict the face budget before sampling. Use one shared schedule
+        // for all sphere rims, strips and trimming curves in a large graph.
+        let compact = mixed
+            && self
+                .0
+                .iter()
+                .map(|piece| match &piece.support {
+                    Support::Sphere { .. } => piece.edges.len() * N * 11,
+                    Support::Plane(_) => piece.edges.len() * N,
+                    Support::Patch(p) => {
+                        let count = |n| {
+                            if n == 2 {
+                                1
+                            } else if n == 4 {
+                                8
+                            } else {
+                                N
+                            }
+                        };
+                        2 * count(p.net.len()) * count(p.net[0].len())
+                    }
+                })
+                .sum::<usize>()
+                > 20_000;
+        let collar = self.0.iter().any(|f| {
+            matches!(&f.support, Support::Patch(s) if s.net.len() == 2 && s.net[0].len() == 7)
+                && f.edges.iter().any(|e| e.len() == 3)
+        });
+        // Refining both directions of a roof fan multiplies its patch
+        // count. Reserve the sphere and wall triangles first. Every
+        // degree-six boundary must use the same number of samples.
+        let mut span_steps = 8;
+        if compact && fitted {
+            let budget = |k: usize| {
+                let count = |n| match n {
+                    2 => 1,
+                    4 => 4,
+                    7 => k,
+                    _ => 8,
+                };
+                self.0
+                    .iter()
+                    .map(|piece| match &piece.support {
+                        Support::Sphere { .. } => piece.edges.len() * 8 * 5,
+                        Support::Plane(_) => piece.edges.iter().map(|e| count(e.len())).sum(),
+                        Support::Patch(p) => 2 * count(p.net.len()) * count(p.net[0].len()),
+                    })
+                    .sum::<usize>()
+            };
+            while span_steps > 4 && budget(span_steps) > 20_000 {
+                span_steps -= 1;
+            }
+        }
         let subdivisions = |n| {
-            if mixed && n == 7 && !fitted {
+            if compact {
+                return match n {
+                    2 => 1,
+                    4 => 4,
+                    7 => span_steps,
+                    _ => 8,
+                };
+            }
+            if (mixed || collar) && n == 7 && !fitted {
                 return N;
             }
             if mixed && n == 4 {
@@ -224,13 +320,36 @@ impl Shell {
                             }
                         }
                     } else {
-                        return Err("Cannot tessellate this blend cap without overlap".into());
+                        // Clip in the local plane. Carry the original index through
+                        // triangulation to avoid a second floating-point transform.
+                        let x = unit(sub(boundary[1], boundary[0]));
+                        let y = cross(*out, x);
+                        let flat = boundary
+                            .iter()
+                            .enumerate()
+                            .map(|(i, &v)| {
+                                let q = sub(v, boundary[0]);
+                                [dot(q, x), dot(q, y), i as f64]
+                            })
+                            .collect();
+                        for f in profiles::cap(&flat)? {
+                            let pt = |i: usize| boundary[f[i][2] as usize];
+                            for i in 1..f.len() - 1 {
+                                mesh.push(vec![pt(0), pt(i), pt(i + 1)])
+                            }
+                        }
                     }
                 }
                 Support::Sphere { center, radius, .. } => {
                     // Concentric rings on the sphere. The outer ring uses
                     // the exact same rational samples as the cylinders.
-                    let rings = if self.0.len() > 10 { 6 } else { N };
+                    let rings = if compact {
+                        3
+                    } else if self.0.len() > 10 {
+                        6
+                    } else {
+                        N
+                    };
                     let axis = unit(
                         face.edges
                             .iter()
@@ -238,11 +357,14 @@ impl Shell {
                     );
                     for e in &face.edges {
                         let at = |i: usize, j: usize| {
-                            let d = unit(sub(sample(e, i), *center));
+                            let d = unit(sub(
+                                xyz(fit::eval(e, i as f64 / subdivisions(e.len()) as f64)),
+                                *center,
+                            ));
                             let v = add(mul(axis, (rings - j) as f64), mul(d, j as f64));
                             add(*center, mul(unit(v), *radius))
                         };
-                        for i in 0..N {
+                        for i in 0..subdivisions(e.len()) {
                             for j in 0..rings {
                                 mesh.push(vec![at(i, j), at(i, j + 1), at(i + 1, j + 1)]);
                                 if j > 0 {

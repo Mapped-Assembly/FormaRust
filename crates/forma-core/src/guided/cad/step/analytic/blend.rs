@@ -22,11 +22,22 @@ fn curve(file: &mut File, shape: &Shape, rail: &Rail) -> String {
 }
 fn frame(file: &mut File, s: &Shape, p: Point, n: Point, x: Point) -> String {
     let vector = |v: Point| {
-        std::array::from_fn(|i| s.axes[0][i] * v[0] + s.axes[1][i] * v[1] + s.axes[2][i] * v[2])
+        // STEP direction ratios need not be unit length. Use one explicit
+        // norm here so platform hypot implementations cannot change the
+        // final bit of the same blend frame across native and WASM.
+        let q: Point = std::array::from_fn(|i| {
+            s.axes[0][i] * v[0] + s.axes[1][i] * v[1] + s.axes[2][i] * v[2]
+        });
+        let len = q.iter().map(|x| x * x).sum::<f64>().sqrt();
+        if len.is_normal() {
+            q.map(|x| x / len)
+        } else {
+            q
+        }
     };
     let a = file.point(s.world(p));
-    let b = file.unit_direction(vector(n));
-    let c = file.unit_direction(vector(x));
+    let b = file.direction_ratios(vector(n));
+    let c = file.direction_ratios(vector(x));
     file.add(format!("AXIS2_PLACEMENT_3D('',{a},{b},{c})"))
 }
 pub(super) fn emit(
@@ -84,6 +95,7 @@ pub(super) fn emit(
                 radius,
                 axis,
                 reference,
+                ..
             } => {
                 let f = frame(file, shape, *center, *axis, *reference);
                 file.add(format!("SPHERICAL_SURFACE('',{f},{radius:.16E})"))
@@ -93,7 +105,7 @@ pub(super) fn emit(
             FaceSpec {
                 rings: vec![ring],
                 surface,
-                forward: true,
+                forward: !matches!(piece.support, Support::Sphere { inward: true, .. }),
             }
             .emit(file, false),
         );
