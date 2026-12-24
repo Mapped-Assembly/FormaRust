@@ -111,7 +111,7 @@ def check_splice(first: tuple[Surface, float], last: tuple[Surface, float]) -> N
 
 
 def fold(name: str, faces: list[Surface]) -> None:
-    """Compare five trimmed strips per band with the rational design and crease laws."""
+    """Compare trimmed strips per band with the rational design and crease laws."""
     patch = json.loads((FIXTURES / f"{name}.json").read_text())["nodes"][0]["feature"]["patch"]
     net = np.array(patch["net"], dtype=float)
     net[:, :, :3] *= net[:, :, 3:]
@@ -121,9 +121,12 @@ def fold(name: str, faces: list[Surface]) -> None:
         if s.GetType() == GeomAbs_BSplineSurface and s.VDegree() == 2:
             groups.setdefault(round(s.Value(0.5, 0.5).Y(), 7), []).append(s)
     assert groups
+    # The two extra smooth spans flank the creases and have no arcs of their own.
+    arcs = {2: 1.3, 4: 2.1} if name == "smooth-fold" else {1: 1.3, 3: 2.1}
+    strips = len(set(patch["u"]["knots"])) - 1 + len(arcs)
     gap = sine = radius = source = 0.
     for curves in groups.values():
-        assert len(curves) == 5
+        assert len(curves) == strips
         curves.sort(key=lambda s: s.Value(0.5, 0.5).Z())
         for u in np.linspace(0., 1., 17):
             # These fixtures use Greville ordinates in Y with equal V weights.
@@ -134,9 +137,9 @@ def fold(name: str, faces: list[Surface]) -> None:
                     p, a, b = gp_Pnt(), gp_Vec(), gp_Vec()
                     aa, bb, ab = gp_Vec(), gp_Vec(), gp_Vec()
                     s.D2(u, v, p, a, b, aa, bb, ab)
-                    if i % 2:
+                    if i in arcs:
                         r = b.Magnitude() ** 3 / b.Crossed(bb).Magnitude()
-                        radius = max(radius, abs(r - [1.3, 2.1][i // 2]))
+                        radius = max(radius, abs(r - arcs[i]))
                     else:
                         k = brentq(lambda x: profile(x)[2] / profile(x)[3] - p.Z(), 0., 1.)
                         source = max(source, abs(profile(k)[0] / profile(k)[3] - p.X()))
@@ -150,7 +153,11 @@ def fold(name: str, faces: list[Surface]) -> None:
 
 
 if __name__ == "__main__":
-    for case in sys.argv[2:] or ["return-fold", "warped-fold", "linked-forks", "bowed-bridge", "fork-chain", "fork-ladder", "oblique-loop", "oblique-tree", "oblique-double-exit", "multispan-fold"]:
+    for case in sys.argv[2:] or [
+        "return-fold", "warped-fold", "multispan-fold", "smooth-fold",
+        "linked-forks", "bowed-bridge", "fork-chain", "fork-ladder",
+        "oblique-loop", "oblique-tree", "oblique-double-exit",
+    ]:
         print(case, flush=True)
         surfaces = read(Path(sys.argv[1]) / f"{case}.step")
         if case.endswith("-fold"):

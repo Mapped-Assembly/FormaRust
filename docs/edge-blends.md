@@ -445,7 +445,15 @@ checks do not certify arbitrary surfaces between stations.
   of nonadjacent control boxes, retrying with one midpoint subdivision.
   The fallback checks up to 128 spans after subdivision. This remains a
   sampled check along V.
-  Full-multiplicity interior breaks along U are still required.
+- `smooth-fold.json` adds smooth U knots at 0.14 and 0.84 to a warped
+  rational sheet with two sharp creases. The solver inserts knots on
+  a working copy to extract Bézier spans. The saved net and knot vector
+  stay in the authored basis. Smooth subdivisions consume no radius and
+  do not change the crease selection. Both contacts must still fit in
+  the spans adjacent to each crease. In Studio, select Return fold and
+  enable Individual crease radii to edit them in increasing U order.
+  The cubic Rust test also exercises simple and double knots with
+  15 authored rows and 22 rows in the internal decomposition.
 - `warped-fold.json` varies both crease positions and slopes over one
   transverse rational span. The Y controls and relative column weights
   must be common across the profile. Trim each station in its XZ plane
@@ -474,7 +482,32 @@ checks do not certify arbitrary surfaces between stations.
 
 Run `python -I scripts/check-folded-junctions.py target/blends178` after
 the exchange example, with cadquery-ocp, NumPy and SciPy installed.
-It measures the ten folded and linked fixtures independently. The
+It measures the folded and linked fixtures independently. The
 four-way panel geometry is covered separately by Rust kernel tests.
 These cases do not establish support for arbitrary branch graphs or
 unrestricted folded surfaces.
+
+### Fold parity regression
+
+After generating native references and offline Studio as described in
+[the session guide](blend-browser-session.md), exercise both page lifetimes.
+
+```bash
+python -I scripts/verify-blends.py target/Blends.html target/blends178 \
+  --session-log target/fold-edits.jsonl \
+  --cases smooth-fold return-fold warped-fold multispan-fold linked-forks mixed
+python -I scripts/verify-blends.py target/Blends.html target/blends178 \
+  --session-log target/fold-loads.jsonl --load-only \
+  --cases smooth-fold return-fold warped-fold multispan-fold linked-forks mixed
+```
+
+For `smooth-fold`, the verifier also rejects an 80 mm radius and checks
+revision, rollback, recovery, undo and redo. The independent STEP check
+expects seven strips per band, including circular sections of 1.3 and
+2.1 mm. It requires a gap below 1e-7 mm, tangent sine below 2e-6 and
+radius and source errors below 2e-6 mm at the sampled stations.
+
+The quadratic weight normalization now uses a square root for the middle
+pole. On Linux, the general power function previously produced a different
+last-bit rounding from WASM on `multispan-fold`. Regenerate native STEP
+references with the tested revision. Browser comparisons use exact bytes.

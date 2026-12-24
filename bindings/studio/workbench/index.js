@@ -269,7 +269,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
       .filter((n) => !isSketch(n.id) && !['assembly', 'surface', 'curve'].includes(n.feature.kind))
       .map((n) => n.id);
     const dimensions = {};
-    let prismTurns = '', networkKey = '', forkKey = f.edge_ref || '', refreshRadii;
+    let prismTurns = '', networkKey = '', forkKey = f.edge_ref || '', linkedRadii, refreshRadii;
     element('div', area, (operation ? 'Add ' : '#' + id + ' · ') + label(f.kind), 'wb-label');
     const pad = element('div', area, '', 'wb-pad');
     pad.oninput = () => {
@@ -432,7 +432,8 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
         }
         const prism = f.corner === 400001;
         const network = f.corner === 400000;
-        const fork = f.corner === 600000 && forkKey.includes('free/fork/');
+        const linked = f.corner === 600000 && forkKey.includes('free/linked/');
+        const fork = linked || (f.corner === 600000 && forkKey.includes('free/fork/'));
         if (!network && !fork) delete f.network_radii;
         if (fork) {
           toggle.onchange = refresh;
@@ -448,9 +449,15 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
           custom.type = 'checkbox';
           custom.id = 'wb-fork-arms';
           custom.checked = !!f.network_radii;
+          const [junctions, arms] = linked ? linkedRadii || [] : [1, 3];
+          // A shared bridge has one radius. Use the solver counts even on cyclic layouts.
+          custom.disabled = !junctions || !arms;
           custom.onchange = () => {
             if (custom.checked) {
-              f.network_radii = {edges: Array(3).fill(f.end_radius ?? f.radius), vertices: [f.radius]};
+              f.network_radii = {
+                edges: Array(arms).fill(f.end_radius ?? f.radius),
+                vertices: Array(junctions).fill(f.radius),
+              };
               delete f.end_radius;
             } else {
               f.end_radius = f.network_radii.edges[0];
@@ -460,7 +467,12 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
           };
           if (!custom.checked) {
             f.end_radius ??= f.radius;
-            field(extra, f, 'end_radius', '/feature', 'All wall radii');
+            field(extra, f, 'end_radius', '/feature', linked ? 'All arm and bridge radii' : 'All wall radii');
+          } else if (linked) {
+            f.network_radii.edges.forEach((_, i) =>
+              field(extra, f.network_radii.edges, String(i), '/feature/network_radii/edges', 'Arm or bridge ' + (i + 1)));
+            f.network_radii.vertices.forEach((_, i) =>
+              field(extra, f.network_radii.vertices, String(i), '/feature/network_radii/vertices', 'Junction ' + (i + 1)));
           } else {
             const ids = JSON.parse(forkKey.split('/').at(-1));
             let k = 0;
@@ -470,6 +482,24 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
                 'Arm · roofs ' + id + ' and ' + next);
             });
             field(extra, f.network_radii.vertices, '0', '/feature/network_radii/vertices', 'Junction radius');
+          }
+          return;
+        }
+        if (network && networkKey.startsWith('fold/')) {
+          const creases = JSON.parse(networkKey.split('/').at(-1)).filter((turn) => turn !== 0);
+          toggle.parentNode.firstChild.nodeValue = 'Individual crease radii';
+          toggle.checked = !!f.network_radii;
+          toggle.onchange = () => {
+            if (toggle.checked) f.network_radii = {edges: Array(creases.length).fill(f.radius), vertices: []};
+            else delete f.network_radii;
+            refresh();
+          };
+          delete f.end_radius;
+          const base = pad.querySelector('[data-field="/feature/radius"]');
+          if (base) base.parentNode.firstChild.nodeValue = toggle.checked ? 'Default radius' : 'Radius';
+          if (toggle.checked) {
+            f.network_radii.edges.forEach((_, i) =>
+              field(extra, f.network_radii.edges, String(i), '/feature/network_radii/edges', 'Crease ' + (i + 1)));
           }
           return;
         }
@@ -660,6 +690,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
             solid = edit({ op: 'load', nodes: earlier }, true).scene.bodies.find((b) => b.id === id);
           } catch (e) { fail(e); }
         }
+        linkedRadii = solid?.linked_radii;
         networkKey = solid?.blend_refs?.[400000] || '';
         forkKey = solid?.blend_refs?.[600000] || f.edge_ref || '';
         prismTurns = solid?.blend_refs?.[400001]?.split('/').at(-1) || '';
@@ -670,6 +701,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
           const [kind, axis, side] = key.split('/');
           let name = 'Edge ' + index;
           if (kind === 'network') name = axis === 'prism' ? 'Uprights and rims · ' + side + ' edges' : 'Round all ' + side + ' connected edges';
+          if (kind === 'fold') name = 'Return fold · all creases';
           if (kind === 'branch') name = key.includes('/bore/') ? 'Pipe junction · outer and bore' : 'Branch junction';
           if (kind === 'free') {
             const trim = axis.startsWith('loop-') ? 'Closed trim' : 'Surface intersection';
@@ -677,6 +709,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
             name = trim + part + ' · faces ' + key.split('/').slice(2).join(' / ');
           }
           if (kind === 'free' && axis === 'fork') name = 'Three-arm junction';
+          if (kind === 'free' && axis === 'linked') name = 'Linked junctions';
           if (kind === 'seam') name = 'Trim intersection · faces ' + key.split('/').slice(2).join(' / ');
           if (kind === 'ball' && axis === 'prism') {
             name = 'Rolling corner · vertex ' + (Number(index) % 4 + 1) + (side === '1' ? ' top' : ' bottom');

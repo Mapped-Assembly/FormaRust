@@ -32,6 +32,7 @@ fn closed_sewn_rims_corners_and_rails() {
         "return-fold",
         "warped-fold",
         "multispan-fold",
+        "smooth-fold",
         "rational-fork",
         "cubic-fork",
         "skew-notch",
@@ -835,6 +836,7 @@ fn linked_and_folded_radius_edits_are_atomic() {
         ("return-fold", 1, 2),
         ("warped-fold", 1, 2),
         ("multispan-fold", 1, 2),
+        ("smooth-fold", 1, 2),
         ("bowed-bridge", 7, 5),
         ("fork-chain", 9, 7),
     ] {
@@ -906,6 +908,71 @@ fn crossing_saddle_with_two_valleys_and_two_ridges() {
     let du = sub(saddle.at(0.55, 0.5), point);
     let dv = sub(saddle.at(0.5, 0.55), point);
     assert!(du[2] * dv[2] < 0.);
+}
+
+#[test]
+fn smooth_fold_knots_preserve_crease_identity_and_authored_controls() {
+    let mut doc = Design::default();
+    load(&mut doc, fixture("multispan-fold")).unwrap();
+    let key = binding(&doc);
+    let mut nodes = saved(&doc);
+    nodes[0]["feature"] = fixture("smooth-fold")[0]["feature"].clone();
+    load(&mut doc, nodes).unwrap();
+    assert_eq!(binding(&doc), key);
+    let before = doc.step().unwrap();
+    let mut nodes = saved(&doc);
+    let patch = &mut nodes[0]["feature"]["patch"];
+    assert_eq!(patch["net"].as_array().unwrap().len(), 9);
+    assert_eq!(
+        patch["u"]["knots"],
+        json!([0., 0., 0., 0.14, 0.3, 0.3, 0.7, 0.7, 0.84, 1., 1., 1.])
+    );
+    patch["net"][1][1][2] = json!(9.1);
+    load(&mut doc, nodes).unwrap();
+    assert_eq!(binding(&doc), key);
+    assert_ne!(doc.step().unwrap(), before);
+}
+
+#[test]
+fn cubic_fold_with_simple_and_double_knots_keeps_two_radii() {
+    let mut nodes = fixture("return-fold");
+    let patch = &mut nodes[0]["feature"]["patch"];
+    // Fifteen authored rows become 22 only in the working chart.
+    patch["u"] = json!({"degree":3, "knots":[0.,0.,0.,0.,0.1,0.2,0.3,0.3,0.3,
+        0.7,0.7,0.7,0.82,0.82,0.9,1.,1.,1.,1.]});
+    let profile = [
+        (0., 8.),
+        (3., 8.2),
+        (7., 9.),
+        (10., 9.5),
+        (15., 10.5),
+        (22., 12.),
+        (18., 15.),
+        (15., 20.),
+        (13., 24.),
+        (19., 26.),
+        (23., 27.),
+        (26., 28.),
+        (31., 29.5),
+        (35., 31.),
+        (40., 32.),
+    ];
+    patch["net"] = json!(profile.map(|(x, z)| [[x, 0., z, 1.], [x, 25., z, 1.]]));
+    let mut doc = Design::default();
+    load(&mut doc, nodes).unwrap();
+    assert_eq!(binding(&doc), "1/fold/[1, -1]");
+    let before = doc.step().unwrap();
+    let mut nodes = saved(&doc);
+    assert_eq!(
+        nodes[0]["feature"]["patch"]["net"]
+            .as_array()
+            .unwrap()
+            .len(),
+        15
+    );
+    nodes[1]["feature"]["network_radii"]["edges"] = json!([1.3, 2.1, 1.]);
+    assert!(load(&mut doc, nodes).is_err());
+    assert_eq!(doc.step().unwrap(), before);
 }
 
 #[test]
