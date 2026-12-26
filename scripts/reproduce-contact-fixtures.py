@@ -3,6 +3,8 @@ import argparse
 import gzip
 import hashlib
 import json
+import re
+import subprocess
 from pathlib import Path
 
 p=argparse.ArgumentParser()
@@ -10,6 +12,7 @@ p.add_argument("evidence",type=Path)
 p.add_argument("output",type=Path)
 p.add_argument("--manifest", help="Restore only the inputs referenced by this manifest")
 p.add_argument("--case", action="append", help="Required case ID in the selected manifest")
+p.add_argument("--sparse-checkout", action="store_true", help="Add selected P5.3 blobs to a sparse CI checkout")
 a=p.parse_args()
 a.output=a.output.resolve()
 a.output.mkdir(parents=True,exist_ok=False)
@@ -27,6 +30,26 @@ if a.manifest:
     index["manifests"] = {a.manifest: rows}
     index["fixtures"] = {r["fixture"]: index["fixtures"][r["fixture"]] for r in rows}
     index["sessions"] = {r["session"]: index["sessions"][r["session"]] for r in rows}
+
+if a.sparse_checkout:
+    # Only the CI job opts into Git access. Never interpret manifest text as a
+    # sparse pattern. Batch all selected objects into one partial-clone fetch.
+    repo = Path(__file__).resolve().parents[1]
+    if a.evidence.resolve() != repo / "evidence/embodied-p5.3":
+        p.error("--sparse-checkout requires the repository P5.3 evidence directory")
+    sparse = subprocess.check_output(["git", "config", "--bool", "--default=false", "core.sparseCheckout"],
+                                     cwd=repo, text=True).strip()
+    if sparse != "true":
+        p.error("--sparse-checkout requires an existing sparse checkout")
+    digests = set(index["sessions"].values())
+    for files in index["fixtures"].values():
+        digests.update(files.values())
+    if not digests or not all(re.fullmatch("[0-9a-f]{64}", digest) for digest in digests):
+        p.error("Missing or invalid P5.3 input digests")
+    patterns = "".join(f"/evidence/embodied-p5.3/input-blobs/{d}.gz\n" for d in sorted(digests))
+    subprocess.run(["git", "sparse-checkout", "add", "--stdin"], cwd=repo,
+                   input=patterns, text=True, check=True)
+
 
 def blob(digest: str) -> bytes:
     """Restore a byte-exact input, verifying its content-addressed digest."""

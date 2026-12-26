@@ -5,6 +5,20 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/evidence/*
+            /evidence/guided-assembly/
+            /evidence/guided-cad/
+            /evidence/guided-constraints/
+            /evidence/guided-decomposition/
+            /evidence/guided-frame/
+            /evidence/guided-refinement/
+            /evidence/embodied-p5/fixtures/5108/
+            /evidence/embodied-p5.6/live-A/5108/journal.jsonl.gz
+            /evidence/embodied-p5.6/live-A/5108/session.stdout.gz
       - uses: dtolnay/rust-toolchain@stable
       - uses: actions/setup-python@v5
         with:
