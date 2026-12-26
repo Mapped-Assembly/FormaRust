@@ -7,6 +7,14 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 2
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/evidence/*
+            /evidence/guided-assembly/
+            /evidence/guided-constraints/
+            /evidence/embodied-p5.3/input-index.json
+            /evidence/embodied-p5.3-v3/raw/experiments/fixtures/hold-2n/
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
@@ -75,7 +83,7 @@ jobs:
           node scripts/test-execution.mjs
           node scripts/test-grasp-integration-state.mjs
           node scripts/test-grasp-package.mjs
-          python scripts/prepare-trajectory-validation.py /tmp/trajectory
+          python scripts/prepare-trajectory-validation.py /tmp/trajectory --sparse-checkout
           node scripts/validate-trajectory.mjs native /tmp/trajectory/cases.json /tmp/trajectory/native target/debug/forma-service
           node scripts/validate-trajectory.mjs wasm /tmp/trajectory/cases.json /tmp/trajectory/wasm
           node scripts/validate-planning.mjs /tmp/trajectory target/debug/forma-service
@@ -133,7 +141,7 @@ jobs:
             crates/forma-core/Cargo.toml crates/forma-core/src/{lib,execution,observation,grasp,planning,trajectory,ik}.rs \
             crates/forma-core/src/{execution,observation,grasp,planning,trajectory,ik}/ \
             crates/forma-service/ crates/forma-wasm/ bindings/browser/ \
-            scripts/build-browser.sh scripts/reproduce-contact-fixtures.py \
+            scripts/build-browser.sh scripts/reproduce-contact-fixtures.py scripts/prepare-trajectory-validation.py \
             scripts/prepare-{persistent-validation,regulated-closure}.py \
             scripts/validate-contact-closure.{py,mjs} scripts/verify-release-replay.py \
             evidence/embodied-p5.3/{input-index.json,input-blobs/} \
@@ -141,6 +149,10 @@ jobs:
             fixtures/grasp-gantry/; then
             exit 0
           fi
+          git sparse-checkout add --stdin <<'PATHS'
+          /evidence/embodied-p5.3/input-blobs/
+          /evidence/embodied-p5.3-v3/raw/experiments/wasm-v3/summary.json.gz
+          PATHS
           python scripts/reproduce-contact-fixtures.py evidence/embodied-p5.3 /tmp/v3-input
           python scripts/prepare-persistent-validation.py /tmp/v3-input /tmp/v3
           cargo build --locked --release -p forma-service --features mujoco
