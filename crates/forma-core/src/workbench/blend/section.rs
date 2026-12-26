@@ -13,6 +13,9 @@ pub(super) struct Fold {
     ids: [Id; 2],
     sign: f64,
     seam: Vec<P>,
+    // Empty for legacy common Bernstein stations. Otherwise these are
+    // normalized physical X stations at the union of the knot breaks.
+    stations: Vec<f64>,
 }
 
 fn split(edge: &Rail, t: f64) -> [Rail; 2] {
@@ -131,7 +134,11 @@ fn compatible(p: &Patch) -> bool {
     if p.u.validate(m).is_err()
         || p.v.validate(n).is_err()
         || !(4..=56).contains(&p.steps)
-        || m != p.u.degree + 1
+        // A longitudinal crease needs a separate junction, not a
+        // smooth strip fitted across the discontinuous normal.
+        || p.u.knots[p.u.degree + 1..m]
+            .windows(p.u.degree)
+            .any(|w| w[0] == w[w.len() - 1])
         || n != p.v.degree + 1
     {
         return false;
@@ -212,7 +219,71 @@ fn embedded(rows: &[Rail]) -> bool {
     }
     false
 }
-fn section(p: &Patch, t: f64) -> Rail {
+// Column weights are constant along U. Strictly increasing X controls
+// give a unique inverse independently on each chart. Matching endpoints
+// alone do not imply that equal parameters denote the same section.
+fn stations(p: &Patch, other: Option<&Patch>) -> Vec<f64> {
+    let q = other.unwrap_or(p);
+    if p.net.len() == p.u.degree + 1
+        && q.net.len() == q.u.degree + 1
+        && p.net.len() == q.net.len()
+        && p.net.iter().zip(&q.net).all(|(a, b)| a[0][0] == b[0][0])
+    {
+        return Vec::new();
+    }
+    let lo = p.net[0][0][0];
+    let width = p.net.last().unwrap()[0][0] - lo;
+    let mut cuts = vec![0., 1.];
+    for patch in [p, q] {
+        for &k in &patch.u.knots[patch.u.degree + 1..patch.net.len()] {
+            cuts.push((patch.at(k, 0.)[0] - lo) / width);
+        }
+    }
+    cuts.sort_by(f64::total_cmp);
+    cuts.dedup_by(|a, b| (*a - *b).abs() < 1e-12);
+    cuts
+}
+
+fn section(p: &Patch, t: f64, physical: bool) -> Rail {
+    if physical {
+        let start = p.net[0][0][0];
+        let stop = p.net.last().unwrap()[0][0];
+        let x = start + (stop - start) * t;
+        let mut low = 0.;
+        let mut high = 1.;
+        for _ in 0..52 {
+            let mid = (low + high) * 0.5;
+            let at: f64 =
+                p.u.basis(mid)
+                    .iter()
+                    .zip(&p.net)
+                    .map(|(b, row)| b * row[0][0])
+                    .sum();
+            if at < x {
+                low = mid;
+            } else {
+                high = mid;
+            }
+        }
+        let u = if t == 0. || t == 1. {
+            t
+        } else {
+            (low + high) * 0.5
+        };
+        let basis = p.u.basis(u);
+        return p.net[0]
+            .iter()
+            .enumerate()
+            .map(|(j, pt)| {
+                let mut q = [x, 0., 0., pt[3]];
+                for (b, row) in basis.iter().zip(&p.net) {
+                    q[1] += b * row[j][1];
+                    q[2] += b * row[j][2];
+                }
+                q
+            })
+            .collect();
+    }
     (0..p.net[0].len())
         .map(|j| fit::eval(&p.net.iter().map(|row| row[j]).collect(), t))
         .collect()
@@ -241,6 +312,7 @@ impl Fold {
             ids: [id, id],
             sign: 1.,
             seam: vec![],
+            stations: stations(p, None),
         })
     }
     fn source(body: &Body) -> Option<(&Patch, &Solid, bool)> {
@@ -261,12 +333,8 @@ impl Fold {
             || mode == Mode::Cut
             || s.axes != t.axes
             || s.origin != t.origin
-            || p.net.len() != q.net.len()
-            || p.net.iter().zip(&q.net).any(|(u, v)| {
-                u[0][0] != v[0][0]
-                    || u[0][1] != v[0][1]
-                    || u.last().unwrap()[1] != v.last().unwrap()[1]
-            })
+            || p.net[0][0][..2] != q.net[0][0][..2]
+            || p.net.last()?.last()?[..2] != q.net.last()?.last()?[..2]
         {
             return None;
         }
@@ -277,9 +345,16 @@ impl Fold {
             (q, p, [b.id, a.id])
         };
         let mut seam = vec![];
-        for i in 0..=32 {
-            let t = i as f64 / 32.;
-            let (x, y) = (section(p, t), section(q, t));
+        let stations = stations(p, Some(q));
+        let mut samples: Vec<_> = (0..=32).map(|i| i as f64 / 32.).collect();
+        samples.extend(stations.iter().copied());
+        samples.sort_by(f64::total_cmp);
+        samples.dedup();
+        for t in samples {
+            let (x, y) = (
+                section(p, t, !stations.is_empty()),
+                section(q, t, !stations.is_empty()),
+            );
             if sign * (x[0][2] - y[0][2]) <= EPS || sign * (y.last()?[2] - x.last()?[2]) <= EPS {
                 return None;
             }
@@ -293,6 +368,7 @@ impl Fold {
                 ids,
                 sign,
                 seam,
+                stations,
             },
             s.clone(),
         ))
@@ -317,8 +393,11 @@ impl Fold {
     }
     fn row(&self, t: f64, laws: &Laws) -> R<fit::Section> {
         let radius = |id| laws.get(&id).map_or(0., |&[a, b]| a + t * (b - a));
-        let a = section(&self.a, t);
-        let b = self.b.as_ref().map(|p| section(p, t));
+        let a = section(&self.a, t, !self.stations.is_empty());
+        let b = self
+            .b
+            .as_ref()
+            .map(|p| section(p, t, !self.stations.is_empty()));
         let end = b.as_ref().unwrap_or(&a);
         let (p, q) = (xyz(a[0]), xyz(*end.last().unwrap()));
         let floor = |p: P| [p[0], p[1], 0.];
@@ -378,13 +457,26 @@ impl Fold {
         for count in [1, 2, 4, 8, 16, 32] {
             let mut shell = Shell::default();
             let mut error = 0_f64;
-            for i in 0..count {
+            let spans = self.stations.len().saturating_sub(1).max(1);
+            if spans * count > 32 {
+                break;
+            }
+            for i in 0..spans * count {
                 let rows = (0..=12)
-                    .map(|j| self.row((i * 12 + j) as f64 / (12 * count) as f64, laws))
+                    .map(|j| {
+                        let u = ((i % count) * 12 + j) as f64 / (12 * count) as f64;
+                        let t = if self.stations.is_empty() {
+                            u
+                        } else {
+                            let k = i / count;
+                            self.stations[k] * (1. - u) + self.stations[k + 1] * u
+                        };
+                        self.row(t, laws)
+                    })
                     .collect::<R<Vec<_>>>()?;
                 error = error.max(fit::strip(&mut shell, &rows)?);
                 for (j, side) in [(0, -1.), (12, 1.)] {
-                    if (i == 0 && j == 0) || (i == count - 1 && j == 12) {
+                    if (i == 0 && j == 0) || (i == spans * count - 1 && j == 12) {
                         shell.plane(
                             rows[j].iter().map(|(e, _)| e.clone()).collect(),
                             mul(BASIS[0], side),

@@ -74,6 +74,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "section-return",
         "river",
         "weave",
+        "twin-forks",
+        "twin-valleys",
+        "fold-stations",
     ] {
         let export = || -> Result<(), Box<dyn std::error::Error>> {
             let mut design = Design::default();

@@ -64,6 +64,24 @@ def bridge(name: str, faces: list[Surface]) -> None:
         radii.append(a.Distance(b) * b.Distance(c) * c.Distance(a) / (2 * area))
     for expected in law["edges"]:
         assert min(abs(x - expected) for x in radii) < 1e-7
+    if name == "cubic-fork":
+        return  # one ball, no splice
+    if name in {"twin-forks", "twin-valleys"}:
+        # Two sites on the same roof triple. Check the bridge's location
+        # as well as the radius, and keep the ball IDs in spatial order.
+        axis = 1 if name == "twin-forks" else 2
+        centers = sorted((s.Sphere().Location().Coord(axis), s.Sphere().Radius())
+                         for s in faces if s.GetType() == GeomAbs_Sphere)
+        for (position, radius), expected, station in zip(
+                centers, law["vertices"], (-10., 10.), strict=True):
+            assert abs(position - station) < 1. and abs(radius - expected) < 1e-7
+        joined = [(s, t) for (s, t), radius in zip(ends, radii, strict=True)
+                  if abs(radius - law["edges"][-1]) < 1e-7]
+        assert len(joined) == 2
+        for s, t in joined:
+            assert all(abs(s.Value(t, v).Coord(axis)) < 1e-7 for v in (0., .5, 1.))
+        check_splice(*joined)
+        return
     if name in {"oblique-loop", "oblique-tree", "oblique-double-exit"}:
         # Unique design radii identify each pair without assuming a
         # coordinate plane. Both transverse chords must be oblique.
@@ -153,14 +171,21 @@ def fold(name: str, faces: list[Surface]) -> None:
 
 
 if __name__ == "__main__":
+    if not __debug__:
+        raise ValueError("Run with assertions enabled")
     for case in sys.argv[2:] or [
+        "cubic-fork", "skew-notch", "skew-plinth", "twin-forks", "twin-valleys",
         "return-fold", "warped-fold", "multispan-fold", "smooth-fold",
         "linked-forks", "bowed-bridge", "fork-chain", "fork-ladder",
         "oblique-loop", "oblique-tree", "oblique-double-exit",
     ]:
         print(case, flush=True)
         surfaces = read(Path(sys.argv[1]) / f"{case}.step")
-        if case.endswith("-fold"):
+        if case in {"skew-notch", "skew-plinth"}:
+            # Topological validity only. These members have non-spherical
+            # transitions and cannot be tested as three-arm junctions.
+            print("Valid solid, no small edges or self-intersections")
+        elif case.endswith("-fold"):
             fold(case, surfaces)
         else:
             bridge(case, surfaces)

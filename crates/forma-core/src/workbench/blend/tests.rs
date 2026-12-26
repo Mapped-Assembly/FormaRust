@@ -24,6 +24,9 @@ fn binding(doc: &Design) -> String {
 #[test]
 fn closed_sewn_rims_corners_and_rails() {
     for name in [
+        "fold-stations",
+        "twin-forks",
+        "twin-valleys",
         "fold-contact",
         "fold",
         "saddle-fork",
@@ -122,6 +125,8 @@ fn closed_sewn_rims_corners_and_rails() {
                     | "duo"
                     | "fork"
                     | "linked-forks"
+                    | "twin-forks"
+                    | "twin-valleys"
                     | "fork-chain"
                     | "bowed-bridge"
                     | "rational-fork"
@@ -1395,4 +1400,125 @@ fn every_edge_of_a_notched_block_can_keep_its_own_radius() {
     let step = doc.step().unwrap();
     assert_eq!(step.matches("B_SPLINE_SURFACE(1,6,").count(), 21);
     assert!(!step.contains("SPHERICAL_SURFACE"));
+}
+
+#[test]
+fn paired_ridge_caps_inside_an_open_pocket() {
+    // Cut a V-bottomed pocket through the left wall. The ridge at X=0
+    // meets three reflex edges at each end, unlike the exterior valley.
+    let ring = [
+        [-15., -15.],
+        [0., -20.],
+        [15., -15.],
+        [15., 15.],
+        [0., 20.],
+        [-15., 15.],
+    ];
+    let lip = ring.map(|[x, y]| [x, y, 35.]);
+    let bed = ring.map(|[x, y]| [x, y, 10. + 0.5 * f64::abs(x)]);
+    let top = [
+        [-11., -35., 35.],
+        [30., -35., 35.],
+        [30., 35., 35.],
+        [-11., 35., 35.],
+    ];
+    let base = top.map(|[x, y, _]| [x, y, 0.]);
+    let toe = [-18., 0., 0.];
+    let sill = [-18., 0., 19.];
+    let mut mesh: Mesh = vec![base.into_iter().chain([toe]).rev().collect()];
+    for i in 0..3 {
+        mesh.push(vec![base[i], base[i + 1], top[i + 1], top[i]]);
+    }
+    mesh.push(vec![base[3], toe, sill, bed[5], lip[5], top[3]]);
+    mesh.push(vec![toe, base[0], top[0], lip[0], bed[0], sill]);
+    mesh.push(top.into_iter().chain(lip.into_iter().rev()).collect());
+    for i in 0..5 {
+        mesh.push(vec![lip[i], lip[i + 1], bed[i + 1], bed[i]]);
+    }
+    mesh.push(vec![bed[0], bed[1], bed[4], bed[5], sill]);
+    mesh.push(vec![bed[1], bed[2], bed[3], bed[4]]);
+    let net = reflex::Loft::panels(&mesh).unwrap();
+    let mut law = NetworkRadii {
+        edges: (0..net.edges.len())
+            .map(|i| 0.5 + 0.005 * i as f64)
+            .collect(),
+        vertices: vec![0.27; net.vertices.len()],
+    };
+    let shell = net.mixed(&law).unwrap();
+    let stock = Solid {
+        origin: [0.; 3],
+        axes: BASIS,
+        layers: vec![],
+    };
+    let rounded = shell.mesh(&stock).unwrap();
+    assert!((volume(&rounded) / volume(&mesh) - 1.).abs() < 0.01);
+    assert!(
+        shell
+            .0
+            .iter()
+            .filter(|p| matches!(p.support, Support::Sphere { inward: true, .. }))
+            .count()
+            >= 2
+    );
+    law.edges.fill(30.);
+    assert!(net.mixed(&law).is_err());
+}
+
+#[test]
+fn repeated_roof_triple_keeps_both_sites_and_rejects_a_lost_bridge() {
+    let mut doc = Design::default();
+    load(&mut doc, fixture("twin-forks")).unwrap();
+    let key = binding(&doc);
+    assert_eq!(
+        key,
+        "5/free/linked/1/3/[[1, 1, 2, 2, 4], [1, 1, 4, 2, 2]]/[[0, 5, 0, 1, 2], [0, 3, 4, 0, 5]]"
+    );
+    let before = doc.step().unwrap();
+    assert_eq!(before.matches("SPHERICAL_SURFACE").count(), 2);
+    let mut edited = saved(&doc);
+    edited[5]["feature"]["network_radii"]["edges"][4] = json!(1.23);
+    load(&mut doc, edited).unwrap();
+    assert_eq!(binding(&doc), key);
+    let after = doc.step().unwrap();
+    assert_ne!(before, after);
+    // Drop the third graph below the entire ridge. Its previous
+    // bridge cannot bind to the ordinary two-roof seam.
+    let mut missing = saved(&doc);
+    for row in missing[3]["feature"]["patch"]["net"]
+        .as_array_mut()
+        .unwrap()
+    {
+        for pt in row.as_array_mut().unwrap() {
+            pt[2] = json!(pt[2].as_f64().unwrap() - 6.);
+        }
+    }
+    let rev = doc.revision;
+    let err = load(&mut doc, missing).unwrap_err();
+    assert!(err.contains("Reselect"), "{err}");
+    assert_eq!(doc.revision, rev);
+    assert_eq!(doc.step().unwrap(), after);
+}
+
+#[test]
+fn independent_fold_stations_preserve_selection_and_reject_a_crease() {
+    let mut doc = Design::default();
+    load(&mut doc, fixture("fold-contact")).unwrap();
+    let key = binding(&doc);
+    let mut nodes = fixture("fold-stations");
+    nodes[3]["feature"]["edge_ref"] = json!(key);
+    load(&mut doc, nodes).unwrap();
+    assert_eq!(binding(&doc), key);
+    let step = doc.step().unwrap();
+    let mut changed = saved(&doc);
+    let patch = &mut changed[0]["feature"]["patch"];
+    patch["u"]["knots"] = json!([0., 0., 0., 0.375, 0.375, 1., 1., 1.]);
+    let rows = patch["net"].as_array_mut().unwrap();
+    let mut extra = rows[1].clone();
+    for point in extra.as_array_mut().unwrap() {
+        point[0] = json!(-5.);
+        point[2] = json!(point[2].as_f64().unwrap() + 2.);
+    }
+    rows.insert(2, extra);
+    assert!(load(&mut doc, changed).is_err());
+    assert_eq!(doc.step().unwrap(), step);
 }

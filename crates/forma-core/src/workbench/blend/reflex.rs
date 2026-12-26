@@ -427,24 +427,31 @@ impl network::Network {
             let ids: Vec<_> = (0..self.planes.len())
                 .filter(|i| mask & (1 << i) != 0)
                 .collect();
-            // Carry the bisector seam through a trivalent end too when
-            // the other end of this valley has a split cap.
-            if inner.len() == 1
-                && (ids.len() == 4
-                    || (ids.len() == 3
-                        && graph.inside.iter().any(|edge| {
-                            edge.contains(&id)
-                                && edge.iter().any(|&v| {
-                                    graph.masks[v].count_ones() == 4
-                                        && graph.inside.iter().filter(|e| e.contains(&v)).count()
-                                            == 1
-                                })
-                        })))
-            {
-                self.split_cap(id, inner[0], law, shell, faces, &mut centers[id])
-                    .map_err(|e| error(&e))?;
-                carriers.insert((id, inner[0]));
-                continue;
+            // A minority ridge between inward caps is the material
+            // complement of a valley between outward caps. The two
+            // circular seams must also continue to a trivalent far end.
+            let carrier = match (ids.len(), inner.len()) {
+                (3 | 4, 1) => Some(inner[0]),
+                (3, 2) | (4, 3) => Some(inner.iter().fold(0, |bits, pair| bits ^ pair)),
+                _ => None,
+            };
+            if let Some(pair) = carrier {
+                // Panel recovery checks that each pair of planes has
+                // exactly two endpoints whenever it defines an edge.
+                let split = ids.len() == 4
+                    || graph.masks.iter().enumerate().any(|(v, &far)| {
+                        v != id
+                            && far & mask == pair
+                            && far.count_ones() == 4
+                            && graph.inside.iter().filter(|e| e.contains(&v)).count()
+                                == if inner.len() == 1 { 1 } else { 3 }
+                    });
+                if split {
+                    self.split_cap(id, pair, law, shell, faces, &mut centers[id])
+                        .map_err(|e| error(&e))?;
+                    carriers.insert((id, pair));
+                    continue;
+                }
             }
             if ids.len() == 4 && inner.len() == 2 && inner[0] & inner[1] == 0 {
                 self.cross_saddle(id, r, [inner[0], inner[1]], shell, faces, &mut centers[id])
@@ -686,7 +693,7 @@ impl network::Network {
         let p = self.vertices[id];
         let r = law.vertices[id];
         let bound = self.loft.as_ref().unwrap().clearance * 0.5;
-        let bad = "Expected paired bisecting valley caps";
+        let bad = "Expected matching bisecting caps";
         let mut incident = BTreeMap::new();
         for (k, &(u, v)) in self.edges.iter().enumerate() {
             let q = if u == p {
@@ -718,7 +725,14 @@ impl network::Network {
         if (c == d && incident.len() != 3) || (c != d && !incident.contains_key(&ridge)) {
             return Err(bad.into());
         }
-        let [x, y, z, w] = [a, b, c, d].map(|i| self.planes[i].0);
+        let inward = self.loft.as_ref().unwrap().inside.iter().any(|&[i, j]| {
+            (self.vertices[i] == p && self.vertices[j] == q)
+                || (self.vertices[i] == q && self.vertices[j] == p)
+        });
+        // Solve the complementary cap in its own outward frame, then
+        // orient each trimmed surface back toward the actual exterior.
+        let sign = if inward { 1. } else { -1. };
+        let [x, y, z, w] = [a, b, c, d].map(|i| mul(self.planes[i].0, sign));
         if dot(z, axis) > -0.5 || dot(w, axis) > -0.5 {
             return Err(bad.into());
         }
@@ -764,11 +778,15 @@ impl network::Network {
             }
             faces[side].push(line(xyz(rim[0][6 * index]), xyz(arc[2 * index])));
             faces[top].push(rim[2].clone());
-            shell.collar(rim[0].clone(), arc, add(u, v))?;
-            shell.patch(rim.into(), add(unit(add(u, v)), n));
+            shell.collar(rim[0].clone(), arc, mul(add(u, v), sign))?;
+            shell.patch(rim.into(), mul(add(unit(add(u, v)), n), sign));
         }
         if c != d {
-            shell.spherical_corner(ball, [mid, z, w], r);
+            if inward {
+                shell.spherical_corner(ball, [mid, z, w], r);
+            } else {
+                shell.inward_corner(ball, r, [mid, z, w].map(|v| mul(v, -1.)));
+            }
             centers.insert(ridge, ball);
         }
         centers.insert(pair, center);

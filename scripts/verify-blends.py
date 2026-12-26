@@ -22,7 +22,8 @@ CASES = ("linked-forks", "bowed-bridge", "fork-chain", "fork-ladder",
          "network", "crown", "trough", "tee", "cross", "passage",
          "equal-tee", "equal-cross", "reentrant", "asymmetric", "loop", "split", "angled-tee",
          "fold-contact", "fold", "saddle-fork", "loft-all", "mixed-l", "mixed-members",
-         "independent-notch", "pinch", "quartic", "section-return", "river", "weave")
+         "independent-notch", "pinch", "quartic", "section-return", "river", "weave",
+         "twin-forks", "twin-valleys", "fold-stations")
 
 
 def pick_upper_rim(page: Page) -> None:
@@ -309,6 +310,70 @@ def exercise(html: Path, native: Path, cases: tuple[str, ...] = CASES, *,
                     ), (name, group)
             if load_only:
                 return row
+            if name in ("corner", "junction", "angled-tee", "split"):
+                phase("history and topology")
+                if name == "corner":
+                    page.click('#wb-tree [data-id="1"]')
+                    page.fill('[data-field="/feature/width"]', "46")
+                    apply()
+                    updated = download("step", "resized-corner.step").read_bytes()
+                    assert updated != step
+                    resized = download("save", "resized-corner.json")
+                    assert key(resized) == target
+                    # Reopen both orders of two independent sketches. The
+                    # face binding must survive without re-picking an edge.
+                    data = json.loads(resized.read_text())
+                    data["nodes"].insert(0, {"id": 40, "feature": {
+                        "kind": "circle", "x": 110, "y": 0, "radius": 2}})
+                    for i in range(2):
+                        path = Path(tmp) / f"reordered-{i}.json"
+                        path.write_text(json.dumps(data))
+                        load(path)
+                        assert key(download("save", "ordered.json")) == target
+                        assert download("step", "ordered.step").read_bytes() == updated
+                        nodes = data["nodes"]
+                        nodes[0], nodes[1] = nodes[1], nodes[0]
+                    row["resized_and_reordered"] = True
+                elif name == "split":
+                    # Keep the numeric index but change two crossings to one.
+                    # A rejected load must preserve the active design.
+                    other = json.loads((ROOT / "crown.json").read_text())
+                    other["nodes"][-1]["feature"]["edge_ref"] = refs(saved)[0]
+                    path = Path(tmp) / "merged-crossings.json"
+                    path.write_text(json.dumps(other))
+                    rev = page.inner_text("#wb-rev")
+                    page.set_input_files("#wb-file", path)
+                    page.locator("#wb-status.bad").wait_for(timeout=5000)
+                    assert "Reselect" in page.inner_text("#wb-status.bad")
+                    assert page.inner_text("#wb-rev") == rev
+                    assert download("step", "retained.step").read_bytes() == step
+                    row["ambiguous_crossing_rejected"] = True
+                else:
+                    # The coaxial shoulder disappears at 20 and collides at
+                    # 18. On the angled branch, R3 reaches the end cap.
+                    if name == "junction":
+                        page.click('#wb-tree [data-id="3"]')
+                    invalid = (("20", "Reselect"), ("18", "Edge 100002")) if name == "junction" else (
+                        ("3", "Edge 500000"),)
+                    rev = page.inner_text("#wb-rev")
+                    for value, diagnostic in invalid:
+                        page.fill('[data-field="/feature/radius"]', value)
+                        page.click("#wb-apply")
+                        message = page.inner_text("#wb-status.bad")
+                        assert diagnostic in message and (name != "angled-tee" or "end cap" in message), message
+                        assert page.inner_text("#wb-rev") == rev
+                        assert download("step", "retained.step").read_bytes() == step
+                    page.fill('[data-field="/feature/radius"]', "9" if name == "junction" else "1.5")
+                    apply()
+                    recovered = download("step", "recovered.step").read_bytes()
+                    assert recovered != step
+                    assert key(download("save", "recovered.json")) == target
+                    page.click("#wb-undo")
+                    assert download("step", "undo.step").read_bytes() == step
+                    page.click("#wb-redo")
+                    assert download("step", "redo.step").read_bytes() == recovered
+                    row["rejected_edits"] = len(invalid)
+                    row["recovered_undo_redo"] = True
             if name in ("mixed", "pyramid", "tapered-l", "smooth-fold", "boss"):
                 phase("post-reopen edits")
             if name in ("mixed", "pyramid", "tapered-l", "smooth-fold"):
@@ -398,10 +463,10 @@ def exercise(html: Path, native: Path, cases: tuple[str, ...] = CASES, *,
                 browser.close()
         assert not failures, failures
         edited = set() if load_only else set(cases)
-        checks = bool({"boss", "tapered-l", "pyramid", "mixed", "smooth-fold"} & edited)
+        checks = bool({"boss", "tapered-l", "pyramid", "mixed", "smooth-fold", "junction", "angled-tee"} & edited)
         result = dict(chromium=browser.version, network_attempts=0, page_errors=0,
-                    viewport_pick="boss" in edited, atomic_rejection=checks, undo_redo=checks,
-                    resized=bool({"boss", "tapered-l"} & edited), cases=rows)
+                    viewport_pick="boss" in edited, atomic_rejection=checks or "split" in edited, undo_redo=checks,
+                    resized=bool({"boss", "tapered-l", "corner"} & edited), cases=rows)
         if trace:
             result.update(sampled_peaks=trace.peaks, pages=len(rows) if fresh else 1)
             trace.emit("finished", sampled_peaks=trace.peaks, verified=len(rows))
