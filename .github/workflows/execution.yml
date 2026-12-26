@@ -13,6 +13,7 @@ jobs:
             !/evidence/*
             /evidence/guided-assembly/
             /evidence/guided-constraints/
+            /evidence/embodied-manipulation/traces/final--gantry-final-native.json.gz
             /evidence/embodied-p5.3/input-index.json
             /evidence/embodied-p5.3-v3/raw/experiments/fixtures/hold-2n/
       - uses: dtolnay/rust-toolchain@stable

@@ -11,7 +11,7 @@ OpenIndustries checkout and workflows that use the archive are unchanged.
 | --- | --- |
 | Rust validation and installed adapter | The same Python regression suite reads six guided directories, the 5108 agent fixture and two compressed logs. Rust tests also compile in the failed assembly turn. |
 | Linux and Windows portability | Source, fixtures and pinned external packages suffice. |
-| Physics | Guided assembly and CAD constraints for offline checks, the contact input index and hold policies for trajectory trials. |
+| Physics | Guided assembly and CAD constraints for offline checks, the native session from `fixtures/grasp-gantry/cases.json`, the contact input index and hold policies for trajectory trials. |
 | Full closure replay | Remaining contact blobs and the compressed WASM reference summary. |
 
 ## Adding an input
@@ -28,9 +28,9 @@ OpenIndustries checkout and workflows that use the archive are unchanged.
 | Full, depth one | 685.76 | 1,565.9 | 28.80 |
 | Portability | 2.31 | 13.0 | 0.76 |
 | Validation or adapter | 3.15 | 15.2 | 0.77 |
-| Full, depth two | 685.76 | 1,565.9 | 36.14 |
-| Physics through trajectory inputs | 9.49 | 28.4 | 1.01 |
-| Physics including full replay | 19.90 | 49.7 | 3.00 |
+| Full, depth two | 685.76 | 1,565.9 | 32.80 |
+| Physics through trajectory inputs | 9.66 | 28.8 | 2.17 |
+| Physics including full replay | 20.07 | 50.0 | 3.06 |
 
 These are single local runs over Git's file transport with a filter-enabled
 bare server. Depth-one pairs used 0a479eb. Depth-two pairs used the same
