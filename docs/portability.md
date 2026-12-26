@@ -19,6 +19,29 @@ the build offline. Set `CHROME_PATH` to use an existing compatible Chromium.
 The workflow uploads `target/portability/matrix.json` and `matrix.md` or a
 `difference.txt` on failure. A mismatch fails the job even if the final states agree.
 
+## Current advisory bindings
+
+Test the [local advisory entry](browser-runtime.md#local-planning-and-ecoir)
+from the current checkout independently of the frozen releases. With the
+[browser build prerequisites](browser-runtime.md#build) installed, run
+
+```bash
+cargo test --locked -p forma-core --test eco --test production
+cargo build --locked -p forma-service
+./scripts/build-browser.sh
+npm ci --ignore-scripts --prefix scripts/portability
+(cd scripts/portability && npx playwright install --only-shell chromium)
+python scripts/portability/advisory.py
+```
+
+The native CLI supplies the reference for DOM-free Node and offline Chromium.
+The suite pins the bracket proposal and every production status. Only floating
+measurements under EcoIR scenarios allow an absolute difference up to
+`1e-9 + 1e-12 * abs(native)`. The rest, including input units, provenance,
+identifiers, revisions and rejection codes, must match exactly. The byte
+comparison counts uncompressed JS and WASM response bodies for each generated
+binding, excluding the harness, HTTP headers and separate MuJoCo payload.
+
 ## How to read the evidence
 
 Each platform reports seven capabilities × seven execution paths. The denominator

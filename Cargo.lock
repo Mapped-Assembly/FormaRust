@@ -221,6 +221,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "forma-advisory"
+version = "0.2.0"
+dependencies = [
+ "forma-core",
+ "serde",
+ "serde_json",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "forma-core"
 version = "0.2.0"
 dependencies = [

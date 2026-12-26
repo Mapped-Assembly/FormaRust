@@ -30,6 +30,54 @@ binding is a private distribution artifact, not a separately published service.
 Native and WASM use MuJoCo 4.1.0. The regression suite checks both hosts
 against the same physical tolerances, including faulted contact positions.
 
+## Local planning and EcoIR
+
+The same build produces a separate `@forma/runtime/advisory` entry. A static
+site can serve just `pkg/forma_advisory.js` and `pkg/forma_advisory_bg.wasm`
+side by side. The parent npm package still installs MuJoCo for the execution
+entry. Advisory imports load neither that entry nor any engine or CAD assets.
+
+```js
+import init, {capabilities, planProduction, evaluateEco} from "./pkg/forma_advisory.js";
+
+await init(); // Load the adjacent WASM once. Calls below also work offline.
+const supported = JSON.parse(capabilities());
+const orderJson = '{"machines":[],"stock":{"part":1},"goal":{"part":1},"operations":[],"state_limit":1}';
+if (supported.local.includes("planProduction")) {
+  const reply = JSON.parse(planProduction(orderJson));
+  console.log(reply.error ?? reply.result);
+}
+```
+
+Use `orderJson` from [the bracket order](../fixtures/production/brackets.json).
+In Node, the host supplies bytes. With the package installed, initialize it
+as follows and pass raw JSON text to the same functions.
+
+```js
+import {readFileSync} from "node:fs";
+import {initSync, planProduction, evaluateEco} from "@forma/runtime/advisory";
+
+const url = new URL(import.meta.resolve("@forma/runtime/advisory.wasm"));
+initSync({module: readFileSync(url)});
+```
+
+| Operation | Input text | Success under `result` |
+| --- | --- | --- |
+| `planProduction` | Same order as `forma-service plan-production` | `proposed` with route and expected stock after the first batch, `search_limit`, `unreachable` or `complete` |
+| `evaluateEco` | Same `{"document": …, "scene": …}` as `forma-service eco-evaluate` | [EcoIR](ecoir.md) study, units, provenance and scenario series |
+
+Both calls return JSON text. Preserve the original text across the JS boundary
+for exact 64-bit scene revisions. For a bound water study provide the matching
+scene. Omit the scene or use `null` for the unbound tracer. Errors carry the
+core `error.code`, `path`, `message` and any `details`. Invalid input JSON
+returns `DECODE` at `$`. Even a `complete` decision only describes the supplied
+inventory. Neither call writes stock, advances a world or issues a receipt.
+
+`capabilities()` returns `forma.advisory-capabilities/1` JSON for this artifact.
+It lists the two local exports and the EcoIR models and work limit. Virtual
+execution, connected operations and measured physics are unavailable here.
+Scene-specific editor permissions remain with the editor.
+
 ## Current supported execution
 
 Native scalar hinge/slide position servos, complete axis bindings, pinned MJCF

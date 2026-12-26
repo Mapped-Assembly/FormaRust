@@ -190,15 +190,9 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
     if args.as_slice() == ["eco-evaluate"] {
-        #[derive(serde::Deserialize)]
-        #[serde(deny_unknown_fields)]
-        struct Input {
-            document: forma_core::eco::Document,
-            scene: Option<forma_core::Scene>,
-        }
         let mut input = String::new();
         io::stdin().read_to_string(&mut input)?;
-        let request: Input = serde_json::from_str(&input)?;
+        let request: forma_core::eco::EvaluationRequest = serde_json::from_str(&input)?;
         println!(
             "{}",
             serde_json::to_string_pretty(&request.document.evaluate(request.scene.as_ref())?)?

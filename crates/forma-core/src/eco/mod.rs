@@ -16,6 +16,16 @@ pub const VERSION: &str = "forma.eco/1";
 /// Bound computational work and output size for native and browser callers alike.
 pub const MAX_CELLS: usize = 100_000;
 
+/// Stateless input shared by the native CLI and the advisory WASM module.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EvaluationRequest {
+    /// Study to evaluate from its declared initial conditions.
+    pub document: Document,
+    /// Required for bound studies and forbidden for unbound studies.
+    pub scene: Option<Scene>,
+}
+
 /// Environmental document with explicit provenance and optional scene binding.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
