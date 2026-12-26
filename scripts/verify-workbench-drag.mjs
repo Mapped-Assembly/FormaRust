@@ -96,10 +96,14 @@ try {
       const up = mm => send('pointerup', mm);
       const settle = async () => { await frame(); await frame(); };
       const elapsed = [];
+      let pointerDownMs;
       for (const samples of [[1, 3, 5], [4.9, 5.1], [8, 10]]) {
         await frame();
         const start = performance.now();
-        if (!elapsed.length) down();
+        if (!elapsed.length) {
+          down();
+          pointerDownMs = performance.now() - start;
+        }
         samples.forEach(move);
         await settle();
         elapsed.push(performance.now() - start);
@@ -122,7 +126,10 @@ try {
           check(JSON.stringify(full.scene.solver) === JSON.stringify(original.scene.solver), 'solver');
         }
       }
+      const releaseStart = performance.now();
       up(10);
+      const pointerUpMs = performance.now() - releaseStart;
+      check(document.querySelector('#wb-move').classList.contains('on'), 'move tool lost on release');
       check(commits === 2 && previews === expected, 'duplicate release');
       const moved = committed.nodes.find(n => n.id === target.id);
       check(moved.pose.x === original.nodes.find(n => n.id === target.id).pose.x + 10, 'final offset');
@@ -135,7 +142,7 @@ try {
       } finally {
         fresh.free();
       }
-      const result = { parts: parts.length, previews, bytes, elapsed };
+      const result = { parts: parts.length, previews, bytes, elapsed, pointerDownMs, pointerUpMs };
       if (extended && !baseline) {
         click('undo');
         check(JSON.stringify(committed.nodes) === JSON.stringify(original.nodes), 'single undo');
@@ -226,6 +233,28 @@ try {
         };
         if (view.pick(x,y) !== 1 || view.pick(160,120) !== undefined || !alpha(x,y) || alpha(160,120))
           throw Error('translated display or picking failed on ' + ink.dataset.renderer);
+
+        // Count mesh access after rendering to guard drag startup independently of frame timing.
+        let reads = 0;
+        const bodies = Array.from({ length: 32 }, (_, i) => ({
+          id: i + 1, delta: [30*i, 0, 0],
+          bounds: body.bounds.map(([x,y,z]) => [x + 30*i,y,z]),
+          get mesh() { reads++; return body.mesh; },
+        }));
+        const row = { bodies, clashes: [] };
+        view.fit(row);
+        for (const camera of [view.top, view.iso]) {
+          camera();
+          view.draw(row);
+          reads = 0;
+          const [px, py] = view.project(bodies.at(-1).delta);
+          if (view.pick(px, py) !== 32 || reads !== 1)
+            throw Error('expected only the last mesh to be tested, read ' + reads);
+        }
+        // A Boolean display mesh can reach outside its collision bounds.
+        view.draw({ ...scene, bodies: [{ ...body, bounds, boolean_result: {} }] });
+        const [bx, by] = view.project([0,0,0]);
+        if (view.pick(bx, by) !== 1) throw Error('remeshed Boolean missed');
       } finally {
         view.destroy();
         canvas.remove();
