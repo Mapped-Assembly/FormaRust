@@ -4,6 +4,7 @@
 use super::*;
 mod fork;
 mod grid;
+mod islands;
 const BAD: &str = "Trim splits, becomes tangent or leaves the support";
 #[derive(Clone, Copy, Debug)]
 enum Sweep {
@@ -15,6 +16,7 @@ pub(super) struct Pair {
     linked: Option<Box<fork::Linked>>,
     fork: Option<Box<fork::Fork>>,
     grid: Option<grid::Grid>,
+    fans: Vec<islands::Fan>,
     faces: Vec<Patch>,
     owners: Vec<usize>,
     ids: Vec<Id>,
@@ -26,6 +28,7 @@ pub(super) struct Pair {
 }
 struct Ray<'a> {
     pair: &'a Pair,
+    first_pick: usize,
     start: P,
     dir: P,
     len: f64,
@@ -54,22 +57,24 @@ impl Pair {
         lo[2] = 0.;
         hi[2] = 0.;
         let sign = if mode == Mode::Union { 1. } else { -1. };
+        let mut p = Self {
+            fans: vec![],
+            linked: None,
+            fork: None,
+            grid: None,
+            faces: vec![x.clone(), y.clone()],
+            owners: vec![],
+            ids: vec![a.id, b.id],
+            sweep: Sweep::Radial,
+            lo,
+            hi,
+            sign,
+            paths: vec![],
+        };
         for sweep in [Sweep::Linear(0), Sweep::Linear(1), Sweep::Radial] {
-            let mut p = Self {
-                linked: None,
-                fork: None,
-                grid: None,
-                faces: vec![x.clone(), y.clone()],
-                owners: vec![],
-                ids: vec![a.id, b.id],
-                sweep,
-                lo,
-                hi,
-                sign,
-                paths: vec![],
-            };
+            p.sweep = sweep;
             let seed = p.ray(0.).start;
-            if (x.height(seed).ok()?[2] - y.height(seed).ok()?[2]) * sign < 0. {
+            if (p.faces[0].height(seed).ok()?[2] - p.faces[1].height(seed).ok()?[2]) * sign < 0. {
                 p.faces.swap(0, 1);
                 p.ids.swap(0, 1)
             }
@@ -77,7 +82,8 @@ impl Pair {
                 return Some((p, s.clone()));
             }
         }
-        None
+        p.islands().ok()?;
+        Some((p, s.clone()))
     }
     // A later Boolean can expose more than two of the original graphs.
     // Keep their equations and provenance, never the previous preview mesh.
@@ -94,6 +100,7 @@ impl Pair {
         };
         if frame.origin != other.origin
             || old.grid.is_some()
+            || !old.fans.is_empty()
             || frame.axes != other.axes
             || mode == Mode::Cut
             || (old.sign > 0.) != (mode == Mode::Union)
@@ -148,6 +155,7 @@ impl Pair {
         };
         Ray {
             pair: self,
+            first_pick: FREE,
             start,
             dir,
             len,
@@ -195,6 +203,9 @@ impl Pair {
             let role = match self.sweep {
                 Sweep::Linear(k) if self.paths.len() == 1 => k.to_string(),
                 Sweep::Linear(k) => format!("split-{k}-{}-{i}", self.paths.len()),
+                Sweep::Radial if self.fans.len() > 1 => {
+                    format!("islands-{}-{}-{i}", self.fans[0].axis, self.fans.len())
+                }
                 Sweep::Radial => format!("loop-{}-{i}", self.paths.len()),
             };
             let pts = path.iter().map(|&p| s.world(p)).collect::<Vec<_>>();
@@ -230,6 +241,9 @@ impl Pair {
         }
         if let Some(grid) = &self.grid {
             return grid.blend(self, laws);
+        }
+        if !self.fans.is_empty() {
+            return self.blend_islands(laws);
         }
         let mut spans = match self.sweep {
             Sweep::Linear(_) => 2,
@@ -472,7 +486,7 @@ impl Ray<'_> {
     }
     fn section(&self, laws: &Laws, t: f64, parts: usize) -> R<(fit::Section, f64)> {
         let (owners, roots) = self.intervals()?;
-        if owners != self.pair.owners || roots.len() != self.pair.paths.len() {
+        if owners != self.pair.owners {
             return Err(BAD.into());
         }
         let mut gap = 0_f64;
@@ -489,7 +503,9 @@ impl Ray<'_> {
         let mut start = 0.;
         for (i, &owner) in owners.iter().enumerate() {
             let (end, next, arc) = if let Some(&seam) = roots.get(i) {
-                let r = laws.get(&(FREE + i)).map_or(0., |&[a, b]| a + t * (b - a));
+                let r = laws
+                    .get(&(self.first_pick + i))
+                    .map_or(0., |&[a, b]| a + t * (b - a));
                 self.contacts(i, seam, r)?
             } else {
                 (self.len, self.len, None)

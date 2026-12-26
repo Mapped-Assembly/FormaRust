@@ -147,7 +147,7 @@ impl Search<'_> {
     }
 }
 
-pub(super) fn seeds(a: &Patch, b: &Patch) -> R<Vec<P>> {
+pub(in crate::workbench) fn seeds(a: &Patch, b: &Patch) -> R<Vec<P>> {
     let Some((patch, mut g, depth)) = coefficients(a, b) else {
         return Ok(vec![]);
     };

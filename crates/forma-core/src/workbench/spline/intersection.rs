@@ -3,6 +3,7 @@
 use super::*;
 pub(crate) mod arrange;
 mod contact;
+pub(in crate::workbench) use contact::seeds;
 mod section;
 mod trace;
 pub(crate) mod window;

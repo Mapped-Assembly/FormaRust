@@ -106,6 +106,7 @@ impl Pair {
             ids: vec![p.ids[seed], last.ids[seed]],
             owners: vec![],
             paths: vec![],
+            fans: vec![],
             sweep: Sweep::Linear(1 - axis),
             lo: p.lo,
             hi: p.hi,

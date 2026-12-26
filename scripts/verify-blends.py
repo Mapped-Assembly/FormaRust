@@ -20,7 +20,8 @@ CASES = ("linked-forks", "bowed-bridge", "fork-chain", "fork-ladder",
          "cubic-fork", "skew-notch", "skew-plinth", "rational-fork", "fork", "notch", "plinth", "cross-crest", "cross-valley", "terrace", "duo", "three-roofs", "tapered-l", "mixed", "pyramid", "boss", "variable", "bore", "junction", "corner", "rail",
          "oblique", "ring-chain", "rail-chain", "ridge", "valley",
          "network", "crown", "trough", "tee", "cross", "passage",
-         "equal-tee", "equal-cross", "reentrant", "asymmetric", "loop", "split", "angled-tee",
+         "equal-tee", "equal-cross", "reentrant", "asymmetric", "loop", "split",
+         "offset-loop", "offset-valley", "twin-loops", "angled-tee",
          "fold-contact", "fold", "saddle-fork", "loft-all", "mixed-l", "mixed-members",
          "independent-notch", "pinch", "quartic", "section-return", "river", "weave",
          "twin-forks", "twin-valleys", "fold-stations")
@@ -310,7 +311,7 @@ def exercise(html: Path, native: Path, cases: tuple[str, ...] = CASES, *,
                     ), (name, group)
             if load_only:
                 return row
-            if name in ("corner", "junction", "angled-tee", "split"):
+            if name in ("corner", "junction", "angled-tee", "split", "twin-loops"):
                 phase("history and topology")
                 if name == "corner":
                     page.click('#wb-tree [data-id="1"]')
@@ -353,8 +354,11 @@ def exercise(html: Path, native: Path, cases: tuple[str, ...] = CASES, *,
                     # 18. On the angled branch, R3 reaches the end cap.
                     if name == "junction":
                         page.click('#wb-tree [data-id="3"]')
-                    invalid = (("20", "Reselect"), ("18", "Edge 100002")) if name == "junction" else (
-                        ("3", "Edge 500000"),)
+                    invalid, recovery = {
+                        "junction": ((("20", "Reselect"), ("18", "Edge 100002")), "9"),
+                        "angled-tee": ((("3", "Edge 500000"),), "1.5"),
+                        "twin-loops": ((("80", "Edge 600001"),), "2"),
+                    }[name]
                     rev = page.inner_text("#wb-rev")
                     for value, diagnostic in invalid:
                         page.fill('[data-field="/feature/radius"]', value)
@@ -363,7 +367,7 @@ def exercise(html: Path, native: Path, cases: tuple[str, ...] = CASES, *,
                         assert diagnostic in message and (name != "angled-tee" or "end cap" in message), message
                         assert page.inner_text("#wb-rev") == rev
                         assert download("step", "retained.step").read_bytes() == step
-                    page.fill('[data-field="/feature/radius"]', "9" if name == "junction" else "1.5")
+                    page.fill('[data-field="/feature/radius"]', recovery)
                     apply()
                     recovered = download("step", "recovered.step").read_bytes()
                     assert recovered != step
@@ -463,7 +467,7 @@ def exercise(html: Path, native: Path, cases: tuple[str, ...] = CASES, *,
                 browser.close()
         assert not failures, failures
         edited = set() if load_only else set(cases)
-        checks = bool({"boss", "tapered-l", "pyramid", "mixed", "smooth-fold", "junction", "angled-tee"} & edited)
+        checks = bool({"boss", "tapered-l", "pyramid", "mixed", "smooth-fold", "junction", "angled-tee", "twin-loops"} & edited)
         result = dict(chromium=browser.version, network_attempts=0, page_errors=0,
                     viewport_pick="boss" in edited, atomic_rejection=checks or "split" in edited, undo_redo=checks,
                     resized=bool({"boss", "tapered-l", "corner"} & edited), cases=rows)

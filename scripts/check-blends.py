@@ -24,6 +24,7 @@ CASES = ("rational-fork", "fork", "notch", "plinth", "cross-crest", "cross-valle
          "oblique", "ring-chain", "rail-chain", "ridge", "valley",
          "network", "mixed", "pyramid", "tapered-l", "three-roofs", "crown", "trough", "tee", "cross", "passage",
          "equal-tee", "equal-cross", "angled-tee", "reentrant", "asymmetric", "loop", "split",
+         "offset-loop", "offset-valley", "twin-loops",
          "fold-contact", "fold-stations", "fold", "saddle-fork", "loft-all", "mixed-l", "mixed-members",
          "independent-notch", "pinch", "quartic", "section-return", "river", "weave")
 TOL = 1e-7
@@ -342,6 +343,69 @@ def multiple_trim_volume(loop: bool) -> float:
                 y = start+(end-start)*t
                 h = 24-.0225*y*y if start == 0 else za-math.sqrt(radius**2-(y-center)**2)
                 total += (end-start)*w*(h-20-.0025*y*y)*(2*math.pi*y if loop else 40)
+    return total
+
+
+# Each center is a stationary point of the analytic height difference.
+# The quartic's two *trim circles* are centered at ±10, not ±sqrt(125).
+ISLANDS = {
+    "offset-loop": [(9., 3., 1., 2.5)],
+    "offset-valley": [(-8., -6., 2., 2.)],
+    "twin-loops": [(-math.sqrt(125.), 0., 1.5, 1.5), (math.sqrt(125.), 0., 3., 3.)],
+}
+
+
+def island_height(name: str, x: float, y: float, inner: bool) -> tuple[float, float, float]:
+    """Return the analytic height and XY derivatives on either side of a loop."""
+    if name == "twin-loops":
+        if not inner:
+            return 70., 0., 0.
+        q = x*x+y*y+75
+        return 70-.00004*(q*q-400*x*x), -.00016*x*(q-200), -.00016*y*q
+    x0, y0, _, _ = ISLANDS[name][0]
+    x, y = x-x0, y-y0
+    z, k = (41.6, -.0225) if inner == (name == "offset-loop") else (40., .0025)
+    return z+k*(x*x+y*y), 2*k*x, 2*k*y
+
+
+def island_volume(name: str) -> float:
+    """Integrate the outer roof plus signed polar corrections at the closed trims."""
+    sign = -1 if name == "offset-valley" else 1
+    nodes = list(quadrature())
+    total = 1600*sum(wx*wy*island_height(name, 40*x-20, 40*y-20, False)[0]
+                     for x, wx in nodes for y, wy in nodes)
+    for x0, y0, first, last in ISLANDS[name]:
+        for quadrant in range(4):
+            for t, w in nodes:
+                theta = (quadrant+t)*math.pi/2
+                dx, dy = math.cos(theta), math.sin(theta)
+                r = first+(last-first)*(1-dx)/2
+
+                def profile(d: float, inner: bool) -> tuple[float, float]:
+                    """Evaluate a roof along the radial line and differentiate in distance."""
+                    z, zx, zy = island_height(name, x0+d*dx, y0+d*dy, inner)
+                    return z, dx*zx+dy*zy
+
+                # Invert each offset separately at a common center abscissa.
+                # Equate their heights using the tangent slope of each offset.
+                center = 5. if name == "twin-loops" else 8.
+                for _ in range(12):
+                    contacts = []
+                    for inner in (True, False):
+                        d = center
+                        for _ in range(32):
+                            _, m = profile(d, inner)
+                            d = center+sign*r*m/math.hypot(1, m)
+                        z, m = profile(d, inner)
+                        contacts.append((d, z+sign*r/math.hypot(1, m), m))
+                    (a, za, ma), (b, zb, mb) = contacts
+                    center -= (za-zb)/(ma-mb)
+                assert abs(za-zb) < 1e-10 and 0 < a < b
+                for start, end in ((0., a), (a, b)):
+                    for u, weight in nodes:
+                        d = start+u*(end-start)
+                        z = profile(d, True)[0] if start == 0 else za-sign*math.sqrt(r*r-(d-center)**2)
+                        total += w*math.pi/2*weight*d*(end-start)*(z-profile(d, False)[0])
     return total
 
 
@@ -884,6 +948,8 @@ def volume(name: str) -> float:
         return branch_volume(12., 12., 2 if name == "equal-cross" else 1)
     if name == "three-roofs":
         return three_roof_volume()
+    if name in ISLANDS:
+        return island_volume(name)
     if name in ("loop", "split"):
         return multiple_trim_volume(name == "loop")
     if name in ("reentrant", "asymmetric"):
@@ -1406,6 +1472,30 @@ def check(path: Path, name: str) -> dict[str, Any]:
                     dy = .005*y+(0. if central > outer else .45*side)
                     tangency.append(normal.Crossed(gp_Vec(-dx, -dy, 1).Normalized()).Magnitude())
         assert seen == {-1, 1}
+    elif name in ISLANDS:
+        regions = ISLANDS[name]
+        visited = set()
+        for s in splines:
+            if s.VDegree() != 2:
+                continue
+            for i in range(9):
+                u = i/8
+                a, b, c = [s.Value(u, v) for v in (0., .5, 1.)]
+                k = int(len(regions) == 2 and b.X() > 0)
+                x0, y0, first, last = regions[k]
+                x, y = b.X()-x0, b.Y()-y0
+                visited.add((k, x > 0, y > 0))
+                radius = first+(last-first)*(1-x/math.hypot(x, y))/2
+                errors.append(abs(section_radius(a, b, c)-radius))
+                for v in (0., 1.):
+                    pt, normal = sample(s, u, v)
+                    x, y, z = pt.Coord()
+                    inside = (math.hypot(abs(x)-10, y) < 5 if name == "twin-loops"
+                              else math.hypot(x-x0, y-y0) < 8)
+                    h, zx, zy = island_height(name, x, y, inside)
+                    assert abs(z-h) < 2e-6
+                    tangency.append(normal.Crossed(gp_Vec(-zx, -zy, 1).Normalized()).Magnitude())
+        assert len(visited) == 4*len(regions)
     elif name in ("loop", "split"):
         seen: set[int] = set()
         for s in splines:
@@ -1574,7 +1664,7 @@ def check(path: Path, name: str) -> dict[str, Any]:
                     if j in (0, 8):
                         target = gp_Vec(0, 0, 1) if abs(z-base) < TOL else gp_Vec(x/rho, y/rho, 0)
                         tangency.append(normal.Crossed(target).Magnitude())
-    tolerance = 2e-6 if name in ("section-return", "river", "quartic", "weave", "saddle-fork", "pinch", "fold", "fold-contact", "rational-fork", "fork", "three-roofs", "crown", "trough", "tee", "cross", "passage", "equal-tee", "equal-cross", "angled-tee", "loop", "split") else TOL
+    tolerance = 2e-6 if name in ISLANDS or name in ("section-return", "river", "quartic", "weave", "saddle-fork", "pinch", "fold", "fold-contact", "rational-fork", "fork", "three-roofs", "crown", "trough", "tee", "cross", "passage", "equal-tee", "equal-cross", "angled-tee", "loop", "split") else TOL
     assert all(math.isfinite(x) and x < tolerance for x in errors+tangency), (name, max(errors), max(tangency))
     return dict(case=model, valid_solid=True, self_intersection_check=True, faces=len(surfaces),
                 volume_mm3=props.Mass(), relative_volume_error=relative,

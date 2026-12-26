@@ -56,6 +56,9 @@ fillet on a rim or spline result to see the remaining sharp edges.
 | asymmetric | On the reentrant L profile, set the six upright radii to 2, 3, 4, 5, 1 and 4 mm. Use a 2 mm upper rim and a 1.5 mm lower rim. Only the first upper corner becomes spherical. |
 | reentrant | Extrude an L by 16 mm. Round the upright edges by 4 mm and the rims by 2 mm, including the concave corner. A 5 mm rim must fail. |
 | loop | Union two quadratic roofs over a 40 mm square. Round their closed circular intersection with a 2 mm section radius. |
+| offset-loop | Union two quadratic roofs. The trim circle of radius 8 mm centered at (9, 3) excludes the stock center. Vary the section radius from 1 to 2.5 mm. |
+| offset-valley | Intersect the same profiles around (−8, −6). Apply a constant 2 mm radius on the opposite envelope. |
+| twin-loops | Union a quartic roof with a flat roof. Round the two circles of radius 5 mm centered at (±10, 0) independently at 1.5 and 3 mm. |
 | split | Round two disconnected crossings by 2 and 3 mm. Reversing selection order preserves the STEP geometry. |
 
 ### Geometry
@@ -108,12 +111,22 @@ intersection and union. The two remaining faces are fit back to the original
 surfaces. The solver subdivides in both directions and rejects contact
 fits exceeding 2 × 10⁻⁷ mm at the intermediate check stations. This is a
 sampled tolerance. For open trims the radius law is linear in longitudinal
-distance. For a closed trim the kernel samples rays from the footprint
-center, with the start radius on +X and the end radius on −X. The cosine
-law closes smoothly. Each crossing is addressed by sweep direction,
+distance. For a closed trim the kernel first samples rays from the footprint
+center. Each radial sweep uses the start radius on +X and the end radius
+on −X. The cosine law closes smoothly. Each crossing is addressed by sweep direction,
 crossing count, position in the ordered list and source IDs. The solver
 rebuilds all trim setbacks together. A change to the number of crossings
 invalidates a saved pick.
+
+When the stock center lies outside a closed trim, the kernel can locate
+interior points by subdividing the Bernstein coefficients of the signed
+height difference. It refines each point to an extremum in XY and requires
+one transverse crossing per sampled ray. With several loops it tries
+splitting the footprint halfway between consecutive extrema along X,
+then Y. Both sides of each shared cut use the same subdivision stations.
+The outer roof and base meet across the cut without an internal wall.
+For multiple loops, bindings include the partition axis, loop count,
+order and source IDs. Each loop can carry its own radius law.
 
 For **Branch junction**, union two circular extrusions. The smaller branch
 can end inside the trunk or pass through it. The center of the rolling ball
@@ -338,8 +351,14 @@ rectangular domain with one to four consistently ordered transverse
 crossings. Extending a chain requires an existing supported graph trim
 and one new roof. Sampling can miss narrow changes between stations.
 Outside the separable crossing and three-roof fork cases, triple points, branches and changes in
-the order of exposed surfaces are outside this construction. Closed contours must be star-shaped about the footprint
-center. A crossing that forks, turns tangent, disappears or crosses an
+the order of exposed surfaces are outside this construction. Closed
+contours must be star-shaped about the footprint center or a resolved
+interior extremum. The detached-loop fallback needs
+a single Bézier span with matching XY controls, weights and degrees, or
+one level roof and one single-span roof. It tries at most four isolated
+extrema with disjoint axis-aligned strips. An ambiguous extremum, contact
+at a strip boundary or exhausted fitting budget can prevent selection.
+A crossing that forks, turns tangent, disappears or crosses an
 outer boundary within the sweep needs a different decomposition. Folded
 sheet pairs remain outside this solver. Equal-diameter pipe axes must
 intersect. Convex planar networks support at most 32 planes
@@ -356,7 +375,7 @@ multi-face solids.
 
 ## Acceptance for #178
 
-The exchange includes 65 designs. Use the same commit for the native
+The exchange includes 68 designs. Use the same commit for the native
 example and the offline editor. Keep Python CAD packages outside both
 build and browser environments. The browser verifier rejects installed
 CAD modules and network requests. Run the independent checks in a
@@ -367,10 +386,11 @@ separate interpreter with cadquery-ocp, SciPy and NumPy.
 | Edge and chain selection | Click the highlighted `boss` rim in 3D. Four quadrants share a single persisted pick. Compare every fillet binding and the STEP bytes with native Rust before and after reopening. |
 | Geometry | Measure `boss`, `bore`, `junction`, `angled-tee`, `corner`, `variable` and `rail` with independent equations. Require closed, valid solids with no detected self-intersection. |
 | History | Change the width in `corner` from 40 to 46 mm, reopen with an unrelated circle before and after the rectangle, and require unchanged selection and identical resized STEP output. |
+| Detached loops | Reverse the two fillets in `twin-loops` and require identical STEP output. Reject R80 on edge 600001 without changing the solid, recover at R2, then undo and redo. A saved two-loop pick must require reselection on `offset-loop`. |
 | Ambiguity | At 20 mm the `junction` shoulder disappears. Transferring a `split` binding to `crown` also changes the topology. Both must request reselection and preserve revision and STEP bytes. |
 | Failure and recovery | At 18 mm the shoulder collides. R3 on `angled-tee` reaches an end cap. Require diagnostics for edges 100002 and 500000 respectively. Recover with 9 mm stock radius or R1.5 saddle, undo, then redo. |
 
-The two independent scripts cover 49 analytic or numerical comparisons
+The two independent scripts cover 52 analytic or numerical comparisons
 and 16 additional solids. The latter include surface and splice checks
 where specified below. The skew notch and plinth receive topology checks
 only. Native panel tests exercise additional sign patterns without an
@@ -401,9 +421,18 @@ python -I scripts/check-blends.py target/blends178
 python -I scripts/check-folded-junctions.py target/blends178
 ```
 
+For the offset cases, with d measured from the specified loop center, the
+two heights are 41.6 − 0.0225d² and 40 + 0.0025d² in mm. For the twin
+case the roof above the 70 mm datum has signed height
+−0.00004((x² + y² + 75)² − 400x²). The two extrema lie at (±√125, 0).
+The independent verifier integrates signed polar corrections to the outer
+roof and measures the radius and both contact normals at nine stations on
+every fitted blend patch. It requires coverage of all four quadrants of
+each loop.
+
 The independent check requires one valid solid, a small-edge and
 self-intersection check, relative volume error under 1e-7, radius errors
-under 1e-7 mm and tangent sine under 1e-7 for analytic cases. The eleven
+under 1e-7 mm and tangent sine under 1e-7 for analytic cases. The
 fitted surface and branch cases allow 2e-6 mm radius error and 2e-6
 tangent sine. Independent volumes use section integration, the parallel
 body formula for the rounded loft and projected area flux for the branch
