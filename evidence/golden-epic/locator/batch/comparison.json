@@ -1,0 +1,837 @@
+{
+  "simulation_only": true,
+  "automatic_replacement": false,
+  "seed": "deterministic, no random draws",
+  "downstream_commands_per_arm": 6,
+  "planner_calls": 0,
+  "goal": {
+    "aligned": 2
+  },
+  "limits": {
+    "process": "Light +X alignment pull on a preloaded spacer, simulation only",
+    "blank_length_m": 0.032,
+    "blank_mass_kg": 0.02,
+    "guide_mjcf_m": [
+      0.345,
+      0,
+      0.022
+    ],
+    "slack_length_m": 0.38,
+    "stiffness_n_m": 20,
+    "pull_tcp_scene_m": [
+      0.051,
+      0.12,
+      0
+    ],
+    "load_x_n": [
+      0.52,
+      0.64
+    ],
+    "dwell_s": 0.6,
+    "max_interval_s": 0.021,
+    "max_x_error_m": 0.0022,
+    "max_height_error_m": 0.0005,
+    "max_angle_deg": 1,
+    "min_jaw_contact_n": 0.1,
+    "min_land_support_n": 0.1,
+    "min_deck_support_n": 0.1
+  },
+  "min_alignment_shift_m": 0.001,
+  "max_idle_shift_m": 0.0001,
+  "outcome": "removal_prevented_batch_completion",
+  "arms": {
+    "present": {
+      "arm": "present",
+      "verification_replay": {
+        "passed": true,
+        "commands_replayed": 62,
+        "provider_calls": 0,
+        "comparison": "Full ordered receipts and scoped observations; exact integers, float abs 1e-8 / rel 1e-9"
+      },
+      "verification_sha256": "8e54a806c75e959c95f8ff1c47b24ccd81349e72b9bc7979f24b8d417f247d3e",
+      "trace_sha256": "d71c966639f080ae301d0a6f8ad1a8aa3b878c6677ee13bbd4b9e6bd81060eb7",
+      "start": {
+        "configuration_sha256": "303f361c966f322490e37f4f7f830897fe1f55d86e1862b5d750ce48d458c77d",
+        "epoch": "gantry",
+        "runtime_revision": 22486,
+        "scene_revision": 0
+      },
+      "stops_scene_m": {
+        "stop-A": [
+          0.21099999900134148,
+          0.03192022770577798,
+          1.5071779678140483e-09
+        ],
+        "stop-B": [
+          0.2794499987705239,
+          0.03192022646637324,
+          -1.1471577333791739e-09
+        ]
+      },
+      "stock_scene_m": {
+        "spacer-A": [
+          0.24500000000000882,
+          0.021920227705778037,
+          0.03399999999998754
+        ],
+        "spacer-B": [
+          0.2450000000000088,
+          0.021920227705778037,
+          -0.03400000000001244
+        ]
+      },
+      "program": [
+        [
+          [
+            0.21,
+            0.12,
+            -0.18
+          ],
+          0.6,
+          [
+            0.12,
+            0.12,
+            0
+          ]
+        ],
+        [
+          [
+            0.21,
+            0.12,
+            0.18
+          ],
+          0.6,
+          [
+            0.12,
+            0.12,
+            0
+          ]
+        ]
+      ],
+      "products": {
+        "spacer-A": {
+          "hold": {
+            "status": "passed",
+            "start": {
+              "configuration_sha256": "303f361c966f322490e37f4f7f830897fe1f55d86e1862b5d750ce48d458c77d",
+              "epoch": "gantry",
+              "runtime_revision": 22486,
+              "scene_revision": 0
+            },
+            "end": {
+              "configuration_sha256": "303f361c966f322490e37f4f7f830897fe1f55d86e1862b5d750ce48d458c77d",
+              "epoch": "gantry",
+              "runtime_revision": 25139,
+              "scene_revision": 0
+            },
+            "loaded_stop": "stop-B",
+            "samples": 31,
+            "ranges": {
+              "time_s": [
+                49.6360000000147,
+                50.23600000001543
+              ],
+              "x_displacement_m": [
+                0.0017627043614189264,
+                0.0017758971654140143
+              ],
+              "x_error_m": [
+                0.0017627043614277527,
+                0.0017758971654228406
+              ],
+              "height_error_m": [
+                3.743726094648098e-05,
+                3.910326390729746e-05
+              ],
+              "angle_deg": [
+                0.07940497639696141,
+                0.08862543075896462
+              ],
+              "load_x_n": [
+                0.5641078392131257,
+                0.5643714570517568
+              ],
+              "land_support_n": [
+                0.10380688566254198,
+                0.10522949262707859
+              ],
+              "jaw_contact_n": [
+                0.5492054694738969,
+                0.5639708360439294
+              ],
+              "deck_support_n": [
+                0.3855407979787464,
+                0.38772794168382974
+              ]
+            },
+            "load_in_band": true,
+            "violations": []
+          },
+          "product_violations": [],
+          "releases": [
+            {
+              "time_s": 54.94000000002118,
+              "x_displacement_m": 0.0014494684035179506,
+              "x_error_m": 0.0014494684035267769,
+              "height_error_m": 3.9880492898828473e-05,
+              "angle_deg": 0.001961410750086576,
+              "load_x_n": 0.0,
+              "land_support_n": 0.19619999991384537,
+              "jaw_contact_n": 4.597885089775043e-06,
+              "deck_support_n": 0.3924000005480766
+            },
+            {
+              "time_s": 64.94800000003004,
+              "x_displacement_m": 0.0014485798333263022,
+              "x_error_m": 0.0014485798333351285,
+              "height_error_m": 3.988051271695478e-05,
+              "angle_deg": 0.0016862597965986042,
+              "load_x_n": 0.0,
+              "land_support_n": 0.19619999587552478,
+              "jaw_contact_n": 2.1769357562047774e-06,
+              "deck_support_n": 0.3924000052092286
+            }
+          ],
+          "outcome": "passed"
+        },
+        "spacer-B": {
+          "hold": {
+            "status": "passed",
+            "start": {
+              "configuration_sha256": "303f361c966f322490e37f4f7f830897fe1f55d86e1862b5d750ce48d458c77d",
+              "epoch": "gantry",
+              "runtime_revision": 27492,
+              "scene_revision": 0
+            },
+            "end": {
+              "configuration_sha256": "303f361c966f322490e37f4f7f830897fe1f55d86e1862b5d750ce48d458c77d",
+              "epoch": "gantry",
+              "runtime_revision": 30145,
+              "scene_revision": 0
+            },
+            "loaded_stop": "stop-B",
+            "samples": 31,
+            "ranges": {
+              "time_s": [
+                59.64400000002693,
+                60.24400000002766
+              ],
+              "x_displacement_m": [
+                0.0017627006132363843,
+                0.0017758922642149566
+              ],
+              "x_error_m": [
+                0.0017627006132451828,
+                0.0017758922642237551
+              ],
+              "height_error_m": [
+                3.743714838999948e-05,
+                3.910315809615636e-05
+              ],
+              "angle_deg": [
+                0.07940306139229483,
+                0.08862280318144411
+              ],
+              "load_x_n": [
+                0.564107936496237,
+                0.5643715312855887
+              ],
+              "land_support_n": [
+                0.10380711007990534,
+                0.10522976907768579
+              ],
+              "jaw_contact_n": [
+                0.5492060557641891,
+                0.5639709620511238
+              ],
+              "deck_support_n": [
+                0.3855406830199811,
+                0.3877278174940759
+              ]
+            },
+            "load_in_band": true,
+            "violations": []
+          },
+          "product_violations": [],
+          "releases": [
+            {
+              "time_s": 64.94800000003004,
+              "x_displacement_m": 0.0014496032487826827,
+              "x_error_m": 0.0014496032487914812,
+              "height_error_m": 3.9880489901042426e-05,
+              "angle_deg": 0.0016899025413083999,
+              "load_x_n": 0.0,
+              "land_support_n": 0.1961999967105415,
+              "jaw_contact_n": 4.391863256988466e-06,
+              "deck_support_n": 0.3924000052092286
+            }
+          ],
+          "outcome": "passed"
+        }
+      },
+      "conforming": 2,
+      "full_replay": {
+        "passed": true,
+        "commands_replayed": 71,
+        "provider_calls": 0,
+        "comparison": "Full ordered receipts and scoped observations; exact integers, float abs 1e-8 / rel 1e-9"
+      },
+      "removal": null
+    },
+    "removed": {
+      "arm": "removed",
+      "verification_replay": {
+        "passed": true,
+        "commands_replayed": 62,
+        "provider_calls": 0,
+        "comparison": "Full ordered receipts and scoped observations; exact integers, float abs 1e-8 / rel 1e-9"
+      },
+      "verification_sha256": "8e54a806c75e959c95f8ff1c47b24ccd81349e72b9bc7979f24b8d417f247d3e",
+      "trace_sha256": "22c76cea8b0a0b61b4812b1b0ec0d8e7af59a891f1341814c85427aac91080a2",
+      "start": {
+        "configuration_sha256": "303f361c966f322490e37f4f7f830897fe1f55d86e1862b5d750ce48d458c77d",
+        "epoch": "gantry",
+        "runtime_revision": 42254,
+        "scene_revision": 0
+      },
+      "stops_scene_m": {
+        "stop-A": [
+          0.1300000002279992,
+          0.025960113852889002,
+          -0.10800000151625773
+        ],
+        "stop-B": [
+          0.1299949008647259,
+          0.025960113852889,
+          0.10799999743268215
+        ]
+      },
+      "stock_scene_m": {
+        "spacer-A": [
+          0.24500000000000882,
+          0.021920227705778037,
+          0.03399999999998754
+        ],
+        "spacer-B": [
+          0.2450000000000088,
+          0.021920227705778037,
+          -0.03400000000001244
+        ]
+      },
+      "program": [
+        [
+          [
+            0.21,
+            0.12,
+            -0.18
+          ],
+          0.6,
+          [
+            0.12,
+            0.12,
+            0
+          ]
+        ],
+        [
+          [
+            0.21,
+            0.12,
+            0.18
+          ],
+          0.6,
+          [
+            0.12,
+            0.12,
+            0
+          ]
+        ]
+      ],
+      "products": {
+        "spacer-A": {
+          "hold": {
+            "status": "failed",
+            "start": {
+              "configuration_sha256": "303f361c966f322490e37f4f7f830897fe1f55d86e1862b5d750ce48d458c77d",
+              "epoch": "gantry",
+              "runtime_revision": 42254,
+              "scene_revision": 0
+            },
+            "end": {
+              "configuration_sha256": "303f361c966f322490e37f4f7f830897fe1f55d86e1862b5d750ce48d458c77d",
+              "epoch": "gantry",
+              "runtime_revision": 44907,
+              "scene_revision": 0
+            },
+            "loaded_stop": "stop-B",
+            "samples": 31,
+            "ranges": {
+              "time_s": [
+                89.13799999997366,
+                89.73799999997226
+              ],
+              "x_displacement_m": [
+                0.025559258924778727,
+                0.02637918649727794
+              ],
+              "x_error_m": [
+                0.025559258924787553,
+                0.026379186497286766
+              ],
+              "height_error_m": [
+                0.0008000803555738151,
+                0.0013349914848536162
+              ],
+              "angle_deg": [
+                29.19398944232231,
+                32.651845009311145
+              ],
+              "load_x_n": [
+                0.07262791715902067,
+                0.08885269339001575
+              ],
+              "land_support_n": [
+                0,
+                0
+              ],
+              "jaw_contact_n": [
+                0,
+                0
+              ],
+              "deck_support_n": [
+                0,
+                0
+              ]
+            },
+            "load_in_band": false,
+            "violations": [
+              "x_error_m",
+              "height_error_m",
+              "angle_deg",
+              "jaw_contact_n",
+              "land_support_n",
+              "deck_support_n"
+            ]
+          },
+          "product_violations": [
+            "x_error_m",
+            "height_error_m",
+            "angle_deg",
+            "land_support_n",
+            "release_after_spacer-A",
+            "release_after_spacer-B"
+          ],
+          "releases": [
+            {
+              "time_s": 94.4419999999613,
+              "x_displacement_m": 0.026614809567545694,
+              "x_error_m": 0.02661480956755452,
+              "height_error_m": 0.0013823170456750584,
+              "angle_deg": 25.81961854439603,
+              "load_x_n": 0.0,
+              "land_support_n": 0,
+              "jaw_contact_n": 0,
+              "deck_support_n": 0
+            },
+            {
+              "time_s": 104.44999999993797,
+              "x_displacement_m": 0.02666764794674309,
+              "x_error_m": 0.026667647946751916,
+              "height_error_m": 0.0013828954558577182,
+              "angle_deg": 25.117522228544082,
+              "load_x_n": 0.0,
+              "land_support_n": 0,
+              "jaw_contact_n": 0,
+              "deck_support_n": 0
+            }
+          ],
+          "outcome": "failed"
+        },
+        "spacer-B": {
+          "hold": {
+            "status": "failed",
+            "start": {
+              "configuration_sha256": "303f361c966f322490e37f4f7f830897fe1f55d86e1862b5d750ce48d458c77d",
+              "epoch": "gantry",
+              "runtime_revision": 47260,
+              "scene_revision": 0
+            },
+            "end": {
+              "configuration_sha256": "303f361c966f322490e37f4f7f830897fe1f55d86e1862b5d750ce48d458c77d",
+              "epoch": "gantry",
+              "runtime_revision": 49913,
+              "scene_revision": 0
+            },
+            "loaded_stop": "stop-B",
+            "samples": 31,
+            "ranges": {
+              "time_s": [
+                99.14599999995033,
+                99.74599999994894
+              ],
+              "x_displacement_m": [
+                0.025158427494463315,
+                0.026367386766156714
+              ],
+              "x_error_m": [
+                0.025158427494472113,
+                0.026367386766165513
+              ],
+              "height_error_m": [
+                0.000695732719387894,
+                0.0013298612273517155
+              ],
+              "angle_deg": [
+                29.314507084488795,
+                32.9986809064414
+              ],
+              "load_x_n": [
+                0.07286179570549554,
+                0.09684557608401692
+              ],
+              "land_support_n": [
+                0,
+                0
+              ],
+              "jaw_contact_n": [
+                0,
+                0
+              ],
+              "deck_support_n": [
+                0,
+                0
+              ]
+            },
+            "load_in_band": false,
+            "violations": [
+              "x_error_m",
+              "height_error_m",
+              "angle_deg",
+              "jaw_contact_n",
+              "land_support_n",
+              "deck_support_n"
+            ]
+          },
+          "product_violations": [
+            "x_error_m",
+            "height_error_m",
+            "angle_deg",
+            "land_support_n",
+            "release_after_spacer-B"
+          ],
+          "releases": [
+            {
+              "time_s": 104.44999999993797,
+              "x_displacement_m": 0.026613194622040343,
+              "x_error_m": 0.02661319462204914,
+              "height_error_m": 0.0013822480002715493,
+              "angle_deg": 25.840622596532754,
+              "load_x_n": 0.0,
+              "land_support_n": 0,
+              "jaw_contact_n": 0,
+              "deck_support_n": 0
+            }
+          ],
+          "outcome": "failed"
+        }
+      },
+      "conforming": 0,
+      "full_replay": {
+        "passed": true,
+        "commands_replayed": 90,
+        "provider_calls": 0,
+        "comparison": "Full ordered receipts and scoped observations; exact integers, float abs 1e-8 / rel 1e-9"
+      },
+      "removal": {
+        "identity": {
+          "configuration_sha256": "303f361c966f322490e37f4f7f830897fe1f55d86e1862b5d750ce48d458c77d",
+          "epoch": "gantry",
+          "runtime_revision": 40501,
+          "scene_revision": 0
+        },
+        "stock": {
+          "bed": 1,
+          "stop-A": 1,
+          "stop-B": 1,
+          "empty-left": 1,
+          "empty-right": 1
+        },
+        "stops_scene_m": {
+          "stop-A": [
+            0.1300000002279992,
+            0.025960113852889002,
+            -0.10800000151625773
+          ],
+          "stop-B": [
+            0.1299949008647259,
+            0.025960113852889,
+            0.10799999743268215
+          ]
+        }
+      }
+    },
+    "restored": {
+      "arm": "restored",
+      "verification_replay": {
+        "passed": true,
+        "commands_replayed": 62,
+        "provider_calls": 0,
+        "comparison": "Full ordered receipts and scoped observations; exact integers, float abs 1e-8 / rel 1e-9"
+      },
+      "verification_sha256": "8e54a806c75e959c95f8ff1c47b24ccd81349e72b9bc7979f24b8d417f247d3e",
+      "trace_sha256": "959cdd12e210107efc4285f69cba11aa628207170e5ed14f68afcc671f098e7b",
+      "start": {
+        "configuration_sha256": "303f361c966f322490e37f4f7f830897fe1f55d86e1862b5d750ce48d458c77d",
+        "epoch": "gantry",
+        "runtime_revision": 59204,
+        "scene_revision": 0
+      },
+      "stops_scene_m": {
+        "stop-A": [
+          0.21099999893159696,
+          0.03192022770577796,
+          1.5610360435075985e-09
+        ],
+        "stop-B": [
+          0.279139556318898,
+          0.03192022770577809,
+          -8.516470393753466e-10
+        ]
+      },
+      "stock_scene_m": {
+        "spacer-A": [
+          0.24500000000000882,
+          0.021920227705778037,
+          0.03399999999998754
+        ],
+        "spacer-B": [
+          0.2450000000000088,
+          0.021920227705778037,
+          -0.03400000000001244
+        ]
+      },
+      "program": [
+        [
+          [
+            0.21,
+            0.12,
+            -0.18
+          ],
+          0.6,
+          [
+            0.12,
+            0.12,
+            0
+          ]
+        ],
+        [
+          [
+            0.21,
+            0.12,
+            0.18
+          ],
+          0.6,
+          [
+            0.12,
+            0.12,
+            0
+          ]
+        ]
+      ],
+      "products": {
+        "spacer-A": {
+          "hold": {
+            "status": "passed",
+            "start": {
+              "configuration_sha256": "303f361c966f322490e37f4f7f830897fe1f55d86e1862b5d750ce48d458c77d",
+              "epoch": "gantry",
+              "runtime_revision": 59204,
+              "scene_revision": 0
+            },
+            "end": {
+              "configuration_sha256": "303f361c966f322490e37f4f7f830897fe1f55d86e1862b5d750ce48d458c77d",
+              "epoch": "gantry",
+              "runtime_revision": 61857,
+              "scene_revision": 0
+            },
+            "loaded_stop": "stop-B",
+            "samples": 31,
+            "ranges": {
+              "time_s": [
+                123.00599999989473,
+                123.60599999989333
+              ],
+              "x_displacement_m": [
+                0.0017621435339322256,
+                0.001775909492900657
+              ],
+              "x_error_m": [
+                0.0017621435339410518,
+                0.0017759094929094832
+              ],
+              "height_error_m": [
+                3.7437609481136974e-05,
+                3.921708342808847e-05
+              ],
+              "angle_deg": [
+                0.07897133301034655,
+                0.0886441200047132
+              ],
+              "load_x_n": [
+                0.5641075829647738,
+                0.5643826560593466
+              ],
+              "land_support_n": [
+                0.10373582281583946,
+                0.10522866986939321
+              ],
+              "jaw_contact_n": [
+                0.5485085437837945,
+                0.5639698335590791
+              ],
+              "deck_support_n": [
+                0.3854536384647521,
+                0.38772822704172905
+              ]
+            },
+            "load_in_band": true,
+            "violations": []
+          },
+          "product_violations": [],
+          "releases": [
+            {
+              "time_s": 128.30999999988455,
+              "x_displacement_m": 0.0014493163140748555,
+              "x_error_m": 0.0014493163140836818,
+              "height_error_m": 3.988049712926739e-05,
+              "angle_deg": 0.0023308570954746304,
+              "load_x_n": 0.0,
+              "land_support_n": 0.19620000001480473,
+              "jaw_contact_n": 4.8445147179195685e-06,
+              "deck_support_n": 0.3924000000441171
+            },
+            {
+              "time_s": 138.31799999993234,
+              "x_displacement_m": 0.0014482471942501851,
+              "x_error_m": 0.0014482471942590114,
+              "height_error_m": 3.9880519965045796e-05,
+              "angle_deg": 0.0015289167157714796,
+              "load_x_n": 0.0,
+              "land_support_n": 0.19619999941652472,
+              "jaw_contact_n": 1.9066791578115499e-06,
+              "deck_support_n": 0.39240000071554715
+            }
+          ],
+          "outcome": "passed"
+        },
+        "spacer-B": {
+          "hold": {
+            "status": "passed",
+            "start": {
+              "configuration_sha256": "303f361c966f322490e37f4f7f830897fe1f55d86e1862b5d750ce48d458c77d",
+              "epoch": "gantry",
+              "runtime_revision": 64210,
+              "scene_revision": 0
+            },
+            "end": {
+              "configuration_sha256": "303f361c966f322490e37f4f7f830897fe1f55d86e1862b5d750ce48d458c77d",
+              "epoch": "gantry",
+              "runtime_revision": 66863,
+              "scene_revision": 0
+            },
+            "loaded_stop": "stop-B",
+            "samples": 31,
+            "ranges": {
+              "time_s": [
+                133.013999999907,
+                133.61399999990988
+              ],
+              "x_displacement_m": [
+                0.0017626836698255433,
+                0.0017758703730935965
+              ],
+              "x_error_m": [
+                0.0017626836698343418,
+                0.001775870373102395
+              ],
+              "height_error_m": [
+                3.7436645400689555e-05,
+                3.910274273554587e-05
+              ],
+              "angle_deg": [
+                0.07939459703731025,
+                0.08861105715546327
+              ],
+              "load_x_n": [
+                0.5641083741729596,
+                0.5643718700529137
+              ],
+              "land_support_n": [
+                0.10380805663363285,
+                0.10523100441796462
+              ],
+              "jaw_contact_n": [
+                0.5492085499179904,
+                0.5639715290852797
+              ],
+              "deck_support_n": [
+                0.3855410783469256,
+                0.38772724989063534
+              ]
+            },
+            "load_in_band": true,
+            "violations": []
+          },
+          "product_violations": [],
+          "releases": [
+            {
+              "time_s": 138.31799999993234,
+              "x_displacement_m": 0.0014495632290665028,
+              "x_error_m": 0.0014495632290753013,
+              "height_error_m": 3.9880490446651123e-05,
+              "angle_deg": 0.0017595850235858676,
+              "load_x_n": 0.0,
+              "land_support_n": 0.19619999990249776,
+              "jaw_contact_n": 4.572797953531467e-06,
+              "deck_support_n": 0.39240000071554715
+            }
+          ],
+          "outcome": "passed"
+        }
+      },
+      "conforming": 2,
+      "full_replay": {
+        "passed": true,
+        "commands_replayed": 108,
+        "provider_calls": 0,
+        "comparison": "Full ordered receipts and scoped observations; exact integers, float abs 1e-8 / rel 1e-9"
+      },
+      "removal": {
+        "identity": {
+          "configuration_sha256": "303f361c966f322490e37f4f7f830897fe1f55d86e1862b5d750ce48d458c77d",
+          "epoch": "gantry",
+          "runtime_revision": 40501,
+          "scene_revision": 0
+        },
+        "stock": {
+          "bed": 1,
+          "stop-A": 1,
+          "stop-B": 1,
+          "empty-left": 1,
+          "empty-right": 1
+        },
+        "stops_scene_m": {
+          "stop-A": [
+            0.1300000002279992,
+            0.025960113852889002,
+            -0.10800000151625773
+          ],
+          "stop-B": [
+            0.1299949008647259,
+            0.025960113852889,
+            0.10799999743268215
+          ]
+        }
+      }
+    }
+  }
+}
