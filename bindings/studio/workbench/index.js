@@ -140,6 +140,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
     return JSON.parse(doc.edit(rev, JSON.stringify(cmd), preview));
   }
   function commit(cmd, id = selected, fit = false, rev = state?.revision || 0) {
+    if (drag?.node) cancelDrag();
     try {
       state = edit(cmd, false, rev);
       selected = state.nodes.some((n) => n.id === id) ? id : state.nodes.at(-1)?.id;
@@ -170,7 +171,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
     segments = [];
     cursor = null;
     tool = '';
-    drag = null;
+    clearDrag();
   }
   function select(id) {
     selected = id;
@@ -1391,12 +1392,51 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
     view.zoom(Math.exp(-Math.sign(e.deltaY) * 0.13));
     draw();
   };
+  function clearDrag() {
+    if (drag?.frame != null) cancelAnimationFrame(drag.frame);
+    drag = null;
+  }
+  function cancelDrag() {
+    clearDrag();
+    draw();
+  }
+  // A drag owns one immutable node at one revision. Only its XY offsets
+  // change, so comparing the snapped pose also deduplicates rejected edits.
+  function previewMove(move, x, y) {
+    if (drag !== move || state.revision !== move.revision) return;
+    const [dx, dy] = view.delta(x - move.x, y - move.y);
+    const quant = (a) => ($('snap').checked ? Math.round(a / grid()) * grid() : round(a));
+    const base = move.node.pose;
+    const px = base.x + quant(dx), py = base.y + quant(dy);
+    if (px === move.px && py === move.py) return;
+    move.px = px;
+    move.py = py;
+    move.cmd = null;
+    if (px === base.x && py === base.y) {
+      draw();
+      note('Position unchanged');
+      return;
+    }
+    const node = { ...move.node, pose: { ...base, x: px, y: py } };
+    const cmd = { op: 'replace', node };
+    try {
+      const candidate = edit(cmd, true, move.revision);
+      draw(candidate.scene);
+      move.cmd = cmd;
+      note('Offset X ' + round(px) + ' · Y ' + round(py));
+    } catch (error) {
+      draw();
+      fail(error);
+    }
+  }
   ink.onpointerdown = (e) => {
-    ink.setPointerCapture(e.pointerId);
+    if (drag) return;
+    const pointerId = e.pointerId;
+    ink.setPointerCapture(pointerId);
     const x = e.offsetX,
       y = e.offsetY;
     if (e.shiftKey || e.button === 1) {
-      drag = { x, y, pan: true };
+      drag = { pointerId, x, y, pan: true };
       return;
     }
     if (plan && tool) {
@@ -1405,39 +1445,33 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
     }
     const id = view.pick(x, y);
     if (tool === 'move' && id) {
-      const node = structuredClone(state.nodes.find((n) => n.id === id));
+      const node = state.nodes.find((n) => n.id === id);
       if (view.flat || ['fixed', 'coaxial'].includes(node.pose.mate)) {
         note('Use an oblique view and a mate with free XY offsets.', true);
         return;
       }
-      drag = { x, y, node };
+      drag = { pointerId, x, y, node, revision: state.revision, px: node.pose.x, py: node.pose.y };
       return;
     }
-    drag = { x, y, id, pan: plan, travel: 0 };
+    drag = { pointerId, x, y, id, pan: plan, travel: 0 };
   };
   ink.onpointermove = (e) => {
     const x = e.offsetX,
       y = e.offsetY;
     if (drag) {
-      const dx = x - drag.x,
-        dy = y - drag.y;
+      if (drag.pointerId !== e.pointerId) return;
       if (drag.node) {
-        const node = structuredClone(drag.node),
-          d = view.delta(dx, dy);
-        const quant = (a) => ($('snap').checked ? Math.round(a / grid()) * grid() : round(a));
-        node.pose.x += quant(d[0]);
-        node.pose.y += quant(d[1]);
-        try {
-          const cmd = { op: 'replace', node };
-          const candidate = edit(cmd, true);
-          drag.cmd = cmd;
-          draw(candidate.scene);
-          note('Offset X ' + round(node.pose.x) + ' · Y ' + round(node.pose.y));
-        } catch (e) {
-          drag.cmd = null;
-          fail(e);
+        const move = drag;
+        move.latestX = x;
+        move.latestY = y;
+        if (move.frame == null) {
+          move.frame = requestAnimationFrame(() => {
+            move.frame = null;
+            previewMove(move, move.latestX, move.latestY);
+          });
         }
       } else {
+        const dx = x - drag.x, dy = y - drag.y;
         if (drag.pan) view.pan(dx, dy);
         else view.orbit(dx, dy);
         drag.travel += Math.hypot(dx, dy);
@@ -1451,20 +1485,21 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
       if (tool) draw();
     }
   };
-  ink.onpointerup = () => {
+  ink.onpointerup = (e) => {
+    if (drag?.pointerId !== e.pointerId) return;
     const prev = drag;
-    drag = null;
-    if (prev?.node) {
-      if (prev.cmd) {
-        commit(prev.cmd, prev.node.id);
-        tool = 'move';
+    // Release may arrive before the next frame or beyond the last move.
+    if (prev.node) previewMove(prev, e.offsetX, e.offsetY);
+    clearDrag();
+    if (prev.node) {
+      if (prev.cmd && prev.revision === state.revision) {
+        if (commit(prev.cmd, prev.node.id, false, prev.revision)) tool = 'move';
+        draw();
       }
-      draw();
-    } else if (prev?.travel < 4 && !pickBlend(prev.x, prev.y) && prev.id) select(prev.id);
+    } else if (prev.travel < 4 && !pickBlend(prev.x, prev.y) && prev.id) select(prev.id);
   };
-  ink.onpointercancel = () => {
-    drag = null;
-    draw();
+  ink.onpointercancel = ink.onlostpointercapture = (e) => {
+    if (drag?.pointerId === e.pointerId) cancelDrag();
   };
   $('undo').onclick = () => commit({ op: 'undo' }, selected, true);
   $('redo').onclick = () => commit({ op: 'redo' }, selected, true);
@@ -1541,6 +1576,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
   $('save').onclick = () => save('Workbench.forma.json', JSON.stringify(documentData(), null, 2));
   $('open').onclick = () => $('file').click();
   $('file').onchange = async () => {
+    if (drag?.node) cancelDrag();
     try {
       const file = $('file').files[0];
       if (!file) return;
@@ -1561,6 +1597,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
   };
   const resize = new ResizeObserver(() => draw());
   $('back').onclick = () => {
+    clearDrag();
     resize.disconnect();
     view.destroy();
     doc.free();
