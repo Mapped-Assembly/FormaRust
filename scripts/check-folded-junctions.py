@@ -1,23 +1,30 @@
 """Inspect blend_exchange STEP files independently with cadquery-ocp, NumPy and SciPy."""
 from __future__ import annotations
 
+import argparse
+import hashlib
 import json
 from pathlib import Path
-import sys
+from tempfile import NamedTemporaryFile
 from typing import Iterator
 
 import numpy as np
+import OCP
 from scipy.interpolate import BSpline
 from scipy.optimize import brentq
+from OCP.Bnd import Bnd_Box
+from OCP.BRep import BRep_Builder, BRep_Tool
+from OCP.BRepBndLib import BRepBndLib
 from OCP.BRepAdaptor import BRepAdaptor_Surface as Surface
 from OCP.BRepAlgoAPI import BRepAlgoAPI_Check
 from OCP.BRepCheck import BRepCheck_Analyzer
 from OCP.GeomAbs import GeomAbs_BSplineSurface, GeomAbs_Sphere
 from OCP.IFSelect import IFSelect_RetDone
+from OCP.Precision import Precision
 from OCP.STEPControl import STEPControl_Reader
-from OCP.TopAbs import TopAbs_FACE, TopAbs_SOLID, TopAbs_ShapeEnum
+from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_SOLID, TopAbs_VERTEX, TopAbs_ShapeEnum
 from OCP.TopExp import TopExp_Explorer
-from OCP.TopoDS import TopoDS, TopoDS_Shape
+from OCP.TopoDS import TopoDS, TopoDS_Compound, TopoDS_Shape
 from OCP.gp import gp_Pnt, gp_Vec
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "blends178"
@@ -31,19 +38,137 @@ def shapes(shape: TopoDS_Shape, kind: TopAbs_ShapeEnum) -> Iterator[TopoDS_Shape
         explorer.Next()
 
 
-def read(path: Path) -> list[Surface]:
+def face_bounds(face: TopoDS_Shape) -> Bnd_Box:
+    """Bound the original surface and its trimming topology without triangulation."""
+    box = Bnd_Box()
+    BRepBndLib.Add_s(face, box, False)
+    for kind in (TopAbs_EDGE, TopAbs_VERTEX):
+        for item in shapes(face, kind):
+            part = Bnd_Box()
+            BRepBndLib.Add_s(item, part, False)
+            box.Add(part)
+    if box.IsVoid():
+        raise ValueError("Missing face bounds")
+    tolerance = max(BRep_Tool.MaxTolerance_s(face, k)
+                    for k in (TopAbs_FACE, TopAbs_EDGE, TopAbs_VERTEX))
+    box.SetGap(box.GetGap() + tolerance + Precision.Confusion_s())
+    return box
+
+
+def batches(boxes: list[Bnd_Box], limit: int) -> Iterator[tuple[list[int], int]]:
+    """Cover every overlapping pair once or more, keeping only one row of blocks."""
+    if limit < 2:
+        raise ValueError("At least two faces are required")
+    width = limit // 2
+    for start in range(0, len(boxes), width):
+        left = range(start, min(start + width, len(boxes)))
+        # Each pair belongs to one block, including diagonal blocks. Combine
+        # sparse blocks to avoid an OCCT invocation for every isolated pair.
+        group: set[int] = set()
+        count = 0
+        for offset in range(start, len(boxes), width):
+            right = range(offset, min(offset + width, len(boxes)))
+            members: set[int] = set()
+            candidates = 0
+            for i in left:
+                for j in right:
+                    if i < j and not boxes[i].IsOut(boxes[j]):
+                        members.update((i, j))
+                        candidates += 1
+            if not members:
+                continue
+            if len(group | members) > limit:
+                yield sorted(group), count
+                group, count = set(), 0
+            group.update(members)
+            count += candidates
+        if group:
+            yield sorted(group), count
+
+
+def check_group(faces: list[TopoDS_Shape], indices: list[int]) -> None:
+    """Keep shared topology intact and reject any OCCT interference."""
+    builder = BRep_Builder()
+    group = TopoDS_Compound()
+    builder.MakeCompound(group)
+    for i in indices:
+        builder.Add(group, faces[i])
+    if not BRepAlgoAPI_Check(group, True, True).IsValid():
+        raise ValueError(f"OpenCascade rejected faces {indices}")
+
+
+def checkpoint_path(directory: Path, step: Path, limit: int) -> Path:
+    """Separate trusted local progress by exact input, code, binding and batch size."""
+    digest = hashlib.sha256(f"{OCP.__version__}/{limit}".encode())
+    for path in (Path(__file__), step):
+        content = hashlib.sha256()
+        with path.open("rb") as source:
+            for block in iter(lambda: source.read(1 << 20), b""):
+                content.update(block)
+        digest.update(content.digest())
+    directory.mkdir(parents=True, exist_ok=True)
+    return directory / f"{digest.hexdigest()}.json"
+
+
+def check_boundary(faces: list[TopoDS_Shape], limit: int, checkpoint: Path | None = None) -> None:
+    """Check all faces and all potentially interacting boundary pairs."""
+    if not faces:
+        raise ValueError("Empty solid boundary")
+    for i, face in enumerate(faces):
+        if not BRepAlgoAPI_Check(face, True, True).IsValid():
+            raise ValueError(f"OpenCascade rejected face {i}")
+    boxes = [face_bounds(f) for f in faces]
+    resume = 0
+    expected = ""
+    signature = hashlib.sha256()
+    if checkpoint and checkpoint.exists():
+        resume, expected = json.loads(checkpoint.read_text())
+        if type(resume) is not int or resume < 1:
+            raise ValueError("Invalid batch checkpoint")
+    checked = 0
+    number = 0
+    for number, (group, count) in enumerate(batches(boxes, limit), 1):
+        signature.update(json.dumps([group, count]).encode())
+        checked += count
+        if number <= resume:
+            if number == resume:
+                if signature.hexdigest() != expected:
+                    raise ValueError("Batch schedule changed")
+                print("Resuming after batch", number, flush=True)
+            continue
+        check_group(faces, group)
+        if checkpoint:
+            with NamedTemporaryFile("w", dir=checkpoint.parent, delete=False) as temp:
+                json.dump([number, signature.hexdigest()], temp)
+            Path(temp.name).replace(checkpoint)
+        if number == 1 or number % 10 == 0:
+            print("Completed batches", number, "candidate pairs", checked, flush=True)
+    if resume > number:
+        raise ValueError("Batch checkpoint exceeds schedule")
+    total = len(faces) * (len(faces) - 1) // 2
+    print("Boundary pairs", total, "checked", checked, "disjoint", total - checked, flush=True)
+
+
+def read(path: Path, batch_size: int = 0, resume_dir: Path | None = None) -> list[Surface]:
     """Require a single valid solid with no self-intersections or small edges."""
+    checkpoint = checkpoint_path(resume_dir, path, batch_size) if resume_dir else None
     reader = STEPControl_Reader()
     assert reader.ReadFile(str(path)) == IFSelect_RetDone
     assert reader.TransferRoots() == 1
     solid, = shapes(reader.OneShape(), TopAbs_SOLID)
     assert BRepCheck_Analyzer(solid).IsValid()
-    if path.stem in DENSE:
-        # Isolate singular fan failures before checking interactions across faces.
-        for index, face in enumerate(shapes(solid, TopAbs_FACE)):
-            assert BRepAlgoAPI_Check(face, True, True).IsValid(), (path.stem, index)
-    assert BRepAlgoAPI_Check(solid, True, True).IsValid()
-    return [Surface(TopoDS.Face_s(f)) for f in shapes(solid, TopAbs_FACE)]
+    faces = list(shapes(solid, TopAbs_FACE))
+    if batch_size:
+        # Retain the whole-solid small-edge check. Only the self-intersection
+        # work moves to compounds of the original (shared) faces.
+        assert BRepAlgoAPI_Check(solid, True, False).IsValid()
+        check_boundary(faces, batch_size, checkpoint)
+    else:
+        if path.stem in DENSE:
+            for index, face in enumerate(faces):
+                assert BRepAlgoAPI_Check(face, True, True).IsValid(), (path.stem, index)
+        assert BRepAlgoAPI_Check(solid, True, True).IsValid()
+    return [Surface(TopoDS.Face_s(f)) for f in faces]
 
 
 def contact(s: Surface, u: float, v: float) -> tuple[gp_Pnt, gp_Vec]:
@@ -434,18 +559,29 @@ def fold(name: str, faces: list[Surface]) -> None:
 if __name__ == "__main__":
     if not __debug__:
         raise ValueError("Run with assertions enabled")
-    for case in sys.argv[2:] or [
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--batch-size", type=int, metavar="N",
+                        help="check the boundary in groups of at most N faces instead of one solid operation")
+    parser.add_argument("--resume-dir", type=Path, help="keep successful batches in a trusted local directory")
+    parser.add_argument("directory", type=Path)
+    parser.add_argument("cases", nargs="*")
+    args = parser.parse_intermixed_args()
+    if args.batch_size is not None and args.batch_size < 2:
+        parser.error("--batch-size must be at least two")
+    if args.resume_dir and not args.batch_size:
+        parser.error("--resume-dir requires --batch-size")
+    for case in args.cases or [
         "cubic-fork", "skew-notch", "skew-plinth", "twin-forks", "twin-valleys",
         "return-fold", "warped-fold", "multispan-fold", "smooth-fold",
         "linked-forks", "bowed-bridge", "fork-chain", "fork-ladder",
         "oblique-loop", "oblique-tree", "oblique-double-exit", *REGION_BRIDGES,
     ]:
         print(case, flush=True)
-        surfaces = read(Path(sys.argv[1]) / f"{case}.step")
+        surfaces = read(args.directory / f"{case}.step", args.batch_size or 0, args.resume_dir)
         if case in {"skew-notch", "skew-plinth"}:
             # Topological validity only. These members have non-spherical
             # transitions and cannot be tested as three-arm junctions.
-            print("Valid solid, no small edges or self-intersections")
+            print("Solid passed topology, small-edge and intersection checks")
         elif case.endswith("-fold"):
             fold(case, surfaces)
         else:
