@@ -64,6 +64,9 @@ fn closed_sewn_rims_corners_and_rails() {
         "equal-cross",
         "reentrant",
         "loop",
+        "offset-loop",
+        "offset-valley",
+        "twin-loops",
         "split",
         "network",
         "crown",
@@ -271,6 +274,7 @@ fn chain_rebuild_is_independent_of_fillet_order() {
         ("ring-chain", 5),
         ("rail-chain", 1),
         ("split", 3),
+        ("twin-loops", 3),
         ("ridge", 3),
         ("valley", 3),
     ] {
@@ -293,6 +297,35 @@ fn chain_rebuild_is_independent_of_fillet_order() {
         assert_eq!(doc.step().unwrap(), output, "{name}");
     }
 }
+#[test]
+fn detached_loops_reject_consumed_space_and_changed_topology() {
+    let mut doc = Design::default();
+    load(&mut doc, fixture("twin-loops")).unwrap();
+    let step = doc.step().unwrap();
+    let rev = doc.revision;
+    let refs = saved(&doc);
+    assert_eq!(refs[3]["feature"]["edge_ref"], "3/free/islands-0-2-0/1/2");
+    assert_eq!(refs[4]["feature"]["edge_ref"], "4/free/islands-0-2-1/1/2");
+    let err = apply(
+        &mut doc,
+        json!({"op":"set","id":5,"field":"/feature/radius","value":80}),
+    )
+    .unwrap_err();
+    assert!(err.contains("Edge 600001"), "{err}");
+    let mut single = fixture("offset-loop");
+    single[3]["feature"]["edge_ref"] = refs[3]["feature"]["edge_ref"].clone();
+    assert!(load(&mut doc, single).unwrap_err().contains("Reselect"));
+    assert_eq!(doc.revision, rev);
+    assert_eq!(doc.step().unwrap(), step);
+    apply(
+        &mut doc,
+        json!({"op":"set","id":5,"field":"/feature/radius","value":2}),
+    )
+    .unwrap();
+    assert_eq!(binding(&doc), refs[4]["feature"]["edge_ref"]);
+    assert_ne!(doc.step().unwrap(), step);
+}
+
 #[test]
 fn chain_overlap_and_consumed_targets_are_atomic() {
     let mut doc = Design::default();
