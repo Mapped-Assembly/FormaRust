@@ -8,7 +8,7 @@ import json
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from time import monotonic
+from time import monotonic, sleep
 from typing import Any, TextIO
 
 from playwright.sync_api import Browser, CDPSession, Page, sync_playwright
@@ -226,13 +226,22 @@ def exercise(html: Path, native: Path, cases: tuple[str, ...] = CASES, *,
             handle.dispose()
             assert not page.locator("#wb-status.bad").count(), page.inner_text("#wb-status")
 
+        next_download = 0.
+
         def download(button: str, path: str) -> Path:
             """Save an editor download to a private temporary directory."""
+            nonlocal next_download
+            # Chromium can drop the eleventh download in a one-second burst.
+            # Pace clicks in the driver, keeping each real download mandatory.
+            delay = next_download - monotonic()
+            if delay > 0:
+                sleep(delay)
             phase("download " + path)
             with page.expect_download() as event:
                 page.click("#wb-" + button)
             output = Path(tmp) / path
             event.value.save_as(output)
+            next_download = monotonic() + .11
             return output
 
         def apply() -> None:
