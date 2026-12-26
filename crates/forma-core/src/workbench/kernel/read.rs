@@ -1,6 +1,7 @@
 //! Bounded STEP Part 21 reader for manifold B-reps and rigid assemblies.
 //! Interpret topological references, never a product name or embedded Forma data.
 use super::*;
+use std::rc::Rc;
 mod assembly;
 mod curves;
 mod external;
@@ -87,7 +88,12 @@ fn compact(text: &str) -> R<String> {
     }
     Ok(out)
 }
-struct Model<'a>(BTreeMap<Index, Entity<'a>>, f64);
+// A view of one representation. Scaled views share the entity and unit tables.
+struct Model<'a>(
+    Rc<BTreeMap<Index, Entity<'a>>>,
+    f64,
+    Rc<BTreeMap<Index, f64>>,
+);
 impl<'a> Model<'a> {
     fn parse(text: &'a str) -> R<Self> {
         let mut table = BTreeMap::new();
@@ -108,11 +114,8 @@ impl<'a> Model<'a> {
                 .ok_or("Expected STEP record")?;
             let id = label.parse::<Index>().map_err(|_| "Bad STEP label")?;
             let kind = raw.split_once('(').ok_or("Bad STEP entity")?.0;
-            if ["MAPPED_ITEM(", "FACETED_BREP(", "REPRESENTATION_MAP("]
-                .iter()
-                .any(|k| raw.contains(k))
-            {
-                return Err("Unsupported mapped or faceted STEP geometry".into());
+            if raw.contains("FACETED_BREP(") {
+                return Err("Unsupported faceted STEP geometry".into());
             }
             let refs = raw
                 .split('#')
@@ -136,11 +139,11 @@ impl<'a> Model<'a> {
         {
             return Err("Broken STEP reference".into());
         }
-        let mut model = Self(table, 1.);
+        let mut model = Self(Rc::new(table), 1., Rc::default());
         // Only units selected by a representation context set the scale.
         // Conversion bases and tolerance records can name other units.
-        let mut scales = vec![];
-        for context in model.0.values() {
+        let mut scales = BTreeMap::new();
+        for (&id, context) in model.0.iter() {
             if let Some((_, tail)) = context.raw.split_once("GLOBAL_UNIT_ASSIGNED_CONTEXT((") {
                 let list = tail.split_once("))").ok_or("Invalid STEP unit context")?.0;
                 let mut lengths = vec![];
@@ -157,14 +160,18 @@ impl<'a> Model<'a> {
                 if lengths.len() != 1 {
                     return Err("Ambiguous STEP length units".into());
                 }
-                scales.push(lengths[0])
+                scales.insert(id, lengths[0]);
             }
         }
-        let scale = *scales.first().ok_or("Missing STEP length unit context")?;
-        if scales.iter().any(|&s| s != scale) {
+        let scale = *scales
+            .values()
+            .next()
+            .ok_or("Missing STEP length unit context")?;
+        if scales.values().any(|&s| s != scale) && !model.has_assembly() {
             return Err("Mixed STEP length contexts".into());
         }
         model.1 = scale;
+        model.2 = Rc::new(scales);
         Ok(model)
     }
     // Follow the product binding. Do not promote unused entities to
