@@ -68,6 +68,13 @@ jobs:
           name: portable-job-roundtrip
           path: target/roundtrip/
           retention-days: 7
+      - name: Compare native advisory operations with DOM-free Node and offline Chromium
+        env:
+          LD_LIBRARY_PATH: /tmp/forma-mujoco
+        run: |
+          npm ci --ignore-scripts --prefix scripts/portability
+          (cd scripts/portability && npx playwright install --only-shell chromium)
+          python scripts/portability/advisory.py
       - name: Verify cut CAD geometry, inertia and offline simulation round trip
         env:
           LD_LIBRARY_PATH: /tmp/forma-mujoco
