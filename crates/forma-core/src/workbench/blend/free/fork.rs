@@ -335,11 +335,31 @@ struct Arm<'a> {
     end: f64,
 }
 impl Arm<'_> {
+    fn radius(&self, t: f64) -> f64 {
+        // Zero end derivatives keep the shared ball tangent at all three arcs.
+        self.r + (self.end - self.r) * t * t * (3. - 2. * t)
+    }
+
+    // Small errors in the poles of a shallow arc can move its center
+    // appreciably. Measure the actual fitted sections between fit nodes.
+    fn radii_fit(&self, patch: &Patch, start: P, span: usize, count: usize) -> bool {
+        // The shell may reverse the longitudinal direction to face outward.
+        let reversed = norm(sub(xyz(patch.net[0][0]), start))
+            > norm(sub(xyz(patch.net.last().unwrap()[0]), start));
+        (1..16).all(|i| {
+            let u = i as f64 / 16.;
+            let t = (span as f64 + u) / count as f64;
+            let [a, b, c] = [0., 0.5, 1.].map(|v| patch.at(if reversed { 1. - u } else { u }, v));
+            let (ab, ac) = (sub(b, a), sub(c, a));
+            let r = norm(ab) * norm(ac) * norm(sub(c, b)) / (2. * norm(cross(ab, ac)));
+            (r - self.radius(t).abs()).abs() < 7.5e-8
+        })
+    }
+
     // Solve the two offsets within the current section. Project each
     // normal into that plane before offsetting its tangent line.
     fn section(&self, t: f64) -> R<Rail> {
-        // Zero end derivatives keep the shared ball tangent at all three arcs.
-        let radius = self.r + (self.end - self.r) * t * t * (3. - 2. * t);
+        let radius = self.radius(t);
         let a = mul(self.axis, 1. - t);
         let b = mul(self.out, t);
         let seed = mix(self.center, self.exit, t);
@@ -387,7 +407,7 @@ impl Arm<'_> {
             last = u;
         }
         let keep = shell.0.len();
-        for count in [1, 2, 4, 8] {
+        'refine: for count in [1, 2, 4, 8] {
             shell.0.truncate(keep);
             let mut error = 0_f64;
             for span in 0..count {
@@ -418,6 +438,16 @@ impl Arm<'_> {
                     rows.push(row);
                 }
                 error = error.max(fit::strip(shell, &rows)?);
+                if self.polygonal && self.r != 0. && error < 1e-8 {
+                    // The fillet is the last strip, after both contact fans.
+                    let Support::Patch(surface) = &shell.0.last().unwrap().support else {
+                        return Err(BAD_FORK.into());
+                    };
+                    let start = xyz(rows[0].last().unwrap().0[0]);
+                    if !self.radii_fit(surface, start, span, count) {
+                        continue 'refine;
+                    }
+                }
             }
             if error < 1e-8 {
                 return Ok(edge);

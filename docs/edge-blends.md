@@ -394,7 +394,12 @@ tree has one short bridge and two bridges about four times as long.
 | `pentagon-valley` | Intersection | 5 | 5 | 5 |
 
 Each junction and arm has a distinct radius in the design. Check the
-spheres and section radii to 1e-7 mm. Compare both halves of every
+spheres and section radii to 1e-7 mm. Follow matching section midpoints
+from each ball to the end of its arm. At 17 stations per fitted span,
+measure a circle through both contacts and the arc midpoint. Check its
+radius against the cubic law `r0 + (r1 - r0) * t² * (3 - 2t)` over the
+whole arm. Require three departures per ball, two arrivals per shared
+bridge and one per exterior exit. Compare both halves of every
 bridge at 65 stations, with gap below 1e-7 mm and tangent sine below
 2e-6. At nine stations on every rounded strip, compare both contact
 heights and normals to the original quadratic roofs. Require height

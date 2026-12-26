@@ -52,6 +52,50 @@ def contact(s: Surface, u: float, v: float) -> tuple[gp_Pnt, gp_Vec]:
 REGION_BRIDGES = {"obtuse-loop": 3, "uneven-tree": 3, "pentagon-valley": 5}
 
 
+def section_radius(s: Surface, t: float) -> float:
+    """Fit the circle through the two contacts and the middle of a section."""
+    a, b, c = (s.Value(t, v) for v in (0., 0.5, 1.))
+    area = gp_Vec(a, b).Crossed(gp_Vec(a, c)).Magnitude()
+    return a.Distance(b) * b.Distance(c) * c.Distance(a) / (2 * area)
+
+
+def region_radii(name: str, faces: list[Surface], law: dict[str, list[float]]) -> None:
+    """Follow fitted spans from each ball to the wall or the shared section."""
+    strips = [s for s in faces if s.GetType() == GeomAbs_BSplineSurface and s.VDegree() == 2]
+    starts, ends = [], []
+    error = 0.
+    samples = 0
+    while strips:
+        chain = [strips.pop()]
+        for end in (0, 1):
+            while True:
+                tip = chain[-1] if end else chain[0]
+                p = tip.Value(end, .5)
+                near = [s for s in strips if p.Distance(s.Value(1-end, .5)) < 1e-7]
+                if not near:
+                    break
+                s, = near
+                strips.remove(s)
+                chain.insert(len(chain) if end else 0, s)
+        # All fixture radii are distinct. Check their multiplicities below
+        # so we cannot silently lose an exterior arm or a bridge half.
+        start, end_radius = section_radius(chain[0], 0.), section_radius(chain[-1], 1.)
+        a = min(law["vertices"], key=lambda r: abs(r-start))
+        b = min(law["edges"], key=lambda r: abs(r-end_radius))
+        starts.append(a)
+        ends.append(b)
+        for i, s in enumerate(chain):
+            for u in np.linspace(0., 1., 17):
+                t = (i+u)/len(chain)
+                expected = a+(b-a)*t*t*(3-2*t)
+                error = max(error, abs(section_radius(s, u)-expected))
+                samples += 1
+    print("Section samples and maximum radius error", samples, error)
+    assert sorted(starts) == sorted(law["vertices"]*3)
+    assert sorted(ends) == sorted(law["edges"]+law["edges"][-REGION_BRIDGES[name]:])
+    assert error < 1e-7, (name, error)
+
+
 def region_contacts(name: str, faces: list[Surface]) -> None:
     """Compare both ends of every section to the original quadratic envelope."""
     nodes = json.loads((FIXTURES / f"{name}.json").read_text())["nodes"]
@@ -99,11 +143,7 @@ def bridge(name: str, faces: list[Surface]) -> None:
     assert np.allclose(balls, sorted(law["vertices"]), atol=1e-7, rtol=0)
     ends = [(s, t) for s in faces if s.GetType() == GeomAbs_BSplineSurface
             and s.VDegree() == 2 for t in (0., 1.)]
-    radii = []
-    for s, t in ends:
-        a, b, c = (s.Value(t, v) for v in (0., 0.5, 1.))
-        area = gp_Vec(a, b).Crossed(gp_Vec(a, c)).Magnitude()
-        radii.append(a.Distance(b) * b.Distance(c) * c.Distance(a) / (2 * area))
+    radii = [section_radius(s, t) for s, t in ends]
     for expected in law["edges"]:
         assert min(abs(x - expected) for x in radii) < 1e-7
     if name == "cubic-fork":
@@ -126,6 +166,7 @@ def bridge(name: str, faces: list[Surface]) -> None:
         return
     if name in REGION_BRIDGES:
         region_contacts(name, faces)
+        region_radii(name, faces, law)
     if name in REGION_BRIDGES or name in {"oblique-loop", "oblique-tree", "oblique-double-exit"}:
         # Unique design radii identify each pair without assuming a
         # coordinate plane. Both transverse chords must be oblique.
