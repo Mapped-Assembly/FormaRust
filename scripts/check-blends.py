@@ -1832,7 +1832,10 @@ def check(path: Path, name: str) -> dict[str, Any]:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
+    parser.add_argument("cases", nargs="*", help="check only these fixture names")
     args = parser.parse_args()
     if not __debug__:
         raise ValueError("Run with assertions enabled")
-    print(json.dumps([check(args.directory / f"{n}.step", n) for n in CASES], indent=2))
+    if set(args.cases) - set(CASES):
+        parser.error("Unknown blend fixture")
+    print(json.dumps([check(args.directory / f"{n}.step", n) for n in (args.cases or CASES)], indent=2))

@@ -229,8 +229,8 @@ corners. The sequence may start at a different corner. The body, Boolean
 envelope and layout must match. Every junction and arm must map exactly
 once, and both ends of each bridge must agree on the old radius slot.
 A changed layout, split bridge or ambiguous match requires reselection.
-Rectangular partitions and repeated-site layout 7 still require an exact
-key. This matching rule does not compare distances or radius values.
+Rectangular partitions still require an exact key. Layout 7 uses the
+same oriented-ring and bridge checks plus the spatial ordering below. This matching rule does not compare distances or radius values.
 
 Swap the second and third input roofs (IDs 2 and 4) and adjust their
 Boolean references. Keep the final fillet unchanged. The following
@@ -254,6 +254,25 @@ cases=(uneven-tree curved-tree oblique-tree oblique-double-exit oblique-loop mix
 python -I scripts/check-folded-junctions.py target/blends178/reordered "${cases[@]}"
 python -I scripts/verify-blends.py target/Blends.html target/blends178 --cases "${cases[@]}"
 ```
+
+#### Repeated sites
+
+Swap roofs 2 and 6 in the second and fourth input positions. Each
+group of junctions with the same set of roofs must retain its order
+along the coordinate with greatest spread. A unique oriented ring
+must identify each site independently. Reject reversed ranks even
+when every pair of bridge halves agrees. Never use the radius values
+to identify a junction.
+
+| Design | Original arm slots in the new order (one-based) |
+| --- | --- |
+| repeat-four, repeat-inward | 2, 3, 1, 6, 4, 5, 7 |
+| repeat-chain, repeat-oblique | 2, 1, 4, 3, 5, 6, 7, 8, 9, 10, 11 |
+
+All four examples keep the vertex radii in the same order. Run
+`cargo test --locked -p forma-core repeated_picks` for the chain,
+reverse edit and invalid root swap. The browser exercises the four
+reordered examples against explicit native assignments.
 
 #### Saved edge references
 
@@ -541,6 +560,26 @@ where specified below. The skew notch and plinth receive topology checks
 only. Native panel tests exercise additional sign patterns without an
 editor fixture. These checks cover the listed shapes and edits. They do
 not establish universal support for arbitrary solids.
+
+### Full acceptance run
+
+Build the native exchange and offline Studio together, then run
+`scripts/verify-blends.py` without a case filter. The Chromium workflow
+checks both persistent and fresh pages for native loads and editor
+operations. In a separate Python 3.12 environment run
+
+```bash
+python -m pip install cadquery-ocp==7.8.1.1.post1 numpy==2.3.5 scipy==1.17.0
+python -I scripts/audit-blends.py target/blends178 target/acceptance
+```
+
+The independent workflow partitions the same 119 designs across workers.
+Each case runs in a separate process and records the STEP digest, checker
+output and exit status. Folded or linked STEP files over 2,200,000 bytes
+use the bounded boundary check with up to 32 faces per compound. Compare
+digests to the browser run before combining evidence. Missing exports,
+missing results and nonzero exits do not count as passes. Additional
+reordered exports are separate regression references.
 
 ### Additional branching designs
 

@@ -26,9 +26,8 @@ impl Pair {
 
 impl Linked {
     fn permutation(&self, body: Id, sign: f64, saved: &str) -> Option<(Vec<usize>, Vec<usize>)> {
-        // Rectangular layouts have fixed corners. Repeated sites can share
-        // a roof tuple and need their original spatial ordering.
-        if !matches!(self.axis, VORONOI | REGIONS | MULTI | CURVED) {
+        // Rectangular layouts have fixed corners.
+        if !matches!(self.axis, VORONOI | REGIONS | MULTI | CURVED | REPEATED) {
             return None;
         }
         let prefix = format!("{body}/free/linked/{sign}/{}/", self.axis);
@@ -78,6 +77,19 @@ impl Linked {
                     return None;
                 }
                 *slot = old;
+            }
+        }
+        // Layout 7 sorts sites sharing an owner set along their widest
+        // coordinate. Changing the starting corner may rotate a ring, but
+        // never let that override the order of two distinct roots. Require
+        // both a unique oriented match above and monotone ranks here.
+        if self.axis == REPEATED {
+            let mut previous = BTreeMap::new();
+            for &j in &vertices {
+                let owners: BTreeSet<_> = rings[j].iter().copied().collect();
+                if previous.insert(owners, j).is_some_and(|last| last >= j) {
+                    return None;
+                }
             }
         }
         let mut sorted = edges.clone();

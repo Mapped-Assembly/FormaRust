@@ -6,24 +6,28 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// Explicit picks after interchanging the second and third roofs. These
+/// Explicit picks after interchanging two input roofs. These
 /// references must not use the saved-key matcher under test in Studio.
 fn reordered_reference(
     name: &str,
     nodes: &[Value],
     out: &Path,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let (vertices, edges): (&[usize], &[usize]) = match name {
+    let (other, vertices, edges): (usize, &[usize], &[usize]) = match name {
         "uneven-tree" | "curved-tree" | "oblique-tree" | "oblique-double-exit" => {
-            (&[0, 3, 2, 1], &[4, 5, 2, 3, 0, 1, 8, 7, 6])
+            (3, &[0, 3, 2, 1], &[4, 5, 2, 3, 0, 1, 8, 7, 6])
         }
-        "oblique-loop" => (&[0, 2, 1], &[0, 2, 1, 4, 5, 3]),
-        "mixed-forks" => (&[0, 1], &[0, 1, 2, 3, 4, 5]),
+        "oblique-loop" => (3, &[0, 2, 1], &[0, 2, 1, 4, 5, 3]),
+        "mixed-forks" => (3, &[0, 1], &[0, 1, 2, 3, 4, 5]),
+        "repeat-four" | "repeat-inward" => (5, &[0, 1], &[1, 2, 0, 5, 3, 4, 6]),
+        "repeat-chain" | "repeat-oblique" => {
+            (5, &[0, 1, 2, 3], &[1, 0, 3, 2, 4, 5, 6, 7, 8, 9, 10])
+        }
         _ => return Ok(()),
     };
     let mut changed = nodes.to_vec();
-    changed.swap(1, 3);
-    for i in [1, 3] {
+    changed.swap(1, other);
+    for i in [1, other] {
         changed[i + 1]["feature"]["right"] = changed[i]["id"].clone();
     }
     let fillet = &mut changed.last_mut().unwrap()["feature"];

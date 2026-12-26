@@ -15,6 +15,7 @@ from playwright.sync_api import Browser, CDPSession, Page, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1] / "fixtures" / "blends178"
 OUTER_BRIDGE = ("long-seven", "long-inward", "dense-12p5deg")
+REPEATED_REORDER = ("repeat-four", "repeat-inward", "repeat-chain", "repeat-oblique")
 LINKED_REORDER = ("uneven-tree", "curved-tree", "oblique-tree", "oblique-double-exit",
                   "oblique-loop", "mixed-forks")
 RENUMBERED = {
@@ -481,12 +482,13 @@ def exercise(html: Path, native: Path, cases: tuple[str, ...] = CASES, *,
                 row["renumbered_pick"] = expected_pick
                 if name == "inside-upright":
                     row["renumbered_upright"] = True
-            if name in LINKED_REORDER:
+            if name in LINKED_REORDER or name in REPEATED_REORDER:
                 phase("reorder linked roofs with saved junction and arm radii")
                 changed = json.loads(saved.read_text())
                 nodes = changed["nodes"]
-                nodes[1], nodes[3] = nodes[3], nodes[1]
-                for i in (1, 3):
+                other = 5 if name in REPEATED_REORDER else 3
+                nodes[1], nodes[other] = nodes[other], nodes[1]
+                for i in (1, other):
                     nodes[i+1]["feature"]["right"] = nodes[i]["id"]
                 path = Path(tmp) / f"reordered-{name}.json"
                 path.write_text(json.dumps(changed))

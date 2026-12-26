@@ -560,6 +560,14 @@ def fold(name: str, faces: list[Surface]) -> None:
     assert gap < 1e-7 and max(sine, radius, source) < 2e-6
 
 
+CASES = (
+    "cubic-fork", "skew-notch", "skew-plinth", "twin-forks", "twin-valleys",
+    "return-fold", "warped-fold", "multispan-fold", "smooth-fold",
+    "linked-forks", "bowed-bridge", "fork-chain", "fork-ladder",
+    "oblique-loop", "oblique-tree", "oblique-double-exit", *REGION_BRIDGES,
+)
+
+
 if __name__ == "__main__":
     if not __debug__:
         raise ValueError("Run with assertions enabled")
@@ -574,12 +582,7 @@ if __name__ == "__main__":
         parser.error("--batch-size must be at least two")
     if args.resume_dir and not args.batch_size:
         parser.error("--resume-dir requires --batch-size")
-    for case in args.cases or [
-        "cubic-fork", "skew-notch", "skew-plinth", "twin-forks", "twin-valleys",
-        "return-fold", "warped-fold", "multispan-fold", "smooth-fold",
-        "linked-forks", "bowed-bridge", "fork-chain", "fork-ladder",
-        "oblique-loop", "oblique-tree", "oblique-double-exit", *REGION_BRIDGES,
-    ]:
+    for case in args.cases or CASES:
         print(case, flush=True)
         surfaces = read(args.directory / f"{case}.step", args.batch_size or 0, args.resume_dir)
         if case in {"skew-notch", "skew-plinth"}:
