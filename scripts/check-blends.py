@@ -21,7 +21,7 @@ from OCP.TopoDS import TopoDS
 from OCP.gp import gp_Pnt, gp_Vec
 
 INSIDE_WALL = {"inside-upright": 14., "inside-shifted": 16.}
-CASES = ("branch-straight", "branch-bent",
+CASES = ("branch-straight", "branch-bent", "grid-repeat",
          "rim-flush", "rim-stepped", "seam-hidden", "seam-exposed", *INSIDE_WALL, "rational-fork", "fork", "notch", "plinth", "cross-crest", "cross-valley", "terrace", "duo", "boss", "variable", "bore", "junction", "corner", "rail",
          "oblique", "ring-chain", "rail-chain", "ridge", "valley",
          "network", "mixed", "pyramid", "tapered-l", "three-roofs", "crown", "trough", "tee", "cross", "passage",
@@ -435,6 +435,59 @@ def section_radius(a: gp_Pnt, b: gp_Pnt, c: gp_Pnt) -> float:
     area = gp_Vec(a, b).Crossed(gp_Vec(a, c)).Magnitude()
     return a.Distance(b)*b.Distance(c)*c.Distance(a)/(2*area)
 
+
+
+# Each axis has an inner and outer quadratic meeting at two sharp creases.
+# List radii in increasing coordinate order to catch a swapped chain.
+GRID_AXES = ((.015, 8., (1.5, 2.)), (.01, 6., (2.5, 3.)))
+
+
+def grid_contacts(axis: int, side: int) -> tuple[float, float, float, float, float]:
+    """Find both contact abscissae and the common offset center on a half-axis."""
+    a, root, radii = GRID_AXES[axis]
+    r = radii[side]
+
+    def offset(x: float, k: float) -> tuple[float, float, float]:
+        """Return center coordinates and the graph slope at a contact."""
+        slope = 2*k*x
+        dz = r/math.hypot(1., slope)
+        return x-slope*dz, k*(x*x-root*root)+dz, slope
+
+    lo = hi = root
+    for _ in range(16):
+        x, z, m = offset(lo, -a)
+        y, w, n = offset(hi, a)
+        if max(abs(x-y), abs(z-w)) < 1e-13:
+            return lo, hi, x, z, r
+        # The two offset curves have the same slopes as their sources.
+        dx = (w-z-n*(y-x))/(m-n)
+        lo += dx/(1+2*a*r/math.hypot(1., m)**3)
+        hi += (dx+x-y)/(1-2*a*r/math.hypot(1., n)**3)
+    raise ArithmeticError("Repeated grid contacts did not converge")
+
+
+def grid_section(axis: int, x: float, contact: tuple[float, float, float, float, float]) -> tuple[float, float]:
+    """Evaluate height and slope in a positive half-section."""
+    lo, hi, cx, cz, r = contact
+    if lo <= x <= hi:
+        dz = math.sqrt(r*r-(x-cx)**2)
+        return cz-dz, (x-cx)/dz
+    a, root, _ = GRID_AXES[axis]
+    k = a if x > hi else -a
+    return k*(x*x-root*root), 2*k*x
+
+
+def repeated_grid_volume() -> float:
+    """Integrate each half-section, breaking at both circle contacts."""
+    total = 20.*40*40
+    for axis in (0, 1):
+        for side in (0, 1):
+            contact = grid_contacts(axis, side)
+            lo, hi = contact[:2]
+            for start, end in ((0., lo), (lo, hi), (hi, 20.)):
+                total += 40*(end-start)*sum(w*grid_section(axis, start+t*(end-start), contact)[0]
+                                           for t, w in quadrature())
+    return total
 
 
 def grid_profile(k: int, sign: int) -> tuple[float, float, float, float, float]:
@@ -938,6 +991,8 @@ def fold_volume(seam: bool, reverse: bool = False) -> float:
 
 def volume(name: str) -> float:
     """Integrate the removed or added quarter-round sections analytically."""
+    if name == "grid-repeat":
+        return repeated_grid_volume()
     if name in ("cross-crest", "cross-valley"):
         return grid_volume(1 if name == "cross-valley" else -1)
     if name in INSIDE_WALL:
@@ -1166,6 +1221,30 @@ def check(path: Path, name: str) -> dict[str, Any]:
                     target = gp_Vec(-.01*x-a, -.005*y-b, 1.).Normalized()
                     tangency.append(normal.Crossed(target).Magnitude())
         assert len(contacts) == 3 and len(strips) >= 3
+    elif name == "grid-repeat":
+        contacts = {(axis, side): grid_contacts(axis, side) for axis in (0, 1) for side in (0, 1)}
+        seen = set()
+        for face in splines:
+            for i in range(9):
+                for j in range(9):
+                    point, normal = sample(face, i/8, j/8)
+                    z, slopes = 20., []
+                    for axis, x in enumerate(point.Coord()[:2]):
+                        h, m = grid_section(axis, abs(x), contacts[axis, int(x > 0)])
+                        z += h
+                        slopes.append(m if x > 0 else -m)
+                    assert abs(point.Z()-z) < TOL
+                    tangency.append(normal.Crossed(gp_Vec(-slopes[0], -slopes[1], 1.).Normalized()).Magnitude())
+            for axis, degree in enumerate((face.UDegree(), face.VDegree())):
+                if degree != 2:
+                    continue
+                side = int(face.Value(.5, .5).Coord()[axis] > 0)
+                seen.add((axis, side))
+                for j in range(9):
+                    radius = section_radius(*(face.Value(j/8, u) if axis else face.Value(u, j/8)
+                                              for u in (0., .5, 1.)))
+                    errors.append(abs(radius-contacts[axis, side][4]))
+        assert seen == set(contacts)
     elif name in ("cross-valley", "cross-crest"):
         assert len(splines) == 9
         sign = 1 if name == "cross-valley" else -1

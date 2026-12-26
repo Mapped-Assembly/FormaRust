@@ -733,11 +733,15 @@ fn build(nodes: &[Node]) -> R<Scene> {
                 if *mode == Mode::Union {
                     support = blend::SupportSet::pipe(a, b);
                 }
+                let grid_input = nodes[index + 1..].iter().any(|next| {
+                    matches!(next.feature, Kind::Boolean { left, right, exact: false, .. }
+                        if left == id || right == id)
+                });
                 if let Some(pair) = passage {
                     let m = spline::intersection::mesh(&pair, 24)?;
                     patch = Some(pair);
                     m
-                } else if let Some(result) = blend::cross_roofs(a, b, *mode) {
+                } else if let Some(result) = blend::cross_roofs(a, b, *mode, grid_input) {
                     let (m, pair) = result?;
                     patch = Some(pair);
                     m

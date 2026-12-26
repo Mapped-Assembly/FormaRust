@@ -2226,3 +2226,115 @@ fn crossing_picks_reject_changed_envelope_or_lost_crossing_atomically() {
         }
     }
 }
+
+#[test]
+fn grid_chains_survive_transposed_boolean_pairs_and_reopen() {
+    for name in ["grid-repeat", "cross-valley", "cross-crest"] {
+        let mut doc = Design::default();
+        load(&mut doc, fixture(name)).unwrap();
+        let original = saved(&doc);
+        let step = doc.step().unwrap();
+        let mut next = original.clone();
+        // (A union B) union (C union D) -> (A union C) union (B union D).
+        // Keep all four roof IDs and every saved downstream fillet.
+        next.as_array_mut().unwrap().swap(1, 3);
+        next[2]["feature"]["right"] = json!(4);
+        next[5]["feature"]["left"] = json!(2);
+        let revision = doc.revision;
+        doc.edit(
+            revision,
+            &json!({"op":"load","nodes":next}).to_string(),
+            true,
+        )
+        .unwrap();
+        assert_eq!(doc.revision, revision);
+        assert_eq!(saved(&doc), original);
+        load(&mut doc, next).unwrap();
+        let rebound = saved(&doc);
+        let count = rebound.as_array().unwrap().len() - 7;
+        for i in 0..count {
+            let mut expected = original[7 + i]["feature"].clone();
+            expected["corner"] = json!(600000 + (i + count / 2) % count);
+            assert_eq!(rebound[7 + i]["feature"], expected);
+        }
+        assert!(doc.step().unwrap() == step);
+        let mut reopened = Design::default();
+        load(&mut reopened, rebound.clone()).unwrap();
+        assert_eq!(saved(&reopened), rebound);
+        assert!(reopened.step().unwrap() == step);
+        apply(&mut doc, json!({"op":"undo"})).unwrap();
+        assert_eq!(saved(&doc), original);
+        apply(&mut doc, json!({"op":"redo"})).unwrap();
+        assert_eq!(saved(&doc), rebound);
+    }
+}
+
+#[test]
+fn grid_chains_upgrade_exact_keys_and_reject_changed_cell_layout() {
+    let mut doc = Design::default();
+    load(&mut doc, fixture("grid-repeat")).unwrap();
+    let original = saved(&doc);
+    let step = doc.step().unwrap();
+    let mut old = original.clone();
+    for i in 0..4 {
+        old[i + 7]["feature"]["edge_ref"] = json!(format!(
+            "{}/free/grid/Linear(1)/1/[1, 2]/[4, 5]/[0, 1, 0]/[0, 1, 0]/{i}",
+            7 + i
+        ));
+    }
+    load(&mut doc, old).unwrap();
+    assert_eq!(saved(&doc), original);
+    let revision = doc.revision;
+    let mut merged = fixture("cross-valley");
+    merged[7] = original[7].clone();
+    let mut changed = original.clone();
+    changed[4]["id"] = json!(55);
+    changed[5]["feature"]["right"] = json!(55);
+    for nodes in [merged, changed] {
+        let command = json!({"op":"load","nodes":nodes}).to_string();
+        for preview in [true, false] {
+            let err = doc.edit(revision, &command, preview).unwrap_err();
+            assert!(err.contains("Reselect"), "{err}");
+            assert_eq!(doc.revision, revision);
+            assert_eq!(saved(&doc), original);
+            assert!(doc.step().unwrap() == step);
+        }
+    }
+}
+
+#[test]
+fn grid_chains_track_moving_roots_on_a_rectangular_layout() {
+    // Two X creases and just one Y crease. Transposing the solver shifts
+    // the X handles by one and the Y handle by two.
+    let mut nodes = fixture("grid-repeat");
+    nodes.as_array_mut().unwrap().pop();
+    let mut doc = Design::default();
+    for root in [8., 9.] {
+        for i in [0, 1, 3, 4] {
+            let a = if i == 0 || i == 3 { 0.015 } else { -0.015 };
+            let b = if i < 2 { -0.3 } else { 0.3 };
+            for row in nodes[i]["feature"]["patch"]["net"].as_array_mut().unwrap() {
+                for q in row.as_array_mut().unwrap() {
+                    let square = if q[0].as_f64().unwrap() == 0. {
+                        -400.
+                    } else {
+                        400.
+                    };
+                    q[2] = json!(20. + a * (square - root * root) + b * q[1].as_f64().unwrap());
+                }
+            }
+        }
+        load(&mut doc, nodes).unwrap();
+        nodes = saved(&doc);
+    }
+    let step = doc.step().unwrap();
+    nodes.as_array_mut().unwrap().swap(1, 3);
+    nodes[2]["feature"]["right"] = json!(4);
+    nodes[5]["feature"]["left"] = json!(2);
+    load(&mut doc, nodes).unwrap();
+    let after = saved(&doc);
+    for (i, handle) in [600001, 600002, 600000].iter().enumerate() {
+        assert_eq!(after[7 + i]["feature"]["corner"], json!(handle));
+    }
+    assert!(doc.step().unwrap() == step);
+}

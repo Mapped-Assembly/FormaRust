@@ -43,12 +43,30 @@ fn compatible(base: &Patch, p: &Patch, along: usize) -> bool {
 }
 
 impl Pair {
-    pub(super) fn grid(a: &Body, b: &Body, mode: Mode) -> Option<(Self, Solid)> {
-        let left = a.support.as_ref()?;
-        let right = b.support.as_ref()?;
-        let (Source::Free(l), Source::Free(r)) = (&left.body, &right.body) else {
+    // A straight transverse section takes the exact rail path first.
+    // Read its original roof pair only while the rail is still sharp.
+    fn grid_input(body: &Body) -> Option<(&Pair, &Solid)> {
+        if let Some(SupportSet {
+            body: Source::Free(pair),
+            frame,
+        }) = &body.support
+        {
+            return Some((pair, frame));
+        }
+        let (Skin::Blend(shell), frame) = body.patch.as_ref()? else {
             return None;
         };
+        match shell.1.as_ref()? {
+            Chain::Rails(profile, laws) if laws.is_empty() => {
+                Some((profile.grid_input.as_deref()?, frame))
+            }
+            _ => None,
+        }
+    }
+
+    pub(super) fn grid(a: &Body, b: &Body, mode: Mode) -> Option<(Self, Solid)> {
+        let (l, left) = Self::grid_input(a)?;
+        let (r, right) = Self::grid_input(b)?;
         let Sweep::Linear(axis) = l.sweep else {
             return None;
         };
@@ -62,8 +80,8 @@ impl Pair {
             || (mode == Mode::Union) != (l.sign > 0.)
             || l.lo != r.lo
             || l.hi != r.hi
-            || left.frame.axes != right.frame.axes
-            || left.frame.origin != right.frame.origin
+            || left.axes != right.axes
+            || left.origin != right.origin
             || l.faces.len() != r.faces.len()
             || l.owners != r.owners
         {
@@ -99,7 +117,7 @@ impl Pair {
         } else {
             (r, l)
         };
-        let mut p = first.as_ref().clone();
+        let mut p = first.clone();
         let datum = p.faces[seed].at(0., 0.)[2];
         let mut other = Pair {
             faces: vec![p.faces[seed].clone(), last.faces[seed].clone()],
@@ -139,7 +157,7 @@ impl Pair {
             ids: last.ids.clone(),
             datum,
         });
-        Some((p, left.frame.clone()))
+        Some((p, left.clone()))
     }
 
     fn rails(&self, laws: &Laws, offset: usize) -> R<Vec<Rail>> {
@@ -166,13 +184,41 @@ impl Pair {
 }
 impl Grid {
     pub(super) fn targets(&self, p: &Pair, s: &Solid, picks: &mut Picks) {
+        // Enumerate exposed cells from low to high Y, then low to high X.
+        // Regrouping the Boolean pairs can transpose the solver's sweeps,
+        // but it must not change a cell's roof or a chain's physical side.
+        let first_is_x = matches!(p.sweep, Sweep::Linear(1));
+        let (xs, ys) = if first_is_x {
+            (&p.owners, &self.other.owners)
+        } else {
+            (&self.other.owners, &p.owners)
+        };
+        let roofs = [&p.ids, &self.ids];
+        let mut cells = Vec::with_capacity(xs.len() * ys.len());
+        for &y in ys {
+            for &x in xs {
+                cells.push(if first_is_x { roofs[y][x] } else { roofs[x][y] });
+            }
+        }
         let key = format!(
+            "free/grid/xy/{}/{}/{}/{cells:?}",
+            p.sign,
+            xs.len(),
+            ys.len()
+        );
+        let legacy = format!(
             "grid/{:?}/{}/{:?}/{:?}/{:?}/{:?}",
             p.sweep, p.sign, p.ids, self.ids, p.owners, self.other.owners
         );
         for (i, path) in p.paths.iter().chain(&self.other.paths).enumerate() {
             let points: Vec<_> = path.iter().map(|&q| s.world(q)).collect();
-            picks.push(FREE + i, format!("free/{key}/{i}"), &points);
+            let (axis, rank) = if i < p.paths.len() {
+                (usize::from(!first_is_x), i)
+            } else {
+                (usize::from(first_is_x), i - p.paths.len())
+            };
+            picks.legacy.insert(FREE + i, format!("free/{legacy}/{i}"));
+            picks.push(FREE + i, format!("{key}/{axis}/{rank}"), &points);
         }
     }
     pub(super) fn blend(&self, p: &Pair, laws: &Laws) -> R<Shell> {
