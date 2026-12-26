@@ -43,7 +43,7 @@ fn bridges(p: &Pair, nodes: &[Site]) -> Vec<Bridge> {
     result
 }
 
-pub(in super::super) fn repeated(p: &Pair, nodes: &[Site]) -> Option<Vec<Vec<P>>> {
+pub(in super::super) fn repeated(p: &Pair, nodes: &[Site], scale: f64) -> Option<Vec<Vec<P>>> {
     if nodes.len() < 2 {
         return None;
     }
@@ -122,6 +122,11 @@ pub(in super::super) fn repeated(p: &Pair, nodes: &[Site]) -> Option<Vec<Vec<P>>
         let [i, j] = link.owners;
         for (k, dir) in [(i, link.normal), (j, mul(link.normal, -1.))] {
             let end = endpoint(nodes[a].0, nodes[b].0, anchor(a, k)?, link.mid, dir)?;
+            let end = if scale == 1. {
+                end
+            } else {
+                mix(link.mid, end, scale)
+            };
             exposed(p, k, end)?;
             cells[a].push(end);
             cells[b].push(end);

@@ -350,17 +350,24 @@ impl Fork {
             }
             for (k, sign, other) in [(i, -1., (i + n - 1) % n), (j, 1., j)] {
                 let corner = self.corners[k];
-                if !(0..2)
-                    .all(|d| (p.lo[d] - corner[d]).abs() < EPS || (p.hi[d] - corner[d]).abs() < EPS)
-                {
+                let stock_corner = (0..2).all(|d| {
+                    (p.lo[d] - corner[d]).abs() < EPS || (p.hi[d] - corner[d]).abs() < EPS
+                });
+                let outer = exterior(p, self.corners[i], self.corners[j]);
+                if !stock_corner && !outer {
                     continue;
                 }
                 let clearance = |q| sign * cross(tangent, sub(q, self.node))[2];
-                if clearance(corner) <= 0.
-                    || path
-                        .windows(2)
-                        .any(|w| sign * cross(sub(w[1], w[0]), sub(corner, w[0]))[2] <= 0.)
-                {
+                let arm = arm.as_ref().ok_or(BAD_FORK)?;
+                let right = k == j;
+                // A finite ball shifts the first contact off the sharp site.
+                // A stock wall can also end at an internal partition vertex.
+                let sharp_fold = stock_corner
+                    && (clearance(corner) <= 0.
+                        || path
+                            .windows(2)
+                            .any(|w| sign * cross(sub(w[1], w[0]), sub(corner, w[0]))[2] <= 0.));
+                if sharp_fold || (arm.r != 0. && arm.reverses(corner, right)?) {
                     let next = if self.owners[other] != self.owners[(other + 1) % n] {
                         self.exits[other]
                     } else {
@@ -377,8 +384,7 @@ impl Fork {
                         }
                         mid = mix(corner, next, (1. + a / (a - b)) * 0.5);
                     }
-                    let arm = arm.as_ref().ok_or(BAD_FORK)?;
-                    let mut q = arm.anchor(self.node, mid, k == j)?;
+                    let mut q = arm.anchor(self.node, mid, right)?;
                     q[2] = 0.;
                     if result[k] != corner {
                         return Err(BAD_FORK.into());
@@ -522,6 +528,16 @@ struct Arm<'a> {
     end: f64,
 }
 impl Arm<'_> {
+    // Test the outgoing direction of the radius-offset contact before
+    // the first fitted strip, including contacts at split wall endpoints.
+    fn reverses(&self, corner: P, right: bool) -> R<bool> {
+        let index = if right { 2 } else { 0 };
+        let a = xyz(self.section(0.)?[index]);
+        let b = xyz(self.section(1e-5)?[index]);
+        let side = cross(sub(b, a), sub(corner, a))[2];
+        Ok(if right { side <= 0. } else { side >= 0. })
+    }
+
     // Clip the radial setback against the actual contact curve. Near a
     // shallow exit even a small radius can move the contact past the
     // sharp trim's tangent. Keep the usual setback whenever it fits.
@@ -533,8 +549,13 @@ impl Arm<'_> {
         let mut prev = contact(0.)?;
         let mut lo = None::<f64>;
         let mut hi = 1_f64;
-        // Resolve the limiting exit direction as well as the sampled chords.
-        for t in (1..32).map(|i| i as f64 / 32.).chain([1. - 1e-5, 1.]) {
+        // Include both limiting directions. The chord to the first regular
+        // sample can hide a fold immediately next to the ball.
+        for t in [1e-5]
+            .into_iter()
+            .chain((1..32).map(|i| i as f64 / 32.))
+            .chain([1. - 1e-5, 1.])
+        {
             let q = contact(t)?;
             let side = |p| sign * cross(sub(q, prev), sub(p, q))[2];
             let (a, b) = (side(start), side(mid));
@@ -746,6 +767,8 @@ const REPEATED: usize = 7;
 type Site = (P, Vec<usize>);
 #[derive(Clone)]
 pub(super) struct Linked {
+    // Preserve the original order and source face indices for a repartition.
+    repeated_sites: Vec<Site>,
     axis: usize,
     pub(super) parts: Vec<Pair>,
     // Each internal wall is paired once, including walls without a trim.
@@ -909,10 +932,14 @@ impl Linked {
                     .then_with(|| a[1 - axis].total_cmp(&b[1 - axis]))
             });
         }
-        let mut polys = regions::repeated(p, &ordered)?;
-        Self::polygons(p, &ordered, REPEATED, |i| {
-            Some(std::mem::take(&mut polys[i]))
-        })
+        let mut linked = Self::repartition(p, &ordered, 1.)?;
+        linked.repeated_sites = ordered;
+        Some(linked)
+    }
+
+    fn repartition(p: &Pair, sites: &[Site], scale: f64) -> Option<Self> {
+        let mut polys = regions::repeated(p, sites, scale)?;
+        Self::polygons(p, sites, REPEATED, |i| Some(std::mem::take(&mut polys[i])))
     }
 
     fn partition(p: &Pair, axis: usize, nodes: &[Site], cuts: &[f64]) -> Option<Self> {
@@ -1028,6 +1055,7 @@ impl Linked {
             arms[b][j] = edge_count;
         }
         Some(Self {
+            repeated_sites: Vec::new(),
             axis,
             parts,
             walls,
@@ -1036,9 +1064,8 @@ impl Linked {
         })
     }
 
-    pub(super) fn targets(&self, p: &Pair, s: &Solid, picks: &mut Picks) {
-        let ids: Vec<_> = self
-            .parts
+    fn owner_ids(&self) -> Vec<Vec<Id>> {
+        self.parts
             .iter()
             .map(|part| {
                 part.fork
@@ -1049,7 +1076,11 @@ impl Linked {
                     .map(|&i| part.ids[i])
                     .collect::<Vec<_>>()
             })
-            .collect();
+            .collect()
+    }
+
+    pub(super) fn targets(&self, p: &Pair, s: &Solid, picks: &mut Picks) {
+        let ids = self.owner_ids();
         let mut key = format!("free/linked/{}/{}/{ids:?}", p.sign, self.axis);
         if self.axis >= 2 {
             key.push_str(&format!("/{projection:?}", projection = self.arms));
@@ -1062,7 +1093,33 @@ impl Linked {
         }
     }
 
-    pub(super) fn blend(&self, laws: &Laws) -> R<Shell> {
+    pub(super) fn blend(&self, laws: &Laws, parent: &Pair) -> R<Shell> {
+        let result = self.assemble(laws);
+        if self.axis != REPEATED || !matches!(&result,Err(e) if e.ends_with(BAD_FORK)) {
+            return result;
+        }
+        // Shorten the artificial splice walls about their solved crossings.
+        // Rebuild both sides together and require the same ordered owners
+        // and radius slots as the saved pick before fitting the new cells.
+        let mut source = parent.clone();
+        source.linked = None;
+        let owners = self.owner_ids();
+        for scale in [0.75, 0.5] {
+            let Some(candidate) = Self::repartition(&source, &self.repeated_sites, scale) else {
+                continue;
+            };
+            if self.arms != candidate.arms || owners != candidate.owner_ids() {
+                continue;
+            }
+            if let Ok(shell) = candidate.assemble(laws) {
+                return Ok(shell);
+            }
+        }
+        // Preserve the diagnostic from the original partition.
+        result
+    }
+
+    fn assemble(&self, laws: &Laws) -> R<Shell> {
         let mut shell = Shell::default();
         let mut shells = vec![];
         for (side, part) in self.parts.iter().enumerate() {

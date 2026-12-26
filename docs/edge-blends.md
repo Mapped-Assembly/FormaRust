@@ -554,10 +554,14 @@ common datum unchanged. Keep the 40 mm square stock fixed.
 | `chain-3deg` | 3° | 0.25 | 4, 4, 3, 3 | 272 |
 | `tilted-center` | 5° | 0 | 4, 4, 3, 3 | 304 |
 | `tilted-chain` | 5° | 0.25 | 4, 4, 3, 3 | 304 |
+| `chain-7p5deg` | 7.5° | 0.25 | 4, 4, 3, 3 | 306 |
 | `chain-8deg` | 8° | 0.25 | 4, 4, 3, 3 | 306 |
+| `chain-8p5deg` | 8.5° | 0.25 | 4, 4, 3, 3 | 308 |
 | `chain-10deg` | 10° | 0.25 | 4, 4, 3, 3 | 308 |
 | `chain-11deg` | 11° | 0.25 | 4, 4, 3, 3 | 308 |
+| `chain-11p5deg` | 11.5° | 0.25 | 4, 4, 3, 3 | 308 |
 | `chain-12deg` | 12° | 0.25 | 4, 4, 3, 3 | 330 |
+| `chain-12p5deg` | 12.5° | 0.25 | 4, 4, 3, 3 | 330 |
 | `mirrored-chain` | −5° | 0.25 | 4, 4, 3, 3 | 304 |
 
 If a straight fan to a stock corner folds across its trim, the solver
@@ -576,6 +580,21 @@ contact curve, including a short final chord at the exit. If necessary,
 clip the segment from that point to the wall against each oriented chord
 and take the midpoint of the surviving interval. Reject an empty interval
 and keep the strip orientation, radius and roof checks during fitting.
+
+The contact curve can reverse even when the sharp intersection clears
+the corner. Test its initial direction at both ends of a stock wall,
+including an end introduced by a partition. At 8.5° a short chord near
+the junction is also needed when clipping the anchor interval.
+
+If a repeated junction still fails to fit, retry the shared partitions
+at 75% and 50% of their original extent about the solved crossings.
+Rebuild the adjacent cells together. Require the original ordered roof
+owners and radius slots before fitting and checking the shell again.
+
+In `chain-clearance` (9°, 1.5 mm shift) the third arm exits just
+0.0593 mm from the stock corner. Changing its tip to 0.36 mm would
+place a contact outside the stock. Reject that edit without changing
+the saved pick, revision or STEP solid. A 0.04 mm tip fits.
 
 Only an exterior polygon edge can use the direction towards its solved
 exit to qualify a shallow crossing. Internal splices retain the original
