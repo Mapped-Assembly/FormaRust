@@ -1010,6 +1010,32 @@ impl Execution {
         self.timestep
     }
 
+    /// Current scheduler state, without constructing a report.
+    pub fn status(&self) -> &str {
+        &self.status
+    }
+
+    /// Interactive epoch, absent for batch tasks.
+    pub fn runtime_epoch(&self) -> Option<&str> {
+        self.interactive
+            .as_ref()
+            .map(|session| session.epoch.as_str())
+    }
+
+    /// Revision of the current interactive state, absent for batch tasks.
+    pub fn runtime_revision(&self) -> Option<u64> {
+        self.interactive.as_ref().map(|session| session.revision)
+    }
+
+    /// Borrow one accepted or terminal receipt without copying the session history.
+    pub fn request_receipt(&self, id: &str) -> Option<&Value> {
+        self.interactive
+            .as_ref()?
+            .requests
+            .get(id)
+            .map(|(_, receipt)| receipt)
+    }
+
     /// True while the canonical scheduler is executing an accepted action.
     pub fn is_running(&self) -> bool {
         self.status == "running"
