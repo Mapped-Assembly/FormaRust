@@ -49,12 +49,15 @@ def contact(s: Surface, u: float, v: float) -> tuple[gp_Pnt, gp_Vec]:
     return p, a.Crossed(b).Normalized()
 
 
-REGION_BRIDGES = {"obtuse-loop": 3, "uneven-tree": 3, "pentagon-valley": 5,
+CURVED = {"curved-loop": 3, "curved-valley": 5, "curved-tree": 3,
+          "curved-five": 1, "curved-six": 2}
+REGION_BRIDGES = {**CURVED, "obtuse-loop": 3, "uneven-tree": 3, "pentagon-valley": 5,
                   "mixed-forks": 1, "mixed-valleys": 1, "double-four": 1,
                   "five-spoke": 1, "six-spoke": 2}
 # Arm counts per ball, ordered by the vertex radius entries in the design.
 VALENCES = {"mixed-forks": (4, 3), "mixed-valleys": (4, 3), "double-four": (4, 4),
-            "five-spoke": (5, 3), "six-spoke": (6, 3, 3)}
+            "five-spoke": (5, 3), "six-spoke": (6, 3, 3),
+            "curved-five": (5, 3), "curved-six": (6, 3, 3)}
 
 
 def section_radius(s: Surface, t: float) -> float:
@@ -91,7 +94,7 @@ def region_radii(name: str, faces: list[Surface], law: dict[str, list[float]]) -
         b = min(law["edges"], key=lambda r: abs(r-end_radius))
         starts.append(a)
         ends.append(b)
-        if name in VALENCES:
+        if name in VALENCES or name in CURVED:
             ball, = [s for s in balls if abs(s.Radius() - a) < 1e-7]
             # A shared endpoint radius alone cannot establish tangency.
             # Sample the whole arc against the actual exported ball.
@@ -110,34 +113,50 @@ def region_radii(name: str, faces: list[Surface], law: dict[str, list[float]]) -
     valences = VALENCES.get(name, (3,)*len(balls))
     expected_starts = [r for r, n in zip(law["vertices"], valences, strict=True) for _ in range(n)]
     assert sorted(starts) == sorted(expected_starts)
-    if name in VALENCES:
+    if name in VALENCES or name in CURVED:
         print("Ball arc samples, gap and tangent sine", 65*len(starts), gap, sine)
         assert gap < 1e-7 and sine < 2e-6
     assert sorted(ends) == sorted(law["edges"]+law["edges"][-REGION_BRIDGES[name]:])
     assert error < 1e-7, (name, error)
 
 
-def region_contacts(name: str, faces: list[Surface]) -> None:
+def quadratic(patch: dict) -> np.ndarray:
+    """Recover a physical quadratic from an independent rational tensor evaluation."""
+    net = np.asarray(patch["net"], dtype=float)
+    basis = []
+    for axis, count in zip(("u", "v"), net.shape[:2], strict=True):
+        spec = patch[axis]
+        spline = BSpline(spec["knots"], np.eye(count), spec["degree"])
+        basis.append(spline(np.linspace(0., 1., 9)))
+    net[:, :, :3] *= net[:, :, 3:]
+    samples = np.einsum("ui,vj,ijk->uvk", *basis, net).reshape(-1, 4)
+    x, y, z = (samples[:, :3]/samples[:, 3:]).T
+    columns = np.stack((np.ones_like(x), x, y, x*x, x*y, y*y), axis=1)
+    coeff, _, rank, _ = np.linalg.lstsq(columns, z, rcond=None)
+    assert rank == 6 and np.max(np.abs(columns @ coeff - z)) < 1e-8
+    return coeff
+
+
+def region_contacts(name: str, faces: list[Surface]) -> np.ndarray:
     """Compare both ends of every section to the original quadratic envelope."""
     nodes = json.loads((FIXTURES / f"{name}.json").read_text())["nodes"]
-    nets = [np.asarray(n["feature"]["patch"]["net"]) for n in nodes
-            if n["feature"]["kind"] == "nurbs"]
-    sign = -1 if name in {"pentagon-valley", "mixed-valleys", "five-spoke"} else 1
-    # Each fixture has z = a + bx + cy + k(x² + y²) over centered stock.
-    # Read the independent linear coefficients from the corner poles.
-    k = .0004 if name == "obtuse-loop" else .0003
-    roofs = []
-    for net in nets:
-        size = net[2, 2, 0]
-        dx = (net[2, 0, 2]-net[0, 0, 2])/(2*size)
-        dy = (net[0, 2, 2]-net[0, 0, 2])/(2*size)
-        base = net[0, 0, 2]+size*(dx+dy)-2*k*size**2
-        for row in net:
-            for x, y, z, weight in row:
-                # The middle Bernstein coefficient of x² is -size².
-                h = base+dx*x+dy*y+k*(2*(x*x+y*y)-2*size**2)
-                assert abs(z-h) < 1e-8 and weight == 1
-        roofs.append((base, dx, dy))
+    patches = [n["feature"]["patch"] for n in nodes if n["feature"]["kind"] == "nurbs"]
+    mode, = {n["feature"]["mode"] for n in nodes if n["feature"]["kind"] == "boolean"}
+    sign = {"intersect": -1, "union": 1}[mode]
+    roofs = np.array([quadratic(p) for p in patches])
+    if name not in CURVED:
+        k = .0004 if name == "obtuse-loop" else .0003
+        assert np.allclose(roofs[:, 3:], [k, 0., k], rtol=0, atol=1e-10)
+        for patch, (base, dx, dy, *_) in zip(patches, roofs, strict=True):
+            size = patch["net"][2][2][0]
+            for row in patch["net"]:
+                for x, y, z, weight in row:
+                    # The middle Bernstein coefficient of x² is -size².
+                    h = base+dx*x+dy*y+k*(2*(x*x+y*y)-2*size**2)
+                    assert abs(z-h) < 1e-8 and weight == 1
+    if name == "curved-tree":
+        assert patches[1]["u"]["degree"] == 3 and .35 in patches[2]["v"]["knots"]
+        assert all(any(q[3] != 1 for row in p["net"] for q in row) for p in patches[1:3])
     gap = sine = 0.
     samples = 0
     for s in faces:
@@ -147,13 +166,41 @@ def region_contacts(name: str, faces: list[Surface]) -> None:
             for v in (0., 1.):
                 pt, normal = contact(s, u, v)
                 x, y, z = pt.Coord()
-                base, dx, dy = max(roofs, key=lambda r: sign*(r[0]+x*r[1]+y*r[2]))
-                gap = max(gap, abs(z-(base+dx*x+dy*y+k*(x*x+y*y))))
-                expected = gp_Vec(-dx-2*k*x, -dy-2*k*y, 1).Normalized()
+                heights = roofs @ [1., x, y, x*x, x*y, y*y]
+                owner = np.argmax(sign*heights)
+                gap = max(gap, abs(z-heights[owner]))
+                _, dx, dy, xx, xy, yy = roofs[owner]
+                expected = gp_Vec(-dx-2*xx*x-xy*y, -dy-xy*x-2*yy*y, 1).Normalized()
                 sine = max(sine, normal.Crossed(expected).Magnitude())
                 samples += 1
     print("Roof contacts, height error and tangent sine", samples, gap, sine)
     assert samples > 0 and max(gap, sine) < 2e-6
+    return sign*roofs
+
+
+def check_curved_section(roofs: np.ndarray, surface: Surface, t: float) -> None:
+    """Find the sharp trim between contacts and check its curvature and section direction."""
+    a, b = (np.array(surface.Value(t, v).Coord()[:2]) for v in (0., 1.))
+
+    def heights(u: float) -> np.ndarray:
+        """Evaluate the signed envelope candidates along the exported section."""
+        x, y = a + u*(b-a)
+        return roofs @ [1., x, y, x*x, x*y, y*y]
+
+    i, j = np.argmax(heights(0.)), np.argmax(heights(1.))
+    assert i != j
+    u = brentq(lambda f: heights(f)[i]-heights(f)[j], 0., 1.)
+    assert np.max(heights(u)) - heights(u)[i] < 1e-8
+    x, y = a + u*(b-a)
+    _, dx, dy, xx, xy, yy = roofs[i]-roofs[j]
+    normal = np.array([dx+2*xx*x+xy*y, dy+xy*x+2*yy*y])
+    slope = np.linalg.norm(normal)
+    tangent = np.array([-normal[1], normal[0]]) / slope
+    # For F = h_i - h_j, the curvature magnitude is |T' Hess(F) T| / |grad F|.
+    curvature = abs(tangent @ [[2*xx, xy], [xy, 2*yy]] @ tangent) / slope
+    sine = abs(tangent @ (b-a)) / np.linalg.norm(b-a)
+    print("Projected curvature and section tangent error", curvature, sine)
+    assert curvature > 1e-5 and sine < 2e-6
 
 
 def bridge(name: str, faces: list[Surface]) -> None:
@@ -185,8 +232,9 @@ def bridge(name: str, faces: list[Surface]) -> None:
             assert all(abs(s.Value(t, v).Coord(axis)) < 1e-7 for v in (0., .5, 1.))
         check_splice(*joined)
         return
+    roofs = None
     if name in REGION_BRIDGES:
-        region_contacts(name, faces)
+        roofs = region_contacts(name, faces)
         region_radii(name, faces, law)
     if name in REGION_BRIDGES or name in {"oblique-loop", "oblique-tree", "oblique-double-exit"}:
         # Unique design radii identify each pair without assuming a
@@ -196,6 +244,9 @@ def bridge(name: str, faces: list[Surface]) -> None:
             joined = [(s, t) for (s, t), radius in zip(ends, radii, strict=True)
                       if abs(radius - expected) < 1e-7]
             assert len(joined) == 2
+            if name in CURVED:
+                assert roofs is not None
+                check_curved_section(roofs, *joined[0])
             for s, t in joined:
                 chord = gp_Vec(s.Value(t, 0.), s.Value(t, 1.))
                 if name in {"mixed-forks", "mixed-valleys", "double-four"}:

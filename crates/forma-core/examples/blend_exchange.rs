@@ -12,6 +12,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     fs::create_dir_all(&out)?;
     let mut errors = vec![];
     for name in [
+        "curved-loop",
+        "curved-valley",
+        "curved-tree",
+        "curved-five",
+        "curved-six",
         "mixed-forks",
         "mixed-valleys",
         "double-four",
