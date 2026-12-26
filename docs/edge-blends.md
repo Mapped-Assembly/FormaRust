@@ -541,6 +541,33 @@ Arm seven already has radius 0.42 mm. Identify the two halves of each
 splice by their plane and roof pair before comparing radii.
 Verify undo and redo in the offline editor.
 
+### Rotated chains near stock corners
+
+Use the five union roofs from `repeat-chain` with polynomial charts.
+Rotate the u and v axes by the listed angle about Z. In the offsets
+of C, D and E replace v with v minus the listed shift, leaving the
+common datum unchanged. Keep the 40 mm square stock fixed.
+
+| Design | Angle | Shift (mm) | Expected sites | STEP faces |
+|---|---:|---:|---|---:|
+| `shifted-chain` | 2° | 0.25 | 4, 4, 3, 3 | 238 |
+| `tilted-center` | 5° | 0 | 4, 4, 3, 3 | 304 |
+| `tilted-chain` | 5° | 0.25 | 4, 4, 3, 3 | 304 |
+| `mirrored-chain` | −5° | 0.25 | 4, 4, 3, 3 | 304 |
+
+If a straight fan to a stock corner folds across its trim, the solver
+tries one interior anchor and closes the gap with triangular patches.
+Only an exterior polygon edge can use the direction towards its solved
+exit to qualify a shallow crossing. Internal splices retain the original
+alignment requirement. These tests do not cover arbitrary rotations.
+
+Check the same radius and contact tolerances as above. Also sample each
+degree-six roof patch on a 9 × 9 grid and require agreement with the
+exposed envelope to within 1e-7 mm. Moving from `tilted-center` to
+`tilted-chain` must preserve the pick. Transferring it to `shifted-chain`
+must require reselection because the outer trims change stock sides.
+Exercise the 80 mm rejection and 0.42 mm recovery on `tilted-chain`.
+
 ## Verification
 
 Run from the repository root. Use a browser environment with Playwright

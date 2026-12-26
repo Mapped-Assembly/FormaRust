@@ -13,6 +13,24 @@ fn mix(p: P, q: P, t: f64) -> P {
 struct Roof<'a>(&'a Patch);
 
 impl Roof<'_> {
+    fn triangle(self, shell: &mut Shell, x: P, y: P, tip: P, bands: usize) -> R<()> {
+        if cross(sub(y, x), sub(tip, x))[2] <= EPS {
+            return Err(BAD_FORK.into());
+        }
+        for span in 0..bands {
+            let mut rows = vec![];
+            for k in 0..=12 {
+                let q = mix(x, y, (12 * span + k) as f64 / (12 * bands) as f64);
+                let links = self.links(q, tip, bands)?;
+                rows.push(links.into_iter().map(|e| (e, BASIS[2])).collect());
+            }
+            if fit::strip_with_roofs(shell, &rows, bands)? > 1e-7 {
+                return Err("Fork cap exceeds the fit tolerance".into());
+            }
+        }
+        Ok(())
+    }
+
     fn jet(self, p: P) -> R<(P, P)> {
         let [dx, dy, z] = self.0.height(p)?;
         Ok(([p[0], p[1], z], unit([-dx, -dy, 1.])))
@@ -85,12 +103,19 @@ pub(super) struct Fork {
     owners: Vec<usize>,
     exits: Vec<P>,
 }
-fn direction(a: P, b: P, out: P) -> Option<P> {
+fn direction(a: P, b: P, out: P, chord: Option<P>) -> Option<P> {
     let mut axis = unit(cross(a, b));
     if dot(axis, out) < 0. {
         axis = mul(axis, -1.);
     }
-    (dot(axis, out) >= 0.4).then_some(axis)
+    // A curved branch may start almost parallel to a stock wall.
+    // For that case require forward travel towards its solved exit.
+    // Internal splice planes still use the original alignment bound.
+    let alignment = dot(axis, out);
+    if alignment >= 0.4 {
+        return Some(axis);
+    }
+    (alignment > EPS && dot(axis, unit(chord?)) >= 0.4).then_some(axis)
 }
 
 impl Fork {
@@ -169,7 +194,12 @@ impl Fork {
             exits[i] = exit;
             let [x, y] = [corners[i], corners[j]];
             let out = unit(cross(sub(y, x), BASIS[2]));
-            let axis = direction(roofs[a].jet(node).ok()?.1, roofs[b].jet(node).ok()?.1, out)?;
+            let axis = direction(
+                roofs[a].jet(node).ok()?.1,
+                roofs[b].jet(node).ok()?.1,
+                out,
+                (polygonal && exterior(p, x, y)).then(|| sub(exit, node)),
+            )?;
             let arm = Arm {
                 polygonal,
                 roofs: [roofs[a], roofs[b]],
@@ -295,10 +325,59 @@ impl Fork {
         unreachable!()
     }
 
+    // A direct fan from a curved contact to a stock corner may fold
+    // across the trim. Move its tip inside the neighboring roof sector
+    // and close both sides of the corner with separate triangles.
+    // Keep the stock perimeter and all paired splice edges unchanged.
+    fn anchors(&self, p: &Pair) -> R<Vec<P>> {
+        let mut result = self.corners.clone();
+        let n = result.len();
+        let mut paths = self.paths.iter();
+        for i in 0..n {
+            let j = (i + 1) % n;
+            if self.owners[i] == self.owners[j] {
+                continue;
+            }
+            let path = paths.next().ok_or(BAD_FORK)?;
+            for (k, sign, other) in [(i, -1., (i + n - 1) % n), (j, 1., j)] {
+                let corner = self.corners[k];
+                if !(0..2)
+                    .all(|d| (p.lo[d] - corner[d]).abs() < EPS || (p.hi[d] - corner[d]).abs() < EPS)
+                {
+                    continue;
+                }
+                if path
+                    .windows(2)
+                    .any(|w| sign * cross(sub(w[1], w[0]), sub(corner, w[0]))[2] <= 0.)
+                {
+                    let next = if self.owners[other] != self.owners[(other + 1) % n] {
+                        self.exits[other]
+                    } else {
+                        self.corners[if k == i { other } else { (j + 1) % n }]
+                    };
+                    // Use the middle of the exposed wall interval, with
+                    // 15% radial setback to keep the closing triangles open.
+                    let mut q = mix(self.node, mix(corner, next, 0.5), 0.85);
+                    q[2] = 0.;
+                    if result[k] != corner {
+                        return Err(BAD_FORK.into());
+                    }
+                    result[k] = q;
+                }
+            }
+        }
+        Ok(result)
+    }
+
     fn fit(&self, laws: &Laws, p: &Pair, bands: usize) -> R<Shell> {
         let sign = p.sign;
         let roofs: Vec<_> = p.faces.iter().map(Roof).collect();
         let [start, default] = laws.get(&FREE).copied().unwrap_or_default();
+        let anchors = if self.polygonal {
+            self.anchors(p)?
+        } else {
+            self.corners.clone()
+        };
         let mut branch = 0;
         let r = start * sign;
         let (center, normals) = self.ball(&roofs, &p.ids, r)?;
@@ -317,6 +396,7 @@ impl Fork {
             let j = (i + 1) % self.corners.len();
             let [a, b] = [self.owners[i], self.owners[j]];
             let [x, y] = [self.corners[i], self.corners[j]];
+            let [ax, ay] = [anchors[i], anchors[j]];
             let [left, right] = [roofs[a], roofs[b]];
             let out = unit(cross(sub(y, x), BASIS[2]));
             let mut wall = vec![];
@@ -326,22 +406,24 @@ impl Fork {
                 if self.polygonal && dot(sub(x, points[a]), out) <= EPS {
                     return Err(BAD_FORK.into());
                 }
-                for span in 0..bands {
-                    let mut rows = vec![];
-                    for k in 0..=12 {
-                        let q = mix(x, y, (12 * span + k) as f64 / (12 * bands) as f64);
-                        let links = left.links(q, points[a], bands)?;
-                        rows.push(links.into_iter().map(|e| (e, BASIS[2])).collect());
-                    }
-                    if fit::strip_with_roofs(&mut shell, &rows, bands)? > 1e-7 {
-                        return Err("Fork cap exceeds the fit tolerance".into());
-                    }
+                if ax != x {
+                    left.triangle(&mut shell, x, y, ax, bands)?;
                 }
+                if ay != y {
+                    left.triangle(&mut shell, ax, y, ay, bands)?;
+                }
+                left.triangle(&mut shell, ax, ay, points[a], bands)?;
                 wall.extend(left.links(x, y, bands)?);
             } else {
                 branch += 1;
                 let end = laws.get(&(FREE + branch)).map_or(default, |law| law[1]);
-                let axis = direction(normals[a], normals[b], out).ok_or(BAD_FORK)?;
+                let axis = direction(
+                    normals[a],
+                    normals[b],
+                    out,
+                    (self.polygonal && exterior(p, x, y)).then(|| sub(self.exits[i], center)),
+                )
+                .ok_or(BAD_FORK)?;
                 if dot(sub(x, center), out) <= EPS {
                     return Err(BAD_FORK.into());
                 }
@@ -357,8 +439,14 @@ impl Fork {
                     end: end * sign,
                 };
                 let edge = arm
-                    .build(&mut shell, bands)
+                    .build(&mut shell, bands, [ax, ay])
                     .map_err(|e| format!("Fork arm {branch}: {e}"))?;
+                if ax != x {
+                    left.triangle(&mut shell, x, xyz(edge[0]), ax, bands)?;
+                }
+                if ay != y {
+                    right.triangle(&mut shell, xyz(edge[2]), y, ay, bands)?;
+                }
                 wall.extend(left.links(x, xyz(edge[0]), bands)?);
                 if r != 0. {
                     wall.push(edge.clone());
@@ -452,7 +540,7 @@ impl Arm<'_> {
         Err(BAD_FORK.into())
     }
 
-    fn build(&self, shell: &mut Shell, bands: usize) -> R<Rail> {
+    fn build(&self, shell: &mut Shell, bands: usize, anchors: [P; 2]) -> R<Rail> {
         let edge = self.section(1.)?;
         let along = sub(self.corners[1], self.corners[0]);
         let mut last = 0.;
@@ -478,7 +566,7 @@ impl Arm<'_> {
                     let contact = [xyz(arc[0]), xyz(arc[2])];
                     let mut row = vec![];
                     for (i, &q) in contact.iter().enumerate() {
-                        let target = self.corners[i];
+                        let target = anchors[i];
                         if let Some(old) = prev {
                             let dir = sub(q, old[i]);
                             let side = cross(dir, sub(target, q))[2];

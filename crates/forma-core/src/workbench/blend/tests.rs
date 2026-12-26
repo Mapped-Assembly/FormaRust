@@ -1357,6 +1357,35 @@ fn polynomial_fans_keep_unit_weights_beside_a_rational_fillet() {
 }
 
 #[test]
+fn tilted_chain_keeps_its_pick_until_the_wall_crossings_change() {
+    let mut doc = Design::default();
+    load(&mut doc, fixture("tilted-center")).unwrap();
+    let key = binding(&doc);
+    let original = doc.step().unwrap();
+    let with_pick = |name| {
+        let mut nodes = fixture(name);
+        nodes[9]["feature"]["edge_ref"] = json!(key);
+        nodes
+    };
+    load(&mut doc, with_pick("tilted-chain")).unwrap();
+    assert_eq!(binding(&doc), key);
+    let moved = doc.step().unwrap();
+    assert_ne!(moved, original);
+    let mut reopened = Design::default();
+    load(&mut reopened, saved(&doc)).unwrap();
+    assert_eq!(reopened.step().unwrap(), moved);
+
+    // At 2 degrees the outer trims leave through different stock sides.
+    let revision = doc.revision;
+    let err = load(&mut doc, with_pick("shifted-chain")).unwrap_err();
+    assert!(err.contains(&key) && err.contains("Reselect"), "{err}");
+    assert_eq!(doc.revision, revision);
+    assert_eq!(doc.step().unwrap(), moved);
+    load(&mut doc, fixture("shifted-chain")).unwrap();
+    assert_ne!(binding(&doc), key);
+}
+
+#[test]
 fn repeated_fours_move_together_and_reject_a_split() {
     let mut doc = Design::default();
     load(&mut doc, fixture("repeat-four")).unwrap();
