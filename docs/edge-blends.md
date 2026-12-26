@@ -617,6 +617,43 @@ derivatives change sign, preserving the oriented normal. The model, preview,
 edge curves and trim loops stay unchanged. The dense fixtures check each
 imported face independently before the whole-solid check.
 
+#### Half-degree samples around the fan regressions
+
+Keep the seven roofs, zero shift, stock, radius schedule and union order
+of `dense-12deg`. Change only the rotation. For the quadratic Bézier
+control ordinates at each x, y in {−20, 0, 20}, use x and y for linear
+terms, xy for the product, and 2x² − 400 and 2y² − 400 for the square
+terms after expanding the rotated equations. Round heights to 12 decimal
+places in mm. This reproduces the 12° and 14° control nets as well.
+
+| Fixture | STEP faces | Preview triangles | Section samples |
+|---|---:|---:|---:|
+| `dense-11p5deg` | 540 | 14,278 | 2,788 |
+| `dense-12p5deg` | 584 | 15,466 | 3,060 |
+| `dense-13p5deg` | 560 | 14,842 | 2,924 |
+| `dense-14p5deg` | 560 | 14,842 | 2,924 |
+
+Require six junctions and five shared sections in each case. Check the
+roof envelope, section radii, contact points and tangent directions with
+the same tolerances as the integer cases. These are discrete samples.
+They establish no guarantee for an interval.
+
+At 12.5° change only the last bridge radius (edge slot 16, zero-based)
+from 0.44 to 800 mm. Require an edge and junction diagnostic with no
+change to the revision or STEP bytes. Recover at 0.39 mm, preserve the
+binding, then undo and redo with byte-identical STEP at each state.
+
+After the native export and Studio build described below, run
+
+```bash
+cases=(dense-{11,12,13,14}p5deg)
+cargo test --locked -p forma-core split_wall_trims_survive
+python -I scripts/verify-blends.py target/Blends.html target/blends178 --cases "${cases[@]}"
+for model in "${cases[@]}"; do
+  python -I scripts/check-folded-junctions.py --batch-size 16 --resume-dir target/occt-progress target/blends178 "$model" || exit 1
+done
+```
+
 ### Rotated chains near stock corners
 
 Use the five union roofs from `repeat-chain` with polynomial charts.

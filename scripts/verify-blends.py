@@ -14,10 +14,12 @@ from typing import Any, TextIO
 from playwright.sync_api import Browser, CDPSession, Page, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1] / "fixtures" / "blends178"
+OUTER_BRIDGE = ("long-seven", "long-inward", "dense-12p5deg")
 CASES = ("shifted-chain", "tilted-chain", "mirrored-chain", "tilted-center",
          "chain-3deg", "chain-8deg", "chain-10deg", "chain-11deg", "chain-12deg",
          "chain-7p5deg", "chain-8p5deg", "chain-11p5deg", "chain-12p5deg",
          "long-four", "long-seven", "long-inward", "dense-union", "dense-inward",
+         "dense-11p5deg", "dense-12p5deg", "dense-13p5deg", "dense-14p5deg",
          "dense-12deg", "dense-14deg",
          "repeat-four", "repeat-inward", "repeat-chain", "repeat-oblique", "repeat-offset",
          "curved-loop", "curved-valley", "curved-tree", "curved-five", "curved-six",
@@ -388,15 +390,15 @@ def exercise(html: Path, native: Path, cases: tuple[str, ...] = CASES, *,
                     row["rejected_edits"] = len(invalid)
                     row["recovered_undo_redo"] = True
             if name in ("uneven-tree", "curved-tree", "mixed-forks", "repeat-chain", "tilted-chain",
-                        "long-seven", "long-inward"):
+                        *OUTER_BRIDGE):
                 phase("edit linked junction")
                 rev = page.inner_text("#wb-rev")
                 field, recovery = (("edges/8", "0.65") if name in ("uneven-tree", "curved-tree")
-                                   else ("edges/16", "0.39") if name in ("long-seven", "long-inward")
+                                   else ("edges/16", "0.39") if name in OUTER_BRIDGE
                                    else ("edges/9", "0.42") if name in ("repeat-chain", "tilted-chain")
                                    else ("vertices/0", "0.45"))
                 selector = f'[data-field="/feature/network_radii/{field}"]'
-                page.fill(selector, "800" if name in ("long-seven", "long-inward") else "80")
+                page.fill(selector, "800" if name in OUTER_BRIDGE else "80")
                 page.click("#wb-apply")
                 message = page.inner_text("#wb-status.bad")
                 assert "Edge 600000" in message and "Junction" in message, message
@@ -504,7 +506,7 @@ def exercise(html: Path, native: Path, cases: tuple[str, ...] = CASES, *,
         edited = set() if load_only else set(cases)
         checks = bool({"boss", "tapered-l", "pyramid", "mixed", "smooth-fold", "junction", "angled-tee", "twin-loops",
                        "mixed-forks", "uneven-tree", "curved-tree", "repeat-chain", "tilted-chain",
-                       "long-seven", "long-inward"} & edited)
+                       *OUTER_BRIDGE} & edited)
         result = dict(chromium=browser.version, network_attempts=0, page_errors=0,
                     viewport_pick="boss" in edited,
                     atomic_rejection=checks or "split" in edited,

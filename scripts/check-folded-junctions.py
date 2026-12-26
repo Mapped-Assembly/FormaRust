@@ -182,6 +182,10 @@ CURVED = {"curved-loop": 3, "curved-valley": 5, "curved-tree": 3,
           "curved-five": 1, "curved-six": 2}
 # Rotation about Z in degrees, then translation along the rotated v axis in mm.
 DENSE = {"dense-union": (5., 0.), "dense-inward": (5., 0.),
+         "dense-11p5deg": (11.5, 0.),
+         "dense-12p5deg": (12.5, 0.),
+         "dense-13p5deg": (13.5, 0.),
+         "dense-14p5deg": (14.5, 0.),
          "dense-12deg": (12., 0.), "dense-14deg": (14., 0.)}
 ROTATED = {**DENSE, "long-four": (0., 0.), "long-inward": (0., 0.), "long-seven": (0., 0.),
            "shifted-chain": (2., .25), "tilted-chain": (5., .25),

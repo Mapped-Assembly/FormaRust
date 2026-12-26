@@ -40,6 +40,10 @@ fn closed_sewn_rims_corners_and_rails() {
         "curved-tree",
         "curved-five",
         "curved-six",
+        "dense-11p5deg",
+        "dense-12p5deg",
+        "dense-13p5deg",
+        "dense-14p5deg",
         "dense-12deg",
         "dense-14deg",
         "dense-union",
@@ -166,6 +170,10 @@ fn closed_sewn_rims_corners_and_rails() {
                     | "curved-tree"
                     | "curved-five"
                     | "curved-six"
+                    | "dense-11p5deg"
+                    | "dense-12p5deg"
+                    | "dense-13p5deg"
+                    | "dense-14p5deg"
                     | "dense-12deg"
                     | "dense-14deg"
                     | "dense-union"
@@ -1486,7 +1494,7 @@ fn repeated_fours_move_together_and_reject_a_split() {
 
 #[test]
 fn split_wall_trims_survive_later_roofs_and_independent_outer_bridge_edits() {
-    for name in ["long-four", "long-seven", "long-inward"] {
+    for name in ["long-four", "long-seven", "long-inward", "dense-12p5deg"] {
         let mut doc = Design::default();
         load(&mut doc, fixture(name)).unwrap_or_else(|e| panic!("{name}: {e}"));
         let key = binding(&doc);
@@ -1512,10 +1520,17 @@ fn split_wall_trims_survive_later_roofs_and_independent_outer_bridge_edits() {
         assert!(doc.step().unwrap() == original);
         apply(&mut doc, edit(0.39)).unwrap();
         assert_eq!(binding(&doc), key);
-        assert!(doc.step().unwrap() != original);
+        let recovered = doc.step().unwrap();
+        assert!(recovered != original);
         let mut expected = saved(&reopened);
         expected[13]["feature"]["network_radii"]["edges"][16] = json!(0.39);
         assert_eq!(saved(&doc), expected);
+        apply(&mut doc, json!({"op":"undo"})).unwrap();
+        assert_eq!(saved(&doc), saved(&reopened));
+        assert!(doc.step().unwrap() == original, "{name}");
+        apply(&mut doc, json!({"op":"redo"})).unwrap();
+        assert_eq!(saved(&doc), expected);
+        assert!(doc.step().unwrap() == recovered, "{name}");
     }
 }
 

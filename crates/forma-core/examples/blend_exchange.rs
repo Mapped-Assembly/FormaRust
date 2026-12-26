@@ -12,6 +12,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     fs::create_dir_all(&out)?;
     let mut errors = vec![];
     for name in [
+        "dense-11p5deg",
+        "dense-12p5deg",
+        "dense-13p5deg",
+        "dense-14p5deg",
         "dense-12deg",
         "dense-14deg",
         "dense-union",
