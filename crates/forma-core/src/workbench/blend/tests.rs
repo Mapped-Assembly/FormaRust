@@ -27,6 +27,9 @@ fn closed_sewn_rims_corners_and_rails() {
         "fold-stations",
         "twin-forks",
         "twin-valleys",
+        "obtuse-loop",
+        "uneven-tree",
+        "pentagon-valley",
         "fold-contact",
         "fold",
         "saddle-fork",
@@ -130,6 +133,9 @@ fn closed_sewn_rims_corners_and_rails() {
                     | "linked-forks"
                     | "twin-forks"
                     | "twin-valleys"
+                    | "obtuse-loop"
+                    | "uneven-tree"
+                    | "pentagon-valley"
                     | "fork-chain"
                     | "bowed-bridge"
                     | "rational-fork"
@@ -1229,6 +1235,49 @@ fn two_branches_link_six_forks() {
     }
     load(&mut doc, nodes).unwrap();
     doc.step().unwrap();
+}
+
+#[test]
+fn uneven_branch_keeps_radii_on_rebuild_and_rejects_repartition() {
+    let mut doc = Design::default();
+    load(&mut doc, fixture("uneven-tree")).unwrap();
+    let reference = binding(&doc);
+    assert!(reference.contains("/free/linked/1/4/"));
+    let original = doc.step().unwrap();
+
+    // Shift one of the peripheral roofs. The short bridge moves but
+    // its incidence and the saved order of the nine arm radii survive.
+    let mut shifted = saved(&doc);
+    for row in shifted[5]["feature"]["patch"]["net"]
+        .as_array_mut()
+        .unwrap()
+    {
+        for q in row.as_array_mut().unwrap() {
+            q[2] = json!(q[2].as_f64().unwrap() - 0.035);
+        }
+    }
+    load(&mut doc, shifted).unwrap();
+    assert_eq!(binding(&doc), reference);
+    let step = doc.step().unwrap();
+    assert_ne!(step, original);
+    let revision = doc.revision;
+
+    // Same counts and body IDs, different partition and ordering.
+    let mut other = fixture("oblique-tree");
+    other[11]["feature"]["edge_ref"] = json!(reference);
+    assert!(load(&mut doc, other).unwrap_err().contains("Reselect"));
+    let radius =
+        |r: f64| json!({"op":"set","id":12,"field":"/feature/network_radii/edges/8","value":r});
+    let error = apply(&mut doc, radius(80.)).unwrap_err();
+    assert!(
+        error.contains("Edge 600000") && error.contains("Junction"),
+        "{error}"
+    );
+    assert_eq!(doc.revision, revision);
+    assert_eq!(doc.step().unwrap(), step);
+    apply(&mut doc, radius(0.65)).unwrap();
+    assert_eq!(binding(&doc), reference);
+    assert_ne!(doc.step().unwrap(), step);
 }
 
 #[test]

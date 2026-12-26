@@ -1,6 +1,7 @@
 //! Triple points of NURBS height graphs. Solve the three tangent planes
 //! simultaneously and trace each exposed branch in a pencil of sections.
 use super::*;
+mod regions;
 
 const BAD_FORK: &str = "Fork lost a roof contact or reached another wall";
 
@@ -263,6 +264,11 @@ impl Fork {
             let out = unit(cross(sub(y, x), BASIS[2]));
             let mut wall = vec![];
             if a == b {
+                // A connector can turn inward. Its roof fan must still
+                // face the contact on the solved ball after a radius edit.
+                if self.polygonal && dot(sub(x, points[a]), out) <= EPS {
+                    return Err(BAD_FORK.into());
+                }
                 for span in 0..bands {
                     let mut rows = vec![];
                     for k in 0..=12 {
@@ -329,11 +335,31 @@ struct Arm<'a> {
     end: f64,
 }
 impl Arm<'_> {
+    fn radius(&self, t: f64) -> f64 {
+        // Zero end derivatives keep the shared ball tangent at all three arcs.
+        self.r + (self.end - self.r) * t * t * (3. - 2. * t)
+    }
+
+    // Small errors in the poles of a shallow arc can move its center
+    // appreciably. Measure the actual fitted sections between fit nodes.
+    fn radii_fit(&self, patch: &Patch, start: P, span: usize, count: usize) -> bool {
+        // The shell may reverse the longitudinal direction to face outward.
+        let reversed = norm(sub(xyz(patch.net[0][0]), start))
+            > norm(sub(xyz(patch.net.last().unwrap()[0]), start));
+        (1..16).all(|i| {
+            let u = i as f64 / 16.;
+            let t = (span as f64 + u) / count as f64;
+            let [a, b, c] = [0., 0.5, 1.].map(|v| patch.at(if reversed { 1. - u } else { u }, v));
+            let (ab, ac) = (sub(b, a), sub(c, a));
+            let r = norm(ab) * norm(ac) * norm(sub(c, b)) / (2. * norm(cross(ab, ac)));
+            (r - self.radius(t).abs()).abs() < 7.5e-8
+        })
+    }
+
     // Solve the two offsets within the current section. Project each
     // normal into that plane before offsetting its tangent line.
     fn section(&self, t: f64) -> R<Rail> {
-        // Zero end derivatives keep the shared ball tangent at all three arcs.
-        let radius = self.r + (self.end - self.r) * t * t * (3. - 2. * t);
+        let radius = self.radius(t);
         let a = mul(self.axis, 1. - t);
         let b = mul(self.out, t);
         let seed = mix(self.center, self.exit, t);
@@ -381,7 +407,7 @@ impl Arm<'_> {
             last = u;
         }
         let keep = shell.0.len();
-        for count in [1, 2, 4, 8] {
+        'refine: for count in [1, 2, 4, 8] {
             shell.0.truncate(keep);
             let mut error = 0_f64;
             for span in 0..count {
@@ -412,6 +438,16 @@ impl Arm<'_> {
                     rows.push(row);
                 }
                 error = error.max(fit::strip(shell, &rows)?);
+                if self.polygonal && self.r != 0. && error < 1e-8 {
+                    // The fillet is the last strip, after both contact fans.
+                    let Support::Patch(surface) = &shell.0.last().unwrap().support else {
+                        return Err(BAD_FORK.into());
+                    };
+                    let start = xyz(rows[0].last().unwrap().0[0]);
+                    if !self.radii_fit(surface, start, span, count) {
+                        continue 'refine;
+                    }
+                }
             }
             if error < 1e-8 {
                 return Ok(edge);
@@ -477,6 +513,7 @@ fn quadratic_station(face: &Patch, axis: usize, mid: f64) -> bool {
 // Preserve the saved layout codes for X chains (0), Y chains (1)
 // and grids (2). Polygonal cells carry explicit edge adjacency.
 const VORONOI: usize = 3;
+const REGIONS: usize = 4;
 #[derive(Clone)]
 pub(super) struct Linked {
     axis: usize,
@@ -596,7 +633,13 @@ impl Linked {
             }
         }
         nodes.sort_by_key(|&(_, ids)| ids);
-        Self::voronoi(p, &nodes)
+        Self::polygons(p, &nodes, VORONOI, |index| {
+            cell(p, nodes[index].0, &nodes, index)
+        })
+        .or_else(|| {
+            let mut polys = regions::polygons(p, &nodes)?;
+            Self::polygons(p, &nodes, REGIONS, |i| Some(std::mem::take(&mut polys[i])))
+        })
     }
 
     fn partition(p: &Pair, axis: usize, nodes: &[(P, [usize; 3])], cuts: &[f64]) -> Option<Self> {
@@ -690,7 +733,7 @@ impl Linked {
             }
             if left[0] != left[1] {
                 let k = usize::from(i == 2);
-                if axis != VORONOI
+                if axis < VORONOI
                     && !left
                         .iter()
                         .all(|&v| stationary(&parts[a].faces[v], k, parts[a].hi[k]))
@@ -780,13 +823,26 @@ impl Linked {
         }
         for seam_wall in &self.walls {
             let [a, b] = seam_wall.cells;
+            // A polygon can have parallel or collinear cuts. Identify the
+            // wall by its own base segment as well as the outward normal.
+            let fork = self.parts[a].fork.as_ref().unwrap();
+            let i = seam_wall.edges[0];
+            let x = fork.corners[i];
+            let y = fork.corners[(i + 1) % fork.corners.len()];
             let wall = |half: &mut Shell, out: P| -> R<Vec<Rail>> {
                 let wall = half
                     .0
                     .iter()
-                    .position(
-                        |p| matches!(p.support, Support::Plane(n) if norm(sub(n,out)) < 1e-12),
-                    )
+                    .position(|p| {
+                        matches!(p.support, Support::Plane(n) if norm(sub(n,out)) < 1e-12)
+                            && p.edges.iter().any(|e| {
+                                e.len() == 2
+                                    && ((norm(sub(xyz(e[0]), x)) < 1e-9
+                                        && norm(sub(xyz(e[1]), y)) < 1e-9)
+                                        || (norm(sub(xyz(e[0]), y)) < 1e-9
+                                            && norm(sub(xyz(e[1]), x)) < 1e-9))
+                            })
+                    })
                     .ok_or(BAD_FORK)?;
                 Ok(half.0.remove(wall).edges)
             };
@@ -894,16 +950,25 @@ fn split_exits(p: &Pair, poly: &[P]) -> Option<Vec<P>> {
 }
 
 impl Linked {
-    fn voronoi(p: &Pair, nodes: &[(P, [usize; 3])]) -> Option<Self> {
+    fn polygons(
+        p: &Pair,
+        nodes: &[(P, [usize; 3])],
+        layout: usize,
+        mut polygon: impl FnMut(usize) -> Option<Vec<P>>,
+    ) -> Option<Self> {
         let mut parts = vec![];
         let mut walls = vec![];
         let mut pending: Vec<(usize, usize, P, P)> = vec![];
         for (index, &(site, ids)) in nodes.iter().enumerate() {
-            let poly = cell(p, site, nodes, index)?;
+            let poly = polygon(index)?;
             let mut part = p.clone();
             part.faces = ids.map(|i| p.faces[i].clone()).into();
             part.ids = ids.map(|i| p.ids[i]).into();
-            let poly = split_exits(&part, &poly)?;
+            let poly = if layout == VORONOI {
+                split_exits(&part, &poly)?
+            } else {
+                poly
+            };
             for (i, (&a, &b)) in poly.iter().zip(poly.iter().cycle().skip(1)).enumerate() {
                 if norm(sub(a, b)) < EPS {
                     return None;
@@ -952,6 +1017,6 @@ impl Linked {
         if !pending.is_empty() {
             return None;
         }
-        Self::connect(VORONOI, parts, walls)
+        Self::connect(layout, parts, walls)
     }
 }

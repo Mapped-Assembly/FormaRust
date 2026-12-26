@@ -79,6 +79,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "weave",
         "twin-forks",
         "twin-valleys",
+        "obtuse-loop",
+        "uneven-tree",
+        "pentagon-valley",
         "fold-stations",
     ] {
         let export = || -> Result<(), Box<dyn std::error::Error>> {

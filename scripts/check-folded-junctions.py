@@ -49,6 +49,92 @@ def contact(s: Surface, u: float, v: float) -> tuple[gp_Pnt, gp_Vec]:
     return p, a.Crossed(b).Normalized()
 
 
+REGION_BRIDGES = {"obtuse-loop": 3, "uneven-tree": 3, "pentagon-valley": 5}
+
+
+def section_radius(s: Surface, t: float) -> float:
+    """Fit the circle through the two contacts and the middle of a section."""
+    a, b, c = (s.Value(t, v) for v in (0., 0.5, 1.))
+    area = gp_Vec(a, b).Crossed(gp_Vec(a, c)).Magnitude()
+    return a.Distance(b) * b.Distance(c) * c.Distance(a) / (2 * area)
+
+
+def region_radii(name: str, faces: list[Surface], law: dict[str, list[float]]) -> None:
+    """Follow fitted spans from each ball to the wall or the shared section."""
+    strips = [s for s in faces if s.GetType() == GeomAbs_BSplineSurface and s.VDegree() == 2]
+    starts, ends = [], []
+    error = 0.
+    samples = 0
+    while strips:
+        chain = [strips.pop()]
+        for end in (0, 1):
+            while True:
+                tip = chain[-1] if end else chain[0]
+                p = tip.Value(end, .5)
+                near = [s for s in strips if p.Distance(s.Value(1-end, .5)) < 1e-7]
+                if not near:
+                    break
+                s, = near
+                strips.remove(s)
+                chain.insert(len(chain) if end else 0, s)
+        # All fixture radii are distinct. Check their multiplicities below
+        # so we cannot silently lose an exterior arm or a bridge half.
+        start, end_radius = section_radius(chain[0], 0.), section_radius(chain[-1], 1.)
+        a = min(law["vertices"], key=lambda r: abs(r-start))
+        b = min(law["edges"], key=lambda r: abs(r-end_radius))
+        starts.append(a)
+        ends.append(b)
+        for i, s in enumerate(chain):
+            for u in np.linspace(0., 1., 17):
+                t = (i+u)/len(chain)
+                expected = a+(b-a)*t*t*(3-2*t)
+                error = max(error, abs(section_radius(s, u)-expected))
+                samples += 1
+    print("Section samples and maximum radius error", samples, error)
+    assert sorted(starts) == sorted(law["vertices"]*3)
+    assert sorted(ends) == sorted(law["edges"]+law["edges"][-REGION_BRIDGES[name]:])
+    assert error < 1e-7, (name, error)
+
+
+def region_contacts(name: str, faces: list[Surface]) -> None:
+    """Compare both ends of every section to the original quadratic envelope."""
+    nodes = json.loads((FIXTURES / f"{name}.json").read_text())["nodes"]
+    nets = [np.asarray(n["feature"]["patch"]["net"]) for n in nodes
+            if n["feature"]["kind"] == "nurbs"]
+    sign = -1 if name == "pentagon-valley" else 1
+    # Each fixture has z = a + bx + cy + k(x² + y²) over centered stock.
+    # Read the independent linear coefficients from the corner poles.
+    k = .0004 if name == "obtuse-loop" else .0003
+    roofs = []
+    for net in nets:
+        size = net[2, 2, 0]
+        dx = (net[2, 0, 2]-net[0, 0, 2])/(2*size)
+        dy = (net[0, 2, 2]-net[0, 0, 2])/(2*size)
+        base = net[0, 0, 2]+size*(dx+dy)-2*k*size**2
+        for row in net:
+            for x, y, z, weight in row:
+                # The middle Bernstein coefficient of x² is -size².
+                h = base+dx*x+dy*y+k*(2*(x*x+y*y)-2*size**2)
+                assert abs(z-h) < 1e-8 and weight == 1
+        roofs.append((base, dx, dy))
+    gap = sine = 0.
+    samples = 0
+    for s in faces:
+        if s.GetType() != GeomAbs_BSplineSurface or s.VDegree() != 2:
+            continue
+        for u in np.linspace(0., 1., 9):
+            for v in (0., 1.):
+                pt, normal = contact(s, u, v)
+                x, y, z = pt.Coord()
+                base, dx, dy = max(roofs, key=lambda r: sign*(r[0]+x*r[1]+y*r[2]))
+                gap = max(gap, abs(z-(base+dx*x+dy*y+k*(x*x+y*y))))
+                expected = gp_Vec(-dx-2*k*x, -dy-2*k*y, 1).Normalized()
+                sine = max(sine, normal.Crossed(expected).Magnitude())
+                samples += 1
+    print("Roof contacts, height error and tangent sine", samples, gap, sine)
+    assert samples > 0 and max(gap, sine) < 2e-6
+
+
 def bridge(name: str, faces: list[Surface]) -> None:
     """Measure each shared section, junction ball and exterior arm radius."""
     balls = sorted(s.Sphere().Radius() for s in faces if s.GetType() == GeomAbs_Sphere)
@@ -57,11 +143,7 @@ def bridge(name: str, faces: list[Surface]) -> None:
     assert np.allclose(balls, sorted(law["vertices"]), atol=1e-7, rtol=0)
     ends = [(s, t) for s in faces if s.GetType() == GeomAbs_BSplineSurface
             and s.VDegree() == 2 for t in (0., 1.)]
-    radii = []
-    for s, t in ends:
-        a, b, c = (s.Value(t, v) for v in (0., 0.5, 1.))
-        area = gp_Vec(a, b).Crossed(gp_Vec(a, c)).Magnitude()
-        radii.append(a.Distance(b) * b.Distance(c) * c.Distance(a) / (2 * area))
+    radii = [section_radius(s, t) for s, t in ends]
     for expected in law["edges"]:
         assert min(abs(x - expected) for x in radii) < 1e-7
     if name == "cubic-fork":
@@ -82,10 +164,14 @@ def bridge(name: str, faces: list[Surface]) -> None:
             assert all(abs(s.Value(t, v).Coord(axis)) < 1e-7 for v in (0., .5, 1.))
         check_splice(*joined)
         return
-    if name in {"oblique-loop", "oblique-tree", "oblique-double-exit"}:
+    if name in REGION_BRIDGES:
+        region_contacts(name, faces)
+        region_radii(name, faces, law)
+    if name in REGION_BRIDGES or name in {"oblique-loop", "oblique-tree", "oblique-double-exit"}:
         # Unique design radii identify each pair without assuming a
         # coordinate plane. Both transverse chords must be oblique.
-        for expected in law["edges"][-3:]:
+        count = REGION_BRIDGES.get(name, 3)
+        for expected in law["edges"][-count:]:
             joined = [(s, t) for (s, t), radius in zip(ends, radii, strict=True)
                       if abs(radius - expected) < 1e-7]
             assert len(joined) == 2
@@ -177,7 +263,7 @@ if __name__ == "__main__":
         "cubic-fork", "skew-notch", "skew-plinth", "twin-forks", "twin-valleys",
         "return-fold", "warped-fold", "multispan-fold", "smooth-fold",
         "linked-forks", "bowed-bridge", "fork-chain", "fork-ladder",
-        "oblique-loop", "oblique-tree", "oblique-double-exit",
+        "oblique-loop", "oblique-tree", "oblique-double-exit", *REGION_BRIDGES,
     ]:
         print(case, flush=True)
         surfaces = read(Path(sys.argv[1]) / f"{case}.step")
