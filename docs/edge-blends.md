@@ -352,6 +352,29 @@ knot spaces and separable rational height functions, with corresponding
 roofs differing by the same transverse lift. The independent check
 integrates the two circular sections and samples both partial derivatives.
 
+Grid chains use the local transverse axis and position along that axis.
+Each reference records the upper or lower envelope, cell counts, and
+exposed roof IDs in rows from low to high Y, with X increasing in each
+row. Regrouping the same Boolean operands by the other axis can change
+all numeric handles while leaving those references intact. Reopen and
+save a legacy grid on its original layout before regrouping it. A lost
+crossing or changed cell owner requires reselection.
+
+The `grid-repeat` union has height
+`20 + .015 |x² − 64| + .01 |y² − 36|` before rounding. At x = −8 and
++8 mm use R1.5 and R2. At y = −6 and +6 mm use R2.5 and R3. Regroup
+(1, 2) and (4, 5) as (1, 4) and (2, 5). The four handles move from
+600000–600003 to 600002, 600003, 600000 and 600001 in feature order.
+Require identical STEP bytes after regrouping and reopening. The
+independent check solves the two offset contacts on each half-axis,
+integrates the resulting sections and checks the heights, normals
+and radii on the exported solid within 1e-7.
+
+```bash
+cargo test --locked -p forma-core grid_chains
+python -I scripts/verify-blends.py target/Blends.html target/blends178 --cases cross-valley cross-crest grid-repeat
+```
+
 The terrace case unites an L-shaped extrusion and a taller block.
 The resulting graph contains a vertical inside edge and a horizontal
 one. The solver uses oriented incident panels to distinguish reflex

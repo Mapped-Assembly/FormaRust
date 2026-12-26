@@ -19,6 +19,8 @@ pub(super) struct Profile {
     spans: Vec<Vec<Station>>,
     // Ordered by the face retained to the left and right of the trim.
     sources: Option<[Id; 2]>,
+    // Only unrounded rails can supply the original roofs to a later grid.
+    pub(super) grid_input: Option<Box<free::Pair>>,
 }
 impl Profile {
     fn read_axis(s: &Patch, axis: usize) -> Option<Self> {
@@ -81,6 +83,7 @@ impl Profile {
             axis,
             spans,
             sources: None,
+            grid_input: None,
         })
     }
     pub fn read(s: &Patch) -> Option<Self> {

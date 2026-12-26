@@ -20,7 +20,7 @@ RENUMBERED = {
     "rim-flush": "rim-stepped",
     "seam-hidden": "seam-exposed",
 }
-CASES = ("branch-straight", "branch-bent",
+CASES = ("branch-straight", "branch-bent", "grid-repeat",
          "rim-flush", "rim-stepped", "seam-hidden", "seam-exposed",
          "inside-upright", "inside-shifted", "shifted-chain", "tilted-chain", "mirrored-chain", "tilted-center",
          "chain-3deg", "chain-8deg", "chain-10deg", "chain-11deg", "chain-12deg",
@@ -405,6 +405,40 @@ def exercise(html: Path, native: Path, cases: tuple[str, ...] = CASES, *,
                     assert download("step", "redo.step").read_bytes() == recovered
                     row["rejected_edits"] = len(invalid)
                     row["recovered_undo_redo"] = True
+            if name in ("cross-valley", "cross-crest", "grid-repeat"):
+                phase("regroup crossing roofs by the other axis")
+                changed = json.loads(saved.read_text())
+                nodes = changed["nodes"]
+                nodes[1], nodes[3] = nodes[3], nodes[1]
+                nodes[2]["feature"]["right"] = 4
+                nodes[5]["feature"]["left"] = 2
+                moved = Path(tmp) / f"regrouped-{name}.json"
+                moved.write_text(json.dumps(changed))
+                load(moved)
+                rebound = download("save", f"rebound-{name}.json")
+                assert refs(rebound) == refs(saved)
+                after = json.loads(rebound.read_text())["nodes"]
+                count = len(nodes)-7
+                for i, node in enumerate(nodes[7:]):
+                    handle = 600000+(i+count//2)%count
+                    assert after[7+i]["feature"] == dict(node["feature"], corner=handle)
+                assert download("step", "regrouped.step").read_bytes() == step
+                load(rebound)
+                assert download("step", "reopened-grid.step").read_bytes() == step
+                row["regrouped_chains"] = count
+                if name == "grid-repeat":
+                    phase("reject lost grid crossings")
+                    merged = json.loads((ROOT / "cross-valley.json").read_text())
+                    merged["nodes"][7] = nodes[7]
+                    path = Path(tmp) / "merged-grid.json"
+                    path.write_text(json.dumps(merged))
+                    rev = page.inner_text("#wb-rev")
+                    page.set_input_files("#wb-file", path)
+                    page.locator("#wb-status.bad").wait_for(timeout=5000)
+                    assert "Reselect" in page.inner_text("#wb-status.bad")
+                    assert page.inner_text("#wb-rev") == rev
+                    assert download("step", "retained-grid.step").read_bytes() == step
+                    row["merged_grid_rejected"] = True
             if name in ("branch-straight", "branch-bent"):
                 phase("change crossing geometry with four saved fillets")
                 other = "branch-bent" if name == "branch-straight" else "branch-straight"

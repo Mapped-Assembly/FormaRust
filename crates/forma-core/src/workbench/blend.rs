@@ -547,7 +547,12 @@ impl Shell {
         )
     }
 }
-pub(super) fn cross_roofs(a: &Body, b: &Body, mode: Mode) -> Option<R<(Mesh, (Skin, Solid))>> {
+pub(super) fn cross_roofs(
+    a: &Body,
+    b: &Body,
+    mode: Mode,
+    grid_input: bool,
+) -> Option<R<(Mesh, (Skin, Solid))>> {
     let (Skin::Roof(x), s) = a.patch.as_ref()? else {
         return None;
     };
@@ -557,7 +562,10 @@ pub(super) fn cross_roofs(a: &Body, b: &Body, mode: Mode) -> Option<R<(Mesh, (Sk
     if mode == Mode::Cut || s.origin != t.origin || s.axes != t.axes {
         return None;
     }
-    let profile = rail::Profile::cross(x, y, a.id, b.id, mode)?;
+    let mut profile = rail::Profile::cross(x, y, a.id, b.id, mode)?;
+    if grid_input {
+        profile.grid_input = free::Pair::read(a, b, mode).map(|(pair, _)| Box::new(pair));
+    }
     Some(Chain::Rails(profile, Laws::new()).build(s))
 }
 pub(super) fn special(index: usize) -> bool {
