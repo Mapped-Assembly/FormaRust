@@ -319,6 +319,9 @@ fn references_body(node: &Node, id: Id) -> bool {
         }
 }
 fn build(nodes: &[Node]) -> R<Scene> {
+    build_scene(nodes, None)
+}
+fn build_scene(nodes: &[Node], mut snapshot: Option<&mut drag::Snapshot>) -> R<Scene> {
     if nodes.len() > 96 {
         return Err("Maximum 96 features".into());
     }
@@ -851,6 +854,11 @@ fn build(nodes: &[Node]) -> R<Scene> {
         {
             support = support.or_else(|| blend::SupportSet::network(&mesh));
         }
+        if index + 1 == nodes.len() && matches!(patch, Some((spline::Skin::Blend(_), _))) {
+            if let Some(cache) = snapshot.as_deref_mut() {
+                cache.capture_fillet(nodes, node, &mesh);
+            }
+        }
         let input = frame;
         let anchor = mesh[0][0];
         frame = place(&mut mesh, node.pose, &bodies, frame)?;
@@ -1096,6 +1104,8 @@ enum Action {
     Move {
         #[serde(default)]
         incremental: bool,
+        #[serde(default)]
+        rigid: bool,
         id: Id,
         x: f64,
         y: f64,
@@ -1169,7 +1179,10 @@ impl Design {
     /// Execute a JSON command without committing when preview is set.
     /// A move preview can return a translation relative to the committed
     /// revision instead of a full scene. Move commits opting into `incremental`
-    /// may return a replacement body and clashes in `patch` instead of `scene`.
+    /// may return `patch` with clashes and a replacement body. Passing
+    /// `rigid: true` as well allows a rigid update instead of a body.
+    /// Apply rigid.delta to the base mesh (provided once if
+    /// the loaded pose was offset), never to previously translated points.
     pub fn edit(&mut self, revision: u32, request: &str, preview: bool) -> R<String> {
         if revision != self.revision {
             return Err("Stale edit. Review the current design.".into());
@@ -1212,12 +1225,13 @@ impl Design {
                 x,
                 y,
                 incremental,
+                rigid,
             } => {
                 let pose = &mut next[find(id)?].pose;
                 pose.x = x;
                 pose.y = y;
                 if incremental && !preview {
-                    if let Some(patch) = self.drag.rebuild(&next, id)? {
+                    if let Some(patch) = self.drag.rebuild(&next, id, rigid)? {
                         self.record(next, false, false);
                         return Ok(json!({"nodes": self.nodes, "revision": self.revision,
                             "undo": true, "redo": false, "patch": patch})
@@ -1271,7 +1285,8 @@ impl Design {
             Action::Redo => next = self.redo.last().ok_or("Nothing to redo")?.clone(),
         }
         finish::validate(&next)?;
-        let mut scene = build(&next)?;
+        let mut drag = (!preview).then(drag::Snapshot::default);
+        let mut scene = build_scene(&next, drag.as_mut())?;
         finish::check_owners(&next, &scene)?;
         for node in &mut next {
             if let Kind::Fillet {
@@ -1299,7 +1314,9 @@ impl Design {
         }
         // Capture the collision bounds before display remeshing. Install
         // them only if all remaining checks succeed.
-        let drag = (!preview).then(|| drag::Snapshot::capture(&scene));
+        if let Some(snapshot) = &mut drag {
+            snapshot.capture(&scene);
+        }
         // Remesh only after all placements, dependent features, and solver
         // constraints used the canonical geometry. STEP rebuilds independently.
         let mut shown: usize = scene.surfaces.iter().map(|s| s.mesh.len()).sum();

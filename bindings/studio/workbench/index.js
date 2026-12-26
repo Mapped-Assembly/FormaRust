@@ -78,6 +78,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
   const ink = $('ink'),
     view = viewport($('view'), ink);
   let state,
+    blendSource,
     selected,
     plan = false,
     tool = '',
@@ -138,11 +139,17 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
   }
   function edit(cmd, preview = false, rev = state?.revision || 0) {
     const result = JSON.parse(doc.edit(rev, JSON.stringify(cmd), preview));
+    // Only a rigid move of this terminal fillet guarantees that its entire
+    // input history is unchanged. Discard the inspector data on other edits.
+    if (!preview && result.patch?.rigid?.id !== blendSource?.fillet) blendSource = null;
     if (!result.patch) return result;
-    // Rust rebuilt the moved body at this revision. Keep the other mesh
-    // arrays intact so their existing GPU buffers survive the commit.
-    const { patch: { body, clashes }, ...next } = result;
-    const bodies = state.scene.bodies.map(b => b.id === body.id ? body : b);
+    // A rigid commit sets an absolute XY offset on the unshifted mesh.
+    // Rust can supply that mesh once when reopening an already moved part.
+    const { patch: { body, rigid, clashes }, ...next } = result;
+    const bodies = state.scene.bodies.map(b => {
+      if (rigid?.id === b.id) return { ...b, ...rigid };
+      return body?.id === b.id ? body : b;
+    });
     return { ...next, scene: { ...state.scene, bodies, clashes } };
   }
   function commit(cmd, id = selected, fit = false, rev = state?.revision || 0) {
@@ -695,7 +702,14 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
         let solid = state.scene.bodies.find((b) => b.id === id);
         if (!solid && !operation) {
           try {
-            solid = edit({ op: 'load', nodes: earlier }, true).scene.bodies.find((b) => b.id === id);
+            if (blendSource?.fillet === node.id && blendSource.id === id) {
+              solid = blendSource;
+            } else {
+              solid = edit({ op: 'load', nodes: earlier }, true).scene.bodies.find((b) => b.id === id);
+              // Keep only selector metadata, never the consumed parent's mesh.
+              if (solid) blendSource = { fillet: node.id, id,
+                blend_refs: solid.blend_refs, linked_radii: solid.linked_radii };
+            }
           } catch (e) { fail(e); }
         }
         linkedRadii = solid?.linked_radii;
@@ -1409,10 +1423,12 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
   }
   // Resolve only against the committed scene, never the preceding preview.
   // Reuse each mesh array so the viewport keeps its existing GPU buffers.
-  function translatedScene({ id, delta, bounds, clashes }) {
+  function translatedScene({ id, delta, bounds, clashes }, cmd) {
     const shift = p => p.map((x, i) => x + delta[i]);
     const bodies = state.scene.bodies.map(body => body.id !== id ? body : {
-      ...body, bounds, delta,
+      // Ordinary previews are relative to the committed mesh. Once a rigid
+      // patch has installed a base mesh, preview from that same origin.
+      ...body, bounds, delta: body.delta ? [cmd.x, cmd.y, 0] : delta,
       blend_edges: body.blend_edges.map(([key, a, b]) => [key, shift(a), shift(b)]),
     });
     return { ...state.scene, bodies, clashes };
@@ -1437,7 +1453,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
     const cmd = { op: 'move', id: move.node.id, x: px, y: py };
     try {
       const candidate = edit(cmd, true, move.revision);
-      draw(candidate.translation ? translatedScene(candidate.translation) : candidate.scene);
+      draw(candidate.translation ? translatedScene(candidate.translation, cmd) : candidate.scene);
       move.cmd = cmd;
       note('Offset X ' + round(px) + ' · Y ' + round(py));
     } catch (error) {
@@ -1510,7 +1526,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
     if (prev.node) {
       if (prev.cmd && prev.revision === state.revision) {
         // A successful commit already draws via update(). Restore the scene on failure.
-        if (!commit({ ...prev.cmd, incremental: true }, prev.node.id, false, prev.revision)) draw();
+        if (!commit({ ...prev.cmd, incremental: true, rigid: true }, prev.node.id, false, prev.revision)) draw();
       }
     } else if (prev.travel < 4 && !pickBlend(prev.x, prev.y) && prev.id) select(prev.id);
   };
