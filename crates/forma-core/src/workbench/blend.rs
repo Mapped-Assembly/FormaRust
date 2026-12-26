@@ -213,6 +213,7 @@ impl Chain {
 pub(super) struct Picks {
     pub segments: Vec<(usize, P, P)>,
     pub keys: BTreeMap<usize, String>,
+    pub legacy: BTreeMap<usize, String>,
 }
 impl Picks {
     fn push(&mut self, id: usize, key: String, pts: &[P]) {
@@ -286,6 +287,7 @@ impl Picks {
                             }
                         }
                         picks.keys.retain(|key, _| !chain.laws().contains_key(key));
+                        picks.legacy.retain(|id, _| picks.keys.contains_key(id));
                         picks
                             .segments
                             .retain(|(key, _, _)| picks.keys.contains_key(key));
@@ -340,6 +342,17 @@ pub(super) fn resolve(body: &Body, index: usize, saved: Option<&str>) -> R<(usiz
                 old.stock_edges(stock, None);
             }
             current(find(&old.keys, s)?)?
+        }
+        // Match the complete old contour or trim key before upgrading.
+        // Consumed members have already been removed from both maps.
+        Some(s)
+            if !body.legacy_blend_refs.is_empty()
+                && body
+                    .legacy_blend_refs
+                    .values()
+                    .any(|v| format!("{}/{v}", body.id) == s) =>
+        {
+            current(find(&body.legacy_blend_refs, s)?)?
         }
         Some(s) => s.to_string(),
         None => current(index)?,

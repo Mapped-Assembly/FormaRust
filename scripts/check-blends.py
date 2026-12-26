@@ -21,7 +21,7 @@ from OCP.TopoDS import TopoDS
 from OCP.gp import gp_Pnt, gp_Vec
 
 INSIDE_WALL = {"inside-upright": 14., "inside-shifted": 16.}
-CASES = (*INSIDE_WALL, "rational-fork", "fork", "notch", "plinth", "cross-crest", "cross-valley", "terrace", "duo", "boss", "variable", "bore", "junction", "corner", "rail",
+CASES = ("rim-flush", "rim-stepped", "seam-hidden", "seam-exposed", *INSIDE_WALL, "rational-fork", "fork", "notch", "plinth", "cross-crest", "cross-valley", "terrace", "duo", "boss", "variable", "bore", "junction", "corner", "rail",
          "oblique", "ring-chain", "rail-chain", "ridge", "valley",
          "network", "mixed", "pyramid", "tapered-l", "three-roofs", "crown", "trough", "tee", "cross", "passage",
          "equal-tee", "equal-cross", "angled-tee", "reentrant", "asymmetric", "loop", "split",
@@ -294,6 +294,25 @@ def rounded_l_volume(asymmetric: bool) -> float:
     perimeter = 2*(44+32)-(2-math.pi/2)*sum(axial)
     # The inward parallel area is A-P*d+pi*d² while the contour stays simple.
     return 16*area-sum(perimeter*r**2*(1-math.pi/4)-math.pi*r**3*(5/3-math.pi/2) for r in rims)
+
+
+def isolated_seam_volume(exposed: bool) -> float:
+    """Integrate a symmetric round between two paraboloids and an optional side strip."""
+    total = 0.
+    for t, w in quadrature():
+        x, r = 40*t-20, 2+t
+        base = 20+.0025*x*x
+        # The rolling centre lies on y=0. Solve its normal contact on y>0.
+        a = 0.
+        for _ in range(16):
+            slope = .45+.005*a
+            a = r*slope/math.hypot(1, slope)
+        z = base+.45*a+.0025*a*a+r/math.hypot(1, slope)
+        area = base*(20-a)+.225*(400-a*a)+.0025*(8000-a**3)/3
+        area += a*sum(weight*(z-math.sqrt(r*r-(a*u)**2)) for u, weight in quadrature())
+        # The exposed third surface rises linearly above the first for y < -12.
+        total += 40*w*(2*area + (.2*8**2/2 if exposed else 0.))
+    return total
 
 
 def three_roof_volume() -> float:
@@ -950,6 +969,8 @@ def volume(name: str) -> float:
         return angled_volume(math.pi/3)
     if name in ("equal-tee", "equal-cross"):
         return branch_volume(12., 12., 2 if name == "equal-cross" else 1)
+    if name in ("seam-hidden", "seam-exposed"):
+        return isolated_seam_volume(name == "seam-exposed")
     if name == "three-roofs":
         return three_roof_volume()
     if name in ISLANDS:
@@ -973,6 +994,10 @@ def volume(name: str) -> float:
         return total - branch_volume(10, 3, 1) if name == "passage" else total
     area = 1 - math.pi / 4
     moment = 5 / 6 - math.pi / 4
+    if name in ("rim-flush", "rim-stepped"):
+        upper = 20 if name == "rim-flush" else 14
+        stock = 20**2*12 + upper**2*10 - 8**2*22
+        return math.pi*(stock - 2*(8*area*2**2 + moment*2**3))
     if name == "oblique":
         angle = math.radians(65)
         # Parallel strips overlap by t²/sin(angle). At height H-r+z
@@ -1475,6 +1500,21 @@ def check(path: Path, name: str) -> dict[str, Any]:
                     else:
                         tangency.append(abs(normal.Z()))
         assert len(uprights) == 6
+    elif name in ("seam-hidden", "seam-exposed"):
+        for s in splines:
+            if s.VDegree() != 2:
+                continue
+            for i in range(17):
+                a, b, c = [s.Value(i/16, v) for v in (0., .5, 1.)]
+                assert abs(b.Y()) < TOL
+                errors.append(abs(section_radius(a, b, c)-(2+(b.X()+20)/40)))
+                for v in (0., 1.):
+                    pt, normal = sample(s, i/16, v)
+                    x, y, z = pt.Coord()
+                    assert abs(z-(20+.0025*(x*x+y*y)+.45*abs(y))) < TOL
+                    dy = .005*y+math.copysign(.45, y)
+                    tangency.append(normal.Crossed(gp_Vec(-.005*x, -dy, 1).Normalized()).Magnitude())
+        assert errors and tangency
     elif name == "three-roofs":
         seen = set()
         for s in splines:
@@ -1677,6 +1717,8 @@ def check(path: Path, name: str) -> dict[str, Any]:
                     rho = math.hypot(x, y)
                     r = 5-2*x/rho if name == "variable" else 3
                     base = 12
+                    if name in ("rim-flush", "rim-stepped"):
+                        base, r = 22, 2
                     if name == "ring-chain":
                         outer = rho > 14
                         if outer:

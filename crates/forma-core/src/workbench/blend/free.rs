@@ -209,19 +209,39 @@ impl Pair {
                 Sweep::Radial => format!("loop-{}-{i}", self.paths.len()),
             };
             let pts = path.iter().map(|&p| s.world(p)).collect::<Vec<_>>();
-            picks.push(
-                FREE + i,
-                if self.faces.len() == 2 {
-                    format!("free/{role}/{}/{}", self.ids[0], self.ids[1])
-                } else {
-                    format!(
-                        "free/{role}/{}/{}",
-                        self.ids[self.owners[i]],
-                        self.ids[self.owners[i + 1]]
-                    )
-                },
-                &pts,
+            let old = if self.faces.len() == 2 {
+                [self.ids[0], self.ids[1]]
+            } else {
+                [self.ids[self.owners[i]], self.ids[self.owners[i + 1]]]
+            };
+            let legacy = format!("free/{role}/{}/{}", old[0], old[1]);
+            if !self.fans.is_empty() {
+                // Detached islands use geometric fan order, not ray intervals.
+                picks.push(FREE + i, legacy, &pts);
+                continue;
+            }
+            // Count both orientations of this support pair. An unrelated
+            // seam may appear before it, but a split of this pair must fail.
+            let (a, b) = (self.owners[i], self.owners[i + 1]);
+            let mut rank = 0;
+            let mut count = 0;
+            for (j, pair) in self.owners.windows(2).enumerate() {
+                if pair == [a, b] || pair == [b, a] {
+                    count += 1;
+                    rank += usize::from(j < i);
+                }
+            }
+            let sweep = match self.sweep {
+                Sweep::Linear(k) => format!("span-{k}"),
+                Sweep::Radial => "loop".into(),
+            };
+            let side = if self.sign > 0. { "upper" } else { "lower" };
+            let key = format!(
+                "free/{sweep}-{side}-{count}-{rank}/{}/{}",
+                self.ids[a], self.ids[b]
             );
+            picks.legacy.insert(FREE + i, legacy);
+            picks.push(FREE + i, key, &pts);
         }
     }
     pub(super) fn is_fork(&self) -> bool {

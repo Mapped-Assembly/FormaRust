@@ -4,6 +4,7 @@ use super::*;
 pub(super) struct Profile {
     center: P,
     points: Vec<P>,
+    outer_len: usize,
 }
 fn radial(r: f64, z: f64) -> P {
     [r, 0., z]
@@ -54,10 +55,12 @@ impl Profile {
                 path.push(radial(x, l.hi));
             }
         }
+        let outer_len = outer.len();
         outer.extend(inner.into_iter().rev());
         Some(Self {
             center,
             points: outer,
+            outer_len,
         })
     }
     fn point(&self, i: usize) -> P {
@@ -107,6 +110,11 @@ impl Profile {
                 }
             })
             .collect();
+        // Include both cap directions, but only the steps on this wall.
+        // Walk the outside upwards and the bore downwards. The leading
+        // cap also distinguishes these keys from old full contours.
+        let outside = format!(">{}", &shape[..self.outer_len]);
+        let bore = &shape[self.outer_len - 1..];
         for (i, &p) in self.points.iter().enumerate() {
             if p[0] < EPS {
                 continue;
@@ -117,7 +125,13 @@ impl Profile {
                     stock.world(self.world(p, [c, s, 0.]))
                 })
                 .collect();
-            list.push(RIM + i, format!("rim/{shape}/{i}"), &path)
+            let (wall, station) = if i < self.outer_len {
+                (outside.as_str(), i + 1)
+            } else {
+                (bore, i + 1 - self.outer_len)
+            };
+            list.legacy.insert(RIM + i, format!("rim/{shape}/{i}"));
+            list.push(RIM + i, format!("rim/{wall}/{station}"), &path)
         }
     }
     fn check(&self, i: usize, radii: [f64; 2]) -> R<()> {
