@@ -1,3 +1,5 @@
+import { softwareRenderer } from './software.js';
+
 // Orthographic viewport. Only Rust supplies committed vertices and contact results.
 const distance2 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const dot = (a, b) => a.reduce((s, x, i) => s + x * b[i], 0);
@@ -5,9 +7,9 @@ const sub = (a, b) => a.map((x, i) => x - b[i]);
 const cross = ([a, b, c], [x, y, z]) => [b * z - c * y, c * x - a * z, a * y - b * x];
 const len = (a) => Math.hypot(...a);
 const visible = (scene) => scene.bodies.concat(scene.surfaces || []);
-export function viewport(canvas, overlay) {
+function initGL(canvas) {
   const gl = canvas.getContext('webgl2', { alpha: true, antialias: true });
-  if (!gl) throw Error('WebGL2 required');
+  if (!gl) return null;
   const prog = gl.createProgram();
   function shader(kind, code) {
     const s = gl.createShader(kind);
@@ -32,6 +34,7 @@ export function viewport(canvas, overlay) {
  void main(){color=vec4(rgb,1.);}`,
   );
   gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(prog));
   gl.useProgram(prog);
   gl.enable(gl.DEPTH_TEST);
   const buf = gl.createBuffer();
@@ -40,7 +43,31 @@ export function viewport(canvas, overlay) {
     gl.enableVertexAttribArray(i);
     gl.vertexAttribPointer(i, 3, gl.FLOAT, false, 24, 12 * i);
   }
+  return gl;
+}
+
+export function viewport(canvas, overlay) {
   const pen = overlay.getContext('2d');
+  const rasterize = softwareRenderer(pen);
+  let gl = null, lastDraw;
+  try {
+    gl = initGL(canvas);
+  } catch (error) {
+    console.warn('Workbench using software rendering', error);
+  }
+  function fallback() {
+    gl = null;
+    canvas.style.visibility = 'hidden';
+    overlay.dataset.renderer = 'software';
+    if (lastDraw) draw(...lastDraw);
+    lastDraw = null;
+  }
+  if (gl) {
+    canvas.style.visibility = '';
+    overlay.dataset.renderer = 'webgl2';
+    canvas.addEventListener('webglcontextlost', fallback, { once: true });
+  } else fallback();
+
   let az,
     el,
     cx,
@@ -79,7 +106,7 @@ export function viewport(canvas, overlay) {
         c.height = Math.round(h * d);
       }
     }
-    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl?.viewport(0, 0, canvas.width, canvas.height);
     pen.setTransform(d, 0, 0, d, 0, 0);
   }
   function fit(scene, sketch = false) {
@@ -156,9 +183,10 @@ export function viewport(canvas, overlay) {
     pen.fill();
   }
   function draw(scene, selected, sketch, draft, step, feature) {
+    if (gl) lastDraw = [scene, selected, sketch, draft, step, feature];
     size();
     pen.clearRect(0, 0, w, h);
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl?.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     faces = [];
     paths = [];
     u = [Math.cos(az), Math.sin(az), 0];
@@ -289,8 +317,10 @@ export function viewport(canvas, overlay) {
         }
       }
     });
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.DYNAMIC_DRAW);
-    gl.drawArrays(gl.TRIANGLES, 0, verts.length / 6);
+    if (gl) {
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.DYNAMIC_DRAW);
+      gl.drawArrays(gl.TRIANGLES, 0, verts.length / 6);
+    } else rasterize(verts);
     // Probes stay visible through the support surface.
     for (const { id, points } of scene.paths || []) {
       const color = id === selected ? '#ffd591' : '#ff973b';
@@ -336,7 +366,9 @@ export function viewport(canvas, overlay) {
       return Math.abs(Math.sin(el)) < 0.04;
     },
     destroy() {
-      gl.getExtension('WEBGL_lose_context')?.loseContext();
+      canvas.removeEventListener('webglcontextlost', fallback);
+      lastDraw = null;
+      gl?.getExtension('WEBGL_lose_context')?.loseContext();
     },
   };
 }
