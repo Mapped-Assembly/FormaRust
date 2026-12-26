@@ -551,12 +551,22 @@ common datum unchanged. Keep the 40 mm square stock fixed.
 | Design | Angle | Shift (mm) | Expected sites | STEP faces |
 |---|---:|---:|---|---:|
 | `shifted-chain` | 2° | 0.25 | 4, 4, 3, 3 | 238 |
+| `chain-3deg` | 3° | 0.25 | 4, 4, 3, 3 | 272 |
 | `tilted-center` | 5° | 0 | 4, 4, 3, 3 | 304 |
 | `tilted-chain` | 5° | 0.25 | 4, 4, 3, 3 | 304 |
+| `chain-8deg` | 8° | 0.25 | 4, 4, 3, 3 | 306 |
+| `chain-10deg` | 10° | 0.25 | 4, 4, 3, 3 | 308 |
 | `mirrored-chain` | −5° | 0.25 | 4, 4, 3, 3 | 304 |
 
 If a straight fan to a stock corner folds across its trim, the solver
 tries one interior anchor and closes the gap with triangular patches.
+At 3° the first sampled chord misses a reversal. Check the intersection
+tangent at the junction as well. At 8° and 10° two adjacent fans can
+share an anchor. Close their wall with one triangle to avoid collapsed
+edges. At 10° the midpoint of a neighboring wall interval can still be
+on the wrong side of the tangent. Use the midpoint of the remaining
+interval after clipping, then recheck every strip during fitting.
+
 Only an exterior polygon edge can use the direction towards its solved
 exit to qualify a shallow crossing. Internal splices retain the original
 alignment requirement. These tests do not cover arbitrary rotations.

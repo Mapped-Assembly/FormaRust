@@ -1357,6 +1357,22 @@ fn polynomial_fans_keep_unit_weights_beside_a_rational_fillet() {
 }
 
 #[test]
+fn rotated_chains_reopen_across_tangent_and_shared_anchor_cases() {
+    // The first strip turns back at 3 degrees. At 8 and 10 degrees
+    // both corners of a wall use the same interior anchor.
+    for name in ["chain-3deg", "chain-8deg", "chain-10deg"] {
+        let mut doc = Design::default();
+        load(&mut doc, fixture(name)).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let key = binding(&doc);
+        let step = doc.step().unwrap();
+        let mut reopened = Design::default();
+        load(&mut reopened, saved(&doc)).unwrap();
+        assert_eq!(binding(&reopened), key, "{name}");
+        assert!(reopened.step().unwrap() == step, "{name}");
+    }
+}
+
+#[test]
 fn tilted_chain_keeps_its_pick_until_the_wall_crossings_change() {
     let mut doc = Design::default();
     load(&mut doc, fixture("tilted-center")).unwrap();

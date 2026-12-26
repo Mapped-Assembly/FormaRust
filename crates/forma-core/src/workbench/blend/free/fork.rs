@@ -339,6 +339,15 @@ impl Fork {
                 continue;
             }
             let path = paths.next().ok_or(BAD_FORK)?;
+            // A coarse first chord can hide a reversal right at the site.
+            // Orient the exact intersection tangent along the outgoing path.
+            let mut tangent = cross(
+                Roof(&p.faces[self.owners[i]]).jet(self.node)?.1,
+                Roof(&p.faces[self.owners[j]]).jet(self.node)?.1,
+            );
+            if dot(tangent, sub(path[1], self.node)) < 0. {
+                tangent = mul(tangent, -1.);
+            }
             for (k, sign, other) in [(i, -1., (i + n - 1) % n), (j, 1., j)] {
                 let corner = self.corners[k];
                 if !(0..2)
@@ -346,18 +355,30 @@ impl Fork {
                 {
                     continue;
                 }
-                if path
-                    .windows(2)
-                    .any(|w| sign * cross(sub(w[1], w[0]), sub(corner, w[0]))[2] <= 0.)
+                let clearance = |q| sign * cross(tangent, sub(q, self.node))[2];
+                if clearance(corner) <= 0.
+                    || path
+                        .windows(2)
+                        .any(|w| sign * cross(sub(w[1], w[0]), sub(corner, w[0]))[2] <= 0.)
                 {
                     let next = if self.owners[other] != self.owners[(other + 1) % n] {
                         self.exits[other]
                     } else {
                         self.corners[if k == i { other } else { (j + 1) % n }]
                     };
-                    // Use the middle of the exposed wall interval, with
-                    // 15% radial setback to keep the closing triangles open.
-                    let mut q = mix(self.node, mix(corner, next, 0.5), 0.85);
+                    // Clip the wall interval against the outgoing tangent
+                    // if its midpoint would still reverse the first strip.
+                    let mut mid = mix(corner, next, 0.5);
+                    if clearance(mid) <= 0. {
+                        let a = clearance(corner);
+                        let b = clearance(next);
+                        if b <= 0. {
+                            return Err(BAD_FORK.into());
+                        }
+                        mid = mix(corner, next, (1. + a / (a - b)) * 0.5);
+                    }
+                    // Keep the closing triangles open with a radial setback.
+                    let mut q = mix(self.node, mid, 0.85);
                     q[2] = 0.;
                     if result[k] != corner {
                         return Err(BAD_FORK.into());
@@ -409,10 +430,15 @@ impl Fork {
                 if ax != x {
                     left.triangle(&mut shell, x, y, ax, bands)?;
                 }
-                if ay != y {
-                    left.triangle(&mut shell, ax, y, ay, bands)?;
+                // Both exits may turn away from the same stock side.
+                // With a common anchor the first triangle fills the entire
+                // gap and the two fans already share their radial edge.
+                if ax != ay {
+                    if ay != y {
+                        left.triangle(&mut shell, ax, y, ay, bands)?;
+                    }
+                    left.triangle(&mut shell, ax, ay, points[a], bands)?;
                 }
-                left.triangle(&mut shell, ax, ay, points[a], bands)?;
                 wall.extend(left.links(x, y, bands)?);
             } else {
                 branch += 1;
