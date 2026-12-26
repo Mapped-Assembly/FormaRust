@@ -346,9 +346,10 @@ directions against the original roof equations.
 ### Current boundaries
 
 Circular rim chains need coaxial stock with a single material interval
-per layer. The freeform solver accepts up to five height graphs in a common
-rectangular domain with one to four consistently ordered transverse
-crossings. Extending a chain requires an existing supported graph trim
+per layer. The ordered crossing solver accepts up to five height graphs in a
+common rectangular domain with one to four consistently ordered
+transverse crossings. A linked junction network can extend to ten
+supporting graphs when each intermediate Boolean admits a valid partition. Extending a chain requires an existing supported graph trim
 and one new roof. Sampling can miss narrow changes between stations.
 Outside the separable crossing and three-roof fork cases, triple points, branches and changes in
 the order of exposed surfaces are outside this construction. Closed
@@ -540,6 +541,40 @@ preserve the last revision and STEP bytes. In `repeat-chain`, reject an
 Arm seven already has radius 0.42 mm. Identify the two halves of each
 splice by their plane and roof pair before comparing radii.
 Verify undo and redo in the offline editor.
+
+### Longer mixed-radius networks
+
+A split along the stock wall can end at a point other than a stock
+corner. Test the outgoing tangent and sampled intersection chords at
+that endpoint while constructing each sharp Boolean. A reversed fan in
+an intermediate solid can otherwise make the whole network unavailable
+before the fillet feature runs.
+
+| Design | Roofs | Boolean | Arms per ball | Exterior arms | Bridges | STEP faces |
+|---|---:|---|---|---:|---:|---:|
+| `long-four` | 6 | Union | 4, 4, 4, 4 | 10 | 3 | 338 |
+| `long-seven` | 7 | Union | 4, 4, 4, 4, 3, 3 | 12 | 5 | 404 |
+| `long-inward` | 7 | Intersection | 4, 4, 4, 4, 3, 3 | 12 | 5 | 404 |
+
+Use the same 40 mm square footprint and A–D offsets as above, with
+u = x, v = y and datum 65 + 0.0003(x² + y²) mm. Let
+H = 0.0235(y² − 81) + 0.03(y² − 196). E and F have offsets H ± 0.06x.
+The seventh roof has offset H + 0.03(y² − 289). Negate all offsets for
+the intersection.
+
+The balls occur at y = −9, 9, −14, 14 and, for seven roofs, −17 and
+17 mm. Verify the shared sections at y = 0, −11.5, 11.5, −15.5 and
+15.5 mm in that order. On both seven-roof designs, reject R800 on the
+last bridge without changing the revision or STEP output. Recover by
+changing its radius from 0.44 to 0.39 mm. Its opposite bridge must
+remain at 0.43 mm and the saved selection must survive undo and redo.
+
+For a wider sweep use the first five, six or seven roofs, with both
+Boolean signs. Rotate the local axes by 0°, 1° or 2° about Z on fixed
+stock, keeping the datum unchanged. Use 11, 13 or 17 edge radii,
+respectively, starting at 0.28 mm in increments of 0.01 mm. Use four,
+four or six vertex radii starting at 0.15 mm in increments of 0.015 mm.
+All 18 combinations should retain edge 600000 and export a solid.
 
 ### Rotated chains near stock corners
 

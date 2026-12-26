@@ -52,7 +52,8 @@ def contact(s: Surface, u: float, v: float) -> tuple[gp_Pnt, gp_Vec]:
 CURVED = {"curved-loop": 3, "curved-valley": 5, "curved-tree": 3,
           "curved-five": 1, "curved-six": 2}
 # Rotation about Z in degrees, then translation along the rotated v axis in mm.
-ROTATED = {"shifted-chain": (2., .25), "tilted-chain": (5., .25),
+ROTATED = {"long-four": (0., 0.), "long-inward": (0., 0.), "long-seven": (0., 0.),
+           "shifted-chain": (2., .25), "tilted-chain": (5., .25),
            "chain-3deg": (3., .25),
            "chain-8deg": (8., .25),
            "chain-10deg": (10., .25),
@@ -64,12 +65,14 @@ ROTATED = {"shifted-chain": (2., .25), "tilted-chain": (5., .25),
            "chain-12p5deg": (12.5, .25),
            "mirrored-chain": (-5., .25), "tilted-center": (5., 0.)}
 REPEATED = {**dict.fromkeys(ROTATED, 3), "repeat-four": 1, "repeat-inward": 1, "repeat-chain": 3,
-            "repeat-oblique": 3, "repeat-offset": 3}
+            "repeat-oblique": 3, "repeat-offset": 3, "long-seven": 5, "long-inward": 5}
 REGION_BRIDGES = {**REPEATED, **CURVED, "obtuse-loop": 3, "uneven-tree": 3, "pentagon-valley": 5,
                   "mixed-forks": 1, "mixed-valleys": 1, "double-four": 1,
                   "five-spoke": 1, "six-spoke": 2}
 # Arm counts per ball, ordered by the vertex radius entries in the design.
 VALENCES = {**dict.fromkeys(ROTATED, (4, 4, 3, 3)),
+            "long-four": (4, 4, 4, 4), "long-inward": (4, 4, 4, 4, 3, 3),
+            "long-seven": (4, 4, 4, 4, 3, 3),
             "mixed-forks": (4, 3), "mixed-valleys": (4, 3), "double-four": (4, 4),
             "five-spoke": (5, 3), "six-spoke": (6, 3, 3),
             "curved-five": (5, 3), "curved-six": (6, 3, 3),
@@ -243,6 +246,10 @@ def repeated_sites(name: str, faces: list[Surface], law: dict[str, list[float]])
         # and 0.0235(y² - 81) = -0.45x.
         roots = sorted(np.roots([.0235, -.045, -.0235*81 - 1.8]))
         sites.extend([[-4.-.1*y, y] for y in roots])
+    elif name in {"long-four", "long-inward", "long-seven"}:
+        sites.extend([[0., -14.], [0., 14.]])
+        if name != "long-four":
+            sites.extend([[0., -17.], [0., 17.]])
     elif REPEATED[name] == 3:
         sites.extend([[0., -15.2], [0., 15.2]])
     angle, shift = ROTATED.get(name, (2. if name == "repeat-oblique" else 0., 0.))
@@ -259,7 +266,7 @@ def repeated_sites(name: str, faces: list[Surface], law: dict[str, list[float]])
 def on_splice(name: str, roofs: np.ndarray, sites: np.ndarray,
               index: int, surface: Surface, t: float) -> bool:
     """Identify a section from its plane and supporting roofs before measuring it."""
-    a, b = [(0, 1), (0, 2), (1, 3)][index]
+    a, b = [(0, 1), (0, 2), (1, 3), (2, 4), (3, 5)][index]
     mid = .5*(sites[a]+sites[b])
     direction = sites[b]-sites[a]
     direction /= np.linalg.norm(direction)
@@ -271,6 +278,8 @@ def on_splice(name: str, roofs: np.ndarray, sites: np.ndarray,
             return False
         owners.append(np.argmax(roofs @ [1., x, y, x*x, x*y, y*y]))
     outer = [1, 2] if name == "repeat-offset" else [2, 3]
+    if index >= 3:
+        return sorted(owners) == [4, 5]
     return sorted(owners) == ([0, 1] if index == 0 else outer)
 
 

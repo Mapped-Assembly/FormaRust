@@ -1476,6 +1476,41 @@ fn repeated_fours_move_together_and_reject_a_split() {
 }
 
 #[test]
+fn split_wall_trims_survive_later_roofs_and_independent_outer_bridge_edits() {
+    for name in ["long-four", "long-seven", "long-inward"] {
+        let mut doc = Design::default();
+        load(&mut doc, fixture(name)).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let key = binding(&doc);
+        let original = doc.step().unwrap();
+        let mut reopened = Design::default();
+        load(&mut reopened, saved(&doc)).unwrap();
+        assert_eq!(binding(&reopened), key);
+        assert!(reopened.step().unwrap() == original, "{name}");
+        if name == "long-four" {
+            continue;
+        }
+
+        // The last two bridges use the same pair of roofs on opposite
+        // sides of the stock. Edit only the positive side.
+        let revision = doc.revision;
+        let edit = |r: f64| json!({"op":"set","id":14,"field":"/feature/network_radii/edges/16","value":r});
+        let error = apply(&mut doc, edit(800.)).unwrap_err();
+        assert!(
+            error.contains("Edge 600000") && error.contains("Junction"),
+            "{error}"
+        );
+        assert_eq!(doc.revision, revision);
+        assert!(doc.step().unwrap() == original);
+        apply(&mut doc, edit(0.39)).unwrap();
+        assert_eq!(binding(&doc), key);
+        assert!(doc.step().unwrap() != original);
+        let mut expected = saved(&reopened);
+        expected[13]["feature"]["network_radii"]["edges"][16] = json!(0.39);
+        assert_eq!(saved(&doc), expected);
+    }
+}
+
+#[test]
 fn repeated_owner_pair_keeps_two_independent_splice_radii() {
     let mut doc = Design::default();
     load(&mut doc, fixture("repeat-chain")).unwrap();
