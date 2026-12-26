@@ -1,19 +1,79 @@
-//! Rigid previews and single-extrusion commits. Studio retains the scene.
-//! Rust keeps only its collision bounds and clash verdicts between edits.
+//! Rigid previews and incremental commits. Keep collision information and
+//! at most one terminal blend's triangles, never a scene per history entry.
 use super::*;
 
 #[derive(Default)]
 pub(super) struct Snapshot {
+    fillet: Option<Fillet>,
     bounds: Vec<(Id, [P; 2])>,
     clashes: Vec<(Id, Id, f64)>,
 }
 
-impl Snapshot {
-    pub(super) fn capture(scene: &Scene) -> Self {
-        Self {
-            bounds: scene.bodies.iter().map(|b| (b.id, b.bounds)).collect(),
-            clashes: scene.clashes.clone(),
+struct Fillet {
+    id: Id,
+    triangles: Vec<[P; 3]>,
+    send_base: bool,
+}
+
+impl Fillet {
+    // Use the full build's face order and arithmetic, including validation
+    // for triangles that could collapse far from the origin.
+    fn measure(&self, delta: P) -> R<([P; 2], f64)> {
+        let mut lo = [f64::INFINITY; 3];
+        let mut hi = [f64::NEG_INFINITY; 3];
+        let mut volume = 0.;
+        for triangle in &self.triangles {
+            let face = triangle.map(|p| add(p, delta));
+            if !norm(face_normal(&face)).is_finite() {
+                return Err("Invalid or out-of-range face".into());
+            }
+            for p in face {
+                for i in 0..3 {
+                    lo[i] = lo[i].min(p[i]);
+                    hi[i] = hi[i].max(p[i]);
+                }
+            }
+            volume += face_volume(&face);
         }
+        Ok(([lo, hi], volume))
+    }
+}
+
+impl Snapshot {
+    // Capture before placement. Subtracting the initial pose from rounded
+    // world coordinates would lose precision on subsequent moves.
+    pub(super) fn capture_fillet(&mut self, nodes: &[Node], node: &Node, mesh: &Mesh) {
+        if !matches!(node.feature, Kind::Fillet { .. })
+            || self.isolated(nodes, node.id).is_none()
+            || mesh.iter().any(|f| f.len() != 3)
+        {
+            return;
+        }
+        let pose = node.pose;
+        let triangles = mesh
+            .iter()
+            .map(|f| [f[0], f[1], f[2]].map(|p| add(rotate(p, pose), [0., 0., pose.z])))
+            .collect();
+        self.fillet = Some(Fillet {
+            id: node.id,
+            triangles,
+            send_base: pose.x != 0. || pose.y != 0.,
+        });
+    }
+
+    pub(super) fn capture(&mut self, scene: &Scene) {
+        // Remaining blend targets must be regenerated in their placed frame.
+        self.fillet = self.fillet.take().filter(|cache| {
+            scene.bodies.iter().any(|b| {
+                b.id == cache.id
+                    && b.blend_edges.is_empty()
+                    && b.blend_refs.is_empty()
+                    && b.analytic_volume.is_none()
+                    && b.support.is_none()
+            })
+        });
+        self.bounds = scene.bodies.iter().map(|b| (b.id, b.bounds)).collect();
+        self.clashes = scene.clashes.clone();
     }
 
     fn isolated<'a>(&self, nodes: &'a [Node], id: Id) -> Option<&'a Node> {
@@ -62,19 +122,36 @@ impl Snapshot {
             })
     }
 
-    // An XY move changes neither the sketch nor the extrusion's face count.
-    // Rebuild from the original sketch so repeated moves preserve the exact
-    // same vertices, volume and edge metadata as reopening the document.
-    pub(super) fn rebuild(&mut self, next: &[Node], id: Id) -> R<Option<Value>> {
+    pub(super) fn rebuild(&mut self, next: &[Node], id: Id, rigid: bool) -> R<Option<Value>> {
         let Some(node) = self.isolated(next, id) else {
-            return Ok(None);
-        };
-        let Kind::Extrude { profile, .. } = node.feature else {
             return Ok(None);
         };
         let Some(index) = self.bounds.iter().position(|(key, _)| *key == id) else {
             return Ok(None);
         };
+        if let Some(cache) = self.fillet.as_ref().filter(|f| rigid && f.id == id) {
+            let delta = [node.pose.x, node.pose.y, 0.];
+            let (bounds, volume) = cache.measure(delta)?;
+            if !self.clear(id, bounds) {
+                return Ok(None);
+            }
+            self.bounds[index].1 = bounds;
+            self.clashes.retain(|(a, b, _)| *a != id && *b != id);
+            let mut rigid = json!({"id":id,"delta":delta,"volume":volume,"bounds":bounds});
+            // A reopened document may already have a nonzero XY pose.
+            // Supply its unshifted vertices once, then reuse that GPU buffer.
+            if let Some(base) = self.fillet.as_mut().filter(|f| f.send_base) {
+                rigid["mesh"] = json!(base.triangles);
+                base.send_base = false;
+            }
+            return Ok(Some(json!({"rigid": rigid, "clashes": self.clashes})));
+        }
+        let Kind::Extrude { profile, .. } = node.feature else {
+            return Ok(None);
+        };
+        // An XY move changes neither the sketch nor the extrusion's face count.
+        // Rebuild from the original sketch so repeated moves preserve the exact
+        // same vertices, volume and edge metadata as reopening the document.
         let sketch = next
             .iter()
             .find(|n| n.id == profile)
@@ -152,6 +229,61 @@ mod tests {
             edit(&mut doc, isolated, true)["translation"],
             preview["translation"]
         );
+    }
+
+    #[test]
+    fn reopened_dense_fillet_reuses_local_vertices_without_drift() {
+        let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../fixtures/blends178/dense-14deg.json");
+        let mut design: Value = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
+        let leaf = design["nodes"].as_array_mut().unwrap().last_mut().unwrap();
+        let id = leaf["id"].as_u64().unwrap() as Id;
+        leaf["pose"] = json!({"x":51.25,"y":-3.5,"z":7.,"yaw":12.});
+        let mut doc = Design::default();
+        let loaded = edit(
+            &mut doc,
+            json!({"op":"load","nodes":design["nodes"]}),
+            false,
+        );
+        let mut cmd = movement(id, 19.125);
+        cmd["incremental"] = json!(true);
+        cmd["rigid"] = json!(true);
+        let first = edit(&mut doc, cmd.clone(), false);
+        let mesh = &first["patch"]["rigid"]["mesh"];
+        assert!(mesh.is_array());
+        let mut invalid = cmd.clone();
+        invalid["x"] = json!(1_000_000.);
+        assert!(doc.edit(2, &invalid.to_string(), false).is_err());
+        assert_eq!(doc.revision, 2);
+        cmd["x"] = json!(-1.625);
+        cmd["y"] = json!(0.375);
+        let result = edit(&mut doc, cmd.clone(), false);
+        let rigid = &result["patch"]["rigid"];
+        assert!(rigid.get("mesh").is_none());
+        assert_eq!(rigid["delta"], json!([-1.625, 0.375, 0.]));
+        let mut body = loaded["scene"]["bodies"][0].clone();
+        body["mesh"] = mesh.clone();
+        for face in body["mesh"].as_array_mut().unwrap() {
+            for point in face.as_array_mut().unwrap() {
+                for i in 0..3 {
+                    point[i] =
+                        json!(point[i].as_f64().unwrap() + rigid["delta"][i].as_f64().unwrap());
+                }
+            }
+        }
+        body["bounds"] = rigid["bounds"].clone();
+        body["volume"] = rigid["volume"].clone();
+        let fresh = edit(
+            &mut Design::default(),
+            json!({"op":"load","nodes":result["nodes"]}),
+            false,
+        );
+        assert!(
+            body == fresh["scene"]["bodies"][0],
+            "placed body differs from reload"
+        );
+        edit(&mut doc, json!({"op":"load","nodes":blocks()}), false);
+        assert!(doc.drag.fillet.is_none());
     }
 
     #[test]

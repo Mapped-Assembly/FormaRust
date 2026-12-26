@@ -144,12 +144,19 @@ try {
       check(commits === 2 && previews === expected, 'duplicate release');
       const committed = JSON.parse(commitReply);
       const commitBytes = new TextEncoder().encode(commitReply).length;
-      if (extended && !baseline) {
+      if (extended && (!baseline || committed.patch)) {
         check(committed.patch?.body.id === target.id && !committed.scene, 'expected one replacement body');
         check(commitBytes < 100000, 'unexpected release payload');
         if (ink.dataset.renderer === 'webgl2') check(uploads === 1, 'unchanged meshes reuploaded');
         const { body, clashes } = committed.patch;
         committed.scene = { ...original.scene, clashes, bodies: [...parts.slice(0, -1), body] };
+      } else if (!baseline) {
+        const { rigid, clashes } = committed.patch;
+        check(rigid.id === target.id && !rigid.mesh && !committed.scene, 'expected rigid fillet update');
+        check(commitBytes < 32000 && uploads === 0, 'dense mesh resent or reuploaded');
+        const { delta, ...fields } = rigid;
+        const mesh = target.mesh.map(face => face.map(p => p.map((v, k) => v + delta[k])));
+        committed.scene = { ...original.scene, clashes, bodies: [{ ...target, ...fields, mesh }] };
       }
       const moved = committed.nodes.find(n => n.id === target.id);
       check(moved.pose.x === original.nodes.find(n => n.id === target.id).pose.x + 10, 'final offset');
@@ -217,7 +224,22 @@ try {
         click('move');
         click('top');
         await interrupt(() => click('back'), 9);
-      } else click('back');
+      } else {
+        if (!baseline) {
+          // Another drag must use the same origin after a rigid commit.
+          send('pointerdown', 10);
+          move(15);
+          await settle();
+          up(15);
+          const again = JSON.parse(commitReply);
+          check(again.patch?.rigid?.delta[0] === 15 && !again.patch.rigid.mesh, 'second rigid move');
+          click('undo');
+          check(JSON.stringify(JSON.parse(commitReply).nodes) === JSON.stringify(committed.nodes), 'dense undo');
+          click('redo');
+          check(JSON.stringify(JSON.parse(commitReply).nodes) === JSON.stringify(again.nodes), 'dense redo');
+        }
+        click('back');
+      }
       await settle();
       return result;
     }

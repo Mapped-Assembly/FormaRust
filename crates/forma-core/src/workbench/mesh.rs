@@ -26,18 +26,20 @@ pub(super) fn unit(a: P) -> P {
     mul(a, 1. / norm(a))
 }
 pub(super) fn normal(f: &Face) -> P {
+    face_normal(f)
+}
+pub(super) fn face_normal(f: &[P]) -> P {
     unit(f.windows(2).fold([0.; 3], |n, p| {
         add(n, cross(sub(p[0], f[0]), sub(p[1], f[0])))
     }))
 }
-pub(super) fn volume(m: &Mesh) -> f64 {
-    m.iter()
-        .map(|f| {
-            f.windows(2)
-                .map(|e| dot(f[0], cross(e[0], e[1])) / 6.)
-                .sum::<f64>()
-        })
+pub(super) fn face_volume(f: &[P]) -> f64 {
+    f.windows(2)
+        .map(|e| dot(f[0], cross(e[0], e[1])) / 6.)
         .sum()
+}
+pub(super) fn volume(m: &Mesh) -> f64 {
+    m.iter().map(|f| face_volume(f)).sum()
 }
 pub(super) fn bounds(m: &Mesh) -> [P; 2] {
     let mut lo = [f64::INFINITY; 3];
