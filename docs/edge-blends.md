@@ -15,6 +15,9 @@ fillet on a rim or spline result to see the remaining sharp edges.
 | Fixture | Target and expected result |
 |---|---|
 | fold | A quintic reverses in Y while rising from 10 to 30 mm. Round the left rim from 1.5 to 2.5 mm and the right rim at 2 mm. |
+| fold-stations | Reproduce fold-contact with a smooth knot at U = 0.375 and a quartic, nonuniform X map on the second roof. The R2 contact must retain the same volume, radius and tangents. |
+| twin-forks | Two intersections of the same three roofs at X = ±10 mm. Fit two junction balls (R0.85 and R1.05), four exits and an R1.15 bridge midpoint. |
+| twin-valleys | Exchange X and Y and reverse the height differences for an intersection Boolean. Check the same radii at Y = ±10 mm and the splice at Y = 0. |
 | fold-contact | Intersect the same overhang with a second roof in a union. Round the interior contact at 2 mm. |
 | saddle-fork | The union of z = 20 ± xy/80 on a 40 × 30 mm rectangle has four branches. Use 2, 3, 1.5 and 2.5 mm in −X, +X, −Y and +Y order. |
 | pinch | Intersect z = 20 ± 0.0006 x²y on the same rectangle. The 2 and 3 mm trims collapse at the tangent line x = 0. |
@@ -346,10 +349,33 @@ a feasible but very steep change. The separate rim option requires an uncut sing
 extrusion with at most 32 edges. The concave loft path requires 4–30
 straight segments, upright axial direction cosine of at least 0.5, and
 enough space for each local trim within half the estimated clearance.
-General concave solids remain open under #178.
+The solver does not cover general concave solids.
 A deep valley may be rejected if its end cap cannot be triangulated without overlap. Keep the JSON design for
 editing. The workbench STEP importer does not yet reconstruct these general
 multi-face solids.
+
+## Acceptance for #178
+
+The exchange includes 65 designs. Use the same commit for the native
+example and the offline editor. Keep Python CAD packages outside both
+build and browser environments. The browser verifier rejects installed
+CAD modules and network requests. Run the independent checks in a
+separate interpreter with cadquery-ocp, SciPy and NumPy.
+
+| Requirement | Regression and expected result |
+|---|---|
+| Edge and chain selection | Click the highlighted `boss` rim in 3D. Four quadrants share a single persisted pick. Compare every fillet binding and the STEP bytes with native Rust before and after reopening. |
+| Geometry | Measure `boss`, `bore`, `junction`, `angled-tee`, `corner`, `variable` and `rail` with independent equations. Require closed, valid solids with no detected self-intersection. |
+| History | Change the width in `corner` from 40 to 46 mm, reopen with an unrelated circle before and after the rectangle, and require unchanged selection and identical resized STEP output. |
+| Ambiguity | At 20 mm the `junction` shoulder disappears. Transferring a `split` binding to `crown` also changes the topology. Both must request reselection and preserve revision and STEP bytes. |
+| Failure and recovery | At 18 mm the shoulder collides. R3 on `angled-tee` reaches an end cap. Require diagnostics for edges 100002 and 500000 respectively. Recover with 9 mm stock radius or R1.5 saddle, undo, then redo. |
+
+The two independent scripts cover 49 analytic or numerical comparisons
+and 16 additional solids. The latter include surface and splice checks
+where specified below. The skew notch and plinth receive topology checks
+only. Native panel tests exercise additional sign patterns without an
+editor fixture. These checks cover the listed shapes and edits. They do
+not establish universal support for arbitrary solids.
 
 ## Verification
 
@@ -359,8 +385,7 @@ and Chromium and without installed CAD packages. Set CHROMIUM if needed.
 ```bash
 cargo test --locked -p forma-core --lib -- workbench::blend workbench::tests::variable_blends workbench::tests::transverse_drilling workbench::tests::history --nocapture
 cargo run --locked -p forma-core --example blend_exchange -- target/blends178
-bash scripts/build-browser.sh
-FORMA_WORKBENCH=1 node bindings/studio/build.mjs target/Blends.html
+FORMA_WORKBENCH=1 bash scripts/build-studio.sh target/Blends.html
 python -I scripts/verify-blends.py target/Blends.html target/blends178
 ```
 
@@ -373,6 +398,7 @@ cadquery-ocp, run the independent check.
 
 ```bash
 python -I scripts/check-blends.py target/blends178
+python -I scripts/check-folded-junctions.py target/blends178
 ```
 
 The independent check requires one valid solid, a small-edge and
@@ -439,8 +465,17 @@ checks do not certify arbitrary surfaces between stations.
   Zero means no arm, a single occurrence means an exterior exit, and
   two occurrences identify the halves of one bridge. Supply one radius
   per positive index, followed separately by the vertex radii.
-- This search still needs one detectable triple point per contributing
-  roof triple and a compatible clipped cell at each point. Visibility
+- One roof triple can contribute multiple sites. Start the tangent-plane
+  solve at the center, then at the remaining eight points of a 3 by 3
+  grid of cell centers. Merge solutions within 1e-7 mm for the same
+  triple. A clipped polygon uses its own solved site. In `twin-forks`
+  the common term is 30 + (x² + y²)/200. Add −0.4y, +0.4y and
+  x²/100 − 1 respectively. The center is singular, but both transverse
+  roots lie inside the stock. The third surface exits twice on each
+  outer X wall. In `twin-valleys` reverse those additions and exchange
+  the axes. Each fixture uses one five-edge network.
+- Discovery is bounded. Narrow basins may be missed and each detected
+  site still needs a compatible clipped cell. Visibility
   is sampled on triangles from the node to each wall. A fourth exposed
   roof, a grazing arm, an ambiguous corner or an unmatched seam can
   prevent selection. A valid graph may require a different partition.
@@ -487,7 +522,11 @@ checks do not certify arbitrary surfaces between stations.
   sphere at the valley bisector. The opposing end may be trivalent.
   In that case both pieces share a single cap plane and the split
   continues along the cylinder without adding a spherical ridge.
-  Incompatible cap pairs are rejected. Clearance uses the larger of
+  The complementary case joins a ridge to three inward edges at
+  each end in an open pocket. Solve in the reversed normal frame,
+  restore the orientation of both collars and use inward spherical
+  triangles. The Rust test checks the sewn mesh, volume and rejection
+  of excessive radii. Incompatible cap pairs are rejected. Clearance uses the larger of
   plane distance and distance to the enclosing box of each unrelated
   finite panel, both conservative lower bounds on panel distance.
   Other mixed higher-valence sign patterns remain unsupported.
@@ -592,8 +631,14 @@ corners choose different polar axes. No common vertex sphere is required.
 
 ### Limits and regression checks
 
-The YZ section fixtures use a single Bernstein span per direction,
-common X stations, separable weights and a simple section. The fitted
+YZ sections require one transverse Bernstein span, equal weights down
+each column, strictly increasing X controls and a simple section. The
+longitudinal charts may have different degrees, X controls and smooth
+knots. In that case the radius law follows normalized physical X. Invert
+each chart separately and fit over the union of knot stations, with a
+limit of 32 fitted intervals. A full-multiplicity interior knot is a
+crease and requires separate handling. The original matching single-span
+charts retain their common parameter and sampling order. The fitted
 intersection requires one transverse crossing. The XZ return folds
 above retain their own crease picks and smooth U knots.
 

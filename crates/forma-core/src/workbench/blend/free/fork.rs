@@ -97,16 +97,22 @@ impl Fork {
         Self::polygon(
             p,
             vec![p.lo, [p.hi[0], p.lo[1], 0.], p.hi, [p.lo[0], p.hi[1], 0.]],
-            false,
+            None,
         )
     }
 
-    fn polygon(p: &Pair, corners: Vec<P>, polygonal: bool) -> Option<Self> {
+    fn polygon(p: &Pair, corners: Vec<P>, site: Option<P>) -> Option<Self> {
+        let polygonal = site.is_some();
         let [a, b, c] = p.faces.as_slice() else {
             return None;
         };
         let roofs = [Roof(a), Roof(b), Roof(c)];
-        let node = junction(roofs, mix(p.lo, p.hi, 0.5)).ok()?;
+        // A clipped cell already owns a solved site. Restarting at the
+        // stock center can select another root of the same roof triple.
+        let node = match site {
+            Some(q) => q,
+            None => junction(roofs, mix(p.lo, p.hi, 0.5)).ok()?,
+        };
         for i in [0, 1] {
             if node[i] <= p.lo[i] + EPS || node[i] >= p.hi[i] - EPS {
                 return None;
@@ -489,28 +495,51 @@ struct Wall {
 }
 
 impl Linked {
-    pub(super) fn read(p: &Pair) -> Option<Self> {
+    // A single Newton solve at the center loses both roots when the
+    // center is stationary. Probe independent basins, retaining the
+    // center first to keep existing sites and their exact coordinates.
+    // This is bounded discovery, not a proof that all roots were found.
+    fn sites(p: &Pair) -> Option<Vec<(P, [usize; 3])>> {
         let mut nodes = Vec::new();
-        let seed = mix(p.lo, p.hi, 0.5);
+        let seeds = [0.5, 1. / 6., 5. / 6.];
         for c in 2..p.faces.len() {
             for b in 1..c {
                 for a in 0..b {
                     let ids = [a, b, c];
-                    let Ok(q) = junction(ids.map(|i| Roof(&p.faces[i])), seed) else {
-                        continue;
-                    };
-                    if (0..2).any(|k| q[k] <= p.lo[k] + EPS || q[k] >= p.hi[k] - EPS) {
-                        continue;
-                    }
-                    if p.faces.iter().enumerate().all(|(i, f)| {
-                        ids.contains(&i)
-                            || Roof(f).at(q).is_ok_and(|r| (q[2] - r[2]) * p.sign > EPS)
-                    }) {
-                        nodes.push((q, ids));
+                    let roofs = ids.map(|i| Roof(&p.faces[i]));
+                    for u in seeds {
+                        for v in seeds {
+                            let mut seed = mix(p.lo, p.hi, u);
+                            seed[1] = mix(p.lo, p.hi, v)[1];
+                            let Ok(q) = junction(roofs, seed) else {
+                                continue;
+                            };
+                            if (0..2).any(|k| q[k] <= p.lo[k] + EPS || q[k] >= p.hi[k] - EPS)
+                                || nodes
+                                    .iter()
+                                    .any(|&(r, owners)| owners == ids && norm(sub(q, r)) < EPS)
+                            {
+                                continue;
+                            }
+                            if p.faces.iter().enumerate().all(|(i, f)| {
+                                ids.contains(&i)
+                                    || Roof(f).at(q).is_ok_and(|r| (q[2] - r[2]) * p.sign > EPS)
+                            }) {
+                                nodes.push((q, ids));
+                                if nodes.len() > 12 {
+                                    return None;
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
+        Some(nodes)
+    }
+
+    pub(super) fn read(p: &Pair) -> Option<Self> {
+        let mut nodes = Self::sites(p)?;
         if !(2..=12).contains(&nodes.len()) {
             return None;
         }
@@ -916,10 +945,7 @@ impl Linked {
                     pending.push((index, i, a, b));
                 }
             }
-            let fork = Fork::polygon(&part, poly, true)?;
-            if norm(sub(fork.node, site)) > 1e-7 {
-                return None;
-            }
+            let fork = Fork::polygon(&part, poly, Some(site))?;
             part.fork = Some(Box::new(fork));
             parts.push(part);
         }

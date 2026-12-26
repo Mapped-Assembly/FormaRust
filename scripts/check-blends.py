@@ -24,7 +24,7 @@ CASES = ("rational-fork", "fork", "notch", "plinth", "cross-crest", "cross-valle
          "oblique", "ring-chain", "rail-chain", "ridge", "valley",
          "network", "mixed", "pyramid", "tapered-l", "three-roofs", "crown", "trough", "tee", "cross", "passage",
          "equal-tee", "equal-cross", "angled-tee", "reentrant", "asymmetric", "loop", "split",
-         "fold-contact", "fold", "saddle-fork", "loft-all", "mixed-l", "mixed-members",
+         "fold-contact", "fold-stations", "fold", "saddle-fork", "loft-all", "mixed-l", "mixed-members",
          "independent-notch", "pinch", "quartic", "section-return", "river", "weave")
 TOL = 1e-7
 
@@ -961,6 +961,10 @@ def sample(surface: BRepAdaptor_Surface, u: float, v: float) -> tuple[gp_Pnt, gp
 
 def check(path: Path, name: str) -> dict[str, Any]:
     """Check one closed solid, self-intersections, radius laws and tangent contacts."""
+    # Knot insertion and reparameterization preserve the analytic reference.
+    model = name
+    if name == "fold-stations":
+        name = "fold-contact"
     reader = STEPControl_Reader()
     assert reader.ReadFile(str(path)) == IFSelect_RetDone and reader.TransferRoots() == 1
     shape = reader.OneShape()
@@ -1572,7 +1576,7 @@ def check(path: Path, name: str) -> dict[str, Any]:
                         tangency.append(normal.Crossed(target).Magnitude())
     tolerance = 2e-6 if name in ("section-return", "river", "quartic", "weave", "saddle-fork", "pinch", "fold", "fold-contact", "rational-fork", "fork", "three-roofs", "crown", "trough", "tee", "cross", "passage", "equal-tee", "equal-cross", "angled-tee", "loop", "split") else TOL
     assert all(math.isfinite(x) and x < tolerance for x in errors+tangency), (name, max(errors), max(tangency))
-    return dict(case=name, valid_solid=True, self_intersection_check=True, faces=len(surfaces),
+    return dict(case=model, valid_solid=True, self_intersection_check=True, faces=len(surfaces),
                 volume_mm3=props.Mass(), relative_volume_error=relative,
                 radius_samples=len(errors), max_radius_error_mm=max(errors),
                 tangent_samples=len(tangency), max_tangent_sine=max(tangency))

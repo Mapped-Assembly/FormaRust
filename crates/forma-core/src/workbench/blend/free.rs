@@ -118,7 +118,11 @@ impl Pair {
                 return Some((p, frame.clone()));
             }
         }
-        p.fork = Some(Box::new(fork::Fork::read(&p)?));
+        if let Some(fork) = fork::Fork::read(&p) {
+            p.fork = Some(Box::new(fork));
+        } else {
+            p.linked = Some(Box::new(fork::Linked::read(&p)?));
+        }
         Some((p, frame.clone()))
     }
     fn ray(&self, t: f64) -> Ray<'_> {
