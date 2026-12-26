@@ -57,7 +57,33 @@ def inspect(path: Path, rewrite: Path | None = None) -> dict[str, Any]:
                 centroid_mm=[round(v, 7) + 0.0 for v in props.CentreOfMass().Coord()])
 
 
-def exercise(p: Page, out: Path) -> dict[str, Any]:
+def check_nested(path: Path) -> list[dict[str, Any]]:
+    """Check each solid against the analytic box dimensions and composed placements."""
+    c = math.sqrt(3) / 2
+    expected = [(4, 6, 7.5), (28, 8, 7.5),
+                (34, 32 + 4*c - 1.25, 7 + 2.5*c),
+                (58, 32 + 6*c - 1.25, 8 + 2.5*c)]
+    reader = STEPControl_Reader()
+    assert reader.ReadFile(str(path)) == IFSelect_RetDone
+    assert reader.TransferRoots() > 0
+    shape = reader.OneShape()
+    assert BRepCheck_Analyzer(shape).IsValid(), path
+    solids = TopExp_Explorer(shape, TopAbs_SOLID)
+    results = []
+    while solids.More():
+        props = GProp_GProps()
+        BRepGProp.VolumeProperties_s(solids.Current(), props)
+        results.append(dict(volume_mm3=props.Mass(), centroid_mm=props.CentreOfMass().Coord()))
+        solids.Next()
+    results.sort(key=lambda body: body['centroid_mm'][0])
+    assert len(results) == len(expected), results
+    for body, center in zip(results, expected):
+        assert abs(body['volume_mm3'] - 96) < 1e-6, body
+        assert math.dist(body['centroid_mm'], center) < 1e-6, body
+    return results
+
+
+def exercise(p: Page, out: Path, assembly_only: bool = False) -> dict[str, Any]:
     """Drive only workbench UI controls in an offline, fresh browser context."""
     def click(name: str) -> None:
         """Press a workbench button."""
@@ -72,18 +98,32 @@ def exercise(p: Page, out: Path) -> dict[str, Any]:
         dl.value.save_as(path)
         return path
 
-    def load(path: Path) -> None:
+    def load(path: Path, count: int = 1) -> None:
         """Load a STEP file into a blank document."""
         click('new')
         p.set_input_files('#wb-file', path)
         p.wait_for_selector('#wb-tree button, #wb-status.bad')
         assert not p.locator('#wb-status.bad').count(), p.inner_text('#wb-status')
-        expect(p.locator('#wb-tree button')).to_have_count(1)
+        expect(p.locator('#wb-tree button')).to_have_count(count)
 
     if not p.locator('#wb').count():
         p.click('#workbench')
     p.wait_for_selector('#wb-ink')
     assert p.evaluate('!navigator.onLine')
+    fixture = Path(__file__).resolve().parents[1]/'fixtures/step179/nested-blocks.step'
+    nested = dict(source=check_nested(fixture))
+    load(fixture, 4)
+    exported = download('step', 'nested.step')
+    nested['export'] = check_nested(exported)
+    invalid = out/'invalid-placement.step'
+    invalid.write_text(fixture.read_text().replace('#20,#21,#22', '#20,#21,#21'))
+    p.set_input_files('#wb-file', invalid)
+    expect(p.locator('#wb-status.bad')).to_contain_text('Degenerate STEP assembly placement')
+    assert download('step', 'nested-retained.step').read_bytes() == exported.read_bytes()
+    load(exported, 4)
+    nested['reopened'] = check_nested(download('step', 'nested-reopened.step'))
+    if assembly_only:
+        return dict(nested=nested)
     click('cover')
     assert not p.locator('#wb-status.bad').count(), p.inner_text('#wb-status')
     path = download('step', 'Pump-Cover.step')
@@ -270,7 +310,7 @@ def exercise(p: Page, out: Path) -> dict[str, Any]:
     assert not p.locator('#note.error').count(), p.inner_text('#note')
     receipt = p.inner_text('#receipt')
     assert receipt == '4 / 4 actions verified', receipt
-    return dict(free_dof=1, driven_dof=0, drive_angles_deg=angles, roof_mm3=roof, raised_mm3=higher, tapered_mm3=taper,
+    return dict(nested=nested, free_dof=1, driven_dof=0, drive_angles_deg=angles, roof_mm3=roof, raised_mm3=higher, tapered_mm3=taper,
                 cavity_mm3=volume, inch_converted_mm3=converted, features=len(design['nodes']), cover=cover, edited=edited,
                 roundtrips=['Forma', 'Open Cascade'], foreign_cylinder=cylinder,
                 selected_edge=selected, rim_blend=blend, transverse_bore=bore, simulation=receipt)
@@ -281,6 +321,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('html', type=Path)
     parser.add_argument('out', type=Path)
+    parser.add_argument('--assembly-only', action='store_true')
     args = parser.parse_args()
     if not __debug__:
         raise ValueError('Enable Python assertions')
@@ -305,7 +346,7 @@ def main() -> None:
         network.send("Network.overrideNetworkState", dict(offline=True, latency=0,
                      downloadThroughput=0, uploadThroughput=0))
         try:
-            result = exercise(page, args.out)
+            result = exercise(page, args.out, args.assembly_only)
         finally:
             if not page.is_closed() and not errors:
                 page.screenshot(path=args.out/'last.png')

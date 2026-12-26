@@ -1,6 +1,7 @@
-//! Bounded STEP Part 21 reader for single-frame prismatic manifold B-reps.
+//! Bounded STEP Part 21 reader for manifold B-reps and rigid assemblies.
 //! Interpret topological references, never a product name or embedded Forma data.
 use super::*;
+mod assembly;
 mod curves;
 mod external;
 mod sheet;
@@ -107,16 +108,11 @@ impl<'a> Model<'a> {
                 .ok_or("Expected STEP record")?;
             let id = label.parse::<Index>().map_err(|_| "Bad STEP label")?;
             let kind = raw.split_once('(').ok_or("Bad STEP entity")?.0;
-            if [
-                "MAPPED_ITEM(",
-                "REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION(",
-                "FACETED_BREP(",
-                "NEXT_ASSEMBLY_USAGE_OCCURRENCE(",
-            ]
-            .iter()
-            .any(|k| raw.contains(k))
+            if ["MAPPED_ITEM(", "FACETED_BREP(", "REPRESENTATION_MAP("]
+                .iter()
+                .any(|k| raw.contains(k))
             {
-                return Err("Expected uninstanced manifold solids".into());
+                return Err("Unsupported mapped or faceted STEP geometry".into());
             }
             let refs = raw
                 .split('#')
@@ -571,6 +567,15 @@ impl Design {
     pub fn import_step(text: &str) -> R<String> {
         let compact = compact(text)?;
         let model = Model::parse(&compact)?;
+        let assembly = model.has_assembly();
+        if assembly
+            && model
+                .0
+                .values()
+                .any(|e| matches!(e.kind, "GEOMETRIC_CURVE_SET" | "SHELL_BASED_SURFACE_MODEL"))
+        {
+            return Err("Only solid STEP assemblies are supported".into());
+        }
         if model.0.values().any(|e| e.kind == "GEOMETRIC_CURVE_SET") {
             let sets = model.spline_items(
                 "GEOMETRICALLY_BOUNDED_WIREFRAME_SHAPE_REPRESENTATION",
@@ -621,17 +626,22 @@ impl Design {
         {
             return Err("Unsupported STEP sheet topology".into());
         }
-        let mut nodes = vec![];
-        for s in model
-            .0
-            .values()
-            .filter(|v| matches!(v.kind, "MANIFOLD_SOLID_BREP" | "BREP_WITH_VOIDS"))
-        {
-            if nodes.len() >= 32 {
-                return Err("Too many STEP solids".into());
+        let nodes = if assembly {
+            model.assembly()?
+        } else {
+            let mut nodes = vec![];
+            for s in model
+                .0
+                .values()
+                .filter(|v| matches!(v.kind, "MANIFOLD_SOLID_BREP" | "BREP_WITH_VOIDS"))
+            {
+                if nodes.len() >= 32 {
+                    return Err("Too many STEP solids".into());
+                }
+                nodes.push(model.solid(s, nodes.len() as Id + 1)?);
             }
-            nodes.push(model.solid(s, nodes.len() as Id + 1)?);
-        }
+            nodes
+        };
         if nodes.is_empty() {
             return Err("No manifold STEP solids".into());
         }
