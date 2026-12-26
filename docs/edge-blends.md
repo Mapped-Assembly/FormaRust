@@ -520,7 +520,7 @@ multi-face solids.
 
 ## Acceptance for #178
 
-The exchange includes 86 designs. Use the same commit for the native
+The exchange includes 119 standard designs. Use the same commit for the native
 example and the offline editor. Keep Python CAD packages outside both
 build and browser environments. The browser verifier rejects installed
 CAD modules and network requests. Run the independent checks in a
@@ -535,8 +535,8 @@ separate interpreter with cadquery-ocp, SciPy and NumPy.
 | Ambiguity | At 20 mm the `junction` shoulder disappears. Transferring a `split` binding to `crown` also changes the topology. Both must request reselection and preserve revision and STEP bytes. |
 | Failure and recovery | At 18 mm the shoulder collides. R3 on `angled-tee` reaches an end cap. Require diagnostics for edges 100002 and 500000 respectively. Recover with 9 mm stock radius or R1.5 saddle, undo, then redo. |
 
-The two independent scripts cover 52 analytic or numerical comparisons
-and 34 additional solids. The latter include surface and splice checks
+The two independent scripts cover 61 analytic or numerical comparisons
+and 58 additional solids. The latter include surface and splice checks
 where specified below. The skew notch and plinth receive topology checks
 only. Native panel tests exercise additional sign patterns without an
 editor fixture. These checks cover the listed shapes and edits. They do
