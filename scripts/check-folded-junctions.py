@@ -52,7 +52,8 @@ def contact(s: Surface, u: float, v: float) -> tuple[gp_Pnt, gp_Vec]:
 CURVED = {"curved-loop": 3, "curved-valley": 5, "curved-tree": 3,
           "curved-five": 1, "curved-six": 2}
 # Rotation about Z in degrees, then translation along the rotated v axis in mm.
-ROTATED = {"long-four": (0., 0.), "long-inward": (0., 0.), "long-seven": (0., 0.),
+DENSE = {"dense-union": (5., 0.), "dense-inward": (5., 0.)}
+ROTATED = {**DENSE, "long-four": (0., 0.), "long-inward": (0., 0.), "long-seven": (0., 0.),
            "shifted-chain": (2., .25), "tilted-chain": (5., .25),
            "chain-3deg": (3., .25),
            "chain-8deg": (8., .25),
@@ -65,12 +66,14 @@ ROTATED = {"long-four": (0., 0.), "long-inward": (0., 0.), "long-seven": (0., 0.
            "chain-12p5deg": (12.5, .25),
            "mirrored-chain": (-5., .25), "tilted-center": (5., 0.)}
 REPEATED = {**dict.fromkeys(ROTATED, 3), "repeat-four": 1, "repeat-inward": 1, "repeat-chain": 3,
-            "repeat-oblique": 3, "repeat-offset": 3, "long-seven": 5, "long-inward": 5}
+            "repeat-oblique": 3, "repeat-offset": 3, "long-seven": 5, "long-inward": 5,
+            **dict.fromkeys(DENSE, 5)}
 REGION_BRIDGES = {**REPEATED, **CURVED, "obtuse-loop": 3, "uneven-tree": 3, "pentagon-valley": 5,
                   "mixed-forks": 1, "mixed-valleys": 1, "double-four": 1,
                   "five-spoke": 1, "six-spoke": 2}
 # Arm counts per ball, ordered by the vertex radius entries in the design.
 VALENCES = {**dict.fromkeys(ROTATED, (4, 4, 3, 3)),
+            **dict.fromkeys(DENSE, (4, 4, 4, 4, 3, 3)),
             "long-four": (4, 4, 4, 4), "long-inward": (4, 4, 4, 4, 3, 3),
             "long-seven": (4, 4, 4, 4, 3, 3),
             "mixed-forks": (4, 3), "mixed-valleys": (4, 3), "double-four": (4, 4),
@@ -246,6 +249,8 @@ def repeated_sites(name: str, faces: list[Surface], law: dict[str, list[float]])
         # and 0.0235(y² - 81) = -0.45x.
         roots = sorted(np.roots([.0235, -.045, -.0235*81 - 1.8]))
         sites.extend([[-4.-.1*y, y] for y in roots])
+    elif name in DENSE:
+        sites.extend([[0., -15.2], [0., 15.2], [0., -18.], [0., 18.]])
     elif name in {"long-four", "long-inward", "long-seven"}:
         sites.extend([[0., -14.], [0., 14.]])
         if name != "long-four":

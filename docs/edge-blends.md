@@ -576,6 +576,26 @@ respectively, starting at 0.28 mm in increments of 0.01 mm. Use four,
 four or six vertex radii starting at 0.15 mm in increments of 0.015 mm.
 All 18 combinations should retain edge 600000 and export a solid.
 
+### Dense seven-roof previews
+
+The `dense-union` and `dense-inward` fixtures rotate the local axes
+by 5° on the fixed square. Use the seven-roof radius schedule above,
+the datum 50 + 0.0003(x² + y²) mm and the same A–D offsets. In local
+coordinates define H = 0.0235(v² − 81) + 0.026(v² − 15.2²). The last
+three offsets are H ± 0.03u and H + 0.03(v² − 18²). Negate all offsets
+before intersection. Require six balls at v = ±9, ±15.2 and ±18 mm
+before rounding, with shared sections at v = 0, ±12.1 and ±16.6 mm.
+
+Both designs have 620 STEP faces. The initial compact preview exceeds
+20,000 triangles even with four subdivisions per degree-six span.
+Only if that preview exceeds the limit, retry with three subdivisions
+on every degree-six span, including matching boundary curves on the
+caps. Keep the circular sections and sphere rings at their previous
+resolution. This affects the preview and mesh-derived measurements.
+The STEP writer uses the original fitted patches. Require a closed
+preview with paired edges, Euler characteristic two and at most 20,000
+triangles. Reject a second overflow.
+
 ### Rotated chains near stock corners
 
 Use the five union roofs from `repeat-chain` with polynomial charts.

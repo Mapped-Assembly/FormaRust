@@ -169,7 +169,6 @@ impl Shell {
         }
     }
     pub(super) fn mesh(&self, stock: &Solid) -> R<Mesh> {
-        let mut mesh = vec![];
         // Dense fitted strips are already split longitudinally. Keep
         // the transverse sampling identical on their caps and patches.
         let fitted = self
@@ -258,6 +257,21 @@ impl Shell {
                 steps(n)
             }
         };
+        let mesh = match self.tessellate(compact, subdivisions)? {
+            Some(mesh) => mesh,
+            // Only retry an actual triangle overflow. Keep the cross sections
+            // and sphere rims intact and resample every degree-six edge
+            // together, including edges shared by planar caps.
+            None if compact && fitted => self
+                .tessellate(compact, |n| if n == 7 { 3 } else { subdivisions(n) })?
+                .ok_or("Blend mesh limit")?,
+            None => return Err("Blend mesh limit".into()),
+        };
+        Self::weld(mesh, stock)
+    }
+
+    fn tessellate(&self, compact: bool, subdivisions: impl Fn(usize) -> usize) -> R<Option<Mesh>> {
+        let mut mesh = vec![];
         for face in &self.0 {
             match &face.support {
                 Support::Patch(s) => {
@@ -375,10 +389,14 @@ impl Shell {
                     }
                 }
             }
-            if mesh.len() > 20000 {
-                return Err("Blend mesh limit".into());
+            if mesh.len() > 20_000 {
+                return Ok(None);
             }
         }
+        Ok(Some(mesh))
+    }
+
+    fn weld(mut mesh: Mesh, stock: &Solid) -> R<Mesh> {
         let mut points = BTreeMap::<[i64; 3], (usize, P, P)>::new();
         let mut incidence = BTreeMap::new();
         for tri in &mut mesh {
