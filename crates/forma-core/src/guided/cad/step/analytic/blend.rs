@@ -70,6 +70,28 @@ fn vertex_key(points: &mut BTreeMap<Key, Point>, p: Point) -> Key {
     k
 }
 
+// Export a triangular polynomial roof with the collapsed edge at v=0.
+// Some STEP readers report a self-intersection at v=1 on narrow fans.
+// Blend patches are single clamped spans, so reversing both axes maps
+// (u,v) to (1-u,1-v) without changing the surface, normal or trim wires.
+fn blend_surface(file: &mut File, shape: &Shape, s: &Patch) -> String {
+    if (s.u.degree, s.v.degree) == (6, 6)
+        && s.net.len() == 7
+        && s.net
+            .iter()
+            .all(|row| row.len() == 7 && row[6] == s.net[0][6])
+        && s.net.iter().flatten().all(|p| p[3] == 1.)
+    {
+        let mut fan = s.clone();
+        fan.net.reverse();
+        for row in &mut fan.net {
+            row.reverse();
+        }
+        return roof(file, shape, &fan);
+    }
+    roof(file, shape, s)
+}
+
 pub(super) fn emit(
     file: &mut File,
     shape: &Shape,
@@ -115,7 +137,7 @@ pub(super) fn emit(
             }
         }
         let surface = match &piece.support {
-            Support::Patch(s) => roof(file, shape, s),
+            Support::Patch(s) => blend_surface(file, shape, s),
             Support::Plane(n) => {
                 let a = point(piece.edges[0][0]);
                 let f = frame(file, shape, a, *n, sub(point(piece.edges[1][0]), a));

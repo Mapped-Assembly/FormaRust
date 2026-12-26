@@ -41,15 +41,23 @@ impl Roof<'_> {
     }
 
     fn links(self, p: P, q: P, bands: usize) -> R<Vec<Rail>> {
-        let at = |i| mix(p, q, i as f64 / bands as f64);
+        // Keep the supplied endpoint through both levels of subdivision.
+        // p + (q - p) can round differently for each spoke of a fan.
+        let at = |i| {
+            if i == bands {
+                q
+            } else {
+                mix(p, q, i as f64 / bands as f64)
+            }
+        };
         (0..bands).map(|i| self.link(at(i), at(i + 1))).collect()
     }
 
     // Fit the original roof between a trim and a corner. Check stations
     // between the collocation points, including the true rational weights.
     fn link(self, p: P, q: P) -> R<Rail> {
-        let mut data = [[0.; 4]; 7];
-        for (i, v) in data.iter_mut().enumerate() {
+        let mut data = [pole(self.at(q)?, 1.); 7];
+        for (i, v) in data[..6].iter_mut().enumerate() {
             *v = pole(self.at(mix(p, q, i as f64 / 6.))?, 1.);
         }
         let rail = fit::interpolate(data)?;

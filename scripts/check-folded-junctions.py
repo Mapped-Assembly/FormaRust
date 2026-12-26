@@ -38,6 +38,10 @@ def read(path: Path) -> list[Surface]:
     assert reader.TransferRoots() == 1
     solid, = shapes(reader.OneShape(), TopAbs_SOLID)
     assert BRepCheck_Analyzer(solid).IsValid()
+    if path.stem in DENSE:
+        # Isolate singular fan failures before checking interactions across faces.
+        for index, face in enumerate(shapes(solid, TopAbs_FACE)):
+            assert BRepAlgoAPI_Check(face, True, True).IsValid(), (path.stem, index)
     assert BRepAlgoAPI_Check(solid, True, True).IsValid()
     return [Surface(TopoDS.Face_s(f)) for f in shapes(solid, TopAbs_FACE)]
 
@@ -52,7 +56,8 @@ def contact(s: Surface, u: float, v: float) -> tuple[gp_Pnt, gp_Vec]:
 CURVED = {"curved-loop": 3, "curved-valley": 5, "curved-tree": 3,
           "curved-five": 1, "curved-six": 2}
 # Rotation about Z in degrees, then translation along the rotated v axis in mm.
-DENSE = {"dense-union": (5., 0.), "dense-inward": (5., 0.)}
+DENSE = {"dense-union": (5., 0.), "dense-inward": (5., 0.),
+         "dense-12deg": (12., 0.), "dense-14deg": (14., 0.)}
 ROTATED = {**DENSE, "long-four": (0., 0.), "long-inward": (0., 0.), "long-seven": (0., 0.),
            "shifted-chain": (2., .25), "tilted-chain": (5., .25),
            "chain-3deg": (3., .25),
