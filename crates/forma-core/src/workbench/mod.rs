@@ -1,6 +1,7 @@
 //! Interactive CAD document. The same transactions drive manual and model edits.
 pub(crate) mod blend;
 mod detail;
+mod drag;
 mod finish;
 pub(crate) mod flow;
 pub(crate) mod kernel;
@@ -1088,6 +1089,11 @@ fn build(nodes: &[Node]) -> R<Scene> {
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "lowercase", deny_unknown_fields)]
 enum Action {
+    Move {
+        id: Id,
+        x: f64,
+        y: f64,
+    },
     Finish {
         id: Id,
         recipe: finish::Recipe,
@@ -1147,13 +1153,16 @@ fn limits(v: &Value) -> R<()> {
 /// Revision-checked document with bounded undo history. Invalid transactions are atomic.
 #[derive(Default)]
 pub struct Design {
+    drag: drag::Snapshot,
     nodes: Vec<Node>,
     revision: u32,
     undo: Vec<Vec<Node>>,
     redo: Vec<Vec<Node>>,
 }
 impl Design {
-    /// Execute a single JSON command. A preview validates the same candidate without committing.
+    /// Execute a JSON command without committing when preview is set.
+    /// A move preview can return a translation relative to the committed
+    /// revision instead of a full scene. Commits always rebuild in full.
     pub fn edit(&mut self, revision: u32, request: &str, preview: bool) -> R<String> {
         if revision != self.revision {
             return Err("Stale edit. Review the current design.".into());
@@ -1164,6 +1173,11 @@ impl Design {
         let raw: Value = serde_json::from_str(request).map_err(|e| e.to_string())?;
         limits(&raw)?;
         let action: Action = serde_json::from_value(raw).map_err(|e| e.to_string())?;
+        if let (true, Action::Move { id, x, y }) = (preview, &action) {
+            if let Some(translation) = self.drag.preview(&self.nodes, *id, *x, *y) {
+                return Ok(json!({ "revision": revision, "translation": translation }).to_string());
+            }
+        }
         let mut next = self.nodes.clone();
         let find = |id| {
             self.nodes
@@ -1185,6 +1199,11 @@ impl Design {
                         end
                     };
                 next.insert(insert, node)
+            }
+            Action::Move { id, x, y } => {
+                let pose = &mut next[find(id)?].pose;
+                pose.x = x;
+                pose.y = y;
             }
             Action::Replace { node } => {
                 let i = find(node.id)?;
@@ -1254,6 +1273,9 @@ impl Design {
                 }
             }
         }
+        // Capture the collision bounds before display remeshing. Install
+        // them only if all remaining checks succeed.
+        let drag = (!preview).then(|| drag::Snapshot::capture(&scene));
         // Remesh only after all placements, dependent features, and solver
         // constraints used the canonical geometry. STEP rebuilds independently.
         let mut shown: usize = scene.surfaces.iter().map(|s| s.mesh.len()).sum();
@@ -1295,7 +1317,8 @@ impl Design {
         {
             return Err("Finished design exceeds the reload limit".into());
         }
-        if !preview {
+        if let Some(snapshot) = drag {
+            self.drag = snapshot;
             let old = std::mem::replace(&mut self.nodes, next.clone());
             if undo {
                 self.undo.pop();

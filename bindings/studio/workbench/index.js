@@ -1150,7 +1150,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
         element('div', rep, '#' + a + ' × #' + b + ' · ' + v.toFixed(3) + ' mm³');
     }
     view.draw(scene, selected, plan, draft(), grid(), current()?.feature);
-    const edge = blendTarget();
+    const edge = blendTarget(scene);
     const focused = document.activeElement?.dataset?.field?.match(/^\/feature\/network_radii\/edges\/(\d+)$/);
     for (const [i, [id, a, b]] of (edge?.edges || []).entries())
       view.line(
@@ -1159,12 +1159,12 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
         id === edge.input.valueAsNumber ? 5 : 2,
       );
   }
-  function blendTarget() {
+  function blendTarget(scene = state.scene) {
     if (plan || operation?.feature.kind !== 'fillet') return;
     const input = root.querySelector('[data-field="/feature/corner"]');
     const body = root.querySelector('[data-field="/feature/body"]');
     if (input && body) {
-      const solid = state.scene.bodies.find((b) => b.id === Number(body.value));
+      const solid = scene.bodies.find((b) => b.id === Number(body.value));
       const ball = (id) => !!solid?.blend_refs?.[id]?.startsWith('ball/');
       const network = (id) => !!solid?.blend_refs?.[id]?.startsWith('network/');
       if (network(input.valueAsNumber)) return { input, edges: solid.blend_edges.filter(([id]) => id === input.valueAsNumber) };
@@ -1400,6 +1400,16 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
     clearDrag();
     draw();
   }
+  // Resolve only against the committed scene, never the preceding preview.
+  // Reuse each mesh array so the viewport keeps its existing GPU buffers.
+  function translatedScene({ id, delta, bounds, clashes }) {
+    const shift = p => p.map((x, i) => x + delta[i]);
+    const bodies = state.scene.bodies.map(body => body.id !== id ? body : {
+      ...body, bounds, delta,
+      blend_edges: body.blend_edges.map(([key, a, b]) => [key, shift(a), shift(b)]),
+    });
+    return { ...state.scene, bodies, clashes };
+  }
   // A drag owns one immutable node at one revision. Only its XY offsets
   // change, so comparing the snapped pose also deduplicates rejected edits.
   function previewMove(move, x, y) {
@@ -1417,11 +1427,10 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
       note('Position unchanged');
       return;
     }
-    const node = { ...move.node, pose: { ...base, x: px, y: py } };
-    const cmd = { op: 'replace', node };
+    const cmd = { op: 'move', id: move.node.id, x: px, y: py };
     try {
       const candidate = edit(cmd, true, move.revision);
-      draw(candidate.scene);
+      draw(candidate.translation ? translatedScene(candidate.translation) : candidate.scene);
       move.cmd = cmd;
       note('Offset X ' + round(px) + ' · Y ' + round(py));
     } catch (error) {
