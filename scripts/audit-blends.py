@@ -15,6 +15,13 @@ FOLDED = HERE / "check-folded-junctions.py"
 BASIC = HERE / "check-blends.py"
 
 
+REORDERED = {
+    "uneven-tree", "curved-tree", "oblique-tree", "oblique-double-exit",
+    "oblique-loop", "mixed-forks", "repeat-four", "repeat-inward",
+    "repeat-chain", "repeat-oblique",
+}
+
+
 def plan(directory: Path, shard: int, count: int) -> list[tuple[Path, bool]]:
     """Require a complete, disjoint manifest and distribute the largest files first."""
     basic = runpy.run_path(str(BASIC))["CASES"]
@@ -27,7 +34,12 @@ def plan(directory: Path, shard: int, count: int) -> list[tuple[Path, bool]]:
         raise ValueError("STEP and design manifests must match both independent checkers")
     if not 0 <= shard < count:
         raise ValueError("Invalid shard")
-    paths.sort(key=lambda p: (-p.stat().st_size, p.name))
+    reordered = directory / "reordered"
+    for extension in ("step", "json"):
+        if {p.stem for p in reordered.glob(f"*.{extension}")} != REORDERED:
+            raise ValueError("Expected all ten reordered junction references")
+    paths.extend(reordered.glob("*.step"))
+    paths.sort(key=lambda p: (-p.stat().st_size, p.relative_to(directory)))
     return [(p, p.stem in basic) for p in paths[shard::count]]
 
 
@@ -45,6 +57,8 @@ def audit(path: Path, basic: bool, output: Path) -> bool:
         result = subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, check=False)
         log.seek(0)
         details = log.read()
+    if path.parent.name == "reordered":
+        name = f"reordered-{name}"
     record = dict(case=name, sha256=sha256(path.read_bytes()).hexdigest(),
                   checker=Path(command[2]).name, command=command[3:], exit_code=result.returncode,
                   details=details)

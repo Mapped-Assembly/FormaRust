@@ -70,17 +70,38 @@ fn vertex_key(points: &mut BTreeMap<Key, Point>, p: Point) -> Key {
     k
 }
 
-// Export a triangular polynomial roof with the collapsed edge at v=0.
-// Some STEP readers report a self-intersection at v=1 on narrow fans.
-// Blend patches are single clamped spans, so reversing both axes maps
-// (u,v) to (1-u,1-v) without changing the surface, normal or trim wires.
-fn blend_surface(file: &mut File, shape: &Shape, s: &Patch) -> String {
+// The rectangular stock is axis aligned in the local roof chart even
+// when the solid has a world transform. Bound vertices, not spline poles,
+// which can lie outside the trimmed face.
+fn stock_bounds(shell: &Blend) -> [[f64; 2]; 2] {
+    let mut bounds = [[f64::INFINITY, f64::NEG_INFINITY]; 2];
+    for edge in shell.0.iter().flat_map(|piece| &piece.edges) {
+        for (axis, span) in bounds.iter_mut().enumerate() {
+            span[0] = span[0].min(edge[0][axis]);
+            span[1] = span[1].max(edge[0][axis]);
+        }
+    }
+    bounds
+}
+
+fn stock_corner(bounds: [[f64; 2]; 2], tip: Pole) -> bool {
+    bounds
+        .iter()
+        .enumerate()
+        .all(|(axis, span)| span.iter().any(|x| (x - tip[axis]).abs() < 1e-10))
+}
+
+// OCCT is sensitive to the collapsed edge of a triangular roof. Keep
+// v=1 at stock corners and use v=0 at intermediate cuts. Reversing both
+// clamped spans preserves the exact geometry, oriented normal and wires.
+fn blend_surface(file: &mut File, shape: &Shape, s: &Patch, bounds: [[f64; 2]; 2]) -> String {
     if (s.u.degree, s.v.degree) == (6, 6)
         && s.net.len() == 7
         && s.net
             .iter()
             .all(|row| row.len() == 7 && row[6] == s.net[0][6])
         && s.net.iter().flatten().all(|p| p[3] == 1.)
+        && !stock_corner(bounds, s.net[0][6])
     {
         let mut fan = s.clone();
         fan.net.reverse();
@@ -98,6 +119,7 @@ pub(super) fn emit(
     id: u32,
     shell: &Blend,
 ) -> Result<Vec<String>, String> {
+    let bounds = stock_bounds(shell);
     let mut points = BTreeMap::new();
     let mut vertices = BTreeMap::new();
     let mut pending: BTreeMap<(Key, Key), (String, Rail)> = BTreeMap::new();
@@ -137,7 +159,7 @@ pub(super) fn emit(
             }
         }
         let surface = match &piece.support {
-            Support::Patch(s) => blend_surface(file, shape, s),
+            Support::Patch(s) => blend_surface(file, shape, s, bounds),
             Support::Plane(n) => {
                 let a = point(piece.edges[0][0]);
                 let f = frame(file, shape, a, *n, sub(point(piece.edges[1][0]), a));
@@ -170,4 +192,13 @@ pub(super) fn emit(
     Ok(vec![
         file.add(format!("MANIFOLD_SOLID_BREP('Part {id}',{shell})"))
     ])
+}
+
+#[test]
+fn roof_tip_distinguishes_a_stock_corner_from_an_edge_cut() {
+    let bounds = [[-20., 20.], [-30., 10.]];
+    assert!(stock_corner(bounds, [-20. - 1e-14, 10., 25., 1.]));
+    assert!(stock_corner(bounds, [20., -30., 45., 1.]));
+    assert!(!stock_corner(bounds, [13.74, 10., 57., 1.]));
+    assert!(!stock_corner(bounds, [20., 0., 57., 1.]));
 }

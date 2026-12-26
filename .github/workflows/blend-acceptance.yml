@@ -6,6 +6,9 @@ on:
     branches: [dev]
     paths:
       - .github/workflows/blend-acceptance.yml
+      - crates/forma-core/src/guided/cad/step/analytic/blend.rs
+      - crates/forma-core/examples/blend_exchange.rs
+      - fixtures/blends178/**
       - scripts/audit-blends.py
       - scripts/check-blends.py
       - scripts/check-folded-junctions.py

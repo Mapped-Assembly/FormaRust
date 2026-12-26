@@ -578,8 +578,9 @@ Each case runs in a separate process and records the STEP digest, checker
 output and exit status. Folded or linked STEP files over 2,200,000 bytes
 use the bounded boundary check with up to 32 faces per compound. Compare
 digests to the browser run before combining evidence. Missing exports,
-missing results and nonzero exits do not count as passes. Additional
-reordered exports are separate regression references.
+missing results and nonzero exits do not count as passes. The same workers
+also check the ten reordered exports against the original geometry laws.
+Their reports use the `reordered-` prefix and are counted separately.
 
 ### Additional branching designs
 
@@ -794,11 +795,14 @@ band and again at its final interpolation sample.
 
 On narrow triangular roofs, OpenCascade reported self-intersections at
 the collapsed end of three 14° faces. For a single polynomial degree-six
-blend span whose last column is exactly one point, the STEP writer reverses
-both control directions. The apex moves from v = 1 to v = 0. Both partial
-derivatives change sign, preserving the oriented normal. The model, preview,
-edge curves and trim loops stay unchanged. The dense fixtures check each
-imported face independently before the whole-solid check.
+blend span whose last column is exactly one point, distinguish tips at
+stock corners from tips at intermediate cuts in the local XY chart.
+At corners keep v = 1. Moving those tips to v = 0 caused OpenCascade
+interference reports on `repeat-four`, `repeat-inward` and `tilted-center`.
+Elsewhere reverse both control directions to move the apex to v = 0.
+Both partial derivatives change sign, preserving the oriented normal.
+No control points, weights, edge curves or trim loops change. The dense
+fixtures check each imported face independently before the boundary pairs.
 
 #### Half-degree samples around the fan regressions
 
