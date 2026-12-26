@@ -464,7 +464,9 @@ impl Arm<'_> {
             last = u;
         }
         let keep = shell.0.len();
-        'refine: for count in [1, 2, 4, 8] {
+        // A curved arm can need more spans even on an intermediate
+        // sharp Boolean. Keep the same residual and radius thresholds.
+        'refine: for count in [1, 2, 4, 8, 16, 32] {
             shell.0.truncate(keep);
             let mut error = 0_f64;
             for span in 0..count {
@@ -576,6 +578,8 @@ const REGIONS: usize = 4;
 const MULTI: usize = 5;
 // A different partition can change the correspondence of trim radii.
 const CURVED: usize = 6;
+// A repeated pair can own several independent arms or splices.
+const REPEATED: usize = 7;
 type Site = (P, Vec<usize>);
 #[derive(Clone)]
 pub(super) struct Linked {
@@ -721,9 +725,31 @@ impl Linked {
     }
 
     fn regions(p: &Pair, nodes: &[Site], layout: usize) -> Option<Self> {
-        let (mut polys, curved) = regions::polygons(p, nodes)?;
-        let layout = if curved { CURVED } else { layout };
-        Self::polygons(p, nodes, layout, |i| Some(std::mem::take(&mut polys[i])))
+        if let Some((mut polys, curved)) = regions::polygons(p, nodes) {
+            let layout = if curved { CURVED } else { layout };
+            return Self::polygons(p, nodes, layout, |i| Some(std::mem::take(&mut polys[i])));
+        }
+        // A tuple of owners need not identify a unique site. Use a
+        // reproducible spatial order within each repeated tuple.
+        let mut ordered = nodes.to_vec();
+        ordered.sort_by(|a, b| a.1.cmp(&b.1));
+        for group in ordered.chunk_by_mut(|a, b| a.1 == b.1) {
+            let spread = |axis: usize| {
+                let values = group.iter().map(|(q, _)| q[axis]);
+                values.clone().fold(f64::NEG_INFINITY, f64::max)
+                    - values.fold(f64::INFINITY, f64::min)
+            };
+            let axis = usize::from(spread(1) >= spread(0));
+            group.sort_by(|(a, _), (b, _)| {
+                a[axis]
+                    .total_cmp(&b[axis])
+                    .then_with(|| a[1 - axis].total_cmp(&b[1 - axis]))
+            });
+        }
+        let mut polys = regions::repeated(p, &ordered)?;
+        Self::polygons(p, &ordered, REPEATED, |i| {
+            Some(std::mem::take(&mut polys[i]))
+        })
     }
 
     fn partition(p: &Pair, axis: usize, nodes: &[Site], cuts: &[f64]) -> Option<Self> {

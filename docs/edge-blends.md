@@ -375,7 +375,7 @@ multi-face solids.
 
 ## Acceptance for #178
 
-The exchange includes 81 designs. Use the same commit for the native
+The exchange includes 86 designs. Use the same commit for the native
 example and the offline editor. Keep Python CAD packages outside both
 build and browser environments. The browser verifier rejects installed
 CAD modules and network requests. Run the independent checks in a
@@ -391,7 +391,7 @@ separate interpreter with cadquery-ocp, SciPy and NumPy.
 | Failure and recovery | At 18 mm the shoulder collides. R3 on `angled-tee` reaches an end cap. Require diagnostics for edges 100002 and 500000 respectively. Recover with 9 mm stock radius or R1.5 saddle, undo, then redo. |
 
 The two independent scripts cover 52 analytic or numerical comparisons
-and 29 additional solids. The latter include surface and splice checks
+and 34 additional solids. The latter include surface and splice checks
 where specified below. The skew notch and plinth receive topology checks
 only. Native panel tests exercise additional sign patterns without an
 editor fixture. These checks cover the listed shapes and edits. They do
@@ -490,6 +490,47 @@ transfer to `uneven-tree` and an 80 mm ninth arm, then recover at 0.65 mm.
 In the valley, subtract 0.0006(x² + y²) from the central roof height in
 mm. This exposes it on the left stock wall near y = 10.6 mm. Require
 reselection of the changed loop and preserve the revision and STEP bytes.
+
+### Repeated crossings on the same roofs
+
+Each design starts with the same two pairs of supporting surfaces.
+In local coordinates u and v, add the following heights to the common
+datum 35 + 0.0003(u² + v²) mm. Use the upper envelope for unions and
+negate the offsets before taking the lower envelope for intersections.
+
+- A and B have offsets ±0.30u.
+- C and D have offsets ±0.15u + 0.0235(v² − 81).
+- In the two chains, E has offset 0.0235(v² − 81) + 0.026(v² − 15.2²).
+- In `repeat-offset`, lower D by 1.2 + 0.03v mm.
+
+| Design | Boolean | Arms per ball | Exterior arms | Bridges |
+|---|---|---|---:|---:|
+| `repeat-four` | Union | 4, 4 | 6 | 1 |
+| `repeat-inward` | Intersection | 4, 4 | 6 | 1 |
+| `repeat-chain` | Union | 4, 4, 3, 3 | 8 | 3 |
+| `repeat-oblique` | Intersection | 4, 4, 3, 3 | 8 | 3 |
+| `repeat-offset` | Union | 3, 3, 3, 3 | 6 | 3 |
+
+The u and v axes of `repeat-oblique` are rotated 2° about Z. The inward
+pair and union chain use independent rational charts. For both chains,
+A and B meet between v = −9 and 9 mm. C and D meet on two separate
+branches from each end of that interval to v = ±15.2 mm. Check the
+three section planes at v = 0, −12.1 and 12.1 mm in edge radius order.
+In the offset design the two extra sites solve B = C = D. Both outer
+bridges use B and C. Check each splice against its own perpendicular
+bisector. Require both section contacts to lie within 1e-7 mm of the
+expected plane and to belong to the expected pair. Check every ball
+center in plan view against the corresponding sharp site within one
+ball radius. Apply the same section, splice and contact tolerances as
+for the other region designs.
+
+In `repeat-four`, translate the quadratic in C and D by 0.75 mm along v.
+Require a stable pick and identical STEP bytes after reopening. One
+shared vertex at z = 39.56766875 mm exercises the STEP rounding boundary.
+Transferring the pick to `repeat-offset` must request reselection and
+preserve the last revision and STEP bytes. In `repeat-chain`, reject an
+80 mm tenth arm, then recover at 0.42 mm and leave the eleventh at 0.48 mm.
+Verify undo and redo in the offline editor.
 
 ## Verification
 
@@ -634,6 +675,25 @@ checks do not certify arbitrary surfaces between stations.
   intervening regions. Repeated crossings, unrestricted folds and
   junctions requiring several balls or non-spherical transitions are
   outside this construction.
+- Layout 7 handles repeated owner pairs when the earlier region
+  construction cannot identify a unique incidence. Follow the exposed
+  branch inward from each wall crossing and require one destination.
+  For each candidate pair of sites, test all common roof pairs with
+  the same transverse solve as layout 6. Require two incident trims
+  for every owner at each site. Group the incidents of each roof by
+  connectivity along the accepted bridges and use one anchor per
+  connected region. Disconnected regions can have different perimeter
+  intervals. Within a repeated owner tuple, order sites along the axis
+  of greatest projected spread, preferring Y on a tie.
+- The solver still requires a compatible sequence of intermediate
+  Booleans, transverse sections, one boundary interval per connected
+  region and a single common ball per site. Fitting can subdivide each
+  arm into up to 32 spans. A fold back through a section plane or a
+  competing roof can still prevent construction.
+- The blend STEP writer checks adjacent vertex bins when a coordinate
+  lies within 1e-10 mm of a bin boundary. Neighboring entries must be
+  within 1e-10 mm in 3D. The full reversed rail comparison, including
+  weights, still uses 1e-9.
 - One roof triple can contribute multiple sites. Start the tangent-plane
   solve at the center, then at the remaining eight points of a 3 by 3
   grid of cell centers. Merge solutions within 1e-7 mm for the same

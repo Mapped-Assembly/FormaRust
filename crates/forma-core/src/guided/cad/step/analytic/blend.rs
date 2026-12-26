@@ -40,12 +40,43 @@ fn frame(file: &mut File, s: &Shape, p: Point, n: Point, x: Point) -> String {
     let c = file.direction_ratios(vector(x));
     file.add(format!("AXIS2_PLACEMENT_3D('',{a},{b},{c})"))
 }
+// Separate evaluations of the same junction can straddle a rounding
+// boundary. Probe only the bins that touch a 1e-10 mm neighborhood and
+// compare the unrounded positions. Reversed rails still have to match
+// at every pole and weight before they can share an EDGE_CURVE.
+fn vertex_key(points: &mut BTreeMap<Key, Point>, p: Point) -> Key {
+    let k = key(p);
+    if points.contains_key(&k) {
+        return k;
+    }
+    let lo = key(p.map(|x| x - 1e-10));
+    let hi = key(p.map(|x| x + 1e-10));
+    if lo != hi {
+        for x in lo[0]..=hi[0] {
+            for y in lo[1]..=hi[1] {
+                for z in lo[2]..=hi[2] {
+                    let candidate = [x, y, z];
+                    if let Some(&q) = points.get(&candidate) {
+                        let d = sub(p, q);
+                        if d.iter().map(|v| v * v).sum::<f64>() <= 1e-20 {
+                            return candidate;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    points.insert(k, p);
+    k
+}
+
 pub(super) fn emit(
     file: &mut File,
     shape: &Shape,
     id: u32,
     shell: &Blend,
 ) -> Result<Vec<String>, String> {
+    let mut points = BTreeMap::new();
     let mut vertices = BTreeMap::new();
     let mut pending: BTreeMap<(Key, Key), (String, Rail)> = BTreeMap::new();
     let mut faces = vec![];
@@ -53,7 +84,7 @@ pub(super) fn emit(
         let mut ring = vec![];
         for e in &piece.edges {
             let (a, b) = (point(e[0]), point(*e.last().unwrap()));
-            let (u, v) = (key(a), key(b));
+            let (u, v) = (vertex_key(&mut points, a), vertex_key(&mut points, b));
             if let Some((edge, other)) = pending.remove(&(v, u)) {
                 if e.len() != other.len()
                     || e.iter()
@@ -65,16 +96,16 @@ pub(super) fn emit(
                 }
                 ring.push((edge, false));
             } else {
-                let mut vertex = |p| {
+                let mut vertex = |k, p| {
                     vertices
-                        .entry(key(p))
+                        .entry(k)
                         .or_insert_with(|| {
                             let x = file.point(shape.world(p));
                             file.add(format!("VERTEX_POINT('',{x})"))
                         })
                         .clone()
                 };
-                let (start, end) = (vertex(a), vertex(b));
+                let (start, end) = (vertex(u, a), vertex(v, b));
                 let c = curve(file, shape, e);
                 let edge = file.add(format!("EDGE_CURVE('',{start},{end},{c},.T.)"));
                 if u == v || pending.insert((u, v), (edge.clone(), e.clone())).is_some() {

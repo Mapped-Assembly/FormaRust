@@ -51,13 +51,18 @@ def contact(s: Surface, u: float, v: float) -> tuple[gp_Pnt, gp_Vec]:
 
 CURVED = {"curved-loop": 3, "curved-valley": 5, "curved-tree": 3,
           "curved-five": 1, "curved-six": 2}
-REGION_BRIDGES = {**CURVED, "obtuse-loop": 3, "uneven-tree": 3, "pentagon-valley": 5,
+REPEATED = {"repeat-four": 1, "repeat-inward": 1, "repeat-chain": 3,
+            "repeat-oblique": 3, "repeat-offset": 3}
+REGION_BRIDGES = {**REPEATED, **CURVED, "obtuse-loop": 3, "uneven-tree": 3, "pentagon-valley": 5,
                   "mixed-forks": 1, "mixed-valleys": 1, "double-four": 1,
                   "five-spoke": 1, "six-spoke": 2}
 # Arm counts per ball, ordered by the vertex radius entries in the design.
 VALENCES = {"mixed-forks": (4, 3), "mixed-valleys": (4, 3), "double-four": (4, 4),
             "five-spoke": (5, 3), "six-spoke": (6, 3, 3),
-            "curved-five": (5, 3), "curved-six": (6, 3, 3)}
+            "curved-five": (5, 3), "curved-six": (6, 3, 3),
+            "repeat-four": (4, 4), "repeat-inward": (4, 4),
+            "repeat-chain": (4, 4, 3, 3), "repeat-oblique": (4, 4, 3, 3),
+            "repeat-offset": (3, 3, 3, 3)}
 
 
 def section_radius(s: Surface, t: float) -> float:
@@ -144,7 +149,7 @@ def region_contacts(name: str, faces: list[Surface]) -> np.ndarray:
     mode, = {n["feature"]["mode"] for n in nodes if n["feature"]["kind"] == "boolean"}
     sign = {"intersect": -1, "union": 1}[mode]
     roofs = np.array([quadratic(p) for p in patches])
-    if name not in CURVED:
+    if name not in CURVED and name not in REPEATED:
         k = .0004 if name == "obtuse-loop" else .0003
         assert np.allclose(roofs[:, 3:], [k, 0., k], rtol=0, atol=1e-10)
         for patch, (base, dx, dy, *_) in zip(patches, roofs, strict=True):
@@ -154,7 +159,7 @@ def region_contacts(name: str, faces: list[Surface]) -> np.ndarray:
                     # The middle Bernstein coefficient of x² is -size².
                     h = base+dx*x+dy*y+k*(2*(x*x+y*y)-2*size**2)
                     assert abs(z-h) < 1e-8 and weight == 1
-    if name == "curved-tree":
+    if name in {"curved-tree", "repeat-inward", "repeat-chain"}:
         assert patches[1]["u"]["degree"] == 3 and .35 in patches[2]["v"]["knots"]
         assert all(any(q[3] != 1 for row in p["net"] for q in row) for p in patches[1:3])
     gap = sine = 0.
@@ -203,6 +208,43 @@ def check_curved_section(roofs: np.ndarray, surface: Surface, t: float) -> None:
     assert curvature > 1e-5 and sine < 2e-6
 
 
+def repeated_sites(name: str, faces: list[Surface], law: dict[str, list[float]]) -> np.ndarray:
+    """Check each ball against its expected sharp site in original radius order."""
+    sites = [[0., -9.], [0., 9.]]
+    if name == "repeat-offset":
+        # Roof D is lowered by 1.2 + 0.03y. At B=C=D, x = -4 - 0.1y
+        # and 0.0235(y² - 81) = -0.45x.
+        roots = sorted(np.roots([.0235, -.045, -.0235*81 - 1.8]))
+        sites.extend([[-4.-.1*y, y] for y in roots])
+    elif REPEATED[name] == 3:
+        sites.extend([[0., -15.2], [0., 15.2]])
+    theta = np.deg2rad(2. if name == "repeat-oblique" else 0.)
+    co, si = np.cos(theta), np.sin(theta)
+    positions = np.array(sites) @ [[co, si], [-si, co]]
+    balls = [s.Sphere() for s in faces if s.GetType() == GeomAbs_Sphere]
+    for q, r in zip(positions, law["vertices"], strict=True):
+        ball, = [b for b in balls if abs(b.Radius() - r) < 1e-7]
+        assert np.linalg.norm(ball.Location().Coord()[:2]-q) < r
+    return positions
+
+
+def repeated_splice(name: str, roofs: np.ndarray, sites: np.ndarray,
+                    index: int, surface: Surface, t: float) -> None:
+    """Match the radius to a particular crossing, even for a repeated owner pair."""
+    a, b = [(0, 1), (0, 2), (1, 3)][index]
+    mid = .5*(sites[a]+sites[b])
+    direction = sites[b]-sites[a]
+    direction /= np.linalg.norm(direction)
+    owners = []
+    for v in (0., 1.):
+        x, y, _ = surface.Value(t, v).Coord()
+        # In these designs each splice lies on the perpendicular bisector.
+        assert abs((np.array([x, y])-mid) @ direction) < 1e-7
+        owners.append(np.argmax(roofs @ [1., x, y, x*x, x*y, y*y]))
+    outer = [1, 2] if name == "repeat-offset" else [2, 3]
+    assert sorted(owners) == ([0, 1] if index == 0 else outer)
+
+
 def bridge(name: str, faces: list[Surface]) -> None:
     """Measure each shared section, junction ball and exterior arm radius."""
     balls = sorted(s.Sphere().Radius() for s in faces if s.GetType() == GeomAbs_Sphere)
@@ -232,6 +274,7 @@ def bridge(name: str, faces: list[Surface]) -> None:
             assert all(abs(s.Value(t, v).Coord(axis)) < 1e-7 for v in (0., .5, 1.))
         check_splice(*joined)
         return
+    sites = repeated_sites(name, faces, law) if name in REPEATED else None
     roofs = None
     if name in REGION_BRIDGES:
         roofs = region_contacts(name, faces)
@@ -240,7 +283,7 @@ def bridge(name: str, faces: list[Surface]) -> None:
         # Unique design radii identify each pair without assuming a
         # coordinate plane. Three fixtures have a bridge parallel to Y.
         count = REGION_BRIDGES.get(name, 3)
-        for expected in law["edges"][-count:]:
+        for index, expected in enumerate(law["edges"][-count:]):
             joined = [(s, t) for (s, t), radius in zip(ends, radii, strict=True)
                       if abs(radius - expected) < 1e-7]
             assert len(joined) == 2
@@ -249,7 +292,10 @@ def bridge(name: str, faces: list[Surface]) -> None:
                 check_curved_section(roofs, *joined[0])
             for s, t in joined:
                 chord = gp_Vec(s.Value(t, 0.), s.Value(t, 1.))
-                if name in {"mixed-forks", "mixed-valleys", "double-four"}:
+                if sites is not None:
+                    assert roofs is not None
+                    repeated_splice(name, roofs, sites, index, s, t)
+                elif name in {"mixed-forks", "mixed-valleys", "double-four"}:
                     assert abs(chord.X()) > 1e-5 and abs(chord.Y()) < 1e-8
                     assert abs(s.Value(t, .5).Y() - .5) < 1e-7
                 else:
