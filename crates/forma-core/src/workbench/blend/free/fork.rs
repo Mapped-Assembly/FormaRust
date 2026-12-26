@@ -360,13 +360,13 @@ impl Fork {
                 let clearance = |q| sign * cross(tangent, sub(q, self.node))[2];
                 let arm = arm.as_ref().ok_or(BAD_FORK)?;
                 let right = k == j;
-                // A finite ball shifts the first contact off the sharp site.
-                // A stock wall can also end at an internal partition vertex.
-                let sharp_fold = stock_corner
-                    && (clearance(corner) <= 0.
-                        || path
-                            .windows(2)
-                            .any(|w| sign * cross(sub(w[1], w[0]), sub(corner, w[0]))[2] <= 0.));
+                // Test split wall endpoints even on the sharp Boolean used
+                // to build the next roof. A reversal there loses the trim
+                // before any finite-radius contacts can be constructed.
+                let sharp_fold = clearance(corner) <= 0.
+                    || path
+                        .windows(2)
+                        .any(|w| sign * cross(sub(w[1], w[0]), sub(corner, w[0]))[2] <= 0.);
                 if sharp_fold || (arm.r != 0. && arm.reverses(corner, right)?) {
                     let next = if self.owners[other] != self.owners[(other + 1) % n] {
                         self.exits[other]
