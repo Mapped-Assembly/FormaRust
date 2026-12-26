@@ -1,7 +1,9 @@
-//! Dual cells for a roof envelope with one exposed trim per owner pair.
+//! Dual cells for an exposed roof envelope.
 //! Use exact projected lines for affine offsets. Otherwise follow the
 //! physical intersection in planes transverse to the junction chord.
 use super::*;
+mod repeated;
+pub(super) use repeated::repeated;
 
 // On the same rational basis, an affine difference at *every* control
 // point gives the same affine difference everywhere after projection.
@@ -99,7 +101,11 @@ fn exposed(p: &Pair, owner: usize, q: P) -> Option<()> {
     Some(())
 }
 
-fn curved_exits(p: &Pair, nodes: &[Site], at: impl Fn(f64) -> P) -> Option<Vec<Exit>> {
+fn curved_exits(
+    p: &Pair,
+    mut choose: impl FnMut(usize, usize, P) -> Option<usize>,
+) -> Option<Vec<Exit>> {
+    let at = |t| perimeter(p, t);
     let mut exits = vec![];
     for side in 0..4 {
         let t = side as f64;
@@ -112,44 +118,43 @@ fn curved_exits(p: &Pair, nodes: &[Site], at: impl Fn(f64) -> P) -> Option<Vec<E
             dir: unit(d),
             len: norm(d),
         };
-        let (owners, cuts) = ray.envelope(128, p.faces.len()).ok()?;
+        let (owners, cuts) = ray.envelope(128, 2 * p.faces.len()).ok()?;
         exposed(p, owners[0], start)?;
         for (k, cut) in cuts.into_iter().enumerate() {
             let next = owners[k + 1];
-            exits.push((t + cut / ray.len, incident(nodes, owners[k], next)?, next));
+            let u = t + cut / ray.len;
+            exits.push((u, choose(owners[k], next, at(u))?, next));
         }
     }
     Some(exits)
 }
 
-// Walk each stock side counterclockwise. Only equality points on the
-// exposed envelope split the perimeter, not crossings below a third face.
+fn perimeter(p: &Pair, t: f64) -> P {
+    let corners = [p.lo, [p.hi[0], p.lo[1], 0.], p.hi, [p.lo[0], p.hi[1], 0.]];
+    let i = t.floor() as usize % 4;
+    mix(corners[i], corners[(i + 1) % 4], t.fract())
+}
+
+// Walk each stock side counterclockwise. Associate the anchor with
+// both incident cells so a roof can have several disjoint intervals.
 fn boundary(
     p: &Pair,
-    planes: Option<&[P]>,
     nodes: &[Site],
+    mut exits: Vec<Exit>,
     cells: &mut [Vec<P>],
-) -> Option<Vec<Option<P>>> {
-    let corners = [p.lo, [p.hi[0], p.lo[1], 0.], p.hi, [p.lo[0], p.hi[1], 0.]];
-    let at = |t: f64| {
-        let i = t.floor() as usize % 4;
-        mix(corners[i], corners[(i + 1) % 4], t.fract())
-    };
-    let mut exits = match planes {
-        Some(planes) => affine_exits(planes, nodes, at)?,
-        None => curved_exits(p, nodes, at)?,
-    };
+    mut assign: impl FnMut(usize, usize, usize, P) -> Option<()>,
+) -> Option<()> {
+    let at = |t| perimeter(p, t);
     if exits.len() < 3 {
         return None;
     }
     exits.sort_by(|a, b| a.0.total_cmp(&b.0));
-    let mut anchors = vec![None; p.faces.len()];
     for (i, &(t, left, owner)) in exits.iter().enumerate() {
         let (mut next, right, _) = exits[(i + 1) % exits.len()];
         if i + 1 == exits.len() {
             next += 4.;
         }
-        if next - t < EPS || anchors[owner].is_some() || !nodes[right].1.contains(&owner) {
+        if next - t < EPS || !nodes[right].1.contains(&owner) {
             return None;
         }
         // Split a boundary roof between its two incident junctions.
@@ -160,7 +165,7 @@ fn boundary(
         } else {
             mid
         };
-        anchors[owner] = Some(at(cut));
+        assign(left, right, owner, at(cut))?;
         for corner in (t.floor() as usize + 1)..next.ceil() as usize {
             let u = corner as f64;
             if u != cut {
@@ -168,7 +173,7 @@ fn boundary(
             }
         }
     }
-    Some(anchors)
+    Some(())
 }
 
 // Continue h_i - h_j = 0 from one junction to the other. The height
@@ -184,7 +189,7 @@ fn section(p: &Pair, i: usize, j: usize, a: P, b: P) -> Option<(P, P)> {
         let mut root = None;
         for _ in 0..16 {
             let q = add(base, mul(across, offset));
-            if (0..2).any(|k| q[k] <= p.lo[k] || q[k] >= p.hi[k]) {
+            if step != 0 && (0..2).any(|k| q[k] <= p.lo[k] || q[k] >= p.hi[k]) {
                 return None;
             }
             let h = p.faces[i].height(q).ok()?;
@@ -241,7 +246,14 @@ fn endpoint(a: P, b: P, anchor: P, mid: P, dir: P) -> Option<P> {
 pub(super) fn polygons(p: &Pair, nodes: &[Site]) -> Option<(Vec<Vec<P>>, bool)> {
     let planes = affine_offsets(p);
     let mut cells = vec![vec![]; nodes.len()];
-    let mut anchors = boundary(p, planes.as_deref(), nodes, &mut cells)?;
+    let exits = match &planes {
+        Some(planes) => affine_exits(planes, nodes, |t| perimeter(p, t))?,
+        None => curved_exits(p, |i, j, _| incident(nodes, i, j))?,
+    };
+    let mut anchors = vec![None; p.faces.len()];
+    boundary(p, nodes, exits, &mut cells, |_, _, owner, q| {
+        anchors[owner].replace(q).is_none().then_some(())
+    })?;
     // Try the mean of the incident junctions for an interior roof.
     // Check its exposure explicitly since a curved region may be concave.
     for (owner, anchor) in anchors.iter_mut().enumerate() {
@@ -316,22 +328,26 @@ pub(super) fn polygons(p: &Pair, nodes: &[Site]) -> Option<(Vec<Vec<P>>, bool)> 
     }
 
     for (cell, &(site, ref ids)) in cells.iter_mut().zip(nodes) {
-        // Start at a particular owner's anchor so crossing the -X axis
-        // cannot renumber the arms after an upstream edit.
-        let start = anchors[ids[0]]?;
-        let first = sub(start, site);
-        let angle = |q| {
-            let v = xy(sub(q, site));
-            cross(first, v)[2]
-                .atan2(dot(first, v))
-                .rem_euclid(std::f64::consts::TAU)
-        };
-        cell.sort_by(|&a, &b| angle(a).total_cmp(&angle(b)));
-        for (&a, &b) in cell.iter().zip(cell.iter().cycle().skip(1)) {
-            if cross(sub(a, site), sub(b, site))[2] <= EPS {
-                return None;
-            }
-        }
+        order(cell, site, anchors[ids[0]]?)?;
     }
     Some((cells, planes.is_none()))
+}
+
+// Start at a particular owner's anchor so crossing the -X axis
+// cannot renumber the arms after an upstream edit.
+fn order(cell: &mut [P], site: P, start: P) -> Option<()> {
+    let first = sub(start, site);
+    let angle = |q| {
+        let v = xy(sub(q, site));
+        cross(first, v)[2]
+            .atan2(dot(first, v))
+            .rem_euclid(std::f64::consts::TAU)
+    };
+    cell.sort_by(|&a, &b| angle(a).total_cmp(&angle(b)));
+    for (&a, &b) in cell.iter().zip(cell.iter().cycle().skip(1)) {
+        if cross(sub(a, site), sub(b, site))[2] <= EPS {
+            return None;
+        }
+    }
+    Some(())
 }

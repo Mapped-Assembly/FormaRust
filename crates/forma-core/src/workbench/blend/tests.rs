@@ -40,6 +40,11 @@ fn closed_sewn_rims_corners_and_rails() {
         "curved-tree",
         "curved-five",
         "curved-six",
+        "repeat-four",
+        "repeat-inward",
+        "repeat-chain",
+        "repeat-oblique",
+        "repeat-offset",
         "fold-contact",
         "fold",
         "saddle-fork",
@@ -156,6 +161,11 @@ fn closed_sewn_rims_corners_and_rails() {
                     | "curved-tree"
                     | "curved-five"
                     | "curved-six"
+                    | "repeat-four"
+                    | "repeat-inward"
+                    | "repeat-chain"
+                    | "repeat-oblique"
+                    | "repeat-offset"
                     | "fork-chain"
                     | "bowed-bridge"
                     | "rational-fork"
@@ -1308,6 +1318,105 @@ fn mixed_fork_requires_one_ball_and_reselects_a_split() {
 #[test]
 fn uneven_branch_keeps_radii_on_rebuild_and_rejects_repartition() {
     check_branch_edit("uneven-tree", 4, "oblique-tree");
+}
+
+#[test]
+fn collapsed_fan_edge_keeps_one_exact_apex() {
+    // The two lower fans of the translated four-way pair close at these
+    // corners. Even a sub-picometer loop can fail a STEP self-intersection check.
+    for x in [-20., 20.] {
+        let apex = [x, -20., 46.45471875, 1.];
+        assert_eq!(fit::interpolate([apex; 7]).unwrap(), [apex; 7]);
+    }
+    assert!(fit::interpolate([[0.; 4]; 7]).is_err());
+}
+
+#[test]
+fn polynomial_fans_keep_unit_weights_beside_a_rational_fillet() {
+    let mut shell = Shell::default();
+    let mut rows = vec![];
+    for i in 0..=12 {
+        let y = i as f64 / 12.;
+        let roof = fit::interpolate(std::array::from_fn(|j| {
+            let x = j as f64 / 6.;
+            [x, y, x * x + y * y, 1.]
+        }))
+        .unwrap();
+        let fillet = arc([1., y, 0.], [2., y, 0.], [2., y, 1.]);
+        rows.push(vec![(roof, BASIS[2]), (fillet, BASIS[2])]);
+    }
+    assert!(fit::strip_with_roofs(&mut shell, &rows, 1).unwrap() < 1e-10);
+    let Support::Patch(roof) = &shell.0[0].support else {
+        panic!("expected a polynomial roof")
+    };
+    assert!(roof.net.iter().flatten().all(|p| p[3] == 1.));
+    let Support::Patch(fillet) = &shell.0[1].support else {
+        panic!("expected a rational fillet")
+    };
+    assert!(fillet.net.iter().all(|row| (row[1][3] - W).abs() < 1e-12));
+}
+
+#[test]
+fn repeated_fours_move_together_and_reject_a_split() {
+    let mut doc = Design::default();
+    load(&mut doc, fixture("repeat-four")).unwrap();
+    let key = binding(&doc);
+    assert!(key.contains("/free/linked/1/7/"));
+    let original = doc.step().unwrap();
+
+    // Move both four-way sites by 0.75 mm. The shared anchor is at
+    // z = 39.56766875, exactly on a STEP vertex rounding boundary.
+    let mut nodes = saved(&doc);
+    for i in [3, 5] {
+        for row in nodes[i]["feature"]["patch"]["net"].as_array_mut().unwrap() {
+            for q in row.as_array_mut().unwrap() {
+                let z =
+                    q[2].as_f64().unwrap() + 0.0235 * (0.75 * 0.75 - 1.5 * q[1].as_f64().unwrap());
+                q[2] = json!((z * 1e12).round() / 1e12);
+            }
+        }
+    }
+    load(&mut doc, nodes).unwrap();
+    assert_eq!(binding(&doc), key);
+    let moved = doc.step().unwrap();
+    assert_ne!(moved, original);
+    let mut reopened = Design::default();
+    load(&mut reopened, saved(&doc)).unwrap();
+    assert_eq!(reopened.step().unwrap(), moved);
+
+    // Lowering just one of the four roofs splits each ball in two.
+    let revision = doc.revision;
+    let mut split = fixture("repeat-offset");
+    split[7]["feature"]["edge_ref"] = json!(key);
+    let err = load(&mut doc, split).unwrap_err();
+    assert!(err.contains(&key) && err.contains("Reselect"), "{err}");
+    assert_eq!(doc.revision, revision);
+    assert_eq!(doc.step().unwrap(), moved);
+}
+
+#[test]
+fn repeated_owner_pair_keeps_two_independent_splice_radii() {
+    let mut doc = Design::default();
+    load(&mut doc, fixture("repeat-chain")).unwrap();
+    let key = binding(&doc);
+    let previous = doc.step().unwrap();
+    let rev = doc.revision;
+    let radius =
+        |r: f64| json!({"op":"set","id":10,"field":"/feature/network_radii/edges/9","value":r});
+    let err = apply(&mut doc, radius(80.)).unwrap_err();
+    assert!(
+        err.contains("Edge 600000") && err.contains("Junction"),
+        "{err}"
+    );
+    assert_eq!(doc.revision, rev);
+    assert_eq!(doc.step().unwrap(), previous);
+    apply(&mut doc, radius(0.42)).unwrap();
+    assert_eq!(binding(&doc), key);
+    assert_ne!(doc.step().unwrap(), previous);
+    let nodes = saved(&doc);
+    let radii = &nodes[9]["feature"]["network_radii"]["edges"];
+    assert_eq!(radii[9], json!(0.42));
+    assert_eq!(radii[10], json!(0.48));
 }
 
 #[test]
