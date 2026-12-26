@@ -27,8 +27,8 @@ def plan(directory: Path, shard: int, count: int) -> list[tuple[Path, bool]]:
     basic = runpy.run_path(str(BASIC))["CASES"]
     folded = runpy.run_path(str(FOLDED))["CASES"]
     names = set(basic) | set(folded)
-    if len(names) != 119 or len(names) != len(basic) + len(folded):
-        raise ValueError("Expected 119 distinct checker entries")
+    if len(names) != 127 or len(names) != len(basic) + len(folded):
+        raise ValueError("Expected 127 distinct checker entries")
     paths = list(directory.glob("*.step"))
     if {p.stem for p in paths} != names or {p.stem for p in directory.glob("*.json")} != names:
         raise ValueError("STEP and design manifests must match both independent checkers")

@@ -92,7 +92,7 @@ fn stock_corner(bounds: [[f64; 2]; 2], tip: Pole) -> bool {
 }
 
 // OCCT is sensitive to the collapsed edge of a triangular roof. Rotate
-// the clamped parameter square a quarter turn at stock corners (u=1)
+// the clamped parameter square a quarter turn at stock corners (u=0)
 // and a half turn at intermediate cuts (v=0). Both maps have determinant
 // +1, so all poles, oriented normals and trimming curves are preserved.
 fn blend_surface(file: &mut File, shape: &Shape, s: &Patch, bounds: [[f64; 2]; 2]) -> String {
@@ -107,7 +107,7 @@ fn blend_surface(file: &mut File, shape: &Shape, s: &Patch, bounds: [[f64; 2]; 2
         if stock_corner(bounds, s.net[0][6]) {
             for (i, row) in fan.net.iter_mut().enumerate() {
                 for (j, pole) in row.iter_mut().enumerate() {
-                    *pole = s.net[6 - j][i];
+                    *pole = s.net[j][6 - i];
                 }
             }
         } else {
