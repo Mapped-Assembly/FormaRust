@@ -1367,6 +1367,10 @@ fn rotated_chains_reopen_across_tangent_and_shared_anchor_cases() {
         "chain-10deg",
         "chain-11deg",
         "chain-12deg",
+        "chain-7p5deg",
+        "chain-8p5deg",
+        "chain-11p5deg",
+        "chain-12p5deg",
     ] {
         let mut doc = Design::default();
         load(&mut doc, fixture(name)).unwrap_or_else(|e| panic!("{name}: {e}"));
@@ -1377,6 +1381,31 @@ fn rotated_chains_reopen_across_tangent_and_shared_anchor_cases() {
         assert_eq!(binding(&reopened), key, "{name}");
         assert!(reopened.step().unwrap() == step, "{name}");
     }
+}
+
+#[test]
+fn shifted_wall_overrun_keeps_the_last_valid_chain() {
+    let mut doc = Design::default();
+    let mut nodes = fixture("chain-clearance");
+    load(&mut doc, nodes.clone()).unwrap();
+    let revision = doc.revision;
+    let original = doc.step().unwrap();
+    let key = binding(&doc);
+    // The third arm hits the positive X wall just 0.0593 mm from the corner.
+    let tip = &mut nodes[9]["feature"]["network_radii"]["edges"][2];
+    *tip = json!(0.36);
+    let err = load(&mut doc, nodes.clone()).unwrap_err();
+    assert!(
+        err.contains("Edge 600000 on #9") && err.contains("Junction 2"),
+        "{err}"
+    );
+    assert_eq!(doc.revision, revision);
+    assert_eq!(binding(&doc), key);
+    assert!(doc.step().unwrap() == original);
+    nodes[9]["feature"]["network_radii"]["edges"][2] = json!(0.04);
+    load(&mut doc, nodes).unwrap();
+    assert_eq!(binding(&doc), key);
+    assert!(doc.step().unwrap() != original);
 }
 
 #[test]

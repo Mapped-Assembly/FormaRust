@@ -237,7 +237,7 @@ impl Pair {
             return fork.blend(laws, self);
         }
         if let Some(linked) = &self.linked {
-            return linked.blend(laws);
+            return linked.blend(laws, self);
         }
         if let Some(grid) = &self.grid {
             return grid.blend(self, laws);
