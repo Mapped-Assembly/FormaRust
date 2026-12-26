@@ -51,13 +51,17 @@ def contact(s: Surface, u: float, v: float) -> tuple[gp_Pnt, gp_Vec]:
 
 CURVED = {"curved-loop": 3, "curved-valley": 5, "curved-tree": 3,
           "curved-five": 1, "curved-six": 2}
-REPEATED = {"repeat-four": 1, "repeat-inward": 1, "repeat-chain": 3,
+# Rotation about Z in degrees, then translation along the rotated v axis in mm.
+ROTATED = {"shifted-chain": (2., .25), "tilted-chain": (5., .25),
+           "mirrored-chain": (-5., .25), "tilted-center": (5., 0.)}
+REPEATED = {**dict.fromkeys(ROTATED, 3), "repeat-four": 1, "repeat-inward": 1, "repeat-chain": 3,
             "repeat-oblique": 3, "repeat-offset": 3}
 REGION_BRIDGES = {**REPEATED, **CURVED, "obtuse-loop": 3, "uneven-tree": 3, "pentagon-valley": 5,
                   "mixed-forks": 1, "mixed-valleys": 1, "double-four": 1,
                   "five-spoke": 1, "six-spoke": 2}
 # Arm counts per ball, ordered by the vertex radius entries in the design.
-VALENCES = {"mixed-forks": (4, 3), "mixed-valleys": (4, 3), "double-four": (4, 4),
+VALENCES = {**dict.fromkeys(ROTATED, (4, 4, 3, 3)),
+            "mixed-forks": (4, 3), "mixed-valleys": (4, 3), "double-four": (4, 4),
             "five-spoke": (5, 3), "six-spoke": (6, 3, 3),
             "curved-five": (5, 3), "curved-six": (6, 3, 3),
             "repeat-four": (4, 4), "repeat-inward": (4, 4),
@@ -162,6 +166,20 @@ def region_contacts(name: str, faces: list[Surface]) -> np.ndarray:
     if name in {"curved-tree", "repeat-inward", "repeat-chain"}:
         assert patches[1]["u"]["degree"] == 3 and .35 in patches[2]["v"]["knots"]
         assert all(any(q[3] != 1 for row in p["net"] for q in row) for p in patches[1:3])
+    if name in ROTATED:
+        # Include the corner triangles. A strip may meet the correct
+        # contacts while its fan extends under another roof.
+        errors = []
+        for s in faces:
+            if s.GetType() != GeomAbs_BSplineSurface or (s.UDegree(), s.VDegree()) != (6, 6):
+                continue
+            for u in np.linspace(0., 1., 9):
+                for v in np.linspace(0., 1., 9):
+                    x, y, z = s.Value(u, v).Coord()
+                    height = np.max(sign * roofs @ [1., x, y, x*x, x*y, y*y])
+                    errors.append(abs(sign*z - height))
+        assert errors and max(errors) < 1e-7, name
+        print("Roof samples and maximum height error", len(errors), max(errors))
     gap = sine = 0.
     samples = 0
     for s in faces:
@@ -218,9 +236,10 @@ def repeated_sites(name: str, faces: list[Surface], law: dict[str, list[float]])
         sites.extend([[-4.-.1*y, y] for y in roots])
     elif REPEATED[name] == 3:
         sites.extend([[0., -15.2], [0., 15.2]])
-    theta = np.deg2rad(2. if name == "repeat-oblique" else 0.)
+    angle, shift = ROTATED.get(name, (2. if name == "repeat-oblique" else 0., 0.))
+    theta = np.deg2rad(angle)
     co, si = np.cos(theta), np.sin(theta)
-    positions = np.array(sites) @ [[co, si], [-si, co]]
+    positions = (np.array(sites) + [0., shift]) @ [[co, si], [-si, co]]
     balls = [s.Sphere() for s in faces if s.GetType() == GeomAbs_Sphere]
     for q, r in zip(positions, law["vertices"], strict=True):
         ball, = [b for b in balls if abs(b.Radius() - r) < 1e-7]
