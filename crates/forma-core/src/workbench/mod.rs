@@ -603,7 +603,8 @@ fn build(nodes: &[Node]) -> R<Scene> {
                 let mut index = *corner;
                 let (mut start, mut end) = (*r, end_radius.unwrap_or(*r));
                 if index != 0 || edge_ref.is_some() {
-                    let binding = blend::resolve(parent, index, edge_ref.as_deref())?;
+                    let binding =
+                        blend::resolve(parent, index, edge_ref.as_deref(), network_radii.as_ref())?;
                     index = binding.index;
                     if binding.reverse {
                         std::mem::swap(&mut start, &mut end);
@@ -633,7 +634,10 @@ fn build(nodes: &[Node]) -> R<Scene> {
                             end,
                             axial_radii.as_deref(),
                             *lower_rim_radius,
-                            network_radii.as_ref(),
+                            bindings
+                                .get(&id)
+                                .and_then(|b| b.reordered.as_ref())
+                                .or(network_radii.as_ref()),
                         )
                     } else {
                         spline::taper(
@@ -1257,6 +1261,7 @@ impl Design {
             if let Kind::Fillet {
                 corner,
                 edge_ref,
+                network_radii,
                 radius,
                 end_radius,
                 ..
@@ -1265,6 +1270,9 @@ impl Design {
                 if let Some(binding) = scene.bindings.remove(&node.id) {
                     *corner = binding.index;
                     *edge_ref = Some(binding.key);
+                    if let Some(law) = binding.reordered {
+                        *network_radii = Some(law);
+                    }
                     if binding.reverse {
                         if let Some(end) = end_radius {
                             std::mem::swap(radius, end);

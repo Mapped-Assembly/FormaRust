@@ -1,6 +1,7 @@
 //! Junctions of NURBS height graphs. Solve three tangent planes, check
 //! every other incident roof and trace the exposed branches in sections.
 use super::*;
+mod pick;
 mod regions;
 
 const BAD_FORK: &str = "Fork lost a roof contact or reached another wall";

@@ -220,6 +220,62 @@ toroidal corners. At equal radii the convex corners become spheres.
 
 ### Selection and recovery
 
+#### Linked junctions after changing roof order
+
+For polygon layouts 3 through 6 the same roof network can be built in
+several orders. To reuse a saved selection, each junction must have a
+unique counterclockwise sequence of exposed roof IDs, including repeated
+corners. The sequence may start at a different corner. The body, Boolean
+envelope and layout must match. Every junction and arm must map exactly
+once, and both ends of each bridge must agree on the old radius slot.
+A changed layout, split bridge or ambiguous match requires reselection.
+Rectangular partitions still require an exact key. Layout 7 uses the
+same oriented-ring and bridge checks plus the spatial ordering below. This matching rule does not compare distances or radius values.
+
+Swap the second and third input roofs (IDs 2 and 4) and adjust their
+Boolean references. Keep the final fillet unchanged. The following
+one-based lists give the original slots in the new order.
+
+| Fixtures | Junctions | Arms including bridges |
+| --- | --- | --- |
+| uneven-tree, curved-tree, oblique-tree, oblique-double-exit | 1, 4, 3, 2 | 5, 6, 3, 4, 1, 2, 9, 8, 7 |
+| oblique-loop | 1, 3, 2 | 1, 3, 2, 5, 6, 4 |
+| mixed-forks | 1, 2 | 1, 2, 3, 4, 5, 6 |
+
+The native exporter sets the radii explicitly without a saved pick.
+Studio loads the old pick after the reorder, saves and reopens the design,
+checks every radius control and compares STEP bytes to that reference.
+
+```bash
+cargo test --locked -p forma-core linked_picks
+cargo run --locked -p forma-core --example blend_exchange -- target/blends178
+FORMA_WORKBENCH=1 bash scripts/build-studio.sh target/Blends.html
+cases=(uneven-tree curved-tree oblique-tree oblique-double-exit oblique-loop mixed-forks)
+python -I scripts/check-folded-junctions.py target/blends178/reordered "${cases[@]}"
+python -I scripts/verify-blends.py target/Blends.html target/blends178 --cases "${cases[@]}"
+```
+
+#### Repeated sites
+
+Swap roofs 2 and 6 in the second and fourth input positions. Each
+group of junctions with the same set of roofs must retain its order
+along the coordinate with greatest spread. A unique oriented ring
+must identify each site independently. Reject reversed ranks even
+when every pair of bridge halves agrees. Never use the radius values
+to identify a junction.
+
+| Design | Original arm slots in the new order (one-based) |
+| --- | --- |
+| repeat-four, repeat-inward | 2, 3, 1, 6, 4, 5, 7 |
+| repeat-chain, repeat-oblique | 2, 1, 4, 3, 5, 6, 7, 8, 9, 10, 11 |
+
+All four examples keep the vertex radii in the same order. Run
+`cargo test --locked -p forma-core repeated_picks` for the chain,
+reverse edit and invalid root swap. The browser exercises the four
+reordered examples against explicit native assignments.
+
+#### Saved edge references
+
 The version 1 fillet accepts a source body and a numeric pick from that
 body's `blend_edges`. The selectable handles map to `blend_refs`. A preview
 or commit resolves the pick and writes `edge_ref` to the returned feature.
@@ -483,7 +539,7 @@ multi-face solids.
 
 ## Acceptance for #178
 
-The exchange includes 86 designs. Use the same commit for the native
+The exchange includes 119 standard designs. Use the same commit for the native
 example and the offline editor. Keep Python CAD packages outside both
 build and browser environments. The browser verifier rejects installed
 CAD modules and network requests. Run the independent checks in a
@@ -498,12 +554,33 @@ separate interpreter with cadquery-ocp, SciPy and NumPy.
 | Ambiguity | At 20 mm the `junction` shoulder disappears. Transferring a `split` binding to `crown` also changes the topology. Both must request reselection and preserve revision and STEP bytes. |
 | Failure and recovery | At 18 mm the shoulder collides. R3 on `angled-tee` reaches an end cap. Require diagnostics for edges 100002 and 500000 respectively. Recover with 9 mm stock radius or R1.5 saddle, undo, then redo. |
 
-The two independent scripts cover 52 analytic or numerical comparisons
-and 34 additional solids. The latter include surface and splice checks
+The two independent scripts cover 61 analytic or numerical comparisons
+and 58 additional solids. The latter include surface and splice checks
 where specified below. The skew notch and plinth receive topology checks
 only. Native panel tests exercise additional sign patterns without an
 editor fixture. These checks cover the listed shapes and edits. They do
 not establish universal support for arbitrary solids.
+
+### Full acceptance run
+
+Build the native exchange and offline Studio together, then run
+`scripts/verify-blends.py` without a case filter. The Chromium workflow
+checks both persistent and fresh pages for native loads and editor
+operations. In a separate Python 3.12 environment run
+
+```bash
+python -m pip install cadquery-ocp==7.8.1.1.post1 numpy==2.3.5 scipy==1.17.0
+python -I scripts/audit-blends.py target/blends178 target/acceptance
+```
+
+The independent workflow partitions the same 119 designs across workers.
+Each case runs in a separate process and records the STEP digest, checker
+output and exit status. Folded or linked STEP files over 2,200,000 bytes
+use the bounded boundary check with up to 32 faces per compound. Compare
+digests to the browser run before combining evidence. Missing exports,
+missing results and nonzero exits do not count as passes. The same workers
+also check the ten reordered exports against the original geometry laws.
+Their reports use the `reordered-` prefix and are counted separately.
 
 ### Additional branching designs
 
@@ -718,11 +795,15 @@ band and again at its final interpolation sample.
 
 On narrow triangular roofs, OpenCascade reported self-intersections at
 the collapsed end of three 14° faces. For a single polynomial degree-six
-blend span whose last column is exactly one point, the STEP writer reverses
-both control directions. The apex moves from v = 1 to v = 0. Both partial
-derivatives change sign, preserving the oriented normal. The model, preview,
-edge curves and trim loops stay unchanged. The dense fixtures check each
-imported face independently before the whole-solid check.
+blend span whose last column is exactly one point, distinguish tips at
+stock corners from tips at intermediate cuts in the local XY chart.
+At corners use the quarter turn `S(1-v, u)`, placing the tip at u = 1.
+OpenCascade reported interference at v = 0 on `repeat-four`,
+`repeat-inward` and `tilted-center`, and at v = 1 on reordered
+`repeat-four`. Elsewhere use `S(1-u, 1-v)` to place the apex at v = 0.
+Both rotations preserve the oriented normal and reuse the original
+control points, weights, edge curves and trim loops. The dense
+fixtures check each imported face independently before the boundary pairs.
 
 #### Half-degree samples around the fan regressions
 

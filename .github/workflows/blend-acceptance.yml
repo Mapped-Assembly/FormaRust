@@ -1,0 +1,80 @@
+name: Independent blend acceptance
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [dev]
+    paths:
+      - .github/workflows/blend-acceptance.yml
+      - crates/forma-core/src/guided/cad/step/analytic/blend.rs
+      - crates/forma-core/examples/blend_exchange.rs
+      - fixtures/blends178/**
+      - scripts/audit-blends.py
+      - scripts/check-blends.py
+      - scripts/check-folded-junctions.py
+
+permissions:
+  contents: read
+
+concurrency:
+  group: blend-acceptance-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  export:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Export in Rust before installing independent CAD tools
+        env:
+          CARGO_PROFILE_DEV_DEBUG: '0'
+        run: |
+          cargo run --locked -p forma-core --example blend_exchange -- target/native
+          git rev-parse HEAD > target/native/revision.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: acceptance-native
+          path: target/native/
+          retention-days: 14
+          if-no-files-found: error
+
+  verify:
+    needs: export
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: acceptance-native
+          path: target/native
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install independent verifier
+        run: |
+          python -m pip install --only-binary=:all: cadquery-ocp==7.8.1.1.post1 numpy==2.3.5 scipy==1.17.0
+      - name: Check every assigned solid in a fresh process
+        env:
+          OPENBLAS_NUM_THREADS: '1'
+          OMP_NUM_THREADS: '1'
+        run: |
+          test "$(cat target/native/revision.txt)" = "$(git rev-parse HEAD)"
+          python -I scripts/audit-blends.py target/native target/results --shard ${{ matrix.shard }} --count ${{ strategy.job-total }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: acceptance-${{ matrix.shard }}
+          path: target/results/
+          retention-days: 14
+          if-no-files-found: error

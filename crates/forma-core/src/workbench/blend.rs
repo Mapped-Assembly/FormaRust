@@ -311,9 +311,15 @@ pub(super) struct Binding {
     pub index: usize,
     pub key: String,
     pub reverse: bool,
+    pub reordered: Option<NetworkRadii>,
 }
 
-pub(super) fn resolve(body: &Body, index: usize, saved: Option<&str>) -> R<Binding> {
+pub(super) fn resolve(
+    body: &Body,
+    index: usize,
+    saved: Option<&str>,
+    law: Option<&NetworkRadii>,
+) -> R<Binding> {
     let refs = &body.blend_refs;
     let find = |keys: &BTreeMap<usize, String>, key: &str| -> R<usize> {
         // A ruled saddle walks out from the crossing. A graph walks in
@@ -379,11 +385,33 @@ pub(super) fn resolve(body: &Body, index: usize, saved: Option<&str>) -> R<Bindi
         Some(s) => s.to_string(),
         None => current(index)?,
     };
+    if refs
+        .get(&FREE)
+        .is_some_and(|v| v.starts_with("free/linked/"))
+    {
+        let actual = current(FREE)?;
+        if key != actual {
+            if let Some(SupportSet {
+                body: Source::Free(pair),
+                ..
+            }) = &body.support
+            {
+                let reordered = pair.rebind_linked(body.id, &key, law)?;
+                return Ok(Binding {
+                    index: FREE,
+                    key: actual,
+                    reverse: false,
+                    reordered,
+                });
+            }
+        }
+    }
     let index = find(refs, &key)?;
     let actual = current(index)?;
     Ok(Binding {
         index,
         reverse: actual != key,
+        reordered: None,
         key: actual,
     })
 }

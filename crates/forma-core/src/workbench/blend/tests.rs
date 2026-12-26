@@ -2338,3 +2338,174 @@ fn grid_chains_track_moving_roots_on_a_rectangular_layout() {
     }
     assert!(doc.step().unwrap() == step);
 }
+
+fn swap_linked_roofs(nodes: &mut Value) {
+    nodes.as_array_mut().unwrap().swap(1, 3);
+    for i in [1, 3] {
+        nodes[i + 1]["feature"]["right"] = nodes[i]["id"].clone();
+    }
+}
+
+#[test]
+fn linked_picks_move_balls_exits_and_both_halves_of_bridges() {
+    let mut doc = Design::default();
+    load(&mut doc, fixture("curved-tree")).unwrap();
+    let original = saved(&doc);
+    let mut changed = original.clone();
+    swap_linked_roofs(&mut changed);
+    let revision = doc.revision;
+    doc.edit(
+        revision,
+        &json!({"op":"load","nodes":changed}).to_string(),
+        true,
+    )
+    .unwrap();
+    assert_eq!(doc.revision, revision);
+    assert_eq!(saved(&doc), original);
+    load(&mut doc, changed).unwrap();
+    let moved = saved(&doc);
+    let mut explicit = fixture("curved-tree");
+    swap_linked_roofs(&mut explicit);
+    let old = &original[11]["feature"]["network_radii"];
+    // The peripheral sites for roofs 6 and 10 trade places. The two
+    // exterior arms at each move together, as does their common bridge.
+    explicit[11]["feature"]["network_radii"] = json!({
+        "vertices": ([0,3,2,1].map(|i:usize| old["vertices"][i].clone())),
+        "edges": ([4,5,2,3,0,1,8,7,6].map(|i:usize| old["edges"][i].clone())),
+    });
+    let mut reference = Design::default();
+    load(&mut reference, explicit).unwrap();
+    assert_eq!(moved, saved(&reference));
+    let step = reference.step().unwrap();
+    assert!(doc.step().unwrap() == step);
+    let mut fresh = Design::default();
+    load(&mut fresh, moved.clone()).unwrap();
+    assert_eq!(saved(&fresh), moved);
+    assert!(fresh.step().unwrap() == step);
+    apply(&mut doc, json!({"op":"undo"})).unwrap();
+    assert_eq!(saved(&doc), original);
+    apply(&mut doc, json!({"op":"redo"})).unwrap();
+    assert_eq!(saved(&doc), moved);
+    let mut back = moved;
+    swap_linked_roofs(&mut back);
+    load(&mut doc, back).unwrap();
+    assert_eq!(saved(&doc), original);
+}
+
+#[test]
+fn linked_picks_reject_conflicting_bridge_slots_and_bad_laws() {
+    let mut doc = Design::default();
+    load(&mut doc, fixture("oblique-loop")).unwrap();
+    let original = saved(&doc);
+    let step = doc.step().unwrap();
+    let revision = doc.revision;
+    let mut moved = original.clone();
+    swap_linked_roofs(&mut moved);
+    let mut broken = moved.clone();
+    let key = binding(&doc);
+    // Change just one half of bridge 4 to claim bridge 5 instead.
+    let corrupt = key.replacen("[0, 1, 4, 5]", "[0, 1, 5, 5]", 1);
+    assert_ne!(corrupt, key);
+    broken[7]["feature"]["edge_ref"] = json!(corrupt);
+    let mut missing = moved.clone();
+    missing[7]["feature"]["network_radii"]["edges"]
+        .as_array_mut()
+        .unwrap()
+        .pop();
+    for bad in [broken, missing] {
+        for preview in [true, false] {
+            let err = doc
+                .edit(
+                    revision,
+                    &json!({"op":"load","nodes":bad}).to_string(),
+                    preview,
+                )
+                .unwrap_err();
+            assert!(err.contains("Reselect"), "{err}");
+            assert_eq!(doc.revision, revision);
+            assert_eq!(saved(&doc), original);
+        }
+    }
+    assert!(doc.step().unwrap() == step);
+    load(&mut doc, moved).unwrap();
+    let law = &saved(&doc)[7]["feature"]["network_radii"];
+    assert_eq!(law["vertices"], json!([0.52, 0.60, 0.56]));
+    assert_eq!(law["edges"], json!([0.71, 0.79, 0.75, 0.87, 0.91, 0.83]));
+}
+
+fn swap_repeated_roofs(nodes: &mut Value) {
+    nodes.as_array_mut().unwrap().swap(1, 5);
+    for i in [1, 5] {
+        nodes[i + 1]["feature"]["right"] = nodes[i]["id"].clone();
+    }
+}
+
+#[test]
+fn repeated_picks_keep_each_root_and_bridge_after_reordering() {
+    let mut doc = Design::default();
+    load(&mut doc, fixture("repeat-chain")).unwrap();
+    let original = saved(&doc);
+    let mut changed = original.clone();
+    swap_repeated_roofs(&mut changed);
+    let revision = doc.revision;
+    doc.edit(
+        revision,
+        &json!({"op":"load","nodes":changed}).to_string(),
+        true,
+    )
+    .unwrap();
+    assert_eq!(doc.revision, revision);
+    assert_eq!(saved(&doc), original);
+    load(&mut doc, changed).unwrap();
+    let moved = saved(&doc);
+    let mut explicit = fixture("repeat-chain");
+    swap_repeated_roofs(&mut explicit);
+    let edges = explicit[9]["feature"]["network_radii"]["edges"]
+        .as_array_mut()
+        .unwrap();
+    edges.swap(0, 1);
+    edges.swap(2, 3);
+    let mut reference = Design::default();
+    load(&mut reference, explicit).unwrap();
+    assert_eq!(moved, saved(&reference));
+    let step = reference.step().unwrap();
+    assert!(doc.step().unwrap() == step);
+    let mut fresh = Design::default();
+    load(&mut fresh, moved.clone()).unwrap();
+    assert!(fresh.step().unwrap() == step);
+    assert_eq!(saved(&fresh), moved);
+    apply(&mut doc, json!({"op":"undo"})).unwrap();
+    assert_eq!(saved(&doc), original);
+    apply(&mut doc, json!({"op":"redo"})).unwrap();
+    assert_eq!(saved(&doc), moved);
+    let mut back = moved;
+    swap_repeated_roofs(&mut back);
+    load(&mut doc, back).unwrap();
+    assert_eq!(saved(&doc), original);
+}
+
+#[test]
+fn repeated_picks_reject_swapped_roots_even_when_both_bridge_halves_match() {
+    let mut doc = Design::default();
+    load(&mut doc, fixture("repeat-four")).unwrap();
+    let original = saved(&doc);
+    let step = doc.step().unwrap();
+    let revision = doc.revision;
+    let key = binding(&doc);
+    let (head, slots) = key.rsplit_once('/').unwrap();
+    let (prefix, rings) = head.rsplit_once('/').unwrap();
+    let mut rings: Vec<Vec<Id>> = serde_json::from_str(rings).unwrap();
+    let mut slots: Vec<Vec<usize>> = serde_json::from_str(slots).unwrap();
+    rings.swap(0, 1);
+    slots.swap(0, 1);
+    let mut changed = original.clone();
+    changed[7]["feature"]["edge_ref"] = json!(format!("{prefix}/{rings:?}/{slots:?}"));
+    let command = json!({"op":"load","nodes":changed}).to_string();
+    for preview in [true, false] {
+        let error = doc.edit(revision, &command, preview).unwrap_err();
+        assert!(error.contains("Reselect"), "{error}");
+        assert_eq!(doc.revision, revision);
+        assert_eq!(saved(&doc), original);
+    }
+    assert!(doc.step().unwrap() == step);
+}
