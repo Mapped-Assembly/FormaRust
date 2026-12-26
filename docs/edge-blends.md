@@ -609,6 +609,14 @@ band and again at its final interpolation sample.
 | `dense-12deg` | 7 | 540 | 14,278 |
 | `dense-14deg` | 3 | 560 | 14,842 |
 
+On narrow triangular roofs, OpenCascade reported self-intersections at
+the collapsed end of three 14° faces. For a single polynomial degree-six
+blend span whose last column is exactly one point, the STEP writer reverses
+both control directions. The apex moves from v = 1 to v = 0. Both partial
+derivatives change sign, preserving the oriented normal. The model, preview,
+edge curves and trim loops stay unchanged. The dense fixtures check each
+imported face independently before the whole-solid check.
+
 ### Rotated chains near stock corners
 
 Use the five union roofs from `repeat-chain` with polynomial charts.

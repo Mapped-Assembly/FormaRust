@@ -38,6 +38,10 @@ def read(path: Path) -> list[Surface]:
     assert reader.TransferRoots() == 1
     solid, = shapes(reader.OneShape(), TopAbs_SOLID)
     assert BRepCheck_Analyzer(solid).IsValid()
+    if path.stem in DENSE:
+        # Isolate singular fan failures before checking interactions across faces.
+        for index, face in enumerate(shapes(solid, TopAbs_FACE)):
+            assert BRepAlgoAPI_Check(face, True, True).IsValid(), (path.stem, index)
     assert BRepAlgoAPI_Check(solid, True, True).IsValid()
     return [Surface(TopoDS.Face_s(f)) for f in shapes(solid, TopAbs_FACE)]
 
