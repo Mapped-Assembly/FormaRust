@@ -92,8 +92,8 @@ def region_radii(name: str, faces: list[Surface], law: dict[str, list[float]]) -
                 s, = near
                 strips.remove(s)
                 chain.insert(len(chain) if end else 0, s)
-        # All fixture radii are distinct. Check their multiplicities below
-        # so we cannot silently lose an exterior arm or a bridge half.
+        # Check multiplicities below, including an exterior arm that
+        # shares its radius with a bridge after a recovery edit.
         start, end_radius = section_radius(chain[0], 0.), section_radius(chain[-1], 1.)
         a = min(law["vertices"], key=lambda r: abs(r-start))
         b = min(law["edges"], key=lambda r: abs(r-end_radius))
@@ -228,9 +228,9 @@ def repeated_sites(name: str, faces: list[Surface], law: dict[str, list[float]])
     return positions
 
 
-def repeated_splice(name: str, roofs: np.ndarray, sites: np.ndarray,
-                    index: int, surface: Surface, t: float) -> None:
-    """Match the radius to a particular crossing, even for a repeated owner pair."""
+def on_splice(name: str, roofs: np.ndarray, sites: np.ndarray,
+              index: int, surface: Surface, t: float) -> bool:
+    """Identify a section from its plane and supporting roofs before measuring it."""
     a, b = [(0, 1), (0, 2), (1, 3)][index]
     mid = .5*(sites[a]+sites[b])
     direction = sites[b]-sites[a]
@@ -239,10 +239,11 @@ def repeated_splice(name: str, roofs: np.ndarray, sites: np.ndarray,
     for v in (0., 1.):
         x, y, _ = surface.Value(t, v).Coord()
         # In these designs each splice lies on the perpendicular bisector.
-        assert abs((np.array([x, y])-mid) @ direction) < 1e-7
+        if abs((np.array([x, y])-mid) @ direction) >= 1e-7:
+            return False
         owners.append(np.argmax(roofs @ [1., x, y, x*x, x*y, y*y]))
     outer = [1, 2] if name == "repeat-offset" else [2, 3]
-    assert sorted(owners) == ([0, 1] if index == 0 else outer)
+    return sorted(owners) == ([0, 1] if index == 0 else outer)
 
 
 def bridge(name: str, faces: list[Surface]) -> None:
@@ -280,10 +281,18 @@ def bridge(name: str, faces: list[Surface]) -> None:
         roofs = region_contacts(name, faces)
         region_radii(name, faces, law)
     if name in REGION_BRIDGES or name in {"oblique-loop", "oblique-tree", "oblique-double-exit"}:
-        # Unique design radii identify each pair without assuming a
-        # coordinate plane. Three fixtures have a bridge parallel to Y.
+        # In the repeated cases the tenth arm can be edited to the
+        # same radius as the seventh. Locate both halves geometrically.
         count = REGION_BRIDGES.get(name, 3)
         for index, expected in enumerate(law["edges"][-count:]):
+            if sites is not None:
+                assert roofs is not None
+                joined = [(s, t) for s, t in ends if on_splice(name, roofs, sites, index, s, t)]
+                assert len(joined) == 2, (name, index, len(joined))
+                for s, t in joined:
+                    assert abs(section_radius(s, t) - expected) < 1e-7, (name, index, expected)
+                check_splice(*joined)
+                continue
             joined = [(s, t) for (s, t), radius in zip(ends, radii, strict=True)
                       if abs(radius - expected) < 1e-7]
             assert len(joined) == 2
@@ -292,10 +301,7 @@ def bridge(name: str, faces: list[Surface]) -> None:
                 check_curved_section(roofs, *joined[0])
             for s, t in joined:
                 chord = gp_Vec(s.Value(t, 0.), s.Value(t, 1.))
-                if sites is not None:
-                    assert roofs is not None
-                    repeated_splice(name, roofs, sites, index, s, t)
-                elif name in {"mixed-forks", "mixed-valleys", "double-four"}:
+                if name in {"mixed-forks", "mixed-valleys", "double-four"}:
                     assert abs(chord.X()) > 1e-5 and abs(chord.Y()) < 1e-8
                     assert abs(s.Value(t, .5).Y() - .5) < 1e-7
                 else:

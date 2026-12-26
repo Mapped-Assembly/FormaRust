@@ -1321,6 +1321,17 @@ fn uneven_branch_keeps_radii_on_rebuild_and_rejects_repartition() {
 }
 
 #[test]
+fn collapsed_fan_edge_keeps_one_exact_apex() {
+    // The two lower fans of the translated four-way pair close at these
+    // corners. Even a sub-picometer loop can fail a STEP self-intersection check.
+    for x in [-20., 20.] {
+        let apex = [x, -20., 46.45471875, 1.];
+        assert_eq!(fit::interpolate([apex; 7]).unwrap(), [apex; 7]);
+    }
+    assert!(fit::interpolate([[0.; 4]; 7]).is_err());
+}
+
+#[test]
 fn repeated_fours_move_together_and_reject_a_split() {
     let mut doc = Design::default();
     load(&mut doc, fixture("repeat-four")).unwrap();

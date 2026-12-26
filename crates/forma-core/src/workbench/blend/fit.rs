@@ -17,6 +17,12 @@ const INV: [[f64; 7]; 4] = [
     [-1.135, 7.56, -20.925, 30., -20.925, 7.56, -1.135],
 ];
 pub(super) fn interpolate(data: [Pole; 7]) -> R<Rail> {
+    // Preserve a collapsed fan edge exactly. Summing the alternating
+    // coefficients below can turn a single apex into a tiny loop.
+    let first = data[0];
+    if first[3] >= 1e-5 && first.iter().all(|x| x.is_finite()) && data == [first; 7] {
+        return Ok(data.to_vec());
+    }
     // Inverse of the Bernstein collocation matrix at i/6, mirrored
     // about the middle row. Interpolate rational poles homogeneously.
     let mut rail = vec![];
