@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1] / "fixtures" / "blends178"
 CASES = ("shifted-chain", "tilted-chain", "mirrored-chain", "tilted-center",
          "chain-3deg", "chain-8deg", "chain-10deg", "chain-11deg", "chain-12deg",
          "chain-7p5deg", "chain-8p5deg", "chain-11p5deg", "chain-12p5deg",
-         "long-four", "long-seven", "long-inward",
+         "long-four", "long-seven", "long-inward", "dense-union", "dense-inward",
          "repeat-four", "repeat-inward", "repeat-chain", "repeat-oblique", "repeat-offset",
          "curved-loop", "curved-valley", "curved-tree", "curved-five", "curved-six",
          "mixed-forks", "mixed-valleys", "double-four", "five-spoke", "six-spoke",

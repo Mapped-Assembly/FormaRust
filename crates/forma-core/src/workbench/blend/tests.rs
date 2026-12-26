@@ -40,6 +40,8 @@ fn closed_sewn_rims_corners_and_rails() {
         "curved-tree",
         "curved-five",
         "curved-six",
+        "dense-union",
+        "dense-inward",
         "repeat-four",
         "repeat-inward",
         "repeat-chain",
@@ -109,6 +111,7 @@ fn closed_sewn_rims_corners_and_rails() {
         let bodies = reply["scene"]["bodies"].as_array().unwrap();
         assert_eq!(bodies.len(), 1);
         let mesh: Mesh = serde_json::from_value(bodies[0]["mesh"].clone()).unwrap();
+        assert!(mesh.len() <= 20_000, "{name}");
         let mut edges = BTreeMap::new();
         let mut pts = BTreeSet::new();
         for face in &mesh {
@@ -161,6 +164,8 @@ fn closed_sewn_rims_corners_and_rails() {
                     | "curved-tree"
                     | "curved-five"
                     | "curved-six"
+                    | "dense-union"
+                    | "dense-inward"
                     | "repeat-four"
                     | "repeat-inward"
                     | "repeat-chain"
