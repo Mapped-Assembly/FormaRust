@@ -56,6 +56,8 @@ ROTATED = {"shifted-chain": (2., .25), "tilted-chain": (5., .25),
            "chain-3deg": (3., .25),
            "chain-8deg": (8., .25),
            "chain-10deg": (10., .25),
+           "chain-11deg": (11., .25),
+           "chain-12deg": (12., .25),
            "mirrored-chain": (-5., .25), "tilted-center": (5., 0.)}
 REPEATED = {**dict.fromkeys(ROTATED, 3), "repeat-four": 1, "repeat-inward": 1, "repeat-chain": 3,
             "repeat-oblique": 3, "repeat-offset": 3}

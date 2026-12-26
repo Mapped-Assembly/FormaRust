@@ -329,11 +329,11 @@ impl Fork {
     // across the trim. Move its tip inside the neighboring roof sector
     // and close both sides of the corner with separate triangles.
     // Keep the stock perimeter and all paired splice edges unchanged.
-    fn anchors(&self, p: &Pair) -> R<Vec<P>> {
+    fn anchors(&self, p: &Pair, arms: &[Option<Arm<'_>>]) -> R<Vec<P>> {
         let mut result = self.corners.clone();
         let n = result.len();
         let mut paths = self.paths.iter();
-        for i in 0..n {
+        for (i, arm) in arms.iter().enumerate() {
             let j = (i + 1) % n;
             if self.owners[i] == self.owners[j] {
                 continue;
@@ -377,8 +377,8 @@ impl Fork {
                         }
                         mid = mix(corner, next, (1. + a / (a - b)) * 0.5);
                     }
-                    // Keep the closing triangles open with a radial setback.
-                    let mut q = mix(self.node, mid, 0.85);
+                    let arm = arm.as_ref().ok_or(BAD_FORK)?;
+                    let mut q = arm.anchor(self.node, mid, k == j)?;
                     q[2] = 0.;
                     if result[k] != corner {
                         return Err(BAD_FORK.into());
@@ -394,14 +394,51 @@ impl Fork {
         let sign = p.sign;
         let roofs: Vec<_> = p.faces.iter().map(Roof).collect();
         let [start, default] = laws.get(&FREE).copied().unwrap_or_default();
+        let r = start * sign;
+        let (center, normals) = self.ball(&roofs, &p.ids, r)?;
+        // Resolve the radius laws before choosing shared fan anchors.
+        let mut branch = 0;
+        let mut arms = Vec::with_capacity(self.corners.len());
+        for i in 0..self.corners.len() {
+            let j = (i + 1) % self.corners.len();
+            let [a, b] = [self.owners[i], self.owners[j]];
+            if a == b {
+                arms.push(None);
+            } else {
+                let [x, y] = [self.corners[i], self.corners[j]];
+                let out = unit(cross(sub(y, x), BASIS[2]));
+                branch += 1;
+                let end = laws.get(&(FREE + branch)).map_or(default, |law| law[1]);
+                let axis = direction(
+                    normals[a],
+                    normals[b],
+                    out,
+                    (self.polygonal && exterior(p, x, y)).then(|| sub(self.exits[i], center)),
+                )
+                .ok_or(BAD_FORK)?;
+                if dot(sub(x, center), out) <= EPS {
+                    return Err(BAD_FORK.into());
+                }
+                let arm = Arm {
+                    polygonal: self.polygonal,
+                    roofs: [roofs[a], roofs[b]],
+                    corners: [x, y],
+                    axis,
+                    out,
+                    center,
+                    exit: self.exits[i],
+                    r,
+                    end: end * sign,
+                };
+                arms.push(Some(arm));
+            }
+        }
         let anchors = if self.polygonal {
-            self.anchors(p)?
+            self.anchors(p, &arms)?
         } else {
             self.corners.clone()
         };
         let mut branch = 0;
-        let r = start * sign;
-        let (center, normals) = self.ball(&roofs, &p.ids, r)?;
         let mut shell = Shell::default();
         if let [a, b, c] = normals.as_slice() {
             if r > 0. {
@@ -413,7 +450,7 @@ impl Fork {
             self.cap(&mut shell, center, &normals, r)?;
         }
         let points: Vec<_> = normals.iter().map(|&n| sub(center, mul(n, r))).collect();
-        for i in 0..self.corners.len() {
+        for (i, arm) in arms.iter().enumerate() {
             let j = (i + 1) % self.corners.len();
             let [a, b] = [self.owners[i], self.owners[j]];
             let [x, y] = [self.corners[i], self.corners[j]];
@@ -442,28 +479,7 @@ impl Fork {
                 wall.extend(left.links(x, y, bands)?);
             } else {
                 branch += 1;
-                let end = laws.get(&(FREE + branch)).map_or(default, |law| law[1]);
-                let axis = direction(
-                    normals[a],
-                    normals[b],
-                    out,
-                    (self.polygonal && exterior(p, x, y)).then(|| sub(self.exits[i], center)),
-                )
-                .ok_or(BAD_FORK)?;
-                if dot(sub(x, center), out) <= EPS {
-                    return Err(BAD_FORK.into());
-                }
-                let arm = Arm {
-                    polygonal: self.polygonal,
-                    roofs: [left, right],
-                    corners: [x, y],
-                    axis,
-                    out,
-                    center,
-                    exit: self.exits[i],
-                    r,
-                    end: end * sign,
-                };
+                let arm = arm.as_ref().ok_or(BAD_FORK)?;
                 let edge = arm
                     .build(&mut shell, bands, [ax, ay])
                     .map_err(|e| format!("Fork arm {branch}: {e}"))?;
@@ -506,6 +522,39 @@ struct Arm<'a> {
     end: f64,
 }
 impl Arm<'_> {
+    // Clip the radial setback against the actual contact curve. Near a
+    // shallow exit even a small radius can move the contact past the
+    // sharp trim's tangent. Keep the usual setback whenever it fits.
+    fn anchor(&self, node: P, mid: P, right: bool) -> R<P> {
+        let start = mix(node, mid, 0.85);
+        let index = if right { 2 } else { 0 };
+        let sign = if right { 1. } else { -1. };
+        let contact = |t| self.section(t).map(|arc| xyz(arc[index]));
+        let mut prev = contact(0.)?;
+        let mut lo = None::<f64>;
+        let mut hi = 1_f64;
+        // Resolve the limiting exit direction as well as the sampled chords.
+        for t in (1..32).map(|i| i as f64 / 32.).chain([1. - 1e-5, 1.]) {
+            let q = contact(t)?;
+            let side = |p| sign * cross(sub(q, prev), sub(p, q))[2];
+            let (a, b) = (side(start), side(mid));
+            if a <= 0. {
+                if b <= 0. {
+                    return Err(BAD_FORK.into());
+                }
+                lo = Some(lo.unwrap_or(0.).max(a / (a - b)));
+            } else if b <= 0. {
+                hi = hi.min(a / (a - b));
+            }
+            prev = q;
+        }
+        match lo {
+            None => Ok(start),
+            Some(t) if t < hi => Ok(mix(start, mid, (t + hi) * 0.5)),
+            _ => Err(BAD_FORK.into()),
+        }
+    }
+
     fn radius(&self, t: f64) -> f64 {
         // Zero end derivatives keep the shared ball tangent at all three arcs.
         self.r + (self.end - self.r) * t * t * (3. - 2. * t)

@@ -18,6 +18,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "chain-3deg",
         "chain-8deg",
         "chain-10deg",
+        "chain-11deg",
+        "chain-12deg",
         "tilted-center",
         "repeat-four",
         "repeat-inward",

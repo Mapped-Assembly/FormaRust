@@ -556,6 +556,8 @@ common datum unchanged. Keep the 40 mm square stock fixed.
 | `tilted-chain` | 5° | 0.25 | 4, 4, 3, 3 | 304 |
 | `chain-8deg` | 8° | 0.25 | 4, 4, 3, 3 | 306 |
 | `chain-10deg` | 10° | 0.25 | 4, 4, 3, 3 | 308 |
+| `chain-11deg` | 11° | 0.25 | 4, 4, 3, 3 | 308 |
+| `chain-12deg` | 12° | 0.25 | 4, 4, 3, 3 | 330 |
 | `mirrored-chain` | −5° | 0.25 | 4, 4, 3, 3 | 304 |
 
 If a straight fan to a stock corner folds across its trim, the solver
@@ -566,6 +568,14 @@ share an anchor. Close their wall with one triangle to avoid collapsed
 edges. At 10° the midpoint of a neighboring wall interval can still be
 on the wrong side of the tangent. Use the midpoint of the remaining
 interval after clipping, then recheck every strip during fitting.
+
+At 11° the last strip reverses near the positive X wall. At 12° the
+corresponding failure is at the negative X wall. Resolve the arm radii
+before choosing the anchor. Test the usual 15% setback against the
+contact curve, including a short final chord at the exit. If necessary,
+clip the segment from that point to the wall against each oriented chord
+and take the midpoint of the surviving interval. Reject an empty interval
+and keep the strip orientation, radius and roof checks during fitting.
 
 Only an exterior polygon edge can use the direction towards its solved
 exit to qualify a shallow crossing. Internal splices retain the original

@@ -1360,7 +1360,14 @@ fn polynomial_fans_keep_unit_weights_beside_a_rational_fillet() {
 fn rotated_chains_reopen_across_tangent_and_shared_anchor_cases() {
     // The first strip turns back at 3 degrees. At 8 and 10 degrees
     // both corners of a wall use the same interior anchor.
-    for name in ["chain-3deg", "chain-8deg", "chain-10deg"] {
+    // The 11 and 12 degree exits also need a setback based on the fillet contact.
+    for name in [
+        "chain-3deg",
+        "chain-8deg",
+        "chain-10deg",
+        "chain-11deg",
+        "chain-12deg",
+    ] {
         let mut doc = Design::default();
         load(&mut doc, fixture(name)).unwrap_or_else(|e| panic!("{name}: {e}"));
         let key = binding(&doc);
