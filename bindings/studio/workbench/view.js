@@ -98,6 +98,9 @@ export function viewport(canvas, overlay) {
     const q = sub(p, [cx, cy, cz]);
     return [w / 2 + scale * dot(q, u), h / 2 - scale * dot(q, v), dot(q, n)];
   }
+  function projectFace(face, offset) {
+    return offset ? face.map(p => project(p.map((x, i) => x + offset[i]))) : face.map(project);
+  }
   function delta(x, y) {
     return [
       (u[0] * x + (u[1] * y) / Math.sin(el)) / scale,
@@ -116,10 +119,10 @@ export function viewport(canvas, overlay) {
   // Project only on demand. Preserve double precision and the original
   // triangle order for coincident faces and shared edges.
   function* triangles() {
-    for (const { mesh, id } of parts) {
+    for (const { mesh, id, delta: offset } of parts) {
       for (const face of mesh) {
         if (!faceNormal(face)) continue;
-        const pts = face.map(project);
+        const pts = projectFace(face, offset);
         for (let j = 2; j < pts.length; j++) yield [pts[0], pts[j - 1], pts[j], id];
       }
     }
@@ -266,7 +269,7 @@ export function viewport(canvas, overlay) {
     const depth =
       Math.max(1, ...parts.flatMap((b) => b.bounds.map((p) => len(sub(p, [cx, cy, cz]))))) * 1.1;
     gpu?.begin(u, v, n, [(2 * scale) / w, (2 * scale) / h, -1 / depth]);
-    parts.forEach(({ id, mesh }, i) => {
+    parts.forEach(({ id, mesh, delta: offset }, i) => {
       const clash = scene.clashes.some(([a, b]) => a === id || b === id);
       const rgb = clash
         ? [1, 0.26, 0.21]
@@ -278,7 +281,7 @@ export function viewport(canvas, overlay) {
               [0.84, 0.9, 0.96],
               [0.25, 0.65, 0.8],
             ][i % 4];
-      if (gpu) return gpu.draw(mesh, center, rgb, i >= scene.bodies.length);
+      if (gpu) return gpu.draw(mesh, offset ? sub(center, offset) : center, rgb, i >= scene.bodies.length);
       for (const face of mesh) {
         const N = faceNormal(face);
         if (!N) continue;
@@ -290,7 +293,7 @@ export function viewport(canvas, overlay) {
           0.25 * Math.pow(Math.max(0, dot(N, [-0.25, -0.53, 0.81])), 14) +
           0.08 * (1 - Math.abs(dot(n, N)));
         const tint = rgb.map((x) => reverse ? x * 0.34 : x * light + shine);
-        const pts = face.map(project);
+        const pts = projectFace(face, offset);
         for (let j = 2; j < pts.length; j++) {
           const tri = [pts[0], pts[j - 1], pts[j]];
           for (const [x, y, z] of tri) verts.push((2 * x) / w - 1, 1 - (2 * y) / h, -z / depth, ...tint);

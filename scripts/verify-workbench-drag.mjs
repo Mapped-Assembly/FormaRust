@@ -33,7 +33,7 @@ try {
   await page.unrouteAll();
   await page.context().setOffline(true);
   const dense = JSON.parse(readFileSync('fixtures/blends178/dense-14deg.json', 'utf8'));
-  const results = await page.evaluate(async ([dense, baseline]) => {
+  const results = await page.evaluate(async ([dense, baseline, expected]) => {
     const check = (ok, message) => { if (!ok) throw Error(message); };
     const frame = () => new Promise(requestAnimationFrame);
     const click = id => document.getElementById('wb-' + id).click();
@@ -48,6 +48,7 @@ try {
     async function exercise(design, extended) {
       const doc = new CadDocument();
       let committed, previews = 0, bytes = 0, commits = 0, rejected = 0;
+      const translations = [];
       const edit = doc.edit.bind(doc);
       doc.edit = (revision, request, preview) => {
         let reply;
@@ -60,7 +61,8 @@ try {
         if (!preview) {
           committed = JSON.parse(reply);
           commits++;
-        } else if (JSON.parse(request).op === 'replace') {
+        } else if (['replace', 'move'].includes(JSON.parse(request).op)) {
+          if (!baseline) translations.push([JSON.parse(request), JSON.parse(reply).translation]);
           previews++;
           bytes += new TextEncoder().encode(reply).length;
         }
@@ -102,8 +104,24 @@ try {
         await settle();
         elapsed.push(performance.now() - start);
       }
-      const expected = baseline ? 7 : 2;
       check(previews === expected, 'unexpected preview count ' + previews);
+      if (!baseline) {
+        check(bytes < 1024, 'unexpected mesh data in translation');
+        // Compare every distinct preview with an independent full rebuild.
+        for (const [cmd, patch] of translations) {
+          check(patch?.id === target.id, 'missing translation');
+          const node = structuredClone(original.nodes.find(n => n.id === cmd.id));
+          Object.assign(node.pose, { x: cmd.x, y: cmd.y });
+          const full = JSON.parse(edit(original.revision, JSON.stringify({ op: 'replace', node }), true));
+          const body = full.scene.bodies.find(b => b.id === cmd.id);
+          const matches = (a, b) => a.every((v, k) => Math.abs(v + patch.delta[k] - b[k]) < 1e-7);
+          check(target.mesh.length === body.mesh.length && target.mesh.every((face, i) =>
+            face.length === body.mesh[i].length && face.every((p, j) => matches(p, body.mesh[i][j]))), 'mesh');
+          check(body.bounds.every((p, i) => p.every((v, j) => Math.abs(v - patch.bounds[i][j]) < 1e-7)), 'bounds');
+          check(JSON.stringify(full.scene.clashes) === JSON.stringify(patch.clashes), 'clashes');
+          check(JSON.stringify(full.scene.solver) === JSON.stringify(original.scene.solver), 'solver');
+        }
+      }
       up(10);
       check(commits === 2 && previews === expected, 'duplicate release');
       const moved = committed.nodes.find(n => n.id === target.id);
@@ -175,7 +193,46 @@ try {
       return result;
     }
     return [await exercise(cylinders, true), await exercise(dense, false)];
-  }, [dense, !!baseline]);
+  }, [dense, !!baseline, Number(process.argv[4] || (baseline ? 7 : 2))]);
+  // Reuse a single mesh array and check both projection paths and picking.
+  if (!baseline) await page.evaluate(async () => {
+    const { viewport } = await import('/view.js');
+    for (const forceSoftware of [false, true]) {
+      const canvas = document.createElement('canvas'), ink = document.createElement('canvas');
+      canvas.style.cssText = 'width:320px;height:240px';
+      document.body.append(canvas, ink);
+      if (forceSoftware) canvas.getContext = () => null;
+      const view = viewport(canvas, ink);
+      try {
+        const body = {
+          id: 1, bounds: [[-4,-4,0],[4,4,0]],
+          mesh: [[[-4,-4,0],[4,-4,0],[4,4,0],[-4,4,0]]],
+        };
+        const scene = { bodies: [body], clashes: [] };
+        view.top();
+        view.fit(scene);
+        view.zoom(0.4);
+        view.draw(scene);
+        const delta = [12,0,0];
+        const bounds = body.bounds.map(p => p.map((x,i) => x + delta[i]));
+        view.draw({ ...scene, bodies: [{ ...body, bounds, delta }] });
+        const [x, y] = view.project(delta);
+        const alpha = (x, y) => {
+          if (ink.dataset.renderer === 'software')
+            return ink.getContext('2d').getImageData(x, y, 1, 1).data[3];
+          const gl = canvas.getContext('webgl2'), pixel = new Uint8Array(4);
+          gl.readPixels(x, canvas.height - 1 - y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+          return pixel[3];
+        };
+        if (view.pick(x,y) !== 1 || view.pick(160,120) !== undefined || !alpha(x,y) || alpha(160,120))
+          throw Error('translated display or picking failed on ' + ink.dataset.renderer);
+      } finally {
+        view.destroy();
+        canvas.remove();
+        ink.remove();
+      }
+    }
+  });
   // Also exercise real pointer capture with snapping disabled.
   await page.evaluate(() => {
     localStorage.clear();
