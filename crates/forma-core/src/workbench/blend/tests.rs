@@ -2145,3 +2145,84 @@ fn curved_picks_reject_lost_shoulders_and_replaced_seams_atomically() {
         assert_ne!(binding(&doc), prior[last]["feature"]["edge_ref"]);
     }
 }
+
+#[test]
+fn crossing_picks_follow_physical_radius_ends_in_both_directions() {
+    for (from, to, legacy) in [
+        ("branch-straight", "branch-bent", "3/fork/0/1/2"),
+        (
+            "branch-bent",
+            "branch-straight",
+            "3/graph/0/1/0/[0, 1, 0]/[0, 1, 0]/1/2",
+        ),
+    ] {
+        let mut doc = Design::default();
+        load(&mut doc, fixture(from)).unwrap();
+        let before = saved(&doc);
+        let original = doc.step().unwrap();
+        let mut old = before.clone();
+        old[3]["feature"]["edge_ref"] = json!(legacy);
+        load(&mut doc, old).unwrap();
+        assert_eq!(saved(&doc), before);
+
+        let mut reference = Design::default();
+        load(&mut reference, fixture(to)).unwrap();
+        let expected = reference.step().unwrap();
+        let mut next = before.clone();
+        let sources = fixture(to);
+        next[0] = sources[1].clone();
+        next[1] = sources[0].clone();
+        let revision = doc.revision;
+        doc.edit(
+            revision,
+            &json!({"op":"load","nodes":next}).to_string(),
+            true,
+        )
+        .unwrap();
+        assert_eq!(doc.revision, revision);
+        assert_eq!(saved(&doc), before);
+        load(&mut doc, next).unwrap();
+        let after = saved(&doc);
+        assert_eq!(
+            after.as_array().unwrap()[3..],
+            saved(&reference).as_array().unwrap()[3..]
+        );
+        assert!(doc.step().unwrap() == expected);
+        let mut reopened = Design::default();
+        load(&mut reopened, after.clone()).unwrap();
+        assert_eq!(saved(&reopened), after);
+        assert!(reopened.step().unwrap() == expected);
+        apply(&mut doc, json!({"op":"undo"})).unwrap();
+        assert!(doc.step().unwrap() == original);
+        apply(&mut doc, json!({"op":"redo"})).unwrap();
+        assert!(doc.step().unwrap() == expected);
+    }
+}
+
+#[test]
+fn crossing_picks_reject_changed_envelope_or_lost_crossing_atomically() {
+    for name in ["branch-straight", "branch-bent"] {
+        let mut doc = Design::default();
+        load(&mut doc, fixture(name)).unwrap();
+        let before = saved(&doc);
+        let revision = doc.revision;
+        let step = doc.step().unwrap();
+        let mut flipped = before.clone();
+        flipped[0]["feature"] = before[1]["feature"].clone();
+        flipped[1]["feature"] = before[0]["feature"].clone();
+        flipped[2]["feature"]["mode"] = json!("intersect");
+        let mut removed = fixture("river");
+        removed.as_array_mut().unwrap().truncate(4);
+        removed[3] = before[3].clone();
+        for nodes in [flipped, removed] {
+            let command = json!({"op":"load","nodes":nodes}).to_string();
+            for preview in [true, false] {
+                let err = doc.edit(revision, &command, preview).unwrap_err();
+                assert!(err.contains("Reselect"), "{err}");
+                assert_eq!(doc.revision, revision);
+                assert_eq!(saved(&doc), before);
+                assert!(doc.step().unwrap() == step);
+            }
+        }
+    }
+}

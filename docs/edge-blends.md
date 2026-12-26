@@ -246,6 +246,12 @@ includes the body ID and one of the following descriptions.
   ordinal among crossings of that pair. Count both orientations of the
   pair. A new crossing between other faces leaves this binding intact.
   Detached islands, grids and forks retain their separate rules.
+- A single simple four-way crossing records the arm (−X, +X, −Y, +Y),
+  ordered source faces, Boolean envelope and traversal direction. The
+  straight solver starts at the crossing. The curved solver approaches
+  it on −X and −Y, so those two arms exchange their start and end radii
+  when switching solvers. Reopening the saved result keeps that order.
+  Tangencies and multiple crossings retain solver-specific keys.
 - On an orthogonal solid with three edges meeting at each vertex, a
   complete upright or rim uses its two endpoint ranks along each local
   axis and a digest of the ordered boundary spans and incident planes.
@@ -292,12 +298,19 @@ changing their topology. No matching by proximity is attempted. Edits that
 change the chosen wall’s steps, the sweep, or the number of crossings of
 the chosen pair can require a new selection.
 
+In `branch-straight` and `branch-bent`, replace only the first two roofs
+with their counterparts from the other fixture. All four arms should
+still meet at R2, reaching R3 at the −X wall and R1.5 at the −Y wall.
+Reopen and save older branch picks on their original geometry first.
+Changing the envelope or losing the crossing must request reselection.
+
 After exporting the fixtures and building Studio as below, run
 
 ```bash
 cargo test --locked -p forma-core curved_picks
+cargo test --locked -p forma-core crossing_picks
 python -I scripts/check-blends.py target/blends178
-python -I scripts/verify-blends.py target/Blends.html target/blends178 --cases rim-flush rim-stepped seam-hidden seam-exposed
+python -I scripts/verify-blends.py target/Blends.html target/blends178 --cases rim-flush rim-stepped seam-hidden seam-exposed branch-straight branch-bent
 ```
 
 #### Inside upright regression

@@ -299,12 +299,34 @@ impl Picks {
         picks
     }
 }
-pub(super) fn resolve(body: &Body, index: usize, saved: Option<&str>) -> R<(usize, String)> {
+// A simple four-arm crossing is identified by the stock side it exits,
+// the ordered owners across it and the selected Boolean envelope.
+// Store traversal direction separately from that identity.
+fn branch_key(arm: usize, owners: [Id; 2], sign: f64, inward: bool) -> String {
+    let direction = if inward { "in" } else { "out" };
+    format!("fork/{arm}/{}/{}/{sign}/{direction}", owners[0], owners[1])
+}
+
+pub(super) struct Binding {
+    pub index: usize,
+    pub key: String,
+    pub reverse: bool,
+}
+
+pub(super) fn resolve(body: &Body, index: usize, saved: Option<&str>) -> R<Binding> {
     let refs = &body.blend_refs;
     let find = |keys: &BTreeMap<usize, String>, key: &str| -> R<usize> {
-        let mut hits = keys
-            .iter()
-            .filter(|(_, v)| format!("{}/{v}", body.id) == key);
+        // A ruled saddle walks out from the crossing. A graph walks in
+        // on its low sides. Only the traversal suffix may differ.
+        let opposite = match (key.split('/').nth(1), key.rsplit_once('/')) {
+            (Some("fork"), Some((base, "in"))) => Some(format!("{base}/out")),
+            (Some("fork"), Some((base, "out"))) => Some(format!("{base}/in")),
+            _ => None,
+        };
+        let mut hits = keys.iter().filter(|(_, v)| {
+            let candidate = format!("{}/{v}", body.id);
+            candidate == key || opposite.as_ref() == Some(&candidate)
+        });
         let Some((&id, _)) = hits.next() else {
             return Err(format!("Edge {key} changed or split. Reselect the edge"));
         };
@@ -357,7 +379,13 @@ pub(super) fn resolve(body: &Body, index: usize, saved: Option<&str>) -> R<(usiz
         Some(s) => s.to_string(),
         None => current(index)?,
     };
-    Ok((find(refs, &key)?, key))
+    let index = find(refs, &key)?;
+    let actual = current(index)?;
+    Ok(Binding {
+        index,
+        reverse: actual != key,
+        key: actual,
+    })
 }
 pub(super) fn fork_target(body: &Body, index: usize) -> bool {
     index == FREE

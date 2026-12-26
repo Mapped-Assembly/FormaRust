@@ -232,7 +232,7 @@ struct Body {
 #[derive(Serialize)]
 struct Scene {
     #[serde(skip)]
-    bindings: BTreeMap<Id, (usize, String)>,
+    bindings: BTreeMap<Id, blend::Binding>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     surfaces: Vec<spline::sheet::Display>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -600,12 +600,15 @@ fn build(nodes: &[Node]) -> R<Scene> {
             {
                 let parent = body(n)?;
                 let mut index = *corner;
+                let (mut start, mut end) = (*r, end_radius.unwrap_or(*r));
                 if index != 0 || edge_ref.is_some() {
                     let binding = blend::resolve(parent, index, edge_ref.as_deref())?;
-                    index = binding.0;
+                    index = binding.index;
+                    if binding.reverse {
+                        std::mem::swap(&mut start, &mut end);
+                    }
                     bindings.insert(id, binding);
                 }
-                let end = end_radius.unwrap_or(*r);
                 let label = |e: String| format!("Edge {index} on #{n}: {e}");
                 frame = parent.frame;
                 used.insert(*n);
@@ -625,7 +628,7 @@ fn build(nodes: &[Node]) -> R<Scene> {
                         blend::build(
                             parent,
                             index,
-                            *r,
+                            start,
                             end,
                             axial_radii.as_deref(),
                             *lower_rim_radius,
@@ -1229,12 +1232,21 @@ impl Design {
         finish::check_owners(&next, &scene)?;
         for node in &mut next {
             if let Kind::Fillet {
-                corner, edge_ref, ..
+                corner,
+                edge_ref,
+                radius,
+                end_radius,
+                ..
             } = &mut node.feature
             {
-                if let Some((index, key)) = scene.bindings.remove(&node.id) {
-                    *corner = index;
-                    *edge_ref = Some(key);
+                if let Some(binding) = scene.bindings.remove(&node.id) {
+                    *corner = binding.index;
+                    *edge_ref = Some(binding.key);
+                    if binding.reverse {
+                        if let Some(end) = end_radius {
+                            std::mem::swap(radius, end);
+                        }
+                    }
                 }
             }
         }

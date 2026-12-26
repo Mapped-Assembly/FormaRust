@@ -139,11 +139,15 @@ impl Junction {
             let mut probe = self.along(arm, 0.5);
             probe[side] = self.bounds[0][side];
             let left = self.owner(probe);
-            picks.push(
-                FIRST + arm,
-                format!("{role}/{arm}/{}/{}", self.ids[left], self.ids[1 - left]),
-                &path,
-            )
+            let owners = [self.ids[left], self.ids[1 - left]];
+            let legacy = format!("{role}/{arm}/{}/{}", owners[0], owners[1]);
+            let key = if self.tangent.is_none() {
+                branch_key(arm, owners, self.sign, false)
+            } else {
+                format!("{legacy}/{}", self.sign)
+            };
+            picks.legacy.insert(FIRST + arm, legacy);
+            picks.push(FIRST + arm, key, &path);
         }
     }
     fn arc(&self, laws: &Laws, arm: usize, t: f64) -> R<Rail> {
