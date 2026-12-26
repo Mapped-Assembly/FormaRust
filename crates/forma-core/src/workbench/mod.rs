@@ -1094,6 +1094,8 @@ fn build(nodes: &[Node]) -> R<Scene> {
 #[serde(tag = "op", rename_all = "lowercase", deny_unknown_fields)]
 enum Action {
     Move {
+        #[serde(default)]
+        incremental: bool,
         id: Id,
         x: f64,
         y: f64,
@@ -1166,7 +1168,8 @@ pub struct Design {
 impl Design {
     /// Execute a JSON command without committing when preview is set.
     /// A move preview can return a translation relative to the committed
-    /// revision instead of a full scene. Commits always rebuild in full.
+    /// revision instead of a full scene. Move commits opting into `incremental`
+    /// may return a replacement body and clashes in `patch` instead of `scene`.
     pub fn edit(&mut self, revision: u32, request: &str, preview: bool) -> R<String> {
         if revision != self.revision {
             return Err("Stale edit. Review the current design.".into());
@@ -1177,7 +1180,7 @@ impl Design {
         let raw: Value = serde_json::from_str(request).map_err(|e| e.to_string())?;
         limits(&raw)?;
         let action: Action = serde_json::from_value(raw).map_err(|e| e.to_string())?;
-        if let (true, Action::Move { id, x, y }) = (preview, &action) {
+        if let (true, Action::Move { id, x, y, .. }) = (preview, &action) {
             if let Some(translation) = self.drag.preview(&self.nodes, *id, *x, *y) {
                 return Ok(json!({ "revision": revision, "translation": translation }).to_string());
             }
@@ -1204,10 +1207,23 @@ impl Design {
                     };
                 next.insert(insert, node)
             }
-            Action::Move { id, x, y } => {
+            Action::Move {
+                id,
+                x,
+                y,
+                incremental,
+            } => {
                 let pose = &mut next[find(id)?].pose;
                 pose.x = x;
                 pose.y = y;
+                if incremental && !preview {
+                    if let Some(patch) = self.drag.rebuild(&next, id)? {
+                        self.record(next, false, false);
+                        return Ok(json!({"nodes": self.nodes, "revision": self.revision,
+                            "undo": true, "redo": false, "patch": patch})
+                        .to_string());
+                    }
+                }
             }
             Action::Replace { node } => {
                 let i = find(node.id)?;
@@ -1327,24 +1343,27 @@ impl Design {
         }
         if let Some(snapshot) = drag {
             self.drag = snapshot;
-            let old = std::mem::replace(&mut self.nodes, next.clone());
-            if undo {
-                self.undo.pop();
-                self.redo.push(old)
-            } else {
-                if redo {
-                    self.redo.pop();
-                } else {
-                    self.redo.clear()
-                }
-                self.undo.push(old);
-                if self.undo.len() > 64 {
-                    self.undo.remove(0);
-                }
-            }
-            self.revision += 1;
+            self.record(next.clone(), undo, redo);
         }
         Ok(json!({"nodes":next,"revision":self.revision,"undo":!self.undo.is_empty(),"redo":!self.redo.is_empty(),"scene":scene}).to_string())
+    }
+    fn record(&mut self, next: Vec<Node>, undo: bool, redo: bool) {
+        let old = std::mem::replace(&mut self.nodes, next);
+        if undo {
+            self.undo.pop();
+            self.redo.push(old)
+        } else {
+            if redo {
+                self.redo.pop();
+            } else {
+                self.redo.clear()
+            }
+            self.undo.push(old);
+            if self.undo.len() > 64 {
+                self.undo.remove(0);
+            }
+        }
+        self.revision += 1;
     }
     /// Export an assembly of solids or a shell-based surface model.
     pub fn step(&self) -> R<String> {

@@ -47,7 +47,7 @@ try {
     }
     async function exercise(design, extended) {
       const doc = new CadDocument();
-      let committed, previews = 0, bytes = 0, commits = 0, rejected = 0;
+      let commitReply, previews = 0, bytes = 0, commits = 0, rejected = 0;
       const translations = [];
       const edit = doc.edit.bind(doc);
       doc.edit = (revision, request, preview) => {
@@ -59,7 +59,7 @@ try {
           throw error;
         }
         if (!preview) {
-          committed = JSON.parse(reply);
+          commitReply = reply;
           commits++;
         } else if (['replace', 'move'].includes(JSON.parse(request).op)) {
           if (!baseline) translations.push([JSON.parse(request), JSON.parse(reply).translation]);
@@ -78,7 +78,7 @@ try {
       // have no browser capture, so dispatch the capture loss explicitly.
       ink.setPointerCapture = () => {};
       const { width, height, left, top } = ink.getBoundingClientRect();
-      const original = committed;
+      const original = JSON.parse(commitReply);
       const parts = original.scene.bodies;
       const target = parts.at(-1);
       const bounds = [0, 1, 2].map(axis => {
@@ -126,13 +126,35 @@ try {
           check(JSON.stringify(full.scene.solver) === JSON.stringify(original.scene.solver), 'solver');
         }
       }
+      let uploads = 0;
+      const gl = WebGL2RenderingContext.prototype;
+      const upload = gl.bufferData;
+      gl.bufferData = function (...args) {
+        uploads++;
+        return upload.apply(this, args);
+      };
       const releaseStart = performance.now();
-      up(10);
+      try {
+        up(10);
+      } finally {
+        gl.bufferData = upload;
+      }
       const pointerUpMs = performance.now() - releaseStart;
       check(document.querySelector('#wb-move').classList.contains('on'), 'move tool lost on release');
       check(commits === 2 && previews === expected, 'duplicate release');
+      const committed = JSON.parse(commitReply);
+      const commitBytes = new TextEncoder().encode(commitReply).length;
+      if (extended && !baseline) {
+        check(committed.patch?.body.id === target.id && !committed.scene, 'expected one replacement body');
+        check(commitBytes < 100000, 'unexpected release payload');
+        if (ink.dataset.renderer === 'webgl2') check(uploads === 1, 'unchanged meshes reuploaded');
+        const { body, clashes } = committed.patch;
+        committed.scene = { ...original.scene, clashes, bodies: [...parts.slice(0, -1), body] };
+      }
       const moved = committed.nodes.find(n => n.id === target.id);
       check(moved.pose.x === original.nodes.find(n => n.id === target.id).pose.x + 10, 'final offset');
+      check(JSON.parse(localStorage.getItem('forma-workbench-v1')).nodes.find(n => n.id === target.id).pose.x === moved.pose.x,
+        'autosave missed move');
       check(document.querySelector('#wb-tree .on').dataset.id === String(target.id), 'selection');
       const fresh = new CadDocument();
       try {
@@ -142,10 +164,10 @@ try {
       } finally {
         fresh.free();
       }
-      const result = { parts: parts.length, previews, bytes, elapsed, pointerDownMs, pointerUpMs };
+      const result = { parts: parts.length, previews, bytes, commitBytes, uploads, elapsed, pointerDownMs, pointerUpMs };
       if (extended && !baseline) {
         click('undo');
-        check(JSON.stringify(committed.nodes) === JSON.stringify(original.nodes), 'single undo');
+        check(JSON.stringify(JSON.parse(commitReply).nodes) === JSON.stringify(original.nodes), 'single undo');
         click('move');
         click('top');
         async function interrupt(action, expectedCommits) {
@@ -170,12 +192,12 @@ try {
         move(10);
         up(2000000);
         await settle();
-        check(rejected === 1 && commits === 3 && committed.redo, 'invalid release changed history');
+        check(rejected === 1 && commits === 3 && JSON.parse(commitReply).redo, 'invalid release changed history');
         down();
         move(5);
         up(15);
         await settle();
-        check(commits === 4 && committed.nodes.at(-1).pose.x === moved.pose.x + 5, 'release flush');
+        check(commits === 4 && JSON.parse(commitReply).nodes.at(-1).pose.x === moved.pose.x + 5, 'release flush');
         // Restore the original camera and fixture before each history boundary.
         click('undo');
         click('move');
@@ -184,13 +206,13 @@ try {
         move(5);
         await settle();
         up(0);
-        check(commits === 5 && committed.redo, 'return to origin changed history');
+        check(commits === 5 && JSON.parse(commitReply).redo, 'return to origin changed history');
         await interrupt(() => click('undo'), 6);
         click('redo');
         click('move');
         click('top');
         await interrupt(() => click('new'), 8);
-        check(!committed.nodes.length, 'load replaced by pending move');
+        check(!JSON.parse(commitReply).nodes.length, 'load replaced by pending move');
         click('undo');
         click('move');
         click('top');

@@ -137,7 +137,13 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
     note(e.message || String(e), true);
   }
   function edit(cmd, preview = false, rev = state?.revision || 0) {
-    return JSON.parse(doc.edit(rev, JSON.stringify(cmd), preview));
+    const result = JSON.parse(doc.edit(rev, JSON.stringify(cmd), preview));
+    if (!result.patch) return result;
+    // Rust rebuilt the moved body at this revision. Keep the other mesh
+    // arrays intact so their existing GPU buffers survive the commit.
+    const { patch: { body, clashes }, ...next } = result;
+    const bodies = state.scene.bodies.map(b => b.id === body.id ? body : b);
+    return { ...next, scene: { ...state.scene, bodies, clashes } };
   }
   function commit(cmd, id = selected, fit = false, rev = state?.revision || 0) {
     if (drag?.node) cancelDrag();
@@ -1504,7 +1510,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
     if (prev.node) {
       if (prev.cmd && prev.revision === state.revision) {
         // A successful commit already draws via update(). Restore the scene on failure.
-        if (!commit(prev.cmd, prev.node.id, false, prev.revision)) draw();
+        if (!commit({ ...prev.cmd, incremental: true }, prev.node.id, false, prev.revision)) draw();
       }
     } else if (prev.travel < 4 && !pickBlend(prev.x, prev.y) && prev.id) select(prev.id);
   };
