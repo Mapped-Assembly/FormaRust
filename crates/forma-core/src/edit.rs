@@ -387,14 +387,7 @@ impl Editor {
                 ));
             }
         }
-        candidate.validate()?;
-        // Resolve all origins and region corners too, catching hierarchy arithmetic overflow.
-        for instance in &candidate.instances {
-            candidate.world_point(&instance.id, [0.0; 3])?;
-        }
-        for region in &candidate.regions {
-            candidate.region_world_corners(&region.id)?;
-        }
+        candidate.validate_world_frames()?;
         // Only document boundaries need a geometry archive in undo history.
         let document = match &command.action {
             Operation::ReplaceOi { .. } => true,
