@@ -47,6 +47,8 @@ fn completion_requires_feedback_and_uninterrupted_dwell() {
         force: 0.0,
         steps: 0,
     };
+    assert_eq!(r.runtime_revision(), None);
+    assert_eq!(r.runtime_epoch(), None);
     r.start().unwrap();
     r.advance(0.1, &mut e).unwrap();
     assert_eq!(r.snapshot()["status"], "running");
@@ -139,13 +141,35 @@ fn interactive_actions_preserve_clock_and_reject_stale_or_duplicate_requests() {
         action_id: "grasp".into(),
         parameters: BTreeMap::from([("target".into(), target)]),
     };
+    let check_state = |runtime: &Execution| {
+        let report = runtime.snapshot();
+        assert_eq!(runtime.is_running(), report["status"] == "running");
+        assert_eq!(runtime.status(), report["status"].as_str().unwrap());
+        assert_eq!(runtime.runtime_epoch(), report["epoch"].as_str());
+        assert_eq!(
+            runtime.runtime_revision(),
+            report["runtime_revision"].as_u64()
+        );
+        assert_eq!(
+            runtime.time_s(),
+            report["feedback"]["time_s"].as_f64().unwrap()
+        );
+        for receipt in report["requests"].as_array().unwrap() {
+            let id = receipt["request_id"].as_str().unwrap();
+            assert_eq!(runtime.request_receipt(id), Some(receipt));
+        }
+    };
+    check_state(&runtime);
+    assert_eq!(runtime.request_receipt("first"), None);
     let first = request("first", 0, 1.0);
     assert!(runtime.dispatch(request("invalid", 0, 11.0)).is_err());
     assert_eq!(engine.steps, 0);
     runtime.dispatch(first.clone()).unwrap();
     assert!(runtime.dispatch(request("busy", 1, 2.0)).is_err());
-    while runtime.snapshot()["status"] == "running" {
-        runtime.advance(0.1, &mut engine).unwrap();
+    check_state(&runtime);
+    while runtime.is_running() {
+        runtime.advance(0.02, &mut engine).unwrap();
+        check_state(&runtime);
     }
     assert_eq!(runtime.snapshot()["status"], "waiting_for_action");
     let time = engine.time;
@@ -168,6 +192,7 @@ fn interactive_actions_preserve_clock_and_reject_stale_or_duplicate_requests() {
     assert!(engine.time > time);
     assert_eq!(runtime.snapshot()["receipts"].as_array().unwrap().len(), 2);
     runtime.cancel();
+    check_state(&runtime);
     let revision = runtime.snapshot()["runtime_revision"].as_u64().unwrap();
     assert!(runtime
         .dispatch(request("after-cancel", revision, 3.0))

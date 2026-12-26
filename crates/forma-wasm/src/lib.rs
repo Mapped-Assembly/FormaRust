@@ -131,16 +131,15 @@ impl Runtime {
     }
     fn finish_dispatch(&mut self, receipt: serde_json::Value) -> Result<String, JsValue> {
         if receipt["status"] == "accepted" {
-            while self.execution.snapshot()["status"] == "running" {
+            while self.execution.is_running() {
                 if self.execution.advance(0.02, &mut self.engine).is_err() {
                     break;
                 }
             }
         }
-        let snapshot = self.execution.snapshot();
-        let current = snapshot["requests"]
-            .as_array()
-            .and_then(|r| r.iter().find(|r| r["request_id"] == receipt["request_id"]))
+        let current = receipt["request_id"]
+            .as_str()
+            .and_then(|id| self.execution.request_receipt(id))
             .ok_or_else(|| js_error("Missing request receipt"))?;
         let mut receipt = current.clone();
         receipt
@@ -192,8 +191,9 @@ impl Runtime {
     }
     /// Hold current actuator controls for a bounded, revision-checked physics interval.
     pub fn wait(&mut self, epoch: &str, revision: u64, seconds: f64) -> Result<(), JsValue> {
-        let snapshot = self.execution.snapshot();
-        if snapshot["epoch"] != epoch || snapshot["runtime_revision"].as_u64() != Some(revision) {
+        if self.execution.runtime_epoch() != Some(epoch)
+            || self.execution.runtime_revision() != Some(revision)
+        {
             return Err(js_error("Stale wait request"));
         }
         self.execution
@@ -207,7 +207,7 @@ impl Runtime {
         goal: &str,
         fk: js_sys::Function,
     ) -> Result<String, JsValue> {
-        if self.execution.snapshot()["status"] != "waiting_for_action" {
+        if self.execution.status() != "waiting_for_action" {
             return Err(js_error("Runtime not idle"));
         }
         let request = serde_json::from_str(request).map_err(js_error)?;
@@ -499,7 +499,7 @@ impl Runtime {
     pub fn observe(&self, request: &str) -> Result<String, JsValue> {
         let mut request: forma_core::observation::ObservationRequest =
             serde_json::from_str(request).map_err(js_error)?;
-        if let Some(revision) = self.execution.snapshot()["runtime_revision"].as_u64() {
+        if let Some(revision) = self.execution.runtime_revision() {
             request.identity.runtime_revision = revision;
         }
         let observation = request

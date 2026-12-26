@@ -632,7 +632,7 @@ pub fn execute(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     let start = std::time::Instant::now();
     let mut failure = None;
     let mut elapsed_ms = 0_u64;
-    while execution.snapshot()["status"] == "running" {
+    while execution.is_running() {
         if cancel_ms.map(u64::from) == Some(elapsed_ms) {
             execution.cancel();
             break;
@@ -762,15 +762,13 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
             match command["op"].as_str() {
                 Some("tooling") => {
                     let tools = registry.as_mut().ok_or("No host verification")?;
-                    request.identity.runtime_revision = execution.snapshot()["runtime_revision"]
-                        .as_u64()
-                        .ok_or("Missing revision")?;
+                    request.identity.runtime_revision =
+                        execution.runtime_revision().ok_or("Missing revision")?;
                     tools.handle(&command, &request.project_execution(&config, &execution)?)
                 }
                 Some("observe") => {
-                    let snapshot = execution.snapshot();
-                    request.identity.runtime_revision = snapshot["runtime_revision"]
-                        .as_u64()
+                    request.identity.runtime_revision = execution
+                        .runtime_revision()
                         .ok_or("Missing runtime revision")?;
                     let observation = request.project_execution(&config, &execution)?;
                     let mut capabilities = execution.interactive_capabilities()?;
@@ -787,10 +785,9 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                     if !vision {
                         return Err("Vision disabled by host".into());
                     }
-                    let snapshot = execution.snapshot();
                     if command["epoch"] != request.identity.epoch
                         || command["expected_revision"].as_u64().is_none()
-                        || command["expected_revision"] != snapshot["runtime_revision"]
+                        || command["expected_revision"].as_u64() != execution.runtime_revision()
                     {
                         return Err("Stale camera request".into());
                     }
@@ -800,7 +797,7 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                         command["view"].as_str().ok_or("Camera view required")?,
                     )?;
                     result["epoch"] = json!(request.identity.epoch);
-                    result["runtime_revision"] = snapshot["runtime_revision"].clone();
+                    result["runtime_revision"] = json!(execution.runtime_revision());
                     Ok(result)
                 }
                 Some("capabilities") => Ok(execution.interactive_capabilities()?),
@@ -820,9 +817,8 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                         &mut engine,
                         |state| {
                             if command["record_observations"] == true {
-                                sample.identity.runtime_revision = state.snapshot()
-                                    ["runtime_revision"]
-                                    .as_u64()
+                                sample.identity.runtime_revision = state
+                                    .runtime_revision()
                                     .ok_or_else(|| err("Missing revision"))?;
                                 recorded.push(sample.project_execution(&config, state)?);
                             }
@@ -835,9 +831,8 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                     Ok(result)
                 }
                 Some("wait") => {
-                    let snapshot = execution.snapshot();
-                    if command["epoch"] != snapshot["epoch"]
-                        || command["expected_revision"] != snapshot["runtime_revision"]
+                    if command["epoch"].as_str() != execution.runtime_epoch()
+                        || command["expected_revision"].as_u64() != execution.runtime_revision()
                     {
                         return Err("Stale wait request".into());
                     }
@@ -859,10 +854,8 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                         while remaining > 0 {
                             let count = remaining.min(batch);
                             execution.wait(count as f64 * dt, &mut engine)?;
-                            request.identity.runtime_revision = execution.snapshot()
-                                ["runtime_revision"]
-                                .as_u64()
-                                .ok_or("Missing revision")?;
+                            request.identity.runtime_revision =
+                                execution.runtime_revision().ok_or("Missing revision")?;
                             recorded_observations
                                 .push(request.project_execution(&config, &execution)?);
                             remaining -= count;
@@ -870,9 +863,8 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                     } else {
                         execution.wait(seconds, &mut engine)?;
                     }
-                    request.identity.runtime_revision = execution.snapshot()["runtime_revision"]
-                        .as_u64()
-                        .ok_or("Missing revision")?;
+                    request.identity.runtime_revision =
+                        execution.runtime_revision().ok_or("Missing revision")?;
                     let mut result = json!({
                         "observation": request.project_execution(&config, &execution)?,
                         "controls_maintained": true
@@ -939,8 +931,7 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                 }
                 Some("check_reachability") => {
                     execution.observation_feedback()?;
-                    let snapshot = execution.snapshot();
-                    if snapshot["status"] != "waiting_for_action" {
+                    if execution.status() != "waiting_for_action" {
                         return Err("Runtime not idle".into());
                     }
                     let position: [f64; 3] =
@@ -948,7 +939,7 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                     let tool_z: Option<[f64; 3]> =
                         serde_json::from_value(command["tool_z_scene"].clone())?;
                     let mut result = solve_cartesian(&engine, &config, &request, position, tool_z)?;
-                    result["runtime_revision"] = snapshot["runtime_revision"].clone();
+                    result["runtime_revision"] = json!(execution.runtime_revision());
                     Ok(result)
                 }
                 Some("dispatch")
@@ -969,14 +960,10 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                             }
                             action = resolved.clone();
                         } else {
-                            let snapshot = execution.snapshot();
-                            if snapshot["status"] != "waiting_for_action"
-                                || snapshot["runtime_revision"].as_u64()
-                                    != Some(action.expected_revision)
-                                || snapshot["epoch"].as_str() != Some(action.epoch.as_str())
-                                || snapshot["requests"].as_array().is_some_and(|a| {
-                                    a.iter().any(|r| r["request_id"] == action.request_id)
-                                })
+                            if execution.status() != "waiting_for_action"
+                                || execution.runtime_revision() != Some(action.expected_revision)
+                                || execution.runtime_epoch() != Some(action.epoch.as_str())
+                                || execution.request_receipt(&action.request_id).is_some()
                             {
                                 return Err("Stale, busy, or reused Cartesian request".into());
                             }
@@ -1041,12 +1028,7 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                                 a["action_id"] == action.action_id && a["handler"] == "grip"
                             })
                         });
-                        let duplicate =
-                            execution.snapshot()["requests"]
-                                .as_array()
-                                .is_some_and(|rows| {
-                                    rows.iter().any(|r| r["request_id"] == action.request_id)
-                                });
+                        let duplicate = execution.request_receipt(&action.request_id).is_some();
                         // dispatch_gripper validates exact idempotent retries and rejects ID collisions.
                         if is_grip && !duplicate {
                             let mut scratch = engine.preview_copy()?;
@@ -1078,15 +1060,14 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                     // A duplicate receipt must never trigger another action.
                     let mut recorded_observations = Vec::new();
                     if receipt["status"] == "accepted" {
-                        while execution.snapshot()["status"] == "running" {
+                        while execution.is_running() {
                             if execution.advance(0.02, &mut engine).is_err() {
                                 break;
                             }
                             if command["record_observations"] == true {
                                 let mut sample_request = request.clone();
-                                sample_request.identity.runtime_revision = execution.snapshot()
-                                    ["runtime_revision"]
-                                    .as_u64()
+                                sample_request.identity.runtime_revision = execution
+                                    .runtime_revision()
                                     .ok_or("Missing sample revision")?;
                                 recorded_observations.push(
                                     sample_request
@@ -1193,19 +1174,17 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                 }
                 Some("cancel") => {
                     execution.cancel();
-                    Ok(json!({"status":execution.snapshot()["status"]}))
+                    Ok(json!({"status":execution.status()}))
                 }
                 _ => Err("Unknown interactive operation".into()),
             }
         })();
         if let Some(tools) = registry.as_mut().filter(|t| t.active()) {
             let mut sample = request.clone();
-            let current = execution.snapshot()["runtime_revision"]
-                .as_u64()
-                .and_then(|revision| {
-                    sample.identity.runtime_revision = revision;
-                    sample.project_execution(&config, &execution).ok()
-                });
+            let current = execution.runtime_revision().and_then(|revision| {
+                sample.identity.runtime_revision = revision;
+                sample.project_execution(&config, &execution).ok()
+            });
             tools.inspect(current.as_ref());
         }
         let envelope = match response {

@@ -120,13 +120,25 @@ jobs:
           python scripts/prepare-regulated-closure.py fixtures/grasp-gantry /tmp/persistent-gantry --close-action close_gripper --open-action open_gripper --maximum-force-n 15 --approach-rate-fraction 0.4 --unload-rate-fraction 1 --penetration-stop-fraction 0.65 --hold-policy /tmp/hold-policy.json
           python scripts/validate-contact-closure.py target/debug/forma-service /tmp/persistent-cases.json /tmp/persistent-native
           node scripts/validate-contact-closure.mjs /tmp/persistent-cases.json /tmp/persistent-wasm
-      - name: Replay all 21 V3 closure cases on scheduler changes
+      - name: Replay all 21 V3 closure cases on scheduler, host or input changes
         if: github.event_name == 'pull_request'
         env:
           MUJOCO_DYNAMIC_LINK_DIR: /tmp/forma-mujoco
           LD_LIBRARY_PATH: /tmp/forma-mujoco
         run: |
-          if git diff --quiet HEAD^ HEAD -- crates/forma-core/src/execution.rs scripts/verify-release-replay.py; then
+          # The first parent of the PR merge commit is the base. Include
+          # host-only edits and the inputs used to rebuild the replay cases.
+          if git diff --quiet HEAD^ HEAD -- \
+            .github/workflows/execution.yml Cargo.toml Cargo.lock rust-toolchain.toml \
+            crates/forma-core/Cargo.toml crates/forma-core/src/{lib,execution,observation,grasp,planning,trajectory,ik}.rs \
+            crates/forma-core/src/{execution,observation,grasp,planning,trajectory,ik}/ \
+            crates/forma-service/ crates/forma-wasm/ bindings/browser/ \
+            scripts/build-browser.sh scripts/reproduce-contact-fixtures.py \
+            scripts/prepare-{persistent-validation,regulated-closure}.py \
+            scripts/validate-contact-closure.{py,mjs} scripts/verify-release-replay.py \
+            evidence/embodied-p5.3/{input-index.json,input-blobs/} \
+            evidence/embodied-p5.3-v3/raw/experiments/wasm-v3/summary.json.gz \
+            fixtures/grasp-gantry/; then
             exit 0
           fi
           python scripts/reproduce-contact-fixtures.py evidence/embodied-p5.3 /tmp/v3-input
