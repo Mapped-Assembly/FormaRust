@@ -716,7 +716,9 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
           if (kind === 'branch') name = key.includes('/bore/') ? 'Pipe junction · outer and bore' : 'Branch junction';
           if (kind === 'free') {
             const trim = axis.startsWith('loop-') ? 'Closed trim' : 'Surface intersection';
-            const part = axis.includes('-') ? ' ' + (1 + Number(axis.split('-').at(-1))) : '';
+            const part = axis.startsWith('span-') || axis.startsWith('loop-')
+              ? ' ' + (Number(index) - 600000 + 1)
+              : axis.includes('-') ? ' ' + (1 + Number(axis.split('-').at(-1))) : '';
             name = trim + part + ' · faces ' + key.split('/').slice(2).join(' / ');
           }
           if (kind === 'free' && axis === 'fork') name = 'Three-arm junction';
@@ -733,7 +735,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
             const outgoing = axis[Number(side)];
             const wall = [incoming, outgoing].includes('u') ? 'Outer' : 'Bore';
             const elevation = [incoming, outgoing].includes('<') ? 'upper' : 'lower';
-            name = wall + ' ' + elevation + ' rim · ' + (Number(side) + 1);
+            name = wall + ' ' + elevation + ' rim · ' + (Number(index) - 100000 + 1);
           }
           if (kind === 'rail') name = 'Spline rail ' + (side === '1' ? '+' : '−') + (axis === '0' ? 'Y' : 'X');
           element('option', pick, name).value = index;

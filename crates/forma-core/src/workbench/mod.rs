@@ -214,6 +214,8 @@ struct Body {
     analytic_volume: Option<f64>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     blend_refs: BTreeMap<usize, String>,
+    #[serde(skip)]
+    legacy_blend_refs: BTreeMap<usize, String>,
     // Junctions, then independent arms including shared bridges, in solver order.
     #[serde(skip_serializing_if = "Option::is_none")]
     linked_radii: Option<(usize, usize)>,
@@ -1005,6 +1007,7 @@ fn build(nodes: &[Node]) -> R<Scene> {
                 support,
                 blend_edges: picks.segments,
                 blend_refs: picks.keys,
+                legacy_blend_refs: picks.legacy,
                 spline_step: patch.is_some(),
                 program,
                 analytic_volume: shape

@@ -233,12 +233,19 @@ fixture starts with this command after creating the extrusion.
 On rebuild the stored reference takes precedence over the number. It
 includes the body ID and one of the following descriptions.
 
-- Circular chains use the ordered directions of the radius/height contour
-  and the selected junction.
+- Circular chains follow the outside wall upwards or the bore downwards.
+  Store that wall’s radius/height directions between the caps and the
+  selected junction within the wall. A change to the opposite wall
+  preserves this reference.
 - Box corners use the three local side choices. Other prism corners use
   the cap and the two incident base directions.
 - Spline rails use the longitudinal axis and transverse side. A trimmed
   roof also records the retained source face, or both faces for a seam.
+- For a swept freeform trim, store the sweep axis or radial sweep, upper
+  or lower envelope, ordered source faces and the selected crossing’s
+  ordinal among crossings of that pair. Count both orientations of the
+  pair. A new crossing between other faces leaves this binding intact.
+  Detached islands, grids and forks retain their separate rules.
 - On an orthogonal solid with three edges meeting at each vertex, a
   complete upright or rim uses its two endpoint ranks along each local
   axis and a digest of the ordered boundary spans and incident planes.
@@ -257,6 +264,41 @@ The last committed geometry remains available after a failed preview or
 commit. Unrelated node order does not participate in the key. This is
 conservative geometric matching. Some edits
 that move individual features will require a new selection.
+
+#### Bore and freeform seam regressions
+
+| Before | After | Selected geometry | Old pick | New pick |
+|---|---|---|---:|---:|
+| `rim-flush` | `rim-stepped` | Upper bore, radius 2 mm | 100002 | 100004 |
+| `seam-hidden` | `seam-exposed` | Faces 1 and 2, radius 2 to 3 mm | 600000 | 600001 |
+
+The coaxial stock has a through bore of radius 8 mm and height 22 mm.
+Reduce the outer radius above z = 12 mm from 20 to 14 mm. The bore
+round must still touch z = 22 and the cylinder of radius 8. In reverse,
+removing a selected shoulder requires reselection even when the upper
+bore inherits its numeric handle.
+
+On the 40 mm square, use two roofs with heights
+20 + 0.0025(x² + y²) ± 0.45y. A third roof differs from the negative-slope
+roof by −0.2(y + d). Change d from 24 to 12 mm. This exposes a new seam
+at y = −12 and leaves the original at y = 0. Require a circular section
+of radius 2 + (x + 20)/40 at the original seam. In the negative case,
+the middle roof from `three-roofs` separates the original pair. Reject
+the old selection on preview and commit and retain the previous solid.
+
+A saved full-contour or global trim key upgrades on a unique exact match
+against the previous representation. Reopen and save older designs before
+changing their topology. No matching by proximity is attempted. Edits that
+change the chosen wall’s steps, the sweep, or the number of crossings of
+the chosen pair can require a new selection.
+
+After exporting the fixtures and building Studio as below, run
+
+```bash
+cargo test --locked -p forma-core curved_picks
+python -I scripts/check-blends.py target/blends178
+python -I scripts/verify-blends.py target/Blends.html target/blends178 --cases rim-flush rim-stepped seam-hidden seam-exposed
+```
 
 #### Inside upright regression
 

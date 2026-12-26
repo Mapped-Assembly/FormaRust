@@ -2057,3 +2057,91 @@ fn grid_pick_upgrades_only_an_exact_legacy_match() {
     data[0]["feature"]["segments"][3]["length"] = json!(16);
     assert!(load(&mut doc, data).unwrap_err().contains("Reselect"));
 }
+
+#[test]
+fn curved_picks_follow_the_same_supports_across_renumbering() {
+    for (base, edited, old, new, legacy) in [
+        ("rim-flush", "rim-stepped", 100002, 100004, "8/rim/u<d>/2"),
+        (
+            "seam-hidden",
+            "seam-exposed",
+            600000,
+            600001,
+            "5/free/0/1/2",
+        ),
+    ] {
+        let mut doc = Design::default();
+        load(&mut doc, fixture(base)).unwrap();
+        let original = doc.step().unwrap();
+        let key = binding(&doc);
+        let mut migrated = fixture(base);
+        let last = migrated.as_array().unwrap().len() - 1;
+        migrated[last]["feature"]["edge_ref"] = json!(legacy);
+        load(&mut doc, migrated).unwrap();
+        assert_eq!(binding(&doc), key);
+        assert!(doc.step().unwrap() == original);
+        let mut explicit = Design::default();
+        load(&mut explicit, fixture(edited)).unwrap();
+        let expected = explicit.step().unwrap();
+        assert!(expected != original);
+        let mut data = fixture(edited);
+        data[last] = saved(&doc)[last].clone();
+        assert_eq!(data[last]["feature"]["corner"], old);
+        // Reorder independent sketches or roof definitions as well.
+        if base == "rim-flush" {
+            let sketch = data.as_array_mut().unwrap().remove(2);
+            data.as_array_mut().unwrap().insert(0, sketch);
+        } else {
+            data.as_array_mut().unwrap().swap(0, 1);
+        }
+        load(&mut doc, data).unwrap();
+        assert_eq!(binding(&doc), key);
+        assert_eq!(saved(&doc)[last]["feature"]["corner"], new);
+        assert!(doc.step().unwrap() == expected);
+        let mut reopened = Design::default();
+        load(&mut reopened, saved(&doc)).unwrap();
+        assert_eq!(binding(&reopened), key);
+        assert!(reopened.step().unwrap() == expected);
+        apply(&mut doc, json!({"op":"undo"})).unwrap();
+        assert!(doc.step().unwrap() == original);
+        apply(&mut doc, json!({"op":"redo"})).unwrap();
+        assert!(doc.step().unwrap() == expected);
+    }
+}
+
+#[test]
+fn curved_picks_reject_lost_shoulders_and_replaced_seams_atomically() {
+    for (mut initial, mut changed) in [
+        (fixture("rim-stepped"), fixture("rim-flush")),
+        (fixture("seam-hidden"), fixture("three-roofs")),
+    ] {
+        let last = initial.as_array().unwrap().len() - 1;
+        if last == 8 {
+            // Remove the outside shoulder while the bore reuses its handle.
+            initial[last]["feature"]["corner"] = json!(100002);
+        } else {
+            // The middle roof separates faces 1 and 2.
+            changed.as_array_mut().unwrap().pop();
+        }
+        let mut doc = Design::default();
+        load(&mut doc, initial).unwrap();
+        let prior = saved(&doc);
+        let revision = doc.revision;
+        let step = doc.step().unwrap();
+        changed[last] = prior[last].clone();
+        let cmd = json!({"op":"load","nodes":changed}).to_string();
+        for preview in [true, false] {
+            let error = doc.edit(revision, &cmd, preview).unwrap_err();
+            assert!(error.contains("Reselect"), "{error}");
+            assert_eq!(doc.revision, revision);
+            assert_eq!(saved(&doc), prior);
+            assert!(doc.step().unwrap() == step);
+        }
+        changed[last]["feature"]
+            .as_object_mut()
+            .unwrap()
+            .remove("edge_ref");
+        load(&mut doc, changed).unwrap();
+        assert_ne!(binding(&doc), prior[last]["feature"]["edge_ref"]);
+    }
+}
