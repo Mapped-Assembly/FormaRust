@@ -147,6 +147,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
       operation = null;
       proposal = null;
       resetTool();
+      if (cmd.op === 'move') tool = 'move';
       if (cmd.op === 'load' || cmd.op === 'add' || !state.nodes.length) {
         plan = !!selected && isSketch(selected);
         if (plan) view.top();
@@ -1502,8 +1503,8 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
     clearDrag();
     if (prev.node) {
       if (prev.cmd && prev.revision === state.revision) {
-        if (commit(prev.cmd, prev.node.id, false, prev.revision)) tool = 'move';
-        draw();
+        // A successful commit already draws via update(). Restore the scene on failure.
+        if (!commit(prev.cmd, prev.node.id, false, prev.revision)) draw();
       }
     } else if (prev.travel < 4 && !pickBlend(prev.x, prev.y) && prev.id) select(prev.id);
   };

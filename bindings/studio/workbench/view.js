@@ -116,10 +116,33 @@ export function viewport(canvas, overlay) {
   function point(x, y) {
     return [cx + (x - w / 2) / scale, cy + (h / 2 - y) / scale];
   }
+  // Orthographic projection reaches its extrema at box corners. Preview
+  // bounds already include the translation. Boolean display remeshing can
+  // extend beyond the canonical collision box, so always test those faces.
+  function mayHit(part, x, y) {
+    if (part.boolean_result) return true;
+    const [lo, hi] = part.bounds;
+    let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
+    for (const a of [lo[0], hi[0]]) {
+      for (const b of [lo[1], hi[1]]) {
+        for (const c of [lo[2], hi[2]]) {
+          const [px, py] = project([a, b, c]);
+          left = Math.min(left, px);
+          right = Math.max(right, px);
+          top = Math.min(top, py);
+          bottom = Math.max(bottom, py);
+        }
+      }
+    }
+    // Allow for rounding at silhouettes. Exact triangles still decide hits.
+    return x >= left - 0.5 && x <= right + 0.5 && y >= top - 0.5 && y <= bottom + 0.5;
+  }
   // Project only on demand. Preserve double precision and the original
   // triangle order for coincident faces and shared edges.
-  function* triangles() {
-    for (const { mesh, id, delta: offset } of parts) {
+  function* triangles(x, y) {
+    for (const part of parts) {
+      if (!mayHit(part, x, y)) continue;
+      const { mesh, id, delta: offset } = part;
       for (const face of mesh) {
         if (!faceNormal(face)) continue;
         const pts = projectFace(face, offset);
@@ -135,7 +158,7 @@ export function viewport(canvas, overlay) {
     }
     let best = -Infinity,
       id;
-    for (const [a, b, c, k] of triangles()) {
+    for (const [a, b, c, k] of triangles(x, y)) {
       const den = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]);
       if (Math.abs(den) < 1e-8) continue;
       const r = ((b[1] - c[1]) * (x - c[0]) + (c[0] - b[0]) * (y - c[1])) / den;
