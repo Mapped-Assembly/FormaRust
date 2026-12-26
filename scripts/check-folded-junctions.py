@@ -22,7 +22,7 @@ from OCP.GeomAbs import GeomAbs_BSplineSurface, GeomAbs_Sphere
 from OCP.IFSelect import IFSelect_RetDone
 from OCP.Precision import Precision
 from OCP.STEPControl import STEPControl_Reader
-from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_SOLID, TopAbs_VERTEX, TopAbs_ShapeEnum
+from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_SHELL, TopAbs_SOLID, TopAbs_VERTEX, TopAbs_ShapeEnum
 from OCP.TopExp import TopExp_Explorer
 from OCP.TopoDS import TopoDS, TopoDS_Compound, TopoDS_Shape
 from OCP.gp import gp_Pnt, gp_Vec
@@ -156,6 +156,8 @@ def read(path: Path, batch_size: int = 0, resume_dir: Path | None = None) -> lis
     assert reader.ReadFile(str(path)) == IFSelect_RetDone
     assert reader.TransferRoots() == 1
     solid, = shapes(reader.OneShape(), TopAbs_SOLID)
+    shell, = shapes(solid, TopAbs_SHELL)
+    assert BRep_Tool.IsClosed_s(shell), path.stem
     assert BRepCheck_Analyzer(solid).IsValid()
     faces = list(shapes(solid, TopAbs_FACE))
     if batch_size:
@@ -187,13 +189,14 @@ DENSE = {"dense-union": (5., 0.), "dense-inward": (5., 0.),
          "dense-13p5deg": (13.5, 0.),
          "dense-14p5deg": (14.5, 0.),
          "dense-12deg": (12., 0.), "dense-14deg": (14., 0.)}
-ROTATED = {**DENSE, "long-four": (0., 0.), "long-inward": (0., 0.), "long-seven": (0., 0.),
-           "shifted-chain": (2., .25), "tilted-chain": (5., .25),
-           "chain-3deg": (3., .25),
-           "chain-8deg": (8., .25),
-           "chain-10deg": (10., .25),
-           "chain-11deg": (11., .25),
-           "chain-12deg": (12., .25),
+# Keep the historical names of the shifted 2° and 5° fixtures.
+INTEGER_SWEEP = {name: (float(angle), .25) for angle, name in enumerate((
+    "chain-1deg", "shifted-chain", "chain-3deg", "chain-4deg", "tilted-chain",
+    "chain-6deg", "chain-7deg", "chain-8deg", "chain-9deg", "chain-10deg",
+    "chain-11deg", "chain-12deg", "chain-13deg", "chain-14deg", "chain-15deg",
+), start=1)}
+ROTATED = {**DENSE, **INTEGER_SWEEP,
+           "long-four": (0., 0.), "long-inward": (0., 0.), "long-seven": (0., 0.),
            "chain-7p5deg": (7.5, .25),
            "chain-8p5deg": (8.5, .25),
            "chain-11p5deg": (11.5, .25),
@@ -221,6 +224,11 @@ VALENCES = {**dict.fromkeys(ROTATED, (4, 4, 3, 3)),
 def section_radius(s: Surface, t: float) -> float:
     """Fit the circle through the two contacts and the middle of a section."""
     a, b, c = (s.Value(t, v) for v in (0., 0.5, 1.))
+    return circle_radius(a, b, c)
+
+
+def circle_radius(a: gp_Pnt, b: gp_Pnt, c: gp_Pnt) -> float:
+    """Return the circumradius through three distinct section samples."""
     area = gp_Vec(a, b).Crossed(gp_Vec(a, c)).Magnitude()
     return a.Distance(b) * b.Distance(c) * c.Distance(a) / (2 * area)
 
@@ -302,6 +310,22 @@ def region_contacts(name: str, faces: list[Surface]) -> np.ndarray:
     mode, = {n["feature"]["mode"] for n in nodes if n["feature"]["kind"] == "boolean"}
     sign = {"intersect": -1, "union": 1}[mode]
     roofs = np.array([quadratic(p) for p in patches])
+    if name in INTEGER_SWEEP:
+        # Recover the five height functions from the actual NURBS. A duplicate
+        # fixture under a new angle name must fail before the STEP comparison.
+        angle, shift = INTEGER_SWEEP[name]
+        x, y = np.array([(a, b) for a in (-20., 0., 20.) for b in (-20., 0., 20.)]).T
+        theta = np.deg2rad(angle)
+        u = x*np.cos(theta) + y*np.sin(theta)
+        v = y*np.cos(theta) - x*np.sin(theta) - shift
+        datum = 35 + .0003*(x*x + y*y)
+        rise = .0235*(v*v - 81)
+        expected = datum + np.array([.3*u, -.3*u, rise+.15*u, rise-.15*u,
+                                     rise+.026*(v*v-15.2**2)])
+        actual = roofs @ np.array([np.ones_like(x), x, y, x*x, x*y, y*y])
+        assert mode == "union" and actual.shape == expected.shape
+        assert np.max(np.abs(actual-expected)) < 1e-8, name
+        print("Five-roof rotation (degrees) and shift (mm)", angle, shift)
     if name not in CURVED and name not in REPEATED:
         k = .0004 if name == "obtuse-loop" else .0003
         assert np.allclose(roofs[:, 3:], [k, 0., k], rtol=0, atol=1e-10)
@@ -518,6 +542,111 @@ def check_splice(first: tuple[Surface, float], last: tuple[Surface, float]) -> N
     assert gap < 1e-7 and sine < 2e-6
 
 
+def skew(name: str, faces: list[Surface]) -> None:
+    """Check the mixed edge laws and oblique rolling transition in stock coordinates."""
+    law = json.loads((FIXTURES / f"{name}.json").read_text())["nodes"][-1]["feature"]["network_radii"]
+    notch = name == "skew-notch"
+    # L/R, F/B and d/m/t are the stock walls and elevations. Y and S
+    # bound the tool at y=16 and x=20+0.1(y-16). Keys follow design
+    # radius slots, independently of the ordering of STEP faces.
+    planes = {
+        "L": (1, 0, 0, 0), "R": (1, 0, 0, 40), "F": (0, 1, 0, 0),
+        "B": (0, 1, 0, 32), "Y": (0, 1, 0, 16), "S": (1, -.1, 0, 18.4),
+        "d": (0, 0, 1, 0), "m": (0, 0, 1, 14), "t": (0, 0, 1, 26),
+    }
+    if notch:
+        edges = "FR BR FL BL BS RY SY Fd Rd Bd Ld Rm Bm Sm Ym Ft Rt Bt Lt St Yt"
+        vertices = "FLd FRd RYm BRd BRm BSm BLd SYm BSt SYt BLt FLt FRt RYt"
+    else:
+        edges = "FL FR BL BR RY BS SY Ld Fd Rd Bd Lm Fm Rm Bm Ym Sm Rt Bt Yt St"
+        vertices = "BLd FLd FLm BLm FRd FRm RYm BRd BSm SYm RYt SYt BRt BSt"
+    radii = dict(zip(edges.split(), law["edges"], strict=True))
+    balls = dict(zip(vertices.split(), law["vertices"], strict=True))
+    # At a saddle only the two like-signed arms approach the vertex
+    # radius. The third arm retains its own radius into the rolling rim.
+    carriers = {"RYm": "Ym", "BSm": "Sm", "SYt" if notch else "SYm": "SY"}
+    gaps, sines, errors = [], [], []
+
+    def support(surface: Surface, u: float, v: float) -> str:
+        """Identify a contact by both position and normal, even near a crossing."""
+        p, normal = contact(surface, u, v)
+        matches = []
+        for key, (a, b, c, h) in planes.items():
+            n = gp_Vec(a, b, c)
+            gap = abs(a*p.X()+b*p.Y()+c*p.Z()-h) / n.Magnitude()
+            sine = normal.Crossed(n.Normalized()).Magnitude()
+            if gap < 1e-7 and sine < 2e-6:
+                matches.append(key)
+                gaps.append(gap)
+                sines.append(sine)
+        assert len(matches) == 1, (name, p.Coord(), matches)
+        return matches[0]
+
+    splines = [s for s in faces if s.GetType() == GeomAbs_BSplineSurface]
+    strips = [s for s in splines if s.UDegree() in (1, 3) and s.VDegree() == 2]
+    groups: dict[str, list[Surface]] = {key: [] for key in radii}
+    for s in strips:
+        key, = {"".join(sorted(support(s, u, v) for v in (0., 1.)))
+                for u in np.linspace(0., 1., 9)}
+        groups[key].append(s)
+
+    for key, group in groups.items():
+        ends = []
+        for vertex in balls:
+            if all(k in vertex for k in key):
+                matrix = np.array([planes[k] for k in vertex])
+                xyz = np.linalg.solve(matrix[:, :3], matrix[:, 3])
+                r = radii[key] if carriers.get(vertex) == key else balls[vertex]
+                ends.append((xyz, r))
+        (a, start), (b, finish) = ends
+
+        def station(surface: Surface, u: float) -> float:
+            """Project the section midpoint onto the original sharp edge."""
+            return float((np.array(surface.Value(u, .5).Coord())-a) @ (b-a))
+
+        group.sort(key=lambda s: station(s, .5))
+        assert [s.UDegree() for s in group] == [3, 1, 3], (name, key)
+        limits = [start, radii[key], radii[key], finish]
+        previous = None
+        for i, s in enumerate(group):
+            reverse = station(s, 0.) > station(s, 1.)
+            if previous:
+                check_splice(previous, (s, float(reverse)))
+            previous = (s, float(not reverse))
+            for t in np.linspace(0., 1., 17):
+                expected = limits[i] + (limits[i+1]-limits[i])*t*t*(3-2*t)
+                errors.append(abs(section_radius(s, 1.-t if reverse else t)-expected))
+                assert errors[-1] < 1e-7, (name, key, i, t, expected, errors[-1])
+
+    # The degree-six boundary follows an oblique cut. Check the cylinder
+    # against its known axis and the rolling arc against the back wall.
+    collar, = [s for s in splines if (s.UDegree(), s.VDegree()) == (1, 6)]
+    rim, = [s for s in splines if (s.UDegree(), s.VDegree()) == (2, 6)]
+    radius = radii["Sm"]
+    wall = float(rim.Value(1., .5).Y() > rim.Value(0., .5).Y())
+    join = float(collar.Value(1., .5).Y() > collar.Value(0., .5).Y())
+    check_splice((rim, 1.-wall), (collar, join))
+    # The collar terminates on the shoulder nearest the back wall.
+    shoulder = max(groups["Sm"], key=lambda s: s.Value(.5, .5).Y())
+    end = float(shoulder.Value(1., .5).Y() > shoulder.Value(0., .5).Y())
+    check_splice((collar, 1.-join), (shoulder, end))
+    for v in np.linspace(0., 1., 33):
+        assert support(rim, wall, v) == "B"
+        a0, mid, a1 = [rim.Value(u, v) for u in (0., .5, 1.)]
+        errors.append(abs(circle_radius(a0, mid, a1)-balls["BSm"]))
+        for u in (0., .25, .5, .75, 1.):
+            p, normal = contact(collar, u, v)
+            lateral = (p.X()-.1*p.Y()-18.4)/np.sqrt(1.01)
+            dx = lateral - (radius if notch else -radius)
+            dz = p.Z()-14-radius
+            radial = gp_Vec(dx/np.sqrt(1.01), -.1*dx/np.sqrt(1.01), dz)
+            errors.append(abs(radial.Magnitude()-radius))
+            sines.append(normal.Crossed(radial.Normalized()).Magnitude())
+    print("Skew radius samples, maximum radius error, gap and tangent sine",
+          len(errors), max(errors), max(gaps), max(sines))
+    assert max(errors) < 1e-7 and max(gaps) < 1e-7 and max(sines) < 2e-6
+
+
 def fold(name: str, faces: list[Surface]) -> None:
     """Compare trimmed strips per band with the rational design and crease laws."""
     patch = json.loads((FIXTURES / f"{name}.json").read_text())["nodes"][0]["feature"]["patch"]
@@ -586,9 +715,7 @@ if __name__ == "__main__":
         print(case, flush=True)
         surfaces = read(args.directory / f"{case}.step", args.batch_size or 0, args.resume_dir)
         if case in {"skew-notch", "skew-plinth"}:
-            # Topological validity only. These members have non-spherical
-            # transitions and cannot be tested as three-arm junctions.
-            print("Solid passed topology, small-edge and intersection checks")
+            skew(case, surfaces)
         elif case.endswith("-fold"):
             fold(case, surfaces)
         else:

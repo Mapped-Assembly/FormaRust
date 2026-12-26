@@ -8,6 +8,11 @@ on:
     branches: [main, dev]
     paths:
       - .github/workflows/blend-session.yml
+      - crates/forma-core/src/workbench/blend.rs
+      - crates/forma-core/src/workbench/blend/**
+      - crates/forma-core/src/guided/cad/step/analytic/blend.rs
+      - crates/forma-core/examples/blend_exchange.rs
+      - fixtures/blends178/**
       - scripts/verify-blends.py
       - scripts/summarize-blend-session.py
       - scripts/test-blend-session.py

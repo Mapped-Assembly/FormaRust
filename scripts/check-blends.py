@@ -7,6 +7,7 @@ import math
 from pathlib import Path
 from typing import Any, Iterator
 
+from OCP.BRep import BRep_Tool
 from OCP.BRepAdaptor import BRepAdaptor_Surface
 from OCP.BRepAlgoAPI import BRepAlgoAPI_Check
 from OCP.BRepCheck import BRepCheck_Analyzer
@@ -15,7 +16,7 @@ from OCP.GeomAbs import GeomAbs_BSplineSurface, GeomAbs_Cylinder, GeomAbs_Plane,
 from OCP.GProp import GProp_GProps
 from OCP.IFSelect import IFSelect_RetDone
 from OCP.STEPControl import STEPControl_Reader
-from OCP.TopAbs import TopAbs_FACE, TopAbs_SOLID
+from OCP.TopAbs import TopAbs_FACE, TopAbs_SHELL, TopAbs_SOLID
 from OCP.TopExp import TopExp_Explorer
 from OCP.TopoDS import TopoDS
 from OCP.gp import gp_Pnt, gp_Vec
@@ -1129,6 +1130,8 @@ def check(path: Path, name: str) -> dict[str, Any]:
     assert reader.ReadFile(str(path)) == IFSelect_RetDone and reader.TransferRoots() == 1
     shape = reader.OneShape()
     solid, = traverse(shape, TopAbs_SOLID)
+    shell, = traverse(solid, TopAbs_SHELL)
+    assert BRep_Tool.IsClosed_s(shell), name
     assert BRepCheck_Analyzer(solid).IsValid(), name
     assert BRepAlgoAPI_Check(solid, True, True).IsValid(), name
     props = GProp_GProps()

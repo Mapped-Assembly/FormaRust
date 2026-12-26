@@ -26,7 +26,9 @@ RENUMBERED = {
 CASES = ("branch-straight", "branch-bent", "grid-repeat",
          "rim-flush", "rim-stepped", "seam-hidden", "seam-exposed",
          "inside-upright", "inside-shifted", "shifted-chain", "tilted-chain", "mirrored-chain", "tilted-center",
-         "chain-3deg", "chain-8deg", "chain-10deg", "chain-11deg", "chain-12deg",
+         "chain-1deg", "chain-3deg", "chain-4deg", "chain-6deg", "chain-7deg",
+         "chain-8deg", "chain-9deg", "chain-10deg", "chain-11deg", "chain-12deg",
+         "chain-13deg", "chain-14deg", "chain-15deg",
          "chain-7p5deg", "chain-8p5deg", "chain-11p5deg", "chain-12p5deg",
          "long-four", "long-seven", "long-inward", "dense-union", "dense-inward",
          "dense-11p5deg", "dense-12p5deg", "dense-13p5deg", "dense-14p5deg",
@@ -679,6 +681,10 @@ if __name__ == "__main__":
     if not __debug__:
         raise ValueError("Run with assertions enabled")
     cases = tuple(args.cases or CASES)
+    if args.cases is None:
+        exported = {p.stem for p in args.native.glob("*.step")}
+        if len(set(cases)) != len(cases) or set(cases) != exported:
+            raise ValueError("Full browser run must cover every standard STEP export exactly once")
     if args.session_log:
         print(json.dumps(compare(args, cases), indent=2))
     else:

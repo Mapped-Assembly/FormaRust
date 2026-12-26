@@ -539,7 +539,7 @@ multi-face solids.
 
 ## Acceptance for #178
 
-The exchange includes 119 standard designs. Use the same commit for the native
+The exchange includes 127 standard designs. Use the same commit for the native
 example and the offline editor. Keep Python CAD packages outside both
 build and browser environments. The browser verifier rejects installed
 CAD modules and network requests. Run the independent checks in a
@@ -555,11 +555,24 @@ separate interpreter with cadquery-ocp, SciPy and NumPy.
 | Failure and recovery | At 18 mm the shoulder collides. R3 on `angled-tee` reaches an end cap. Require diagnostics for edges 100002 and 500000 respectively. Recover with 9 mm stock radius or R1.5 saddle, undo, then redo. |
 
 The two independent scripts cover 61 analytic or numerical comparisons
-and 58 additional solids. The latter include surface and splice checks
-where specified below. The skew notch and plinth receive topology checks
-only. Native panel tests exercise additional sign patterns without an
+and 66 additional solids. Both checkers require one valid solid with one
+closed shell. Native panel tests exercise additional sign patterns without an
 editor fixture. These checks cover the listed shapes and edits. They do
 not establish universal support for arbitrary solids.
+
+### Skew notch and plinth
+
+Identify all 21 edges from the two supporting planes, independent of STEP
+face order. Check both contacts at nine stations on each of the three
+spans. At 17 stations per span measure the circular section against the
+edge radius and the cubic shoulder law. The carrier retains its own
+radius at a mixed corner. Check both shoulder joins on each edge.
+
+At the oblique end measure 33 rolling sections against the vertex radius.
+Check 165 collar samples against the cylinder offset from the tool plane
+`x = 20 + 0.1(y - 16)` and the 14 mm ledge. Compare positions and normals
+at both collar seams. Require radius errors and gaps below 1e-7 mm and
+tangent sine below 2e-6. Each design has 1,269 radius samples.
 
 ### Full acceptance run
 
@@ -573,7 +586,7 @@ python -m pip install cadquery-ocp==7.8.1.1.post1 numpy==2.3.5 scipy==1.17.0
 python -I scripts/audit-blends.py target/blends178 target/acceptance
 ```
 
-The independent workflow partitions the same 119 designs across workers.
+The independent workflow partitions the same 127 designs across workers.
 Each case runs in a separate process and records the STEP digest, checker
 output and exit status. Folded or linked STEP files over 2,200,000 bytes
 use the bounded boundary check with up to 32 faces per compound. Compare
@@ -849,20 +862,36 @@ Rotate the u and v axes by the listed angle about Z. In the offsets
 of C, D and E replace v with v minus the listed shift, leaving the
 common datum unchanged. Keep the 40 mm square stock fixed.
 
+The standard suite includes every integer angle from 1° through 15°
+with a 0.25 mm shift. The independent verifier checks the five input
+quadratics against the specified rotation at nine XY stations within
+1e-8 mm, then checks the exported envelope, section laws and three
+bridges. The 2° and 5° cases retain their historical names. The extra
+half-degree designs, reflected chain and unshifted center are separate
+controls. These discrete rotations do not establish continuous coverage.
+
 | Design | Angle | Shift (mm) | Expected sites | STEP faces |
 |---|---:|---:|---|---:|
+| `chain-1deg` | 1° | 0.25 | 4, 4, 3, 3 | 236 |
 | `shifted-chain` | 2° | 0.25 | 4, 4, 3, 3 | 238 |
 | `chain-3deg` | 3° | 0.25 | 4, 4, 3, 3 | 272 |
+| `chain-4deg` | 4° | 0.25 | 4, 4, 3, 3 | 304 |
 | `tilted-center` | 5° | 0 | 4, 4, 3, 3 | 304 |
 | `tilted-chain` | 5° | 0.25 | 4, 4, 3, 3 | 304 |
+| `chain-6deg` | 6° | 0.25 | 4, 4, 3, 3 | 304 |
+| `chain-7deg` | 7° | 0.25 | 4, 4, 3, 3 | 304 |
 | `chain-7p5deg` | 7.5° | 0.25 | 4, 4, 3, 3 | 306 |
 | `chain-8deg` | 8° | 0.25 | 4, 4, 3, 3 | 306 |
 | `chain-8p5deg` | 8.5° | 0.25 | 4, 4, 3, 3 | 308 |
+| `chain-9deg` | 9° | 0.25 | 4, 4, 3, 3 | 308 |
 | `chain-10deg` | 10° | 0.25 | 4, 4, 3, 3 | 308 |
 | `chain-11deg` | 11° | 0.25 | 4, 4, 3, 3 | 308 |
 | `chain-11p5deg` | 11.5° | 0.25 | 4, 4, 3, 3 | 308 |
 | `chain-12deg` | 12° | 0.25 | 4, 4, 3, 3 | 330 |
 | `chain-12p5deg` | 12.5° | 0.25 | 4, 4, 3, 3 | 330 |
+| `chain-13deg` | 13° | 0.25 | 4, 4, 3, 3 | 328 |
+| `chain-14deg` | 14° | 0.25 | 4, 4, 3, 3 | 328 |
+| `chain-15deg` | 15° | 0.25 | 4, 4, 3, 3 | 304 |
 | `mirrored-chain` | −5° | 0.25 | 4, 4, 3, 3 | 304 |
 
 If a straight fan to a stock corner folds across its trim, the solver
