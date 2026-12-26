@@ -918,6 +918,48 @@ four-way panel geometry is covered separately by Rust kernel tests.
 These cases do not establish support for arbitrary branch graphs or
 unrestricted folded surfaces.
 
+### Bounded intersection checks
+
+For a dense export, run the independent verifier in a separate Python
+environment with cadquery-ocp, SciPy and NumPy. Select one model per
+invocation to release native allocations between models.
+
+```bash
+python -I scripts/test-folded-verification.py
+python -I scripts/check-folded-junctions.py --batch-size 16 --resume-dir target/occt-progress target/blends178 dense-14deg
+python -I scripts/check-folded-junctions.py --batch-size 16 --resume-dir target/occt-progress target/blends178 dense-12deg
+```
+
+Without the option the checker runs OpenCascade's original whole-solid
+operation. With the option it still requires one solid, checks its topology
+and small edges, and tests each face individually. It bounds the original
+surfaces, edges and vertices without triangulation, expanding each box
+by the maximum local tolerance plus OpenCascade's confusion tolerance.
+
+Each unordered pair belongs to one block above or on the diagonal. Only
+disjoint boxes are excluded. The remaining pairs, including pairs sharing
+edges or vertices, are checked in compounds of the original faces. The
+limit controls faces per compound. A smaller value can reduce
+peak memory at the cost of more calls. The verifier stores one box per
+face and one batch at a time. An individual difficult intersection can
+still be expensive. Require successful process exit and the geometry
+measurements after the pair summary. A partial log is inconclusive.
+
+The optional `--resume-dir` must be a trusted local directory. The checker
+atomically records the last successful batch. Rerunning the same command
+checks the topology and individual faces again, verifies the saved batch
+sequence and resumes the pair checks. The checkpoint key includes the
+STEP bytes, checker source, OCP version and batch size. Omit this option
+for an independent clean run. An incomplete batch is always retried.
+
+The candidate count is unique even when a compound rechecks some pairs.
+With cadquery-ocp 7.8.1.1 and a 16-face limit, the 14° model has 11,438
+candidates among 156,520 pairs. The 12° model has 7,701 among 145,530.
+The regression includes a cavity penetrating its stock wall. All faces
+are individually valid, but both the original and bounded checks must
+reject the crossing. This checks boundary interference. It cannot establish
+shell containment or equivalence to every OpenCascade operation.
+
 ### Fold parity regression
 
 After generating native references and offline Studio as described in
