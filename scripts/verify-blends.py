@@ -8,14 +8,14 @@ import json
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from time import monotonic
+from time import monotonic, sleep
 from typing import Any, TextIO
 
 from playwright.sync_api import Browser, CDPSession, Page, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1] / "fixtures" / "blends178"
 OUTER_BRIDGE = ("long-seven", "long-inward", "dense-12p5deg")
-CASES = ("shifted-chain", "tilted-chain", "mirrored-chain", "tilted-center",
+CASES = ("inside-upright", "inside-shifted", "shifted-chain", "tilted-chain", "mirrored-chain", "tilted-center",
          "chain-3deg", "chain-8deg", "chain-10deg", "chain-11deg", "chain-12deg",
          "chain-7p5deg", "chain-8p5deg", "chain-11p5deg", "chain-12p5deg",
          "long-four", "long-seven", "long-inward", "dense-union", "dense-inward",
@@ -226,13 +226,22 @@ def exercise(html: Path, native: Path, cases: tuple[str, ...] = CASES, *,
             handle.dispose()
             assert not page.locator("#wb-status.bad").count(), page.inner_text("#wb-status")
 
+        next_download = 0.
+
         def download(button: str, path: str) -> Path:
             """Save an editor download to a private temporary directory."""
+            nonlocal next_download
+            # Chromium can drop the eleventh download in a one-second burst.
+            # Pace clicks in the driver, keeping each real download mandatory.
+            delay = next_download - monotonic()
+            if delay > 0:
+                sleep(delay)
             phase("download " + path)
             with page.expect_download() as event:
                 page.click("#wb-" + button)
             output = Path(tmp) / path
             event.value.save_as(output)
+            next_download = monotonic() + .11
             return output
 
         def apply() -> None:
@@ -389,6 +398,23 @@ def exercise(html: Path, native: Path, cases: tuple[str, ...] = CASES, *,
                     assert download("step", "redo.step").read_bytes() == recovered
                     row["rejected_edits"] = len(invalid)
                     row["recovered_undo_redo"] = True
+            if name == "inside-upright":
+                phase("move inside wall and renumber upright")
+                changed = json.loads(saved.read_text())
+                shifted = json.loads((ROOT / "inside-shifted.json").read_text())
+                # Keep both the saved reference and the stale numeric pick.
+                changed["nodes"][0] = shifted["nodes"][0]
+                moved = Path(tmp) / "moved-upright.json"
+                moved.write_text(json.dumps(changed))
+                load(moved)
+                rebound = download("save", "rebound-upright.json")
+                assert key(rebound) == target
+                assert json.loads(rebound.read_text())["nodes"][-1]["feature"]["corner"] == 4
+                expected = (native / "inside-shifted.step").read_bytes()
+                assert expected != step and download("step", "moved.step").read_bytes() == expected
+                load(rebound)
+                assert download("step", "reopened-moved.step").read_bytes() == expected
+                row["renumbered_upright"] = True
             if name in ("uneven-tree", "curved-tree", "mixed-forks", "repeat-chain", "tilted-chain",
                         *OUTER_BRIDGE):
                 phase("edit linked junction")

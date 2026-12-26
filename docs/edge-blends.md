@@ -239,8 +239,15 @@ includes the body ID and one of the following descriptions.
   the cap and the two incident base directions.
 - Spline rails use the longitudinal axis and transverse side. A trimmed
   roof also records the retained source face, or both faces for a seam.
-- Existing edge picks use normalized local endpoints and the edge count.
-  Edge zero keeps its original all-axial behavior.
+- On an orthogonal solid with three edges meeting at each vertex, a
+  complete upright or rim uses its two endpoint ranks along each local
+  axis and a digest of the ordered boundary spans and incident planes.
+  Moving a wall without changing their order preserves this binding.
+  Splitting or merging a span changes the graph and requires reselection.
+- Other ordinary edge picks use normalized local endpoints and the edge
+  count. An older endpoint pick upgrades only on a unique match to the
+  saved geometry. Reopen and save it before moving the wall. Edge zero
+  keeps its original all-axial behavior.
 
 Missing or ambiguous references fail the transaction. Change the target
 in the inspector to reselect it. Model clients can replace the feature
@@ -250,6 +257,28 @@ The last committed geometry remains available after a failed preview or
 commit. Unrelated node order does not participate in the key. This is
 conservative geometric matching. Some edits
 that move individual features will require a new selection.
+
+#### Inside upright regression
+
+In `inside-upright`, select upright 5 at (18, 14) mm on a 44 × 32 × 16 mm
+L-shaped extrusion. Shorten the 18 mm descending leg to 16 mm and
+start the same contour one vertex later. In `inside-shifted` the chosen
+upright is now 4 at (18, 16) mm. Require the saved reference to select
+that upright even when the old handle still exists. Compare reopened
+STEP to the explicit pick. Check the 2 mm radius at five heights,
+tangency to both walls and the volume including the added inside round.
+The separate rim test cuts a 6 mm notch through the upper edge, reselects
+a surviving portion and removes the notch. Both topology changes must
+reject stale references in preview and commit without changing the
+saved nodes, revision or STEP.
+
+```bash
+cargo test --locked -p forma-core grid_pick
+cargo run --locked -p forma-core --example blend_exchange -- target/blends178
+python -I scripts/check-blends.py target/blends178
+FORMA_WORKBENCH=1 bash scripts/build-studio.sh target/Blends.html
+python -I scripts/verify-blends.py target/Blends.html target/blends178 --cases inside-upright inside-shifted
+```
 
 ### Crossing section chains and inside edges on different axes
 

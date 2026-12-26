@@ -220,38 +220,40 @@ impl Picks {
         self.segments
             .extend(pts.windows(2).map(|p| (id, p[0], p[1])))
     }
+    fn stock_edges(&mut self, s: &Solid, net: Option<&ortho::Corners>) {
+        let edges = s.edges();
+        if edges.is_empty() {
+            return;
+        }
+        let local = |p| s.axes.map(|d| dot(sub(p, s.origin), d));
+        let [lo, hi] = bounds(&vec![edges
+            .iter()
+            .flat_map(|&(_, p, q)| [local(p), local(q)])
+            .collect()]);
+        let normalized = |u: P| -> [i64; 3] {
+            std::array::from_fn(|k| {
+                ((u[k] - lo[k]) / (hi[k] - lo[k]).max(EPS) * 1e8).round() as i64
+            })
+        };
+        let grid = net.map(ortho::Corners::stock_key);
+        for &(id, p, q) in &edges {
+            let (a, b) = (local(p), local(q));
+            let key = grid.as_ref().and_then(|key| key(a, b)).unwrap_or_else(|| {
+                let (a, b) = (normalized(a), normalized(b));
+                format!("edge/{}/{:?}/{:?}", edges.len(), a.min(b), a.max(b))
+            });
+            self.push(id, key, &[p, q]);
+        }
+    }
     pub fn collect(shape: Option<&Solid>, patch: Option<&(Skin, Solid)>) -> Self {
         let mut picks = Self::default();
         if let Some(s) = shape {
             prism::targets(s, &mut picks);
-            if let Some(net) = ortho::Corners::read(s) {
+            let net = ortho::Corners::read(s);
+            if let Some(net) = &net {
                 net.targets(s, &mut picks, false)
             }
-
-            let edges = s.edges();
-            if !edges.is_empty() {
-                let local = |p| s.axes.map(|d| dot(sub(p, s.origin), d));
-                let [lo, hi] = bounds(&vec![edges
-                    .iter()
-                    .flat_map(|&(_, p, q)| [local(p), local(q)])
-                    .collect()]);
-                // Coordinates relative to the stock, independent of placement
-                // and absolute dimensions. Changed topology invalidates picks.
-                let key = |p| -> [i64; 3] {
-                    let u = local(p);
-                    std::array::from_fn(|k| {
-                        ((u[k] - lo[k]) / (hi[k] - lo[k]).max(EPS) * 1e8).round() as i64
-                    })
-                };
-                for &(id, p, q) in &edges {
-                    let (a, b) = (key(p), key(q));
-                    picks.push(
-                        id,
-                        format!("edge/{}/{:?}/{:?}", edges.len(), a.min(b), a.max(b)),
-                        &[p, q],
-                    )
-                }
-            }
+            picks.stock_edges(s, net.as_ref());
             if let Some(profile) = turn::Profile::read(s) {
                 profile.targets(s, &mut picks)
             }
@@ -297,6 +299,23 @@ impl Picks {
 }
 pub(super) fn resolve(body: &Body, index: usize, saved: Option<&str>) -> R<(usize, String)> {
     let refs = &body.blend_refs;
+    let find = |keys: &BTreeMap<usize, String>, key: &str| -> R<usize> {
+        let mut hits = keys
+            .iter()
+            .filter(|(_, v)| format!("{}/{v}", body.id) == key);
+        let Some((&id, _)) = hits.next() else {
+            return Err(format!("Edge {key} changed or split. Reselect the edge"));
+        };
+        if hits.next().is_some() {
+            return Err(format!("Ambiguous edge {key}. Reselect the edge"));
+        }
+        Ok(id)
+    };
+    let current = |id: usize| {
+        refs.get(&id)
+            .map(|v| format!("{}/{v}", body.id))
+            .ok_or_else(|| format!("Edge {id} on #{} unavailable. Reselect the edge", body.id))
+    };
     let key = match saved {
         // Older uniform networks stored counts alone. Upgrade their binding
         // to the ordered support incidences before allowing local overrides.
@@ -309,26 +328,23 @@ pub(super) fn resolve(body: &Body, index: usize, saved: Option<&str>) -> R<(usiz
         {
             format!("{}/{}", body.id, refs[&index])
         }
+        // Upgrade an old endpoint pick only if it still matches exactly once.
+        // Never use the numeric handle to recover a missing reference.
+        Some(s)
+            if s.split('/').nth(1) == Some("edge")
+                && !s.contains("/edge/grid/")
+                && refs.values().any(|v| v.starts_with("edge/grid/")) =>
+        {
+            let mut old = Picks::default();
+            if let Some(stock) = &body.shape {
+                old.stock_edges(stock, None);
+            }
+            current(find(&old.keys, s)?)?
+        }
         Some(s) => s.to_string(),
-        None => format!(
-            "{}/{}",
-            body.id,
-            refs.get(&index).ok_or_else(|| format!(
-                "Edge {index} on #{} unavailable. Reselect the edge",
-                body.id
-            ))?
-        ),
+        None => current(index)?,
     };
-    let mut matches = refs
-        .iter()
-        .filter(|(_, v)| format!("{}/{}", body.id, v) == key);
-    let Some((&resolved, _)) = matches.next() else {
-        return Err(format!("Edge {key} changed or split. Reselect the edge"));
-    };
-    if matches.next().is_some() {
-        return Err(format!("Ambiguous edge {key}. Reselect the edge"));
-    }
-    Ok((resolved, key))
+    Ok((find(refs, &key)?, key))
 }
 pub(super) fn fork_target(body: &Body, index: usize) -> bool {
     index == FREE

@@ -11,7 +11,7 @@ from OCP.BRepAdaptor import BRepAdaptor_Surface
 from OCP.BRepAlgoAPI import BRepAlgoAPI_Check
 from OCP.BRepCheck import BRepCheck_Analyzer
 from OCP.BRepGProp import BRepGProp
-from OCP.GeomAbs import GeomAbs_BSplineSurface, GeomAbs_Plane, GeomAbs_Sphere
+from OCP.GeomAbs import GeomAbs_BSplineSurface, GeomAbs_Cylinder, GeomAbs_Plane, GeomAbs_Sphere
 from OCP.GProp import GProp_GProps
 from OCP.IFSelect import IFSelect_RetDone
 from OCP.STEPControl import STEPControl_Reader
@@ -20,7 +20,8 @@ from OCP.TopExp import TopExp_Explorer
 from OCP.TopoDS import TopoDS
 from OCP.gp import gp_Pnt, gp_Vec
 
-CASES = ("rational-fork", "fork", "notch", "plinth", "cross-crest", "cross-valley", "terrace", "duo", "boss", "variable", "bore", "junction", "corner", "rail",
+INSIDE_WALL = {"inside-upright": 14., "inside-shifted": 16.}
+CASES = (*INSIDE_WALL, "rational-fork", "fork", "notch", "plinth", "cross-crest", "cross-valley", "terrace", "duo", "boss", "variable", "bore", "junction", "corner", "rail",
          "oblique", "ring-chain", "rail-chain", "ridge", "valley",
          "network", "mixed", "pyramid", "tapered-l", "three-roofs", "crown", "trough", "tee", "cross", "passage",
          "equal-tee", "equal-cross", "angled-tee", "reentrant", "asymmetric", "loop", "split",
@@ -910,6 +911,9 @@ def volume(name: str) -> float:
     """Integrate the removed or added quarter-round sections analytically."""
     if name in ("cross-crest", "cross-valley"):
         return grid_volume(1 if name == "cross-valley" else -1)
+    if name in INSIDE_WALL:
+        # The inner round fills the portion of a 2 mm square outside a quadrant.
+        return (44*32 - 18*(32-INSIDE_WALL[name]) + 4-math.pi)*16
     if name == "rational-fork":
         # Independent integration of z*dA using complex-step roof gradients
         # and equal-offset contact points. Orders 18 and 24 agree to 1e-9.
@@ -1045,7 +1049,27 @@ def check(path: Path, name: str) -> dict[str, Any]:
     splines = [s for s in surfaces if s.GetType() == GeomAbs_BSplineSurface]
     errors: list[float] = []
     tangency: list[float] = []
-    if name == "rational-fork":
+    if name in INSIDE_WALL:
+        wall = INSIDE_WALL[name]
+        fillet, = (s for s in surfaces if s.GetType() == GeomAbs_Cylinder)
+        for z in (0., 4., 8., 12., 16.):
+            contacts = []
+            for i in range(9):
+                u = fillet.FirstUParameter() + i*(fillet.LastUParameter()-fillet.FirstUParameter())/8
+                v = fillet.FirstVParameter() + z*(fillet.LastVParameter()-fillet.FirstVParameter())/16
+                point, normal = sample(fillet, u, v)
+                x, y, height = point.Coord()
+                errors.append(abs(math.hypot(x-16, y-wall-2)-2))
+                if i in (0, 8):
+                    contacts.append((x, y, height, normal))
+            # A matching radius on another corner must fail this check.
+            for (x, y, height, normal), (a, b, direction) in zip(
+                sorted(contacts, key=lambda c: c[0]),
+                [(16., wall, gp_Vec(0, 1, 0)), (18., wall+2, gp_Vec(1, 0, 0))], strict=True
+            ):
+                assert math.dist((x, y, height), (a, b, z)) < TOL
+                tangency.append(normal.Crossed(direction).Magnitude())
+    elif name == "rational-fork":
         ball, = (s.Sphere() for s in surfaces if s.GetType() == GeomAbs_Sphere)
         errors.append(abs(ball.Radius()-1.2))
         center = gp_Pnt(-.050815024912, -.216072463075, 21.428678130402)
