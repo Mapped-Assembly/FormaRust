@@ -1,3 +1,4 @@
+import { meshRenderer } from './mesh.js';
 import { softwareRenderer } from './software.js';
 
 // Orthographic viewport. Only Rust supplies committed vertices and contact results.
@@ -7,62 +8,32 @@ const sub = (a, b) => a.map((x, i) => x - b[i]);
 const cross = ([a, b, c], [x, y, z]) => [b * z - c * y, c * x - a * z, a * y - b * x];
 const len = (a) => Math.hypot(...a);
 const visible = (scene) => scene.bodies.concat(scene.surfaces || []);
-function initGL(canvas) {
-  const gl = canvas.getContext('webgl2', { alpha: true, antialias: true });
-  if (!gl) return null;
-  const prog = gl.createProgram();
-  function shader(kind, code) {
-    const s = gl.createShader(kind);
-    gl.shaderSource(s, '#version 300 es\n' + code);
-    gl.compileShader(s);
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(s));
-    gl.attachShader(prog, s);
+function faceNormal(face) {
+  for (let i = 2; i < face.length; i++) {
+    const normal = cross(sub(face[1], face[0]), sub(face[i], face[0]));
+    const magnitude = len(normal);
+    if (magnitude > 1e-10) return normal.map((x) => x / magnitude);
   }
-  shader(
-    gl.VERTEX_SHADER,
-    `
- layout(location=0) in vec3 pos;
- layout(location=1) in vec3 tint;
- out vec3 rgb;
- void main(){gl_Position=vec4(pos,1.);rgb=tint;}`,
-  );
-  shader(
-    gl.FRAGMENT_SHADER,
-    `
- precision highp float;
- in vec3 rgb;out vec4 color;
- void main(){color=vec4(rgb,1.);}`,
-  );
-  gl.linkProgram(prog);
-  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(prog));
-  gl.useProgram(prog);
-  gl.enable(gl.DEPTH_TEST);
-  const buf = gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-  for (let i = 0; i < 2; i++) {
-    gl.enableVertexAttribArray(i);
-    gl.vertexAttribPointer(i, 3, gl.FLOAT, false, 24, 12 * i);
-  }
-  return gl;
 }
 
 export function viewport(canvas, overlay) {
   const pen = overlay.getContext('2d');
-  const rasterize = softwareRenderer(pen);
-  let gl = null, lastDraw;
+  let rasterize = softwareRenderer(pen);
+  let gpu = null, lastDraw;
   try {
-    gl = initGL(canvas);
+    gpu = meshRenderer(canvas, faceNormal);
   } catch (error) {
     console.warn('Workbench using software rendering', error);
   }
   function fallback() {
-    gl = null;
+    gpu?.destroy();
+    gpu = null;
     canvas.style.visibility = 'hidden';
     overlay.dataset.renderer = 'software';
     if (lastDraw) draw(...lastDraw);
     lastDraw = null;
   }
-  if (gl) {
+  if (gpu) {
     canvas.style.visibility = '';
     overlay.dataset.renderer = 'webgl2';
     canvas.addEventListener('webglcontextlost', fallback, { once: true });
@@ -77,7 +48,7 @@ export function viewport(canvas, overlay) {
     w,
     h,
     paths = [],
-    faces = [],
+    parts = [],
     u,
     v,
     n;
@@ -106,7 +77,6 @@ export function viewport(canvas, overlay) {
         c.height = Math.round(h * d);
       }
     }
-    gl?.viewport(0, 0, canvas.width, canvas.height);
     pen.setTransform(d, 0, 0, d, 0, 0);
   }
   function fit(scene, sketch = false) {
@@ -143,6 +113,17 @@ export function viewport(canvas, overlay) {
   function point(x, y) {
     return [cx + (x - w / 2) / scale, cy + (h / 2 - y) / scale];
   }
+  // Project only on demand. Preserve double precision and the original
+  // triangle order for coincident faces and shared edges.
+  function* triangles() {
+    for (const { mesh, id } of parts) {
+      for (const face of mesh) {
+        if (!faceNormal(face)) continue;
+        const pts = face.map(project);
+        for (let j = 2; j < pts.length; j++) yield [pts[0], pts[j - 1], pts[j], id];
+      }
+    }
+  }
   function pick(x, y) {
     for (const [a, b, id] of paths) {
       const dx = b[0] - a[0], dy = b[1] - a[1];
@@ -151,7 +132,7 @@ export function viewport(canvas, overlay) {
     }
     let best = -Infinity,
       id;
-    for (const [a, b, c, k] of faces) {
+    for (const [a, b, c, k] of triangles()) {
       const den = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]);
       if (Math.abs(den) < 1e-8) continue;
       const r = ((b[1] - c[1]) * (x - c[0]) + (c[0] - b[0]) * (y - c[1])) / den;
@@ -183,16 +164,18 @@ export function viewport(canvas, overlay) {
     pen.fill();
   }
   function draw(scene, selected, sketch, draft, step, feature) {
-    if (gl) lastDraw = [scene, selected, sketch, draft, step, feature];
+    if (gpu) lastDraw = [scene, selected, sketch, draft, step, feature];
     size();
     pen.clearRect(0, 0, w, h);
-    gl?.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    faces = [];
+    const bodies = visible(scene);
+    parts = sketch ? [] : bodies;
+    gpu?.retain(bodies);
     paths = [];
     u = [Math.cos(az), Math.sin(az), 0];
     v = [-u[1] * Math.sin(el), u[0] * Math.sin(el), Math.cos(el)];
     n = cross(u, v);
     if (sketch) {
+      gpu?.clear();
       const grid = step * Math.max(1, Math.ceil(10 / (scale * step)));
       for (let i = Math.floor((cx - w / scale) / grid); i < (cx + w / scale) / grid; i++)
         line(
@@ -278,10 +261,12 @@ export function viewport(canvas, overlay) {
       }
       return;
     }
-    const verts = [];
+    const verts = gpu ? null : [];
+    const center = [cx, cy, cz];
     const depth =
-      Math.max(1, ...visible(scene).flatMap((b) => b.bounds.map((p) => len(sub(p, [cx, cy, cz]))))) * 1.1;
-    visible(scene).forEach(({ id, mesh }, i) => {
+      Math.max(1, ...parts.flatMap((b) => b.bounds.map((p) => len(sub(p, [cx, cy, cz]))))) * 1.1;
+    gpu?.begin(u, v, n, [(2 * scale) / w, (2 * scale) / h, -1 / depth]);
+    parts.forEach(({ id, mesh }, i) => {
       const clash = scene.clashes.some(([a, b]) => a === id || b === id);
       const rgb = clash
         ? [1, 0.26, 0.21]
@@ -293,14 +278,10 @@ export function viewport(canvas, overlay) {
               [0.84, 0.9, 0.96],
               [0.25, 0.65, 0.8],
             ][i % 4];
+      if (gpu) return gpu.draw(mesh, center, rgb, i >= scene.bodies.length);
       for (const face of mesh) {
-        const a = face[0],
-          normal = face
-            .slice(2)
-            .map((p) => cross(sub(face[1], a), sub(p, a)))
-            .find((q) => len(q) > 1e-10);
-        if (!normal) continue;
-        const N = normal.map((x) => x / len(normal));
+        const N = faceNormal(face);
+        if (!N) continue;
         // Darken the reverse side of thin sheets so the inside remains
         // distinguishable through openings even when both sides are lit.
         const reverse = i >= scene.bodies.length && dot(n, N) < 0;
@@ -312,15 +293,11 @@ export function viewport(canvas, overlay) {
         const pts = face.map(project);
         for (let j = 2; j < pts.length; j++) {
           const tri = [pts[0], pts[j - 1], pts[j]];
-          faces.push([...tri, id]);
           for (const [x, y, z] of tri) verts.push((2 * x) / w - 1, 1 - (2 * y) / h, -z / depth, ...tint);
         }
       }
     });
-    if (gl) {
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.DYNAMIC_DRAW);
-      gl.drawArrays(gl.TRIANGLES, 0, verts.length / 6);
-    } else rasterize(verts);
+    if (!gpu) rasterize(verts);
     // Probes stay visible through the support surface.
     for (const { id, points } of scene.paths || []) {
       const color = id === selected ? '#ffd591' : '#ff973b';
@@ -368,7 +345,9 @@ export function viewport(canvas, overlay) {
     destroy() {
       canvas.removeEventListener('webglcontextlost', fallback);
       lastDraw = null;
-      gl?.getExtension('WEBGL_lose_context')?.loseContext();
+      gpu?.destroy();
+      gpu = rasterize = null;
+      paths = parts = [];
     },
   };
 }
