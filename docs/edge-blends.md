@@ -362,6 +362,9 @@ build and browser environments. The browser verifier rejects installed
 CAD modules and network requests. Run the independent checks in a
 separate interpreter with cadquery-ocp, SciPy and NumPy.
 
+The baseline counts here exclude the three [additional branching designs](#additional-branching-designs)
+that run alongside them.
+
 | Requirement | Regression and expected result |
 |---|---|
 | Edge and chain selection | Click the highlighted `boss` rim in 3D. Four quadrants share a single persisted pick. Compare every fillet binding and the STEP bytes with native Rust before and after reopening. |
@@ -376,6 +379,31 @@ where specified below. The skew notch and plinth receive topology checks
 only. Native panel tests exercise additional sign patterns without an
 editor fixture. These checks cover the listed shapes and edits. They do
 not establish universal support for arbitrary solids.
+
+### Additional branching designs
+
+The same export and browser commands also run three designs beyond the
+baseline. Each uses the exposed regions of the original roofs to build
+the junction cells. The two cycles include a bounded central roof. The
+tree has one short bridge and two bridges about four times as long.
+
+| Design | Boolean | Junctions | Exterior arms | Shared bridges |
+|---|---|---:|---:|---:|
+| `obtuse-loop` | Union | 3 | 3 | 3 |
+| `uneven-tree` | Union | 4 | 6 | 3 |
+| `pentagon-valley` | Intersection | 5 | 5 | 5 |
+
+Each junction and arm has a distinct radius in the design. Check the
+spheres and section radii to 1e-7 mm. Compare both halves of every
+bridge at 65 stations, with gap below 1e-7 mm and tangent sine below
+2e-6. At nine stations on every rounded strip, compare both contact
+heights and normals to the original quadratic roofs. Require height
+error below 2e-6 mm and tangent sine below 2e-6. The native test shifts
+roof 6 in the tree down by 0.035 mm. The selection must survive. Moving
+the binding to `oblique-tree` must require reselection even though both
+designs have the same number of arms and junctions. Reject 80 mm on the
+ninth arm without changing the last valid solid. Recover at 0.65 mm and
+verify undo and redo in the offline editor.
 
 ## Verification
 
@@ -465,6 +493,26 @@ checks do not certify arbitrary surfaces between stations.
   Zero means no arm, a single occurrence means an exterior exit, and
   two occurrences identify the halves of one bridge. Supply one radius
   per positive index, followed separately by the vertex radii.
+- If rectangular cells and nearest-site polygons both fail, layout 4
+  follows the shared roofs. All surfaces must use the same XY controls,
+  knots, degrees and weights. The kernel checks every control height
+  against a common graph plus a separate affine function per roof.
+  Those offsets make the active regions convex in XY. Each pair of
+  incident roofs can share at most one straight trim in projection,
+  even when it curves in height.
+- For each bounded region, use the mean of its junctions as an interior
+  point. For each boundary region, use a point on its exposed perimeter
+  interval. Cut each bridge perpendicular to its XY projection at the
+  midpoint. Connect both ends of that section to the corresponding
+  region points, staying inside their triangles with the two junctions.
+  The cells need only be star-shaped about the junction. Walk each
+  polygon counterclockwise from its first source roof's point. Use the
+  same exterior-first numbering and reversed seam checks as layout 3.
+  A change of layout invalidates the saved selection.
+- Layout 4 requires one exposed perimeter interval per boundary roof,
+  unambiguous wall exits away from stock corners, and compatible
+  intermediate Booleans. It does not route arbitrary curved XY trims,
+  four-roof contacts, or roofs with independent parameterizations.
 - One roof triple can contribute multiple sites. Start the tangent-plane
   solve at the center, then at the remaining eight points of a 3 by 3
   grid of cell centers. Merge solutions within 1e-7 mm for the same

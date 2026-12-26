@@ -16,6 +16,7 @@ from playwright.sync_api import Browser, CDPSession, Page, sync_playwright
 ROOT = Path(__file__).resolve().parents[1] / "fixtures" / "blends178"
 CASES = ("linked-forks", "bowed-bridge", "fork-chain", "fork-ladder",
          "oblique-loop", "oblique-tree", "oblique-double-exit",
+         "obtuse-loop", "uneven-tree", "pentagon-valley",
          "return-fold", "warped-fold", "multispan-fold", "smooth-fold",
          "cubic-fork", "skew-notch", "skew-plinth", "rational-fork", "fork", "notch", "plinth", "cross-crest", "cross-valley", "terrace", "duo", "three-roofs", "tapered-l", "mixed", "pyramid", "boss", "variable", "bore", "junction", "corner", "rail",
          "oblique", "ring-chain", "rail-chain", "ridge", "valley",
@@ -374,6 +375,27 @@ def exercise(html: Path, native: Path, cases: tuple[str, ...] = CASES, *,
                     assert download("step", "redo.step").read_bytes() == recovered
                     row["rejected_edits"] = len(invalid)
                     row["recovered_undo_redo"] = True
+            if name == "uneven-tree":
+                phase("edit shared bridge")
+                rev = page.inner_text("#wb-rev")
+                edge = '[data-field="/feature/network_radii/edges/8"]'
+                page.fill(edge, "80")
+                page.click("#wb-apply")
+                message = page.inner_text("#wb-status.bad")
+                assert "Edge 600000" in message and "Junction" in message, message
+                assert page.inner_text("#wb-rev") == rev
+                assert download("step", "retained-tree.step").read_bytes() == step
+                page.fill(edge, "0.65")
+                apply()
+                recovered = download("step", "recovered-tree.step").read_bytes()
+                assert recovered != step
+                assert key(download("save", "recovered-tree.json")) == target
+                page.click("#wb-undo")
+                assert download("step", "undo-tree.step").read_bytes() == step
+                page.click("#wb-redo")
+                assert download("step", "redo-tree.step").read_bytes() == recovered
+                row["rejected_edits"] = 1
+                row["recovered_undo_redo"] = True
             if name in ("mixed", "pyramid", "tapered-l", "smooth-fold", "boss"):
                 phase("post-reopen edits")
             if name in ("mixed", "pyramid", "tapered-l", "smooth-fold"):
@@ -465,7 +487,9 @@ def exercise(html: Path, native: Path, cases: tuple[str, ...] = CASES, *,
         edited = set() if load_only else set(cases)
         checks = bool({"boss", "tapered-l", "pyramid", "mixed", "smooth-fold", "junction", "angled-tee"} & edited)
         result = dict(chromium=browser.version, network_attempts=0, page_errors=0,
-                    viewport_pick="boss" in edited, atomic_rejection=checks or "split" in edited, undo_redo=checks,
+                    viewport_pick="boss" in edited,
+                    atomic_rejection=checks or bool({"split", "uneven-tree"} & edited),
+                    undo_redo=checks or "uneven-tree" in edited,
                     resized=bool({"boss", "tapered-l", "corner"} & edited), cases=rows)
         if trace:
             result.update(sampled_peaks=trace.peaks, pages=len(rows) if fresh else 1)
