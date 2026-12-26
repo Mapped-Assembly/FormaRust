@@ -49,7 +49,12 @@ def contact(s: Surface, u: float, v: float) -> tuple[gp_Pnt, gp_Vec]:
     return p, a.Crossed(b).Normalized()
 
 
-REGION_BRIDGES = {"obtuse-loop": 3, "uneven-tree": 3, "pentagon-valley": 5}
+REGION_BRIDGES = {"obtuse-loop": 3, "uneven-tree": 3, "pentagon-valley": 5,
+                  "mixed-forks": 1, "mixed-valleys": 1, "double-four": 1,
+                  "five-spoke": 1, "six-spoke": 2}
+# Arm counts per ball, ordered by the vertex radius entries in the design.
+VALENCES = {"mixed-forks": (4, 3), "mixed-valleys": (4, 3), "double-four": (4, 4),
+            "five-spoke": (5, 3), "six-spoke": (6, 3, 3)}
 
 
 def section_radius(s: Surface, t: float) -> float:
@@ -63,6 +68,8 @@ def region_radii(name: str, faces: list[Surface], law: dict[str, list[float]]) -
     """Follow fitted spans from each ball to the wall or the shared section."""
     strips = [s for s in faces if s.GetType() == GeomAbs_BSplineSurface and s.VDegree() == 2]
     starts, ends = [], []
+    balls = [s.Sphere() for s in faces if s.GetType() == GeomAbs_Sphere]
+    gap = sine = 0.
     error = 0.
     samples = 0
     while strips:
@@ -84,6 +91,15 @@ def region_radii(name: str, faces: list[Surface], law: dict[str, list[float]]) -
         b = min(law["edges"], key=lambda r: abs(r-end_radius))
         starts.append(a)
         ends.append(b)
+        if name in VALENCES:
+            ball, = [s for s in balls if abs(s.Radius() - a) < 1e-7]
+            # A shared endpoint radius alone cannot establish tangency.
+            # Sample the whole arc against the actual exported ball.
+            for v in np.linspace(0., 1., 65):
+                point, normal = contact(chain[0], 0., v)
+                radial = gp_Vec(ball.Location(), point)
+                gap = max(gap, abs(radial.Magnitude() - a))
+                sine = max(sine, normal.Crossed(radial.Normalized()).Magnitude())
         for i, s in enumerate(chain):
             for u in np.linspace(0., 1., 17):
                 t = (i+u)/len(chain)
@@ -91,7 +107,12 @@ def region_radii(name: str, faces: list[Surface], law: dict[str, list[float]]) -
                 error = max(error, abs(section_radius(s, u)-expected))
                 samples += 1
     print("Section samples and maximum radius error", samples, error)
-    assert sorted(starts) == sorted(law["vertices"]*3)
+    valences = VALENCES.get(name, (3,)*len(balls))
+    expected_starts = [r for r, n in zip(law["vertices"], valences, strict=True) for _ in range(n)]
+    assert sorted(starts) == sorted(expected_starts)
+    if name in VALENCES:
+        print("Ball arc samples, gap and tangent sine", 65*len(starts), gap, sine)
+        assert gap < 1e-7 and sine < 2e-6
     assert sorted(ends) == sorted(law["edges"]+law["edges"][-REGION_BRIDGES[name]:])
     assert error < 1e-7, (name, error)
 
@@ -101,7 +122,7 @@ def region_contacts(name: str, faces: list[Surface]) -> None:
     nodes = json.loads((FIXTURES / f"{name}.json").read_text())["nodes"]
     nets = [np.asarray(n["feature"]["patch"]["net"]) for n in nodes
             if n["feature"]["kind"] == "nurbs"]
-    sign = -1 if name == "pentagon-valley" else 1
+    sign = -1 if name in {"pentagon-valley", "mixed-valleys", "five-spoke"} else 1
     # Each fixture has z = a + bx + cy + k(x² + y²) over centered stock.
     # Read the independent linear coefficients from the corner poles.
     k = .0004 if name == "obtuse-loop" else .0003
@@ -169,7 +190,7 @@ def bridge(name: str, faces: list[Surface]) -> None:
         region_radii(name, faces, law)
     if name in REGION_BRIDGES or name in {"oblique-loop", "oblique-tree", "oblique-double-exit"}:
         # Unique design radii identify each pair without assuming a
-        # coordinate plane. Both transverse chords must be oblique.
+        # coordinate plane. Three fixtures have a bridge parallel to Y.
         count = REGION_BRIDGES.get(name, 3)
         for expected in law["edges"][-count:]:
             joined = [(s, t) for (s, t), radius in zip(ends, radii, strict=True)
@@ -177,7 +198,11 @@ def bridge(name: str, faces: list[Surface]) -> None:
             assert len(joined) == 2
             for s, t in joined:
                 chord = gp_Vec(s.Value(t, 0.), s.Value(t, 1.))
-                assert min(abs(chord.X()), abs(chord.Y())) > 1e-5
+                if name in {"mixed-forks", "mixed-valleys", "double-four"}:
+                    assert abs(chord.X()) > 1e-5 and abs(chord.Y()) < 1e-8
+                    assert abs(s.Value(t, .5).Y() - .5) < 1e-7
+                else:
+                    assert min(abs(chord.X()), abs(chord.Y())) > 1e-5
             check_splice(*joined)
         return
     if name == "fork-ladder":

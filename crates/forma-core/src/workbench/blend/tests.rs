@@ -30,6 +30,11 @@ fn closed_sewn_rims_corners_and_rails() {
         "obtuse-loop",
         "uneven-tree",
         "pentagon-valley",
+        "mixed-forks",
+        "mixed-valleys",
+        "double-four",
+        "five-spoke",
+        "six-spoke",
         "fold-contact",
         "fold",
         "saddle-fork",
@@ -136,6 +141,11 @@ fn closed_sewn_rims_corners_and_rails() {
                     | "obtuse-loop"
                     | "uneven-tree"
                     | "pentagon-valley"
+                    | "mixed-forks"
+                    | "mixed-valleys"
+                    | "double-four"
+                    | "five-spoke"
+                    | "six-spoke"
                     | "fork-chain"
                     | "bowed-bridge"
                     | "rational-fork"
@@ -1235,6 +1245,54 @@ fn two_branches_link_six_forks() {
     }
     load(&mut doc, nodes).unwrap();
     doc.step().unwrap();
+}
+
+#[test]
+fn mixed_fork_requires_one_ball_and_reselects_a_split() {
+    let mut doc = Design::default();
+    load(&mut doc, fixture("mixed-forks")).unwrap();
+    let reference = binding(&doc);
+    assert!(reference.contains("/free/linked/1/5/"));
+    let original = doc.step().unwrap();
+    let edit = |mut nodes: Value, index: usize, shift: f64, tilt: f64| {
+        let net = &mut nodes[index]["feature"]["patch"]["net"];
+        for row in net.as_array_mut().unwrap() {
+            for q in row.as_array_mut().unwrap() {
+                q[2] = json!(q[2].as_f64().unwrap() + shift + tilt * q[0].as_f64().unwrap());
+            }
+        }
+        nodes
+    };
+
+    // Move the three-way site without changing its connection to the four-way ball.
+    let shifted = edit(saved(&doc), 7, 0.12, 0.);
+    load(&mut doc, shifted).unwrap();
+    assert_eq!(binding(&doc), reference);
+    let step = doc.step().unwrap();
+    assert_ne!(step, original);
+    let revision = doc.revision;
+
+    // Keep the four-way intersection but break tangency at just the fourth roof.
+    let tilted = edit(saved(&doc), 5, 0., -0.01);
+    let err = load(&mut doc, tilted).unwrap_err();
+    assert!(
+        err.contains("Edge 600000") && err.contains("No common rolling ball at roof #6"),
+        "{err}"
+    );
+    let split = edit(saved(&doc), 5, 1.2, 0.);
+    assert!(load(&mut doc, split).unwrap_err().contains("Reselect"));
+    let ball = |value: f64| json!({"op":"set","id":10,"field":"/feature/network_radii/vertices/0","value":value});
+    let err = apply(&mut doc, ball(80.)).unwrap_err();
+    assert!(
+        err.contains("Edge 600000") && err.contains("Junction 1"),
+        "{err}"
+    );
+    assert_eq!(doc.revision, revision);
+    assert_eq!(doc.step().unwrap(), step);
+
+    apply(&mut doc, ball(0.45)).unwrap();
+    assert_ne!(doc.step().unwrap(), step);
+    assert_eq!(binding(&doc), reference);
 }
 
 #[test]

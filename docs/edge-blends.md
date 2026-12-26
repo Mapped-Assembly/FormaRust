@@ -375,14 +375,11 @@ multi-face solids.
 
 ## Acceptance for #178
 
-The exchange includes 68 designs. Use the same commit for the native
+The exchange includes 76 designs. Use the same commit for the native
 example and the offline editor. Keep Python CAD packages outside both
 build and browser environments. The browser verifier rejects installed
 CAD modules and network requests. Run the independent checks in a
 separate interpreter with cadquery-ocp, SciPy and NumPy.
-
-The baseline counts here exclude the three [additional branching designs](#additional-branching-designs)
-that run alongside them.
 
 | Requirement | Regression and expected result |
 |---|---|
@@ -394,7 +391,7 @@ that run alongside them.
 | Failure and recovery | At 18 mm the shoulder collides. R3 on `angled-tee` reaches an end cap. Require diagnostics for edges 100002 and 500000 respectively. Recover with 9 mm stock radius or R1.5 saddle, undo, then redo. |
 
 The two independent scripts cover 52 analytic or numerical comparisons
-and 16 additional solids. The latter include surface and splice checks
+and 24 additional solids. The latter include surface and splice checks
 where specified below. The skew notch and plinth receive topology checks
 only. Native panel tests exercise additional sign patterns without an
 editor fixture. These checks cover the listed shapes and edits. They do
@@ -402,9 +399,8 @@ not establish universal support for arbitrary solids.
 
 ### Additional branching designs
 
-The same export and browser commands also run three designs beyond the
-baseline. Each uses the exposed regions of the original roofs to build
-the junction cells. The two cycles include a bounded central roof. The
+The following three designs use the exposed regions of the original roofs
+to build the junction cells. The two cycles include a bounded central roof. The
 tree has one short bridge and two bridges about four times as long.
 
 | Design | Boolean | Junctions | Exterior arms | Shared bridges |
@@ -429,6 +425,41 @@ the binding to `oblique-tree` must require reselection even though both
 designs have the same number of arms and junctions. Reject 80 mm on the
 ninth arm without changing the last valid solid. Recover at 0.65 mm and
 verify undo and redo in the offline editor.
+
+### Mixed-valence junctions
+
+These five networks join different numbers of rounded branches at one or
+more sites. Each entry in the valence column counts the arms departing
+from one ball, in the order of the saved vertex radii.
+
+| Design | Boolean | Valences | Exterior arms | Bridges |
+|---|---|---|---:|---:|
+| `mixed-forks` | Union | 4, 3 | 5 | 1 |
+| `mixed-valleys` | Intersection | 4, 3 | 5 | 1 |
+| `double-four` | Union | 4, 4 | 6 | 1 |
+| `five-spoke` | Intersection | 5, 3 | 6 | 1 |
+| `six-spoke` | Union | 6, 3, 3 | 8 | 2 |
+
+The first three share the roofs at 35 + 0.0003(x² + y²) ± 0.32x
+in millimetres. The upper pair intersects them at (0, 9) and the
+lower roof or pair at (0, −8). Require a transverse splice at y = 0.5.
+The other two designs use oblique splices and at least five distinct
+directions around the central ball. During the build of `five-spoke`,
+two arms of an intermediate three-way junction exit on the same wall.
+
+Check the section radii, roof contacts and splices as above, with the
+listed arm counts. Each bridge radius must occur twice and each exterior
+radius once. At 65 stations along every arc from a ball into an arm,
+require radial error below 1e-7 mm and tangent sine below 2e-6 against
+the sphere in the STEP file. Each design must produce a single valid
+solid with no detected small edges or self-intersections.
+
+For `mixed-forks`, raise roof 8 by 0.12 mm and require an unchanged
+selection. Tilting roof 6 by −0.01x preserves the four-way meeting point
+but invalidates the common ball. Require an error naming roof 6 and
+edge 600000. Raising that roof by 1.2 mm instead splits the junction and
+requires reselection. Reject R80 at junction 1 without changing revision
+or STEP bytes. Recover at R0.45, then undo and redo in offline Studio.
 
 ## Verification
 
@@ -543,10 +574,23 @@ checks do not certify arbitrary surfaces between stations.
   polygon counterclockwise from its first source roof's point. Use the
   same exterior-first numbering and reversed seam checks as layout 3.
   A change of layout invalidates the saved selection.
-- Layout 4 requires one exposed perimeter interval per boundary roof,
-  unambiguous wall exits away from stock corners, and compatible
-  intermediate Booleans. It does not route arbitrary curved XY trims,
-  four-roof contacts, or roofs with independent parameterizations.
+- Layout 4 also handles a single three-way junction with two exits
+  through one wall. This preserves an intermediate Boolean that a
+  rectangular cell cannot represent.
+- Layout 5 applies the same region construction when at least four
+  roofs share a site. Collect every exposed roof within 1e-9 mm in
+  height and merge duplicate triple solves at that site. Sort the
+  resulting owner lists by source index. Preserve cyclic arm order
+  and store each site once in the binding. Solve three offset tangent
+  planes and check each remaining roof against the same ball center.
+  Require contact residual below 1e-10 mm. The ordered circular arcs
+  bound one spherical face, with the same section as each outgoing
+  strip. Both inward and outward balls use the requested radius.
+- Both layouts need a single perimeter interval per boundary roof,
+  unambiguous wall exits away from stock corners and compatible
+  intermediate Booleans. They do not route arbitrary curved XY trims
+  or roofs with independent parameterizations. A junction that needs
+  several balls or a non-spherical transition is outside layout 5.
 - One roof triple can contribute multiple sites. Start the tangent-plane
   solve at the center, then at the remaining eight points of a 3 by 3
   grid of cell centers. Merge solutions within 1e-7 mm for the same
@@ -558,7 +602,7 @@ checks do not certify arbitrary surfaces between stations.
   the axes. Each fixture uses one five-edge network.
 - Discovery is bounded. Narrow basins may be missed and each detected
   site still needs a compatible clipped cell. Visibility
-  is sampled on triangles from the node to each wall. A fourth exposed
+  is sampled on triangles from the node to each wall. An unexpected exposed
   roof, a grazing arm, an ambiguous corner or an unmatched seam can
   prevent selection. A valid graph may require a different partition.
   Polygonal routing retains the existing roof, node and display budgets.

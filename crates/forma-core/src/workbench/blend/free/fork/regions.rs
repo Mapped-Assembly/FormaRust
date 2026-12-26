@@ -3,8 +3,6 @@
 //! on one straight segment, with either two junctions or one exterior exit.
 use super::*;
 
-type Site = (P, [usize; 3]);
-
 // On the same rational basis, an affine difference at *every* control
 // point gives the same affine difference everywhere after projection.
 // The shared graph itself need not be planar, polynomial or single-span.
@@ -166,8 +164,8 @@ pub(super) fn polygons(p: &Pair, nodes: &[Site]) -> Option<Vec<Vec<P>>> {
     // For either owner A, keep its endpoint strictly inside triangle JKA.
     // The two connectors to the anchors then stay visible from J and K,
     // even when a third junction is closer to M than either endpoint.
-    for (i, &(a, ids)) in nodes.iter().enumerate() {
-        for (j, &(b, other)) in nodes[..i].iter().enumerate() {
+    for (i, &(a, ref ids)) in nodes.iter().enumerate() {
+        for (j, &(b, ref other)) in nodes[..i].iter().enumerate() {
             let common: Vec<_> = ids.iter().filter(|k| other.contains(k)).collect();
             if common.len() != 2 {
                 continue;
@@ -191,7 +189,7 @@ pub(super) fn polygons(p: &Pair, nodes: &[Site]) -> Option<Vec<Vec<P>>> {
         }
     }
 
-    for (cell, &(site, ids)) in cells.iter_mut().zip(nodes) {
+    for (cell, &(site, ref ids)) in cells.iter_mut().zip(nodes) {
         // Start at a particular owner's anchor so crossing the -X axis
         // cannot renumber the arms after an upstream edit.
         let start = anchors[ids[0]]?;
