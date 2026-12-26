@@ -162,3 +162,82 @@ fn preview_isolation(regulated: bool) {
     }
     assert_eq!(state(engine.model, engine.data), predicted_state);
 }
+
+fn fixture_engine(name: &str) -> Engine {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../fixtures")
+        .join(name);
+    let config =
+        serde_json::from_slice(&std::fs::read(root.join("configuration.json")).unwrap()).unwrap();
+    Engine::new(&root, &config).unwrap()
+}
+
+#[test]
+fn rolling_previews_refresh_every_step_and_keep_overlapping_data_exclusive() {
+    use forma_core::execution::stream::rolling::RollingWorld;
+    let mut engine = fixture_engine("runtime-slide");
+    let controls = BTreeMap::from([("slide".to_owned(), 40.)]);
+    let mut previous = None;
+    for _ in 0..3 {
+        let before = state(engine.model, engine.data);
+        let mut fresh = engine.preview_copy().unwrap();
+        let expected = fresh.step(&controls).unwrap();
+        let predicted = engine
+            .with_rolling_preview(|outer| {
+                let data = outer.scratch.0;
+                assert_ne!(data, engine.data);
+                assert_ne!(data, fresh.scratch.0);
+                if let Some(last) = previous {
+                    assert_eq!(data, last);
+                }
+                previous = Some(data);
+                assert_eq!(state(engine.model, data), before);
+                let feedback = outer.step(&controls)?;
+                let after = state(engine.model, data);
+                assert_eq!(after, state(engine.model, fresh.scratch.0));
+                engine.with_rolling_preview(|inner| {
+                    assert_ne!(data, inner.scratch.0);
+                    assert_eq!(state(engine.model, inner.scratch.0), before);
+                    inner.step(&BTreeMap::from([("slide".to_owned(), 10.)]))
+                })?;
+                assert_eq!(after, state(engine.model, data));
+                Ok(feedback)
+            })
+            .unwrap();
+        assert_eq!(json!(predicted), json!(expected));
+        assert_eq!(
+            json!(engine.preview_motion(&controls).unwrap()),
+            json!(expected)
+        );
+        assert_eq!(state(engine.model, engine.data), before);
+        drop(fresh);
+        let actual = engine.step(&controls).unwrap();
+        assert_eq!(json!(actual), json!(expected));
+    }
+}
+
+#[test]
+fn failed_supply_discards_scratch_and_replacement_starts_empty() {
+    use forma_core::execution::stream::rolling::RollingWorld;
+    let mut engine = fixture_engine("runtime-slide");
+    let controls = BTreeMap::from([("slide".to_owned(), 40.)]);
+    let before = state(engine.model, engine.data);
+    let first = engine.preview_motion(&controls).unwrap();
+    let missing = serde_json::from_value(json!({
+        "at":"input","source":"lot","entity":{"id":"missing","components":[]}
+    }))
+    .unwrap();
+    assert!(engine.preview_supply(&[missing]).is_err());
+    assert!(engine.rolling_scratch.take().is_none());
+    assert_eq!(
+        json!(engine.preview_motion(&controls).unwrap()),
+        json!(first)
+    );
+    assert_eq!(state(engine.model, engine.data), before);
+
+    engine = fixture_engine("grasp-gantry");
+    assert!(engine.rolling_scratch.take().is_none());
+    let before = state(engine.model, engine.data);
+    engine.preview_supply(&[]).unwrap();
+    assert_eq!(state(engine.model, engine.data), before);
+}

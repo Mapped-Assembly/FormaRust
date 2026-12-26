@@ -268,3 +268,54 @@ fn a_single_bad_tick_rejects_the_entire_move_and_keeps_last_good_feedback() {
         assert!(run.start().is_err());
     }
 }
+
+#[test]
+fn preview_starts_with_current_state_and_an_independent_request_budget() {
+    use forma_core::execution::ActionRequest;
+    let (p, _, c) = inputs();
+    let mut live = Execution::interactive(
+        &p,
+        &c,
+        0.01,
+        feedback(0., 0., 3.),
+        "live".into(),
+        ["axis".to_owned()].into_iter().collect(),
+        ["grasp".to_owned()].into_iter().collect(),
+    )
+    .unwrap();
+    let mut physics = Engine {
+        time: 0.,
+        force: 3.,
+        steps: 0,
+    };
+    let request = |id: usize, revision: u64| ActionRequest {
+        request_id: format!("grasp-{id}"),
+        epoch: "live".into(),
+        expected_revision: revision,
+        action_id: "grasp".into(),
+        parameters: BTreeMap::from([("target".into(), 1.)]),
+    };
+    for prior in 0..=255 {
+        let revision = live.runtime_revision().unwrap();
+        if [0, 100, 255].contains(&prior) {
+            let before = live.snapshot();
+            assert_eq!(before["receipts"].as_array().unwrap().len(), prior);
+            let mut preview = live.fork_preview().unwrap();
+            let mut expected = before.clone();
+            expected["receipts"] = json!([]);
+            expected["requests"] = json!([]);
+            assert_eq!(preview.snapshot(), expected);
+            // Reuse an ID from live history without consuming a live slot.
+            preview.dispatch(request(0, revision)).unwrap();
+            assert!(preview.fork_preview().is_err());
+            preview.cancel();
+            assert_eq!(live.snapshot(), before);
+            assert_eq!(live.clone().snapshot(), before);
+        }
+        live.dispatch(request(prior, revision)).unwrap();
+        while live.is_running() {
+            live.advance(0.02, &mut physics).unwrap();
+        }
+    }
+    assert_eq!(live.snapshot()["receipts"].as_array().unwrap().len(), 256);
+}

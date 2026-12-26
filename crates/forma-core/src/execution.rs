@@ -990,15 +990,52 @@ impl Execution {
     /// The caller must supply independent engine data copied from the same live instant.
     /// Existing receipts are not needed for a hypothetical action and are discarded.
     pub fn fork_preview(&self) -> Result<Self, Error> {
-        if self.status != "waiting_for_action" || self.interactive.is_none() {
-            return Err(fail("Preview requires idle interactive execution"));
-        }
-        let mut fork = self.clone();
-        let session = fork.interactive.as_mut().expect("interactive checked");
-        session.requests.clear();
-        session.active = None;
-        fork.receipts.clear();
-        Ok(fork)
+        let session = self
+            .interactive
+            .as_ref()
+            .filter(|_| self.status == "waiting_for_action")
+            .ok_or_else(|| fail("Preview requires idle interactive execution"))?;
+        // Keep ordinary Clone lossless for live checkpoints. Build this branch
+        // explicitly so neither history is even temporarily materialized.
+        Ok(Self {
+            lanes: self.lanes.clone(),
+            leg: self.leg.clone(),
+            factory: self.factory.clone(),
+            clearances: self.clearances.clone(),
+            recovery: self.recovery.clone(),
+            limits: self.limits.clone(),
+            motion: self.motion.clone(),
+            cycle: self.cycle.clone(),
+            interactive: Some(Interactive {
+                epoch: session.epoch.clone(),
+                revision: session.revision,
+                definitions: session.definitions.clone(),
+                requests: BTreeMap::new(),
+                active: None,
+                allowed_axes: session.allowed_axes.clone(),
+                allowed_actions: session.allowed_actions.clone(),
+            }),
+            actions: self.actions.clone(),
+            axes: self.axes.clone(),
+            controls: self.controls.clone(),
+            starts: self.starts.clone(),
+            current: self.current,
+            elapsed: self.elapsed,
+            duration: self.duration,
+            satisfied: self.satisfied,
+            contact_candidate: self.contact_candidate.clone(),
+            timestep: self.timestep,
+            remainder: self.remainder,
+            status: self.status.clone(),
+            feedback: self.feedback.clone(),
+            receipts: Vec::new(),
+            error: self.error.clone(),
+            fault_diagnostic: self.fault_diagnostic.clone(),
+            closure_summary: self.closure_summary.clone(),
+            release: self.release,
+            closure_measurements: self.closure_measurements.clone(),
+            held_grasp: self.held_grasp.clone(),
+        })
     }
 
     /// Current validated simulation time, without serializing execution history.

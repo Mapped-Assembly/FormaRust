@@ -48,9 +48,13 @@ struct Engine {
     data: *mut mjData,
     bindings: Vec<Binding>,
     initial: Vec<f64>,
+    // Only rolling path prediction retains a workspace across calls.
+    rolling_scratch: std::cell::Cell<Option<Scratch>>,
 }
 impl Drop for Engine {
     fn drop(&mut self) {
+        // Free the cached data while its model is still alive.
+        drop(self.rolling_scratch.take());
         unsafe {
             if !self.data.is_null() {
                 mj_deleteData(self.data);
@@ -155,6 +159,7 @@ impl Engine {
             data: ptr::null_mut(),
             bindings: vec![],
             initial: vec![],
+            rolling_scratch: Default::default(),
         };
         engine.data = unsafe { mj_makeData(model) };
         if engine.data.is_null() {
@@ -542,18 +547,43 @@ fn grasp_feasibility(
 
 impl Engine {
     fn preview_copy(&self) -> Result<PreviewEngine<'_>, Error> {
-        let data = unsafe { mj_makeData(self.model) };
-        if data.is_null() {
-            return Err(err("Cannot allocate preview scratch state"));
-        }
-        // Preserve integration state including velocities, controls and solver warm start.
-        unsafe {
-            mj_copyData(data, self.model, self.data);
+        self.refresh_preview(None)
+    }
+
+    fn refresh_preview(&self, spare: Option<Scratch>) -> Result<PreviewEngine<'_>, Error> {
+        let scratch = match spare {
+            Some(data) => data,
+            None => {
+                let data = unsafe { mj_makeData(self.model) };
+                if data.is_null() {
+                    return Err(err("Cannot allocate preview scratch state"));
+                }
+                Scratch(data)
+            }
+        };
+        // Copy on every checkout, including controls, velocities and solver warm start.
+        // The spare comes only from this engine and is exclusively owned here.
+        if unsafe { mj_copyData(scratch.0, self.model, self.data) }.is_null() {
+            return Err(err("Cannot refresh preview scratch state"));
         }
         Ok(PreviewEngine {
             engine: self,
-            scratch: Scratch(data),
+            scratch,
         })
+    }
+
+    fn with_rolling_preview(
+        &self,
+        run: impl FnOnce(&mut PreviewEngine<'_>) -> Result<Feedback, Error>,
+    ) -> Result<Feedback, Error> {
+        // Take ownership before calling out. A nested preview must obtain its
+        // own data. Errors and unwinding drop the checked-out scratch normally.
+        let mut preview = self.refresh_preview(self.rolling_scratch.take())?;
+        let feedback = run(&mut preview)?;
+        if feedback.fault.is_none() {
+            self.rolling_scratch.set(Some(preview.scratch));
+        }
+        Ok(feedback)
     }
 
     fn step_data(&self, data: *mut mjData, controls: &BTreeMap<String, f64>) -> Feedback {
