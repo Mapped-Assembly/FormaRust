@@ -375,7 +375,7 @@ multi-face solids.
 
 ## Acceptance for #178
 
-The exchange includes 76 designs. Use the same commit for the native
+The exchange includes 81 designs. Use the same commit for the native
 example and the offline editor. Keep Python CAD packages outside both
 build and browser environments. The browser verifier rejects installed
 CAD modules and network requests. Run the independent checks in a
@@ -391,7 +391,7 @@ separate interpreter with cadquery-ocp, SciPy and NumPy.
 | Failure and recovery | At 18 mm the shoulder collides. R3 on `angled-tee` reaches an end cap. Require diagnostics for edges 100002 and 500000 respectively. Recover with 9 mm stock radius or R1.5 saddle, undo, then redo. |
 
 The two independent scripts cover 52 analytic or numerical comparisons
-and 24 additional solids. The latter include surface and splice checks
+and 29 additional solids. The latter include surface and splice checks
 where specified below. The skew notch and plinth receive topology checks
 only. Native panel tests exercise additional sign patterns without an
 editor fixture. These checks cover the listed shapes and edits. They do
@@ -460,6 +460,36 @@ but invalidates the common ball. Require an error naming roof 6 and
 edge 600000. Raising that roof by 1.2 mm instead splits the junction and
 requires reselection. Reject R80 at junction 1 without changing revision
 or STEP bytes. Recover at R0.45, then undo and redo in offline Studio.
+
+### Branches that curve in plan view
+
+These designs require curved intersections in XY. Use the same ball,
+section, seam, solid and roof contact tolerances as above. The valences
+follow the order of the saved vertex radii.
+
+| Design | Boolean | Valences | Exterior arms | Bridges |
+|---|---|---|---:|---:|
+| `curved-loop` | Union | 3, 3, 3 | 3 | 3 |
+| `curved-valley` | Intersection | 3, 3, 3, 3, 3 | 5 | 5 |
+| `curved-tree` | Union | 3, 3, 3, 3 | 6 | 3 |
+| `curved-five` | Intersection | 5, 3 | 6 | 1 |
+| `curved-six` | Union | 6, 3, 3 | 8 | 2 |
+
+In the tree, roof 2 has degree three in U and roof 4 has a V knot at
+0.35. Their rational weights differ. The independent check evaluates
+each source surface on a 9 by 9 parameter grid and recovers its physical
+quadratic height, including the cross term. Require a residual below
+1e-8 mm at these samples. At all 14 splices, solve for equal exposed
+heights between the exported contacts. Use the gradient and Hessian of
+the height difference to check that the projected trim has curvature
+above 1e-5 per mm and the section is normal to the trim within a sine
+of 2e-6.
+
+Shift roof 6 in the tree down by 0.035 mm and retain the binding. Reject
+transfer to `uneven-tree` and an 80 mm ninth arm, then recover at 0.65 mm.
+In the valley, subtract 0.0006(x² + y²) from the central roof height in
+mm. This exposes it on the left stock wall near y = 10.6 mm. Require
+reselection of the changed loop and preserve the revision and STEP bytes.
 
 ## Verification
 
@@ -586,11 +616,24 @@ checks do not certify arbitrary surfaces between stations.
   Require contact residual below 1e-10 mm. The ordered circular arcs
   bound one spherical face, with the same section as each outgoing
   strip. Both inward and outward balls use the requested radius.
-- Both layouts need a single perimeter interval per boundary roof,
-  unambiguous wall exits away from stock corners and compatible
-  intermediate Booleans. They do not route arbitrary curved XY trims
-  or roofs with independent parameterizations. A junction that needs
-  several balls or a non-spherical transition is outside layout 5.
+- Layout 6 handles region networks whose roofs have different charts
+  or non-affine height differences. Evaluate each roof in physical XY
+  on the same stock. Sample 128 intervals per stock side and refine
+  changes of the exposed roof. Connect incident junctions by solving
+  for equal height in 33 planes transverse to their projected chord.
+  Reject a lost crossing, a competing roof at an interior station or
+  a change in the sign of the transverse derivative. At the middle
+  station, align the shared section with the XY gradient difference.
+  Limit its length by the lines from each site to the roof anchor.
+  Check actual roof exposure at each endpoint. Both cells must share
+  the same reversed section and pass the usual fit and sewing checks.
+- Layouts 4–6 require one exposed perimeter interval per boundary roof,
+  unambiguous exits away from stock corners and compatible intermediate
+  Booleans. Layout 6 requires single-valued height graphs and a single
+  transverse branch per adjacent pair. The samples can miss narrow
+  intervening regions. Repeated crossings, unrestricted folds and
+  junctions requiring several balls or non-spherical transitions are
+  outside this construction.
 - One roof triple can contribute multiple sites. Start the tangent-plane
   solve at the center, then at the remaining eight points of a 3 by 3
   grid of cell centers. Merge solutions within 1e-7 mm for the same

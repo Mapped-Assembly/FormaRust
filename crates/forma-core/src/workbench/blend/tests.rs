@@ -35,6 +35,11 @@ fn closed_sewn_rims_corners_and_rails() {
         "double-four",
         "five-spoke",
         "six-spoke",
+        "curved-loop",
+        "curved-valley",
+        "curved-tree",
+        "curved-five",
+        "curved-six",
         "fold-contact",
         "fold",
         "saddle-fork",
@@ -146,6 +151,11 @@ fn closed_sewn_rims_corners_and_rails() {
                     | "double-four"
                     | "five-spoke"
                     | "six-spoke"
+                    | "curved-loop"
+                    | "curved-valley"
+                    | "curved-tree"
+                    | "curved-five"
+                    | "curved-six"
                     | "fork-chain"
                     | "bowed-bridge"
                     | "rational-fork"
@@ -1297,10 +1307,49 @@ fn mixed_fork_requires_one_ball_and_reselects_a_split() {
 
 #[test]
 fn uneven_branch_keeps_radii_on_rebuild_and_rejects_repartition() {
+    check_branch_edit("uneven-tree", 4, "oblique-tree");
+}
+
+#[test]
+fn curved_valley_rejects_a_new_perimeter_interval() {
     let mut doc = Design::default();
-    load(&mut doc, fixture("uneven-tree")).unwrap();
+    load(&mut doc, fixture("curved-valley")).unwrap();
     let reference = binding(&doc);
-    assert!(reference.contains("/free/linked/1/4/"));
+    let step = doc.step().unwrap();
+    let revision = doc.revision;
+    let mut changed = saved(&doc);
+    // The central patch gains an exit at X = -20 between Y = 10.4
+    // and 10.9. Its old five-bridge loop cannot keep the same binding.
+    for row in changed[3]["feature"]["patch"]["net"]
+        .as_array_mut()
+        .unwrap()
+    {
+        for pole in row.as_array_mut().unwrap() {
+            let x = pole[0].as_f64().unwrap();
+            let y = pole[1].as_f64().unwrap();
+            // Quadratic Bernstein coefficients of -0.0006 (x² + y²).
+            pole[2] = json!(pole[2].as_f64().unwrap() - 0.0006 * (2. * (x * x + y * y) - 800.));
+        }
+    }
+    let err = load(&mut doc, changed).unwrap_err();
+    assert!(
+        err.contains(&reference) && err.contains("Reselect"),
+        "{err}"
+    );
+    assert_eq!(doc.revision, revision);
+    assert_eq!(doc.step().unwrap(), step);
+}
+
+#[test]
+fn curved_branch_rebuilds_and_rejects_a_straight_partition() {
+    check_branch_edit("curved-tree", 6, "uneven-tree");
+}
+
+fn check_branch_edit(name: &str, layout: usize, alternate: &str) {
+    let mut doc = Design::default();
+    load(&mut doc, fixture(name)).unwrap();
+    let reference = binding(&doc);
+    assert!(reference.contains(&format!("/free/linked/1/{layout}/")));
     let original = doc.step().unwrap();
 
     // Shift one of the peripheral roofs. The short bridge moves but
@@ -1321,7 +1370,7 @@ fn uneven_branch_keeps_radii_on_rebuild_and_rejects_repartition() {
     let revision = doc.revision;
 
     // Same counts and body IDs, different partition and ordering.
-    let mut other = fixture("oblique-tree");
+    let mut other = fixture(alternate);
     other[11]["feature"]["edge_ref"] = json!(reference);
     assert!(load(&mut doc, other).unwrap_err().contains("Reselect"));
     let radius =

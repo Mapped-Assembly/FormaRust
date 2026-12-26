@@ -308,6 +308,15 @@ impl Ray<'_> {
             let roots = self.roots()?;
             return Ok(((0..=roots.len()).map(|i| i % 2).collect(), roots));
         }
+        let result = self.envelope(48, 4)?;
+        if result.1.is_empty() {
+            return Err(BAD.into());
+        }
+        Ok(result)
+    }
+
+    // The stock perimeter may include a whole side on the same roof.
+    fn envelope(&self, steps: usize, limit: usize) -> R<(Vec<usize>, Vec<f64>)> {
         let score = |i: usize, y: f64| -> R<f64> {
             Ok(self.pair.sign * self.pair.faces[i].height(add(self.start, mul(self.dir, y)))?[2])
         };
@@ -324,8 +333,8 @@ impl Ray<'_> {
         let mut owners = vec![winner(0.)?];
         let mut cuts = vec![];
         let mut last = 0.;
-        for j in 1..=48 {
-            let end = self.len * j as f64 / 48.;
+        for j in 1..=steps {
+            let end = self.len * j as f64 / steps as f64;
             let left = *owners.last().unwrap();
             let right = winner(end)?;
             if left != right {
@@ -362,7 +371,7 @@ impl Ray<'_> {
                     || self.len - y <= EPS
                     || (z - score(right, y)?).abs() > 1e-9
                     || y - cuts.last().copied().unwrap_or(0.) <= EPS
-                    || cuts.len() >= 4
+                    || cuts.len() >= limit
                 {
                     return Err(BAD.into());
                 }
@@ -375,9 +384,6 @@ impl Ray<'_> {
                 cuts.push(y);
             }
             last = end;
-        }
-        if cuts.is_empty() {
-            return Err(BAD.into());
         }
         Ok((owners, cuts))
     }

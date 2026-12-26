@@ -14,7 +14,8 @@ from typing import Any, TextIO
 from playwright.sync_api import Browser, CDPSession, Page, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1] / "fixtures" / "blends178"
-CASES = ("mixed-forks", "mixed-valleys", "double-four", "five-spoke", "six-spoke",
+CASES = ("curved-loop", "curved-valley", "curved-tree", "curved-five", "curved-six",
+         "mixed-forks", "mixed-valleys", "double-four", "five-spoke", "six-spoke",
          "linked-forks", "bowed-bridge", "fork-chain", "fork-ladder",
          "oblique-loop", "oblique-tree", "oblique-double-exit",
          "obtuse-loop", "uneven-tree", "pentagon-valley",
@@ -380,10 +381,10 @@ def exercise(html: Path, native: Path, cases: tuple[str, ...] = CASES, *,
                     assert download("step", "redo.step").read_bytes() == recovered
                     row["rejected_edits"] = len(invalid)
                     row["recovered_undo_redo"] = True
-            if name in ("uneven-tree", "mixed-forks"):
+            if name in ("uneven-tree", "curved-tree", "mixed-forks"):
                 phase("edit linked junction")
                 rev = page.inner_text("#wb-rev")
-                field, recovery = (("edges/8", "0.65") if name == "uneven-tree"
+                field, recovery = (("edges/8", "0.65") if name in ("uneven-tree", "curved-tree")
                                    else ("vertices/0", "0.45"))
                 selector = f'[data-field="/feature/network_radii/{field}"]'
                 page.fill(selector, "80")
@@ -493,7 +494,7 @@ def exercise(html: Path, native: Path, cases: tuple[str, ...] = CASES, *,
         assert not failures, failures
         edited = set() if load_only else set(cases)
         checks = bool({"boss", "tapered-l", "pyramid", "mixed", "smooth-fold", "junction", "angled-tee", "twin-loops",
-                       "mixed-forks", "uneven-tree"} & edited)
+                       "mixed-forks", "uneven-tree", "curved-tree"} & edited)
         result = dict(chromium=browser.version, network_attempts=0, page_errors=0,
                     viewport_pick="boss" in edited,
                     atomic_rejection=checks or "split" in edited,

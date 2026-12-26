@@ -1,6 +1,6 @@
-//! Dual cells for an envelope of affine offsets of one curved graph.
-//! In XY each owner occupies a convex region. A pair of owners meets
-//! on one straight segment, with either two junctions or one exterior exit.
+//! Dual cells for a roof envelope with one exposed trim per owner pair.
+//! Use exact projected lines for affine offsets. Otherwise follow the
+//! physical intersection in planes transverse to the junction chord.
 use super::*;
 
 // On the same rational basis, an affine difference at *every* control
@@ -40,22 +40,21 @@ fn xy([x, y, _]: P) -> P {
     [x, y, 0.]
 }
 
-// Walk each stock side counterclockwise. Only equality points on the
-// exposed envelope split the perimeter, not crossings below a third face.
-fn boundary(
-    p: &Pair,
-    planes: &[P],
-    nodes: &[Site],
-    cells: &mut [Vec<P>],
-) -> Option<Vec<Option<P>>> {
-    let corners = [p.lo, [p.hi[0], p.lo[1], 0.], p.hi, [p.lo[0], p.hi[1], 0.]];
-    let at = |t: f64| {
-        let i = t.floor() as usize % 4;
-        mix(corners[i], corners[(i + 1) % 4], t.fract())
-    };
+type Exit = (f64, usize, usize); // perimeter coordinate, cell, next owner
+
+fn incident(nodes: &[Site], i: usize, j: usize) -> Option<usize> {
+    let mut cells = nodes
+        .iter()
+        .enumerate()
+        .filter(|(_, (_, ids))| ids.contains(&i) && ids.contains(&j));
+    let cell = cells.next()?.0;
+    cells.next().is_none().then_some(cell)
+}
+
+fn affine_exits(planes: &[P], nodes: &[Site], at: impl Fn(f64) -> P) -> Option<Vec<Exit>> {
     let height = |i: usize, q: P| dot(planes[i], [q[0], q[1], 1.]);
     // A trim through a stock corner has no unique termination wall.
-    for q in corners {
+    for q in (0..4).map(|i| at(i as f64)) {
         let top = (0..planes.len())
             .map(|i| height(i, q))
             .fold(f64::NEG_INFINITY, f64::max);
@@ -83,23 +82,68 @@ fn boundary(
                 {
                     continue;
                 }
-                let mut incident = nodes
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, (_, ids))| ids.contains(&i) && ids.contains(&j));
-                let cell = incident.next()?.0;
-                if incident.next().is_some() {
-                    return None;
-                }
-                exits.push((u, cell, if a > b { j } else { i }));
+                exits.push((u, incident(nodes, i, j)?, if a > b { j } else { i }));
             }
         }
     }
+    Some(exits)
+}
+
+fn exposed(p: &Pair, owner: usize, q: P) -> Option<()> {
+    let z = p.faces[owner].height(q).ok()?[2];
+    for (i, f) in p.faces.iter().enumerate() {
+        if i != owner && p.sign * (z - f.height(q).ok()?[2]) <= EPS {
+            return None;
+        }
+    }
+    Some(())
+}
+
+fn curved_exits(p: &Pair, nodes: &[Site], at: impl Fn(f64) -> P) -> Option<Vec<Exit>> {
+    let mut exits = vec![];
+    for side in 0..4 {
+        let t = side as f64;
+        let start = at(t);
+        let d = sub(at(t + 1.), start);
+        let ray = Ray {
+            pair: p,
+            first_pick: FREE,
+            start,
+            dir: unit(d),
+            len: norm(d),
+        };
+        let (owners, cuts) = ray.envelope(128, p.faces.len()).ok()?;
+        exposed(p, owners[0], start)?;
+        for (k, cut) in cuts.into_iter().enumerate() {
+            let next = owners[k + 1];
+            exits.push((t + cut / ray.len, incident(nodes, owners[k], next)?, next));
+        }
+    }
+    Some(exits)
+}
+
+// Walk each stock side counterclockwise. Only equality points on the
+// exposed envelope split the perimeter, not crossings below a third face.
+fn boundary(
+    p: &Pair,
+    planes: Option<&[P]>,
+    nodes: &[Site],
+    cells: &mut [Vec<P>],
+) -> Option<Vec<Option<P>>> {
+    let corners = [p.lo, [p.hi[0], p.lo[1], 0.], p.hi, [p.lo[0], p.hi[1], 0.]];
+    let at = |t: f64| {
+        let i = t.floor() as usize % 4;
+        mix(corners[i], corners[(i + 1) % 4], t.fract())
+    };
+    let mut exits = match planes {
+        Some(planes) => affine_exits(planes, nodes, at)?,
+        None => curved_exits(p, nodes, at)?,
+    };
     if exits.len() < 3 {
         return None;
     }
     exits.sort_by(|a, b| a.0.total_cmp(&b.0));
-    let mut anchors = vec![None; planes.len()];
+    let mut anchors = vec![None; p.faces.len()];
     for (i, &(t, left, owner)) in exits.iter().enumerate() {
         let (mut next, right, _) = exits[(i + 1) % exits.len()];
         if i + 1 == exits.len() {
@@ -127,11 +171,79 @@ fn boundary(
     Some(anchors)
 }
 
-pub(super) fn polygons(p: &Pair, nodes: &[Site]) -> Option<Vec<Vec<P>>> {
-    let planes = affine_offsets(p)?;
+// Continue h_i - h_j = 0 from one junction to the other. The height
+// queries invert each roof's own chart at the same physical XY point.
+// Require a transverse, exposed branch that reaches the intended site.
+fn section(p: &Pair, i: usize, j: usize, a: P, b: P) -> Option<(P, P)> {
+    let across = unit(cross(BASIS[2], sub(b, a)));
+    let mut offset = 0.;
+    let mut orientation = 0.;
+    let mut frame = None;
+    for step in 0..=32 {
+        let base = xy(mix(a, b, step as f64 / 32.));
+        let mut root = None;
+        for _ in 0..16 {
+            let q = add(base, mul(across, offset));
+            if (0..2).any(|k| q[k] <= p.lo[k] || q[k] >= p.hi[k]) {
+                return None;
+            }
+            let h = p.faces[i].height(q).ok()?;
+            let d = sub(h, p.faces[j].height(q).ok()?);
+            let slope = dot(across, d);
+            if slope.abs() < 1e-5 || orientation * slope < 0. {
+                return None;
+            }
+            orientation = slope.signum();
+            if d[2].abs() < 1e-10 {
+                root = Some((q, h[2], d));
+                break;
+            }
+            offset -= d[2] / slope;
+        }
+        let (q, z, d) = root?;
+        if step == 0 || step == 32 {
+            if offset.abs() > EPS {
+                return None;
+            }
+            continue;
+        }
+        for (k, face) in p.faces.iter().enumerate() {
+            if k != i && k != j && (z - face.height(q).ok()?[2]) * p.sign <= EPS {
+                return None;
+            }
+        }
+        if step == 16 {
+            frame = Some((q, mul(unit(xy(d)), p.sign)));
+        }
+    }
+    frame
+}
+
+// Stop inside both side lines of the junction-anchor triangle. The
+// section origin can lie off the chord, and its direction follows the
+// gradient difference at the actual trim, not the chord normal.
+fn endpoint(a: P, b: P, anchor: P, mid: P, dir: P) -> Option<P> {
+    let mut length = dot(sub(anchor, mid), dir);
+    for (site, other) in [(a, b), (b, a)] {
+        let side = sub(anchor, site);
+        let margin = cross(side, sub(mid, site))[2];
+        if margin * cross(side, sub(other, site))[2] <= 0. {
+            return None;
+        }
+        let rate = cross(side, dir)[2];
+        if rate * margin < 0. {
+            length = length.min(-margin / rate);
+        }
+    }
+    (length > EPS).then(|| add(mid, mul(dir, 0.75 * length)))
+}
+
+pub(super) fn polygons(p: &Pair, nodes: &[Site]) -> Option<(Vec<Vec<P>>, bool)> {
+    let planes = affine_offsets(p);
     let mut cells = vec![vec![]; nodes.len()];
-    let mut anchors = boundary(p, &planes, nodes, &mut cells)?;
-    // A bounded roof contains the mean of its incident junctions.
+    let mut anchors = boundary(p, planes.as_deref(), nodes, &mut cells)?;
+    // Try the mean of the incident junctions for an interior roof.
+    // Check its exposure explicitly since a curved region may be concave.
     for (owner, anchor) in anchors.iter_mut().enumerate() {
         let incident: Vec<_> = nodes
             .iter()
@@ -151,19 +263,22 @@ pub(super) fn polygons(p: &Pair, nodes: &[Site]) -> Option<Vec<Vec<P>>> {
             *anchor = Some(mul(sum, 1. / incident.len() as f64));
         }
         let q = (*anchor)?;
-        let h = |k: usize| dot(planes[k], [q[0], q[1], 1.]);
-        if (0..planes.len()).any(|k| k != owner && h(k) + EPS >= h(owner)) {
-            return None;
+        if let Some(planes) = &planes {
+            let h = |k: usize| dot(planes[k], [q[0], q[1], 1.]);
+            if (0..planes.len()).any(|k| k != owner && h(k) + EPS >= h(owner)) {
+                return None;
+            }
+        } else {
+            exposed(p, owner, q)?;
         }
         for i in incident {
             cells[i].push(q);
         }
     }
 
-    // Across each shared trim JK, insert a perpendicular section at M.
-    // For either owner A, keep its endpoint strictly inside triangle JKA.
-    // The two connectors to the anchors then stay visible from J and K,
-    // even when a third junction is closer to M than either endpoint.
+    // Construct each section once and reuse its endpoints on both sides.
+    // Straight trims admit a direct construction inside the triangles
+    // between the junctions and each anchor.
     for (i, &(a, ref ids)) in nodes.iter().enumerate() {
         for (j, &(b, ref other)) in nodes[..i].iter().enumerate() {
             let common: Vec<_> = ids.iter().filter(|k| other.contains(k)).collect();
@@ -174,6 +289,17 @@ pub(super) fn polygons(p: &Pair, nodes: &[Site]) -> Option<Vec<Vec<P>>> {
             let mid = xy(mix(a, b, 0.5));
             if norm(bridge) < EPS {
                 return None;
+            }
+            if planes.is_none() {
+                let (left, right) = (*common[0], *common[1]);
+                let (q, normal) = section(p, left, right, a, b)?;
+                for (k, dir) in [(left, normal), (right, mul(normal, -1.))] {
+                    let end = endpoint(a, b, anchors[k]?, q, dir)?;
+                    exposed(p, k, end)?;
+                    cells[i].push(end);
+                    cells[j].push(end);
+                }
+                continue;
             }
             for &k in common {
                 let d = sub(anchors[k]?, mid);
@@ -207,5 +333,5 @@ pub(super) fn polygons(p: &Pair, nodes: &[Site]) -> Option<Vec<Vec<P>>> {
             }
         }
     }
-    Some(cells)
+    Some((cells, planes.is_none()))
 }

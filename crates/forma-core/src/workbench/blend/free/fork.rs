@@ -574,6 +574,8 @@ const REGIONS: usize = 4;
 // Mixed valences use the same region construction, with a distinct
 // binding so a junction split cannot inherit the old radius order.
 const MULTI: usize = 5;
+// A different partition can change the correspondence of trim radii.
+const CURVED: usize = 6;
 type Site = (P, Vec<usize>);
 #[derive(Clone)]
 pub(super) struct Linked {
@@ -719,7 +721,8 @@ impl Linked {
     }
 
     fn regions(p: &Pair, nodes: &[Site], layout: usize) -> Option<Self> {
-        let mut polys = regions::polygons(p, nodes)?;
+        let (mut polys, curved) = regions::polygons(p, nodes)?;
+        let layout = if curved { CURVED } else { layout };
         Self::polygons(p, nodes, layout, |i| Some(std::mem::take(&mut polys[i])))
     }
 
