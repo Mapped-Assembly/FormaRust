@@ -91,9 +91,10 @@ fn stock_corner(bounds: [[f64; 2]; 2], tip: Pole) -> bool {
         .all(|(axis, span)| span.iter().any(|x| (x - tip[axis]).abs() < 1e-10))
 }
 
-// OCCT is sensitive to the collapsed edge of a triangular roof. Keep
-// v=1 at stock corners and use v=0 at intermediate cuts. Reversing both
-// clamped spans preserves the exact geometry, oriented normal and wires.
+// OCCT is sensitive to the collapsed edge of a triangular roof. Rotate
+// the clamped parameter square a quarter turn at stock corners (u=1)
+// and a half turn at intermediate cuts (v=0). Both maps have determinant
+// +1, so all poles, oriented normals and trimming curves are preserved.
 fn blend_surface(file: &mut File, shape: &Shape, s: &Patch, bounds: [[f64; 2]; 2]) -> String {
     if (s.u.degree, s.v.degree) == (6, 6)
         && s.net.len() == 7
@@ -101,12 +102,19 @@ fn blend_surface(file: &mut File, shape: &Shape, s: &Patch, bounds: [[f64; 2]; 2
             .iter()
             .all(|row| row.len() == 7 && row[6] == s.net[0][6])
         && s.net.iter().flatten().all(|p| p[3] == 1.)
-        && !stock_corner(bounds, s.net[0][6])
     {
         let mut fan = s.clone();
-        fan.net.reverse();
-        for row in &mut fan.net {
-            row.reverse();
+        if stock_corner(bounds, s.net[0][6]) {
+            for (i, row) in fan.net.iter_mut().enumerate() {
+                for (j, pole) in row.iter_mut().enumerate() {
+                    *pole = s.net[6 - j][i];
+                }
+            }
+        } else {
+            fan.net.reverse();
+            for row in &mut fan.net {
+                row.reverse();
+            }
         }
         return roof(file, shape, &fan);
     }

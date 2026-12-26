@@ -797,11 +797,12 @@ On narrow triangular roofs, OpenCascade reported self-intersections at
 the collapsed end of three 14° faces. For a single polynomial degree-six
 blend span whose last column is exactly one point, distinguish tips at
 stock corners from tips at intermediate cuts in the local XY chart.
-At corners keep v = 1. Moving those tips to v = 0 caused OpenCascade
-interference reports on `repeat-four`, `repeat-inward` and `tilted-center`.
-Elsewhere reverse both control directions to move the apex to v = 0.
-Both partial derivatives change sign, preserving the oriented normal.
-No control points, weights, edge curves or trim loops change. The dense
+At corners use the quarter turn `S(1-v, u)`, placing the tip at u = 1.
+OpenCascade reported interference at v = 0 on `repeat-four`,
+`repeat-inward` and `tilted-center`, and at v = 1 on reordered
+`repeat-four`. Elsewhere use `S(1-u, 1-v)` to place the apex at v = 0.
+Both rotations preserve the oriented normal and reuse the original
+control points, weights, edge curves and trim loops. The dense
 fixtures check each imported face independently before the boundary pairs.
 
 #### Half-degree samples around the fan regressions

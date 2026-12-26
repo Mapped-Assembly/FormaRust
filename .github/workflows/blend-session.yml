@@ -17,7 +17,7 @@ permissions:
 
 concurrency:
   group: blend-session-${{ github.event.pull_request.number || 'dev' }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   chromium:
