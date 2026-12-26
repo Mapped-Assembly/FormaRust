@@ -1960,3 +1960,100 @@ fn independent_fold_stations_preserve_selection_and_reject_a_crease() {
     assert!(load(&mut doc, changed).is_err());
     assert_eq!(doc.step().unwrap(), step);
 }
+
+#[test]
+fn grid_pick_follows_the_inside_upright_after_resize_and_renumbering() {
+    let mut doc = Design::default();
+    let mut data = fixture("inside-upright");
+    data.as_array_mut().unwrap().insert(
+        0,
+        json!({"id":40,"feature":{"kind":"circle","x":110,"y":0,"radius":2}}),
+    );
+    load(&mut doc, data).unwrap();
+    let key = binding(&doc);
+    let before = doc.step().unwrap();
+    // Move only the inner wall from y=14 to y=16. The stock bounds stay fixed.
+    apply(
+        &mut doc,
+        json!({"op":"set","id":1,"field":"/feature/segments/3/length","value":16}),
+    )
+    .unwrap();
+    assert_eq!(binding(&doc), key);
+    let resized = doc.step().unwrap();
+    assert_ne!(resized, before);
+    let mut data = saved(&doc);
+    data.as_array_mut().unwrap().swap(0, 1);
+    // Start the same contour one vertex later. Pick 5 now belongs to a different wall.
+    let path = &mut data[0]["feature"];
+    path["x"] = json!(44);
+    let segments = path["segments"].as_array_mut().unwrap();
+    segments.remove(0);
+    segments.push(json!({"length":16,"angle":270,"sweep":0}));
+    let mut reopened = Design::default();
+    load(&mut reopened, data.clone()).unwrap();
+    assert_eq!(binding(&reopened), key);
+    assert_eq!(saved(&reopened)[3]["feature"]["corner"], 4);
+    let mut explicit = Design::default();
+    data[3]["feature"]
+        .as_object_mut()
+        .unwrap()
+        .remove("edge_ref");
+    data[3]["feature"]["corner"] = json!(4);
+    load(&mut explicit, data).unwrap();
+    assert_eq!(reopened.step().unwrap(), explicit.step().unwrap());
+    let mut restored = Design::default();
+    load(&mut restored, saved(&reopened)).unwrap();
+    assert_eq!(binding(&restored), key);
+    assert_eq!(restored.step().unwrap(), reopened.step().unwrap());
+}
+
+#[test]
+fn grid_pick_requires_reselection_after_rim_split_and_merge() {
+    let mut doc = Design::default();
+    let mut base = fixture("inside-upright");
+    base[2]["feature"]["corner"] = json!(17);
+    load(&mut doc, base.clone()).unwrap();
+    let mut split = saved(&doc);
+    // A six millimetre notch divides the upper rim at y=14 into two spans.
+    let segments = split[0]["feature"]["segments"].as_array_mut().unwrap();
+    segments.pop();
+    for angle in [180, 270, 180, 90, 180] {
+        segments.push(json!({"length":6,"angle":angle,"sweep":0}));
+    }
+    let reject = |doc: &mut Design, data: &Value| {
+        let previous = saved(doc);
+        let step = doc.step().unwrap();
+        let revision = doc.revision;
+        for preview in [true, false] {
+            let cmd = json!({"op":"load","nodes":data});
+            let err = doc.edit(revision, &cmd.to_string(), preview).unwrap_err();
+            assert!(err.contains("Reselect"), "{err}");
+            assert_eq!(doc.revision, revision);
+            assert_eq!(saved(doc), previous);
+            assert_eq!(doc.step().unwrap(), step);
+        }
+    };
+    reject(&mut doc, &split);
+    split[2]["feature"]
+        .as_object_mut()
+        .unwrap()
+        .remove("edge_ref");
+    split[2]["feature"]["corner"] = json!(25);
+    load(&mut doc, split).unwrap();
+    base[2]["feature"]["edge_ref"] = json!(binding(&doc));
+    reject(&mut doc, &base);
+}
+
+#[test]
+fn grid_pick_upgrades_only_an_exact_legacy_match() {
+    let mut data = fixture("inside-upright");
+    data[2]["feature"]["edge_ref"] =
+        json!("2/edge/18/[40909091, 43750000, 0]/[40909091, 43750000, 100000000]");
+    data[2]["feature"]["corner"] = json!(1);
+    let mut doc = Design::default();
+    load(&mut doc, data.clone()).unwrap();
+    assert_eq!(saved(&doc)[2]["feature"]["corner"], 5);
+    assert!(binding(&doc).starts_with("2/edge/grid/"));
+    data[0]["feature"]["segments"][3]["length"] = json!(16);
+    assert!(load(&mut doc, data).unwrap_err().contains("Reselect"));
+}

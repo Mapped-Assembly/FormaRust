@@ -129,6 +129,35 @@ impl Corners {
     fn at(&self, key: Key) -> P {
         std::array::from_fn(|i| self.axes[i][key[i]])
     }
+    // Match complete boundary spans only. A short segment of a longer
+    // edge must not acquire the identity of the entire span.
+    pub fn stock_key(&self) -> impl Fn(P, P) -> Option<String> + '_ {
+        use sha2::{Digest, Sha256};
+        // Share the same ordered incidence signature as the corner network
+        // without repeating the entire graph in every serialized handle.
+        let graph = format!("{:x}", Sha256::digest(&self.key));
+        let spans: BTreeSet<_> = self.edges.iter().map(|e| e.ends).collect();
+        let rank = |p: P| {
+            let mut key = [0; 3];
+            for (i, axis) in self.axes.iter().enumerate() {
+                let j = axis.partition_point(|&x| x < p[i] - EPS);
+                if (axis.get(j)? - p[i]).abs() >= EPS
+                    || axis.get(j + 1).is_some_and(|x| (*x - p[i]).abs() < EPS)
+                {
+                    return None;
+                }
+                key[i] = j;
+            }
+            Some(key)
+        };
+        move |p, q| {
+            let mut ends = [rank(p)?, rank(q)?];
+            ends.sort_unstable();
+            spans
+                .contains(&ends)
+                .then(|| format!("edge/grid/{graph}/{ends:?}"))
+        }
+    }
     pub fn targets(&self, s: &Solid, picks: &mut Picks, individual: bool) {
         for (i, e) in self.edges.iter().enumerate() {
             let (index, role) = if individual {

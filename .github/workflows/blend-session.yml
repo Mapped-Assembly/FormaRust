@@ -71,7 +71,7 @@ jobs:
           python=.session-env/bin/python
           args=(--rounds 3)
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
-            args=(--rounds 1 --cases duo tapered-l mixed pyramid boss)
+            args=(--rounds 1 --cases duo tapered-l mixed pyramid boss inside-upright inside-shifted)
           fi
           record_memory() {
             for file in /proc/meminfo /proc/pressure/memory /sys/fs/cgroup/memory.{events,current,max}; do
