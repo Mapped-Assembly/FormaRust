@@ -20,7 +20,8 @@ RENUMBERED = {
     "rim-flush": "rim-stepped",
     "seam-hidden": "seam-exposed",
 }
-CASES = ("rim-flush", "rim-stepped", "seam-hidden", "seam-exposed",
+CASES = ("branch-straight", "branch-bent",
+         "rim-flush", "rim-stepped", "seam-hidden", "seam-exposed",
          "inside-upright", "inside-shifted", "shifted-chain", "tilted-chain", "mirrored-chain", "tilted-center",
          "chain-3deg", "chain-8deg", "chain-10deg", "chain-11deg", "chain-12deg",
          "chain-7p5deg", "chain-8p5deg", "chain-11p5deg", "chain-12p5deg",
@@ -404,6 +405,23 @@ def exercise(html: Path, native: Path, cases: tuple[str, ...] = CASES, *,
                     assert download("step", "redo.step").read_bytes() == recovered
                     row["rejected_edits"] = len(invalid)
                     row["recovered_undo_redo"] = True
+            if name in ("branch-straight", "branch-bent"):
+                phase("change crossing geometry with four saved fillets")
+                other = "branch-bent" if name == "branch-straight" else "branch-straight"
+                changed = json.loads(saved.read_text())
+                changed["nodes"][:2] = json.loads((ROOT / f"{other}.json").read_text())["nodes"][:2]
+                moved = Path(tmp) / f"moved-{name}.json"
+                moved.write_text(json.dumps(changed))
+                load(moved)
+                rebound = download("save", f"rebound-{name}.json")
+                expected_nodes = json.loads((native / f"{other}.json").read_text())["nodes"]
+                actual_nodes = json.loads(rebound.read_text())["nodes"]
+                assert [n["feature"] for n in actual_nodes[3:]] == [n["feature"] for n in expected_nodes[3:]]
+                expected = (native / f"{other}.step").read_bytes()
+                assert expected != step and download("step", "moved.step").read_bytes() == expected
+                load(rebound)
+                assert download("step", "reopened-moved.step").read_bytes() == expected
+                row["crossing_laws_preserved"] = True
             if name in RENUMBERED:
                 phase("reopen with a renumbered edge")
                 alternate = RENUMBERED[name]

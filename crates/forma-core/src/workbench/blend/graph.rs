@@ -265,16 +265,20 @@ impl Graph {
                             .map(|i| self.point(e, i as f64 / 32.).map(|p| s.world(p)))
                             .collect::<R<Vec<_>>>(),
                     ) {
-                        picks.push(
-                            e.id(),
-                            format!(
-                                "graph/{axis}/{line}/{segment}/{orders:?}/{:?}/{}/{}",
-                                self.orders,
-                                self.ids[a],
-                                self.ids[1 - a]
-                            ),
-                            &path,
-                        )
+                        let owners = [self.ids[a], self.ids[1 - a]];
+                        let legacy = format!(
+                            "graph/{axis}/{line}/{segment}/{orders:?}/{:?}/{}/{}",
+                            self.orders, owners[0], owners[1]
+                        );
+                        // Only a single simple crossing has one arm per side.
+                        // For multiple or repeated roots keep the entire layout.
+                        let key = if orders == [0, 1, 0] && self.orders == [0, 1, 0] {
+                            branch_key(2 * axis + segment, owners, self.sign, segment == 0)
+                        } else {
+                            format!("{legacy}/{}", self.sign)
+                        };
+                        picks.legacy.insert(e.id(), legacy);
+                        picks.push(e.id(), key, &path);
                     }
                 }
             }

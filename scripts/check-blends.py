@@ -21,7 +21,8 @@ from OCP.TopoDS import TopoDS
 from OCP.gp import gp_Pnt, gp_Vec
 
 INSIDE_WALL = {"inside-upright": 14., "inside-shifted": 16.}
-CASES = ("rim-flush", "rim-stepped", "seam-hidden", "seam-exposed", *INSIDE_WALL, "rational-fork", "fork", "notch", "plinth", "cross-crest", "cross-valley", "terrace", "duo", "boss", "variable", "bore", "junction", "corner", "rail",
+CASES = ("branch-straight", "branch-bent",
+         "rim-flush", "rim-stepped", "seam-hidden", "seam-exposed", *INSIDE_WALL, "rational-fork", "fork", "notch", "plinth", "cross-crest", "cross-valley", "terrace", "duo", "boss", "variable", "bore", "junction", "corner", "rail",
          "oblique", "ring-chain", "rail-chain", "ridge", "valley",
          "network", "mixed", "pyramid", "tapered-l", "three-roofs", "crown", "trough", "tee", "cross", "passage",
          "equal-tee", "equal-cross", "angled-tee", "reentrant", "asymmetric", "loop", "split",
@@ -653,7 +654,12 @@ def member_volume(concave: bool) -> float:
                     for length, a, b in edges for i in range(3) for t, w in quadrature())
 
 
-def saddle_volume(pinch: bool) -> float:
+def branch_radius(axis: int, t: float) -> float:
+    """Interpolate from 2 mm at the crossing to 3 mm at -X and 1.5 mm at -Y."""
+    return 2. + (1. if axis == 0 else -.5)*max(-t, 0.)/(20. if axis == 0 else 15.)
+
+
+def saddle_volume(pinch: bool, variable: bool = False) -> float:
     """Integrate the absolute product and the segment between each pair of planes."""
     if pinch:
         base = 40*30*20-.0006*(2*20**3/3)*15**2
@@ -661,8 +667,10 @@ def saddle_volume(pinch: bool) -> float:
     else:
         base = 40*30*20+.0125*20**2*15**2
         arms = [(20, 2.), (20, 3.), (15, 1.5), (15, 2.5)]
-    for length, r in arms:
+    for arm, (length, r) in enumerate(arms):
         for t, w in quadrature():
+            if variable:
+                r = branch_radius(arm//2, (1 if arm%2 else -1)*length*t)
             slope = .0006*(length*t)**2 if pinch else .0125*length*t
             base += (-1 if pinch else 1)*length*w*r*r*(slope-math.atan(slope))
     return base
@@ -778,11 +786,12 @@ def center(name: str, axis: int, t: float, root: float) -> tuple[float, float, f
         """Transverse height and slope."""
         f = field(name, s, t) if axis else field(name, t, s)
         return f[0], f[2-axis]
+    r = branch_radius(axis, t) if name == "branch-bent" else 2.
     sign = math.copysign(1., height(root)[1])
     def offset(x: float, side: float) -> tuple[float, float]:
-        """Project the contact along its unit normal by 2 mm."""
+        """Project the contact along its unit normal by the local radius."""
         h, d = height(x)
-        return x-2*side*d/math.hypot(1, d), side*h+2/math.hypot(1, d)
+        return x-r*side*d/math.hypot(1, d), side*h+r/math.hypot(1, d)
     a = b = root
     for _ in range(12):
         x, z = offset(a, -sign)
@@ -802,14 +811,14 @@ def center(name: str, axis: int, t: float, root: float) -> tuple[float, float, f
         return (r-l)*sum(w*abs(height((l+r+q*(r-l))/2)[0])
                          for q, w in [(-math.sqrt(.6), 5/18), (0, 4/9), (math.sqrt(.6), 5/18)])
     def arc(s: float) -> float:
-        """Primitive for a circle of radius two."""
-        return z*s-.5*s*math.sqrt(4-s*s)-2*math.asin(s/2)
+        """Primitive for the local circular section."""
+        return z*s-.5*s*math.sqrt(r*r-s*s)-.5*r*r*math.asin(s/r)
     return x, z+20, arc(b-x)-arc(a-x)-sharp(a, root)-sharp(root, b)
 
 
 def curved_network_volume(name: str) -> float:
     """Integrate the original absolute polynomial and each disjoint replacement strip."""
-    if name not in ("river", "quartic", "weave"):
+    if name not in ("river", "quartic", "weave", "branch-bent"):
         raise ValueError(f"Unknown curved network {name!r}")
     if name == "quartic":
         return 24000+288+160*sum(w*(.16*t**4-math.atan(.16*t**4)) for t,w in quadrature())
@@ -858,10 +867,11 @@ def check_graph(name: str, splines: list[Any], errors: list[float], tangency: li
                 root = 0. if name == "quartic" else .01*t*t
             spans.add((axis, root if axis and name == "river" else 0,
                        int(x > -8)+int(x > 8) if name == "river" and not axis else int(t>0)))
+            radius = branch_radius(axis, t) if name == "branch-bent" else 2.
             pos, z, _ = center(name, axis, t, root)
             c = gp_Pnt(pos, t, z) if axis else gp_Pnt(t, pos, z)
             for v in (0., .25, .5, .75, 1.):
-                errors.append(abs(c.Distance(s.Value(u,v))-2))
+                errors.append(abs(c.Distance(s.Value(u,v))-radius))
             if s.Value(u,0).Distance(s.Value(u,1)) < 1e-5:
                 continue
             for v in (0., 1.):
@@ -870,7 +880,7 @@ def check_graph(name: str, splines: list[Any], errors: list[float], tangency: li
                 assert abs(q.Z()-20-abs(f)) < 2e-6
                 sign = math.copysign(1., f)
                 tangency.append(n.Crossed(gp_Vec(-sign*dx,-sign*dy,1).Normalized()).Magnitude())
-    assert len(spans) == {"quartic":2, "river":7, "weave":4}[name], spans
+    assert len(spans) == {"quartic":2, "river":7, "weave":4, "branch-bent":4}[name], spans
 
 
 def folded(v: float) -> tuple[float, float]:
@@ -953,14 +963,14 @@ def volume(name: str) -> float:
 
     if name == "independent-notch":
         return notch_volume()
-    if name in ("river", "quartic", "weave"):
+    if name in ("river", "quartic", "weave", "branch-bent"):
         return curved_network_volume(name)
     if name == "section-return":
         return fold_volume(False, True)
     if name == "loft-all":
         return loft_override_volume()
-    if name in ("saddle-fork", "pinch"):
-        return saddle_volume(name == "pinch")
+    if name in ("saddle-fork", "pinch", "branch-straight"):
+        return saddle_volume(name == "pinch", name == "branch-straight")
     if name in ("fold", "fold-contact"):
         return fold_volume(name == "fold-contact")
     if name in ("mixed-members", "mixed-l"):
@@ -1355,14 +1365,14 @@ def check(path: Path, name: str) -> dict[str, Any]:
 
     elif name == "independent-notch":
         check_notch(splines, errors, tangency)
-    elif name in ("river", "quartic", "weave"):
+    elif name in ("river", "quartic", "weave", "branch-bent"):
         check_graph(name, splines, errors, tangency)
     elif name == "loft-all":
         balls = [s.Sphere() for s in surfaces if s.GetType() == GeomAbs_Sphere]
         assert len(balls) == 8
         errors.extend(abs(b.Radius()-2) for b in balls)
         check_loft_members(splines, errors, tangency)
-    elif name in ("saddle-fork", "pinch"):
+    elif name in ("saddle-fork", "pinch", "branch-straight"):
         arms: set[int] = set()
         for s in splines:
             if s.VDegree() != 2:
@@ -1375,6 +1385,8 @@ def check(path: Path, name: str) -> dict[str, Any]:
             for j in range(13):
                 u = j/12
                 x, y, _ = s.Value(u, .5).Coord()
+                if name == "branch-straight":
+                    r = branch_radius(arm//2, x if along_x else y)
                 slope = .0006*x*x if name == "pinch" else .0125*max(abs(x), abs(y))
                 cz = 20+(-r if name == "pinch" else r)*math.hypot(1, slope)
                 center = gp_Pnt(x if along_x else 0, 0 if along_x else y, cz)
@@ -1730,7 +1742,7 @@ def check(path: Path, name: str) -> dict[str, Any]:
                     if j in (0, 8):
                         target = gp_Vec(0, 0, 1) if abs(z-base) < TOL else gp_Vec(x/rho, y/rho, 0)
                         tangency.append(normal.Crossed(target).Magnitude())
-    tolerance = 2e-6 if name in ISLANDS or name in ("section-return", "river", "quartic", "weave", "saddle-fork", "pinch", "fold", "fold-contact", "rational-fork", "fork", "three-roofs", "crown", "trough", "tee", "cross", "passage", "equal-tee", "equal-cross", "angled-tee", "loop", "split") else TOL
+    tolerance = 2e-6 if name in ISLANDS or name in ("branch-bent", "branch-straight", "section-return", "river", "quartic", "weave", "saddle-fork", "pinch", "fold", "fold-contact", "rational-fork", "fork", "three-roofs", "crown", "trough", "tee", "cross", "passage", "equal-tee", "equal-cross", "angled-tee", "loop", "split") else TOL
     assert all(math.isfinite(x) and x < tolerance for x in errors+tangency), (name, max(errors), max(tangency))
     return dict(case=model, valid_solid=True, self_intersection_check=True, faces=len(surfaces),
                 volume_mm3=props.Mass(), relative_volume_error=relative,

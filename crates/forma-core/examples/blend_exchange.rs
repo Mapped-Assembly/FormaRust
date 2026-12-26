@@ -16,6 +16,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "rim-stepped",
         "seam-hidden",
         "seam-exposed",
+        "branch-straight",
+        "branch-bent",
         "inside-upright",
         "inside-shifted",
         "dense-11p5deg",
