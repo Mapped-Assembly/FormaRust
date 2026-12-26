@@ -78,6 +78,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
   const ink = $('ink'),
     view = viewport($('view'), ink);
   let state,
+    blendSource,
     selected,
     plan = false,
     tool = '',
@@ -138,6 +139,9 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
   }
   function edit(cmd, preview = false, rev = state?.revision || 0) {
     const result = JSON.parse(doc.edit(rev, JSON.stringify(cmd), preview));
+    // Only a rigid move of this terminal fillet guarantees that its entire
+    // input history is unchanged. Discard the inspector data on other edits.
+    if (!preview && result.patch?.rigid?.id !== blendSource?.fillet) blendSource = null;
     if (!result.patch) return result;
     // A rigid commit sets an absolute XY offset on the unshifted mesh.
     // Rust can supply that mesh once when reopening an already moved part.
@@ -698,7 +702,14 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
         let solid = state.scene.bodies.find((b) => b.id === id);
         if (!solid && !operation) {
           try {
-            solid = edit({ op: 'load', nodes: earlier }, true).scene.bodies.find((b) => b.id === id);
+            if (blendSource?.fillet === node.id && blendSource.id === id) {
+              solid = blendSource;
+            } else {
+              solid = edit({ op: 'load', nodes: earlier }, true).scene.bodies.find((b) => b.id === id);
+              // Keep only selector metadata, never the consumed parent's mesh.
+              if (solid) blendSource = { fillet: node.id, id,
+                blend_refs: solid.blend_refs, linked_radii: solid.linked_radii };
+            }
           } catch (e) { fail(e); }
         }
         linkedRadii = solid?.linked_radii;

@@ -49,6 +49,7 @@ try {
       const doc = new CadDocument();
       let commitReply, previews = 0, bytes = 0, commits = 0, rejected = 0;
       const translations = [];
+      let inspectorLoads = 0;
       const edit = doc.edit.bind(doc);
       doc.edit = (revision, request, preview) => {
         let reply;
@@ -61,6 +62,8 @@ try {
         if (!preview) {
           commitReply = reply;
           commits++;
+        } else if (JSON.parse(request).op === 'load') {
+          inspectorLoads++;
         } else if (['replace', 'move'].includes(JSON.parse(request).op)) {
           if (!baseline) translations.push([JSON.parse(request), JSON.parse(reply).translation]);
           previews++;
@@ -133,6 +136,9 @@ try {
         uploads++;
         return upload.apply(this, args);
       };
+      const loadsBeforeRelease = inspectorLoads;
+      const selector = () => document.querySelector('#wb-blend-pick')?.innerHTML;
+      const targets = selector();
       const releaseStart = performance.now();
       try {
         up(10);
@@ -151,6 +157,8 @@ try {
         const { body, clashes } = committed.patch;
         committed.scene = { ...original.scene, clashes, bodies: [...parts.slice(0, -1), body] };
       } else if (!baseline) {
+        check(inspectorLoads === loadsBeforeRelease, 'inspector rebuilt the fillet parent');
+        check(targets && selector() === targets, 'blend targets changed on release');
         const { rigid, clashes } = committed.patch;
         check(rigid.id === target.id && !rigid.mesh && !committed.scene, 'expected rigid fillet update');
         check(commitBytes < 32000 && uploads === 0, 'dense mesh resent or reuploaded');
@@ -233,7 +241,9 @@ try {
           up(15);
           const again = JSON.parse(commitReply);
           check(again.patch?.rigid?.delta[0] === 15 && !again.patch.rigid.mesh, 'second rigid move');
+          check(inspectorLoads === loadsBeforeRelease, 'second drag rebuilt the fillet parent');
           click('undo');
+          check(inspectorLoads > loadsBeforeRelease, 'undo retained stale inspector data');
           check(JSON.stringify(JSON.parse(commitReply).nodes) === JSON.stringify(committed.nodes), 'dense undo');
           click('redo');
           check(JSON.stringify(JSON.parse(commitReply).nodes) === JSON.stringify(again.nodes), 'dense redo');
