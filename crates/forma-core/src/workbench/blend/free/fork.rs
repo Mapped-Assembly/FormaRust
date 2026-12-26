@@ -333,7 +333,7 @@ impl Fork {
                         let links = left.links(q, points[a], bands)?;
                         rows.push(links.into_iter().map(|e| (e, BASIS[2])).collect());
                     }
-                    if fit::strip(&mut shell, &rows)? > 1e-7 {
+                    if fit::strip_with_roofs(&mut shell, &rows, bands)? > 1e-7 {
                         return Err("Fork cap exceeds the fit tolerance".into());
                     }
                 }
@@ -496,7 +496,7 @@ impl Arm<'_> {
                     }
                     rows.push(row);
                 }
-                error = error.max(fit::strip(shell, &rows)?);
+                error = error.max(fit::strip_with_roofs(shell, &rows, 2 * bands)?);
                 if self.polygonal && self.r != 0. && error < 1e-8 {
                     // The fillet is the last strip, after both contact fans.
                     let Support::Patch(surface) = &shell.0.last().unwrap().support else {

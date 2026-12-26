@@ -1332,6 +1332,31 @@ fn collapsed_fan_edge_keeps_one_exact_apex() {
 }
 
 #[test]
+fn polynomial_fans_keep_unit_weights_beside_a_rational_fillet() {
+    let mut shell = Shell::default();
+    let mut rows = vec![];
+    for i in 0..=12 {
+        let y = i as f64 / 12.;
+        let roof = fit::interpolate(std::array::from_fn(|j| {
+            let x = j as f64 / 6.;
+            [x, y, x * x + y * y, 1.]
+        }))
+        .unwrap();
+        let fillet = arc([1., y, 0.], [2., y, 0.], [2., y, 1.]);
+        rows.push(vec![(roof, BASIS[2]), (fillet, BASIS[2])]);
+    }
+    assert!(fit::strip_with_roofs(&mut shell, &rows, 1).unwrap() < 1e-10);
+    let Support::Patch(roof) = &shell.0[0].support else {
+        panic!("expected a polynomial roof")
+    };
+    assert!(roof.net.iter().flatten().all(|p| p[3] == 1.));
+    let Support::Patch(fillet) = &shell.0[1].support else {
+        panic!("expected a rational fillet")
+    };
+    assert!(fillet.net.iter().all(|row| (row[1][3] - W).abs() < 1e-12));
+}
+
+#[test]
 fn repeated_fours_move_together_and_reject_a_split() {
     let mut doc = Design::default();
     load(&mut doc, fixture("repeat-four")).unwrap();

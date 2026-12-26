@@ -44,11 +44,25 @@ pub(super) fn interpolate(data: [Pole; 7]) -> R<Rail> {
 }
 pub(super) type Section = Vec<(Rail, P)>;
 pub(super) fn strip(shell: &mut Shell, rows: &[Section]) -> R<f64> {
+    strip_with_roofs(shell, rows, 0)
+}
+
+// Roof::link samples polynomial sections with unit weights. Restore
+// their exact weights only after fitting in both directions, before the
+// residual check and extraction of shared boundary rails. A tiny weight
+// variation near a collapsed edge can distort STEP trim reconstruction.
+// The remaining strips include rational fillets and keep their weights.
+pub(super) fn strip_with_roofs(shell: &mut Shell, rows: &[Section], roofs: usize) -> R<f64> {
     let mut gap: f64 = 0.;
     for (i, (rail, n)) in rows[6].iter().enumerate() {
         let mut net = vec![vec![]; 7];
         for j in 0..rail.len() {
-            let controls = interpolate(std::array::from_fn(|k| rows[2 * k][i].0[j]))?;
+            let mut controls = interpolate(std::array::from_fn(|k| rows[2 * k][i].0[j]))?;
+            if i < roofs {
+                for p in &mut controls {
+                    p[3] = 1.;
+                }
+            }
             for (row, p) in net.iter_mut().zip(&controls) {
                 row.push(*p)
             }

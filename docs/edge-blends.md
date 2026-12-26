@@ -531,6 +531,9 @@ At both lower stock corners, the entire last row of each triangular
 fan converges to one point. Preserve identical control points exactly.
 Roundoff in the degree-six fit can otherwise turn the apex into a tiny
 loop that fails the OpenCascade self-intersection check.
+The roof fit uses polynomial sections sampled from the source surface.
+Set their unit weights after both interpolation passes and check the
+residual again on the final controls. Keep the fillets rational.
 Transferring the pick to `repeat-offset` must request reselection and
 preserve the last revision and STEP bytes. In `repeat-chain`, reject an
 80 mm tenth arm, then recover at 0.42 mm and leave the eleventh at 0.48 mm.
