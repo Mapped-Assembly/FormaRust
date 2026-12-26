@@ -1,0 +1,205 @@
+// Run after scripts/build-browser.sh and npm ci --prefix scripts/portability.
+// Exercise the actual workbench handlers with the Rust document offline.
+import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const { chromium } = createRequire(new URL('./portability/package.json', import.meta.url))('playwright');
+const baseline = process.argv[3]; // Optional path to the pre-optimization index.js.
+const pkg = process.argv[2] || 'bindings/browser/pkg';
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
+try {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const errors = [];
+  page.on('pageerror', error => errors.push(error));
+  // Serve only local modules, including the two text imports normally bundled by esbuild.
+  await page.route('**/*', route => {
+    const name = new URL(route.request().url()).pathname.slice(1);
+    if (!name) return route.fulfill({ contentType: 'text/html', body: '<!doctype html><body>' });
+    if (!/^[\w.-]+\.(js|wasm|html|css)$/.test(name)) return route.abort();
+    const file = join(name.startsWith('forma_wasm') ? pkg : 'bindings/studio/workbench', name);
+    if (name.endsWith('.wasm')) return route.fulfill({ path: file, contentType: 'application/wasm' });
+    const text = readFileSync(name === 'index.js' && baseline ? baseline : file, 'utf8');
+    const body = name.endsWith('.js') ? text : 'export default ' + JSON.stringify(text);
+    return route.fulfill({ body, contentType: 'text/javascript' });
+  });
+  await page.goto('https://workbench.invalid/');
+  await page.evaluate(async () => {
+    const wasm = await import('/forma_wasm.js');
+    await wasm.default();
+    window.CadDocument = wasm.CadDocument;
+    window.mount = (await import('/index.js')).mountWorkbench;
+  });
+  await page.unrouteAll();
+  await page.context().setOffline(true);
+  const dense = JSON.parse(readFileSync('fixtures/blends178/dense-14deg.json', 'utf8'));
+  const results = await page.evaluate(async ([dense, baseline]) => {
+    const check = (ok, message) => { if (!ok) throw Error(message); };
+    const frame = () => new Promise(requestAnimationFrame);
+    const click = id => document.getElementById('wb-' + id).click();
+    const cylinders = { nodes: [] };
+    for (let i = 0; i < 32; i++) {
+      const id = 2 * i + 1;
+      cylinders.nodes.push(
+        { id, feature: { kind: 'circle', x: 0, y: 0, radius: 10 } },
+        { id: id + 1, feature: { kind: 'extrude', profile: id, height: 5 }, pose: { x: 30 * i } },
+      );
+    }
+    async function exercise(design, extended) {
+      const doc = new CadDocument();
+      let committed, previews = 0, bytes = 0, commits = 0, rejected = 0;
+      const edit = doc.edit.bind(doc);
+      doc.edit = (revision, request, preview) => {
+        let reply;
+        try {
+          reply = edit(revision, request, preview);
+        } catch (error) {
+          rejected++;
+          throw error;
+        }
+        if (!preview) {
+          committed = JSON.parse(reply);
+          commits++;
+        } else if (JSON.parse(request).op === 'replace') {
+          previews++;
+          bytes += new TextEncoder().encode(reply).length;
+        }
+        return reply;
+      };
+      localStorage.clear();
+      mount(doc, null, null, design);
+      click('move');
+      click('top');
+      await frame();
+      const ink = document.querySelector('#wb-ink');
+      // Drive a recorded burst within a single JS task. Synthetic pointers
+      // have no browser capture, so dispatch the capture loss explicitly.
+      ink.setPointerCapture = () => {};
+      const { width, height, left, top } = ink.getBoundingClientRect();
+      const original = committed;
+      const parts = original.scene.bodies;
+      const target = parts.at(-1);
+      const bounds = [0, 1, 2].map(axis => {
+        const values = parts.flatMap(part => part.bounds.map(p => p[axis]));
+        return [Math.min(...values), Math.max(...values)];
+      });
+      const scale = Math.min(width, height) * 0.86 / Math.hypot(...bounds.map(([a,b]) => b-a));
+      const center = axis => (target.bounds[0][axis] + target.bounds[1][axis] - bounds[axis][0] - bounds[axis][1]) / 2;
+      const x = left + width/2 + scale * center(0), y = top + height/2 - scale * center(1);
+      const send = (type, mm = 0, pointerId = 1) => ink.dispatchEvent(new PointerEvent(type, {
+        pointerId, clientX: x + scale * mm, clientY: y, bubbles: true,
+      }));
+      const down = () => send('pointerdown');
+      const move = mm => send('pointermove', mm);
+      const up = mm => send('pointerup', mm);
+      const settle = async () => { await frame(); await frame(); };
+      const elapsed = [];
+      for (const samples of [[1, 3, 5], [4.9, 5.1], [8, 10]]) {
+        await frame();
+        const start = performance.now();
+        if (!elapsed.length) down();
+        samples.forEach(move);
+        await settle();
+        elapsed.push(performance.now() - start);
+      }
+      const expected = baseline ? 7 : 2;
+      check(previews === expected, 'unexpected preview count ' + previews);
+      up(10);
+      check(commits === 2 && previews === expected, 'duplicate release');
+      const moved = committed.nodes.find(n => n.id === target.id);
+      check(moved.pose.x === original.nodes.find(n => n.id === target.id).pose.x + 10, 'final offset');
+      check(document.querySelector('#wb-tree .on').dataset.id === String(target.id), 'selection');
+      const fresh = new CadDocument();
+      try {
+        const reopen = JSON.parse(fresh.edit(0, JSON.stringify({op:'load', nodes:committed.nodes}), false));
+        check(JSON.stringify(reopen.scene) === JSON.stringify(committed.scene), 'scene mismatch');
+        check(fresh.step() === doc.step(), 'STEP mismatch');
+      } finally {
+        fresh.free();
+      }
+      const result = { parts: parts.length, previews, bytes, elapsed };
+      if (extended && !baseline) {
+        click('undo');
+        check(JSON.stringify(committed.nodes) === JSON.stringify(original.nodes), 'single undo');
+        click('move');
+        click('top');
+        async function interrupt(action, expectedCommits) {
+          const before = previews;
+          down();
+          move(5);
+          action();
+          up(5);
+          await settle();
+          check(previews === before && commits === expectedCommits, 'stale move after ' + action);
+        }
+        await interrupt(() => send('pointercancel'), 3);
+        await interrupt(() => send('lostpointercapture'), 3);
+        await interrupt(() => document.querySelector('#wb-tree [data-id="2"]').click(), 3);
+        click('move');
+        click('top');
+        down();
+        move(5);
+        send('pointerup', 10, 2);
+        await settle();
+        check(previews === 3 && commits === 3, 'foreign pointer ended drag');
+        move(10);
+        up(2000000);
+        await settle();
+        check(rejected === 1 && commits === 3 && committed.redo, 'invalid release changed history');
+        down();
+        move(5);
+        up(15);
+        await settle();
+        check(commits === 4 && committed.nodes.at(-1).pose.x === moved.pose.x + 5, 'release flush');
+        // Restore the original camera and fixture before each history boundary.
+        click('undo');
+        click('move');
+        click('top');
+        down();
+        move(5);
+        await settle();
+        up(0);
+        check(commits === 5 && committed.redo, 'return to origin changed history');
+        await interrupt(() => click('undo'), 6);
+        click('redo');
+        click('move');
+        click('top');
+        await interrupt(() => click('new'), 8);
+        check(!committed.nodes.length, 'load replaced by pending move');
+        click('undo');
+        click('move');
+        click('top');
+        await interrupt(() => click('back'), 9);
+      } else click('back');
+      await settle();
+      return result;
+    }
+    return [await exercise(cylinders, true), await exercise(dense, false)];
+  }, [dense, !!baseline]);
+  // Also exercise real pointer capture with snapping disabled.
+  await page.evaluate(() => {
+    localStorage.clear();
+    mount(new CadDocument(), null, null, { nodes: [
+      { id: 1, feature: { kind: 'circle', x: 0, y: 0, radius: 10 } },
+      { id: 2, feature: { kind: 'extrude', profile: 1, height: 5 } },
+    ] });
+  });
+  await page.click('#wb-move');
+  await page.click('#wb-top');
+  await page.uncheck('#wb-snap');
+  const box = await page.locator('#wb-ink').boundingBox();
+  const x = box.x + box.width / 2, y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 37, y, { steps: 4 });
+  await page.mouse.up();
+  const offset = () => page.evaluate(() => JSON.parse(localStorage.getItem('forma-workbench-v1')).nodes[1].pose.x);
+  const expected = 37 * Math.hypot(20, 20, 5) / (Math.min(box.width, box.height) * 0.86);
+  if (Math.abs(await offset() - expected) > 1e-5) throw Error('unsnapped release');
+  await page.click('#wb-undo');
+  if (await offset() !== 0) throw Error('unsnapped undo');
+  if (errors.length) throw errors[0];
+  console.log(JSON.stringify(results));
+} finally {
+  await browser.close();
+}
