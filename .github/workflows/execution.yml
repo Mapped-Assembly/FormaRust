@@ -2,7 +2,8 @@ name: Shared native and WASM execution
 on: [push, pull_request]
 jobs:
   physics:
-    runs-on: ubuntu-latest
+    # Playwright 1.56.1 in scripts/portability has no Chromium shell for Ubuntu 26.04.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with:
