@@ -220,6 +220,43 @@ toroidal corners. At equal radii the convex corners become spheres.
 
 ### Selection and recovery
 
+#### Linked junctions after changing roof order
+
+For polygon layouts 3 through 6 the same roof network can be built in
+several orders. To reuse a saved selection, each junction must have a
+unique counterclockwise sequence of exposed roof IDs, including repeated
+corners. The sequence may start at a different corner. The body, Boolean
+envelope and layout must match. Every junction and arm must map exactly
+once, and both ends of each bridge must agree on the old radius slot.
+A changed layout, split bridge or ambiguous match requires reselection.
+Rectangular partitions and repeated-site layout 7 still require an exact
+key. This matching rule does not compare distances or radius values.
+
+Swap the second and third input roofs (IDs 2 and 4) and adjust their
+Boolean references. Keep the final fillet unchanged. The following
+one-based lists give the original slots in the new order.
+
+| Fixtures | Junctions | Arms including bridges |
+| --- | --- | --- |
+| uneven-tree, curved-tree, oblique-tree, oblique-double-exit | 1, 4, 3, 2 | 5, 6, 3, 4, 1, 2, 9, 8, 7 |
+| oblique-loop | 1, 3, 2 | 1, 3, 2, 5, 6, 4 |
+| mixed-forks | 1, 2 | 1, 2, 3, 4, 5, 6 |
+
+The native exporter sets the radii explicitly without a saved pick.
+Studio loads the old pick after the reorder, saves and reopens the design,
+checks every radius control and compares STEP bytes to that reference.
+
+```bash
+cargo test --locked -p forma-core linked_picks
+cargo run --locked -p forma-core --example blend_exchange -- target/blends178
+FORMA_WORKBENCH=1 bash scripts/build-studio.sh target/Blends.html
+cases=(uneven-tree curved-tree oblique-tree oblique-double-exit oblique-loop mixed-forks)
+python -I scripts/check-folded-junctions.py target/blends178/reordered "${cases[@]}"
+python -I scripts/verify-blends.py target/Blends.html target/blends178 --cases "${cases[@]}"
+```
+
+#### Saved edge references
+
 The version 1 fillet accepts a source body and a numeric pick from that
 body's `blend_edges`. The selectable handles map to `blend_refs`. A preview
 or commit resolves the pick and writes `edge_ref` to the returned feature.

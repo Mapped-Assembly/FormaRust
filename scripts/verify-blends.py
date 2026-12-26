@@ -15,6 +15,8 @@ from playwright.sync_api import Browser, CDPSession, Page, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1] / "fixtures" / "blends178"
 OUTER_BRIDGE = ("long-seven", "long-inward", "dense-12p5deg")
+LINKED_REORDER = ("uneven-tree", "curved-tree", "oblique-tree", "oblique-double-exit",
+                  "oblique-loop", "mixed-forks")
 RENUMBERED = {
     "inside-upright": "inside-shifted",
     "rim-flush": "rim-stepped",
@@ -479,6 +481,29 @@ def exercise(html: Path, native: Path, cases: tuple[str, ...] = CASES, *,
                 row["renumbered_pick"] = expected_pick
                 if name == "inside-upright":
                     row["renumbered_upright"] = True
+            if name in LINKED_REORDER:
+                phase("reorder linked roofs with saved junction and arm radii")
+                changed = json.loads(saved.read_text())
+                nodes = changed["nodes"]
+                nodes[1], nodes[3] = nodes[3], nodes[1]
+                for i in (1, 3):
+                    nodes[i+1]["feature"]["right"] = nodes[i]["id"]
+                path = Path(tmp) / f"reordered-{name}.json"
+                path.write_text(json.dumps(changed))
+                load(path)
+                expected = native / "reordered"
+                rebound = download("save", f"rebound-{name}.json")
+                assert refs(rebound) == refs(expected / f"{name}.json")
+                law = json.loads((expected / f"{name}.json").read_text())["nodes"][-1]["feature"]["network_radii"]
+                load(rebound)
+                for group, values in law.items():
+                    inputs = page.locator(f'[data-field^="/feature/network_radii/{group}/"]').evaluate_all(
+                        "fields => fields.map(f => f.valueAsNumber)")
+                    assert len(inputs) == len(values) and all(
+                        abs(a-b) <= 5.01e-7 for a, b in zip(inputs, values)), (name, group)
+                assert download("step", "reordered.step").read_bytes() == (expected / f"{name}.step").read_bytes()
+                row["linked_radii_reordered"] = True
+                load(saved)
             if name in ("uneven-tree", "curved-tree", "mixed-forks", "repeat-chain", "tilted-chain",
                         *OUTER_BRIDGE):
                 phase("edit linked junction")

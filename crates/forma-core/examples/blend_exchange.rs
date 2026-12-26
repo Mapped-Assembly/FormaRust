@@ -1,7 +1,53 @@
 //! Exercise the same public design, regeneration and STEP path as Studio.
 use forma_core::workbench::Design;
 use serde_json::{json, Value};
-use std::{fs, path::PathBuf};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
+
+/// Explicit picks after interchanging the second and third roofs. These
+/// references must not use the saved-key matcher under test in Studio.
+fn reordered_reference(
+    name: &str,
+    nodes: &[Value],
+    out: &Path,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let (vertices, edges): (&[usize], &[usize]) = match name {
+        "uneven-tree" | "curved-tree" | "oblique-tree" | "oblique-double-exit" => {
+            (&[0, 3, 2, 1], &[4, 5, 2, 3, 0, 1, 8, 7, 6])
+        }
+        "oblique-loop" => (&[0, 2, 1], &[0, 2, 1, 4, 5, 3]),
+        "mixed-forks" => (&[0, 1], &[0, 1, 2, 3, 4, 5]),
+        _ => return Ok(()),
+    };
+    let mut changed = nodes.to_vec();
+    changed.swap(1, 3);
+    for i in [1, 3] {
+        changed[i + 1]["feature"]["right"] = changed[i]["id"].clone();
+    }
+    let fillet = &mut changed.last_mut().unwrap()["feature"];
+    fillet.as_object_mut().unwrap().remove("edge_ref");
+    for (group, order) in [("vertices", vertices), ("edges", edges)] {
+        let radii = &mut fillet["network_radii"][group];
+        *radii = Value::Array(order.iter().map(|&i| radii[i].clone()).collect());
+    }
+    let mut design = Design::default();
+    let state: Value = serde_json::from_str(&design.edit(
+        0,
+        &json!({"op":"load","nodes":changed}).to_string(),
+        false,
+    )?)?;
+    let dir = out.join("reordered");
+    fs::create_dir_all(&dir)?;
+    fs::write(dir.join(format!("{name}.step")), design.step()?)?;
+    fs::write(
+        dir.join(format!("{name}.json")),
+        json!({"version":1,"nodes":state["nodes"]}).to_string(),
+    )?;
+    Ok(())
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/blends178");
     let out = PathBuf::from(
@@ -155,7 +201,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 out.join(format!("{name}.json")),
                 json!({"version":1,"nodes":nodes}).to_string(),
             )?;
-            Ok(())
+            reordered_reference(name, nodes, &out)
         };
         if let Err(e) = export() {
             errors.push(format!("{name}: {e}"));
