@@ -52,7 +52,8 @@ def contact(s: Surface, u: float, v: float) -> tuple[gp_Pnt, gp_Vec]:
 CURVED = {"curved-loop": 3, "curved-valley": 5, "curved-tree": 3,
           "curved-five": 1, "curved-six": 2}
 # Rotation about Z in degrees, then translation along the rotated v axis in mm.
-DENSE = {"dense-union": (5., 0.), "dense-inward": (5., 0.)}
+DENSE = {"dense-union": (5., 0.), "dense-inward": (5., 0.),
+         "dense-12deg": (12., 0.), "dense-14deg": (14., 0.)}
 ROTATED = {**DENSE, "long-four": (0., 0.), "long-inward": (0., 0.), "long-seven": (0., 0.),
            "shifted-chain": (2., .25), "tilted-chain": (5., .25),
            "chain-3deg": (3., .25),

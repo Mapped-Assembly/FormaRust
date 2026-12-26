@@ -40,6 +40,8 @@ fn closed_sewn_rims_corners_and_rails() {
         "curved-tree",
         "curved-five",
         "curved-six",
+        "dense-12deg",
+        "dense-14deg",
         "dense-union",
         "dense-inward",
         "repeat-four",
@@ -164,6 +166,8 @@ fn closed_sewn_rims_corners_and_rails() {
                     | "curved-tree"
                     | "curved-five"
                     | "curved-six"
+                    | "dense-12deg"
+                    | "dense-14deg"
                     | "dense-union"
                     | "dense-inward"
                     | "repeat-four"

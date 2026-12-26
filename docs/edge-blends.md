@@ -596,6 +596,19 @@ The STEP writer uses the original fitted patches. Require a closed
 preview with paired edges, Euler characteristic two and at most 20,000
 triangles. Reject a second overflow.
 
+The `dense-12deg` and `dense-14deg` unions use the same roof offsets
+at 12° and 14°. A sharp intermediate roof can lose a fan tip if the
+last station is evaluated as p + (q − p). Spokes with different start
+points can round to slightly different endpoints. Interpolating those
+differences can turn a point into a short edge, which then collapses
+during preview welding. Use the supplied endpoint q at the last radial
+band and again at its final interpolation sample.
+
+| Union | First affected roof | STEP faces | Preview triangles |
+|---|---:|---:|---:|
+| `dense-12deg` | 7 | 540 | 14,278 |
+| `dense-14deg` | 3 | 560 | 14,842 |
+
 ### Rotated chains near stock corners
 
 Use the five union roofs from `repeat-chain` with polynomial charts.
