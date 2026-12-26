@@ -810,7 +810,9 @@ On narrow triangular roofs, OpenCascade reported self-intersections at
 the collapsed end of three 14° faces. For a single polynomial degree-six
 blend span whose last column is exactly one point, distinguish tips at
 stock corners from tips at intermediate cuts in the local XY chart.
-At corners use the quarter turn `S(1-v, u)`, placing the tip at u = 1.
+At corners use the quarter turn `S(v, 1-u)`, placing the tip at u = 0.
+The opposite quarter turn (u = 1) caused a self-intersection report on
+the 6° shifted chain at the lower left stock corner.
 OpenCascade reported interference at v = 0 on `repeat-four`,
 `repeat-inward` and `tilted-center`, and at v = 1 on reordered
 `repeat-four`. Elsewhere use `S(1-u, 1-v)` to place the apex at v = 0.
