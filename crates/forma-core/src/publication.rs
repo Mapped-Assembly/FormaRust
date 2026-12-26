@@ -120,12 +120,6 @@ pub fn prepare(
         .checked_add(1)
         .ok_or_else(|| Error::new("REVISION_OVERFLOW", "revision", "Revision exhausted"))?;
     precommit(scene, &mut candidate)?;
-    candidate.validate()?;
-    for i in &candidate.instances {
-        candidate.world_point(&i.id, [0.0; 3])?;
-    }
-    for r in &candidate.regions {
-        candidate.region_world_corners(&r.id)?;
-    }
+    candidate.validate_world_frames()?;
     Ok(candidate)
 }
