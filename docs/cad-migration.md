@@ -110,3 +110,5 @@ CI uploads JSON results with source revisions, file matches, measurements,
 artifact digests, negative diagnostics and remaining blockers. Changes
 to the migration scope require explicit review of the operation rows,
 fixture expectations, source pins and coverage lists together.
+
+See the [P4 native and offline WASM benchmark](../fixtures/cad175/parity/README.md) for per-case tolerances, results, limits and replay commands.
