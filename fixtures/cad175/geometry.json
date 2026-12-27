@@ -1,0 +1,12 @@
+{
+  "sphere": {"op":"create_sphere","radius":3},
+  "cone": {"op":"create_cone","radius1":5,"radius2":0,"height":9},
+  "frustum": {"op":"create_cone","radius1":2,"radius2":4,"height":6},
+  "torus": {"op":"create_torus","major_radius":6,"minor_radius":2},
+  "cup": {"op":"shell","size":[10,8,6],"thickness":1,"remove":"top"},
+  "tube": {"op":"shell","size":[10,8,6],"thickness":1,"remove":"both"},
+  "draft_in": {"op":"draft","size":[10,8,6],"neutral_z":2,"angle":14.036243467926479},
+  "draft_out": {"op":"draft","size":[10,8,6],"neutral_z":2,"angle":-14.036243467926479},
+  "grow": {"op":"offset_shape","size":[10,8,6],"distance":1},
+  "shrink": {"op":"offset_shape","size":[10,8,6],"distance":-1}
+}

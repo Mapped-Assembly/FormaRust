@@ -61,3 +61,24 @@ jobs:
         with:
           name: cad175
           path: target/cad175/
+
+  independent-geometry:
+    needs: audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            fixtures/cad175
+            scripts/cad175
+      - uses: actions/download-artifact@v4
+        with:
+          name: cad175
+          path: target/cad175
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install cadquery-ocp==7.8.1.1.post1
+      - run: python scripts/cad175/verify_geometry.py

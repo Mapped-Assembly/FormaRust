@@ -193,9 +193,7 @@
       ]
     },
     "error": "sphere",
-    "proves": [
-      "create_sphere"
-    ]
+    "proves": []
   },
   "leading_cut": {
     "spec": {

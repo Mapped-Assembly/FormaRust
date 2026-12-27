@@ -5,6 +5,7 @@ mod drag;
 pub mod editable;
 mod finish;
 pub(crate) mod flow;
+mod geometry;
 pub mod inspection;
 pub(crate) mod kernel;
 mod machine;
@@ -110,6 +111,9 @@ enum Kind {
     Extrude {
         profile: Id,
         height: f64,
+    },
+    Geometry {
+        geometry: geometry::Geometry,
     },
     Engraved {
         profile: Id,
@@ -248,6 +252,8 @@ struct Body {
 #[derive(Serialize)]
 struct Scene {
     #[serde(skip)]
+    geometry_step: Option<String>,
+    #[serde(skip)]
     bindings: BTreeMap<Id, blend::Binding>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     surfaces: Vec<spline::sheet::Display>,
@@ -341,6 +347,7 @@ fn build_scene(nodes: &[Node], mut snapshot: Option<&mut drag::Snapshot>) -> R<S
         return Err("Maximum 383 features".into());
     }
     let mut bindings = BTreeMap::new();
+    let mut geometry_step = None;
     let mut profiles = BTreeMap::new();
     let mut surfaces = vec![];
     let mut paths = vec![];
@@ -357,6 +364,7 @@ fn build_scene(nodes: &[Node], mut snapshot: Option<&mut drag::Snapshot>) -> R<S
         let get = |n: &Id| profiles.get(n).ok_or("Select an earlier sketch");
         let body = |n: &Id| bodies.get(n).ok_or("Select an earlier solid");
         let mut source = None;
+        let mut measures = None;
         let mut shape = None;
         let mut spatial = None;
         let mut ruled = None;
@@ -558,6 +566,26 @@ fn build_scene(nodes: &[Node], mut snapshot: Option<&mut drag::Snapshot>) -> R<S
                     }
                 }
                 profiles::skin(&rings)?
+            }
+            Kind::Geometry { geometry } => {
+                if nodes.len() != 1
+                    || id != 1
+                    || !matches!(node.pose.mate, Mate::Free)
+                    || [
+                        node.pose.x,
+                        node.pose.y,
+                        node.pose.z,
+                        node.pose.roll,
+                        node.pose.pitch,
+                        node.pose.yaw,
+                    ] != [0.; 6]
+                {
+                    return Err("Use the geometry origin and axis on a standalone body".into());
+                }
+                let g = geometry.build()?;
+                geometry_step = Some(g.step);
+                measures = Some((g.volume, g.bounds));
+                g.mesh
             }
             Kind::Engraved { profile, height } => solid_asset::engrave(get(profile)?, *height)?,
             Kind::Sector { profile, degrees } => {
@@ -1052,9 +1080,9 @@ fn build_scene(nodes: &[Node], mut snapshot: Option<&mut drag::Snapshot>) -> R<S
                 legacy_blend_refs: picks.legacy,
                 spline_step: patch.is_some(),
                 program,
-                analytic_volume: shape
-                    .as_ref()
-                    .map(kernel::Solid::volume)
+                analytic_volume: measures
+                    .map(|m| m.0)
+                    .or_else(|| shape.as_ref().map(kernel::Solid::volume))
                     .or_else(|| spatial.as_ref().filter(|s| !s.bounded).map(|s| s.volume))
                     .or_else(|| match &patch {
                         Some((spline::Skin::Flow(f), s)) => Some(f.volume(s)),
@@ -1065,7 +1093,7 @@ fn build_scene(nodes: &[Node], mut snapshot: Option<&mut drag::Snapshot>) -> R<S
                 boolean_result,
                 recovered_supports,
                 shape,
-                bounds: bounds(&mesh),
+                bounds: measures.map(|m| m.1).unwrap_or_else(|| bounds(&mesh)),
                 volume: volume(&mesh),
                 mesh,
                 source,
@@ -1111,6 +1139,7 @@ fn build_scene(nodes: &[Node], mut snapshot: Option<&mut drag::Snapshot>) -> R<S
         }
     }
     Ok(Scene {
+        geometry_step,
         bindings,
         paths,
         surfaces,
@@ -1442,6 +1471,9 @@ impl Design {
     /// Export an assembly of solids or a shell-based surface model.
     pub fn step(&self) -> R<String> {
         let scene = build(&self.nodes)?;
+        if let Some(file) = scene.geometry_step {
+            return Ok(file);
+        }
         if !scene.paths.is_empty() {
             if !scene.surfaces.is_empty() || !scene.bodies.is_empty() {
                 return Err("Export spatial curves separately".into());

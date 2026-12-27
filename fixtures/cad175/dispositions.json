@@ -1,13 +1,5 @@
 {
   "native_required": {
-    "geometry": {
-      "create_sphere": "Publish an analytic sphere with its centre and radius. Verify STEP volume and bounds.",
-      "create_cone": "Preserve axis, height and both radii. Test a frustum and a zero-radius apex.",
-      "create_torus": "Preserve major and minor radii and axis. Check the seam and reject unsupported self-intersection.",
-      "shell": "Preserve removed faces and wall thickness. Check cavities and reject collapsed walls.",
-      "draft": "Keep the neutral plane and pull direction. Verify signed face angles and reject inverted walls.",
-      "offset_shape": "Check signed normal distance, joins and shell orientation. Reject self-intersecting offsets."
-    },
     "generators": {
       "gear_benchmark.spur_gear": "Port tooth geometry and coupled joint data. Check tooth count, centre distance, ratio and interference through rotation.",
       "mechanism_benchmarks.hinge": "Rebuild pin, knuckles and stops. Measure retention, angular range and collision at both stops.",

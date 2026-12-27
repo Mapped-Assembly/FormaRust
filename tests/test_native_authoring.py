@@ -112,6 +112,24 @@ class NativeAuthoringTests(unittest.TestCase):
             self.assertEqual(item["sha256"], hashlib.sha256(data).hexdigest())
         return files
 
+    def test_geometry_publication(self) -> None:
+        """Publish every geometry family and reject a self-intersecting revision."""
+        controls = json.loads((ROOT / "fixtures/cad175/geometry.json").read_bytes())
+        spec = {"schema_id": "forma.solid-asset/1", "material": "aluminum",
+                "geometry": {"origin": [1, 2, 3], "axis": [0, 0, 1]}}
+        parent = None
+        for i, (name, operation) in enumerate(controls.items()):
+            spec["geometry"]["operation"] = operation
+            result = self.job(name.replace("_", ""), spec, parent)
+            self.assertEqual(result["asset"]["version"], i)
+            folder = (self.workspace / result["manifest_path"]).parent
+            self.assertEqual(json.loads((folder / "specification.json").read_bytes()), spec)
+            self.assertTrue((folder / "model.step").read_bytes().startswith(b"ISO-10303-21"))
+            parent = result["asset"]
+        spec["geometry"]["operation"] = dict(controls["torus"], minor_radius=8)
+        self.job("invalidtorus", spec, parent, success=False)
+        self.assertFalse((folder.parent / f"v{len(controls)}").exists())
+
     def test_edit_older_pending_pin(self) -> None:
         """Allocate above the highest existing version while preserving the named parent."""
         spec = CASES["plate_v0"]["spec"]

@@ -60,8 +60,8 @@ class MigrationTest(unittest.TestCase):
         """Keep preview and retired exceptions separate from outstanding work."""
         operations = audit.load("operations.json")
         decisions = audit.dispositions(operations, audit.load("dispositions.json"))
-        self.assertEqual(len(decisions), 14)
-        self.assertEqual(sum(row["decision"] == "native_required" for row in decisions.values()), 10)
+        self.assertEqual(len(decisions), 8)
+        self.assertEqual(sum(row["decision"] == "native_required" for row in decisions.values()), 4)
         self.assertEqual(decisions["export_stl"]["decision"], "preview_only")
         self.assertEqual(operations["cad_mujoco.mesh_collision"][:2], ["exact", "physics"])
         self.assertEqual(decisions["local_authoring.execute_model_py"]["decision"], "retire")
@@ -77,7 +77,7 @@ class MigrationTest(unittest.TestCase):
         self.assertTrue(report["audit_passed"], report["errors"])
         self.assertFalse(report["passed"])
         self.assertFalse(report["retirement_ready"])
-        self.assertIn("create_cone", report["review_required"])
+        self.assertIn("cad_generation.hardware_ir", report["review_required"])
         self.assertNotIn("export_stl", report["review_required"])
         self.assertNotIn("kernel.get_native_shape", report["review_required"])
 
@@ -87,16 +87,16 @@ class MigrationTest(unittest.TestCase):
         for fault in ("missing", "duplicate", "exact", "retire", "preview", "blank", "mismatch"):
             policy = audit.load("dispositions.json")
             groups = policy["native_required"]
-            rows = groups["geometry"]
+            rows = groups["generators"]
             if fault == "missing":
-                del rows["create_cone"]
+                del rows["cad_generation.hardware_ir"]
             elif fault == "duplicate":
-                groups["generators"]["create_cone"] = "Also here"
+                groups["geometry"] = {"cad_generation.hardware_ir": "Also here"}
             elif fault == "exact":
                 rows["create_box"] = "Already covered"
             elif fault in ("retire", "preview"):
                 bucket = policy["retire" if fault == "retire" else "preview_only"]
-                bucket["create_cone"] = {"reason": "skip", "migration": rows.pop("create_cone")}
+                bucket["cad_generation.hardware_ir"] = {"reason": "skip", "migration": rows.pop("cad_generation.hardware_ir")}
             elif fault == "blank":
                 policy["retire"]["kernel.get_native_shape"]["migration"] = " "
             else:

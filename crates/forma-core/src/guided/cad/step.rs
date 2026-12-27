@@ -3,6 +3,7 @@
 use super::{cross, sub, BTreeMap, Point, Solid};
 use std::fmt::Write;
 mod curved;
+pub(crate) mod rotary;
 mod wire;
 pub(super) use curved::{
     extrusion, placed_profile, placed_turning, profile, revolve, revolve_with_angle,
