@@ -269,6 +269,9 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
     draw();
     note('Choose inputs and apply ' + kind);
   }
+  function solveGraph(id, { grounded, constraints }) {
+    return { op: 'solve', id, grounded, constraints };
+  }
   function inspect() {
     const area = $('inspector');
     area.replaceChildren();
@@ -358,6 +361,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
             ' mm residual',
         );
         el.id = 'wb-residual';
+        el.dataset.report = JSON.stringify(report);
       }
       const group = element('div', pad);
       function graph() {
@@ -395,6 +399,11 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
           const box = element('details', group);
           box.open = i === 0 || i === f.constraints.length - 1;
           element('summary', box, i + 1 + ' · ' + label(c.kind) + ' · #' + c.a + ' / #' + c.b);
+          if (c.source) element('small', box, c.source);
+          const mate = report?.mates[i];
+          if (mate && !pad.dataset.dirty)
+            element('small', box, 'Committed residual · ' + mate.max_mm.toExponential(2) +
+              ' mm · ' + mate.max_angular_error.toExponential(2) + ' angular');
           const prefix = '/feature/constraints/' + i;
           for (const k of ['kind', 'a', 'b']) field(box, c, k, prefix);
           box.querySelector('select').addEventListener('change', changed);
@@ -935,7 +944,9 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
       operation ? 'Create ' + f.kind : 'Apply & rebuild',
       () => {
         if (![...pad.querySelectorAll('input')].every((e) => e.reportValidity())) return;
-        const cmd = { op: operation ? 'add' : 'replace', node };
+        const cmd = f.kind === 'assembly'
+          ? solveGraph(id, f)
+          : { op: operation ? 'add' : 'replace', node };
         commit(cmd, id, !!operation);
       },
       'accent',
@@ -949,7 +960,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
     if (operation) {
       button(pad, 'Preview shape', () => {
         try {
-          const test = edit({ op: 'add', node }, true);
+          const test = edit(f.kind === 'assembly' ? solveGraph(id, f) : { op: 'add', node }, true);
           view.fit(test.scene);
           draw(test.scene);
           note('Preview only · ' + test.scene.clashes.length + ' overlapping pairs');
@@ -1054,7 +1065,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
         throw Error('Design changed. Request a fresh proposal.');
       const dim = Object.hasOwn(dimensions, response.field) ? dimensions[response.field] : null;
       if (!dim || !Number.isFinite(response.value)) throw Error('Invalid model output');
-      const cmd = extruding
+      let cmd = extruding
         ? {
             op: 'add',
             node: {
@@ -1063,6 +1074,19 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
             },
           }
         : { op: 'set', field: dim.field, value: response.value, id: node.id };
+      if (node.feature.kind === 'assembly') {
+        // Only apply the whitelisted dimension to the committed graph.
+        // Pending inspector changes must never ride along with a proposal.
+        if ($('inspector').querySelector('[data-dirty]'))
+          throw Error('Apply or discard pending assembly changes first.');
+        const feature = structuredClone(current().feature);
+        const path = dim.field.split('/').slice(2);
+        const key = path.pop();
+        const target = path.reduce((obj, part) => obj[part], feature);
+        if (typeof target[key] !== 'number') throw Error('Unknown mate dimension');
+        target[key] = response.value;
+        cmd = solveGraph(node.id, feature);
+      }
       const candidate = edit(cmd, true, rev);
       proposal = cmd;
       $('answer').textContent =

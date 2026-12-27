@@ -1103,6 +1103,12 @@ fn build_scene(nodes: &[Node], mut snapshot: Option<&mut drag::Snapshot>) -> R<S
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "lowercase", deny_unknown_fields)]
 enum Action {
+    // Graph-only proposals cannot replace the generated solids.
+    Solve {
+        id: Id,
+        grounded: Vec<Id>,
+        constraints: Vec<solver::Constraint>,
+    },
     Move {
         #[serde(default)]
         incremental: bool,
@@ -1210,6 +1216,35 @@ impl Design {
         let undo = matches!(action, Action::Undo);
         let redo = matches!(action, Action::Redo);
         match action {
+            Action::Solve {
+                id,
+                grounded,
+                constraints,
+            } => {
+                let feature = Kind::Assembly {
+                    grounded,
+                    constraints,
+                };
+                if let Some(last) = next
+                    .last_mut()
+                    .filter(|n| matches!(n.feature, Kind::Assembly { .. }))
+                {
+                    if last.id != id {
+                        return Err("Assembly ID mismatch".into());
+                    }
+                    last.feature = feature;
+                } else {
+                    next.push(Node {
+                        id,
+                        feature,
+                        pose: Pose::default(),
+                        name: String::new(),
+                        material: String::new(),
+                        finish: None,
+                        step_assembly: None,
+                    });
+                }
+            }
             Action::Finish { id, recipe } => next[find(id)?].finish = Some(recipe),
             Action::ClearFinish { id } => next[find(id)?].finish = None,
             Action::Add { node } => {
