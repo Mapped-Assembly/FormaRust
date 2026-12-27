@@ -567,7 +567,7 @@ pub fn constrain(motion: Motion, index: usize, action: &mut Value) {
             .as_object_mut()
             .unwrap()
             .remove("suggested_cut");
-        action["instructions"]=json!("Use solid stock. Copy the mounting face from the source, defaulting to the parent top. Omit unrequested offsets and turns.");
+        action["instructions"]=json!("Use solid stock. Copy the mounting face from the source, defaulting to the parent top. Omit unrequested offsets and turns. Where allowed, use roll_deg for signed degrees about the outward parent normal. Never combine it with quarter_turns.");
     }
 }
 

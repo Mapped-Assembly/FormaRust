@@ -1,10 +1,12 @@
-//! Incremental rigid face mates over the 24 proper orthogonal orientations.
+//! Incremental rigid face mates in continuous 3D.
 //! Each component is solved against all its parents and all occupied material.
 mod axes;
 use super::profile::{Profile, Request};
 pub(crate) use axes::Axis;
 mod geometry;
+mod oriented;
 mod pattern;
+use crate::workbench::{fit_faces, FaceMate};
 mod rotary;
 use super::{cross, step, sub, Component, Point, Run};
 use geometry::{Block, Feature, Kind, Shape};
@@ -77,6 +79,8 @@ struct Mate {
     offset_mm: [f64; 2],
     #[serde(default)]
     quarter_turns: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    roll_deg: Option<f64>,
 }
 
 #[derive(Deserialize)]
@@ -131,13 +135,26 @@ impl Mate {
         )
     }
 
-    // Opposing normals remove two rotational degrees of freedom. Align the
-    // in-plane axes with a quarter turn and solve translation at the anchor.
-    fn solve(&self, parent: &Body, dims: Point, turn: u8) -> Pose {
-        let (anchor, n, mut tangent) = self.target(parent);
-        for _ in 0..turn {
-            tangent = cross(n, tangent)
-        }
+    fn roll(&self) -> Option<f64> {
+        self.roll_deg
+            .map(|v| v.rem_euclid(360.))
+            .or_else(|| self.quarter_turns.map(|q| 90. * f64::from(q)))
+    }
+
+    // Exact one-support seed. Preserve axial coordinates for legacy turns.
+    fn solve(&self, parent: &Body, dims: Point, degrees: f64) -> Pose {
+        let (anchor, n, u) = self.target(parent);
+        let v = cross(n, u);
+        let tangent = match degrees {
+            0. => u,
+            90. => v,
+            180. => scale(u, -1.),
+            270. => scale(v, -1.),
+            _ => {
+                let (s, c) = degrees.to_radians().sin_cos();
+                add(scale(u, c), scale(v, s))
+            }
+        };
         let a = self.child_face.normal();
         let b = self.child_face.tangent();
         let c = cross(a, b);
@@ -155,46 +172,20 @@ impl Mate {
 
     fn contact(&self, parent: &Body, child: &Body, min_width: f64) -> Result<f64, String> {
         let (anchor, n, _) = self.target(parent);
-        if child.pose.vector(self.child_face.normal()) != scale(n, -1.)
+        if add(child.pose.vector(self.child_face.normal()), n)
+            .iter()
+            .any(|v| !v.is_finite() || v.abs() > 1e-8)
             || sub(child.pose.point(self.child_face.center(child.dims)), anchor)
                 .iter()
                 .any(|v| !v.is_finite() || v.abs() > EPS)
         {
             return Err("Contradictory face normals or anchors".into());
         }
-        if let Some(turn) = self.quarter_turns {
-            if turn > 3 || self.solve(parent, child.dims, turn).axes != child.pose.axes {
-                return Err("Incompatible quarter turn".into());
-            }
-        }
-        let axis = n.iter().position(|v| *v != 0.).unwrap();
-        let tangent = child.pose.vector(self.child_face.tangent());
-        let width_axis = tangent.iter().position(|v| *v != 0.).unwrap();
-        let mut span = (f64::INFINITY, f64::NEG_INFINITY);
-        let mut area = 0.;
-        for a in &parent.cells {
-            for b in &child.cells {
-                let (p, q) = if n[axis] > 0. {
-                    (a.hi[axis], b.lo[axis])
-                } else {
-                    (a.lo[axis], b.hi[axis])
-                };
-                if (p - anchor[axis]).abs() > EPS || (q - anchor[axis]).abs() > EPS {
-                    continue;
-                }
-                let overlap = a.overlap(*b);
-                let patch = overlap[(axis + 1) % 3].max(0.) * overlap[(axis + 2) % 3].max(0.);
-                if patch > 0. {
-                    area += patch;
-                    span.0 = span.0.min(a.lo[width_axis].max(b.lo[width_axis]));
-                    span.1 = span.1.max(a.hi[width_axis].min(b.hi[width_axis]));
-                }
-            }
-        }
+        let (area, span) = self.patch(parent, child);
         if !area.is_finite() || area <= EPS * EPS {
             return Err("No solid contact at the specified face offset".into());
         }
-        if span.1 - span.0 + EPS < min_width {
+        if span + EPS < min_width {
             return Err("Contact span falls short of the accepted mounting width".into());
         }
         Ok(area)
@@ -288,7 +279,7 @@ impl Assembly {
             face.clone()
         };
         let mate = json!({"type":"object","properties":{"parent_face":face,"child_face":child_face,
-            "offset_mm":offset,"quarter_turns":{"type":"integer","minimum":0,"maximum":3}},
+            "offset_mm":offset,"roll_deg":{"type":"number"},"quarter_turns":{"type":"integer","minimum":0,"maximum":3}},
             "required":["parent_face"],"additionalProperties":false});
         let mates: BTreeMap<_, _> = p.supports.iter().map(|id| (id, &mate)).collect();
         let number = json!({"type":"number","exclusiveMinimum":0});
@@ -342,7 +333,7 @@ impl Assembly {
         }
         Some(
             json!({"task_id":format!("feature/{}",p.id),"kind":"solve_component",
-            "instructions":"Describe this component only. Output one mate per support. Copy the parent face from the source. Default to child_face bottom. Omit offsets and turns unless requested. For a solid use features: []. Otherwise use the suggested_cut dimensions for a single centered opening or pocket unless specified. Stock dimensions are not cut dimensions. For a grid, choose one repeated tool sized to a single cell. Omit depth for a through opening.",
+            "instructions":"Describe this component only. Output one mate per support. Copy the parent face from the source. Default to child_face bottom. Use roll_deg for signed rotation about the outward parent normal in degrees. Omit offsets and rotation unless requested. Never combine roll_deg and quarter_turns. For a solid use features: []. Otherwise use the suggested_cut dimensions for a single centered opening or pocket unless specified. Stock dimensions are not cut dimensions. For a grid, choose one repeated tool sized to a single cell. Omit depth for a through opening.",
             "inputs":inputs,"response_schema":schema}),
         )
     }
@@ -353,14 +344,9 @@ impl Assembly {
         shape: Shape,
         curved: Option<Profile>,
         mates: &BTreeMap<String, Mate>,
-        turn: u8,
+        pose: Pose,
     ) -> Result<(Body, BTreeMap<String, f64>), String> {
         let parent = |id: &str| self.parts.iter().position(|p| p.id == id).unwrap();
-        let pose = if let Some(id) = part.supports.first() {
-            mates[id].solve(&self.bodies[parent(id)], part.dimensions_mm, turn)
-        } else {
-            IDENTITY
-        };
         let cells = shape.cells.iter().map(|c| c.world(pose)).collect();
         let body = Body {
             curved,
@@ -399,12 +385,7 @@ impl Assembly {
             contacts.insert(id.clone(), bound);
         }
         for (i, other) in self.bodies.iter().enumerate() {
-            if body.cells.iter().any(|a| {
-                other
-                    .cells
-                    .iter()
-                    .any(|b| a.overlap(*b).iter().all(|v| *v > EPS))
-            }) {
+            if body.interferes(other) {
                 return Err(format!("Interference with {}", self.parts[i].id));
             }
         }
@@ -482,17 +463,76 @@ impl Assembly {
         {
             return Err("quarter_turns must be 0, 1, 2 or 3".into());
         }
+        if mates
+            .values()
+            .any(|m| m.roll_deg.is_some() && m.quarter_turns.is_some())
+        {
+            return Err("Specify only one of roll_deg or quarter_turns".into());
+        }
+        let shape = Shape::build(part.dimensions_mm, &features)?;
+        let supports: Vec<_> = mates
+            .iter()
+            .map(|(id, m)| {
+                let parent = &self.bodies[self.parts.iter().position(|p| p.id == *id).unwrap()];
+                (id, m, parent)
+            })
+            .collect();
+        let graph: Vec<_> = supports
+            .iter()
+            .map(|(id, m, b)| FaceMate {
+                support: id,
+                anchor: m.target(b).0,
+                axes: b.pose.axes,
+                normal: m.parent_face.normal(),
+                child_point: m.child_face.center(part.dimensions_mm),
+                child_inward: scale(m.child_face.normal(), -1.),
+                roll_deg: m.roll(),
+            })
+            .collect();
+        // A locked mate determines the whole frame, regardless of support order.
+        // Otherwise solve distinct face directions together. Parallel contacts
+        // leave one twist free, so refine that circle for material clearance.
+        let seed = supports
+            .iter()
+            .find(|(_, m, _)| m.roll().is_some())
+            .or(supports.first());
+        let free = seed.is_some_and(|(_, m, _)| {
+            m.roll().is_none()
+                && supports.iter().all(|(_, other, _)| {
+                    cross(m.child_face.normal(), other.child_face.normal()) == [0.; 3]
+                })
+        });
+        let attempts: u32 =
+            if free && curved.is_none() && supports.iter().all(|(_, _, b)| b.curved.is_none()) {
+                256
+            } else if seed.is_some_and(|(_, m, _)| m.roll().is_none()) {
+                4
+            } else {
+                1
+            };
         let mut failure = String::new();
-        for turn in 0..4 {
-            if let Some(id) = part.supports.first() {
-                if mates[id].quarter_turns.is_some_and(|v| v != turn) {
-                    continue;
+        for i in 0..attempts {
+            let pose = if let Some((_, m, b)) = seed {
+                let angle = match i {
+                    0..=3 => 90. * f64::from(i),
+                    _ => {
+                        let count = 1 << i.ilog2();
+                        360. * (f64::from(i - count) + 0.5) / f64::from(count)
+                    }
+                };
+                let initial = m.solve(b, part.dimensions_mm, m.roll().unwrap_or(angle));
+                match fit_faces(initial.origin_mm, initial.axes, &graph) {
+                    Ok((origin_mm, axes)) => Pose { origin_mm, axes },
+                    Err(e) if free => return Err(e),
+                    Err(e) => {
+                        failure = e;
+                        continue;
+                    }
                 }
-            } else if turn != 0 {
-                break;
-            }
-            let shape = Shape::build(part.dimensions_mm, &features)?;
-            match self.candidate(part, shape, curved.clone(), &mates, turn) {
+            } else {
+                IDENTITY
+            };
+            match self.candidate(part, shape.clone(), curved.clone(), &mates, pose) {
                 Ok((body, contacts)) => {
                     let mut record = json!({"component":part,"features":features,"mates":mates,"pose":body.pose,"contact_area_mm2":contacts,
                         "volume_mm3":body.shape.volume,"requires_review":true});
@@ -559,6 +599,134 @@ mod tests {
     }
     fn plain(mates: Value) -> Value {
         json!({"mates":mates,"features":[]})
+    }
+
+    #[test]
+    fn continuous_roll_chains_on_a_side_and_keeps_cut_material() {
+        let mut a = scene(vec![
+            part("base", [100., 100., 20.], &[]),
+            part("block", [40., 30., 40.], &["base"]),
+            part("lug", [12., 8., 3.], &["block"]),
+        ]);
+        a.accept(&plain(json!({}))).unwrap();
+        assert_eq!(
+            a.pending().unwrap()["response_schema"]["properties"]["mates"]["properties"]["base"]
+                ["properties"]["roll_deg"]["type"],
+            "number"
+        );
+        assert!(a
+            .accept(&plain(
+                json!({"base":{"parent_face":"top","quarter_turns":1,"roll_deg":31.25}})
+            ))
+            .is_err());
+        let mounted=a.accept(&json!({"mates":{"base":{"parent_face":"top","roll_deg":31.25}},"features":[{"kind":"through","width_mm":10,"height_mm":10}]})).unwrap();
+        assert!((mounted["contact_area_mm2"]["base"].as_f64().unwrap() - 1100.).abs() < EPS);
+        let lug = a
+            .accept(&plain(
+                json!({"block":{"parent_face":"right","roll_deg":-23.75}}),
+            ))
+            .unwrap();
+        let (s, c) = 31.25_f64.to_radians().sin_cos();
+        let (t, r) = (-23.75_f64).to_radians().sin_cos();
+        let expected = [[-s * r, c * r, t], [s * t, -c * t, r], [c, s, 0.]];
+        let pose = a.bodies[2].pose;
+        for (actual, want) in pose
+            .axes
+            .into_iter()
+            .flatten()
+            .zip(expected.into_iter().flatten())
+        {
+            assert!((actual - want).abs() < 1e-12);
+        }
+        assert!((lug["contact_area_mm2"]["block"].as_f64().unwrap() - 96.).abs() < EPS);
+        let (xml, report) = a.rotary_model().unwrap();
+        assert!(xml.contains("xyaxes="));
+        assert_eq!(report["parts"][2]["volume_mm3"], 288.);
+        let files = (0..3).map(|i| a.step(i).unwrap()).collect::<Vec<_>>();
+        let step = a.assemble(&files).unwrap();
+        assert!(step.contains(&format!("{c:.16E}")) || step.contains(&format!("{s:.16E}")));
+    }
+
+    #[test]
+    fn free_roll_clears_posts_only_off_axis() {
+        let mut a = scene(vec![
+            part("base", [100., 100., 5.], &[]),
+            part("east", [4., 4., 10.], &["base"]),
+            part("north", [4., 4., 10.], &["base"]),
+            part("bar", [40., 4., 6.], &["base"]),
+        ]);
+        a.accept(&plain(json!({}))).unwrap();
+        for offset in [[12, 0], [0, 12]] {
+            a.accept(&plain(
+                json!({"base":{"parent_face":"top","offset_mm":offset}}),
+            ))
+            .unwrap();
+        }
+        for angle in [0., 5., 90., 180., 270.] {
+            assert!(a
+                .accept(&plain(
+                    json!({"base":{"parent_face":"top","roll_deg":angle}})
+                ))
+                .unwrap_err()
+                .contains("Interference"));
+        }
+        a.accept(&plain(json!({"base":{"parent_face":"top"}})))
+            .unwrap();
+        assert!((a.bodies[3].pose.axes[0][0] - std::f64::consts::FRAC_1_SQRT_2).abs() < 1e-12);
+    }
+
+    #[test]
+    fn two_unlocked_faces_determine_a_non_cardinal_angle() {
+        let (s, c) = 27.345_f64.to_radians().sin_cos();
+        for parents in [["base", "wall"], ["wall", "base"]] {
+            let mut a = scene(vec![
+                part("base", [100., 100., 5.], &[]),
+                part("wall", [10., 30., 10.], &["base"]),
+                part("block", [20., 10., 10.], &parents),
+            ]);
+            a.accept(&plain(json!({}))).unwrap();
+            a.accept(&plain(json!({"base":{"parent_face":"top",
+                "offset_mm":[15.*c,15.*s],"roll_deg":27.345}})))
+                .unwrap();
+            let result = a
+                .accept(&plain(json!({
+                    "base":{"parent_face":"top"},
+                    "wall":{"parent_face":"left","child_face":"right"}
+                })))
+                .unwrap();
+            let axis = a.bodies[2].pose.axes[0];
+            assert!((axis[0] - c).abs() < 1e-8 && (axis[1] - s).abs() < 1e-8);
+            assert!((result["contact_area_mm2"]["wall"].as_f64().unwrap() - 100.).abs() < 1e-4);
+        }
+    }
+
+    #[test]
+    fn secondary_support_drives_roll_and_conflicts_are_atomic() {
+        let mut a = scene(vec![
+            part("root", [120., 100., 5.], &[]),
+            part("a", [10., 10., 10.], &["root"]),
+            part("b", [10., 10., 10.], &["root"]),
+            part("bar", [60., 40., 4.], &["a", "b"]),
+        ]);
+        a.accept(&plain(json!({}))).unwrap();
+        for x in [-15, 15] {
+            a.accept(&plain(
+                json!({"root":{"parent_face":"top","offset_mm":[x,0]}}),
+            ))
+            .unwrap();
+        }
+        let previous = a.step(2).unwrap();
+        let mut proposal = plain(
+            json!({"a":{"parent_face":"top","offset_mm":[15,0],"roll_deg":-14.5},"b":{"parent_face":"top","offset_mm":[-15,0],"roll_deg":14.5}}),
+        );
+        assert!(a.accept(&proposal).unwrap_err().contains("Contradictory"));
+        assert_eq!(previous, a.step(2).unwrap());
+        proposal["mates"]["a"]
+            .as_object_mut()
+            .unwrap()
+            .remove("roll_deg");
+        a.accept(&proposal).unwrap();
+        assert!((a.bodies[3].pose.axes[0][1] - 14.5_f64.to_radians().sin()).abs() < 1e-12);
     }
 
     #[test]
@@ -692,9 +860,14 @@ mod tests {
                 child_face: Face::Bottom,
                 offset_mm: [0.; 2],
                 quarter_turns: None,
+                roll_deg: None,
             };
             for turn in 0..4 {
-                let pose = mate.solve(&a.bodies[0], a.parts[1].dimensions_mm, turn);
+                let pose = mate.solve(
+                    &a.bodies[0],
+                    a.parts[1].dimensions_mm,
+                    90. * f64::from(turn),
+                );
                 assert_eq!(cross(pose.axes[0], pose.axes[1]), pose.axes[2]);
                 assert!(!rotations.contains(&pose.axes));
                 rotations.push(pose.axes);

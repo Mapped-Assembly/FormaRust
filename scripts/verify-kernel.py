@@ -496,6 +496,26 @@ def exercise(p: Page, out: Path, assembly_only: bool = False) -> dict[str, Any]:
         interface_steps.append(dict(name=name, center=center))
 
     check_pin('pin-initial', 3, 5)
+    # Drag the actual pin in top view. Its seed must move, while the bore and
+    # shoulder keep the solved centre fixed and leave only spin unconstrained.
+    click('move')
+    click('top')
+    click('fit')
+    box = p.locator('#wb-ink').bounding_box()
+    assert box is not None
+    scale = min(box['width'], box['height']) * 0.86 / math.hypot(32, 24, 16)
+    x = box['x'] + box['width']/2 + 3*scale
+    y = box['y'] + box['height']/2 - 2*scale
+    p.mouse.move(x, y)
+    p.mouse.down()
+    p.mouse.move(x + 5*scale, y, steps=4)
+    p.mouse.up()
+    dragged = json.loads(download('save', 'pin-drag.forma.json').read_bytes())
+    seed = next(n for n in dragged['nodes'] if n['id'] == 7)['pose']
+    assert seed['x'] == 6, seed
+    p.click('#wb-tree [data-id="8"]')
+    expect(residual).to_contain_text('1 DOF')
+    check_pin('pin-drag', 3, 5)
     p.click('#wb-tree [data-id="3"]')
     p.fill('[data-field="/feature/x"]', '-4')
     click('apply')

@@ -679,3 +679,59 @@ fn isolate(seed: &BTreeMap<Id, Frame>, ids: &[Id], c: &[Constraint], failure: Fa
         failure.mm, failure.ang
     )
 }
+
+/// A grounded support frame at its offset anchor, and a local child face.
+/// Stock face tangents use the same convention as the revolute coordinate.
+pub(crate) struct FaceMate<'a> {
+    pub support: &'a str,
+    pub anchor: P,
+    pub axes: [P; 3],
+    pub normal: P,
+    pub child_point: P,
+    pub child_inward: P,
+    pub roll_deg: Option<f64>,
+}
+
+/// Fit only the pending child. Accepted support frames remain immutable.
+pub(crate) fn fit_faces(origin: P, axes: [P; 3], mates: &[FaceMate<'_>]) -> R<(P, [P; 3])> {
+    let mut frames = BTreeMap::from([(0, Frame { p: origin, r: axes })]);
+    let mut constraints = Vec::new();
+    for (i, m) in mates.iter().enumerate() {
+        let a = i as Id + 1;
+        frames.insert(
+            a,
+            Frame {
+                p: m.anchor,
+                r: m.axes,
+            },
+        );
+        constraints.push(Constraint {
+            kind: Relation::Revolute,
+            a,
+            b: 0,
+            p: [0.; 3],
+            q: m.child_point,
+            u: m.normal,
+            v: m.child_inward,
+            drive: m.roll_deg.map(wrap),
+            limits: None,
+            source: Some(m.support.into()),
+            ref_a: Reference::Datum,
+            ref_b: Reference::Datum,
+            value: 0.,
+        });
+    }
+    let solution = fit(&frames, &[0], &constraints).map_err(|e| {
+        let ids = e
+            .residuals
+            .iter()
+            .map(|i| mates[*i - 1].support)
+            .collect::<Vec<_>>();
+        format!(
+            "Contradictory face mates on {ids:?} ({:.3e} mm, {:.3e} rad)",
+            e.mm, e.ang
+        )
+    })?;
+    let f = solution.frames[&0];
+    Ok((f.p, f.r))
+}

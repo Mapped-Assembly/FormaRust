@@ -177,9 +177,9 @@ impl Assembly {
                 continue;
             }
             let mut volume = 0.;
-            for (j, cell) in body.cells.iter().enumerate() {
+            for (j, cell) in body.shape.cells.iter().enumerate() {
                 let size = sub(cell.hi, cell.lo);
-                let center = super::add(cell.lo, scale(size, 0.5));
+                let center = body.pose.point(super::add(cell.lo, scale(size, 0.5)));
                 let v = size.iter().product::<f64>();
                 if !v.is_finite() || v <= 0. {
                     return Err("Degenerate CAD cell".into());
@@ -189,8 +189,15 @@ impl Assembly {
                 mass += m;
                 moment = super::add(moment, scale(center, m));
                 let [x, y, _] = scale(sub(center, pivot), 0.001);
-                let [w, h, _] = scale(size, 0.001);
-                let iz = m * (x * x + y * y + (w * w + h * h) / 12.);
+                // Project each local box axis into the plane normal to the spindle.
+                let radial = body
+                    .pose
+                    .axes
+                    .iter()
+                    .zip(scale(size, 0.001))
+                    .map(|(axis, d)| d * d * (axis[0] * axis[0] + axis[1] * axis[1]))
+                    .sum::<f64>();
+                let iz = m * (x * x + y * y + radial / 12.);
                 inertia += iz;
                 for axis in axes.iter_mut().take(i) {
                     axis.carry(m, iz)
@@ -205,8 +212,8 @@ impl Assembly {
                 } else {
                     ""
                 };
-                write!(xml,r#"<geom name="cell_{i}_{j}" type="box" pos="{}" size="{}" density="{density}"{filter} rgba="{rgb} 1"/>"#,
-                       xyz(scale(sub(center,origin),0.001)),xyz(scale(size,0.0005))).unwrap();
+                write!(xml,r#"<geom name="cell_{i}_{j}" type="box" pos="{}" size="{}" xyaxes="{} {}" density="{density}"{filter} rgba="{rgb} 1"/>"#,
+                       xyz(scale(sub(center,origin),0.001)),xyz(scale(size,0.0005)),xyz(body.pose.axes[0]),xyz(body.pose.axes[1])).unwrap();
             }
             if (body.shape.volume - volume).abs() > body.shape.volume * 1e-8 {
                 return Err("CAD cell and shell volumes disagree".into());
