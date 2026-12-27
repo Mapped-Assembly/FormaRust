@@ -6,6 +6,7 @@ mod contact;
 pub(in crate::workbench) use contact::seeds;
 mod section;
 mod trace;
+pub(in crate::workbench) use trace::composite;
 pub(crate) mod window;
 
 const TOL: f64 = 1e-6;

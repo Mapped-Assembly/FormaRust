@@ -7,6 +7,9 @@ on:
       - .github/workflows/step-assemblies.yml
       - crates/forma-core/src/workbench/kernel/read.rs
       - crates/forma-core/src/workbench/kernel/read/**
+      - crates/forma-core/src/workbench/spline/intersection/trace.rs
+      - bindings/studio/workbench/index.js
+      - bindings/studio/workbench/layout.html
       - fixtures/step179/**
       - scripts/verify-kernel.py
 

@@ -112,6 +112,44 @@ shell count and the same 1e-6 absolute tolerances as above.
   a rectangular straight rim. Re-export may encode unit weights.
   Arbitrary trimmed spline networks remain outside this profile.
 
+## Geometric properties on solid import
+
+`Design::import_step` returns `step_properties.solids` alongside the candidate
+nodes. In Studio, use **STEP properties ↓** after a successful solid import.
+Each report row identifies one imported node and gives these values.
+
+| Field | Meaning |
+| --- | --- |
+| `volume_mm3` | Material volume after subtracting holes and voids |
+| `centroid_mm` | Uniform-density centroid in world coordinates |
+| `inertia_mm5` | Geometric inertia about that centroid, expressed in world axes, ordered xx, yy, zz, xy, xz, yz |
+
+Off-diagonal entries use the inertia tensor sign convention, for example
+−∫(x−cx)(y−cy) dV. To obtain kg·m², multiply by a uniform density in kg/m³
+and by 10⁻¹⁵. No material is assumed. These measurements are per instance.
+No aggregate assembly properties or corrections for inter-part overlap are
+implied. The report is transient. Rejected loads leave it intact, and
+successful edits clear it. Loading saved JSON cannot supply a trusted report.
+
+Rust integrates signed line and arc boundaries through each layer, including
+internal loops, and checks the resulting volume against sectional area.
+For spline roofs it integrates vertical columns using the surface Jacobian
+on each nonempty knot rectangle. The composite eight-point Gauss rule doubles
+subdivisions from one to sixteen per axis. All ten raw moments must converge
+within 1e-9 times the larger of one and the absolute estimates. There is a
+limit of one million roof evaluations per import. Invalid or unconverged
+properties reject the candidate. Centering precedes the world rotation,
+so the inertia excludes the occurrence translation. Display tessellation
+and the separate dynamics mass calculation are unchanged.
+
+Native tests and the offline browser compare against `moments.json` for all
+ten solids. Within each fixture centroid X uniquely orders the instances.
+Volume and centroid tolerances are 1e-6 mm³ and 1e-6 mm. The tolerance per
+inertia component is 1e-6 mm⁵ plus 1e-8 times its absolute reference value.
+The browser verifies both the first import and the reopened STEP, checks the
+retained report byte for byte after a failed import, and checks invalidation
+after a successful placement edit.
+
 ## Reproduce from the repository root
 
 Run the native tests and build standalone Studio with the repository's
@@ -128,3 +166,14 @@ python -m venv .reference
 
 Use a fresh output directory for each run. The workflow archives the STEP
 downloads, screenshot and per-solid measurements in `results.json`.
+
+
+To regenerate the independent reference for review, run the following after
+installing the comparison environment above. The generator uses OCCT
+Gauss–Kronrod integration with centroid and inertia enabled. CI reads the
+pinned JSON and never overwrites it.
+
+```sh
+.reference/bin/python scripts/reference-step-moments.py > target/step179-reference.json
+diff -u fixtures/step179/moments.json target/step179-reference.json
+```

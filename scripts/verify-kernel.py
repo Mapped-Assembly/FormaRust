@@ -88,6 +88,21 @@ def check_instances(path: Path, expected: list[tuple[float, float, float]],
     return results
 
 
+def check_properties(path: Path, reference: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Compare a downloaded Rust report with the pinned independent unit-density tensors."""
+    data = json.loads(path.read_bytes())
+    assert data['frame'] == 'world' and data['inertia_about'] == 'centroid'
+    assert data['components'] == ['xx', 'yy', 'zz', 'xy', 'xz', 'yz']
+    solids = sorted(data['solids'], key=lambda body: body['centroid_mm'][0])
+    assert sorted(body['id'] for body in solids) == list(range(1, len(reference)+1))
+    for got, want in zip(solids, reference, strict=True):
+        assert abs(got['volume_mm3'] - want['volume_mm3']) < 1e-6, got
+        assert math.dist(got['centroid_mm'], want['centroid_mm']) < 1e-6, got
+        for a, b in zip(got['inertia_mm5'], want['inertia_mm5'], strict=True):
+            assert abs(a-b) < 1e-6 + 1e-8*abs(b), (path, a, b)
+    return solids
+
+
 def exercise(p: Page, out: Path, assembly_only: bool = False) -> dict[str, Any]:
     """Drive only workbench UI controls in an offline, fresh browser context."""
     def click(name: str) -> None:
@@ -124,12 +139,17 @@ def exercise(p: Page, out: Path, assembly_only: bool = False) -> dict[str, Any]:
     p.wait_for_selector('#wb-ink')
     assert p.evaluate('!navigator.onLine')
 
+    fixtures = Path(__file__).resolve().parents[1]/'fixtures/step179'
+    reference = json.loads((fixtures/'moments.json').read_bytes())
+
     def exchange(name: str, expected: list[tuple[float, float, float]], volume: float,
                  old: str, new: str, error: str, shells: int = 1) -> dict[str, Any]:
         """Open, export, reject a malformed variant atomically, then reopen the export."""
-        fixture = Path(__file__).resolve().parents[1]/'fixtures/step179'/f'{name}.step'
+        fixture = fixtures/f'{name}.step'
         results = dict(source=check_instances(fixture, expected, volume, shells))
         load(fixture, len(expected))
+        report = download('properties', f'{name}-properties.json')
+        results['rust_import'] = check_properties(report, reference[fixture.name])
         exported = download('step', f'{name}-export.step')
         results['export'] = check_instances(exported, expected, volume, shells)
         invalid = out/f'{name}-invalid.step'
@@ -139,7 +159,10 @@ def exercise(p: Page, out: Path, assembly_only: bool = False) -> dict[str, Any]:
         p.set_input_files('#wb-file', invalid)
         expect(p.locator('#wb-status.bad')).to_contain_text(error)
         assert download('step', f'{name}-retained.step').read_bytes() == exported.read_bytes()
+        assert download('properties', f'{name}-retained.json').read_bytes() == report.read_bytes()
         load(exported, len(expected))
+        results['rust_reopen'] = check_properties(
+            download('properties', f'{name}-reopened.json'), reference[fixture.name])
         results['reopened'] = check_instances(download('step', f'{name}-reopened.step'), expected, volume, shells)
         return results
 
@@ -163,6 +186,11 @@ def exercise(p: Page, out: Path, assembly_only: bool = False) -> dict[str, Any]:
     height = 3 + 911/300
     roofs = exchange('roof', [(10, 16, height), (50, 13-height, 9)], 1440,
                      '#182,.T.', '#182,.F.', 'Unsupported orientation for spline roof')
+    p.click('#wb-placement summary')
+    p.fill('[data-field="/pose/x"]', '75')
+    click('apply')
+    assert not p.locator('#wb-status.bad').count(), p.inner_text('#wb-status')
+    expect(p.locator('#wb-properties')).to_be_hidden()
     exchange_results = dict(nested=nested, pins=pins, slot=slot, hollow=hollow, roofs=roofs)
     if assembly_only:
         return exchange_results
