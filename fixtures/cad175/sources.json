@@ -1,0 +1,126 @@
+{
+  "pins": {
+    "OpenCAD": {
+      "commit": "656fce271cdaff9967e80a751b7ad9332014ad70",
+      "files": {
+        "pyproject.toml": "5c061a2af427e009d6ee6cc51bb319fc04dbc72e6a299260215081497b8b3a6d",
+        "packages/opencad/src/opencad/kernel/operations/registry.py": "a6f2ee12be69de24de3b2413cd73e008480dda485100f6dd8635eae4687fdf32",
+        "packages/opencad/src/opencad/kernel/operations/handlers.py": "ab2aeda2600fd3ea563b478f001d6ab4d9ad4c720c849c2203aa11af8368c172",
+        "packages/opencad/tests/kernel/test_operations.py": "81cbc2a26f7d2443340bf4f046dfea5cb9a3bdb78385a31456e9c462027f1657"
+      }
+    },
+    "OpenForma": {
+      "commit": "26666335db42d6e5e7db6eb48f1e1bb6f542c906",
+      "files": {
+        "pyproject.toml": "ca61b3bcf18e3a73d9c50b8cc4823f47b6c93f2785fa49e0716b5120c44c32f0",
+        "tests/assets/fixtures/table.json": "9d3219f70258423109ad15e185228819c32826d7426e5f01c2c26ed0f224bca1",
+        "forma_core/assets/local_authoring.py": "863223b168c9d4f85f341cb4aa873c1393c1db8c3eddad4379ab138f9c710875",
+        "forma_core/assets/validation.py": "74318e2e69aaea0ce3dcabf428ab400d224237bde2c9f95c191764c67a1d6def",
+        "forma_core/control/cad_mujoco.py": "81b395d3b424241bb199ab1c0422d50cf1c28630bb049e515b2de1b66a34c0df",
+        "forma_core/control/package.py": "629ff45aeeb1528fbad2625af9906db66a0dd1eaa04497b81fb2af88704d68bc",
+        "forma_core/control/readiness.py": "465831dc76fb90f3ecdc4eb09d85c2e3bf0231f56580d0516c519e0d420bc796",
+        "forma_core/geometry_bindings/cad_adapter.py": "a039a74d21425c409f841639a225edc84f1c7a39dbc85cf43e0bdd125f99855d",
+        "forma_core/mechanics/solid_cad.py": "be949f8f12eff575c3b17c98f7348c24965648ee82e1e38b38d5605a44c88bf2",
+        "forma_core/mechanics/gear_benchmark.py": "350d894a6f0686b47663b40714f94be86ab8f7ca7a8b76749d339626ce3c10c0",
+        "forma_core/mechanics/mechanism_benchmarks.py": "25a29c8780a9c93bda780ded2660f2f209e5ac927edfce3ab322a33a08662932",
+        "forma_core/workspaces/projects/cad_generation.py": "9c895d910d1374acf6536a1cccb4c4133e943455bfa1a02a83d2b6bda09bfaea"
+      },
+      "author_solid_asset_parameters": [
+        "specification",
+        "workspace",
+        "asset_id",
+        "base_version",
+        "provenance"
+      ]
+    }
+  },
+  "registry": [
+    "create_box",
+    "create_cylinder",
+    "create_sphere",
+    "create_cone",
+    "create_torus",
+    "translate",
+    "boolean_union",
+    "boolean_cut",
+    "boolean_intersection",
+    "fillet_edges",
+    "chamfer_edges",
+    "shell",
+    "draft",
+    "offset_shape",
+    "create_sketch",
+    "extrude",
+    "revolve",
+    "sweep",
+    "loft",
+    "linear_pattern",
+    "circular_pattern",
+    "mirror",
+    "import_step",
+    "export_step",
+    "import_stl",
+    "export_stl",
+    "create_assembly_mate",
+    "delete_assembly_mate",
+    "list_assembly_mates",
+    "create_kinematic_joint",
+    "delete_kinematic_joint",
+    "list_kinematic_joints",
+    "evaluate_kinematic_joint",
+    "evaluate_kinematic_assembly"
+  ],
+  "consumers": {
+    "kernel": [
+      "tessellate",
+      "get_topology",
+      "get_native_shape",
+      "select_subshapes"
+    ],
+    "solid_cad": [
+      "rect_extrude",
+      "circle_extrude",
+      "axis_labels",
+      "operations_33_to_128"
+    ],
+    "local_authoring": [
+      "bounds",
+      "volume",
+      "solid_count",
+      "save_tree_json",
+      "edit_geometry",
+      "execute_model_py",
+      "reimport_compound",
+      "publish_version",
+      "inspect_version"
+    ],
+    "validation": [
+      "inspect_step"
+    ],
+    "cad_adapter": [
+      "inspect_single_step_body"
+    ],
+    "package": [
+      "import_opencad_identity"
+    ],
+    "cad_mujoco": [
+      "deserialize_assembly_tree",
+      "convexity",
+      "interference",
+      "mesh_collision",
+      "joint_frames",
+      "build_package"
+    ],
+    "gear_benchmark": [
+      "spur_gear"
+    ],
+    "mechanism_benchmarks": [
+      "hinge",
+      "flexure"
+    ],
+    "cad_generation": [
+      "hardware_ir"
+    ]
+  },
+  "case_sha256": "64ee3f85a9f0deba650ed5498ded85ee1a96b3f6876038d439fecffb46bbb497"
+}

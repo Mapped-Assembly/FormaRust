@@ -53,3 +53,5 @@ operations. Kernel tolerances, preview precision and topology limits can
 reject smaller programs. There is no automatic fallback to a legacy kernel.
 STEP validation here covers sectional topology at export. It does not
 replace an independent STEP reader or certify an STL for fabrication.
+
+See the [production CAD migration audit](cad-migration.md) for the installed adapter boundary, operation coverage and executable checks.

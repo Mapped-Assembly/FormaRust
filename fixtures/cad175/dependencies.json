@@ -1,0 +1,72 @@
+{
+  "adapter": {
+    "python/forma_client/authoring.py": "1e47019f71b06ba2b470b809068aee6ef87abaafce050a1de6cb20be0d3ced3c",
+    "python/forma_client/_identity.py": "27c51cb11a092a9ab0ede8973984ee14ffbed17ae7fc075d08ee6f7f014a8d64",
+    "python/pyproject.toml": "063b6d9488dccfbc0ef64522042932201ff7d412e8a4704be5c19c3e3178f3cf",
+    "python/forma_client/openforma.txt": "77ce452c635b29572c0ee5d35feb6293dbbab49af586597177b6e5083c401577"
+  },
+  "workspace": {
+    "python/forma_client/workspace.py": "2540c45036ba84cf30281748b9eadb1d7feb24a8ff26d70d1693efaaf926f403",
+    "scripts/run-forma.py": "790ca985ab531b4a071a67b5bd1f37358c611eb118e26b2a1ae85a4916e9f45a",
+    "crates/forma-service/src/main.rs": "046c0c2ce052dea04c2d6e4c5e93a1ec51b202cab15f3fad4194df9904bee670",
+    "crates/forma-service/src/http/executor.rs": "af2f73180cc6b12c7c7fef3719b0f9721cb1fda5e4039dc0b9129685ed423a0c"
+  },
+  "publication": {
+    "crates/forma-service/src/http/artifacts.rs": "ff8acdab6a4a6a226911750c54c947f648b821f570492516dd31ffad49b1ed7d",
+    "crates/forma-service/src/http/publications.rs": "ded2b9c8bf0740289b03a749391606b0d913ec0b1bb25e8ed742c1ac02791916"
+  },
+  "distribution": {
+    "scripts/package_demo.py": "ae739ac53b395de53134c27bca36deac980f2e4783bf5a47af200de48ce2dc93",
+    "scripts/forma_bootstrap.py": "70a53548736ba781c8631e9ade917d8f34d557d57aeeb5b84da4d6217d5df4d6",
+    ".github/workflows/distribution.yml": "8d65e3f0252ed095c1a4d6034211e81a159deffd39b7fa6c3f930c0ce7be91de",
+    ".github/workflows/release-wheel.yml": "e65bfc729e853bd6ab0c2081a78d58a71db8ce870240e3a2f8dae689f89747f7",
+    ".github/workflows/workspace.yml": "8d65e3f0252ed095c1a4d6034211e81a159deffd39b7fa6c3f930c0ce7be91de"
+  },
+  "adjacent": {
+    "python/forma_client/eco.py": "cbffc9ab134c3b8cd5682eb7088c60c61d5c9faa96c8e45a75a94ebe4015a600"
+  },
+  "metadata": {
+    "crates/forma-core/src/guided/registry.rs": "b7b81d201a56e97cb316843f96d21e7f8e3d061d57313a7cbdd7811f7f4f58b5",
+    "crates/forma-core/src/oi.rs": "62b03d48ac8dee327adec81e3663152e9b013217f746a20545086505bbde0fcd",
+    "crates/forma-core/src/workbench/solid_asset.rs": "f53e945f1a099365520785686280dde5117eb5d14ccaf4602b2afa310cfc26b4",
+    "scripts/prepare-so101-manipulation.py": "685f63f1ead9cbb5a7a64ca57e2bc3ad3be274d0855d93da141741a2081c37fc"
+  },
+  "reference": {
+    ".github/workflows/blend-acceptance.yml": "aadca43107f81332c1f4569b154855a58d5db30d1650af9beaca439fe700d04d",
+    ".github/workflows/openforma-adapter.yml": "daf38c9a1aab7d032077af22afa7dd233cfa212f2318c52cea96432fe3acb918",
+    ".github/workflows/step-assemblies.yml": "d35b4476ec2529cfb2fe41723a72bcf8e0c83acf878a176e448469e80320c3e4",
+    "crates/forma-core/examples/sheet_exchange.rs": "c81e1db86f4b774fdc7253d78590b00969ab0471b18d079c67c6b4015f43ad0b",
+    "crates/forma-core/src/workbench/spline/sheet/tests.rs": "0338d44584e4bcb9edf3b36ebb52c1152262be9a74a153b6bc29c9136e4430b0",
+    "scripts/audit-blends.py": "364df41ef2d0ee14591b18a7868d0370df61bf3b8f5ae3c2dd6cb4878a17c2b3",
+    "scripts/check-blends.py": "a9edf4f1f2559ac0a661f0e6fcfe6e073e05894f91a9e2d82fece932a4056919",
+    "scripts/check-boolean-step.py": "db31f64545e582bc9daf9703059160fa8a033fd7d28e8bfc873d611515aed904",
+    "scripts/check-client-wheels.py": "c1f8b4b2a354a2c24c565d250b665f6e64283372e924e696cc550d50224efcf3",
+    "scripts/check-folded-junctions.py": "38c1dd35c87ea6ddeb935cb32d089bdb6b5faca27018f9eeb492b7f1fc8790af",
+    "scripts/check-guided-selection.py": "c95c3c50447fc98dee1c9ad8d5b499ea3552ef81b3f69af7565492f7eb9aa469",
+    "scripts/check-sheet-step.py": "0df5c1e3380380bcd2310d424e63a01224372db21537cd9062802b74692957ef",
+    "scripts/continuity/exchange.py": "99fdfc4d9c18d2ad37f17f94f4be0a892454ee5c24f88ad8e2db5e1a0dfe4e3f",
+    "scripts/continuity/sections.py": "583b6e8b0f8b97d7864c7e5ea917161e4c5622a15f937e1d652245503f82afdd",
+    "scripts/generate-spline-step.py": "7cd256d5337016c0e74ab62ac49734fa6b8f18741d14ba2b13111afbfad6e931",
+    "scripts/html/verify_cad.py": "d2bf817caed95ccdf99b56a4b73ef2cafb0ab313dae14a1e27d08d4d5a409e5a",
+    "scripts/installed-distribution-test.py": "f3a4b1df175d8de1aecf45614ce0b67d8155ba3938fce0739022b789c03f5762",
+    "scripts/portability/run.py": "86f4d94bad0455f5377eb387bc61c03720521ca485da9ec8d372c3e502b75695",
+    "scripts/reference-step-moments.py": "8c01b32a206879ee6f1c167ef4a08f5f54426bc7aad2b9d71ce16017e6d27c49",
+    "scripts/surface/exchange.py": "a672380d1a3532eb701a16b41db295d08e01ba42d8cf87c4c069a420848c4f6a",
+    "scripts/test-folded-verification.py": "d6f12696df45d02293044a66b6170620bc6aaafb3b6a8dee8b5aa56f57e19012",
+    "scripts/verify-blends.py": "d0c874d33b57152891d99cc160a92907347ef331b69df694d50a0952625db151",
+    "scripts/verify-booleans.py": "f4171b319282320bec927d731b4f7bbc153981a25b77aa54df19bb19edd9f734",
+    "scripts/verify-clean-step.py": "fae2b31f52ae9acb168bf1ff58c8e452511de45ae99dcc42b487910a0ca46688",
+    "scripts/verify-detail-step.py": "9711fad7fe8a11fefafccad69935fc098bcfd8df66107ddc40acea53835bf702",
+    "scripts/verify-ec45-step.py": "6e6e00b23ab49f66e375ac9ad2b6c4cb5e814586f962cbb71a971cbad5bfd270",
+    "scripts/verify-guided-placement.py": "2680b55eeac9b10a84be4babaebdf88d8a40f5e9c004f24fad74fcf74a919aa2",
+    "scripts/verify-kernel.py": "84a291bc8534d63f464b561d91bc967f66658f5996ae1daebe3271cc027f67ec",
+    "scripts/verify-pr4-step.py": "19e64c3cb36b6e64f40f91d1195215ad42baa84e8d93b95e1241c4871020704e",
+    "scripts/verify-profile-step.py": "cb09ef9268890833e7ef1c4848e3f6e59b3aaaa7cf6eaefab84d40677e4c78ce",
+    "scripts/verify-radial-step.py": "9d37330a314b81fda715c85ef333b0418c668e3e426fb3caa03ade2ec02d11d2",
+    "scripts/verify-refinement.py": "cf59c0185619b3ce99e77d3280aa7c86ebae7e555610c262101cd1356b40f99a",
+    "scripts/verify-studio-parts.py": "4af23e53274ccd8405d10b020e502349495be9c068d4be1254db858c46ce8fe4",
+    "scripts/verify-surfaces.py": "cb2eb1092b69e0c1a6a85976239163a8fa76b40756c033b6f089aaf7acf2845b",
+    "scripts/verify-workbench.py": "8c01b32a206879ee6f1c167ef4a08f5f54426bc7aad2b9d71ce16017e6d27c49",
+    ".github/workflows/cad-migration.yml": "2394cfe36948b4f8143fadde5baa4fa68330c97d8b91375a791337e016f6e1a6"
+  }
+}

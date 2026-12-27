@@ -1,0 +1,243 @@
+{
+  "box": {
+    "spec": {
+      "schema_id": "forma.solid-asset/1",
+      "operations": [
+        {
+          "shape": "box",
+          "operation": "add",
+          "size": {"x_mm": 2, "y_mm": 3, "z_mm": 4},
+          "center": {"x_mm": 0, "y_mm": 0, "z_mm": 0}
+        }
+      ]
+    },
+    "volume_mm3": 24,
+    "lo": [-1, -1.5, -2],
+    "hi": [1, 1.5, 2],
+    "proves": [
+      "create_box"
+    ]
+  },
+  "translate": {
+    "spec": {
+      "schema_id": "forma.solid-asset/1",
+      "operations": [
+        {
+          "shape": "box",
+          "operation": "add",
+          "size": {"x_mm": 2, "y_mm": 3, "z_mm": 4},
+          "center": {"x_mm": 10, "y_mm": -2, "z_mm": 5}
+        }
+      ]
+    },
+    "volume_mm3": 24,
+    "lo": [9, -3.5, 3],
+    "hi": [11, -0.5, 7],
+    "proves": [
+      "translate",
+      "local_authoring.bounds"
+    ]
+  },
+  "cylinder": {
+    "spec": {
+      "schema_id": "forma.solid-asset/1",
+      "operations": [
+        {
+          "shape": "cylinder",
+          "operation": "add",
+          "size": {"x_mm": 4, "y_mm": 4, "z_mm": 3},
+          "center": {"x_mm": 0, "y_mm": 0, "z_mm": 0}
+        }
+      ]
+    },
+    "volume_mm3": 37.69911184307752,
+    "lo": [-2, -2, -1.5],
+    "hi": [2, 2, 1.5],
+    "proves": [
+      "create_cylinder",
+      "export_stl",
+      "kernel.tessellate",
+      "solid_cad.circle_extrude"
+    ]
+  },
+  "table": {
+    "spec": null,
+    "volume_mm3": 43000000,
+    "lo": [-600, -300, 0],
+    "hi": [600, 300, 750],
+    "proves": [
+      "solid_cad.rect_extrude",
+      "local_authoring.solid_count"
+    ]
+  },
+  "union": {
+    "spec": {
+      "schema_id": "forma.solid-asset/1",
+      "operations": [
+        {
+          "shape": "box",
+          "operation": "add",
+          "size": {"x_mm": 20, "y_mm": 10, "z_mm": 4},
+          "center": {"x_mm": 30, "y_mm": 0, "z_mm": -5}
+        },
+        {
+          "shape": "box",
+          "operation": "add",
+          "size": {"x_mm": 10, "y_mm": 10, "z_mm": 4},
+          "center": {"x_mm": 40, "y_mm": 0, "z_mm": -5}
+        }
+      ]
+    },
+    "volume_mm3": 1000,
+    "lo": [20, -5, -7],
+    "hi": [45, 5, -3],
+    "proves": [
+      "boolean_union"
+    ]
+  },
+  "plate_v0": {
+    "spec": {
+      "schema_id": "forma.solid-asset/1",
+      "operations": [
+        {
+          "shape": "box",
+          "operation": "add",
+          "size": {"x_mm": 100, "y_mm": 60, "z_mm": 12},
+          "center": {"x_mm": 0, "y_mm": 0, "z_mm": 6}
+        },
+        {
+          "shape": "cylinder",
+          "operation": "cut",
+          "size": {"x_mm": 10, "y_mm": 10, "z_mm": 14},
+          "center": {"x_mm": -25, "y_mm": 0, "z_mm": 6}
+        },
+        {
+          "shape": "box",
+          "operation": "cut",
+          "size": {"x_mm": 20, "y_mm": 16, "z_mm": 6},
+          "center": {"x_mm": 20, "y_mm": 0, "z_mm": 11}
+        }
+      ]
+    },
+    "volume_mm3": 69777.52220392306,
+    "lo": [-50, -30, 0],
+    "hi": [50, 30, 12],
+    "proves": [
+      "boolean_cut",
+      "local_authoring.volume"
+    ]
+  },
+  "plate_v1": {
+    "spec": {
+      "schema_id": "forma.solid-asset/1",
+      "operations": [
+        {
+          "shape": "box",
+          "operation": "add",
+          "size": {"x_mm": 100, "y_mm": 60, "z_mm": 12},
+          "center": {"x_mm": 0, "y_mm": 0, "z_mm": 6}
+        },
+        {
+          "shape": "cylinder",
+          "operation": "cut",
+          "size": {"x_mm": 10, "y_mm": 10, "z_mm": 14},
+          "center": {"x_mm": -25, "y_mm": 0, "z_mm": 6}
+        },
+        {
+          "shape": "box",
+          "operation": "cut",
+          "size": {"x_mm": 20, "y_mm": 16, "z_mm": 6},
+          "center": {"x_mm": 20, "y_mm": 0, "z_mm": 10}
+        }
+      ]
+    },
+    "volume_mm3": 69457.52220392306,
+    "lo": [-50, -30, 0],
+    "hi": [50, 30, 12],
+    "proves": [
+      "export_step",
+      "local_authoring.save_tree_json",
+      "local_authoring.edit_geometry"
+    ]
+  },
+  "engraving": {
+    "spec": {
+      "schema_id": "forma.solid-asset/1",
+      "operations": [
+        {
+          "shape": "box",
+          "operation": "add",
+          "size": {"x_mm": 2, "y_mm": 3, "z_mm": 4},
+          "center": {"x_mm": 0, "y_mm": 0, "z_mm": 0},
+          "axis_labels": true
+        }
+      ]
+    },
+    "error": "axis_labels",
+    "proves": [
+      "solid_cad.axis_labels"
+    ]
+  },
+  "sphere": {
+    "spec": {
+      "schema_id": "forma.solid-asset/1",
+      "operations": [
+        {
+          "shape": "sphere",
+          "operation": "add",
+          "size": {"x_mm": 5, "y_mm": 5, "z_mm": 5},
+          "center": {"x_mm": 0, "y_mm": 0, "z_mm": 0}
+        }
+      ]
+    },
+    "error": "sphere",
+    "proves": [
+      "create_sphere"
+    ]
+  },
+  "leading_cut": {
+    "spec": {
+      "schema_id": "forma.solid-asset/1",
+      "operations": [
+        {
+          "shape": "cylinder",
+          "operation": "cut",
+          "size": {"x_mm": 10, "y_mm": 10, "z_mm": 14},
+          "center": {"x_mm": -25, "y_mm": 0, "z_mm": 6}
+        }
+      ]
+    },
+    "error": "First operation",
+    "proves": []
+  },
+  "limit": {
+    "spec": {
+      "repeat": 33,
+      "operation": {
+        "shape": "box",
+        "operation": "add",
+        "size": {"x_mm": 2, "y_mm": 3, "z_mm": 4},
+        "center": {"x_mm": 0, "y_mm": 0, "z_mm": 0}
+      }
+    },
+    "error": "1–32",
+    "proves": [
+      "solid_cad.operations_33_to_128"
+    ]
+  },
+  "ellipse": {
+    "spec": {
+      "schema_id": "forma.solid-asset/1",
+      "operations": [
+        {
+          "shape": "cylinder",
+          "operation": "add",
+          "size": {"x_mm": 4, "y_mm": 3, "z_mm": 3},
+          "center": {"x_mm": 0, "y_mm": 0, "z_mm": 0}
+        }
+      ]
+    },
+    "error": "diameters",
+    "proves": []
+  }
+}
