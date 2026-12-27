@@ -6,7 +6,8 @@ from pathlib import Path
 from time import sleep
 from typing import Any
 
-from playwright.sync_api import Page, expect, sync_playwright
+from playwright.sync_api import Page, expect
+from step_browser import run_offline
 
 FIXTURES = Path(__file__).resolve().parents[1] / 'fixtures'
 
@@ -98,20 +99,8 @@ def main() -> None:
     for name in packages:
         assert find_spec(name) is None, f'Unexpected CAD dependency: {name}'
     args.out.mkdir(parents=True, exist_ok=False)
-    errors: list[str] = []
-    with sync_playwright() as pw:
-        browser = pw.chromium.launch(args=['--enable-unsafe-swiftshader'])
-        page = browser.new_page(offline=True, viewport={'width': 1520, 'height': 940})
-        page.on('request', lambda r: errors.append(r.url) if r.url.startswith(('http', 'ws')) else None)
-        page.on('websocket', lambda ws: errors.append(ws.url))
-        page.on('pageerror', lambda e: errors.append(str(e)))
-        page.on('crash', lambda _: errors.append('Renderer crashed'))
-        page.goto(args.html.resolve().as_uri())
-        result = verify(page, args.native, args.out)
-        result.update(chromium=browser.version, absent=packages)
-        browser.close()
-    assert not errors, errors
-    result.update(network_attempts=0, page_errors=0)
+    result = run_offline(args.html, args.out, lambda page: verify(page, args.native, args.out))
+    result['absent'] = packages
     (args.out / 'results.json').write_text(json.dumps(result, indent=2) + '\n')
 
 

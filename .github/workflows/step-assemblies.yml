@@ -17,6 +17,7 @@ on:
       - crates/forma-wasm/src/lib.rs
       - fixtures/surface177/occt/**
       - scripts/verify-clean-step.py
+      - scripts/step_browser.py
       - bindings/studio/workbench/index.js
       - bindings/studio/workbench/layout.html
       - fixtures/step179/**
@@ -55,6 +56,7 @@ jobs:
           cargo install wasm-bindgen-cli --version 0.2.108 --locked
           FORMA_WORKBENCH=1 bash scripts/build-studio.sh target/studio.html
       - name: Exercise standalone Studio without CAD packages
+        id: clean
         run: |
           python -m venv .clean
           .clean/bin/python -m pip install playwright==1.62.0
@@ -62,6 +64,7 @@ jobs:
           .clean/bin/python scripts/verify-clean-step.py target/studio.html target/step-native target/step-clean
           cat target/step-clean/results.json
       - name: Run the full kernel regression with the independent comparison reader
+        if: "!cancelled() && steps.clean.outcome != 'skipped'"
         run: |
           python -m venv .reference
           .reference/bin/python -m pip install playwright==1.62.0 cadquery-ocp==7.8.1.1.post1
