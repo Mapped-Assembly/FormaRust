@@ -1658,3 +1658,52 @@ fn assembly180_motion_rejects_unsupported_graphs() {
     load(&mut doc, &nodes);
     assert!(doc.joint_model().unwrap_err().contains("interference"));
 }
+
+#[test]
+fn assembly180_four_bar_drives_one_hinge_and_closes_the_passive_pin() {
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../../../../fixtures/assembly180/four-bar.forma.json"
+    ))
+    .unwrap();
+    let mut nodes = fixture["nodes"].clone();
+    let mut doc = Design::default();
+    let load = |doc: &mut Design, nodes: &Value| {
+        let result = doc
+            .edit(
+                doc.revision,
+                &json!({"op":"load","nodes":nodes}).to_string(),
+                false,
+            )
+            .unwrap();
+        serde_json::from_str::<Value>(&result).unwrap()["scene"]["solver"]["dof"].clone()
+    };
+    for angle in [35, 52, 74, 103] {
+        let pins = nodes[29]["feature"]["constraints"].as_array_mut().unwrap();
+        pins.reverse();
+        let drive = pins.iter().position(|c| c["source"] == "crank").unwrap();
+        pins[drive]["drive"] = json!(angle);
+        assert_eq!(load(&mut doc, &nodes), 0);
+        let model: Value = serde_json::from_str(&doc.joint_model().unwrap()).unwrap();
+        assert_eq!(model["joints"].as_array().unwrap().len(), 1);
+        assert_eq!(model["joints"][0]["index"], drive);
+        assert_eq!(model["joints"][0]["body"], 15);
+        let xml = model["xml"].as_str().unwrap();
+        assert_eq!(xml.matches("<joint ").count(), 3);
+        assert_eq!(xml.matches("<connect ").count(), 1);
+        assert_eq!(xml.matches("<position ").count(), 1);
+        let theta = (angle as f64).to_radians();
+        let center: P = serde_json::from_value(model["frames"]["29"]["p"].clone()).unwrap();
+        assert!(norm(sub(center, [36. * theta.cos(), 36. * theta.sin(), 19.])) < 1e-5);
+    }
+    nodes[29]["feature"]["constraints"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("drive");
+    assert_eq!(load(&mut doc, &nodes), 1);
+    assert!(doc.joint_model().unwrap_err().contains("one driven"));
+    // Never silently discard a second joint's stop.
+    nodes[29]["feature"]["constraints"][0]["drive"] = json!(52);
+    nodes[29]["feature"]["constraints"][1]["limits"] = json!([35, 103]);
+    assert_eq!(load(&mut doc, &nodes), 0);
+    assert!(doc.joint_model().unwrap_err().contains("three free pins"));
+}

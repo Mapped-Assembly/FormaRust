@@ -868,7 +868,7 @@ impl CadDocument {
     pub fn surface_query(&self, id: u32, request: &str) -> Result<String, JsValue> {
         self.0.surface_query(id, request).map_err(js_error)
     }
-    /// Export the committed articulated box tree and its joint mapping.
+    /// Export a driven box tree or planar four-bar and its joint mapping.
     pub fn joint_model(&self) -> Result<String, JsValue> {
         self.0.joint_model().map_err(js_error)
     }

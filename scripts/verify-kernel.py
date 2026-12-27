@@ -530,14 +530,28 @@ def exercise(p: Page, out: Path, assembly_only: bool = False) -> dict[str, Any]:
     expect(p.locator('#wb-residual')).to_contain_text('0 DOF')
     p.screenshot(path=out/'Four-Bar.png')
     download('save', 'Four-Bar.forma.json')
-    p.locator('#wb-inspector').get_by_role('button', name='Remove', exact=True).first.click()
+    home = download('step', 'four-bar-home.step').read_bytes()
+    download('joint-xml', 'four-bar.xml')
+    click('travel')
+    expect(travel).to_contain_text('peak pin gap', timeout=30000)
+    loop = json.loads(travel.get_attribute('data-report') or '{}')
+    assert loop['engine'] == '4.1.0' and loop['steps'] == 2400
+    assert loop['closure_mm'] <= 0.001 and len(loop['samples']) == 11
+    assert loop['mm'] <= 1e-4 and loop['rotation'] <= 1e-6
+    angles_deg = [sample['values'][0] for sample in loop['samples']]
+    for i, target in ((0, 52), (5, 35), (10, 103)):
+        assert abs(angles_deg[i] - target) <= 1e-5
+    assert 35 < angles_deg[2] < 52 and 35 < angles_deg[7] < 103
+    assert download('step', 'four-bar-retained.step').read_bytes() == home
+    exchange_results['four_bar180'] = loop
+    p.locator('[data-mate="0"]').get_by_label('Drive joint').click()
     click('apply')
     expect(p.locator('#wb-residual')).to_contain_text('1 DOF')
     click('undo')
     expect(p.locator('#wb-residual')).to_contain_text('0 DOF')
     angles = [52, 35, 74, 103]
     for angle in angles:
-        p.fill('[data-field="/feature/constraints/0/value"]', str(angle))
+        p.fill('[data-field="/feature/constraints/0/drive"]', str(angle))
         click('apply')
         assert not p.locator('#wb-status.bad').count(), p.inner_text('#wb-status')
         links = measure(f'link-{angle}.step', 4)
@@ -545,7 +559,7 @@ def exercise(p: Page, out: Path, assembly_only: bool = False) -> dict[str, Any]:
         centre = max(links, key=lambda item: item[1][2])[1]
         theta = math.radians(angle)
         assert math.dist(centre, (36*math.cos(theta), 36*math.sin(theta), 19)) < 1e-5, centre
-    p.fill('[data-field="/feature/constraints/0/value"]', '190')
+    p.fill('[data-field="/feature/constraints/0/drive"]', '190')
     click('apply')
     expect(p.locator('#wb-status.bad')).to_be_visible()
     assert download('step', 'rejected-drive.step').read_bytes() == (out/'link-103.step').read_bytes()

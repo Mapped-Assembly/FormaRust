@@ -19,8 +19,22 @@ export async function testTravel(bytes, spec, preview) {
       address: model.jnt_qposadr[mj.mj_name2id(model, 3, 'joint_' + j.body)],
     }));
     const bodies = Object.keys(spec.frames).map(id => [id, mj.mj_name2id(model, 1, 'part_' + id)]);
+    const pins = spec.closure?.map(name => mj.mj_name2id(model, 6, name));
+    if (pins) {
+      if (pins.some(id => id < 0) || model.neq !== 1 || model.nu !== 1)
+        throw Error('Missing four-bar closure or drive');
+      result.closure_mm = 0;
+    }
+    const checkClosure = () => {
+      if (!pins) return;
+      const x = data.site_xpos;
+      const gap = Math.hypot(...[0, 1, 2].map(i => x[3 * pins[0] + i] - x[3 * pins[1] + i])) * 1000;
+      if (!(gap <= 0.001)) throw Error('Pin gap exceeded tolerance at step ' + result.steps);
+      result.closure_mm = Math.max(result.closure_mm, gap);
+    };
     const sample = (step, end) => {
       mj.mj_forward(model, data);
+      checkClosure();
       if (data.ncon) throw Error('Contact at step ' + result.steps);
       const values = joints.map(({address, range, scale}) => {
         const q = data.qpos[address];
@@ -52,6 +66,8 @@ export async function testTravel(bytes, spec, preview) {
       for (let step = 1; step <= 1200; step++) {
         mj.mj_step(model, data);
         result.steps++;
+        if (pins) mj.mj_forward(model, data);
+        checkClosure();
         if (data.ncon) throw Error('Contact at step ' + result.steps);
         for (const {address, range: [lo, hi], scale} of joints) {
           const q = data.qpos[address];

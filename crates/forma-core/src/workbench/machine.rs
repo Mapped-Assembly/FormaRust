@@ -155,7 +155,7 @@ impl Design {
             return Err("Curves and surface sheets have no solid mass for simulation".into());
         }
         if scene.solver.is_some() && !matches!(motion, Motion::Inspection) {
-            return Err("Use rigid inspection for simultaneous assembly constraints. Dynamic joint conversion is unavailable.".into());
+            return Err("Use rigid inspection here, or Test joint travel in the assembly inspector for supported mechanisms.".into());
         }
         if !scene.clashes.is_empty() {
             return Err("Resolve interference before simulation".into());
@@ -269,15 +269,17 @@ impl Design {
 
 // Integrate signed tetrahedra in coordinates relative to the bounding centre.
 // A concave pocket is therefore subtracted even though MuJoCo builds a hull.
-struct Properties {
-    mass: f64,
-    com: P,
-    inertia: [f64; 6],
-    vertices: String,
-    faces: String,
+pub(super) struct Properties {
+    pub(super) mass: f64,
+    pub(super) com: P,
+    pub(super) inertia: [f64; 6],
+    pub(super) vertices: String,
+    pub(super) faces: String,
 }
 fn properties(b: &Body, density: f64) -> R<Properties> {
-    let mid = centre(b.bounds);
+    local_properties(b, density, centre(b.bounds), BASIS)
+}
+pub(super) fn local_properties(b: &Body, density: f64, mid: P, axes: [P; 3]) -> R<Properties> {
     let mut first = [0.; 3];
     let mut second = [0.; 6];
     let pairs = [(0, 0), (1, 1), (2, 2), (0, 1), (0, 2), (1, 2)];
@@ -285,7 +287,10 @@ fn properties(b: &Body, density: f64) -> R<Properties> {
     let mut faces = String::new();
     let mut ids = BTreeMap::new();
     for polygon in &b.mesh {
-        let points: Vec<_> = polygon.iter().map(|p| sub(*p, mid)).collect();
+        let points: Vec<_> = polygon
+            .iter()
+            .map(|p| axes.map(|u| dot(u, sub(*p, mid))))
+            .collect();
         for i in 2..points.len() {
             let tri = [points[0], points[i - 1], points[i]];
             let [a, c, d] = tri;
