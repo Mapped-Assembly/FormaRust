@@ -107,6 +107,41 @@ def compare_sites(groups: Record, found: dict[str, list[Record]]) -> list[str]:
     return errors
 
 
+def dispositions(operations: Record, policy: Record) -> Record:
+    """Resolve each non-exact contract once, keeping exceptions narrowly scoped."""
+    require(isinstance(policy, dict) and set(policy) == {"native_required", "retire", "preview_only"},
+            "Invalid migration policy")
+    groups = policy["native_required"]
+    require(isinstance(groups, dict), "Expected native workstreams")
+    decisions: Record = {}
+    for group, rows in groups.items():
+        require(group in {"inspection", "assembly", "physics", "features", "geometry", "generators"}
+                and isinstance(rows, dict) and rows, f"Invalid workstream: {group}")
+        for name, check in rows.items():
+            require(name not in decisions and isinstance(check, str) and check.strip(),
+                    f"Duplicate or missing acceptance check: {name}")
+            decisions[name] = {"decision": "native_required", "workstream": group, "acceptance": check}
+
+    # Expanding exemptions requires a code review in addition to editing the inventory.
+    for kind, allowed, status in (
+        ("retire", {"kernel.get_native_shape", "local_authoring.execute_model_py"}, "unsupported"),
+        ("preview_only", {"export_stl", "kernel.tessellate"}, "approximate"),
+    ):
+        entries = policy[kind]
+        require(isinstance(entries, dict) and set(entries) == allowed, f"Unreviewed {kind} decisions")
+        for name, entry in entries.items():
+            require(name not in decisions and name in operations and operations[name][0] == status,
+                    f"Incompatible decision: {name}")
+            require(isinstance(entry, dict) and set(entry) == {"reason", "migration"}
+                    and all(isinstance(v, str) and v.strip() for v in entry.values()),
+                    f"Missing rationale or migration path: {name}")
+            decisions[name] = {"decision": kind, **entry}
+
+    expected = {name for name, row in operations.items() if row[0] != "exact"}
+    require(set(decisions) == expected, f"Disposition drift: {sorted(expected ^ set(decisions))}")
+    return decisions
+
+
 def check_operations(sources: Record, operations: Record, cases: Record) -> None:
     """Check both the registry and non-registry consumer contracts."""
     ids = sources["registry"] + [f"{group}.{item}" for group, items in
@@ -230,6 +265,7 @@ def audit(folder: Path | None, strict: bool) -> Record:
     require(digest(table.replace(b"\r\n", b"\n")) == pin["files"]["tests/assets/fixtures/table.json"], "Table fixture drift")
     require(digest((DATA / "cases.json").read_text(encoding="utf-8").encode()) == sources["case_sha256"], "Case drift")
     check_operations(sources, operations, cases)
+    decisions = dispositions(operations, load("dispositions.json"))
     require(pin["commit"] in (ROOT / ".github/workflows/cad-migration.yml").read_text(encoding="utf-8"),
             "Reference checkout uses a different OpenForma revision")
     if folder:
@@ -253,13 +289,15 @@ def audit(folder: Path | None, strict: bool) -> Record:
                 errors.append(f"Stale plate artifact: {file}")
     production = [path for role in ("adapter", "workspace", "publication", "distribution")
                   for path in groups[role] if path in found]
-    blockers = [name for name, row in operations.items() if row[0] != "exact"]
+    blockers = [name for name, row in decisions.items() if row["decision"] == "native_required"]
     ready = not (errors or production or blockers)
     return {"schema": "forma.cad-migration/1", "revision": git(ROOT, "rev-parse", "HEAD"),
             "audit_passed": not errors, "retirement_ready": ready,
             "passed": ready if strict else not errors, "errors": errors,
             "source_check": "verified" if folder else "snapshot_only", "sources": sources,
             "production_paths": production, "review_required": blockers,
+            "dispositions": decisions,
+            "decision_counts": dict(Counter(row["decision"] for row in decisions.values())),
             "summary": dict(Counter(row[0] for row in operations.values())),
             "operations": {name: {"classification": row[0], "probe": row[1], "scope": row[2]}
                            for name, row in operations.items()},
@@ -283,7 +321,11 @@ def main() -> int:
     if args.output:
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(text, encoding="utf-8")
-        print(json.dumps({k: report[k] for k in ("passed", "retirement_ready", "errors")}))
+        summary = {k: report[k] for k in ("passed", "retirement_ready", "errors")}
+        if "decision_counts" in report:
+            summary["decision_counts"] = report["decision_counts"]
+            summary["review_required"] = report["review_required"]
+        print(json.dumps(summary))
     else:
         sys.stdout.write(text)
     return 0 if report["passed"] else 1
