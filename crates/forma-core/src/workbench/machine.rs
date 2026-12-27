@@ -73,6 +73,7 @@ impl Design {
             }
             let profile = nodes.len() as Id + 1;
             nodes.push(Node {
+                step_assembly: None,
                 finish: None,
                 id: profile,
                 name: format!("{name} sketch"),
@@ -87,6 +88,7 @@ impl Design {
             });
             let mut body = profile + 1;
             nodes.push(Node {
+                step_assembly: None,
                 finish: None,
                 id: body,
                 name: name.clone(),
@@ -121,6 +123,7 @@ impl Design {
                 };
                 body += 1;
                 nodes.push(Node {
+                    step_assembly: None,
                     finish: None,
                     id: body,
                     name: String::new(),

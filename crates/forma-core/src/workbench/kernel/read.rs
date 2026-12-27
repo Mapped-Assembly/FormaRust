@@ -3,6 +3,7 @@
 use super::*;
 use std::rc::Rc;
 mod assembly;
+pub(in crate::workbench) use assembly::Tree;
 mod caps;
 mod curves;
 mod external;
@@ -52,6 +53,23 @@ fn number(s: &str) -> R<f64> {
         .ok_or_else(|| "Invalid STEP coordinate".into())
 }
 fn compact(text: &str) -> R<String> {
+    tokenize(text, &mut BTreeMap::new())
+}
+type Labels = BTreeMap<Index, [String; 2]>;
+// Only retain the first two strings of identity-bearing records.
+// The parser still sees empty tokens, so quoted references stay inert.
+fn label_id(prefix: &str) -> Option<Index> {
+    let (key, entity) = prefix.split_once('=')?;
+    match entity.split_once('(')?.0 {
+        "PRODUCT" | "NEXT_ASSEMBLY_USAGE_OCCURRENCE" | "MAPPED_ITEM" => {
+            key.strip_prefix('#')?.parse().ok()
+        }
+        _ => None,
+    }
+}
+fn tokenize(text: &str, labels: &mut Labels) -> R<String> {
+    let mut record = 0;
+    let mut field = 0;
     if text.len() > 8_000_000 {
         return Err("STEP file exceeds 8 MB".into());
     }
@@ -60,15 +78,22 @@ fn compact(text: &str) -> R<String> {
     while let Some(c) = it.next() {
         match c {
             '\'' => {
+                let mut label = if field < 2 {
+                    label_id(&out[record..]).map(|id| &mut labels.entry(id).or_default()[field])
+                } else {
+                    None
+                };
                 loop {
-                    match it.next().ok_or("Unterminated STEP string")? {
-                        '\'' if it.peek() == Some(&'\'') => {
-                            it.next();
-                        }
+                    let c = match it.next().ok_or("Unterminated STEP string")? {
+                        '\'' if it.peek() == Some(&'\'') => it.next().unwrap(),
                         '\'' => break,
-                        _ => (),
+                        c => c,
+                    };
+                    if let Some(s) = label.as_mut() {
+                        s.push(c)
                     }
                 }
+                field += 1;
                 out.push_str("''");
             }
             '/' if it.peek() == Some(&'*') => {
@@ -81,6 +106,11 @@ fn compact(text: &str) -> R<String> {
                         break;
                     }
                 }
+            }
+            ';' => {
+                out.push(';');
+                record = out.len();
+                field = 0;
             }
             c if c.is_ascii_whitespace() => (),
             c => out.push(c.to_ascii_uppercase()),
@@ -694,6 +724,7 @@ impl<'a> Model<'a> {
             }
         };
         Ok(Node {
+            step_assembly: None,
             finish: None,
             id,
             pose,
@@ -706,7 +737,8 @@ impl<'a> Model<'a> {
 impl Design {
     /// Decode STEP as stock features. The caller applies a normal revision-checked load.
     pub fn import_step(text: &str) -> R<String> {
-        let compact = compact(text)?;
+        let mut labels = Labels::new();
+        let compact = tokenize(text, &mut labels)?;
         let model = Model::parse(&compact)?;
         let assembly = model.has_assembly();
         if assembly
@@ -768,7 +800,7 @@ impl Design {
             return Err("Unsupported STEP sheet topology".into());
         }
         let nodes = if assembly {
-            model.assembly()?
+            model.assembly(&labels)?
         } else {
             let mut nodes = vec![];
             for s in model

@@ -230,6 +230,7 @@ impl Model<'_> {
             for &item in &set.refs {
                 let curve = self.standalone(self.get(item, "")?)?;
                 nodes.push(Node {
+                    step_assembly: None,
                     finish: None,
                     id: nodes.len() as Id + 1,
                     name: String::new(),

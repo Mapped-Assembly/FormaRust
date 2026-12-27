@@ -178,6 +178,8 @@ struct Pose {
 #[serde(deny_unknown_fields)]
 struct Node {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    step_assembly: Option<Box<kernel::Tree>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     finish: Option<finish::Recipe>,
     id: Id,
     feature: Kind,
@@ -1396,6 +1398,11 @@ impl Design {
                 return Err("Export sheets and solids separately".into());
             }
             return spline::sheet::write(&self.nodes);
+        }
+        if let Some(tree) = self.nodes.first().and_then(|n| n.step_assembly.as_ref()) {
+            if let Some(file) = tree.write(&self.nodes)? {
+                return Ok(file);
+            }
         }
         crate::guided::cad::step::mixed(
             &scene

@@ -15,6 +15,9 @@ from OCP.GeomAbs import GeomAbs_Cylinder, GeomAbs_Plane
 from OCP.GProp import GProp_GProps
 from OCP.IFSelect import IFSelect_RetDone
 from OCP.STEPControl import STEPControl_AsIs, STEPControl_Reader, STEPControl_Writer
+from OCP.StepBasic import StepBasic_Product
+from OCP.StepRepr import StepRepr_NextAssemblyUsageOccurrence
+from OCP.StepShape import StepShape_ManifoldSolidBrep
 from OCP.TopAbs import TopAbs_FACE, TopAbs_SOLID, TopAbs_SHELL
 from OCP.TopExp import TopExp_Explorer
 from OCP.TopoDS import TopoDS, TopoDS_Shape
@@ -56,6 +59,28 @@ def inspect(path: Path, rewrite: Path | None = None) -> dict[str, Any]:
     return dict(volume_mm3=round(props.Mass(), 8), cylinders=len(radii),
                 planes=planes, radii_mm=sorted(set(radii)),
                 centroid_mm=[round(v, 7) + 0.0 for v in props.CentreOfMass().Coord()])
+
+
+def assembly_graph(path: Path) -> dict[str, Any]:
+    """Read product identities and parent-child usage links through OCCT."""
+    reader = STEPControl_Reader()
+    assert reader.ReadFile(str(path)) == IFSelect_RetDone
+    model = reader.StepModel()
+    products = []
+    links = []
+    definitions = 0
+    for index in range(1, model.NbEntities()+1):
+        item = model.Value(index)
+        if isinstance(item, StepBasic_Product):
+            products.append((item.Id().ToCString(), item.Name().ToCString()))
+        elif isinstance(item, StepRepr_NextAssemblyUsageOccurrence):
+            parent = item.RelatingProductDefinition().Formation().OfProduct()
+            child = item.RelatedProductDefinition().Formation().OfProduct()
+            links.append((item.Id().ToCString(), item.Name().ToCString(),
+                          parent.Id().ToCString(), child.Id().ToCString()))
+        elif isinstance(item, StepShape_ManifoldSolidBrep):
+            definitions += 1
+    return dict(products=sorted(products), links=sorted(links), definitions=definitions)
 
 
 def check_instances(path: Path, expected: list[tuple[float, float, float]],
@@ -164,6 +189,23 @@ def exercise(p: Page, out: Path, assembly_only: bool = False) -> dict[str, Any]:
         results['rust_reopen'] = check_properties(
             download('properties', f'{name}-reopened.json'), reference[fixture.name])
         results['reopened'] = check_instances(download('step', f'{name}-reopened.step'), expected, volume, shells)
+        if len(expected) > 1:
+            original_graph = assembly_graph(fixture)
+            graph = assembly_graph(exported)
+            assert graph['definitions'] == 1, graph
+            assert graph == assembly_graph(out/f'{name}-reopened.step'), graph
+            if name == 'mapped-pins':
+                # Maps have no usage IDs. Export normalizes them to two
+                # named occurrences sharing a generated child product.
+                assert len(graph['products']) == 2
+                root, = original_graph['products']
+                assert root in graph['products']
+                assert sorted(link[1] for link in graph['links']) == ['Horizontal', 'Vertical']
+                assert {link[2] for link in graph['links']} == {root[0]}
+                assert {link[3] for link in graph['links']} == {p[0] for p in graph['products'] if p != root}
+            else:
+                assert original_graph['links'] and graph == original_graph, (name, graph)
+            results['assembly'] = graph
         return results
 
     c = math.sqrt(3) / 2

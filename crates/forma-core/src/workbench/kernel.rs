@@ -2,6 +2,7 @@
 //! Exact lines and trimmed circles persist independently of display resolution.
 use super::*;
 mod read;
+pub(super) use read::Tree;
 mod reframe;
 mod region;
 pub(super) fn inside(w: &Loop, p: P) -> bool {

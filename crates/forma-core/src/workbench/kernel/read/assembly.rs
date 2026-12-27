@@ -3,6 +3,8 @@
 use super::*;
 use std::collections::BTreeSet;
 
+mod export;
+pub(in crate::workbench) use export::Tree;
 const BAD: &str = "Invalid or unsupported STEP assembly relationship";
 const TRANSFORM: &str = "REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION(";
 const USAGE: &str = "NEXT_ASSEMBLY_USAGE_OCCURRENCE";
@@ -59,7 +61,8 @@ struct Part {
     items: BTreeSet<Index>,
     solids: Vec<Index>,
     mapped: Vec<Index>,
-    children: Vec<(Index, Frame)>,
+    product: Option<Index>,
+    children: Vec<(Index, Frame, Index)>,
 }
 
 impl Entity<'_> {
@@ -150,7 +153,7 @@ impl Model<'_> {
         Ok(parts)
     }
 
-    pub(super) fn assembly(&self) -> R<Vec<Node>> {
+    pub(super) fn assembly(&self, labels: &Labels) -> R<Vec<Node>> {
         let mut parts = self.parts()?;
         let mut products = BTreeMap::new();
         let mut bound = BTreeSet::new();
@@ -161,11 +164,19 @@ impl Model<'_> {
         {
             let [shape, rep] = binding.pair()?;
             let product = self.get(shape, "PRODUCT_DEFINITION_SHAPE")?.single()?;
-            self.get(product, "PRODUCT_DEFINITION")?;
-            if !parts.contains_key(&rep)
-                || products.insert(product, rep).is_some()
-                || !bound.insert(rep)
-            {
+            let definition = self.get(product, "PRODUCT_DEFINITION")?;
+            let formation = self.get(definition.id(0)?, "")?;
+            if !matches!(
+                formation.kind,
+                "PRODUCT_DEFINITION_FORMATION"
+                    | "PRODUCT_DEFINITION_FORMATION_WITH_SPECIFIED_SOURCE"
+            ) {
+                return Err(BAD.into());
+            }
+            let item = formation.id(0)?;
+            self.get(item, "PRODUCT")?;
+            parts.get_mut(&rep).ok_or(BAD)?.product = Some(item);
+            if products.insert(product, rep).is_some() || !bound.insert(rep) {
                 return Err(BAD.into());
             }
         }
@@ -191,7 +202,7 @@ impl Model<'_> {
                     return Err(BAD.into());
                 }
                 used.insert(mapping);
-                children.push((from, self.relative(child, parent, source, target)?));
+                children.push((from, self.relative(child, parent, source, target)?, item));
                 roots.remove(&from);
             }
             parts.get_mut(&to).ok_or(BAD)?.children = children;
@@ -223,7 +234,11 @@ impl Model<'_> {
                 return Err(BAD.into());
             }
             let frame = self.relative(&parts[&from], &parts[&to], source, target)?;
-            parts.get_mut(&to).ok_or(BAD)?.children.push((from, frame));
+            parts
+                .get_mut(&to)
+                .ok_or(BAD)?
+                .children
+                .push((from, frame, usage));
             roots.remove(&from);
         }
         for (&id, e) in self.0.iter() {
@@ -243,10 +258,10 @@ impl Model<'_> {
         if roots.len() != 1 || used.is_empty() || !roots.is_subset(&bound) {
             return Err(BAD.into());
         }
-        self.expand(&parts, roots.pop_first().ok_or(BAD)?)
+        self.expand(&parts, roots.pop_first().ok_or(BAD)?, labels)
     }
 
-    fn expand(&self, parts: &BTreeMap<Index, Part>, root: Index) -> R<Vec<Node>> {
+    fn expand(&self, parts: &BTreeMap<Index, Part>, root: Index, labels: &Labels) -> R<Vec<Node>> {
         let mut stack = vec![(
             root,
             Frame {
@@ -292,12 +307,15 @@ impl Model<'_> {
                 node.pose = world.place(node.pose);
                 nodes.push(node);
             }
-            for &(child, local) in part.children.iter().rev() {
+            for &(child, local, _) in part.children.iter().rev() {
                 stack.push((child, world.compose(local), path.clone()));
             }
         }
         if visited.len() != parts.len() {
             return Err("Disconnected STEP assembly".into());
+        }
+        if let Some(first) = nodes.first_mut() {
+            first.step_assembly = Some(Box::new(Tree::capture(parts, root, labels, &cache)?));
         }
         Ok(nodes)
     }
@@ -320,6 +338,74 @@ mod tests {
         let doc: serde_json::Value =
             serde_json::from_str(&Design::import_step(text).unwrap()).unwrap();
         serde_json::from_value(doc["nodes"].clone()).unwrap()
+    }
+
+    fn export(nodes: Vec<Node>) -> String {
+        let mut design = Design::default();
+        design
+            .edit(0, &json!({"op":"load","nodes":nodes}).to_string(), false)
+            .unwrap();
+        design.step().unwrap()
+    }
+
+    #[test]
+    fn step_shared_product_labels_survive_save_and_reopen() {
+        let text = FILE
+            .replace("Open CASCADE STEP translator 7.8 1.1.1", "Part #7; O''Neil")
+            .replace("OCCURRENCE('3','',''", "OCCURRENCE('ABC-3','Left; #4',''");
+        let first = export(imported(&text));
+        let second = export(imported(&first));
+        for s in [first, second] {
+            assert!(s.contains("PRODUCT('Part #7; O''Neil','Part #7; O''Neil'"));
+            assert!(s.contains("OCCURRENCE('ABC-3','Left; #4',''"));
+            assert_eq!(s.matches("=PRODUCT(").count(), 3);
+            assert_eq!(s.matches("=NEXT_ASSEMBLY_USAGE_OCCURRENCE(").count(), 4);
+            assert_eq!(s.matches("=MANIFOLD_SOLID_BREP(").count(), 1);
+            check(&s);
+        }
+    }
+
+    #[test]
+    fn step_mapped_occurrence_can_move_without_copying_geometry() {
+        let mut nodes = imported(PINS);
+        nodes[1].pose.x += 7.;
+        let step = export(nodes);
+        assert!(step.contains("'Horizontal'"));
+        assert_eq!(step.matches("=MANIFOLD_SOLID_BREP(").count(), 1);
+        let scene = build(&imported(&step)).unwrap();
+        assert!(norm(sub(centre(scene.bodies[0].bounds), [20., 10., 11.35])) < 1e-6);
+        assert!(norm(sub(centre(scene.bodies[1].bounds), [63.35, 30., 8.])) < 1e-6);
+    }
+
+    #[test]
+    fn step_divergent_instances_export_current_geometry() {
+        let mut nodes = imported(FILE);
+        nodes[3].pose.x += 17.;
+        let moved = export(nodes);
+        assert_eq!(moved.matches("=MANIFOLD_SOLID_BREP(").count(), 4);
+        let scene = build(&imported(&moved)).unwrap();
+        assert!((scene.bodies[3].bounds[0][0] - 73.).abs() < 1e-6);
+        let mut nodes = imported(FILE);
+        let Kind::Imported { layers } = &mut nodes[1].feature else {
+            panic!()
+        };
+        layers[0].hi += 1.;
+        let edited = export(nodes);
+        let scene = build(&imported(&edited)).unwrap();
+        for (b, want) in scene.bodies.iter().zip([96., 128., 96., 96.]) {
+            assert!((b.volume - want).abs() < 1e-6);
+        }
+    }
+
+    #[test]
+    fn step_untrusted_graph_cannot_drop_stock() {
+        let mut nodes = serde_json::to_value(imported(FILE)).unwrap();
+        for invalid in [0, 999] {
+            nodes[0]["step_assembly"][0]["children"][0]["child"] = json!(invalid);
+            let s = export(serde_json::from_value(nodes.clone()).unwrap());
+            assert_eq!(s.matches("=MANIFOLD_SOLID_BREP(").count(), 4);
+            check(&s);
+        }
     }
 
     #[test]

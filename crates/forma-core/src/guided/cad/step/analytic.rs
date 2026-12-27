@@ -214,7 +214,7 @@ fn roof(file: &mut File, shape: &Shape, p: &Patch) -> String {
     let (mv, v) = knots(&p.v);
     file.add(format!("(BOUNDED_SURFACE() B_SPLINE_SURFACE({},{},({}),.UNSPECIFIED.,.F.,.F.,.F.) B_SPLINE_SURFACE_WITH_KNOTS(({mu}),({mv}),({u}),({v}),.UNSPECIFIED.) GEOMETRIC_REPRESENTATION_ITEM() RATIONAL_B_SPLINE_SURFACE(({})) REPRESENTATION_ITEM('') SURFACE())",p.u.degree,p.v.degree,rows.join(","),weights.join(",")))
 }
-pub(super) fn emit(
+pub(crate) fn emit(
     file: &mut File,
     shape: &Shape,
     id: u32,

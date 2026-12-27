@@ -96,6 +96,7 @@ fn lower(spec: Specification) -> R<Vec<Node>> {
         let mut add = |name: &str, feature, z| {
             let id = nodes.len() as Id + 1;
             nodes.push(Node {
+                step_assembly: None,
                 finish: None,
                 id,
                 feature,
