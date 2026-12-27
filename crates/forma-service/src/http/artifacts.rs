@@ -42,6 +42,8 @@ pub(super) fn read_artifact(
     kind: &str,
 ) -> Result<Vec<u8>, Error> {
     let name = match kind {
+        "tree" => "model.tree.json",
+        "step" => "model.step",
         "preview" => "model.stl",
         "specification" => "specification.json",
         _ => return Err(invalid("Unsupported artifact kind")),
@@ -73,7 +75,8 @@ fn verify_read(
         return Err(invalid("Manifest digest mismatch"));
     }
     let manifest: Value = serde_json::from_slice(&bytes).map_err(|e| invalid(&e.to_string()))?;
-    if manifest["schema_id"] != "forma.authored-asset/1"
+    let native = manifest["schema_id"] == super::native::SCHEMA;
+    if (!native && manifest["schema_id"] != "forma.authored-asset/1")
         || manifest["asset"] != serde_json::to_value(&result.asset).unwrap()
         || manifest["coordinates"]
             != serde_json::json!({"units":"mm","up_axis":"Z","handedness":"right"})
@@ -94,17 +97,27 @@ fn verify_read(
     let files = manifest["files"]
         .as_array()
         .ok_or_else(|| invalid("Missing file inventory"))?;
-    let required = [
-        "specification.json",
-        "model.py",
-        "model.step",
-        "model.stl",
-        "model.tree.json",
-    ];
+    let required: &[&str] = if native {
+        super::native::validate_metadata(&manifest, result).map_err(|e| invalid(&e.to_string()))?;
+        &[
+            "specification.json",
+            "model.step",
+            "model.stl",
+            "model.tree.json",
+        ]
+    } else {
+        &[
+            "specification.json",
+            "model.py",
+            "model.step",
+            "model.stl",
+            "model.tree.json",
+        ]
+    };
     if files.len() != required.len() {
         return Err(invalid("Unexpected artifact inventory"));
     }
-    for name in required {
+    for &name in required {
         let matches: Vec<_> = files.iter().filter(|f| f["path"] == name).collect();
         if matches.len() != 1 {
             return Err(invalid("Missing or repeated artifact"));

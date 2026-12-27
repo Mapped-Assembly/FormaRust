@@ -1,6 +1,27 @@
 # Asset publication (Epic 2.3 / #11)
 
-The authoring job produces immutable files. A separate, explicit publication binds that result into a Rust scene and advances its revision. Start the service with `--data-dir`, `--asset-workspace` and the installed `--openforma-python` described in [the adapter guide](openforma-adapter.md). Publication is available through the Python client and HTTP; OI asset-job UI integration belongs to #13.
+The authoring job produces immutable files. A separate, explicit publication binds that result into a Rust scene and advances its revision. Start the native service with a durable scene directory and a private asset workspace.
+
+```sh
+cargo build --locked -p forma-service
+target/debug/forma-service serve --data-dir ./data --asset-workspace ./workspace
+```
+
+## Native authoring
+
+Submit [asset jobs](asset-jobs.md) using the [solid declaration](forma-solid.md). The service runs its own executable in a child process with timeout and cancellation. It needs no Python interpreter, separate worker on PATH or CAD installation. Passing `--openforma-python` explicitly selects the [legacy adapter](openforma-adapter.md) for that service. The packaged launcher still passes this option.
+
+Generation creates a UUID and v0. An edit supplies a complete replacement specification and an exact base pin from the scene or a previous successful job in that scene. The worker verifies the pinned manifest and artifacts before using the base. An optional `material` string (1–128 bytes, no controls or blank labels) is inherited when omitted on edit. This is a material label on the declaration, tree nodes and manifest. It makes no physical property claim.
+
+Native manifests use `forma.authored-asset/2` with four hashed files, `specification.json`, `model.step`, `model.stl` and `model.tree.json`. The manifest records the base identity and digest, job, scene, expected revision, kernel version, coordinates and analytic measurements. Legacy v1 manifests retain their five-file contract including `model.py`. The verifier never executes it.
+
+The child replays the feature tree and compares STEP bytes, writes and syncs files in private staging and verifies the inventory. The parent rechecks job state under the job lock and renames the complete directory to `assets/<id>/vN`. An edit of an older pin takes the next unused number above all existing versions and keeps its actual parent. A version collision fails without replacing an accepted directory. A crash before journal acknowledgement may leave unreferenced staging or a complete, unregistered version. Never infer an active pin from directory order. Use one service writer per workspace.
+
+Run the [plate regression](../tests/test_native_authoring.py) after building the service.
+
+```sh
+PYTHONPATH=python python3 -m unittest discover -s tests -p test_native_authoring.py -v
+```
 
 ## Contract and migration
 
@@ -49,7 +70,7 @@ A successful publication is a layout undo/redo history barrier. Use an explicit 
 
 ## Validation and dependency policy
 
-Publication verifies result/manifest identity, safe workspace-relative paths, absence of symlinks below the configured root, manifest SHA-256, the exact five-file inventory, file lengths and SHA-256, supported STEP header and binary STL structure with finite components, positive dimensions/volume, and supported schema/frame/geometry filenames. Limits are 1 MiB per manifest and 32 MiB per artifact. Native solid validity remains the installed OpenForma author's responsibility; Rust does not implement a second CAD kernel. Artifacts must remain immutable; verification is not a guarantee against an external process changing files after commit.
+Publication verifies result/manifest identity, safe workspace-relative paths, absence of symlinks below the configured root, manifest SHA-256, the schema-specific file inventory, file lengths and SHA-256, supported STEP header and binary STL structure with finite components, positive dimensions/volume, and supported schema/frame/geometry filenames. Limits are 1 MiB per manifest and 32 MiB per artifact. The native author validates sectional solids during generation. An independent STEP import remains a separate check. Artifacts must remain immutable; verification is not a guarantee against an external process changing files after commit.
 
 `forma_core::publication::prepare` requires an explicit precommit callback. The service always invokes `check_dependencies`. [Semantic dependency reconciliation](dependency-reconciliation.md) permits explicitly mapped, frame-compatible attachments and selections; undeclared children and runtime/cloud bindings block replacement. The editor lifecycle gate must permit edits. The current service has no external runtime refresh adapter and explicitly blocks live-bound replacement. There is no automatic replacement on authoring completion and no bypass flag in the HTTP request.
 
@@ -75,8 +96,10 @@ The companion OI authoring UI consumes snapshots 0.1.0–0.3.0 and fetches exact
 
 - `GET /v1/scenes/{scene}/assets/{asset}/versions/{version}/preview` — verified binary STL, application/octet-stream.
 - `GET /v1/scenes/{scene}/assets/{asset}/versions/{version}/specification` — verified source declaration, application/json.
+- `GET /v1/scenes/{scene}/assets/{asset}/versions/{version}/step` — verified STEP, application/octet-stream.
+- `GET /v1/scenes/{scene}/assets/{asset}/versions/{version}/tree` — verified feature tree, application/json.
 
-Only a scene's registered version may be read. Both endpoints validate the manifest and full artifact inventory and return the same bytes whose hash was verified, with no second unchecked read. Unknown versions/kinds and altered/missing files fail. The existing Host, Origin, no-store and recovery gates apply, and responses include nosniff. No arbitrary workspace files are exposed. Global capabilities advertise `asset_artifacts.registered_versions` and supported formats.
+Only a scene's registered version may be read. All four endpoints validate the manifest and full artifact inventory and return the same bytes whose hash was verified, with no second unchecked read. Unknown versions/kinds and altered/missing files fail. The existing Host, Origin, no-store and recovery gates apply, and responses include nosniff. No arbitrary workspace files are exposed. Global capabilities advertise `asset_artifacts.registered_versions` and supported formats.
 
 The installed adapter workflow pins an OI consumer commit and runs its real browser acceptance tests against the service under test. That path uses the installed native OpenForma author, actual scene publications, and real geometry fetches. Screenshot evidence is uploaded by CI. Launcher/distribution work remains #14/#16.
 

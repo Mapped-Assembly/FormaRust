@@ -1,4 +1,4 @@
-//! Dedicated installed-Python subprocess; Rust remains the sole job/scene authority.
+//! Isolated native or explicitly configured Python subprocess; Rust remains the sole job/scene authority.
 use super::*;
 use forma_core::jobs::{AssetResult, JobFailure, JobState};
 use std::{
@@ -12,7 +12,7 @@ use std::{
 
 #[derive(Clone)]
 pub struct ExecutorConfig {
-    pub python: PathBuf,
+    pub python: Option<PathBuf>,
     pub workspace: PathBuf,
     pub timeout: Duration,
     pub shutdown: Arc<AtomicBool>,
@@ -37,7 +37,7 @@ fn failure(code: &str, message: &str) -> JobFailure {
     JobFailure {
         details: None,
         code: code.into(),
-        path: "openforma".into(),
+        path: "authoring".into(),
         message: message.chars().take(2000).collect(),
         retryable: false,
     }
@@ -68,10 +68,28 @@ fn execute(
     state: &AppState,
     config: &ExecutorConfig,
     request: &JobRequest,
-) -> Result<AssetResult, JobFailure> {
-    let mut child = ProcessCommand::new(&config.python)
-        .args(["-I", "-m", "forma_client.authoring", "--workspace"])
-        .arg(&config.workspace)
+) -> Result<(AssetResult, Option<tempfile::TempDir>), JobFailure> {
+    let io_error = |e: std::io::Error| failure("ARTIFACT_IO", &e.to_string());
+    let (mut command, payload, staging) = if let Some(python) = &config.python {
+        let mut command = ProcessCommand::new(python);
+        command
+            .args(["-I", "-m", "forma_client.authoring", "--workspace"])
+            .arg(&config.workspace);
+        (command, serde_json::to_vec(request), None)
+    } else {
+        let base = native::base_pin(state, request)
+            .map_err(|e| failure("BASE_INVALID", &e.to_string()))?;
+        std::fs::create_dir_all(&config.workspace).map_err(io_error)?;
+        let stage = tempfile::tempdir_in(&config.workspace).map_err(io_error)?;
+        let mut command = ProcessCommand::new(std::env::current_exe().map_err(io_error)?);
+        command
+            .arg("stage-solid")
+            .arg(&config.workspace)
+            .arg(stage.path());
+        (command, serde_json::to_vec(&(request, base)), Some(stage))
+    };
+    let payload = payload.map_err(|e| failure("INPUT_INVALID", &e.to_string()))?;
+    let mut child = command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -79,15 +97,14 @@ fn execute(
         .map_err(|e| {
             failure(
                 "DEPENDENCY_MISSING",
-                &format!("Cannot start configured Python: {e}"),
+                &format!("Cannot start authoring worker: {e}"),
             )
         })?;
     let stdout = child.stdout.take().expect("piped stdout");
     let stderr = child.stderr.take().expect("piped stderr");
     let output_thread = thread::spawn(move || drain(stdout, 65537));
     let error_thread = thread::spawn(move || drain(stderr, 8192));
-    let payload =
-        serde_json::to_vec(request).map_err(|e| failure("INPUT_INVALID", &e.to_string()))?;
+
     // A pipe write may block; keep cancellation/timeout polling independent of stdin delivery.
     let mut stdin = child.stdin.take().expect("piped stdin");
     let input_thread = thread::spawn(move || stdin.write_all(&payload));
@@ -125,7 +142,7 @@ fn execute(
         return Err(failure(
             "AUTHORING_FAILED",
             &format!(
-                "Installed worker exited {status}: {}",
+                "Authoring worker exited {status}: {}",
                 String::from_utf8_lossy(&errors)
             ),
         ));
@@ -136,7 +153,7 @@ fn execute(
     match serde_json::from_slice::<Output>(&output)
         .map_err(|e| failure("ADAPTER_PROTOCOL", &format!("Invalid worker response: {e}")))?
     {
-        Output::Success(value) => Ok(value.result),
+        Output::Success(value) => Ok((value.result, staging)),
         Output::Failure(value) => Err(value.error),
     }
 }
@@ -160,7 +177,23 @@ pub(super) fn spawn(state: AppState, config: ExecutorConfig) -> thread::JoinHand
             let outcome = execute(&state, &config, &request);
             // Recheck through the same persisted transition boundary. Cancellation can win here.
             let update = match outcome {
-                Ok(result) => mutate_jobs(&state, |jobs| jobs.succeed(&request.job_id, result)),
+                Ok((result, staging)) => mutate_jobs(&state, |jobs| {
+                    if let Some(stage) = staging {
+                        if !matches!(jobs.get(&request.job_id)?.state, JobState::Running { .. })
+                            || config.shutdown.load(Ordering::Relaxed)
+                        {
+                            return jobs.fail(
+                                &request.job_id,
+                                failure("INTERRUPTED", "Stopped before installation"),
+                            );
+                        }
+                        if let Err(e) = native::install(&config.workspace, stage.path(), &result) {
+                            return jobs
+                                .fail(&request.job_id, failure("ARTIFACT_IO", &e.to_string()));
+                        }
+                    }
+                    jobs.succeed(&request.job_id, result)
+                }),
                 Err(error) => mutate_jobs(&state, |jobs| jobs.fail(&request.job_id, error)),
             };
             if let Err(error) = update {

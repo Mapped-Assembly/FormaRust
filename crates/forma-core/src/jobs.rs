@@ -339,6 +339,18 @@ impl Job {
     }
 }
 impl Jobs {
+    /// Resolve a previously authored pin even before its first scene publication.
+    pub fn authored(&self, scene: &str, pin: &AssetVersion) -> Option<&AssetResult> {
+        self.entries.values().find_map(|job| match &job.state {
+            JobState::Succeeded { result, .. }
+                if job.request.scene_id == scene && &result.asset == pin =>
+            {
+                Some(result)
+            }
+            _ => None,
+        })
+    }
+
     /// Select queued work without changing its state; the executor must atomically claim it.
     pub fn next_queued(&self) -> Option<JobRequest> {
         self.entries

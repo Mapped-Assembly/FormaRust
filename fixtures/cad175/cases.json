@@ -160,6 +160,10 @@
       "local_authoring.edit_geometry"
     ]
   },
+  "plate_publication": {
+    "service": "plate_publication",
+    "proves": ["local_authoring.publish_version", "local_authoring.inspect_version"]
+  },
   "engraving": {
     "spec": {
       "schema_id": "forma.solid-asset/1",

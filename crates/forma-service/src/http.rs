@@ -3,6 +3,7 @@ mod agent;
 pub(crate) mod artifacts;
 mod eco;
 mod executor;
+pub(crate) mod native;
 mod packages;
 pub(crate) mod publications;
 mod recovery;
@@ -397,7 +398,7 @@ async fn health(State(state): State<AppState>) -> Json<Value> {
 async fn capabilities(State(state): State<AppState>) -> Json<Value> {
     Json(
         json!({"eco":{"schema_id":"forma.eco/1","models":["water_budget","conservative_tracer"],"endpoint":"/v1/eco/evaluate","execution":"deterministic_batch","step_days":1,"max_cells":forma_core::eco::MAX_CELLS,"persistent_environment_state":false},"identity_required_for_writes":true,"identity_version":"1","protocol_version":"1","schema_versions":[SCHEMA_VERSION,"0.2.0","0.3.0"],"asset_publication":{"enabled":state.executor_enabled && state.store.is_some(),"source_coordinates":{"units":"mm","up_axis":"Z","handedness":"right"},"point_to_scene":"[x,z,-y]/1000","dependency_policy":"semantic_evidence_required_runtime_bindings_blocked","revert":"registered_publication","history_barrier":true},
-        "scene_packages":{"schema":"forma.scene-package/1","enabled":state.workspace.is_some() && state.store.is_some(),"import_policy":"empty_workspace","max_bytes":crate::scene_package::MAX_PACKAGE},"asset_artifacts":{"registered_versions":true,"resolution_status":true,"formats":["binary_stl","forma.solid-asset/1"]},"load_formats":["oi","native"],"operations":["set_instance_transform","create_region","set_region_bounds","undo","redo","set_dependency","remove_dependency"],
+        "scene_packages":{"schema":"forma.scene-package/1","enabled":state.workspace.is_some() && state.store.is_some(),"import_policy":"empty_workspace","max_bytes":crate::scene_package::MAX_PACKAGE},"asset_artifacts":{"registered_versions":true,"resolution_status":true,"formats":["binary_stl","forma.solid-asset/1","step","tree"]},"load_formats":["oi","native"],"operations":["set_instance_transform","create_region","set_region_bounds","undo","redo","set_dependency","remove_dependency"],
         "region_frames":["scene","parent"],"physical_geometry_edits":false,"dependency_reconciliation":{"semantic_contract":"forma.semantics/1","runtime_adapter_available":false,"origin_change_policy":"reject"},
         "max_scenes":MAX_SCENES,"max_entities":MAX_ENTITIES,"max_assets":MAX_ASSETS,"max_commands_per_scene":MAX_COMMANDS,"max_body_bytes":MAX_BODY,
         "durable":state.store.is_some(),"active_simulation_supported":false,
@@ -742,7 +743,7 @@ async fn asset_artifact(
     };
     let bytes = artifacts::read_artifact(root, &result, &kind)
         .map_err(|e| ApiError::core(e, Some(scene.revision)))?;
-    let content_type = if kind == "specification" {
+    let content_type = if kind == "specification" || kind == "tree" {
         "application/json"
     } else {
         "application/octet-stream"

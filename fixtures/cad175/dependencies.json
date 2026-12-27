@@ -8,12 +8,12 @@
   "workspace": {
     "python/forma_client/workspace.py": "2540c45036ba84cf30281748b9eadb1d7feb24a8ff26d70d1693efaaf926f403",
     "scripts/run-forma.py": "790ca985ab531b4a071a67b5bd1f37358c611eb118e26b2a1ae85a4916e9f45a",
-    "crates/forma-service/src/main.rs": "046c0c2ce052dea04c2d6e4c5e93a1ec51b202cab15f3fad4194df9904bee670",
-    "crates/forma-service/src/http/executor.rs": "af2f73180cc6b12c7c7fef3719b0f9721cb1fda5e4039dc0b9129685ed423a0c"
+    "crates/forma-service/src/main.rs": "8a40ff5b315e17b88c48008a2051af428c987b62f5bca3fc419f79e1121fd1d3",
+    "crates/forma-service/src/http/executor.rs": "05418380ba824e770323248192bfc7026a4900a7089a05d8dc7ccfb2796d0bc7"
   },
   "publication": {
-    "crates/forma-service/src/http/artifacts.rs": "ff8acdab6a4a6a226911750c54c947f648b821f570492516dd31ffad49b1ed7d",
-    "crates/forma-service/src/http/publications.rs": "ded2b9c8bf0740289b03a749391606b0d913ec0b1bb25e8ed742c1ac02791916"
+    "crates/forma-service/src/http/artifacts.rs": "398dd2984279689aebf4f358616be6adc4147e5ac3b2f80dd1026f9d30d3a685",
+    "crates/forma-service/src/http/native.rs": "158c8daa74f36a6c95c888e8611635a3717c28161c318b42b13207d82b45a01b"
   },
   "distribution": {
     "scripts/package_demo.py": "ae739ac53b395de53134c27bca36deac980f2e4783bf5a47af200de48ce2dc93",
