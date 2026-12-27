@@ -1,0 +1,51 @@
+name: CAD migration inventory
+on:
+  pull_request:
+    branches: [dev, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/evidence/*
+            /evidence/guided-assembly/
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Check audit regressions and exercise the standalone worker
+        run: |
+          python3 -m unittest discover -s tests -p test_cad_migration.py -v
+          cargo test --locked -p forma-core --test solid_asset
+          python3 scripts/audit_cad_migration.py --output target/cad175/standalone.json
+      - uses: actions/checkout@v4
+        with:
+          repository: Mapped-Assembly/OpenCAD
+          ref: 656fce271cdaff9967e80a751b7ad9332014ad70
+          path: target/legacy/OpenCAD
+          persist-credentials: false
+          sparse-checkout: packages/opencad
+      - uses: actions/checkout@v4
+        with:
+          repository: Mapped-Assembly/OpenForma
+          ref: 26666335db42d6e5e7db6eb48f1e1bb6f542c906
+          path: target/legacy/OpenForma
+          persist-credentials: false
+          sparse-checkout: |
+            forma_core
+            tests/assets/fixtures
+      - name: Verify registry, source signatures and fixture pins without installing the legacy stack
+        run: python3 scripts/audit_cad_migration.py --sources target/legacy --output target/cad175/verified.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cad175
+          path: target/cad175/

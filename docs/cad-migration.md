@@ -1,0 +1,111 @@
+# Production CAD migration audit · #175 P0
+
+FormaRust owns new CAD implementation. OpenCAD and OpenForma supply legacy
+contracts and regression inputs. This inventory describes the path from
+installed asset jobs to standalone Rust at the #317 merge (`547f1d56`).
+Production defaults are unchanged.
+
+## Run from a FormaRust checkout
+
+Use Git, Python 3.11+ and the repository Rust toolchain. Cargo needs the
+locked crates in its cache for a disconnected run. The first command
+needs no legacy checkout, Python CAD packages or service.
+
+```sh
+python3 scripts/audit_cad_migration.py --output target/cad175/standalone.json
+python3 -m unittest discover -s tests -p test_cad_migration.py -v
+cargo test --locked -p forma-core --test solid_asset
+```
+
+To validate the snapshot against upstream sources, use separate clean
+checkouts at the two immutable revisions below. CI does this after the
+standalone run. The script parses source as data and never imports it.
+
+```sh
+git clone https://github.com/Mapped-Assembly/OpenCAD.git target/legacy/OpenCAD
+git -C target/legacy/OpenCAD checkout --detach 656fce271cdaff9967e80a751b7ad9332014ad70
+git clone https://github.com/Mapped-Assembly/OpenForma.git target/legacy/OpenForma
+git -C target/legacy/OpenForma checkout --detach 26666335db42d6e5e7db6eb48f1e1bb6f542c906
+python3 scripts/audit_cad_migration.py --sources target/legacy --output target/cad175/verified.json
+```
+
+The default gate exits nonzero for inventory or fixture drift, a bad
+classification, a failed positive probe or an unexpected rejection result.
+`--require-retired` also exits nonzero for known production dependencies,
+unresolved approximations and unsupported contracts. It is expected to fail
+today. This conservative flag cannot certify an installed distribution.
+Explicit decisions on preview-only approximations and retired operations,
+binary inspection and P4/P5 release jobs remain necessary.
+
+## Production dependency inventory
+
+| Boundary | Observed dependency and responsibility | Migration decision |
+| --- | --- | --- |
+| Client | [Authoring](../python/forma_client/authoring.py) defaults `FORMA_CAD_BACKEND` to `occt`, checks the client and OpenForma versions and imports CadQuery. The [authoring extra](../python/pyproject.toml) uses [0.4.3+assetjobs.1](../python/forma_client/openforma.txt) unless packaging overrides it. | Keep the adapter explicit during migration. Move declarative generation and pinned edits into FormaRust. |
+| Workspace and service | [Launcher](../python/forma_client/workspace.py) checks the Python worker. [Service startup](../crates/forma-service/src/main.rs) couples the workspace with an interpreter. [Executor](../crates/forma-service/src/http/executor.rs) dispatches the installed client. [run-forma](../scripts/run-forma.py) also calls the upstream workspace CLI. | Route supported jobs directly to the Rust compiler with the same request, cancellation and retry semantics. |
+| Asset identity and publication | [OpenForma authoring](https://github.com/Mapped-Assembly/OpenForma/blob/26666335db42d6e5e7db6eb48f1e1bb6f542c906/forma_core/assets/local_authoring.py) reserves vN, runs generated source, checks reimported solids and writes the manifest last. [Service verification](../crates/forma-service/src/http/artifacts.rs) requires five files including model.py. [Scene publication](../crates/forma-service/src/http/publications.rs) already verifies pins and applies placements in Rust. | Version the source-file contract. Preserve old readers, identity, base, provenance, materials, checksums and last accepted versions without emitting placeholder Python. |
+| Geometry inspection | OpenForma assets/validation.py imports OCP for STEP, units, BRep validity and bounds. geometry_bindings/cad_adapter.py uses CadQuery for digest-pinned single-body bindings. | Connect the bounded #179 importer to these contracts. Fail closed outside the supported STEP profiles. |
+| Simulation | OpenForma control/package.py retains identity. control/cad_mujoco.py reads the assembly tree, STEP parts, convexity, STL, initial common volumes, transforms, limits and drives. control/readiness.py checks the installed stack. | Test conversion of actual legacy snapshots against #180 motion fixtures. Never promote a preview mesh to an exact interference check. |
+| Generated models | OpenForma mechanics/solid_cad.py, gear_benchmark.py, mechanism_benchmarks.py and workspaces/projects/cad_generation.py embed OpenCAD programs. | Translate supported declarations only. Quarantine engraving, gear, hinge, flexure and project generators until explicitly migrated. |
+| Distribution | [Bundle builder](../scripts/package_demo.py) and [bootstrap](../scripts/forma_bootstrap.py) request OpenForma control, CadQuery 2.8.0 and cadquery-ocp 7.9.3.1.1. [Distribution CI](../.github/workflows/distribution.yml) uses OpenForma 0.4.9 → formacad 0.2.5 → CadQuery and OCP. | Remove the bundle and installer requirements together after production consumers move. Keep the independent reader isolated. |
+
+**Installed Rust adapter blocker.** The pinned 0.4.9 function has no
+`backend` parameter. The adapter checks for it before invoking Rust.
+Setting the environment variable alone cannot enable that wheel. Also,
+the worker accepts 32 operations while the legacy model permits 128.
+A working three-file export cannot by itself publish a legacy version.
+
+The [reviewed source matches](../fixtures/cad175/dependencies.json) cover
+15 production files across four roles. The adjacent EcoIR fluidics import,
+four metadata or documentation matches and test/reference tooling are
+reported separately. The scanner checks Git-tracked and nonignored source
+and packaging files, including new files. It excludes top-level docs,
+fixtures, tests, evidence and itself. Matches include comments in strings,
+CLI markers, pins and recognizable binary names. It cannot trace computed
+imports, opaque wheels, runtime linkage or downstream deployments. Inspect
+the report's file, line and text before reviewing a fingerprint change.
+The audit never rewrites its own baseline.
+
+## Operation coverage and evidence
+
+[Operations](../fixtures/cad175/operations.json) maps each ID to
+`[classification, case ID or null, scope]`. The denominator is 34 registered
+OpenCAD operations, four additional public kernel methods and 26 OpenForma
+consumer contracts. The last group describes migration responsibilities,
+including overlapping calls. These are not 64 independent kernel features.
+
+| Disposition | Count | Meaning at the standalone solid boundary |
+| --- | ---: | --- |
+| Exact | 13 | Named subset reproduced analytically, such as a centred box, Z cylinder, folded translation, ordered union/cut or editable tree replay. |
+| Approximate | 2 | Tessellation and binary STL preserve a display approximation. |
+| Unsupported | 49 | No equivalent contract on this route. A null probe denotes source review only. An expected rejection has a negative probe. |
+
+General Workbench features can exist without a solid declaration translator.
+For example, the assembly solver works, but the worker does not accept
+OpenCAD joint IDs. No unsupported row implies that FormaRust lacks every
+related geometry capability.
+
+[Source pins](../fixtures/cad175/sources.json) cover the
+[OpenCAD registry](https://github.com/Mapped-Assembly/OpenCAD/blob/656fce271cdaff9967e80a751b7ad9332014ad70/packages/opencad/src/opencad/kernel/operations/registry.py),
+public handlers, upstream consumers and original fixtures. The normalized
+[cases](../fixtures/cad175/cases.json) use the box, cylinder, translation
+and sphere dimensions from OpenCAD tests/kernel/test_operations.py.
+[OpenForma's table](../fixtures/authoring/table.json) is reused byte for
+byte on LF checkouts. The union and two plate declarations follow
+[#184's solid tests](../crates/forma-core/tests/solid_asset.rs).
+
+The worker runs in a fresh directory per case. Require a single solid,
+volume within 1e−6 mm³, bounds and dimension vectors within 1e−8 mm,
+and a binary STL integrated volume within 1%. Reopening the editable tree
+must reproduce identical STEP bytes. A broken replacement must preserve
+the prior design. Plate volumes are 72,000 − 300π − 1,280 and another
+320 mm³ less after the edit. All three exports must change. The table
+volume is 43,000,000 mm³. Reject sphere, engraving, unequal diameters,
+a leading cut and 33 operations with the expected diagnostic and empty
+staging. The v0/v1 labels identify independent geometry inputs. Immutable
+publication remains open.
+
+CI uploads JSON results with source revisions, file matches, measurements,
+artifact digests, negative diagnostics and remaining blockers. Changes
+to the migration scope require explicit review of the operation rows,
+fixture expectations, source pins and coverage lists together.

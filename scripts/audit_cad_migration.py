@@ -1,0 +1,284 @@
+"""Audit the production CAD boundary and exercise the standalone Rust worker."""
+from __future__ import annotations
+
+import argparse
+import ast
+from collections import Counter
+import hashlib
+import json
+import math
+from pathlib import Path
+import re
+import struct
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+from typing import Any
+
+ROOT = Path(__file__).resolve().parents[1]
+DATA = ROOT / "fixtures/cad175"
+Record = dict[str, Any]
+# Match imports, dynamic loading, CLI switches, generated programs and package pins.
+MARKERS = re.compile(
+    r"openforma|opencad|formacad|cadquery|\b(?:occt|ocp|occ)\b|OpenCASCADE|"
+    r"forma_core\.|forma_client\.authoring|FORMA_CAD_BACKEND|author_solid_asset|"
+    r"model\.py\b|forma\.authored-asset|\blibTK(?:ernel|STEP|DESTEP)", re.I)
+EXTENSIONS = set(".py .rs .js .mjs .cjs .ts .tsx .toml .txt .sh .ps1 .bat .yml .yaml .lock .cfg .in .c .cc .cpp .h .hpp .html .cmake".split())
+CLASSES = {"exact", "approximate", "unsupported"}
+
+
+def require(condition: bool, message: str) -> None:
+    """Keep checks active under python -O."""
+    if not condition:
+        raise ValueError(message)
+
+
+def digest(data: bytes) -> str:
+    """Hash raw fixture bytes or normalized source evidence."""
+    return hashlib.sha256(data).hexdigest()
+
+
+def git(root: Path, *args: str) -> str:
+    """Read Git metadata without assuming the current working directory."""
+    return subprocess.check_output(["git", *args], cwd=root, text=True).strip()
+
+
+def scan(root: Path) -> dict[str, list[Record]]:
+    """Return reviewable file/line matches, including new nonignored files."""
+    paths = git(root, "ls-files", "-co", "--exclude-standard", "-z").split("\0")
+    result = {}
+    for name in sorted(set(paths)):
+        path = root / name
+        if not name or name.split("/")[0] in {"fixtures", "tests", "evidence", "docs"}:
+            continue
+        if name == "scripts/audit_cad_migration.py":
+            continue
+        if path.suffix.lower() in {".whl", ".so", ".dll", ".pyd", ".dylib"} and MARKERS.search(name):
+            result[name] = [{"line": 0, "text": name}]
+            continue
+        if path.suffix not in EXTENSIONS and path.name not in {"package.json", "Dockerfile"}:
+            continue
+        if not path.exists():
+            continue
+        matches = [{"line": n, "text": line.strip()} for n, line in
+                   enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+                   if MARKERS.search(line) and not line.strip().startswith(("# ", "//"))]
+        if matches:
+            result[name] = matches
+    return result
+
+
+def fingerprint(rows: list[Record]) -> str:
+    """Ignore line movement but preserve duplicated calls, ordering and pin changes."""
+    return digest("\n".join(row["text"] for row in rows).encode())
+
+
+def unique(pairs: list[tuple[str, Any]]) -> Record:
+    """Reject duplicate IDs rather than accepting the last disposition."""
+    result = dict(pairs)
+    require(len(result) == len(pairs), "Duplicate JSON key")
+    return result
+
+
+def load(name: str) -> Record:
+    """Read a reviewed audit input."""
+    return json.loads((DATA / name).read_bytes(), object_pairs_hook=unique)
+
+
+def compare_sites(groups: Record, found: dict[str, list[Record]]) -> list[str]:
+    """Flag new, changed, missing or multiply classified dependency matches."""
+    errors = []
+    known: dict[str, str] = {}
+    for role, files in groups.items():
+        require(role in {"adapter", "workspace", "publication", "distribution",
+                         "adjacent", "metadata", "reference"}, f"Unknown role {role}")
+        for path, expected in files.items():
+            if path in known:
+                errors.append(f"Duplicate role for {path}")
+            known[path] = expected
+    for path in sorted(set(known) | set(found)):
+        if path not in known:
+            errors.append(f"Unreviewed dependency: {path}")
+        elif path not in found:
+            errors.append(f"Missing dependency evidence: {path}")
+        elif fingerprint(found[path]) != known[path]:
+            errors.append(f"Changed dependency evidence: {path}")
+    return errors
+
+
+def check_operations(sources: Record, operations: Record, cases: Record) -> None:
+    """Check both the registry and non-registry consumer contracts."""
+    ids = sources["registry"] + [f"{group}.{item}" for group, items in
+                               sources["consumers"].items() for item in items]
+    require(len(ids) == len(set(ids)), "Duplicate legacy operation")
+    require(all(isinstance(row, list) and len(row) == 3 for row in operations.values()),
+            "Expected [disposition, probe, scope]")
+    missing = sorted(set(ids) ^ set(operations))
+    require(not missing, f"Unclassified or unexpected operations: {missing}")
+    for name, fixture in cases.items():
+        expected = sorted(key for key, row in operations.items() if row[1] == name)
+        require(sorted(fixture["proves"]) == expected, f"Probe coverage changed: {name}")
+    for key, (status, case, scope) in operations.items():
+        require(isinstance(status, str) and (case is None or isinstance(case, str)),
+                f"Invalid operation row: {key}")
+        require(status in CLASSES and isinstance(scope, str) and bool(scope.strip()),
+                f"Invalid classification: {key}")
+        if case is not None:
+            require(case in cases and ("error" in cases[case]) == (status == "unsupported"),
+                    f"Wrong probe for {key}")
+        else:
+            require(status == "unsupported", f"No positive evidence for {key}")
+
+
+def check_sources(folder: Path, sources: Record) -> None:
+    """Verify pinned source trees without importing or executing legacy code."""
+    for project, pin in sources["pins"].items():
+        base = folder / project
+        require(git(base, "rev-parse", "HEAD") == pin["commit"], f"Wrong {project} revision")
+        for path, sha in pin["files"].items():
+            require(digest((base / path).read_bytes().replace(b"\r\n", b"\n")) == sha, f"Source drift: {project}/{path}")
+    kernel = folder / "OpenCAD/packages/opencad/src/opencad/kernel/operations"
+    registry = ast.parse((kernel / "registry.py").read_bytes())
+    names = [ast.literal_eval(node.args[0]) for node in ast.walk(registry)
+             if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+             and node.func.attr == "_register"]
+    require(sorted(names) == sorted(sources["registry"]), "Registry coverage changed")
+    tree = ast.parse((kernel / "handlers.py").read_bytes())
+    methods = {fn.name for cls in tree.body if isinstance(cls, ast.ClassDef)
+               and cls.name == "OpenCadKernel" for fn in cls.body
+               if isinstance(fn, ast.FunctionDef) and not fn.name.startswith("_")}
+    require(methods - {"backend"} == set(names + sources["consumers"]["kernel"]),
+            "Unclassified public kernel handler")
+    core = folder / "OpenForma/forma_core"
+    module = ast.parse((core / "assets/local_authoring.py").read_bytes())
+    fn = next(n for n in module.body if isinstance(n, ast.FunctionDef) and n.name == "author_solid_asset")
+    params = [a.arg for a in fn.args.args + fn.args.kwonlyargs]
+    require(params == sources["pins"]["OpenForma"]["author_solid_asset_parameters"],
+            "Installed authoring signature changed")
+    for path in core.rglob("*.py"):
+        if re.search(rb"\b(?:from|import)\s+(?:opencad|formacad|cadquery|OCP)\b", path.read_bytes()):
+            require(path.relative_to(core.parent).as_posix() in sources["pins"]["OpenForma"]["files"],
+                    f"Unreviewed external import: {path}")
+
+
+def build() -> dict[str, Path]:
+    """Ask Cargo for executable paths, including custom targets and Windows suffixes."""
+    cmd = ["cargo", "build", "--locked", "-p", "forma-core", "--bin", "forma-solid",
+           "--example", "cad_replay", "--message-format=json-render-diagnostics"]
+    records = subprocess.check_output(cmd, cwd=ROOT, text=True, timeout=1200)
+    return {item["target"]["name"]: Path(item["executable"])
+            for item in map(json.loads, records.splitlines()) if item.get("executable")}
+
+
+def probe(bins: dict[str, Path], case: Record, table: bytes) -> Record:
+    """Use fresh staging and compare the receipt to analytic expectations."""
+    spec = case["spec"]
+    if spec and "repeat" in spec:
+        spec = {"schema_id": "forma.solid-asset/1", "operations": [spec["operation"]] * spec["repeat"]}
+    data = table if spec is None else json.dumps(spec).encode()
+    with TemporaryDirectory() as tmp:
+        stage = Path(tmp)
+        job = subprocess.run([bins["forma-solid"]], input=data, cwd=stage, capture_output=True, timeout=60)
+        error = job.stderr.decode(errors="replace").strip()
+        if "error" in case:
+            require(job.returncode != 0 and case["error"] in error and not job.stdout
+                    and not any(stage.iterdir()), f"Expected clean rejection {case['error']}: {error}")
+            return {"rejected": error, "artifacts": 0}
+        require(job.returncode == 0, error)
+        receipt = json.loads(job.stdout)
+        geo = receipt["geometry"]
+        require(receipt["schema_id"] == "forma.solid-result/1" and geo["solid_count"] == 1,
+                "Invalid receipt or disconnected stock")
+        require(abs(geo["volume_mm3"] - case["volume_mm3"]) <= 1e-6, "Volume mismatch")
+        for field, values in [("bounds_min_xyz_mm", case["lo"]), ("bounds_max_xyz_mm", case["hi"]),
+                              ("dimensions_xyz_mm", [b-a for a, b in zip(case["lo"], case["hi"], strict=True)])]:
+            require(math.dist(geo[field], values) <= 1e-8, f"{field} mismatch")
+        files = {p.name: p.read_bytes() for p in stage.iterdir()}
+        require(set(files) == {"model.step", "model.stl", "model.tree.json"}, "Unexpected export set")
+        require(files["model.step"].startswith(b"ISO-10303-21;"), "Missing STEP header")
+        stl = files["model.stl"]
+        count, = struct.unpack_from("<I", stl, 80)
+        require(count > 0 and len(stl) == 84 + count * 50, "Invalid binary STL")
+        volume = 0.0
+        for triangle in struct.iter_unpack("<12fH", stl[84:]):
+            a, b, c, d, e, f, g, h, i = triangle[3:12]
+            volume += (a*(e*i-f*h) + b*(f*g-d*i) + c*(d*h-e*g))/6
+        require(abs(volume/geo["volume_mm3"] - 1) < 0.01, "Preview volume outside 1%")
+        replay = subprocess.run([bins["cad_replay"]], cwd=stage, capture_output=True, timeout=60)
+        require(replay.returncode == 0, replay.stderr.decode(errors="replace"))
+        return {"geometry": geo, "preview_mm3": volume, "triangles": count,
+                "replay_and_rollback": True, "sha256": {k: digest(v) for k, v in files.items()}}
+
+
+def audit(folder: Path | None, strict: bool) -> Record:
+    """Separate coverage regressions from known migration blockers."""
+    sources, operations, cases, groups = map(load, ("sources.json", "operations.json",
+                                                   "cases.json", "dependencies.json"))
+    table = (ROOT / "fixtures/authoring/table.json").read_bytes()
+    pin = sources["pins"]["OpenForma"]
+    require(digest(table.replace(b"\r\n", b"\n")) == pin["files"]["tests/assets/fixtures/table.json"], "Table fixture drift")
+    require(digest((DATA / "cases.json").read_text(encoding="utf-8").encode()) == sources["case_sha256"], "Case drift")
+    check_operations(sources, operations, cases)
+    require(pin["commit"] in (ROOT / ".github/workflows/distribution.yml").read_text(encoding="utf-8"),
+            "Distribution uses a different OpenForma revision")
+    if folder:
+        check_sources(folder, sources)
+    found = scan(ROOT)
+    errors = compare_sites(groups, found)
+    bins = build()
+    results: Record = {}
+    for name, case in cases.items():
+        try:
+            results[name] = probe(bins, case, table)
+        except (ValueError, KeyError, TypeError, OSError, struct.error, subprocess.SubprocessError) as exc:
+            results[name] = {"failure": str(exc)}
+            errors.append(f"{name}: {exc}")
+    if not errors:
+        old, new = results["plate_v0"], results["plate_v1"]
+        if abs(old["geometry"]["volume_mm3"] - new["geometry"]["volume_mm3"] - 320) > 1e-6:
+            errors.append("Wrong plate edit delta")
+        for file, sha in old["sha256"].items():
+            if new["sha256"][file] == sha:
+                errors.append(f"Stale plate artifact: {file}")
+    production = [path for role in ("adapter", "workspace", "publication", "distribution")
+                  for path in groups[role] if path in found]
+    blockers = [name for name, row in operations.items() if row[0] != "exact"]
+    if "backend" not in pin["author_solid_asset_parameters"]:
+        blockers.append("distribution.author_solid_asset_missing_backend")
+    ready = not (errors or production or blockers)
+    return {"schema": "forma.cad-migration/1", "revision": git(ROOT, "rev-parse", "HEAD"),
+            "audit_passed": not errors, "retirement_ready": ready,
+            "passed": ready if strict else not errors, "errors": errors,
+            "source_check": "verified" if folder else "snapshot_only", "sources": sources,
+            "production_paths": production, "review_required": blockers,
+            "summary": dict(Counter(row[0] for row in operations.values())),
+            "operations": {name: {"classification": row[0], "probe": row[1], "scope": row[2]}
+                           for name, row in operations.items()},
+            "cases": results, "roles": groups, "matches": found,
+            "fingerprints": {name: fingerprint(rows) for name, rows in found.items()}}
+
+
+def main() -> int:
+    """Print a machine-readable report and return nonzero on unexpected drift."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--sources", type=Path, help="Parent of pinned OpenCAD and OpenForma checkouts")
+    parser.add_argument("--require-retired", action="store_true", help="Also fail on known migration gaps")
+    parser.add_argument("--output", type=Path)
+    args = parser.parse_args()
+    try:
+        report = audit(args.sources, args.require_retired)
+    except (OSError, ValueError, TypeError, KeyError, StopIteration, SyntaxError, subprocess.SubprocessError) as exc:
+        report = {"schema": "forma.cad-migration/1", "passed": False, "audit_passed": False,
+                  "retirement_ready": False, "errors": [str(exc)]}
+    text = json.dumps(report, indent=2, sort_keys=True, allow_nan=False) + "\n"
+    if args.output:
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text(text, encoding="utf-8")
+        print(json.dumps({k: report[k] for k in ("passed", "retirement_ready", "errors")}))
+    else:
+        sys.stdout.write(text)
+    return 0 if report["passed"] else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
