@@ -22,6 +22,8 @@ fn z() -> P {
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Constraint {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    source: Option<String>,
     kind: Relation,
     a: Id,
     b: Id,
@@ -116,7 +118,15 @@ impl Constraint {
     }
 }
 #[derive(Serialize)]
+struct MateResidual {
+    index: usize,
+    source: Option<String>,
+    max_mm: f64,
+    max_angular_error: f64,
+}
+#[derive(Serialize)]
 pub(super) struct Report {
+    mates: Vec<MateResidual>,
     dof: usize,
     rank: usize,
     iterations: usize,
@@ -259,8 +269,23 @@ pub(super) fn solve(bodies: &mut [Body], grounded: &[Id], c: &[Constraint]) -> R
     if grounded.iter().any(|i| !f.contains_key(i)) {
         return Err("Missing grounded body".into());
     }
+    let mut sources = BTreeSet::new();
     let mut linked = BTreeSet::new();
     for (i, r) in c.iter().enumerate() {
+        if let Some(key) = &r.source {
+            if key.is_empty()
+                || key.len() > 64
+                || !key
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b))
+                || !sources.insert(key)
+            {
+                return Err(format!(
+                    "Invalid or duplicate constraint source at {}",
+                    i + 1
+                ));
+            }
+        }
         if r.a == r.b
             || !f.contains_key(&r.a)
             || !f.contains_key(&r.b)
@@ -324,7 +349,27 @@ pub(super) fn solve(bodies: &mut [Body], grounded: &[Id], c: &[Constraint]) -> R
                     s.align(rot, delta)
                 }
             }
+            let mut mates: Vec<_> = c
+                .iter()
+                .enumerate()
+                .map(|(i, constraint)| MateResidual {
+                    index: i + 1,
+                    source: constraint.source.clone(),
+                    max_mm: 0.,
+                    max_angular_error: 0.,
+                })
+                .collect();
+            for row in rows {
+                let mate = &mut mates[row.id - 1];
+                let peak = if row.angular {
+                    &mut mate.max_angular_error
+                } else {
+                    &mut mate.max_mm
+                };
+                *peak = peak.max(row.value.abs());
+            }
             return Ok(Report {
+                mates,
                 rank,
                 dof: ids.len() * 6 - rank,
                 iterations: iteration,
@@ -338,8 +383,16 @@ pub(super) fn solve(bodies: &mut [Body], grounded: &[Id], c: &[Constraint]) -> R
                 .filter(|r| r.value.abs() > if r.angular { 1e-8 } else { 1e-6 })
                 .map(|r| r.id)
                 .collect();
+            let labels = conflicts
+                .iter()
+                .map(|&i| match &c[i - 1].source {
+                    Some(key) => format!("{i} ({key})"),
+                    None => i.to_string(),
+                })
+                .collect::<Vec<_>>()
+                .join(", ");
             return Err(format!(
-                "Unsolved constraints {conflicts:?} · residual {mm:.6} mm, {ang:.7} angular"
+                "Unsolved constraints {{{labels}}} · residual {mm:.6} mm, {ang:.7} angular"
             ));
         }
         let (mut a, b) = normal_equations(&columns, &rows);

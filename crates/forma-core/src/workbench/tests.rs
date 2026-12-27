@@ -1255,3 +1255,80 @@ fn independently_sized_prism_vertices_and_tilted_mesh_budget() {
     mesh[2]["feature"]["cylinder_tolerance_mm"] = json!(0.01);
     assert!(scene(mesh).is_err());
 }
+
+#[test]
+fn assembly180_shaft() {
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../../../../fixtures/assembly180/shaft.forma.json"
+    ))
+    .unwrap();
+    let nodes = fixture["nodes"].clone();
+    let s = scene(nodes.clone()).unwrap();
+    let shaft = s.bodies.iter().find(|b| b.id == 10).unwrap();
+    assert!(norm(centre(shaft.bounds)) < 1e-6);
+    assert!(norm(sub(shaft.frame[2], [0.48, 0.36, 0.8])) < 1e-8);
+    assert_eq!(json!(s.solver)["dof"], 1);
+    assert!(s.clashes.is_empty(), "{:?}", json!(s.clashes));
+    let mut manual = Design::default();
+    let mut guided = Design::default();
+    let run = |doc: &mut Design, rev, cmd: Value, preview| {
+        doc.edit(rev, &cmd.to_string(), preview)
+            .map(|s| serde_json::from_str::<Value>(&s).unwrap())
+    };
+    let mut parts = nodes;
+    let graph = parts.as_array_mut().unwrap().pop().unwrap();
+    let manual_result = run(
+        &mut manual,
+        0,
+        json!({"op":"load","nodes":fixture["nodes"]}),
+        false,
+    )
+    .unwrap();
+    run(&mut guided, 0, json!({"op":"load","nodes":parts}), false).unwrap();
+    let mut proposal = json!({"op":"solve","id":11,"grounded":[5,8],"constraints":graph["feature"]["constraints"]});
+    let preview = run(&mut guided, 1, proposal.clone(), true).unwrap();
+    assert_eq!(preview["scene"], manual_result["scene"]);
+    let accepted = run(&mut guided, 1, proposal.clone(), false).unwrap();
+    assert_eq!(preview["scene"], accepted["scene"]);
+    assert_eq!(manual.step().unwrap(), guided.step().unwrap());
+    proposal["constraints"].as_array_mut().unwrap().reverse();
+    proposal["grounded"] = json!([8, 5]);
+    let reordered = run(&mut guided, 2, proposal.clone(), false).unwrap();
+    let report = &reordered["scene"]["solver"];
+    assert_eq!(report["mates"][0]["source"], "rear-bore");
+    assert_eq!(report["dof"], 1);
+    for mate in report["mates"].as_array().unwrap() {
+        assert!(mate["max_mm"].as_f64().unwrap() <= 1e-6);
+        assert!(mate["max_angular_error"].as_f64().unwrap() <= 1e-8);
+    }
+    let moved = build(&guided.nodes).unwrap();
+    let other = moved.bodies.iter().find(|b| b.id == 10).unwrap();
+    assert!(norm(centre(other.bounds)) < 1e-6);
+    for (a, b) in shaft.frame.iter().zip(other.frame) {
+        assert!(norm(sub(*a, b)) < 1e-8);
+    }
+    let step = guided.step().unwrap();
+    let mut bad = proposal.clone();
+    bad["constraints"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"kind":"plane","a":5,"b":10,"value":22,"source":"wrong-stop"}));
+    for preview in [true, false] {
+        let error = run(&mut guided, 3, bad.clone(), preview).unwrap_err();
+        assert!(
+            error.contains("wrong-stop") && error.contains("axial-stop"),
+            "{error}"
+        );
+    }
+    bad["constraints"][3]["source"] = json!("front-bore");
+    assert!(run(&mut guided, 3, bad, false)
+        .unwrap_err()
+        .contains("duplicate"));
+    assert_eq!(guided.revision, 3);
+    assert_eq!(guided.step().unwrap(), step);
+    proposal["constraints"][2]["value"] = json!(22);
+    run(&mut guided, 3, proposal, false).unwrap();
+    let moved = build(&guided.nodes).unwrap();
+    let shifted = moved.bodies.iter().find(|b| b.id == 10).unwrap();
+    assert!(norm(sub(centre(shifted.bounds), [0.96, 0.72, 1.6])) < 1e-6);
+}

@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "nodes": [
+    {"id":1,"feature":{"kind":"circle","x":0,"y":0,"radius":8}},
+    {"id":2,"feature":{"kind":"circle","x":0,"y":0,"radius":4}},
+    {"id":3,"feature":{"kind":"extrude","profile":1,"height":6}},
+    {"id":4,"feature":{"kind":"extrude","profile":2,"height":6}},
+    {"id":5,"name":"Front bearing","feature":{"kind":"boolean","mode":"cut","left":3,"right":4,"exact":true},"pose":{"pitch":36.86989764584402,"yaw":36.86989764584402,"x":-11.04,"y":-8.28,"z":-18.4}},
+    {"id":6,"feature":{"kind":"extrude","profile":1,"height":6}},
+    {"id":7,"feature":{"kind":"extrude","profile":2,"height":6}},
+    {"id":8,"name":"Rear bearing","feature":{"kind":"boolean","mode":"cut","left":6,"right":7,"exact":true},"pose":{"pitch":36.86989764584402,"yaw":36.86989764584402,"x":8.16,"y":6.12,"z":13.6}},
+    {"id":9,"feature":{"kind":"circle","x":0,"y":0,"radius":3.5}},
+    {"id":10,"name":"Shaft","feature":{"kind":"extrude","profile":9,"height":60},"pose":{"x":2,"y":-1,"z":-30}},
+    {"id":11,"feature":{"kind":"assembly","grounded":[5,8],"constraints":[
+      {"source":"axial-stop","kind":"plane","a":5,"b":10,"value":20},
+      {"source":"front-bore","kind":"concentric","a":5,"b":10},
+      {"source":"rear-bore","kind":"concentric","a":8,"b":10}
+    ]}}
+  ]
+}

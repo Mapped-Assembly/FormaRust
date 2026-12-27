@@ -398,6 +398,27 @@ def exercise(p: Page, out: Path, assembly_only: bool = False) -> dict[str, Any]:
         assert len(result) == count
         return result
 
+    shaft_file = Path(__file__).resolve().parents[1]/'fixtures/assembly180/shaft.forma.json'
+    p.set_input_files('#wb-file', shaft_file)
+    expect(p.locator('#wb-tree button')).to_have_count(11)
+    expect(p.locator('#wb-residual')).to_contain_text('1 DOF')
+    shaft_results = []
+    for offset in (20, 22):
+        if offset == 22:
+            p.fill('[data-field="/feature/constraints/0/value"]', str(offset))
+            click('apply')
+        report = json.loads(p.locator('#wb-residual').get_attribute('data-report') or '{}')
+        assert report['dof'] == 1 and report['rank'] == 5
+        assert report['max_mm'] <= 1e-6 and report['max_angular_error'] <= 1e-8
+        assert [m['source'] for m in report['mates']] == ['axial-stop', 'front-bore', 'rear-bore']
+        solids = sorted(measure(f'shaft-{offset}.step', 3), key=lambda item: (round(item[0]), item[1][2]))
+        for (volume, center), station in zip(solids, [-20, 20, offset-20], strict=True):
+            expected = math.pi * (60 * 3.5**2 if abs(station) < 20 else 6 * (8**2 - 4**2))
+            assert math.isclose(volume, expected, rel_tol=1e-7), solids
+            assert math.dist(center, [station*x for x in (0.48, 0.36, 0.8)]) < 1e-5, solids
+        shaft_results.append(dict(offset_mm=offset, solver=report, solids=solids))
+    exchange_results['shaft180'] = shaft_results
+
     click('linkage')
     expect(p.locator('#wb-residual')).to_contain_text('0 DOF')
     p.screenshot(path=out/'Four-Bar.png')
