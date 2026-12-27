@@ -186,7 +186,7 @@ export const host = {
     const initial = artifacts['design.forma.json']
       ? JSON.parse(artifacts['design.forma.json'])
       : JSON.parse(CadDocument.from_guided(artifacts['cad.json']));
-    mountWorkbench(new CadDocument(), propose, simulate, initial);
+    mountWorkbench(new CadDocument(), propose, simulate, initial, embedded.mujoco);
   },
   embedded,
   recipes: () => JSON.parse(part_recipes()),
@@ -292,6 +292,6 @@ wasm.then(() => {
   launch.textContent = 'CAD workbench';
   launch.id = 'workbench';
   $('engine').after(launch);
-  launch.onclick = () => mountWorkbench(new CadDocument(), propose, simulate);
+  launch.onclick = () => mountWorkbench(new CadDocument(), propose, simulate, null, embedded.mujoco);
   if (document.body.hasAttribute('data-workbench') && !location.hash) launch.click();
 });

@@ -128,3 +128,57 @@ probes with at most 24 mates and four moving bodies per probe. On budget
 exhaustion the message explicitly falls back to above-tolerance rows.
 A single failing mate is reported separately. Accepted component nodes
 survive failures. Subsequent document edits rebuild geometry locally.
+
+## Driven joint motion
+
+Load `fork.forma.json` in standalone Studio and select the assembly.
+**Joint MJCF ↓** exports the committed pose. **Test joint travel** runs
+MuJoCo 4.1.0 locally, without changing the document or the STEP export.
+The existing **Simulate** inspection mode still moves the assembly as a
+rigid unit.
+
+This first motion path accepts one grounded root and a directed tree of
+rectangular extrusions. Each moving body needs one parent, a drive and a
+positive travel interval. Parallel guides are accepted only when all
+hinges preserve the guide direction. Closed loops, other mates and
+non-box solids are rejected. Every joint uses the solver's resolved child
+anchor and axis, with the solved configuration as its reference pose.
+The XML uses metres, radians and seconds. Set controls to the exported
+joint references to hold the initial pose.
+
+This test isolates joint behaviour in zero gravity. MuJoCo computes
+inertias from exact boxes and material densities (default aluminium).
+Position servos use illustrative gains. Contact is enabled even between
+parents and children. This checks the specified simultaneous stroke,
+without certifying all possible motions, loads or actuator performance.
+
+| Check | Acceptance |
+| --- | --- |
+| Sample interval | 0.5 ms for 1,200 steps toward each stop |
+| Lower targets | 4 mm, −60°, −30° |
+| Upper targets | 12 mm, 30°, 60° |
+| Intermediate and final frame samples per leg | Steps 10, 50, 100, 200 and 1,200 |
+| Every step | No contact, travel within 1e-6 mm or degrees of bounds |
+| Final target error | At most 1e-5 mm or degrees |
+| Sampled centre and rotation matrix | At most 1e-4 mm and 1e-6 per matrix entry |
+| Negative control | Change lift minimum to 1 mm and require base contact |
+
+Only actuator controls are written. Native verification deliberately
+overcommands the controls to test saturation. Studio drives to the
+endpoints. At each sample a fresh Rust solve at measured coordinates
+checks interference and supplies independent body frames. The browser
+also compares the initial pose and checks STEP byte preservation.
+
+```sh
+python -m pip install mujoco==4.1.0
+python scripts/html/verify_joint_motion.py target/joints
+```
+
+See `target/joints/joint-motion.json` and `fork.xml` for native results.
+The offline browser commands above record `motion180` and `fork.xml`.
+The shared execution workflow also runs this check under cad-roundtrip.
+
+To compare the two runs directly, add
+`--browser target/step179/results.json` to the native verification command.
+The check matches sample ticks, compares each measured coordinate within
+1e-9 m or rad and requires the same first contact step.

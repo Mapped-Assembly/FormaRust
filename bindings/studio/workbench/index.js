@@ -1,3 +1,4 @@
+import { testTravel } from './travel.js';
 import { finishes, preview as finishPreview } from './finish.js';
 import { curve, curveEditor } from './curve.js';
 import { sheet, sheetEditor } from './surface.js';
@@ -69,7 +70,7 @@ function button(parent, text, click, cls = '') {
   b.onclick = click;
   return b;
 }
-export function mountWorkbench(doc, propose, simulate, initial = null) {
+export function mountWorkbench(doc, propose, simulate, initial = null, engine = null) {
   const root = element('div', document.body);
   root.id = 'wb';
   root.innerHTML = layout;
@@ -362,6 +363,47 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
         );
         el.id = 'wb-residual';
         el.dataset.report = JSON.stringify(report);
+        const committed = () => {
+          if (operation || proposal || pad.dataset.dirty || busy)
+            throw Error('Apply or discard pending edits first.');
+          return JSON.parse(doc.joint_model());
+        };
+        button(pad, 'Joint MJCF ↓', () => {
+          try {
+            save('Workbench.xml', committed().xml);
+            note('Exported driven joints · zero gravity · SI units');
+          } catch (e) { fail(e); }
+        }).id = 'wb-joint-xml';
+        if (engine) {
+          const output = element('small', pad);
+          output.id = 'wb-travel-result';
+          const run = button(pad, 'Test joint travel', async () => {
+            const rev = state.revision;
+            try {
+              const model = committed();
+              run.disabled = true;
+              output.textContent = 'Testing travel in MuJoCo…';
+              delete output.dataset.report;
+              const result = await testTravel(engine, model, (values) => {
+                if (!pad.isConnected || rev !== state.revision || pad.dataset.dirty)
+                  throw Error('Assembly changed during test');
+                const graph = structuredClone(f);
+                model.joints.forEach(({ index }, i) => { graph.constraints[index].drive = values[i]; });
+                return edit(solveGraph(id, graph), true, rev).scene;
+              });
+              output.dataset.report = JSON.stringify(result);
+              output.textContent = 'MuJoCo ' + result.engine + ' · ' + result.steps +
+                ' steps · no contacts · peak centre error ' + result.mm.toExponential(2) + ' mm';
+              note('Passed lower and upper travel checks · design unchanged');
+            } catch (e) {
+              output.textContent = e.message || String(e);
+              if (pad.isConnected) fail(e);
+            } finally {
+              run.disabled = false;
+            }
+          });
+          run.id = 'wb-travel';
+        }
       }
       const group = element('div', pad);
       function graph() {
