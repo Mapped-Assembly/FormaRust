@@ -196,3 +196,42 @@ fn step_void_cannot_open_onto_internal_shoulder() {
             .contains("outer shell"));
     }
 }
+
+const OPPOSED: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../fixtures/step179/opposed.step"
+));
+
+#[test]
+fn step_opposing_bore_floors_require_clearance() {
+    for scene in round_trip(OPPOSED, 0) {
+        assert_eq!(scene.bodies.len(), 1);
+        let shape = scene.bodies[0].shape.as_ref().unwrap();
+        assert!(shape.contains([20., 15.0625, 10.]));
+        assert!(!shape.contains([20., 10., 9.]));
+        assert!(!shape.contains([20., 20.125, 11.]));
+    }
+    for y in ["19.", "20.", "10."] {
+        let bad = OPPOSED.replace("20.125", y);
+        assert!(Design::import_step(&bad)
+            .unwrap_err()
+            .contains("Self-intersecting STEP caps"));
+    }
+    // A 6-8-10 offset puts tangency inside two arcs.
+    let tangent = OPPOSED
+        .replace("(25.,20.125,", "(31.,18.,")
+        .replace("(20.,20.125,", "(26.,18.,");
+    // A smaller concentric bore leaves no boundary intersections.
+    let nested = OPPOSED
+        .replace("(25.,20.125,", "(22.,10.,")
+        .replace("20.125", "10.")
+        .replace("#114,5.", "#114,2.")
+        .replace("#202,5.", "#202,2.")
+        .replace("#208,5.", "#208,2.");
+    for bad in [tangent, nested] {
+        assert!(Design::import_step(&bad)
+            .unwrap_err()
+            .contains("Self-intersecting STEP caps"));
+    }
+    assert!(Design::import_step(&OPPOSED.replace("20.125", "20.001")).is_ok());
+}

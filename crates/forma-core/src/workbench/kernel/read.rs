@@ -3,6 +3,7 @@
 use super::*;
 use std::rc::Rc;
 mod assembly;
+mod caps;
 mod curves;
 mod external;
 mod moments;
@@ -380,6 +381,7 @@ impl<'a> Model<'a> {
         let mut neighbors = vec![Vec::new(); faces.len()];
         let mut extents = vec![(f64::INFINITY, f64::NEG_INFINITY); s.refs.len()];
         let mut paired = BTreeSet::new();
+        let mut caps = vec![];
         let mut walls = vec![];
         let mut heights = vec![];
         let mut flux = 0.;
@@ -404,6 +406,7 @@ impl<'a> Model<'a> {
                 return Err("Sloped or cross-axis STEP surface".into());
             }
             let mut rims = vec![];
+            let mut trims = vec![];
             let mut lo = f64::INFINITY;
             let mut hi = f64::NEG_INFINITY;
             for &b in &face.refs[..face.refs.len() - 1] {
@@ -487,6 +490,7 @@ impl<'a> Model<'a> {
                         }
                         continue;
                     }
+                    let start = rims.len();
                     let (a, b) = (flat(a), flat(b));
                     match curve.kind {
                         "LINE" if !cyl => rims.push((h, Edge::line(a, b))),
@@ -523,6 +527,14 @@ impl<'a> Model<'a> {
                         }
                         _ => return Err(format!("Unsupported STEP trim {}", curve.kind)),
                     }
+                    if cap {
+                        let (from, to) = if forward {
+                            (edge.id(0)?, edge.id(1)?)
+                        } else {
+                            (edge.id(1)?, edge.id(0)?)
+                        };
+                        caps::record(&mut trims, &rims[start..], eid, from, to);
+                    }
                 }
                 if first.is_none() || first != last {
                     return Err("Unclosed STEP loop".into());
@@ -539,6 +551,7 @@ impl<'a> Model<'a> {
                 if (signed * n[2] > 0.) != (face.sense()? != inner) {
                     return Err("Inverted STEP cap".into());
                 }
+                caps.push(caps::Face::new(owner, lo, signed, trims)?);
                 flux += lo * signed;
             } else {
                 if hi - lo < EPS
@@ -604,6 +617,7 @@ impl<'a> Model<'a> {
         if heights.len() > 41 || walls.len() > 5000 {
             return Err("STEP section limit".into());
         }
+        caps::check(&mut caps)?;
         let shape = sections::solid(&heights, &walls)?;
         if (shape.volume() - flux).abs() > 1e-7 * shape.volume().max(1.) {
             return Err("STEP cap and side volumes disagree".into());

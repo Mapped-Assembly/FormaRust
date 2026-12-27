@@ -119,7 +119,7 @@ impl Edge {
         })
     }
     // Intersect untrimmed supports. Coincident supports are split at endpoints separately.
-    fn hits(self, b: Self) -> Vec<P> {
+    pub(super) fn hits(self, b: Self) -> Vec<P> {
         let roots = |p: P, u: P, q: f64| {
             let tol = 32. * f64::EPSILON * self.radius().max(b.radius()).powi(2) + EPS * EPS;
             if q < -tol {

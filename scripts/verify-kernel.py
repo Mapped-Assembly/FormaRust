@@ -189,6 +189,11 @@ def exercise(p: Page, out: Path, assembly_only: bool = False) -> dict[str, Any]:
     sz = (36000*10 - math.pi*(240*7.5 + 180*17.5 + 300*10 + 30*17.0625))/stacked_volume
     stacked = exchange('stacked', [(sx, 15, sz)], stacked_volume,
                        '16.125', '16.', 'STEP cavities touch or overlap', shells=3)
+    # Each 10 mm deep blind bore removes 250π mm³.
+    opposed_volume = 25600 - 500*math.pi
+    oy = (25600*16 - 250*math.pi*(10 + 20.125))/opposed_volume
+    opposed = exchange('opposed', [(20, oy, 10)], opposed_volume,
+                       '20.125', '19.', 'Self-intersecting STEP caps')
     # The single raised quadratic pole adds 1 mm to the mean stock height.
     height = 3 + 911/300
     roofs = exchange('roof', [(10, 16, height), (50, 13-height, 9)], 1440,
@@ -198,7 +203,8 @@ def exercise(p: Page, out: Path, assembly_only: bool = False) -> dict[str, Any]:
     click('apply')
     assert not p.locator('#wb-status.bad').count(), p.inner_text('#wb-status')
     expect(p.locator('#wb-properties')).to_be_hidden()
-    exchange_results = dict(nested=nested, pins=pins, slot=slot, hollow=hollow, stacked=stacked, roofs=roofs)
+    exchange_results = dict(nested=nested, pins=pins, slot=slot, hollow=hollow, stacked=stacked,
+                            opposed=opposed, roofs=roofs)
     if assembly_only:
         return exchange_results
     click('cover')
