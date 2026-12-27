@@ -22,3 +22,7 @@ uuid = { version = "1.29.3", features = ["v4"] }
 
 [features]
 mujoco = ["dep:base64", "dep:png"]
+
+[[example]]
+name = "cad175_native"
+required-features = ["mujoco"]
