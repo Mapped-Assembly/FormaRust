@@ -1,6 +1,7 @@
 //! Simultaneous rigid placement with six unknowns per moving part.
 //! The starting pose chooses the local solution branch for free mechanisms.
 use super::*;
+pub(super) mod assembly;
 mod motion;
 mod reference;
 use reference::Reference;

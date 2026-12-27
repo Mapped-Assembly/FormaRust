@@ -122,6 +122,15 @@ async fn serve(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
 /// Preserve the existing import/validation CLI while exposing the service.
 async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args == ["assembly"] {
+        let mut input = String::new();
+        io::stdin().take(1_048_577).read_to_string(&mut input)?;
+        if input.len() > 1_048_576 {
+            return Err("Assembly input exceeds 1 MiB".into());
+        }
+        println!("{}", forma_core::workbench::assembly_transaction(&input)?);
+        return Ok(());
+    }
     if args.len() == 2 && args[0] == "inspect-cad" {
         let mut bytes = Vec::new();
         io::stdin().take(16_777_217).read_to_end(&mut bytes)?;

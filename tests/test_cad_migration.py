@@ -60,8 +60,8 @@ class MigrationTest(unittest.TestCase):
         """Keep preview and retired exceptions separate from outstanding work."""
         operations = audit.load("operations.json")
         decisions = audit.dispositions(operations, audit.load("dispositions.json"))
-        self.assertEqual(len(decisions), 42)
-        self.assertEqual(sum(row["decision"] == "native_required" for row in decisions.values()), 38)
+        self.assertEqual(len(decisions), 32)
+        self.assertEqual(sum(row["decision"] == "native_required" for row in decisions.values()), 28)
         self.assertEqual(decisions["export_stl"]["decision"], "preview_only")
         self.assertEqual(decisions["cad_mujoco.mesh_collision"]["decision"], "native_required")
         self.assertEqual(decisions["local_authoring.execute_model_py"]["decision"], "retire")
@@ -87,16 +87,16 @@ class MigrationTest(unittest.TestCase):
         for fault in ("missing", "duplicate", "exact", "retire", "preview", "blank", "mismatch"):
             policy = audit.load("dispositions.json")
             groups = policy["native_required"]
-            rows = groups["assembly"]
+            rows = groups["features"]
             if fault == "missing":
-                del rows["create_assembly_mate"]
+                del rows["create_sketch"]
             elif fault == "duplicate":
-                groups["physics"]["create_assembly_mate"] = "Also here"
+                groups["physics"]["create_sketch"] = "Also here"
             elif fault == "exact":
                 rows["create_box"] = "Already covered"
             elif fault in ("retire", "preview"):
                 bucket = policy["retire" if fault == "retire" else "preview_only"]
-                bucket["create_assembly_mate"] = {"reason": "skip", "migration": rows.pop("create_assembly_mate")}
+                bucket["create_sketch"] = {"reason": "skip", "migration": rows.pop("create_sketch")}
             elif fault == "blank":
                 policy["retire"]["kernel.get_native_shape"]["migration"] = " "
             else:

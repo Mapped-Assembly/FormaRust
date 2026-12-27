@@ -1,0 +1,31 @@
+{
+  "command": {"op": "import"},
+  "document": {
+    "grounded": ["base"],
+    "mechanical": {
+      "format": "opencad-identity",
+      "assembly_snapshot": {
+        "version": 1,
+        "assembly": {
+          "id": "bench", "name": "Four-bar with sliding branch", "root_ids": ["base"],
+          "components": {
+            "base": {"id":"base","name":"Base","geometry_refs":["ground"],"child_ids":["left","right","slide"],"transform":{"translation_mm":[10,20,0],"rotation_quaternion_xyzw":[0,0,0.7071067811865476,0.7071067811865476]}},
+            "left": {"id":"left","name":"Arm","geometry_refs":["arm.1"],"feature_refs":["arm"],"child_ids":["coupler"]},
+            "right": {"id":"right","name":"Arm","geometry_refs":["arm.2"],"feature_refs":["arm"],"transform":{"translation_mm":[64,0,0]}},
+            "coupler": {"id":"coupler","name":"Bridge","geometry_refs":["bridge"],"transform":{"translation_mm":[0,36,0]},"child_ids":["sensor"]},
+            "sensor": {"id":"sensor","name":"Indicator","geometry_refs":["probe"],"transform":{"translation_mm":[32,0,5]}},
+            "slide": {"id":"slide","name":"Carriage","geometry_refs":["car"],"transform":{"translation_mm":[0,-12,0]}}
+          }
+        }
+      },
+      "kinematic_joints": [
+        {"id":"crank","type":"revolute","parent_shape_id":"ground","child_shape_id":"arm.1","origin_mm":[0,0,0],"axis":[0,0,1],"unit":"radian","lower_limit":-0.6,"upper_limit":0.6},
+        {"id":"rocker","type":"revolute","parent_shape_id":"ground","child_shape_id":"arm.2","origin_mm":[64,0,0],"axis":[0,0,1],"unit":"radian","lower_limit":-0.6,"upper_limit":0.6},
+        {"id":"pin","type":"revolute","parent_shape_id":"arm.1","child_shape_id":"bridge","origin_mm":[0,36,0],"axis":[0,0,1],"unit":"radian","lower_limit":-0.6,"upper_limit":0.6},
+        {"id":"travel","type":"prismatic","parent_shape_id":"ground","child_shape_id":"car","origin_mm":[0,-12,0],"axis":[1,0,0],"unit":"mm","lower_limit":-5,"upper_limit":12}
+      ],
+      "axis_joints":{"motor":"crank","feed":"travel"}
+    },
+    "mates":[{"id":"closure","type":"coincident","entity_a":"arm.2","entity_b":"bridge","p":[0,36,0],"q":[64,0,0]}]
+  }
+}

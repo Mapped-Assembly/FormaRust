@@ -6,7 +6,11 @@
         "pyproject.toml": "5c061a2af427e009d6ee6cc51bb319fc04dbc72e6a299260215081497b8b3a6d",
         "packages/opencad/src/opencad/kernel/operations/registry.py": "a6f2ee12be69de24de3b2413cd73e008480dda485100f6dd8635eae4687fdf32",
         "packages/opencad/src/opencad/kernel/operations/handlers.py": "ab2aeda2600fd3ea563b478f001d6ab4d9ad4c720c849c2203aa11af8368c172",
-        "packages/opencad/tests/kernel/test_operations.py": "81cbc2a26f7d2443340bf4f046dfea5cb9a3bdb78385a31456e9c462027f1657"
+        "packages/opencad/tests/kernel/test_operations.py": "81cbc2a26f7d2443340bf4f046dfea5cb9a3bdb78385a31456e9c462027f1657",
+        "packages/opencad/src/opencad/assembly/models.py": "9d45874019a50c6a8d657dbc37ef076038d1f3ce6dabe100e51a62eca28deedf",
+        "packages/opencad/src/opencad/assembly/serialization.py": "68d0b66d550345a637da4bf51d5ea27d1cbed6e0c78f466dc71e95bddfe85332",
+        "packages/opencad/src/opencad/kernel/core/models.py": "224a4216e6d08bf964e094e2354efc76f05f6b446a25ce771f48abb5ef4ed5e1",
+        "packages/opencad/src/opencad/kernel/operations/schemas.py": "76bcfa058d9658207876c5ee74b364750577c00c9c13c4b0241e63fec48ac3a1"
       }
     },
     "OpenForma": {
@@ -122,5 +126,6 @@
       "hardware_ir"
     ]
   },
-  "case_sha256": "5d6acbcb41a0a8a8bfac7af25ce3b6f6ad39f0392b7d0dca60e3298317287ec1"
+  "case_sha256": "5d6acbcb41a0a8a8bfac7af25ce3b6f6ad39f0392b7d0dca60e3298317287ec1",
+  "assembly_sha256": "52b66c35e8f9d018f2af1e6d4c17875c98770de2d32726ba7d934b7cddf0fbb1"
 }
