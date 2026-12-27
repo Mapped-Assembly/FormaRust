@@ -137,10 +137,10 @@ MuJoCo 4.1.0 locally, without changing the document or the STEP export.
 The existing **Simulate** inspection mode still moves the assembly as a
 rigid unit.
 
-This first motion path accepts one grounded root and a directed tree of
+The box motion path accepts one grounded root and a directed tree of
 rectangular extrusions. Each moving body needs one parent, a drive and a
 positive travel interval. Parallel guides are accepted only when all
-hinges preserve the guide direction. Closed loops, other mates and
+hinges preserve the guide direction. For this path, other mates and
 non-box solids are rejected. Every joint uses the solver's resolved child
 anchor and axis, with the solved configuration as its reference pose.
 The XML uses metres, radians and seconds. Set controls to the exported
@@ -182,3 +182,41 @@ To compare the two runs directly, add
 `--browser target/step179/results.json` to the native verification command.
 The check matches sample ticks, compares each measured coordinate within
 1e-9 m or rad and requires the same first contact step.
+
+## Planar closed four-bar
+
+Choose **Four-bar** in Studio or load `four-bar.forma.json`. The demo and
+native test share the same document. **Test joint travel** actuates the
+crank alone. Clear **Drive joint** and apply to check the single free
+degree of freedom. The dynamic export requires the drive to be enabled.
+
+The supported graph contains one grounded link, two ground-to-arm pins,
+and a pin from each arm to the common coupler. The four axes must be
+parallel. Only the input pin has a target and travel interval. Mate order
+is immaterial. Other loops, passive joint stops and additional drives
+are outside this check. Older documents with a separate angle constraint
+still solve statically.
+
+Three MuJoCo hinges form a tree. A connect equality joins independently
+positioned rocker and coupler sites at the fourth pin. The aligned hinges
+preserve planar orientation. The four meshes retain the rounded ends and
+drilled holes. Mass properties come from the solved mesh in each local
+link frame. The active link material defaults to aluminium. Contact uses
+MuJoCo convex hulls, so the pin holes do not provide contact clearance.
+These are ideal pivots in zero gravity, without physical pin hardware.
+
+Use the same native and browser commands above. The 52° initial pose
+travels to 35° and then 103° using RK4, 1,200 steps of 0.5 ms per leg.
+Check the following conditions.
+
+- Check the site gap at every step against 0.001 mm and require zero contacts.
+- Apply the box test's joint and pose tolerances at the same sample ticks.
+  Solve all four CAD mates at the measured crank angle. Independently
+  check the coupler centre against (36 cos θ, 36 sin θ, 19) mm.
+- Disable just the closing equality on fresh native data. Require more
+  than 1 mm separation after 100 steps toward 35°.
+- Compare native and browser crank angle samples within 1e-9 rad.
+  Confirm the browser STEP export is unchanged by the test.
+
+Results appear under `four_bar` in joint-motion.json and `four_bar180`
+in the browser results. Both runs also export four-bar.xml.

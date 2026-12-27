@@ -2,6 +2,7 @@
 //! Body origins are the centres of exact rectangular extrusions. Joint
 //! anchors and axes are expressed in the child frame, including datum offsets.
 use super::*;
+mod four_bar;
 use crate::guided::cad::constraints::material;
 use std::fmt::Write;
 
@@ -81,7 +82,7 @@ impl Tree<'_> {
 
 impl Design {
     /// Return an articulated MJCF and actuator mapping for the committed
-    /// driven box tree. The model uses SI units and zero gravity.
+    /// driven box tree or planar four-bar. The model uses SI units and zero gravity.
     pub fn joint_model(&self) -> R<String> {
         let Some(Node {
             feature: Kind::Assembly { grounded, .. },
@@ -98,6 +99,15 @@ impl Design {
             return Err("Resolve interference before joint motion".into());
         }
         let report = scene.solver.take().ok_or("Missing solved frames")?;
+        if report.resolved.len() == 4
+            && report
+                .resolved
+                .iter()
+                .all(|c| matches!(c.kind, Relation::Revolute))
+            && scene.bodies.len() == 4
+        {
+            return four_bar::model(self, &scene.bodies, &report, *root);
+        }
         let graph = report.resolved;
         let mut tree = Tree {
             graph: &graph,

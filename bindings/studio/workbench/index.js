@@ -393,7 +393,8 @@ export function mountWorkbench(doc, propose, simulate, initial = null, engine = 
               });
               output.dataset.report = JSON.stringify(result);
               output.textContent = 'MuJoCo ' + result.engine + ' · ' + result.steps +
-                ' steps · no contacts · peak centre error ' + result.mm.toExponential(2) + ' mm';
+                ' steps · no contacts · peak centre error ' + result.mm.toExponential(2) + ' mm' +
+                (result.closure_mm == null ? '' : ' · peak pin gap ' + result.closure_mm.toExponential(2) + ' mm');
               note('Passed lower and upper travel checks · design unchanged');
             } catch (e) {
               output.textContent = e.message || String(e);
@@ -1691,7 +1692,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null, engine = 
     if (commit({ op: 'load', nodes: fourBar() }, 0, true)) {
       $('motion').value = 'inspection';
       autosave();
-      note('Four-bar · change the drive angle and apply to solve all four pin joints.');
+      note('Four-bar · set the crank target or test joint travel to measure loop closure.');
     }
   };
   $('cover').onclick = () => {
