@@ -2,14 +2,13 @@
 
 FormaRust owns new CAD implementation. OpenCAD and OpenForma supply legacy
 contracts and regression inputs. This inventory describes the path from
-installed asset jobs to standalone Rust at the #317 merge (`547f1d56`).
-Production defaults are unchanged.
+installed asset jobs to [native service publication](asset-publication.md#native-authoring). The packaged launcher still selects the installed adapter.
 
 ## Run from a FormaRust checkout
 
 Use Git, Python 3.11+ and the repository Rust toolchain. Cargo needs the
 locked crates in its cache for a disconnected run. The first command
-needs no legacy checkout, Python CAD packages or service.
+builds and starts its own Rust service and needs no legacy checkout or Python CAD packages.
 
 ```sh
 python3 scripts/audit_cad_migration.py --output target/cad175/standalone.json
@@ -41,9 +40,9 @@ binary inspection and P4/P5 release jobs remain necessary.
 
 | Boundary | Observed dependency and responsibility | Migration decision |
 | --- | --- | --- |
-| Client | [Authoring](../python/forma_client/authoring.py) defaults `FORMA_CAD_BACKEND` to `occt`, checks the client and OpenForma versions and imports CadQuery. The [authoring extra](../python/pyproject.toml) uses [0.4.3+assetjobs.1](../python/forma_client/openforma.txt) unless packaging overrides it. | Keep the adapter explicit during migration. Move declarative generation and pinned edits into FormaRust. |
-| Workspace and service | [Launcher](../python/forma_client/workspace.py) checks the Python worker. [Service startup](../crates/forma-service/src/main.rs) couples the workspace with an interpreter. [Executor](../crates/forma-service/src/http/executor.rs) dispatches the installed client. [run-forma](../scripts/run-forma.py) also calls the upstream workspace CLI. | Route supported jobs directly to the Rust compiler with the same request, cancellation and retry semantics. |
-| Asset identity and publication | [OpenForma authoring](https://github.com/Mapped-Assembly/OpenForma/blob/26666335db42d6e5e7db6eb48f1e1bb6f542c906/forma_core/assets/local_authoring.py) reserves vN, runs generated source, checks reimported solids and writes the manifest last. [Service verification](../crates/forma-service/src/http/artifacts.rs) requires five files including model.py. [Scene publication](../crates/forma-service/src/http/publications.rs) already verifies pins and applies placements in Rust. | Version the source-file contract. Preserve old readers, identity, base, provenance, materials, checksums and last accepted versions without emitting placeholder Python. |
+| Client | [Authoring](../python/forma_client/authoring.py) defaults `FORMA_CAD_BACKEND` to `occt`, checks the client and OpenForma versions and imports CadQuery. The [authoring extra](../python/pyproject.toml) uses [0.4.3+assetjobs.1](../python/forma_client/openforma.txt) unless packaging overrides it. | Keep the adapter explicit during migration. The Rust service supports declarative generation and pinned edits. |
+| Workspace and service | [Launcher](../python/forma_client/workspace.py) checks the Python worker. [Service startup](../crates/forma-service/src/main.rs) enables native authoring with a durable workspace. [Executor](../crates/forma-service/src/http/executor.rs) dispatches the installed client only with an explicit interpreter. [run-forma](../scripts/run-forma.py) also calls the upstream workspace CLI. | Migrate the packaged launcher after qualifying distribution. |
+| Asset identity and publication | [OpenForma authoring](https://github.com/Mapped-Assembly/OpenForma/blob/26666335db42d6e5e7db6eb48f1e1bb6f542c906/forma_core/assets/local_authoring.py) reserves vN, runs generated source, checks reimported solids and writes the manifest last. [Service verification](../crates/forma-service/src/http/artifacts.rs) accepts native four-file and legacy five-file manifests. [Scene publication](../crates/forma-service/src/http/publications.rs) already verifies pins and applies placements in Rust. | Retain v1 compatibility. Native v2 preserves lineage and material labels without executable source. |
 | Geometry inspection | OpenForma assets/validation.py imports OCP for STEP, units, BRep validity and bounds. geometry_bindings/cad_adapter.py uses CadQuery for digest-pinned single-body bindings. | Connect the bounded #179 importer to these contracts. Fail closed outside the supported STEP profiles. |
 | Simulation | OpenForma control/package.py retains identity. control/cad_mujoco.py reads the assembly tree, STEP parts, convexity, STL, initial common volumes, transforms, limits and drives. control/readiness.py checks the installed stack. | Test conversion of actual legacy snapshots against #180 motion fixtures. Never promote a preview mesh to an exact interference check. |
 | Generated models | OpenForma mechanics/solid_cad.py, gear_benchmark.py, mechanism_benchmarks.py and workspaces/projects/cad_generation.py embed OpenCAD programs. | Translate supported declarations only. Quarantine engraving, gear, hinge, flexure and project generators until explicitly migrated. |
@@ -74,11 +73,11 @@ OpenCAD operations, four additional public kernel methods and 26 OpenForma
 consumer contracts. The last group describes migration responsibilities,
 including overlapping calls. These are not 64 independent kernel features.
 
-| Disposition | Count | Meaning at the standalone solid boundary |
+| Disposition | Count | Meaning for the solid worker and native service |
 | --- | ---: | --- |
-| Exact | 13 | Named subset reproduced analytically, such as a centred box, Z cylinder, folded translation, ordered union/cut or editable tree replay. |
+| Exact | 15 | Named subset reproduced analytically, such as a centred box, Z cylinder, folded translation, ordered union/cut or editable tree replay. |
 | Approximate | 2 | Tessellation and binary STL preserve a display approximation. |
-| Unsupported | 49 | No equivalent contract on this route. A null probe denotes source review only. An expected rejection has a negative probe. |
+| Unsupported | 47 | No equivalent contract on this route. A null probe denotes source review only. An expected rejection has a negative probe. |
 
 General Workbench features can exist without a solid declaration translator.
 For example, the assembly solver works, but the worker does not accept
@@ -102,8 +101,10 @@ the prior design. Plate volumes are 72,000 − 300π − 1,280 and another
 320 mm³ less after the edit. All three exports must change. The table
 volume is 43,000,000 mm³. Reject sphere, engraving, unequal diameters,
 a leading cut and 33 operations with the expected diagnostic and empty
-staging. The v0/v1 labels identify independent geometry inputs. Immutable
-publication remains open.
+staging. The service probe also publishes both plate versions, verifies parent
+digests and material inheritance, rejects damaged bytes, restarts, retrieves
+both pins and reverts the placement. A separate branch edit from v0 must
+create v2 with v0 as its parent and preserve v1.
 
 CI uploads JSON results with source revisions, file matches, measurements,
 artifact digests, negative diagnostics and remaining blockers. Changes

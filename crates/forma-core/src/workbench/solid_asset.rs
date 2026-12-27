@@ -7,6 +7,8 @@ use super::*;
 struct Specification {
     schema_id: String,
     operations: Vec<Operation>,
+    #[serde(default)]
+    material: String,
 }
 
 #[derive(Deserialize, Default)]
@@ -52,6 +54,9 @@ fn lower(spec: Specification) -> R<Vec<Node>> {
     // Two nodes for the first shape, three for each following Boolean.
     if !(1..=32).contains(&spec.operations.len()) {
         return Err("Expected 1–32 operations within the workbench feature limit".into());
+    }
+    if spec.material.len() > 128 || spec.material.chars().any(char::is_control) {
+        return Err("Invalid material label".into());
     }
     let mut nodes = Vec::new();
     let mut result = None;
@@ -101,7 +106,7 @@ fn lower(spec: Specification) -> R<Vec<Node>> {
                 id,
                 feature,
                 name: format!("Operation {index} {name}"),
-                material: String::new(),
+                material: spec.material.clone(),
                 pose: Pose {
                     z,
                     ..Pose::default()

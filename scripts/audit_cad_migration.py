@@ -7,6 +7,7 @@ from collections import Counter
 import hashlib
 import json
 import math
+import os
 from pathlib import Path
 import re
 import struct
@@ -164,6 +165,7 @@ def check_sources(folder: Path, sources: Record) -> None:
 def build() -> dict[str, Path]:
     """Ask Cargo for executable paths, including custom targets and Windows suffixes."""
     cmd = ["cargo", "build", "--locked", "-p", "forma-core", "--bin", "forma-solid",
+           "-p", "forma-service", "--bin", "forma-service",
            "--example", "cad_replay", "--message-format=json-render-diagnostics"]
     records = subprocess.check_output(cmd, cwd=ROOT, text=True, timeout=1200)
     return {item["target"]["name"]: Path(item["executable"])
@@ -172,6 +174,15 @@ def build() -> dict[str, Path]:
 
 def probe(bins: dict[str, Path], case: Record, table: bytes) -> Record:
     """Use fresh staging and compare the receipt to analytic expectations."""
+    if case.get("service") == "plate_publication":
+        env = dict(os.environ, FORMA_SERVICE_BIN=str(bins["forma-service"]),
+                   PYTHONPATH=str(ROOT / "python"))
+        run = subprocess.run([sys.executable, "-m", "unittest", "-v",
+                              "test_native_authoring.NativeAuthoringTests"],
+                             cwd=ROOT / "tests", env=env, timeout=180, capture_output=True, text=True)
+        require(run.returncode == 0 and "test_plate_publication" in run.stderr and "skipped" not in run.stderr,
+                f"Native publication failed: {run.stderr}")
+        return {"immutable_versions": [0, 1], "reopened": True, "rollback": True}
     spec = case["spec"]
     if spec and "repeat" in spec:
         spec = {"schema_id": "forma.solid-asset/1", "operations": [spec["operation"]] * spec["repeat"]}

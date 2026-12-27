@@ -2,8 +2,7 @@
 
 The optional `forma-solid` executable translates one OpenForma
 `forma.solid-asset/1` declaration to a workbench feature tree. The shared
-Rust kernel evaluates the tree and emits STEP. The OpenForma adapter owns
-asset identity, versioning, integrity checks and publication.
+Rust kernel evaluates the tree and emits STEP. For [native asset publication](asset-publication.md#native-authoring), the Rust service calls the same kernel directly and owns identity, versioning and verification. The standalone worker remains available to external adapters.
 
 ## Local build and smoke test
 

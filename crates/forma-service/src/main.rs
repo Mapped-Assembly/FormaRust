@@ -58,24 +58,21 @@ async fn serve(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
             _ => return Err(format!("Unknown serve option: {option}").into()),
         }
     }
-    if python.is_some() != workspace.is_some() || timeout == 0 || timeout > 3600 {
+    if (python.is_some() && workspace.is_none()) || timeout == 0 || timeout > 3600 {
         return Err(
-            "Use both --openforma-python and --asset-workspace; timeout must be 1–3600 seconds"
-                .into(),
+            "--openforma-python requires --asset-workspace; timeout must be 1–3600 seconds".into(),
         );
     }
-    if python.is_some() && data_dir.is_none() {
+    if workspace.is_some() && data_dir.is_none() {
         return Err("Authoring requires --data-dir for durable job recovery".into());
     }
     let shutdown = Arc::new(AtomicBool::new(false));
-    let executor = python
-        .zip(workspace)
-        .map(|(python, workspace)| http::ExecutorConfig {
-            python,
-            workspace,
-            timeout: std::time::Duration::from_secs(timeout),
-            shutdown: shutdown.clone(),
-        });
+    let executor = workspace.map(|workspace| http::ExecutorConfig {
+        python,
+        workspace,
+        timeout: std::time::Duration::from_secs(timeout),
+        shutdown: shutdown.clone(),
+    });
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", port))
         .await
         .map_err(|e| {
@@ -123,6 +120,9 @@ async fn serve(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
 /// Preserve the existing import/validation CLI while exposing the service.
 async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.len() == 3 && args[0] == "stage-solid" {
+        return http::native::worker(args[1].as_ref(), args[2].as_ref());
+    }
     if args.first().is_some_and(|s| s == "studio") {
         return guided::studio::serve(&args[1..]).await;
     }
