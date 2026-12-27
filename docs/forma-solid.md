@@ -45,12 +45,19 @@ On failure the diagnostic goes to stderr. Discard the entire staging
 directory, including any partial writes following an I/O error.
 
 This path accepts centred boxes and Z-axis cylinders, followed by additions
-or cuts in declaration order. It rejects axis engraving, unequal cylinder
-diameters, invalid solids and any operation outside the workbench's exact
-sectional representation. The workbench's 96-feature limit permits up to 32
-operations. Kernel tolerances, preview precision and topology limits can
+or cuts in declaration order. Cylinder diameters must agree. Up to 128
+operations expand to at most 383 nodes. Kernel tolerances, preview precision and topology limits can
 reject smaller programs. There is no automatic fallback to a legacy kernel.
-STEP validation here covers sectional topology at export. It does not
+For one standalone added box, set `axis_labels` to true to cut polygonal
+X, Y and Z outlines into its positive faces. Letter size is 45% of the
+shorter face side. Depth is 5% of the smallest box dimension up to 0.5 mm.
+The worker checks each removed volume and rereads the oriented planar STEP
+shell for closure, bounds and volume. Use the tree to reopen the model.
+The general sectional STEP importer requires a common prism axis and
+cannot reconstruct this three-axis engraving.
+
+Use [features mode](cad-migration.md#editable-features) for editable sketch,
+edge, pattern and mirror operations. STEP validation covers export topology. It does not
 replace an independent STEP reader or certify an STL for fabrication.
 
 See the [production CAD migration audit](cad-migration.md) for the installed adapter boundary, operation coverage and executable checks.

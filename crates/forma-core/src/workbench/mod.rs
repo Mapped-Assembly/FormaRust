@@ -2,6 +2,7 @@
 pub(crate) mod blend;
 mod detail;
 mod drag;
+pub mod editable;
 mod finish;
 pub(crate) mod flow;
 pub mod inspection;
@@ -109,6 +110,14 @@ enum Kind {
     Extrude {
         profile: Id,
         height: f64,
+    },
+    Engraved {
+        profile: Id,
+        height: f64,
+    },
+    Sector {
+        profile: Id,
+        degrees: f64,
     },
     Revolve {
         profile: Id,
@@ -328,8 +337,8 @@ fn build(nodes: &[Node]) -> R<Scene> {
     build_scene(nodes, None)
 }
 fn build_scene(nodes: &[Node], mut snapshot: Option<&mut drag::Snapshot>) -> R<Scene> {
-    if nodes.len() > 96 {
-        return Err("Maximum 96 features".into());
+    if nodes.len() > 383 {
+        return Err("Maximum 383 features".into());
     }
     let mut bindings = BTreeMap::new();
     let mut profiles = BTreeMap::new();
@@ -549,6 +558,13 @@ fn build_scene(nodes: &[Node], mut snapshot: Option<&mut drag::Snapshot>) -> R<S
                     }
                 }
                 profiles::skin(&rings)?
+            }
+            Kind::Engraved { profile, height } => solid_asset::engrave(get(profile)?, *height)?,
+            Kind::Sector { profile, degrees } => {
+                let solid = editable::sector(get(profile)?, *degrees)?;
+                let m = solid.mesh_with_curves(&mut curved)?;
+                shape = Some(solid);
+                m
             }
             Kind::Revolve { profile, offset } => {
                 let p = get(profile)?;

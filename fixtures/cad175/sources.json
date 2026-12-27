@@ -126,7 +126,8 @@
       "hardware_ir"
     ]
   },
-  "case_sha256": "5d6acbcb41a0a8a8bfac7af25ce3b6f6ad39f0392b7d0dca60e3298317287ec1",
+  "case_sha256": "4721c4668c0813c1ea5c7b6d089bfbfd33523a449266bf6ccd21641ce759a81c",
   "assembly_sha256": "52b66c35e8f9d018f2af1e6d4c17875c98770de2d32726ba7d934b7cddf0fbb1",
-  "physics_sha256": "ba7ea97b5c47e9513c0b8c419f56f11dffff3a8205dcb77838afcfeb78c2c476"
+  "physics_sha256": "ba7ea97b5c47e9513c0b8c419f56f11dffff3a8205dcb77838afcfeb78c2c476",
+  "features_sha256": "9a1ff3c9fb13225f5c73fd1c63383b16cc7727941769958086da240d1c76beef"
 }

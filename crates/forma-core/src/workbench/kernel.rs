@@ -2,7 +2,7 @@
 //! Exact lines and trimmed circles persist independently of display resolution.
 use super::*;
 mod read;
-pub(super) use read::Tree;
+pub(super) use read::{verify_planar_export, Tree};
 mod reframe;
 mod region;
 pub(super) fn inside(w: &Loop, p: P) -> bool {
@@ -93,6 +93,22 @@ fn section(layers: &[Layer], z: f64) -> Region {
         .find(|l| z > l.lo && z < l.hi)
         .map(|l| l.loops.clone())
         .unwrap_or_default()
+}
+// A nested box union has no boundary at the old side walls. Splitting
+// those coincident edges at every edit makes long histories accumulate
+// hundreds of artificial seams even when the result is still a rectangle.
+fn rectangle_extents(region: &Region) -> Option<[P; 2]> {
+    let [ring] = region.as_slice() else {
+        return None;
+    };
+    if ring.len() != 4
+        || ring
+            .iter()
+            .any(|e| e.center.is_some() || (e.a[0] != e.b[0] && e.a[1] != e.b[1]))
+    {
+        return None;
+    }
+    Some(bounds(&vec![ring.iter().map(|e| e.a).collect()]))
 }
 fn levels(layers: &[Layer]) -> Vec<f64> {
     let mut levels: Vec<_> = layers.iter().flat_map(|l| [l.lo, l.hi]).collect();
@@ -247,7 +263,21 @@ impl Solid {
         for pair in levels(&all).windows(2) {
             let (lo, hi) = (pair[0], pair[1]);
             let at = (lo + hi) * 0.5;
-            let loops = combine(&section(&self.layers, at), &section(&second, at), mode)?;
+            let a = section(&self.layers, at);
+            let b = section(&second, at);
+            let loops = if let (Mode::Union, Some([p, q]), Some([r, s])) =
+                (mode, rectangle_extents(&a), rectangle_extents(&b))
+            {
+                if (0..2).all(|i| p[i] <= r[i] && s[i] <= q[i]) {
+                    a
+                } else if (0..2).all(|i| r[i] <= p[i] && q[i] <= s[i]) {
+                    b
+                } else {
+                    combine(&a, &b, mode)?
+                }
+            } else {
+                combine(&a, &b, mode)?
+            };
             if !loops.is_empty() {
                 layers.push(Layer { lo, hi, loops })
             }
