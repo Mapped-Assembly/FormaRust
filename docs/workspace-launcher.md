@@ -108,3 +108,29 @@ metadata or presentation colors. Keep the original file for exchange. Unsupporte
 profiles and wire-only inputs fail explicitly. The build removes the dashboard's
 previous importer before npm installation. The archive check independently rejects
 its JavaScript and WASM payloads.
+
+## Simulate a published solid
+
+Save the reopened scene snapshot (the JSON returned by the client's
+`snapshot` method) as `room.json`. For an instance named `plate`, run
+this from the directory containing the extracted package and project.
+
+```sh
+forma-demo/bin/forma-service asset-slide ./my-project/forma-workspace plate < room.json
+```
+
+On Windows use `forma-service.exe` with the same arguments in cmd.exe.
+The command resolves the instance's pinned version, checks the published
+digests and replays the feature tree to reproduce the STEP export. It loads
+the verified STL at millimeter scale into MuJoCo and sets mass from the
+analytic solid volume and aluminum density (2700 kg/m³). The fixture accepts
+one native aluminum solid and measures translation along a spring without
+contacts or rotation. It does not evaluate assembly collisions or import
+arbitrary STEP files.
+
+The clean Linux and Windows jobs run
+`python scripts/installed-distribution-test.py <workspace-archive.tar.gz>`
+with Python 3.12. Each writes a sibling `*.asset-slide.json` report with
+archive and binary hashes, version pins, STEP hashes and motion samples.
+The #184 plate test compares both pocket depths against the analytic spring
+solution, rejects a substituted STEP and repeats the original run after rollback.

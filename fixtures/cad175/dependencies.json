@@ -10,7 +10,7 @@
     "crates/forma-core/src/workbench/solid_asset.rs": "f53e945f1a099365520785686280dde5117eb5d14ccaf4602b2afa310cfc26b4",
     "scripts/prepare-so101-manipulation.py": "685f63f1ead9cbb5a7a64ca57e2bc3ad3be274d0855d93da141741a2081c37fc",
     "crates/forma-service/src/http/artifacts.rs": "398dd2984279689aebf4f358616be6adc4147e5ac3b2f80dd1026f9d30d3a685",
-    "crates/forma-service/src/http/native.rs": "158c8daa74f36a6c95c888e8611635a3717c28161c318b42b13207d82b45a01b"
+    "crates/forma-service/src/http/native.rs": "24c0e70461d3869800ba21fa27c1bee400215e8a72ad09a4f15b8600a0f7f7cb"
   },
   "reference": {
     ".github/workflows/blend-acceptance.yml": "aadca43107f81332c1f4569b154855a58d5db30d1650af9beaca439fe700d04d",

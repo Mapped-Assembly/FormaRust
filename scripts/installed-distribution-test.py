@@ -49,8 +49,10 @@ def main() -> None:
         python=root/('client/Scripts/python.exe' if os.name=='nt' else 'client/bin/python');cli=root/('client/Scripts/forma.exe' if os.name=='nt' else 'client/bin/forma')
         subprocess.run([str(python),'-m','pip','install','--no-deps',str(next(wheels.glob('*.whl')))],check=True)
         manifest=root/'workspace.json'
+        with archive.open('rb') as stream:
+            archive_digest = hashlib.file_digest(stream, 'sha256').hexdigest()
         manifest.write_text(json.dumps({'schema':1,'protocol':'1','platform':'windows-x86_64' if os.name=='nt' else 'linux-x86_64','python':'3.12',
-            'url':archive.as_uri(),'sha256':hashlib.file_digest(archive.open('rb'),'sha256').hexdigest()}))
+            'url':archive.as_uri(),'sha256':archive_digest}))
         env={**os.environ,'PYTHONPATH':'','FORMA_COMPONENT_CACHE':str(root/'cache'),'PIP_NO_INDEX':'1'}
         workspace=root/'project with spaces'
         base=[str(cli),'--workspace',str(workspace)]
@@ -78,9 +80,21 @@ def main() -> None:
             scripts=Path(__file__).resolve().parent
             binary=bundle/('bin/forma-service.exe' if os.name=='nt' else 'bin/forma-service')
             subprocess.run([installed, '-I', scripts/'check-client-wheels.py', archive], cwd=root, env=env, check=True)
+            slide_report = root / 'asset-slide.json'
             subprocess.run([installed, '-I', '-m', 'unittest', 'discover', '-s', scripts.parent/'tests',
                             '-p', 'test_native_authoring.py', '-v'], cwd=root, check=True,
-                           env={**env,'FORMA_SERVICE_BIN':str(binary)})
+                           env={**env,'FORMA_SERVICE_BIN':str(binary),
+                                'FORMA_ASSET_SLIDE_REPORT':str(slide_report)})
+            evidence = json.loads(slide_report.read_bytes())
+            evidence['archive_sha256'] = archive_digest
+            evidence['service_sha256'] = hashlib.sha256(binary.read_bytes()).hexdigest()
+            evidence['revision'] = os.environ.get('GITHUB_SHA')
+            archive.with_suffix('.asset-slide.json').write_text(
+                json.dumps(evidence, indent=2) + '\n', encoding='utf-8')
+            for version in ('baseline', 'edited'):
+                row = evidence[version]
+                print('PASS reopened asset', row['pin']['asset'], row['step_sha256'],
+                      row['mass_kg'], 'kg', row['samples'][-1], flush=True)
             slide=bundle/'fixtures/runtime-slide'
             report=json.loads(subprocess.check_output([binary,'execute',slide/'machine-package.json',slide/'task.json'],
                                                       cwd=root,env=env,timeout=60))

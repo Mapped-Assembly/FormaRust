@@ -1,4 +1,5 @@
 //! Native MuJoCo ABI binding. All task decisions use forma-core::execution.
+pub mod asset_slide;
 mod checkpoint;
 mod portable;
 pub use portable::job;
@@ -93,11 +94,42 @@ impl Drop for Vfs {
     }
 }
 impl Engine {
-    /// Load only hash-pinned input through the core's shared MJCF resolver.
-    fn new(root: &Path, config: &Value) -> Result<Self, Error> {
+    /// Own the compiled model and its data independently of the input buffers.
+    fn from_vfs(vfs: &Vfs) -> Result<Self, Error> {
         if unsafe { mj_version() } != mjVERSION_HEADER as i32 {
             return Err(err("Native binding requires MuJoCo 4.1.0 ABI"));
         }
+        let mut message = [0i8; 2048];
+        let filename = CString::new("model.xml").unwrap();
+        let model = unsafe {
+            mj_loadXML(
+                filename.as_ptr(),
+                &vfs.0,
+                message.as_mut_ptr(),
+                message.len() as i32,
+            )
+        };
+        if model.is_null() {
+            return Err(err(
+                unsafe { CStr::from_ptr(message.as_ptr()) }.to_string_lossy()
+            ));
+        }
+        let mut engine = Self {
+            model,
+            data: ptr::null_mut(),
+            bindings: vec![],
+            initial: vec![],
+            rolling_scratch: Default::default(),
+        };
+        engine.data = unsafe { mj_makeData(model) };
+        if engine.data.is_null() {
+            return Err(err("Could not allocate simulation data"));
+        }
+        Ok(engine)
+    }
+
+    /// Load only hash-pinned input through the core's shared MJCF resolver.
+    fn new(root: &Path, config: &Value) -> Result<Self, Error> {
         let root = root.canonicalize().map_err(err)?;
         let mut files = BTreeMap::new();
         let mut total = 0;
@@ -139,32 +171,7 @@ impl Engine {
         for (name, source) in &prepared.assets {
             vfs.add(name, &files[source])?;
         }
-        let mut message = [0i8; 2048];
-        let filename = CString::new("model.xml").unwrap();
-        let model = unsafe {
-            mj_loadXML(
-                filename.as_ptr(),
-                &vfs.0,
-                message.as_mut_ptr(),
-                message.len() as i32,
-            )
-        };
-        if model.is_null() {
-            return Err(err(
-                unsafe { CStr::from_ptr(message.as_ptr()) }.to_string_lossy()
-            ));
-        }
-        let mut engine = Self {
-            model,
-            data: ptr::null_mut(),
-            bindings: vec![],
-            initial: vec![],
-            rolling_scratch: Default::default(),
-        };
-        engine.data = unsafe { mj_makeData(model) };
-        if engine.data.is_null() {
-            return Err(err("Could not allocate simulation data"));
-        }
+        let mut engine = Self::from_vfs(&vfs)?;
         let metadata = engine.metadata();
         engine.bindings = physics::bind(config, &metadata)?;
         unsafe {
