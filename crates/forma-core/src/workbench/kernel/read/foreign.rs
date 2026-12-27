@@ -126,3 +126,73 @@ fn step_foreign_rejects_malformed_shells_and_trims() {
         .unwrap_err()
         .contains("Disconnected STEP shell"));
 }
+
+const STACKED: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../fixtures/step179/stacked.step"
+));
+
+#[test]
+fn step_stacked_cavities_require_material_between_caps() {
+    for scene in round_trip(STACKED, 2) {
+        let shape = scene.bodies[0].shape.as_ref().unwrap();
+        assert!(!shape.contains([30., 15., 15.9]));
+        assert!(shape.contains([30., 15., 16.0625]));
+        assert!(!shape.contains([30., 15., 16.2]));
+    }
+    for bottom in ["16.", "15.875"] {
+        let touching = STACKED.replace("16.125", bottom);
+        assert!(
+            Design::import_step(&touching).is_err(),
+            "accepted second floor at {bottom}"
+        );
+    }
+}
+
+// Move just the second OCCT cylinder. Keep the vertices, trimming circles,
+// supporting cylinder, seam and both cap planes consistent with one another.
+fn second_cavity(x: f64, r: f64, lo: f64, hi: f64) -> String {
+    let (head, tail) = HOLLOW.split_once("#303 =").unwrap();
+    let tail = tail
+        .replace(",4.);", &format!(",{r});"))
+        .replace("(52.,15.,", &format!("({},15.,", x + r))
+        .replace("(48.,15.,", &format!("({x},15.,"))
+        .replace(",15.,6.))", &format!(",15.,{lo}))"))
+        .replace(",15.,14.))", &format!(",15.,{hi}))"));
+    format!("{head}#303 ={tail}")
+}
+
+#[test]
+fn step_void_closures_distinguish_tangency_from_clearance() {
+    // The first radius-5 cavity is centered at X=30 and ends at Z=16.
+    for lo in [6., 16.] {
+        for x in [30., 38., 39.] {
+            let bad = second_cavity(x, 4., lo, 18.);
+            assert!(Design::import_step(&bad)
+                .unwrap_err()
+                .contains("cavities touch or overlap"));
+        }
+        assert!(Design::import_step(&second_cavity(39.001, 4., lo, 18.)).is_ok());
+    }
+    // A void must not touch the plane at X=60 or swallow the entire bore.
+    for (x, r) in [(56., 4.), (58., 4.), (70., 4.), (10., 7.), (10., 2.)] {
+        let bad = second_cavity(x, r, 6., 14.);
+        assert!(Design::import_step(&bad)
+            .unwrap_err()
+            .contains("outer shell"));
+    }
+    assert!(Design::import_step(&second_cavity(55.999, 4., 6., 14.)).is_ok());
+}
+
+#[test]
+fn step_void_cannot_open_onto_internal_shoulder() {
+    // The counterbore widens from radius 4 to 6 at Z=15. The cavity
+    // fits in the lower wall but its cap must stay below the ledge.
+    assert!(Design::import_step(&second_cavity(15., 0.5, 6., 14.999)).is_ok());
+    for hi in [15., 15.001] {
+        let bad = second_cavity(15., 0.5, 6., hi);
+        assert!(Design::import_step(&bad)
+            .unwrap_err()
+            .contains("outer shell"));
+    }
+}

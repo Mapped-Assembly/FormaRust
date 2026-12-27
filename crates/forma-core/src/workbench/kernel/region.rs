@@ -411,7 +411,7 @@ pub(in crate::workbench) fn fillet_set(
     Ok(result)
 }
 
-pub(super) fn contact(a: &Region, b: &Region) -> bool {
+pub(super) fn boundary_contact(a: &Region, b: &Region) -> bool {
     for &e in a.iter().flatten() {
         for &f in b.iter().flatten() {
             if e.param(f.a).is_some()
@@ -424,5 +424,11 @@ pub(super) fn contact(a: &Region, b: &Region) -> bool {
             }
         }
     }
-    a.iter().any(|w| contains(b, w[0].a)) || b.iter().any(|w| contains(a, w[0].a))
+    false
+}
+
+pub(super) fn contact(a: &Region, b: &Region) -> bool {
+    boundary_contact(a, b)
+        || a.iter().any(|w| contains(b, w[0].a))
+        || b.iter().any(|w| contains(a, w[0].a))
 }

@@ -6,6 +6,7 @@ mod assembly;
 mod curves;
 mod external;
 mod moments;
+mod sections;
 mod sheet;
 mod spline;
 
@@ -560,7 +561,12 @@ impl<'a> Model<'a> {
                         {
                             return Err("Inverted planar STEP wall".into());
                         }
-                        walls.push((lo, hi, e))
+                        walls.push(sections::Wall {
+                            lo,
+                            hi,
+                            owner,
+                            edge: e,
+                        })
                     }
                 }
             }
@@ -598,25 +604,7 @@ impl<'a> Model<'a> {
         if heights.len() > 41 || walls.len() > 5000 {
             return Err("STEP section limit".into());
         }
-        let mut layers = vec![];
-        for pair in heights.windows(2) {
-            let (lo, hi) = (pair[0], pair[1]);
-            let mid = 0.5 * (lo + hi);
-            let edges: Loop = walls
-                .iter()
-                .filter(|(a, b, _)| *a < mid && mid < *b)
-                .map(|x| x.2)
-                .collect();
-            if edges.len() > 600 {
-                return Err("Too many STEP profile edges".into());
-            }
-            layers.push(Layer {
-                lo,
-                hi,
-                loops: chain(edges)?,
-            });
-        }
-        let shape = Solid::new(layers)?;
+        let shape = sections::solid(&heights, &walls)?;
         if (shape.volume() - flux).abs() > 1e-7 * shape.volume().max(1.) {
             return Err("STEP cap and side volumes disagree".into());
         }
