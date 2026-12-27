@@ -52,7 +52,8 @@
     "scripts/cad175/cases.py": "b57d12c6138842cf86f442115b90c05f0333ed0afeb194b48a48147ea01f644e",
     "crates/forma-service/src/main.rs": "c17386ea48ef20c9157861bdce73852f7f2eec841579d8e6d3c096980320b71d",
     "crates/forma-service/src/http/executor.rs": "05418380ba824e770323248192bfc7026a4900a7089a05d8dc7ccfb2796d0bc7",
-    "scripts/import_water_study.py": "cbffc9ab134c3b8cd5682eb7088c60c61d5c9faa96c8e45a75a94ebe4015a600"
+    "scripts/import_water_study.py": "cbffc9ab134c3b8cd5682eb7088c60c61d5c9faa96c8e45a75a94ebe4015a600",
+    "scripts/html/verify_resize.py": "28a88c59021bbbcad7d5acefa3a516944594273fd88bf75223aced672aa32ec0"
   },
   "exclusions": {
     "scripts/package_demo.py": "8fdd6caca18cb45c8d133166c0b367fab70de9666f8b86214f0fe2644ec845aa",
