@@ -278,8 +278,9 @@ impl Assembly {
         } else {
             face.clone()
         };
+        // Keep quarter_turns readable on replay, but offer one rotation field to generators.
         let mate = json!({"type":"object","properties":{"parent_face":face,"child_face":child_face,
-            "offset_mm":offset,"roll_deg":{"type":"number"},"quarter_turns":{"type":"integer","minimum":0,"maximum":3}},
+            "offset_mm":offset,"roll_deg":{"type":"number"}},
             "required":["parent_face"],"additionalProperties":false});
         let mates: BTreeMap<_, _> = p.supports.iter().map(|id| (id, &mate)).collect();
         let number = json!({"type":"number","exclusiveMinimum":0});
@@ -333,7 +334,7 @@ impl Assembly {
         }
         Some(
             json!({"task_id":format!("feature/{}",p.id),"kind":"solve_component",
-            "instructions":"Describe this component only. Output one mate per support. Copy the parent face from the source. Default to child_face bottom. Use roll_deg for signed rotation about the outward parent normal in degrees. Omit offsets and rotation unless requested. Never combine roll_deg and quarter_turns. For a solid use features: []. Otherwise use the suggested_cut dimensions for a single centered opening or pocket unless specified. Stock dimensions are not cut dimensions. For a grid, choose one repeated tool sized to a single cell. Omit depth for a through opening.",
+            "instructions":"Describe this component only. Output one mate per support. Copy the parent face from the source. Default to child_face bottom. Use roll_deg for signed rotation about the outward parent normal in degrees. Omit offsets and rotation unless requested. For a solid use features: []. Otherwise use the suggested_cut dimensions for a single centered opening or pocket unless specified. Stock dimensions are not cut dimensions. For a grid, choose one repeated tool sized to a single cell. Omit depth for a through opening.",
             "inputs":inputs,"response_schema":schema}),
         )
     }
@@ -599,6 +600,31 @@ mod tests {
     }
     fn plain(mates: Value) -> Value {
         json!({"mates":mates,"features":[]})
+    }
+
+    #[test]
+    fn generated_mates_offer_only_optional_roll_and_replay_old_turns() {
+        let mount = |rotation: Value| {
+            let mut assembly = scene(vec![
+                part("base", [100., 100., 20.], &[]),
+                part("lid", [40., 30., 5.], &["base"]),
+            ]);
+            assembly.accept(&plain(json!({}))).unwrap();
+            let action = assembly.pending().unwrap();
+            let mate = &action["response_schema"]["properties"]["mates"]["properties"]["base"];
+            assert_eq!(mate["additionalProperties"], false);
+            assert_eq!(mate["required"], json!(["parent_face"]));
+            assert_eq!(mate["properties"]["roll_deg"]["type"], "number");
+            assert!(mate["properties"].get("quarter_turns").is_none());
+            assert!(!action["instructions"]
+                .as_str()
+                .unwrap()
+                .contains("quarter_turns"));
+            assembly.accept(&plain(json!({"base":rotation}))).unwrap()["pose"].clone()
+        };
+        let legacy = mount(json!({"parent_face":"top","quarter_turns":1}));
+        assert!(legacy.is_object());
+        assert_eq!(legacy, mount(json!({"parent_face":"top","roll_deg":90.0})));
     }
 
     #[test]
