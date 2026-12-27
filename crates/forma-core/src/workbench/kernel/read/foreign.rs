@@ -235,3 +235,39 @@ fn step_opposing_bore_floors_require_clearance() {
     }
     assert!(Design::import_step(&OPPOSED.replace("20.125", "20.001")).is_ok());
 }
+
+#[test]
+fn step_rational_roof_fold_between_quadrature_nodes() {
+    let bad = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../fixtures/step179/invalid/fold.step"
+    ));
+    let source = bad.replace("5.615962", "5.61595");
+    let nodes = decode(&source);
+    let Kind::Nurbs { mut patch } = nodes[0].feature.clone() else {
+        panic!("expected roof")
+    };
+    let jac = |p: &crate::workbench::spline::Patch| {
+        let [_, u, v] = p.jet(0.33200286, 0.57428553);
+        cross(u, v)[2]
+    };
+    // The result must survive a change of knot representation.
+    let refined = |mut p: crate::workbench::spline::Patch| {
+        use crate::workbench::spline::Direction;
+        p.refine_clamped(Direction::U, 0.25).unwrap();
+        p.refine_clamped(Direction::V, 0.5).unwrap();
+        p.check_projection()
+    };
+    assert!(jac(&patch) > 0.);
+    refined(patch.clone()).unwrap();
+    for p in patch.net.iter_mut().flatten() {
+        if p[3] > 1. {
+            p[3] = 5.615962;
+        }
+    }
+    patch.validate().unwrap();
+    assert!(jac(&patch) < 0.);
+    assert!(refined(patch).is_err());
+    let err = Design::import_step(bad).expect_err("accepted a folded roof");
+    assert!(err.contains("Folded STEP roof projection"), "{err}");
+}

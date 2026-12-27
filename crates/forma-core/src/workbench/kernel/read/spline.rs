@@ -107,6 +107,7 @@ pub(super) fn restore(mut patch: Patch, pose: &mut Pose, shape: &Solid) -> R<Kin
         }
     }
     patch.validate()?;
+    patch.check_projection()?;
     for p in [
         patch.net[0][0],
         patch.net[0][m - 1],

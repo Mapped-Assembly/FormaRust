@@ -19,7 +19,7 @@ fn halves(values: &[f64]) -> [Vec<f64>; 2] {
     right.reverse();
     [left, right]
 }
-fn split(grid: &Grid) -> [Grid; 2] {
+pub(super) fn split(grid: &Grid) -> [Grid; 2] {
     let mut halves_out = [vec![], vec![]];
     for j in 0..grid[0].len() {
         let column = grid.iter().map(|row| row[j]).collect::<Vec<_>>();
