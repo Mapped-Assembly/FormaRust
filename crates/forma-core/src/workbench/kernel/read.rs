@@ -289,6 +289,65 @@ impl<'a> Model<'a> {
         }
         Ok((face, surface))
     }
+    // Both uses of an edge are known before checking its associations.
+    // Their order in the file need not match the order of the two faces.
+    fn surface_bindings(&self, curve: &Entity, surfaces: [Index; 2]) -> R<()> {
+        let bad = "Invalid STEP surface curve binding";
+        let seam = curve.kind == "SEAM_CURVE";
+        let ids = curve.refs.get(1..).ok_or(bad)?;
+        let preferred = if curve.raw.ends_with(".PCURVE_S1.)") {
+            Some(0)
+        } else if curve.raw.ends_with(".PCURVE_S2.)") {
+            Some(1)
+        } else if curve.raw.ends_with(".CURVE_3D.)") {
+            None
+        } else {
+            return Err(bad.into());
+        };
+        if !(1..=2).contains(&ids.len())
+            || preferred.is_some_and(|i| i >= ids.len())
+            || seam && (ids.len() != 2 || surfaces[0] != surfaces[1])
+        {
+            return Err(bad.into());
+        }
+        let mut first = None;
+        let mut uv = None;
+        for (i, &id) in ids.iter().enumerate() {
+            let item = self.get(id, "")?;
+            // An ordinary surface_curve may name the support directly.
+            let support = if item.kind == "PCURVE" {
+                let &[base, rep] = item.refs.as_slice() else {
+                    return Err(bad.into());
+                };
+                let repr = self.get(rep, "DEFINITIONAL_REPRESENTATION")?;
+                let &[geometry, context] = repr.refs.as_slice() else {
+                    return Err(bad.into());
+                };
+                self.get(geometry, "")?;
+                if !self
+                    .get(context, "")?
+                    .raw
+                    .contains("GEOMETRIC_REPRESENTATION_CONTEXT(2)")
+                    || seam && uv == Some(geometry)
+                {
+                    return Err(bad.into());
+                }
+                uv = Some(geometry);
+                base
+            } else if !seam && preferred != Some(i) {
+                id
+            } else {
+                return Err(bad.into());
+            };
+            if !surfaces.contains(&support) || surfaces[0] != surfaces[1] && first == Some(support)
+            {
+                return Err(bad.into());
+            }
+            first = Some(support);
+        }
+        Ok(())
+    }
+
     // An explicit trim is additional evidence for the two topological
     // vertices. Never discard it and simply trust the underlying curve.
     fn cartesian_trim(&self, trim: &Entity, start: P, end: P) -> R<&Entity<'a>> {
@@ -377,7 +436,7 @@ impl<'a> Model<'a> {
             )?))
         };
         let flat = |p: P| xy(p[0], p[1]);
-        let mut uses = BTreeMap::<Index, (bool, usize)>::new();
+        let mut uses = BTreeMap::<Index, (bool, usize, Index)>::new();
         let mut neighbors = vec![Vec::new(); faces.len()];
         let mut extents = vec![(f64::INFINITY, f64::NEG_INFINITY); s.refs.len()];
         let mut paired = BTreeSet::new();
@@ -389,6 +448,7 @@ impl<'a> Model<'a> {
         for (index, &(i, owner)) in faces.iter().enumerate() {
             let inner = owner != 0;
             let (face, surf) = self.surface(i)?;
+            let sid = *face.refs.last().ok_or("No STEP surface")?;
             let (origin, n) = if surf.spline_surface() {
                 let (patch, _) = roof.as_ref().ok_or("Missing patch")?;
                 let [x, y, z, _] = patch.net[0][0];
@@ -423,7 +483,8 @@ impl<'a> Model<'a> {
                     let eid = oe.id(0)?;
                     let edge = self.get(eid, "EDGE_CURVE")?;
                     let forward = (oe.sense()? == bound.sense()?) != inner;
-                    if let Some((prev, other)) = uses.insert(eid, (forward, index)) {
+                    let previous = uses.insert(eid, (forward, index, sid));
+                    if let Some((prev, other, _)) = previous {
                         if faces[other].1 != owner {
                             return Err("STEP edge shared between shells".into());
                         }
@@ -447,6 +508,9 @@ impl<'a> Model<'a> {
                     };
                     let mut curve = self.get(edge.id(2)?, "")?;
                     if matches!(curve.kind, "SURFACE_CURVE" | "SEAM_CURVE") {
+                        if let Some((_, _, other)) = previous {
+                            self.surface_bindings(curve, [other, sid])?;
+                        }
                         curve = self.get(curve.id(0)?, "")?
                     }
                     if curve.kind == "TRIMMED_CURVE" {

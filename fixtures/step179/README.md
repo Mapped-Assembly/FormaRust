@@ -1,13 +1,26 @@
 # Foreign STEP solids and assemblies · #179
 
-## Tested profile
+## Tested entities and units
 
-| Input | Coverage |
-| --- | --- |
-| AP214 assembly | One root. Explicit rigid placements and repeated nested products. Nested product and mapped placements with millimetre, centimetre and inch contexts. |
-| AP214 solid | Shared blocks and pins, Cartesian line and circle trims, a counterbore with two void shells, and repeated polynomial spline roofs. |
-| Sheet and curve | Standalone [spline exchange](../../docs/nurbs-sheets.md) is separate. No mixed sheet or wire assemblies. |
-| AP203 and AP242 | No assembly fixtures in this set yet. |
+The reader follows entity references. Schema names below identify the input
+files tested here. They do not imply support for every entity in a schema.
+
+| Input | AP203 · CONFIG_CONTROL_DESIGN | AP214 · AUTOMOTIVE_DESIGN | AP242 · MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF |
+| --- | --- | --- | --- |
+| Assembly | Nested repeated blocks | Nested repeated blocks and mapped pins | Nested repeated cylinders |
+| Solid | `MANIFOLD_SOLID_BREP`, `PLANE`, `LINE` | Planes, cylinders, Cartesian trims, `BREP_WITH_VOIDS`, spline roofs | `MANIFOLD_SOLID_BREP`, `PLANE`, `CYLINDRICAL_SURFACE`, `LINE`, `CIRCLE` |
+| Edge bindings | `SURFACE_CURVE` with planar `PCURVE` pairs | Direct edges and `TRIMMED_CURVE` | `SURFACE_CURVE` and `SEAM_CURVE` with `PCURVE` pairs |
+| Length | `CONVERSION_BASED_UNIT` inch via `LENGTH_MEASURE_WITH_UNIT` (25.4 mm) | Millimetres, centimetres and inches, including mixed contexts | `SI_UNIT(.CENTI.,.METRE.)` (10 mm) |
+| Standalone sheet | Untested | [B-spline faces and seams](../../docs/nurbs-sheets.md) | Untested |
+| Standalone curve | Untested | [Spline wireframes](../../docs/nurbs-sheets.md) | Untested |
+
+All three assembly profiles use `SHAPE_REPRESENTATION` and
+`ADVANCED_BREP_SHAPE_REPRESENTATION`. The solid path checks the association
+of each pcurve with an incident surface and its 2D representation context.
+A seam must reference two distinct parameter curve entities on one surface.
+The 3D edge drives reconstruction. These structural checks do not establish
+pointwise agreement of UV and spatial curves. Mixed solid, sheet and wire
+assemblies and preservation of protocol-specific metadata are outside scope.
 
 Each product has one `SHAPE_DEFINITION_REPRESENTATION` bound through
 `PRODUCT_DEFINITION_SHAPE` to a `PRODUCT_DEFINITION`. A
@@ -50,6 +63,25 @@ The independent reader checks validity, volume and transformed (4, 2, 1.5)
 centroids on the source and both browser exports. Absolute tolerances are
 1e-6 mm and 1e-6 mm³. A collinear placement must leave the previous export
 byte-identical.
+
+## AP203 and AP242 nested assemblies
+
+Both inputs were exported independently using Open CASCADE 7.8
+`STEPControl_Writer` in AsIs mode with surface curves enabled. Set
+`write.step.schema` and `write.step.unit` before creating the writer.
+The AP203 creator and organization identifiers were anonymized.
+
+| Fixture | Writer settings | Primitive in file units | Instances | Volume each (mm³) | Invalid variant |
+| --- | --- | --- | ---: | ---: | --- |
+| [ap203.step](ap203.step) | AP203, INCH | Box 0.8 × 0.4 × 0.3 | 4 | 1573.158144 | Bind a planar pcurve to the wrong face |
+| [ap242.step](ap242.step) | AP242DIS, CM | Cylinder of radius 0.2 and height 0.9 | 4 | 36π | Repeat the same pcurve on both sides of the seam |
+
+Build one pair with translations (0, 0.2, 0.1) and (3, 0.2, 0.1),
+rotating the second primitive +90° about Z before translation. Place
+that pair at (0, 0.2, 0.5) and again at (4, 3.2, 0.5) with a +30° X
+rotation before translation. All translations use the file length unit.
+The browser checks all four transformed centroids and volumes independently
+on input, export and reopen. Re-export uses Forma's normal solid profile.
 
 ## Inch pins in a metric assembly
 
@@ -197,7 +229,7 @@ so the inertia excludes the occurrence translation. Display tessellation
 and the separate dynamics mass calculation are unchanged.
 
 Native tests and the offline browser compare against `moments.json` for all
-twelve solids. Within each fixture centroid X uniquely orders the instances.
+twenty solids. Within each fixture centroid X uniquely orders the instances.
 Volume and centroid tolerances are 1e-6 mm³ and 1e-6 mm. The tolerance per
 inertia component is 1e-6 mm⁵ plus 1e-8 times its absolute reference value.
 The browser verifies both the first import and the reopened STEP, checks the
@@ -224,7 +256,8 @@ downloads, screenshot and per-solid measurements in `results.json`.
 
 To regenerate the independent reference for review, run the following after
 installing the comparison environment above. The generator uses OCCT
-Gauss–Kronrod integration with centroid and inertia enabled. CI reads the
+adaptive Gauss integration for the AP203 and AP242 primitives and
+Gauss–Kronrod integration for the AP214 fixtures. CI reads the
 pinned JSON and never overwrites it.
 
 ```sh

@@ -171,6 +171,17 @@ def exercise(p: Page, out: Path, assembly_only: bool = False) -> dict[str, Any]:
                       (34, 32 + 4*c - 1.25, 7 + 2.5*c),
                       (58, 32 + 6*c - 1.25, 8 + 2.5*c)], 96,
                       '#20,#21,#22', '#20,#21,#21', 'Degenerate STEP assembly placement')
+    # Same nested placements in inches and centimetres. The root's second
+    # pair rotates by 30 degrees about X after the local Z rotations.
+    inch = 25.4
+    blocks = [(0.4, 0.6, 0.75), (2.8, 0.8, 0.75),
+              (4.4, 3.2 + 0.4*c - 0.125, 0.7 + 0.25*c),
+              (6.8, 3.2 + 0.6*c - 0.125, 0.8 + 0.25*c)]
+    ap203 = exchange('ap203', [(x*inch, y*inch, z*inch) for x, y, z in blocks], 0.096*inch**3,
+                     '#133,#138', '#173,#138', 'Invalid STEP surface curve binding')
+    ap242 = exchange('ap242', [(0, 4, 10.5), (30, 4, 10.5),
+                     (40, 32 + 2*c - 2.75, 6 + 5.5*c), (70, 32 + 2*c - 2.75, 6 + 5.5*c)],
+                     36*math.pi, '#112,#119', '#112,#112', 'Invalid STEP surface curve binding')
     pins = exchange('mapped-pins', [(20, 10, 11.35), (56.35, 30, 8)], math.pi*3.175**2*12.7,
                     '#72,#73,#74', '#69,#72,#73,#74', 'Ambiguous STEP length units')
     slot = exchange('slot', [(20, 10, 4)], 8*(800 - 160 - 16*math.pi),
@@ -210,7 +221,7 @@ def exercise(p: Page, out: Path, assembly_only: bool = False) -> dict[str, Any]:
     assert not p.locator('#wb-status.bad').count(), p.inner_text('#wb-status')
     expect(p.locator('#wb-properties')).to_be_hidden()
     exchange_results = dict(nested=nested, pins=pins, slot=slot, hollow=hollow, stacked=stacked,
-                            opposed=opposed, roofs=roofs)
+                            opposed=opposed, roofs=roofs, ap203=ap203, ap242=ap242)
     if assembly_only:
         return exchange_results
     click('cover')
