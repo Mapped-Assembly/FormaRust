@@ -220,3 +220,78 @@ Check the following conditions.
 
 Results appear under `four_bar` in joint-motion.json and `four_bar180`
 in the browser results. Both runs also export four-bar.xml.
+
+## Continuous guided placement
+
+The housing replay in `scripts/verify-guided-placement.py` uses the recorded
+source and feature answers from `evidence/guided-constraints`. On proposal
+three it sends both rotation fields. Expect a rejection, unchanged base
+and lid STEP files and another request for the panel. Retry with −10.25°
+about +X. The 40 × 50 panel has a 20 × 25 opening, so contact must be
+1,500 mm² within 1e−6 mm². Local X must be (0, cos θ, sin θ) within
+1e−12. Restore after each answer and compare assembly STEP and MJCF
+byte for byte with native replay. No inference server is required.
+
+The same offline harness compares manual loads and `solve` proposals from
+the same displaced, pitched two-body seed. Require identical scenes and
+the residual tolerances above. Expect 3 DOF for coincidence or plane,
+5 for distance, perpendicularity or angle, 4 for parallelism, 2 for
+concentricity, 1 for revolute or prismatic and 0 for fixed.
+
+Native fixtures in `guided::cad::constraints` also check the following.
+
+| Case | Expected result |
+| --- | --- |
+| 31.25° block with a −23.75° side lug | Composed frame within 1e−12, 1,100 and 96 mm² contact within 1e−6 mm² |
+| 27.345° wall with two undriven child mates | Same axis within 1e−8 in both support orders, 100 mm² wall patch within 1e−4 mm² |
+| Posts on both axes | Reject all four cardinal turns and 5°, accept the free bar at 45° |
+| Two opposing roll requests | Reject without changing the prior STEP, then satisfy the secondary 14.5° drive |
+
+For the interface fixture the browser moves the pin's initial X offset
+with a real pointer drag before editing the upstream bore. The stored seed
+must change and the resolved centre must remain (3, 2, 5) mm within 1e−5 mm.
+The shaft should retain one spin degree of freedom.
+
+Run in a clean environment with Rust, the wasm32 target, wasm-bindgen,
+Node, Python and Playwright Chromium. Run the comparison reader only in
+the test environment with cadquery-ocp. Use fresh output directories.
+
+```sh
+cargo test --locked -p forma-core --lib -- assembly180 closed_loop guided::cad::constraints
+cargo run --locked -p forma-core --example sheet_exchange -- target/step-native
+FORMA_WORKBENCH=1 bash scripts/build-studio.sh target/studio.html
+python scripts/verify-guided-placement.py target/guided
+python scripts/verify-clean-step.py target/studio.html target/step-native target/step-clean
+npm ci --prefix scripts/portability
+node scripts/verify-workbench-drag.mjs
+# With the independent reader and MuJoCo 4.1.0
+python scripts/verify-guided-placement.py target/guided --reference
+python scripts/verify-kernel.py target/studio.html target/audit
+# With MuJoCo 4.1.0
+python scripts/html/verify_joint_motion.py target/joints --browser target/audit/results.json
+```
+
+## Criterion audit for #180
+
+Run against the #316 merge (`a562f139`) plus the guided placement change.
+The checks above use recorded proposals, native Rust, standalone Chromium
+158.0.8127.0 and MuJoCo 4.1.0. All 22 focused Rust tests passed.
+The offline assembly run recorded zero network attempts and page errors.
+
+| # | Result on the pinned cases | Evidence and limits |
+| --- | --- | --- |
+| 1 | Pass for supported references and shared constraints | Workbench checks the ten relation kinds, grounded frames, limit handling, reference rebinding and the same revision-checked solve for manual and proposed graphs. Guided face proposals lower to the same Rust revolute rows, with each accepted support grounded. The guided prompt exposes face placement, not the entire Workbench vocabulary. Stable roles cover datums, local offsets, caps and unique bores or shafts. Ambiguous interfaces fail. |
+| 2 | Pass for continuous fitting and diagnostics | The two undriven child mates found 27.345° with either support order. The fork identified the redundant guide and recovered three free coordinates. The inconsistent pin isolated shoulder and base-stop at 2 mm residual, excluding pin-guide. Failed edits retained the previous STEP. Conflict isolation is local and bounded. Workbench reports rank and per-mate residuals. Guided placement returns the pose and contact areas, with support IDs on fit failure. |
+| 3 | Pass for all three mechanisms | The shaft retained rank 5 and one DOF at 20 and 22 mm, with maximum translation error below 2.49e−14 mm. The fork solved three driven poses with residuals below 5.37e−11 mm and 2.14e−9 in angular rows. Four-bar closure held at 52°, 35°, 74° and 103°. Releasing the drive restored one DOF. Native cases reversed input order from fixed initial poses. |
+| 4 | Pass for drag, recovery and sampled motion | Drag changed the authored pin X from 1 to 6 mm. The solved centre remained (3, 2, 5) mm. Moving the bore and thickening the plate gave (−4, 2, 9) mm. Save, reload, conflict, rollback and retry ended at (1, 2, 9) mm. The guided retry preserved the first two solids. Both legacy process tests passed, including unchanged file times and no prior model dispatch. Replay revalidates the journal and Workbench can rebuild geometry. The motion checks sample driven trajectories and exercise deliberate interference. |
+| 5 | Pass for the driven tree and planar loop | Both engines ran 2,400 steps per mechanism with ten sampled poses each. Fork position error was below 5.29e−8 mm, slide disagreement was zero and hinge disagreement below 1.12e−16 rad. Both detected obstruction at step 122. Peak pin gap was below 7.11e−6 mm. Disabling closure opened the pin 5.2865 mm. Crank disagreement was below 4.45e−16 rad. Travel preserved STEP bytes. The guided inspection spin is separate from these joint tests. |
+
+The rotated housing reproduced identical STEP and MJCF in native replay.
+The independent STEP reader found one valid 6,000 mm³ solid centred at
+(102, 40, 30) mm for the panel. MuJoCo read local X as approximately
+(0, 0.98404070, −0.17794355). The clean Python environment excluded the
+comparison packages. The local host itself has system OCCT installed.
+The STEP workflow checks its absence on a fresh runner before building,
+then runs the reader and motion comparison separately. Require that job
+to pass before closure. These fixtures do not establish global clearance,
+arbitrary trimmed face naming or dynamics for unrestricted joint graphs.

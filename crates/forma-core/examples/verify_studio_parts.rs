@@ -22,6 +22,10 @@ fn compare(dir: &std::path::Path, checkpoint: &str) -> Result<(), Box<dyn std::e
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args_os().skip(1);
     let root = PathBuf::from(args.next().ok_or("Expected browser output directory")?);
+    if root == std::path::Path::new("--guided-only") {
+        let dir = PathBuf::from(args.next().ok_or("Expected guided output directory")?);
+        return compare(&dir, &read_to_string(dir.join("checkpoint.json"))?);
+    }
     let data: serde_json::Value =
         serde_json::from_str(include_str!("../src/guided/cad/catalog.json"))?;
     for (batch, scale) in [("standard", 1.), ("large", 1.5)] {

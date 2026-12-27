@@ -11,6 +11,7 @@ mod profiles;
 mod reconstruct;
 pub mod solid_asset;
 mod solver;
+pub(crate) use solver::{fit_faces, FaceMate};
 pub(crate) mod spatial;
 pub(crate) mod spline;
 use mesh::*;

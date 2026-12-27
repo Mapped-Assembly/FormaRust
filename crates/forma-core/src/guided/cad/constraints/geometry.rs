@@ -33,15 +33,6 @@ pub(super) struct Block {
 }
 
 impl Block {
-    pub fn world(self, pose: Pose) -> Self {
-        let a = pose.point(self.lo);
-        let b = pose.point(self.hi);
-        Self {
-            lo: std::array::from_fn(|i| a[i].min(b[i])),
-            hi: std::array::from_fn(|i| a[i].max(b[i])),
-        }
-    }
-
     pub fn overlap(self, b: Self) -> Point {
         std::array::from_fn(|i| self.hi[i].min(b.hi[i]) - self.lo[i].max(b.lo[i]))
     }
@@ -69,6 +60,7 @@ impl Block {
     }
 }
 
+#[derive(Clone)]
 pub(super) struct Shape {
     pub cells: Vec<Block>,
     pub volume: f64,

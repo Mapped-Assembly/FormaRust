@@ -15,6 +15,11 @@ try {
   // Serve only local modules, including the two text imports normally bundled by esbuild.
   await page.route('**/*', route => {
     const name = new URL(route.request().url()).pathname.slice(1);
+    // Workbench also imports the shared motion runtime and four-bar fixture.
+    if (name === 'browser/node_modules/@mujoco/mujoco/mujoco.js')
+      return route.fulfill({ path: join('bindings', name), contentType: 'text/javascript' });
+    if (name === 'fixtures/assembly180/four-bar.forma.json')
+      return route.fulfill({ path: name, contentType: 'application/json' });
     if (!name) return route.fulfill({ contentType: 'text/html', body: '<!doctype html><body>' });
     if (!/^[\w.-]+\.(js|wasm|html|css)$/.test(name)) return route.abort();
     const file = join(name.startsWith('forma_wasm') ? pkg : 'bindings/studio/workbench', name);

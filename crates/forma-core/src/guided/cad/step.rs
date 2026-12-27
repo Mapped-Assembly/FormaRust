@@ -40,9 +40,9 @@ impl File {
         format!("#{}", self.last)
     }
 
-    // Edges and normals of the validated rectangular extrusion are axial.
+    // Preserve legacy axial output while retaining oblique edge and plane directions.
     fn direction(&mut self, vector: Point) -> String {
-        if self.placement.is_some() {
+        if self.placement.is_some() || vector.iter().filter(|&&v| v != 0.).count() > 1 {
             return self.unit_direction(vector);
         }
         let [x, y, z] = vector.map(|n| if n == 0. { 0. } else { n.signum() });
