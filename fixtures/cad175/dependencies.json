@@ -21,7 +21,6 @@
     "scripts/audit-blends.py": "364df41ef2d0ee14591b18a7868d0370df61bf3b8f5ae3c2dd6cb4878a17c2b3",
     "scripts/check-blends.py": "a9edf4f1f2559ac0a661f0e6fcfe6e073e05894f91a9e2d82fece932a4056919",
     "scripts/check-boolean-step.py": "db31f64545e582bc9daf9703059160fa8a033fd7d28e8bfc873d611515aed904",
-    "scripts/check-client-wheels.py": "32b9c9fcf88d8585d9a5e7cb1553e2e3fa57ef1aa68965cdbdd6f1542fe98a96",
     "scripts/check-folded-junctions.py": "38c1dd35c87ea6ddeb935cb32d089bdb6b5faca27018f9eeb492b7f1fc8790af",
     "scripts/check-guided-selection.py": "c95c3c50447fc98dee1c9ad8d5b499ea3552ef81b3f69af7565492f7eb9aa469",
     "scripts/check-sheet-step.py": "0df5c1e3380380bcd2310d424e63a01224372db21537cd9062802b74692957ef",
@@ -54,5 +53,9 @@
     "crates/forma-service/src/main.rs": "c17386ea48ef20c9157861bdce73852f7f2eec841579d8e6d3c096980320b71d",
     "crates/forma-service/src/http/executor.rs": "05418380ba824e770323248192bfc7026a4900a7089a05d8dc7ccfb2796d0bc7",
     "scripts/import_water_study.py": "cbffc9ab134c3b8cd5682eb7088c60c61d5c9faa96c8e45a75a94ebe4015a600"
+  },
+  "exclusions": {
+    "scripts/package_demo.py": "8fdd6caca18cb45c8d133166c0b367fab70de9666f8b86214f0fe2644ec845aa",
+    "scripts/check-client-wheels.py": "92b210bb29bf20565a8522b4281f9b0de279fac68f3887e11f1dc511ebe31828"
   }
 }

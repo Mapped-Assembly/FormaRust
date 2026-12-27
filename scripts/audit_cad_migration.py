@@ -92,7 +92,7 @@ def compare_sites(groups: Record, found: dict[str, list[Record]]) -> list[str]:
     known: dict[str, str] = {}
     for role, files in groups.items():
         require(role in {"adapter", "workspace", "publication", "distribution",
-                         "adjacent", "metadata", "reference"}, f"Unknown role {role}")
+                         "adjacent", "metadata", "reference", "exclusions"}, f"Unknown role {role}")
         for path, expected in files.items():
             if path in known:
                 errors.append(f"Duplicate role for {path}")

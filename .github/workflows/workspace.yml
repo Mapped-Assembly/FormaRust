@@ -5,6 +5,7 @@ on:
     paths:
       - 'python/**'
       - 'scripts/package_demo.py'
+      - 'scripts/workspace-step.js'
       - 'scripts/run-forma.py'
       - 'scripts/forma_bootstrap.py'
       - 'docs/workspace-launcher.md'

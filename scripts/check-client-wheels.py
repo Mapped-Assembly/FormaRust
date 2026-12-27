@@ -19,7 +19,7 @@ def check(archive: Path) -> None:
     with tarfile.open(archive) as package:
         names = [item.name for item in package if item.isfile()]
         for name in names:
-            if any(forbidden.match(part) for part in Path(name).parts) and not name.startswith("forma-demo/fixtures/surface177/occt/"):
+            if any(forbidden.match(part) for part in Path(name).parts) and not (name.startswith("forma-demo/fixtures/surface177/occt/") and name.endswith(".step")):
                 raise ValueError(f"Unexpected CAD payload {name}")
         wheel, = [name for name in names if name.endswith(".whl")]
         stream = package.extractfile(wheel)

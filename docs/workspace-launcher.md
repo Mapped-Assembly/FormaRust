@@ -98,3 +98,13 @@ Bundles built with `--embodied-agent` include the SO-101 example, Goose
 runner and independent evaluator. Read [the agent guide](agent/README.md)
 in the distribution. Set the provider credentials and allowed model list on
 the host before startup. Opening the workspace never starts inference.
+
+## Dashboard STEP import
+
+The packaged dashboard passes STEP files to the FormaRust Workbench WASM reader
+in an isolated worker. Supported solids are displayed as placed parts in millimeters
+under a flat assembly root. The dashboard preview does not preserve nested product
+metadata or presentation colors. Keep the original file for exchange. Unsupported
+profiles and wire-only inputs fail explicitly. The build removes the dashboard's
+previous importer before npm installation. The archive check independently rejects
+its JavaScript and WASM payloads.

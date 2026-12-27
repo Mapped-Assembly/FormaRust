@@ -45,6 +45,48 @@ def build_client(wheels: Path) -> dict[str, str]:
             "sha256": hashlib.sha256(wheel.read_bytes()).hexdigest()}
 
 
+def build_dashboard(oi: Path) -> None:
+    """Build the pinned dashboard without installing the retired STEP importer."""
+    manifest = oi / "package.json"
+    lock = oi / "package-lock.json"
+    view = oi / "src/lib/step.ts"
+    originals = {p: p.read_bytes() for p in (manifest, lock, view)}
+    package = json.loads(originals[manifest])
+    locked = json.loads(originals[lock])
+    importer = "occt-import-js"
+    if package["scripts"].pop("postinstall") != "node scripts/prepare-vendor.mjs":
+        raise RuntimeError("Review changed dashboard install hook")
+    package["dependencies"].pop(importer)
+    locked["packages"][""]["dependencies"].pop(importer)
+    locked["packages"][""].pop("hasInstallScript", None)
+    del locked["packages"]["node_modules/" + importer]
+    try:
+        manifest.write_text(json.dumps(package), encoding="utf-8")
+        lock.write_text(json.dumps(locked), encoding="utf-8")
+        view.write_text(originals[view].decode().replace("OpenCascade defaults to millimeters", "Check millimeter dimensions"), encoding="utf-8")
+        run("npm", "ci", cwd=oi)
+        with tempfile.TemporaryDirectory() as packed:
+            result = json.loads(run("npm", "pack", "--json", "--pack-destination", packed, cwd=ROOT / "bindings/browser"))
+            run("npm", "install", "--no-save", "--package-lock=false", str(Path(packed) / result[0]["filename"]), cwd=oi)
+        if (oi / "node_modules" / importer).exists():
+            raise RuntimeError("Unexpected transitive STEP importer")
+        run("npm", "run", "build", cwd=oi)
+    finally:
+        for path, data in originals.items():
+            path.write_bytes(data)
+    dist = oi / "dist"
+    for suffix in (".js", ".wasm"):
+        (dist / "vendor" / (importer + suffix)).unlink(missing_ok=True)
+    pkg = ROOT / "bindings/browser/pkg"
+    wasm = (pkg / "forma_wasm_bg.wasm").read_bytes()
+    if (oi / "node_modules/@forma/runtime/pkg/forma_wasm_bg.wasm").read_bytes() != wasm:
+        raise RuntimeError("Dashboard WASM does not match the native source build")
+    kernel = next(path for path in dist.rglob("*.wasm") if path.read_bytes() == wasm)
+    shutil.copy2(pkg / "forma_wasm.js", dist / "step-kernel.js")
+    worker = (ROOT / "scripts/workspace-step.js").read_text(encoding="utf-8")
+    (dist / "step-worker.js").write_text(worker.replace("STEP_KERNEL_PATH", kernel.relative_to(dist).as_posix()), encoding="utf-8")
+
+
 def main() -> None:
     """Build the binary, locked UI and wheel, recording exact source fingerprints."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -98,14 +140,7 @@ def main() -> None:
             raise RuntimeError(f"Git Bash not found beside {git}")
     run(bash, "scripts/build-browser.sh")
     run("npm", "ci", cwd=ROOT / "bindings/browser")
-    run("npm", "ci", cwd=oi)
-    # Replace the dashboard's development snapshot with this exact native source.
-    with tempfile.TemporaryDirectory() as packed:
-        result = json.loads(run("npm", "pack", "--json", "--pack-destination", packed, cwd=ROOT / "bindings/browser"))
-        run("npm", "install", "--no-save", "--package-lock=false", str(Path(packed) / result[0]["filename"]), cwd=oi)
-    if (oi / "node_modules/@forma/runtime/pkg/forma_wasm_bg.wasm").read_bytes() != (ROOT / "bindings/browser/pkg/forma_wasm_bg.wasm").read_bytes():
-        raise RuntimeError("Dashboard WASM does not match the native source build")
-    run("npm", "run", "build", cwd=oi)
+    build_dashboard(oi)
     wasm_digest = hashlib.sha256((ROOT / "bindings/browser/pkg/forma_wasm_bg.wasm").read_bytes()).hexdigest()
     if not any(hashlib.sha256(path.read_bytes()).hexdigest() == wasm_digest for path in (oi / "dist").rglob("*.wasm")):
         raise RuntimeError("Built dashboard does not contain the matching Rust WASM binary")

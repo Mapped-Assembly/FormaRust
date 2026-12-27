@@ -5,6 +5,8 @@ on:
     paths:
       - 'python/**'
       - 'scripts/package_demo.py'
+      - 'scripts/workspace-step.js'
+      - 'scripts/check-workspace-step.py'
       - 'scripts/build-browser.sh'
       - 'scripts/test-execution.mjs'
       - 'scripts/html/**'
@@ -58,6 +60,7 @@ jobs:
           python -m pip install playwright
           cargo build --locked -p forma-core --example html_manifest
           chromium=$(cd consumer && node -p "require('@playwright/test').chromium.executablePath()")
+          python scripts/check-workspace-step.py consumer/dist "$chromium"
           mkdir -p "$RUNNER_TEMP/parity"
           tar xzf dist/forma-workspace-linux-x86_64.tar.gz -C "$RUNNER_TEMP/parity" --strip-components=1 forma-demo/bin/forma-service forma-demo/lib forma-demo/runtime forma-demo/licenses/mujoco forma-demo/manifest.json --wildcards 'forma-demo/wheels/forma_rust_client-*.whl'
           python scripts/html/verify_physical.py "$RUNNER_TEMP/parity/bin/forma-service" dist/parity/physical
