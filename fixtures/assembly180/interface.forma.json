@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "nodes": [
+    {"id":1,"feature":{"kind":"rectangle","x":0,"y":0,"width":32,"height":24}},
+    {"id":2,"feature":{"kind":"extrude","profile":1,"height":8}},
+    {"id":3,"feature":{"kind":"circle","x":3,"y":2,"radius":3}},
+    {"id":4,"feature":{"kind":"extrude","profile":3,"height":20},"pose":{"z":-2}},
+    {"id":5,"name":"Guide plate","feature":{"kind":"boolean","mode":"cut","left":2,"right":4,"exact":true}},
+    {"id":6,"feature":{"kind":"circle","x":0,"y":0,"radius":2}},
+    {"id":7,"name":"Pin","feature":{"kind":"extrude","profile":6,"height":16},"pose":{"x":1,"y":1,"z":-1}},
+    {"id":8,"feature":{"kind":"assembly","grounded":[5],"constraints":[
+      {"source":"pin-guide","kind":"concentric","a":5,"ref_a":"bore","b":7,"ref_b":"shaft"},
+      {"source":"shoulder","kind":"plane","a":5,"ref_a":"end","b":7,"ref_b":"start","value":-11}
+    ]}}
+  ]
+}

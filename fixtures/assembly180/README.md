@@ -81,3 +81,50 @@ group by source key (unnamed first, input order breaks ties). The extra
 parallel guide is implied by the carriage and left hinge. A redundant
 mate may still restrict travel or matter at another pose. Every mate
 remains in the solve. Rank and redundancy are local, first-order tests.
+
+## Stable references and recovery
+
+Open `interface.forma.json` in Studio. Each constraint binds body IDs
+`a` and `b` to optional `ref_a` and `ref_b` selectors. The inspector
+offers the same selectors. Point offsets `p` and `q` and directions
+`u` and `v` stay in the authored document. The solver resolves them on
+a temporary graph after every rebuild, before any iterations.
+
+| Selector | Point origin and coordinate frame |
+| --- | --- |
+| center (default) | Original bounding centre and body frame, as in earlier documents |
+| datum | Exact sectional solid origin and axes |
+| start / end | Outer rim centre on the low / high cap of a rectangular or circular extrusion |
+| bore | Midpoint of the unique circular through-hole axis |
+| shaft | Midpoint of the circular outer cylinder axis |
+
+Cap and cylinder references use the exact section axes, including positive
+Z for **both** caps. Reverse the direction explicitly when needed. These
+references require one layer and one outer loop. The cap origin can lie
+inside a hole. The selector identifies a geometric role within a body,
+without tracking a particular cutter across replacements. A missing or
+ambiguous role is an error. General trimmed faces and individual choices
+among several bores are outside this fixture.
+
+| Operation | Expected pin centre (mm) |
+| --- | --- |
+| Load the fixture | (3, 2, 5) |
+| Move circle 3 to X = −4 | (−4, 2, 5) |
+| Increase extrusion 2 to 12 mm | (−4, 2, 9) |
+| Save, reopen, reject conflicting base stop | (−4, 2, 9) |
+| Retry with circle 3 at X = 1 | (1, 2, 9) |
+
+Use the commands above. The browser compares both STEP solids and checks
+the pin volume and centre (relative 1e-7 and absolute 1e-5 mm respectively).
+See interface180 in results.json. Native tests additionally cover a
+rotated datum, failed upstream resize, graph repair, undo/redo, broken
+and ambiguous bores, and retry from the accepted revision.
+
+On non-convergence, the solver retries subsets from the original seed
+without rebuilding geometry. An isolated conflict means that the subset
+failed and each single deletion converged from this seed. This local
+diagnostic does not establish global infeasibility. Isolation allows 24
+probes with at most 24 mates and four moving bodies per probe. On budget
+exhaustion the message explicitly falls back to above-tolerance rows.
+A single failing mate is reported separately. Accepted component nodes
+survive failures. Subsequent document edits rebuild geometry locally.
