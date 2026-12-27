@@ -5,10 +5,18 @@ on:
     branches: [dev, main]
     paths:
       - .github/workflows/step-assemblies.yml
+      - crates/forma-core/examples/sheet_exchange.rs
+      - crates/forma-core/src/guided/cad/step.rs
+      - crates/forma-core/src/guided/cad/step/**
+      - crates/forma-core/src/workbench/mod.rs
       - crates/forma-core/src/workbench/kernel/region.rs
       - crates/forma-core/src/workbench/kernel/read.rs
       - crates/forma-core/src/workbench/kernel/read/**
-      - crates/forma-core/src/workbench/spline/intersection/trace.rs
+      - crates/forma-core/src/workbench/spline.rs
+      - crates/forma-core/src/workbench/spline/**
+      - crates/forma-wasm/src/lib.rs
+      - fixtures/surface177/occt/**
+      - scripts/verify-clean-step.py
       - bindings/studio/workbench/index.js
       - bindings/studio/workbench/layout.html
       - fixtures/step179/**
@@ -38,18 +46,31 @@ jobs:
           python-version: '3.12'
       - name: Run the native importer and build standalone Studio before installing the reference kernel
         run: |
-          cargo test --locked -p forma-core --lib workbench::kernel::read::
+          if ldconfig -p | grep -E 'lib(TKernel|TKSTEP|TKDESTEP)\.so'; then
+            echo "Unexpected Open CASCADE library on the production runner"
+            exit 1
+          fi
+          cargo test --locked -p forma-core --lib -- step spline
+          cargo run --locked -p forma-core --example sheet_exchange -- target/step-native
           cargo install wasm-bindgen-cli --version 0.2.108 --locked
           FORMA_WORKBENCH=1 bash scripts/build-studio.sh target/studio.html
-      - name: Compare offline browser exports to the independent reader
+      - name: Exercise standalone Studio without CAD packages
+        run: |
+          python -m venv .clean
+          .clean/bin/python -m pip install playwright==1.62.0
+          .clean/bin/python -m playwright install --with-deps chromium --only-shell
+          .clean/bin/python scripts/verify-clean-step.py target/studio.html target/step-native target/step-clean
+          cat target/step-clean/results.json
+      - name: Run the full kernel regression with the independent comparison reader
         run: |
           python -m venv .reference
           .reference/bin/python -m pip install playwright==1.62.0 cadquery-ocp==7.8.1.1.post1
-          .reference/bin/python -m playwright install --with-deps chromium --only-shell
-          .reference/bin/python scripts/verify-kernel.py target/studio.html target/step179 --assembly-only
+          .reference/bin/python scripts/verify-kernel.py target/studio.html target/step179
           cat target/step179/results.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: step179
-          path: target/step179/
+          path: |
+            target/step-clean/
+            target/step179/

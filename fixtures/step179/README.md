@@ -307,15 +307,29 @@ Run the native tests and build standalone Studio with the repository's
 browser toolchain. Only the independent verifier uses Open CASCADE.
 
 ```sh
-cargo test --locked -p forma-core --lib workbench::kernel::read::
+cargo test --locked -p forma-core --lib -- step spline
+cargo run --locked -p forma-core --example sheet_exchange -- target/step-native
 FORMA_WORKBENCH=1 bash scripts/build-studio.sh target/studio.html
+python -m venv .clean
+.clean/bin/python -m pip install playwright==1.62.0
+.clean/bin/python -m playwright install --with-deps chromium --only-shell
+.clean/bin/python scripts/verify-clean-step.py target/studio.html target/step-native target/step-clean
 python -m venv .reference
 .reference/bin/python -m pip install playwright==1.62.0 cadquery-ocp==7.8.1.1.post1
 .reference/bin/python -m playwright install --with-deps chromium --only-shell
-.reference/bin/python scripts/verify-kernel.py target/studio.html target/step179 --assembly-only
+.reference/bin/python scripts/verify-kernel.py target/studio.html target/step179
 ```
 
-Use a fresh output directory for each run. The workflow archives the STEP
+Use fresh output directories. The first browser run loads the same standalone
+HTML without Python CAD packages. It checks all nine solid inputs and
+compares six foreign sheet and wire exports byte for byte with native Rust.
+It also checks rollback for a missing reference, a mapping cycle, ambiguous
+units, an inverted face, an unsupported surface and 33 expanded instances.
+The second browser run uses the independent reader and includes the pump
+cover, four-bar linkage and simulation regression. For a focused reference
+comparison only, append `--assembly-only` to the last command.
+
+The workflow archives the STEP
 downloads, screenshot and per-solid measurements in `results.json`.
 
 
