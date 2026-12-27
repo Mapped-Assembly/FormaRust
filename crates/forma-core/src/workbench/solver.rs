@@ -24,6 +24,10 @@ fn z() -> P {
 pub(super) struct Constraint {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     source: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    limits: Option<[f64; 2]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    drive: Option<f64>,
     kind: Relation,
     a: Id,
     b: Id,
@@ -72,13 +76,95 @@ struct Row {
     id: usize,
     value: f64,
     angular: bool,
+    unilateral: bool,
+    parameter: Option<f64>,
+}
+// Signed shortest rotation in degrees. Keep the derivative continuous
+// across the principal-angle seam when differentiating a driven joint.
+fn wrap(angle: f64) -> f64 {
+    (angle + 180.).rem_euclid(360.) - 180.
 }
 impl Constraint {
+    fn coordinate(&self, frames: &BTreeMap<Id, Frame>) -> Option<f64> {
+        let (a, b) = (frames[&self.a], frames[&self.b]);
+        let axis = map(a.r, unit(self.u));
+        match self.kind {
+            Relation::Prismatic => Some(dot(
+                axis,
+                sub(add(b.p, map(b.r, self.q)), add(a.p, map(a.r, self.p))),
+            )),
+            Relation::Revolute => {
+                let x = map(a.r, tangent(unit(self.u)));
+                let y = map(b.r, tangent(unit(self.v)));
+                Some(dot(axis, cross(x, y)).atan2(dot(x, y)).to_degrees())
+            }
+            _ => None,
+        }
+    }
+
+    fn validate_joint(&self, index: usize) -> R<()> {
+        let angular = matches!(self.kind, Relation::Revolute);
+        let valid = |x: f64| !angular || x.abs() <= 180.;
+        if (self.drive.is_some() || self.limits.is_some())
+            && !matches!(self.kind, Relation::Revolute | Relation::Prismatic)
+            || self.drive.is_some_and(|v| !valid(v))
+            || self.limits.is_some_and(|[lo, hi]| {
+                lo > hi || !valid(lo) || !valid(hi) || self.drive.is_some_and(|v| v < lo || v > hi)
+            })
+        {
+            return Err(format!(
+                "Invalid joint limits or drive in constraint {index} ({})",
+                self.source.as_deref().unwrap_or("unnamed")
+            ));
+        }
+        Ok(())
+    }
+
+    fn joint_row(&self, frames: &BTreeMap<Id, Frame>, id: usize) -> Option<Row> {
+        let x = self.coordinate(frames)?;
+        let twist = matches!(self.kind, Relation::Revolute);
+        let error = |target| {
+            if twist {
+                wrap(x - target).to_radians()
+            } else {
+                x - target
+            }
+        };
+        let (value, unilateral) = if let Some(target) = self.drive {
+            (error(target), false)
+        } else {
+            let [lo, hi] = self.limits?;
+            let value = if (lo..=hi).contains(&x) {
+                0.
+            } else if error(lo).abs() <= error(hi).abs() {
+                error(lo)
+            } else {
+                error(hi)
+            };
+            (value, lo != hi)
+        };
+        Some(Row {
+            id,
+            value,
+            angular: twist,
+            unilateral,
+            parameter: Some(x),
+        })
+    }
+
     fn residual(&self, frames: &BTreeMap<Id, Frame>, id: usize, out: &mut Vec<Row>) {
         let (a, b) = (frames[&self.a], frames[&self.b]);
         let d = sub(add(b.p, map(b.r, self.q)), add(a.p, map(a.r, self.p)));
         let (u, v) = (map(a.r, unit(self.u)), map(b.r, unit(self.v)));
-        let mut push = |value, angular| out.push(Row { id, value, angular });
+        let mut push = |value, angular| {
+            out.push(Row {
+                id,
+                value,
+                angular,
+                unilateral: false,
+                parameter: None,
+            })
+        };
         use Relation::*;
         match self.kind {
             Distance if self.value > 0. => push(norm(d) - self.value, false),
@@ -120,6 +206,9 @@ impl Constraint {
 #[derive(Serialize)]
 struct MateResidual {
     index: usize,
+    redundant: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    coordinate: Option<f64>,
     source: Option<String>,
     max_mm: f64,
     max_angular_error: f64,
@@ -167,14 +256,17 @@ fn linear(mut a: Vec<Vec<f64>>, mut b: Vec<f64>, tol: f64) -> (Vec<f64>, usize) 
 fn residuals(c: &[Constraint], f: &BTreeMap<Id, Frame>) -> Vec<Row> {
     let mut out = vec![];
     for (i, r) in c.iter().enumerate() {
-        r.residual(f, i + 1, &mut out)
+        r.residual(f, i + 1, &mut out);
+        if r.limits.is_some() || r.drive.is_some() {
+            out.extend(r.joint_row(f, i + 1));
+        }
     }
     out
 }
 fn cost(rows: &[Row]) -> f64 {
     rows.iter().map(|r| r.value * r.value).sum()
 }
-fn jacobian(c: &[Constraint], f: &BTreeMap<Id, Frame>, ids: &[Id]) -> Vec<Vec<f64>> {
+fn jacobian(c: &[Constraint], f: &BTreeMap<Id, Frame>, ids: &[Id], rows: &[Row]) -> Vec<Vec<f64>> {
     // Central differences in world translation (mm) and rotation (rad).
     let mut cols = vec![];
     let mut trial = f.clone();
@@ -194,7 +286,20 @@ fn jacobian(c: &[Constraint], f: &BTreeMap<Id, Frame>, ids: &[Id]) -> Vec<Vec<f6
             cols.push(
                 plus.iter()
                     .zip(minus)
-                    .map(|(a, b)| (a.value - b.value) / 2e-6)
+                    .zip(rows)
+                    .map(|((a, b), base)| {
+                        // Hold the active stop fixed over both perturbations.
+                        // Otherwise the nearest endpoint can change at the seam.
+                        if base.unilateral && base.value == 0. {
+                            return 0.;
+                        }
+                        let d = match (a.parameter, b.parameter) {
+                            (Some(x), Some(y)) if a.angular => wrap(x - y).to_radians(),
+                            (Some(x), Some(y)) => x - y,
+                            _ => a.value - b.value,
+                        };
+                        d / 2e-6
+                    })
                     .collect::<Vec<_>>(),
             );
         }
@@ -204,9 +309,16 @@ fn jacobian(c: &[Constraint], f: &BTreeMap<Id, Frame>, ids: &[Id]) -> Vec<Vec<f6
 }
 // Pivoted modified Gram-Schmidt on the original Jacobian. Measuring rank
 // after forming J^T J squares the conditioning and can hide a free joint.
-fn mobility_rank(mut columns: Vec<Vec<f64>>) -> usize {
+fn mobility_basis(mut columns: Vec<Vec<f64>>, rows: &[Row]) -> Vec<Vec<f64>> {
     let magnitude = |v: &[f64]| v.iter().map(|x| x * x).sum::<f64>().sqrt();
     for c in &mut columns {
+        // A stop still permits motion back into the interval. Only a
+        // zero-width range or an explicit drive locks the joint.
+        for (x, row) in c.iter_mut().zip(rows) {
+            if row.unilateral {
+                *x = 0.;
+            }
+        }
         let scale = magnitude(c).max(1.);
         for x in c {
             *x /= scale
@@ -221,7 +333,8 @@ fn mobility_rank(mut columns: Vec<Vec<f64>>) -> usize {
         let (q, others) = rest.split_first_mut().unwrap();
         let scale = magnitude(q);
         if scale < 1e-7 {
-            return i;
+            columns.truncate(i);
+            break;
         }
         for x in q.iter_mut() {
             *x /= scale
@@ -233,7 +346,48 @@ fn mobility_rank(mut columns: Vec<Vec<f64>>) -> usize {
             }
         }
     }
-    columns.len()
+    columns
+}
+
+// The orthonormal columns span the attainable residual changes. Project
+// their rows in joint-first, source-key order to keep a deterministic set
+// of independent mates. Never suppress a mate from the nonlinear solve.
+fn redundant_mates(c: &[Constraint], rows: &[Row], basis: &[Vec<f64>]) -> Vec<bool> {
+    let mut order: Vec<_> = (0..c.len()).collect();
+    order.sort_by_key(|&i| {
+        (
+            !matches!(c[i].kind, Relation::Revolute | Relation::Prismatic),
+            c[i].source.as_deref(),
+            i,
+        )
+    });
+    let mut redundant = vec![true; c.len()];
+    let mut span: Vec<Vec<f64>> = vec![];
+    for i in order {
+        if span.len() == basis.len() {
+            break;
+        }
+        for (j, _) in rows.iter().enumerate().filter(|(_, r)| r.id == i + 1) {
+            let mut v: Vec<_> = basis.iter().map(|q| q[j]).collect();
+            for _ in 0..2 {
+                for q in &span {
+                    let d: f64 = q.iter().zip(&v).map(|(a, b)| a * b).sum();
+                    for (x, y) in v.iter_mut().zip(q) {
+                        *x -= d * y;
+                    }
+                }
+            }
+            let size = v.iter().map(|x| x * x).sum::<f64>().sqrt();
+            if size > 1e-7 {
+                redundant[i] = false;
+                for x in &mut v {
+                    *x /= size;
+                }
+                span.push(v);
+            }
+        }
+    }
+    redundant
 }
 fn normal_equations(cols: &[Vec<f64>], rows: &[Row]) -> (Vec<Vec<f64>>, Vec<f64>) {
     let a = cols
@@ -286,6 +440,7 @@ pub(super) fn solve(bodies: &mut [Body], grounded: &[Id], c: &[Constraint]) -> R
                 ));
             }
         }
+        r.validate_joint(i + 1)?;
         if r.a == r.b
             || !f.contains_key(&r.a)
             || !f.contains_key(&r.b)
@@ -311,7 +466,7 @@ pub(super) fn solve(bodies: &mut [Body], grounded: &[Id], c: &[Constraint]) -> R
     let mut damping = 1e-4;
     for iteration in 0..=80 {
         let rows = residuals(c, &f);
-        let columns = jacobian(c, &f, &ids);
+        let columns = jacobian(c, &f, &ids, &rows);
         let maximum = |angular| {
             rows.iter()
                 .filter(|r| r.angular == angular)
@@ -320,7 +475,9 @@ pub(super) fn solve(bodies: &mut [Body], grounded: &[Id], c: &[Constraint]) -> R
         };
         let (mm, ang) = (maximum(false), maximum(true));
         if mm <= 1e-6 && ang <= 1e-8 && cost(&rows).is_finite() {
-            let rank = mobility_rank(columns);
+            let basis = mobility_basis(columns, &rows);
+            let rank = basis.len();
+            let redundant = redundant_mates(c, &rows, &basis);
             for body in bodies.iter_mut().filter(|b| ids.contains(&b.id)) {
                 let dest = f[&body.id];
                 let origin = centre(body.bounds);
@@ -354,6 +511,8 @@ pub(super) fn solve(bodies: &mut [Body], grounded: &[Id], c: &[Constraint]) -> R
                 .enumerate()
                 .map(|(i, constraint)| MateResidual {
                     index: i + 1,
+                    coordinate: constraint.coordinate(&f),
+                    redundant: redundant[i],
                     source: constraint.source.clone(),
                     max_mm: 0.,
                     max_angular_error: 0.,

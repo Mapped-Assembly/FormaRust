@@ -39,3 +39,45 @@ The native test also reverses ground and mate order, compares pinned
 frames, rejects contradictory axial stops and retries from the last good
 revision. The browser result is recorded under shaft180 in results.json.
 These checks cover static placement only.
+
+## Branching carriage
+
+Open `fork.forma.json`. The grounded base supports a prismatic carriage
+and each arm pivots independently on that carriage. In the Workbench
+assembly inspector, expand a joint to toggle **Limit travel** or **Drive
+joint**. Clearing all three drives leaves three degrees of freedom.
+Each rebuild starts from the component poses stored in the document.
+
+The optional `limits` pair is inclusive and ordered. A single `drive`
+sets the target. Prismatic travel is the signed projection of point B
+minus point A along axis A in mm. Revolute travel is the right-handed
+angle about axis A in degrees from the A reference tangent to the B
+reference tangent. Each local tangent is projected local X, or local Y
+when the absolute X component of the unit axis is at least 0.9. Angles
+use a single interval within −180° to 180°. The endpoints describe the
+same orientation. Multi-turn and wrapped intervals are unsupported.
+Out-of-range drives fail before iteration. An undriven limit contributes
+a residual only outside the interval. At a stop motion back into range
+remains possible. Equal bounds lock the coordinate.
+
+| Lift (mm) | Left (°) | Right (°) | Expected rank | DOF |
+| --- | --- | --- | --- | --- |
+| 8 | −30 | 45 | 18 | 0 |
+| 4 | −60 | −30 | 18 | 0 |
+| 12 | 30 | 60 | 18 | 0 |
+| Free | Free | Free | 15 | 3 |
+
+At lift h, the base and carriage centres are (0, 0, 1) and (0, 0, h+1).
+Each arm centre is (s(15+6 cos θ), s6 sin θ, h+4), with s = −1 on the
+left and +1 on the right. Use the commands and residual tolerances above.
+The browser checks all four STEP centres to 1e-5 mm at each driven pose
+and compares STEP bytes after a rejected 13 mm lift. See fork180 in
+results.json. Native checks also reverse mate order, test recovery at
+both stops and exercise a hinge about world X.
+
+A mate marked `redundant` adds no independent equality rows at this pose.
+The solver considers joints first, then other relations, sorting each
+group by source key (unnamed first, input order breaks ties). The extra
+parallel guide is implied by the carriage and left hinge. A redundant
+mate may still restrict travel or matter at another pose. Every mate
+remains in the solve. Rank and redundancy are local, first-order tests.
