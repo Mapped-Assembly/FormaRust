@@ -76,6 +76,7 @@ def main() -> None:
         agents=[]
         try:
             ready=line(service);assert ready['status']=='ready'
+            assert ready['authoring_backend'] == 'rust', ready
             bundle=Path(ready['bundle'])
             def post(path: str, value: Any) -> Any:
                 with urlopen(Request(ready['endpoint']+path,data=json.dumps(value).encode(),headers={

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -30,6 +31,7 @@ class ClientCompatibilityTests(unittest.TestCase):
         self.assertIn(SUPPORTED_OPENFORMA, str(error.exception))
 
     @unittest.skipUnless(sys.platform in {"linux", "win32"}, "workspace host required")
+    @patch.dict(os.environ, FORMA_WORKSPACE_AUTHORING="legacy")
     def test_workspace_failure_is_non_mutating(self) -> None:
         """A failed isolated preflight is visible before workspace creation."""
         with TemporaryDirectory() as directory:
