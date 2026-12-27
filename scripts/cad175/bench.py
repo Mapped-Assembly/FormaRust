@@ -15,7 +15,7 @@ import subprocess
 import sys
 from time import perf_counter
 
-from playwright.sync_api import Browser, Page, sync_playwright
+from playwright.sync_api import Browser, CDPSession, Page, sync_playwright
 from cases import LIMITS, ROOT, Record, cases
 
 OUT = ROOT / "target/cad175"
@@ -52,9 +52,17 @@ def renderer_peak(browser: Browser) -> int:
     return max(peaks)
 
 
-def load(page: Page) -> None:
+OFFLINE = dict(offline=True, latency=0, downloadThroughput=0, uploadThroughput=0)
+
+
+def load(page: Page, network: CDPSession, *, reload: bool = False) -> None:
     """Require a cold module initialization on a disconnected file origin."""
-    page.goto(HTML.as_uri())
+    if reload:
+        page.reload()
+    else:
+        page.goto(HTML.as_uri())
+    # Chromium tracks navigator connectivity separately from transport emulation.
+    network.send("Network.overrideNetworkState", OFFLINE)
     page.wait_for_function("typeof window.bench === 'function'", timeout=15000)
     if page.evaluate("navigator.onLine"):
         raise ValueError("Browser online")
@@ -69,14 +77,16 @@ def offline(browser: Browser, name: str, suite: dict[str, Record]) -> Record:
     page.on("websocket", lambda ws: errors.append(ws.url))
     page.context.route("https://**", lambda route: route.abort())
     page.context.route("http://**", lambda route: route.abort())
+    network = page.context.new_cdp_session(page)
+    network.send("Network.enable")
+    network.send("Network.emulateNetworkConditions", OFFLINE)
     try:
-        load(page)
+        load(page, network)
         if name == "plate_publication":
             specs = [dict(suite[k]["spec"], material="aluminum") for k in ("plate_v0", "plate_v1", "engraving")]
             result = page.evaluate("specs => window.publish(specs)", specs)
             peak = renderer_peak(browser)
-            page.reload()
-            page.wait_for_function("typeof window.reopen === 'function'")
+            load(page, network, reload=True)
             result["read_ms"] = page.evaluate("pins => window.reopen(pins)", result["pins"])
             result["peak_kib"] = max(peak, renderer_peak(browser))
         else:
