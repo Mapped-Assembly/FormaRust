@@ -7,6 +7,8 @@ pub(in crate::workbench) use assembly::Tree;
 mod caps;
 mod curves;
 mod external;
+mod heal;
+use heal::{EdgeAudit, Healing};
 mod moments;
 mod sections;
 mod sheet;
@@ -380,7 +382,13 @@ impl<'a> Model<'a> {
 
     // An explicit trim is additional evidence for the two topological
     // vertices. Never discard it and simply trust the underlying curve.
-    fn cartesian_trim(&self, trim: &Entity, start: P, end: P) -> R<&Entity<'a>> {
+    fn cartesian_trim(
+        &self,
+        trim: &Entity,
+        start: P,
+        end: P,
+        audit: &mut EdgeAudit,
+    ) -> R<&Entity<'a>> {
         let &[basis, first, last] = trim.refs.as_slice() else {
             return Err("Unsupported STEP trim selectors".into());
         };
@@ -388,14 +396,14 @@ impl<'a> Model<'a> {
         if trim.raw != format!("TRIMMED_CURVE('',#{basis},(#{first}),(#{last}),.T.,.CARTESIAN.)")
             || !matches!(curve.kind, "LINE" | "CIRCLE")
             || near(start, end)
-            || !near(self.point(first, "CARTESIAN_POINT")?, start)
-            || !near(self.point(last, "CARTESIAN_POINT")?, end)
         {
             return Err("Invalid Cartesian STEP trim".into());
         }
+        audit.selector(first, self.point(first, "CARTESIAN_POINT")?, start, end)?;
+        audit.selector(last, self.point(last, "CARTESIAN_POINT")?, end, start)?;
         Ok(curve)
     }
-    fn solid(&self, s: &Entity, id: Id) -> R<Node> {
+    fn solid(&self, s: &Entity, id: Id, healing: &mut Healing) -> R<Node> {
         let shell = self.get(s.id(0)?, "CLOSED_SHELL")?;
         if shell.refs.is_empty() || shell.refs.len() > 5000 {
             return Err("Invalid outer shell size".into());
@@ -543,13 +551,24 @@ impl<'a> Model<'a> {
                         }
                         curve = self.get(curve.id(0)?, "")?
                     }
+                    let mut audit = EdgeAudit {
+                        healing,
+                        node: id,
+                        edge: eid,
+                        first_use: previous.is_none(),
+                    };
                     if curve.kind == "TRIMMED_CURVE" {
                         let (start, end) = if edge.sense()? == forward {
                             (a, b)
                         } else {
                             (b, a)
                         };
-                        curve = self.cartesian_trim(curve, map(axes, start), map(axes, end))?;
+                        curve = self.cartesian_trim(
+                            curve,
+                            map(axes, start),
+                            map(axes, end),
+                            &mut audit,
+                        )?;
                     }
                     if curve.kind == "LINE" {
                         let p = local(self.point(curve.id(0)?, "CARTESIAN_POINT")?);
@@ -557,12 +576,11 @@ impl<'a> Model<'a> {
                         let d = local(self.point(vector.id(0)?, "DIRECTION")?);
                         if norm(d) < EPS
                             || near(a, b)
-                            || norm(cross(unit(d), sub(a, p))) > EPS
-                            || norm(cross(unit(d), sub(b, p))) > EPS
                             || (dot(d, sub(b, a)) > 0.) != (edge.sense()? == forward)
                         {
                             return Err("Invalid STEP line trim".into());
                         }
+                        audit.line(curve.id(0)?, p, unit(d), a, b, axes)?;
                     }
                     for p in [a, b] {
                         lo = lo.min(p[2]);
@@ -737,10 +755,28 @@ impl<'a> Model<'a> {
 impl Design {
     /// Decode STEP as stock features. The caller applies a normal revision-checked load.
     pub fn import_step(text: &str) -> R<String> {
+        Self::read_stock(text, Healing::default())
+    }
+
+    /// Opt into bounded solid edge repairs. The tolerance is in millimetres
+    /// and may not exceed 0.001. See step_properties.healing for the audit.
+    pub fn import_step_with_healing(text: &str, tolerance_mm: f64) -> R<String> {
+        Self::read_stock(text, Healing::new(tolerance_mm)?)
+    }
+
+    fn read_stock(text: &str, mut healing: Healing) -> R<String> {
         let mut labels = Labels::new();
         let compact = tokenize(text, &mut labels)?;
         let model = Model::parse(&compact)?;
         let assembly = model.has_assembly();
+        if healing.tolerance_mm > 0.
+            && model
+                .0
+                .values()
+                .any(|e| matches!(e.kind, "GEOMETRIC_CURVE_SET" | "SHELL_BASED_SURFACE_MODEL"))
+        {
+            return Err("STEP healing supports solid imports only".into());
+        }
         if assembly
             && model
                 .0
@@ -800,7 +836,7 @@ impl Design {
             return Err("Unsupported STEP sheet topology".into());
         }
         let nodes = if assembly {
-            model.assembly(&labels)?
+            model.assembly(&labels, &mut healing)?
         } else {
             let mut nodes = vec![];
             for s in model
@@ -811,7 +847,7 @@ impl Design {
                 if nodes.len() >= 32 {
                     return Err("Too many STEP solids".into());
                 }
-                nodes.push(model.solid(s, nodes.len() as Id + 1)?);
+                nodes.push(model.solid(s, nodes.len() as Id + 1, &mut healing)?);
             }
             nodes
         };
@@ -824,6 +860,9 @@ impl Design {
         }
         // Verification is transient. Only nodes enter the editable document.
         doc["step_properties"] = moments::report(&nodes)?;
+        if healing.tolerance_mm > 0. {
+            doc["step_properties"]["healing"] = json!(healing);
+        }
         Ok(doc.to_string())
     }
 }

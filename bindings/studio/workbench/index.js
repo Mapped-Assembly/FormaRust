@@ -1616,20 +1616,30 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
   };
   $('save').onclick = () => save('Workbench.forma.json', JSON.stringify(documentData(), null, 2));
   $('open').onclick = () => $('file').click();
-  $('file').onchange = async () => {
+  $('heal').onclick = () => $('heal-file').click();
+  $('file').onchange = () => openFile($('file'), false);
+  $('heal-file').onchange = () => openFile($('heal-file'), true);
+  async function openFile(input, heal) {
     if (drag?.node) cancelDrag();
     try {
-      const file = $('file').files[0];
+      const file = input.files[0];
       if (!file) return;
       const step = /\.ste?p$/i.test(file.name);
+      if (heal && !step) throw Error('Choose a STEP solid to heal');
       if (file.size > (step ? 8000000 : 1000000)) throw Error('Design too large');
       const text = await file.text();
-      const data = JSON.parse(step ? doc.read_step(text) : text);
+      const data = JSON.parse(
+        heal ? doc.read_step_with_healing(text, 0.001) : step ? doc.read_step(text) : text,
+      );
       if (data.version !== 1) throw Error('Unknown design format');
       if (commit({ op: 'load', nodes: data.nodes }, 0, true)) {
         if (step && data.step_properties) {
           importProperties = data.step_properties;
           $('properties').hidden = false;
+          if (heal) {
+            const count = importProperties.healing.repairs.length;
+            note(count ? `Applied ${count} STEP repairs · See STEP properties ↓` : 'No STEP repairs needed');
+          }
         }
         $('motion').value = data.motion || 'inspection';
         autosave();
@@ -1637,9 +1647,9 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
     } catch (e) {
       fail(e);
     } finally {
-      $('file').value = '';
+      input.value = '';
     }
-  };
+  }
   const resize = new ResizeObserver(() => draw());
   $('back').onclick = () => {
     clearDrag();

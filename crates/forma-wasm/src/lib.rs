@@ -879,6 +879,11 @@ impl CadDocument {
     pub fn read_step(&self, text: &str) -> Result<String, JsValue> {
         forma_core::workbench::Design::import_step(text).map_err(js_error)
     }
+    /// Request a candidate solid with a per-import STEP repair budget.
+    pub fn read_step_with_healing(&self, text: &str, tolerance_mm: f64) -> Result<String, JsValue> {
+        forma_core::workbench::Design::import_step_with_healing(text, tolerance_mm)
+            .map_err(js_error)
+    }
     /// Recreate a guided machine as editable features, checking the original poses and volumes.
     pub fn from_guided(cad: &str) -> Result<String, JsValue> {
         forma_core::workbench::Design::guided_document(cad).map_err(js_error)
