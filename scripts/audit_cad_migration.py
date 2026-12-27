@@ -508,8 +508,126 @@ def physics_probe(bins: dict[str, Path]) -> Record:
             "replay_identical": True, "rejections_verified": True}
 
 
+FEATURES = ["create_sketch", "extrude", "revolve", "sweep", "loft", "boolean_intersection",
+            "fillet_edges", "chamfer_edges", "linear_pattern", "circular_pattern", "mirror",
+            "solid_cad.axis_labels", "solid_cad.operations_33_to_128"]
+
+
+def feature_probe(bins: dict[str, Path]) -> Record:
+    """Exercise editable source revisions and their generated Workbench geometry."""
+    def run(*ops: Record, reject: bool = False) -> dict[int, Record]:
+        """Require clean rejection or return bodies indexed by persistent ID."""
+        rows = [{"id": i, "operation": op} for i, op in enumerate(ops, 1)]
+        job = subprocess.run([bins["forma-solid"], "features"], input=json.dumps(rows),
+                             capture_output=True, text=True, timeout=60)
+        if reject:
+            require(job.returncode == 1 and not job.stdout and job.stderr.startswith("forma-solid:"),
+                    f"Expected feature rejection for {ops[-1]}")
+            return {}
+        require(job.returncode == 0, job.stderr)
+        return {b["id"]: b for b in json.loads(job.stdout)["scene"]["bodies"]}
+
+    def close(a: float, b: float) -> None:
+        """Compare analytic values or planar geometry within the kernel tolerance."""
+        require(abs(a-b) < 1e-6, f"Feature mismatch {a} vs {b}")
+
+    def volume(body: Record, expected: float) -> None:
+        """Use exact circular integrals when available."""
+        close(body["analytic_volume"] or body["volume"], expected)
+
+    def points(body: Record, z: float) -> set[tuple[float, float]]:
+        """Read the XY corners of a planar cap."""
+        return {(round(x, 6), round(y, 6)) for face in body["mesh"] for x, y, h in face if abs(h-z)<1e-7}
+
+    sketch, ext = [row["operation"] for row in load("features.json")]
+    for width in (8, 12):
+        a = dict(sketch, profile=dict(sketch["profile"], width=width))
+        body = run(a, ext)[2]
+        volume(body, (width*6-math.pi)*4)
+        close(math.dist(body["bounds"][0], [6, 2-width/2, 0]), 0)
+    run(dict(sketch, hole_radius=3), ext, reject=True)
+    rect = dict(kind="rectangle", x=0, y=0, width=4, height=2)
+    base = dict(op="create_sketch", plane="XY", origin=[0, 0, 0], profile=rect)
+    stock = dict(ext, distance=3)
+    radial = dict(base, plane="XZ", origin=[2, 1, 0], profile=dict(rect, x=4))
+    turn = dict(op="revolve", sketch_id=1, angle=90)
+    for span in (90, 270, 360):
+        b = run(radial, dict(turn, angle=span))[2]
+        volume(b, math.pi*32*2*span/360)
+        if span == 90:
+            close(math.dist(b["bounds"][1], [8, 7, 1]), 0)
+    run(dict(base, plane="XZ"), turn, reject=True)
+    sweep = dict(op="sweep", sketch_id=1, displacement=[3, -2, 8])
+    b = run(base, sweep)[2]
+    volume(b, 64)
+    require(points(b, 8) == {(x+3, y-2) for x, y in points(b, 0)}, "Sweep frame drift")
+    run(base, dict(sweep, twist=10), reject=True)
+    run(base, dict(sweep, displacement=[0, 0, 0]), reject=True)
+    upper = dict(base, origin=[0, 0, 6], profile=dict(rect, width=2, height=1))
+    loft = dict(op="loft", profile_ids=[1, 2])
+    b = run(base, upper, loft)[3]
+    volume(b, 28)
+    mids = {((x+u)/2, (y+v)/2) for face in b["mesh"] for (x,y,z),(u,v,h) in
+            zip(face, face[1:]+face[:1]) if z != h and x*u>0 and y*v>0}
+    require(mids == {(x,y) for x in (-1.5,1.5) for y in (-0.75,0.75)}, "Loft seam drift")
+    run(base, upper, dict(loft, profile_ids=[2, 1]), reject=True)
+    # The diagonal across a 4 x 2 rectangle leaves exactly half the prism.
+    tri = dict(kind="path", x=-2, y=-1, segments=[
+        dict(length=4, angle=0, sweep=0), dict(length=2, angle=90, sweep=0)], closing=0)
+    common = dict(op="boolean_intersection", left=2, right=4)
+    other = dict(stock, sketch_id=3)
+    volume(run(base, stock, dict(base, profile=tri), other, common)[5], 12)
+    for x in (4, 5):
+        run(base, stock, dict(base, origin=[x,0,0]), other, common, reject=True)
+    round_edge = dict(op="fillet_edges", shape_id=2, edge="min_min", radius=1)
+    bevel = dict(op="chamfer_edges", shape_id=2, edge="min_min", distance=1)
+    for w in (4, 6):
+        changed = dict(base, profile=dict(rect, width=w))
+        volume(run(changed, stock, round_edge)[3], (2*w-1+math.pi/4)*3)
+        cut = run(changed, stock, bevel)[3]
+        volume(cut, (2*w-0.5)*3)
+        require({(-w/2,0), (1-w/2,-1)} <= points(cut,3), "Lost chamfer setback")
+    run(base, stock, dict(round_edge, radius=5), reject=True)
+    run(dict(base, profile=tri), stock, bevel, reject=True)
+    seed = dict(base, origin=[5,0,0])
+    linear = dict(op="linear_pattern", shape_id=2, direction=[0,2,0], spacing=6)
+    circle = dict(op="circular_pattern", shape_id=2, axis_origin=[0,0,0], axis_direction=[0,0,1])
+    for count in (3, 4):
+        for pattern in (linear, dict(circle, angle=360), dict(circle, angle=180)):
+            bodies = run(seed, stock, dict(pattern, count=count))
+            require(set(bodies)=={2,*range(3001,3000+count)}, "Occurrence identity drift")
+            for i,b in enumerate(bodies.values()):
+                theta = 2*math.pi*i/count if pattern.get("angle")==360 else math.pi*i/(count-1)
+                target = [5,6*i,1.5] if pattern == linear else [5*math.cos(theta),5*math.sin(theta),1.5]
+                close(math.dist([(u+v)/2 for u,v in zip(*b["bounds"])],target),0)
+    mirror = dict(op="mirror", shape_id=2, plane_origin=[1,0,0], plane_normal=[1,0,0])
+    mate = dict(op="fixed_mate", shape_id=2, parent=3, offset=[0,0,4])
+    for x in (5, 7):
+        parts = run(dict(seed, origin=[x,0,0], profile=tri), stock, mirror, mate)
+        volume(parts[3],12)
+        require(points(parts[3],3)=={(2-u,v) for u,v in points(parts[2],3)}, "Mirror winding or plane")
+        close(math.dist(parts[4]["bounds"][0], [-x,-1,4]),0)
+    # Shoelace areas of the three pinned unit glyphs.
+    removed = 0.1 * (0.41*1.35**2 + (0.3256+0.5392)*0.9**2)
+    box = load("cases.json")["box"]
+    labelled = json.loads(json.dumps(box))
+    labelled["spec"]["operations"][0]["axis_labels"] = True
+    labelled["volume_mm3"] -= removed
+    engraved = probe(bins, labelled, b"")
+    histories = {}
+    for count in (33, 128):
+        ops = [dict(shape="box", size=dict(x_mm=i, y_mm=2, z_mm=3)) for i in range(1, count+1)]
+        history = {"spec": {"schema_id": "forma.solid-asset/1", "operations": ops},
+                   "volume_mm3": 6*count, "lo": [-count/2,-1,-1.5], "hi": [count/2,1,1.5]}
+        histories[count] = probe(bins, history, b"")
+    return {"engraved": engraved, "histories": histories, "signed_extrusion": True, "turn_degrees": [90,270,360], "loft_mid_area_mm2": 4.5,
+            "common_mm3": 12, "pattern_counts": [3,4], "mirror_mate": True}
+
+
 def probe(bins: dict[str, Path], case: Record, table: bytes) -> Record:
     """Use fresh staging and compare the receipt to analytic expectations."""
+    if case.get("service") == "features":
+        return feature_probe(bins)
     if case.get("service") == "physics":
         return physics_probe(bins)
     if case.get("service") == "assembly":
@@ -557,6 +675,11 @@ def probe(bins: dict[str, Path], case: Record, table: bytes) -> Record:
             a, b, c, d, e, f, g, h, i = triangle[3:12]
             volume += (a*(e*i-f*h) + b*(f*g-d*i) + c*(d*h-e*g))/6
         require(abs(volume/geo["volume_mm3"] - 1) < 0.01, "Preview volume outside 1%")
+        if spec and len(spec["operations"]) > 32:
+            nodes = json.loads(files["model.tree.json"])["nodes"]
+            require(len(nodes) == 3*len(spec["operations"])-1 and
+                    [n["feature"]["width"] for n in nodes if n["feature"]["kind"] == "rectangle"]
+                    == [op["size"]["x_mm"] for op in spec["operations"]], "Truncated or reordered history")
         replay = subprocess.run([bins["cad_replay"]], cwd=stage, capture_output=True, timeout=60)
         require(replay.returncode == 0, replay.stderr.decode(errors="replace"))
         return {"geometry": geo, "preview_mm3": volume, "triangles": count,
@@ -575,6 +698,9 @@ def audit(folder: Path | None, strict: bool) -> Record:
             "Assembly fixture drift")
     require(digest((DATA / "physics.json").read_text(encoding="utf-8").encode()) == sources["physics_sha256"],
             "Physics fixture drift")
+    require(digest((DATA / "features.json").read_text(encoding="utf-8").encode()) == sources["features_sha256"],
+            "Feature fixture drift")
+    cases["features"] = {"service": "features", "proves": FEATURES}
     cases["physics"] = {"service": "physics", "proves": PHYSICS}
     cases["assembly"] = {"service": "assembly", "proves": ASSEMBLY}
     cases["inspection"] = {"service": "inspection", "proves": INSPECTION}

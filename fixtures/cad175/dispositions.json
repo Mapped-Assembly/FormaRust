@@ -1,20 +1,5 @@
 {
   "native_required": {
-    "features": {
-      "create_sketch": "Translate sketch planes, loops and constraints. Edit a dimension and check dependent references.",
-      "extrude": "Map the profile, direction and signed extent. Check holes and volume after a sketch edit.",
-      "revolve": "Preserve the axis and angular span. Check partial and full revolutions and reject self-intersections.",
-      "sweep": "Verify profile orientation and volume along the original path. Reject unsupported twists and self-contact.",
-      "loft": "Match ordered sections and seam correspondence. Check intermediate profiles and reject folded solids.",
-      "boolean_intersection": "Expose native common solids to migrated feature trees. Check oblique cuts, tangent and empty results.",
-      "fillet_edges": "Rebind selected edges and radii to the native blend solver. Check radius limits and rollback after upstream changes.",
-      "chamfer_edges": "Preserve selected edge and setback geometry. Check the cut face and reject lost selections.",
-      "linear_pattern": "Keep seed, direction, spacing and count editable. Check occurrence identities after resizing the pattern.",
-      "circular_pattern": "Keep seed, axis, count and angular span editable. Verify seam handling and occurrence identities.",
-      "mirror": "Translate the reflection plane and preserve handedness of the resulting geometry. Check normals and mate references.",
-      "solid_cad.axis_labels": "Recreate the three engraved face profiles with depth and orientation. Compare removed volume and reject clipped lettering.",
-      "solid_cad.operations_33_to_128": "Preserve ordered history for 33 and 128 operations under explicit resource limits. Test rollback and reject 129 without truncation."
-    },
     "geometry": {
       "create_sphere": "Publish an analytic sphere with its centre and radius. Verify STEP volume and bounds.",
       "create_cone": "Preserve axis, height and both radii. Test a frustum and a zero-radius apex.",

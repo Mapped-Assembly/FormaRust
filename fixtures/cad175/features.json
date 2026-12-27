@@ -1,0 +1,4 @@
+[
+  {"id":1,"operation":{"op":"create_sketch","plane":"YZ","origin":[10,2,3],"profile":{"kind":"rectangle","x":0,"y":0,"width":8,"height":6},"hole_radius":1}},
+  {"id":2,"operation":{"op":"extrude","sketch_id":1,"distance":-4}}
+]

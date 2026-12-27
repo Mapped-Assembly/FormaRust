@@ -23,6 +23,8 @@ class RustWorkerTests(unittest.TestCase):
                 spec = {"schema_id": "forma.solid-asset/1", "operations": [
                     {"shape": "box", "size": {"x_mm": 10, "y_mm": 20, "z_mm": height}, "axis_labels": labels}
                 ]}
+                if labels:
+                    spec["operations"].append({"shape": "box", "size": {"x_mm": 1, "y_mm": 1, "z_mm": 1}})
                 job = {
                     "job_id": f"box-{height}", "scene_id": "demo", "expected_scene_revision": 0,
                     "scope": {"kind": "insert", "instance_id": "part"} if not base else

@@ -52,17 +52,20 @@ fn lower(spec: Specification) -> R<Vec<Node>> {
         return Err("Expected forma.solid-asset/1".into());
     }
     // Two nodes for the first shape, three for each following Boolean.
-    if !(1..=32).contains(&spec.operations.len()) {
-        return Err("Expected 1–32 operations within the workbench feature limit".into());
+    if !(1..=128).contains(&spec.operations.len()) {
+        return Err("Expected 1–128 operations within the workbench feature limit".into());
     }
     if spec.material.len() > 128 || spec.material.chars().any(char::is_control) {
         return Err("Invalid material label".into());
     }
+    let single = spec.operations.len() == 1;
     let mut nodes = Vec::new();
     let mut result = None;
     for (index, op) in spec.operations.into_iter().enumerate() {
-        if op.axis_labels {
-            return Err("axis_labels engraving is unsupported by forma-solid".into());
+        if op.axis_labels
+            && !(single && matches!(op.shape, Shape::Box) && op.operation == OperationKind::Add)
+        {
+            return Err("axis_labels requires one standalone added box".into());
         }
         if index == 0 && op.operation != OperationKind::Add {
             return Err("First operation must add a solid".into());
@@ -117,7 +120,11 @@ fn lower(spec: Specification) -> R<Vec<Node>> {
         let profile = add("profile", outline, 0.);
         let right = add(
             "extrusion",
-            Kind::Extrude { profile, height },
+            if op.axis_labels {
+                Kind::Engraved { profile, height }
+            } else {
+                Kind::Extrude { profile, height }
+            },
             z - height / 2.,
         );
         result = Some(match result {
@@ -161,19 +168,26 @@ pub fn author(input: &[u8]) -> R<SolidAsset> {
     let [body] = scene.bodies.as_slice() else {
         return Err("Expected one final Boolean result".into());
     };
-    let shape = body
-        .shape
-        .as_ref()
-        .ok_or("Expected an analytic sectional solid")?;
-    let measures = crate::guided::cad::step::stock_measures(shape)?;
-    let count = measures.len();
-    let volume = shape.volume();
+    let step =
+        crate::guided::cad::step::mixed(&[(body.id, &body.mesh, body.shape.as_ref(), None, None)])?;
+    let (count, volume, [lo, hi]) = if let Some(shape) = &body.shape {
+        let measures = crate::guided::cad::step::stock_measures(shape)?;
+        let volume = shape.volume();
+        let bounds = section_bounds(shape);
+        inspection::verify_export(&step, &measures, volume, bounds)?;
+        (measures.len(), volume, bounds)
+    } else if matches!(
+        nodes.last().map(|n| &n.feature),
+        Some(Kind::Engraved { .. })
+    ) {
+        kernel::verify_planar_export(&step, body.volume, body.bounds)?;
+        (1, body.volume, body.bounds)
+    } else {
+        return Err("Expected an analytic sectional solid".into());
+    };
     if count == 0 || !volume.is_finite() || volume <= 0. {
         return Err("Expected positive-volume solid geometry".into());
     }
-    let step = crate::guided::cad::step::mixed(&[(body.id, &body.mesh, Some(shape), None, None)])?;
-    let [lo, hi] = section_bounds(shape);
-    inspection::verify_export(&step, &measures, volume, [lo, hi])?;
     let receipt = json!({
         "schema_id": "forma.solid-result/1",
         "kernel_version": env!("CARGO_PKG_VERSION"),
@@ -233,4 +247,87 @@ fn binary_stl(mesh: &Mesh) -> R<Vec<u8>> {
         }
     }
     Ok(bytes)
+}
+
+// Unit outlines from the pinned solid CAD contract, in YZ, XZ and XY order.
+const LETTERS: [&[[f64; 2]]; 3] = [
+    &[
+        [0.0, 0.0],
+        [0.2, 0.0],
+        [0.5, 0.35],
+        [0.8, 0.0],
+        [1.0, 0.0],
+        [0.62, 0.5],
+        [1.0, 1.0],
+        [0.8, 1.0],
+        [0.5, 0.65],
+        [0.2, 1.0],
+        [0.0, 1.0],
+        [0.38, 0.5],
+    ],
+    &[
+        [0.4, 0.0],
+        [0.6, 0.0],
+        [0.6, 0.42],
+        [1.0, 1.0],
+        [0.78, 1.0],
+        [0.5, 0.62],
+        [0.22, 1.0],
+        [0.0, 1.0],
+        [0.4, 0.42],
+    ],
+    &[
+        [0.0, 0.0],
+        [1.0, 0.0],
+        [1.0, 0.18],
+        [0.28, 0.18],
+        [1.0, 0.82],
+        [1.0, 1.0],
+        [0.0, 1.0],
+        [0.0, 0.82],
+        [0.72, 0.82],
+        [0.0, 0.18],
+    ],
+];
+
+pub(super) fn engrave(base: &Face, height: f64) -> R<Mesh> {
+    let mut stock = profiles::extrude(base, height)?;
+    let [lo, hi] = bounds(&stock);
+    let size = sub(hi, lo);
+    if base.len() != 4
+        || !base
+            .iter()
+            .all(|p| (0..2).all(|i| p[i] == lo[i] || p[i] == hi[i]))
+    {
+        return Err("axis_labels needs rectangular stock".into());
+    }
+    let depth = size.into_iter().fold(10., f64::min) / 20.;
+    positive(depth)?;
+    let center = centre([lo, hi]);
+    for (i, (u, v)) in [(1, 2), (0, 2), (0, 1)].into_iter().enumerate() {
+        let scale = 0.45 * size[u].min(size[v]);
+        let outline = LETTERS[i]
+            .iter()
+            .map(|[a, b]| [(a - 0.5) * scale, (b - 0.5) * scale, 0.])
+            .collect();
+        let mut tool = profiles::extrude(&outline, depth + 0.01)?;
+        let removed = volume(&tool) * depth / (depth + 0.01);
+        for face in &mut tool {
+            for p in face.iter_mut() {
+                let [a, b, c] = *p;
+                p[u] = center[u] + a;
+                p[v] = center[v] + b;
+                p[i] = hi[i] - depth + c;
+            }
+            if i == 1 {
+                face.reverse()
+            }
+        }
+        let cut = boolean(&stock, &tool, Mode::Cut)?;
+        if (volume(&stock) - volume(&cut) - removed).abs() > 1e-7 * removed.max(1.) {
+            return Err("axis_labels clipped engraving".into());
+        }
+        stock = cut;
+    }
+    Ok(stock)
 }

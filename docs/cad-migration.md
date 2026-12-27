@@ -38,7 +38,7 @@ python3 scripts/audit_cad_migration.py --sources target/legacy --output target/c
 The default gate exits nonzero for inventory or fixture drift, a bad
 classification, a failed positive probe or an unexpected rejection result.
 `--require-retired` also fails for production dependencies or required
-native contracts that still lack support. It currently exits 1 with 23
+native contracts that still lack support. It currently exits 1 with 10
 native blockers. Installed archive checks remain separate.
 
 ## Native inspection and topology
@@ -69,7 +69,7 @@ the returned paths again after any source change.
   trimmed circular extrema. Optional `bounds_mm` contains minimum and maximum
   XYZ triples for the whole file, checked to 0.000001 mm. Total volume sums
   placed occurrences, including any overlaps.
-* **Publication** reopens the generated STEP and compares the solid count,
+* **Sectional publication** reopens the generated STEP and compares the solid count,
   per-body and aggregate bounds and volumes against the native section graph
   before returning any artifacts. Volume tolerance is the larger of 0.000001
   mm³ and one part per billion. A failed read-back blocks the revision.
@@ -86,7 +86,7 @@ the returned paths again after any source change.
   triangles and normals opposing winding fail. No watertightness, analytic
   volume or contact guarantee follows from mesh import.
 
-The audit adds inspection, assembly and physics probes to the 13 P0 cases. Its results
+The audit adds inspection, assembly, physics and editable feature probes to the 13 P0 cases. Its results
 include a placed inch assembly, two disconnected solids, adjacency and an
 inch STL triangle. It also tests failed pins, invalid units, open shells,
 ambiguous occurrences, a split face, absent references and malformed facets.
@@ -190,11 +190,57 @@ The five exact classifications apply within this profile.
   clear. MuJoCo contact is compliant. Neutral CAD checks do not bound
   transient penetration during motion.
 
-## Decisions for the 27 remaining contracts
+## Editable features
+
+Build the [solid worker](forma-solid.md) and run the pinned example.
+
+```sh
+cargo build --locked -p forma-core --bin forma-solid
+target/debug/forma-solid features < fixtures/cad175/features.json > target/scene.json
+jq '{op:"load",nodes}' target/scene.json > target/tree.json
+jq '.[0].operation.profile.width=12' fixtures/cad175/features.json |
+  target/debug/forma-solid features > target/edited.json
+```
+
+Keep the [source list](../fixtures/cad175/features.json) for associative
+edits. Each row has a unique integer `id` from 1 through 999 and an
+`operation` object tagged by `op`. References use earlier IDs. Coordinates
+are mm, angles are degrees. The CLI accepts up to 64 KiB and returns a
+Workbench scene and expanded nodes. The tree is a snapshot. Reapply the
+source to propagate changes to generated instances. In Rust use
+`workbench::editable::apply(&mut design, revision, input)` to preserve undo,
+redo and stale revision checks. Invalid rebuilds leave the design intact.
+
+| Operation | Supported inputs and limits |
+| --- | --- |
+| create_sketch | Supply plane XY, XZ or YZ, origin XYZ and a Workbench rectangle, circle or path profile. Dimensions, segment lengths and headings drive the loop. Optional hole_radius adds a centered through bore in rectangular stock. |
+| extrude | Supply sketch_id and signed distance normal to the sketch. Positive normals are +Z, −Y and +X respectively. |
+| revolve | Supply sketch_id for a rectangular XZ meridian and angle from 0.01 to 360. Local X is nonnegative radius and the axis is +Z through the sketch origin. |
+| sweep | Supply sketch_id and displacement in local XYZ. A rectangle translates along one straight segment with positive local Z and fixed orientation. |
+| loft | Supply profile_ids for two rectangular XY sketches ordered by increasing Z. Use common origin X and Y and profile offsets for lateral displacement. Corners match from local minimum X and Y. |
+| boolean_intersection | Supply left and right IDs. Workbench exact mode rejects unavailable surfaces and zero-volume results. |
+| fillet_edges and chamfer_edges | Supply shape_id for a rectangular extrusion and one axial edge named min_min, max_min, max_max or min_max in local XY. Use radius for a fillet or distance for equal setbacks. |
+| linear_pattern | Supply shape_id for a simple extrusion, direction, spacing and count including the seed. |
+| circular_pattern | Supply shape_id, axis_origin, signed Z axis_direction, angle and count. Full turns omit the duplicate seam. Partial turns include both ends. |
+| mirror | Supply shape_id for an XY polygon extrusion, plane_origin and horizontal plane_normal. The reflected profile reverses winding. |
+
+Patterns support 2–32 total instances subject to the 32 active body cap.
+The seed retains its ID. Copy number i starts at 1 and has ID
+`1000 * pattern_id + i`. A fixed_mate makes a copy of the extrusion
+shape_id at offset XYZ in the parent frame. Use the mirror ID or an
+occurrence ID as parent. Missing references fail the edit.
+
+The other two contracts use the original solid specification. The audit
+checks engraved glyph areas and 33 and 128 nested additions, compares
+every ordered width, reopens each tree, checks identical STEP bytes and
+attempts an invalid replacement. The wrong stock type and operation 129
+must fail before creating files.
+
+## Decisions for the 14 remaining contracts
 
 The [decision register](../fixtures/cad175/dispositions.json) assigns one
 decision to each non-exact operation in the [capability inventory](../fixtures/cad175/operations.json).
-The capability inventory still reports 37 exact, 25 unsupported and two
+The capability inventory still reports 50 exact, 12 unsupported and two
 approximate contracts. A decision does not change measured capability.
 The release policy keeps design intent, physical behavior and project
 identity in scope. It retires two implementation interfaces and limits
@@ -203,14 +249,13 @@ alone is insufficient reason to retire a public operation.
 
 ### Native work in dependency order
 
-Each of the 23 required entries has a concrete acceptance check in the
+Each of the 10 required entries has a concrete acceptance check in the
 register. Some need a translator to an existing solver. Others need new
 geometry. Count contracts once even where a single implementation can
 satisfy several checks.
 
 | Order | Area | Count | First integration boundary |
 | --- | --- | ---: | --- |
-| 4 | Editable features | 13 | Map sketches and history into [Workbench](workbench.md). Test reference rebinding and rejection beyond its current profile limits. Preserve all operations in long histories and the actual depth of engravings. |
 | 5 | Additional geometry | 6 | Add analytic primitives and offset, shell and draft behavior with STEP read-back and invalid-geometry cases. |
 | 6 | Generators | 4 | Translate the declarative input to the gear, hinge, flexure and hardware workflows. Verify the resulting behavior independently of the old program. |
 
@@ -280,7 +325,7 @@ v1 artifact names and v2 schema tags remain for integrity checks. The optional
 water study converter runs outside the installed client. The [release matrix](../.github/workflows/release-wheel.yml)
 tests actual archives separately from reference tools. No production dependency
 paths remain in the reviewed source inventory. This does not establish parity
-for the 25 unsupported contracts.
+for the 12 unsupported contracts.
 
 ## Historical P0 inventory before retirement
 
@@ -296,8 +341,8 @@ for the 25 unsupported contracts.
 
 **Installed Rust adapter blocker.** The pinned 0.4.9 function has no
 `backend` parameter. The adapter checks for it before invoking Rust.
-Setting the environment variable alone cannot enable that wheel. Also,
-the worker accepts 32 operations while the legacy model permits 128.
+Setting the environment variable alone cannot enable that wheel. The Rust
+worker now accepts up to 128 operations.
 A working three-file export cannot by itself publish a legacy version.
 
 The P0 inventory covered 15 production files across four roles. See the [current source matches](../fixtures/cad175/dependencies.json). The adjacent EcoIR fluidics import,
@@ -320,9 +365,9 @@ including overlapping calls. These are not 64 independent kernel features.
 
 | Disposition | Count | Meaning for the solid worker and native service including inspection |
 | --- | ---: | --- |
-| Exact | 37 | Named subset reproduced analytically, such as a centred box, Z cylinder, folded translation, ordered union/cut or editable tree replay. |
+| Exact | 50 | Named subset reproduced analytically, such as a centred box, Z cylinder, folded translation, ordered union/cut or editable tree replay. |
 | Approximate | 2 | Tessellation and binary STL preserve a display approximation. |
-| Unsupported | 25 | No equivalent contract on this route. A null probe denotes source review only. An expected rejection has a negative probe. |
+| Unsupported | 12 | No equivalent contract on this route. A null probe denotes source review only. An expected rejection has a negative probe. |
 
 General Workbench features can exist without a solid declaration translator.
 Use the assembly command for joint and occurrence IDs and the solid worker
@@ -344,8 +389,8 @@ and a binary STL integrated volume within 1%. Reopening the editable tree
 must reproduce identical STEP bytes. A broken replacement must preserve
 the prior design. Plate volumes are 72,000 − 300π − 1,280 and another
 320 mm³ less after the edit. All three exports must change. The table
-volume is 43,000,000 mm³. Reject sphere, engraving, unequal diameters,
-a leading cut and 33 operations with the expected diagnostic and empty
+volume is 43,000,000 mm³. Reject a sphere, engraving on a cylinder, unequal diameters,
+a leading cut and 129 operations with the expected diagnostic and empty
 staging. The service probe also publishes both plate versions, verifies parent
 digests and material inheritance, rejects damaged bytes, restarts, retrieves
 both pins and reverts the placement. A separate branch edit from v0 must

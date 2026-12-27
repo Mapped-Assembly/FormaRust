@@ -106,3 +106,46 @@ fn trimmed_cylinder_preserves_extrema_and_stl_winding() {
     }
     assert!(volume < expected && volume > 0.99 * expected, "{volume}");
 }
+
+#[test]
+fn migrated_blend_rolls_back_when_its_edge_disappears() {
+    use forma_core::workbench::editable;
+    let mut source = json!([
+        {"id":1,"operation":{"op":"create_sketch","plane":"XY","origin":[0,0,0],"profile":{"kind":"rectangle","x":0,"y":0,"width":5,"height":3}}},
+        {"id":2,"operation":{"op":"extrude","sketch_id":1,"distance":4}},
+        {"id":3,"operation":{"op":"fillet_edges","shape_id":2,"edge":"max_min","radius":1}}
+    ]);
+    let mut design = Design::default();
+    editable::apply(&mut design, 0, &source.to_string()).unwrap();
+    let before = design.step().unwrap();
+    source[0]["operation"]["profile"]["width"] = json!(0.5);
+    assert!(editable::apply(&mut design, 1, &source.to_string()).is_err());
+    assert_eq!(design.step().unwrap(), before);
+    source[0]["operation"]["profile"]["width"] = json!(6);
+    editable::apply(&mut design, 1, &source.to_string()).unwrap();
+    assert_ne!(design.step().unwrap(), before);
+}
+
+#[test]
+fn engraved_faces_follow_the_box_and_preserve_depth() {
+    let spec = json!({"schema_id":"forma.solid-asset/1","operations":[
+        {"shape":"box","axis_labels":true,"size":{"x_mm":10,"y_mm":20,"z_mm":30},"center":{"x_mm":3,"y_mm":-4,"z_mm":5}}
+    ]});
+    let asset = author(spec.to_string().as_bytes()).unwrap();
+    let mut design = Design::default();
+    let scene: serde_json::Value =
+        serde_json::from_str(&design.edit(0, &asset.tree, false).unwrap()).unwrap();
+    assert_eq!(asset.step, design.step().unwrap());
+    let mesh = &scene["scene"]["bodies"][0]["mesh"];
+    // Lower-left extremity of each outline at the floor of its pocket.
+    for corner in [[7.5, -8.5, 0.5], [2.55, 5.5, 2.75], [0.75, -6.25, 19.5]] {
+        assert!(
+            mesh.as_array().unwrap().iter().any(|f| f
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|v| (0..3).all(|i| (v[i].as_f64().unwrap() - corner[i]).abs() < 1e-7))),
+            "{corner:?}"
+        );
+    }
+}

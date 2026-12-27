@@ -169,18 +169,16 @@
       "schema_id": "forma.solid-asset/1",
       "operations": [
         {
-          "shape": "box",
+          "shape": "cylinder",
           "operation": "add",
-          "size": {"x_mm": 2, "y_mm": 3, "z_mm": 4},
+          "size": {"x_mm": 2, "y_mm": 2, "z_mm": 4},
           "center": {"x_mm": 0, "y_mm": 0, "z_mm": 0},
           "axis_labels": true
         }
       ]
     },
     "error": "axis_labels",
-    "proves": [
-      "solid_cad.axis_labels"
-    ]
+    "proves": []
   },
   "sphere": {
     "spec": {
@@ -216,7 +214,7 @@
   },
   "limit": {
     "spec": {
-      "repeat": 33,
+      "repeat": 129,
       "operation": {
         "shape": "box",
         "operation": "add",
@@ -224,10 +222,8 @@
         "center": {"x_mm": 0, "y_mm": 0, "z_mm": 0}
       }
     },
-    "error": "1–32",
-    "proves": [
-      "solid_cad.operations_33_to_128"
-    ]
+    "error": "operations within the workbench feature limit",
+    "proves": []
   },
   "ellipse": {
     "spec": {

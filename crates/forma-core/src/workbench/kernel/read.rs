@@ -869,3 +869,72 @@ impl Design {
 
 #[cfg(test)]
 mod foreign;
+
+// The engraving has no common prism axis. Reintegrate its exported planar
+// shell directly, following the STEP product binding and oriented edge uses.
+pub(in crate::workbench) fn verify_planar_export(
+    text: &str,
+    expected: f64,
+    limits: [P; 2],
+) -> R<()> {
+    let compact = compact(text)?;
+    let m = Model::parse(&compact)?;
+    let solids = m.spline_items("ADVANCED_BREP_SHAPE_REPRESENTATION", "MANIFOLD_SOLID_BREP")?;
+    let [solid] = solids.as_slice() else {
+        return Err("Expected one engraved solid".into());
+    };
+    let shell = m.get(solid.id(0)?, "CLOSED_SHELL")?;
+    let mut mesh = Mesh::new();
+    let mut uses = BTreeSet::new();
+    for &id in &shell.refs {
+        let (face, surface) = m.surface(id)?;
+        if surface.kind != "PLANE" || !face.sense()? || face.refs.len() != 2 {
+            return Err("Expected one planar outer loop".into());
+        }
+        let (origin, n) = m.frame(surface)?;
+        let outer = m.get(face.id(0)?, "FACE_OUTER_BOUND")?;
+        let ring = m.get(outer.id(0)?, "EDGE_LOOP")?;
+        let mut vertices = Vec::new();
+        let mut ends = Vec::new();
+        for &edge in &ring.refs {
+            let oriented = m.get(edge, "ORIENTED_EDGE")?;
+            let key = oriented.id(0)?;
+            let forward = oriented.sense()?;
+            let curve = m.get(key, "EDGE_CURVE")?;
+            m.get(curve.id(2)?, "LINE")?;
+            if !uses.insert((key, forward)) {
+                return Err("Repeated planar edge".into());
+            }
+            let start = curve.id(usize::from(!forward))?;
+            ends.push((start, curve.id(usize::from(forward))?));
+            let v = m.get(start, "VERTEX_POINT")?;
+            let p = m.point(v.id(0)?, "CARTESIAN_POINT")?;
+            if dot(sub(p, origin), n).abs() > EPS {
+                return Err("Vertex off STEP plane".into());
+            }
+            vertices.push(p);
+        }
+        if !outer.sense()?
+            || ends.len() < 3
+            || ends
+                .iter()
+                .enumerate()
+                .any(|(i, p)| p.1 != ends[(i + 1) % ends.len()].0)
+            || !normal(&vertices).iter().all(|c| c.is_finite())
+            || dot(normal(&vertices), n) < 1. - EPS
+        {
+            return Err("Broken planar face winding".into());
+        }
+        mesh.push(vertices);
+    }
+    if uses.iter().any(|&(k, f)| !uses.contains(&(k, !f)))
+        || bounds(&mesh)
+            .iter()
+            .zip(limits)
+            .any(|(&p, q)| norm(sub(p, q)) > 1e-6)
+        || (volume(&mesh) - expected).abs() > 1e-6_f64.max(expected * 1e-9)
+    {
+        return Err("Engraved STEP shell or measurements changed".into());
+    }
+    Ok(())
+}
