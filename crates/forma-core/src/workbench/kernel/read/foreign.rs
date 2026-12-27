@@ -271,3 +271,50 @@ fn step_rational_roof_fold_between_quadrature_nodes() {
     let err = Design::import_step(bad).expect_err("accepted a folded roof");
     assert!(err.contains("Folded STEP roof projection"), "{err}");
 }
+
+#[test]
+fn step_ap203_and_ap242_surface_bindings() {
+    let block = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../fixtures/step179/ap203.step"
+    ));
+    let pin = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../fixtures/step179/ap242.step"
+    ));
+    for (file, volume) in [(block, 0.096 * 25.4_f64.powi(3)), (pin, 36. * PI)] {
+        for scene in round_trip(file, 0) {
+            assert_eq!(scene.bodies.len(), 4);
+            for body in scene.bodies {
+                assert!((body.shape.as_ref().unwrap().volume() - volume).abs() < 1e-6);
+            }
+        }
+    }
+    // Associated geometry may be listed in the opposite order, or use a
+    // direct support when the 3D representation is preferred.
+    for refs in [
+        "(#144,#132),.PCURVE_S2.",
+        "(#133,#145),.CURVE_3D.",
+        "(#132),.PCURVE_S1.",
+    ] {
+        let changed = block.replace("(#132,#144),.PCURVE_S1.", refs);
+        assert_ne!(changed, block);
+        Design::import_step(&changed).unwrap();
+    }
+    for (file, old, new) in [
+        (block, "#133,#138", "#173,#138"),
+        (pin, "#112,#119", "#112,#112"),
+        (pin, "#80,#120", "#92,#120"),
+        (pin, "#80,#120", "#80,#113"),
+        (pin, "#112,#119", "#112"),
+        (pin, "#79,#91", "#79,#79"),
+        (pin, "#79,#91", "#80,#91"),
+        (block, "(#132,#144),.PCURVE_S1.", "(#132),.PCURVE_S2."),
+        (block, "(#139),#143", "(#139),#23"),
+    ] {
+        assert!(file.contains(old));
+        let err = Design::import_step(&file.replace(old, new))
+            .expect_err("accepted mismatched face parameterization");
+        assert!(err.contains("STEP surface curve"), "{err}");
+    }
+}
