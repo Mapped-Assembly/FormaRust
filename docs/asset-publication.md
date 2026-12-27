@@ -9,7 +9,7 @@ target/debug/forma-service serve --data-dir ./data --asset-workspace ./workspace
 
 ## Native authoring
 
-Submit [asset jobs](asset-jobs.md) using the [solid declaration](forma-solid.md). The service runs its own executable in a child process with timeout and cancellation. It needs no Python interpreter, separate worker on PATH or CAD installation. Passing `--openforma-python` explicitly selects the [legacy adapter](openforma-adapter.md) for that service. The packaged launcher still passes this option.
+Submit [asset jobs](asset-jobs.md) using the [solid declaration](forma-solid.md). The service runs its own executable in a child process with timeout and cancellation. It needs no Python interpreter, separate worker on PATH or CAD installation. Passing `--openforma-python` explicitly selects the [legacy adapter](openforma-adapter.md) for that service. The [packaged launcher](workspace-launcher.md#authoring-backend) passes this option only with `FORMA_WORKSPACE_AUTHORING=legacy`.
 
 Generation creates a UUID and v0. An edit supplies a complete replacement specification and an exact base pin from the scene or a previous successful job in that scene. The worker verifies the pinned manifest and artifacts before using the base. An optional `material` string (1–128 bytes, no controls or blank labels) is inherited when omitted on edit. This is a material label on the declaration, tree nodes and manifest. It makes no physical property claim.
 

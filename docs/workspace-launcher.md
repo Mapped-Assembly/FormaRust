@@ -2,7 +2,7 @@
 
 The general launcher starts an empty workspace or reopens its saved scene. It
 never generates the demo arm, starts a machine runtime, claims a lease or arms
-hardware. OpenForma authoring is installed and invoked only for submitted jobs.
+hardware. Rust handles declarative CAD jobs by default.
 
 After extracting the reviewed workspace archive:
 
@@ -25,6 +25,28 @@ openforma` is the next epic milestone, not supplied by this launcher. The curren
 bundle targets Linux/WSL2 x86_64, Python 3.12, and Ubuntu-24.04-compatible native
 libraries. The separate articulated demo remains an explicitly selected example.
 
+## Authoring backend
+
+Normal startup uses native asset publication with immutable
+v2 manifests. The launcher skips the Python CAD preflight. The bundle still installs
+the compatibility wheels and uses the OpenForma CLI for workspace commands.
+Unsupported operations fail without retrying in a different kernel.
+
+For a compatibility session, stop the workspace first and opt in at launch.
+
+```sh
+FORMA_WORKSPACE_AUTHORING=legacy python3.12 forma-demo/run-forma.py start --workspace ./my-project
+```
+
+The same environment variable works with the installed `forma start` command.
+Only `rust` (default) and `legacy` are accepted. Legacy startup checks the installed
+adapter before opening the workspace. `FORMA_CAD_BACKEND` only configures that
+adapter and cannot enable it. Unset `FORMA_WORKSPACE_AUTHORING` or set it to
+`rust` on the next restart to return to native execution. Backend choice is
+per process. Already queued jobs run on the selected executor at startup.
+Check `authoring_backend` in the readiness JSON or `forma status` before submitting
+work. A second start requesting another backend fails until the owner stops.
+
 ## Workspace contents and ownership
 
 - `.forma/workspace.json`: versioned scene selection and expected Rust workspace identity.
@@ -46,7 +68,7 @@ endpoint query parameters, a Connect step and browser-stored addresses are not
 required. Connection only reads workspace state; starting agent inference remains
 an explicit action.
 
-A second start for the same workspace reports the existing verified endpoint and
+A second start with the same backend reports the existing verified endpoint and
 exits. It never creates another scene authority or stops the first launcher.
 An unavailable/starting workspace reports an error instead of reusing an unchecked
 URL. Independent workspace directories may run simultaneously.

@@ -6,7 +6,7 @@
     "python/forma_client/openforma.txt": "77ce452c635b29572c0ee5d35feb6293dbbab49af586597177b6e5083c401577"
   },
   "workspace": {
-    "python/forma_client/workspace.py": "2540c45036ba84cf30281748b9eadb1d7feb24a8ff26d70d1693efaaf926f403",
+    "python/forma_client/workspace.py": "0c443bb6164d0f8d6e6c146fe55d1cbbb2bcd5c7e19a097a5af646cb2bf85e35",
     "scripts/run-forma.py": "790ca985ab531b4a071a67b5bd1f37358c611eb118e26b2a1ae85a4916e9f45a",
     "crates/forma-service/src/main.rs": "8a40ff5b315e17b88c48008a2051af428c987b62f5bca3fc419f79e1121fd1d3",
     "crates/forma-service/src/http/executor.rs": "05418380ba824e770323248192bfc7026a4900a7089a05d8dc7ccfb2796d0bc7"

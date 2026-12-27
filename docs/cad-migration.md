@@ -2,7 +2,7 @@
 
 FormaRust owns new CAD implementation. OpenCAD and OpenForma supply legacy
 contracts and regression inputs. This inventory describes the path from
-installed asset jobs to [native service publication](asset-publication.md#native-authoring). The packaged launcher still selects the installed adapter.
+installed asset jobs to [native service publication](asset-publication.md#native-authoring). The packaged launcher defaults to Rust and offers [explicit legacy execution](workspace-launcher.md#authoring-backend).
 
 ## Run from a FormaRust checkout
 
@@ -41,7 +41,7 @@ binary inspection and P4/P5 release jobs remain necessary.
 | Boundary | Observed dependency and responsibility | Migration decision |
 | --- | --- | --- |
 | Client | [Authoring](../python/forma_client/authoring.py) defaults `FORMA_CAD_BACKEND` to `occt`, checks the client and OpenForma versions and imports CadQuery. The [authoring extra](../python/pyproject.toml) uses [0.4.3+assetjobs.1](../python/forma_client/openforma.txt) unless packaging overrides it. | Keep the adapter explicit during migration. The Rust service supports declarative generation and pinned edits. |
-| Workspace and service | [Launcher](../python/forma_client/workspace.py) checks the Python worker. [Service startup](../crates/forma-service/src/main.rs) enables native authoring with a durable workspace. [Executor](../crates/forma-service/src/http/executor.rs) dispatches the installed client only with an explicit interpreter. [run-forma](../scripts/run-forma.py) also calls the upstream workspace CLI. | Migrate the packaged launcher after qualifying distribution. |
+| Workspace and service | [Launcher](../python/forma_client/workspace.py) checks the Python worker only for `FORMA_WORKSPACE_AUTHORING=legacy`. [Service startup](../crates/forma-service/src/main.rs) enables native authoring with a durable workspace. [Executor](../crates/forma-service/src/http/executor.rs) dispatches the installed client only with an explicit interpreter. [run-forma](../scripts/run-forma.py) also calls the upstream workspace CLI. | Retire the remaining CLI and installation dependencies in P5. |
 | Asset identity and publication | [OpenForma authoring](https://github.com/Mapped-Assembly/OpenForma/blob/26666335db42d6e5e7db6eb48f1e1bb6f542c906/forma_core/assets/local_authoring.py) reserves vN, runs generated source, checks reimported solids and writes the manifest last. [Service verification](../crates/forma-service/src/http/artifacts.rs) accepts native four-file and legacy five-file manifests. [Scene publication](../crates/forma-service/src/http/publications.rs) already verifies pins and applies placements in Rust. | Retain v1 compatibility. Native v2 preserves lineage and material labels without executable source. |
 | Geometry inspection | OpenForma assets/validation.py imports OCP for STEP, units, BRep validity and bounds. geometry_bindings/cad_adapter.py uses CadQuery for digest-pinned single-body bindings. | Connect the bounded #179 importer to these contracts. Fail closed outside the supported STEP profiles. |
 | Simulation | OpenForma control/package.py retains identity. control/cad_mujoco.py reads the assembly tree, STEP parts, convexity, STL, initial common volumes, transforms, limits and drives. control/readiness.py checks the installed stack. | Test conversion of actual legacy snapshots against #180 motion fixtures. Never promote a preview mesh to an exact interference check. |
