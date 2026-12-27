@@ -1,0 +1,128 @@
+use super::*;
+
+const HOLLOW: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../fixtures/step179/hollow.step"
+));
+const ROOF: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../fixtures/step179/roof.step"
+));
+const SLOT: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../fixtures/step179/slot.step"
+));
+
+fn decode(file: &str) -> Vec<Node> {
+    let doc: serde_json::Value = serde_json::from_str(&Design::import_step(file).unwrap()).unwrap();
+    serde_json::from_value(doc["nodes"].clone()).unwrap()
+}
+
+fn round_trip(file: &str, voids: usize) -> [Scene; 2] {
+    let nodes = decode(file);
+    let mut d = Design::default();
+    d.edit(0, &json!({"op":"load","nodes":nodes}).to_string(), false)
+        .unwrap();
+    let step = d.step().unwrap();
+    assert_eq!(step.matches("ORIENTED_CLOSED_SHELL").count(), voids);
+    [build(&nodes).unwrap(), build(&decode(&step)).unwrap()]
+}
+
+#[test]
+fn step_foreign_counterbore_and_two_cavities() {
+    let expected = 36000. - PI * (16. * 15. + 36. * 5. + 25. * 12. + 16. * 8.);
+    for scene in round_trip(HOLLOW, 2) {
+        assert_eq!(scene.bodies.len(), 1);
+        let body = &scene.bodies[0];
+        assert!((body.analytic_volume.unwrap() - expected).abs() < 1e-6);
+        let shape = body.shape.as_ref().unwrap();
+        for (x, z, material) in [
+            (10., 1., false),
+            (15., 10., true),
+            (15., 18., false),
+            (30., 2., true),
+            (30., 10., false),
+            (30., 18., true),
+            (48., 10., false),
+            (48., 15., true),
+        ] {
+            assert_eq!(shape.contains([x, 15., z]), material, "{x}, {z}");
+        }
+    }
+}
+
+#[test]
+fn step_foreign_slot() {
+    let expected = 8. * (800. - 160. - 16. * PI);
+    for scene in round_trip(SLOT, 0) {
+        assert_eq!(scene.bodies.len(), 1);
+        let body = &scene.bodies[0];
+        assert!((body.analytic_volume.unwrap() - expected).abs() < 1e-6);
+    }
+    // Reversing both topological endpoints and both senses preserves the trim.
+    let reverse = SLOT
+        .replace("#111,#113,#400,.T.", "#113,#111,#400,.F.")
+        .replace("#110,.T.", "#110,.F.");
+    assert_ne!(reverse, SLOT);
+    assert!(
+        (build(&decode(&reverse)).unwrap().bodies[0]
+            .analytic_volume
+            .unwrap()
+            - expected)
+            .abs()
+            < 1e-6
+    );
+}
+
+#[test]
+fn step_foreign_polynomial_roof_pair() {
+    for scene in round_trip(ROOF, 0) {
+        assert_eq!(scene.bodies.len(), 2);
+        assert!(scene.clashes.is_empty());
+        let bounds = [
+            [[0., 10., 3.], [20., 22., 10.25]],
+            [[40., 2.75, 3.], [60., 10., 15.]],
+        ];
+        for (body, expected) in scene.bodies.iter().zip(bounds) {
+            for (got, want) in body.bounds.iter().zip(expected) {
+                assert!(norm(sub(*got, want)) < 1e-6);
+            }
+        }
+    }
+}
+
+#[test]
+fn step_foreign_rejects_malformed_shells_and_trims() {
+    for (file, old, new) in [
+        (SLOT, "(#112),(#114)", "(#114),(#112)"),
+        (SLOT, ".T.,.CARTESIAN.", ".F.,.CARTESIAN."),
+        (SLOT, "(#114),(#123)", "(#114),(#112)"),
+        (HOLLOW, "#250,.F.", "#250,.T."),
+        (HOLLOW, "#52,.F.", "#52,.T."),
+        (HOLLOW, "#249,#302", "#249,#249"),
+        (ROOF, "(3,3),(3,3)", "(3,3),(2,3)"),
+        (ROOF, "(0.,6.,5.)", "(0.,6.,6.)"),
+        (ROOF, "#182,.T.", "#182,.F."),
+    ] {
+        let bad = file.replace(old, new);
+        assert_ne!(bad, file, "{old}");
+        assert!(Design::import_step(&bad).is_err(), "{old}");
+    }
+    let open = HOLLOW.replace(",15.,16.))", ",15.,20.))");
+    assert!(Design::import_step(&open)
+        .unwrap_err()
+        .contains("reaches exterior cap"));
+    // Preserve all faces and paired edges but swap two cavity caps.
+    let swapped = HOLLOW
+        .replace("#284,#293", "#284,#346")
+        .replace("#337,#346", "#337,#293");
+    assert!(Design::import_step(&swapped)
+        .unwrap_err()
+        .contains("shared between shells"));
+    let joined = HOLLOW
+        .replace("#249,#302", "#249")
+        .replace("#284,#293", "#284,#293,#304,#337,#346");
+    assert!(Design::import_step(&joined)
+        .unwrap_err()
+        .contains("Disconnected STEP shell"));
+}

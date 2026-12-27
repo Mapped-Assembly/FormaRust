@@ -281,30 +281,47 @@ impl<'a> Model<'a> {
     fn surface(&self, id: Index) -> R<(&Entity<'a>, &Entity<'a>)> {
         let face = self.get(id, "ADVANCED_FACE")?;
         let surface = self.get(*face.refs.last().ok_or("No STEP surface")?, "")?;
-        if !matches!(surface.kind, "PLANE" | "CYLINDRICAL_SURFACE") && !surface.rational() {
+        if !matches!(surface.kind, "PLANE" | "CYLINDRICAL_SURFACE") && !surface.spline_surface() {
             return Err(format!("Unsupported STEP surface {}", surface.kind));
         }
         Ok((face, surface))
     }
+    // An explicit trim is additional evidence for the two topological
+    // vertices. Never discard it and simply trust the underlying curve.
+    fn cartesian_trim(&self, trim: &Entity, start: P, end: P) -> R<&Entity<'a>> {
+        let &[basis, first, last] = trim.refs.as_slice() else {
+            return Err("Unsupported STEP trim selectors".into());
+        };
+        let curve = self.get(basis, "")?;
+        if trim.raw != format!("TRIMMED_CURVE('',#{basis},(#{first}),(#{last}),.T.,.CARTESIAN.)")
+            || !matches!(curve.kind, "LINE" | "CIRCLE")
+            || near(start, end)
+            || !near(self.point(first, "CARTESIAN_POINT")?, start)
+            || !near(self.point(last, "CARTESIAN_POINT")?, end)
+        {
+            return Err("Invalid Cartesian STEP trim".into());
+        }
+        Ok(curve)
+    }
     fn solid(&self, s: &Entity, id: Id) -> R<Node> {
         let shell = self.get(s.id(0)?, "CLOSED_SHELL")?;
-        let mut faces: Vec<_> = shell.refs.iter().map(|&i| (i, false)).collect();
+        if shell.refs.is_empty() || shell.refs.len() > 5000 {
+            return Err("Invalid outer shell size".into());
+        }
+        let mut faces: Vec<_> = shell.refs.iter().map(|&i| (i, 0usize)).collect();
         if (s.kind == "BREP_WITH_VOIDS") != (s.refs.len() > 1) {
             return Err("Invalid STEP solid shell count".into());
         }
-        for &id in &s.refs[1..] {
+        for (owner, &id) in s.refs.iter().enumerate().skip(1) {
             let inner = self.get(id, "ORIENTED_CLOSED_SHELL")?;
-            if inner.sense()? {
+            if inner.refs.len() != 1 || inner.sense()? {
                 return Err("Void shell must be reversed".into());
             }
             let cavity = self.get(inner.id(0)?, "CLOSED_SHELL")?;
             if cavity.refs.is_empty() || faces.len() + cavity.refs.len() > 5000 {
                 return Err("Invalid void shell size".into());
             }
-            faces.extend(cavity.refs.iter().map(|&i| (i, true)));
-        }
-        if faces.len() > 5000 {
-            return Err("Too many STEP faces".into());
+            faces.extend(cavity.refs.iter().map(|&i| (i, owner)));
         }
         // Choose the extrusion frame from the cylinder axis, or the cap normals.
         let mut roof = None;
@@ -312,7 +329,7 @@ impl<'a> Model<'a> {
         let mut axis = None;
         for &(i, _) in &faces {
             let (_, surf) = self.surface(i)?;
-            if surf.rational() {
+            if surf.spline_surface() {
                 if roof.is_some() || faces.len() != 6 {
                     return Err("Only one rectangular NURBS roof is supported".into());
                 }
@@ -357,15 +374,18 @@ impl<'a> Model<'a> {
             )?))
         };
         let flat = |p: P| xy(p[0], p[1]);
-        let mut uses = BTreeMap::<Index, bool>::new();
+        let mut uses = BTreeMap::<Index, (bool, usize)>::new();
+        let mut neighbors = vec![Vec::new(); faces.len()];
+        let mut extents = vec![(f64::INFINITY, f64::NEG_INFINITY); s.refs.len()];
         let mut paired = BTreeSet::new();
         let mut walls = vec![];
         let mut heights = vec![];
         let mut flux = 0.;
         let mut budget = 25_000usize;
-        for &(i, inner) in &faces {
+        for (index, &(i, owner)) in faces.iter().enumerate() {
+            let inner = owner != 0;
             let (face, surf) = self.surface(i)?;
-            let (origin, n) = if surf.rational() {
+            let (origin, n) = if surf.spline_surface() {
                 let (patch, _) = roof.as_ref().ok_or("Missing patch")?;
                 let [x, y, z, _] = patch.net[0][0];
                 if !face.sense()? || inner {
@@ -398,10 +418,15 @@ impl<'a> Model<'a> {
                     let eid = oe.id(0)?;
                     let edge = self.get(eid, "EDGE_CURVE")?;
                     let forward = (oe.sense()? == bound.sense()?) != inner;
-                    if let Some(prev) = uses.insert(eid, forward) {
+                    if let Some((prev, other)) = uses.insert(eid, (forward, index)) {
+                        if faces[other].1 != owner {
+                            return Err("STEP edge shared between shells".into());
+                        }
                         if prev == forward || !paired.insert(eid) {
                             return Err("Non-manifold STEP edge".into());
                         }
+                        neighbors[index].push(other);
+                        neighbors[other].push(index);
                     }
                     let (a, b) = (edge.id(0)?, edge.id(1)?);
                     let (u, v) = if oe.sense()? { (a, b) } else { (b, a) };
@@ -418,6 +443,14 @@ impl<'a> Model<'a> {
                     let mut curve = self.get(edge.id(2)?, "")?;
                     if matches!(curve.kind, "SURFACE_CURVE" | "SEAM_CURVE") {
                         curve = self.get(curve.id(0)?, "")?
+                    }
+                    if curve.kind == "TRIMMED_CURVE" {
+                        let (start, end) = if edge.sense()? == forward {
+                            (a, b)
+                        } else {
+                            (b, a)
+                        };
+                        curve = self.cartesian_trim(curve, map(axes, start), map(axes, end))?;
                     }
                     if curve.kind == "LINE" {
                         let p = local(self.point(curve.id(0)?, "CARTESIAN_POINT")?);
@@ -496,6 +529,9 @@ impl<'a> Model<'a> {
             if rims.is_empty() {
                 return Err("Missing STEP rim".into());
             }
+            let span = &mut extents[owner];
+            span.0 = span.0.min(lo);
+            span.1 = span.1.max(hi);
             if cap {
                 let signed = area(&rims.into_iter().map(|(_, e)| e).collect());
                 if (signed * n[2] > 0.) != (face.sense()? != inner) {
@@ -517,6 +553,12 @@ impl<'a> Model<'a> {
                         if cyl && e.ccw != (face.sense()? != inner) {
                             return Err("Inverted cylindrical wall".into());
                         }
+                        if !cyl
+                            && (dot(cross(sub(e.b, e.a), BASIS[2]), n) > 0.)
+                                != (face.sense()? != inner)
+                        {
+                            return Err("Inverted planar STEP wall".into());
+                        }
                         walls.push((lo, hi, e))
                     }
                 }
@@ -524,6 +566,31 @@ impl<'a> Model<'a> {
         }
         if paired.len() != uses.len() {
             return Err("Open STEP shell".into());
+        }
+        // Each declared shell must form one edge-connected component.
+        // A seam can legitimately occur twice on the same cylindrical face.
+        let mut seen = vec![false; faces.len()];
+        for start in 0..faces.len() {
+            if seen[start] {
+                continue;
+            }
+            if start > 0 && faces[start - 1].1 == faces[start].1 {
+                return Err("Disconnected STEP shell".into());
+            }
+            let mut stack = vec![start];
+            while let Some(i) = stack.pop() {
+                if !seen[i] {
+                    seen[i] = true;
+                    stack.extend(neighbors[i].iter().copied());
+                }
+            }
+        }
+        let (bottom, top) = extents[0];
+        if extents[1..]
+            .iter()
+            .any(|&(lo, hi)| lo <= bottom + EPS || hi >= top - EPS)
+        {
+            return Err("STEP cavity reaches exterior cap".into());
         }
         heights.sort_by(f64::total_cmp);
         heights.dedup_by(|a, b| (*a - *b).abs() < EPS);
@@ -659,3 +726,6 @@ impl Design {
         Ok(doc)
     }
 }
+
+#[cfg(test)]
+mod foreign;

@@ -4,6 +4,9 @@ use super::*;
 use crate::workbench::spline::sheet::{self, Axis, Surface, Trim};
 const BAD: &str = "Unsupported or inconsistent STEP surface model";
 fn axis(degree: &str, m: &str, k: &str, flag: &str) -> R<Axis> {
+    if !matches!(flag, ".T." | ".F.") {
+        return Err(BAD.into());
+    }
     let mult = m.split(',').collect::<Vec<_>>();
     let vals = k.split(',').collect::<Vec<_>>();
     let degree = degree.parse::<usize>().map_err(|_| BAD)?;
@@ -63,6 +66,13 @@ impl Model<'_> {
                 .strip_prefix("GEOMETRIC_REPRESENTATION_ITEM()RATIONAL_B_SPLINE_SURFACE(((")
                 .and_then(|s| s.strip_suffix(")))REPRESENTATION_ITEM('')SURFACE())"))
                 .ok_or(BAD)?;
+            if !w
+                .split("),(")
+                .map(|row| row.split(',').count())
+                .eq(grid.split("),(").map(|row| row.split(',').count()))
+            {
+                return Err(BAD.into());
+            }
             weights = w
                 .split("),(")
                 .flat_map(|row| row.split(','))
@@ -71,13 +81,19 @@ impl Model<'_> {
             if weights.len() != e.refs.len() {
                 return Err(BAD.into());
             }
+        } else if !tail.is_empty() {
+            return Err(BAD.into());
         }
         let mut i = 0;
         let mut net = vec![];
         for row in grid.split("),(") {
             let mut controls = vec![];
-            for _ in row.split(',') {
-                let [x, y, z] = self.point(e.id(i)?, "CARTESIAN_POINT")?;
+            for token in row.split(',') {
+                let id = token
+                    .strip_prefix('#')
+                    .and_then(|t| t.parse().ok())
+                    .ok_or(BAD)?;
+                let [x, y, z] = self.point(id, "CARTESIAN_POINT")?;
                 controls.push([x, y, z, weights.get(i).copied().unwrap_or(1.)]);
                 i += 1;
             }

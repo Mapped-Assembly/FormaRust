@@ -1,11 +1,11 @@
-# Foreign STEP assemblies · #179
+# Foreign STEP solids and assemblies · #179
 
 ## Tested profile
 
 | Input | Coverage |
 | --- | --- |
 | AP214 assembly | One root. Explicit rigid placements and repeated nested products. Nested product and mapped placements with millimetre, centimetre and inch contexts. |
-| AP214 solid | Planar block and cylindrical pin, each a shared `MANIFOLD_SOLID_BREP`. The existing solid reader still determines allowed geometry. |
+| AP214 solid | Shared blocks and pins, Cartesian line and circle trims, a counterbore with two void shells, and repeated polynomial spline roofs. |
 | Sheet and curve | Standalone [spline exchange](../../docs/nurbs-sheets.md) is separate. No mixed sheet or wire assemblies. |
 | AP203 and AP242 | No assembly fixtures in this set yet. |
 
@@ -74,13 +74,51 @@ target × inverse(source) result. Open CASCADE 7.8 applied the offset along
 world Z for the rotated pin in a separate experiment, so that variant has
 no independent parity claim.
 
+## Trimmed, hollow and freeform solids
+
+All three sources use AP214 millimetres and Open CASCADE 7.8 geometry
+with surface curves off. Check each solid before export, after export
+and after reopening. Require a valid independent B-rep, the expected
+shell count and the same 1e-6 absolute tolerances as above.
+
+| File | Solids | Shells per solid | Volume per solid (mm³) | Invalid variant for rollback |
+| --- | ---: | ---: | ---: | --- |
+| `slot.step` | 1 | 1 | 4717.876140341 | Swap the first trim's endpoint selectors |
+| `hollow.step` | 1 | 3 | 33335.929429756 | Reverse a cavity's shell sense |
+| `roof.step` | 2 | 1 | 1440 | Reverse the polynomial face |
+
+- **Slot.** The 40 × 20 × 8 block has a through slot between (10, 10)
+  and (30, 10) with radius 4 ends. The eight opening edges in the OCCT
+  cut were explicitly wrapped in `TRIMMED_CURVE` records referencing
+  their Cartesian endpoints. The area removed is 160 + 16π mm².
+  The reader accepts same-sense Cartesian selectors on lines and circles,
+  including reversed topological traversal. Parameter selectors, reversed
+  basis trims and coincident selectors remain unsupported.
+- **Hollow block.** Subtract vertical cylinders from 60 × 30 × 20 stock.
+  All axes are at y = 15. At x = 10 use radius 4 through the part and
+  radius 6 for the upper 5 mm. At x = 30 seal a radius 5 void from
+  z = 4 to 16. At x = 48 seal a radius 4 void from z = 6 to 14.
+  The volume removed is 848π mm³. Test both edge ownership and connectivity
+  by swapping cavity caps and combining the two disconnected cavities
+  in one shell. Section winding and axial extents supplement these tests.
+  General surface intersection and containment verification remain open.
+- **Freeform pair.** Replace the top of a 20 × 12 × 5 box with a sewn
+  biquadratic Bézier face. Raise the middle control of a regular 3 × 3
+  grid by 9 mm. The height is 5 + 36u(1−u)v(1−v) on the unit square.
+  Integrating height gives a mean of 6 mm. Integrating half its square
+  gives a centroid height of 911/300 mm above the base. Place one copy
+  at (0, 10, 3) and the other at (40, 10, 3) with a +90° X rotation.
+  The reader accepts a single clamped polynomial or rational roof on
+  a rectangular straight rim. Re-export may encode unit weights.
+  Arbitrary trimmed spline networks remain outside this profile.
+
 ## Reproduce from the repository root
 
 Run the native tests and build standalone Studio with the repository's
 browser toolchain. Only the independent verifier uses Open CASCADE.
 
 ```sh
-cargo test --locked -p forma-core --lib workbench::kernel::read::assembly
+cargo test --locked -p forma-core --lib workbench::kernel::read::
 FORMA_WORKBENCH=1 bash scripts/build-studio.sh target/studio.html
 python -m venv .reference
 .reference/bin/python -m pip install playwright==1.62.0 cadquery-ocp==7.8.1.1.post1
