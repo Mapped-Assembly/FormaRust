@@ -122,6 +122,19 @@ async fn serve(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
 /// Preserve the existing import/validation CLI while exposing the service.
 async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.len() == 2 && args[0] == "inspect-cad" {
+        let mut bytes = Vec::new();
+        io::stdin().take(16_777_217).read_to_end(&mut bytes)?;
+        if bytes.len() > 16_777_216 {
+            return Err("CAD input exceeds 16 MiB".into());
+        }
+        let query = std::fs::read_to_string(&args[1])?;
+        println!(
+            "{}",
+            forma_core::workbench::inspection::inspect(&bytes, &query)?
+        );
+        return Ok(());
+    }
     #[cfg(feature = "mujoco")]
     if args.len() == 3 && args[0] == "asset-slide" {
         let mut input = String::new();

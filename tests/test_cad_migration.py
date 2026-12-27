@@ -60,8 +60,8 @@ class MigrationTest(unittest.TestCase):
         """Keep preview and retired exceptions separate from outstanding work."""
         operations = audit.load("operations.json")
         decisions = audit.dispositions(operations, audit.load("dispositions.json"))
-        self.assertEqual(len(decisions), 49)
-        self.assertEqual(sum(row["decision"] == "native_required" for row in decisions.values()), 45)
+        self.assertEqual(len(decisions), 42)
+        self.assertEqual(sum(row["decision"] == "native_required" for row in decisions.values()), 38)
         self.assertEqual(decisions["export_stl"]["decision"], "preview_only")
         self.assertEqual(decisions["cad_mujoco.mesh_collision"]["decision"], "native_required")
         self.assertEqual(decisions["local_authoring.execute_model_py"]["decision"], "retire")
@@ -77,7 +77,7 @@ class MigrationTest(unittest.TestCase):
         self.assertTrue(report["audit_passed"], report["errors"])
         self.assertFalse(report["passed"])
         self.assertFalse(report["retirement_ready"])
-        self.assertIn("validation.inspect_step", report["review_required"])
+        self.assertIn("cad_mujoco.convexity", report["review_required"])
         self.assertNotIn("export_stl", report["review_required"])
         self.assertNotIn("kernel.get_native_shape", report["review_required"])
 
@@ -87,16 +87,16 @@ class MigrationTest(unittest.TestCase):
         for fault in ("missing", "duplicate", "exact", "retire", "preview", "blank", "mismatch"):
             policy = audit.load("dispositions.json")
             groups = policy["native_required"]
-            rows = groups["inspection"]
+            rows = groups["assembly"]
             if fault == "missing":
-                del rows["import_step"]
+                del rows["create_assembly_mate"]
             elif fault == "duplicate":
-                groups["physics"]["import_step"] = "Also here"
+                groups["physics"]["create_assembly_mate"] = "Also here"
             elif fault == "exact":
                 rows["create_box"] = "Already covered"
             elif fault in ("retire", "preview"):
                 bucket = policy["retire" if fault == "retire" else "preview_only"]
-                bucket["import_step"] = {"reason": "skip", "migration": rows.pop("import_step")}
+                bucket["create_assembly_mate"] = {"reason": "skip", "migration": rows.pop("create_assembly_mate")}
             elif fault == "blank":
                 policy["retire"]["kernel.get_native_shape"]["migration"] = " "
             else:

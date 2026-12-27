@@ -1,14 +1,5 @@
 {
   "native_required": {
-    "inspection": {
-      "import_step": "Route the placed STEP profiles through the native reader. Check units, transforms, instance count and rejection without changing the prior model.",
-      "local_authoring.reimport_compound": "Read the exported compound back before publication. Compare per-solid volumes, bounds and count, including disconnected bodies.",
-      "validation.inspect_step": "Validate STEP units, solid closure and declared envelope. Reject open shells, mixed units and envelope mismatches.",
-      "cad_adapter.inspect_single_step_body": "Bind a digest and occurrence path to exactly one validated body. Reject stale files and ambiguous matches.",
-      "import_stl": "Preserve mesh units, winding and triangle counts on import. Reject invalid facets and prevent use as an analytic solid.",
-      "kernel.get_topology": "Return face and edge adjacency with stable references across regeneration. Detect splits and deletions.",
-      "kernel.select_subshapes": "Resolve face and edge queries against native topology. Check empty and ambiguous selections before editing."
-    },
     "assembly": {
       "package.import_opencad_identity": "Map occurrence, joint and axis identifiers from the mechanical sidecar. Reject missing or duplicate bindings.",
       "cad_mujoco.deserialize_assembly_tree": "Read nested occurrences with repeated parts. Check parent transforms and reject cycles.",

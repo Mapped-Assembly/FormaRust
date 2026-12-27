@@ -31,14 +31,64 @@ python3 scripts/audit_cad_migration.py --sources target/legacy --output target/c
 The default gate exits nonzero for inventory or fixture drift, a bad
 classification, a failed positive probe or an unexpected rejection result.
 `--require-retired` also fails for production dependencies or required
-native contracts that still lack support. It currently exits 1 with 45
+native contracts that still lack support. It currently exits 1 with 38
 native blockers. Installed archive checks remain separate.
 
-## Decisions for the 49 remaining contracts
+## Native inspection and topology
+
+Build with `cargo build --locked -p forma-service`. The same command is available
+in the packaged service binary. Create a request using a trusted source digest.
+This example uses a local #179 fixture to demonstrate discovery.
+
+```sh
+part=fixtures/step179/ap203.step
+pin=$(sha256sum "$part" | cut -d' ' -f1)
+printf '{"format":"step","sha256":"%s"}\n' "$pin" > target/query.json
+target/debug/forma-service inspect-cad target/query.json < "$part"
+printf '{"format":"step","sha256":"%s","bind":"root/child/1/child/0/solid/0","topology":true}\n' "$pin" > target/query.json
+target/debug/forma-service inspect-cad target/query.json < "$part"
+```
+
+The request is read-only. It rejects source bytes over 16 MiB. Use the recorded
+digest of an accepted revision when reopening a binding. A path uses zero-based
+child and stock slots in the source definition graph. It is meaningful only
+for that digest. Use `"bind":"single"` to require exactly one body. Inspect
+the returned paths again after any source change.
+
+* **STEP** uses the [#179 reader](../fixtures/step179/README.md) for closed
+  sectional solids, including repeated placements. Independent unit contexts
+  are converted to mm. Ambiguous length units, open shells, sheets, wires
+  and spline roofs are outside this inspection profile. World bounds include
+  trimmed circular extrema. Optional `bounds_mm` contains minimum and maximum
+  XYZ triples for the whole file, checked to 0.000001 mm. Total volume sums
+  placed occurrences, including any overlaps.
+* **Publication** reopens the generated STEP and compares the solid count,
+  per-body and aggregate bounds and volumes against the native section graph
+  before returning any artifacts. Volume tolerance is the larger of 0.000001
+  mm³ and one part per billion. A failed read-back blocks the revision.
+* **Topology** applies to one straight, single-layer prism with distinct
+  oriented face normals. Faces use world normal components rounded to
+  billionths. Edges use the pair of incident faces. Copy an ID from the
+  incidence maps into `select` to check it on a pinned occurrence. A width
+  change preserving directions keeps the same IDs. Rotation, splits and lost
+  references require fresh selection. Repeated directions, curved walls and
+  multiple layers are rejected. No general selector language is implied.
+* **Binary STL** accepts `{"format":"binary_stl","sha256":"…","unit":"mm"}`
+  with mm, cm or inch units. The result is an ordered triangle mesh in mm,
+  limited to 100,000 facets. Invalid lengths, nonfinite values, degenerate
+  triangles and normals opposing winding fail. No watertightness, analytic
+  volume or contact guarantee follows from mesh import.
+
+The audit adds a separate inspection probe to the 13 P0 cases. Its results
+include a placed inch assembly, two disconnected solids, adjacency and an
+inch STL triangle. It also tests failed pins, invalid units, open shells,
+ambiguous occurrences, a split face, absent references and malformed facets.
+
+## Decisions for the 42 remaining contracts
 
 The [decision register](../fixtures/cad175/dispositions.json) assigns one
 decision to each non-exact operation in the [capability inventory](../fixtures/cad175/operations.json).
-The capability inventory still reports 15 exact, 47 unsupported and two
+The capability inventory still reports 22 exact, 40 unsupported and two
 approximate contracts. A decision does not change measured capability.
 The release policy keeps design intent, physical behavior and project
 identity in scope. It retires two implementation interfaces and limits
@@ -47,14 +97,13 @@ alone is insufficient reason to retire a public operation.
 
 ### Native work in dependency order
 
-Each of the 45 required entries has a concrete acceptance check in the
+Each of the 38 required entries has a concrete acceptance check in the
 register. Some need a translator to an existing solver. Others need new
 geometry. Count contracts once even where a single implementation can
 satisfy several checks.
 
 | Order | Area | Count | First integration boundary |
 | --- | --- | ---: | --- |
-| 1 | Inspection and topology | 7 | Start with STEP import, compound reimport, envelope validation and digest-bound single-body selection. Reuse the [tested reader](../fixtures/step179/README.md). Check units and occurrence paths before selecting faces. Keep imported STL explicitly typed as mesh. |
 | 2 | Assembly | 10 | Map sidecar identity and nested occurrences into the [assembly solver](../fixtures/assembly180/README.md) before translating mate and joint creation, deletion, listing, drives and limits. A flat dashboard preview loses hierarchy. |
 | 3 | Physics | 5 | Preserve convexity, interference, collision and joint-frame checks before package generation. The [installed slide](workspace-launcher.md#simulate-a-published-solid) has contacts disabled. It cannot validate these contracts. |
 | 4 | Editable features | 13 | Map sketches and history into [Workbench](workbench.md). Test reference rebinding and rejection beyond its current profile limits. Preserve all operations in long histories and the actual depth of engravings. |
@@ -127,7 +176,7 @@ v1 artifact names and v2 schema tags remain for integrity checks. The optional
 water study converter runs outside the installed client. The [release matrix](../.github/workflows/release-wheel.yml)
 tests actual archives separately from reference tools. No production dependency
 paths remain in the reviewed source inventory. This does not establish parity
-for the 47 unsupported contracts.
+for the 40 unsupported contracts.
 
 ## Historical P0 inventory before retirement
 
@@ -165,11 +214,11 @@ OpenCAD operations, four additional public kernel methods and 26 OpenForma
 consumer contracts. The last group describes migration responsibilities,
 including overlapping calls. These are not 64 independent kernel features.
 
-| Disposition | Count | Meaning for the solid worker and native service |
+| Disposition | Count | Meaning for the solid worker and native service including inspection |
 | --- | ---: | --- |
-| Exact | 15 | Named subset reproduced analytically, such as a centred box, Z cylinder, folded translation, ordered union/cut or editable tree replay. |
+| Exact | 22 | Named subset reproduced analytically, such as a centred box, Z cylinder, folded translation, ordered union/cut or editable tree replay. |
 | Approximate | 2 | Tessellation and binary STL preserve a display approximation. |
-| Unsupported | 47 | No equivalent contract on this route. A null probe denotes source review only. An expected rejection has a negative probe. |
+| Unsupported | 40 | No equivalent contract on this route. A null probe denotes source review only. An expected rejection has a negative probe. |
 
 General Workbench features can exist without a solid declaration translator.
 For example, the assembly solver works, but the worker does not accept

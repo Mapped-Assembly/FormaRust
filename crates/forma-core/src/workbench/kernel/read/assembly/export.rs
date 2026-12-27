@@ -248,3 +248,21 @@ impl Tree {
         Ok(Some(file.text))
     }
 }
+
+impl Tree {
+    /// Mirror assembly expansion order. Each child slot disambiguates repeated definitions.
+    pub(in crate::workbench) fn solid_paths(&self) -> Vec<String> {
+        let mut paths = Vec::new();
+        let mut stack = vec![(0, String::from("root"))];
+        while let Some((i, path)) = stack.pop() {
+            let part = &self.0[i];
+            for index in 0..part.stock.len() {
+                paths.push(format!("{path}/solid/{index}"));
+            }
+            for (slot, child) in part.children.iter().enumerate().rev() {
+                stack.push((child.child, format!("{path}/child/{slot}")));
+            }
+        }
+        paths
+    }
+}
