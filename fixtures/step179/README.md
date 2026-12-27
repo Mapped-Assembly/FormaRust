@@ -227,6 +227,42 @@ pairs per solid. This covers opposing bore floors, leaving general surface
 self-intersections and clearance between assembly instances outside the
 tested profile.
 
+## Opt-in edge healing
+
+**Open STEP / JSON** and `Design::import_step` remain strict. In Studio
+choose **Heal STEP ≤ 0.001 mm** to request repairs for one file. The choice
+does not carry over to the next import. Native callers can use
+`Design::import_step_with_healing(text, tolerance_mm)` and WASM callers can
+use `read_step_with_healing(text, tolerance_mm)`. Both return a candidate
+for the normal revision-checked load. Healing is limited to solids.
+
+A positive, finite tolerance up to 0.001 mm applies after unit conversion.
+At most 32 corrections are allowed per file. Both incident faces must
+validate the correction. Repeated occurrences share the result for the same
+solid and unit context. Each repair applies locally to the edge being read.
+
+| Correction | Required evidence |
+| --- | --- |
+| `trim_selector` | The ordered Cartesian selector is within tolerance of its corresponding vertex and closer than half the endpoint separation. Use that vertex for the trim. |
+| `line_origin` | Both endpoints are within tolerance of the support line and their perpendicular offsets agree within the kernel tolerance. Translate the line by their mean offset and check both endpoints again. |
+
+Vertices, directions, radii and connectivity stay fixed. All remaining
+surface, shell, intersection and property checks still apply. An excessive
+correction or a failed check discards the candidate and its entire log.
+
+Download **STEP properties ↓** before editing. The candidate's
+`step_properties.healing` contains `tolerance_mm` and a `repairs` array.
+Each entry identifies the correction kind, first expanded node ID, source
+`EDGE_CURVE` and point record numbers, original and corrected coordinates
+in local part millimetres, and displacement in millimetres. A clean opt-in
+load has an empty array. Strict loads omit the healing field.
+
+The offline test perturbs the slot selector by 0.0004 mm and a line by
+0.0006 mm. Its healed export must match the clean export byte for byte.
+The test then raises the line offset to 0.002 mm and checks rollback.
+Native tests also perturb the AP203 block by 0.00003 inch (0.000762 mm)
+and verify one correction across four placed instances.
+
 ## Geometric properties on solid import
 
 `Design::import_step` returns `step_properties.solids` alongside the candidate

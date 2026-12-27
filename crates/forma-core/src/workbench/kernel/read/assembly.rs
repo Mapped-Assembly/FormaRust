@@ -153,7 +153,7 @@ impl Model<'_> {
         Ok(parts)
     }
 
-    pub(super) fn assembly(&self, labels: &Labels) -> R<Vec<Node>> {
+    pub(super) fn assembly(&self, labels: &Labels, healing: &mut Healing) -> R<Vec<Node>> {
         let mut parts = self.parts()?;
         let mut products = BTreeMap::new();
         let mut bound = BTreeSet::new();
@@ -258,10 +258,16 @@ impl Model<'_> {
         if roots.len() != 1 || used.is_empty() || !roots.is_subset(&bound) {
             return Err(BAD.into());
         }
-        self.expand(&parts, roots.pop_first().ok_or(BAD)?, labels)
+        self.expand(&parts, roots.pop_first().ok_or(BAD)?, labels, healing)
     }
 
-    fn expand(&self, parts: &BTreeMap<Index, Part>, root: Index, labels: &Labels) -> R<Vec<Node>> {
+    fn expand(
+        &self,
+        parts: &BTreeMap<Index, Part>,
+        root: Index,
+        labels: &Labels,
+        healing: &mut Healing,
+    ) -> R<Vec<Node>> {
         let mut stack = vec![(
             root,
             Frame {
@@ -296,10 +302,11 @@ impl Model<'_> {
                 if let std::collections::btree_map::Entry::Vacant(slot) =
                     cache.entry((part.context, solid))
                 {
-                    slot.insert(
-                        self.in_context(part.context)?
-                            .solid(self.get(solid, "")?, id)?,
-                    );
+                    slot.insert(self.in_context(part.context)?.solid(
+                        self.get(solid, "")?,
+                        id,
+                        healing,
+                    )?);
                 }
                 let mut node = cache[&(part.context, solid)].clone();
                 node.id = id;

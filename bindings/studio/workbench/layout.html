@@ -12,7 +12,9 @@
   <small id="wb-rev"></small>
   <button id="wb-new">New</button><button id="wb-sample">Bearing demo</button>
   <button id="wb-cover">Pump cover</button><button id="wb-linkage">Four-bar</button> <button id="wb-open">Open STEP / JSON</button><input id="wb-file" type="file" accept=".json,.step,.stp" hidden />
-  <button id="wb-properties" title="Download volume, centroid and geometric inertia for each imported solid" hidden>STEP properties ↓</button>
+  <button id="wb-heal" title="Open a STEP solid and correct trim selectors or line offsets up to 0.001 mm. Repairs appear in STEP properties.">Heal STEP ≤ 0.001 mm</button>
+  <input id="wb-heal-file" type="file" accept=".step,.stp" hidden />
+  <button id="wb-properties" title="Download solid measurements and any STEP repair log" hidden>STEP properties ↓</button>
   <button id="wb-save">Save design</button><button id="wb-step">STEP ↓</button>
 </div>
 <div class="wb-ribbon">

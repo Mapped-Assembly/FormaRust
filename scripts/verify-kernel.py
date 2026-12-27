@@ -3,6 +3,7 @@ import argparse
 import json
 import math
 import os
+import re
 from pathlib import Path
 from time import monotonic, sleep
 from typing import Any
@@ -228,6 +229,41 @@ def exercise(p: Page, out: Path, assembly_only: bool = False) -> dict[str, Any]:
                     '#72,#73,#74', '#69,#72,#73,#74', 'Ambiguous STEP length units')
     slot = exchange('slot', [(20, 10, 4)], 8*(800 - 160 - 16*math.pi),
                     '(#112),(#114)', '(#114),(#112)', 'Invalid Cartesian STEP trim')
+    # Exercise the dedicated one-shot picker, followed by a normal strict load.
+    drift = out/'slot-drift.step'
+    source = (fixtures/'slot.step').read_text()
+    drift.write_text(source.replace("#400 = TRIMMED_CURVE('',#115,(#112)",
+                                    "#500 = CARTESIAN_POINT('',(30.,14.0004,8.));\n"
+                                    "#400 = TRIMMED_CURVE('',#115,(#500)")
+                     .replace("(5.,6.,8.)", "(5.,6.0006,8.)"))
+    with p.expect_file_chooser() as chooser:
+        click('heal')
+    chooser.value.set_files(drift)
+    expect(p.locator('#wb-status')).to_contain_text('Applied 2 STEP repairs')
+    repaired = download('step', 'slot-healed.step')
+    assert repaired.read_bytes() == (out/'slot-export.step').read_bytes()
+    report = download('properties', 'slot-healed.json')
+    check_properties(report, reference['slot.step'])
+    audit = json.loads(report.read_bytes())['healing']
+    assert audit['tolerance_mm'] == 0.001
+    entries = sorted(audit['repairs'], key=lambda r: r['edge_curve'])
+    assert len(entries) == 2
+    for entry, (edge, point, kind, distance) in zip(entries, [
+            (110, 500, 'trim_selector', 0.0004), (121, 125, 'line_origin', 0.0006)], strict=True):
+        assert (entry['edge_curve'], entry['point'], entry['kind']) == (edge, point, kind)
+        assert abs(entry['distance_mm'] - distance) < 1e-12
+        assert abs(math.dist(entry['before_mm'], entry['after_mm']) - distance) < 1e-12
+    slot['healing'] = audit
+    excessive = out/'slot-over-limit.step'
+    excessive.write_text(drift.read_text().replace('6.0006', '6.002'))
+    p.set_input_files('#wb-heal-file', excessive)
+    expect(p.locator('#wb-status.bad')).to_contain_text('STEP healing tolerance exceeded')
+    p.set_input_files('#wb-file', drift)
+    expect(p.locator('#wb-status.bad')).to_contain_text(re.compile(r'Invalid (Cartesian STEP trim|STEP line trim)'))
+    assert download('step', 'healing-retained.step').read_bytes() == repaired.read_bytes()
+    assert download('properties', 'healing-retained.json').read_bytes() == report.read_bytes()
+    load(repaired)
+    assert 'healing' not in json.loads(download('properties', 'healed-reopened.json').read_bytes())
     # Subtract the bore, counterbore and two sealed cylindrical cavities.
     cuts = [(240, 10, 7.5), (180, 10, 17.5), (300, 30, 10), (128, 48, 10)]
     remaining = 36000 - math.pi*sum(area for area, _, _ in cuts)
