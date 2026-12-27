@@ -55,8 +55,10 @@ impl Frame {
 
 #[derive(Default)]
 struct Part {
+    context: Index,
     items: BTreeSet<Index>,
     solids: Vec<Index>,
+    mapped: Vec<Index>,
     children: Vec<(Index, Frame)>,
 }
 
@@ -77,6 +79,8 @@ impl Model<'_> {
     pub(super) fn has_assembly(&self) -> bool {
         self.0.values().any(|e| {
             e.raw.contains(TRANSFORM)
+                || e.raw.contains("MAPPED_ITEM(")
+                || e.raw.contains("REPRESENTATION_MAP(")
                 || e.raw.contains(USAGE)
                 || e.kind == "CONTEXT_DEPENDENT_SHAPE_REPRESENTATION"
         })
@@ -100,10 +104,56 @@ impl Model<'_> {
         })
     }
 
-    pub(super) fn assembly(&self) -> R<Vec<Node>> {
-        let mut products = BTreeMap::new();
+    fn in_context(&self, context: Index) -> R<Self> {
+        let scale = *self
+            .2
+            .get(&context)
+            .ok_or("Missing STEP assembly unit context")?;
+        Ok(Self(self.0.clone(), scale, self.2.clone()))
+    }
+
+    fn relative(&self, child: &Part, parent: &Part, source: Index, target: Index) -> R<Frame> {
+        // Convert each origin in its own length context before composing.
+        // Direction ratios are dimensionless, even across a unit boundary.
+        let source = self.in_context(child.context)?.placement(source)?;
+        let target = self.in_context(parent.context)?.placement(target)?;
+        Ok(target.compose(source.inverse()))
+    }
+
+    fn parts(&self) -> R<BTreeMap<Index, Part>> {
         let mut parts = BTreeMap::new();
-        let mut solids = BTreeSet::new();
+        for (&rep, entity) in self.0.iter().filter(|(_, e)| {
+            matches!(
+                e.kind,
+                "SHAPE_REPRESENTATION" | "ADVANCED_BREP_SHAPE_REPRESENTATION"
+            )
+        }) {
+            let (&context, items) = entity.refs.split_last().ok_or(BAD)?;
+            self.in_context(context)?;
+            let mut part = Part {
+                context,
+                ..Part::default()
+            };
+            for &item in items {
+                if !part.items.insert(item) {
+                    return Err(BAD.into());
+                }
+                match self.get(item, "")?.kind {
+                    "AXIS2_PLACEMENT_3D" => (),
+                    "MAPPED_ITEM" => part.mapped.push(item),
+                    "MANIFOLD_SOLID_BREP" | "BREP_WITH_VOIDS" => part.solids.push(item),
+                    _ => return Err("Unsupported STEP assembly item".into()),
+                }
+            }
+            parts.insert(rep, part);
+        }
+        Ok(parts)
+    }
+
+    pub(super) fn assembly(&self) -> R<Vec<Node>> {
+        let mut parts = self.parts()?;
+        let mut products = BTreeMap::new();
+        let mut bound = BTreeSet::new();
         for binding in self
             .0
             .values()
@@ -112,41 +162,40 @@ impl Model<'_> {
             let [shape, rep] = binding.pair()?;
             let product = self.get(shape, "PRODUCT_DEFINITION_SHAPE")?.single()?;
             self.get(product, "PRODUCT_DEFINITION")?;
-            let entity = self.get(rep, "")?;
-            if !matches!(
-                entity.kind,
-                "SHAPE_REPRESENTATION" | "ADVANCED_BREP_SHAPE_REPRESENTATION"
-            ) || products.insert(product, rep).is_some()
-                || parts.contains_key(&rep)
+            if !parts.contains_key(&rep)
+                || products.insert(product, rep).is_some()
+                || !bound.insert(rep)
             {
                 return Err(BAD.into());
             }
-            let (&context, items) = entity.refs.split_last().ok_or(BAD)?;
-            if !self
-                .get(context, "")?
-                .raw
-                .contains("GLOBAL_UNIT_ASSIGNED_CONTEXT((")
-            {
-                return Err("Missing STEP assembly unit context".into());
-            }
-            let mut part = Part::default();
-            for &item in items {
-                if !part.items.insert(item) {
-                    return Err(BAD.into());
-                }
-                match self.get(item, "")?.kind {
-                    "AXIS2_PLACEMENT_3D" => (),
-                    "MANIFOLD_SOLID_BREP" | "BREP_WITH_VOIDS" => {
-                        part.solids.push(item);
-                        solids.insert(item);
-                    }
-                    _ => return Err("Unsupported STEP assembly item".into()),
-                }
-            }
-            parts.insert(rep, part);
         }
         let mut roots: BTreeSet<_> = parts.keys().copied().collect();
         let mut used = BTreeSet::new();
+        let solids: BTreeSet<_> = parts
+            .values()
+            .flat_map(|p| p.solids.iter().copied())
+            .collect();
+        // A mapped source may have no product binding of its own. Only
+        // occurrences in the parent's item list instantiate that definition.
+        for to in parts.keys().copied().collect::<Vec<_>>() {
+            let parent = &parts[&to];
+            if parent.mapped.is_empty() {
+                continue;
+            }
+            let mut children = Vec::with_capacity(parent.mapped.len());
+            for &item in &parent.mapped {
+                let [mapping, target] = self.get(item, "MAPPED_ITEM")?.pair()?;
+                let [source, from] = self.get(mapping, "REPRESENTATION_MAP")?.pair()?;
+                let child = parts.get(&from).ok_or(BAD)?;
+                if !child.items.contains(&source) || !used.insert(item) {
+                    return Err(BAD.into());
+                }
+                used.insert(mapping);
+                children.push((from, self.relative(child, parent, source, target)?));
+                roots.remove(&from);
+            }
+            parts.get_mut(&to).ok_or(BAD)?.children = children;
+        }
         for link in self
             .0
             .values()
@@ -173,29 +222,25 @@ impl Model<'_> {
             if !parts[&from].items.contains(&source) || !parts[&to].items.contains(&target) {
                 return Err(BAD.into());
             }
-            let frame = self
-                .placement(target)?
-                .compose(self.placement(source)?.inverse());
+            let frame = self.relative(&parts[&from], &parts[&to], source, target)?;
             parts.get_mut(&to).ok_or(BAD)?.children.push((from, frame));
             roots.remove(&from);
         }
-        for (&id, e) in &self.0 {
+        for (&id, e) in self.0.iter() {
             if ((e.kind == "ITEM_DEFINED_TRANSFORMATION"
+                || e.raw.contains("MAPPED_ITEM(")
+                || e.raw.contains("REPRESENTATION_MAP(")
                 || e.raw.contains(USAGE)
                 || e.raw.contains("REPRESENTATION_RELATIONSHIP(")
                 || e.raw.contains(TRANSFORM))
                 && !used.contains(&id))
                 || (matches!(e.kind, "MANIFOLD_SOLID_BREP" | "BREP_WITH_VOIDS")
                     && !solids.contains(&id))
-                || (matches!(
-                    e.kind,
-                    "SHAPE_REPRESENTATION" | "ADVANCED_BREP_SHAPE_REPRESENTATION"
-                ) && !parts.contains_key(&id))
             {
                 return Err(BAD.into());
             }
         }
-        if roots.len() != 1 || used.is_empty() {
+        if roots.len() != 1 || used.is_empty() || !roots.is_subset(&bound) {
             return Err(BAD.into());
         }
         self.expand(&parts, roots.pop_first().ok_or(BAD)?)
@@ -233,10 +278,15 @@ impl Model<'_> {
                     return Err("Too many STEP solids".into());
                 }
                 let id = nodes.len() as Id + 1;
-                if let std::collections::btree_map::Entry::Vacant(slot) = cache.entry(solid) {
-                    slot.insert(self.solid(self.get(solid, "")?, id)?);
+                if let std::collections::btree_map::Entry::Vacant(slot) =
+                    cache.entry((part.context, solid))
+                {
+                    slot.insert(
+                        self.in_context(part.context)?
+                            .solid(self.get(solid, "")?, id)?,
+                    );
                 }
-                let mut node = cache[&solid].clone();
+                let mut node = cache[&(part.context, solid)].clone();
                 node.id = id;
                 node.name = format!("Imported {id} (#{solid})");
                 node.pose = world.place(node.pose);
@@ -261,10 +311,132 @@ mod tests {
         "/../../fixtures/step179/nested-blocks.step"
     ));
 
-    fn check(text: &str) -> Vec<Node> {
+    const PINS: &str = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../fixtures/step179/mapped-pins.step"
+    ));
+
+    fn imported(text: &str) -> Vec<Node> {
         let doc: serde_json::Value =
             serde_json::from_str(&Design::import_step(text).unwrap()).unwrap();
-        let nodes: Vec<Node> = serde_json::from_value(doc["nodes"].clone()).unwrap();
+        serde_json::from_value(doc["nodes"].clone()).unwrap()
+    }
+
+    #[test]
+    fn step_mapped_pins() {
+        let nodes = imported(PINS);
+        let mut d = Design::default();
+        d.edit(0, &json!({"op":"load","nodes":nodes}).to_string(), false)
+            .unwrap();
+        let reopened = imported(&d.step().unwrap());
+        for design in [&nodes, &reopened] {
+            let scene = build(design).unwrap();
+            assert_eq!(scene.bodies.len(), 2);
+            assert!(scene.clashes.is_empty());
+            let bounds = [
+                [[16.825, 6.825, 5.], [23.175, 13.175, 17.7]],
+                [[50., 26.825, 4.825], [62.7, 33.175, 11.175]],
+            ];
+            for (body, expected) in scene.bodies.iter().zip(bounds) {
+                let volume = std::f64::consts::PI * 3.175_f64.powi(2) * 12.7;
+                assert!((body.analytic_volume.unwrap() - volume).abs() < 1e-6);
+                for (got, want) in body.bounds.iter().zip(expected) {
+                    assert!(norm(sub(*got, want)) < 1e-6, "{got:?} != {want:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn step_nested_maps_keep_parent_units_and_detect_cycles() {
+        // Reuse the metric pair twice inside another metric representation.
+        let nested = PINS
+            .replace("#4,#80);", "#4,#90);")
+            .replace("(#81,#82)", "(#11,#81,#82)")
+            .replace(
+                "ENDSEC;\nEND-ISO",
+                "#90=SHAPE_REPRESENTATION('',(#11,#91,#92),#83);
+                #91=MAPPED_ITEM('',#93,#11);
+                #92=MAPPED_ITEM('',#93,#85);
+                #93=REPRESENTATION_MAP(#11,#80);
+                ENDSEC;\nEND-ISO",
+            );
+        let scene = build(&imported(&nested)).unwrap();
+        assert_eq!(scene.bodies.len(), 4);
+        for (body, expected) in scene.bodies.iter().zip([
+            [20., 10., 11.35],
+            [56.35, 30., 8.],
+            [40., 20., 16.35],
+            [76.35, 40., 13.],
+        ]) {
+            assert!(norm(sub(centre(body.bounds), expected)) < 1e-6);
+        }
+        // Keep the root but make the pair point back to itself.
+        let cyclic = nested
+            .replace("REPRESENTATION_MAP(#11,#10)", "REPRESENTATION_MAP(#11,#80)")
+            .replace("(#11,#81,#82)", "(#11,#81,#82,#94)")
+            .replace(
+                "#93=REPRESENTATION_MAP",
+                "#94=MAPPED_ITEM('',#95,#11);
+                #95=REPRESENTATION_MAP(#11,#10);
+                #93=REPRESENTATION_MAP",
+            );
+        assert!(Design::import_step(&cyclic).unwrap_err().contains("Cyclic"));
+    }
+
+    #[test]
+    fn step_mapping_offsets_use_child_units_before_rotation() {
+        let shifted = PINS.replace(
+            "#12 = CARTESIAN_POINT('',(0.,0.,0.));",
+            "#12 = CARTESIAN_POINT('',(0.,0.,0.125));",
+        );
+        let scene = build(&imported(&shifted)).unwrap();
+        // Move the mapping datum 1/8 inch along local Z, which becomes
+        // world X for the second pin. Parent translations stay in mm.
+        for (body, expected) in scene
+            .bodies
+            .iter()
+            .zip([[20., 10., 8.175], [53.175, 30., 8.]])
+        {
+            assert!(norm(sub(centre(body.bounds), expected)) < 1e-6);
+        }
+    }
+
+    #[test]
+    fn step_product_contexts_scale_geometry_independently() {
+        let mixed = compact(FILE).unwrap().replace(
+            "#215=(LENGTH_UNIT()NAMED_UNIT(*)SI_UNIT(.MILLI.",
+            "#215=(LENGTH_UNIT()NAMED_UNIT(*)SI_UNIT(.CENTI.",
+        );
+        let scene = build(&imported(&mixed)).unwrap();
+        // The block is in cm, but both parent placements are still in mm.
+        assert_eq!(scene.bodies.len(), 4);
+        assert!(norm(sub(centre(scene.bodies[0].bounds), [40., 24., 21.])) < 1e-6);
+        assert!(norm(sub(centre(scene.bodies[1].bounds), [10., 44., 21.])) < 1e-6);
+    }
+
+    #[test]
+    fn step_rejects_broken_maps_and_ambiguous_units() {
+        for (old, new) in [
+            ("#84,#85", "#84,#87"),
+            ("#11,#10", "#12,#10"),
+            ("#11,#10", "#11,#80"),
+            ("#81,#82", "#81"),
+            ("#81,#82", "#81,#81,#82"),
+            ("#72,#73,#74", "#69,#72,#73,#74"),
+            ("#72,#73,#74", "#73,#74"),
+            ("25.4,#72", "0.,#72"),
+            ("25.4,#72", "25.4,#69"),
+            ("#84,#85", "#84,#85,#86"),
+        ] {
+            let bad = PINS.replace(old, new);
+            assert_ne!(bad, PINS, "{old}");
+            assert!(Design::import_step(&bad).is_err(), "{old}");
+        }
+    }
+
+    fn check(text: &str) -> Vec<Node> {
+        let nodes = imported(text);
         let scene = build(&nodes).unwrap();
         assert_eq!(scene.bodies.len(), 4);
         assert!(scene.clashes.is_empty());
@@ -329,7 +501,7 @@ mod tests {
             ("#11,#64)", "#11,#64,#65)"),
             (
                 "#215=(LENGTH_UNIT()NAMED_UNIT(*)SI_UNIT(.MILLI.",
-                "#215=(LENGTH_UNIT()NAMED_UNIT(*)SI_UNIT($",
+                "#215=(LENGTH_UNIT()NAMED_UNIT(*)SI_UNIT(.INVALID.",
             ),
             ("#50=CONTEXT_DEPENDENT_SHAPE_REPRESENTATION(#51,#53);", ""),
         ] {

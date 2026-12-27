@@ -4,8 +4,8 @@
 
 | Input | Coverage |
 | --- | --- |
-| AP214 assembly | One root. Explicit rigid placements and repeated nested products. Uniform millimetres tested here. |
-| AP214 solid | One planar `MANIFOLD_SOLID_BREP` shared by four occurrences. The existing solid reader still determines allowed geometry. |
+| AP214 assembly | One root. Explicit rigid placements and repeated nested products. Nested product and mapped placements with millimetre, centimetre and inch contexts. |
+| AP214 solid | Planar block and cylindrical pin, each a shared `MANIFOLD_SOLID_BREP`. The existing solid reader still determines allowed geometry. |
 | Sheet and curve | Standalone [spline exchange](../../docs/nurbs-sheets.md) is separate. No mixed sheet or wire assemblies. |
 | AP203 and AP242 | No assembly fixtures in this set yet. |
 
@@ -21,8 +21,15 @@ product visits or more than 32 expanded solids.
 
 The result is flat imported stock with independent node IDs. Re-export
 preserves world geometry. Original product hierarchy, labels and occurrence
-IDs are not reconstructed. Mixed length contexts and `MAPPED_ITEM` remain
-unsupported.
+IDs are not reconstructed. Each assembly representation must declare one length unit. Scale the
+source datum and solid using the child context and the target using the
+parent context. Mixed contexts outside assemblies remain unsupported.
+
+For `MAPPED_ITEM`, a shared `REPRESENTATION_MAP` names the child representation
+and a source placement in its item list. Each occurrence supplies a target
+placement. The root still requires a product binding. This profile accepts
+explicit `AXIS2_PLACEMENT_3D` frames only. Transformation operators, scaling
+and reflection are outside its scope.
 
 ## Reference geometry
 
@@ -43,6 +50,29 @@ The independent reader checks validity, volume and transformed (4, 2, 1.5)
 centroids on the source and both browser exports. Absolute tolerances are
 1e-6 mm and 1e-6 mm³. A collinear placement must leave the previous export
 byte-identical.
+
+## Inch pins in a metric assembly
+
+`mapped-pins.step` combines an Open CASCADE 7.8 AP214 cylinder export
+(inch coordinates, surface curves off) with a hand-authored metric
+representation and two mapped occurrences. The single source pin has
+radius 0.125 in and length 0.5 in. Its conversion factor is 25.4 mm/in.
+Expect two cylinders of radius 3.175 mm and length 12.7 mm, each with
+analytic volume π × 3.175² × 12.7 ≈ 402.199061534 mm³.
+
+| Direction | Base (mm) | Centroid (mm) |
+| --- | --- | --- |
+| +Z | (20, 10, 5) | (20, 10, 11.35) |
+| +X | (50, 30, 8) | (56.35, 30, 8) |
+
+The browser and independent reader use a zero source origin. The same
+tolerances apply to both fixtures. Assigning inches and millimetres to
+one context must fail without changing the open STEP export. Additional
+native tests cover nested maps, cycles, centimetre product geometry and a
+nonzero source datum. For that last case, the Rust check uses the analytic
+target × inverse(source) result. Open CASCADE 7.8 applied the offset along
+world Z for the rotated pin in a separate experiment, so that variant has
+no independent parity claim.
 
 ## Reproduce from the repository root
 
