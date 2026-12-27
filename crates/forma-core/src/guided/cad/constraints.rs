@@ -234,6 +234,29 @@ pub struct Assembly {
 }
 
 impl Assembly {
+    /// Apply a manual stock revision before solving any feature or mate.
+    pub(crate) fn resize(&mut self, id: &str, axis: &str, mm: f64) -> Result<(), String> {
+        if !self.bodies.is_empty() || !(0.01..=10000.).contains(&mm) {
+            return Err("Expected unsolved stock and 0.01 to 10000 mm".into());
+        }
+        let index = match axis {
+            "width" => 0,
+            "height" => 1,
+            "thickness" => 2,
+            _ => return Err("Expected width, height or thickness".into()),
+        };
+        let part = self
+            .parts
+            .iter_mut()
+            .find(|p| p.id == id)
+            .ok_or("Unknown component")?;
+        if part.dimensions_mm[index] == mm {
+            return Err("Dimension unchanged".into());
+        }
+        part.dimensions_mm[index] = mm;
+        Ok(())
+    }
+
     /// Bind constraints to the accepted graph. Never trust display-only edits.
     pub fn new(run: &Run) -> Result<Self, String> {
         let parts = run.cad_components()?;

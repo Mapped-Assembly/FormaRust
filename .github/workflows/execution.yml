@@ -79,7 +79,9 @@ jobs:
       - name: Verify cut CAD geometry, inertia and offline simulation round trip
         env:
           LD_LIBRARY_PATH: /tmp/forma-mujoco
-        run: python scripts/html/verify_cad.py target/cad-roundtrip
+        run: |
+          python scripts/html/verify_cad.py target/cad-roundtrip
+          python scripts/html/verify_resize.py target/cad-roundtrip/manual
       - uses: actions/upload-artifact@v4
         with:
           name: cad-physics-roundtrip

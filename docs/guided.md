@@ -225,6 +225,41 @@ The [test proxy](../tests/test_guided_constraints.py) changes only the panel's f
 
 The default Python test replays the captured replies and compares STEP bytes. With optional OCP bindings it imports the parts and combined file, checks volumes and feature locations, and fuses each pair independently to measure contact area and detect interpenetration.
 
+### Manually resize a saved face-mated assembly
+
+Use a completed inspection assembly and a **new** output directory. The
+following commands use the saved 100 mm Qwen run from #323. Its exported
+parts and assembly match the existing STEP fixtures byte for byte.
+
+```bash
+bin=target/debug/forma-service
+cad=evidence/guided-constraints
+mkdir -p target/saved175
+cp "$cad"/saved175/{source,frame}.json "$cad"/*.step target/saved175/
+"$bin" guided resize target/saved175/source.json target/saved175 target/wider175 base width 110
+"$bin" guided physics target/wider175/source.json target/wider175 target/machine175
+"$bin" execute target/machine175/machine-package.json target/machine175/task.json
+```
+
+Choose a component ID and a local stock dimension (`width`, `height` or
+`thickness`, in mm). The source still describes the original brief. The
+new `frame.json` records the parent frame digest and ordered edits separately
+from the original model attempts. Keep the frame and STEP files with the
+source. To edit again, use the new directory and its source as inputs.
+To roll back, open the parent directory. No model server is needed.
+
+Rust verifies all input STEP files, replays the feature and mate decisions
+with the changed stock, then reopens the staged export and checks its
+physics package before publishing. A pocket that no longer fits or a lost
+contact can invalidate the edit. The operation does not redesign cuts or
+ask the model to repair them.
+
+With the native and browser builds from the execution workflow, run
+`python scripts/html/verify_resize.py target/resize175` to compare both
+revisions through offline browser checkpoints and native completion.
+Add `--step` in the independent OCP comparison environment to integrate
+the exported solids. See the [measured results](../evidence/guided-constraints/resize175.json).
+
 ## Assemble plates with aligned through-windows
 
 Use the `window-stack` profile for two or more rectangular plates in a single support chain. Start the loopback model described above. The [display-frame brief](../evidence/guided-frame/brief.txt) supplies the outside dimensions and materials. Qwen proposes the parts, supports and common window size. Rust computes the placements, cuts each opening and writes [assembly.step](../evidence/guided-frame/assembly.step) as a multi-solid STEP file.

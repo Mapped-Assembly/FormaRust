@@ -1,0 +1,57 @@
+{
+  "before": {
+    "frame_sha256": "e1575c4f6ad40eab0a8979cf3c046083bf3d2bf545e5f90a5303949d84765220",
+    "source_sha256": "8ff241c1ca034f016c981d9e301911f5b3590fb0603629f765186c3c4e889d7d",
+    "assembly_sha256": "5d1ef6fc98c5c4717f73cc09a51927bc3375c7d1ac8333ec2d76f3b8f2f4654d",
+    "base_volume_mm3": 480000.0,
+    "mass_kg": 1.5969328124999997,
+    "engine_inertia_kg_m2": 0.0022224413217187527,
+    "step_inertia_kg_m2": 0.0022224413217187496,
+    "added_torque_nm": 0.1,
+    "yaw_difference_deg_at_20ms": 0.3599615128304789,
+    "saved_ticks": [
+      1232,
+      1262,
+      1462
+    ],
+    "restored_tick": 1462,
+    "final_tick": 2814,
+    "new_model_calls": 0,
+    "exact_receipts_and_feedback": true,
+    "offline": true,
+    "mujoco": "4.1.0",
+    "chromium": "158.0.8127.0"
+  },
+  "after": {
+    "frame_sha256": "f09c638504896c760aef1b26133d9a728220d7a4d85b5113cf701b5169699c15",
+    "source_sha256": "8ff241c1ca034f016c981d9e301911f5b3590fb0603629f765186c3c4e889d7d",
+    "assembly_sha256": "9a26d678514dc28121c9224c3b635f3cbaf8adacb06c29882fbccb6394df0d6c",
+    "base_volume_mm3": 528000.0,
+    "mass_kg": 1.7265328125,
+    "engine_inertia_kg_m2": 0.0026768363217187525,
+    "step_inertia_kg_m2": 0.00267683632171875,
+    "added_torque_nm": 0.1,
+    "yaw_difference_deg_at_20ms": 0.2988577724577455,
+    "saved_ticks": [
+      1232,
+      1262,
+      1462
+    ],
+    "restored_tick": 1462,
+    "final_tick": 2814,
+    "new_model_calls": 0,
+    "exact_receipts_and_feedback": true,
+    "offline": true,
+    "mujoco": "4.1.0",
+    "chromium": "158.0.8127.0"
+  },
+  "edit": {
+    "axis": "width",
+    "component": "base",
+    "mm": 110.0,
+    "parent_frame_sha256": "e1575c4f6ad40eab0a8979cf3c046083bf3d2bf545e5f90a5303949d84765220"
+  },
+  "parent_unchanged": true,
+  "invalid_edit_rejected": true,
+  "rollback_step_identical": true
+}

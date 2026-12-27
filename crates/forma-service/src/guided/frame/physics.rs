@@ -24,6 +24,18 @@ pub(in crate::guided) fn compile(
     dest: &Path,
     motion: Motion,
 ) -> Result<Value> {
+    let (_, session, bundle) = verified(source, dir, motion)?;
+    let (report, files) = forma_core::guided::studio::package(&session, bundle, motion)?;
+    publish(dest, |tmp| {
+        for (name, contents) in files {
+            fs::write(tmp.join(name), contents)?;
+        }
+        Ok(())
+    })?;
+    Ok(report)
+}
+
+fn verified(source: &Path, dir: &Path, motion: Motion) -> Result<(Run, Session, String)> {
     let path = dir.join("frame.json");
     let turn: Value = serde_json::from_slice(&fs::read(source)?)?;
     let run = Run::restore(&turn)?;
@@ -56,7 +68,42 @@ pub(in crate::guided) fn compile(
     {
         return Err("Assembly STEP mismatch".into());
     }
-    let (report, files) = forma_core::guided::studio::package(&session, bundle, motion)?;
+    Ok((run, session, bundle))
+}
+
+/// Keep the parent immutable and publish only a fully reopened revision.
+pub(in crate::guided) fn resize(args: &[String]) -> Result<()> {
+    let [source, dir, output, id, axis, value] = args else {
+        return Err("Expected guided resize SOURCE.json CAD_DIR NEW_DIR COMPONENT AXIS MM".into());
+    };
+    let (run, parent, _) = verified(Path::new(source), Path::new(dir), Motion::Inspection)?;
+    let mut next = parent.resize(&run, id, axis, value.parse()?)?;
+    publish(Path::new(output), |tmp| {
+        let mut solids = Vec::new();
+        for (i, part) in next.accepted.iter().enumerate() {
+            let name = part["component"]["id"]
+                .as_str()
+                .ok_or("Missing component ID")?;
+            let step = next.frame.step(i)?;
+            fs::write(tmp.join(format!("{:03}-{name}.step", i + 1)), &step)?;
+            next.journal.files.push(digest(step.as_bytes()));
+            solids.push(step);
+        }
+        let bundle = next.frame.assemble(&solids)?;
+        fs::write(tmp.join("assembly.step"), &bundle)?;
+        next.journal.assembly_sha256 = Some(digest(bundle.as_bytes()));
+        next.save(&tmp.join("frame.json"))?;
+        let source = tmp.join("source.json");
+        fs::write(&source, serde_json::to_vec_pretty(&run.turn())?)?;
+        let (_, checked, exported) = verified(&source, tmp, Motion::Inspection)?;
+        forma_core::guided::studio::package(&checked, exported, Motion::Inspection)?;
+        Ok(())
+    })?;
+    println!("{}", next.snapshot()?);
+    Ok(())
+}
+
+fn publish(dest: &Path, write: impl FnOnce(&Path) -> Result<()>) -> Result<()> {
     if dest.try_exists()? {
         return Err("Use a new machine output directory".into());
     }
@@ -66,9 +113,7 @@ pub(in crate::guided) fn compile(
         .unwrap_or(Path::new("."));
     fs::create_dir_all(parent)?;
     let tmp = tempfile::tempdir_in(parent)?;
-    for (name, contents) in files {
-        fs::write(tmp.path().join(name), contents)?;
-    }
+    write(tmp.path())?;
     fs::rename(tmp.path(), dest)?;
-    Ok(report)
+    Ok(())
 }
