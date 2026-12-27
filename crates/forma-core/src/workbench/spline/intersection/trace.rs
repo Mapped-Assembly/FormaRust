@@ -293,7 +293,7 @@ fn gauss() -> impl Iterator<Item = (f64, f64)> {
     .into_iter()
     .flat_map(|(x, w)| [((1. - x) * 0.5, w * 0.5), ((1. + x) * 0.5, w * 0.5)])
 }
-pub(super) fn composite(n: usize) -> impl Iterator<Item = (f64, f64)> {
+pub(in crate::workbench) fn composite(n: usize) -> impl Iterator<Item = (f64, f64)> {
     (0..n).flat_map(move |i| gauss().map(move |(a, b)| ((a + i as f64) / n as f64, b / n as f64)))
 }
 impl Patch {

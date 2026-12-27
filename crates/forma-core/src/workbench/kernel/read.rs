@@ -5,6 +5,7 @@ use std::rc::Rc;
 mod assembly;
 mod curves;
 mod external;
+mod moments;
 mod sheet;
 mod spline;
 
@@ -719,11 +720,13 @@ impl Design {
         if nodes.is_empty() {
             return Err("No manifold STEP solids".into());
         }
-        let doc = json!({"version":1,"motion":"inspection","nodes":nodes}).to_string();
-        if doc.len() > 512_000 {
+        let mut doc = json!({"version":1,"motion":"inspection","nodes":nodes});
+        if doc.to_string().len() > 512_000 {
             return Err("Imported design too large".into());
         }
-        Ok(doc)
+        // Verification is transient. Only nodes enter the editable document.
+        doc["step_properties"] = moments::report(&nodes)?;
+        Ok(doc.to_string())
     }
 }
 

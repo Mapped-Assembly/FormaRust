@@ -79,6 +79,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
     view = viewport($('view'), ink);
   let state,
     blendSource,
+    importProperties,
     selected,
     plan = false,
     tool = '',
@@ -139,6 +140,11 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
   }
   function edit(cmd, preview = false, rev = state?.revision || 0) {
     const result = JSON.parse(doc.edit(rev, JSON.stringify(cmd), preview));
+    // A report describes exactly the committed STEP import, never a later edit.
+    if (!preview) {
+      importProperties = null;
+      $('properties').hidden = true;
+    }
     // Only a rigid move of this terminal fillet guarantees that its entire
     // input history is unchanged. Discard the inspector data on other edits.
     if (!preview && result.patch?.rigid?.id !== blendSource?.fillet) blendSource = null;
@@ -1605,6 +1611,9 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
       fail(e);
     }
   };
+  $('properties').onclick = () => {
+    if (importProperties) save('STEP-properties.json', JSON.stringify(importProperties, null, 2));
+  };
   $('save').onclick = () => save('Workbench.forma.json', JSON.stringify(documentData(), null, 2));
   $('open').onclick = () => $('file').click();
   $('file').onchange = async () => {
@@ -1618,6 +1627,10 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
       const data = JSON.parse(step ? doc.read_step(text) : text);
       if (data.version !== 1) throw Error('Unknown design format');
       if (commit({ op: 'load', nodes: data.nodes }, 0, true)) {
+        if (step && data.step_properties) {
+          importProperties = data.step_properties;
+          $('properties').hidden = false;
+        }
         $('motion').value = data.motion || 'inspection';
         autosave();
       }
