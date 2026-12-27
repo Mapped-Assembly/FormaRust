@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "nodes": [
+    {"id":1,"feature":{"kind":"rectangle","x":0,"y":0,"width":36,"height":6}},
+    {"id":2,"name":"Base","feature":{"kind":"extrude","profile":1,"height":2}},
+    {"id":3,"name":"Carriage","feature":{"kind":"extrude","profile":1,"height":2},"pose":{"z":6}},
+    {"id":4,"feature":{"kind":"rectangle","x":0,"y":0,"width":14,"height":3}},
+    {"id":5,"name":"Left arm","feature":{"kind":"extrude","profile":4,"height":2},"pose":{"x":-21,"z":9}},
+    {"id":6,"name":"Right arm","feature":{"kind":"extrude","profile":4,"height":2},"pose":{"x":21,"z":9}},
+    {"id":7,"feature":{"kind":"assembly","grounded":[2],"constraints":[
+      {"source":"lift","kind":"prismatic","a":2,"b":3,"limits":[4,12],"drive":8},
+      {"source":"left","kind":"revolute","a":3,"b":5,"p":[-15,0,3],"q":[6,0,0],"limits":[-60,30],"drive":-30},
+      {"source":"right","kind":"revolute","a":3,"b":6,"p":[15,0,3],"q":[-6,0,0],"limits":[-30,60],"drive":45},
+      {"source":"extra-guide","kind":"parallel","a":2,"b":5}
+    ]}}
+  ]
+}

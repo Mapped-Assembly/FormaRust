@@ -1332,3 +1332,164 @@ fn assembly180_shaft() {
     let shifted = moved.bodies.iter().find(|b| b.id == 10).unwrap();
     assert!(norm(sub(centre(shifted.bounds), [0.96, 0.72, 1.6])) < 1e-6);
 }
+
+#[test]
+fn assembly180_fork() {
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../../../../fixtures/assembly180/fork.forma.json"
+    ))
+    .unwrap();
+    let mut nodes = fixture["nodes"].clone();
+    let check = |nodes: &Value, targets: [f64; 3], dof| {
+        let s = scene(nodes.clone()).unwrap();
+        let r = json!(s.solver);
+        assert_eq!(r["dof"], json!(dof), "{r}");
+        assert!(s.clashes.is_empty());
+        let mates = r["mates"].as_array().unwrap();
+        for m in mates {
+            assert_eq!(m["redundant"], m["source"] == "extra-guide", "{r}");
+        }
+        for (name, x) in ["lift", "left", "right"].into_iter().zip(targets) {
+            let m = mates.iter().find(|m| m["source"] == name).unwrap();
+            close(m["coordinate"].as_f64().unwrap(), x);
+        }
+        for (id, side, angle) in [(5, -1., targets[1]), (6, 1., targets[2])] {
+            let arm = s.bodies.iter().find(|b| b.id == id).unwrap();
+            let (sin, cos) = angle.to_radians().sin_cos();
+            assert!(
+                norm(sub(
+                    centre(arm.bounds),
+                    [side * (15. + 6. * cos), side * 6. * sin, 4. + targets[0]]
+                )) < 1e-5
+            );
+            assert!(norm(sub(arm.frame[0], [cos, sin, 0.])) < 1e-7);
+        }
+    };
+    for targets in [
+        [8., -30., 45.],
+        [4., -60., -30.],
+        [12., 30., 60.],
+        [7., 0., 0.],
+    ] {
+        for (i, x) in targets.iter().enumerate() {
+            nodes[6]["feature"]["constraints"][i]["drive"] = json!(x);
+        }
+        check(&nodes, targets, 0);
+        let mut reversed = nodes.clone();
+        reversed[6]["feature"]["constraints"]
+            .as_array_mut()
+            .unwrap()
+            .reverse();
+        check(&reversed, targets, 0);
+    }
+    let mut bad = nodes.clone();
+    bad[6]["feature"]["constraints"][3]["limits"] = json!([0, 1]);
+    assert!(scene(bad).is_err());
+    for (index, limits) in [
+        (0, json!([9, 4])),
+        (1, json!([-181, 30])),
+        (2, json!([1, 30])),
+    ] {
+        let mut bad = nodes.clone();
+        bad[6]["feature"]["constraints"][index]["limits"] = limits;
+        assert!(scene(bad).is_err());
+    }
+    for i in 0..3 {
+        nodes[6]["feature"]["constraints"][i]
+            .as_object_mut()
+            .unwrap()
+            .remove("drive");
+    }
+    check(&nodes, [6., 0., 0.], 3);
+    nodes[6]["feature"]["constraints"]
+        .as_array_mut()
+        .unwrap()
+        .pop();
+    check(&nodes, [6., 0., 0.], 3);
+    nodes[6]["feature"]["constraints"][0]["limits"] = json!([4, 6]);
+    check(&nodes, [6., 0., 0.], 3);
+    nodes[6]["feature"]["constraints"][0]["limits"] = json!([6, 6]);
+    check(&nodes, [6., 0., 0.], 2);
+}
+
+#[test]
+fn assembly180_free_joints_recover_and_failed_drives_roll_back() {
+    let mut nodes = json!([
+        {"id":1,"feature":{"kind":"rectangle","x":0,"y":0,"width":6,"height":2}},
+        {"id":2,"feature":{"kind":"extrude","profile":1,"height":2}},
+        {"id":3,"feature":{"kind":"extrude","profile":1,"height":2},"pose":{"z":15}},
+        {"id":4,"feature":{"kind":"assembly","grounded":[2],"constraints":[
+            {"source":"axis","kind":"prismatic","a":2,"b":3,"limits":[4,10]}
+        ]}}
+    ]);
+    let mut doc = Design::default();
+    for (kind, z, yaw, expected, bad) in [
+        ("prismatic", 15, 0, 10., 11.),
+        ("prismatic", 2, 0, 4., 3.),
+        ("revolute", 5, -75, -30., -31.),
+        ("revolute", 5, 70, 30., 31.),
+        ("revolute", 5, 179, 30., 31.),
+    ] {
+        nodes[2]["pose"] = json!({"z":z,"yaw":yaw});
+        nodes[3]["feature"]["constraints"][0] = if kind == "prismatic" {
+            json!({"source":"axis","kind":kind,"a":2,"b":3,"limits":[4,10]})
+        } else {
+            json!({"source":"axis","kind":kind,"a":2,"b":3,"p":[0,0,5],"limits":[-30,30]})
+        };
+        let reply = doc
+            .edit(
+                doc.revision,
+                &json!({"op":"load","nodes":nodes}).to_string(),
+                false,
+            )
+            .unwrap();
+        let r = serde_json::from_str::<Value>(&reply).unwrap()["scene"]["solver"].clone();
+        assert_eq!(r["dof"], 1);
+        close(r["mates"][0]["coordinate"].as_f64().unwrap(), expected);
+        let step = doc.step().unwrap();
+        let rev = doc.revision;
+        let mut graph = nodes[3]["feature"]["constraints"].clone();
+        graph[0]["drive"] = json!(bad);
+        let cmd = json!({"op":"solve","id":4,"grounded":[2],"constraints":graph});
+        for preview in [true, false] {
+            assert!(doc
+                .edit(rev, &cmd.to_string(), preview)
+                .unwrap_err()
+                .contains("axis"));
+        }
+        assert_eq!(doc.revision, rev);
+        assert_eq!(doc.step().unwrap(), step);
+    }
+}
+
+#[test]
+fn assembly180_local_axis_and_duplicate_joint() {
+    // Both local Z axes point along world X. Twist rotates world Y toward Z.
+    let mut nodes = json!([
+        {"id":1,"feature":{"kind":"rectangle","x":0,"y":0,"width":6,"height":2}},
+        {"id":2,"feature":{"kind":"extrude","profile":1,"height":2},"pose":{"pitch":90}},
+        {"id":3,"feature":{"kind":"extrude","profile":1,"height":2},"pose":{"pitch":90,"x":5}},
+        {"id":4,"feature":{"kind":"assembly","grounded":[2],"constraints":[
+            {"source":"pin","kind":"revolute","a":2,"b":3,"p":[0,0,5],"limits":[-80,10],"drive":-45},
+            {"source":"spare","kind":"revolute","a":2,"b":3,"p":[0,0,5]}
+        ]}}
+    ]);
+    for _ in 0..2 {
+        let s = scene(nodes.clone()).unwrap();
+        let r = json!(s.solver);
+        assert_eq!(r["dof"], 0);
+        for m in r["mates"].as_array().unwrap() {
+            assert_eq!(m["redundant"], m["source"] == "spare");
+        }
+        let h = std::f64::consts::FRAC_1_SQRT_2;
+        assert!(norm(sub(s.bodies[1].frame[1], [0., h, -h])) < 1e-7);
+        nodes[3]["feature"]["constraints"]
+            .as_array_mut()
+            .unwrap()
+            .reverse();
+    }
+    // This mate adds no independent equality rows but its stop still matters.
+    nodes[3]["feature"]["constraints"][1]["limits"] = json!([0, 20]);
+    let error = scene(nodes).err().unwrap();
+    assert!(error.contains("pin") && error.contains("spare"), "{error}");
+}

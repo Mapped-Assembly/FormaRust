@@ -358,7 +358,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
             report.iterations +
             ' iterations · ' +
             report.max_mm.toExponential(2) +
-            ' mm residual',
+            ' mm residual · ' + report.mates.filter(m => m.redundant).length + ' locally redundant',
         );
         el.id = 'wb-residual';
         el.dataset.report = JSON.stringify(report);
@@ -366,6 +366,9 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
       const group = element('div', pad);
       function graph() {
         group.replaceChildren();
+        for (const key of Object.keys(dimensions)) {
+          if (key.startsWith('feature_constraints_')) delete dimensions[key];
+        }
         const changed = () => {
           pad.dataset.dirty = '1';
           graph();
@@ -406,7 +409,40 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
               ' mm · ' + mate.max_angular_error.toExponential(2) + ' angular');
           const prefix = '/feature/constraints/' + i;
           for (const k of ['kind', 'a', 'b']) field(box, c, k, prefix);
-          box.querySelector('select').addEventListener('change', changed);
+          box.querySelector('select').addEventListener('change', () => {
+            delete c.drive;
+            delete c.limits;
+            changed();
+          });
+          if (mate?.redundant && !pad.dataset.dirty)
+            element('small', box, 'Locally redundant · adds no independent motion constraint');
+          if (['revolute', 'prismatic'].includes(c.kind)) {
+            const hinge = c.kind === 'revolute';
+            const unit = hinge ? '°' : ' mm';
+            if (mate && !pad.dataset.dirty)
+              element('small', box, 'Solved position · ' + round(mate.coordinate) + unit);
+            const toggle = (key, caption, initial) => {
+              const input = element('input', element('label', box, caption));
+              input.type = 'checkbox';
+              input.checked = c[key] != null;
+              input.onchange = () => {
+                if (input.checked) c[key] = initial;
+                else delete c[key];
+                changed();
+                group.querySelector('[data-mate="' + i + '"]').open = true;
+              };
+            };
+            box.dataset.mate = i;
+            toggle('limits', 'Limit travel', hinge ? [-90, 90] : [-50, 50]);
+            if (c.limits) {
+              field(box, c.limits, '0', prefix + '/limits', 'Minimum' + unit);
+              field(box, c.limits, '1', prefix + '/limits', 'Maximum' + unit);
+            }
+            const position = mate?.coordinate ?? 0;
+            toggle('drive', 'Drive joint', c.limits
+              ? Math.min(c.limits[1], Math.max(c.limits[0], position)) : position);
+            if (c.drive != null) field(box, c, 'drive', prefix, 'Target' + unit);
+          }
           if (['angle', 'distance', 'plane'].includes(c.kind))
             field(box, c, 'value', prefix, c.kind === 'angle' ? 'Angle °' : 'Distance mm');
           for (const [k, name] of [

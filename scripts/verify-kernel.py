@@ -419,6 +419,44 @@ def exercise(p: Page, out: Path, assembly_only: bool = False) -> dict[str, Any]:
         shaft_results.append(dict(offset_mm=offset, solver=report, solids=solids))
     exchange_results['shaft180'] = shaft_results
 
+    p.set_input_files('#wb-file', shaft_file.with_name('fork.forma.json'))
+    expect(p.locator('#wb-tree button')).to_have_count(7)
+    residual = p.locator('#wb-residual')
+    expect(residual).to_contain_text('1 locally redundant')
+    fork_results = []
+    for lift, left, right in [(8, -30, 45), (4, -60, -30), (12, 30, 60)]:
+        for index, target in enumerate((lift, left, right)):
+            box = p.locator(f'[data-mate="{index}"]')
+            if box.get_attribute('open') is None:
+                box.locator('summary').first.click()
+            p.fill(f'[data-field="/feature/constraints/{index}/drive"]', str(target))
+        click('apply')
+        assert not p.locator('#wb-status.bad').count(), p.inner_text('#wb-status')
+        report = json.loads(residual.get_attribute('data-report') or '{}')
+        assert report['rank'] == 18 and report['dof'] == 0, report
+        assert [m['source'] for m in report['mates'] if m['redundant']] == ['extra-guide']
+        assert report['max_mm'] <= 1e-6 and report['max_angular_error'] <= 1e-8
+        solids = measure(f'fork-{lift}.step', 4)
+        centers = [(0, 0, 1), (0, 0, lift+1)]
+        for side, degrees in ((-1, left), (1, right)):
+            angle = math.radians(degrees)
+            centers.append((side*(15+6*math.cos(angle)), side*6*math.sin(angle), lift+4))
+        for point in centers:
+            assert min(math.dist(point, center) for _, center in solids) < 1e-5, solids
+        fork_results.append(dict(targets=[lift, left, right], solver=report, solids=solids))
+    p.fill('[data-field="/feature/constraints/0/drive"]', '13')
+    click('apply')
+    expect(p.locator('#wb-status.bad')).to_contain_text('lift')
+    assert download('step', 'fork-retained.step').read_bytes() == (out/'fork-12.step').read_bytes()
+    for index in range(3):
+        box = p.locator(f'[data-mate="{index}"]')
+        if box.get_attribute('open') is None:
+            box.locator('summary').first.click()
+        box.get_by_label('Drive joint').click()
+    click('apply')
+    expect(residual).to_contain_text('3 DOF')
+    exchange_results['fork180'] = dict(poses=fork_results, rollback=True, free_dof=3)
+
     click('linkage')
     expect(p.locator('#wb-residual')).to_contain_text('0 DOF')
     p.screenshot(path=out/'Four-Bar.png')
