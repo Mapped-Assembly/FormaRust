@@ -27,7 +27,7 @@ class ConstraintTest(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         out = Path(tmp.name)
-        source = SAMPLE / "source.json"
+        source = Path(os.environ.get("FORMA_CONSTRAINT_SOURCE", SAMPLE / "source.json"))
         before = source.read_bytes()
         calls: list[dict[str, Any]] = []
         dispatches: list[list[dict[str, Any]]] = []

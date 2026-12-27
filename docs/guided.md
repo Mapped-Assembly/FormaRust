@@ -172,7 +172,7 @@ The recorded run used Qwen2.5 1.5B Instruct Q4_K_M on CPU. Qwen identified a bas
 
 - A proposal supplies `features` and a `mates` object keyed by every declared direct support. Rust rejects unknown keys and any missing or extra support. The single root has an empty mate set.
 - Up to five separate interior rectangular cuts start on the local +Z face. Each has `kind` (`through` or `pocket`), `width_mm`, `height_mm` and optional `offset_mm` from the face center in local XY. Only a pocket takes `depth_mm`. It must leave a floor. All cuts must leave material at the edges.
-- A mate specifies `parent_face`, optional `child_face` (default bottom), optional `offset_mm` from the parent face center and optional `roll_deg` (signed degrees about the outward parent normal). Legacy `quarter_turns` (0–3) remains valid. Supplying both is an error. The local faces are right/left (±X), back/front (±Y) and top/bottom (±Z). The first offset axis follows local +X except on left/right faces where it follows +Y. The second is the outward normal crossed with the first. For exterior openings the default leaves the cut facing away from its support.
+- A mate specifies `parent_face`, optional `child_face` (default bottom), optional `offset_mm` from the parent face center and optional `roll_deg` (signed degrees about the outward parent normal). The model receives only `roll_deg` for rotation. Rust still accepts legacy `quarter_turns` (0–3) on input and rejects a mate containing both fields, even when both are zero. The local faces are right/left (±X), back/front (±Y) and top/bottom (±Z). The first offset axis follows local +X except on left/right faces where it follows +Y. The second is the outward normal crossed with the first. For exterior openings the default leaves the cut facing away from its support.
 - Rust aligns opposed face normals, solves the anchor translation and tries allowed rotations about the normal. Poses compose through the parent axes. The chosen rotation must satisfy every support at once. Material remaining after cuts determines actual contact and collision checks against all placed components. Coordinates and signed volume are checked before acceptance.
 
 For example, `{"mates":{"base":{"parent_face":"right","roll_deg":-10.25}},"features":[]}` mounts solid stock on the right side of the base. Rust converts the face anchors and directions into Workbench revolute constraints on one pending child with grounded supports. A roll drives that coordinate. Other supports can determine it without a drive. The graph fit uses continuous rotations. Material tests clip actual face patches and check oriented cells on separating axes.
@@ -189,6 +189,37 @@ python3 tests/test_guided_constraints.py -v
 FORMA_TEST_LLAMA_PORT=18082 FORMA_CONSTRAINT_EVIDENCE=target/live-constraints \
   python3 tests/test_guided_constraints.py ConstraintTest.test_branch_retry
 ```
+
+The live test uses the pinned source journal by default. To test the full brief
+with fresh model responses, run the following with the local server above and
+a new output directory. Set `FORMA_CONSTRAINT_SOURCE` to the new guided journal
+so the recovery test exercises the same design.
+
+```bash
+out=target/housing-live
+mkdir -p "$out"
+target/debug/forma-service guided start "$out/source.json" "$(cat evidence/guided-constraints/brief.txt)" 4
+target/debug/forma-service guided run "$out/source.json" 18082 qwen-local 90
+FORMA_TEST_LLAMA_PORT=18082 FORMA_CONSTRAINT_SOURCE="$out/source.json" \
+  FORMA_CONSTRAINT_EVIDENCE="$out" python3 tests/test_guided_constraints.py ConstraintTest.test_branch_retry
+```
+
+The [#175 recovery runs](../evidence/guided-constraints/rotation175.json)
+used the pinned Qwen model with the original brief and a second fresh brief
+changing only the aluminum base width from 100 to 110 mm. Both runs retried
+only the panel after the injected fault. To repeat the motion check for each
+output directory, use the MuJoCo-enabled service and browser build from
+the execution workflow and run the following command.
+
+```bash
+python3 scripts/html/verify_cad.py "$out/proof" --source "$out/source.json" --parts "$out"
+```
+
+The extra 48,000 mm³ added 129.6 g. At 20 ms, adding 0.1 N·m changed yaw
+by 0.359962° on the original housing and 0.298858° on the wider one.
+The rotary fixture scales controller gains with inertia. Each offline browser
+handoff returned to native at tick 1462 and finished at tick 2814 with the
+same receipts and feedback as its uninterrupted native control.
 
 The [test proxy](../tests/test_guided_constraints.py) changes only the panel's first mate offset to 999 mm, leaving the [raw response](../evidence/guided-constraints/requests.json) available for inspection. Rust [rejects the missing contact](../evidence/guided-constraints/failed.json). A fresh process requests just the panel with the failure reason. The already accepted lid and base retain their STEP files. The [dispatch log](../evidence/guided-constraints/dispatches.json) also shows the subsequent cover and the final idle restart. Deleting one export triggers a local repair without inference.
 
