@@ -233,7 +233,7 @@ pub(crate) use planar::workbench;
 
 mod analytic;
 pub(crate) use analytic::emit as emit_stock;
-pub(crate) use analytic::knots;
+pub(crate) use analytic::{knots, stock_measures};
 pub(crate) use planar::mixed;
 
 /// Verify incidence and count connected material shells before committing edits.

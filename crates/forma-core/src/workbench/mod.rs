@@ -4,6 +4,7 @@ mod detail;
 mod drag;
 mod finish;
 pub(crate) mod flow;
+pub mod inspection;
 pub(crate) mod kernel;
 mod machine;
 mod mesh;

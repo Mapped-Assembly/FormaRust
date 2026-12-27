@@ -13,7 +13,7 @@ import re
 import struct
 import subprocess
 import sys
-from tempfile import TemporaryDirectory
+from tempfile import TemporaryDirectory, mkdtemp
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -207,8 +207,103 @@ def build() -> dict[str, Path]:
             for item in map(json.loads, records.splitlines()) if item.get("executable")}
 
 
+INSPECTION = ["import_step", "import_stl", "kernel.get_topology", "kernel.select_subshapes",
+              "local_authoring.reimport_compound", "validation.inspect_step",
+              "cad_adapter.inspect_single_step_body"]
+
+
+def inspection_probe(bins: dict[str, Path]) -> Record:
+    """Exercise installed inspection interfaces with independent STEP and mesh controls."""
+    with TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        request = root / "request.json"
+
+        def inspect(data: bytes, reject: str = "", **params: Any) -> Record:
+            """Check exact source binding and fail closed on rejected input."""
+            options = {"format": "step", "sha256": digest(data), **params}
+            request.write_text(json.dumps(options), encoding="utf-8")
+            job = subprocess.run([bins["forma-service"], "inspect-cad", request], input=data,
+                                 cwd=root, capture_output=True, timeout=30)
+            if reject:
+                require(job.returncode != 0 and not job.stdout and reject in job.stderr.decode(),
+                        f"Expected {reject}: {job.stderr[:200]}")
+                return {}
+            require(job.returncode == 0, job.stderr.decode())
+            report = json.loads(job.stdout)
+            require(report["sha256"] == digest(data), "Lost source pin")
+            return report
+
+        def export(*boxes: tuple[int, int], notch: bool = False) -> bytes:
+            """Author one or more boxes with a known analytic envelope."""
+            stage = Path(mkdtemp(dir=root))
+            spec = {"schema_id": "forma.solid-asset/1", "operations": [
+                {"shape": "box", "size": {"x_mm": width, "y_mm": 4, "z_mm": 2},
+                 "center": {"x_mm": x}} for width, x in boxes]}
+            if notch:
+                spec["operations"].append({"shape": "box", "operation": "cut",
+                                           "size": {"x_mm": 1, "y_mm": 2, "z_mm": 4},
+                                           "center": {"y_mm": 2}})
+            subprocess.run([bins["forma-solid"]], cwd=stage, input=json.dumps(spec).encode(),
+                           check=True, capture_output=True, timeout=30)
+            return (stage / "model.step").read_bytes()
+
+        folder = ROOT / "fixtures/step179"
+        assembly = (folder / "ap203.step").read_bytes()
+        path = "root/child/1/child/0/solid/0"
+        placed = inspect(assembly, bind=path)
+        require(len(placed["solids"]) == 4 and placed["binding"]["solid"]["path"] == path and
+                placed["binding"]["sha256"] == digest(assembly), "Occurrence binding")
+        ref = json.loads((folder / "moments.json").read_bytes())["ap203.step"]
+        for solid, expected in zip(sorted(placed["solids"], key=lambda s: s["centroid_mm"][0]), ref, strict=True):
+            require(math.dist(solid["centroid_mm"], expected["centroid_mm"]) < 1e-6 and
+                    abs(solid["volume_mm3"] - expected["volume_mm3"]) < 1e-6, "Placed inch solid")
+        inspect(assembly, "exactly one", bind="single")
+        inspect(assembly, "exactly one", bind="root/solid/999")
+        inspect(assembly, "digest mismatch", sha256="0" * 64)
+        inspect(assembly.replace(b"CLOSED_SHELL", b"OPEN_SHELL"), "STEP")
+
+        compound = inspect(export((6, 0), (2, 10)), bounds_mm=[[-3, -2, -1], [11, 2, 1]])
+        bodies = sorted(compound["solids"], key=lambda s: s["centroid_mm"][0])
+        require(math.dist([s["volume_mm3"] for s in bodies], [48, 16]) < 1e-6 and
+                [s["bounds_mm"] for s in bodies] == [[[-3,-2,-1],[3,2,1]], [[9,-2,-1],[11,2,1]]],
+                "Disconnected compound reimport")
+        box = export((6, 0))
+        inspect(box, "envelope mismatch", bounds_mm=[[0,0,0],[6,4,2]])
+        inspect(box.replace(b"GLOBAL_UNIT_ASSIGNED_CONTEXT((#9,", b"GLOBAL_UNIT_ASSIGNED_CONTEXT((#9,#9,"),
+                "Ambiguous STEP length units")
+        graph = inspect(box, topology=True)["topology"]
+        faces, edges = graph["faces"], graph["edges"]
+        require(len(faces) == 6 and len(edges) == 12 and
+                all(len(ids) == 4 and all(face in edges[e] for e in ids) for face, ids in faces.items()),
+                "Invalid adjacency")
+        resized = export((8, 0))
+        for key in (next(iter(edges)), next(iter(faces))):
+            changed = inspect(resized, select=key)["topology"]
+            require(changed["selected"] == key and changed["faces"] == faces and changed["edges"] == edges,
+                    "Unstable prism reference")
+        inspect(export((6, 0), notch=True), "Ambiguous or split face", select=next(iter(faces)))
+        inspect(box, "Missing subshape", select="face/deleted")
+        inspect(box, "Missing subshape", select="")
+        inspect(assembly, "exactly one", topology=True)
+
+        mesh = bytes(80) + struct.pack("<I12fH", 1, 0,0,1, 0,0,0, 1,0,0, 0,1,0, 0)
+        stl = {"format": "binary_stl", "unit": "inch"}
+        triangles = inspect(mesh, **stl)
+        require(triangles["kind"] == "triangle_mesh" and triangles["triangle_count"] == 1 and
+                triangles["triangles_mm"] == [[[0,0,0],[25.4,0,0],[0,25.4,0]]], "STL scale or winding")
+        inspect(mesh, "Unknown STL unit", format="binary_stl", unit="unspecified")
+        inspect(mesh[:96] + struct.pack("<f", math.nan) + mesh[100:], "Nonfinite", **stl)
+        inspect(mesh[:-1], "length", **stl)
+        inspect(mesh[:96] + bytes(38), "area", **stl)
+        inspect(mesh[:92] + struct.pack("<f", -1) + mesh[96:], "winding", **stl)
+        return {"ap203": placed, "compound": compound, "topology": graph, "mesh": triangles,
+                "rejections_verified": True}
+
+
 def probe(bins: dict[str, Path], case: Record, table: bytes) -> Record:
     """Use fresh staging and compare the receipt to analytic expectations."""
+    if case.get("service") == "inspection":
+        return inspection_probe(bins)
     if case.get("service") == "plate_publication":
         env = dict(os.environ, FORMA_SERVICE_BIN=str(bins["forma-service"]),
                    PYTHONPATH=str(ROOT / "python"))
@@ -264,6 +359,7 @@ def audit(folder: Path | None, strict: bool) -> Record:
     pin = sources["pins"]["OpenForma"]
     require(digest(table.replace(b"\r\n", b"\n")) == pin["files"]["tests/assets/fixtures/table.json"], "Table fixture drift")
     require(digest((DATA / "cases.json").read_text(encoding="utf-8").encode()) == sources["case_sha256"], "Case drift")
+    cases["inspection"] = {"service": "inspection", "proves": INSPECTION}
     check_operations(sources, operations, cases)
     decisions = dispositions(operations, load("dispositions.json"))
     require(pin["commit"] in (ROOT / ".github/workflows/cad-migration.yml").read_text(encoding="utf-8"),

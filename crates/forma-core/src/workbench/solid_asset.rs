@@ -165,13 +165,15 @@ pub fn author(input: &[u8]) -> R<SolidAsset> {
         .shape
         .as_ref()
         .ok_or("Expected an analytic sectional solid")?;
-    let count = crate::guided::cad::step::validate_section(shape)?;
+    let measures = crate::guided::cad::step::stock_measures(shape)?;
+    let count = measures.len();
     let volume = shape.volume();
     if count == 0 || !volume.is_finite() || volume <= 0. {
         return Err("Expected positive-volume solid geometry".into());
     }
     let step = crate::guided::cad::step::mixed(&[(body.id, &body.mesh, Some(shape), None, None)])?;
     let [lo, hi] = section_bounds(shape);
+    inspection::verify_export(&step, &measures, volume, [lo, hi])?;
     let receipt = json!({
         "schema_id": "forma.solid-result/1",
         "kernel_version": env!("CARGO_PKG_VERSION"),

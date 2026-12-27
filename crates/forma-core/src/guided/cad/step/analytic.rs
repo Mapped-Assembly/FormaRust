@@ -220,6 +220,25 @@ pub(crate) fn emit(
     id: u32,
     patch: Option<&Skin>,
 ) -> Result<Vec<String>, String> {
+    emit_checked(file, shape, id, patch, None)
+}
+
+/// Collect cap flux and section endpoints independently of the STEP reader.
+/// Only for axis-aligned stock whose arcs are split at quadrant boundaries.
+pub(crate) fn stock_measures(shape: &Shape) -> Result<Vec<(f64, [Point; 2])>, String> {
+    let mut measures = Vec::new();
+    emit_checked(&mut header("validate"), shape, 0, None, Some(&mut measures))?;
+    Ok(measures)
+}
+
+fn emit_checked(
+    file: &mut File,
+    shape: &Shape,
+    id: u32,
+    patch: Option<&Skin>,
+    mut measures: Option<&mut Vec<(f64, [Point; 2])>>,
+) -> Result<Vec<String>, String> {
+    let mut corners = BTreeMap::new();
     if let Some(Skin::Blend(shell)) = patch {
         return blend::emit(file, shape, id, shell);
     }
@@ -281,6 +300,12 @@ pub(crate) fn emit(
                 let bow = flow.map_or([0.; 3], |f| f.bows[i]);
                 s.adj.push(vec![]);
                 let at = |p: Point, z| [p[0], p[1], z];
+                if measures.is_some() {
+                    corners.insert(
+                        s.faces.len(),
+                        [shape.world(at(e.a, lo)), shape.world(at(e.a, hi))],
+                    );
+                }
                 let a = at(e.a, lo);
                 let b = at(e.b, lo);
                 let d = if let Some(p) = graph {
@@ -380,6 +405,7 @@ pub(crate) fn emit(
     let mut outer = vec![];
     let mut voids = vec![];
     let mut seen = BTreeSet::new();
+    let mut cavity = 0.;
     for i in 0..s.faces.len() {
         if seen.contains(&i) {
             continue;
@@ -409,6 +435,21 @@ pub(crate) fn emit(
             }
             volume < 0.
         };
+        if let Some(stats) = measures.as_mut() {
+            if inner {
+                cavity += volume;
+            } else {
+                let mut lo = [f64::INFINITY; 3];
+                let mut hi = [f64::NEG_INFINITY; 3];
+                for p in faces.iter().filter_map(|i| corners.get(i)).flatten() {
+                    for k in 0..3 {
+                        lo[k] = lo[k].min(p[k]);
+                        hi[k] = hi[k].max(p[k]);
+                    }
+                }
+                stats.push((volume, [lo, hi]));
+            }
+        }
         let items = faces
             .iter()
             .map(|&j| s.faces[j].emit(s.file, inner))
@@ -434,6 +475,9 @@ pub(crate) fn emit(
     }
     if outer.len() != 1 {
         return Err("Separate disconnected bodies before exporting enclosed voids".into());
+    }
+    if let Some(stats) = measures {
+        stats[0].0 += cavity;
     }
     Ok(vec![file.add(format!(
         "BREP_WITH_VOIDS('Part {id}',{},({}))",
