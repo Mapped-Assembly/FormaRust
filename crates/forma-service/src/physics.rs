@@ -1,5 +1,6 @@
 //! Native MuJoCo ABI binding. All task decisions use forma-core::execution.
 pub mod asset_slide;
+pub mod cad_machine;
 mod checkpoint;
 mod portable;
 pub use portable::job;

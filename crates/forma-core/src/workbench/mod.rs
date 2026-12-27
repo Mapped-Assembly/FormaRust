@@ -13,6 +13,7 @@ mod reconstruct;
 pub mod solid_asset;
 mod solver;
 pub use solver::assembly::assembly_transaction;
+pub use solver::assembly::machine::compile_machine;
 pub(crate) use solver::{fit_faces, FaceMate};
 pub(crate) mod spatial;
 pub(crate) mod spline;

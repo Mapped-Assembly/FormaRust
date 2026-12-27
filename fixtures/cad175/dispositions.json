@@ -1,12 +1,5 @@
 {
   "native_required": {
-    "physics": {
-      "cad_mujoco.convexity": "Compare source and hull volume at the legacy tolerance. Reject a concave part whose cavity the hull fills.",
-      "cad_mujoco.interference": "Check neutral-pose common volume on placed solids including welded pairs. Distinguish contact from penetration.",
-      "cad_mujoco.mesh_collision": "Generate dimensioned collision geometry from validated bodies and verify contact against known clearances. Reject unverified preview meshes.",
-      "cad_mujoco.joint_frames": "Map parent and child frames, units, axis sign, limits and actuator bindings. Compare driven poses and stops.",
-      "cad_mujoco.build_package": "Build a digest-pinned machine from imported occurrences and drives. Reopen and compare mass, inertia, contacts and measured motion."
-    },
     "features": {
       "create_sketch": "Translate sketch planes, loops and constraints. Edit a dimension and check dependent references.",
       "extrude": "Map the profile, direction and signed extent. Check holes and volume after a sketch edit.",
