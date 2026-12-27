@@ -4,6 +4,7 @@ import json
 import math
 import os
 from pathlib import Path
+from time import monotonic, sleep
 from typing import Any
 
 from OCP.BRepAdaptor import BRepAdaptor_Surface
@@ -93,13 +94,21 @@ def exercise(p: Page, out: Path, assembly_only: bool = False) -> dict[str, Any]:
         """Press a workbench button."""
         p.click('#wb-' + name)
 
+    next_download = 0.0
+
     def download(name: str, filename: str) -> Path:
         """Save an actual UI download."""
+        nonlocal next_download
+        # As in verify-blends.py, keep Chromium below ten downloads per second.
+        delay = next_download - monotonic()
+        if delay > 0:
+            sleep(delay)
         path = out / filename
         with p.expect_download() as dl:
             click(name)
             assert not p.locator('#wb-status.bad').count(), p.inner_text('#wb-status')
         dl.value.save_as(path)
+        next_download = monotonic() + 0.11
         return path
 
     def load(path: Path, count: int = 1) -> None:
