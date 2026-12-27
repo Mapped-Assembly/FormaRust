@@ -1,6 +1,7 @@
 //! Simultaneous rigid placement with six unknowns per moving part.
 //! The starting pose chooses the local solution branch for free mechanisms.
 use super::*;
+mod motion;
 mod reference;
 use reference::Reference;
 
@@ -48,7 +49,7 @@ pub(super) struct Constraint {
     #[serde(default)]
     value: f64,
 }
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Serialize)]
 struct Frame {
     p: P,
     r: [P; 3],
@@ -221,6 +222,9 @@ struct MateResidual {
 }
 #[derive(Serialize)]
 pub(super) struct Report {
+    #[serde(skip)]
+    resolved: Vec<Constraint>,
+    frames: BTreeMap<Id, Frame>,
     mates: Vec<MateResidual>,
     dof: usize,
     rank: usize,
@@ -532,6 +536,8 @@ pub(super) fn solve(bodies: &mut [Body], grounded: &[Id], c: &[Constraint]) -> R
         *peak = peak.max(row.value.abs());
     }
     Ok(Report {
+        resolved,
+        frames: f,
         mates,
         rank,
         dof: ids.len() * 6 - rank,

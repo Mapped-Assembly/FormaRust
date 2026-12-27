@@ -1610,3 +1610,51 @@ fn assembly180_rotated_datum_keeps_authored_points() {
         assert_eq!(json!(scene.solver)["dof"], 0);
     }
 }
+
+#[test]
+fn assembly180_motion_rejects_unsupported_graphs() {
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../../../../fixtures/assembly180/fork.forma.json"
+    ))
+    .unwrap();
+    let mut doc = Design::default();
+    let load = |doc: &mut Design, nodes: &Value| {
+        doc.edit(
+            doc.revision,
+            &json!({"op":"load","nodes":nodes}).to_string(),
+            false,
+        )
+        .unwrap();
+    };
+    let mut nodes = fixture["nodes"].clone();
+    load(&mut doc, &nodes);
+    let home = doc.step().unwrap();
+    let model: Value = serde_json::from_str(&doc.joint_model().unwrap()).unwrap();
+    assert_eq!(model["joints"].as_array().unwrap().len(), 3);
+    assert_eq!(doc.step().unwrap(), home);
+    nodes[6]["feature"]["constraints"][0]["drive"] = json!(null);
+    load(&mut doc, &nodes);
+    assert!(doc
+        .joint_model()
+        .unwrap_err()
+        .contains("requires limits and a drive"));
+    let mut nodes = fixture["nodes"].clone();
+    let mut duplicate = nodes[6]["feature"]["constraints"][1].clone();
+    duplicate["source"] = json!("duplicate");
+    nodes[6]["feature"]["constraints"]
+        .as_array_mut()
+        .unwrap()
+        .push(duplicate);
+    load(&mut doc, &nodes);
+    assert!(doc.joint_model().unwrap_err().contains("one parent"));
+    let mut nodes = fixture["nodes"].clone();
+    nodes[6]["feature"]["constraints"][3] =
+        json!({"kind":"parallel","a":2,"b":3,"u":[1,0,0],"v":[1,0,0]});
+    load(&mut doc, &nodes);
+    assert!(doc.joint_model().unwrap_err().contains("Parallel guide"));
+    let mut nodes = fixture["nodes"].clone();
+    nodes[6]["feature"]["constraints"][0]["limits"] = json!([1, 12]);
+    nodes[6]["feature"]["constraints"][0]["drive"] = json!(1);
+    load(&mut doc, &nodes);
+    assert!(doc.joint_model().unwrap_err().contains("interference"));
+}

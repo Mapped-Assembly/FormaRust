@@ -15,6 +15,7 @@ import mujoco as mj
 from playwright.sync_api import Playwright, sync_playwright
 
 from build import save_paused
+from verify_joint_motion import verify_joint_motion
 from verify_roundtrip import BIN, ROOT, Json, browser, decode, native, stage_build
 
 
@@ -182,3 +183,4 @@ if __name__ == "__main__":
     parser.add_argument("--step", action="store_true", help="Check STEP independently using OCP")
     args = parser.parse_args()
     verify(args.output, args.source, args.parts, args.chromium, args.step)
+    verify_joint_motion(args.output / "assembly180")

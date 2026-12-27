@@ -423,6 +423,29 @@ def exercise(p: Page, out: Path, assembly_only: bool = False) -> dict[str, Any]:
     expect(p.locator('#wb-tree button')).to_have_count(7)
     residual = p.locator('#wb-residual')
     expect(residual).to_contain_text('1 locally redundant')
+    before_travel = download('step', 'fork-home.step').read_bytes()
+    download('joint-xml', 'fork.xml')
+    click('travel')
+    travel = p.locator('#wb-travel-result')
+    expect(travel).to_contain_text('2400 steps', timeout=30000)
+    motion = json.loads(travel.get_attribute('data-report') or '{}')
+    assert motion['engine'] == '4.1.0' and len(motion['samples']) == 11
+    assert motion['mm'] <= 1e-4 and motion['rotation'] <= 1e-6
+    for i, target in ((0, [-30, 45, 8]), (5, [-60, -30, 4]), (10, [30, 60, 12])):
+        assert math.dist(motion['samples'][i]['values'], target) < 2e-5
+    for i in (2, 7):
+        assert all(min(a,b) < x < max(a,b) for a,x,b in zip(
+            *(motion['samples'][j]['values'] for j in (i-2,i,i+3)), strict=True))
+    assert download('step', 'fork-after-travel.step').read_bytes() == before_travel
+    exchange_results['motion180'] = motion
+    # Lowering the travel limit to 1 mm makes the carriage hit the base.
+    p.fill('[data-field="/feature/constraints/0/limits/0"]', '1')
+    click('apply')
+    click('travel')
+    expect(travel).to_contain_text('Contact at step')
+    motion['obstruction'] = travel.inner_text()
+    click('undo')
+    expect(p.locator('[data-field="/feature/constraints/0/limits/0"]')).to_have_value('4')
     fork_results = []
     for lift, left, right in [(8, -30, 45), (4, -60, -30), (12, 30, 60)]:
         for index, target in enumerate((lift, left, right)):
