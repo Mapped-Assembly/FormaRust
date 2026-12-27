@@ -1,0 +1,78 @@
+name: CAD host parity
+on:
+  pull_request:
+    branches: [dev, main]
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  parity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/evidence/*
+            /evidence/guided-assembly/
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install pinned engines and browser
+        run: |
+          pip install playwright==1.62.0 mujoco==4.1.0
+          playwright install --with-deps chromium
+          npm ci --prefix bindings/browser
+          mkdir -p /tmp/cad175
+          lib=$(python -c 'import pathlib,mujoco; print(pathlib.Path(mujoco.__file__).parent / "libmujoco.so.4.1.0")')
+          ln -s "$lib" /tmp/cad175/libmujoco.so
+          ln -s "$lib" /tmp/cad175/libmujoco.so.4.1.0
+          cargo install wasm-bindgen-cli --version 0.2.108 --locked
+      - name: Compare native Rust with file-based offline Chromium
+        env:
+          MUJOCO_DYNAMIC_LINK_DIR: /tmp/cad175
+        run: bash scripts/cad175/run.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cad175-hosts
+          path: |
+            target/cad175/results.json
+            target/cad175/*.step
+          if-no-files-found: error
+  reference:
+    needs: parity
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            fixtures/cad175
+            fixtures/authoring
+            scripts/cad175
+      - uses: actions/download-artifact@v4
+        with:
+          name: cad175-hosts
+          path: target/cad175
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install cadquery-ocp==7.8.1.1.post1
+      - run: python scripts/cad175/reference.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cad175-independent
+          path: target/cad175/reference.json
+          if-no-files-found: error

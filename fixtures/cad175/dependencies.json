@@ -67,6 +67,9 @@
     "scripts/verify-studio-parts.py": "4af23e53274ccd8405d10b020e502349495be9c068d4be1254db858c46ce8fe4",
     "scripts/verify-surfaces.py": "cb2eb1092b69e0c1a6a85976239163a8fa76b40756c033b6f089aaf7acf2845b",
     "scripts/verify-workbench.py": "8c01b32a206879ee6f1c167ef4a08f5f54426bc7aad2b9d71ce16017e6d27c49",
-    ".github/workflows/cad-migration.yml": "2394cfe36948b4f8143fadde5baa4fa68330c97d8b91375a791337e016f6e1a6"
+    ".github/workflows/cad-migration.yml": "2394cfe36948b4f8143fadde5baa4fa68330c97d8b91375a791337e016f6e1a6",
+    "scripts/cad175/reference.py": "cfd4d782af4b8b8944cd6a6cdaa1257f7ade48d3667b77eca4975ee43c7c4c25",
+    ".github/workflows/cad-parity.yml": "2572ba61af438357da47f559cb1c4086acdd999acdfae386372aede5b0039fb3",
+    "scripts/cad175/cases.py": "b57d12c6138842cf86f442115b90c05f0333ed0afeb194b48a48147ea01f644e"
   }
 }
