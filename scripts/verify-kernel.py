@@ -14,7 +14,7 @@ from OCP.GeomAbs import GeomAbs_Cylinder, GeomAbs_Plane
 from OCP.GProp import GProp_GProps
 from OCP.IFSelect import IFSelect_RetDone
 from OCP.STEPControl import STEPControl_AsIs, STEPControl_Reader, STEPControl_Writer
-from OCP.TopAbs import TopAbs_FACE, TopAbs_SOLID
+from OCP.TopAbs import TopAbs_FACE, TopAbs_SOLID, TopAbs_SHELL
 from OCP.TopExp import TopExp_Explorer
 from OCP.TopoDS import TopoDS, TopoDS_Shape
 from playwright.sync_api import Page, expect, sync_playwright
@@ -58,7 +58,7 @@ def inspect(path: Path, rewrite: Path | None = None) -> dict[str, Any]:
 
 
 def check_instances(path: Path, expected: list[tuple[float, float, float]],
-                    volume: float) -> list[dict[str, Any]]:
+                    volume: float, shell_count: int = 1) -> list[dict[str, Any]]:
     """Compare independently measured solids with analytic volumes and world centroids."""
     reader = STEPControl_Reader()
     assert reader.ReadFile(str(path)) == IFSelect_RetDone
@@ -69,8 +69,15 @@ def check_instances(path: Path, expected: list[tuple[float, float, float]],
     results = []
     while solids.More():
         props = GProp_GProps()
-        BRepGProp.VolumeProperties_s(solids.Current(), props)
-        results.append(dict(volume_mm3=props.Mass(), centroid_mm=props.CentreOfMass().Coord()))
+        BRepGProp.VolumeProperties_s(solids.Current(), props, 1e-9)
+        shells = TopExp_Explorer(solids.Current(), TopAbs_SHELL)
+        count = 0
+        while shells.More():
+            count += 1
+            shells.Next()
+        assert count == shell_count, (path, count)
+        results.append(dict(volume_mm3=props.Mass(), centroid_mm=props.CentreOfMass().Coord(),
+                            shells=count))
         solids.Next()
     results.sort(key=lambda body: body['centroid_mm'][0])
     assert len(results) == len(expected), results
@@ -107,14 +114,15 @@ def exercise(p: Page, out: Path, assembly_only: bool = False) -> dict[str, Any]:
         p.click('#workbench')
     p.wait_for_selector('#wb-ink')
     assert p.evaluate('!navigator.onLine')
-    def assembly(name: str, expected: list[tuple[float, float, float]], volume: float,
-                 old: str, new: str, error: str) -> dict[str, Any]:
+
+    def exchange(name: str, expected: list[tuple[float, float, float]], volume: float,
+                 old: str, new: str, error: str, shells: int = 1) -> dict[str, Any]:
         """Open, export, reject a malformed variant atomically, then reopen the export."""
         fixture = Path(__file__).resolve().parents[1]/'fixtures/step179'/f'{name}.step'
-        results = dict(source=check_instances(fixture, expected, volume))
+        results = dict(source=check_instances(fixture, expected, volume, shells))
         load(fixture, len(expected))
         exported = download('step', f'{name}-export.step')
-        results['export'] = check_instances(exported, expected, volume)
+        results['export'] = check_instances(exported, expected, volume, shells)
         invalid = out/f'{name}-invalid.step'
         original = fixture.read_text()
         assert old in original
@@ -123,18 +131,32 @@ def exercise(p: Page, out: Path, assembly_only: bool = False) -> dict[str, Any]:
         expect(p.locator('#wb-status.bad')).to_contain_text(error)
         assert download('step', f'{name}-retained.step').read_bytes() == exported.read_bytes()
         load(exported, len(expected))
-        results['reopened'] = check_instances(download('step', f'{name}-reopened.step'), expected, volume)
+        results['reopened'] = check_instances(download('step', f'{name}-reopened.step'), expected, volume, shells)
         return results
 
     c = math.sqrt(3) / 2
-    nested = assembly('nested-blocks', [(4, 6, 7.5), (28, 8, 7.5),
+    nested = exchange('nested-blocks', [(4, 6, 7.5), (28, 8, 7.5),
                       (34, 32 + 4*c - 1.25, 7 + 2.5*c),
                       (58, 32 + 6*c - 1.25, 8 + 2.5*c)], 96,
                       '#20,#21,#22', '#20,#21,#21', 'Degenerate STEP assembly placement')
-    pins = assembly('mapped-pins', [(20, 10, 11.35), (56.35, 30, 8)], math.pi*3.175**2*12.7,
+    pins = exchange('mapped-pins', [(20, 10, 11.35), (56.35, 30, 8)], math.pi*3.175**2*12.7,
                     '#72,#73,#74', '#69,#72,#73,#74', 'Ambiguous STEP length units')
+    slot = exchange('slot', [(20, 10, 4)], 8*(800 - 160 - 16*math.pi),
+                    '(#112),(#114)', '(#114),(#112)', 'Invalid Cartesian STEP trim')
+    # Subtract the bore, counterbore and two sealed cylindrical cavities.
+    cuts = [(240, 10, 7.5), (180, 10, 17.5), (300, 30, 10), (128, 48, 10)]
+    remaining = 36000 - math.pi*sum(area for area, _, _ in cuts)
+    cx = (36000*30 - math.pi*sum(v*x for v, x, _ in cuts))/remaining
+    cz = (36000*10 - math.pi*sum(v*z for v, _, z in cuts))/remaining
+    hollow = exchange('hollow', [(cx, 15, cz)], remaining,
+                      '#250,.F.', '#250,.T.', 'Void shell must be reversed', shells=3)
+    # The single raised quadratic pole adds 1 mm to the mean stock height.
+    height = 3 + 911/300
+    roofs = exchange('roof', [(10, 16, height), (50, 13-height, 9)], 1440,
+                     '#182,.T.', '#182,.F.', 'Unsupported orientation for spline roof')
+    exchange_results = dict(nested=nested, pins=pins, slot=slot, hollow=hollow, roofs=roofs)
     if assembly_only:
-        return dict(nested=nested, pins=pins)
+        return exchange_results
     click('cover')
     assert not p.locator('#wb-status.bad').count(), p.inner_text('#wb-status')
     path = download('step', 'Pump-Cover.step')
@@ -321,7 +343,7 @@ def exercise(p: Page, out: Path, assembly_only: bool = False) -> dict[str, Any]:
     assert not p.locator('#note.error').count(), p.inner_text('#note')
     receipt = p.inner_text('#receipt')
     assert receipt == '4 / 4 actions verified', receipt
-    return dict(nested=nested, pins=pins, free_dof=1, driven_dof=0, drive_angles_deg=angles, roof_mm3=roof, raised_mm3=higher, tapered_mm3=taper,
+    return dict(**exchange_results, free_dof=1, driven_dof=0, drive_angles_deg=angles, roof_mm3=roof, raised_mm3=higher, tapered_mm3=taper,
                 cavity_mm3=volume, inch_converted_mm3=converted, features=len(design['nodes']), cover=cover, edited=edited,
                 roundtrips=['Forma', 'Open Cascade'], foreign_cylinder=cylinder,
                 selected_edge=selected, rim_blend=blend, transverse_bore=bore, simulation=receipt)

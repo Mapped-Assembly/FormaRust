@@ -1,26 +1,13 @@
-//! Decode clamped rational STEP patches bounded by four straight stock edges.
+//! Decode clamped polynomial and rational STEP patches bounded by four straight stock edges.
 //! Reuse the solid reader for topology, side faces and the planar base.
 use super::*;
-use crate::workbench::spline::{Patch, Spline};
+use crate::workbench::spline::Patch;
 
-fn axis(p: &str, m: &str, k: &str) -> R<Spline> {
-    let degree = p.parse().map_err(|_| "Bad spline degree")?;
-    let mult = m.split(',').collect::<Vec<_>>();
-    let vals = k.split(',').collect::<Vec<_>>();
-    if mult.len() != vals.len() || mult.len() > 23 {
-        return Err("Spline knot count".into());
-    }
-    let mut knots = vec![];
-    for (n, x) in mult.into_iter().zip(vals) {
-        let n = n.parse::<usize>().map_err(|_| "Bad knot multiplicity")?;
-        if !(1..=7).contains(&n) {
-            return Err("Invalid knot multiplicity".into());
-        }
-        knots.extend(std::iter::repeat_n(number(x)?, n))
-    }
-    Ok(Spline { degree, knots })
-}
 impl Entity<'_> {
+    pub(super) fn spline_surface(&self) -> bool {
+        self.rational() || self.kind == "B_SPLINE_SURFACE_WITH_KNOTS"
+    }
+
     pub(super) fn rational(&self) -> bool {
         self.raw.starts_with("(BOUNDED_SURFACE()B_SPLINE_SURFACE(")
     }
@@ -32,55 +19,15 @@ impl Model<'_> {
         if e.refs.len() > 256 || e.raw.len() > 64000 {
             return Err(err.into());
         }
-        let rest = e
-            .raw
-            .strip_prefix("(BOUNDED_SURFACE()B_SPLINE_SURFACE(")
-            .ok_or(err)?;
-        let (p, rest) = rest.split_once(',').ok_or(err)?;
-        let (q, rest) = rest.split_once(",((").ok_or(err)?;
-        let (points, rest) = rest
-            .split_once(")),.UNSPECIFIED.,.F.,.F.,.F.)B_SPLINE_SURFACE_WITH_KNOTS((")
-            .ok_or(err)?;
-        let (k, rest) = rest
-            .split_once(
-                "),.UNSPECIFIED.)GEOMETRIC_REPRESENTATION_ITEM()RATIONAL_B_SPLINE_SURFACE(((",
-            )
-            .ok_or(err)?;
-        let k = k.split("),(").collect::<Vec<_>>();
-        let [mu, mv, ku, kv] = k.as_slice() else {
-            return Err(err.into());
-        };
-        let u = axis(p, mu, ku)?;
-        let v = axis(q, mv, kv)?;
-        let weights = rest
-            .strip_suffix(")))REPRESENTATION_ITEM('')SURFACE())")
-            .ok_or(err)?;
-        let rows = points.split("),(").collect::<Vec<_>>();
-        let weights = weights.split("),(").collect::<Vec<_>>();
-        if rows.len() != weights.len() || !(2..=16).contains(&rows.len()) {
+        let surface = self.support(e)?;
+        if surface.u.periodic
+            || surface.v.periodic
+            || surface.net.len() > 16
+            || surface.net.iter().any(|row| row.len() > 16)
+        {
             return Err(err.into());
         }
-        let mut net: Vec<Vec<[f64; 4]>> = vec![];
-        for (row, w) in rows.into_iter().zip(weights) {
-            let ids = row.split(',').collect::<Vec<_>>();
-            let vals = w.split(',').collect::<Vec<_>>();
-            if ids.len() != vals.len()
-                || !(2..=16).contains(&ids.len())
-                || net.first().is_some_and(|r| r.len() != ids.len())
-            {
-                return Err(err.into());
-            }
-            let mut controls = vec![];
-            for (id, w) in ids.into_iter().zip(vals) {
-                let id = id
-                    .strip_prefix('#')
-                    .and_then(|s| s.parse().ok())
-                    .ok_or(err)?;
-                let [x, y, z] = self.point(id, "CARTESIAN_POINT")?;
-                controls.push([x, y, z, number(w)?])
-            }
-            net.push(controls)
-        }
+        let Patch { u, v, net, .. } = surface.patch()?;
         let pos = |i: usize, j: usize| {
             let [x, y, z, _] = net[i][j];
             [x, y, z]

@@ -34,7 +34,7 @@ jobs:
           python-version: '3.12'
       - name: Run the native importer and build standalone Studio before installing the reference kernel
         run: |
-          cargo test --locked -p forma-core --lib workbench::kernel::read::assembly
+          cargo test --locked -p forma-core --lib workbench::kernel::read::
           cargo install wasm-bindgen-cli --version 0.2.108 --locked
           FORMA_WORKBENCH=1 bash scripts/build-studio.sh target/studio.html
       - name: Compare offline browser exports to the independent reader
