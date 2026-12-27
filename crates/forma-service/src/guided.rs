@@ -169,6 +169,9 @@ fn drive_with(
 /// Execute one standalone guided command outside the HTTP server.
 pub fn cli(args: &[String]) -> Result<()> {
     if let [op, rest @ ..] = args {
+        if op == "resize" {
+            return frame::physics::resize(rest);
+        }
         if op == "physics" {
             return frame::physics::export(rest);
         }

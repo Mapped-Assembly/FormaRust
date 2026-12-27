@@ -16,11 +16,22 @@ struct Attempt {
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+struct Resize {
+    parent_frame_sha256: String,
+    component: String,
+    axis: String,
+    mm: f64,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 /// Canonical receipts for a sequence of feature calls.
 pub struct Journal {
     /// Digest of the accepted design.
     pub source_sha256: String,
     attempts: Vec<Attempt>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    edits: Vec<Resize>,
     /// Digests in assembly order.
     pub files: Vec<String>,
     /// Digest of the final assembly, if built.
@@ -147,6 +158,7 @@ impl Session {
             journal: Journal {
                 source_sha256: turn["continuation"]["sha256"].as_str().unwrap().into(),
                 attempts: vec![],
+                edits: vec![],
                 files: vec![],
                 assembly_sha256: None,
             },
@@ -159,20 +171,57 @@ impl Session {
             if journal.source_sha256 != session.journal.source_sha256 {
                 return Err("Different source journal".into());
             }
-            for a in &journal.attempts {
-                let action = session.frame.pending().ok_or("Attempt after completion")?;
-                if action["task_id"] != a.task || session.findings.len() >= session.limit {
-                    return Err("Invalid feature history".into());
-                }
-                session.record(&a.outcome);
-            }
-            session.journal = journal;
+            session.replay(journal)?;
             if session.journal.files.len() > session.accepted.len() || session.snapshot()? != saved
             {
                 return Err("Damaged frame checkpoint".into());
             }
         }
         Ok(session)
+    }
+
+    fn replay(&mut self, journal: Journal) -> Result<()> {
+        for edit in &journal.edits {
+            let Planner::Constraints(assembly) = &mut self.frame else {
+                return Err("Stock edits require face mates".into());
+            };
+            assembly.resize(&edit.component, &edit.axis, edit.mm)?;
+        }
+        for a in &journal.attempts {
+            let action = self.frame.pending().ok_or("Attempt after completion")?;
+            if action["task_id"] != a.task || self.findings.len() >= self.limit {
+                return Err("Invalid feature history".into());
+            }
+            self.record(&a.outcome);
+        }
+        if !journal.edits.is_empty() && self.frame.pending().is_some() {
+            return Err("Edit invalidates an accepted feature or mate".into());
+        }
+        self.journal = journal;
+        Ok(())
+    }
+
+    /// Branch a verified completed assembly without rewriting model responses.
+    pub fn resize(self, run: &Run, component: &str, axis: &str, mm: f64) -> Result<Self> {
+        let mut next = Self::restore(run, None, Planner::Constraints(Assembly::new(run)?))?;
+        let mut journal = self.journal;
+        if journal.source_sha256 != next.journal.source_sha256
+            || journal.assembly_sha256.is_none()
+            || self.frame.pending().is_some()
+        {
+            return Err("Expected a completed assembly for this source".into());
+        }
+        let parent_frame_sha256 = digest(&serde_json::to_vec(&journal)?);
+        journal.edits.push(Resize {
+            parent_frame_sha256,
+            component: component.into(),
+            axis: axis.into(),
+            mm,
+        });
+        journal.files.clear();
+        journal.assembly_sha256 = None;
+        next.replay(journal)?;
+        Ok(next)
     }
 
     /// Reserve the pending feature before invoking the model.
