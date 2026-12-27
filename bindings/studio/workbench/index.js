@@ -32,7 +32,7 @@ const captions = {
   nurbs:
     'Edit the height and weight of the interior controls. The exact STEP face uses the original rational net. Subdivisions affect display and physics.',
   assembly:
-    'Offsets use local coordinates relative to the initial bounding center. Angles use degrees. Remove the drive angle to free the linkage. Simulation supports rigid inspection of the solved pose.',
+    'Center uses the initial bounding center. Datum uses the exact section origin. Start and End follow the outer rim at each cap. Bore and Shaft require a unique circular interface. Offsets use local mm and axes default to positive Z. Simulation supports rigid inspection.',
 
   detail: 'Straight crosses a rectangular top along Y. Annular wraps a cylinder. Spacing is center to center. Offset moves the pattern from the middle.',
   pocket: 'Blind cut from the upper face. X and Y are offsets from the stock center.',
@@ -384,6 +384,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
           };
         }
         choices.a = choices.b = live;
+        choices.ref_a = choices.ref_b = ['center', 'datum', 'start', 'end', 'bore', 'shaft'];
         choices.kind = [
           'coincident',
           'distance',
@@ -409,6 +410,11 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
               ' mm · ' + mate.max_angular_error.toExponential(2) + ' angular');
           const prefix = '/feature/constraints/' + i;
           for (const k of ['kind', 'a', 'b']) field(box, c, k, prefix);
+          for (const side of ['a', 'b']) {
+            const key = 'ref_' + side;
+            c[key] ??= 'center';
+            field(box, c, key, prefix, 'Reference ' + side.toUpperCase());
+          }
           box.querySelector('select').addEventListener('change', () => {
             delete c.drive;
             delete c.limits;

@@ -457,6 +457,52 @@ def exercise(p: Page, out: Path, assembly_only: bool = False) -> dict[str, Any]:
     expect(residual).to_contain_text('3 DOF')
     exchange_results['fork180'] = dict(poses=fork_results, rollback=True, free_dof=3)
 
+    p.set_input_files('#wb-file', shaft_file.with_name('interface.forma.json'))
+    expect(p.locator('#wb-tree button')).to_have_count(8)
+    expect(residual).to_contain_text('1 DOF')
+    expect(p.locator('[data-field="/feature/constraints/0/ref_a"]')).to_have_value('bore')
+    expect(p.locator('[data-field="/feature/constraints/1/ref_b"]')).to_have_value('start')
+    interface_steps = []
+
+    def check_pin(name: str, x: int, z: int) -> None:
+        """Check the exported pin independently after each upstream edit."""
+        solids = measure(name + '.step', 2)
+        volume, center = min(solids)
+        assert math.isclose(volume, 64*math.pi, rel_tol=1e-7), solids
+        assert math.dist(center, (x, 2, z)) < 1e-5, solids
+        interface_steps.append(dict(name=name, center=center))
+
+    check_pin('pin-initial', 3, 5)
+    p.click('#wb-tree [data-id="3"]')
+    p.fill('[data-field="/feature/x"]', '-4')
+    click('apply')
+    check_pin('pin-shift', -4, 5)
+    p.click('#wb-tree [data-id="2"]')
+    p.fill('[data-field="/feature/height"]', '12')
+    click('apply')
+    check_pin('pin-height', -4, 9)
+    saved = download('save', 'pin.forma.json')
+    click('new')
+    p.set_input_files('#wb-file', saved)
+    expect(p.locator('#wb-tree button')).to_have_count(8)
+    retained = (out/'pin-height.step').read_bytes()
+    assert download('step', 'pin-reloaded.step').read_bytes() == retained
+    conflict = json.loads(saved.read_bytes())
+    conflict['nodes'][-1]['feature']['constraints'].append(dict(
+        kind='plane', source='base-stop', a=5, b=7, ref_a='start', ref_b='start', value=-3))
+    invalid = out/'pin-conflict.forma.json'
+    invalid.write_text(json.dumps(conflict))
+    p.set_input_files('#wb-file', invalid)
+    expect(p.locator('#wb-status.bad')).to_contain_text('isolated conflict')
+    message = p.inner_text('#wb-status')
+    assert 'shoulder' in message and 'base-stop' in message and 'pin-guide' not in message
+    assert download('step', 'pin-retained.step').read_bytes() == retained
+    p.click('#wb-tree [data-id="3"]')
+    p.fill('[data-field="/feature/x"]', '1')
+    click('apply')
+    check_pin('pin-retry', 1, 9)
+    exchange_results['interface180'] = dict(steps=interface_steps, conflict=message, rollback=True)
+
     click('linkage')
     expect(p.locator('#wb-residual')).to_contain_text('0 DOF')
     p.screenshot(path=out/'Four-Bar.png')

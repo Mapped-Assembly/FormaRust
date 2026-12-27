@@ -1493,3 +1493,120 @@ fn assembly180_local_axis_and_duplicate_joint() {
     let error = scene(nodes).err().unwrap();
     assert!(error.contains("pin") && error.contains("spare"), "{error}");
 }
+
+#[test]
+fn assembly180_interface_rebuild() {
+    let mut doc = Design::default();
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../../../../fixtures/assembly180/interface.forma.json"
+    ))
+    .unwrap();
+    let run = |doc: &mut Design, cmd: Value, preview| {
+        doc.edit(doc.revision, &cmd.to_string(), preview)
+            .map(|s| serde_json::from_str::<Value>(&s).unwrap())
+    };
+    let check = |reply: &Value, target: P| {
+        let s = &reply["scene"];
+        assert_eq!(s["solver"]["dof"], 1);
+        let bounds: [P; 2] = serde_json::from_value(s["bodies"][1]["bounds"].clone()).unwrap();
+        assert!(norm(sub(centre(bounds), target)) < 1e-6, "{bounds:?}");
+        assert_eq!(s["clashes"], json!([]));
+    };
+    let load = |nodes: Value| json!({"op":"load","nodes":nodes});
+    let set = |id, field: &str, value| json!({"op":"set","id":id,"field":field,"value":value});
+    check(
+        &run(&mut doc, load(fixture["nodes"].clone()), false).unwrap(),
+        [3., 2., 5.],
+    );
+    let shift = set(3, "/feature/x", -4);
+    check(&run(&mut doc, shift.clone(), true).unwrap(), [-4., 2., 5.]);
+    assert_eq!(doc.revision, 1);
+    let moved = run(&mut doc, shift, false).unwrap();
+    check(&moved, [-4., 2., 5.]);
+    let mut graph = moved["nodes"][7]["feature"]["constraints"].clone();
+    graph.as_array_mut().unwrap().push(json!({"kind":"plane","source":"base-stop","a":5,"b":7,"ref_a":"start","ref_b":"start","value":-3}));
+    let solve =
+        |constraints: Value| json!({"op":"solve","id":8,"grounded":[5],"constraints":constraints});
+    run(&mut doc, solve(graph.clone()), false).unwrap();
+    let accepted = doc.step().unwrap();
+    let resize = set(2, "/feature/height", 12);
+    for preview in [true, false] {
+        let error = run(&mut doc, resize.clone(), preview).unwrap_err();
+        assert!(
+            error.contains("isolated conflict")
+                && error.contains("shoulder")
+                && error.contains("base-stop")
+                && !error.contains("pin-guide"),
+            "{error}"
+        );
+    }
+    assert_eq!(doc.revision, 3);
+    assert_eq!(doc.step().unwrap(), accepted);
+    // Remove only the overconstraint, retry the same edit, then resume
+    // from serialized nodes. The original point offsets must not accumulate.
+    graph.as_array_mut().unwrap().pop();
+    run(&mut doc, solve(graph), false).unwrap();
+    let resized = run(&mut doc, resize, false).unwrap();
+    check(&resized, [-4., 2., 9.]);
+    let step = doc.step().unwrap();
+    check(
+        &run(&mut doc, json!({"op":"undo"}), false).unwrap(),
+        [-4., 2., 5.],
+    );
+    check(
+        &run(&mut doc, json!({"op":"redo"}), false).unwrap(),
+        [-4., 2., 9.],
+    );
+    let mut reopened = Design::default();
+    check(
+        &run(&mut reopened, load(resized["nodes"].clone()), false).unwrap(),
+        [-4., 2., 9.],
+    );
+    assert_eq!(reopened.step().unwrap(), step);
+    let error = run(&mut reopened, set(3, "/feature/x", 15), false).unwrap_err();
+    assert!(
+        error.contains("pin-guide") && error.contains("missing circular bore"),
+        "{error}"
+    );
+    let mut multiple = resized["nodes"].clone();
+    multiple[4]["feature"]["left"] = json!(11);
+    multiple.as_array_mut().unwrap().splice(4..4,[
+        json!({"id":9,"feature":{"kind":"circle","x":7,"y":2,"radius":2}}),
+        json!({"id":10,"feature":{"kind":"extrude","profile":9,"height":20},"pose":{"z":-2}}),
+        json!({"id":11,"feature":{"kind":"boolean","mode":"cut","left":2,"right":10,"exact":true}}),
+    ]);
+    let error = run(&mut reopened, load(multiple), false).unwrap_err();
+    assert!(error.contains("ambiguous circular bore"), "{error}");
+    assert_eq!(reopened.revision, 1);
+    assert_eq!(reopened.step().unwrap(), step);
+    check(
+        &run(&mut reopened, set(3, "/feature/x", 1), false).unwrap(),
+        [1., 2., 9.],
+    );
+}
+
+#[test]
+fn assembly180_rotated_datum_keeps_authored_points() {
+    let mut nodes = json!([
+        {"id":1,"feature":{"kind":"rectangle","x":3,"y":0,"width":8,"height":8}},
+        {"id":2,"feature":{"kind":"extrude","profile":1,"height":4},"pose":{"pitch":30,"yaw":45,"x":10,"y":9,"z":20}},
+        {"id":3,"feature":{"kind":"extrude","profile":1,"height":2}},
+        {"id":4,"feature":{"kind":"assembly","grounded":[2],"constraints":[
+            {"source":"mount","kind":"fixed","a":2,"b":3,"ref_a":"datum","ref_b":"start","p":[4,-2,10],"q":[1,0,0]}
+        ]}}
+    ]);
+    let (s, c) = 30f64.to_radians().sin_cos();
+    let x = 3. * c + 11. * s;
+    let h = std::f64::consts::FRAC_1_SQRT_2;
+    let target = [
+        10. + h * (x + 2.),
+        9. + h * (x - 2.),
+        20. + 11. * c - 3. * s,
+    ];
+    for offset in [3, -4] {
+        nodes[0]["feature"]["x"] = json!(offset);
+        let scene = scene(nodes.clone()).unwrap();
+        assert!(norm(sub(centre(scene.bodies[1].bounds), target)) < 1e-5);
+        assert_eq!(json!(scene.solver)["dof"], 0);
+    }
+}

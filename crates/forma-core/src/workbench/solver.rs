@@ -1,6 +1,8 @@
 //! Simultaneous rigid placement with six unknowns per moving part.
 //! The starting pose chooses the local solution branch for free mechanisms.
 use super::*;
+mod reference;
+use reference::Reference;
 
 #[derive(Clone, Copy, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -31,6 +33,10 @@ pub(super) struct Constraint {
     kind: Relation,
     a: Id,
     b: Id,
+    #[serde(default, skip_serializing_if = "Reference::is_center")]
+    ref_a: Reference,
+    #[serde(default, skip_serializing_if = "Reference::is_center")]
+    ref_b: Reference,
     #[serde(default)]
     p: P,
     #[serde(default)]
@@ -408,7 +414,9 @@ pub(super) fn solve(bodies: &mut [Body], grounded: &[Id], c: &[Constraint]) -> R
     if c.is_empty() || c.len() > 96 || grounded.is_empty() {
         return Err("Ground an active body and define 1–96 constraints".into());
     }
-    let mut f: BTreeMap<_, _> = bodies
+    let resolved = reference::resolve(bodies, c)?;
+    let c = resolved.as_slice();
+    let seed: BTreeMap<_, _> = bodies
         .iter()
         .map(|b| {
             (
@@ -420,7 +428,7 @@ pub(super) fn solve(bodies: &mut [Body], grounded: &[Id], c: &[Constraint]) -> R
             )
         })
         .collect();
-    if grounded.iter().any(|i| !f.contains_key(i)) {
+    if grounded.iter().any(|i| !seed.contains_key(i)) {
         return Err("Missing grounded body".into());
     }
     let mut sources = BTreeSet::new();
@@ -442,8 +450,8 @@ pub(super) fn solve(bodies: &mut [Body], grounded: &[Id], c: &[Constraint]) -> R
         }
         r.validate_joint(i + 1)?;
         if r.a == r.b
-            || !f.contains_key(&r.a)
-            || !f.contains_key(&r.b)
+            || !seed.contains_key(&r.a)
+            || !seed.contains_key(&r.b)
             || norm(r.u) < EPS
             || norm(r.v) < EPS
             || matches!(r.kind, Relation::Distance) && r.value < 0.
@@ -463,10 +471,96 @@ pub(super) fn solve(bodies: &mut [Body], grounded: &[Id], c: &[Constraint]) -> R
     if ids.len() > 16 {
         return Err("Maximum 16 moving parts per solve".into());
     }
+    let Fit {
+        frames: f,
+        rows,
+        columns,
+        iteration,
+        mm,
+        ang,
+    } = fit(&seed, &ids, c).map_err(|failure| isolate(&seed, &ids, c, failure))?;
+    let basis = mobility_basis(columns, &rows);
+    let rank = basis.len();
+    let redundant = redundant_mates(c, &rows, &basis);
+    for body in bodies.iter_mut().filter(|b| ids.contains(&b.id)) {
+        let dest = f[&body.id];
+        let origin = centre(body.bounds);
+        let rot = BASIS.map(|u| map(dest.r, body.frame.map(|axis| dot(u, axis))));
+        let delta = sub(dest.p, map(rot, origin));
+        let move_point = |p| add(map(rot, p), delta);
+        for p in body.mesh.iter_mut().flatten() {
+            *p = move_point(*p);
+            if p.iter().any(|q| !q.is_finite() || q.abs() > 1e6) {
+                return Err("Solved pose outside modeling range".into());
+            }
+        }
+        body.bounds = bounds(&body.mesh);
+        body.frame = dest.r;
+        for (_, p, q) in &mut body.blend_edges {
+            *p = move_point(*p);
+            *q = move_point(*q)
+        }
+        if let Some(s) = &mut body.spatial {
+            s.align(rot, delta)
+        }
+        if let Some(s) = &mut body.shape {
+            s.align(rot, delta)
+        }
+        if let Some((_, s)) = &mut body.patch {
+            s.align(rot, delta)
+        }
+    }
+    let mut mates: Vec<_> = c
+        .iter()
+        .enumerate()
+        .map(|(i, constraint)| MateResidual {
+            index: i + 1,
+            coordinate: constraint.coordinate(&f),
+            redundant: redundant[i],
+            source: constraint.source.clone(),
+            max_mm: 0.,
+            max_angular_error: 0.,
+        })
+        .collect();
+    for row in rows {
+        let mate = &mut mates[row.id - 1];
+        let peak = if row.angular {
+            &mut mate.max_angular_error
+        } else {
+            &mut mate.max_mm
+        };
+        *peak = peak.max(row.value.abs());
+    }
+    Ok(Report {
+        mates,
+        rank,
+        dof: ids.len() * 6 - rank,
+        iterations: iteration,
+        max_mm: mm,
+        max_angular_error: ang,
+    })
+}
+
+struct Fit {
+    frames: BTreeMap<Id, Frame>,
+    rows: Vec<Row>,
+    columns: Vec<Vec<f64>>,
+    iteration: usize,
+    mm: f64,
+    ang: f64,
+}
+struct Failure {
+    residuals: BTreeSet<usize>,
+    mm: f64,
+    ang: f64,
+}
+
+fn fit(seed: &BTreeMap<Id, Frame>, ids: &[Id], c: &[Constraint]) -> Result<Fit, Failure> {
+    let mut f = seed.clone();
     let mut damping = 1e-4;
     for iteration in 0..=80 {
         let rows = residuals(c, &f);
-        let columns = jacobian(c, &f, &ids, &rows);
+        let columns = jacobian(c, &f, ids, &rows);
         let maximum = |angular| {
             rows.iter()
                 .filter(|r| r.angular == angular)
@@ -475,65 +569,13 @@ pub(super) fn solve(bodies: &mut [Body], grounded: &[Id], c: &[Constraint]) -> R
         };
         let (mm, ang) = (maximum(false), maximum(true));
         if mm <= 1e-6 && ang <= 1e-8 && cost(&rows).is_finite() {
-            let basis = mobility_basis(columns, &rows);
-            let rank = basis.len();
-            let redundant = redundant_mates(c, &rows, &basis);
-            for body in bodies.iter_mut().filter(|b| ids.contains(&b.id)) {
-                let dest = f[&body.id];
-                let origin = centre(body.bounds);
-                let rot = BASIS.map(|u| map(dest.r, body.frame.map(|axis| dot(u, axis))));
-                let delta = sub(dest.p, map(rot, origin));
-                let move_point = |p| add(map(rot, p), delta);
-                for p in body.mesh.iter_mut().flatten() {
-                    *p = move_point(*p);
-                    if p.iter().any(|q| !q.is_finite() || q.abs() > 1e6) {
-                        return Err("Solved pose outside modeling range".into());
-                    }
-                }
-                body.bounds = bounds(&body.mesh);
-                body.frame = dest.r;
-                for (_, p, q) in &mut body.blend_edges {
-                    *p = move_point(*p);
-                    *q = move_point(*q)
-                }
-                if let Some(s) = &mut body.spatial {
-                    s.align(rot, delta)
-                }
-                if let Some(s) = &mut body.shape {
-                    s.align(rot, delta)
-                }
-                if let Some((_, s)) = &mut body.patch {
-                    s.align(rot, delta)
-                }
-            }
-            let mut mates: Vec<_> = c
-                .iter()
-                .enumerate()
-                .map(|(i, constraint)| MateResidual {
-                    index: i + 1,
-                    coordinate: constraint.coordinate(&f),
-                    redundant: redundant[i],
-                    source: constraint.source.clone(),
-                    max_mm: 0.,
-                    max_angular_error: 0.,
-                })
-                .collect();
-            for row in rows {
-                let mate = &mut mates[row.id - 1];
-                let peak = if row.angular {
-                    &mut mate.max_angular_error
-                } else {
-                    &mut mate.max_mm
-                };
-                *peak = peak.max(row.value.abs());
-            }
-            return Ok(Report {
-                mates,
-                rank,
-                dof: ids.len() * 6 - rank,
-                iterations: iteration,
-                max_mm: mm,
-                max_angular_error: ang,
+            return Ok(Fit {
+                frames: f,
+                rows,
+                columns,
+                iteration,
+                mm,
+                ang,
             });
         }
         if iteration == 80 || damping > 1e10 || ids.is_empty() {
@@ -542,17 +584,11 @@ pub(super) fn solve(bodies: &mut [Body], grounded: &[Id], c: &[Constraint]) -> R
                 .filter(|r| r.value.abs() > if r.angular { 1e-8 } else { 1e-6 })
                 .map(|r| r.id)
                 .collect();
-            let labels = conflicts
-                .iter()
-                .map(|&i| match &c[i - 1].source {
-                    Some(key) => format!("{i} ({key})"),
-                    None => i.to_string(),
-                })
-                .collect::<Vec<_>>()
-                .join(", ");
-            return Err(format!(
-                "Unsolved constraints {{{labels}}} · residual {mm:.6} mm, {ang:.7} angular"
-            ));
+            return Err(Failure {
+                residuals: conflicts,
+                mm,
+                ang,
+            });
         }
         let (mut a, b) = normal_equations(&columns, &rows);
         for (i, row) in a.iter_mut().enumerate() {
@@ -571,4 +607,69 @@ pub(super) fn solve(bodies: &mut [Body], grounded: &[Id], c: &[Constraint]) -> R
         }
     }
     unreachable!()
+}
+
+// Replay only the numerical problem. No geometry build, document mutation,
+// or recursive diagnostics. A local solve failure is not proof of infeasibility.
+fn isolate(seed: &BTreeMap<Id, Frame>, ids: &[Id], c: &[Constraint], failure: Failure) -> String {
+    let mut set: Vec<_> = (0..c.len()).collect();
+    let mut budget = 24;
+    let mut probe = |indices: &[usize]| -> Option<bool> {
+        if indices.is_empty() {
+            return Some(false);
+        }
+        if budget == 0 || indices.len() > 24 {
+            return None;
+        }
+        let subset: Vec<_> = indices.iter().map(|&i| c[i].clone()).collect();
+        let active: Vec<_> = ids
+            .iter()
+            .copied()
+            .filter(|id| subset.iter().any(|r| r.a == *id || r.b == *id))
+            .collect();
+        if active.len() > 4 {
+            return None;
+        }
+        budget -= 1;
+        Some(fit(seed, &active, &subset).is_err())
+    };
+    let residuals: Vec<_> = failure.residuals.iter().map(|i| i - 1).collect();
+    if residuals.len() < set.len() && probe(&residuals) == Some(true) {
+        set = residuals.clone();
+    }
+    // Restart after each deletion so every single removal from the
+    // reported core has actually converged, even on nonlinear branches.
+    let mut index = 0;
+    while index < set.len() {
+        let mut trial = set.clone();
+        trial.remove(index);
+        match probe(&trial) {
+            Some(true) => {
+                set = trial;
+                index = 0;
+            }
+            Some(false) => index += 1,
+            None => break,
+        }
+    }
+    let reason = if index != set.len() {
+        set = residuals;
+        "isolation budget reached, residual rows only"
+    } else if set.len() == 1 {
+        "single mate did not converge"
+    } else {
+        "isolated conflict from starting pose, each single removal converged"
+    };
+    let labels = set
+        .iter()
+        .map(|&i| match &c[i].source {
+            Some(key) => format!("{} ({key})", i + 1),
+            None => (i + 1).to_string(),
+        })
+        .collect::<Vec<_>>()
+        .join(", ");
+    format!(
+        "Unsolved constraints {{{labels}}} · {reason} · full residual {:.6} mm, {:.7} angular",
+        failure.mm, failure.ang
+    )
 }
