@@ -30,11 +30,94 @@ python3 scripts/audit_cad_migration.py --sources target/legacy --output target/c
 
 The default gate exits nonzero for inventory or fixture drift, a bad
 classification, a failed positive probe or an unexpected rejection result.
-`--require-retired` also exits nonzero for known production dependencies,
-unresolved approximations and unsupported contracts. It is expected to fail
-today. This conservative flag cannot certify an installed distribution.
-Explicit decisions on preview-only approximations and retired operations,
-binary inspection and P4/P5 release jobs remain necessary.
+`--require-retired` also fails for production dependencies or required
+native contracts that still lack support. It currently exits 1 with 45
+native blockers. Installed archive checks remain separate.
+
+## Decisions for the 49 remaining contracts
+
+The [decision register](../fixtures/cad175/dispositions.json) assigns one
+decision to each non-exact operation in the [capability inventory](../fixtures/cad175/operations.json).
+The capability inventory still reports 15 exact, 47 unsupported and two
+approximate contracts. A decision does not change measured capability.
+The release policy keeps design intent, physical behavior and project
+identity in scope. It retires two implementation interfaces and limits
+two triangle outputs to display. A missing caller in the pinned checkout
+alone is insufficient reason to retire a public operation.
+
+### Native work in dependency order
+
+Each of the 45 required entries has a concrete acceptance check in the
+register. Some need a translator to an existing solver. Others need new
+geometry. Count contracts once even where a single implementation can
+satisfy several checks.
+
+| Order | Area | Count | First integration boundary |
+| --- | --- | ---: | --- |
+| 1 | Inspection and topology | 7 | Start with STEP import, compound reimport, envelope validation and digest-bound single-body selection. Reuse the [tested reader](../fixtures/step179/README.md). Check units and occurrence paths before selecting faces. Keep imported STL explicitly typed as mesh. |
+| 2 | Assembly | 10 | Map sidecar identity and nested occurrences into the [assembly solver](../fixtures/assembly180/README.md) before translating mate and joint creation, deletion, listing, drives and limits. A flat dashboard preview loses hierarchy. |
+| 3 | Physics | 5 | Preserve convexity, interference, collision and joint-frame checks before package generation. The [installed slide](workspace-launcher.md#simulate-a-published-solid) has contacts disabled. It cannot validate these contracts. |
+| 4 | Editable features | 13 | Map sketches and history into [Workbench](workbench.md). Test reference rebinding and rejection beyond its current profile limits. Preserve all operations in long histories and the actual depth of engravings. |
+| 5 | Additional geometry | 6 | Add analytic primitives and offset, shell and draft behavior with STEP read-back and invalid-geometry cases. |
+| 6 | Generators | 4 | Translate the declarative input to the gear, hinge, flexure and hardware workflows. Verify the resulting behavior independently of the old program. |
+
+The [pinned sources](../fixtures/cad175/sources.json) identify the registry,
+handlers and consumer files. In particular, OpenForma control/cad_mujoco.py
+reads the occurrence tree, compares hull and solid volumes and checks placed
+intersections. Its collision mesh needs a separate validation path. The
+mechanics and project generators create joints and solids, so removing the
+Python execution interface leaves those design requirements in scope.
+
+### Retired interfaces and project recovery
+
+Start from a [backed-up workspace](workspace-launcher.md#authoring-and-migration).
+Record the original bundle, scene revision, asset IDs, version pins, hashes and
+units. Perform conversion on a copy. Stop on any mismatch or unsupported
+feature and leave the old pin in place.
+
+* **kernel.get_native_shape** exposes a live backend object. A pointer cannot
+  survive process restart or transfer to an offline browser. In the trusted
+  original environment, export STEP per part plus an occurrence map containing
+  units, placements and any face or edge selections. Retain the original
+  document for history. Open supported STEP profiles, compare body count,
+  dimensions, volume and placement, then rebind each selection explicitly.
+  Do not transfer memory addresses or assume face numbers survived exchange.
+  Keep projects needing unsupported topology on their original revision.
+* **local_authoring.execute_model_py** runs Python during authoring. The
+  standalone launcher accepts declarative data. Archive the complete v1
+  directory including the executable source as inert provenance. Verify its
+  original manifest before extracting specification.json. Map supported
+  stock, additions and cuts into a [new v2 asset](asset-publication.md#native-authoring).
+  Compare the regenerated STEP, material, volume and scene placement. Record
+  the old and new pins and switch only after validation. For a custom script
+  with no declarative equivalent, preserve the validated exports and wait for
+  native feature support. Never execute embedded project code during import.
+
+To roll back, revert the scene to the recorded original pin or restore the
+untouched workspace with its matching bundle. Preserve newer revisions
+separately. STEP exchange alone cannot recover parametric history.
+
+### Preview-only outputs
+
+* **export_stl** remains a binary display export. Keep STEP and the feature
+  tree authoritative. Preserve an existing manufacturing mesh and its process
+  tolerances until an equivalent output can be independently validated.
+* **kernel.tessellate** supplies display triangles. Reject precision-dependent
+  consumers that request an unverified deflection. Keep collision preparation
+  under cad_mujoco.mesh_collision. The cylinder volume check below does not
+  bound local chord error.
+
+### Read the release result
+
+Run the verified command above with `--require-retired` to reproduce the
+strict check. The report includes `dispositions`, `decision_counts` and
+`review_required` (remaining native blockers). The standalone audit checks
+the same policy without fetching upstream sources. Duplicate decisions,
+missing IDs, extra exceptions and blank migration paths fail either run.
+To complete a native row, add a positive fixture and verified route, update
+the capability classification and remove the matching pending entry together.
+A rejection test alone cannot establish support. Changes to retired and
+preview-only exceptions require updating the explicit audit allowlist.
 
 ## P5 production boundary
 

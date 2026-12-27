@@ -1,0 +1,81 @@
+{
+  "native_required": {
+    "inspection": {
+      "import_step": "Route the placed STEP profiles through the native reader. Check units, transforms, instance count and rejection without changing the prior model.",
+      "local_authoring.reimport_compound": "Read the exported compound back before publication. Compare per-solid volumes, bounds and count, including disconnected bodies.",
+      "validation.inspect_step": "Validate STEP units, solid closure and declared envelope. Reject open shells, mixed units and envelope mismatches.",
+      "cad_adapter.inspect_single_step_body": "Bind a digest and occurrence path to exactly one validated body. Reject stale files and ambiguous matches.",
+      "import_stl": "Preserve mesh units, winding and triangle counts on import. Reject invalid facets and prevent use as an analytic solid.",
+      "kernel.get_topology": "Return face and edge adjacency with stable references across regeneration. Detect splits and deletions.",
+      "kernel.select_subshapes": "Resolve face and edge queries against native topology. Check empty and ambiguous selections before editing."
+    },
+    "assembly": {
+      "package.import_opencad_identity": "Map occurrence, joint and axis identifiers from the mechanical sidecar. Reject missing or duplicate bindings.",
+      "cad_mujoco.deserialize_assembly_tree": "Read nested occurrences with repeated parts. Check parent transforms and reject cycles.",
+      "create_assembly_mate": "Translate mate IDs, references and offsets into a solved graph. Reject conflicting constraints atomically.",
+      "delete_assembly_mate": "Remove the requested mate and recompute remaining freedoms without orphaning dependent references.",
+      "list_assembly_mates": "Round-trip the complete mate set with IDs, endpoints and offsets through save and reopen.",
+      "create_kinematic_joint": "Persist joint type, axis, frames and limits. Check zero axes and inverted limits.",
+      "delete_kinematic_joint": "Remove a joint by ID and reject dangling drives or dependent joints.",
+      "list_kinematic_joints": "Recover joint IDs, frames, types and limits after reload, including repeated occurrences.",
+      "evaluate_kinematic_joint": "Compare poses at neutral, both limits and an interior position. Reject out-of-range commands.",
+      "evaluate_kinematic_assembly": "Compare all world poses on branched and closed mechanisms. Check inconsistent loops without mutating the last solution."
+    },
+    "physics": {
+      "cad_mujoco.convexity": "Compare source and hull volume at the legacy tolerance. Reject a concave part whose cavity the hull fills.",
+      "cad_mujoco.interference": "Check neutral-pose common volume on placed solids including welded pairs. Distinguish contact from penetration.",
+      "cad_mujoco.mesh_collision": "Generate dimensioned collision geometry from validated bodies and verify contact against known clearances. Reject unverified preview meshes.",
+      "cad_mujoco.joint_frames": "Map parent and child frames, units, axis sign, limits and actuator bindings. Compare driven poses and stops.",
+      "cad_mujoco.build_package": "Build a digest-pinned machine from imported occurrences and drives. Reopen and compare mass, inertia, contacts and measured motion."
+    },
+    "features": {
+      "create_sketch": "Translate sketch planes, loops and constraints. Edit a dimension and check dependent references.",
+      "extrude": "Map the profile, direction and signed extent. Check holes and volume after a sketch edit.",
+      "revolve": "Preserve the axis and angular span. Check partial and full revolutions and reject self-intersections.",
+      "sweep": "Verify profile orientation and volume along the original path. Reject unsupported twists and self-contact.",
+      "loft": "Match ordered sections and seam correspondence. Check intermediate profiles and reject folded solids.",
+      "boolean_intersection": "Expose native common solids to migrated feature trees. Check oblique cuts, tangent and empty results.",
+      "fillet_edges": "Rebind selected edges and radii to the native blend solver. Check radius limits and rollback after upstream changes.",
+      "chamfer_edges": "Preserve selected edge and setback geometry. Check the cut face and reject lost selections.",
+      "linear_pattern": "Keep seed, direction, spacing and count editable. Check occurrence identities after resizing the pattern.",
+      "circular_pattern": "Keep seed, axis, count and angular span editable. Verify seam handling and occurrence identities.",
+      "mirror": "Translate the reflection plane and preserve handedness of the resulting geometry. Check normals and mate references.",
+      "solid_cad.axis_labels": "Recreate the three engraved face profiles with depth and orientation. Compare removed volume and reject clipped lettering.",
+      "solid_cad.operations_33_to_128": "Preserve ordered history for 33 and 128 operations under explicit resource limits. Test rollback and reject 129 without truncation."
+    },
+    "geometry": {
+      "create_sphere": "Publish an analytic sphere with its centre and radius. Verify STEP volume and bounds.",
+      "create_cone": "Preserve axis, height and both radii. Test a frustum and a zero-radius apex.",
+      "create_torus": "Preserve major and minor radii and axis. Check the seam and reject unsupported self-intersection.",
+      "shell": "Preserve removed faces and wall thickness. Check cavities and reject collapsed walls.",
+      "draft": "Keep the neutral plane and pull direction. Verify signed face angles and reject inverted walls.",
+      "offset_shape": "Check signed normal distance, joins and shell orientation. Reject self-intersecting offsets."
+    },
+    "generators": {
+      "gear_benchmark.spur_gear": "Port tooth geometry and coupled joint data. Check tooth count, centre distance, ratio and interference through rotation.",
+      "mechanism_benchmarks.hinge": "Rebuild pin, knuckles and stops. Measure retention, angular range and collision at both stops.",
+      "mechanism_benchmarks.flexure": "Preserve compliant geometry and material input. Compare force and displacement under the benchmark load.",
+      "cad_generation.hardware_ir": "Translate hardware records into editable enclosures and placed components. Verify stable IDs, clearances and each assembly stage."
+    }
+  },
+  "retire": {
+    "kernel.get_native_shape": {
+      "reason": "A process-local OCCT object has no portable Rust or browser lifetime.",
+      "migration": "Use the original environment to export STEP with units, occurrence paths and a separate selection map. Archive the source and hashes. Reopen supported bodies in Workbench, compare bounds and volumes and rebind selections before editing. Keep unsupported or ambiguous bodies pinned to the original project."
+    },
+    "local_authoring.execute_model_py": {
+      "reason": "Running project Python would restore an executable authoring dependency and bypass declarative validation.",
+      "migration": "Keep the complete v1 directory and manifest as read-only evidence. Translate supported stock and cuts from specification.json to a new native asset. Compare STEP bodies, material and placement before switching the scene pin. Retain the old pin for rollback. Preserve custom programs offline when their features cannot be represented."
+    }
+  },
+  "preview_only": {
+    "export_stl": {
+      "reason": "The binary triangle export loses the analytic boundary and feature history.",
+      "migration": "Regenerate the display STL alongside STEP and the feature tree. Use the verified STEP for dimensions and retain the original manufacturing export if its tolerance matters."
+    },
+    "kernel.tessellate": {
+      "reason": "The display mesher has no selectable chord-error guarantee.",
+      "migration": "Use native previews for viewing. Preserve any tolerance-controlled mesh and its settings separately. Block collision or precision consumers until a validated mesh path is available."
+    }
+  }
+}

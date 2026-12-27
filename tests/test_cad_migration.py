@@ -56,6 +56,54 @@ class MigrationTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             json.loads('{"op":1,"op":2}', object_pairs_hook=audit.unique)
 
+    def test_decisions(self) -> None:
+        """Keep preview and retired exceptions separate from outstanding work."""
+        operations = audit.load("operations.json")
+        decisions = audit.dispositions(operations, audit.load("dispositions.json"))
+        self.assertEqual(len(decisions), 49)
+        self.assertEqual(sum(row["decision"] == "native_required" for row in decisions.values()), 45)
+        self.assertEqual(decisions["export_stl"]["decision"], "preview_only")
+        self.assertEqual(decisions["cad_mujoco.mesh_collision"]["decision"], "native_required")
+        self.assertEqual(decisions["local_authoring.execute_model_py"]["decision"], "retire")
+
+    def test_strict_gate(self) -> None:
+        """Passing fixture probes alone cannot clear the outstanding native contracts."""
+        def passed(_bins: object, case: dict, _table: bytes) -> dict:
+            """Supply only the cross-version measurements consumed by the gate."""
+            return {"geometry": {"volume_mm3": case.get("volume_mm3")}, "sha256": {}}
+
+        with patch.object(audit, "build", return_value={}), patch.object(audit, "probe", passed):
+            report = audit.audit(None, True)
+        self.assertTrue(report["audit_passed"], report["errors"])
+        self.assertFalse(report["passed"])
+        self.assertFalse(report["retirement_ready"])
+        self.assertIn("validation.inspect_step", report["review_required"])
+        self.assertNotIn("export_stl", report["review_required"])
+        self.assertNotIn("kernel.get_native_shape", report["review_required"])
+
+    def test_policy_drift(self) -> None:
+        """Reject omissions, double counting, missing migrations and new exemptions."""
+        operations = audit.load("operations.json")
+        for fault in ("missing", "duplicate", "exact", "retire", "preview", "blank", "mismatch"):
+            policy = audit.load("dispositions.json")
+            groups = policy["native_required"]
+            rows = groups["inspection"]
+            if fault == "missing":
+                del rows["import_step"]
+            elif fault == "duplicate":
+                groups["physics"]["import_step"] = "Also here"
+            elif fault == "exact":
+                rows["create_box"] = "Already covered"
+            elif fault in ("retire", "preview"):
+                bucket = policy["retire" if fault == "retire" else "preview_only"]
+                bucket["import_step"] = {"reason": "skip", "migration": rows.pop("import_step")}
+            elif fault == "blank":
+                policy["retire"]["kernel.get_native_shape"]["migration"] = " "
+            else:
+                operations = {**operations, "export_stl": ["unsupported", None, "no exporter"]}
+            with self.subTest(fault=fault), self.assertRaises(ValueError):
+                audit.dispositions(operations, policy)
+
     def test_rejection_must_be_clean(self) -> None:
         """Reject a worker that reports the expected error but leaks a partial file."""
         def dirty(*args: object, **kwargs: object) -> subprocess.CompletedProcess[bytes]:
