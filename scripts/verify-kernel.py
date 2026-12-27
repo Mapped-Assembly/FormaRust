@@ -198,6 +198,12 @@ def exercise(p: Page, out: Path, assembly_only: bool = False) -> dict[str, Any]:
     height = 3 + 911/300
     roofs = exchange('roof', [(10, 16, height), (50, 13-height, 9)], 1440,
                      '#182,.T.', '#182,.F.', 'Unsupported orientation for spline roof')
+    # A rational fold between quadrature nodes must leave the reopened pair intact.
+    p.set_input_files('#wb-file', fixtures/'invalid/fold.step')
+    expect(p.locator('#wb-status.bad')).to_contain_text('Folded STEP roof projection')
+    assert download('step', 'fold-retained.step').read_bytes() == (out/'roof-reopened.step').read_bytes()
+    assert download('properties', 'fold-retained.json').read_bytes() == (out/'roof-reopened.json').read_bytes()
+    roofs['fold_rollback'] = True
     p.click('#wb-placement summary')
     p.fill('[data-field="/pose/x"]', '75')
     click('apply')

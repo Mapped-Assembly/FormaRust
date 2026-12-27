@@ -124,6 +124,26 @@ shell count and the same 1e-6 absolute tolerances as above.
   a rectangular straight rim. Re-export may encode unit weights.
   Arbitrary trimmed spline networks remain outside this profile.
 
+## Folded spline roofs
+
+The solid reader requires a single height at each point inside the rectangular
+rim. It extracts Bézier spans and bounds the signed XY Jacobian using the
+Bernstein coefficients of its homogeneous numerator. Positive weights keep
+the denominator positive. Mixed coefficients trigger midpoint subdivision,
+alternating axes. A nonpositive corner or an unresolved bound after 40 levels
+or 8,192 visited cells per roof rejects the import. This conservative
+floating-point test can reject a nearly singular valid projection. It applies
+to rectangular graph roofs, leaving general trimmed surfaces outside scope.
+
+`invalid/fold.step` modifies the two-instance roof fixture. Its middle column
+has y = 11.88 mm and the middle row has x = 0.2, 0.2 and 19.8 mm.
+Weights at zero-based indices (0,0), (1,1) and (1,2) are 5.615962 and the
+others are one. The projected Jacobian is negative near (0.33200286,
+0.57428553) between integration nodes. Changing those weights to 5.61595
+gives the valid native control. Tests repeat the check after knot insertion.
+Offline Studio rejects the folded pair and preserves the preceding STEP
+and property downloads byte for byte.
+
 ## Shell containment for parallel sections
 
 For a sectional solid, the projected contours are constant between
