@@ -182,6 +182,13 @@ def exercise(p: Page, out: Path, assembly_only: bool = False) -> dict[str, Any]:
     cz = (36000*10 - math.pi*sum(v*z for v, _, z in cuts))/remaining
     hollow = exchange('hollow', [(cx, 15, cz)], remaining,
                       '#250,.F.', '#250,.T.', 'Void shell must be reversed', shells=3)
+    # Move the second void above the first, leaving a 0.125 mm web.
+    # Its radius is 4 mm and its height is 1.875 mm.
+    stacked_volume = 36000 - 750*math.pi
+    sx = (36000*30 - math.pi*(420*10 + 330*30))/stacked_volume
+    sz = (36000*10 - math.pi*(240*7.5 + 180*17.5 + 300*10 + 30*17.0625))/stacked_volume
+    stacked = exchange('stacked', [(sx, 15, sz)], stacked_volume,
+                       '16.125', '16.', 'STEP cavities touch or overlap', shells=3)
     # The single raised quadratic pole adds 1 mm to the mean stock height.
     height = 3 + 911/300
     roofs = exchange('roof', [(10, 16, height), (50, 13-height, 9)], 1440,
@@ -191,7 +198,7 @@ def exercise(p: Page, out: Path, assembly_only: bool = False) -> dict[str, Any]:
     click('apply')
     assert not p.locator('#wb-status.bad').count(), p.inner_text('#wb-status')
     expect(p.locator('#wb-properties')).to_be_hidden()
-    exchange_results = dict(nested=nested, pins=pins, slot=slot, hollow=hollow, roofs=roofs)
+    exchange_results = dict(nested=nested, pins=pins, slot=slot, hollow=hollow, stacked=stacked, roofs=roofs)
     if assembly_only:
         return exchange_results
     click('cover')

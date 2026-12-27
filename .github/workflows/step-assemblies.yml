@@ -5,6 +5,7 @@ on:
     branches: [dev, main]
     paths:
       - .github/workflows/step-assemblies.yml
+      - crates/forma-core/src/workbench/kernel/region.rs
       - crates/forma-core/src/workbench/kernel/read.rs
       - crates/forma-core/src/workbench/kernel/read/**
       - crates/forma-core/src/workbench/spline/intersection/trace.rs

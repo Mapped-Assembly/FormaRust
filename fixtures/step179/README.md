@@ -76,7 +76,7 @@ no independent parity claim.
 
 ## Trimmed, hollow and freeform solids
 
-All three sources use AP214 millimetres and Open CASCADE 7.8 geometry
+All four sources use AP214 millimetres and Open CASCADE 7.8 geometry
 with surface curves off. Check each solid before export, after export
 and after reopening. Require a valid independent B-rep, the expected
 shell count and the same 1e-6 absolute tolerances as above.
@@ -85,6 +85,7 @@ shell count and the same 1e-6 absolute tolerances as above.
 | --- | ---: | ---: | ---: | --- |
 | `slot.step` | 1 | 1 | 4717.876140341 | Swap the first trim's endpoint selectors |
 | `hollow.step` | 1 | 3 | 33335.929429756 | Reverse a cavity's shell sense |
+| `stacked.step` | 1 | 3 | 33643.805509808 | Remove the 0.125 mm wall between voids |
 | `roof.step` | 2 | 1 | 1440 | Reverse the polynomial face |
 
 - **Slot.** The 40 × 20 × 8 block has a through slot between (10, 10)
@@ -101,7 +102,12 @@ shell count and the same 1e-6 absolute tolerances as above.
   The volume removed is 848π mm³. Test both edge ownership and connectivity
   by swapping cavity caps and combining the two disconnected cavities
   in one shell. Section winding and axial extents supplement these tests.
-  General surface intersection and containment verification remain open.
+- **Stacked cavities.** Keep the same stock, counterbore and first cavity.
+  Move the radius 4 cavity to (30, 15) and set its height range to
+  16.125–18 mm. The material volume is 36000 − 750π mm³. The two cavities
+  overlap in projection, with a 0.125 mm wall between their caps. Lowering
+  the upper cavity floor to 16 mm makes those caps touch. Every open
+  section still looks valid, so this case tests the shared height directly.
 - **Freeform pair.** Replace the top of a 20 × 12 × 5 box with a sewn
   biquadratic Bézier face. Raise the middle control of a regular 3 × 3
   grid by 9 mm. The height is 5 + 36u(1−u)v(1−v) on the unit square.
@@ -111,6 +117,24 @@ shell count and the same 1e-6 absolute tolerances as above.
   The reader accepts a single clamped polynomial or rational roof on
   a rectangular straight rim. Re-export may encode unit weights.
   Arbitrary trimmed spline networks remain outside this profile.
+
+## Shell containment for parallel sections
+
+For a sectional solid, the projected contours are constant between
+consecutive wall heights. The reader chains lines and circular arcs by
+shell, checks for boundary contact, and tests membership in both directions.
+This catches a cavity that surrounds an exterior through-hole even when
+the two boundaries never cross. Distinct cavities must be disjoint.
+
+At each change in height, compare the two adjacent closed sections.
+A cavity that ends on a counterbore shoulder or shares a cap with another
+cavity fails before the shell identities are discarded. Native tests also
+cover tangency, overlap, nested cavities and 0.001 mm positive clearances.
+Only two adjacent sets of shell profiles are needed during the sweep.
+
+This check concerns distinct shells of a single supported sectional solid.
+It does not certify arbitrary spline surfaces, all same-shell self-intersections
+or clearance between separate assembly instances.
 
 ## Geometric properties on solid import
 
@@ -143,7 +167,7 @@ so the inertia excludes the occurrence translation. Display tessellation
 and the separate dynamics mass calculation are unchanged.
 
 Native tests and the offline browser compare against `moments.json` for all
-ten solids. Within each fixture centroid X uniquely orders the instances.
+eleven solids. Within each fixture centroid X uniquely orders the instances.
 Volume and centroid tolerances are 1e-6 mm³ and 1e-6 mm. The tolerance per
 inertia component is 1e-6 mm⁵ plus 1e-8 times its absolute reference value.
 The browser verifies both the first import and the reopened STEP, checks the
