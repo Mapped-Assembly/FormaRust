@@ -31,7 +31,7 @@ python3 scripts/audit_cad_migration.py --sources target/legacy --output target/c
 The default gate exits nonzero for inventory or fixture drift, a bad
 classification, a failed positive probe or an unexpected rejection result.
 `--require-retired` also fails for production dependencies or required
-native contracts that still lack support. It currently exits 1 with 38
+native contracts that still lack support. It currently exits 1 with 28
 native blockers. Installed archive checks remain separate.
 
 ## Native inspection and topology
@@ -79,16 +79,71 @@ the returned paths again after any source change.
   triangles and normals opposing winding fail. No watertightness, analytic
   volume or contact guarantee follows from mesh import.
 
-The audit adds a separate inspection probe to the 13 P0 cases. Its results
+The audit adds inspection and assembly probes to the 13 P0 cases. Its results
 include a placed inch assembly, two disconnected solids, adjacency and an
 inch STL triangle. It also tests failed pins, invalid units, open shells,
 ambiguous occurrences, a split face, absent references and malformed facets.
 
-## Decisions for the 42 remaining contracts
+## Assembly and kinematics
+
+Run the native service on the [version-one example](../fixtures/cad175/assembly.json).
+With jq installed, this evaluates both branches in a fresh process using
+the document returned by the import.
+
+```sh
+cargo build --locked -p forma-service
+target/debug/forma-service assembly < fixtures/cad175/assembly.json > target/imported.json
+jq '{document, command: {op:"evaluate_kinematic_assembly",positions:{motor:0.25,feed:3}}}' \
+  target/imported.json | target/debug/forma-service assembly
+```
+
+Send one JSON request with `document` and `command` on stdin. Save only the
+returned `document` after success. An error exits nonzero without a replacement.
+Evaluation returns a separate `solution` and leaves rest transforms intact.
+Each invocation resolves the imported tree and verifies the bindings again.
+
+| command.op | Additional fields |
+| --- | --- |
+| import | Supply the complete mechanical sidecar in document.mechanical. Omit joint_components to derive it or supply an exact map for validation. |
+| create_assembly_mate | mate with id, type, entity_a and entity_b. Optional local points p and q in mm, local directions u and v (default +Z), and scalar value. |
+| delete_assembly_mate | id of a stored mate |
+| list_assembly_mates | Read document.mates from the response. |
+| create_kinematic_joint | joint with id, type, parent_shape_id, child_shape_id, axis, origin_mm, unit, lower_limit and upper_limit. Optional axis_id binds a drive. |
+| delete_kinematic_joint | id of an unbound leaf joint. The component returns to its rigid parent mount. Remove dependent joints and unbind drives first. |
+| list_kinematic_joints | Read document.mechanical.kinematic_joints and the joint_components and axis_joints maps. |
+| evaluate_kinematic_joint | id and value in the joint's declared unit |
+| evaluate_kinematic_assembly | positions keyed by joint ID or drive axis. Omitted movable joints remain free within limits. |
+
+Use distinct geometry occurrence IDs for repeated parts. The same definition
+may appear in feature_refs on several components. The assembly_snapshot has
+version 1, with child_ids pointing to component keys. Parent-local transforms
+use translation_mm and unit rotation_quaternion_xyzw. The returned world map
+contains each component origin and three rotated basis vectors in XYZ order.
+Ground at least one root using document.grounded.
+
+The mechanical tree uses direct parent-child joints. Fixed uses unit none
+and zero limits. Revolute uses radian in the principal interval from −π to π.
+Prismatic uses mm. Axis and pivot are parent-local. Unjointed children are
+rigid mounts. Close loops through document.mates. Entity references identify
+geometry occurrences, with explicit local datums. Coincident joins points,
+distance measures point separation in mm, concentric joins oriented axes,
+and parallel, perpendicular and angle constrain directions. Angle uses radians.
+Translate face or edge selections into local datums before migration.
+
+The [#180 solver](../fixtures/assembly180/README.md) computes a local solution
+from the rest branch with the requested positions as seeds. Limits are 1 MiB
+per request, 32 components, 16 moving bodies and 96 constraints including
+mounts. This is rigid kinematics. It does not certify interference, loads or
+collision geometry. The audit checks a 64 mm base and 36 mm arms under a
+rotated parent, a rigid sensor and an independent slide. At both limits,
+neutral and an interior command it compares all six world frames against
+analytic poses within 0.00001 mm and 0.0000001 per unit direction vector.
+
+## Decisions for the 32 remaining contracts
 
 The [decision register](../fixtures/cad175/dispositions.json) assigns one
 decision to each non-exact operation in the [capability inventory](../fixtures/cad175/operations.json).
-The capability inventory still reports 22 exact, 40 unsupported and two
+The capability inventory still reports 32 exact, 30 unsupported and two
 approximate contracts. A decision does not change measured capability.
 The release policy keeps design intent, physical behavior and project
 identity in scope. It retires two implementation interfaces and limits
@@ -97,14 +152,13 @@ alone is insufficient reason to retire a public operation.
 
 ### Native work in dependency order
 
-Each of the 38 required entries has a concrete acceptance check in the
+Each of the 28 required entries has a concrete acceptance check in the
 register. Some need a translator to an existing solver. Others need new
 geometry. Count contracts once even where a single implementation can
 satisfy several checks.
 
 | Order | Area | Count | First integration boundary |
 | --- | --- | ---: | --- |
-| 2 | Assembly | 10 | Map sidecar identity and nested occurrences into the [assembly solver](../fixtures/assembly180/README.md) before translating mate and joint creation, deletion, listing, drives and limits. A flat dashboard preview loses hierarchy. |
 | 3 | Physics | 5 | Preserve convexity, interference, collision and joint-frame checks before package generation. The [installed slide](workspace-launcher.md#simulate-a-published-solid) has contacts disabled. It cannot validate these contracts. |
 | 4 | Editable features | 13 | Map sketches and history into [Workbench](workbench.md). Test reference rebinding and rejection beyond its current profile limits. Preserve all operations in long histories and the actual depth of engravings. |
 | 5 | Additional geometry | 6 | Add analytic primitives and offset, shell and draft behavior with STEP read-back and invalid-geometry cases. |
@@ -176,7 +230,7 @@ v1 artifact names and v2 schema tags remain for integrity checks. The optional
 water study converter runs outside the installed client. The [release matrix](../.github/workflows/release-wheel.yml)
 tests actual archives separately from reference tools. No production dependency
 paths remain in the reviewed source inventory. This does not establish parity
-for the 40 unsupported contracts.
+for the 30 unsupported contracts.
 
 ## Historical P0 inventory before retirement
 
@@ -216,14 +270,14 @@ including overlapping calls. These are not 64 independent kernel features.
 
 | Disposition | Count | Meaning for the solid worker and native service including inspection |
 | --- | ---: | --- |
-| Exact | 22 | Named subset reproduced analytically, such as a centred box, Z cylinder, folded translation, ordered union/cut or editable tree replay. |
+| Exact | 32 | Named subset reproduced analytically, such as a centred box, Z cylinder, folded translation, ordered union/cut or editable tree replay. |
 | Approximate | 2 | Tessellation and binary STL preserve a display approximation. |
-| Unsupported | 40 | No equivalent contract on this route. A null probe denotes source review only. An expected rejection has a negative probe. |
+| Unsupported | 30 | No equivalent contract on this route. A null probe denotes source review only. An expected rejection has a negative probe. |
 
 General Workbench features can exist without a solid declaration translator.
-For example, the assembly solver works, but the worker does not accept
-OpenCAD joint IDs. No unsupported row implies that FormaRust lacks every
-related geometry capability.
+Use the assembly command for joint and occurrence IDs and the solid worker
+for stock geometry. The remaining gaps describe migration contracts. Related
+geometry may already exist in Workbench.
 
 [Source pins](../fixtures/cad175/sources.json) cover the
 [OpenCAD registry](https://github.com/Mapped-Assembly/OpenCAD/blob/656fce271cdaff9967e80a751b7ad9332014ad70/packages/opencad/src/opencad/kernel/operations/registry.py),

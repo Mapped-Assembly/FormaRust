@@ -1,17 +1,5 @@
 {
   "native_required": {
-    "assembly": {
-      "package.import_opencad_identity": "Map occurrence, joint and axis identifiers from the mechanical sidecar. Reject missing or duplicate bindings.",
-      "cad_mujoco.deserialize_assembly_tree": "Read nested occurrences with repeated parts. Check parent transforms and reject cycles.",
-      "create_assembly_mate": "Translate mate IDs, references and offsets into a solved graph. Reject conflicting constraints atomically.",
-      "delete_assembly_mate": "Remove the requested mate and recompute remaining freedoms without orphaning dependent references.",
-      "list_assembly_mates": "Round-trip the complete mate set with IDs, endpoints and offsets through save and reopen.",
-      "create_kinematic_joint": "Persist joint type, axis, frames and limits. Check zero axes and inverted limits.",
-      "delete_kinematic_joint": "Remove a joint by ID and reject dangling drives or dependent joints.",
-      "list_kinematic_joints": "Recover joint IDs, frames, types and limits after reload, including repeated occurrences.",
-      "evaluate_kinematic_joint": "Compare poses at neutral, both limits and an interior position. Reject out-of-range commands.",
-      "evaluate_kinematic_assembly": "Compare all world poses on branched and closed mechanisms. Check inconsistent loops without mutating the last solution."
-    },
     "physics": {
       "cad_mujoco.convexity": "Compare source and hull volume at the legacy tolerance. Reject a concave part whose cavity the hull fills.",
       "cad_mujoco.interference": "Check neutral-pose common volume on placed solids including welded pairs. Distinguish contact from penetration.",

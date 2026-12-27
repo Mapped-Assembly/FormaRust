@@ -300,8 +300,118 @@ def inspection_probe(bins: dict[str, Path]) -> Record:
                 "rejections_verified": True}
 
 
+ASSEMBLY = ["package.import_opencad_identity", "cad_mujoco.deserialize_assembly_tree",
+            "create_assembly_mate", "delete_assembly_mate", "list_assembly_mates",
+            "create_kinematic_joint", "delete_kinematic_joint", "list_kinematic_joints",
+            "evaluate_kinematic_joint", "evaluate_kinematic_assembly"]
+
+
+def assembly_probe(bins: dict[str, Path]) -> Record:
+    """Compare a rotated four-bar and a separate slide against closed-form poses."""
+    from copy import deepcopy
+
+    rejected = []
+
+    def run(doc: Record, op: str, reject: str = "", **fields: Any) -> Record:
+        """Use a fresh process for each edit and only accept complete successful documents."""
+        source = json.dumps({"document": doc, "command": {"op": op, **fields}})
+        result = subprocess.run([bins["forma-service"], "assembly"], input=source, text=True,
+                                capture_output=True, timeout=30)
+        if reject:
+            require(result.returncode != 0 and not result.stdout and reject in result.stderr,
+                    f"Expected {reject}: {result.stderr[:300]}")
+            rejected.append(reject)
+            return {}
+        require(result.returncode == 0, result.stderr)
+        return json.loads(result.stdout)
+
+    initial = load("assembly.json")["document"]
+    imported = run(initial, "import")
+    doc = imported["document"]
+    identity = doc["mechanical"]
+    require(identity["joint_components"] == {"crank": ["base", "left"], "rocker": ["base", "right"],
+            "pin": ["left", "coupler"], "travel": ["base", "slide"]}, "Lost component identity")
+    require(imported["solution"]["dof"] == 2, "Closed mobility")
+    opened = run(doc, "delete_assembly_mate", id="closure")
+    require(opened["solution"]["dof"] == 4 and not opened["document"]["mates"], "Open mobility")
+    restored = run(opened["document"], "create_assembly_mate", mate=doc["mates"][0])
+    require(run(restored["document"], "list_assembly_mates")["document"] == doc, "Mate replay")
+    run(doc, "create_assembly_mate", "Unsolved constraints",
+        mate=dict(doc["mates"][0], id="conflict", q=[64, 0, 10]))
+    run(doc, "delete_assembly_mate", "Unknown mate", id="missing")
+    run(doc, "delete_kinematic_joint", "drive or dependent", id="travel")
+    unbound = deepcopy(doc)
+    del unbound["mechanical"]["axis_joints"]["motor"]
+    run(unbound, "delete_kinematic_joint", "drive or dependent", id="crank")
+    free = deepcopy(doc)
+    del free["mechanical"]["axis_joints"]["feed"]
+    deleted = run(free, "delete_kinematic_joint", id="travel")["document"]
+    require("travel" not in deleted["mechanical"]["joint_components"], "Stale joint binding")
+    slide = identity["kinematic_joints"][-1]
+    for change, reason in [({"axis": [0,0,0]}, "Zero joint axis"), ({"lower_limit": 13}, "Invalid limits"),
+                           ({"child_shape_id": "missing"}, "Unknown child"), ({"unit": "radian"}, "units")]:
+        run(deleted, "create_kinematic_joint", reason, joint={**slide, **change})
+    # The captured mount is rigid when there is no joint. An explicit fixed
+    # joint must retain it, while a tilted hinge moves around its parent pivot.
+    fixed = dict(slide, type="fixed", unit="none", lower_limit=0, upper_limit=0)
+    mounted = run(deleted, "create_kinematic_joint", joint=fixed)
+    require(mounted["solution"]["world"] == imported["solution"]["world"], "Rigid mount drift")
+    hinge = dict(slide, type="revolute", unit="radian", origin_mm=[0, 0, 0],
+                 lower_limit=-2, upper_limit=2)
+    tilted = run(deleted, "create_kinematic_joint", joint=hinge)["document"]
+    moved = run(tilted, "evaluate_kinematic_joint", id="travel", value=math.pi/2)["solution"]
+    require(math.dist(moved["world"]["slide"]["translation_mm"], [10, 20, -12]) < 1e-6,
+            "Parent-local pivot or rotation axis changed")
+    for kind, extra in [("distance", {"value": 64}), ("parallel", {}), ("perpendicular", {"v": [1,0,0]}),
+                        ("angle", {"v": [1,0,0], "value": math.pi/2}), ("concentric", {"p": [64,0,0]})]:
+        candidate = run(doc, "create_assembly_mate", mate={"id": "datum", "entity_a": "ground",
+                        "entity_b": "arm.2", "type": kind, **extra})["document"]
+        require(run(candidate, "delete_assembly_mate", id="datum")["document"] == doc, "Mate rollback")
+    rebuilt = run(deleted, "create_kinematic_joint", joint=slide, axis_id="feed")
+    require(run(rebuilt["document"], "list_kinematic_joints")["document"] == doc, "Joint replay")
+    bad = deepcopy(doc)
+    bad["mechanical"]["joint_components"]["travel"].reverse()
+    run(bad, "import", "Stale joint")
+    for axis in ["crank", "missing"]:
+        bad = deepcopy(doc)
+        bad["mechanical"]["axis_joints"]["duplicate"] = axis
+        run(bad, "import", "drive binding")
+    for field, value, reason in [("child_ids", ["base"], "repeated component"),
+                                 ("geometry_refs", ["arm.1"], "Duplicate geometry")]:
+        bad = deepcopy(doc)
+        bad["mechanical"]["assembly_snapshot"]["assembly"]["components"]["sensor"][field] = value
+        run(bad, "import", reason)
+
+    samples = []
+    for angle, travel in [(0, 0), (-0.6, -5), (0.25, 3), (0.6, 12)]:
+        single = run(doc, "evaluate_kinematic_joint", id="travel", value=travel)["solution"]
+        require(math.dist(single["world"]["slide"]["translation_mm"], [22, 20+travel, 0]) < 1e-6,
+                "Individual joint displacement")
+        solution = run(doc, "evaluate_kinematic_assembly",
+                       positions={"motor": angle, "feed": travel})["solution"]
+        c, s = math.cos(angle), math.sin(angle)
+        expected = {"base": [10,20,0], "left": [10,20,0], "right": [10,84,0],
+                    "coupler": [10-36*c,20-36*s,0], "sensor": [10-36*c,52-36*s,5],
+                    "slide": [22,20+travel,0]}
+        require(solution["dof"] == 0 and solution["world"].keys() == expected.keys(), "World identity")
+        for key, xyz in expected.items():
+            axes = [[-s,c,0],[-c,-s,0],[0,0,1]] if key in ("left", "right") else [[0,1,0],[-1,0,0],[0,0,1]]
+            pose = solution["world"][key]
+            require(math.dist(pose["translation_mm"], xyz) < 1e-5 and
+                    all(math.dist(a,b) < 1e-7 for a,b in zip(pose["axes"], axes, strict=True)),
+                    f"World frame mismatch: {key}")
+        samples.append(solution)
+    run(doc, "evaluate_kinematic_joint", "outside limits", id="travel", value=12.01)
+    run(doc, "evaluate_kinematic_joint", "outside limits", id="crank", value=-0.61)
+    run(doc, "evaluate_kinematic_assembly", "Unsolved constraints", positions={"motor": .4, "rocker": -.25})
+    require(run(doc, "import") == imported, "Original solution changed")
+    return {"samples": samples, "rejected": rejected, "reopened": True, "open_dof": 4, "closed_dof": 2}
+
+
 def probe(bins: dict[str, Path], case: Record, table: bytes) -> Record:
     """Use fresh staging and compare the receipt to analytic expectations."""
+    if case.get("service") == "assembly":
+        return assembly_probe(bins)
     if case.get("service") == "inspection":
         return inspection_probe(bins)
     if case.get("service") == "plate_publication":
@@ -359,6 +469,9 @@ def audit(folder: Path | None, strict: bool) -> Record:
     pin = sources["pins"]["OpenForma"]
     require(digest(table.replace(b"\r\n", b"\n")) == pin["files"]["tests/assets/fixtures/table.json"], "Table fixture drift")
     require(digest((DATA / "cases.json").read_text(encoding="utf-8").encode()) == sources["case_sha256"], "Case drift")
+    require(digest((DATA / "assembly.json").read_text(encoding="utf-8").encode()) == sources["assembly_sha256"],
+            "Assembly fixture drift")
+    cases["assembly"] = {"service": "assembly", "proves": ASSEMBLY}
     cases["inspection"] = {"service": "inspection", "proves": INSPECTION}
     check_operations(sources, operations, cases)
     decisions = dispositions(operations, load("dispositions.json"))
