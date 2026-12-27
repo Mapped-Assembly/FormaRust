@@ -111,17 +111,25 @@ the inspector describes that mesh.
   fitted intersection. The [solver notes](spatial-booleans.md) describe
   supported placements and the accuracy checks. Save the design JSON
   to reopen the feature history.
-- STEP input accepts a single consistent length scale, including SI metres,
-  centimetres, millimetres, micrometres and explicit conversion factors
-  such as inches. It reads Part 21 prismatic manifold solids with planes,
-  cylinders, line and circle trims, reversed loops, seams and oriented
-  voids. Walls need level end trims and a common extrusion direction per
-  solid. The reader checks edge incidence and cap versus wall volume.
-  A six-face part with a single rectangular rational roof in the supported
-  STEP layout can recover its editable net. Mapped assemblies, mixed units,
-  arbitrary spline faces and the variable-fillet STEP layout are outside
-  this reader. Keep the design JSON for editable blends. Failed imports
-  leave the document unchanged.
+- STEP input supports [tested AP203, AP214 and AP242 profiles](../fixtures/step179/README.md).
+  Nested products and mapped occurrences can mix units across representation
+  contexts. Each context needs one unambiguous length unit. The reader
+  scales origins before applying the child and parent rotations.
+  Free-standing solids require a consistent scale.
+- Solids can have planar and cylindrical faces, line and circle trims,
+  seams, inner loops and oriented voids. Sectional solids require level end
+  trims and a common extrusion direction per solid. A rectangular polynomial
+  or rational roof can recover its control net. See [sheet and wire
+  exchange](nurbs-sheets.md) for the separate AP214 spline profiles.
+  Arbitrary trimmed spline solids and variable-fillet reconstruction remain
+  outside this profile. Save design JSON to preserve feature history.
+- **STEP ↓** regenerates AP214 in millimetres. Compatible assemblies retain
+  product identities, occurrence links and shared geometry. Divergent
+  copies export as flat solids. **Open STEP / JSON** is strict.
+  **Heal STEP ≤ 0.001 mm** opts in for one file and allows up to 32
+  selector or line corrections. Use **STEP properties ↓** before editing
+  for the repair log, volume, centroid and geometric inertia. Failed imports
+  leave the previous model and report intact.
 - Coordinates and intersections use floating point with a nominal
   0.0000001 mm positional tolerance. Point contacts, tiny slivers,
   near-coincident surfaces and oversize fillets may fail. Check a

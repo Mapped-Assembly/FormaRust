@@ -1193,7 +1193,9 @@ export function mountWorkbench(doc, propose, simulate, initial = null) {
     if (input && body) {
       const solid = scene.bodies.find((b) => b.id === Number(body.value));
       const ball = (id) => !!solid?.blend_refs?.[id]?.startsWith('ball/');
-      const network = (id) => !!solid?.blend_refs?.[id]?.startsWith('network/');
+      // Group handles overlap individual edges. Only pick a group when
+      // the user has explicitly selected it in the blend menu.
+      const network = (id) => /^(network|corners)\//.test(solid?.blend_refs?.[id] || '');
       if (network(input.valueAsNumber)) return { input, edges: solid.blend_edges.filter(([id]) => id === input.valueAsNumber) };
       const rolling = ball(input.valueAsNumber);
       return { input, edges: (solid?.blend_edges || []).filter(([id]) => !network(id) && ball(id) === rolling) };

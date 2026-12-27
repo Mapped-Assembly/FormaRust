@@ -2,7 +2,6 @@
 import argparse
 import json
 import math
-import os
 import re
 from pathlib import Path
 from time import monotonic, sleep
@@ -22,7 +21,8 @@ from OCP.StepShape import StepShape_ManifoldSolidBrep
 from OCP.TopAbs import TopAbs_FACE, TopAbs_SOLID, TopAbs_SHELL
 from OCP.TopExp import TopExp_Explorer
 from OCP.TopoDS import TopoDS, TopoDS_Shape
-from playwright.sync_api import Page, expect, sync_playwright
+from playwright.sync_api import Page, expect
+from step_browser import run_offline
 
 
 def write_foreign(shape: TopoDS_Shape, path: Path) -> None:
@@ -504,34 +504,7 @@ def main() -> None:
     if not __debug__:
         raise ValueError('Enable Python assertions')
     args.out.mkdir(parents=True, exist_ok=False)
-    errors: list[str] = []
-    with sync_playwright() as pw:
-        browser = pw.chromium.launch(executable_path=os.getenv('CHROMIUM'),
-                                     args=['--enable-unsafe-swiftshader'])
-        page = browser.new_page(offline=True, viewport={'width': 1520, 'height': 940})
-        page.on('pageerror', lambda e: errors.append(str(e)))
-        page.on('crash', lambda _: errors.append('Chromium renderer crashed'))
-        page.on('request', lambda r: errors.append(r.url) if r.url.startswith(('http', 'ws')) else None)
-        page.on('websocket', lambda ws: errors.append(ws.url))
-        page.set_default_timeout(15000)
-        page.context.route("http://**", lambda route: route.abort())
-        page.context.route("https://**", lambda route: route.abort())
-        network = page.context.new_cdp_session(page)
-        network.send("Network.enable")
-        network.send("Network.emulateNetworkConditions", dict(offline=True, latency=0,
-                     downloadThroughput=0, uploadThroughput=0))
-        page.goto(args.html.resolve().as_uri())
-        network.send("Network.overrideNetworkState", dict(offline=True, latency=0,
-                     downloadThroughput=0, uploadThroughput=0))
-        try:
-            result = exercise(page, args.out, args.assembly_only)
-        finally:
-            if not page.is_closed() and not errors:
-                page.screenshot(path=args.out/'last.png')
-            print(errors, flush=True)
-        assert not errors, errors
-        result.update(chromium=browser.version, network_attempts=0, page_errors=0)
-        browser.close()
+    result = run_offline(args.html, args.out, lambda page: exercise(page, args.out, args.assembly_only))
     (args.out/'results.json').write_text(json.dumps(result, indent=2)+'\n')
 
 
