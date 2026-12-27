@@ -1,4 +1,5 @@
 //! Version-one mechanical sidecars. Solve rigid displacements from imported rest frames.
+pub(in crate::workbench) mod machine;
 use super::*;
 type Map<T> = BTreeMap<String, T>;
 

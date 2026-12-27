@@ -201,7 +201,7 @@ def build() -> dict[str, Path]:
     """Ask Cargo for executable paths, including custom targets and Windows suffixes."""
     cmd = ["cargo", "build", "--locked", "-p", "forma-core", "--bin", "forma-solid",
            "-p", "forma-service", "--bin", "forma-service",
-           "--example", "cad_replay", "--message-format=json-render-diagnostics"]
+           "--features", "forma-service/mujoco", "--example", "cad_replay", "--message-format=json-render-diagnostics"]
     records = subprocess.check_output(cmd, cwd=ROOT, text=True, timeout=1200)
     return {item["target"]["name"]: Path(item["executable"])
             for item in map(json.loads, records.splitlines()) if item.get("executable")}
@@ -408,8 +408,110 @@ def assembly_probe(bins: dict[str, Path]) -> Record:
     return {"samples": samples, "rejected": rejected, "reopened": True, "open_dof": 4, "closed_dof": 2}
 
 
+PHYSICS = ["cad_mujoco." + key for key in
+           ("convexity", "interference", "mesh_collision", "joint_frames", "build_package")]
+
+
+def physics_probe(bins: dict[str, Path]) -> Record:
+    """Build, reopen and execute a pinned STEP tree in fresh native processes."""
+    from copy import deepcopy
+
+    def invoke(data: bytes, *args: str, reject: str = "") -> Record:
+        """Ensure a failed compile or replay emits no usable result."""
+        job = subprocess.run([bins["forma-service"], "cad-machine", *args], input=data,
+                             timeout=60, capture_output=True)
+        error = job.stderr.decode(errors="replace")
+        if reject:
+            require(job.returncode != 0 and reject in error and not job.stdout, f"Expected {reject}: {error}")
+            return {}
+        require(job.returncode == 0, error)
+        return json.loads(job.stdout)
+
+    def stock(hole: bool = False) -> Record:
+        """Export independent box stock with an optional through cavity."""
+        ops = [{"shape": "box", "size": {"x_mm": 10, "y_mm": 20, "z_mm": 10}, "center": {}}]
+        if hole:
+            ops.append({"shape": "box", "operation": "cut",
+                        "size": {"x_mm": 4, "y_mm": 4, "z_mm": 12}, "center": {}})
+        with TemporaryDirectory() as tmp:
+            subprocess.run([bins["forma-solid"]], cwd=tmp, check=True, capture_output=True, timeout=30,
+                           input=json.dumps({"schema_id": "forma.solid-asset/1", "operations": ops}).encode())
+            step = (Path(tmp) / "model.step").read_bytes()
+        return {"step": step.decode(), "sha256": digest(step), "density_kg_m3": 2700}
+
+    source = load("physics.json")
+    box = stock()
+    source["parts"] = {key: box for key in ("ground", "arm", "car", "stopper")}
+
+    def build_case(x: float, z: float = 20, reject: str = "") -> Record:
+        """Move the welded stop in the parent frame without changing its geometry."""
+        case = deepcopy(source)
+        components = case["document"]["mechanical"]["assembly_snapshot"]["assembly"]["components"]
+        components["stop"]["transform"]["translation_mm"] = [x, 0, z]
+        return invoke(json.dumps(case).encode(), "build", reject=reject)
+
+    blocked = build_case(-28)
+    machine = blocked["package"]["machine"]
+    require(len(machine["neutral_pairs"]) == 6 and all(
+        p["common_mm3"] == 0 for p in machine["neutral_pairs"]), "Missing neutral checks")
+    for body in machine["bodies"]:
+        for field in ("volume_mm3", "hull_mm3"):
+            require(abs(body["stock"][field]-2000) < 1e-6, "Incorrect box volume")
+    feed, turn = machine["controls"]
+    require(feed["axis_id"] == "feed" and turn["axis_id"] == "turn" and
+            feed["range_si"] == [-0.01, 0.025] and turn["range_si"] == [-0.5, 0.5] and
+            math.dist(feed["axis_child"], [0,1,0]) < 1e-9 and math.dist(turn["axis_child"], [-1,0,0]) < 1e-9 and
+            math.dist(turn["pivot_child_mm"], [0,20,0]) < 1e-9, "Incorrect local joint frame")
+
+    def replay(envelope: Record) -> Record:
+        """Validate compiled mass, principal moments and signed world-space rotation."""
+        result = invoke(json.dumps(envelope).encode(), "run", envelope["sha256"])
+        require(result["engine"] == "4.1.0" and result["sha256"] == envelope["sha256"], "Lost package pin")
+        require(len(result["bodies"]) == 4, "Body count")
+        for body in result["bodies"]:
+            require(abs(body["mass_kg"] - .0054) < 1e-12 and
+                    math.dist(sorted(body["principal_kg_m2"]), [9e-8, 2.25e-7, 2.25e-7]) < 1e-12,
+                    "Compiled box properties")
+        first, last = result["samples"][0], result["samples"][-1]
+        require(first["q_si"] == [0,0] and last["tick"] == 10000 and
+                abs(last["q_si"][1] - .5) < 1e-5 and math.dist(last["world_m"][3],
+                [.04 + .02*math.cos(.5), 0, .02 + .02*math.sin(.5)]) < 1e-6, "Hinge stop or sign")
+        return result
+
+    hit = replay(blocked)
+    require(replay(blocked) == hit, "Nondeterministic package replay")
+    free = replay(build_case(-50))
+    require(not free["contacts"] and math.dist(free["samples"][-1]["world_m"][1], [-.025,0,.02]) < 1e-6,
+            "Incorrect free slide endpoint")
+    require(len(hit["contacts"]) == 1 and {hit["contacts"][0]["a"], hit["contacts"][0]["b"]} == {"car", "stopper"}
+            and hit["contacts"][0]["first_tick"] > 0 and
+            abs(hit["samples"][-1]["q_si"][0] - .013) < .00005, "Incorrect collision stop")
+    build_case(-15)  # Touching faces
+    build_case(-14, reject="Initial interference")
+    build_case(0, 0, reject="Initial interference ground / stopper")
+    bad = deepcopy(source)
+    bad["parts"]["car"] = stock(True)
+    invoke(json.dumps(bad).encode(), "build", reject="Concave collision")
+    bad["parts"]["car"] = {**box, "sha256": "0"*64}
+    invoke(json.dumps(bad).encode(), "build", reject="STEP digest mismatch")
+    bad["parts"]["car"] = {**box, "stl": "preview"}
+    invoke(json.dumps(bad).encode(), "build", reject="unknown field")
+    bad = deepcopy(source)
+    bad["drives"]["turn"]["target"] = .51
+    invoke(json.dumps(bad).encode(), "build", reject="Invalid drive")
+    del bad["drives"]["turn"]
+    invoke(json.dumps(bad).encode(), "build", reject="one drive")
+    changed = deepcopy(blocked)
+    changed["package"]["machine"]["model_xml"] = "<mujoco/>"
+    invoke(json.dumps(changed).encode(), "run", blocked["sha256"], reject="Package digest mismatch")
+    return {"loaded": hit, "free": free, "neutral_pairs": machine["neutral_pairs"],
+            "replay_identical": True, "rejections_verified": True}
+
+
 def probe(bins: dict[str, Path], case: Record, table: bytes) -> Record:
     """Use fresh staging and compare the receipt to analytic expectations."""
+    if case.get("service") == "physics":
+        return physics_probe(bins)
     if case.get("service") == "assembly":
         return assembly_probe(bins)
     if case.get("service") == "inspection":
@@ -471,6 +573,9 @@ def audit(folder: Path | None, strict: bool) -> Record:
     require(digest((DATA / "cases.json").read_text(encoding="utf-8").encode()) == sources["case_sha256"], "Case drift")
     require(digest((DATA / "assembly.json").read_text(encoding="utf-8").encode()) == sources["assembly_sha256"],
             "Assembly fixture drift")
+    require(digest((DATA / "physics.json").read_text(encoding="utf-8").encode()) == sources["physics_sha256"],
+            "Physics fixture drift")
+    cases["physics"] = {"service": "physics", "proves": PHYSICS}
     cases["assembly"] = {"service": "assembly", "proves": ASSEMBLY}
     cases["inspection"] = {"service": "inspection", "proves": INSPECTION}
     check_operations(sources, operations, cases)

@@ -103,7 +103,7 @@ pub(super) fn verify_export(
     check_bounds(&r, envelope)
 }
 
-fn read(text: &str) -> R<(Vec<Node>, Value)> {
+pub(super) fn read(text: &str) -> R<(Vec<Node>, Value)> {
     let mut doc: Value =
         serde_json::from_str(&Design::import_step(text)?).map_err(|e| e.to_string())?;
     let nodes: Vec<Node> =

@@ -21,6 +21,18 @@ jobs:
             !/evidence/*
             /evidence/guided-assembly/
       - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Link the pinned MuJoCo runtime for the CAD package probe
+        run: |
+          python -m pip install --no-deps mujoco-core==4.1.0
+          lib=$(python -c "from importlib.metadata import distribution; print(distribution('mujoco-core').locate_file('mujoco/libmujoco.so.4.1.0'))")
+          mkdir -p "$RUNNER_TEMP/mujoco"
+          ln -s "$lib" "$RUNNER_TEMP/mujoco/libmujoco.so"
+          ln -s "$lib" "$RUNNER_TEMP/mujoco/libmujoco.so.4.1.0"
+          echo "MUJOCO_DYNAMIC_LINK_DIR=$RUNNER_TEMP/mujoco" >> "$GITHUB_ENV"
+          echo "LD_LIBRARY_PATH=$RUNNER_TEMP/mujoco" >> "$GITHUB_ENV"
       - name: Check audit regressions and exercise the standalone worker
         run: |
           python3 -m unittest discover -s tests -p test_cad_migration.py -v

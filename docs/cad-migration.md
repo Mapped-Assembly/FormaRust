@@ -7,10 +7,17 @@ installed asset jobs to [native service publication](asset-publication.md#native
 ## Run from a FormaRust checkout
 
 Use Git, Python 3.11+ and the repository Rust toolchain. Cargo needs the
-locked crates in its cache for a disconnected run. The first command
+locked crates in its cache for a disconnected run. The audit command
 builds and starts its own Rust service and needs no legacy checkout or Python CAD packages.
 
 ```sh
+# Linux setup in a virtual environment with the MuJoCo 4.1.0 wheel
+python3 -m pip install --no-deps mujoco-core==4.1.0
+lib=$(python3 -c "from importlib.metadata import distribution; print(distribution('mujoco-core').locate_file('mujoco/libmujoco.so.4.1.0'))")
+export MUJOCO_DYNAMIC_LINK_DIR=$(mktemp -d)
+ln -s "$lib" "$MUJOCO_DYNAMIC_LINK_DIR/libmujoco.so"
+ln -s "$lib" "$MUJOCO_DYNAMIC_LINK_DIR/libmujoco.so.4.1.0"
+export LD_LIBRARY_PATH="$MUJOCO_DYNAMIC_LINK_DIR:${LD_LIBRARY_PATH:-}"
 python3 scripts/audit_cad_migration.py --output target/cad175/standalone.json
 python3 -m unittest discover -s tests -p test_cad_migration.py -v
 cargo test --locked -p forma-core --test solid_asset
@@ -31,7 +38,7 @@ python3 scripts/audit_cad_migration.py --sources target/legacy --output target/c
 The default gate exits nonzero for inventory or fixture drift, a bad
 classification, a failed positive probe or an unexpected rejection result.
 `--require-retired` also fails for production dependencies or required
-native contracts that still lack support. It currently exits 1 with 28
+native contracts that still lack support. It currently exits 1 with 23
 native blockers. Installed archive checks remain separate.
 
 ## Native inspection and topology
@@ -79,7 +86,7 @@ the returned paths again after any source change.
   triangles and normals opposing winding fail. No watertightness, analytic
   volume or contact guarantee follows from mesh import.
 
-The audit adds inspection and assembly probes to the 13 P0 cases. Its results
+The audit adds inspection, assembly and physics probes to the 13 P0 cases. Its results
 include a placed inch assembly, two disconnected solids, adjacency and an
 inch STL triangle. It also tests failed pins, invalid units, open shells,
 ambiguous occurrences, a split face, absent references and malformed facets.
@@ -139,11 +146,55 @@ rotated parent, a rigid sensor and an independent slide. At both limits,
 neutral and an interior command it compares all six world frames against
 analytic poses within 0.00001 mm and 0.0000001 per unit direction vector.
 
-## Decisions for the 32 remaining contracts
+## CAD to MuJoCo
+
+The native `cad-machine` command uses the assembly document above. Supply a
+STEP string, its SHA-256 and density in kg/m³ for each geometry occurrence
+in `parts`. Build checks the pins, derives mass, centroid and inertia, generates
+SI collision meshes and compiles the model with MuJoCo. Keep the returned
+package digest separately as the trusted pin. Run verifies the package,
+rebuilds it from source and simulates the regenerated model. The input limits
+are 8 MiB for build and 32 MiB for run.
+
+To reproduce the [physics fixture](../fixtures/cad175/physics.json) on Linux
+after the audit, use jq and the same library environment.
+
+```sh
+bin=$PWD/target/debug
+stage=$(mktemp -d)
+(cd "$stage" && printf '%s' '{"schema_id":"forma.solid-asset/1","operations":[{"shape":"box","size":{"x_mm":10,"y_mm":20,"z_mm":10},"center":{}}]}' | "$bin/forma-solid" >receipt.json)
+pin=$(sha256sum "$stage/model.step" | cut -d' ' -f1)
+jq --rawfile step "$stage/model.step" --arg sha "$pin" \
+  '{step:$step,sha256:$sha,density_kg_m3:2700} as $p | .parts={ground:$p,arm:$p,car:$p,stopper:$p}' \
+  fixtures/cad175/physics.json > "$stage/input.json"
+"$bin/forma-service" cad-machine build < "$stage/input.json" > "$stage/envelope.json"
+package_pin=$(jq -r .sha256 "$stage/envelope.json")
+"$bin/forma-service" cad-machine run "$package_pin" < "$stage/envelope.json"
+```
+
+The five exact classifications apply within this profile.
+
+* **Convexity and mesh collision** require one straight convex STEP prism
+  per component with at most 128 corners. Compare analytic volume with
+  hull area times height. Reject cavities, curved walls and preview meshes.
+* **Interference** checks neutral common volume for every pair including
+  welded bodies. Touching is allowed. Overlap above 0.000001 mm³ fails.
+* **Joint frames** support grounded trees with rigid mounts and directly
+  driven hinges and slides. Transform parent-local axes and pivots into
+  child frames. Ranges include zero and the target. Loops and mates are
+  outside the dynamics profile.
+* **Package replay** uses MuJoCo 4.1.0 for one second at 0.1 ms per step
+  with zero gravity. The audit checks 5.4 g per part, principal inertia,
+  a signed 0.5 radian arc, repeatability and contact. The carriage settles
+  near 13.0025 mm against a stop at 13 mm and reaches 25 mm with the stop
+  clear. MuJoCo contact is compliant. Neutral CAD checks do not bound
+  transient penetration during motion.
+
+## Decisions for the 27 remaining contracts
 
 The [decision register](../fixtures/cad175/dispositions.json) assigns one
 decision to each non-exact operation in the [capability inventory](../fixtures/cad175/operations.json).
-The capability inventory still reports 32 exact, 30 unsupported and two
+The capability inventory still reports 37 exact, 25 unsupported and two
 approximate contracts. A decision does not change measured capability.
 The release policy keeps design intent, physical behavior and project
 identity in scope. It retires two implementation interfaces and limits
@@ -152,14 +203,13 @@ alone is insufficient reason to retire a public operation.
 
 ### Native work in dependency order
 
-Each of the 28 required entries has a concrete acceptance check in the
+Each of the 23 required entries has a concrete acceptance check in the
 register. Some need a translator to an existing solver. Others need new
 geometry. Count contracts once even where a single implementation can
 satisfy several checks.
 
 | Order | Area | Count | First integration boundary |
 | --- | --- | ---: | --- |
-| 3 | Physics | 5 | Preserve convexity, interference, collision and joint-frame checks before package generation. The [installed slide](workspace-launcher.md#simulate-a-published-solid) has contacts disabled. It cannot validate these contracts. |
 | 4 | Editable features | 13 | Map sketches and history into [Workbench](workbench.md). Test reference rebinding and rejection beyond its current profile limits. Preserve all operations in long histories and the actual depth of engravings. |
 | 5 | Additional geometry | 6 | Add analytic primitives and offset, shell and draft behavior with STEP read-back and invalid-geometry cases. |
 | 6 | Generators | 4 | Translate the declarative input to the gear, hinge, flexure and hardware workflows. Verify the resulting behavior independently of the old program. |
@@ -230,7 +280,7 @@ v1 artifact names and v2 schema tags remain for integrity checks. The optional
 water study converter runs outside the installed client. The [release matrix](../.github/workflows/release-wheel.yml)
 tests actual archives separately from reference tools. No production dependency
 paths remain in the reviewed source inventory. This does not establish parity
-for the 30 unsupported contracts.
+for the 25 unsupported contracts.
 
 ## Historical P0 inventory before retirement
 
@@ -270,9 +320,9 @@ including overlapping calls. These are not 64 independent kernel features.
 
 | Disposition | Count | Meaning for the solid worker and native service including inspection |
 | --- | ---: | --- |
-| Exact | 32 | Named subset reproduced analytically, such as a centred box, Z cylinder, folded translation, ordered union/cut or editable tree replay. |
+| Exact | 37 | Named subset reproduced analytically, such as a centred box, Z cylinder, folded translation, ordered union/cut or editable tree replay. |
 | Approximate | 2 | Tessellation and binary STL preserve a display approximation. |
-| Unsupported | 30 | No equivalent contract on this route. A null probe denotes source review only. An expected rejection has a negative probe. |
+| Unsupported | 25 | No equivalent contract on this route. A null probe denotes source review only. An expected rejection has a negative probe. |
 
 General Workbench features can exist without a solid declaration translator.
 Use the assembly command for joint and occurrence IDs and the solid worker

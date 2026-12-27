@@ -60,10 +60,10 @@ class MigrationTest(unittest.TestCase):
         """Keep preview and retired exceptions separate from outstanding work."""
         operations = audit.load("operations.json")
         decisions = audit.dispositions(operations, audit.load("dispositions.json"))
-        self.assertEqual(len(decisions), 32)
-        self.assertEqual(sum(row["decision"] == "native_required" for row in decisions.values()), 28)
+        self.assertEqual(len(decisions), 27)
+        self.assertEqual(sum(row["decision"] == "native_required" for row in decisions.values()), 23)
         self.assertEqual(decisions["export_stl"]["decision"], "preview_only")
-        self.assertEqual(decisions["cad_mujoco.mesh_collision"]["decision"], "native_required")
+        self.assertEqual(operations["cad_mujoco.mesh_collision"][:2], ["exact", "physics"])
         self.assertEqual(decisions["local_authoring.execute_model_py"]["decision"], "retire")
 
     def test_strict_gate(self) -> None:
@@ -77,7 +77,7 @@ class MigrationTest(unittest.TestCase):
         self.assertTrue(report["audit_passed"], report["errors"])
         self.assertFalse(report["passed"])
         self.assertFalse(report["retirement_ready"])
-        self.assertIn("cad_mujoco.convexity", report["review_required"])
+        self.assertIn("create_sketch", report["review_required"])
         self.assertNotIn("export_stl", report["review_required"])
         self.assertNotIn("kernel.get_native_shape", report["review_required"])
 
@@ -91,7 +91,7 @@ class MigrationTest(unittest.TestCase):
             if fault == "missing":
                 del rows["create_sketch"]
             elif fault == "duplicate":
-                groups["physics"]["create_sketch"] = "Also here"
+                groups["geometry"]["create_sketch"] = "Also here"
             elif fault == "exact":
                 rows["create_box"] = "Already covered"
             elif fault in ("retire", "preview"):
