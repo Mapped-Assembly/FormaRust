@@ -33,7 +33,7 @@ fn read(root: &Path, relative: &str, limit: u64) -> Result<Vec<u8>, Error> {
     Ok(bytes)
 }
 pub(crate) fn verify(root: &Path, result: &AssetResult) -> Result<AssetReference, Error> {
-    verify_read(root, result, None).map(|(asset, _)| asset)
+    verify_read(root, result, |_, _| {}).map(|(asset, _)| asset)
 }
 /// Return the exact bytes verified against the manifest, never a second unchecked read.
 pub(super) fn read_artifact(
@@ -48,16 +48,21 @@ pub(super) fn read_artifact(
         "specification" => "specification.json",
         _ => return Err(invalid("Unsupported artifact kind")),
     };
-    verify_read(root, result, Some(name))?
-        .1
-        .ok_or_else(|| invalid("Artifact unavailable"))
+    let mut output = None;
+    verify_read(root, result, |path, bytes| {
+        if path == name {
+            output = Some(bytes);
+        }
+    })?;
+    output.ok_or_else(|| invalid("Artifact unavailable"))
 }
-fn verify_read(
+
+/// Only use captured bytes after the entire inventory and metadata have passed.
+pub(crate) fn verify_read(
     root: &Path,
     result: &AssetResult,
-    requested: Option<&str>,
-) -> Result<(AssetReference, Option<Vec<u8>>), Error> {
-    let mut output = None;
+    mut capture: impl FnMut(&str, Vec<u8>),
+) -> Result<(AssetReference, Value), Error> {
     let id = &result.asset.asset_id;
     if id.is_empty()
         || !id
@@ -150,9 +155,7 @@ fn verify_read(
                 }
             }
         }
-        if requested == Some(name) {
-            output = Some(data);
-        }
+        capture(name, data);
     }
     let dimensions: [f64; 3] = serde_json::from_value(geometry["dimensions_xyz_mm"].clone())
         .map_err(|_| invalid("Missing dimensions"))?;
@@ -184,6 +187,6 @@ fn verify_read(
                 dimensions[1] / 1000.0,
             ],
         },
-        output,
+        manifest,
     ))
 }

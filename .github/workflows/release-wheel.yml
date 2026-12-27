@@ -4,6 +4,12 @@ on:
   pull_request:
     paths:
       - 'python/**'
+      - 'crates/forma-service/src/physics/asset_slide.rs'
+      - 'crates/forma-service/src/http/artifacts.rs'
+      - 'crates/forma-service/src/http/native.rs'
+      - 'crates/forma-core/src/workbench/solid_asset.rs'
+      - 'tests/test_native_authoring.py'
+      - 'fixtures/cad175/cases.json'
       - 'scripts/package_demo.py'
       - 'scripts/workspace-step.js'
       - 'scripts/check-client-wheels.py'
@@ -100,3 +106,8 @@ jobs:
           path: dist
       - name: Verify offline install, plate publication, simulation and MCP
         run: python scripts/installed-distribution-test.py dist/forma-workspace-${{ matrix.platform }}.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: asset-slide-${{ matrix.platform }}
+          path: dist/*.asset-slide.json
+          if-no-files-found: error

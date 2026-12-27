@@ -3,10 +3,12 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import queue
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -128,6 +130,43 @@ class NativeAuthoringTests(unittest.TestCase):
         self.job("unsafe", spec, {"asset_id": "../escape", "version": 0}, success=False)
         self.assertFalse((self.workspace / "escape").exists())
 
+    def simulate(self, scene: Record, result: Record, files: dict[str, bytes]) -> Record:
+        """Compare the installed engine with an independent analytic spring solution."""
+        process = subprocess.run(
+            [BINARY.resolve(), "asset-slide", self.workspace, "plate"],
+            cwd=self.root, input=json.dumps(scene), capture_output=True, text=True, timeout=60,
+            env={**os.environ, "PATH": "", "PYTHONPATH": ""})
+        self.assertEqual(process.returncode, 0, process.stderr)
+        report = json.loads(process.stdout)
+        self.assertEqual(report["pin"], result)
+        self.assertEqual(report["engine"], "4.1.0")
+        self.assertEqual(report["step_sha256"], hashlib.sha256(files["model.step"]).hexdigest())
+        volume = CASES[f"plate_v{result['asset']['version']}"]["volume_mm3"]
+        mass = volume * 2700e-9
+        self.assertAlmostEqual(report["volume_mm3"], volume, delta=1e-6)
+        self.assertAlmostEqual(report["mass_kg"], mass, delta=1e-12)
+        omega = math.sqrt(10 / mass)
+        self.assertEqual([s["tick"] for s in report["samples"]], [50, 100, 150, 200])
+        for sample in report["samples"]:
+            phase = omega * sample["tick"] / 1000
+            self.assertAlmostEqual(sample["position_mm"], 10 * (1 - math.cos(phase)), delta=1e-6)
+            self.assertAlmostEqual(sample["velocity_mm_s"], 10 * omega * math.sin(phase), delta=1e-6)
+        return report
+
+    def reopen_and_simulate(self, result: Record, files: dict[str, bytes]) -> Record:
+        """Export the selected STEP, restart, then measure the saved instance from disk."""
+        asset = result["asset"]
+        url = (f"{self.endpoint}/v1/scenes/room/assets/{asset['asset_id']}"
+               f"/versions/{asset['version']}/step")
+        with build_opener(ProxyHandler({})).open(url, timeout=10) as response:
+            self.assertEqual(response.read(), files["model.step"])
+        snapshot = self.client.snapshot("room")
+        self.stop(self.process)
+        self.start()
+        reopened = self.client.open_saved("room")
+        self.assertEqual(reopened, snapshot)
+        return self.simulate(reopened, result, files)
+
     def test_plate_publication(self) -> None:
         """Deepen the pocket, reject bad edits, reopen both versions and revert."""
         first = self.job("plate0", dict(CASES["plate_v0"]["spec"], material="aluminum"))
@@ -139,6 +178,9 @@ class NativeAuthoringTests(unittest.TestCase):
         self.client.publish("room", {"command_id": "insert", "expected_scene_revision": 0,
                                     "source": {"kind": "job", "job_id": "plate0"},
                                     "placement": {"kind": "insert", "instance": instance}})
+        evidence = os.environ.get("FORMA_ASSET_SLIDE_REPORT")
+        if evidence:
+            baseline = self.reopen_and_simulate(first, old)
         before = self.client.snapshot("room")
         second = self.job("plate1", CASES["plate_v1"]["spec"], first["asset"])
         self.assertEqual(second["asset"]["asset_id"], asset_id)
@@ -182,9 +224,32 @@ class NativeAuthoringTests(unittest.TestCase):
                 url = f"{self.endpoint}/v1/scenes/room/assets/{asset_id}/versions/{version}/{kind}"
                 with build_opener(ProxyHandler({})).open(url, timeout=5) as response:
                     self.assertEqual(response.read(), files[name])
+        if evidence:
+            reopened = self.client.snapshot("room")
+            # Substitute the valid older STEP while retaining the edited version's pin.
+            step.write_bytes(old["model.step"])
+            try:
+                rejected = subprocess.run(
+                    [BINARY.resolve(), "asset-slide", self.workspace, "plate"],
+                    input=json.dumps(reopened), cwd=self.root, capture_output=True, text=True, timeout=60)
+                self.assertNotEqual(rejected.returncode, 0)
+                self.assertIn("Artifact length or digest mismatch", rejected.stderr)
+                self.assertFalse(rejected.stdout)
+            finally:
+                step.write_bytes(new["model.step"])
+            edited = self.reopen_and_simulate(second, new)
+            self.assertAlmostEqual(baseline["mass_kg"] - edited["mass_kg"], 0.000864, delta=1e-12)
+            self.assertGreater(edited["samples"][-1]["position_mm"], baseline["samples"][-1]["position_mm"])
         self.client.publish("room", {"command_id": "revert", "expected_scene_revision": 2,
                                     "source": {"kind": "registered", "asset": first["asset"]},
                                     "placement": {**edit["placement"], "base": second["asset"]}})
         self.assertEqual(self.client.snapshot("room")["instances"], before["instances"])
         self.assertEqual(self.verify(first, 0, None), old)
         self.assertEqual(self.verify(second, 1, first), new)
+        if evidence:
+            restored = self.reopen_and_simulate(first, old)
+            self.assertEqual(restored, baseline)
+            Path(evidence).write_text(json.dumps({
+                "platform": sys.platform, "baseline": baseline, "edited": edited,
+                "stale_step_rejected": True, "rollback_identical": True,
+            }, indent=2) + "\n", encoding="utf-8")

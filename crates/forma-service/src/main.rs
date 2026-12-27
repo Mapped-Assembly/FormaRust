@@ -122,6 +122,17 @@ async fn serve(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
 /// Preserve the existing import/validation CLI while exposing the service.
 async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    #[cfg(feature = "mujoco")]
+    if args.len() == 3 && args[0] == "asset-slide" {
+        let mut input = String::new();
+        io::stdin().read_to_string(&mut input)?;
+        let scene = forma_core::Scene::from_json(&input)?;
+        println!(
+            "{}",
+            physics::asset_slide::simulate(args[1].as_ref(), &scene, &args[2])?
+        );
+        return Ok(());
+    }
     if args.len() == 3 && args[0] == "stage-solid" {
         return http::native::worker(args[1].as_ref(), args[2].as_ref());
     }

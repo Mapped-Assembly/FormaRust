@@ -12,7 +12,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-pub(super) const SCHEMA: &str = "forma.authored-asset/2";
+pub(crate) const SCHEMA: &str = "forma.authored-asset/2";
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 /// Resolve from trusted scene/ledger state, never from a digest supplied by a job.
