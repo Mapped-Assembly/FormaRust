@@ -19,33 +19,28 @@ forma-demo/.forma-venv/bin/forma start --workspace ./my-project
 forma-demo/.forma-venv/bin/forma status --workspace ./my-project
 ```
 
-An independently installed CLI can select the components with `--bundle PATH` or
-`FORMA_BUNDLE`. Automatic binary/dashboard acquisition through `pip install
-openforma` is the next epic milestone, not supplied by this launcher. The current
-bundle targets Linux/WSL2 x86_64, Python 3.12, and Ubuntu-24.04-compatible native
-libraries. The separate articulated demo remains an explicitly selected example.
+The standalone client wheel provides `forma`. Select a reviewed extracted bundle
+with `--bundle PATH` or `FORMA_BUNDLE`, or use `forma install --workspace PATH
+--manifest URL` with the matching platform manifest. On Windows x64 use
+`py -3.12 forma-demo/run-forma.py start --workspace .\my-project`.
+Each platform needs its own archive. No registry access is required after install.
 
-## Authoring backend
+## Authoring and migration
 
-Normal startup uses native asset publication with immutable
-v2 manifests. The launcher skips the Python CAD preflight. The bundle still installs
-the compatibility wheels and uses the OpenForma CLI for workspace commands.
-Unsupported operations fail without retrying in a different kernel.
+Only Rust authoring is available. Unset `FORMA_WORKSPACE_AUTHORING` or use
+`rust`. Stop the previous service and back up the complete project including
+`.forma`, saved scenes and `forma-workspace`. Test on a copy with a new bundle
+and an explicit `--bundle` path. Keep the old archive and component pin intact.
+Existing v1 manifests are checked against their original hashes. Historical
+Python source is data and is never executed. Reopen saved scenes with their
+original versions and inspect STEP and preview artifacts before editing.
 
-For a compatibility session, stop the workspace first and opt in at launch.
-
-```sh
-FORMA_WORKSPACE_AUTHORING=legacy python3.12 forma-demo/run-forma.py start --workspace ./my-project
-```
-
-The same environment variable works with the installed `forma start` command.
-Only `rust` (default) and `legacy` are accepted. Legacy startup checks the installed
-adapter before opening the workspace. `FORMA_CAD_BACKEND` only configures that
-adapter and cannot enable it. Unset `FORMA_WORKSPACE_AUTHORING` or set it to
-`rust` on the next restart to return to native execution. Backend choice is
-per process. Already queued jobs run on the selected executor at startup.
-Check `authoring_backend` in the readiness JSON or `forma status` before submitting
-work. A second start requesting another backend fails until the owner stops.
+Native generation creates immutable v2 assets. For unsupported edits or an
+incompatible base, keep the prior pin, preserve the original STEP and rebuild
+a supported declaration as a separate asset. See the [operation inventory](https://github.com/Mapped-Assembly/FormaRust/blob/dev/fixtures/cad175/operations.json).
+Do not replace an exact surface with a preview. For release rollback stop the
+new service and reopen the untouched backup with its matching archived bundle.
+Keep newer revisions separately. Never downgrade a live store in place.
 
 ## Workspace contents and ownership
 
@@ -95,9 +90,7 @@ UI edit/save; repeated startup; graceful restart with exact snapshot comparison;
 preserved runtime guards without a running machine; occupied ports; corrupt saved
 state; and shutdown cleanup. No agent/MCP host configuration is installed yet.
 
-Build with `scripts/package_demo.py --workspace-openforma-revision COMMIT` and an
-exact reviewed `--oi-revision`; the archive records component revisions. This is
-workstream 1 of OpenForma #107, extending FormaRust #14.
+Build with `scripts/package_demo.py --workspace` and an exact reviewed UI revision.
 
 ## Optional embodied agent
 

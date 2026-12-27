@@ -18,12 +18,16 @@ async fn serve(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     let mut port = 0u16;
     let mut origins = Vec::new();
     let mut data_dir = None;
+    #[cfg(feature = "compat-tests")]
     let mut python = None;
+    #[cfg(not(feature = "compat-tests"))]
+    let python = None;
     let mut workspace = None;
     let mut timeout = 300u64;
     let mut options = args.iter();
     while let Some(option) = options.next() {
         match option.as_str() {
+            #[cfg(feature = "compat-tests")]
             "--openforma-python" => {
                 python = Some(std::path::PathBuf::from(
                     options
@@ -59,9 +63,7 @@ async fn serve(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     if (python.is_some() && workspace.is_none()) || timeout == 0 || timeout > 3600 {
-        return Err(
-            "--openforma-python requires --asset-workspace; timeout must be 1–3600 seconds".into(),
-        );
+        return Err("Invalid authoring workspace or timeout (expected 1–3600 seconds)".into());
     }
     if workspace.is_some() && data_dir.is_none() {
         return Err("Authoring requires --data-dir for durable job recovery".into());

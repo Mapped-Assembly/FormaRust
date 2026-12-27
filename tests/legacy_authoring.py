@@ -13,7 +13,8 @@ import sys
 from typing import Any
 from uuid import NAMESPACE_URL, uuid5
 
-from ._identity import CLIENT_VERSION, SUPPORTED_OPENFORMA
+from ._identity import CLIENT_VERSION
+SUPPORTED_OPENFORMA = "0.4.3+assetjobs.1"
 
 
 class AdapterError(RuntimeError):

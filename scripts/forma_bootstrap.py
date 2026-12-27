@@ -29,11 +29,9 @@ def main(module: str) -> None:
     with (bundle / '.bootstrap.lock').open('a+') as lock:
         lock_file(lock)
         if not marker.exists() or marker.read_text() != fingerprint:
-            subprocess.run([sys.executable, '-m', 'venv', str(environment)], check=True, stdout=sys.stderr)
+            subprocess.run([sys.executable, '-m', 'venv', '--clear', str(environment)], check=True, stdout=sys.stderr)
             subprocess.run([str(python), '-m', 'pip', 'install', '--no-index', '--find-links', str(bundle / 'wheels'),
-                            f"forma-rust-client[authoring]=={client['version']}",
-                            f"openforma[control]=={client['openforma_version']}", 'cadquery==2.8.0', 'cadquery-ocp==7.9.3.1.1',
-                            'fastapi==0.141.1', 'starlette==1.6.0'], check=True, stdout=sys.stderr)
+                            str(wheel)], check=True, stdout=sys.stderr)
             marker.write_text(fingerprint)
     handoff([str(python), '-m', module, *sys.argv[1:], '--bundle', str(bundle)])
 

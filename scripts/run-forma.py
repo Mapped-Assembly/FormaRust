@@ -2,4 +2,4 @@
 from forma_bootstrap import main
 
 if __name__ == '__main__':
-    main('forma_core.workspace_cli')
+    main('forma_client.workspace_cli')

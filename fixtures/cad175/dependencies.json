@@ -1,35 +1,16 @@
 {
-  "adapter": {
-    "python/forma_client/authoring.py": "1e47019f71b06ba2b470b809068aee6ef87abaafce050a1de6cb20be0d3ced3c",
-    "python/forma_client/_identity.py": "27c51cb11a092a9ab0ede8973984ee14ffbed17ae7fc075d08ee6f7f014a8d64",
-    "python/pyproject.toml": "063b6d9488dccfbc0ef64522042932201ff7d412e8a4704be5c19c3e3178f3cf",
-    "python/forma_client/openforma.txt": "77ce452c635b29572c0ee5d35feb6293dbbab49af586597177b6e5083c401577"
-  },
-  "workspace": {
-    "python/forma_client/workspace.py": "0c443bb6164d0f8d6e6c146fe55d1cbbb2bcd5c7e19a097a5af646cb2bf85e35",
-    "scripts/run-forma.py": "790ca985ab531b4a071a67b5bd1f37358c611eb118e26b2a1ae85a4916e9f45a",
-    "crates/forma-service/src/main.rs": "8a40ff5b315e17b88c48008a2051af428c987b62f5bca3fc419f79e1121fd1d3",
-    "crates/forma-service/src/http/executor.rs": "05418380ba824e770323248192bfc7026a4900a7089a05d8dc7ccfb2796d0bc7"
-  },
-  "publication": {
-    "crates/forma-service/src/http/artifacts.rs": "398dd2984279689aebf4f358616be6adc4147e5ac3b2f80dd1026f9d30d3a685",
-    "crates/forma-service/src/http/native.rs": "158c8daa74f36a6c95c888e8611635a3717c28161c318b42b13207d82b45a01b"
-  },
-  "distribution": {
-    "scripts/package_demo.py": "ae739ac53b395de53134c27bca36deac980f2e4783bf5a47af200de48ce2dc93",
-    "scripts/forma_bootstrap.py": "70a53548736ba781c8631e9ade917d8f34d557d57aeeb5b84da4d6217d5df4d6",
-    ".github/workflows/distribution.yml": "8d65e3f0252ed095c1a4d6034211e81a159deffd39b7fa6c3f930c0ce7be91de",
-    ".github/workflows/release-wheel.yml": "e65bfc729e853bd6ab0c2081a78d58a71db8ce870240e3a2f8dae689f89747f7",
-    ".github/workflows/workspace.yml": "8d65e3f0252ed095c1a4d6034211e81a159deffd39b7fa6c3f930c0ce7be91de"
-  },
-  "adjacent": {
-    "python/forma_client/eco.py": "cbffc9ab134c3b8cd5682eb7088c60c61d5c9faa96c8e45a75a94ebe4015a600"
-  },
+  "adapter": {},
+  "workspace": {},
+  "publication": {},
+  "distribution": {},
+  "adjacent": {},
   "metadata": {
     "crates/forma-core/src/guided/registry.rs": "b7b81d201a56e97cb316843f96d21e7f8e3d061d57313a7cbdd7811f7f4f58b5",
     "crates/forma-core/src/oi.rs": "62b03d48ac8dee327adec81e3663152e9b013217f746a20545086505bbde0fcd",
     "crates/forma-core/src/workbench/solid_asset.rs": "f53e945f1a099365520785686280dde5117eb5d14ccaf4602b2afa310cfc26b4",
-    "scripts/prepare-so101-manipulation.py": "685f63f1ead9cbb5a7a64ca57e2bc3ad3be274d0855d93da141741a2081c37fc"
+    "scripts/prepare-so101-manipulation.py": "685f63f1ead9cbb5a7a64ca57e2bc3ad3be274d0855d93da141741a2081c37fc",
+    "crates/forma-service/src/http/artifacts.rs": "398dd2984279689aebf4f358616be6adc4147e5ac3b2f80dd1026f9d30d3a685",
+    "crates/forma-service/src/http/native.rs": "158c8daa74f36a6c95c888e8611635a3717c28161c318b42b13207d82b45a01b"
   },
   "reference": {
     ".github/workflows/blend-acceptance.yml": "aadca43107f81332c1f4569b154855a58d5db30d1650af9beaca439fe700d04d",
@@ -40,7 +21,7 @@
     "scripts/audit-blends.py": "364df41ef2d0ee14591b18a7868d0370df61bf3b8f5ae3c2dd6cb4878a17c2b3",
     "scripts/check-blends.py": "a9edf4f1f2559ac0a661f0e6fcfe6e073e05894f91a9e2d82fece932a4056919",
     "scripts/check-boolean-step.py": "db31f64545e582bc9daf9703059160fa8a033fd7d28e8bfc873d611515aed904",
-    "scripts/check-client-wheels.py": "c1f8b4b2a354a2c24c565d250b665f6e64283372e924e696cc550d50224efcf3",
+    "scripts/check-client-wheels.py": "32b9c9fcf88d8585d9a5e7cb1553e2e3fa57ef1aa68965cdbdd6f1542fe98a96",
     "scripts/check-folded-junctions.py": "38c1dd35c87ea6ddeb935cb32d089bdb6b5faca27018f9eeb492b7f1fc8790af",
     "scripts/check-guided-selection.py": "c95c3c50447fc98dee1c9ad8d5b499ea3552ef81b3f69af7565492f7eb9aa469",
     "scripts/check-sheet-step.py": "0df5c1e3380380bcd2310d424e63a01224372db21537cd9062802b74692957ef",
@@ -48,7 +29,6 @@
     "scripts/continuity/sections.py": "583b6e8b0f8b97d7864c7e5ea917161e4c5622a15f937e1d652245503f82afdd",
     "scripts/generate-spline-step.py": "7cd256d5337016c0e74ab62ac49734fa6b8f18741d14ba2b13111afbfad6e931",
     "scripts/html/verify_cad.py": "d2bf817caed95ccdf99b56a4b73ef2cafb0ab313dae14a1e27d08d4d5a409e5a",
-    "scripts/installed-distribution-test.py": "f3a4b1df175d8de1aecf45614ce0b67d8155ba3938fce0739022b789c03f5762",
     "scripts/portability/run.py": "86f4d94bad0455f5377eb387bc61c03720521ca485da9ec8d372c3e502b75695",
     "scripts/reference-step-moments.py": "8c01b32a206879ee6f1c167ef4a08f5f54426bc7aad2b9d71ce16017e6d27c49",
     "scripts/surface/exchange.py": "a672380d1a3532eb701a16b41db295d08e01ba42d8cf87c4c069a420848c4f6a",
@@ -70,6 +50,9 @@
     ".github/workflows/cad-migration.yml": "2394cfe36948b4f8143fadde5baa4fa68330c97d8b91375a791337e016f6e1a6",
     "scripts/cad175/reference.py": "cfd4d782af4b8b8944cd6a6cdaa1257f7ade48d3667b77eca4975ee43c7c4c25",
     ".github/workflows/cad-parity.yml": "2572ba61af438357da47f559cb1c4086acdd999acdfae386372aede5b0039fb3",
-    "scripts/cad175/cases.py": "b57d12c6138842cf86f442115b90c05f0333ed0afeb194b48a48147ea01f644e"
+    "scripts/cad175/cases.py": "b57d12c6138842cf86f442115b90c05f0333ed0afeb194b48a48147ea01f644e",
+    "crates/forma-service/src/main.rs": "c17386ea48ef20c9157861bdce73852f7f2eec841579d8e6d3c096980320b71d",
+    "crates/forma-service/src/http/executor.rs": "05418380ba824e770323248192bfc7026a4900a7089a05d8dc7ccfb2796d0bc7",
+    "scripts/import_water_study.py": "cbffc9ab134c3b8cd5682eb7088c60c61d5c9faa96c8e45a75a94ebe4015a600"
   }
 }

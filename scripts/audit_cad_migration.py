@@ -230,8 +230,8 @@ def audit(folder: Path | None, strict: bool) -> Record:
     require(digest(table.replace(b"\r\n", b"\n")) == pin["files"]["tests/assets/fixtures/table.json"], "Table fixture drift")
     require(digest((DATA / "cases.json").read_text(encoding="utf-8").encode()) == sources["case_sha256"], "Case drift")
     check_operations(sources, operations, cases)
-    require(pin["commit"] in (ROOT / ".github/workflows/distribution.yml").read_text(encoding="utf-8"),
-            "Distribution uses a different OpenForma revision")
+    require(pin["commit"] in (ROOT / ".github/workflows/cad-migration.yml").read_text(encoding="utf-8"),
+            "Reference checkout uses a different OpenForma revision")
     if folder:
         check_sources(folder, sources)
     found = scan(ROOT)
@@ -254,8 +254,6 @@ def audit(folder: Path | None, strict: bool) -> Record:
     production = [path for role in ("adapter", "workspace", "publication", "distribution")
                   for path in groups[role] if path in found]
     blockers = [name for name, row in operations.items() if row[0] != "exact"]
-    if "backend" not in pin["author_solid_asset_parameters"]:
-        blockers.append("distribution.author_solid_asset_missing_backend")
     ready = not (errors or production or blockers)
     return {"schema": "forma.cad-migration/1", "revision": git(ROOT, "rev-parse", "HEAD"),
             "audit_passed": not errors, "retirement_ready": ready,

@@ -1,54 +1,46 @@
-"""Reject ambiguous client packages and incompatible authoring before startup."""
+"""Inspect the actual release archive and installed interpreter for CAD dependencies."""
 from __future__ import annotations
 
 from email.parser import BytesParser
-import hashlib
+import importlib.metadata
+import importlib.util
+import io
 import json
 from pathlib import Path
-import subprocess
+import re
 import sys
-from tempfile import TemporaryDirectory
+import tarfile
 import zipfile
 
-from package_demo import build_client
-from forma_portable import environment_python
 
-
-def verify_client(root: Path, pin: str | None) -> Path:
-    """Inspect the packaged optional dependency without importing the source tree."""
-    client = build_client(root, pin)
-    wheel, = root.glob("forma_rust_client-*.whl")
-    with zipfile.ZipFile(wheel) as archive:
-        path, = [name for name in archive.namelist() if name.endswith(".dist-info/METADATA")]
-        headers = BytesParser().parsebytes(archive.read(path))
-    assert hashlib.sha256(wheel.read_bytes()).hexdigest() == client["sha256"]
-    assert headers["Version"] == client["version"] and headers["Version"] in wheel.name
-    requirements = [value.replace(" ", "").replace("'", '"') for value in headers.get_all("Requires-Dist", [])]
-    assert requirements == [f'openforma=={client["openforma_version"]};extra=="authoring"'], requirements
-    return wheel
-
-
-def main(release: Path) -> None:
-    """Install the mismatched pair offline and verify a separate release wheel."""
-    with TemporaryDirectory() as directory:
-        root = Path(directory)
-        preview = verify_client(root / "standalone", None)
-        version = release.name.split("-")[1]
-        bundled = verify_client(root / "bundled", version)
-        assert bundled.name != preview.name
-        environment = root / "client"
-        subprocess.run([sys.executable, "-m", "venv", str(environment)], check=True)
-        python = environment_python(environment)
-        subprocess.run([str(python), "-m", "pip", "install", "--no-index", "--no-deps",
-                        str(preview), str(release)], check=True, cwd=root)
-        check = subprocess.run([str(python), "-I", "-m", "forma_client.authoring", "--check"],
-                               cwd=root, capture_output=True, text=True, timeout=30)
-        assert check.returncode and "DEPENDENCY_VERSION" in check.stderr, check
-        assert f"imported {version}" in check.stderr and "fresh environment" in check.stderr, check
-        assert "0.4.3+assetjobs.1" in check.stderr, check
-        print(check.stderr.strip())
-        print(json.dumps({"standalone": preview.name, "bundled": bundled.name}))
+def check(archive: Path) -> None:
+    """Fail on extra wheels, legacy libraries, Python bridges or dependency metadata."""
+    forbidden = re.compile(r"^(?:openforma|opencad|formacad|cadquery|occt|ocp|pythonocc|OCC[.]|(?:lib)?TK(?:ernel|STEP|DESTEP|BRep|Geom|Math|TopAlgo|BO))", re.I)
+    with tarfile.open(archive) as package:
+        names = [item.name for item in package if item.isfile()]
+        for name in names:
+            if any(forbidden.match(part) for part in Path(name).parts) and not name.startswith("forma-demo/fixtures/surface177/occt/"):
+                raise ValueError(f"Unexpected CAD payload {name}")
+        wheel, = [name for name in names if name.endswith(".whl")]
+        stream = package.extractfile(wheel)
+        if stream is None:
+            raise ValueError("Missing wheel")
+        with zipfile.ZipFile(io.BytesIO(stream.read())) as client:
+            meta, = [name for name in client.namelist() if name.endswith(".dist-info/METADATA")]
+            metadata = BytesParser().parsebytes(client.read(meta))
+            if metadata["Name"] != "forma-rust-client" or metadata.get_all("Requires-Dist"):
+                raise ValueError("Unexpected package or transitive dependencies")
+            for name in client.namelist():
+                if name.endswith(("authoring.py", ".pyd", ".dll", ".so")) or forbidden.match(Path(name).name):
+                    raise ValueError(name)
+    installed = sorted(dist.metadata["Name"] for dist in importlib.metadata.distributions())
+    if set(installed) - {"pip", "setuptools", "wheel", "forma-rust-client"} or "forma-rust-client" not in installed:
+        raise ValueError(installed)
+    for module in ("forma_core", "formacad", "cadquery", "OCP", "OCC", "forma_client.authoring"):
+        if importlib.util.find_spec(module) is not None:
+            raise ValueError(module)
+    print(json.dumps(dict(files=len(names), wheel=wheel, installed=installed)))
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]).resolve())
+    check(Path(sys.argv[1]))

@@ -98,7 +98,7 @@ class ScenePackageTests(unittest.TestCase):
         data=self.root/'service-data';assets=self.root/'service-assets'
         def start()->tuple[subprocess.Popen[str],str,dict[str,str]]:
             """Start a fresh service with authoring configured but never invoked."""
-            p=subprocess.Popen([str(BINARY),'serve','--data-dir',str(data),'--asset-workspace',str(assets),'--openforma-python','unused-python'],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+            p=subprocess.Popen([str(BINARY),'serve','--data-dir',str(data),'--asset-workspace',str(assets)],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
             q:queue.Queue[str]=queue.Queue();threading.Thread(target=lambda:q.put(p.stdout.readline()),daemon=True).start()
             endpoint=json.loads(q.get(timeout=15))['endpoint'];identity=json.load(opener.open(endpoint+'/health'))['identity']
             return p,endpoint,{'X-Forma-Workspace':identity['workspace_id'],'X-Forma-Session':identity['session_id']}

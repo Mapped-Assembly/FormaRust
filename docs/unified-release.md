@@ -1,16 +1,23 @@
-# Unified OpenForma release
+# Standalone workspace distribution
 
-OpenForma owns public workspace distribution. Its release workflow checks out an
-exact FormaRust and OI revision, builds the public OpenForma wheel, then passes
-`--openforma-wheel PATH --openforma-version VERSION` to this packager alongside
-`--workspace-openforma-revision COMMIT`.
+FormaRust owns the client wheel and platform archives. Build with Python 3.12,
+MuJoCo 4.1.0, Node 22, stable Rust with wasm32-unknown-unknown and wasm-bindgen
+0.2.108. The [build matrix](../.github/workflows/release-wheel.yml) includes
+the native linker setup and pins the dashboard separately.
 
-The wheel's name/version are validated before packaging. A temporary client build
-pins its adapter to that exact version; the source checkout and legacy demo pins
-are unchanged. The resulting bundle records the wheel checksum and undergoes native
-asset, installed CLI/MCP and browser persistence acceptance before publication.
+```sh
+python scripts/package_demo.py --workspace --oi consumer --oi-revision "$(git -C consumer rev-parse HEAD)" --output dist/workspace.tar.gz
+python scripts/installed-distribution-test.py dist/workspace.tar.gz
+```
 
-The OpenForma release contains the archive and workspace.json. Python publication
-depends on those assets being available. No FormaRust release/tag or npm publication
-is needed. This repository's distribution workflow remains a standalone regression
-check and does not publish releases.
+The second command checks the installed dependency set, archive, checksum rejection,
+offline startup, #184 edit and rollback, MuJoCo execution, EcoIR and MCP. The
+compatibility adapter is confined to a separate test feature and Python test
+environment. Independent STEP readers are optional test tools.
+
+CI does not publish releases. For an unpublished version use the extracted archive
+or an explicit manifest. Before distributing a client version, publish matching
+workspace.json and workspace-windows-x86_64.json under its FormaRust vVERSION
+release. Each JSON record needs schema 1, protocol "1", python "3.12", platform
+linux-x86_64 or windows-x86_64, the HTTPS archive URL in url and its SHA-256
+in sha256. Keep prior pins immutable. See [migration and rollback](workspace-launcher.md).

@@ -99,15 +99,9 @@ class WorkspaceTests(unittest.TestCase):
         """The adapter-only backend setting cannot select or block Rust authoring."""
         self.author_box("rust", "forma.authored-asset/2")
 
-    @unittest.skipUnless(os.environ.get("FORMA_OPENFORMA_PYTHON"), "Installed adapter required")
-    def test_explicit_legacy(self) -> None:
-        """Exercise the actual compatibility executor in the installed adapter job."""
-        self.env.update(FORMA_WORKSPACE_AUTHORING="legacy", FORMA_CAD_BACKEND="occt")
-        self.author_box("legacy", "forma.authored-asset/1")
-
     def test_invalid_selection_and_failed_legacy_check(self) -> None:
         """Neither a typo nor a broken adapter may start a different backend."""
-        for mode, error in [("auto", "must be rust or legacy"), ("legacy", "Legacy authoring is unavailable")]:
+        for mode, error in [("auto", "Only Rust"), ("legacy", "Only Rust")]:
             failed = subprocess.run(self.command(), env=dict(self.env, FORMA_WORKSPACE_AUTHORING=mode),
                                     capture_output=True, text=True, timeout=35)
             self.assertNotEqual(failed.returncode, 0)
