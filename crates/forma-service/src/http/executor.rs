@@ -70,12 +70,17 @@ fn execute(
     request: &JobRequest,
 ) -> Result<(AssetResult, Option<tempfile::TempDir>), JobFailure> {
     let io_error = |e: std::io::Error| failure("ARTIFACT_IO", &e.to_string());
-    let (mut command, payload, staging) = if let Some(python) = &config.python {
-        let mut command = ProcessCommand::new(python);
-        command
-            .args(["-I", "-m", "forma_client.authoring", "--workspace"])
-            .arg(&config.workspace);
-        (command, serde_json::to_vec(request), None)
+    let (mut command, payload, staging) = if let Some(_python) = &config.python {
+        #[cfg(not(feature = "compat-tests"))]
+        return Err(failure("INPUT_INVALID", "External worker disabled"));
+        #[cfg(feature = "compat-tests")]
+        {
+            let mut command = ProcessCommand::new(_python);
+            command
+                .args(["-I", "-m", "forma_client.authoring", "--workspace"])
+                .arg(&config.workspace);
+            (command, serde_json::to_vec(request), None)
+        }
     } else {
         let base = native::base_pin(state, request)
             .map_err(|e| failure("BASE_INVALID", &e.to_string()))?;

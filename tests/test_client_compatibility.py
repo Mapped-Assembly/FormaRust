@@ -11,7 +11,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from forma_client.authoring import AdapterError, check_authoring, CLIENT_VERSION, SUPPORTED_OPENFORMA
+
 from forma_client.portable import executable
 from forma_client.workspace import start_workspace
 
@@ -19,8 +19,10 @@ from forma_client.workspace import start_workspace
 class ClientCompatibilityTests(unittest.TestCase):
     """Reject a mixed installation before launching processes or mutating a project."""
 
+    @unittest.skipUnless(os.environ.get("FORMA_OPENFORMA_PYTHON"), "Compatibility environment only")
     def test_conflicting_import(self) -> None:
         """Matching distribution metadata alone cannot authorize a shadowed module."""
+        from forma_client.authoring import AdapterError, check_authoring, CLIENT_VERSION, SUPPORTED_OPENFORMA
         versions = {"openforma": SUPPORTED_OPENFORMA, "forma-rust-client": CLIENT_VERSION}
         with patch("forma_client.authoring.version", side_effect=versions.__getitem__), \
                 patch.dict(sys.modules, {"forma_core": SimpleNamespace(__version__="0.0.0")}):
@@ -41,9 +43,9 @@ class ClientCompatibilityTests(unittest.TestCase):
             (root / "bin" / executable("forma-service")).touch()
             (root / "ui").mkdir()
             (root / "ui/index.html").touch()
-            failed = subprocess.CompletedProcess([], 1, stderr="DEPENDENCY_VERSION: use matching wheels")
+            failed = subprocess.CompletedProcess([], 1, stderr="Only Rust")
             with patch("forma_client.workspace.subprocess.run", return_value=failed) as run:
-                with self.assertRaisesRegex(ValueError, "DEPENDENCY_VERSION: use matching wheels"):
+                with self.assertRaisesRegex(ValueError, "Only Rust"):
                     start_workspace(root / "project", root, open_browser=False)
-            self.assertEqual(run.call_args.args[0], [sys.executable, "-I", "-m", "forma_client.authoring", "--check"])
+            run.assert_not_called()
             self.assertFalse((root / "project").exists())

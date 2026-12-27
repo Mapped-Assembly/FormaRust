@@ -5,6 +5,8 @@ on:
     paths:
       - 'python/**'
       - 'scripts/package_demo.py'
+      - 'scripts/workspace-step.js'
+      - 'scripts/check-workspace-step.py'
       - 'scripts/build-browser.sh'
       - 'scripts/test-execution.mjs'
       - 'scripts/html/**'
@@ -45,8 +47,7 @@ jobs:
         run: |
           pip install mujoco==4.1.0 patchelf
           cargo install wasm-bindgen-cli --version 0.2.108 --locked
-          python -m pip wheel --no-deps --wheel-dir release-wheels 'https://github.com/Mapped-Assembly/OpenForma/archive/26666335db42d6e5e7db6eb48f1e1bb6f542c906.zip'
-          python scripts/package_demo.py --oi consumer --oi-revision "$(git -C consumer rev-parse HEAD)" --workspace-openforma-revision 26666335db42d6e5e7db6eb48f1e1bb6f542c906 --openforma-wheel release-wheels/*.whl --openforma-version 0.4.9 --output dist/forma-workspace-linux-x86_64.tar.gz
+          python scripts/package_demo.py --oi consumer --oi-revision "$(git -C consumer rev-parse HEAD)" --workspace --output dist/forma-workspace-linux-x86_64.tar.gz
       - name: Automatic install and real MCP onboarding
         run: python scripts/installed-distribution-test.py dist/forma-workspace-linux-x86_64.tar.gz
       - name: Install browser for acceptance only
@@ -59,6 +60,7 @@ jobs:
           python -m pip install playwright
           cargo build --locked -p forma-core --example html_manifest
           chromium=$(cd consumer && node -p "require('@playwright/test').chromium.executablePath()")
+          python scripts/check-workspace-step.py consumer/dist "$chromium"
           mkdir -p "$RUNNER_TEMP/parity"
           tar xzf dist/forma-workspace-linux-x86_64.tar.gz -C "$RUNNER_TEMP/parity" --strip-components=1 forma-demo/bin/forma-service forma-demo/lib forma-demo/runtime forma-demo/licenses/mujoco forma-demo/manifest.json --wildcards 'forma-demo/wheels/forma_rust_client-*.whl'
           python scripts/html/verify_physical.py "$RUNNER_TEMP/parity/bin/forma-service" dist/parity/physical

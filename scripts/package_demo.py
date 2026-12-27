@@ -6,7 +6,6 @@ import os
 import hashlib
 import json
 import platform
-import re
 import sys
 from pathlib import Path
 import shutil
@@ -30,28 +29,62 @@ def run(*args: str, cwd: Path = ROOT) -> str:
         raise
 
 
-def build_client(wheels: Path, openforma_version: str | None) -> dict[str, str]:
+def build_client(wheels: Path) -> dict[str, str]:
     """Build a clean client and record the pin and identity of the actual wheel."""
     with tempfile.TemporaryDirectory() as work:
         source = Path(work) / "client"
         shutil.copytree(ROOT / "python", source, ignore=shutil.ignore_patterns("__pycache__", "*.egg-info", "build", "dist"))
-        requirement = source / "forma_client/openforma.txt"
-        if openforma_version is not None:
-            if not re.fullmatch(r"[0-9]+(?:[.][0-9]+){2}(?:[+][a-z0-9]+(?:[.][a-z0-9]+)*)?", openforma_version):
-                raise ValueError("Expected a canonical OpenForma release or preview version")
-            requirement.write_text(f"openforma=={openforma_version}\n", encoding="ascii")
-        pin = requirement.read_text("ascii").strip().removeprefix("openforma==")
         run(sys.executable, "-m", "pip", "wheel", "--no-deps", "--wheel-dir", str(wheels.resolve()), str(source))
     wheel, = wheels.glob("forma_rust_client-*.whl")
     with zipfile.ZipFile(wheel) as archive:
         path, = [name for name in archive.namelist() if name.endswith(".dist-info/METADATA")]
         metadata = BytesParser().parsebytes(archive.read(path))
-        if (metadata["Name"] != "forma-rust-client" or
-                archive.read("forma_client/openforma.txt").decode("ascii").strip() != f"openforma=={pin}" or
-                not metadata["Version"].endswith("+openforma." + pin.replace("+", ".local."))):
-            raise RuntimeError("Client wheel does not match its authoring pin")
-    return {"version": metadata["Version"], "openforma_version": pin,
+        if metadata["Name"] != "forma-rust-client" or metadata.get_all("Requires-Dist"):
+            raise RuntimeError("Expected the standalone client with no dependencies")
+    return {"version": metadata["Version"],
             "sha256": hashlib.sha256(wheel.read_bytes()).hexdigest()}
+
+
+def build_dashboard(oi: Path) -> None:
+    """Build the pinned dashboard without installing the retired STEP importer."""
+    manifest = oi / "package.json"
+    lock = oi / "package-lock.json"
+    view = oi / "src/lib/step.ts"
+    originals = {p: p.read_bytes() for p in (manifest, lock, view)}
+    package = json.loads(originals[manifest])
+    locked = json.loads(originals[lock])
+    importer = "occt-import-js"
+    if package["scripts"].pop("postinstall") != "node scripts/prepare-vendor.mjs":
+        raise RuntimeError("Review changed dashboard install hook")
+    package["dependencies"].pop(importer)
+    locked["packages"][""]["dependencies"].pop(importer)
+    locked["packages"][""].pop("hasInstallScript", None)
+    del locked["packages"]["node_modules/" + importer]
+    try:
+        manifest.write_text(json.dumps(package), encoding="utf-8")
+        lock.write_text(json.dumps(locked), encoding="utf-8")
+        view.write_text(originals[view].decode().replace("OpenCascade defaults to millimeters", "Check millimeter dimensions"), encoding="utf-8")
+        run("npm", "ci", cwd=oi)
+        with tempfile.TemporaryDirectory() as packed:
+            result = json.loads(run("npm", "pack", "--json", "--pack-destination", packed, cwd=ROOT / "bindings/browser"))
+            run("npm", "install", "--no-save", "--package-lock=false", str(Path(packed) / result[0]["filename"]), cwd=oi)
+        if (oi / "node_modules" / importer).exists():
+            raise RuntimeError("Unexpected transitive STEP importer")
+        run("npm", "run", "build", cwd=oi)
+    finally:
+        for path, data in originals.items():
+            path.write_bytes(data)
+    dist = oi / "dist"
+    for suffix in (".js", ".wasm"):
+        (dist / "vendor" / (importer + suffix)).unlink(missing_ok=True)
+    pkg = ROOT / "bindings/browser/pkg"
+    wasm = (pkg / "forma_wasm_bg.wasm").read_bytes()
+    if (oi / "node_modules/@forma/runtime/pkg/forma_wasm_bg.wasm").read_bytes() != wasm:
+        raise RuntimeError("Dashboard WASM does not match the native source build")
+    kernel = next(path for path in dist.rglob("*.wasm") if path.read_bytes() == wasm)
+    shutil.copy2(pkg / "forma_wasm.js", dist / "step-kernel.js")
+    worker = (ROOT / "scripts/workspace-step.js").read_text(encoding="utf-8")
+    (dist / "step-worker.js").write_text(worker.replace("STEP_KERNEL_PATH", kernel.relative_to(dist).as_posix()), encoding="utf-8")
 
 
 def main() -> None:
@@ -60,35 +93,13 @@ def main() -> None:
     parser.add_argument("--oi", type=Path, required=True)
     parser.add_argument("--oi-revision", required=True)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--agent-openforma-revision", help="Include the offline articulated agent and this exact OpenForma commit")
-    parser.add_argument("--workspace-openforma-revision", help="Include the general passive workspace launcher and this exact OpenForma commit")
-    parser.add_argument("--openforma-wheel", type=Path, help="Exact locally built OpenForma release wheel")
-    parser.add_argument("--openforma-version", help="Exact OpenForma version to validate in the bundled client")
+    parser.add_argument("--workspace", action="store_true", help="Include the passive workspace CLI")
     parser.add_argument("--embodied-agent", action="store_true", help="Bundle the optional Goose runner and verified SO-101 example")
     args = parser.parse_args()
-    if args.embodied_agent and not args.workspace_openforma_revision:
+    if args.embodied_agent and not args.workspace:
         parser.error("The agent requires a workspace bundle")
-    if args.agent_openforma_revision:
-        parser.error("The duplicate execution demo is retired; use the FormaRust WASM UI or forma-service execute")
-    if bool(args.openforma_wheel) != bool(args.openforma_version):
-        parser.error("--openforma-wheel and --openforma-version must be supplied together")
-    if args.openforma_wheel and not args.workspace_openforma_revision:
-        parser.error("Release wheels require a general workspace bundle")
-    if args.openforma_wheel:
-        with zipfile.ZipFile(args.openforma_wheel) as wheel:
-            metadata_paths = [name for name in wheel.namelist() if name.endswith('.dist-info/METADATA')]
-            if len(metadata_paths) != 1:
-                parser.error("Wheel must contain exactly one distribution")
-            metadata = BytesParser().parsebytes(wheel.read(metadata_paths[0]))
-            if metadata['Name'] != 'openforma' or metadata['Version'] != args.openforma_version:
-                parser.error("Release wheel identity does not match the requested OpenForma version")
-    if args.agent_openforma_revision and args.workspace_openforma_revision:
-        parser.error("Choose an agent demo or a general workspace bundle")
-    native_revision = args.agent_openforma_revision or args.workspace_openforma_revision
-    if native_revision and (not re.fullmatch(r"[0-9a-f]{40}", native_revision) or platform.system() not in {"Linux", "Windows"} or platform.machine().lower() not in {"x86_64", "amd64"}):
-        parser.error("Native bundles require Linux or Windows x86_64 and an exact OpenForma commit")
-    if args.agent_openforma_revision and os.name == 'nt':
-        parser.error('The articulated demo remains Linux-only; use the general workspace bundle on Windows')
+    if args.workspace and (platform.system() not in {"Linux", "Windows"} or platform.machine().lower() not in {"x86_64", "amd64"}):
+        parser.error("Workspace bundles require Linux or Windows x86_64")
     suffix = '.exe' if os.name == 'nt' else ''
     oi = args.oi.resolve()
     if run("git", "rev-parse", "HEAD", cwd=oi) != args.oi_revision:
@@ -129,14 +140,7 @@ def main() -> None:
             raise RuntimeError(f"Git Bash not found beside {git}")
     run(bash, "scripts/build-browser.sh")
     run("npm", "ci", cwd=ROOT / "bindings/browser")
-    run("npm", "ci", cwd=oi)
-    # Replace the dashboard's development snapshot with this exact native source.
-    with tempfile.TemporaryDirectory() as packed:
-        result = json.loads(run("npm", "pack", "--json", "--pack-destination", packed, cwd=ROOT / "bindings/browser"))
-        run("npm", "install", "--no-save", "--package-lock=false", str(Path(packed) / result[0]["filename"]), cwd=oi)
-    if (oi / "node_modules/@forma/runtime/pkg/forma_wasm_bg.wasm").read_bytes() != (ROOT / "bindings/browser/pkg/forma_wasm_bg.wasm").read_bytes():
-        raise RuntimeError("Dashboard WASM does not match the native source build")
-    run("npm", "run", "build", cwd=oi)
+    build_dashboard(oi)
     wasm_digest = hashlib.sha256((ROOT / "bindings/browser/pkg/forma_wasm_bg.wasm").read_bytes()).hexdigest()
     if not any(hashlib.sha256(path.read_bytes()).hexdigest() == wasm_digest for path in (oi / "dist").rglob("*.wasm")):
         raise RuntimeError("Built dashboard does not contain the matching Rust WASM binary")
@@ -165,24 +169,20 @@ def main() -> None:
             shutil.copy2(ROOT / "docs/embodied-p13-workspace.md", bundle / "agent/README.md")
         shutil.copytree(oi / "dist", bundle / "ui")
         shutil.copytree(ROOT / "fixtures", bundle / "fixtures")
-        client = build_client(bundle / "wheels", args.openforma_version)
-        if native_revision:
+        client = build_client(bundle / "wheels")
+        if args.workspace:
             shutil.copy2(ROOT / "scripts/forma_bootstrap.py", bundle / "forma_bootstrap.py")
             shutil.copy2(ROOT / "scripts/forma_portable.py", bundle / "forma_portable.py")
-            if args.workspace_openforma_revision:
-                shutil.copy2(ROOT / "scripts/run-forma.py", bundle / "run-forma.py")
-                shutil.copy2(shutil.which("node"), bundle / ("bin/node" + suffix))
-                (bundle / "mcp").mkdir()
-                # Bundle the existing validated OI adapter and its dependencies, with no runtime npm install.
-                entry = oi / ".forma-workspace-mcp.ts"
-                try:
-                    shutil.copy2(ROOT / "scripts/workspace-mcp.ts", entry)
-                    run("node", "-e", "require('esbuild').buildSync({entryPoints:[process.argv[1]],bundle:true,platform:'node',format:'cjs',outfile:process.argv[2]})", str(entry), str(bundle / "mcp/workspace.cjs"), cwd=oi)
-                finally:
-                    entry.unlink(missing_ok=True)
-            run(sys.executable, "-m", "pip", "wheel", "--wheel-dir", str(bundle / "wheels"),
-                (str(args.openforma_wheel.resolve()) + "[control]" if args.openforma_wheel else "openforma[control] @ https://github.com/Mapped-Assembly/OpenForma/archive/" + native_revision + ".zip"),
-                "cadquery==2.8.0", "cadquery-ocp==7.9.3.1.1", "fastapi==0.141.1", "starlette==1.6.0")
+            shutil.copy2(ROOT / "scripts/run-forma.py", bundle / "run-forma.py")
+            shutil.copy2(shutil.which("node"), bundle / ("bin/node" + suffix))
+            (bundle / "mcp").mkdir()
+            # Bundle the existing validated OI adapter and its dependencies, with no runtime npm install.
+            entry = oi / ".forma-workspace-mcp.ts"
+            try:
+                shutil.copy2(ROOT / "scripts/workspace-mcp.ts", entry)
+                run("node", "-e", "require('esbuild').buildSync({entryPoints:[process.argv[1]],bundle:true,platform:'node',format:'cjs',outfile:process.argv[2]})", str(entry), str(bundle / "mcp/workspace.cjs"), cwd=oi)
+            finally:
+                entry.unlink(missing_ok=True)
         sources = sorted(p for folder in ("crates", "python/forma_client") for p in (ROOT / folder).rglob("*") if p.is_file() and "__pycache__" not in p.parts)
         digest = hashlib.sha256()
         for path in sources:
@@ -198,22 +198,19 @@ def main() -> None:
             "wasm_sha256": wasm_digest,
             "native_sha256": hashlib.sha256((bundle / ("bin/forma-service" + suffix)).read_bytes()).hexdigest(),
         }
-        if args.workspace_openforma_revision:
+        if args.workspace:
             manifest["workspace_launcher"] = {"version": 1, "python": f"{sys.version_info.major}.{sys.version_info.minor}",
-                "openforma_revision": args.workspace_openforma_revision, "startup": "passive", "platform": "windows-x86_64" if os.name == "nt" else "linux-x86_64"}
+                "authoring": "rust", "startup": "passive", "platform": "windows-x86_64" if os.name == "nt" else "linux-x86_64"}
         if args.embodied_agent:
             manifest["embodied_agent"] = {"version": 1, "runner": "live_reasoning", "scene": "so101-manipulation",
                 "lock_sha256": hashlib.sha256((ROOT / "spikes/goose/Cargo.lock").read_bytes()).hexdigest()}
-        if args.openforma_wheel:
-            manifest["openforma_release"] = {"version": args.openforma_version,
-                "wheel_sha256": hashlib.sha256(args.openforma_wheel.read_bytes()).hexdigest()}
         manifest["runtime"]["files"] = {
             path.relative_to(bundle).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
             for folder in ("bin", "lib", "runtime", "ui", "agent")
             for path in sorted((bundle / folder).rglob("*")) if path.is_file()
         }
         (bundle / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
-        shutil.copy2(ROOT / ("docs/workspace-launcher.md" if args.workspace_openforma_revision else "docs/agent-demo.md" if args.agent_openforma_revision else "docs/installed-demo.md"), bundle / "README.md")
+        shutil.copy2(ROOT / ("docs/workspace-launcher.md" if args.workspace else "docs/installed-demo.md"), bundle / "README.md")
         args.output.parent.mkdir(parents=True, exist_ok=True)
         with tarfile.open(args.output, "w:gz") as archive:
             archive.add(bundle, arcname="forma-demo")

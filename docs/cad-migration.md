@@ -2,7 +2,7 @@
 
 FormaRust owns new CAD implementation. OpenCAD and OpenForma supply legacy
 contracts and regression inputs. This inventory describes the path from
-installed asset jobs to [native service publication](asset-publication.md#native-authoring). The packaged launcher defaults to Rust and offers [explicit legacy execution](workspace-launcher.md#authoring-backend).
+installed asset jobs to [native service publication](asset-publication.md#native-authoring). The packaged launcher uses [Rust exclusively](workspace-launcher.md#authoring-and-migration).
 
 ## Run from a FormaRust checkout
 
@@ -36,11 +36,21 @@ today. This conservative flag cannot certify an installed distribution.
 Explicit decisions on preview-only approximations and retired operations,
 binary inspection and P4/P5 release jobs remain necessary.
 
-## Production dependency inventory
+## P5 production boundary
+
+The [standalone wheel](../python/pyproject.toml) provides the CLI. Release builds
+omit the compatibility feature. The old Python bridge lives in tests. Matching
+v1 artifact names and v2 schema tags remain for integrity checks. The optional
+water study converter runs outside the installed client. The [release matrix](../.github/workflows/release-wheel.yml)
+tests actual archives separately from reference tools. No production dependency
+paths remain in the reviewed source inventory. This does not establish parity
+for the 47 unsupported contracts.
+
+## Historical P0 inventory before retirement
 
 | Boundary | Observed dependency and responsibility | Migration decision |
 | --- | --- | --- |
-| Client | [Authoring](../python/forma_client/authoring.py) defaults `FORMA_CAD_BACKEND` to `occt`, checks the client and OpenForma versions and imports CadQuery. The [authoring extra](../python/pyproject.toml) uses [0.4.3+assetjobs.1](../python/forma_client/openforma.txt) unless packaging overrides it. | Keep the adapter explicit during migration. The Rust service supports declarative generation and pinned edits. |
+| Client | [Authoring](../tests/legacy_authoring.py) defaults `FORMA_CAD_BACKEND` to `occt`, checks the client and OpenForma versions and imports CadQuery. The [authoring extra](../python/pyproject.toml) uses `0.4.3+assetjobs.1` unless packaging overrides it. | Keep the adapter explicit during migration. The Rust service supports declarative generation and pinned edits. |
 | Workspace and service | [Launcher](../python/forma_client/workspace.py) checks the Python worker only for `FORMA_WORKSPACE_AUTHORING=legacy`. [Service startup](../crates/forma-service/src/main.rs) enables native authoring with a durable workspace. [Executor](../crates/forma-service/src/http/executor.rs) dispatches the installed client only with an explicit interpreter. [run-forma](../scripts/run-forma.py) also calls the upstream workspace CLI. | Retire the remaining CLI and installation dependencies in P5. |
 | Asset identity and publication | [OpenForma authoring](https://github.com/Mapped-Assembly/OpenForma/blob/26666335db42d6e5e7db6eb48f1e1bb6f542c906/forma_core/assets/local_authoring.py) reserves vN, runs generated source, checks reimported solids and writes the manifest last. [Service verification](../crates/forma-service/src/http/artifacts.rs) accepts native four-file and legacy five-file manifests. [Scene publication](../crates/forma-service/src/http/publications.rs) already verifies pins and applies placements in Rust. | Retain v1 compatibility. Native v2 preserves lineage and material labels without executable source. |
 | Geometry inspection | OpenForma assets/validation.py imports OCP for STEP, units, BRep validity and bounds. geometry_bindings/cad_adapter.py uses CadQuery for digest-pinned single-body bindings. | Connect the bounded #179 importer to these contracts. Fail closed outside the supported STEP profiles. |
@@ -54,8 +64,7 @@ Setting the environment variable alone cannot enable that wheel. Also,
 the worker accepts 32 operations while the legacy model permits 128.
 A working three-file export cannot by itself publish a legacy version.
 
-The [reviewed source matches](../fixtures/cad175/dependencies.json) cover
-15 production files across four roles. The adjacent EcoIR fluidics import,
+The P0 inventory covered 15 production files across four roles. See the [current source matches](../fixtures/cad175/dependencies.json). The adjacent EcoIR fluidics import,
 four metadata or documentation matches and test/reference tooling are
 reported separately. The scanner checks Git-tracked and nonignored source
 and packaging files, including new files. It excludes top-level docs,

@@ -4,22 +4,22 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "forma-rust-client"
-dynamic = ["version", "optional-dependencies"]
+dynamic = ["version"]
 description = "Typed Python HTTP client for the local FormaRust scene service"
 requires-python = ">=3.10"
 
 [tool.setuptools.dynamic]
 version = {attr = "forma_client._identity.CLIENT_VERSION"}
-optional-dependencies.authoring = {file = ["forma_client/openforma.txt"]}
 
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["forma_client*"]
 
 [tool.setuptools.package-data]
-forma_client = ["py.typed", "openforma.txt", "factory.html"]
+forma_client = ["py.typed", "workspace-motion.md", "LICENSE-MPL", "factory.html"]
 
 
 [project.scripts]
+forma = "forma_client.workspace_cli:main"
 forma-demo = "forma_client.demo:main"
 forma-factory = "forma_client.factory:main"

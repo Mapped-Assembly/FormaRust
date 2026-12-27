@@ -49,7 +49,7 @@ class PublicationTests(unittest.TestCase):
 
     def start(self) -> None:
         """Start a real service with an unused interpreter; seeded jobs are already terminal."""
-        self.process = subprocess.Popen([str(BINARY), 'serve', '--data-dir', str(self.root / 'data'), '--asset-workspace', str(self.root / 'workspace'), '--openforma-python', '/missing-unused-python'], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        self.process = subprocess.Popen([str(BINARY), 'serve', '--data-dir', str(self.root / 'data'), '--asset-workspace', str(self.root / 'workspace')], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         lines: queue.Queue[str] = queue.Queue()
         assert self.process.stdout
         threading.Thread(target=lambda: lines.put(self.process.stdout.readline()), daemon=True).start()

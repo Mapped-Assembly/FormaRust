@@ -133,15 +133,8 @@ def start_workspace(workspace: Path, bundle: Path, *, port: int = 0, ui_port: in
         if not (bundle / name).is_file():
             raise ValueError('Incomplete workspace bundle: missing ' + name)
     backend = os.environ.get('FORMA_WORKSPACE_AUTHORING', 'rust')
-    if backend not in ('rust', 'legacy'):
-        raise ValueError('FORMA_WORKSPACE_AUTHORING must be rust or legacy')
-    adapter_args: list[str] = []
-    if backend == 'legacy':
-        check = subprocess.run([sys.executable, '-I', '-m', 'forma_client.authoring', '--check'],
-                               capture_output=True, text=True, timeout=30)
-        if check.returncode:
-            raise ValueError('Legacy authoring is unavailable. ' + check.stderr.strip()[-2000:])
-        adapter_args = ['--openforma-python', sys.executable]
+    if backend != 'rust':
+        raise ValueError('Only Rust authoring is available in this workspace')
     metadata = workspace / '.forma'
     metadata.mkdir(parents=True, exist_ok=True)
     with (metadata / 'launcher.lock').open('a+') as lock:
@@ -191,7 +184,7 @@ def start_workspace(workspace: Path, bundle: Path, *, port: int = 0, ui_port: in
                            FORMA_AGENT_EVALUATOR=str(bundle.resolve() / 'agent/evaluate.py'))
             child, messages = processes.start('rust', [str(bundle / 'bin' / executable('forma-service')), 'serve', '--port', str(port),
                 '--data-dir', str(metadata / 'scenes'), '--asset-workspace', str(workspace / 'forma-workspace'),
-                *adapter_args, '--allow-origin', origin], env)
+                '--allow-origin', origin], env)
             endpoint = processes.message(child, messages)['endpoint']
             processes.healthy(endpoint, '/health')
             client = Client(endpoint, expected_workspace_id=config['service_workspace_id'])
