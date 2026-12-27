@@ -4,7 +4,7 @@ use super::super::profile::{Contour, Profile, Segment};
 use super::{extended_base, finish, header, sub, File, Point};
 
 impl File {
-    pub(super) fn unit_direction(&mut self, vector: Point) -> String {
+    pub(crate) fn unit_direction(&mut self, vector: Point) -> String {
         let n = vector[0].hypot(vector[1]).hypot(vector[2]);
         let d = vector.map(|a| a / n);
         self.direction_ratios(d)
@@ -13,7 +13,7 @@ impl File {
         let [x, y, z] = self.placement.map_or(d, |pose| pose.vector(d));
         self.add(format!("DIRECTION('',({x:.16E},{y:.16E},{z:.16E}))"))
     }
-    pub(super) fn point(&mut self, p: Point) -> String {
+    pub(crate) fn point(&mut self, p: Point) -> String {
         let [x, y, z] = self.placement.map_or(p, |pose| pose.point(p));
         self.add(format!("CARTESIAN_POINT('',({x:.16E},{y:.16E},{z:.16E}))"))
     }

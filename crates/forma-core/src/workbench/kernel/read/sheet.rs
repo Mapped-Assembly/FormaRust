@@ -210,6 +210,7 @@ impl Model<'_> {
                     return Err(BAD.into());
                 }
                 nodes.push(Node {
+                    step_assembly: None,
                     finish: None,
                     id: nodes.len() as Id + 1,
                     name: String::new(),
@@ -229,6 +230,7 @@ impl Model<'_> {
                 s.trims.push(self.trim(wire, sid, s.trims.len() as Id + 1)?)
             }
             nodes.push(Node {
+                step_assembly: None,
                 finish: None,
                 id: nodes.len() as Id + 1,
                 name: String::new(),

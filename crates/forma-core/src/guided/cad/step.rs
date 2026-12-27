@@ -51,6 +51,10 @@ impl File {
 }
 
 pub(crate) fn header(id: &str) -> File {
+    product_header(id, id, id)
+}
+
+pub(crate) fn product_header(id: &str, product: &str, name: &str) -> File {
     // Fixed exchange timestamp keeps retries byte-identical across platforms.
     File {
         last: 14,
@@ -66,7 +70,7 @@ DATA;
 #1=APPLICATION_CONTEXT('core data for automotive mechanical design processes');
 #2=APPLICATION_PROTOCOL_DEFINITION('international standard','automotive_design',2000,#1);
 #3=PRODUCT_CONTEXT('',#1,'mechanical');
-#4=PRODUCT('{id}','{id}','',(#3));
+#4=PRODUCT('{product}','{name}','',(#3));
 #5=PRODUCT_DEFINITION_FORMATION('','',#4);
 #6=PRODUCT_DEFINITION_CONTEXT('part definition',#1,'design');
 #7=PRODUCT_DEFINITION('design','',#5,#6);
@@ -228,6 +232,7 @@ mod spatial;
 pub(crate) use planar::workbench;
 
 mod analytic;
+pub(crate) use analytic::emit as emit_stock;
 pub(crate) use analytic::knots;
 pub(crate) use planar::mixed;
 

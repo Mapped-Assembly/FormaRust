@@ -32,9 +32,7 @@ Compose these transforms from the root to each solid. Reject ambiguous or
 disconnected graphs, cycles, more than 16 levels, more than 1,024 expanded
 product visits or more than 32 expanded solids.
 
-The result is flat imported stock with independent node IDs. Re-export
-preserves world geometry. Original product hierarchy, labels and occurrence
-IDs are not reconstructed. Each assembly representation must declare one length unit. Scale the
+Each assembly representation must declare one length unit. Scale the
 source datum and solid using the child context and the target using the
 parent context. Mixed contexts outside assemblies remain unsupported.
 
@@ -43,6 +41,37 @@ and a source placement in its item list. Each occurrence supplies a target
 placement. The root still requires a product binding. This profile accepts
 explicit `AXIS2_PLACEMENT_3D` frames only. Transformation operators, scaling
 and reflection are outside its scope.
+
+## Assembly re-export
+
+Each occurrence remains an independently placed stock node in the editor.
+The first node carries a compact `step_assembly` definition graph through
+JSON save, load and undo. It stores product and usage IDs and names,
+child relationships, relative placements and local stock frames.
+The writer rebuilds AP214 in millimetres from the current geometry. It
+writes each shared definition once and emits explicit usage relationships.
+STEP record numbers, original units, protocol-specific metadata and
+feature history are outside this round-trip guarantee.
+
+Mapped items become named usages. A mapped source without a product
+binding receives a generated product ID. The two occurrences of the pin
+share one cylindrical solid. Moving a single-solid leaf can change its
+placement while keeping that definition shared. If edits make repeated
+paths inconsistent, change the geometry of just one copy, or invalidate
+the saved graph, the writer exports the current solids as a flat model.
+It checks the graph against the live nodes before sharing any geometry.
+
+Offline Studio compares the following counts through Open CASCADE on
+both exports, in addition to checking volume, centroid and inertia.
+For explicit assemblies the product IDs, names, occurrence IDs, names and
+parent-child links must match the original file. For mapped pins the test
+checks both names and the shared child after conversion to explicit usages.
+
+| Input | Products | Usage links | Solid definitions | Placed solids |
+| --- | ---: | ---: | ---: | ---: |
+| Nested blocks, AP203 blocks, AP242 cylinders (each) | 3 | 4 | 1 | 4 |
+| Mapped pins | 2 | 2 | 1 | 2 |
+| Spline roofs | 2 | 2 | 1 | 2 |
 
 ## Reference geometry
 
@@ -81,7 +110,7 @@ rotating the second primitive +90° about Z before translation. Place
 that pair at (0, 0.2, 0.5) and again at (4, 3.2, 0.5) with a +30° X
 rotation before translation. All translations use the file length unit.
 The browser checks all four transformed centroids and volumes independently
-on input, export and reopen. Re-export uses Forma's normal solid profile.
+on input, export and reopen. Re-export uses the AP214 assembly profile above.
 
 ## Inch pins in a metric assembly
 
