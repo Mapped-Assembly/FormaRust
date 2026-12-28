@@ -79,7 +79,20 @@ pub fn cli(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
             ));
         }
         run.reconstruct_live(&cursor, &mut engine)?;
-        let values = cursor.verified_state(&checkpoint::live_integration(&engine)?)?;
+        // SAFETY: the live model is valid. Size the prefixes before qvel and
+        // qacc_warmstart from the compiled model, including any history.
+        let (velocity, warmstart) = unsafe {
+            (
+                mj_stateSize(engine.model, mjtState_mjSTATE_QVEL as i32 - 1) as usize,
+                mj_stateSize(engine.model, mjtState_mjSTATE_WARMSTART as i32 - 1) as usize,
+            )
+        };
+        let values = cursor.verified_replay(
+            &checkpoint::live_integration(&engine)?,
+            &engine.metadata(),
+            velocity,
+            warmstart,
+        )?;
         // SAFETY: exact vector length and all values verified against this engine.
         unsafe {
             mj_setState(
@@ -89,6 +102,7 @@ pub fn cli(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                 mjtState_mjSTATE_INTEGRATION as i32,
             );
         }
+        cursor.verified_state(&checkpoint::live_integration(&engine)?)?;
     }
     if let Some((id, position)) = goal {
         let revision = run.runtime_revision().ok_or("Expected interactive run")?;

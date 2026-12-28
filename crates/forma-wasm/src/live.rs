@@ -42,7 +42,22 @@ impl LivePackage {
             .reconstruct_live(&self.1, &mut runtime.engine)
             .map_err(js_error)
     }
-    /// Return the exact solver values only after the entire state agrees.
+    /// Compare the private replay using joint addresses from the compiled model.
+    pub fn verify_replay(
+        &self,
+        values: &[f64],
+        metadata: &str,
+        velocity: usize,
+        warmstart: usize,
+    ) -> Result<Vec<f64>, JsValue> {
+        let model = serde_json::from_str(metadata).map_err(js_error)?;
+        self.1
+            .verified_replay(values, &model, velocity, warmstart)
+            .map(|s| s.to_vec())
+            .map_err(js_error)
+    }
+
+    /// Check exact readback after installation.
     pub fn verify(&self, values: &[f64]) -> Result<Vec<f64>, JsValue> {
         self.1
             .verified_state(values)

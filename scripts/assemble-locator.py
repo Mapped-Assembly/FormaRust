@@ -262,7 +262,8 @@ def prepare(root: Path, source: Path, load: Json | None = None, batch: Json | No
                 [width + 2 * lip[0], item["bar_length_m"], origin[2] + tooling["lip_underside_m"] + lip[2]],
             )
             grips.append(name)
-    xml.write(folder / "model.xml")
+    # Keep the model pin identical on Windows and Linux.
+    (folder / "model.xml").write_bytes(ET.tostring(xml.getroot()))
     config["gripper_contact"]["objects"] = grips
     next(a for a in package["actions"] if a["handler"] == "grip")["completion"]["bilateral"]["objects"] = (
         grips
