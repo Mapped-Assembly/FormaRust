@@ -187,7 +187,10 @@ def main() -> None:
         digest = hashlib.sha256()
         for path in sources:
             digest.update(str(path.relative_to(ROOT)).encode() + b"\0" + path.read_bytes())
-        manifest = {"forma_version": "0.2.0", "protocol": "1", "oi_revision": args.oi_revision, "forma_source_sha256": digest.hexdigest(), "cargo_lock_sha256": hashlib.sha256((ROOT / "Cargo.lock").read_bytes()).hexdigest(), "rustc": run("rustc", "--version"), "platform": platform.platform(), "libc": platform.libc_ver(), "history": "reset on reopen"}
+        packages = json.loads(run("cargo", "metadata", "--format-version=1", "--locked", "--no-deps"))["packages"]
+        if {package["version"] for package in packages} != {client["version"]}:
+            raise RuntimeError("Rust packages and Python wheel must have the same release version")
+        manifest = {"forma_version": client["version"], "protocol": "1", "oi_revision": args.oi_revision, "forma_source_sha256": digest.hexdigest(), "cargo_lock_sha256": hashlib.sha256((ROOT / "Cargo.lock").read_bytes()).hexdigest(), "rustc": run("rustc", "--version"), "platform": platform.platform(), "libc": platform.libc_ver(), "history": "reset on reopen"}
         manifest["python_client"] = client
         manifest["runtime"] = {
             "forma_revision": run("git", "rev-parse", "HEAD"),

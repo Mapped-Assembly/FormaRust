@@ -11,6 +11,8 @@ on:
       - 'tests/test_native_authoring.py'
       - 'fixtures/cad175/cases.json'
       - 'scripts/package_demo.py'
+      - 'scripts/stage_release.py'
+      - 'Cargo.toml'
       - 'scripts/workspace-step.js'
       - 'scripts/check-client-wheels.py'
       - 'scripts/run-forma.py'
@@ -111,3 +113,14 @@ jobs:
           name: asset-slide-${{ matrix.platform }}
           path: dist/*.asset-slide.json
           if-no-files-found: error
+      - name: Stage versioned downloads after clean acceptance
+        run: python scripts/stage_release.py dist/forma-workspace-${{ matrix.platform }}.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.platform }}
+          path: |
+            dist/*.tar.gz
+            dist/workspace*.json
+            dist/*.whl
+          if-no-files-found: error
+          compression-level: 0

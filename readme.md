@@ -1,5 +1,7 @@
 # FormaRust
 
+FormaRust is the Rust implementation of Forma for CAD authoring, assembly and simulation. The standalone workspace runs without a legacy CAD installation. [What changed in 0.3.0](docs/release-0.3.0.md) · [Installation and migration](docs/workspace-launcher.md)
+
 [Build the standalone Forma Studio HTML](docs/studio.md#standalone-browser-edition). Open it offline, select a local GGUF model and describe a machine. Rust/WASM generates the CAD and runs the simulation with MuJoCo inside the browser. The [service-backed edition](docs/studio.md#service-backed-edition-on-linux-or-wsl2) remains available.
 
 Browser execution and editing now share the Rust core through [WASM bindings](docs/browser-runtime.md). The supported position-servo task path runs MuJoCo locally without the OF HTTP runtime. The guided CLI also supports mechanical part authoring and STEP export.
@@ -17,10 +19,6 @@ See the [portability matrix and replay commands](docs/portability.md).
 Shared ownership and migration status: [scene authority](docs/scene-authority.md).
 
 [Trace physical inventory](docs/entity-lifecycle.md) from opening stock through processing, packing and dispatch with `forma-service audit-lifecycle`.
-
-Shared Rust scene-editing core for OpenIndustries and OpenForma. This first slice
-implements validated contracts, an OI importer, authoritative scene edits,
-and a local HTTP service, durable snapshots and an installed OI/Python demo.
 
 ## Run
 
