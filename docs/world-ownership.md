@@ -152,3 +152,54 @@ blocks publication. After cancellation and disposal, the trial publishes
 against the retained authored scene and starts a fresh run at neutral with
 a new epoch. The old binding, a damaged mesh and commands from the previous
 epoch must fail. This procedure does not transfer live joint state.
+
+## Independent workcell distribution (#264 step 5)
+
+The [independent workflow](../.github/workflows/independent-workcell.yml) builds a
+shared `common.zip` for offline Studio, browser bindings, test drivers and
+FormaRust fixtures. Each platform supplies its own `native.zip` with the Rust
+CLI and MuJoCo 4.1.0. The installed jobs start on fresh x64 Linux and Windows
+runners without a checkout. Both archives from the same run are required.
+The tests use Python 3.12, Playwright and Chromium. The simulation runs in
+the CLI and WASM. There is no HTTP server, inference endpoint or legacy
+repository. The browser module test supplies local bytes through Playwright
+before disconnecting. Studio opens directly from disk offline.
+
+Download the inner ZIPs from `workcell-common` and `workcell-Linux` or
+`workcell-Windows`. In a new directory, provision the browser once and use
+the full workflow commit SHA in place of REVISION. On Linux add
+`--with-deps` to the browser installation if system libraries are missing.
+
+```sh
+python -m pip install playwright==1.62.0
+python -m playwright install chromium
+python -I -m zipfile -e common.zip "clean install"
+python -I -m zipfile -e native.zip "clean install"
+python -I "clean install/run.py" REVISION results
+```
+
+The [driver](../scripts/workcell/run.py) verifies every installed file before
+and after execution. Keep results outside the installation. The host report
+records the revision, file hashes, platform, browser and measured results.
+The [comparator](../scripts/workcell/compare.py) checks both reports from the
+same kit, with absolute tolerance 1e-8 and relative tolerance 1e-9 for solver
+values. IDs, ticks, event order, inventory and rejection digests must match.
+Binary, browser build and ZIP metadata can differ across platforms.
+
+1. Edit each slide and lid in turn. Compare scoped motion, receipts and peer
+   isolation on both hosts. Exercise Studio sessions and a saved XY program.
+2. Save, close, restore and advance the factory. Check rollback, credential
+   rejection and the material ledger using the [live profiles](live-checkpoints.md).
+3. Assemble and verify the locator on the installed runtime. Regenerate the
+   uninterrupted controls. Run native → offline Studio → fresh native for
+   present, removed and restored stops. Require 2/0/2 conforming spacers and
+   rejection of a fresh request for spent stock without changing receipts.
+
+These are simulated results for separate supported workcells. The same installed
+runtime handles all cases. The trial uses deterministic policies and does not
+test the optional Goose build or certify unrelated demos. The combined
+workspace installer and OpenForma adapter remain compatibility routes only.
+For existing projects, keep compatible v2 live saves intact. Import v1 scenes
+with native package import and start a new configured run. Guided jobs retain
+their own importer. Follow the [migration guidance](live-checkpoints.md#credential-exclusion-and-older-files)
+for credentials and pinned assets. A replay cannot recover missing solver state.
