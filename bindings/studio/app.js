@@ -284,24 +284,46 @@ async function reset() {
     .forEach((b) => b.classList.remove('selected'));
 }
 let cell = false;
-function activateCell(owner, definitions) {
-  const display = makeViewer($('view'), null);
-  display.build(owner.model, owner.frame());
-  viewer = display;
-  runtime = owner;
-  axes = definitions;
-  cell = ready = true;
-  $('track').replaceChildren(...axes.map(() => document.createElement('i')));
-  for (const key of ['library','local','design','buildProgress','welcome','restart','run','explode','workbench','saved']) {
-    if ($(key)) $(key).hidden = true;
+function stageCell(owner, definitions) {
+  const old = $('view'), canvas = old.cloneNode(false);
+  const display = makeViewer(canvas, null);
+  try {
+    display.build(owner.model, owner.frame());
+    display.draw(old.clientWidth || 640, old.clientHeight || 480);
+    display.check();
+  } catch (error) {
+    display.dispose();
+    throw error;
   }
-  for (const key of ['view','assembly','tools','caption']) $(key).hidden = false;
-  $('componentTitle').textContent = 'Machines';
-  $('fixture').textContent = 'Select a machine';
-  $('engine').textContent = 'MuJoCo ' + owner.engineVersion;
-  $('agentPanel').querySelector('details').open = true;
-  requestAnimationFrame(paint);
-  return display;
+  const ticks = definitions.map(() => document.createElement('i'));
+  return {
+    discard: () => display.dispose(),
+    validate() {
+      if (owner.snapshot().error) throw Error(owner.snapshot().error);
+      display.check();
+    },
+    commit() {
+      const retired = viewer;
+      old.replaceWith(canvas);
+      viewer = display;
+      runtime = owner;
+      axes = definitions;
+      previous = null;
+      if (!cell) requestAnimationFrame(paint);
+      cell = ready = true;
+      $('track').replaceChildren(...ticks);
+      for (const key of ['library','local','design','buildProgress','welcome','restart','run','explode','workbench','saved']) {
+        if ($(key)) $(key).hidden = true;
+      }
+      for (const key of ['view','assembly','tools','caption']) $(key).hidden = false;
+      $('componentTitle').textContent = 'Machines';
+      $('fixture').textContent = 'Select a machine';
+      $('engine').textContent = 'MuJoCo ' + owner.engineVersion;
+      $('agentPanel').querySelector('details').open = true;
+      retired?.dispose();
+      return display;
+    },
+  };
 }
 function paint() {
   if (ready) {
@@ -380,7 +402,7 @@ async function init() {
     await show();
   } else {
     $('agentPanel').hidden = false;
-    mountAgents(data => openWorkerRuntime(data, 'machine-package.json', null, host.embedded), activateCell, host.propose, host.editCopy);
+    mountAgents(data => openWorkerRuntime(data, 'machine-package.json', null, host.embedded), stageCell, host.propose, host.editCopy);
     if (host.recipes) setupLibrary();
     if (host.importSaved && $('saved-machine')) {
       $('saved').hidden = false;

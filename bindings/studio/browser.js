@@ -4,7 +4,13 @@ import init, { Studio, part_recipes, catalog_checkpoint } from '../browser/pkg/f
 
 const $ = (id) => document.getElementById(id);
 function bytes(id) {
-  return Uint8Array.from(atob($(id).textContent), (c) => c.charCodeAt(0));
+  // Avoid materializing an iterable of millions of characters on each reopen.
+  const source = $(id).textContent;
+  if (Uint8Array.fromBase64) return Uint8Array.fromBase64(source);
+  const binary = atob(source);
+  const result = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) result[i] = binary.charCodeAt(i);
+  return result;
 }
 function objectUrl(data, type) {
   return URL.createObjectURL(new Blob([data], { type }));

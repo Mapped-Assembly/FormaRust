@@ -27,6 +27,8 @@
               <label for="liveFile">Or reopen a trusted live checkpoint</label>
               <input type="file" id="liveFile" accept=".zip" />
             </div>
+            <button id="recoverCurrent" hidden>Reopen last import</button>
+            <button id="recoverPrevious" hidden>Recover previous world</button>
             <div id="agentLoad" hidden>
               <small id="cellName"></small>
               <small id="liveTick"></small>
@@ -40,6 +42,12 @@
                 <button id="worldDownload">Download original</button>
                 <button id="worldEdit" hidden>Edit CAD copy</button>
                 <small>Edits create a separate design. The saved run keeps its original geometry.</small>
+              </details>
+              <details id="swapPanel">
+                <summary>Replace world</summary>
+                <label for="replaceFile">Pause and open a checkpoint</label>
+                <input type="file" id="replaceFile" accept=".zip" />
+                <small>Replacement saves both checkpoints in this browser. A failed import leaves this world paused.</small>
               </details>
               <div id="liveReceipts"></div>
               <details id="factoryPanel" hidden>

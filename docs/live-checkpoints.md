@@ -14,6 +14,62 @@ steps** under **Saved programs** and click **Run steps**. A new move replaces
 the pending sequence. No browser prompt, model, session nonce or executable
 policy is needed to restore a checkpoint.
 
+## Replace and recover a world
+
+In **Machine agent → Replace world**, select another trusted live archive.
+Selecting a file pauses the current worker at its next complete tick. The
+file picker itself does not stop time. Studio captures the outgoing workcell
+with remaining steps and saves it locally before reading the new file.
+It checks the incoming archive, reconstructs physics and factory state,
+discovers the machines and renders the first frame on a separate canvas.
+The original worker, selection and canvas remain active until the browser
+commits both checkpoint records in one IndexedDB transaction.
+
+On failure, check the reported tick, retry, download **Save & pause** or
+choose **Resume**. No automatic resume occurs. On success the new world
+opens paused and the old session ends. **Recover previous world** exchanges
+the worlds using the same validation. On a blank page **Reopen last import**
+loads the last locally committed checkpoint. This includes the outgoing
+tick after a failed replacement if the initial backup succeeded. These
+records are snapshots at import time. Subsequent steps never autosave.
+
+Storage is shared by tabs on the same browser origin. The last committed
+replacement wins. If storage is unavailable or full, replacement stops
+with the original world still in memory. Download it before closing. A
+different host, browser profile, service port or cleared site data can
+make recovery records unavailable. Keep portable downloads for durable
+or cross-device recovery.
+
+### Native live slots
+
+Use a dedicated new directory. Each generation is an ordinary live archive.
+The native host validates the complete simulation before writing into the
+slot, takes an exclusive lock, syncs and checks the staged bytes, then
+publishes the next numbered generation without overwriting the current file.
+Only published names count. Interrupted temporary writes are ignored. Normal
+cleanup retains the newest two generations. Do not edit the slot by hand.
+
+```sh
+target/debug/forma-service live import target/live-checkpoint/start.forma.zip target/workcell-slot
+target/debug/forma-service live inspect target/workcell-slot
+target/debug/forma-service live import target/live-checkpoint/plain.forma.zip target/workcell-slot
+target/debug/forma-service live recover target/workcell-slot target/restored.forma.zip
+target/debug/forma-service live import target/restored.forma.zip target/workcell-slot
+target/debug/forma-service live resume target/workcell-slot 1 target/continued.forma.zip
+```
+
+`recover` validates and exports the previous generation to a new file, even
+when the current generation cannot be opened. Explicitly import that file
+to make it current. Reading a slot, stepping and issuing moves leave the
+slot unchanged. Only `live import` advances it. A failed write leaves the
+previously committed tick in place.
+
+The portability test forces a truncated input, a graphics failure, an
+IndexedDB abort after a successful write request, and a partial native
+write on POSIX. It compares the retained tick 173 archive and tick 174
+continuation byte for byte, reloads the browser, recovers a displaced
+factory and checks a rejected replacement during a two-step program.
+
 ## Compatibility
 
 | Package | Supported operation |
