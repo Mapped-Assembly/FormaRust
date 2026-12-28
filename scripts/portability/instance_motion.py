@@ -99,16 +99,24 @@ def fixture(kind: str, names: tuple[str, str], selected: int) -> Json:
             "observation.json": observation}
 
 
-def files(case: Json) -> dict[str, str]:
+def files(case: Json) -> Json:
     """Encode the very same package bytes for each host."""
-    return {name: value if isinstance(value, str) else encode(value) for name, value in case.items()}
+    return {name: list(value) if isinstance(value, bytes) else value if isinstance(value, str) else encode(value)
+            for name, value in case.items()}
+
+
+def write_package(folder: Path, case: Json) -> None:
+    """Write the pinned model and any nested binary CAD files."""
+    for name, data in files(case).items():
+        path = folder / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(bytes(data) if isinstance(data, list) else data.encode())
 
 
 def native(case: Json, commands: list[Json]) -> list[Json]:
     """Run one persistent interactive native session for all commands."""
     with TemporaryDirectory() as tmp:
-        for name, data in files(case).items():
-            (Path(tmp) / name).write_text(data, encoding="utf-8")
+        write_package(Path(tmp), case)
         result = subprocess.run([str(SERVICE), "interactive", "./machine-package.json", "observation.json"],
                                 cwd=tmp, input="".join(encode(c) + "\n" for c in commands),
                                 text=True, capture_output=True, timeout=30)
@@ -202,7 +210,8 @@ def prepare_browser(page: Page) -> None:
 def browser_trial(page: Page, case: Json, commands: list[Json]) -> list[Json]:
     """Use only the interactive binding and the original immutable observation scope."""
     return page.evaluate("""async ([raw, commands]) => {
-        const files = new Map(Object.entries(raw).map(([k,v]) => [k, new TextEncoder().encode(v)]));
+        const files = new Map(Object.entries(raw).map(([k,v]) =>
+            [k, typeof v === "string" ? new TextEncoder().encode(v) : new Uint8Array(v)]));
         const request = JSON.parse(raw['observation.json']);
         const sim = await openRuntime(files, 'machine-package.json', null,
             {module_or_path: core}, undefined, undefined, {wasmBinary:engine});

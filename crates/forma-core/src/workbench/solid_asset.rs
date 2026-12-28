@@ -251,7 +251,7 @@ fn section_bounds(shape: &kernel::Solid) -> [P; 2] {
 
 // Sectional preview faces are convex trapezoids or triangles. Binary STL
 // uses f32, so reject faces that collapse when converted to preview units.
-fn binary_stl(mesh: &Mesh) -> R<Vec<u8>> {
+pub(super) fn binary_stl(mesh: &Mesh) -> R<Vec<u8>> {
     let mut bytes = vec![0; 80];
     let count: usize = mesh.iter().map(|f| f.len() - 2).sum();
     bytes.extend_from_slice(&(count as u32).to_le_bytes());
