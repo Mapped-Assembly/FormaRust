@@ -1,8 +1,8 @@
 /** Platform clock and message binding. All simulation decisions execute in Rust. */
-import {openRuntime} from './index.js';
+import {openRuntime,openLive} from './index.js';
 
 let runtime, timer, last, sent;
-let loading = false, disposed = false;
+let frozen = false, loading = false, disposed = false;
 
 function stop() {
   if (timer !== undefined) clearInterval(timer);
@@ -13,14 +13,18 @@ function stop() {
 // the full receipt history on every physics tick.
 function publish(initial = false, now = performance.now()) {
   const snapshot = runtime.snapshot();
-  if (snapshot.status !== 'running') stop();
+  if (snapshot.requests) {
+    snapshot.frozen = frozen;
+    snapshot.tick = snapshot.runtime_revision - snapshot.requests.length;
+  }
+  if (frozen || snapshot.status !== 'running') stop();
   self.postMessage({
-    ...(initial ? {model: runtime.model, engineVersion: runtime.engineVersion} : {}),
+    ...(initial ? {model: runtime.model, axes:runtime.axes, pendingProgram:runtime.pendingProgram, engineVersion: runtime.engineVersion} : {}),
     snapshot,
     frame: runtime.frame(),
   });
   sent = now;
-  if (snapshot.status === 'running' && timer === undefined) {
+  if (!frozen && snapshot.status === 'running' && timer === undefined) {
     last = performance.now();
     timer = setInterval(tick, 4);
   }
@@ -59,18 +63,44 @@ self.onmessage = async ({data}) => {
       if (runtime || loading) throw Error('One runtime per worker');
       loading = true;
       try {
-        runtime = await openRuntime(data.files, data.packagePath, data.taskPath,
-          data.forma ? {module_or_path: data.forma} : undefined, undefined, undefined,
-          data.mujoco ? {wasmBinary: data.mujoco, locateFile: path => path} : undefined);
+        const wasm = data.forma ? {module_or_path:data.forma} : undefined;
+        const engine = data.mujoco ? {wasmBinary:data.mujoco, locateFile:path => path} : undefined;
+        frozen = data.files instanceof Uint8Array;
+        runtime = frozen ? await openLive(data.files, wasm, engine) :
+          await openRuntime(data.files, data.packagePath, data.taskPath, wasm, undefined, undefined, engine);
       } finally {
         loading = false;
       }
       if (disposed) return runtime.dispose();
       publish(true);
+    } else if (data.command === 'checkpoint') {
+      // The worker is the only clock owner. Freeze between complete ticks,
+      // without a scheduler pause/start pair consuming two revisions.
+      let result;
+      if (data.request.op === 'save') {
+        try {
+          result = runtime.saveLive(data.request.steps);
+          frozen = true;
+        } catch (error) {
+          last = performance.now();
+          self.postMessage({reply:data.id, rejected:String(error)});
+          return;
+        }
+      } else if (frozen && data.request.op === 'resume') {
+        frozen = false;
+      } else if (frozen && data.request.op === 'step' && runtime.snapshot().status === 'running') {
+        runtime.stepLive();
+      } else {
+        self.postMessage({reply:data.id, rejected:'Invalid checkpoint transition'});
+        return;
+      }
+      publish();
+      self.postMessage({reply:data.id, result});
     } else if (data.command === 'agent') {
       // Command failures are recoverable. Keep the existing engine and its clock.
       let result;
       try {
+        if (frozen && data.request.op !== 'discover') throw Error('Resume the checkpoint first.');
         result = runtime.agent(data.request);
       } catch (error) {
         self.postMessage({reply: data.id, rejected: String(error)});
@@ -84,6 +114,7 @@ self.onmessage = async ({data}) => {
       runtime?.dispose();
       self.close();
     } else if (['start', 'pause', 'cancel'].includes(data.command)) {
+      if (frozen) return;
       runtime[data.command]();
       publish();
     } else {

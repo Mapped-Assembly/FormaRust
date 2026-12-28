@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use wasm_bindgen::prelude::*;
 
 mod buffer;
+mod live;
 struct Engine(js_sys::Function, Option<buffer::Buffer>);
 
 impl Engine {

@@ -1,5 +1,5 @@
 /** MuJoCo ABI and asset I/O only. Rust owns time, controls, action gates and receipts. */
-import init, {Runtime,guided_turn,bind_model,check_neutral,verify_asset,prepare_model} from './pkg/forma_wasm.js';
+import init, {Runtime,LivePackage,guided_turn,bind_model,check_neutral,verify_asset,prepare_model} from './pkg/forma_wasm.js';
 import loadMujoco from '@mujoco/mujoco';
 import {integrationState,copyIntegrationState} from './integration-state.js';
 const slice=(array,index,count,scale=1)=>Array.from(array.slice(index,index+count),v=>v*scale);
@@ -43,6 +43,24 @@ export function physicsScene(model,data,bodyNames,geomNames,pin,includeWorld=fal
    model:{format:'forma.physics-scene',units:'mm',up_axis:'Z',handedness:'right',configuration_sha256:pin,bodies,meshes,geoms},
    frame:()=>({provenance:'simulated-ground-truth',configuration_sha256:pin,time_s:data.time,bodies:bodies.map(b=>({index:b.index,position_mm:slice(data.xpos,b.index*3,3,1000),rotation:slice(data.xmat,b.index*9,9)}))}),
   };
+}
+
+/** Stage a checkpoint in a disposable worker before publishing its first frame. */
+export async function openLive(bytes, wasmOptions, engineOptions) {
+ await init(wasmOptions);
+ const archive = new LivePackage(bytes);
+ let candidate;
+ try {
+  const files = new Map(['machine-package.json','configuration.json','observation.json','model.xml']
+    .map(name => [name,archive.file(name)]));
+  candidate = await openRuntime(files,'machine-package.json',null,undefined,undefined,undefined,engineOptions);
+  candidate.restoreLive(archive);
+  candidate.pendingProgram = JSON.parse(archive.pending());
+  return candidate;
+ } catch (error) {
+  candidate?.dispose();
+  throw error;
+ } finally { archive.free(); }
 }
 
 /** Load a complete pinned package from a Map of relative filenames to bytes. */
@@ -268,10 +286,31 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
       return result;
      }finally{fkData?.delete();scratch.delete();}
     };
+  function liveState(){
+   const state=integrationState(mj,model,data);
+   if(task || mj.mj_versionString()!=='4.1.0' || state?.spec!==32767 || data.ncon)
+    throw Error('Checkpoints require a contact-free MuJoCo 4.1.0 workcell.');
+   return state;
+  }
   let disposed=false;
   return {
    ...scene,
     engineVersion:mj.mj_versionString(),
+    axes:config.definition.axes,
+    saveLive(steps){
+     const state=liveState();
+     if(files.size!==4 || !files.has('model.xml')) throw Error('Saving requires a self-contained model.xml.');
+     return runtime.save_live(files.get(packagePath),files.get('configuration.json'),files.get('observation.json'),
+       files.get('model.xml'),state.values,JSON.stringify(steps));
+    },
+    restoreLive(archive){
+     archive.reconstruct(runtime);
+     const state=liveState();
+     const verified=archive.verify(state.values);
+     mj.mj_setState(model,data,Array.from(verified),state.spec);
+     archive.verify(liveState().values);
+    },
+    stepLive:()=>runtime.live_steps(1),
     // A bounded external load on one simulated axis, never a commanded pose.
     ...(resume?{
      guidedTurn:()=>guided?JSON.parse(guided):null,
@@ -431,12 +470,12 @@ export function openWorkerRuntime(files,packagePath,taskPath,embedded){
    disconnect(reason);
    if(!ready)reject(Error(reason));
   }
-  function agent(request) {
+  function call(command,request) {
    if(closed)return Promise.reject(Error('Runtime disconnected'));
    const id=++next;
    return new Promise((resolve,reject)=>{
     pending.set(id,{resolve,reject});
-    try {worker.postMessage({command:'agent',id,request});}
+    try {worker.postMessage({command,id,request});}
     catch(e){pending.delete(id);reject(e);}
    });
   }
@@ -455,7 +494,8 @@ export function openWorkerRuntime(files,packagePath,taskPath,embedded){
    current=data.snapshot;frame=data.frame;
    if(data.model){ready=true;resolve({model:data.model,engineVersion:data.engineVersion,
     start:()=>worker.postMessage({command:'start'}),pause:()=>worker.postMessage({command:'pause'}),cancel:()=>worker.postMessage({command:'cancel'}),
-    snapshot:()=>({...current,error:error??current.error}),frame:()=>frame,agent,dispose:()=>disconnect("Runtime disconnected")});}
+    snapshot:()=>({...current,error:error??current.error}),frame:()=>frame,axes:data.axes,pendingProgram:data.pendingProgram,
+    agent:request=>call('agent',request),checkpoint:(op,steps=[])=>call('checkpoint',{op,steps}),dispose:()=>disconnect("Runtime disconnected")});}
   };
   worker.postMessage({command:'load',files,packagePath,taskPath,forma:embedded?.forma,mujoco:embedded?.mujoco});
  });

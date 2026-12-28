@@ -194,7 +194,7 @@ impl Execution {
 }
 
 /// Absolute positions in declared units. Scalars only apply to single-axis machines.
-#[derive(Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Position {
     /// Legacy scalar goal.
@@ -263,7 +263,7 @@ pub(super) struct Binding {
 }
 
 impl Binding {
-    fn invocation(&self, position: Position) -> Result<super::Invocation, Error> {
+    pub(super) fn invocation(&self, position: Position) -> Result<super::Invocation, Error> {
         let mut parameters = BTreeMap::new();
         for (axis, key) in &self.parameters {
             let value = match &position {
@@ -521,5 +521,15 @@ impl Execution {
                 Ok(json!({"status":self.status}))
             }
         }
+    }
+}
+
+impl Agents {
+    pub(super) fn binding(&self, instance: &str, action: &str) -> Result<Binding, Error> {
+        self.choices
+            .get(instance)
+            .filter(|binding| binding.action == action)
+            .cloned()
+            .ok_or_else(|| fail("Checkpoint action is not authorized on this instance"))
     }
 }

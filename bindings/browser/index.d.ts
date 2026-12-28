@@ -15,7 +15,7 @@ export type AgentCommand =
  | {op:'validate_program';session_id:string;revision:number;steps:AgentPosition[]}
  | {op:'stop'|'observe';session_id:string};
 export interface ExecutionSnapshot {
- runtime_revision?:number;
+ frozen?:boolean; tick?:number; runtime_revision?:number;
  requests?:Record<string,unknown>[];
  status:string; action_index:number; action_count:number; error:string|null;
   feedback:{time_s:number;positions:Record<string,number>;observations:Record<string,number>};
@@ -85,7 +85,7 @@ export function openRuntime(files:Map<string,Uint8Array>,packagePath?:string,tas
  integrationState():{spec:number;values:number[]}|null;
 }>;
 /** Execute in a browser worker, independent of viewport frame rate. */
-export function openWorkerRuntime(files:Map<string,Uint8Array>,packagePath:string,taskPath:string|null,embedded?:{workerUrl:string;forma:Uint8Array;mujoco:Uint8Array}):Promise<RuntimeHandle & {agent(command:AgentCommand):Promise<Record<string,unknown>>}>;
+export function openWorkerRuntime(files:Map<string,Uint8Array>|Uint8Array,packagePath:string,taskPath:string|null,embedded?:{workerUrl:string;forma:Uint8Array;mujoco:Uint8Array}):Promise<RuntimeHandle & {checkpoint(op:'save',steps?:AgentPosition[]):Promise<Uint8Array>;checkpoint(op:'step'|'resume'):Promise<void>;agent(command:AgentCommand):Promise<Record<string,unknown>>}>;
 /** Bind the existing core editor; all commits and history remain in Rust. */
 export function openScene(document:unknown,id:string):Promise<Scene>;
 
