@@ -273,7 +273,10 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
     guided=runtime.restore_job(JSON.stringify(manifest),checkpoint,JSON.stringify(feedback()));
    }
   const pin=pkg.adapter.configuration_sha256;
-  const scene=physicsScene(model,data,bodyNames,geomNames,pin,model.geom_bodyid.includes(0));
+  // Task consumers expect only moving bodies in the pose stream. Studio
+  // also needs the fixed floor and supports for interactive Cartesian cells.
+  const includeWorld = !task && !!config.cartesian && !config.instance_controls && model.geom_bodyid.includes(0);
+  const scene=physicsScene(model,data,bodyNames,geomNames,pin,includeWorld);
   const trajectory=(goal,plan)=>{
      const requestText=text('observation.json'),request=JSON.parse(requestText);
      const scratch=new mj.MjData(model);
