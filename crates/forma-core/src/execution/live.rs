@@ -183,6 +183,56 @@ fn validate_design(data: &[u8]) -> Result<(), Error> {
     Ok(())
 }
 
+// MuJoCo 4.1 integration layout starts with time, qpos, qvel. Activation
+// and history precede warm starts. Never apply a relative tolerance to a
+// large force, a clock, an actuator or any other user-controlled channel.
+fn free_body_roundoff(
+    saved: &[f64],
+    actual: &[f64],
+    model: &Value,
+    velocity: usize,
+    warmstart: usize,
+) -> bool {
+    let Some(types) = model["jnt_type"].as_array() else {
+        return false;
+    };
+    if saved.len() != actual.len()
+        || velocity < 1
+        || warmstart < velocity
+        || warmstart > actual.len()
+    {
+        return false;
+    }
+    let mut limits = vec![0.0; actual.len()];
+    for (j, kind) in types.iter().enumerate() {
+        if kind != 0 {
+            continue;
+        } // mjJNT_FREE
+        let address = |field: &str| {
+            model[field][j]
+                .as_u64()
+                .and_then(|v| usize::try_from(v).ok())
+        };
+        let (Some(q), Some(v)) = (address("jnt_qposadr"), address("jnt_dofadr")) else {
+            return false;
+        };
+        if q.saturating_add(7) > velocity - 1
+            || v.saturating_add(6) > warmstart - velocity
+            || v.saturating_add(6) > actual.len() - warmstart
+        {
+            return false;
+        }
+        limits[1 + q..1 + q + 7].fill(1e-13);
+        limits[velocity + v..velocity + v + 6].fill(1e-12);
+        limits[warmstart + v..warmstart + v + 6].fill(1e-10);
+    }
+    saved
+        .iter()
+        .zip(actual)
+        .zip(limits)
+        .all(|((&a, &b), limit)| (a - b).abs() <= limit)
+}
+
 impl Cursor {
     /// Validate inventory, solver compatibility and bounds before loading a model.
     pub fn read(bytes: &[u8]) -> Result<(Files, Self), Error> {
@@ -293,7 +343,29 @@ impl Cursor {
         self.tick
     }
 
-    /// Check the complete vector against an independently reconstructed state.
+    /// Compare an independent replay before installation. Only stock-bearing
+    /// Cartesian runs can admit free-body roundoff. Layout comes from the
+    /// newly compiled engine, never the archive. Return the original values.
+    pub fn verified_replay(
+        &self,
+        actual: &[f64],
+        model: &Value,
+        velocity: usize,
+        warmstart: usize,
+    ) -> Result<&[f64], Error> {
+        if actual == self.integration {
+            return Ok(&self.integration);
+        }
+        if self.profile == CARTESIAN
+            && self.stock.is_some()
+            && free_body_roundoff(&self.integration, actual, model, velocity, warmstart)
+        {
+            return Ok(&self.integration);
+        }
+        Err(fail("Solver state differs from verified checkpoint"))
+    }
+
+    /// Require exact full-vector readback after installing a verified state.
     /// Never install arbitrary values from a ZIP into the solver.
     pub fn verified_state(&self, actual: &[f64]) -> Result<&[f64], Error> {
         if actual != self.integration {
@@ -524,5 +596,34 @@ impl Execution {
             self.tick(engine)?;
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_free_body_replay_words_may_differ() {
+        // One slide, one free body, two history words and a control.
+        let model = json!({"jnt_type":[2,0],"jnt_qposadr":[0,1],"jnt_dofadr":[0,1]});
+        let saved = [0.0; 26];
+        let check = |state: &[f64]| free_body_roundoff(&saved, state, &model, 9, 18);
+        for (index, limit) in [(2, 1e-13), (10, 1e-12), (19, 1e-10)] {
+            let mut actual = saved;
+            actual[index] = limit;
+            assert!(check(&actual));
+            actual[index] = 2. * limit;
+            assert!(!check(&actual));
+            actual[index] = f64::NAN;
+            assert!(!check(&actual));
+        }
+        for index in [0, 1, 9, 16, 17, 18, 25] {
+            let mut actual = saved;
+            actual[index] = 1e-16;
+            assert!(!check(&actual));
+        }
+        assert!(!check(&saved[..25]));
+        assert!(!free_body_roundoff(&saved, &saved, &model, 8, 18));
     }
 }

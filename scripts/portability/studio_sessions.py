@@ -76,6 +76,20 @@ def inspect_worker(page: Page) -> None:
         });""")
 
 
+def cancel_on_dispatch(page: Page, trigger: str) -> None:
+    """Click the enabled cancel control on its first running frame, before a fast move ends."""
+    page.evaluate("""() => {
+        const stop = document.getElementById('agentStop');
+        const observer = new MutationObserver(() => {
+            if (stop.disabled || stop.textContent !== 'Cancel run') return;
+            observer.disconnect();
+            stop.click();
+        });
+        observer.observe(stop, {attributes:true, childList:true, subtree:true});
+    }""")
+    page.click(trigger)
+
+
 def trial(page: Page, url: str, folder: Path, model: Path | None) -> dict[str, Any]:
     """Switch highlighting, rebind at rest, reject stale writes and cancel live motion."""
     linear = folder.name == "slide"
@@ -137,9 +151,7 @@ def trial(page: Page, url: str, folder: Path, model: Path | None) -> dict[str, A
     assert abs(after["feedback"]["positions"]["axis-" + a] - first) < 0.1
     assert abs(after["feedback"]["positions"]["axis-" + b] - second) < 0.1
     page.fill("#agentGoal", "200" if linear else "90")
-    page.click("#agentSend")
-    page.locator("#agentStop").filter(has_text="Cancel run").wait_for()
-    page.click("#agentStop")
+    cancel_on_dispatch(page, "#agentSend")
     page.locator("#state").filter(has_text="cancelled").wait_for()
     assert page.evaluate("window.loads") == 1
     assert page.evaluate("snapshot.requests.some(r => r.status === 'cancelled')")
@@ -214,8 +226,7 @@ def programs(page: Page, url: str, folder: Path) -> dict[str, Any]:
         assert row["action"] == "drive-west" and set(row["positions"]) == set(first)
         assert "session_id" not in row and row["status"] == "completed"
     page.select_option("#programList", label="Traverse")
-    page.click("#runProgram")
-    page.locator("#agentStop").filter(has_text="Cancel run").click()
+    cancel_on_dispatch(page, "#runProgram")
     page.locator("#agentHistory small").filter(has_text="cancelled").wait_for()
     assert len(page.evaluate("snapshot.requests")) == 1
     open_cell("west")

@@ -359,7 +359,9 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
     restoreLive(archive){
      archive.reconstruct(runtime);
      const state=liveState();
-     const verified=archive.verify(state.values);
+     const prefix=field=>mj.mj_stateSize(model,field.value-1);
+     const verified=archive.verify_replay(state.values,JSON.stringify(metadata),
+       prefix(mj.mjtState.mjSTATE_QVEL),prefix(mj.mjtState.mjSTATE_WARMSTART));
      mj.mj_setState(model,data,Array.from(verified),state.spec);
      archive.verify(liveState().values);
     },

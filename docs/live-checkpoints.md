@@ -184,8 +184,22 @@ The original four-input format with only `model.xml` remains byte compatible.
 
 Opening reconstructs the scheduler by checking the recorded requests in an
 isolated simulator from the pinned initial state. Load time grows with tick
-count. The host checks the full integration vector for exact numeric equality
-before installing the saved state. A different solver result fails the import.
+count. Replay checks the full integration vector. Position and factory
+profiles require exact numeric equality, as do Cartesian runs without stock.
+On stock-bearing Cartesian runs, a freely rotating part can accumulate
+roundoff across MuJoCo builds. Only free joints identified by the compiled
+model admit these absolute replay differences per component.
+
+| Free joint field | Maximum difference |
+| --- | --- |
+| Position or quaternion | 1e-13 |
+| Linear or angular velocity | 1e-12 |
+| Solver warm start | 1e-10 |
+
+All other words including time, commanded joints and controls must match
+exactly. Archive hashes, receipts and stock validation remain mandatory.
+Hosts install the saved values without rounding and read back the full
+vector with exact numeric equality. Any failure discards the staged owner.
 No ticks are charged to the restored run during verification. The worker
 publishes its first frame frozen. The old epoch records provenance, and no
 live agent is attached. Reopening preserves run identity. Running multiple

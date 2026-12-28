@@ -1,0 +1,168 @@
+name: Independent workcell
+on:
+  workflow_dispatch:
+  push:
+    branches: [dev, main]
+  pull_request:
+    paths:
+      - '.github/workflows/independent-workcell.yml'
+      - 'Cargo.*'
+      - 'crates/**'
+      - 'bindings/**'
+      - 'fixtures/**'
+      - 'scripts/**'
+permissions:
+  contents: read
+
+jobs:
+  kit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            scripts
+            crates
+            bindings
+            fixtures
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build the shared Studio and browser kit
+        run: |
+          cargo install wasm-bindgen-cli --version 0.2.108 --locked
+          bash scripts/build-studio.sh target/forma-studio.html
+          python scripts/workcell/package.py common.zip "$GITHUB_SHA"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: workcell-common
+          path: common.zip
+          compression-level: 0
+          retention-days: 14
+
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            scripts/workcell
+            bindings
+            crates
+            fixtures
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --no-deps mujoco-core==4.1.0
+      - name: Locate the pinned engine
+        shell: bash
+        run: |
+          python -c "import importlib.metadata as m; print('ENGINE=' + str(m.distribution('mujoco-core').locate_file('mujoco')))" >> "$GITHUB_ENV"
+          rustc -vV
+          cargo --version
+      - if: runner.os == 'Linux'
+        run: |
+          ln -s "$ENGINE/libmujoco.so.4.1.0" "$RUNNER_TEMP/libmujoco.so"
+          echo "MUJOCO_DYNAMIC_LINK_DIR=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - name: Link MSVC against the packaged DLL exports
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $tools = (Get-ChildItem "$vs\VC\Tools\MSVC" -Directory | Sort-Object Name -Descending | Select-Object -First 1).FullName
+          $bin = "$tools\bin\Hostx64\x64"
+          $dll = Join-Path $env:ENGINE "mujoco.dll"
+          Get-ComputerInfo -Property WindowsProductName, OsVersion
+          Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\Lib" -Name
+          Get-Item "$bin\cl.exe", "$bin\link.exe", $dll | ForEach-Object { $_.VersionInfo }
+          Get-Command nasm -ErrorAction SilentlyContinue | Select-Object Source, Version
+          $exports = & "$bin\dumpbin.exe" /exports $dll | ForEach-Object {
+            if ($_ -match '^\s*\d+\s+[\dA-F]+\s+[\dA-F]+\s+(\w+)') { $Matches[1] }
+          }
+          if ($exports -notcontains 'mj_step') { throw 'Missing MuJoCo exports' }
+          @('LIBRARY mujoco.dll','EXPORTS') + $exports | Set-Content "$env:RUNNER_TEMP\mujoco.def" -Encoding ascii
+          & "$bin\lib.exe" /machine:x64 "/def:$env:RUNNER_TEMP\mujoco.def" "/out:$env:RUNNER_TEMP\mujoco.lib"
+          "MUJOCO_DYNAMIC_LINK_DIR=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
+      - name: Build and package headless physics
+        shell: bash
+        run: |
+          cargo build --locked --release -p forma-service --features mujoco
+          python scripts/workcell/package.py native.zip "$GITHUB_SHA" --engine "$ENGINE"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: workcell-${{ runner.os }}
+          path: native.zip
+          compression-level: 0
+          retention-days: 14
+
+  installed:
+    needs: [kit, native]
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      # No checkout, Rust, npm install, Python MuJoCo package or service.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: workcell-common
+      - uses: actions/download-artifact@v4
+        with:
+          name: workcell-${{ runner.os }}
+      - name: Provision the browser test driver
+        run: python -m pip install playwright==1.66.1
+      - if: runner.os == 'Linux'
+        run: python -m playwright install --with-deps chromium
+      - if: runner.os == 'Windows'
+        run: python -m playwright install chromium
+      - name: Exercise both packages in a fresh directory
+        shell: bash
+        run: |
+          test ! -e .git
+          python -I -m zipfile -e common.zip "clean install"
+          python -I -m zipfile -e native.zip "clean install"
+          python -I "clean install/run.py" "$GITHUB_SHA" results
+      - name: Preserve generated boundary states for replay diagnostics
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: checkpoints-${{ runner.os }}
+          path: |
+            results/handoff/*/native.forma.zip
+            results/handoff/*/studio.forma.zip
+            results/controls/*/run.json
+          if-no-files-found: warn
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: measured-${{ runner.os }}
+          path: results/report.json
+          if-no-files-found: error
+          retention-days: 14
+
+  parity:
+    needs: installed
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: measured-*
+      - uses: actions/download-artifact@v4
+        with:
+          name: workcell-common
+      - run: |
+          python -I -m zipfile -e common.zip kit
+          python -I kit/compare.py measured-Linux/report.json measured-Windows/report.json
