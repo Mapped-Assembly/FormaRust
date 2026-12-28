@@ -23,22 +23,51 @@ pub struct Job {
     simulation: DwellCheckpoint,
 }
 
+pub(crate) fn credential_key(key: &str) -> bool {
+    let normalized = key.to_ascii_lowercase().replace(['_', '-', '.', ' '], "");
+    matches!(
+        normalized.as_str(),
+        "credential"
+            | "credentials"
+            | "authorization"
+            | "proxyauthorization"
+            | "secret"
+            | "token"
+            | "bearer"
+            | "cookie"
+            | "setcookie"
+            | "passphrase"
+            | "password"
+            | "auth"
+            | "idtoken"
+            | "sessionkey"
+            | "accesskey"
+            | "secretaccesskey"
+    ) || [
+        "apikey",
+        "accesstoken",
+        "refreshtoken",
+        "authtoken",
+        "bearertoken",
+        "sessiontoken",
+        "clientsecret",
+        "apisecret",
+        "privatekey",
+        "password",
+    ]
+    .iter()
+    .any(|suffix| normalized.ends_with(suffix))
+}
+
 fn sensitive(v: &Value) -> bool {
     match v {
         Value::Object(fields) => fields.iter().any(|(k, v)| {
-            matches!(
-                k.to_ascii_lowercase().replace(['_', '-'], "").as_str(),
-                "authorization"
-                    | "password"
-                    | "credentials"
-                    | "secret"
-                    | "apikey"
-                    | "accesstoken"
-                    | "reasoningcontent"
-                    | "reasoning"
-                    | "chainofthought"
-                    | "privatereasoning"
-            ) || sensitive(v)
+            credential_key(k)
+                || matches!(
+                    k.to_ascii_lowercase().replace(['_', '-'], "").as_str(),
+                    "reasoningcontent" | "reasoning" | "chainofthought" | "privatereasoning"
+                )
+                || sensitive(v)
         }),
         Value::Array(items) => items.iter().any(sensitive),
         _ => false,

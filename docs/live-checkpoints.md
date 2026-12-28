@@ -85,6 +85,25 @@ faulted or cancelled workcells and hardware controllers remain outside this prof
 is 100,000 integrated ticks and 256 actions. Use trusted inputs. The hashes
 check file integrity and do not authenticate the author.
 
+### Credential exclusion and older files
+
+The live reader and writer reject credential fields in the three workcell
+JSON documents, the run record, editable sources and declared JSON files.
+The check includes nested objects and arrays, duplicate keys, escaped keys
+and common spelling variants such as `api_key`, `Authorization` and
+`refreshToken`. It checks field names, not arbitrary free text, XML or
+binary attachments. Review opaque files before sharing. Use host-local
+credential storage outside the portable inventory.
+
+For an older workcell that fails this check, remove credentials at the
+source, refresh affected asset and configuration pins and export again.
+The loader does not silently rewrite signed-off contents. A v1 design
+archive opens with [native package import](native-scene-packages.md).
+It has no solver state to migrate. Start a new live run from a configured
+workcell. Compatible v2 archives retain their original bytes and run ID.
+Explicit branch identities and parent history are tracked in
+[#343](https://github.com/Mapped-Assembly/FormaRust/issues/343).
+
 ## Editable sources and external files
 
 In a paused workcell, open **World files** and select a file. Both Studio

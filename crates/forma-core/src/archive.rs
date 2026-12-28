@@ -177,6 +177,9 @@ pub fn decode(bytes: &[u8], schema: &str) -> Result<BTreeMap<String, Vec<u8>>> {
             .ok_or("Missing package manifest")?,
     )
     .map_err(|e| e.to_string())?;
+    if schema == "forma.scene-package/2" && manifest.schema == "forma.scene-package/1" {
+        return Err("Design-only v1 archive. Use forma-service package import. A live checkpoint requires saved run state.".into());
+    }
     if manifest.schema != schema || manifest.files.len() != files.len() {
         return Err("Unsupported package version or inventory mismatch".into());
     }
