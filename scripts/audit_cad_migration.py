@@ -624,8 +624,53 @@ def feature_probe(bins: dict[str, Path]) -> Record:
             "common_mm3": 12, "pattern_counts": [3,4], "mirror_mate": True}
 
 
+GEOMETRY = ["create_sphere", "create_cone", "create_torus", "shell", "draft", "offset_shape"]
+
+
+def geometry_probe(bins: dict[str, Path]) -> Record:
+    """Check displaced primitives, oriented walls and signed box operations."""
+    expected = {
+        "sphere": (36*math.pi, [-2,-1,0], [4,5,6], "SPHERICAL_SURFACE"),
+        "cone": (75*math.pi, [-4,-2,0], [6,7.4,10.2], "CONICAL_SURFACE"),
+        "frustum": (56*math.pi, [-3,.4,1.8], [5,8.8,10.2], "CONICAL_SURFACE"),
+        "torus": (48*math.pi**2, [-7,-4.8,-2.6], [9,8.8,8.6], "TOROIDAL_SURFACE"),
+        "cup": (240, [-4,-2,3], [6,6,9], "PLANE"),
+        "tube": (192, [-4,-2,3], [6,6,9], "PLANE"),
+        "draft_in": (432, [-4.5,-2.5,3], [6.5,6.5,9], "PLANE"),
+        "draft_out": (540, [-5,-3,3], [7,7,9], "PLANE"),
+        "grow": (960, [-5,-3,2], [7,7,10], "PLANE"),
+        "shrink": (192, [-3,-1,4], [5,5,8], "PLANE"),
+    }
+    ops = load("geometry.json")
+    require(set(ops) == set(expected), "Geometry controls changed")
+
+    def spec(name: str, **changes: Any) -> Record:
+        """Use the same nonunit axis for both cone profiles and the torus."""
+        axis = [0,3,4] if name in ("cone", "frustum", "torus") else [0,0,1]
+        return {"schema_id": "forma.solid-asset/1", "geometry": {
+            "origin": [1,2,3], "axis": axis, "operation": dict(ops[name], **changes)}}
+
+    results = {}
+    for name, (volume, lo, hi, surface) in expected.items():
+        results[name] = probe(bins, {"spec": spec(name), "volume_mm3": volume, "lo": lo, "hi": hi,
+                                     "surface": surface, "export_name": name}, b"")
+    for name, changes, error in [
+        ("sphere", {"radius": -1}, "dimension"),
+        ("cone", {"height": 0}, "dimension"),
+        ("torus", {"minor_radius": 6}, "dimension"),
+        ("torus", {"minor_radius": 7}, "dimension"),
+        ("cup", {"thickness": 4}, "dimension"),
+        ("draft_in", {"angle": 60}, "dimension"),
+        ("shrink", {"distance": -3}, "dimension"),
+    ]:
+        probe(bins, {"spec": spec(name, **changes), "error": error}, b"")
+    return results
+
+
 def probe(bins: dict[str, Path], case: Record, table: bytes) -> Record:
     """Use fresh staging and compare the receipt to analytic expectations."""
+    if case.get("service") == "geometry":
+        return geometry_probe(bins)
     if case.get("service") == "features":
         return feature_probe(bins)
     if case.get("service") == "physics":
@@ -667,6 +712,11 @@ def probe(bins: dict[str, Path], case: Record, table: bytes) -> Record:
         files = {p.name: p.read_bytes() for p in stage.iterdir()}
         require(set(files) == {"model.step", "model.stl", "model.tree.json"}, "Unexpected export set")
         require(files["model.step"].startswith(b"ISO-10303-21;"), "Missing STEP header")
+        if "surface" in case:
+            require((case["surface"]+"(").encode() in files["model.step"], "Lost analytic support")
+            output = ROOT / "target/cad175/geometry"
+            output.mkdir(parents=True, exist_ok=True)
+            (output / (case["export_name"]+".step")).write_bytes(files["model.step"])
         stl = files["model.stl"]
         count, = struct.unpack_from("<I", stl, 80)
         require(count > 0 and len(stl) == 84 + count * 50, "Invalid binary STL")
@@ -675,7 +725,7 @@ def probe(bins: dict[str, Path], case: Record, table: bytes) -> Record:
             a, b, c, d, e, f, g, h, i = triangle[3:12]
             volume += (a*(e*i-f*h) + b*(f*g-d*i) + c*(d*h-e*g))/6
         require(abs(volume/geo["volume_mm3"] - 1) < 0.01, "Preview volume outside 1%")
-        if spec and len(spec["operations"]) > 32:
+        if spec and len(spec.get("operations", [])) > 32:
             nodes = json.loads(files["model.tree.json"])["nodes"]
             require(len(nodes) == 3*len(spec["operations"])-1 and
                     [n["feature"]["width"] for n in nodes if n["feature"]["kind"] == "rectangle"]
@@ -700,6 +750,9 @@ def audit(folder: Path | None, strict: bool) -> Record:
             "Physics fixture drift")
     require(digest((DATA / "features.json").read_text(encoding="utf-8").encode()) == sources["features_sha256"],
             "Feature fixture drift")
+    require(digest((DATA / "geometry.json").read_text(encoding="utf-8").encode()) == sources["geometry_sha256"],
+            "Geometry fixture drift")
+    cases["geometry"] = {"service": "geometry", "proves": GEOMETRY}
     cases["features"] = {"service": "features", "proves": FEATURES}
     cases["physics"] = {"service": "physics", "proves": PHYSICS}
     cases["assembly"] = {"service": "assembly", "proves": ASSEMBLY}

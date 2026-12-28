@@ -149,3 +149,43 @@ fn engraved_faces_follow_the_box_and_preserve_depth() {
         );
     }
 }
+
+#[test]
+fn geometry_edits_preserve_orientation_and_reject_bad_axes() {
+    let mut spec = json!({"schema_id":"forma.solid-asset/1","geometry":{"origin":[1,2,3],"axis":[0,0,1],
+        "operation":{"op":"shell","size":[10,8,6],"thickness":1,"remove":"bottom"}}});
+    let mut design = Design::default();
+    let mut check = |rev, spec: &serde_json::Value, expected: f64| {
+        let asset = author(spec.to_string().as_bytes()).unwrap();
+        let scene: serde_json::Value =
+            serde_json::from_str(&design.edit(rev, &asset.tree, false).unwrap()).unwrap();
+        assert_eq!(design.step().unwrap(), asset.step);
+        let body = &scene["scene"]["bodies"][0];
+        assert!((body["analytic_volume"].as_f64().unwrap() - expected).abs() < 1e-7);
+        body["mesh"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|f| f.as_array().unwrap())
+            .map(|p| serde_json::from_value::<[f64; 3]>(p.clone()).unwrap())
+            .collect::<Vec<_>>()
+    };
+    let cup = check(0, &spec, 240.);
+    assert!(cup.contains(&[5., 5., 8.]));
+    assert!(!cup.contains(&[5., 5., 4.]));
+    spec["geometry"]["operation"] =
+        json!({"op":"draft","size":[10,8,6],"neutral_z":2,"angle":14.036243467926479});
+    let tapered = check(1, &spec, 432.);
+    assert!(tapered.contains(&[6.5, 6.5, 3.]));
+    assert!(tapered.contains(&[5., 5., 9.]));
+    spec["geometry"]["operation"] = json!({"op":"create_cone","radius1":0,"radius2":3,"height":7});
+    spec["geometry"]["axis"] = json!([0, -1, 0]);
+    let cone = check(2, &spec, 21. * PI);
+    assert!(cone.contains(&[1., 2., 3.]));
+    assert!(cone.iter().any(|v| v[1] == -5.));
+    spec["geometry"]["axis"] = json!([0, 0, 0]);
+    assert!(author(spec.to_string().as_bytes()).is_err());
+    spec["geometry"]["axis"] = json!([0, 0, 1]);
+    spec["operations"] = json!([]);
+    assert!(author(spec.to_string().as_bytes()).is_err());
+}

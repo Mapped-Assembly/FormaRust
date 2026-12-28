@@ -6,7 +6,8 @@ use super::*;
 #[serde(deny_unknown_fields)]
 struct Specification {
     schema_id: String,
-    operations: Vec<Operation>,
+    operations: Option<Vec<Operation>>,
+    geometry: Option<geometry::Geometry>,
     #[serde(default)]
     material: String,
 }
@@ -51,17 +52,31 @@ fn lower(spec: Specification) -> R<Vec<Node>> {
     if spec.schema_id != "forma.solid-asset/1" {
         return Err("Expected forma.solid-asset/1".into());
     }
-    // Two nodes for the first shape, three for each following Boolean.
-    if !(1..=128).contains(&spec.operations.len()) {
-        return Err("Expected 1–128 operations within the workbench feature limit".into());
-    }
     if spec.material.len() > 128 || spec.material.chars().any(char::is_control) {
         return Err("Invalid material label".into());
     }
-    let single = spec.operations.len() == 1;
+    if let Some(geometry) = spec.geometry {
+        if spec.operations.is_some() {
+            return Err("Choose geometry or operations".into());
+        }
+        return Ok(vec![Node {
+            id: 1,
+            feature: Kind::Geometry { geometry },
+            pose: Pose::default(),
+            name: "Geometry".into(),
+            material: spec.material,
+            finish: None,
+            step_assembly: None,
+        }]);
+    }
+    let operations = spec.operations.ok_or("Missing operations")?;
+    if !(1..=128).contains(&operations.len()) {
+        return Err("Expected 1–128 operations within the workbench feature limit".into());
+    }
+    let single = operations.len() == 1;
     let mut nodes = Vec::new();
     let mut result = None;
-    for (index, op) in spec.operations.into_iter().enumerate() {
+    for (index, op) in operations.into_iter().enumerate() {
         if op.axis_labels
             && !(single && matches!(op.shape, Shape::Box) && op.operation == OperationKind::Add)
         {
@@ -168,9 +183,18 @@ pub fn author(input: &[u8]) -> R<SolidAsset> {
     let [body] = scene.bodies.as_slice() else {
         return Err("Expected one final Boolean result".into());
     };
-    let step =
-        crate::guided::cad::step::mixed(&[(body.id, &body.mesh, body.shape.as_ref(), None, None)])?;
-    let (count, volume, [lo, hi]) = if let Some(shape) = &body.shape {
+    let step = if let Some(file) = scene.geometry_step {
+        file
+    } else {
+        crate::guided::cad::step::mixed(&[(body.id, &body.mesh, body.shape.as_ref(), None, None)])?
+    };
+    let (count, volume, [lo, hi]) = if matches!(nodes[0].feature, Kind::Geometry { .. }) {
+        (
+            1,
+            body.analytic_volume.ok_or("Missing geometry volume")?,
+            body.bounds,
+        )
+    } else if let Some(shape) = &body.shape {
         let measures = crate::guided::cad::step::stock_measures(shape)?;
         let volume = shape.volume();
         let bounds = section_bounds(shape);

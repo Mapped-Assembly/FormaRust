@@ -38,7 +38,7 @@ python3 scripts/audit_cad_migration.py --sources target/legacy --output target/c
 The default gate exits nonzero for inventory or fixture drift, a bad
 classification, a failed positive probe or an unexpected rejection result.
 `--require-retired` also fails for production dependencies or required
-native contracts that still lack support. It currently exits 1 with 10
+native contracts that still lack support. It currently exits 1 with four
 native blockers. Installed archive checks remain separate.
 
 ## Native inspection and topology
@@ -86,7 +86,7 @@ the returned paths again after any source change.
   triangles and normals opposing winding fail. No watertightness, analytic
   volume or contact guarantee follows from mesh import.
 
-The audit adds inspection, assembly, physics and editable feature probes to the 13 P0 cases. Its results
+The audit adds inspection, assembly, physics, editable feature and geometry probes to the 13 P0 cases. Its results
 include a placed inch assembly, two disconnected solids, adjacency and an
 inch STL triangle. It also tests failed pins, invalid units, open shells,
 ambiguous occurrences, a split face, absent references and malformed facets.
@@ -236,11 +236,52 @@ every ordered width, reopens each tree, checks identical STEP bytes and
 attempts an invalid replacement. The wrong stock type and operation 129
 must fail before creating files.
 
-## Decisions for the 14 remaining contracts
+## Standalone geometry
+
+Supply one `geometry` object in place of the `operations` array in a
+`forma.solid-asset/1` declaration. Use the same input for native publication
+or the [solid worker](forma-solid.md). Reapply the specification to edit
+dimensions or orientation. Keep the Workbench tree for replay. The general
+sectional STEP importer cannot recover all these surfaces.
+
+```sh
+bin=$PWD/target/debug/forma-solid
+stage=$(mktemp -d)
+jq '{schema_id:"forma.solid-asset/1",geometry:{origin:[1,2,3],axis:[0,3,4],operation:.torus}}' \
+  fixtures/cad175/geometry.json | (cd "$stage" && "$bin")
+```
+
+The axis is normalized to local +Z. Local X follows world Y crossed with
+that axis, using world X instead when the normalized Y component has
+magnitude at least 0.9. Local Y completes a right-handed frame. Box stock
+is centered in local XY and extends from zero to size[2]. Lengths are mm.
+
+| Operation | Verified scope |
+| --- | --- |
+| create_sphere | Origin is the center. Supply radius. |
+| create_cone | Origin is the first end center. Supply height and unequal radius1 and radius2. Either radius can be zero. |
+| create_torus | Origin is the ring center. Supply major_radius greater than minor_radius. Both periodic seams share edges. |
+| shell | Supply rectangular size XYZ, positive thickness and remove set to top, bottom or both. Remaining end walls use the same thickness. |
+| draft | Supply size, angle in degrees and neutral_z within the stock. All four side walls taper inward toward +Z for positive angles. Their intersection with the neutral plane stays fixed. |
+| offset_shape | Supply size and signed distance. All six faces move along their outward normals with sharp miter joins. Negative values shrink the box. |
+
+Each declaration builds a single standalone feature. Chained Booleans,
+arbitrary stock and arbitrary face selections are outside this route.
+The older box/cylinder array still rejects a sphere token. Stock dimensions
+and radii are bounded by the kernel and preview precision limits.
+
+The [ten controls](../fixtures/cad175/geometry.json) exercise analytic volume,
+bounds, STEP supports, display winding, replay and invalid input handling.
+After the verified audit, run `python scripts/cad175/verify_geometry.py` in
+a separate environment with cadquery-ocp 7.8.1.1.post1. CI runs that reader
+in a separate job against the hashed exports. It checks topology, one
+positive solid, volume within 0.000001 mm³ and bounds within 0.000001 mm.
+
+## Decisions for the eight remaining contracts
 
 The [decision register](../fixtures/cad175/dispositions.json) assigns one
 decision to each non-exact operation in the [capability inventory](../fixtures/cad175/operations.json).
-The capability inventory still reports 50 exact, 12 unsupported and two
+The capability inventory still reports 56 exact, six unsupported and two
 approximate contracts. A decision does not change measured capability.
 The release policy keeps design intent, physical behavior and project
 identity in scope. It retires two implementation interfaces and limits
@@ -249,14 +290,13 @@ alone is insufficient reason to retire a public operation.
 
 ### Native work in dependency order
 
-Each of the 10 required entries has a concrete acceptance check in the
+Each of the four required entries has a concrete acceptance check in the
 register. Some need a translator to an existing solver. Others need new
 geometry. Count contracts once even where a single implementation can
 satisfy several checks.
 
 | Order | Area | Count | First integration boundary |
 | --- | --- | ---: | --- |
-| 5 | Additional geometry | 6 | Add analytic primitives and offset, shell and draft behavior with STEP read-back and invalid-geometry cases. |
 | 6 | Generators | 4 | Translate the declarative input to the gear, hinge, flexure and hardware workflows. Verify the resulting behavior independently of the old program. |
 
 The [pinned sources](../fixtures/cad175/sources.json) identify the registry,
@@ -325,7 +365,7 @@ v1 artifact names and v2 schema tags remain for integrity checks. The optional
 water study converter runs outside the installed client. The [release matrix](../.github/workflows/release-wheel.yml)
 tests actual archives separately from reference tools. No production dependency
 paths remain in the reviewed source inventory. This does not establish parity
-for the 12 unsupported contracts.
+for the six unsupported contracts.
 
 ## Historical P0 inventory before retirement
 
@@ -365,9 +405,9 @@ including overlapping calls. These are not 64 independent kernel features.
 
 | Disposition | Count | Meaning for the solid worker and native service including inspection |
 | --- | ---: | --- |
-| Exact | 50 | Named subset reproduced analytically, such as a centred box, Z cylinder, folded translation, ordered union/cut or editable tree replay. |
+| Exact | 56 | Named subset reproduced analytically, such as a centred box, Z cylinder, folded translation, ordered union/cut or editable tree replay. |
 | Approximate | 2 | Tessellation and binary STL preserve a display approximation. |
-| Unsupported | 12 | No equivalent contract on this route. A null probe denotes source review only. An expected rejection has a negative probe. |
+| Unsupported | 6 | No equivalent contract on this route. A null probe denotes source review only. An expected rejection has a negative probe. |
 
 General Workbench features can exist without a solid declaration translator.
 Use the assembly command for joint and occurrence IDs and the solid worker
