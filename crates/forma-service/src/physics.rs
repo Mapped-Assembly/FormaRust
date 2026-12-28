@@ -35,6 +35,11 @@ use std::{
     ptr, slice,
 };
 
+pub(crate) fn compatible_engine() -> Option<&'static str> {
+    // The loader and discovery must enforce the same native ABI.
+    (unsafe { mj_version() } == mjVERSION_HEADER as i32).then(engine_version)
+}
+
 fn engine_version() -> &'static str {
     // MuJoCo owns this immutable, null-terminated version string.
     unsafe { CStr::from_ptr(mj_versionString()) }
@@ -99,7 +104,7 @@ impl Drop for Vfs {
 impl Engine {
     /// Own the compiled model and its data independently of the input buffers.
     fn from_vfs(vfs: &Vfs) -> Result<Self, Error> {
-        if unsafe { mj_version() } != mjVERSION_HEADER as i32 {
+        if compatible_engine().is_none() {
             return Err(err("Native binding requires MuJoCo 4.1.0 ABI"));
         }
         let mut message = [0i8; 2048];
@@ -829,6 +834,13 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                 tools.authorize(&command)?;
             }
             match command["op"].as_str() {
+                Some("host_capabilities") => {
+                    Ok(forma_core::capabilities::runtime_report(&execution)?)
+                }
+                Some("negotiate") => Ok(forma_core::capabilities::negotiate(
+                    &command["probe"].to_string(),
+                    &forma_core::capabilities::runtime_report(&execution)?,
+                )),
                 Some("save_live") => {
                     let (path, files) = export.as_ref().ok_or("Start with --save-live FILE")?;
                     let bytes = execution.save_live(

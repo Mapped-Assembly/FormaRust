@@ -1,4 +1,5 @@
 //! CLI conversion and local HTTP entry point.
+mod discovery;
 mod guided;
 mod http;
 #[cfg(feature = "mujoco")]
@@ -122,6 +123,14 @@ async fn serve(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
 /// Preserve the existing import/validation CLI while exposing the service.
 async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.len() == 1
+        && matches!(
+            args[0].as_str(),
+            "capabilities" | "negotiate" | "scene-session"
+        )
+    {
+        return discovery::run(&args[0]);
+    }
     #[cfg(feature = "mujoco")]
     if args.first().is_some_and(|op| op == "cad-machine") {
         return physics::cad_machine::cli(&args[1..]);

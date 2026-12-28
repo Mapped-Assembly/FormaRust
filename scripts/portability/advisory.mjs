@@ -30,7 +30,7 @@ function check(report) {
   assert.deepEqual(caps.eco.models, ["water_budget", "conservative_tracer"]);
   assert.equal(caps.eco.persistent_environment_state, false);
   assert.deepEqual(caps.local, ["planProduction", "evaluateEco"]);
-  assert.deepEqual([...report.exports], [...caps.local, "capabilities", "default", "initSync"].sort());
+  assert.deepEqual([...report.exports], [...caps.local, "capabilities", "hostCapabilities", "negotiate", "default", "initSync"].sort());
   for (const key of ["virtual_execution", "connected", "measured_physics"]) {
     assert.equal(caps[key], false);
   }

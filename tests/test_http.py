@@ -78,6 +78,7 @@ class HTTPTests(unittest.TestCase):
         """Two independent clients observe the same committed revision and retries."""
         self.assertEqual(self.a.health()["status"], "ready")
         self.assertFalse(self.a.capabilities()["durable"])
+        self.assertEqual(self.a.capabilities()["host"]["profile"], "http")
         scene = self.load("shared")
         result = self.a.move("shared", "table-01", 0, (4, 0, 1), (0, 30, 0), command_id="move")
         self.assertEqual(self.b.snapshot("shared")["revision"], 1)
@@ -92,6 +93,8 @@ class HTTPTests(unittest.TestCase):
         self.a.redo("shared", 2, command_id="redo")
         self.assertEqual(self.b.snapshot("shared")["instances"][0]["transform"]["translation_m"], [4, 0, 1])
         self.assertIn("create_region", self.a.capabilities("shared")["capabilities"]["operations"])
+        scoped = self.a.capabilities("shared")
+        self.assertEqual(scoped["host"]["scene"]["capabilities"], scoped["capabilities"])
 
     def test_concurrent_writers_have_one_winner(self) -> None:
         """Simultaneous same-revision writes cannot both commit."""
@@ -148,6 +151,8 @@ class HTTPTests(unittest.TestCase):
             with self.assertRaises(ServiceError) as caught:
                 Client(endpoint, timeout=1).health()
         self.assertEqual(caught.exception.code, "UNAVAILABLE")
+        self.assertEqual(caught.exception.path, "/health")
+        self.assertEqual(caught.exception.details["reason"], "SERVICE_DISCONNECTED")
 
     def test_cors_and_host_reject_before_mutation(self) -> None:
         """Only explicitly allowed browser origins can read or write."""

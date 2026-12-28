@@ -90,6 +90,7 @@ class Client:
                 "UNAVAILABLE",
                 f"Cannot reach {self.endpoint}; check that forma-service is running. "
                 "A timed-out write may have committed; retry with the same command ID and payload.",
+                path=path, details={"reason": "SERVICE_DISCONNECTED", "method": method},
             ) from error
         except ValueError as error:
             raise ServiceError("PROTOCOL", "Service returned invalid JSON") from error

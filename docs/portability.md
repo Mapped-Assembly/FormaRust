@@ -97,3 +97,80 @@ a newer release. Introduce a new reviewed baseline and retain the previous
 evidence. Future production replays can consume the independent
 [workcell](https://github.com/Mapped-Assembly/OpenForma/pull/125) and
 [resource](https://github.com/Mapped-Assembly/OpenIndustries/pull/184) fixtures.
+
+## Current host discovery (#112)
+
+The private workspace package exposes `@forma/runtime/scene` and
+`@forma/runtime/scene.wasm` independently of the MuJoCo loader. For static
+hosting use the generated module next to its WASM file. In Node, call
+`initSync({module: bytes})` with bytes supplied by the embedding host.
+
+```js
+import init, {Scene, hostCapabilities, negotiate} from "./pkg/forma_wasm.js";
+
+await init();
+const host = JSON.parse(hostCapabilities());
+const probe = JSON.stringify({schema_id:"forma.capability-request/1", operation:"scene.apply"});
+if (host.schema_id === "forma.host-capabilities/1" && JSON.parse(negotiate(probe)).ok) {
+  const scene = new Scene(documentJson, sceneId);
+  try {
+    const scope = JSON.parse(scene.hostCapabilities()).scene;
+    if (scope.capabilities.edits_enabled) {
+      const reply = JSON.parse(scene.applyChecked(commandJson));
+      console.log(reply.ok ? reply.receipt : reply.error);
+    }
+  } finally {
+    scene.free();
+  }
+}
+```
+
+Supply the OI or saved scene JSON, its ID, and an [edit command](../fixtures/edit-commands.json)
+as strings. Keep original JSON text for large integer revisions. The report
+uses protocol 1. Its version identifies the Rust package. Each listed operation
+has a kind, availability and a reason if unavailable. Treat unlisted operations
+as unsupported by this contract. The advisory entry exposes only
+`planProduction` and `evaluateEco`. The standalone scene module supports
+local editing and virtual factory execution. It has no attached physics engine.
+The MuJoCo CLI checks the linked ABI before advertising measured physics.
+Discovery never grants access, dispatches actions or proves physical completion.
+
+* Native commands are `forma-service capabilities` and `forma-service negotiate`
+  (one probe on stdin). Read `ok` in the reply. For `scene-session`, send one
+  JSON line with `id` and `document`, followed by one line per operation.
+  Use `{"op":"snapshot"}`, `{"op":"capabilities"}`, or `op` of `apply` or
+  `negotiate` with the command or probe text in `input`.
+* HTTP responses for global and per-scene capabilities retain their original
+  fields and add `host`. Connected publication requires both durable storage
+  and an authoring backend. The installed client retains transport code
+  `UNAVAILABLE`. A timeout leaves the outcome of a write uncertain.
+* On an interactive session use `host_capabilities` and `negotiate` with
+  a nested `probe` object, or `sim.hostCapabilities()` and `sim.negotiate(probe)`.
+  Inspect `runtime.actions` for grants. Probe `runtime.dispatch` with
+  `expected_epoch` and `expected_revision` to verify the current owner.
+  Dispatch still checks the actual action and its preconditions.
+* A rejected probe or checked edit returns `ok: false` with `error.code`,
+  `path`, `message` and `details`. Handle `UNSUPPORTED_OPERATION`,
+  `ADAPTER_UNAVAILABLE` and `SERVICE_DISCONNECTED` explicitly. Existing
+  `Scene.apply` continues to throw an Error with the same message.
+
+Run from the checkout with the [execution workflow](../.github/workflows/execution.yml)
+toolchain, MuJoCo 4.1.0 link and loader paths, Playwright and Chromium installed.
+
+```bash
+cargo build --locked -p forma-service
+cp target/debug/forma-service target/forma-default
+cargo build --locked -p forma-service --features mujoco
+./scripts/build-browser.sh
+npm ci --prefix bindings/browser
+npm ci --ignore-scripts --prefix scripts/portability
+node --experimental-vm-modules scripts/portability/capabilities.mjs
+python scripts/portability/instance_motion.py
+export FORMA_WORLD_BINDINGS="$(mktemp -d)"
+wasm-bindgen --target no-modules --out-dir "$FORMA_WORLD_BINDINGS" target/wasm32-unknown-unknown/release/forma_wasm.wasm
+cargo test --locked -p forma-core --test world_ownership -- --include-ignored
+```
+
+The host-capabilities CI artifact records profiles and rejection diagnostics.
+The instance-motion artifact includes live session observations. The installed
+Python client runs separately in Rust core CI. No legacy checkout is required.

@@ -107,6 +107,16 @@ fn publication_is_scoped_and_cannot_override_a_runtime_guard() {
     expected.instances[1].asset_version = Some(2);
     assert_eq!(updated, expected);
     editor.set_simulation_active(true);
+    let probe = r#"{"schema_id":"forma.capability-request/1","operation":"scene.apply"}"#;
+    use forma_core::capabilities::Host;
+    for host in [Host::Native(None), Host::Wasm, Host::Http(true)] {
+        let report = host.report(Some(&editor));
+        assert_eq!(report["scene"]["capabilities"]["edits_enabled"], false);
+        assert_eq!(report["operations"]["scene.apply"]["available"], false);
+        let rejected = host.negotiate(probe, Some(&editor));
+        assert_eq!(rejected["error"]["code"], "SIMULATION_ACTIVE");
+        assert_eq!(editor.scene(), &original);
+    }
     assert!(
         matches!(editor.publication_checkpoint(updated.clone()),Err(e) if e.code=="SIMULATION_ACTIVE")
     );

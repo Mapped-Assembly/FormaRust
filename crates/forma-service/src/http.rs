@@ -401,9 +401,12 @@ async fn health(State(state): State<AppState>) -> Json<Value> {
         json!({"identity":{"version":"1","workspace_id":state.workspace_id,"session_id":state.session_id},"status":"ready","protocol_version":"1","schema_version":SCHEMA_VERSION,"durable":state.store.is_some()}),
     )
 }
+fn http_host(state: &AppState) -> forma_core::capabilities::Host {
+    forma_core::capabilities::Host::Http(state.authoring_backend.is_some() && state.store.is_some())
+}
 async fn capabilities(State(state): State<AppState>) -> Json<Value> {
     Json(
-        json!({"eco":{"schema_id":"forma.eco/1","models":["water_budget","conservative_tracer"],"endpoint":"/v1/eco/evaluate","execution":"deterministic_batch","step_days":1,"max_cells":forma_core::eco::MAX_CELLS,"persistent_environment_state":false},"identity_required_for_writes":true,"identity_version":"1","protocol_version":"1","schema_versions":[SCHEMA_VERSION,"0.2.0","0.3.0"],"asset_publication":{"enabled":state.authoring_backend.is_some() && state.store.is_some(),"source_coordinates":{"units":"mm","up_axis":"Z","handedness":"right"},"point_to_scene":"[x,z,-y]/1000","dependency_policy":"semantic_evidence_required_runtime_bindings_blocked","revert":"registered_publication","history_barrier":true},
+        json!({"host":http_host(&state).report(None),"eco":{"schema_id":"forma.eco/1","models":["water_budget","conservative_tracer"],"endpoint":"/v1/eco/evaluate","execution":"deterministic_batch","step_days":1,"max_cells":forma_core::eco::MAX_CELLS,"persistent_environment_state":false},"identity_required_for_writes":true,"identity_version":"1","protocol_version":"1","schema_versions":[SCHEMA_VERSION,"0.2.0","0.3.0"],"asset_publication":{"enabled":state.authoring_backend.is_some() && state.store.is_some(),"source_coordinates":{"units":"mm","up_axis":"Z","handedness":"right"},"point_to_scene":"[x,z,-y]/1000","dependency_policy":"semantic_evidence_required_runtime_bindings_blocked","revert":"registered_publication","history_barrier":true},
         "scene_packages":{"schema":"forma.scene-package/1","enabled":state.workspace.is_some() && state.store.is_some(),"import_policy":"empty_workspace","max_bytes":crate::scene_package::MAX_PACKAGE},"asset_artifacts":{"registered_versions":true,"resolution_status":true,"formats":["binary_stl","forma.solid-asset/1","step","tree"]},"load_formats":["oi","native"],"operations":["set_instance_transform","create_region","set_region_bounds","undo","redo","set_dependency","remove_dependency"],
         "region_frames":["scene","parent"],"physical_geometry_edits":false,"dependency_reconciliation":{"semantic_contract":"forma.semantics/1","runtime_adapter_available":false,"origin_change_policy":"reject"},
         "max_scenes":MAX_SCENES,"max_entities":MAX_ENTITIES,"max_assets":MAX_ASSETS,"max_commands_per_scene":MAX_COMMANDS,"max_body_bytes":MAX_BODY,
@@ -497,7 +500,7 @@ async fn scene_capabilities(State(state): State<AppState>, Path(id): Path<String
     ensure_recovered(&state)?;
     let session = scenes.get(&id).ok_or_else(missing)?;
     Ok(Json(
-        json!({"capabilities":session.editor.capabilities(),"scene_revision":session.editor.scene().revision}),
+        json!({"host":http_host(&state).report(Some(&session.editor)),"capabilities":session.editor.capabilities(),"scene_revision":session.editor.scene().revision}),
     ))
 }
 async fn apply(

@@ -45,6 +45,26 @@ impl Physics for Engine {
 fn js_error(e: impl std::fmt::Display) -> JsValue {
     js_sys::Error::new(&e.to_string()).into()
 }
+// Retain Error identity and Display text for callers that catch the original methods.
+fn core_error(error: Error) -> JsValue {
+    let thrown = js_error(&error);
+    let details = error
+        .details
+        .as_deref()
+        .cloned()
+        .unwrap_or_else(|| serde_json::json!({}));
+    for (key, value) in [
+        ("code", JsValue::from_str(&error.code)),
+        ("path", JsValue::from_str(&error.path)),
+        (
+            "details",
+            js_sys::JSON::parse(&details.to_string()).unwrap_or(JsValue::NULL),
+        ),
+    ] {
+        let _ = js_sys::Reflect::set(&thrown, &JsValue::from_str(key), &value);
+    }
+    thrown
+}
 /// Owns task state and physics stepping; JavaScript receives only commands and snapshots.
 #[wasm_bindgen]
 pub struct Runtime {
@@ -98,7 +118,7 @@ impl Runtime {
         let receipt = self
             .execution
             .dispatch(serde_json::from_str(action).map_err(js_error)?)
-            .map_err(js_error)?;
+            .map_err(core_error)?;
         self.finish_dispatch(receipt)
     }
     /// Dispatch only an action whose targets are within the host's gripper scope.
@@ -552,8 +572,8 @@ impl Scene {
     }
     /// Commit a revision-checked edit, retaining Rust undo/redo and retry semantics.
     pub fn apply(&mut self, command: &str) -> Result<String, JsValue> {
-        let command = forma_core::edit::Command::from_json(command).map_err(js_error)?;
-        serde_json::to_string(&self.editor.apply(command).map_err(js_error)?).map_err(js_error)
+        let command = forma_core::edit::Command::from_json(command).map_err(core_error)?;
+        serde_json::to_string(&self.editor.apply(command).map_err(core_error)?).map_err(js_error)
     }
 }
 
@@ -892,5 +912,60 @@ impl CadDocument {
     /// Generate a fresh machine from this document's current solved solids.
     pub fn machine(&self, motion: &str) -> Result<String, JsValue> {
         self.0.machine(motion).map_err(js_error)
+    }
+}
+
+/// Read the compiled host profile without initializing an external adapter.
+#[wasm_bindgen(js_name = hostCapabilities)]
+pub fn host_capabilities() -> String {
+    forma_core::capabilities::Host::Wasm
+        .report(None)
+        .to_string()
+}
+
+/// Read-only preflight with structured diagnostics.
+#[wasm_bindgen]
+pub fn negotiate(input: &str) -> String {
+    forma_core::capabilities::Host::Wasm
+        .negotiate(input, None)
+        .to_string()
+}
+
+#[wasm_bindgen]
+impl Scene {
+    /// Discover host and scene restrictions together.
+    #[wasm_bindgen(js_name = hostCapabilities)]
+    pub fn host_capabilities(&self) -> String {
+        forma_core::capabilities::Host::Wasm
+            .report(Some(&self.editor))
+            .to_string()
+    }
+    /// Probe without editing.
+    pub fn negotiate(&self, input: &str) -> String {
+        forma_core::capabilities::Host::Wasm
+            .negotiate(input, Some(&self.editor))
+            .to_string()
+    }
+    /// Structured counterpart to apply.
+    #[wasm_bindgen(js_name = applyChecked)]
+    pub fn apply_checked(&mut self, input: &str) -> String {
+        forma_core::capabilities::apply_checked(&mut self.editor, input).to_string()
+    }
+}
+
+#[wasm_bindgen]
+impl Runtime {
+    /// Discover session grants and epoch.
+    #[wasm_bindgen(js_name = hostCapabilities)]
+    pub fn host_capabilities(&self) -> Result<String, JsValue> {
+        forma_core::capabilities::runtime_report(&self.execution)
+            .map(|r| r.to_string())
+            .map_err(core_error)
+    }
+    /// Preflight against the current session, never a caller's report.
+    pub fn negotiate(&self, input: &str) -> Result<String, JsValue> {
+        let report =
+            forma_core::capabilities::runtime_report(&self.execution).map_err(core_error)?;
+        Ok(forma_core::capabilities::negotiate(input, &report).to_string())
     }
 }
