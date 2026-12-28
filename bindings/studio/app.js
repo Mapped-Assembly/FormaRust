@@ -1,5 +1,6 @@
 import { openWorkerRuntime } from '/runtime/index.js';
 import { host } from './host.js';
+import { mountAgents } from './agents.js';
 import { makeViewer } from './viewer.js';
 
 const $ = (id) => document.getElementById(id);
@@ -54,6 +55,7 @@ $('revise').onclick = () => {
 };
 $('design').onsubmit = async (e) => {
   e.preventDefault();
+  $('agentPanel').hidden = true;
   $('build').disabled = true;
   $('saved').hidden = true;
   try {
@@ -281,10 +283,34 @@ async function reset() {
     .querySelectorAll('button')
     .forEach((b) => b.classList.remove('selected'));
 }
+let cell = false;
+function activateCell(owner, definitions) {
+  const display = makeViewer($('view'), null);
+  display.build(owner.model, owner.frame());
+  viewer = display;
+  runtime = owner;
+  axes = definitions;
+  cell = ready = true;
+  $('track').replaceChildren(...axes.map(() => document.createElement('i')));
+  for (const key of ['library','local','design','buildProgress','welcome','restart','run','explode','workbench','saved']) {
+    if ($(key)) $(key).hidden = true;
+  }
+  for (const key of ['view','assembly','tools','caption']) $(key).hidden = false;
+  $('componentTitle').textContent = 'Machines';
+  $('fixture').textContent = 'Select a machine';
+  $('engine').textContent = 'MuJoCo ' + owner.engineVersion;
+  $('agentPanel').querySelector('details').open = true;
+  requestAnimationFrame(paint);
+  return display;
+}
 function paint() {
   if (ready) {
     const snap = runtime.snapshot(),
       f = snap.feedback;
+    if (cell && (!f || snap.error)) {
+      $('state').textContent = snap.error || snap.status;
+      return;
+    }
     if (previous !== snap.status + f.time_s) {
       previous = snap.status + f.time_s;
       const end = snap.status === 'completed';
@@ -300,11 +326,15 @@ function paint() {
         const force = end ? Math.max(...snap.receipts.map(r => r.observations['geom:load_pin:normal_force_n'])) : pinForce;
         $('reading').textContent += (end ? ' · Max dwell pin force ' : ' · Pin ') + force.toFixed(2) + ' N';
       }
-      $('receipt').textContent =
+      if (!cell) $('receipt').textContent =
         snap.receipts.length + ' / ' + actionIds.length + ' actions verified';
-      $('state').textContent = end
+      if (!cell) $('state').textContent = end
         ? 'Complete'
         : snap.status + ' · ' + (actionIds[snap.action_index] || '');
+      if (cell) {
+        $('receipt').textContent = snap.requests.filter(r => r.status === 'completed').length + ' verified';
+        $('state').textContent = snap.status === 'waiting_for_action' ? 'Ready' : snap.status;
+      }
       $('run').textContent = end ? 'Replay' : snap.status === 'running' ? 'Pause' : '▶︎ Run';
       if (snap.error) {
         $('note').textContent = snap.error;
@@ -349,6 +379,8 @@ async function init() {
   if (id) {
     await show();
   } else {
+    $('agentPanel').hidden = false;
+    mountAgents(data => openWorkerRuntime(data, 'machine-package.json', null, host.embedded), activateCell, host.propose);
     if (host.recipes) setupLibrary();
     if (host.importSaved && $('saved-machine')) {
       $('saved').hidden = false;

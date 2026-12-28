@@ -4,6 +4,57 @@ The standalone edition includes a [CAD workbench](workbench.md) for sketching, f
 
 Start with an empty browser workspace. Write a mechanical brief, leave **Choose from brief** selected, then click **Build and simulate**. The first test runs automatically. Select a component to highlight it, drag to orbit, and use Pause, Reset or Replay to inspect the motion. The left panel offers STEP, MJCF, the CAD report, both guided journals and the current simulation report.
 
+## Machine agent sessions
+
+Open **Machine agent** in a blank Studio workspace. Choose a trusted workcell
+folder containing `machine-package.json`, `configuration.json`, `observation.json`
+and the pinned model files. Opening the panel alone starts no simulation,
+loads no example and makes no model request. A workcell needs explicit
+[instance controls](world-ownership.md#selected-motion-in-a-loaded-workcell).
+Ordinary guided CAD projects keep their existing task controls.
+
+1. Choose a machine under **Machines**. Orange marks the selection. Click
+   **Start session** and check the instance and axis shown under **Bound to**.
+2. Enter an absolute position in the displayed units and click **Move**.
+   Alternatively, in standalone Studio, open **Use a local model**, choose a
+   trusted GGUF and enter an instruction such as “Move to 80 mm”. **Ask and
+   move** authorizes one simulated move. The model gets the current position,
+   limits, units and revision. It can propose one number. Rust checks the
+   session, revision, declared action and limits before accepting the command.
+3. Select another copy while the first is moving. The highlight follows
+   selection and the session stays bound. Check the measured terminal receipt.
+   **End session** at rest releases the binding. Start another session to use
+   the new selection on the same clock. A late model answer from a released
+   session is discarded. **Cancel run** during motion terminates that run.
+4. Use **+ New** to leave the workcell. The live run and its receipts are
+   memory-only. Reopening the folder starts from its initial state.
+
+The trusted observation scope grants the original `control.instance_id`.
+To permit switching, declare additional IDs in `scope.agent_instances` and
+include their body mappings in `scope.bodies`. Merely seeing a peer body
+does not grant control. Each choice needs one position axis with a single
+numeric parameter. Unsupported bindings fail closed. These controls run in
+the Studio worker independently of the HTTP SO-101 example.
+
+### Reproduce the two-copy test
+
+From the repository root with Python Playwright installed, generate the
+[slide and hinge examples](../scripts/portability/studio_sessions.py) in a new
+directory. Choose either child folder in Studio.
+
+```sh
+python3 scripts/portability/studio_sessions.py --examples target/agent-cells
+```
+
+Run the test against a [standalone build](#standalone-browser-edition) with
+Chromium installed for Playwright. Set `CHROME_PATH` to use a system binary.
+The optional `--gguf /path/to/model.gguf` flag runs the first slide goal
+through local inference. Model answers can vary.
+
+```sh
+python3 scripts/portability/studio_sessions.py --studio target/forma-studio.html
+```
+
 ## Standalone browser edition
 
 For a single part, open **Part library** in the blank workspace. Pick a design, set the dimensions in millimetres and select **Build part**. This path works without weights. Use **+ New** to try another part. See [part library and inspection](#part-library-and-inspection) for the local model path.

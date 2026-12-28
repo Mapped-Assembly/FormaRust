@@ -492,3 +492,14 @@ output {
 #alloy { text-transform: capitalize }
 #makePart { min-width: 48% }
 #partError { color: #ffb9a3 }
+#agentPanel { order: 0; overflow-wrap: anywhere; }
+#agentPanel summary { cursor: pointer; color: var(--teal); font-weight: 600; }
+#agentPanel input { max-width: 100%; margin: 8px 0; }
+#agentForm { border: none; padding: 8px 0; }
+#agentForm label { display: block; margin-top: 10px; }
+#agentGoal { width: 100%; min-width: 0; font: inherit; padding: 8px; border: 1px solid var(--line); border-radius: 6px; }
+#agentAttach { margin-top: 10px; }
+#agentHistory { max-height: 160px; overflow: auto; color: var(--teal); }
+#agentSend { flex: none; white-space: nowrap; }
+#agentModel { margin: 8px 0 14px; }
+#agentPrompt { height: 76px; min-height: 50px; }

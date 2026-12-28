@@ -83,6 +83,10 @@ jobs:
           name: instance-motion
           path: target/instance-motion.json
           retention-days: 7
+      - name: Exercise session ownership through standalone Studio
+        run: |
+          bash scripts/build-studio.sh target/agent-studio.html
+          python scripts/portability/studio_sessions.py --studio target/agent-studio.html
       - name: Compare native advisory operations with DOM-free Node and offline Chromium
         env:
           LD_LIBRARY_PATH: /tmp/forma-mujoco

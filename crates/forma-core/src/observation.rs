@@ -80,6 +80,9 @@ pub struct ObservationScope {
     /// Optional immutable selection for a multi-instance control package.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub control: Option<crate::execution::instance::Selection>,
+    /// Other controlled copies the host explicitly authorizes for Studio sessions.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub agent_instances: BTreeSet<String>,
     /// Explicit scene instance ID to native body name mapping, only observable instances.
     pub bodies: BTreeMap<String, String>,
     /// Observable robot axis IDs.

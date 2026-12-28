@@ -333,6 +333,7 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
    start:()=>runtime.start(),pause:()=>runtime.pause(),cancel:()=>runtime.cancel(),advance:seconds=>runtime.advance(seconds),snapshot:()=>JSON.parse(runtime.snapshot()),
     faultDiagnostic:()=>JSON.parse(runtime.fault_diagnostic()),
     observe:request=>JSON.parse(runtime.observe(JSON.stringify(request))),
+    agent:request=>JSON.parse(runtime.agent_command(JSON.stringify(request))),
     dispatch:action=>JSON.parse(runtime.dispatch(JSON.stringify(action))),
     setGripper:(action,request)=>JSON.parse(runtime.set_gripper(JSON.stringify(action),JSON.stringify(request))),
     settle:(epoch,revision)=>JSON.parse(runtime.settle(epoch,BigInt(revision))),
@@ -416,13 +417,44 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
 export function openWorkerRuntime(files,packagePath,taskPath,embedded){
  return new Promise((resolve,reject)=>{
   const worker=embedded?new Worker(embedded.workerUrl):new Worker(new URL('./worker.js',import.meta.url),{type:'module'});let current,frame,ready=false,error;
-  worker.onerror=e=>{error=e.message;if(!ready){worker.terminate();reject(Error(error));}};
+  let next=0, closed=false;
+  const pending=new Map();
+  function disconnect(reason) {
+   closed=true;
+   worker.terminate();
+   for(const call of pending.values())call.reject(Error(reason));
+   pending.clear();
+  }
+  function fail(reason) {
+   error=reason;
+   disconnect(reason);
+   if(!ready)reject(Error(reason));
+  }
+  function agent(request) {
+   if(closed)return Promise.reject(Error('Runtime disconnected'));
+   const id=++next;
+   return new Promise((resolve,reject)=>{
+    pending.set(id,{resolve,reject});
+    try {worker.postMessage({command:'agent',id,request});}
+    catch(e){pending.delete(id);reject(e);}
+   });
+  }
+  worker.onerror=e=>fail(e.message||'Runtime worker failed');
+  worker.onmessageerror=()=>fail('Runtime message failed');
   worker.onmessage=({data})=>{
-   if(data.error){error=data.error;if(!ready){worker.terminate();reject(Error(error));}return;}
+   if(closed)return;
+   if(data.reply){
+    const call=pending.get(data.reply);
+    pending.delete(data.reply);
+    if(data.rejected)call?.reject(Error(data.rejected));
+    else call?.resolve(data.result);
+    return;
+   }
+   if(data.error){fail(data.error);return;}
    current=data.snapshot;frame=data.frame;
    if(data.model){ready=true;resolve({model:data.model,engineVersion:data.engineVersion,
     start:()=>worker.postMessage({command:'start'}),pause:()=>worker.postMessage({command:'pause'}),cancel:()=>worker.postMessage({command:'cancel'}),
-    snapshot:()=>({...current,error:error??current.error}),frame:()=>frame,dispose:()=>worker.terminate()});}
+    snapshot:()=>({...current,error:error??current.error}),frame:()=>frame,agent,dispose:()=>disconnect("Runtime disconnected")});}
   };
   worker.postMessage({command:'load',files,packagePath,taskPath,forma:embedded?.forma,mujoco:embedded?.mujoco});
  });

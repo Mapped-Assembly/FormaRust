@@ -6,8 +6,15 @@ export interface PhysicsModel {
  meshes:Record<string,{positions:number[];indices:number[]}>;
  geoms:{id:string;body:number;type:number;mesh_id:string;position_mm:number[];quaternion:number[];size_mm:number[];color:number[]}[];
 }
-/** Read-only report of Rust-owned task progression. */
+/** Studio worker session commands. */
+export type AgentCommand =
+ | {op:'discover'}
+ | {op:'attach';instance_id:string;nonce:string;revision:number}
+ | {op:'goal';session_id:string;revision:number;position:number}
+ | {op:'stop'|'observe';session_id:string};
 export interface ExecutionSnapshot {
+ runtime_revision?:number;
+ requests?:Record<string,unknown>[];
  status:string; action_index:number; action_count:number; error:string|null;
   feedback:{time_s:number;positions:Record<string,number>;observations:Record<string,number>};
  receipts:Record<string,unknown>[];
@@ -61,6 +68,7 @@ export function openRuntime(files:Map<string,Uint8Array>,packagePath?:string,tas
  answerTurn?(submission?:Record<string,unknown>,recover?:boolean):void;
  saveJob?(previous:string):string;
  applyLoad?(axis:string,value:number):void;
+ agent(command:AgentCommand):Record<string,unknown>;
  advance(seconds:number):void; observe(request:unknown):unknown;
  /** Advance an idle stationary scene once at revision zero and measure convergence. */
  settle(epoch:string,revision:number):{
@@ -75,7 +83,7 @@ export function openRuntime(files:Map<string,Uint8Array>,packagePath?:string,tas
  integrationState():{spec:number;values:number[]}|null;
 }>;
 /** Execute in a browser worker, independent of viewport frame rate. */
-export function openWorkerRuntime(files:Map<string,Uint8Array>,packagePath:string,taskPath:string,embedded?:{workerUrl:string;forma:Uint8Array;mujoco:Uint8Array}):Promise<RuntimeHandle>;
+export function openWorkerRuntime(files:Map<string,Uint8Array>,packagePath:string,taskPath:string|null,embedded?:{workerUrl:string;forma:Uint8Array;mujoco:Uint8Array}):Promise<RuntimeHandle & {agent(command:AgentCommand):Promise<Record<string,unknown>>}>;
 /** Bind the existing core editor; all commits and history remain in Rust. */
 export function openScene(document:unknown,id:string):Promise<Scene>;
 

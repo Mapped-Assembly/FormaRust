@@ -84,6 +84,14 @@ impl Runtime {
             preview_request: Some(serde_json::to_value(&request).map_err(js_error)?),
         })
     }
+    /// Route an agent request without stepping outside the owning worker clock.
+    pub fn agent_command(&mut self, raw: &str) -> Result<String, JsValue> {
+        let command = serde_json::from_str(raw).map_err(js_error)?;
+        self.execution
+            .agent_command(command)
+            .map(|v| v.to_string())
+            .map_err(js_error)
+    }
     /// Dispatch a revision-checked package action through the shared scheduler.
     pub fn dispatch(&mut self, action: &str) -> Result<String, JsValue> {
         let receipt = self
