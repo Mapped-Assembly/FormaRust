@@ -220,6 +220,9 @@ impl Engine {
                     });
                 };
             }
+            value["joint_bodies"] = json!((0..nj)
+                .map(|j| self.name(1, *m.jnt_bodyid.add(j) as usize))
+                .collect::<Vec<_>>());
             field!(jnt_type, nj);
             field!(jnt_qposadr, nj);
             field!(jnt_dofadr, nj);
@@ -754,30 +757,10 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     let package: Value = serde_json::from_slice(&std::fs::read(package_path)?)?;
     let config: Value = serde_json::from_slice(&std::fs::read(root.join("configuration.json"))?)?;
     let mut request: ObservationRequest = serde_json::from_slice(&std::fs::read(&args[1])?)?;
-    let allowed_actions = config["interactive_actions"]
-        .as_array()
-        .ok_or("Configuration must explicitly authorize interactive_actions")?
-        .iter()
-        .map(|v| {
-            v.as_str()
-                .map(str::to_owned)
-                .ok_or("Invalid action authorization")
-        })
-        .collect::<Result<std::collections::BTreeSet<_>, _>>()?;
     let mut engine = Engine::new(root, &config)?;
     let dt = unsafe { (*engine.model).opt.timestep };
-    let mut execution = Execution::interactive(
-        &package,
-        &config,
-        dt,
-        engine.feedback(),
-        request.identity.epoch.clone(),
-        request.scope.axes.clone(),
-        allowed_actions,
-    )?;
-    request.validate_manipulation_capabilities(&execution.interactive_capabilities()?)?;
-    // Validate pinned observation inputs before accepting any commands.
-    request.project_execution(&config, &execution)?;
+    let mut execution =
+        Execution::for_observation(&package, &config, dt, engine.feedback(), &request)?;
     let stdin = std::io::stdin();
     let mut stdout = std::io::stdout().lock();
     writeln!(

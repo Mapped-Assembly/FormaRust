@@ -74,6 +74,15 @@ jobs:
           export FORMA_WORLD_BINDINGS="$RUNNER_TEMP/world-bindings"
           wasm-bindgen --target no-modules --out-dir "$FORMA_WORLD_BINDINGS" target/wasm32-unknown-unknown/release/forma_wasm.wasm
           cargo test --locked -p forma-core --test world_ownership -- --include-ignored --nocapture
+      - name: Compare selected instance motion on native and offline browser MuJoCo
+        env:
+          LD_LIBRARY_PATH: /tmp/forma-mujoco
+        run: python scripts/portability/instance_motion.py > target/instance-motion.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: instance-motion
+          path: target/instance-motion.json
+          retention-days: 7
       - name: Compare native advisory operations with DOM-free Node and offline Chromium
         env:
           LD_LIBRARY_PATH: /tmp/forma-mujoco

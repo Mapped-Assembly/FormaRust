@@ -72,31 +72,7 @@ impl Runtime {
         let request: forma_core::observation::ObservationRequest =
             serde_json::from_str(request).map_err(js_error)?;
         let initial = serde_json::from_str(initial).map_err(js_error)?;
-        request.project(&config, &initial).map_err(js_error)?;
-        let allowed = config["interactive_actions"]
-            .as_array()
-            .ok_or_else(|| js_error("Missing action authorization"))?
-            .iter()
-            .map(|v| {
-                v.as_str()
-                    .map(str::to_string)
-                    .ok_or_else(|| js_error("Invalid action authorization"))
-            })
-            .collect::<Result<_, _>>()?;
-        let execution = Execution::interactive(
-            &package,
-            &config,
-            timestep,
-            initial,
-            request.identity.epoch.clone(),
-            request.scope.axes.clone(),
-            allowed,
-        )
-        .map_err(js_error)?;
-        request
-            .validate_manipulation_capabilities(
-                &execution.interactive_capabilities().map_err(js_error)?,
-            )
+        let execution = Execution::for_observation(&package, &config, timestep, initial, &request)
             .map_err(js_error)?;
         Ok(Self {
             execution,
@@ -499,6 +475,12 @@ impl Runtime {
     pub fn observe(&self, request: &str) -> Result<String, JsValue> {
         let mut request: forma_core::observation::ObservationRequest =
             serde_json::from_str(request).map_err(js_error)?;
+        if self.config.get("instance_controls").is_some()
+            && self.preview_request.as_ref()
+                != Some(&serde_json::to_value(&request).map_err(js_error)?)
+        {
+            return Err(js_error("Cannot change the bound observation scope"));
+        }
         if let Some(revision) = self.execution.runtime_revision() {
             request.identity.runtime_revision = revision;
         }

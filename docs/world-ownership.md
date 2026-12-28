@@ -70,3 +70,48 @@ This checks scene JSON and synthetic metadata only. It does not transfer CAD
 bytes, actuate a press, exercise an agent, or restore a production run. The
 remaining proof requires #105 machine binding, #106 package transfer and the
 spacer fixture comparison across a checkpoint.
+
+## Selected motion in a loaded workcell
+
+The initial [#105](https://github.com/Mapped-Assembly/FormaRust/issues/105)
+profile supports one independently actuated position axis per instance. A
+trusted host opens the complete workcell once. The policy submits ordinary
+`ActionRequest` values to that execution. The policy cannot supply the
+selection, edit the package or switch the selected instance during dispatch.
+
+| Input | Required binding |
+| --- | --- |
+| Configuration | `instance_controls` pins `world_id`, `run_id`, `scene_id`, `scene_revision` and an `instances` map keyed by placed instance ID. Each entry supplies `asset_id`, `asset_version`, `source_digest`, `body`, `axis` and `action`. The existing configuration hash covers these fields. |
+| Scene | Each controlled instance has one whole-body runtime dependency. This profile uses the instance ID as the registered machine ID and requires the live epoch. Replacing a pin, owner or run requires a new binding. |
+| Observation request | `scope.control` contains the world, run and selected instance IDs. Grant exactly its axis and include its body. The host can also grant read access to the peer body for comparison. Omit both selection and controls for existing unscoped packages. |
+| Execution | Both adapters supply joint owner names from the compiled model. Rust verifies the joint, servo and body relationship and compares the selected neutral body origin with the authored world origin within 1e-8 m. Capabilities and receipts identify the target. Repeated request IDs retain the existing epoch-local retry semantics. |
+
+Run from the repository root after installing MuJoCo 4.1.0, the Rust WASM
+target, wasm-bindgen-cli 0.2.108, Python Playwright and Chromium. Configure
+`MUJOCO_DYNAMIC_LINK_DIR` and `LD_LIBRARY_PATH` as in the
+[execution workflow](../.github/workflows/execution.yml). For a nonstandard
+build directory set `FORMA_NATIVE_BIN` to the service executable.
+
+```sh
+cargo build --locked -p forma-service --features mujoco
+./scripts/build-browser.sh
+npm ci --prefix bindings/browser
+python3 scripts/portability/instance_motion.py > target/instance-motion.json
+```
+
+The [test policy](../scripts/portability/instance_motion.py) selects each
+copy in turn in fresh trials with two slides or two hinged lids. Both copies
+share the same simulation in each trial. The browser loads local modules
+and goes offline before constructing the runtime. The report includes the
+generated packages, commands, rejection reasons, measured observations and
+receipts. Require the peer pose to stay unchanged, both joint and body motion
+to be within 0.1 mm or 0.1 degree of the target, matching receipts and
+cross-host differences below 1e-8 in the declared units and seconds.
+
+The declarations use synthetic CAD pins and real hashed MJCF. The test
+exercises the browser runtime directly. It does not attach to a running
+Studio editor, discover assets, deserialize a saved run or use an LLM.
+The HTTP SO-101 example remains separate. A trusted host must allocate a
+fresh epoch and invalidate sessions on disconnect or replacement. The
+scheduler protects the command scope. Physical coupling can still move an
+uncommanded body in other models.
