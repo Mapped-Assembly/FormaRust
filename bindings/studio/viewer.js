@@ -275,6 +275,13 @@ export function makeViewer(canvas, datum, sections = null, part = false) {
     ranges.clear();
     const vertices = mesh.slice();
     const profiles = new Map();
+    // Use Studio's floor primitive for a fixed horizontal MuJoCo plane.
+    // Its visual extent must not set the camera scale for small workpieces.
+    const planes = m.geoms.filter(g => g.type === 0);
+    if (planes.length === 1 && planes[0].body === 0 && Math.abs(planes[0].quaternion[0]) === 1) {
+      m = {...m, geoms:m.geoms.filter(g => g.type !== 0)};
+      if (!m.geoms.length) throw Error('No workcell geometry');
+    }
     model = m;
     frame = home;
     dirty = true;
@@ -318,7 +325,7 @@ export function makeViewer(canvas, datum, sections = null, part = false) {
     factor = 960 / Math.max(2 * radius, hi - lo);
     surfaceZ = hi * factor;
     focusZ = ((lo + hi) * factor) / 2;
-    floor = lo * factor - 2;
+    floor = planes.length ? planes[0].position_mm[2] * factor : lo * factor - 2;
     instances[2] = floor - 2;
   }
   let floor = 0;

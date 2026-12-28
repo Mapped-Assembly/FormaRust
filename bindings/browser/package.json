@@ -21,7 +21,6 @@
     "index.js",
     "integration-state.js",
     "worker.js",
-    "locator-experiment.js",
     "pkg",
     "test-fixtures",
     "index.d.ts"

@@ -21,7 +21,6 @@ sha2 = "0.10"
 uuid = { version = "1.29.3", features = ["v4"] }
 
 [features]
-locator-experiment = ["forma-core/locator-experiment", "mujoco"]
 compat-tests = []
 mujoco = ["dep:base64", "dep:png"]
 

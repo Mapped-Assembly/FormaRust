@@ -37,11 +37,14 @@ def compare(a: Any, b: Any, path: str = "$") -> None:
 
 def replay(binary: Path, fixture: Path, session: dict[str, Any], *,
            certificate: Path | None = None,
+           checkpoint: Path | None = None,
            after_replay: Callable[[Callable], None] | None = None) -> dict[str, Any]:
     """Replay the ordered canonical protocol and compare every result."""
     commands = 0
     launch = [str(binary.resolve()), "interactive", str(fixture / "machine-package.json"),
               str(fixture / "observation.json")]
+    if checkpoint is not None:
+        launch.extend(["--save-live", str(checkpoint)])
     if certificate is not None:
         launch.extend(["--tool-certificate", str(certificate)])
     if "vision" in session["trace"]:

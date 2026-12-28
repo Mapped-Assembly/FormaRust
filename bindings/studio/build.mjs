@@ -37,7 +37,6 @@ async function bundle(file) {
     plugins: [plugin],
     define: {
       'import.meta.url': 'location.href',
-      LOCATOR_EXPERIMENT: JSON.stringify(process.env.FORMA_LOCATOR_EXPERIMENT === '1'),
     },
     minify: true,
     external: ['node:*', 'module'],

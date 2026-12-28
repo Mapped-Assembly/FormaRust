@@ -1,10 +1,11 @@
 {
+  "profile": "interactive-cartesian/1",
   "simulation_only": true,
   "engine": "MuJoCo 4.1.0",
   "timestep_s": 0.002,
   "host_order": [
     "native",
-    "offline Studio worker",
+    "offline Studio file picker",
     "fresh native"
   ],
   "comparison": "Exact IDs, receipts, ticks and return vector. Measurements abs 1e-8 / rel 1e-9.",
@@ -38,10 +39,16 @@
         "experiment-7"
       ],
       "verified_return": true,
+      "contact_pair_counts": [
+        8,
+        9
+      ],
+      "paused_roundtrip": true,
+      "prior_request_conflict_rejected": true,
       "hold_samples": 30,
       "states_sha256": {
-        "handoff.json": "76f880816425651000e11706ff596a16a2d861aea6570e3f4f7a8c5047532e53",
-        "studio.json": "0139ab4721d5a9ac1f0056c1077b6bce94c59afa429656432aa96b6b51088473"
+        "native.forma.zip": "b6aefe82824f4627fbdad8dc8b8ecf02a13973e097887dbd032927db299ebe61",
+        "studio.forma.zip": "d40dc1d12188d816785d5767a1b1c55ffa08a845521f7ccffae73a4aec7fdcbe"
       },
       "native_conforming": 2,
       "control_trace_sha256": "277e341c4d09a53979ca9fbe749bdf7058602103a15a3134b0e129f8a1b4ec5d",
@@ -94,10 +101,16 @@
         "experiment-26"
       ],
       "verified_return": true,
+      "contact_pair_counts": [
+        6,
+        7
+      ],
+      "paused_roundtrip": true,
+      "prior_request_conflict_rejected": true,
       "hold_samples": 30,
       "states_sha256": {
-        "handoff.json": "0756324bc3b9ff2d8483700fdbbdee6dbec52c438eca6d6653686548c7116dd5",
-        "studio.json": "663276cb387efa05a7e3a7b12069ca94d410995dcf81489c5c25acdb51e85a75"
+        "native.forma.zip": "3a44ae80cddae378f22df025c4a26db4f58f48ebb1f3e9969e753d89bc0c64d1",
+        "studio.forma.zip": "922ca903a5b9dded0699b1ded2b2f591d6741201c1cf4046289445ede709cd65"
       },
       "native_conforming": 0,
       "control_trace_sha256": "cf94b44aa6a3840183e38333255a742768443c960d9690fc321bfdd7f33f8454",
@@ -163,10 +176,16 @@
         "experiment-44"
       ],
       "verified_return": true,
+      "contact_pair_counts": [
+        7,
+        8
+      ],
+      "paused_roundtrip": true,
+      "prior_request_conflict_rejected": true,
       "hold_samples": 30,
       "states_sha256": {
-        "handoff.json": "4750e5f1c7be78d6a36a21fd1185187e086a32a331a4cca3e597a113b163db8e",
-        "studio.json": "c3b9f02f8ea808e1e200aa6507fbc8bd058a1bdef077ed6f66116de580218e2d"
+        "native.forma.zip": "3f9a3eac9270021461cc80f278cb3f98b7b07219a3b96aa5157da86b81c56a2e",
+        "studio.forma.zip": "7f1cc1981c6b13545ded9c347149452d0cd1b8b6eb2855041ab2ddd2d060f750"
       },
       "native_conforming": 2,
       "control_trace_sha256": "0e2306cd246d20a0b1f3c03a7d80d6d8bf03fecd198cc00bddb86e1576d40e4b",

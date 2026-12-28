@@ -4,8 +4,6 @@ mod cycle;
 pub mod instance;
 pub mod live;
 mod live_credentials;
-#[cfg(feature = "locator-experiment")]
-mod locator;
 mod motion;
 pub mod stream;
 use crate::Error;

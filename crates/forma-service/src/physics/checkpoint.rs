@@ -58,11 +58,17 @@ pub(super) fn capture(
 }
 
 pub(super) fn integration(engine: &Engine) -> Result<Vec<f64>, Box<dyn std::error::Error>> {
+    // SAFETY: the engine owns this live data.
+    if unsafe { (*engine.data).ncon } != 0 {
+        return Err("Active contacts cannot be exported at this save point".into());
+    }
+    live_integration(engine)
+}
+
+// Live imports reconstruct all contacts and compare the complete solver state.
+pub(super) fn live_integration(engine: &Engine) -> Result<Vec<f64>, Box<dyn std::error::Error>> {
     // SAFETY: same live, exclusively held engine, mask and size for both calls.
     unsafe {
-        if (*engine.data).ncon != 0 {
-            return Err("Active contacts cannot be exported at this save point".into());
-        }
         let mask = mjtState_mjSTATE_INTEGRATION as i32;
         let mut values = vec![0.; mj_stateSize(engine.model, mask) as usize];
         mj_getState(engine.model, engine.data, values.as_mut_ptr(), mask);

@@ -77,13 +77,25 @@ factory and checks a rejected replacement during a two-step program.
 | `forma.scene-package/1` | Existing native `package export` and `package import` for authored scenes, pinned CAD and manufacturing attachments. No live tick. |
 | `forma.scene-package/2`, profile `interactive-position/1` | Native `live` and offline or service-backed Studio. MuJoCo 4.1.0 on both ends, complete integration mask 32767, one pinned MJCF and its declared assets, instance controls and measured position moves. |
 | `forma.scene-package/2`, profile `interactive-factory/1` | Same requirements plus a configuration-pinned finite factory project, its capacity and entity reservations, inventory ledger, receipts and outstanding orders. |
+| `forma.scene-package/2`, profile `interactive-cartesian/1` | Pinned Cartesian workcell between actions with the tool released. Native interactive sessions and offline Studio preserve measured moves, idle ticks and request IDs. |
 | Guided portable jobs | Continue using the existing guided job importer and dwell contract. |
 
 Each live profile preserves the authored scene inside the observation document.
-Both carry the declared local assets. Remote databases, active contacts,
-faulted or cancelled workcells and hardware controllers remain outside this profile. The verification budget
+Live saves include declared local assets and allow ongoing physical contacts.
+Both hosts replay the history and check the full solver state before accepting
+a save. Remote databases, held grasps, faulted or cancelled workcells and
+hardware controllers remain outside this contract. The verification budget
 is 100,000 integrated ticks and 256 actions. Use trusted inputs. The hashes
 check file integrity and do not authenticate the author.
+
+### Cartesian handoff
+
+Start `forma-service interactive PACKAGE.json OBSERVATION.json --save-live FILE.forma.zip`
+and send `{"op":"save_live"}` between actions. Choose the archive in Studio's
+live file picker, resume, use the Cartesian controls and save again.
+Use `forma-service live observe RETURN.forma.zip` to read the result and
+`forma-service live hold RETURN.forma.zip 1 NEXT.forma.zip` to advance a tick.
+See the [two-cycle spacer trial](golden-epic-locator.md#264-step-4--transfer-between-spacer-cycles).
 
 ### Credential exclusion and older files
 

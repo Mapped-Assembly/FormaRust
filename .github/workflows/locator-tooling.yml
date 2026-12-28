@@ -25,6 +25,13 @@ on:
       - 'scripts/register-locator.py'
       - 'scripts/produce-spacers.py'
       - 'scripts/compare-locator.py'
+      - 'scripts/spacer-handoff.py'
+      - 'scripts/portability/live_checkpoint.py'
+      - 'scripts/build-studio.sh'
+      - 'scripts/build-browser.sh'
+      - 'crates/forma-wasm/**'
+      - 'bindings/browser/**'
+      - 'bindings/studio/**'
   workflow_dispatch:
 permissions:
   contents: read
@@ -96,4 +103,43 @@ jobs:
         with:
           name: golden-epic-bridge
           path: /tmp/bridge/
+          retention-days: 14
+
+  spacer-handoff:
+    needs: tooling
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: '1.95.0'
+          targets: wasm32-unknown-unknown
+      - uses: ./.github/actions/native-service
+      - uses: actions/download-artifact@v4
+        with:
+          name: golden-epic-spacer-batch
+          path: /tmp/spacers
+      - uses: actions/download-artifact@v4
+        with:
+          name: golden-epic-locator-comparison
+          path: /tmp/locator-comparison
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build standard offline Studio
+        run: |
+          cargo install wasm-bindgen-cli --version 0.2.108 --locked
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+          bash scripts/build-studio.sh target/forma-studio.html
+      - name: Compare contact-loaded .forma.zip handoffs to uninterrupted controls
+        run: |
+          python scripts/spacer-handoff.py target/release/forma-service target/forma-studio.html \
+            /tmp/spacers/verification /tmp/locator-comparison /tmp/spacer-handoff
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: spacer-live-checkpoints
+          path: /tmp/spacer-handoff/
           retention-days: 14

@@ -22,7 +22,7 @@ async function readCell(list) {
   for (const name of ['configuration.json','machine-package.json','observation.json'])
     await read(name, 8 * 1024 * 1024);
   const config = JSON.parse(new TextDecoder().decode(files.get('configuration.json')));
-  if (!config.instance_controls) throw Error('No instance controls in this package.');
+  if (!config.instance_controls && !config.cartesian) throw Error('No supported controls in this package.');
   for (const {path} of config.artifacts) {
     if (files.has(path)) throw Error('Duplicate workcell file ' + path);
     await read(path, 128 * 1024 * 1024);
@@ -84,7 +84,9 @@ export function mountAgents(load, stage, propose, editCopy) {
     $('liveStep').disabled = $('liveResume').disabled = busy;
     if (state) $('liveTick').textContent = (frozen ? 'Paused · ' : '') + 'Tick ' + state.tick;
     const idle = !frozen && state?.status === 'waiting_for_action' && !state.error && !busy;
-    attach.hidden = !!active;
+    $('toolPanel').hidden = !runtime?.cartesian;
+    $('toolPanel').disabled = !idle;
+    attach.hidden = !!active || !!runtime?.cartesian;
     attach.disabled = !idle || !selected;
     $('agentForm').hidden = !active;
     const ready = idle && !!active && !thinking && !pending;
@@ -170,7 +172,7 @@ export function mountAgents(load, stage, propose, editCopy) {
       if (snap.error) status.textContent = snap.error;
       for (const line of $('liveReceipts').children) {
         const record = snap.requests.find(r => r.request_id === line.dataset.request);
-        if (record) line.textContent = record.target.instance_id + ' · ' + record.action_id + ' · ' + record.status;
+        if (record) line.textContent = (record.target?.instance_id ?? runtime.cartesian?.site) + ' · ' + record.action_id + ' · ' + record.status;
       }
       const receipt = pending && snap.requests?.find(r => r.request_id === pending.id);
       if (receipt && receipt.status !== 'accepted') {
@@ -241,7 +243,7 @@ export function mountAgents(load, stage, propose, editCopy) {
       }
       candidate = await load(files);
       ({instances} = await candidate.agent({op:'discover'}));
-      if (!instances.length) throw Error('No authorized position controls in this workcell.');
+      if (!instances.length && !candidate.cartesian) throw Error('No authorized position controls in this workcell.');
       staged = stage(candidate, candidate.axes);
       if (old) {
         await recovery({write:{previous:backup, current:files}, validate:staged.validate});
@@ -282,9 +284,15 @@ export function mountAgents(load, stage, propose, editCopy) {
       button.onclick = () => select(copy,button);
       $('parts').append(button);
     }
-    $('cellName').textContent = instances[0].scene_id + ' · Revision ' + instances[0].scene_revision;
+    const info = runtime.cartesian || instances[0];
+    $('cellName').textContent = info.scene_id + ' · Revision ' + info.scene_revision;
+    if (runtime.cartesian) {
+      for (const id of ['toolX','toolY','toolZ','toolId']) $(id).value = '';
+      $('toolReading').textContent = '';
+    }
     if (runtime.snapshot().frozen) {
-      status.textContent = 'Checkpoint paused. Resume to continue this simulation. Start a fresh session for new goals.';
+      status.textContent = runtime.cartesian ? 'Checkpoint paused. Resume to use the simulated tool.' :
+        'Checkpoint paused. Resume to continue this simulation. Start a fresh session for new goals.';
       if (savedProgram?.steps.length) status.textContent += ' ' + savedProgram.steps.length +
         ' remaining steps for ' + savedProgram.instance + ' await review.';
       for (const request of runtime.snapshot().requests) {
@@ -292,7 +300,8 @@ export function mountAgents(load, stage, propose, editCopy) {
         line.dataset.request = request.request_id;
         $('liveReceipts').append(line);
       }
-    } else status.textContent = 'Select a machine to start a local position agent.';
+    } else status.textContent = runtime.cartesian ? 'Ready for a simulated tool move.' :
+      'Select a machine to start a local position agent.';
     controls();
     if (!old) frame();
   }
@@ -316,6 +325,7 @@ export function mountAgents(load, stage, propose, editCopy) {
         status.textContent = 'Paused at tick ' + snap.tick + '. Check the download before closing.';
       } else {
         status.textContent = snap.frozen ? 'Paused at tick ' + snap.tick :
+          runtime.cartesian ? 'Ready for a simulated tool move.' :
           'Simulation resumed. Select a machine to start a new session when idle.';
       }
     } catch (error) {
@@ -332,6 +342,28 @@ export function mountAgents(load, stage, propose, editCopy) {
     status.textContent = 'Run cancelled. Reopen a checkpoint to continue from its saved tick.';
   };
   $('liveResume').onclick = () => checkpoint('resume');
+
+  async function tool(op) {
+    if (busy || !runtime?.cartesian || runtime.snapshot().frozen) return;
+    const point = ['toolX','toolY','toolZ'].map(id=>$(id).valueAsNumber);
+    if (op==='move' && !point.every(Number.isFinite)) {
+      status.textContent = 'Enter all three scene coordinates.';
+      return;
+    }
+    busy = true;
+    controls();
+    try {
+      const {receipt,observation} = await runtime.moveTool({op,point,
+        id:$('toolId').value.trim() || crypto.randomUUID(),samples:$('toolSamples').valueAsNumber,
+        revision:runtime.snapshot().runtime_revision});
+      $('toolReading').textContent = 'Measured XYZ · ' + observation.tcp_scene_m.map(x=>x.toFixed(6)).join(', ');
+      status.textContent = receipt ? receipt.request_id + ' · ' + receipt.status : 'Hold completed.';
+      if (receipt) $('toolId').value = '';
+    } catch (error) { status.textContent = error.message; }
+    finally { busy=false; controls(); }
+  }
+  $('toolMove').onclick=()=>tool('move');
+  $('toolHold').onclick=()=>tool('hold');
 
   attach.onclick = () => {
     if (!selected || active) return;

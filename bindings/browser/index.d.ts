@@ -97,8 +97,14 @@ export function openRuntime(files:Map<string,Uint8Array>,packagePath?:string,tas
  /** Copied engine integration state for trusted host diagnostics, not agent authority. */
  integrationState():{spec:number;values:number[]}|null;
 }>;
+export type CartesianCommand = {op:'observe'} |
+ {op:'hold'; revision:number; samples:number} |
+ {op:'move'; revision:number; id:string; point:[number,number,number]};
 /** Execute in a browser worker, independent of viewport frame rate. */
-export function openWorkerRuntime(files:Map<string,Uint8Array>|Uint8Array,packagePath:string,taskPath:string|null,embedded?:{workerUrl:string;forma:Uint8Array;mujoco:Uint8Array}):Promise<RuntimeHandle & {checkpoint(op:'save',steps?:AgentPosition[]):Promise<Uint8Array>;checkpoint(op:'step'|'resume'):Promise<void>;agent(command:AgentCommand):Promise<Record<string,unknown>>}>;
+export function openWorkerRuntime(files:Map<string,Uint8Array>|Uint8Array,packagePath:string,taskPath:string|null,embedded?:{workerUrl:string;forma:Uint8Array;mujoco:Uint8Array}):Promise<RuntimeHandle & {
+ cartesian:{scene_id:string;scene_revision:number;site:string;timestep:number}|null;
+ moveTool(request:CartesianCommand):Promise<Record<string,unknown>>;
+ checkpoint(op:'save',steps?:AgentPosition[]):Promise<Uint8Array>;checkpoint(op:'step'|'resume'):Promise<void>;agent(command:AgentCommand):Promise<Record<string,unknown>>}>;
 /** Bind the existing core editor; all commits and history remain in Rust. */
 export function openScene(document:unknown,id:string):Promise<Scene>;
 
