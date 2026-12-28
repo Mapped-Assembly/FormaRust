@@ -174,6 +174,7 @@ impl Execution {
             }
         };
         let session = Interactive {
+            stock: super::stock::Stock::bind(config, &observation)?,
             production: None,
             agents: Default::default(),
             epoch: request.identity.epoch.clone(),

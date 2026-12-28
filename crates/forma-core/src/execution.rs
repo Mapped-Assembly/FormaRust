@@ -5,6 +5,7 @@ pub mod instance;
 pub mod live;
 mod live_credentials;
 mod motion;
+mod stock;
 pub mod stream;
 use crate::Error;
 pub use checkpoint::DwellCheckpoint;
@@ -428,6 +429,7 @@ pub struct Execution {
 }
 #[derive(Clone)]
 struct Interactive {
+    stock: Option<stock::Stock>,
     production: Option<crate::factory::live::Live>,
     agents: instance::Agents,
     target: Option<Value>,
@@ -635,6 +637,7 @@ impl Execution {
         allowed_actions: std::collections::BTreeSet<String>,
     ) -> Result<Self, Error> {
         let session = Interactive {
+            stock: None,
             production: None,
             agents: Default::default(),
             target: None,
@@ -656,6 +659,9 @@ impl Execution {
         initial: Feedback,
         session: Interactive,
     ) -> Result<Self, Error> {
+        if config.get("stock_pulls").is_some() != session.stock.is_some() {
+            return Err(fail("Pull stations require scoped observation"));
+        }
         if config.get("instance_controls").is_some() != session.target.is_some() {
             return Err(fail("Explicit instance selection required"));
         }
@@ -1034,6 +1040,7 @@ impl Execution {
             motion: self.motion.clone(),
             cycle: self.cycle.clone(),
             interactive: Some(Interactive {
+                stock: session.stock.clone(),
                 production: session.production.clone(),
                 agents: Default::default(),
                 target: session.target.clone(),
@@ -1265,6 +1272,15 @@ impl Execution {
         }) {
             return Err(fail("Action targets unauthorized axis"));
         }
+        let pending = if let Some(stock) = &session.stock {
+            stock.stage(
+                &request,
+                &action.1,
+                (self.feedback.time_s / self.timestep).round() as u64,
+            )?
+        } else {
+            None
+        };
         self.actions = vec![action];
         self.current = 0;
         self.error = None;
@@ -1273,6 +1289,9 @@ impl Execution {
         self.begin();
         self.status = "running".into();
         let session = self.interactive.as_mut().expect("interactive session");
+        if let Some(stock) = &mut session.stock {
+            stock.pending = pending;
+        }
         session.revision += 1;
         let mut receipt = json!({"request_id":request.request_id,"action_id":request.action_id,
             "status":"accepted","runtime_revision":session.revision,"time_s":self.feedback.time_s});
@@ -1301,6 +1320,9 @@ impl Execution {
     fn finish_request(&mut self, status: &str, message: Option<String>) {
         if let Some(session) = self.interactive.as_mut() {
             if let Some(id) = session.active.take() {
+                if let Some(stock) = &mut session.stock {
+                    stock.finish(status == "completed");
+                }
                 if let Some((request, receipt)) = session.requests.get_mut(&id) {
                     let accepted_target = receipt.get("target").cloned();
                     *receipt = json!({"request_id":id,"action_id":request.action_id,
@@ -2444,6 +2466,9 @@ impl Execution {
         if let Some(session) = &self.interactive {
             if let Some(factory) = &session.production {
                 report["factory"] = factory.snapshot();
+            }
+            if let Some(stock) = &session.stock {
+                report["stock"] = stock.snapshot();
             }
             report["epoch"] = json!(session.epoch);
             report["runtime_revision"] = json!(session.revision);

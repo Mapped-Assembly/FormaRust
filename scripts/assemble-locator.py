@@ -193,7 +193,11 @@ def prepare(root: Path, source: Path, load: Json | None = None, batch: Json | No
         if batch:
             tendons = xml.find("tendon")
             assert tendons is not None
+            # Pin the gantry pull stations in joint millimetres before hashing.
+            config["stock_pulls"] = {}
             for name, line in batch["stock"].items():
+                x, y, z = line["pull_tcp_scene_m"]
+                config["stock_pulls"][name] = {"u": x * 1000, "v": -z * 1000, "w": y * 1000}
                 origin = list(center)
                 origin[1] += line["offset_y_m"]
                 part = ET.SubElement(world, "body", name=name, pos=xyz(origin))

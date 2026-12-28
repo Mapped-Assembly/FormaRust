@@ -49,6 +49,8 @@ pub struct Cursor {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     factory: Option<Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    stock: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     world_sha256: Option<String>,
 }
 
@@ -380,6 +382,7 @@ impl Execution {
                 "interactive-position/1"
             }
             .into(),
+            stock: session.stock.as_ref().map(|s| s.snapshot()),
             factory: session.production.as_ref().map(|f| f.snapshot()),
             engine: "4.1.0".into(),
             spec: 32767,
@@ -493,6 +496,15 @@ impl Execution {
             .as_ref()
             .and_then(|s| s.production.as_ref())
             .map(|f| f.snapshot());
+        if self
+            .interactive
+            .as_ref()
+            .and_then(|s| s.stock.as_ref())
+            .map(|s| s.snapshot())
+            != cursor.stock
+        {
+            return Err(fail("Stock differs from verified pull history"));
+        }
         if restored != cursor.factory {
             return Err(fail("Factory state differs from verified workcell history"));
         }

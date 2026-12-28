@@ -97,6 +97,17 @@ Use `forma-service live observe RETURN.forma.zip` to read the result and
 `forma-service live hold RETURN.forma.zip 1 NEXT.forma.zip` to advance a tick.
 See the [two-cycle spacer trial](golden-epic-locator.md#264-step-4--transfer-between-spacer-cycles).
 
+For preloaded Cartesian stock, the pinned `stock_pulls` configuration maps
+each observed blank ID to a target in linear joint millimetres. All stations
+use the same axes and their ±0.5 mm target windows must be disjoint. The
+scheduler checks the resolved move target before dispatch. It stages a
+one-piece ledger transformation at the request tick and publishes it on
+completion. Cancellation, timeout and faults discard the staged change.
+The new entity preserves the blank material and links to the pull request.
+This accounts for commands to declared stations within one simulated run.
+Passing through a station does not trigger a pull. Older archives without
+a station declaration have no inferred inventory.
+
 ### Credential exclusion and older files
 
 The live reader and writer reject credential fields in the three workcell
@@ -167,6 +178,7 @@ The original four-input format with only `model.xml` remains byte compatible.
 | `tick`, `revision`, `timestep`, `remainder` | Integrated steps, runtime revision, seconds per step and fractional clock carry. Accepting a command increments the revision without integrating a tick. |
 | `moves` | Ordered requests with per-move instance, outcome, receipt time and terminal axis readings. Historical agent request IDs use their original dispatch revision. |
 | `elapsed`, `satisfied`, `controls`, `integration` | Action clock, dwell entry time, actuator goals and the complete solver vector including velocities and warm start |
+| `stock` | Required when the Cartesian configuration declares pull stations. The opening pieces, committed events and active inventory must match independent replay. |
 | `factory` | Required for the factory profile. Includes the inclusive tick, opening lots, accepted lifecycle events, per-entity inventory, balances, resource capacities, locks, held resources, running and pending job IDs, gate completion ticks and in-flight job ID. |
 | `remaining` | Up to 31 unissued numeric waypoints bound to the last move's machine |
 

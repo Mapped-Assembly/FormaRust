@@ -10,10 +10,10 @@
   ],
   "comparison": "Exact IDs, receipts, ticks and return vector. Measurements abs 1e-8 / rel 1e-9.",
   "inputs": {
-    "configuration.json": "a0945cdf52dc7523bc7dfa6c9b22e70adc2a8e89e175f00cd62bb07942b3fa23",
-    "machine-package.json": "b8d8398c04619de47387aca401ff3a872cf6a2b1bfb5cec33cb098f8784770a0",
+    "configuration.json": "29ed19d4c6453b4e145625ab6e07f8b7c06a45446b96347004b9a6ed2b5b9068",
+    "machine-package.json": "8da4da2d313533036722a9c08771e9ccc460544e3119dd5379c18390299c1588",
     "model.xml": "1c14dd1ae519989745275aa5e0689cc48805a4d174c4995b5863a8c4d24891ad",
-    "observation.json": "65fc75b6cf561775d43950e2bdb90a039e0046de36e33628f4143674da2a4582"
+    "observation.json": "bf63460aa4719b2efa3e134b2d8fe3159908830fe9eff5049e4ec94503413cb1"
   },
   "max_x_error_m": 0.0022,
   "outcome": "removal_prevented_batch_completion",
@@ -22,7 +22,7 @@
       "chromium": "158.0.8127.0",
       "batch": {
         "arm": "present",
-        "verification_sha256": "3c5e626c672ade3e278c655621ead22d5cdc1eeba039ffccfb6e0f444f3abcf6",
+        "verification_sha256": "313f0c9bb7bf8544eaaed3a9526129febec8589a1ca10ec7dea2e6e919af7e9b",
         "stock": {
           "spacer-A": "8b9a0de7657908dd8c6be5fe79087240bc0b8308c015c3e98bf2a29a7c8921ea",
           "spacer-B": "0e149195603d8cd1cb8d72ca687ba402d3f19884ff6ddad116522c598ba51a21"
@@ -30,6 +30,21 @@
         "consumed": {
           "spacer-A": "experiment-2",
           "spacer-B": "experiment-5"
+        },
+        "rejected_repull": {
+          "request_id": "repull-spacer-A",
+          "blank": "spacer-A",
+          "code": "LOCATION",
+          "tick": 27470,
+          "revision": 27492,
+          "active": [
+            "pulled-experiment-2",
+            "spacer-B"
+          ],
+          "request_count": 22,
+          "snapshot_unchanged": true,
+          "inventory_sha256": "a715b458e00bb4c733bbc368e1c66f514804ce93193332cb413cfb96fd254949",
+          "receipts_sha256": "1815c41a6a805ceae391bffae3d49169bc650df92a2447104b368028d6cc7ea1"
         }
       },
       "requests": [
@@ -47,11 +62,11 @@
       "prior_request_conflict_rejected": true,
       "hold_samples": 30,
       "states_sha256": {
-        "native.forma.zip": "b6aefe82824f4627fbdad8dc8b8ecf02a13973e097887dbd032927db299ebe61",
-        "studio.forma.zip": "d40dc1d12188d816785d5767a1b1c55ffa08a845521f7ccffae73a4aec7fdcbe"
+        "native.forma.zip": "9e17ae242f77e6b1bd90d5f15fed4ab8527846f81d7ecdfedd6d29b84f4af8b7",
+        "studio.forma.zip": "2d5accb568e00a670f8ddca3af0c9d7367d11877ee318b8a84df0ef0e2f42e66"
       },
       "native_conforming": 2,
-      "control_trace_sha256": "277e341c4d09a53979ca9fbe749bdf7058602103a15a3134b0e129f8a1b4ec5d",
+      "control_trace_sha256": "255e4c89ce78e18ed1d1951cc3370aa40daba5cd0cf525039c047bfbef76c094",
       "handoff_conforming": 2,
       "ticks": [
         27470,
@@ -84,7 +99,7 @@
       "chromium": "158.0.8127.0",
       "batch": {
         "arm": "removed",
-        "verification_sha256": "3c5e626c672ade3e278c655621ead22d5cdc1eeba039ffccfb6e0f444f3abcf6",
+        "verification_sha256": "313f0c9bb7bf8544eaaed3a9526129febec8589a1ca10ec7dea2e6e919af7e9b",
         "stock": {
           "spacer-A": "8b9a0de7657908dd8c6be5fe79087240bc0b8308c015c3e98bf2a29a7c8921ea",
           "spacer-B": "0e149195603d8cd1cb8d72ca687ba402d3f19884ff6ddad116522c598ba51a21"
@@ -92,6 +107,21 @@
         "consumed": {
           "spacer-A": "experiment-21",
           "spacer-B": "experiment-24"
+        },
+        "rejected_repull": {
+          "request_id": "repull-spacer-A",
+          "blank": "spacer-A",
+          "code": "LOCATION",
+          "tick": 47219,
+          "revision": 47258,
+          "active": [
+            "pulled-experiment-21",
+            "spacer-B"
+          ],
+          "request_count": 39,
+          "snapshot_unchanged": true,
+          "inventory_sha256": "97ee257295ed3737481d073d7ffeb9f051eaec49afc6559934c01e9842e557c0",
+          "receipts_sha256": "433122a10eb969c81a206d5c62ac3dcc7d08cfcb6434da8001b97e21a977feeb"
         }
       },
       "requests": [
@@ -109,11 +139,11 @@
       "prior_request_conflict_rejected": true,
       "hold_samples": 30,
       "states_sha256": {
-        "native.forma.zip": "3a44ae80cddae378f22df025c4a26db4f58f48ebb1f3e9969e753d89bc0c64d1",
-        "studio.forma.zip": "922ca903a5b9dded0699b1ded2b2f591d6741201c1cf4046289445ede709cd65"
+        "native.forma.zip": "5544aed0ab4c89e5aca476708cf6d672440460f34a161202ae49ee1b6cce9566",
+        "studio.forma.zip": "ad380496d248cebd56fde705454a916e2daac590b103291be6f4da0c5e259b52"
       },
       "native_conforming": 0,
-      "control_trace_sha256": "cf94b44aa6a3840183e38333255a742768443c960d9690fc321bfdd7f33f8454",
+      "control_trace_sha256": "783de436f8b20c2a370931a9327b4f965b00ec72338de4034d12dbbe20c1fc6a",
       "handoff_conforming": 0,
       "ticks": [
         47219,
@@ -159,7 +189,7 @@
       "chromium": "158.0.8127.0",
       "batch": {
         "arm": "restored",
-        "verification_sha256": "3c5e626c672ade3e278c655621ead22d5cdc1eeba039ffccfb6e0f444f3abcf6",
+        "verification_sha256": "313f0c9bb7bf8544eaaed3a9526129febec8589a1ca10ec7dea2e6e919af7e9b",
         "stock": {
           "spacer-A": "8b9a0de7657908dd8c6be5fe79087240bc0b8308c015c3e98bf2a29a7c8921ea",
           "spacer-B": "0e149195603d8cd1cb8d72ca687ba402d3f19884ff6ddad116522c598ba51a21"
@@ -167,6 +197,21 @@
         "consumed": {
           "spacer-A": "experiment-39",
           "spacer-B": "experiment-42"
+        },
+        "rejected_repull": {
+          "request_id": "repull-spacer-A",
+          "blank": "spacer-A",
+          "code": "LOCATION",
+          "tick": 64153,
+          "revision": 64208,
+          "active": [
+            "pulled-experiment-39",
+            "spacer-B"
+          ],
+          "request_count": 55,
+          "snapshot_unchanged": true,
+          "inventory_sha256": "b570ff5af9dc8d80393304621dd50f6ada38475ee0c6e6f6d161adc2bfa0d249",
+          "receipts_sha256": "de282aaea78eed7956ec78a0d1133fa43393de4dcaf6c1afe9c398d91813640c"
         }
       },
       "requests": [
@@ -184,11 +229,11 @@
       "prior_request_conflict_rejected": true,
       "hold_samples": 30,
       "states_sha256": {
-        "native.forma.zip": "3f9a3eac9270021461cc80f278cb3f98b7b07219a3b96aa5157da86b81c56a2e",
-        "studio.forma.zip": "7f1cc1981c6b13545ded9c347149452d0cd1b8b6eb2855041ab2ddd2d060f750"
+        "native.forma.zip": "c87d7d6066491f37011ae807bec2b96fe1c9ff30a607e3fdac864c749825a449",
+        "studio.forma.zip": "11bec3f9d736a4119f024382aea220567eee6cfa31d91dba777357297c6df190"
       },
       "native_conforming": 2,
-      "control_trace_sha256": "0e2306cd246d20a0b1f3c03a7d80d6d8bf03fecd198cc00bddb86e1576d40e4b",
+      "control_trace_sha256": "eb729c2570802ea0899afd0c371db57701f790c8422d19bc045137d644d4e37f",
       "handoff_conforming": 2,
       "ticks": [
         64153,
