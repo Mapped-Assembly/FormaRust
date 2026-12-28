@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from playwright.sync_api import Browser, Page, sync_playwright
+from playwright.sync_api import Browser, BrowserContext, Page, sync_playwright
 
 from instance_motion import SERVICE, digest, encode
 from studio_sessions import inspect_worker, write_cells
@@ -208,14 +208,124 @@ def invalid_cases(page: Page, source: Path) -> list[str]:
     return names
 
 
-def fresh_studio(browser: Browser, url: str, errors: list[str]) -> Page:
-    """Open a new offline context without local storage or a surviving worker."""
-    page = browser.new_page(offline=True)
+def fresh_studio(browser: Browser | BrowserContext, url: str, errors: list[str]) -> Page:
+    """Open an offline tab without a surviving worker, optionally retaining browser storage."""
+    page = browser.new_page(offline=True) if isinstance(browser, Browser) else browser.new_page()
     page.on("pageerror", lambda error: errors.append(str(error)))
     inspect_worker(page)
     page.goto(url)
     page.click("#agentPanel summary")
     return page
+
+
+def native_imports(root: Path) -> None:
+    """Fail a real partial native write, retry and recover the previous generation."""
+    slot = root / "live-slot"
+    start, other = root / "start.forma.zip", root / "plain.forma.zip"
+    before = native("import", start, slot)
+    assert before["tick"] == 173
+    native("import", root / "invalid.zip", slot, reject=True)
+    if os.name == "posix":
+        import resource
+
+        def limit_stage() -> None:
+            """Allow the temp file to start but prevent it reaching its full size."""
+            resource.setrlimit(resource.RLIMIT_FSIZE, (1024, 1024))
+
+        result = subprocess.run([str(SERVICE), "live", "import", str(other), str(slot)],
+                                capture_output=True, timeout=45, preexec_fn=limit_stage, restore_signals=False)
+        assert result.returncode != 0 and b"File too large" in result.stderr, result.stderr
+    assert native("inspect", slot) == before
+    follow = root / "slot-step.forma.zip"
+    native("resume", slot, 1, follow)
+    assert follow.read_bytes() == (root / "single.forma.zip").read_bytes()
+    assert native("import", other, slot)["factory"] is None
+    recovered = root / "slot-recovered.forma.zip"
+    native("recover", slot, recovered)
+    assert recovered.read_bytes() == start.read_bytes()
+    assert native("inspect", slot)["factory"] is None
+    # Even a damaged newest generation must leave the previous one accessible.
+    newest = max(slot.glob("*.forma.zip"))
+    newest.write_bytes(b"truncated")
+    native("inspect", slot, reject=True)
+    native("recover", slot, root / "damaged-recovery.forma.zip")
+    assert (root / "damaged-recovery.forma.zip").read_bytes() == start.read_bytes()
+    newest.write_bytes(other.read_bytes())
+
+
+def atomic_imports(browser: Browser, root: Path, url: str, errors: list[str]) -> None:
+    """Check rollback, staged viewer failure, an actual IDB abort and recovery across reload."""
+    start, other = root / "start.forma.zip", root / "plain.forma.zip"
+    bad = root / "invalid.zip"
+    bad.write_bytes(start.read_bytes()[:100])
+    native_imports(root)
+    context = browser.new_context(offline=True)
+    page = fresh_studio(context, url, errors)
+    open_archive(page, start)
+    page.evaluate("""() => {
+        window.originalView = document.getElementById('view');
+        const put = IDBObjectStore.prototype.put;
+        IDBObjectStore.prototype.put = function(value, key) {
+            const request = put.call(this, value, key);
+            if (window.failStorage && this.name === 'checkpoints' && key === 'previous') {
+                request.addEventListener('success', () => {
+                    window.didAbort = true;
+                    this.transaction.abort();
+                });
+            }
+            return request;
+        };
+        const context = HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext = function(...args) {
+            if (window.failGraphics && args[0] === 'webgl2') return null;
+            return context.apply(this, args);
+        };
+    }""")
+    for fault in ("bad", "failGraphics", "failStorage"):
+        page.evaluate("name => { window[name] = true; }", fault)
+        page.set_input_files("#replaceFile", bad if fault == "bad" else other)
+        page.locator("#replaceFile:enabled").wait_for(state="attached")
+        page.locator("#agentStatus").filter(has_text="World kept at tick 173").wait_for()
+        if fault == "failStorage":
+            assert page.evaluate("window.didAbort")
+        if fault == "failGraphics":
+            assert "WebGL" in page.inner_text("#agentStatus")
+        page.evaluate("name => { window[name] = false; }", fault)
+        assert page.evaluate("originalView === document.getElementById('view')")
+        assert page.locator("#factoryPanel").is_visible()
+        dest = root / (fault + ".forma.zip")
+        save(page, dest)
+        assert dest.read_bytes() == start.read_bytes()
+    # The aborted transaction must also preserve the durable world.
+    page.close()
+    page = fresh_studio(context, url, errors)
+    page.click("#recoverCurrent")
+    page.locator("#liveTick").filter(has_text="173").wait_for()
+    assert page.locator("#factoryPanel").is_visible()
+    page.evaluate("window.originalView = document.getElementById('view')")
+    page.click("#liveStep")
+    page.locator("#liveTick").filter(has_text="174").wait_for()
+    stepped = root / "rollback-step.forma.zip"
+    save(page, stepped)
+    assert stepped.read_bytes() == (root / "single.forma.zip").read_bytes()
+    page.set_input_files("#replaceFile", other)
+    page.locator("#liveTick").filter(has_text="173").wait_for()
+    assert page.locator("#factoryPanel").is_hidden() and page.locator("#worldPanel").is_hidden()
+    assert page.evaluate("originalView !== document.getElementById('view')")
+    page.close()
+    page = fresh_studio(context, url, errors)
+    page.click("#recoverCurrent")
+    page.locator("#liveTick").filter(has_text="173").wait_for()
+    assert page.locator("#factoryPanel").is_hidden()
+    page.click("#recoverPrevious")
+    page.locator("#liveTick").filter(has_text="174").wait_for()
+    assert page.locator("#factoryPanel").is_visible()
+    recovered = root / "recovered.forma.zip"
+    save(page, recovered)
+    assert recovered.read_bytes() == stepped.read_bytes()
+    assert not page.evaluate("async () => (await policy({op:'discover'})).result.active")
+    context.close()
+    bad.unlink()
 
 
 def verify(browser: Browser, root: Path, url: str, errors: list[str]) -> dict[str, Any]:
@@ -295,8 +405,18 @@ def verify(browser: Browser, root: Path, url: str, errors: list[str]) -> dict[st
         page.click("#addStep")
     page.click("#runProgram")
     page.locator("#state").filter(has_text="running").wait_for()
+    # Replace during motion, before any explicit save. The first frozen frame
+    # must survive the rejected worker, with the unissued waypoint still queued.
+    page.evaluate("""() => {
+        window.owner.addEventListener("message", ({data}) => {
+            if (data.snapshot?.frozen) window.boundary ??= data.snapshot.tick;
+        });
+    }""")
+    page.set_input_files("#replaceFile", {"name": "broken.zip", "mimeType": "application/zip", "buffer": b"broken"})
+    page.locator("#agentStatus").filter(has_text="World kept at tick").wait_for()
     mid = root / "program.forma.zip"
     program = save(page, mid)
+    assert program["tick"] == page.evaluate("window.boundary")
     assert program["moves"][-1]["status"] == "accepted"
     assert program["factory"]["in_flight"] == "wrap"
     assert program["factory"]["tick"] == program["tick"]
@@ -343,7 +463,9 @@ def verify(browser: Browser, root: Path, url: str, errors: list[str]) -> dict[st
     page.wait_for_selector('[data-instance="west"]')
     assert page.evaluate("snapshot.tick") == 0
     assert save(page, root / "fresh.forma.zip")["world_sha256"] == cursor(start)["world_sha256"]
-    return dict(world_files=sorted(payload), edited_width_mm=165, reopened=173, next_tick=174, dwell_tick=915, byte_identical=True, completed=expected["tick"], program_tick=program["tick"],
+    page.close()
+    atomic_imports(browser, root, url, errors)
+    return dict(rollback_tick=173, recovered_tick=174, world_files=sorted(payload), edited_width_mm=165, reopened=173, next_tick=174, dwell_tick=915, byte_identical=True, completed=expected["tick"], program_tick=program["tick"],
                 final_tick=result["tick"], receipts=len(result["receipts"]), operations=operations, balances=factory["balances"], rejected=rejected)
 
 

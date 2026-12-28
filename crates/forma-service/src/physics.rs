@@ -3,6 +3,7 @@ pub mod asset_slide;
 pub mod cad_machine;
 mod checkpoint;
 pub mod live;
+mod live_slot;
 mod portable;
 pub use portable::job;
 pub mod navigation;

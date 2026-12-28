@@ -1,4 +1,4 @@
-import {describe, journal, programEditor, showHistory, validGoal} from './agent-store.js';
+import {describe, journal, recovery, programEditor, showHistory, validGoal} from './agent-store.js';
 
 // Studio renders the active worker's decisions. Only the host chooses a binding.
 const $ = id => document.getElementById(id);
@@ -30,7 +30,7 @@ async function readCell(list) {
   return files;
 }
 
-export function mountAgents(load, activate, propose, editCopy) {
+export function mountAgents(load, stage, propose, editCopy) {
   const input = $('cellFiles'), archive = $('liveFile'), status = $('agentStatus'), attach = $('agentAttach'),
     send = $('agentSend'), stop = $('agentStop');
   let runtime, viewer, selected, active, busy = false, lastRevision, pending, thinking = false, fields = [];
@@ -73,6 +73,8 @@ export function mountAgents(load, activate, propose, editCopy) {
   function controls() {
     const state = runtime?.snapshot();
     const frozen = state?.frozen;
+    $('replaceFile').disabled = $('recoverPrevious').disabled = busy || thinking;
+    $('liveCancel').disabled = busy;
     $('worldEdit').disabled = !frozen || busy || thinking;
     $('liveSave').disabled = busy || thinking || !!state?.error ||
       !['running','waiting_for_action'].includes(state?.status);
@@ -201,65 +203,109 @@ export function mountAgents(load, activate, propose, editCopy) {
     if (!snap.error) requestAnimationFrame(frame);
   }
 
-  archive.onchange = input.onchange = async event => {
-    const picker = event.target;
-    if (!picker.files.length || runtime) return;
-    input.disabled = archive.disabled = true;
-    $('design').inert = $('library').inert = true;
-    status.textContent = 'Checking machine bindings…';
-    let candidate;
+  const current = $('recoverCurrent'), previous = $('recoverPrevious'), replace = $('replaceFile');
+  recovery().then(keys => {
+    if (!runtime && keys.includes('current')) current.hidden = false;
+    if (keys.includes('previous')) previous.hidden = false;
+  }).catch(() => {});
+
+  function remaining() {
+    return pending?.program?.steps ?? savedProgram?.steps ?? [];
+  }
+
+  async function openWorld(picker, key) {
+    if (busy || thinking || (picker && !picker.files.length)) return;
+    const old = runtime;
+    busy = true;
+    input.disabled = archive.disabled = current.disabled = previous.disabled = replace.disabled = true;
+    $('design').inert = $('library').inert = $('parts').inert = true;
+    if (old) controls();
+    status.textContent = 'Checking world…';
+    let candidate, staged, backup, instances, files;
     try {
-      if (picker === archive && archive.files[0].size > 256 * 1024 * 1024)
-        throw Error('Checkpoint exceeds 256 MiB.');
-      const files = picker === archive ? new Uint8Array(await archive.files[0].arrayBuffer()) :
-        await readCell(input.files);
-      candidate = await load(files);
-      const {instances} = await candidate.agent({op:'discover'});
-      if (!instances.length) throw Error('No authorized position controls in this workcell.');
-      viewer = activate(candidate, candidate.axes);
-      runtime = candidate;
-      worldFiles();
-      $('parts').replaceChildren();
-      for (const copy of instances) {
-        const button = document.createElement('button');
-        button.textContent = copy.instance_id + ' · ' + copy.axes.map(a => a.axis).join(', ');
-        button.dataset.instance = copy.instance_id;
-        button.setAttribute('aria-pressed','false');
-        button.onclick = () => select(copy,button);
-        $('parts').append(button);
+      if (old) {
+        // Stop the worker clock before any file, database or engine work.
+        await old.checkpoint('freeze');
+        backup = await old.checkpoint('save', remaining());
+        await recovery({write:{current:backup}});
       }
-      $('agentLoad').hidden = false;
-      $('cellPicker').hidden = true;
-      $('cellName').textContent = instances[0].scene_id + ' · Revision ' + instances[0].scene_revision;
-      if (picker === archive) {
-        status.textContent = 'Checkpoint paused. Resume to continue this simulation. Start a fresh session for new goals.';
-        savedProgram = runtime.pendingProgram;
-        if (savedProgram?.steps.length) status.textContent += ' ' + savedProgram.steps.length +
-          ' remaining steps for ' + savedProgram.instance + ' await review.';
-        const history = $('liveReceipts');
-        for (const request of runtime.snapshot().requests) {
-          const line = document.createElement('small');
-          line.dataset.request = request.request_id;
-          history.append(line);
-        }
-      } else status.textContent = 'Select a machine to start a local position agent.';
-      controls();
-      frame();
+      if (key) {
+        files = await recovery({read:key});
+        if (!(files instanceof Uint8Array)) throw Error('Recovery checkpoint unavailable.');
+      } else if (picker === input) {
+        files = await readCell(input.files);
+      } else {
+        const file = picker.files[0];
+        if (file.size > 256 * 1024 * 1024) throw Error('Checkpoint exceeds 256 MiB.');
+        files = new Uint8Array(await file.arrayBuffer());
+      }
+      candidate = await load(files);
+      ({instances} = await candidate.agent({op:'discover'}));
+      if (!instances.length) throw Error('No authorized position controls in this workcell.');
+      staged = stage(candidate, candidate.axes);
+      if (old) {
+        await recovery({write:{previous:backup, current:files}, validate:staged.validate});
+        previous.hidden = false;
+      }
+      viewer = staged.commit();
     } catch (e) {
+      staged?.discard();
       candidate?.dispose();
-      status.textContent = e.message;
-      picker.value = '';
-      input.disabled = archive.disabled = false;
-      $('design').inert = $('library').inert = false;
+      const state = old?.snapshot();
+      status.textContent = (state?.frozen ? 'World kept at tick ' + state.tick + '. ' : '') + (e.message || String(e));
+      if (!old) $('design').inert = $('library').inert = false;
+      return;
+    } finally {
+      if (picker) picker.value = '';
+      busy = false;
+      $('parts').inert = false;
+      input.disabled = archive.disabled = current.disabled = previous.disabled = replace.disabled = false;
+      if (old) controls();
     }
-  };
+
+    runtime = candidate;
+    old?.dispose();
+    active = selected = pending = lastRevision = factoryRevision = undefined;
+    fields = [];
+    savedProgram = runtime.pendingProgram;
+    for (const id of ['parts','agentHistory','agentArchive','liveReceipts','factoryDetails','agentAxes','worldAsset'])
+      $(id).replaceChildren();
+    for (const id of ['factoryPanel','historyPanel','worldPanel','cellPicker','recoverCurrent']) $(id).hidden = true;
+    $('agentLoad').hidden = false;
+    $('swapPanel').open = false;
+    worldFiles();
+    for (const copy of instances) {
+      const button = document.createElement('button');
+      button.textContent = copy.instance_id + ' · ' + copy.axes.map(a => a.axis).join(', ');
+      button.dataset.instance = copy.instance_id;
+      button.setAttribute('aria-pressed','false');
+      button.onclick = () => select(copy,button);
+      $('parts').append(button);
+    }
+    $('cellName').textContent = instances[0].scene_id + ' · Revision ' + instances[0].scene_revision;
+    if (runtime.snapshot().frozen) {
+      status.textContent = 'Checkpoint paused. Resume to continue this simulation. Start a fresh session for new goals.';
+      if (savedProgram?.steps.length) status.textContent += ' ' + savedProgram.steps.length +
+        ' remaining steps for ' + savedProgram.instance + ' await review.';
+      for (const request of runtime.snapshot().requests) {
+        const line = document.createElement('small');
+        line.dataset.request = request.request_id;
+        $('liveReceipts').append(line);
+      }
+    } else status.textContent = 'Select a machine to start a local position agent.';
+    controls();
+    if (!old) frame();
+  }
+  archive.onchange = input.onchange = replace.onchange = event => openWorld(event.target);
+  current.onclick = () => openWorld(null, 'current');
+  previous.onclick = () => openWorld(null, 'previous');
 
   async function checkpoint(op) {
     if (!runtime || busy || thinking) return;
     busy = true;
     controls();
     try {
-      const bytes = await runtime.checkpoint(op, pending?.program?.steps ?? savedProgram?.steps ?? []);
+      const bytes = await runtime.checkpoint(op, remaining());
       const snap = runtime.snapshot();
       if (op === 'save') {
         const link = document.createElement('a');

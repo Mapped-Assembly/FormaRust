@@ -146,3 +146,40 @@ export function programEditor(readGoal, play) {
     enable(value) { if (binding && enabled !== value) { enabled = value; render(); } },
   };
 }
+
+// One origin-local recovery slot. A request succeeding does not imply that the
+// transaction committed (in particular on quota failure).
+export async function recovery({read, write, validate} = {}) {
+  const db = await new Promise((resolve, reject) => {
+    const req = indexedDB.open('forma-live-v1', 1);
+    req.onupgradeneeded = () => req.result.createObjectStore('checkpoints');
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction('checkpoints', write ? 'readwrite' : 'readonly');
+      const store = tx.objectStore('checkpoints');
+      let request;
+      tx.oncomplete = () => resolve(request?.result);
+      tx.onabort = () => reject(tx.error || Error('Recovery storage transaction aborted'));
+      try {
+        if (!write) request = read ? store.get(read) : store.getAllKeys();
+        else {
+          let last;
+          for (const [key, bytes] of Object.entries(write)) last = store.put(bytes, key);
+          // The last success callback is still inside the abortable transaction.
+          if (validate) last.onsuccess = () => {
+            try { validate(); }
+            catch (error) { tx.abort(); reject(error); }
+          };
+        }
+      } catch (error) {
+        tx.abort();
+        reject(error);
+      }
+    });
+  } finally {
+    db.close();
+  }
+}

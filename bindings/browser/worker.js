@@ -85,7 +85,9 @@ self.onmessage = async ({data}) => {
       // The worker is the only clock owner. Freeze between complete ticks,
       // without a scheduler pause/start pair consuming two revisions.
       let result;
-      if (data.request.op === 'save') {
+      if (data.request.op === 'freeze') {
+        frozen = true;
+      } else if (data.request.op === 'save') {
         try {
           result = runtime.saveLive(data.request.steps);
           frozen = true;

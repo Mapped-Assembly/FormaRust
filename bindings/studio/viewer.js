@@ -339,12 +339,12 @@ export function makeViewer(canvas, datum, sections = null, part = false) {
     };
   }
   const lamp = camera(-0.64, 1.07, [0, 0, 100], 1940, 1940);
-  function draw() {
+  function draw(width = canvas.clientWidth, viewHeight = canvas.clientHeight) {
     if (!frame || !dirty || !model) return;
     dirty = false;
-    const ratio = Math.min(devicePixelRatio, 1.75, 1700 / canvas.clientWidth);
-    const W = Math.max(1, Math.round(canvas.clientWidth * ratio)),
-      H = Math.max(1, Math.round(canvas.clientHeight * ratio));
+    const ratio = Math.min(devicePixelRatio, 1.75, 1700 / width);
+    const W = Math.max(1, Math.round(width * ratio)),
+      H = Math.max(1, Math.round(viewHeight * ratio));
     if (canvas.width !== W || canvas.height !== H) {
       canvas.width = W;
       canvas.height = H;
@@ -392,7 +392,7 @@ export function makeViewer(canvas, datum, sections = null, part = false) {
       drawsPerPass:batches.length, passes:2};
     gl.bindBuffer(gl.ARRAY_BUFFER, inst);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, instances);
-    const worldPerPx = span / canvas.clientWidth;
+    const worldPerPx = span / width;
     const A = Math.cos(az),
       B = Math.sin(az),
       C = Math.cos(el),
@@ -466,10 +466,18 @@ export function makeViewer(canvas, datum, sections = null, part = false) {
     e.preventDefault();
     scale(Math.exp(-e.deltaY * 0.001));
   };
-  new ResizeObserver(() => (dirty = true)).observe(canvas);
+  const observer = new ResizeObserver(() => (dirty = true));
+  observer.observe(canvas);
   return {
     build,
     draw,
+    dispose() {
+      observer.disconnect();
+      gl.getExtension('WEBGL_lose_context')?.loseContext();
+    },
+    check() {
+      if (gl.isContextLost() || gl.getError() !== gl.NO_ERROR) throw Error('Unable to stage world graphics.');
+    },
     stats: () => stats && {...stats},
     scale,
     frame: (f) => {

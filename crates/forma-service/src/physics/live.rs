@@ -1,4 +1,5 @@
-//! Explicit native simulation continuation. Only verified inputs enter the MuJoCo VFS. Existing files are never replaced.
+//! Explicit native simulation continuation. Only verified inputs enter the MuJoCo VFS. Standalone exports never overwrite an existing file.
+use super::live_slot::Slot;
 use super::*;
 use forma_core::{
     archive,
@@ -12,7 +13,7 @@ use std::{
     io::{Read, Write},
 };
 
-fn read(path: &Path, limit: usize) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+pub(super) fn read(path: &Path, limit: usize) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
     let mut bytes = Vec::new();
     fs::File::open(path)?
         .take(limit as u64 + 1)
@@ -24,11 +25,13 @@ fn read(path: &Path, limit: usize) -> Result<Vec<u8>, Box<dyn std::error::Error>
 }
 
 pub fn cli(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
-    const USAGE:&str="live inspect SAVE | live resume|next SAVE TICKS NEW_SAVE | live move FOLDER_OR_SAVE INSTANCE POSITION_JSON TICKS NEW_SAVE";
+    const USAGE:&str="live import SAVE SLOT | live recover SLOT NEW_SAVE | live inspect SAVE_OR_SLOT | live resume|next SAVE TICKS NEW_SAVE | live move FOLDER_OR_SAVE INSTANCE POSITION_JSON TICKS NEW_SAVE";
     let [op, input, rest @ ..] = args else {
         return Err(USAGE.into());
     };
     let (mut goal, steps, output) = match (op.as_str(), rest) {
+        ("import", [_]) => (None, 0, None),
+        ("recover", [out]) => (None, 0, Some(out)),
         ("inspect", []) => (None, 0, None),
         ("resume" | "next", [steps, out]) => (None, steps.parse::<u64>()?, Some(out)),
         ("move", [id, position, steps, out]) => (
@@ -42,7 +45,11 @@ pub fn cli(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
         return Err("Requires MuJoCo 4.1.0".into());
     }
     let path = Path::new(input);
-    let (files, cursor) = if path.is_dir() && goal.is_some() {
+    let (files, cursor) = if op == "recover" || Slot::exists(path) {
+        let bytes = Slot::open(path, false)?.load(op == "recover")?;
+        let (files, cursor) = Cursor::read(&bytes)?;
+        (files, Some(cursor))
+    } else if path.is_dir() && goal.is_some() {
         let files = read_inputs(|name| crate::scene_package::read_file(path, name))?;
         (files, None)
     } else {
@@ -94,6 +101,9 @@ pub fn cli(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     run.advance_live(steps, &mut engine)?;
     let bytes = run.save_live(files, checkpoint::integration(&engine)?, remaining)?;
     let (_, cursor) = Cursor::read(&bytes)?;
+    if op == "import" {
+        Slot::open(Path::new(&rest[0]), true)?.publish(&bytes)?;
+    }
     if let Some(out) = output {
         let dest = Path::new(out);
         let mut temp = tempfile::NamedTempFile::new_in(dest.parent().unwrap_or(Path::new(".")))?;
