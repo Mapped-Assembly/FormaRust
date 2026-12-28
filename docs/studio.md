@@ -14,33 +14,61 @@ loads no example and makes no model request. A workcell needs explicit
 Ordinary guided CAD projects keep their existing task controls.
 
 1. Choose a machine under **Machines**. Orange marks the selection. Click
-   **Start session** and check the instance and axis shown under **Bound to**.
-2. Enter an absolute position in the displayed units and click **Move**.
+   **Start session** and check the instance and axes shown under **Bound to**.
+2. Enter an absolute position for each axis in its displayed units and click **Move**.
    Alternatively, in standalone Studio, open **Use a local model**, choose a
    trusted GGUF and enter an instruction such as “Move to 80 mm”. **Ask and
    move** authorizes one simulated move. The model gets the current position,
-   limits, units and revision. It can propose one number. Rust checks the
+   limits, units and revision. It proposes one number per bound axis. Rust checks the
    session, revision, declared action and limits before accepting the command.
 3. Select another copy while the first is moving. The highlight follows
    selection and the session stays bound. Check the measured terminal receipt.
    **End session** at rest releases the binding. Start another session to use
    the new selection on the same clock. A late model answer from a released
    session is discarded. **Cancel run** during motion terminates that run.
-4. Use **+ New** to leave the workcell. The live run and its receipts are
-   memory-only. Reopening the folder starts from its initial state.
+4. Use **+ New** to leave the workcell. Reopening starts from the initial
+   state. Select a machine to see its **Local session history**. Start a new
+   session before running any saved moves.
 
 The trusted observation scope grants the original `control.instance_id`.
 To permit switching, declare additional IDs in `scope.agent_instances` and
 include their body mappings in `scope.bodies`. Merely seeing a peer body
-does not grant control. Each choice needs one position axis with a single
-numeric parameter. Unsupported bindings fail closed. These controls run in
-the Studio worker independently of the HTTP SO-101 example.
+does not grant control. Each choice needs one authorized position
+action with one numeric parameter per axis. Unsupported bindings fail closed.
+These controls run in the Studio worker independently of the HTTP SO-101 example.
+
+### Save and replay a program
+
+Open the **xy** example below and bind **west**. Open **Saved programs**,
+enter 70 and 30 mm, then click **Add current goal**. Repeat with 20 and 65 mm.
+Review the ordered list, enter a name and click **Save copy**. Select that
+program again after reopening the folder and click **Run steps**. **Undo step**
+edits the draft. **Delete saved** removes the selected copy.
+
+A program contains 1–32 complete absolute goals. Rust checks the entire list
+against the active binding, current revision, package limits and remaining
+action budget before the first move. Each step is one coordinated action.
+Studio only sends the next goal after the previous measured completion,
+using the receipt revision. Cancellation, failed checks or lost connections
+stop playback. Prior moves remain part of the simulation.
+
+Programs and the latest 100 move records per binding use browser local storage.
+Reopen the same file or service origin in the same browser profile with the
+same world, scene revision, instance, configuration digest and axis descriptors.
+Changing the run ID in the configuration also changes that digest. File URL
+storage depends on browser policy. Studio warns if storage is unavailable.
+Clearing site data erases these records.
+
+History keeps a short session label, requested goals, action IDs, outcomes
+and measured positions for the bound axes. An interrupted move without a final
+receipt stays unconfirmed. The history never restores a live session, model,
+prompt or simulation state. Nothing runs when you load a program.
 
 ### Reproduce the two-copy test
 
 From the repository root with Python Playwright installed, generate the
-[slide and hinge examples](../scripts/portability/studio_sessions.py) in a new
-directory. Choose either child folder in Studio.
+[slide, hinge and XY examples](../scripts/portability/studio_sessions.py) in a new
+directory. Choose any child folder in Studio.
 
 ```sh
 python3 scripts/portability/studio_sessions.py --examples target/agent-cells

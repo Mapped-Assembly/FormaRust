@@ -31,8 +31,9 @@ def digest(raw: str) -> str:
 
 def fixture(kind: str, names: tuple[str, str], selected: int) -> Json:
     """Build a single physical world with independent servos on two identical copies."""
-    linear = kind == "slide"
+    linear = kind in ("slide", "xy")
     unit, maximum = ("mm", 200) if linear else ("degree", 90)
+    joint_type = "slide" if linear else "hinge"
     axis, limit = ("1 0 0", "0.2") if linear else ("0 0 1", "90")
     gains = 'kp="1000" kv="40"' if linear else 'kp="4" kv="0.2"'
     epoch = f"boot-{kind}-{selected}"
@@ -44,7 +45,7 @@ def fixture(kind: str, names: tuple[str, str], selected: int) -> Json:
         x = (index * 2 - 1) * (1 if linear else 2)
         body, key, motor, action = (f"{role}-{name}" for role in ("link", "axis", "servo", "drive"))
         visible[name] = body
-        bodies.append(f'<body name="{body}" pos="{x} 0 0"><joint name="{key}" type="{kind}" '
+        bodies.append(f'<body name="{body}" pos="{x} 0 0"><joint name="{key}" type="{joint_type}" '
                       f'axis="{axis}" range="0 {limit}"/><geom type="box" size=".08 .04 .02" mass="1"/></body>')
         servos.append(f'<position name="{motor}" joint="{key}" {gains}/>')
         axes.append(dict(axis_id=key, label=name, unit=unit, minimum=0, maximum=maximum, neutral=0, max_rate=100))
@@ -58,6 +59,19 @@ def fixture(kind: str, names: tuple[str, str], selected: int) -> Json:
                             parameter_axes=dict(position=key), targets={}, rates={key: 100}, tool_parameters=[],
                             completion=dict(source="simulated", positions=True, tolerance=0.1,
                                             conditions=[], dwell_s=0.1, timeout_s=3)))
+        if kind == "xy":
+            child, y, servo = "stage-" + name, "y-" + name, "y-servo-" + name
+            bodies[-1] = (bodies[-1].removesuffix("</body>") +
+                          f'<body name="{child}" pos="0 0 .04"><joint name="{y}" type="slide" '
+                          'axis="0 1 0" range="0 .12"/><geom type="box" size=".04 .02 .01" '
+                          'mass=".5"/></body></body>')
+            servos.append(f'<position name="{servo}" joint="{y}" {gains}/>')
+            axes.append(dict(axes[-1], axis_id=y, label=child, maximum=120))
+            bindings[y] = dict(joint=y, actuator=servo, control="position")
+            targets[name]["additional_axes"] = {y: child}
+            actions[-1]["parameters"]["vertical"] = dict(minimum=0, maximum=120)
+            actions[-1]["parameter_axes"]["vertical"] = y
+            actions[-1]["rates"][y] = 100
     xml = ('<mujoco><option timestep="0.002"/><worldbody>' + "".join(bodies)
            + '</worldbody><actuator>' + "".join(servos) + '</actuator></mujoco>')
     scene = dict(schema_version="0.3.0", id=kind + "-cell", revision=4, room_width_depth_height_m=[8, 6, 3],
@@ -79,6 +93,8 @@ def fixture(kind: str, names: tuple[str, str], selected: int) -> Json:
                        bodies=visible, axes=[targets[name]["axis"]], geoms=[]),
                        frame=dict(model_frame="model", scene_frame="scene", translation_m=[0, 0, 0],
                                   rotation=[[1, 0, 0], [0, 0, 1], [0, -1, 0]]))
+    if kind == "xy":
+        observation["scope"]["axes"].append("y-" + name)
     return {"model.xml": xml, "configuration.json": config, "machine-package.json": package,
             "observation.json": observation}
 
@@ -247,7 +263,16 @@ def rejected_bindings(page: Page) -> list[str]:
     case["machine-package.json"]["actions"][1]["parameter_axes"]["position"] = "axis-west"
     case["machine-package.json"]["actions"][1]["rates"] = {"axis-west": 100}
     expect_rejection(page, case, "unauthorized interactive capability")
-    return checked + ["cross_axis_action"]
+    case = fixture("xy", ("west", "east"), 1)
+    config = case["configuration.json"]
+    instances = config["instance_controls"]["instances"]
+    instances["east"]["additional_axes"], instances["west"]["additional_axes"] = (
+        instances["west"]["additional_axes"], instances["east"]["additional_axes"])
+    sha = digest(encode(config))
+    case["observation.json"]["identity"]["configuration_sha256"] = sha
+    case["machine-package.json"]["adapter"]["configuration_sha256"] = sha
+    expect_rejection(page, case, "outside instance subtree")
+    return checked + ["cross_axis_action", "cross_subtree"]
 
 
 def expect_rejection(page: Page, case: Json, error: str) -> None:
@@ -279,6 +304,16 @@ def main() -> None:
                 for key in ("measured", "body_motion", "time"):
                     assert abs(local[key] - web[key]) < 1e-8
                 results.append(dict(package=case, commands=commands, native=local, browser=web))
+        case = fixture("xy", ("west", "east"), 1)
+        commands = [dict(op="dispatch", action=dict(request_id="xy", epoch="boot-xy-1",
+                    expected_revision=0, action_id="drive-east", parameters=dict(position=60, vertical=35))), dict(op="observe")]
+        for trace in (native(case, commands), browser_trial(page, case, commands)):
+            receipt = trace[0]["result"]["receipt"]
+            assert receipt["status"] == "completed"
+            axes = trace[1]["result"]["observation"]["axes"]
+            assert set(axes) == {"axis-east", "y-east"}
+            assert abs(axes["axis-east"]["position"] - 60) < .1
+            assert abs(axes["y-east"]["position"] - 35) < .1
         print(encode(dict(chromium=browser.version, results=results, rejected=rejected_bindings(page))))
         browser.close()
 

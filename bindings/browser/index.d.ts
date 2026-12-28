@@ -6,11 +6,13 @@ export interface PhysicsModel {
  meshes:Record<string,{positions:number[];indices:number[]}>;
  geoms:{id:string;body:number;type:number;mesh_id:string;position_mm:number[];quaternion:number[];size_mm:number[];color:number[]}[];
 }
+export type AgentPosition = number | Record<string,number>;
 /** Studio worker session commands. */
 export type AgentCommand =
  | {op:'discover'}
  | {op:'attach';instance_id:string;nonce:string;revision:number}
- | {op:'goal';session_id:string;revision:number;position:number}
+ | {op:'goal';session_id:string;revision:number;position:AgentPosition}
+ | {op:'validate_program';session_id:string;revision:number;steps:AgentPosition[]}
  | {op:'stop'|'observe';session_id:string};
 export interface ExecutionSnapshot {
  runtime_revision?:number;

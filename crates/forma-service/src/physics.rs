@@ -223,6 +223,12 @@ impl Engine {
             value["joint_bodies"] = json!((0..nj)
                 .map(|j| self.name(1, *m.jnt_bodyid.add(j) as usize))
                 .collect::<Vec<_>>());
+            value["body_parents"] = json!((1..m.nbody as usize)
+                .map(|i| (
+                    self.name(1, i),
+                    self.name(1, *m.body_parentid.add(i) as usize)
+                ))
+                .collect::<std::collections::BTreeMap<_, _>>());
             field!(jnt_type, nj);
             field!(jnt_qposadr, nj);
             field!(jnt_dofadr, nj);

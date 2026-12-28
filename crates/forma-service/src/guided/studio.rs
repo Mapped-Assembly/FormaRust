@@ -341,6 +341,15 @@ pub(crate) async fn serve(args: &[String]) -> Result<()> {
             }),
         )
         .route(
+            "/agent-store.js",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "text/javascript")],
+                    include_str!("../../../../bindings/studio/agent-store.js"),
+                )
+            }),
+        )
+        .route(
             "/viewer.js",
             get(|| async {
                 (

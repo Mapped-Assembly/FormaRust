@@ -133,17 +133,40 @@ pub fn bind(config: &Value, model: &Value) -> Result<Vec<Binding>, Error> {
     }
     if let Some(raw) = config.get("instance_controls") {
         let controls = crate::execution::instance::Controls::read(raw)?;
-        if controls.instances.len() != result.len() {
-            return Err(error("Expected one controlled instance per axis"));
-        }
+        let roots: std::collections::BTreeSet<_> = controls
+            .instances
+            .values()
+            .map(|t| t.body.as_str())
+            .collect();
+        let mut claimed = std::collections::BTreeSet::new();
         for target in controls.instances.values() {
-            let binding = result
-                .iter()
-                .find(|b| b.id == target.axis)
-                .ok_or_else(|| error("Missing instance axis"))?;
-            if target.body.trim().is_empty() || model["joint_bodies"][binding.j] != target.body {
-                return Err(error("Instance axis belongs to another MuJoCo body"));
+            for (axis, body) in target.drives() {
+                let binding = result
+                    .iter()
+                    .find(|b| &b.id == axis)
+                    .ok_or_else(|| error("Missing instance axis"))?;
+                if !claimed.insert(axis)
+                    || body.trim().is_empty()
+                    || model["joint_bodies"][binding.j] != *body
+                {
+                    return Err(error("Instance axis belongs to another MuJoCo body"));
+                }
+                // Additional joints must reach this root without crossing a peer.
+                let mut current = body.as_str();
+                let mut remaining = model["body_parents"].as_object().map_or(0, |m| m.len());
+                while current != target.body {
+                    if remaining == 0 || roots.contains(current) {
+                        return Err(error("Axis outside instance subtree"));
+                    }
+                    remaining -= 1;
+                    current = model["body_parents"][current]
+                        .as_str()
+                        .ok_or_else(|| error("Missing instance ancestor"))?;
+                }
             }
+        }
+        if claimed.len() != result.len() {
+            return Err(error("Unclaimed instance axis"));
         }
     }
     Ok(result)

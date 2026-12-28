@@ -787,11 +787,10 @@ impl Execution {
                         parameters,
                     },
                 )?;
-                if session.target.is_some() && (action.handler != "move" || validated.1.len() != 1)
+                if session.target.is_some()
+                    && (action.handler != "move" || validated.1.len() != session.allowed_axes.len())
                 {
-                    return Err(fail(
-                        "Expected one position target for the selected instance",
-                    ));
+                    return Err(fail("Expected one position target per selected axis"));
                 }
                 if validated
                     .1
@@ -1253,11 +1252,12 @@ impl Execution {
                 "Interactive action requires measured position completion and a bounded timeout",
             ));
         }
-        if action
-            .1
-            .keys()
-            .any(|id| !agent.map_or_else(|| session.allowed_axes.contains(id), |a| &a.axis == id))
-        {
+        if action.1.keys().any(|id| {
+            !agent.map_or_else(
+                || session.allowed_axes.contains(id),
+                |a| a.parameters.contains_key(id),
+            )
+        }) {
             return Err(fail("Action targets unauthorized axis"));
         }
         self.actions = vec![action];

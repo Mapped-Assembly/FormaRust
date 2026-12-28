@@ -1,3 +1,5 @@
+import {describe, journal, programEditor, showHistory, validGoal} from './agent-store.js';
+
 // Studio renders the active worker's decisions. Only the host chooses a binding.
 const $ = id => document.getElementById(id);
 
@@ -30,8 +32,9 @@ async function readCell(list) {
 
 export function mountAgents(load, activate, propose) {
   const input = $('cellFiles'), status = $('agentStatus'), attach = $('agentAttach'),
-    goal = $('agentGoal'), send = $('agentSend'), stop = $('agentStop');
-  let runtime, viewer, selected, active, busy = false, lastRevision, lastReceipt, thinking = false;
+    send = $('agentSend'), stop = $('agentStop');
+  let runtime, viewer, selected, active, busy = false, lastRevision, pending, thinking = false, fields = [];
+  const editor = programEditor(readGoal, play);
   $('agentModel').hidden = !propose;
 
   function controls() {
@@ -40,12 +43,15 @@ export function mountAgents(load, activate, propose) {
     attach.hidden = !!active;
     attach.disabled = !idle || !selected;
     $('agentForm').hidden = !active;
-    goal.disabled = send.disabled = $('agentAsk').disabled = !idle || !active || thinking;
+    const ready = idle && !!active && !thinking && !pending;
+    for (const field of fields) field.disabled = !ready;
+    send.disabled = $('agentAsk').disabled = !ready;
+    editor.enable(ready);
     $('agentFile').disabled = $('agentPrompt').disabled = thinking;
     stop.disabled = busy || !active;
     stop.textContent = state?.status === 'running' ? 'Cancel run' : 'End session';
   }
-  async function command(request, accepted) {
+  async function command(request, accepted, rejected) {
     if (busy) return;
     busy = true;
     controls();
@@ -53,6 +59,7 @@ export function mountAgents(load, activate, propose) {
       const result = await runtime.agent(request);
       accepted(result);
     } catch (e) {
+      rejected?.();
       status.textContent = e.message;
     } finally {
       busy = false;
@@ -62,7 +69,8 @@ export function mountAgents(load, activate, propose) {
 
   function select(copy, button) {
     selected = copy;
-    viewer.select([copy.body]);
+    viewer.select(copy.axes.map(a => a.body));
+    if (!active) showHistory(copy);
     for (const b of $('parts').children) {
       b.classList.toggle('selected', b === button);
       b.setAttribute('aria-pressed', String(b === button));
@@ -76,19 +84,28 @@ export function mountAgents(load, activate, propose) {
     if (lastRevision !== snap.runtime_revision || snap.error) {
       lastRevision = snap.runtime_revision;
       if (snap.error) status.textContent = snap.error;
-      const receipt = snap.requests?.find(r => r.request_id === lastReceipt);
+      const receipt = pending && snap.requests?.find(r => r.request_id === pending.id);
       if (receipt && receipt.status !== 'accepted') {
+        const {binding, update, program} = pending;
+        pending = undefined;
+        const measured = receipt.feedback_valid ? describe(binding, Object.fromEntries(
+          binding.axes.map(({axis}) => [axis, Number(receipt.feedback.positions[axis].toFixed(3))]))) : '';
+        update(receipt.status, receipt, measured);
+        showHistory(active || selected);
         const line = document.createElement('small');
-        const target = receipt.target;
-        const measured = receipt.feedback_valid && receipt.feedback?.positions?.[target.axis];
-        line.textContent = target.instance_id + ' · ' + receipt.status +
-          (Number.isFinite(measured) ? ' · ' + measured.toFixed(3) + ' ' + target.unit : '');
+        line.textContent = binding.instance_id + ' · ' + receipt.status + (measured ? ' · ' + measured : '');
         line.dataset.request = receipt.request_id;
-        line.dataset.session = target.session_id;
+        line.dataset.session = binding.session_id;
         $('agentHistory').prepend(line);
-        if (active?.session_id === target.session_id) status.textContent = receipt.status === 'completed'
-          ? 'Ready for another goal on ' + target.instance_id + '.' : 'Motion stopped · ' + receipt.status;
-        lastReceipt = undefined;
+        if (active === binding && !busy && !snap.error) {
+          const completed = receipt.status === 'completed' && receipt.feedback_valid;
+          if (completed && program?.steps.length && receipt.target.session_id === binding.session_id) {
+            advance(binding, receipt.runtime_revision, program);
+          } else {
+            status.textContent = completed ? 'Ready for another goal on ' + binding.instance_id + '.'
+              : 'Motion stopped · ' + receipt.status;
+          }
+        }
       }
       controls();
     }
@@ -111,7 +128,7 @@ export function mountAgents(load, activate, propose) {
       $('parts').replaceChildren();
       for (const copy of instances) {
         const button = document.createElement('button');
-        button.textContent = copy.instance_id + ' · ' + copy.axis;
+        button.textContent = copy.instance_id + ' · ' + copy.axes.map(a => a.axis).join(', ');
         button.dataset.instance = copy.instance_id;
         button.setAttribute('aria-pressed','false');
         button.onclick = () => select(copy,button);
@@ -137,25 +154,58 @@ export function mountAgents(load, activate, propose) {
     command({op:'attach', instance_id:selected.instance_id, nonce:crypto.randomUUID(),
       revision:runtime.snapshot().runtime_revision}, binding => {
       active = binding;
-      goal.min = binding.minimum;
-      goal.max = binding.maximum;
-      goal.value = $('agentPrompt').value = '';
-      $('agentBound').textContent = 'Bound to ' + binding.instance_id + ' · ' + binding.axis;
-      $('agentUnit').textContent = 'Goal · ' + binding.minimum + '–' + binding.maximum + ' ' + binding.unit;
+      $('agentAxes').replaceChildren();
+      fields = binding.axes.map(({axis, minimum, maximum, unit}, i) => {
+        const label = document.createElement('label'), field = document.createElement('input');
+        Object.assign(field, {id:i ? 'agentGoal' + i : 'agentGoal', type:'number',
+          required:true, step:'any', min:minimum, max:maximum});
+        label.textContent = axis + ' · ' + minimum + '–' + maximum + ' ' + unit;
+        label.append(field);
+        $('agentAxes').append(label);
+        return field;
+      });
+      editor.bind(binding);
+      showHistory(binding);
+      $('agentPrompt').value = '';
+      $('agentBound').textContent = 'Bound to ' + binding.instance_id;
       status.textContent = 'Changing the selection keeps this session on ' + binding.instance_id + '.';
     });
   };
-  function move(binding, revision, position) {
+  function readGoal() {
+    if (!active || !fields.every(field => field.reportValidity())) return;
+    return fields.length === 1 ? fields[0].valueAsNumber :
+      Object.fromEntries(active.axes.map(({axis}, i) => [axis, fields[i].valueAsNumber]));
+  }
+  function play(steps, name) {
+    const binding = active, revision = runtime.snapshot().runtime_revision;
+    command({op:'validate_program', session_id:binding.session_id, revision, steps}, () => {
+      // Run after command() releases its lock. The validated copy stays private.
+      queueMicrotask(() => advance(binding, revision, {steps, name, total:steps.length}));
+    });
+  }
+  function advance(binding, revision, program) {
+    if (active !== binding || busy || pending) return;
+    const goal = program.steps.shift();
+    const source = program.name + ' · ' + (program.total - program.steps.length) + '/' + program.total;
+    move(binding, revision, goal, source, program);
+  }
+  function move(binding, revision, position, source, program) {
+    const update = journal(binding, position, source);
     return command({op:'goal', session_id:binding.session_id, revision, position}, receipt => {
-      lastReceipt = receipt.request_id;
+      update('acknowledged · outcome unconfirmed', receipt);
+      pending = {id:receipt.request_id, binding, update, program};
       lastRevision = undefined;
-      status.textContent = 'Command accepted for ' + binding.instance_id + '.';
+      status.textContent = source + ' · Command accepted for ' + binding.instance_id + '.';
+    }, () => {
+      update(runtime.snapshot().error ? 'unconfirmed' : 'rejected');
+      showHistory(binding);
     });
   }
   $('agentForm').onsubmit = event => {
     event.preventDefault();
-    if (!active || busy || thinking || !goal.reportValidity()) return;
-    move(active, runtime.snapshot().runtime_revision, goal.valueAsNumber);
+    if (!active || busy || thinking || pending) return;
+    const goal = readGoal();
+    if (goal !== undefined) move(active, runtime.snapshot().runtime_revision, goal, 'Manual');
   };
   $('agentAsk').onclick = async () => {
     const binding = active, file = $('agentFile').files[0], instruction = $('agentPrompt').value.trim();
@@ -170,21 +220,27 @@ export function mountAgents(load, activate, propose) {
       const reading = await runtime.agent({op:'observe', session_id:binding.session_id});
       if (active !== binding || busy) return;
       status.textContent = 'Running locally for ' + binding.instance_id + '…';
+      const ids = binding.axes.map(a => a.axis);
+      const schema = ids.length === 1 ? {type:'number'} : {
+        type:'object', properties:Object.fromEntries(ids.map(id => [id,{type:'number'}])),
+        required:ids, additionalProperties:false,
+      };
       const result = await propose(file, {
-        model:file.name, temperature:0, seed:42, max_tokens:48, stream:false,
+        model:file.name, temperature:0, seed:42, max_tokens:48 * ids.length, stream:false,
         messages:[
-          {role:'system', content:'Return one JSON object with position, an absolute numeric target. ' +
+          {role:'system', content:'Return one JSON object with position, ' +
+            (ids.length === 1 ? 'an absolute numeric target. ' : 'an object mapping each axis ID to its absolute number. ') +
             'Use the current position and limits in these units. ' + JSON.stringify(reading)},
           {role:'user', content:instruction},
         ],
         response_format:{type:'json_schema',json_schema:{name:'move',strict:true,schema:{
-          type:'object', properties:{position:{type:'number'}}, required:['position'], additionalProperties:false,
+          type:'object', properties:{position:schema}, required:['position'], additionalProperties:false,
         }}},
       });
       if (active !== binding || busy) return;
-      if (!Number.isFinite(result?.position) || Object.keys(result).length !== 1)
+      if (!validGoal(binding, result?.position) || Object.keys(result).length !== 1)
         throw Error('Invalid position from model.');
-      await move(binding, reading.revision, result.position);
+      await move(binding, reading.revision, result.position, 'Local model');
     } catch (error) {
       if (active === binding) status.textContent = error.message;
     } finally {
@@ -196,6 +252,7 @@ export function mountAgents(load, activate, propose) {
     if (!active) return;
     command({op:'stop', session_id:active.session_id}, result => {
       active = null;
+      showHistory(selected);
       status.textContent = result.status === 'cancelled'
         ? 'Run cancelled. Open a new workcell to restart.' : 'Session ended. The workcell retains its state.';
     });
