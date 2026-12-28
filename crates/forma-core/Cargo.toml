@@ -10,6 +10,3 @@ serde_json.workspace = true
 sha2 = "0.10"
 xmltree = "0.11"
 zip = { version = "2.4", default-features = false, features = ["deflate"] }
-
-[features]
-locator-experiment = []

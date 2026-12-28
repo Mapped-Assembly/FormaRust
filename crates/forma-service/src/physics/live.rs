@@ -25,15 +25,15 @@ pub(super) fn read(path: &Path, limit: usize) -> Result<Vec<u8>, Box<dyn std::er
 }
 
 pub fn cli(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
-    const USAGE:&str="live import SAVE SLOT | live recover SLOT NEW_SAVE | live inspect SAVE_OR_SLOT | live resume|next SAVE TICKS NEW_SAVE | live move FOLDER_OR_SAVE INSTANCE POSITION_JSON TICKS NEW_SAVE";
+    const USAGE:&str="live import SAVE SLOT | live recover SLOT NEW_SAVE | live inspect|observe SAVE_OR_SLOT | live hold SAVE TICKS NEW_SAVE | live resume|next SAVE TICKS NEW_SAVE | live move FOLDER_OR_SAVE INSTANCE POSITION_JSON TICKS NEW_SAVE";
     let [op, input, rest @ ..] = args else {
         return Err(USAGE.into());
     };
     let (mut goal, steps, output) = match (op.as_str(), rest) {
         ("import", [_]) => (None, 0, None),
         ("recover", [out]) => (None, 0, Some(out)),
-        ("inspect", []) => (None, 0, None),
-        ("resume" | "next", [steps, out]) => (None, steps.parse::<u64>()?, Some(out)),
+        ("inspect" | "observe", []) => (None, 0, None),
+        ("resume" | "next" | "hold", [steps, out]) => (None, steps.parse::<u64>()?, Some(out)),
         ("move", [id, position, steps, out]) => (
             Some((id.clone(), serde_json::from_str::<Value>(position)?)),
             steps.parse::<u64>()?,
@@ -58,7 +58,8 @@ pub fn cli(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     };
     let package = serde_json::from_slice(&files["machine-package.json"])?;
     let config = serde_json::from_slice(&files["configuration.json"])?;
-    let observation = serde_json::from_slice(&files["observation.json"])?;
+    let mut observation: forma_core::observation::ObservationRequest =
+        serde_json::from_slice(&files["observation.json"])?;
     let mut engine = Engine::from_inputs(&files, &config)?;
     let dt = unsafe { (*engine.model).opt.timestep };
     let mut run =
@@ -78,7 +79,7 @@ pub fn cli(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
             ));
         }
         run.reconstruct_live(&cursor, &mut engine)?;
-        let values = cursor.verified_state(&checkpoint::integration(&engine)?)?;
+        let values = cursor.verified_state(&checkpoint::live_integration(&engine)?)?;
         // SAFETY: exact vector length and all values verified against this engine.
         unsafe {
             mj_setState(
@@ -98,23 +99,47 @@ pub fn cli(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
         })?;
         run.agent_command(serde_json::from_value(json!({"op":"goal","session_id":target["session_id"],"revision":revision,"position":position}))?)?;
     }
-    run.advance_live(steps, &mut engine)?;
-    let bytes = run.save_live(files, checkpoint::integration(&engine)?, remaining)?;
+    if op == "observe" {
+        observation.identity.runtime_revision = run.runtime_revision().ok_or("Missing revision")?;
+        println!(
+            "{}",
+            serde_json::to_string(&observation.project_execution(&config, &run)?)?
+        );
+        return Ok(());
+    }
+    if op == "hold" {
+        if config.get("instance_controls").is_some() || config.get("cartesian").is_none() {
+            return Err("Live hold requires an idle Cartesian workcell".into());
+        }
+        if steps == 0 || steps > 100_000 || steps as f64 * dt > 2. {
+            return Err("Hold requires 1 tick to 2 seconds".into());
+        }
+        for _ in 0..steps {
+            run.wait(dt, &mut engine)?;
+        }
+    } else {
+        run.advance_live(steps, &mut engine)?;
+    }
+    let bytes = run.save_live(files, checkpoint::live_integration(&engine)?, remaining)?;
     let (_, cursor) = Cursor::read(&bytes)?;
     if op == "import" {
         Slot::open(Path::new(&rest[0]), true)?.publish(&bytes)?;
     }
     if let Some(out) = output {
-        let dest = Path::new(out);
-        let mut temp = tempfile::NamedTempFile::new_in(dest.parent().unwrap_or(Path::new(".")))?;
-        temp.write_all(&bytes)?;
-        temp.as_file().sync_all()?;
-        temp.persist_noclobber(dest)?;
+        publish(Path::new(out), &bytes)?;
     }
     let snapshot = run.snapshot();
     println!(
         "{}",
         json!({"factory":snapshot["factory"],"remaining":cursor.remaining(),"tick":cursor.tick(),"revision":run.runtime_revision(),"status":run.status(),"positions":snapshot["feedback"]["positions"],"receipts":snapshot["receipts"]})
     );
+    Ok(())
+}
+
+pub(super) fn publish(dest: &Path, bytes: &[u8]) -> Result<(), Box<dyn std::error::Error>> {
+    let mut temp = tempfile::NamedTempFile::new_in(dest.parent().unwrap_or(Path::new(".")))?;
+    temp.write_all(bytes)?;
+    temp.as_file().sync_all()?;
+    temp.persist_noclobber(dest)?;
     Ok(())
 }

@@ -295,53 +295,40 @@ uninterrupted measurement exactly.
 
 ### Protocol and limits
 
-1. Run the uninterrupted controls with full native replay. Independently
-   repeat the setup and first pull in a native process. Save after release
-   and terminate the process. Compare this prefix exactly with its control.
-2. Open a fresh standalone Studio file in offline Chromium. The test drives
-   its embedded physics worker directly. Restore MuJoCo 4.1.0 integration
-   state including warm start, actuator targets and the Rust request ledger.
-   Retrying A must return its receipt without advancing the clock. Solve
-   B's Cartesian targets in WASM, pull, sample 30 times over 600 ms and
-   release. No control observations or trajectories drive this cycle.
-3. Close Chromium. Start another native process, require an exact return
-   vector, compare the scoped observation and advance one 2 ms tick.
-   Compare commands, request IDs, receipts, stock identities and ticks
-   exactly. Apply the replay tolerances of 1e-8 absolute or 1e-9 relative
-   to measured observations and the independent physical scores.
+Native runs cycle A and writes a standard `.forma.zip` after releasing
+the gantry. The blanks and stops may still be in contact. Offline Studio
+opens the file paused through its live file picker. An immediate download
+must preserve the entire run record. For the present arm, the test also
+changes a solver word and recomputes the archive checksum. Native must
+reject it and Studio must retain the original world after replacement fails.
 
-This opt-in test uses trusted local files. It transfers an idle gantry
-between cycles with ongoing physical contact. The two blank digests are
-bound to separate pull IDs within each trial. A consumed entry means a
-blank underwent its pull, even if it failed inspection. The trial carries
-the original verification digest for comparison without registering tools
-or authorizing a lease. It does not exercise the general Studio file picker,
-the factory reservation service, multi-user stock allocation or hardware.
-Keep the test build separate from distribution. Never load third-party
-captures through the trusted test interface.
+Studio resumes through the tool panel, pulls, holds and releases B, then
+rejects a conflicting request ID from A without advancing. A fresh native
+process checks the returned vector, observes the world and advances one
+tick. The comparison checks requests, receipts, measured poses and both
+products against the uninterrupted runs. The report pairs each stock
+digest with its pull ID, including failed inspections. Verification comes
+from the independent fixture inputs. This simulation does not grant a
+tool lease or allocate shared stock.
 
 ### Reproduce
 
-Use a clean checkout with the native MuJoCo 4.1.0 library paths set as in
-[the native action](../.github/actions/native-service/action.yml), Node 22,
-Python 3.12 with Playwright and Chromium, the Rust wasm32-unknown-unknown
-target and wasm-bindgen-cli 0.2.108. The first Studio build prepares the
-pinned dependencies and license files. Use the default Cargo target directory.
+Use the MuJoCo 4.1.0 environment in the [native action](../.github/actions/native-service/action.yml),
+Node 22, Python 3.12 with Playwright and Chromium, the Rust wasm32-unknown-unknown
+target and wasm-bindgen-cli 0.2.108.
 
 ```sh
 set -eu
 out=$(mktemp -d)
-bash scripts/build-studio.sh "$out/standard.html"
-cargo build --locked -p forma-service --features locator-experiment
-cargo build --locked --target wasm32-unknown-unknown -p forma-wasm --features locator-experiment
-wasm-bindgen target/wasm32-unknown-unknown/debug/forma_wasm.wasm --target web --out-dir bindings/browser/pkg
-FORMA_LOCATOR_EXPERIMENT=1 node bindings/studio/build.mjs "$out/studio.html"
-binary=target/debug/forma-service
+cargo build --locked --release -p forma-service --features mujoco
+bash scripts/build-studio.sh "$out/studio.html"
+binary=target/release/forma-service
 python scripts/verify-locator.py "$binary" "$out/verified" --batch fixtures/production/locator/batch.json
 python scripts/compare-locator.py "$binary" "$out/verified" "$out/control"
 python scripts/spacer-handoff.py "$binary" "$out/studio.html" "$out/verified" "$out/control" "$out/handoff"
 cat "$out/handoff/comparison.json"
 ```
 
-The output includes both boundary files, compressed events, the returned
-observation and next step, and the P11.5 scores for each condition.
+The Locator tooling workflow publishes both boundary archives, compressed
+events, the returned observation and next step, and scores for each
+condition in `spacer-live-checkpoints`.

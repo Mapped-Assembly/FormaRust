@@ -34,7 +34,10 @@ async function execute(folder,packageName='machine-package.json',taskName='task.
  assert(native.stdout, native.stderr);const nativeReport=JSON.parse(native.stdout);
  const sim=await openRuntime(files,packageName,taskName,{module_or_path:wasm});
  let wasmReport;
- try{sim.start();for(let i=0;i<10000&&sim.snapshot().status==='running';i++){try{sim.advance(.02);}catch(error){assert.equal(sim.snapshot().status,'faulted',String(error));}}wasmReport={...sim.snapshot(),engine_version:sim.engineVersion};}
+ try{
+  assert(sim.model.bodies.every(b=>b.index>0),'Task pose stream must exclude the static world body');
+  assert(sim.frame().bodies.every(b=>b.index>0),'Unexpected static world transform');
+  sim.start();for(let i=0;i<10000&&sim.snapshot().status==='running';i++){try{sim.advance(.02);}catch(error){assert.equal(sim.snapshot().status,'faulted',String(error));}}wasmReport={...sim.snapshot(),engine_version:sim.engineVersion};}
  finally{sim.dispose();}
  assert.equal(nativeReport.engine_version,'4.1.0');
  assert.equal(wasmReport.engine_version,nativeReport.engine_version);

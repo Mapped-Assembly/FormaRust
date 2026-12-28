@@ -4,8 +4,6 @@ pub mod cad_machine;
 mod checkpoint;
 pub mod live;
 mod live_slot;
-#[cfg(feature = "locator-experiment")]
-mod locator;
 mod portable;
 pub use portable::job;
 pub mod navigation;
@@ -753,9 +751,8 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     use forma_core::{execution::ActionRequest, observation::ObservationRequest};
     use std::io::{BufRead, Write};
 
-    #[cfg(feature = "locator-experiment")]
-    let (args, resume) = match args {
-        [_, _, flag, path] if flag == "--trusted-locator" => (&args[..2], Some(path)),
+    let (args, output) = match args {
+        [_, _, flag, path] if flag == "--save-live" => (&args[..2], Some(Path::new(path))),
         _ => (args, None),
     };
     let vision = args.len() == 3 && args[2] == "--scoped-vision";
@@ -768,27 +765,50 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     };
     if args.len() != 2 && !vision && registry.is_none() {
         return Err(
-            "Usage: forma-service interactive PACKAGE.json OBSERVATION_REQUEST.json [--scoped-vision | --tool-certificate FILE]".into(),
+            "Usage: forma-service interactive PACKAGE.json OBSERVATION_REQUEST.json [--scoped-vision | --tool-certificate FILE | --save-live FILE]".into(),
         );
     }
     let package_path = Path::new(&args[0]);
     let root = package_path.parent().unwrap_or(Path::new("."));
-    let package: Value = serde_json::from_slice(&std::fs::read(package_path)?)?;
-    let config: Value = serde_json::from_slice(&std::fs::read(root.join("configuration.json"))?)?;
-    let mut request: ObservationRequest = serde_json::from_slice(&std::fs::read(&args[1])?)?;
-    let mut engine = Engine::new(root, &config)?;
+    let (package, config, mut request, mut engine, export): (
+        Value,
+        Value,
+        ObservationRequest,
+        _,
+        _,
+    ) = if let Some(dest) = output {
+        if engine_version() != "4.1.0"
+            || package_path != root.join("machine-package.json")
+            || Path::new(&args[1]) != root.join("observation.json")
+        {
+            return Err("Expected MuJoCo 4.1.0 and the standard workcell filenames".into());
+        }
+        let files = forma_core::execution::live::read_inputs(|name| {
+            crate::scene_package::read_file(root, name)
+        })?;
+        let config = serde_json::from_slice(&files["configuration.json"])?;
+        let engine = Engine::from_inputs(&files, &config)?;
+        (
+            serde_json::from_slice(&files["machine-package.json"])?,
+            config,
+            serde_json::from_slice(&files["observation.json"])?,
+            engine,
+            Some((dest, files)),
+        )
+    } else {
+        let config = serde_json::from_slice(&std::fs::read(root.join("configuration.json"))?)?;
+        let engine = Engine::new(root, &config)?;
+        (
+            serde_json::from_slice(&std::fs::read(package_path)?)?,
+            config,
+            serde_json::from_slice(&std::fs::read(&args[1])?)?,
+            engine,
+            None,
+        )
+    };
     let dt = unsafe { (*engine.model).opt.timestep };
     let mut execution =
         Execution::for_observation(&package, &config, dt, engine.feedback(), &request)?;
-    #[cfg(feature = "locator-experiment")]
-    if let Some(path) = resume {
-        locator::restore(
-            &mut engine,
-            &mut execution,
-            &request.identity.configuration_sha256,
-            path,
-        )?;
-    }
     let stdin = std::io::stdin();
     let mut stdout = std::io::stdout().lock();
     writeln!(
@@ -809,9 +829,15 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                 tools.authorize(&command)?;
             }
             match command["op"].as_str() {
-                #[cfg(feature = "locator-experiment")]
-                Some("locator_boundary") if registry.is_none() && !vision => {
-                    locator::capture(&engine, &execution, &request.identity.configuration_sha256)
+                Some("save_live") => {
+                    let (path, files) = export.as_ref().ok_or("Start with --save-live FILE")?;
+                    let bytes = execution.save_live(
+                        files.clone(),
+                        checkpoint::live_integration(&engine)?,
+                        vec![],
+                    )?;
+                    live::publish(path, &bytes)?;
+                    Ok(json!({"saved":true,"revision":execution.runtime_revision()}))
                 }
                 Some("tooling") => {
                     let tools = registry.as_mut().ok_or("No host verification")?;

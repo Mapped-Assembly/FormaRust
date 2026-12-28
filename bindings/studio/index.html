@@ -49,6 +49,17 @@
                 <input type="file" id="replaceFile" accept=".zip" />
                 <small>Replacement saves both checkpoints in this browser. A failed import leaves this world paused.</small>
               </details>
+              <fieldset id="toolPanel" hidden>
+                <legend>Simulated tool position · scene metres</legend>
+                <label>X <input type="number" id="toolX" step="any" required /></label>
+                <label>Y <input type="number" id="toolY" step="any" required /></label>
+                <label>Z <input type="number" id="toolZ" step="any" required /></label>
+                <label>Move ID <input id="toolId" maxlength="128" placeholder="Automatic" /></label>
+                <button id="toolMove">Move tool</button>
+                <label>Hold samples · 20 ms each <input type="number" id="toolSamples" min="1" max="100" value="1" /></label>
+                <button id="toolHold">Hold position</button>
+                <small id="toolReading"></small>
+              </fieldset>
               <div id="liveReceipts"></div>
               <details id="factoryPanel" hidden>
                 <summary>Factory state</summary>

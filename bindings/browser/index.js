@@ -273,7 +273,10 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
     guided=runtime.restore_job(JSON.stringify(manifest),checkpoint,JSON.stringify(feedback()));
    }
   const pin=pkg.adapter.configuration_sha256;
-  const scene=physicsScene(model,data,bodyNames,geomNames,pin);
+  // Task consumers expect only moving bodies in the pose stream. Studio
+  // also needs the fixed floor and supports for interactive Cartesian cells.
+  const includeWorld = !task && !!config.cartesian && !config.instance_controls && model.geom_bodyid.includes(0);
+  const scene=physicsScene(model,data,bodyNames,geomNames,pin,includeWorld);
   const trajectory=(goal,plan)=>{
      const requestText=text('observation.json'),request=JSON.parse(requestText);
      const scratch=new mj.MjData(model);
@@ -305,14 +308,44 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
     };
   function liveState(){
    const state=integrationState(mj,model,data);
-   if(task || mj.mj_versionString()!=='4.1.0' || state?.spec!==32767 || data.ncon)
-    throw Error('Checkpoints require a contact-free MuJoCo 4.1.0 workcell.');
+   if(task || mj.mj_versionString()!=='4.1.0' || state?.spec!==32767)
+    throw Error('Checkpoints require a MuJoCo 4.1.0 workcell.');
    return state;
   }
+  const cartesian = !task && config.cartesian && !config.instance_controls
+    ? json('observation.json') : null;
   let disposed=false;
   return {
    ...scene,
     engineVersion:mj.mj_versionString(),
+    cartesian:cartesian ? {scene_id:cartesian.scene.id, scene_revision:cartesian.scene.revision,
+      site:config.cartesian.site, timestep:model.opt.timestep} : null,
+    readCartesian:()=>runtime ? JSON.parse(runtime.observe(JSON.stringify(cartesian))) : null,
+    cartesianCommand(command){
+      if (!cartesian) throw Error('No Cartesian workcell');
+      const observe=()=>this.readCartesian();
+      const {epoch,runtime_revision}=observe().identity;
+      if (command.revision!==runtime_revision) throw Error('Stale Cartesian request');
+      if (command.op==='hold') {
+        const n=command.samples;
+        if (!Number.isInteger(n) || n<1 || n>100) throw Error('Expected 1–100 samples');
+        const recorded_observations=[];
+        for (let i=0; i<n; i++) {
+          this.wait(epoch,i ? recorded_observations[i-1].identity.runtime_revision : runtime_revision,0.02);
+          recorded_observations.push(observe());
+        }
+        return {observation:recorded_observations.at(-1),recorded_observations,controls_maintained:true};
+      }
+      if (command.op!=='move') throw Error('Unknown Cartesian command');
+      const {targets}=this.checkReachability(cartesian,{position_scene_m:command.point,tool_z_scene:null});
+      const parameters={};
+      const action_id=config.cartesian.action_id;
+      const action=pkg.actions.find(a=>a.action_id===action_id);
+      for (const [key,axis] of Object.entries(action.parameter_axes)) parameters[key]=targets[axis];
+      const receipt=this.dispatch({action_id,parameters,epoch,expected_revision:runtime_revision,
+        request_id:command.id});
+      return {receipt,observation:observe()};
+    },
     axes:config.definition.axes,
     assets:config.artifacts.filter(a=>a.path!==config.model),
     asset(path){
@@ -388,22 +421,6 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
           throw Error('Shaft integration mismatch');
         runtime.restore_shaft(cursor,JSON.stringify(measured));
       },
-    } : {}),
-    ...(typeof LOCATOR_EXPERIMENT !== 'undefined' && LOCATOR_EXPERIMENT ? {
-      restoreLocator({engine,state,boundary}) {
-        const spec=mj.mjtState.mjSTATE_INTEGRATION.value;
-        if(data.time!==0 || engine!=='4.1.0' || mj.mj_versionString()!==engine ||
-           state.length!==mj.mj_stateSize(model,spec) || !state.every(Number.isFinite))
-          throw Error('Invalid gantry state');
-        mj.mj_setState(model,data,state,spec);
-        mj.mj_forward(model,data);
-        mj.mj_setState(model,data,state,spec);
-        if(integrationState(mj,model,data).values.some((v,i)=>v!==state[i]))
-          throw Error('Incomplete gantry restore');
-        runtime.restore_locator(pin,boundary,JSON.stringify(feedback()));
-      },
-      saveLocator:()=>({engine:mj.mj_versionString(),state:integrationState(mj,model,data).values,
-        boundary:runtime.locator_boundary(pin)}),
     } : {}),
     integrationState:()=>integrationState(mj,model,data),
    start:()=>runtime.start(),pause:()=>runtime.pause(),cancel:()=>runtime.cancel(),advance:seconds=>runtime.advance(seconds),snapshot:()=>JSON.parse(runtime.snapshot()),
@@ -531,6 +548,7 @@ export function openWorkerRuntime(files,packagePath,taskPath,embedded){
    if(data.model){ready=true;resolve({model:data.model,engineVersion:data.engineVersion,
     start:()=>worker.postMessage({command:'start'}),pause:()=>worker.postMessage({command:'pause'}),cancel:()=>worker.postMessage({command:'cancel'}),
     snapshot:()=>({...current,error:error??current.error}),frame:()=>frame,axes:data.axes,pendingProgram:data.pendingProgram,
+    cartesian:data.cartesian,moveTool:request=>call('cartesian',request),
     assets:data.assets,asset:path=>call('asset',path),
     agent:request=>call('agent',request),checkpoint:(op,steps=[])=>call('checkpoint',{op,steps}),dispose:()=>disconnect("Runtime disconnected")});}
   };

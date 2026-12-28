@@ -1,4 +1,3 @@
-import {runLocator} from './locator-experiment.js';
 /** Platform clock and message binding. All simulation decisions execute in Rust. */
 import {openRuntime,openLive,validateWorkcell} from './index.js';
 
@@ -20,7 +19,7 @@ function publish(initial = false, now = performance.now()) {
   }
   if (frozen || snapshot.status !== 'running') stop();
   self.postMessage({
-    ...(initial ? {model: runtime.model, assets:runtime.assets, axes:runtime.axes, pendingProgram:runtime.pendingProgram, engineVersion: runtime.engineVersion} : {}),
+    ...(initial ? {cartesian:runtime.cartesian,model: runtime.model, assets:runtime.assets, axes:runtime.axes, pendingProgram:runtime.pendingProgram, engineVersion: runtime.engineVersion} : {}),
     snapshot,
     frame: runtime.frame(),
   });
@@ -60,12 +59,6 @@ function tick() {
 
 self.onmessage = async ({data}) => {
   try {
-    if (typeof LOCATOR_EXPERIMENT !== 'undefined' && LOCATOR_EXPERIMENT &&
-        data.command === 'locator' && !runtime && !loading) {
-      loading = true;
-      await runLocator(data, openRuntime);
-      return;
-    }
     if (data.command === 'load') {
       if (runtime || loading) throw Error('One runtime per worker');
       loading = true;
@@ -113,6 +106,17 @@ self.onmessage = async ({data}) => {
       }
       publish();
       self.postMessage({reply:data.id, result});
+    } else if (data.command === 'cartesian') {
+      try {
+        if (frozen && data.request.op!=='observe') throw Error('Resume the checkpoint first.');
+        const result = data.request.op==='observe' ? runtime.readCartesian() :
+          runtime.cartesianCommand(data.request);
+        publish();
+        self.postMessage({reply:data.id,result});
+      } catch (error) {
+        publish();
+        self.postMessage({reply:data.id,rejected:String(error)});
+      }
     } else if (data.command === 'agent') {
       // Command failures are recoverable. Keep the existing engine and its clock.
       let result;

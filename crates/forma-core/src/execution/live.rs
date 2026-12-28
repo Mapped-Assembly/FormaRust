@@ -1,9 +1,10 @@
-//! Portable checkpoints for the interactive position profile. An archive is
+//! Portable checkpoints for the interactive position and Cartesian profiles. An archive is
 //! never deserialized into an Execution or a live agent binding.
 use super::*;
 use crate::archive;
 
 const SCHEMA: &str = "forma.scene-package/2";
+const CARTESIAN: &str = "interactive-cartesian/1";
 const MAX_TICKS: u64 = 100_000;
 /// Legacy standalone input order, retained for the four-buffer WASM API.
 pub const INPUTS: [&str; 4] = [
@@ -149,7 +150,10 @@ pub fn check_inputs(files: &Files) -> Result<Option<String>, Error> {
     if files.len() != paths.len() + 3 || !paths.contains(model) {
         return Err(fail("Unlisted input or unpinned model"));
     }
-    if paths.len() == 1 && model == "model.xml" {
+    if paths.len() == 1
+        && model == "model.xml"
+        && (config.get("cartesian").is_none() || config.get("instance_controls").is_some())
+    {
         return Ok(None);
     }
     let mut digest = Sha256::new();
@@ -188,6 +192,23 @@ impl Cursor {
         live_credentials::check(&run)?;
         let cursor: Self =
             serde_json::from_slice(&run).map_err(|_| fail("Malformed live checkpoint"))?;
+        if cursor.profile == CARTESIAN
+            && (cursor.remainder != 0.
+                || world_sha256.is_none()
+                || !cursor.target.is_null()
+                || cursor.factory.is_some()
+                || !cursor.remaining.is_empty()
+                || cursor
+                    .moves
+                    .iter()
+                    .any(|m| !m.instance.is_empty() || m.status != "completed")
+                || serde_json::from_slice::<Value>(&files["configuration.json"])
+                    .map_err(|_| fail("Invalid configuration"))?["cartesian"]["site"]
+                    .as_str()
+                    .is_none())
+        {
+            return Err(fail("Invalid Cartesian checkpoint"));
+        }
         if cursor.world_sha256 != world_sha256 {
             return Err(fail("World input digest mismatch"));
         }
@@ -198,7 +219,9 @@ impl Cursor {
     fn check(&self) -> Result<(), Error> {
         let factory_profile = self.factory.is_some();
         if self.profile
-            != (if factory_profile {
+            != (if self.target.is_null() {
+                CARTESIAN
+            } else if factory_profile {
                 "interactive-factory/1"
             } else {
                 "interactive-position/1"
@@ -229,7 +252,10 @@ impl Cursor {
 
     /// The last machine is the only possible owner of a saved program tail.
     pub fn last_instance(&self) -> Option<&str> {
-        self.moves.last().map(|m| m.instance.as_str())
+        self.moves
+            .last()
+            .filter(|m| !m.instance.is_empty())
+            .map(|m| m.instance.as_str())
     }
 
     fn check_tail(&self, run: &Execution) -> Result<(), Error> {
@@ -288,10 +314,18 @@ impl Execution {
             .interactive
             .as_ref()
             .ok_or_else(|| fail("Expected interactive execution"))?;
-        let target = session
-            .target
-            .clone()
-            .ok_or_else(|| fail("Expected pinned workcell"))?;
+        let target = session.target.clone().unwrap_or(Value::Null);
+        if target.is_null()
+            && (self.status != "waiting_for_action"
+                || session.production.is_some()
+                || !remaining.is_empty()
+                || serde_json::from_slice::<Value>(&files["configuration.json"])
+                    .map_err(|_| fail("Invalid configuration"))?["cartesian"]["site"]
+                    .as_str()
+                    .is_none())
+        {
+            return Err(fail("Expected idle Cartesian workcell or pinned instance"));
+        }
         if !matches!(self.status.as_str(), "running" | "waiting_for_action")
             || self.held_grasp.is_some()
         {
@@ -300,10 +334,15 @@ impl Execution {
         let mut moves = Vec::new();
         for (request, receipt) in session.requests.values() {
             let mut request = request.clone();
-            let instance = receipt["target"]["instance_id"]
-                .as_str()
-                .ok_or_else(|| fail("Missing instance"))?;
-            session.agents.binding(instance, &request.action_id)?;
+            let instance = if target.is_null() {
+                ""
+            } else {
+                let instance = receipt["target"]["instance_id"]
+                    .as_str()
+                    .ok_or_else(|| fail("Missing instance"))?;
+                session.agents.binding(instance, &request.action_id)?;
+                instance
+            };
             // Session nonces occur in both the original target and its request ID.
             if receipt["target"]["session_id"].is_string() {
                 request.request_id = format!("history-{}", request.expected_revision);
@@ -333,7 +372,9 @@ impl Execution {
             .ok_or_else(|| fail("Invalid revision"))?;
         let cursor = Cursor {
             world_sha256,
-            profile: if session.production.is_some() {
+            profile: if target.is_null() {
+                CARTESIAN
+            } else if session.production.is_some() {
                 "interactive-factory/1"
             } else {
                 "interactive-position/1"
@@ -381,14 +422,27 @@ impl Execution {
         if self.timestep != cursor.timestep
             || session.revision != 0
             || session.agents.active.is_some()
-            || session.target.as_ref() != Some(&cursor.target)
+            || session.target.as_ref().unwrap_or(&Value::Null) != &cursor.target
             || self.status != "waiting_for_action"
         {
             return Err(fail("Checkpoint requires a fresh matching workcell"));
         }
         cursor.check_tail(self)?;
         let mut tick = 0;
-        for m in &cursor.moves {
+        let cartesian = cursor.profile == CARTESIAN;
+        for (index, m) in cursor.moves.iter().enumerate() {
+            if cartesian {
+                let start = m
+                    .request
+                    .expected_revision
+                    .checked_sub(index as u64)
+                    .filter(|t| *t <= cursor.tick)
+                    .ok_or_else(|| fail("Invalid idle interval"))?;
+                while tick < start {
+                    self.wait(self.timestep, engine)?;
+                    tick += 1;
+                }
+            }
             let session = self.interactive.as_ref().unwrap();
             if session.revision != m.request.expected_revision
                 || session.requests.contains_key(&m.request.request_id)
@@ -396,10 +450,14 @@ impl Execution {
             {
                 return Err(fail("Invalid checkpoint event order"));
             }
-            let binding = session.agents.binding(&m.instance, &m.request.action_id)?;
-            self.interactive.as_mut().unwrap().agents.active = Some(binding.clone());
-            self.dispatch_bound(m.request.clone(), Some(&binding))?;
-            self.interactive.as_mut().unwrap().agents.active = None;
+            if cartesian {
+                self.dispatch(m.request.clone())?;
+            } else {
+                let binding = session.agents.binding(&m.instance, &m.request.action_id)?;
+                self.interactive.as_mut().unwrap().agents.active = Some(binding.clone());
+                self.dispatch_bound(m.request.clone(), Some(&binding))?;
+                self.interactive.as_mut().unwrap().agents.active = None;
+            }
             while tick < cursor.tick && self.is_running() {
                 self.tick(engine)?;
                 tick += 1;
@@ -411,6 +469,15 @@ impl Execution {
                 || receipt["feedback"]["positions"] != json!(m.positions)
             {
                 return Err(fail("Checkpoint receipt differs from measured execution"));
+            }
+        }
+        if cartesian {
+            if self.is_running() || self.held_grasp.is_some() {
+                return Err(fail("Expected idle Cartesian checkpoint"));
+            }
+            while tick < cursor.tick {
+                self.wait(self.timestep, engine)?;
+                tick += 1;
             }
         }
         if tick != cursor.tick
