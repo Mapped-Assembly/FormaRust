@@ -52,6 +52,8 @@ export interface GraspFeasibility {
 }
 /** Local display/control handle; no model state mutations are exposed. */
 export interface RuntimeHandle {
+ hostCapabilities():{schema_id:"forma.host-capabilities/1";runtime:{epoch:string;runtime_revision:number;actions:unknown[]}};
+ negotiate(probe:{schema_id:string;operation:string;expected_epoch?:string;expected_revision?:number}):{ok:true;operation:string}|{ok:false;error:{code:string;path:string;message:string;details:unknown}};
  model:PhysicsModel; engineVersion:string;
  start():void; pause():void; cancel():void; dispose():void;
  snapshot():ExecutionSnapshot;

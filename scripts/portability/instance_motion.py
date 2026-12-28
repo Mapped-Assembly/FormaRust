@@ -224,6 +224,8 @@ def browser_trial(page: Page, case: Json, commands: list[Json]) -> list[Json]:
             if (!refused) throw Error('Changed observation scope');
             return commands.map(c => {
                 try {
+                    if (c.op === 'host_capabilities') return {ok:true,result:sim.hostCapabilities()};
+                    if (c.op === 'negotiate') return {ok:true,result:sim.negotiate(c.probe)};
                     if (c.op === 'observe') return {ok:true,result:{observation:sim.observe(request)}};
                     if (c.op === 'cancel') { sim.cancel(); return {ok:true,result:{status:sim.snapshot().status}}; }
                     return {ok:true,result:{receipt:sim.dispatch(c.action)}};
@@ -314,6 +316,27 @@ def main() -> None:
                     assert abs(local[key] - web[key]) < 1e-8
                 results.append(dict(package=case, commands=commands, native=local, browser=web))
         case = fixture("xy", ("west", "east"), 1)
+        observe = {"op": "observe"}
+        discover = {"op": "host_capabilities"}
+        probe = {"schema_id": "forma.capability-request/1", "operation": "runtime.dispatch",
+                 "expected_epoch": "boot-xy-1", "expected_revision": 0}
+        probes = [
+            observe, discover, {"op": "negotiate", "probe": {**probe, "expected_epoch": "old"}},
+            observe, discover, {"op": "negotiate", "probe": {**probe, "expected_revision": 1}},
+            observe, discover, {"op": "negotiate", "probe": probe},
+        ]
+        sessions = [native(case, probes), browser_trial(page, case, probes)]
+        for trace in sessions:
+            assert all(row["ok"] for row in trace)
+            assert trace[0]["result"]["observation"] == trace[3]["result"]["observation"] == trace[6]["result"]["observation"]
+            assert trace[1] == trace[4] == trace[7]
+            assert trace[1]["result"]["runtime"]["epoch"] == probe["expected_epoch"]
+            assert trace[1]["result"]["runtime"]["actions"]
+            for index, code in [(2, "STALE_EPOCH"), (5, "REVISION_CONFLICT")]:
+                result = trace[index]["result"]
+                assert not result["ok"] and result["error"]["code"] == code
+                assert result["error"]["path"] and result["error"]["details"]["epoch"] == probe["expected_epoch"]
+            assert trace[8]["result"]["ok"]
         commands = [dict(op="dispatch", action=dict(request_id="xy", epoch="boot-xy-1",
                     expected_revision=0, action_id="drive-east", parameters=dict(position=60, vertical=35))), dict(op="observe")]
         for trace in (native(case, commands), browser_trial(page, case, commands)):
@@ -323,7 +346,7 @@ def main() -> None:
             assert set(axes) == {"axis-east", "y-east"}
             assert abs(axes["axis-east"]["position"] - 60) < .1
             assert abs(axes["y-east"]["position"] - 35) < .1
-        print(encode(dict(chromium=browser.version, results=results, rejected=rejected_bindings(page))))
+        print(encode(dict(chromium=browser.version, results=results, negotiation=sessions, rejected=rejected_bindings(page))))
         browser.close()
 
 

@@ -42,6 +42,8 @@ jobs:
           MUJOCO_DYNAMIC_LINK_DIR: /tmp/forma-mujoco
           LD_LIBRARY_PATH: /tmp/forma-mujoco
         run: |
+          cargo build --locked -p forma-service
+          cp target/debug/forma-service target/forma-default
           cargo build --locked -p forma-service --features mujoco
           cargo test --locked -p forma-service --features mujoco
           ./scripts/build-browser.sh
@@ -113,6 +115,15 @@ jobs:
           npm ci --ignore-scripts --prefix scripts/portability
           (cd scripts/portability && npx playwright install --only-shell chromium)
           python scripts/portability/advisory.py
+      - name: Verify host discovery and unchanged worlds on rejection
+        env:
+          LD_LIBRARY_PATH: /tmp/forma-mujoco
+        run: node --experimental-vm-modules scripts/portability/capabilities.mjs > target/capabilities.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: host-capabilities
+          path: target/capabilities.json
+          if-no-files-found: error
       - name: Verify cut CAD geometry, inertia and offline simulation round trip
         env:
           LD_LIBRARY_PATH: /tmp/forma-mujoco

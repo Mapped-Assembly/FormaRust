@@ -58,3 +58,19 @@ pub fn evaluate_eco(input: &str) -> String {
         request.document.evaluate(request.scene.as_ref())
     })
 }
+
+/// Read the compiled host profile without initializing an external adapter.
+#[wasm_bindgen(js_name = hostCapabilities)]
+pub fn host_capabilities() -> String {
+    forma_core::capabilities::Host::Advisory
+        .report(None)
+        .to_string()
+}
+
+/// Read-only preflight with structured diagnostics.
+#[wasm_bindgen]
+pub fn negotiate(input: &str) -> String {
+    forma_core::capabilities::Host::Advisory
+        .negotiate(input, None)
+        .to_string()
+}

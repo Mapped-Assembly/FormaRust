@@ -8,6 +8,11 @@
       "types": "./index.d.ts",
       "import": "./index.js"
     },
+    "./scene": {
+      "types": "./pkg/forma_wasm.d.ts",
+      "import": "./pkg/forma_wasm.js"
+    },
+    "./scene.wasm": "./pkg/forma_wasm_bg.wasm",
     "./advisory": {
       "types": "./pkg/forma_advisory.d.ts",
       "import": "./pkg/forma_advisory.js"
