@@ -66,7 +66,7 @@ def logical(report: dict[str, Any], system: str) -> dict[str, Any]:
         "checkpoint": checkpoint,
         "sessions": report["sessions"]["results"],
         "spacers": arms,
-        "fixture": report["spacers"]["inputs"],
+        "fixture": report["fixture_lf_sha256"],
     }
 
 

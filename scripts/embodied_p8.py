@@ -21,7 +21,7 @@ FAMILIES = ("selection", "counterweight", "assembly", "handoff")
 
 def save(path: Path, data: Any) -> None:
     """Write finite JSON with stable formatting."""
-    path.write_bytes((json.dumps(data, indent=2, allow_nan=False) + "\n").encode("utf-8"))
+    path.write_text(json.dumps(data, indent=2, allow_nan=False) + "\n")
 
 
 def digest(data: bytes) -> str:

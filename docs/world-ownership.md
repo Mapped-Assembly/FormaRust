@@ -171,7 +171,7 @@ the full workflow commit SHA in place of REVISION. On Linux add
 `--with-deps` to the browser installation if system libraries are missing.
 
 ```sh
-python -m pip install playwright==1.62.0
+python -m pip install playwright==1.66.1
 python -m playwright install chromium
 python -I -m zipfile -e common.zip "clean install"
 python -I -m zipfile -e native.zip "clean install"

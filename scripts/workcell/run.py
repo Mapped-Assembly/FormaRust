@@ -141,6 +141,17 @@ def main() -> None:
         ("spacers", "handoff/comparison.json"),
     ):
         report[key] = json.loads((output / path).read_bytes())
+    # The frozen fixture writer uses host line endings. Preserve its raw hashes
+    # in spacers.inputs and compare LF-normalized JSON across operating systems.
+    fixture = output / "verification/assembled/fixture"
+    normalized = {}
+    for name, expected in report["spacers"]["inputs"].items():
+        raw = (fixture / name).read_bytes()
+        assert hashlib.sha256(raw).hexdigest() == expected
+        if name.endswith(".json"):
+            raw = raw.replace(b"\r\n", b"\n")
+        normalized[name] = hashlib.sha256(raw).hexdigest()
+    report["fixture_lf_sha256"] = normalized
     assert report["sessions"]["offline"]
     assert {
         k: v["handoff_conforming"] for k, v in report["spacers"]["arms"].items()
