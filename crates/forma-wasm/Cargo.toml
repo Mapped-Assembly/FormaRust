@@ -12,3 +12,6 @@ forma-core = { path = "../forma-core" }
 serde_json.workspace = true
 wasm-bindgen = "=0.2.108"
 js-sys = "=0.3.85"
+
+[features]
+locator-experiment = ["forma-core/locator-experiment"]

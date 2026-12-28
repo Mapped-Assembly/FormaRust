@@ -888,3 +888,18 @@ impl CadDocument {
         self.0.machine(motion).map_err(js_error)
     }
 }
+
+#[cfg(feature = "locator-experiment")]
+#[wasm_bindgen]
+impl Runtime {
+    /// Test-only idle gantry state, with no active authority.
+    pub fn locator_boundary(&self, pin: &str) -> Result<String, JsValue> {
+        self.execution.locator_boundary(pin).map_err(js_error)
+    }
+    /// Restore a trusted experiment boundary after the engine has been loaded.
+    pub fn restore_locator(&mut self, pin: &str, raw: &str, feedback: &str) -> Result<(), JsValue> {
+        self.execution
+            .restore_locator(pin, raw, serde_json::from_str(feedback).map_err(js_error)?)
+            .map_err(js_error)
+    }
+}

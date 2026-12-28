@@ -4,6 +4,8 @@ pub mod cad_machine;
 mod checkpoint;
 pub mod live;
 mod live_slot;
+#[cfg(feature = "locator-experiment")]
+mod locator;
 mod portable;
 pub use portable::job;
 pub mod navigation;
@@ -751,6 +753,11 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     use forma_core::{execution::ActionRequest, observation::ObservationRequest};
     use std::io::{BufRead, Write};
 
+    #[cfg(feature = "locator-experiment")]
+    let (args, resume) = match args {
+        [_, _, flag, path] if flag == "--trusted-locator" => (&args[..2], Some(path)),
+        _ => (args, None),
+    };
     let vision = args.len() == 3 && args[2] == "--scoped-vision";
     let mut registry = if args.len() == 4 && args[2] == "--tool-certificate" {
         Some(tooling::Registry::new(serde_json::from_slice(
@@ -773,6 +780,15 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     let dt = unsafe { (*engine.model).opt.timestep };
     let mut execution =
         Execution::for_observation(&package, &config, dt, engine.feedback(), &request)?;
+    #[cfg(feature = "locator-experiment")]
+    if let Some(path) = resume {
+        locator::restore(
+            &mut engine,
+            &mut execution,
+            &request.identity.configuration_sha256,
+            path,
+        )?;
+    }
     let stdin = std::io::stdin();
     let mut stdout = std::io::stdout().lock();
     writeln!(
@@ -793,6 +809,10 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                 tools.authorize(&command)?;
             }
             match command["op"].as_str() {
+                #[cfg(feature = "locator-experiment")]
+                Some("locator_boundary") if registry.is_none() && !vision => {
+                    locator::capture(&engine, &execution, &request.identity.configuration_sha256)
+                }
                 Some("tooling") => {
                     let tools = registry.as_mut().ok_or("No host verification")?;
                     request.identity.runtime_revision =

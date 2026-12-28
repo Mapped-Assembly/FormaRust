@@ -1,0 +1,202 @@
+{
+  "simulation_only": true,
+  "engine": "MuJoCo 4.1.0",
+  "timestep_s": 0.002,
+  "host_order": [
+    "native",
+    "offline Studio worker",
+    "fresh native"
+  ],
+  "comparison": "Exact IDs, receipts, ticks and return vector. Measurements abs 1e-8 / rel 1e-9.",
+  "inputs": {
+    "configuration.json": "a0945cdf52dc7523bc7dfa6c9b22e70adc2a8e89e175f00cd62bb07942b3fa23",
+    "machine-package.json": "b8d8398c04619de47387aca401ff3a872cf6a2b1bfb5cec33cb098f8784770a0",
+    "model.xml": "1c14dd1ae519989745275aa5e0689cc48805a4d174c4995b5863a8c4d24891ad",
+    "observation.json": "65fc75b6cf561775d43950e2bdb90a039e0046de36e33628f4143674da2a4582"
+  },
+  "max_x_error_m": 0.0022,
+  "outcome": "removal_prevented_batch_completion",
+  "arms": {
+    "present": {
+      "chromium": "158.0.8127.0",
+      "batch": {
+        "arm": "present",
+        "verification_sha256": "3c5e626c672ade3e278c655621ead22d5cdc1eeba039ffccfb6e0f444f3abcf6",
+        "stock": {
+          "spacer-A": "8b9a0de7657908dd8c6be5fe79087240bc0b8308c015c3e98bf2a29a7c8921ea",
+          "spacer-B": "0e149195603d8cd1cb8d72ca687ba402d3f19884ff6ddad116522c598ba51a21"
+        },
+        "consumed": {
+          "spacer-A": "experiment-2",
+          "spacer-B": "experiment-5"
+        }
+      },
+      "requests": [
+        "experiment-2",
+        "experiment-4",
+        "experiment-5",
+        "experiment-7"
+      ],
+      "verified_return": true,
+      "hold_samples": 30,
+      "states_sha256": {
+        "handoff.json": "76f880816425651000e11706ff596a16a2d861aea6570e3f4f7a8c5047532e53",
+        "studio.json": "0139ab4721d5a9ac1f0056c1077b6bce94c59afa429656432aa96b6b51088473"
+      },
+      "native_conforming": 2,
+      "control_trace_sha256": "277e341c4d09a53979ca9fbe749bdf7058602103a15a3134b0e129f8a1b4ec5d",
+      "handoff_conforming": 2,
+      "ticks": [
+        27470,
+        32474
+      ],
+      "products": {
+        "spacer-A": {
+          "outcome": "passed",
+          "final_x_error_m": 0.0014498555989938544,
+          "native_final_x_error_m": 0.0014498555989938544,
+          "hold_x_error_range_m": [
+            0.0017385173313688995,
+            0.0017782263935449127
+          ],
+          "violations": []
+        },
+        "spacer-B": {
+          "outcome": "passed",
+          "final_x_error_m": 0.0014498555989937156,
+          "native_final_x_error_m": 0.0014498555989937156,
+          "hold_x_error_range_m": [
+            0.001738520015195616,
+            0.0017782306941894477
+          ],
+          "violations": []
+        }
+      }
+    },
+    "removed": {
+      "chromium": "158.0.8127.0",
+      "batch": {
+        "arm": "removed",
+        "verification_sha256": "3c5e626c672ade3e278c655621ead22d5cdc1eeba039ffccfb6e0f444f3abcf6",
+        "stock": {
+          "spacer-A": "8b9a0de7657908dd8c6be5fe79087240bc0b8308c015c3e98bf2a29a7c8921ea",
+          "spacer-B": "0e149195603d8cd1cb8d72ca687ba402d3f19884ff6ddad116522c598ba51a21"
+        },
+        "consumed": {
+          "spacer-A": "experiment-21",
+          "spacer-B": "experiment-24"
+        }
+      },
+      "requests": [
+        "experiment-21",
+        "experiment-23",
+        "experiment-24",
+        "experiment-26"
+      ],
+      "verified_return": true,
+      "hold_samples": 30,
+      "states_sha256": {
+        "handoff.json": "0756324bc3b9ff2d8483700fdbbdee6dbec52c438eca6d6653686548c7116dd5",
+        "studio.json": "663276cb387efa05a7e3a7b12069ca94d410995dcf81489c5c25acdb51e85a75"
+      },
+      "native_conforming": 0,
+      "control_trace_sha256": "cf94b44aa6a3840183e38333255a742768443c960d9690fc321bfdd7f33f8454",
+      "handoff_conforming": 0,
+      "ticks": [
+        47219,
+        52223
+      ],
+      "products": {
+        "spacer-A": {
+          "outcome": "failed",
+          "final_x_error_m": 0.026667657869977657,
+          "native_final_x_error_m": 0.026667657869977657,
+          "hold_x_error_range_m": [
+            0.02582593747919143,
+            0.026388961122553067
+          ],
+          "violations": [
+            "x_error_m",
+            "height_error_m",
+            "angle_deg",
+            "land_support_n",
+            "release_after_spacer-A",
+            "release_after_spacer-B"
+          ]
+        },
+        "spacer-B": {
+          "outcome": "failed",
+          "final_x_error_m": 0.026613406550579366,
+          "native_final_x_error_m": 0.026613406550579366,
+          "hold_x_error_range_m": [
+            0.02511482369088508,
+            0.02635126600808424
+          ],
+          "violations": [
+            "x_error_m",
+            "height_error_m",
+            "angle_deg",
+            "land_support_n",
+            "release_after_spacer-B"
+          ]
+        }
+      }
+    },
+    "restored": {
+      "chromium": "158.0.8127.0",
+      "batch": {
+        "arm": "restored",
+        "verification_sha256": "3c5e626c672ade3e278c655621ead22d5cdc1eeba039ffccfb6e0f444f3abcf6",
+        "stock": {
+          "spacer-A": "8b9a0de7657908dd8c6be5fe79087240bc0b8308c015c3e98bf2a29a7c8921ea",
+          "spacer-B": "0e149195603d8cd1cb8d72ca687ba402d3f19884ff6ddad116522c598ba51a21"
+        },
+        "consumed": {
+          "spacer-A": "experiment-39",
+          "spacer-B": "experiment-42"
+        }
+      },
+      "requests": [
+        "experiment-39",
+        "experiment-41",
+        "experiment-42",
+        "experiment-44"
+      ],
+      "verified_return": true,
+      "hold_samples": 30,
+      "states_sha256": {
+        "handoff.json": "4750e5f1c7be78d6a36a21fd1185187e086a32a331a4cca3e597a113b163db8e",
+        "studio.json": "c3b9f02f8ea808e1e200aa6507fbc8bd058a1bdef077ed6f66116de580218e2d"
+      },
+      "native_conforming": 2,
+      "control_trace_sha256": "0e2306cd246d20a0b1f3c03a7d80d6d8bf03fecd198cc00bddb86e1576d40e4b",
+      "handoff_conforming": 2,
+      "ticks": [
+        64153,
+        69157
+      ],
+      "products": {
+        "spacer-A": {
+          "outcome": "passed",
+          "final_x_error_m": 0.0014498277571535767,
+          "native_final_x_error_m": 0.0014498277571535767,
+          "hold_x_error_range_m": [
+            0.00176135527410487,
+            0.0017791544038329998
+          ],
+          "violations": []
+        },
+        "spacer-B": {
+          "outcome": "passed",
+          "final_x_error_m": 0.001449848810495008,
+          "native_final_x_error_m": 0.001449848810495008,
+          "hold_x_error_range_m": [
+            0.0017384946572419346,
+            0.0017781901529242972
+          ],
+          "violations": []
+        }
+      }
+    }
+  }
+}

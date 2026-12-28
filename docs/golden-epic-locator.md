@@ -274,3 +274,74 @@ observations. The report includes SHA-256 digests of uncompressed traces.
 CI retains the three reports and compressed traces in
 `golden-epic-locator-comparison` and the common starting package in
 `golden-epic-spacer-batch` for 14 days.
+
+## #264 step 4 — transfer between spacer cycles
+
+The [simulated handoff results](../evidence/golden-epic/locator/batch/handoff.json)
+use the same verified locator, preloaded pair and physical scoring rules as
+P11.5. Each row starts from an independent copy of the verification inputs.
+The gantry removes and reinstalls the actual stops in the restored trial.
+
+| Stops | Uninterrupted | Across hosts | Tick to Studio | Tick back to native | Final X errors A / B (mm) |
+| --- | --- | --- | ---: | ---: | --- |
+| Present | 2/2 | 2/2 | 27470 | 32474 | 1.450 / 1.450 |
+| Removed | 0/2 | 0/2 | 47219 | 52223 | 26.668 / 26.613 |
+| Restored | 2/2 | 2/2 | 64153 | 69157 | 1.450 / 1.450 |
+
+The removed pair missed the 2.2 mm limit, lost support and failed the
+height and angle checks. Both motion requests completed. The scorer permits
+success without jaw contact. Each product's final X error matched its
+uninterrupted measurement exactly.
+
+### Protocol and limits
+
+1. Run the uninterrupted controls with full native replay. Independently
+   repeat the setup and first pull in a native process. Save after release
+   and terminate the process. Compare this prefix exactly with its control.
+2. Open a fresh standalone Studio file in offline Chromium. The test drives
+   its embedded physics worker directly. Restore MuJoCo 4.1.0 integration
+   state including warm start, actuator targets and the Rust request ledger.
+   Retrying A must return its receipt without advancing the clock. Solve
+   B's Cartesian targets in WASM, pull, sample 30 times over 600 ms and
+   release. No control observations or trajectories drive this cycle.
+3. Close Chromium. Start another native process, require an exact return
+   vector, compare the scoped observation and advance one 2 ms tick.
+   Compare commands, request IDs, receipts, stock identities and ticks
+   exactly. Apply the replay tolerances of 1e-8 absolute or 1e-9 relative
+   to measured observations and the independent physical scores.
+
+This opt-in test uses trusted local files. It transfers an idle gantry
+between cycles with ongoing physical contact. The two blank digests are
+bound to separate pull IDs within each trial. A consumed entry means a
+blank underwent its pull, even if it failed inspection. The trial carries
+the original verification digest for comparison without registering tools
+or authorizing a lease. It does not exercise the general Studio file picker,
+the factory reservation service, multi-user stock allocation or hardware.
+Keep the test build separate from distribution. Never load third-party
+captures through the trusted test interface.
+
+### Reproduce
+
+Use a clean checkout with the native MuJoCo 4.1.0 library paths set as in
+[the native action](../.github/actions/native-service/action.yml), Node 22,
+Python 3.12 with Playwright and Chromium, the Rust wasm32-unknown-unknown
+target and wasm-bindgen-cli 0.2.108. The first Studio build prepares the
+pinned dependencies and license files. Use the default Cargo target directory.
+
+```sh
+set -eu
+out=$(mktemp -d)
+bash scripts/build-studio.sh "$out/standard.html"
+cargo build --locked -p forma-service --features locator-experiment
+cargo build --locked --target wasm32-unknown-unknown -p forma-wasm --features locator-experiment
+wasm-bindgen target/wasm32-unknown-unknown/debug/forma_wasm.wasm --target web --out-dir bindings/browser/pkg
+FORMA_LOCATOR_EXPERIMENT=1 node bindings/studio/build.mjs "$out/studio.html"
+binary=target/debug/forma-service
+python scripts/verify-locator.py "$binary" "$out/verified" --batch fixtures/production/locator/batch.json
+python scripts/compare-locator.py "$binary" "$out/verified" "$out/control"
+python scripts/spacer-handoff.py "$binary" "$out/studio.html" "$out/verified" "$out/control" "$out/handoff"
+cat "$out/handoff/comparison.json"
+```
+
+The output includes both boundary files, compressed events, the returned
+observation and next step, and the P11.5 scores for each condition.

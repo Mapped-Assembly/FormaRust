@@ -19,7 +19,7 @@ REPLAY = runpy.run_path(str(HERE / "replay-embodied-session.py"))
 ARMS = ("present", "removed", "restored")
 
 
-def trial(call: Callable, arm: str, job: Json, cert: Json, assembly: Json, events: list[Json]) -> None:
+def trial(call: Callable, arm: str, job: Json, cert: Json, assembly: Json, events: list[Json], *, first_only: bool = False) -> None:
     """Manipulate the same stop bodies, then apply the fixed actuator program."""
     state = call({"op": "observe"})["result"]["observation"]
     if state["identity"] != cert["identity"]:
@@ -101,6 +101,8 @@ def trial(call: Callable, arm: str, job: Json, cert: Json, assembly: Json, event
         move(line["pull_tcp_scene_m"])
         act("wait", seconds=job["load"]["dwell_s"])
         move(park)
+        if first_only:
+            return
 
 
 def score(events: list[Json], arm: str, job: Json, cert: Json, assembly: Json) -> Json:
