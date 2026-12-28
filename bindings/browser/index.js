@@ -1,5 +1,5 @@
 /** MuJoCo ABI and asset I/O only. Rust owns time, controls, action gates and receipts. */
-import init, {Runtime,LivePackage,guided_turn,bind_model,check_neutral,verify_asset,prepare_model} from './pkg/forma_wasm.js';
+import init, {Runtime,LivePackage,LiveFiles,guided_turn,bind_model,check_neutral,verify_asset,prepare_model} from './pkg/forma_wasm.js';
 import loadMujoco from '@mujoco/mujoco';
 import {integrationState,copyIntegrationState} from './integration-state.js';
 const slice=(array,index,count,scale=1)=>Array.from(array.slice(index,index+count),v=>v*scale);
@@ -45,13 +45,30 @@ export function physicsScene(model,data,bodyNames,geomNames,pin,includeWorld=fal
   };
 }
 
+function liveInputs(files) {
+ const inputs = new LiveFiles();
+ try {
+  for (const [path,bytes] of files) inputs.add(path,bytes);
+  return inputs;
+ } catch (error) {
+  inputs.free();
+  throw error;
+ }
+}
+
+/** Check a new workcell folder with the same profile used for reopening. */
+export async function validateWorkcell(files, wasmOptions) {
+ await init(wasmOptions);
+ liveInputs(files).validate();
+}
+
 /** Stage a checkpoint in a disposable worker before publishing its first frame. */
 export async function openLive(bytes, wasmOptions, engineOptions) {
  await init(wasmOptions);
  const archive = new LivePackage(bytes);
  let candidate;
  try {
-  const files = new Map(['machine-package.json','configuration.json','observation.json','model.xml']
+  const files = new Map(JSON.parse(archive.names())
     .map(name => [name,archive.file(name)]));
   candidate = await openRuntime(files,'machine-package.json',null,undefined,undefined,undefined,engineOptions);
   candidate.restoreLive(archive);
@@ -297,11 +314,14 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
    ...scene,
     engineVersion:mj.mj_versionString(),
     axes:config.definition.axes,
+    assets:config.artifacts.filter(a=>a.path!==config.model),
+    asset(path){
+     if(!config.artifacts.some(a=>a.path===path))throw Error('Unknown artifact');
+     return files.get(path);
+    },
     saveLive(steps){
      const state=liveState();
-     if(files.size!==4 || !files.has('model.xml')) throw Error('Saving requires a self-contained model.xml.');
-     return runtime.save_live(files.get(packagePath),files.get('configuration.json'),files.get('observation.json'),
-       files.get('model.xml'),state.values,JSON.stringify(steps));
+     return liveInputs(files).save(runtime,state.values,JSON.stringify(steps));
     },
     restoreLive(archive){
      archive.reconstruct(runtime);
@@ -495,6 +515,7 @@ export function openWorkerRuntime(files,packagePath,taskPath,embedded){
    if(data.model){ready=true;resolve({model:data.model,engineVersion:data.engineVersion,
     start:()=>worker.postMessage({command:'start'}),pause:()=>worker.postMessage({command:'pause'}),cancel:()=>worker.postMessage({command:'cancel'}),
     snapshot:()=>({...current,error:error??current.error}),frame:()=>frame,axes:data.axes,pendingProgram:data.pendingProgram,
+    assets:data.assets,asset:path=>call('asset',path),
     agent:request=>call('agent',request),checkpoint:(op,steps=[])=>call('checkpoint',{op,steps}),dispose:()=>disconnect("Runtime disconnected")});}
   };
   worker.postMessage({command:'load',files,packagePath,taskPath,forma:embedded?.forma,mujoco:embedded?.mujoco});

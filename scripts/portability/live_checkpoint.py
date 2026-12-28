@@ -2,14 +2,17 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
+import shutil
+import struct
 import subprocess
 from pathlib import Path
 from typing import Any
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from playwright.sync_api import Page, sync_playwright
+from playwright.sync_api import Browser, Page, sync_playwright
 
 from instance_motion import SERVICE, digest, encode
 from studio_sessions import inspect_worker, write_cells
@@ -52,10 +55,72 @@ def open_archive(page: Page, path: Path) -> None:
     assert page.evaluate("snapshot.tick") == cursor(path)["tick"]
 
 
+CAD = "assets/xy/v1/design.forma.json"
+MESH = "assets/xy/v1/plate.stl"
+BOM = "manufacturing/parts.csv"
+
+
+def add_world(folder: Path) -> dict[str, bytes]:
+    """Pin a shared editable stock feature, binary mesh and production attachment."""
+    config, observation, package = [json.loads((folder / name).read_bytes()) for name in
+                                    ("configuration.json", "observation.json", "machine-package.json")]
+    design = encode(dict(version=1, motion="inspection", nodes=[
+        dict(id=1, pose={}, feature=dict(kind="rectangle", x=0, y=0, width=160, height=80)),
+        dict(id=2, pose={}, feature=dict(kind="extrude", profile=1, height=40))]))
+    vertices = [(x, y, z) for z in (-20, 20) for y in (-40, 40) for x in (-80, 80)]
+    mesh = bytearray(struct.pack("<80sI", b"XY plate", 12))
+    for a, b, c, d in [(0, 2, 3, 1), (4, 5, 7, 6), (0, 1, 5, 4),
+                       (2, 6, 7, 3), (0, 4, 6, 2), (1, 3, 7, 5)]:
+        for i, j, k in [(a, b, c), (a, c, d)]:
+            mesh.extend(struct.pack("<12fH", 0, 0, 0, *vertices[i], *vertices[j], *vertices[k], 0))
+    xml = (folder / "model.xml").read_text(encoding="utf-8").replace(
+        "<worldbody>", f'<asset><mesh name="plate" file="{MESH}" scale=".001 .001 .001"/></asset><worldbody>'
+    ).replace('type="box" size=".08 .04 .02"', 'type="mesh" mesh="plate"')
+    payload = {"model.xml": xml.encode(), CAD: design.encode(), MESH: bytes(mesh), BOM: b"part,count\r\nplate,2\r\n"}
+    config["artifacts"] = [dict(path=name, sha256=hashlib.sha256(data).hexdigest()) for name, data in payload.items()]
+    config["artifacts"][1]["editable_for"] = dict(asset_id="xy", asset_version=1)
+    observation["scene"]["assets"][0]["source_digest"] = digest(design)
+    for instance in config["instance_controls"]["instances"].values():
+        instance["source_digest"] = digest(design)
+    pin = digest(encode(config))
+    observation["identity"]["configuration_sha256"] = package["adapter"]["configuration_sha256"] = pin
+    payload.update({"configuration.json": encode(config).encode(), "observation.json": encode(observation).encode(),
+                    "machine-package.json": encode(package).encode()})
+    for name, data in payload.items():
+        (folder / name).parent.mkdir(exist_ok=True, parents=True)
+        (folder / name).write_bytes(data)
+    return payload
+
+
+def edit_copy(page: Page, root: Path, payload: dict[str, bytes]) -> None:
+    """Recover binary bytes and rebuild the feature tree without changing the frozen run."""
+    page.click("#worldPanel summary")
+    page.select_option("#worldAsset", MESH)
+    with page.expect_download() as download:
+        page.click("#worldDownload")
+    assert download.value.path().read_bytes() == payload[MESH]
+    page.select_option("#worldAsset", CAD)
+    page.click("#worldEdit")
+    page.click('#wb-tree [data-id="1"]')
+    width = page.locator('[data-field="/feature/width"]')
+    assert width.input_value() == "160"
+    width.fill("165")
+    page.click("#wb-apply")
+    with page.expect_download() as edited:
+        page.click("#wb-save")
+    copy = root / "edited.forma.json"
+    edited.value.save_as(copy)
+    assert json.loads(copy.read_bytes())["nodes"][0]["feature"]["width"] == 165
+    page.click("#wb-back")
+    assert page.evaluate("snapshot.frozen && snapshot.tick") == 173
+
+
 def invalid_cases(page: Page, source: Path) -> list[str]:
     """Rehash semantic corruptions to require more than ZIP integrity checking."""
     names = ["unsafe", "duplicate", "oversize", "hash", "engine", "tick", "state", "world", "pin", "revision", "steps"]
     names += ["lot", "inventory", "balance", "reservation", "order", "gate", "factory_tick", "missing_factory"]
+    names += ["cad", "mesh", "attachment", "missing_mesh", "placement", "world_digest"]
+    names += ["invalid_tree", "wrong_version"]
     for kind in names:
         with ZipFile(source) as bundle:
             files = {k: bundle.read(k) for k in bundle.namelist()}
@@ -92,6 +157,35 @@ def invalid_cases(page: Page, source: Path) -> list[str]:
         elif kind == "missing_factory":
             del record["factory"]
             record["profile"] = "interactive-position/1"
+        elif kind in ("cad", "mesh", "attachment", "placement"):
+            key = dict(cad=CAD, mesh=MESH, attachment=BOM, placement="observation.json")[kind]
+            if kind == "placement":
+                scene = json.loads(files[key])
+                scene["scene"]["instances"][0]["transform"]["translation_m"][0] = -2
+                files[key] = encode(scene).encode()
+            else:
+                files[key] += b" "
+            manifest["files"][key] = dict(bytes=len(files[key]), sha256=hashlib.sha256(files[key]).hexdigest())
+        elif kind in ("invalid_tree", "wrong_version"):
+            config = json.loads(files["configuration.json"])
+            source_pin = config["artifacts"][1]
+            if kind == "invalid_tree":
+                tree = json.loads(files[CAD])
+                tree["nodes"][1]["feature"]["profile"] = 999
+                files[CAD] = encode(tree).encode()
+                new_pin = digest(encode(tree))
+                info = json.loads(files["observation.json"])
+                info["scene"]["assets"][0]["source_digest"] = source_pin["sha256"] = new_pin
+                files["observation.json"] = encode(info).encode()
+            else:
+                source_pin["editable_for"]["asset_version"] = 2
+            files["configuration.json"] = encode(config).encode()
+            for key in (CAD, "configuration.json", "observation.json"):
+                manifest["files"][key] = dict(bytes=len(files[key]), sha256=hashlib.sha256(files[key]).hexdigest())
+        elif kind == "missing_mesh":
+            del files[MESH], manifest["files"][MESH]
+        elif kind == "world_digest":
+            del record["world_sha256"]
         body = encode(record)
         files["run.json"] = body.encode()
         manifest["files"]["run.json"] = dict(bytes=len(body), sha256=digest(body))
@@ -114,9 +208,20 @@ def invalid_cases(page: Page, source: Path) -> list[str]:
     return names
 
 
-def verify(page: Page, root: Path, url: str) -> dict[str, Any]:
+def fresh_studio(browser: Browser, url: str, errors: list[str]) -> Page:
+    """Open a new offline context without local storage or a surviving worker."""
+    page = browser.new_page(offline=True)
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    inspect_worker(page)
+    page.goto(url)
+    page.click("#agentPanel summary")
+    return page
+
+
+def verify(browser: Browser, root: Path, url: str, errors: list[str]) -> dict[str, Any]:
     """Compare native, offline close/reopen and next-turn continuation."""
     write_cells(root)
+    payload = add_world(root / "mill")
     goal = encode({"axis-west": 150, "y-west": 60})
     start, control, single = [root / (n + ".forma.zip") for n in ("start", "control", "single")]
     native("move", root / "mill", "west", goal, 173, start)
@@ -141,20 +246,26 @@ def verify(page: Page, root: Path, url: str) -> dict[str, Any]:
         check = native("move", root / "mill", machine, other, 2000, root / f"other-{machine}.forma.zip")
         assert check["factory"]["gate_ticks"]["cut"] is None
         assert "yarn" in check["factory"]["inventory"]
+    dwell = root / "dwell.forma.zip"
+    native("move", root / "mill", "west", goal, 915, dwell)
+    assert cursor(dwell)["satisfied"] is not None
+    assert native("resume", dwell, 22, root / "after-dwell.forma.zip") == expected
+
+    shutil.rmtree(root / "mill")
     original = start.read_bytes()
     native("resume", start, 1, start, reject=True)
     assert start.read_bytes() == original
-    page.goto(url)
-    page.click("#agentPanel summary")
+    page = fresh_studio(browser, url, errors)
     rejected = invalid_cases(page, start)
     open_archive(page, start)
+    edit_copy(page, root, payload)
     reopened = root / "reopened.forma.zip"
     assert page.evaluate("snapshot.factory") == before
     page.click("#factoryPanel summary")
     page.locator("#factoryDetails").filter(has_text="lot-08").wait_for()
     assert save(page, reopened) == cursor(start)
-    page.reload()
-    page.click("#agentPanel summary")
+    page.close()
+    page = fresh_studio(browser, url, errors)
     open_archive(page, reopened)
     page.click("#liveStep")
     page.locator("#liveTick").filter(has_text="174").wait_for()
@@ -173,11 +284,6 @@ def verify(page: Page, root: Path, url: str) -> dict[str, Any]:
     assert "yarn" not in expected["factory"]["inventory"]
     for a, b in [(start, reopened), (single, step), (control, final)]:
         assert a.read_bytes() == b.read_bytes()
-    dwell = root / "dwell.forma.zip"
-    native("move", root / "mill", "west", goal, 915, dwell)
-    assert cursor(dwell)["satisfied"] is not None
-    assert native("resume", dwell, 22, root / "after-dwell.forma.zip") == expected
-
     # Capture a real browser-authored program in flight after one historical receipt.
     page.click("#liveResume")
     page.click('[data-instance="west"]')
@@ -195,8 +301,8 @@ def verify(page: Page, root: Path, url: str) -> dict[str, Any]:
     assert program["factory"]["in_flight"] == "wrap"
     assert program["factory"]["tick"] == program["tick"]
     assert program["remaining"] == [{"axis-west": 65, "y-west": 30}]
-    page.reload()
-    page.click("#agentPanel summary")
+    page.close()
+    page = fresh_studio(browser, url, errors)
     open_archive(page, mid)
     page.click("#liveResume")
     page.locator("#state").filter(has_text="Ready").wait_for()
@@ -223,7 +329,21 @@ def verify(page: Page, root: Path, url: str) -> dict[str, Any]:
     operations = [event["operation"] for event in factory["ledger"]["history"]["events"]]
     assert len(set(operations)) == len(operations) == len(factory["completed"]) == 9
     assert result["positions"]["y-east"] == result["positions"]["axis-east"] == 0
-    return dict(reopened=173, next_tick=174, dwell_tick=915, byte_identical=True, completed=expected["tick"], program_tick=program["tick"],
+    # Recover the authoring folder solely from the final cross-host archive.
+    with ZipFile(finished) as bundle:
+        for name, original_bytes in payload.items():
+            restored = bundle.read(name)
+            assert restored == original_bytes
+            path = root / "mill" / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(restored)
+    page.close()
+    page = fresh_studio(browser, url, errors)
+    page.set_input_files("#cellFiles", root / "mill")
+    page.wait_for_selector('[data-instance="west"]')
+    assert page.evaluate("snapshot.tick") == 0
+    assert save(page, root / "fresh.forma.zip")["world_sha256"] == cursor(start)["world_sha256"]
+    return dict(world_files=sorted(payload), edited_width_mm=165, reopened=173, next_tick=174, dwell_tick=915, byte_identical=True, completed=expected["tick"], program_tick=program["tick"],
                 final_tick=result["tick"], receipts=len(result["receipts"]), operations=operations, balances=factory["balances"], rejected=rejected)
 
 
@@ -238,11 +358,8 @@ def main() -> None:
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.getenv("CHROME_PATH"),
                                      args=["--enable-unsafe-swiftshader", "--use-angle=swiftshader"])
-        page = browser.new_page(offline=True)
         errors: list[str] = []
-        page.on("pageerror", lambda error: errors.append(str(error)))
-        inspect_worker(page)
-        report = verify(page, root, args.studio.resolve().as_uri())
+        report = verify(browser, root, args.studio.resolve().as_uri(), errors)
         assert not errors, errors
         report.update(chromium=browser.version, mujoco="4.1.0")
         print(encode(report))

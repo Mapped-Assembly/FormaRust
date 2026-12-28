@@ -1,5 +1,5 @@
 /** Platform clock and message binding. All simulation decisions execute in Rust. */
-import {openRuntime,openLive} from './index.js';
+import {openRuntime,openLive,validateWorkcell} from './index.js';
 
 let runtime, timer, last, sent;
 let frozen = false, loading = false, disposed = false;
@@ -19,7 +19,7 @@ function publish(initial = false, now = performance.now()) {
   }
   if (frozen || snapshot.status !== 'running') stop();
   self.postMessage({
-    ...(initial ? {model: runtime.model, axes:runtime.axes, pendingProgram:runtime.pendingProgram, engineVersion: runtime.engineVersion} : {}),
+    ...(initial ? {model: runtime.model, assets:runtime.assets, axes:runtime.axes, pendingProgram:runtime.pendingProgram, engineVersion: runtime.engineVersion} : {}),
     snapshot,
     frame: runtime.frame(),
   });
@@ -66,6 +66,8 @@ self.onmessage = async ({data}) => {
         const wasm = data.forma ? {module_or_path:data.forma} : undefined;
         const engine = data.mujoco ? {wasmBinary:data.mujoco, locateFile:path => path} : undefined;
         frozen = data.files instanceof Uint8Array;
+        if (!frozen && data.taskPath === null && data.files.has('observation.json'))
+          await validateWorkcell(data.files, wasm);
         runtime = frozen ? await openLive(data.files, wasm, engine) :
           await openRuntime(data.files, data.packagePath, data.taskPath, wasm, undefined, undefined, engine);
       } finally {
@@ -73,6 +75,12 @@ self.onmessage = async ({data}) => {
       }
       if (disposed) return runtime.dispose();
       publish(true);
+    } else if (data.command === 'asset') {
+      try {
+        self.postMessage({reply:data.id, result:runtime.asset(data.request)});
+      } catch (error) {
+        self.postMessage({reply:data.id, rejected:String(error)});
+      }
     } else if (data.command === 'checkpoint') {
       // The worker is the only clock owner. Freeze between complete ticks,
       // without a scheduler pause/start pair consuming two revisions.

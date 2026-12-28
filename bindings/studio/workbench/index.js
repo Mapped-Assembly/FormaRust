@@ -70,7 +70,7 @@ function button(parent, text, click, cls = '') {
   b.onclick = click;
   return b;
 }
-export function mountWorkbench(doc, propose, simulate, initial = null, engine = null) {
+export function mountWorkbench(doc, propose, simulate, initial = null, engine = null, draft = location.hash) {
   const root = element('div', document.body);
   root.id = 'wb';
   root.innerHTML = layout;
@@ -91,7 +91,7 @@ export function mountWorkbench(doc, propose, simulate, initial = null, engine = 
     proposal,
     operation,
     busy = false;
-  const key = 'forma-workbench-v1' + (initial ? location.hash : '');
+  const key = 'forma-workbench-v1' + (initial ? draft : '');
   $('motion').value = initial?.motion || 'inspection';
   function documentData() {
     return { version: 1, nodes: state.nodes, motion: $('motion').value };

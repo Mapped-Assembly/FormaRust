@@ -34,6 +34,13 @@
               <button id="liveStep" hidden>Step one tick</button>
               <button id="liveResume" class="accent" hidden>Resume</button>
               <button id="liveCancel" hidden>Cancel resumed move</button>
+              <details id="worldPanel" hidden>
+                <summary>World files</summary>
+                <select id="worldAsset" aria-label="Pinned artifact"></select>
+                <button id="worldDownload">Download original</button>
+                <button id="worldEdit" hidden>Edit CAD copy</button>
+                <small>Edits create a separate design. The saved run keeps its original geometry.</small>
+              </details>
               <div id="liveReceipts"></div>
               <details id="factoryPanel" hidden>
                 <summary>Factory state</summary>
