@@ -32,14 +32,13 @@ git clone https://github.com/Mapped-Assembly/OpenCAD.git target/legacy/OpenCAD
 git -C target/legacy/OpenCAD checkout --detach 656fce271cdaff9967e80a751b7ad9332014ad70
 git clone https://github.com/Mapped-Assembly/OpenForma.git target/legacy/OpenForma
 git -C target/legacy/OpenForma checkout --detach 26666335db42d6e5e7db6eb48f1e1bb6f542c906
-python3 scripts/audit_cad_migration.py --sources target/legacy --output target/cad175/verified.json
+python3 scripts/audit_cad_migration.py --require-retired --sources target/legacy --output target/cad175/verified.json
 ```
 
 The default gate exits nonzero for inventory or fixture drift, a bad
 classification, a failed positive probe or an unexpected rejection result.
 `--require-retired` also fails for production dependencies or required
-native contracts that still lack support. It currently exits 1 with four
-native blockers. Installed archive checks remain separate.
+native contracts that still lack support. CI requires this strict check against both pinned sources. Installed archive checks remain separate.
 
 ## Native inspection and topology
 
@@ -86,7 +85,7 @@ the returned paths again after any source change.
   triangles and normals opposing winding fail. No watertightness, analytic
   volume or contact guarantee follows from mesh import.
 
-The audit adds inspection, assembly, physics, editable feature and geometry probes to the 13 P0 cases. Its results
+The audit adds inspection, assembly, physics, editable feature, geometry and generator probes to the 13 P0 cases. Its results
 include a placed inch assembly, two disconnected solids, adjacency and an
 inch STL triangle. It also tests failed pins, invalid units, open shells,
 ambiguous occurrences, a split face, absent references and malformed facets.
@@ -277,34 +276,57 @@ a separate environment with cadquery-ocp 7.8.1.1.post1. CI runs that reader
 in a separate job against the hashed exports. It checks topology, one
 positive solid, volume within 0.000001 mm³ and bounds within 0.000001 mm.
 
-## Decisions for the eight remaining contracts
+## Mechanism and hardware generators
+
+Use the native `forma-solid generate` command with one entry from the
+[pinned inputs](../fixtures/cad175/generators.json). Use a fresh directory
+for each run. The source object in the result is editable and can be
+submitted directly to regenerate the model. STEP part numbers follow
+the body list. Use the reference string as persistent identity across edits.
+
+```sh
+cargo build --locked -p forma-core --bin forma-solid
+bin=$PWD/target/debug/forma-solid
+stage=$(mktemp -d)
+jq .hinge fixtures/cad175/generators.json |
+  (cd "$stage" && "$bin" generate > result.json)
+jq '.source.travel_deg=90 | .source' "$stage/result.json" > "$stage/edited.json"
+mkdir "$stage/revision"
+(cd "$stage/revision" && "$bin" generate < ../edited.json > result.json)
+```
+
+The worker takes explicit dimensions in mm and angles in degrees.
+The report includes the input, body frames, oriented section loops and
+behavior data. Output motion samples use radians. This CLI produces STEP
+assemblies and JSON outside the single-solid asset publisher.
+
+| Contract | Native scope and evidence |
+| --- | --- |
+| Spur gear pair | External gears with 18–120 teeth, shared module, pressure angle, backlash, width and optional circular bore. Reproduce the benchmark polygon with 12 intervals per involute flank and six chords per root and tip. The audit counts the teeth and checks crossings over 361 prescribed poses, including the wrap seam. A half-tooth phase error must cause interference. |
+| Print-in-place hinge | Two outer sleeves and a captive moving center barrel with pin, caps and stop lands about X. Leaf roots clear the barrel and join only their own knuckles. This changes the legacy leaf geometry to avoid filling the bore. The worker checks common volume at steps of at most one degree through requested travel up to 150°. The fixture accepts 110° and detects a collision on the longer sweep. |
+| Monolithic flexure | One continuous web between overlapping blocks. Keep the signed prescribed preview separate from the Euler–Bernoulli calculation. The latter assumes a fixed root, transverse point force at the free web end, uniform rectangular section and deflection at most 10% of the exposed span. Supply elastic modulus in MPa and force in N. |
+| Hardware IR | Map rectangular envelopes to size_mm and position_mm triples, yaw to rz_deg and component identity to ref_des. The ordered list specifies top-down installation into a centered open tray. Check wall and swept component clearance with 0.1 mm lateral margin. Face seating is allowed. The audit rebuilds every prefix and rejects obstructed order and wall violations. |
+
+These checks cover prescribed motion, sampled interference and a linear
+beam model. They do not establish contact-driven torque transmission,
+continuous collision freedom, fatigue life or print tolerances. Hardware
+support covers tray and envelope placements only. Project-specific
+cutouts, wiring and motion intents require separate modeling.
+
+The independent CI job reopens the four assemblies and checks all nine
+solid volumes against the Rust section integrals. The pinned Python
+implementations remain reference inputs only.
+
+## Decisions for the four exceptions
 
 The [decision register](../fixtures/cad175/dispositions.json) assigns one
 decision to each non-exact operation in the [capability inventory](../fixtures/cad175/operations.json).
-The capability inventory still reports 56 exact, six unsupported and two
+The capability inventory still reports 60 exact, two unsupported and two
 approximate contracts. A decision does not change measured capability.
 The release policy keeps design intent, physical behavior and project
 identity in scope. It retires two implementation interfaces and limits
 two triangle outputs to display. A missing caller in the pinned checkout
 alone is insufficient reason to retire a public operation.
-
-### Native work in dependency order
-
-Each of the four required entries has a concrete acceptance check in the
-register. Some need a translator to an existing solver. Others need new
-geometry. Count contracts once even where a single implementation can
-satisfy several checks.
-
-| Order | Area | Count | First integration boundary |
-| --- | --- | ---: | --- |
-| 6 | Generators | 4 | Translate the declarative input to the gear, hinge, flexure and hardware workflows. Verify the resulting behavior independently of the old program. |
-
-The [pinned sources](../fixtures/cad175/sources.json) identify the registry,
-handlers and consumer files. In particular, OpenForma control/cad_mujoco.py
-reads the occurrence tree, compares hull and solid volumes and checks placed
-intersections. Its collision mesh needs a separate validation path. The
-mechanics and project generators create joints and solids, so removing the
-Python execution interface leaves those design requirements in scope.
 
 ### Retired interfaces and project recovery
 
@@ -365,7 +387,7 @@ v1 artifact names and v2 schema tags remain for integrity checks. The optional
 water study converter runs outside the installed client. The [release matrix](../.github/workflows/release-wheel.yml)
 tests actual archives separately from reference tools. No production dependency
 paths remain in the reviewed source inventory. This does not establish parity
-for the six unsupported contracts.
+for the two retired interfaces.
 
 ## Historical P0 inventory before retirement
 
@@ -405,9 +427,9 @@ including overlapping calls. These are not 64 independent kernel features.
 
 | Disposition | Count | Meaning for the solid worker and native service including inspection |
 | --- | ---: | --- |
-| Exact | 56 | Named subset reproduced analytically, such as a centred box, Z cylinder, folded translation, ordered union/cut or editable tree replay. |
+| Exact | 60 | Named subset reproduced analytically, such as a centred box, Z cylinder, folded translation, ordered union/cut or editable tree replay. |
 | Approximate | 2 | Tessellation and binary STL preserve a display approximation. |
-| Unsupported | 6 | No equivalent contract on this route. A null probe denotes source review only. An expected rejection has a negative probe. |
+| Unsupported | 2 | No equivalent contract on this route. A null probe denotes source review only. An expected rejection has a negative probe. |
 
 General Workbench features can exist without a solid declaration translator.
 Use the assembly command for joint and occurrence IDs and the solid worker

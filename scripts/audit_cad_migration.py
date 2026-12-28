@@ -667,8 +667,151 @@ def geometry_probe(bins: dict[str, Path]) -> Record:
     return results
 
 
+GENERATORS = ["gear_benchmark.spur_gear", "mechanism_benchmarks.hinge",
+              "mechanism_benchmarks.flexure", "cad_generation.hardware_ir"]
+
+
+def gear_check(pair: Record) -> int:
+    """Check actual flank edges at all prescribed poses and a bad mesh phase."""
+    left, right = pair["bodies"]
+    pitch = pair["behavior"]["time_driver_driven_rad"]
+    require(len(pitch) == 361 and left["origin"] == [-30, 0, 0]
+            and right["origin"] == [30, 0, 0], "Wrong gear centers or cycle")
+    outlines = []
+    for body, teeth in ((left, 20), (right, 40)):
+        rim, bore = body["layers"][0]["loops"]
+        points = [complex(*edge["a"][:2]) for edge in rim]
+        tips = [abs(p) > teeth+1.99999 for p in points]
+        require(sum(t and not tips[i-1] for i, t in enumerate(tips)) == teeth
+                and all(abs(math.hypot(*e["a"][:2])-3) < 1e-8 for e in bore), "Wrong teeth or bore")
+        outlines.append(points)
+
+    def nearby(index: int, angle: float) -> list[tuple[complex, complex]]:
+        """Clip candidate edges to the overlap of the two addendum disks in X."""
+        rot = complex(math.cos(angle), math.sin(angle))
+        sign = 1 if index else -1
+        pts = [p*rot+30*sign for p in outlines[index]]
+        return [(a,b) for a,b in zip(pts, pts[1:]+pts[:1])
+                if min(a.real*sign,b.real*sign) <= 2-10*sign+1e-8]
+
+    def crossing(q: float, r: float) -> bool:
+        """Find proper segment crossings between these non-nested simple rims."""
+        second = nearby(1, r)
+        for a,b in nearby(0, q):
+            lo, hi = sorted((a.imag, b.imag))
+            for c,d in second:
+                if (c.imag > hi and d.imag > hi) or (c.imag < lo and d.imag < lo):
+                    continue
+                if ((c-a)/(b-a)).imag*((d-a)/(b-a)).imag < 0 and (
+                        (a-c)/(d-c)).imag*((b-c)/(d-c)).imag < 0:
+                    return True
+        return False
+
+    require(crossing(0, math.pi/40), "Wrong-phase gear control missed")
+    for i, (t,q,r) in enumerate(pitch):
+        require(abs(t-i/60) < 1e-9 and abs(q-math.tau*i/180) < 1e-9
+                and abs(r+q/2) < 1e-9 and not crossing(q, r), f"Gear mismatch at {i}")
+    return len(pitch)
+
+
+def generator_probe(bins: dict[str, Path]) -> Record:
+    """Generate the pinned mechanisms, reopen source and exercise parameter changes."""
+    from copy import deepcopy
+    specs = load("generators.json")
+    output = ROOT / "target/cad175/generators"
+    output.mkdir(parents=True, exist_ok=True)
+    results: Record = {}
+
+    def run(spec: Record, reject: str = "") -> tuple[Record, bytes]:
+        """Require successful STEP or a clean diagnostic before export."""
+        with TemporaryDirectory() as tmp:
+            job = subprocess.run([bins["forma-solid"], "generate"], cwd=tmp, timeout=120,
+                                 input=json.dumps(spec).encode(), capture_output=True)
+            error = job.stderr.decode(errors="replace")
+            if reject:
+                require(job.returncode == 1 and reject in error and not job.stdout
+                        and not list(Path(tmp).iterdir()), f"Expected {reject}, got {error}")
+                return {}, b""
+            require(job.returncode == 0, error)
+            data = json.loads(job.stdout)
+            require(data["source"] == spec, "Lost source parameters")
+            return data, (Path(tmp) / "model.step").read_bytes()
+
+    for name in ("gears", "hinge", "flexure", "hardware"):
+        report, step = run(specs[name])
+        require(run(report["source"]) == (report, step), f"{name} replay drift")
+        (output / (name+".step")).write_bytes(step)
+        bodies = report["bodies"]
+        behavior = report["behavior"]
+        volumes = [b["volume_mm3"] for b in bodies]
+        results[name] = {"sha256": digest(step), "volumes": volumes, "refs": [b["ref"] for b in bodies]}
+        if name == "gears":
+            results[name]["samples"] = gear_check(report)
+            run(dict(specs[name], bore_diameter_mm=36), "root wall")
+        elif name == "hinge":
+            angles = behavior["angles_rad"]
+            require(len(angles) == 111 and all(abs(a-math.radians(i)) < 1e-9 for i,a in enumerate(angles)),
+                    "Incomplete hinge sweep")
+            fixed, moving = bodies
+
+            def spans(body: Record, radius: float) -> list[tuple[float, float]]:
+                """Recover axial intervals from the actual circular wall sections."""
+                offset = body["origin"][0]
+                return [(round(offset+l["lo"], 6), round(offset+l["hi"], 6)) for l in body["layers"]
+                        if any(e["center"] == [0,0,0] and abs(math.hypot(*e["a"])-radius) < 1e-8
+                               for loop in l["loops"] for e in loop)]
+
+            require(spans(fixed, 2.35) == spans(fixed, 4.15) == [(-28,-14.2),(14.2,28)]
+                    and spans(moving, 2.8) == [(-30.2,-28.4),(28.4,30.2)]
+                    and spans(moving, 5) == [(-13.8,-5),(-5,5),(5,13.8)]
+                    and spans(moving, 2) == [(-28.4,-28),(-28,-13.8),(13.8,28),(28,28.4)],
+                    "Lost knuckles, pin or retaining caps")
+            require(abs(behavior["radial_mm"]-.35) < 1e-9 and abs(behavior["axial_mm"]-.4) < 1e-9
+                    and abs(behavior["retention_mm"]-.45) < 1e-9
+                    and fixed["axes"][2] == moving["axes"][2] == [1,0,0], "Hinge fit changed")
+            results[name]["samples"] = len(angles)
+            run(dict(specs[name], pin_diameter_mm=9), "clearance")
+            run(dict(specs[name], travel_deg=150), "interference")
+        elif name == "flexure":
+            inertia = 14*.8**3/12
+            delta = 7.6**3/(3*1800*inertia)
+            require(abs(volumes[0]-(2*24*24*4+7.6*14*.8)) < 1e-7 and
+                    abs(behavior["deflection_mm"]-delta) < 1e-9 and
+                    abs(behavior["root_stress_mpa"]-7.6*.4/inertia) < 1e-9, "Flexure regression")
+            reverse, _ = run(dict(specs[name], load_n=2, bend_direction="negative_z"))
+            require(abs(reverse["behavior"]["deflection_mm"]+2*delta) < 1e-9 and
+                    len(behavior["preview_xyzw"]) == 41 and
+                    abs(behavior["preview_xyzw"][-1][1]+math.sin(math.radians(11))) < 1e-9,
+                    "Wrong bend direction or load scaling")
+            results[name]["deflection_mm"] = delta
+            run(dict(specs[name], load_n=100), "small deflection")
+        else:
+            refs = ["enclosure", "PCB1", "U1", "J1"]
+            require(results[name]["refs"] == refs and [s["install"] for s in behavior["stages"]] == refs
+                    and math.dist(volumes, [24832,4800,576,1200]) < 1e-7, "Hardware stages changed")
+            for i in range(1,4):
+                partial = deepcopy(specs[name])
+                partial["component_placements"] = partial["component_placements"][:i]
+                stage, _ = run(partial)
+                require(stage["bodies"] == bodies[:i+1], "Changed component identity or geometry")
+            edited = deepcopy(specs[name])
+            placements = edited["component_placements"]
+            placements[1]["position_mm"][0] = -9
+            changed, _ = run(edited)
+            require(changed["bodies"][2]["origin"][0] == -9 and
+                    changed["bodies"][3] == bodies[3], "Stale placement or unrelated change")
+            placements.reverse()
+            run(edited, "Blocked insertion")
+            placements.reverse()
+            placements[1]["position_mm"][0] = 37
+            run(edited, "clearance")
+    return results
+
+
 def probe(bins: dict[str, Path], case: Record, table: bytes) -> Record:
     """Use fresh staging and compare the receipt to analytic expectations."""
+    if case.get("service") == "generators":
+        return generator_probe(bins)
     if case.get("service") == "geometry":
         return geometry_probe(bins)
     if case.get("service") == "features":
@@ -752,6 +895,9 @@ def audit(folder: Path | None, strict: bool) -> Record:
             "Feature fixture drift")
     require(digest((DATA / "geometry.json").read_text(encoding="utf-8").encode()) == sources["geometry_sha256"],
             "Geometry fixture drift")
+    require(digest((DATA / "generators.json").read_text(encoding="utf-8").encode()) == sources["generators_sha256"],
+            "Generator fixture drift")
+    cases["generators"] = {"service": "generators", "proves": GENERATORS}
     cases["geometry"] = {"service": "geometry", "proves": GEOMETRY}
     cases["features"] = {"service": "features", "proves": FEATURES}
     cases["physics"] = {"service": "physics", "proves": PHYSICS}
@@ -790,7 +936,7 @@ def audit(folder: Path | None, strict: bool) -> Record:
             "source_check": "verified" if folder else "snapshot_only", "sources": sources,
             "production_paths": production, "review_required": blockers,
             "dispositions": decisions,
-            "decision_counts": dict(Counter(row["decision"] for row in decisions.values())),
+            "decision_counts": {"native_required": 0, **Counter(row["decision"] for row in decisions.values())},
             "summary": dict(Counter(row[0] for row in operations.values())),
             "operations": {name: {"classification": row[0], "probe": row[1], "scope": row[2]}
                            for name, row in operations.items()},

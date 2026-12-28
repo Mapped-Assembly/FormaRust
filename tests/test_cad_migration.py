@@ -60,8 +60,8 @@ class MigrationTest(unittest.TestCase):
         """Keep preview and retired exceptions separate from outstanding work."""
         operations = audit.load("operations.json")
         decisions = audit.dispositions(operations, audit.load("dispositions.json"))
-        self.assertEqual(len(decisions), 8)
-        self.assertEqual(sum(row["decision"] == "native_required" for row in decisions.values()), 4)
+        self.assertEqual(len(decisions), 4)
+        self.assertEqual(sum(row["decision"] == "native_required" for row in decisions.values()), 0)
         self.assertEqual(decisions["export_stl"]["decision"], "preview_only")
         self.assertEqual(operations["cad_mujoco.mesh_collision"][:2], ["exact", "physics"])
         self.assertEqual(decisions["local_authoring.execute_model_py"]["decision"], "retire")
@@ -75,6 +75,14 @@ class MigrationTest(unittest.TestCase):
         with patch.object(audit, "build", return_value={}), patch.object(audit, "probe", passed):
             report = audit.audit(None, True)
         self.assertTrue(report["audit_passed"], report["errors"])
+        self.assertTrue(report["passed"])
+        self.assertTrue(report["retirement_ready"])
+        self.assertEqual(report["review_required"], [])
+        # Reintroduce a missing capability and verify that strict mode still blocks.
+        pending = {"cad_generation.hardware_ir": {"decision": "native_required"}}
+        with patch.object(audit, "build", return_value={}), patch.object(audit, "probe", passed), \
+                patch.object(audit, "dispositions", return_value=pending):
+            report = audit.audit(None, True)
         self.assertFalse(report["passed"])
         self.assertFalse(report["retirement_ready"])
         self.assertIn("cad_generation.hardware_ir", report["review_required"])
@@ -84,10 +92,11 @@ class MigrationTest(unittest.TestCase):
     def test_policy_drift(self) -> None:
         """Reject omissions, double counting, missing migrations and new exemptions."""
         operations = audit.load("operations.json")
+        operations["cad_generation.hardware_ir"] = ["unsupported", None, "pending"]
         for fault in ("missing", "duplicate", "exact", "retire", "preview", "blank", "mismatch"):
             policy = audit.load("dispositions.json")
             groups = policy["native_required"]
-            rows = groups["generators"]
+            rows = groups["generators"] = {"cad_generation.hardware_ir": "pending"}
             if fault == "missing":
                 del rows["cad_generation.hardware_ir"]
             elif fault == "duplicate":

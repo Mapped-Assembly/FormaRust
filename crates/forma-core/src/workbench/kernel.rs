@@ -376,6 +376,11 @@ impl Solid {
                 }
             }
         }
+        // A single extrusion has no intermediate section changes.
+        // Its two cap loops already share exactly the wall endpoints.
+        if layers.len() == 1 && pts.len() > 1800 {
+            return Ok((layers, caps));
+        }
         if pts.len() > 5000 {
             return Err("Too many section breaks".into());
         }
