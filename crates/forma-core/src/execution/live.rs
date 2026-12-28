@@ -76,6 +76,9 @@ pub fn check_inputs(files: &Files) -> Result<Option<String>, Error> {
     {
         return Err(fail("Missing or oversized workcell input"));
     }
+    for name in DOCUMENTS {
+        live_credentials::check(&files[name])?;
+    }
     let config: Value = serde_json::from_slice(&files["configuration.json"])
         .map_err(|_| fail("Invalid configuration"))?;
     let observation: Value = serde_json::from_slice(&files["observation.json"])
@@ -110,6 +113,9 @@ pub fn check_inputs(files: &Files) -> Result<Option<String>, Error> {
             .as_str()
             .ok_or_else(|| fail("Missing artifact pin"))?;
         crate::physics::verify_asset(path, data, hash)?;
+        if entry.get("editable_for").is_some() || path.to_ascii_lowercase().ends_with(".json") {
+            live_credentials::check(data)?;
+        }
         if let Some(pin) = entry.get("editable_for") {
             let id = pin["asset_id"]
                 .as_str()
@@ -179,6 +185,7 @@ impl Cursor {
             .remove("run.json")
             .ok_or_else(|| fail("Missing live checkpoint"))?;
         let world_sha256 = check_inputs(&files)?;
+        live_credentials::check(&run)?;
         let cursor: Self =
             serde_json::from_slice(&run).map_err(|_| fail("Malformed live checkpoint"))?;
         if cursor.world_sha256 != world_sha256 {
@@ -354,6 +361,7 @@ impl Execution {
         cursor.check()?;
         cursor.check_tail(self)?;
         let run = serde_json::to_vec(&cursor).map_err(|_| fail("Cannot encode checkpoint"))?;
+        live_credentials::check(&run)?;
         archive::add(&mut files, "run.json".into(), run).map_err(|s| fail(&s))?;
         archive::encode(files, SCHEMA).map_err(|s| fail(&s))
     }

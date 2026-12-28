@@ -18,11 +18,17 @@ from instance_motion import SERVICE, digest, encode
 from studio_sessions import inspect_worker, write_cells
 
 
-def native(*args: object, reject: bool = False) -> dict[str, Any]:
+MARKER = "synthetic-106-marker"
+CREDENTIAL_ERROR = "Remove credentials"
+
+
+def native(*args: object, reject: bool = False, credential: bool = False) -> dict[str, Any]:
     """Invoke the real CLI without a running service or model."""
     reply = subprocess.run([str(SERVICE), "live", *map(str, args)], capture_output=True,
                            text=True, timeout=45)
     assert (reply.returncode != 0) == reject, (args, reply.stderr)
+    if credential:
+        assert CREDENTIAL_ERROR in reply.stderr and MARKER not in reply.stderr + reply.stdout
     return {} if reject else json.loads(reply.stdout)
 
 
@@ -121,12 +127,29 @@ def invalid_cases(page: Page, source: Path) -> list[str]:
     names += ["lot", "inventory", "balance", "reservation", "order", "gate", "factory_tick", "missing_factory"]
     names += ["cad", "mesh", "attachment", "missing_mesh", "placement", "world_digest"]
     names += ["invalid_tree", "wrong_version"]
+    private = {"credentials": "machine-package.json", "token": "observation.json",
+               "secret": "configuration.json", "cad_key": CAD, "run_key": "run.json"}
+    names.extend(private)
     for kind in names:
         with ZipFile(source) as bundle:
             files = {k: bundle.read(k) for k in bundle.namelist()}
         manifest = json.loads(files["package.json"])
         record = json.loads(files["run.json"])
-        if kind == "engine":
+        if kind in private:
+            key = private[kind]
+            document = record if key == "run.json" else json.loads(files[key])
+            if kind == "credentials":
+                document["credentials"] = {"api_key": MARKER}
+            else:
+                document["metadata"] = [{"Refresh-Token" if kind == "token" else "client_secret": MARKER}]
+            data = files[key] = encode(document).encode()
+            manifest["files"][key] = dict(bytes=len(data), sha256=hashlib.sha256(data).hexdigest())
+            if key == CAD:
+                config = json.loads(files["configuration.json"])
+                config["artifacts"][1]["sha256"] = manifest["files"][CAD]["sha256"]
+                data = files["configuration.json"] = encode(config).encode()
+                manifest["files"]["configuration.json"] = dict(bytes=len(data), sha256=hashlib.sha256(data).hexdigest())
+        elif kind == "engine":
             record["engine"] = "other"
         elif kind == "tick":
             record["tick"] += 1
@@ -200,11 +223,15 @@ def invalid_cases(page: Page, source: Path) -> list[str]:
                 bundle.writestr("extra", bytes(32 * 1024 * 1024 + 1))
             if kind in ("unsafe", "duplicate"):
                 bundle.writestr("../run.json" if kind == "unsafe" else "RUN.JSON", b"{}")
-        native("inspect", bad, reject=True)
+        native("inspect", bad, reject=True, credential=kind in private)
         page.set_input_files("#liveFile", bad)
         page.locator("#liveFile:enabled").wait_for()
         assert page.locator("#agentLoad").is_hidden()
-        bad.unlink()
+        if kind in private:
+            message = page.inner_text("#agentStatus")
+            assert CREDENTIAL_ERROR in message and MARKER not in message, message
+        if kind != "credentials":
+            bad.unlink()
     return names
 
 
@@ -225,6 +252,8 @@ def native_imports(root: Path) -> None:
     before = native("import", start, slot)
     assert before["tick"] == 173
     native("import", root / "invalid.zip", slot, reject=True)
+    native("import", root / "credentials.zip", slot, reject=True, credential=True)
+    assert list(slot.glob("*.forma.zip"))[0].read_bytes() == start.read_bytes()
     if os.name == "posix":
         import resource
 
@@ -261,6 +290,21 @@ def atomic_imports(browser: Browser, root: Path, url: str, errors: list[str]) ->
     native_imports(root)
     context = browser.new_context(offline=True)
     page = fresh_studio(context, url, errors)
+    # Reproduce the audit finding before capture, without changing any configuration pins.
+    folder = root / "mill"
+    package = folder / "machine-package.json"
+    original = package.read_bytes()
+    try:
+        package.write_text(encode(dict(json.loads(original), credentials={"api_key": MARKER})), encoding="utf-8")
+        output = root / "forbidden.zip"
+        native("move", folder, "west", encode({"axis-west": 150, "y-west": 60}), 173, output,
+               reject=True, credential=True)
+        assert not output.exists()
+        page.set_input_files("#cellFiles", folder)
+        page.locator("#agentStatus").filter(has_text=CREDENTIAL_ERROR).wait_for()
+        assert MARKER not in page.inner_text("#agentStatus") and page.locator("#agentLoad").is_hidden()
+    finally:
+        package.write_bytes(original)
     open_archive(page, start)
     page.evaluate("""() => {
         window.originalView = document.getElementById('view');
@@ -281,11 +325,15 @@ def atomic_imports(browser: Browser, root: Path, url: str, errors: list[str]) ->
             return context.apply(this, args);
         };
     }""")
-    for fault in ("bad", "failGraphics", "failStorage"):
+    for fault in ("bad", "credential", "failGraphics", "failStorage"):
         page.evaluate("name => { window[name] = true; }", fault)
-        page.set_input_files("#replaceFile", bad if fault == "bad" else other)
+        replacement = {"bad": bad, "credential": root / "credentials.zip"}.get(fault, other)
+        page.set_input_files("#replaceFile", replacement)
         page.locator("#replaceFile:enabled").wait_for(state="attached")
         page.locator("#agentStatus").filter(has_text="World kept at tick 173").wait_for()
+        if fault == "credential":
+            message = page.inner_text("#agentStatus")
+            assert CREDENTIAL_ERROR in message and MARKER not in message
         if fault == "failStorage":
             assert page.evaluate("window.didAbort")
         if fault == "failGraphics":
@@ -325,6 +373,7 @@ def atomic_imports(browser: Browser, root: Path, url: str, errors: list[str]) ->
     assert recovered.read_bytes() == stepped.read_bytes()
     assert not page.evaluate("async () => (await policy({op:'discover'})).result.active")
     context.close()
+    (root / "credentials.zip").unlink()
     bad.unlink()
 
 
