@@ -135,6 +135,17 @@ jobs:
           python -I -m zipfile -e common.zip "clean install"
           python -I -m zipfile -e native.zip "clean install"
           python -I "clean install/run.py" "$GITHUB_SHA" results
+      - name: Preserve generated boundary states for replay diagnostics
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: checkpoints-${{ runner.os }}
+          path: |
+            results/handoff/*/native.forma.zip
+            results/handoff/*/studio.forma.zip
+            results/controls/*/run.json
+          if-no-files-found: warn
+          retention-days: 7
       - uses: actions/upload-artifact@v4
         with:
           name: measured-${{ runner.os }}
