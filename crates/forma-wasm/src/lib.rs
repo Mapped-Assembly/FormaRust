@@ -788,6 +788,12 @@ impl MotorDrive {
     }
 }
 
+/// Prepare a scoped Workbench plate edit without modifying a live simulation.
+#[wasm_bindgen]
+pub fn prepare_instance_cad(input: &str) -> Result<String, JsValue> {
+    forma_core::workbench::instance_asset::prepare(input).map_err(js_error)
+}
+
 /// Persistent parametric document for the offline workbench.
 #[wasm_bindgen]
 #[derive(Default)]

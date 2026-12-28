@@ -8,6 +8,7 @@ pub(crate) mod flow;
 pub mod generators;
 mod geometry;
 pub mod inspection;
+pub mod instance_asset;
 pub(crate) mod kernel;
 mod machine;
 mod mesh;

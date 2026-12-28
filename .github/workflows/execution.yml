@@ -83,6 +83,16 @@ jobs:
           name: instance-motion
           path: target/instance-motion.json
           retention-days: 7
+      - name: Edit one CAD instance, rebind and measure slide and lid motion
+        env:
+          LD_LIBRARY_PATH: /tmp/forma-mujoco
+        run: python scripts/portability/instance_cad.py target/instance-cad
+      - uses: actions/upload-artifact@v4
+        with:
+          name: instance-cad
+          path: target/instance-cad/
+          if-no-files-found: error
+          retention-days: 7
       - name: Exercise session ownership through standalone Studio
         run: |
           bash scripts/build-studio.sh target/agent-studio.html

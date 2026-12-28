@@ -125,3 +125,30 @@ The HTTP SO-101 example remains separate. A trusted host must allocate a
 fresh epoch and invalidate sessions on disconnect or replacement. The
 scheduler protects the command scope. Physical coupling can still move an
 uncommanded body in other models.
+
+## Edit and rebind one instance (#264 step 2)
+
+After the native MuJoCo build, browser build and Playwright setup in
+[Shared native and WASM execution](../.github/workflows/execution.yml), run
+`python scripts/portability/instance_cad.py target/instance-cad`.
+The workflow uploads the `instance-cad` directory with measured feedback and
+receipts in `report.json`, one edit request per selection and four runnable
+machine packages. Replay a publication with
+`target/debug/forma-service prepare-instance-cad < target/instance-cad/east-edit.json`.
+The offline WASM entry point is `prepare_instance_cad(request_json)`.
+
+Both copies start on the same 160 × 80 × 40 mm Workbench extrusion. The
+[trial](../scripts/portability/instance_cad.py) tries each selection independently.
+It widens a slide to 190 mm or changes the lid profile from 80 to 120 mm.
+Rust replaces one feature, rebuilds STEP and binary STL, checks the source
+digest and prepares a scene revision for exactly one instance. The caller
+owns the candidate and files. The package binds each declared body to its
+version's STL at fixed density, so MuJoCo derives mass and inertia from the
+edited geometry. It checks compiled spans, retained placement and peer pin,
+then compares an 80 mm stroke or 45° rotation against native feedback.
+
+This path accepts centred, axis-aligned rectangular extrusions. A live owner
+blocks publication. After cancellation and disposal, the trial publishes
+against the retained authored scene and starts a fresh run at neutral with
+a new epoch. The old binding, a damaged mesh and commands from the previous
+epoch must fail. This procedure does not transfer live joint state.

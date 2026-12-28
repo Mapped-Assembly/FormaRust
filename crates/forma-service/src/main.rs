@@ -126,6 +126,15 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     if args.first().is_some_and(|op| op == "cad-machine") {
         return physics::cad_machine::cli(&args[1..]);
     }
+    if args == ["prepare-instance-cad"] {
+        let mut input = String::new();
+        io::stdin().take(1_048_577).read_to_string(&mut input)?;
+        println!(
+            "{}",
+            forma_core::workbench::instance_asset::prepare(&input)?
+        );
+        return Ok(());
+    }
     if args == ["assembly"] {
         let mut input = String::new();
         io::stdin().take(1_048_577).read_to_string(&mut input)?;
