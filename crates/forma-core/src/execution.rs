@@ -426,6 +426,7 @@ pub struct Execution {
 }
 #[derive(Clone)]
 struct Interactive {
+    agents: instance::Agents,
     target: Option<Value>,
     epoch: String,
     revision: u64,
@@ -631,6 +632,7 @@ impl Execution {
         allowed_actions: std::collections::BTreeSet<String>,
     ) -> Result<Self, Error> {
         let session = Interactive {
+            agents: Default::default(),
             target: None,
             epoch,
             revision: 0,
@@ -1029,6 +1031,7 @@ impl Execution {
             motion: self.motion.clone(),
             cycle: self.cycle.clone(),
             interactive: Some(Interactive {
+                agents: Default::default(),
                 target: session.target.clone(),
                 epoch: session.epoch.clone(),
                 revision: session.revision,
@@ -1188,10 +1191,21 @@ impl Execution {
 
     /// Accept one revision-checked package invocation without host-specific task logic.
     pub fn dispatch(&mut self, request: ActionRequest) -> Result<Value, Error> {
+        self.dispatch_bound(request, None)
+    }
+
+    fn dispatch_bound(
+        &mut self,
+        request: ActionRequest,
+        agent: Option<&instance::Binding>,
+    ) -> Result<Value, Error> {
         let session = self
             .interactive
             .as_ref()
             .ok_or_else(|| fail("Not interactive"))?;
+        if session.agents.active.is_some() != agent.is_some() {
+            return Err(fail("Active agent owns dispatch"));
+        }
         if request.epoch != session.epoch
             || request.request_id.trim().is_empty()
             || request.request_id.len() > 128
@@ -1200,7 +1214,10 @@ impl Execution {
             return Err(fail("Invalid action identity or parameters"));
         }
         if let Some((previous, receipt)) = session.requests.get(&request.request_id) {
-            if previous == &request {
+            if previous == &request
+                && receipt["target"]["session_id"].as_str()
+                    == agent.and_then(|b| b.target["session_id"].as_str())
+            {
                 return Ok(receipt.clone());
             }
             return Err(fail("Request ID reused with different payload"));
@@ -1214,7 +1231,10 @@ impl Execution {
                 "Runtime busy, terminal, stale or action budget exhausted",
             ));
         }
-        if !session.allowed_actions.contains(&request.action_id) {
+        if !agent.map_or_else(
+            || session.allowed_actions.contains(&request.action_id),
+            |a| a.action == request.action_id,
+        ) {
             return Err(fail("Action not authorized"));
         }
         let action = validate_invocation(
@@ -1233,7 +1253,11 @@ impl Execution {
                 "Interactive action requires measured position completion and a bounded timeout",
             ));
         }
-        if action.1.keys().any(|id| !session.allowed_axes.contains(id)) {
+        if action
+            .1
+            .keys()
+            .any(|id| !agent.map_or_else(|| session.allowed_axes.contains(id), |a| &a.axis == id))
+        {
             return Err(fail("Action targets unauthorized axis"));
         }
         self.actions = vec![action];
@@ -1247,7 +1271,7 @@ impl Execution {
         session.revision += 1;
         let mut receipt = json!({"request_id":request.request_id,"action_id":request.action_id,
             "status":"accepted","runtime_revision":session.revision,"time_s":self.feedback.time_s});
-        if let Some(target) = &session.target {
+        if let Some(target) = agent.map(|a| &a.target).or(session.target.as_ref()) {
             receipt["target"] = target.clone();
         }
         session.active = Some(request.request_id.clone());
@@ -1267,12 +1291,13 @@ impl Execution {
         if let Some(session) = self.interactive.as_mut() {
             if let Some(id) = session.active.take() {
                 if let Some((request, receipt)) = session.requests.get_mut(&id) {
+                    let accepted_target = receipt.get("target").cloned();
                     *receipt = json!({"request_id":id,"action_id":request.action_id,
                         "status":status,"runtime_revision":session.revision,
                         "time_s":self.feedback.time_s,"error":message,
                         "feedback_valid":status != "faulted","feedback":self.feedback});
-                    if let Some(target) = &session.target {
-                        receipt["target"] = target.clone();
+                    if let Some(target) = accepted_target {
+                        receipt["target"] = target;
                     }
                     if !matches!(status, "faulted" | "cancelled") {
                         if let Some(held) = &self.held_grasp {

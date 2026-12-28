@@ -18,6 +18,38 @@
     </header>
     <main>
       <aside>
+        <section id="agentPanel" hidden>
+          <details>
+            <summary>Machine agent</summary>
+            <div id="cellPicker">
+              <small>Open a local workcell with instance controls and an observation file.</small>
+              <input type="file" id="cellFiles" aria-label="Open workcell folder" webkitdirectory multiple />
+            </div>
+            <div id="agentLoad" hidden>
+              <small id="cellName"></small>
+              <button id="agentAttach" class="accent" disabled>Start session</button>
+              <form id="agentForm" hidden>
+                <strong id="agentBound"></strong>
+                <label id="agentUnit" for="agentGoal">Goal</label>
+                <div class="row">
+                  <input type="number" id="agentGoal" required step="any" />
+                  <button class="accent" id="agentSend">Move</button>
+                </div>
+                <details id="agentModel" hidden>
+                  <summary>Use a local model</summary>
+                  <input type="file" id="agentFile" accept=".gguf" aria-label="Agent GGUF" />
+                  <label for="agentPrompt">Position instruction</label>
+                  <textarea id="agentPrompt" maxlength="512" placeholder="Move to halfway along the axis"></textarea>
+                  <button type="button" id="agentAsk">Ask and move</button>
+                  <small>One simulated move per request. Only the bound axis reading and limits go to the model.</small>
+                </details>
+                <button type="button" id="agentStop">End session</button>
+              </form>
+            </div>
+            <small id="agentStatus" role="status"></small>
+            <div id="agentHistory" aria-live="polite"></div>
+          </details>
+        </section>
         <section id="library" hidden>
           <div class="split"><label for="recipe">Part library</label><span id="recipeCount"></span></div>
           <select id="recipe"></select>
@@ -75,7 +107,7 @@
           </select>
           <button id="build" class="accent">Build and simulate →</button>
         </form>
-        <section>
+        <section id="buildProgress">
           <div class="split"><label>Build progress</label><span id="calls"></span></div>
           <ol>
             <li>Choose motion</li>
@@ -89,7 +121,7 @@
           ><button id="revise" hidden>Edit as new design</button>
         </section>
         <section id="assembly" hidden>
-          <div class="split"><label>Components</label><span id="mass"></span></div>
+          <div class="split"><label id="componentTitle">Components</label><span id="mass"></span></div>
           <div id="parts"></div>
         </section>
         <section id="downloads" hidden>

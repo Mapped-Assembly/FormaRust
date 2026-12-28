@@ -182,6 +182,7 @@ async function simulate(files) {
   location.reload();
 }
 export const host = {
+  propose,
   editMachine() {
     const initial = artifacts['design.forma.json']
       ? JSON.parse(artifacts['design.forma.json'])

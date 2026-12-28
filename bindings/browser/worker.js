@@ -67,6 +67,17 @@ self.onmessage = async ({data}) => {
       }
       if (disposed) return runtime.dispose();
       publish(true);
+    } else if (data.command === 'agent') {
+      // Command failures are recoverable. Keep the existing engine and its clock.
+      let result;
+      try {
+        result = runtime.agent(data.request);
+      } catch (error) {
+        self.postMessage({reply: data.id, rejected: String(error)});
+        return;
+      }
+      if (data.request.op !== 'discover') publish();
+      self.postMessage({reply: data.id, result});
     } else if (data.command === 'dispose') {
       disposed = true;
       stop();
