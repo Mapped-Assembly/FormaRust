@@ -1,0 +1,15 @@
+{
+  "schema_id": "forma.inventory/1",
+  "account": "mill",
+  "capacity": 3,
+  "machines": ["east", "west"],
+  "tools": ["clamp"],
+  "initial": [{
+    "at": "mill",
+    "source": "delivery-17",
+    "entity": {
+      "id": "blank",
+      "components": [{"material": "steel", "unit": "mg", "quantity": 1000}]
+    }
+  }]
+}

@@ -969,3 +969,9 @@ impl Runtime {
         Ok(forma_core::capabilities::negotiate(input, &report).to_string())
     }
 }
+
+/// Compute a virtual inventory transaction using the original JSON text.
+#[wasm_bindgen]
+pub fn inventory(saved: &str, input: &str) -> String {
+    forma_core::factory::inventory::run(saved, input).to_string()
+}

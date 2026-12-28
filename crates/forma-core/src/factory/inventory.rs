@@ -1,0 +1,314 @@
+//! Revisioned virtual inventory. Persist only the opening and accepted commands.
+//! Each call replays a bounded journal into a private candidate. Hosts serialize
+//! read/modify/publish and acknowledge only after durable publication.
+use super::{failure, Action, Event, Ledger, Opening};
+use crate::{
+    identifier,
+    lifecycle::{Amount, Entity},
+    Error,
+};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::collections::{BTreeMap, BTreeSet};
+
+const VERSION: &str = "forma.inventory/1";
+const LIMIT: usize = 1024;
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Manifest {
+    schema_id: String,
+    account: String,
+    capacity: u32,
+    initial: Vec<Opening>,
+    machines: BTreeSet<String>,
+    tools: BTreeSet<String>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Journal {
+    opening: Manifest,
+    commands: Vec<Command>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+enum Request {
+    Open(Manifest),
+    Inspect,
+    Preview(Command),
+    Apply(Command),
+}
+
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Command {
+    operation: String,
+    owner: String,
+    expected_revision: u64,
+    tick: u64,
+    action: Effect,
+}
+
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+enum Effect {
+    Reserve {
+        lot: String,
+        amount: Amount,
+        tool: Option<String>,
+    },
+    Release {
+        reservation: String,
+    },
+    Commit {
+        reservation: String,
+        used: Amount,
+        product: String,
+        remainder: Option<String>,
+    },
+}
+
+#[derive(Clone, Serialize)]
+struct Hold {
+    owner: String,
+    lot: String,
+    amount: Amount,
+    tool: Option<String>,
+}
+
+struct Inventory {
+    ledger: Ledger,
+    holds: BTreeMap<String, Hold>,
+    receipts: Vec<Value>,
+    index: BTreeMap<String, usize>,
+}
+
+fn check_amount(amount: &Amount, stock: &Amount) -> Result<(), Error> {
+    if amount.unit != stock.unit || amount.material != stock.material {
+        return Err(failure("DIMENSION", "amount"));
+    }
+    if amount.quantity == 0 || amount.quantity > stock.quantity {
+        return Err(failure("OVERDRAW", "amount"));
+    }
+    Ok(())
+}
+
+impl Inventory {
+    fn new(m: &Manifest) -> Result<Self, Error> {
+        if m.schema_id != VERSION {
+            return Err(failure("SCHEMA", "schema_id"));
+        }
+        identifier(&m.account, "account")?;
+        if m.initial.len() > m.capacity as usize || m.capacity == 0 {
+            return Err(failure("CAPACITY", "capacity"));
+        }
+        for id in m.tools.iter().chain(&m.machines) {
+            identifier(id, "resource")?;
+        }
+        for entry in &m.initial {
+            if entry.at != m.account || entry.entity.components.len() != 1 {
+                return Err(failure("ACCOUNT", "initial"));
+            }
+        }
+        Ok(Self {
+            ledger: Ledger::new(m.initial.clone())?,
+            holds: BTreeMap::new(),
+            receipts: vec![],
+            index: BTreeMap::new(),
+        })
+    }
+
+    fn stock(&self, lot: &str) -> Result<&Amount, Error> {
+        if !self.ledger.active().contains_key(lot) {
+            return Err(failure("MISSING", lot));
+        }
+        Ok(&self.ledger.record(lot).expect("active lot").components()[0])
+    }
+
+    fn execute(&mut self, m: &Manifest, c: &Command, previous: &[Command]) -> Result<(), Error> {
+        identifier(&c.operation, "operation")?;
+        if self.index.contains_key(&c.operation) {
+            return Err(failure("CONFLICT", "operation"));
+        }
+        if c.expected_revision != self.receipts.len() as u64 {
+            return Err(failure("REVISION", "expected_revision"));
+        }
+        if previous.last().is_some_and(|p| p.tick > c.tick) {
+            return Err(failure("TIME", "tick"));
+        }
+        if !m.machines.contains(&c.owner) {
+            return Err(failure("OWNER", "owner"));
+        }
+        // Leave room to settle every outstanding reservation even at the journal limit.
+        if matches!(c.action, Effect::Reserve { .. })
+            && previous.len() + self.holds.len() + 2 > LIMIT
+        {
+            return Err(failure("LIMIT", "commands"));
+        }
+        match &c.action {
+            Effect::Reserve { lot, amount, tool } => {
+                let stock = self.stock(lot)?;
+                check_amount(amount, stock)?;
+                if let Some(id) = tool {
+                    if !m.tools.contains(id) {
+                        return Err(failure("TOOL", "tool"));
+                    }
+                    if self.holds.values().any(|h| h.tool.as_ref() == Some(id)) {
+                        return Err(failure("BUSY", "tool"));
+                    }
+                }
+                // Accepted quantities never exceed the opening or residual lot.
+                let held: u64 = self
+                    .holds
+                    .values()
+                    .filter(|h| h.lot == *lot)
+                    .map(|h| h.amount.quantity)
+                    .sum();
+                if amount.quantity > stock.quantity - held {
+                    return Err(failure("RESERVED", "lot"));
+                }
+                self.holds.insert(
+                    c.operation.clone(),
+                    Hold {
+                        owner: c.owner.clone(),
+                        lot: lot.clone(),
+                        amount: amount.clone(),
+                        tool: tool.clone(),
+                    },
+                );
+            }
+            Effect::Release { reservation } | Effect::Commit { reservation, .. } => {
+                let hold = self
+                    .holds
+                    .get(reservation)
+                    .ok_or_else(|| failure("NOT_RESERVED", "reservation"))?
+                    .clone();
+                if hold.owner != c.owner {
+                    return Err(failure("OWNER", "reservation"));
+                }
+                if let Effect::Commit {
+                    used,
+                    product,
+                    remainder,
+                    ..
+                } = &c.action
+                {
+                    check_amount(used, &hold.amount)?;
+                    let left = self.stock(&hold.lot)?.quantity - used.quantity;
+                    let mut outputs = vec![Entity {
+                        id: product.clone(),
+                        components: vec![used.clone()],
+                    }];
+                    match (left, remainder) {
+                        (0, None) => {}
+                        (1.., Some(id)) => {
+                            if self.ledger.active().len() >= m.capacity as usize {
+                                return Err(failure("CAPACITY", "remainder"));
+                            }
+                            outputs.push(Entity {
+                                id: id.clone(),
+                                components: vec![Amount {
+                                    quantity: left,
+                                    ..used.clone()
+                                }],
+                            });
+                        }
+                        _ => return Err(failure("BALANCE", "remainder")),
+                    }
+                    self.ledger.apply(Event {
+                        operation: c.operation.clone(),
+                        expected_revision: self.ledger.history().events.len() as u64,
+                        tick: c.tick,
+                        at: m.account.clone(),
+                        action: Action::Transform {
+                            process: c.owner.clone(),
+                            inputs: vec![hold.lot.clone()],
+                            outputs,
+                        },
+                    })?;
+                    // Preserve unrelated claims across a split without reusing retired IDs.
+                    if let Some(id) = remainder {
+                        for other in self.holds.values_mut().filter(|h| h.lot == hold.lot) {
+                            other.lot.clone_from(id);
+                        }
+                    }
+                }
+                self.holds.remove(reservation);
+            }
+        }
+        self.index.insert(c.operation.clone(), self.receipts.len());
+        self.receipts
+            .push(json!({"revision":c.expected_revision+1,"command":c,"mode":"virtual"}));
+        Ok(())
+    }
+
+    fn snapshot(&self, m: &Manifest) -> Value {
+        let lots: BTreeMap<_, _> = self
+            .ledger
+            .active()
+            .keys()
+            .map(|k| (k, self.stock(k).expect("active stock")))
+            .collect();
+        json!({"account":m.account,"revision":self.receipts.len(),"lots":lots,"reservations":self.holds,
+               "receipts":self.receipts,"history":self.ledger.history()})
+    }
+}
+
+fn decode<T: serde::de::DeserializeOwned>(raw: &str) -> Result<T, Error> {
+    serde_json::from_str(raw).map_err(|e| Error::new("SCHEMA", "$", &e.to_string()))
+}
+
+fn transact(saved: &str, input: &str) -> Result<Value, Error> {
+    let request: Request = decode(input)?;
+    let preview = matches!(request, Request::Preview(_));
+    let (mut journal, command, mut publish) = match request {
+        Request::Open(opening) => {
+            if !saved.is_empty() {
+                return Err(failure("EXISTS", "account"));
+            }
+            (
+                Journal {
+                    opening,
+                    commands: vec![],
+                },
+                None,
+                true,
+            )
+        }
+        _ if saved.is_empty() => return Err(failure("MISSING", "opening")),
+        Request::Inspect => (decode(saved)?, None, false),
+        Request::Apply(c) | Request::Preview(c) => (decode(saved)?, Some(c), false),
+    };
+    let m = &journal.opening;
+    let mut inv = Inventory::new(m)?;
+    for (i, c) in journal.commands.iter().enumerate() {
+        inv.execute(m, c, &journal.commands[..i])?;
+    }
+    let mut receipt = Value::Null;
+    if let Some(c) = command {
+        if let Some(&i) = inv.index.get(&c.operation) {
+            if journal.commands[i] != c {
+                return Err(failure("CONFLICT", "operation"));
+            }
+            receipt = inv.receipts[i].clone();
+        } else {
+            inv.execute(m, &c, &journal.commands)?;
+            receipt = inv.receipts.last().unwrap().clone();
+            journal.commands.push(c);
+            publish = !preview;
+        }
+    }
+    let mut reply = json!({"ok":true,"preview":preview,"receipt":receipt,"state":inv.snapshot(m)});
+    if publish {
+        reply["checkpoint"] = Value::String(serde_json::to_string(&journal).unwrap());
+    }
+    Ok(reply)
+}
+
+/// Apply one JSON request. Only replies with a checkpoint require a host write.
+/// The empty string denotes absent storage, never an existing empty file.
+pub fn run(saved: &str, input: &str) -> Value {
+    transact(saved, input).unwrap_or_else(|error| json!({"ok":false,"error":error}))
+}

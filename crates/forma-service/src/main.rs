@@ -2,6 +2,7 @@
 mod discovery;
 mod guided;
 mod http;
+mod inventory;
 #[cfg(feature = "mujoco")]
 mod physics;
 mod scene_package;
@@ -233,6 +234,9 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             return Err("Build forma-service with --features mujoco for native execution".into());
         }
     }
+    if args.len() == 2 && args[0] == "inventory" {
+        return inventory::run(std::path::Path::new(&args[1]));
+    }
     if args.as_slice() == ["factory"] {
         let mut input = String::new();
         io::stdin().read_to_string(&mut input)?;
@@ -263,7 +267,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let valid = matches!(args.as_slice(), [mode, _] if mode == "import-oi")
         || matches!(args.as_slice(), [mode] if mode == "validate");
     if !valid {
-        return Err("Usage: forma-service serve [--port 0] [--allow-origin http://localhost:5173] | import-oi <scene-id> | validate | factory | audit-lifecycle | plan-production | eco-evaluate | package export/import (see docs/native-scene-packages.md) | execute or stream <package.json> <task.json> | navigate <configuration.json> <request.json> | rolling new or resume <package.json> <tasks.json> <directory>".into());
+        return Err("Usage: forma-service serve [--port 0] [--allow-origin http://localhost:5173] | import-oi <scene-id> | validate | inventory <directory> | factory | audit-lifecycle | plan-production | eco-evaluate | package export/import (see docs/native-scene-packages.md) | execute or stream <package.json> <task.json> | navigate <configuration.json> <request.json> | rolling new or resume <package.json> <tasks.json> <directory>".into());
     }
     let mut input = String::new();
     io::stdin().read_to_string(&mut input)?;

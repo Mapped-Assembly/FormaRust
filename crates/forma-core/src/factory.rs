@@ -1,4 +1,5 @@
 //! Deterministic finite production runs. Hosts supply time and controls, never inventory.
+pub mod inventory;
 pub(crate) mod live;
 use crate::{
     identifier,
