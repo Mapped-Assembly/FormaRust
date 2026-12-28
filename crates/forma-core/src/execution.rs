@@ -1,6 +1,7 @@
 //! Single-owner machine execution. Physics bindings only exchange controls and observations.
 mod checkpoint;
 mod cycle;
+pub mod instance;
 mod motion;
 pub mod stream;
 use crate::Error;
@@ -425,6 +426,7 @@ pub struct Execution {
 }
 #[derive(Clone)]
 struct Interactive {
+    target: Option<Value>,
     epoch: String,
     revision: u64,
     definitions: Vec<Action>,
@@ -628,10 +630,33 @@ impl Execution {
         allowed_axes: std::collections::BTreeSet<String>,
         allowed_actions: std::collections::BTreeSet<String>,
     ) -> Result<Self, Error> {
-        if epoch.trim().is_empty()
-            || epoch.len() > 128
-            || allowed_axes.is_empty()
-            || allowed_actions.is_empty()
+        let session = Interactive {
+            target: None,
+            epoch,
+            revision: 0,
+            definitions: vec![],
+            requests: BTreeMap::new(),
+            active: None,
+            allowed_axes,
+            allowed_actions,
+        };
+        Self::start_interactive(package, config, timestep, initial, session)
+    }
+
+    fn start_interactive(
+        package: &Value,
+        config: &Value,
+        timestep: f64,
+        initial: Feedback,
+        session: Interactive,
+    ) -> Result<Self, Error> {
+        if config.get("instance_controls").is_some() != session.target.is_some() {
+            return Err(fail("Explicit instance selection required"));
+        }
+        if session.epoch.trim().is_empty()
+            || session.epoch.len() > 128
+            || session.allowed_axes.is_empty()
+            || session.allowed_actions.is_empty()
         {
             return Err(fail("Invalid interactive authorization"));
         }
@@ -641,15 +666,6 @@ impl Execution {
             "configuration_sha256": package["adapter"]["configuration_sha256"],
             "actions": []
         });
-        let session = Interactive {
-            epoch,
-            revision: 0,
-            definitions: vec![],
-            requests: BTreeMap::new(),
-            active: None,
-            allowed_axes,
-            allowed_actions,
-        };
         Self::construct(package, &task, config, timestep, initial, Some(session))
     }
 
@@ -769,6 +785,12 @@ impl Execution {
                         parameters,
                     },
                 )?;
+                if session.target.is_some() && (action.handler != "move" || validated.1.len() != 1)
+                {
+                    return Err(fail(
+                        "Expected one position target for the selected instance",
+                    ));
+                }
                 if validated
                     .1
                     .keys()
@@ -1007,6 +1029,7 @@ impl Execution {
             motion: self.motion.clone(),
             cycle: self.cycle.clone(),
             interactive: Some(Interactive {
+                target: session.target.clone(),
                 epoch: session.epoch.clone(),
                 revision: session.revision,
                 definitions: session.definitions.clone(),
@@ -1128,7 +1151,12 @@ impl Execution {
                 "rates": a.rates,
                 "completion": a.completion
             })).collect();
-        Ok(json!({"epoch":session.epoch,"runtime_revision":session.revision,"actions":actions}))
+        let mut capabilities =
+            json!({"epoch":session.epoch,"runtime_revision":session.revision,"actions":actions});
+        if let Some(target) = &session.target {
+            capabilities["target"] = target.clone();
+        }
+        Ok(capabilities)
     }
 
     /// Accept one authorized action on the existing engine. Exact retries return
@@ -1217,8 +1245,11 @@ impl Execution {
         self.status = "running".into();
         let session = self.interactive.as_mut().expect("interactive session");
         session.revision += 1;
-        let receipt = json!({"request_id":request.request_id,"action_id":request.action_id,
+        let mut receipt = json!({"request_id":request.request_id,"action_id":request.action_id,
             "status":"accepted","runtime_revision":session.revision,"time_s":self.feedback.time_s});
+        if let Some(target) = &session.target {
+            receipt["target"] = target.clone();
+        }
         session.active = Some(request.request_id.clone());
         session
             .requests
@@ -1240,6 +1271,9 @@ impl Execution {
                         "status":status,"runtime_revision":session.revision,
                         "time_s":self.feedback.time_s,"error":message,
                         "feedback_valid":status != "faulted","feedback":self.feedback});
+                    if let Some(target) = &session.target {
+                        receipt["target"] = target.clone();
+                    }
                     if !matches!(status, "faulted" | "cancelled") {
                         if let Some(held) = &self.held_grasp {
                             receipt["grasp_hold"] = held.report.clone();

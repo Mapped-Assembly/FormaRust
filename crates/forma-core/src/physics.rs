@@ -131,6 +131,21 @@ pub fn bind(config: &Value, model: &Value) -> Result<Vec<Binding>, Error> {
     if actuators.len() != model["actuator_names"].as_array().map_or(0, Vec::len) {
         return Err(error("Every native actuator requires a binding"));
     }
+    if let Some(raw) = config.get("instance_controls") {
+        let controls = crate::execution::instance::Controls::read(raw)?;
+        if controls.instances.len() != result.len() {
+            return Err(error("Expected one controlled instance per axis"));
+        }
+        for target in controls.instances.values() {
+            let binding = result
+                .iter()
+                .find(|b| b.id == target.axis)
+                .ok_or_else(|| error("Missing instance axis"))?;
+            if target.body.trim().is_empty() || model["joint_bodies"][binding.j] != target.body {
+                return Err(error("Instance axis belongs to another MuJoCo body"));
+            }
+        }
+    }
     Ok(result)
 }
 /// Reject an unsupported gravity load using the engine's bias-force calculation.
