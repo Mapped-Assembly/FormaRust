@@ -1,12 +1,5 @@
 {
-  "native_required": {
-    "generators": {
-      "gear_benchmark.spur_gear": "Port tooth geometry and coupled joint data. Check tooth count, centre distance, ratio and interference through rotation.",
-      "mechanism_benchmarks.hinge": "Rebuild pin, knuckles and stops. Measure retention, angular range and collision at both stops.",
-      "mechanism_benchmarks.flexure": "Preserve compliant geometry and material input. Compare force and displacement under the benchmark load.",
-      "cad_generation.hardware_ir": "Translate hardware records into editable enclosures and placed components. Verify stable IDs, clearances and each assembly stage."
-    }
-  },
+  "native_required": {},
   "retire": {
     "kernel.get_native_shape": {
       "reason": "A process-local OCCT object has no portable Rust or browser lifetime.",

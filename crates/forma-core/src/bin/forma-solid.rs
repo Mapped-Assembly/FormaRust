@@ -6,7 +6,9 @@ use std::process::ExitCode;
 fn run() -> Result<(), String> {
     let features = std::env::args_os().len() == 2
         && std::env::args_os().nth(1).is_some_and(|s| s == "features");
-    if !features && std::env::args_os().len() != 1 {
+    let generate = std::env::args_os().len() == 2
+        && std::env::args_os().nth(1).is_some_and(|s| s == "generate");
+    if !generate && !features && std::env::args_os().len() != 1 {
         return Err("Expected a solid specification on stdin and no arguments".into());
     }
     let mut input = Vec::new();
@@ -16,6 +18,17 @@ fn run() -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     if input.len() > 65_536 {
         return Err("Specification exceeds 64 KiB".into());
+    }
+    if generate {
+        let (step, report) = forma_core::workbench::generators::generate(&input)?;
+        OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open("model.step")
+            .and_then(|mut f| f.write_all(step.as_bytes()))
+            .map_err(|e| e.to_string())?;
+        println!("{report}");
+        return Ok(());
     }
     if features {
         let scene = forma_core::workbench::editable::apply(

@@ -11,6 +11,18 @@ from reference import OUT, ROOT, read
 def main() -> None:
     """Validate every pinned solid, including the poles and periodic seams."""
     report = json.loads((OUT / "verified.json").read_bytes())
+    generators = report["cases"]["generators"]
+    if set(generators) != set(json.loads((ROOT / "fixtures/cad175/generators.json").read_bytes())):
+        raise ValueError("Incomplete generator evidence")
+    for name, generator in generators.items():
+        key = f"generators/{name}"
+        if sha256((OUT / f"{key}.step").read_bytes()).hexdigest() != generator["sha256"]:
+            raise ValueError(f"{name} STEP digest mismatch")
+        expected = generator["volumes"]
+        actual = read(key, {"count": len(expected), "k": 1})["volumes"]
+        if not math.dist(sorted(actual), sorted(expected)) <= 1e-6:
+            raise ValueError(f"{name} solid volumes changed")
+        print(f"{name}  {len(actual)} valid STEP solids")
     rows = report["cases"]["geometry"]
     pinned = json.loads((ROOT / "fixtures/cad175/geometry.json").read_bytes())
     if set(rows) != set(pinned):

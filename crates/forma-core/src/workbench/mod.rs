@@ -5,6 +5,7 @@ mod drag;
 pub mod editable;
 mod finish;
 pub(crate) mod flow;
+pub mod generators;
 mod geometry;
 pub mod inspection;
 pub(crate) mod kernel;

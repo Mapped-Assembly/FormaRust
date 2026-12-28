@@ -55,7 +55,7 @@ jobs:
             forma_core
             tests/assets/fixtures
       - name: Verify registry, source signatures and fixture pins without installing the legacy stack
-        run: python3 scripts/audit_cad_migration.py --sources target/legacy --output target/cad175/verified.json
+        run: python3 scripts/audit_cad_migration.py --require-retired --sources target/legacy --output target/cad175/verified.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:

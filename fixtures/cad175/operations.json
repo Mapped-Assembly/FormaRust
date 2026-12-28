@@ -59,8 +59,8 @@
   "cad_mujoco.mesh_collision": ["exact", "physics", "Generate SI convex collision meshes only from verified straight STEP prisms. Check contact against a known stop."],
   "cad_mujoco.joint_frames": ["exact", "physics", "Direct parent-child hinges and slides with transformed pivot, signed axis, SI limits and position drives. Zero neutral."],
   "cad_mujoco.build_package": ["exact", "physics", "Compile and reopen self-contained digest-pinned rigid tree packages with MuJoCo 4.1.0. Verify mass, inertia, contact and motion."],
-  "gear_benchmark.spur_gear": ["unsupported", null, "Parametric gear teeth and coupling need a separate translator."],
-  "mechanism_benchmarks.hinge": ["unsupported", null, "Captive pin, knuckles and stops use generated programs."],
-  "mechanism_benchmarks.flexure": ["unsupported", null, "No generated flexure program import."],
-  "cad_generation.hardware_ir": ["unsupported", null, "Project enclosure, components and progressive assembly programs are outside solid declarations."]
+  "gear_benchmark.spur_gear": ["exact", "generators", "Benchmark sampled involute pair with prescribed external gear coupling and analytic bores."],
+  "mechanism_benchmarks.hinge": ["exact", "generators", "Captive pin, two outer knuckles, center barrel and stop lands. Clearance-corrected roots and sampled rigid travel."],
+  "mechanism_benchmarks.flexure": ["exact", "generators", "Single web with overlapping blocks, signed preview and small-deflection tip load model."],
+  "cad_generation.hardware_ir": ["exact", "generators", "Open rectangular tray with referenced yawed component envelopes and vertical insertion stages."]
 }
