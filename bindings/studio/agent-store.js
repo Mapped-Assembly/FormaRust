@@ -133,7 +133,16 @@ export function programEditor(readGoal, play) {
   });
   $('runProgram').onclick = () => play(steps.slice(), name.value.trim() || 'Draft');
   return {
-    bind(copy) { binding = copy; refresh(); },
+    bind(copy, remaining) {
+      binding = copy;
+      refresh();
+      if (remaining?.length) {
+        steps = remaining.slice();
+        name.value = 'Remaining steps';
+        $('programs').open = true;
+        render();
+      }
+    },
     enable(value) { if (binding && enabled !== value) { enabled = value; render(); } },
   };
 }

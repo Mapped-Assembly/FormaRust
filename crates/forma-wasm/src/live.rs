@@ -1,0 +1,81 @@
+//! Browser storage boundary for the shared workcell archive.
+use super::*;
+use forma_core::execution::live::{Cursor, Files};
+
+/// Validated immutable checkpoint, retained only during staging.
+#[wasm_bindgen]
+pub struct LivePackage(Files, Cursor);
+
+#[wasm_bindgen]
+impl LivePackage {
+    /// Read archive bytes without creating an engine.
+    #[wasm_bindgen(constructor)]
+    pub fn new(bytes: &[u8]) -> Result<LivePackage, JsValue> {
+        let (files, cursor) = Cursor::read(bytes).map_err(js_error)?;
+        Ok(Self(files, cursor))
+    }
+    /// Copy a named input from the closed inventory.
+    pub fn file(&self, name: &str) -> Result<Vec<u8>, JsValue> {
+        self.0
+            .get(name)
+            .cloned()
+            .ok_or_else(|| js_error("Missing live file"))
+    }
+    /// Outstanding work for explicit review with a new session.
+    pub fn pending(&self) -> String {
+        serde_json::json!({"instance":self.1.last_instance(),"steps":self.1.remaining()})
+            .to_string()
+    }
+    /// Integer simulation tick.
+    pub fn tick(&self) -> u32 {
+        self.1.tick() as u32
+    }
+
+    /// Rebuild on a private workcell, without importing a session.
+    pub fn reconstruct(&self, runtime: &mut Runtime) -> Result<(), JsValue> {
+        runtime
+            .execution
+            .reconstruct_live(&self.1, &mut runtime.engine)
+            .map_err(js_error)
+    }
+    /// Return the exact solver values only after the entire state agrees.
+    pub fn verify(&self, values: &[f64]) -> Result<Vec<f64>, JsValue> {
+        self.1
+            .verified_state(values)
+            .map(|s| s.to_vec())
+            .map_err(js_error)
+    }
+}
+
+#[wasm_bindgen]
+impl Runtime {
+    /// Save the frozen interactive cursor and its immutable source files.
+    pub fn save_live(
+        &self,
+        package: &[u8],
+        config: &[u8],
+        observation: &[u8],
+        model: &[u8],
+        values: &[f64],
+        remaining: &str,
+    ) -> Result<Vec<u8>, JsValue> {
+        let files = forma_core::execution::live::INPUTS
+            .into_iter()
+            .zip([package, config, observation, model])
+            .map(|(name, data)| (name.to_owned(), data.to_vec()))
+            .collect();
+        self.execution
+            .save_live(
+                files,
+                values.to_vec(),
+                serde_json::from_str(remaining).map_err(js_error)?,
+            )
+            .map_err(js_error)
+    }
+    /// Explicit deterministic single-step control for a paused interactive worker.
+    pub fn live_steps(&mut self, steps: u32) -> Result<(), JsValue> {
+        self.execution
+            .advance_live(steps.into(), &mut self.engine)
+            .map_err(js_error)
+    }
+}

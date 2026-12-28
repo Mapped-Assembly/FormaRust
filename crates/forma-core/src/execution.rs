@@ -2,6 +2,7 @@
 mod checkpoint;
 mod cycle;
 pub mod instance;
+pub mod live;
 mod motion;
 pub mod stream;
 use crate::Error;

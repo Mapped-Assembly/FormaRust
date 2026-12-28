@@ -174,6 +174,10 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     if args.first().is_some_and(|s| s == "serve") {
         return serve(&args[1..]).await;
     }
+    #[cfg(feature = "mujoco")]
+    if args.first().is_some_and(|s| s == "live") {
+        return physics::live::cli(&args[1..]);
+    }
     if args.first().is_some_and(|s| s == "interactive") {
         #[cfg(feature = "mujoco")]
         {

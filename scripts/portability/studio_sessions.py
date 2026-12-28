@@ -29,7 +29,7 @@ def inspect_worker(page: Page) -> None:
     page.add_init_script("""window.loads = 0;
         window.Worker = class extends Worker {
             postMessage(message, ...args) {
-                if (message?.command === 'load' && message.files instanceof Map) {
+                if (message?.command === 'load' && (message.files instanceof Map || message.files instanceof Uint8Array)) {
                     window.loads++;
                     window.owner = this;
                     this.addEventListener('message', ({data}) => {

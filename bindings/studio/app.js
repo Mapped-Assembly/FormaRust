@@ -311,8 +311,8 @@ function paint() {
       $('state').textContent = snap.error || snap.status;
       return;
     }
-    if (previous !== snap.status + f.time_s) {
-      previous = snap.status + f.time_s;
+    if (previous !== snap.status + f.time_s + String(snap.frozen)) {
+      previous = snap.status + f.time_s + String(snap.frozen);
       const end = snap.status === 'completed';
       $('time').textContent = f.time_s.toFixed(3) + ' s';
       $('reading').textContent = axes.map((axis, i) => {
@@ -333,7 +333,7 @@ function paint() {
         : snap.status + ' · ' + (actionIds[snap.action_index] || '');
       if (cell) {
         $('receipt').textContent = snap.requests.filter(r => r.status === 'completed').length + ' verified';
-        $('state').textContent = snap.status === 'waiting_for_action' ? 'Ready' : snap.status;
+        $('state').textContent = snap.frozen ? 'Paused' : snap.status === 'waiting_for_action' ? 'Ready' : snap.status;
       }
       $('run').textContent = end ? 'Replay' : snap.status === 'running' ? 'Pause' : '▶︎ Run';
       if (snap.error) {

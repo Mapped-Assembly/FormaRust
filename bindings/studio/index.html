@@ -24,9 +24,17 @@
             <div id="cellPicker">
               <small>Open a local workcell with instance controls and an observation file.</small>
               <input type="file" id="cellFiles" aria-label="Open workcell folder" webkitdirectory multiple />
+              <label for="liveFile">Or reopen a trusted live checkpoint</label>
+              <input type="file" id="liveFile" accept=".zip" />
             </div>
             <div id="agentLoad" hidden>
               <small id="cellName"></small>
+              <small id="liveTick"></small>
+              <button id="liveSave">Save &amp; pause</button>
+              <button id="liveStep" hidden>Step one tick</button>
+              <button id="liveResume" class="accent" hidden>Resume</button>
+              <button id="liveCancel" hidden>Cancel resumed move</button>
+              <div id="liveReceipts"></div>
               <button id="agentAttach" class="accent" disabled>Start session</button>
               <form id="agentForm" hidden>
                 <strong id="agentBound"></strong>

@@ -87,6 +87,15 @@ jobs:
         run: |
           bash scripts/build-studio.sh target/agent-studio.html
           python scripts/portability/studio_sessions.py --studio target/agent-studio.html
+      - name: Reopen a live workcell on the same tick across native and offline Studio
+        env:
+          LD_LIBRARY_PATH: /tmp/forma-mujoco
+        run: python scripts/portability/live_checkpoint.py target/agent-studio.html target/live-checkpoint
+      - uses: actions/upload-artifact@v4
+        with:
+          name: live-checkpoint
+          path: target/live-checkpoint/
+          retention-days: 7
       - name: Compare native advisory operations with DOM-free Node and offline Chromium
         env:
           LD_LIBRARY_PATH: /tmp/forma-mujoco

@@ -27,19 +27,28 @@ async function readCell(list) {
     if (files.has(path)) throw Error('Duplicate workcell file ' + path);
     await read(path, 128 * 1024 * 1024);
   }
-  return {files, axes:config.definition.axes};
+  return files;
 }
 
 export function mountAgents(load, activate, propose) {
-  const input = $('cellFiles'), status = $('agentStatus'), attach = $('agentAttach'),
+  const input = $('cellFiles'), archive = $('liveFile'), status = $('agentStatus'), attach = $('agentAttach'),
     send = $('agentSend'), stop = $('agentStop');
   let runtime, viewer, selected, active, busy = false, lastRevision, pending, thinking = false, fields = [];
+  let savedProgram;
   const editor = programEditor(readGoal, play);
   $('agentModel').hidden = !propose;
 
   function controls() {
     const state = runtime?.snapshot();
-    const idle = state?.status === 'waiting_for_action' && !state.error && !busy;
+    const frozen = state?.frozen;
+    $('liveSave').disabled = busy || thinking || !!state?.error ||
+      !['running','waiting_for_action'].includes(state?.status);
+    $('liveStep').hidden = !frozen || state.status !== 'running';
+    $('liveResume').hidden = !frozen;
+    $('liveCancel').hidden = !!active || frozen || state?.status !== 'running';
+    $('liveStep').disabled = $('liveResume').disabled = busy;
+    if (state) $('liveTick').textContent = (frozen ? 'Paused · ' : '') + 'Tick ' + state.tick;
+    const idle = !frozen && state?.status === 'waiting_for_action' && !state.error && !busy;
     attach.hidden = !!active;
     attach.disabled = !idle || !selected;
     $('agentForm').hidden = !active;
@@ -48,7 +57,7 @@ export function mountAgents(load, activate, propose) {
     send.disabled = $('agentAsk').disabled = !ready;
     editor.enable(ready);
     $('agentFile').disabled = $('agentPrompt').disabled = thinking;
-    stop.disabled = busy || !active;
+    stop.disabled = busy || !active || frozen;
     stop.textContent = state?.status === 'running' ? 'Cancel run' : 'End session';
   }
   async function command(request, accepted, rejected) {
@@ -84,6 +93,10 @@ export function mountAgents(load, activate, propose) {
     if (lastRevision !== snap.runtime_revision || snap.error) {
       lastRevision = snap.runtime_revision;
       if (snap.error) status.textContent = snap.error;
+      for (const line of $('liveReceipts').children) {
+        const record = snap.requests.find(r => r.request_id === line.dataset.request);
+        if (record) line.textContent = record.target.instance_id + ' · ' + record.action_id + ' · ' + record.status;
+      }
       const receipt = pending && snap.requests?.find(r => r.request_id === pending.id);
       if (receipt && receipt.status !== 'accepted') {
         const {binding, update, program} = pending;
@@ -97,7 +110,10 @@ export function mountAgents(load, activate, propose) {
         line.dataset.request = receipt.request_id;
         line.dataset.session = binding.session_id;
         $('agentHistory').prepend(line);
-        if (active === binding && !busy && !snap.error) {
+        if (active === binding && (snap.frozen || busy) && receipt.status === 'completed' && program?.steps.length) {
+          savedProgram = {instance:binding.instance_id, steps:program.steps};
+          editor.bind(active, program.steps);
+        } else if (active === binding && !busy && !snap.error) {
           const completed = receipt.status === 'completed' && receipt.feedback_valid;
           if (completed && program?.steps.length && receipt.target.session_id === binding.session_id) {
             advance(binding, receipt.runtime_revision, program);
@@ -112,18 +128,22 @@ export function mountAgents(load, activate, propose) {
     if (!snap.error) requestAnimationFrame(frame);
   }
 
-  input.onchange = async () => {
-    if (!input.files.length || runtime) return;
-    input.disabled = true;
+  archive.onchange = input.onchange = async event => {
+    const picker = event.target;
+    if (!picker.files.length || runtime) return;
+    input.disabled = archive.disabled = true;
     $('design').inert = $('library').inert = true;
     status.textContent = 'Checking machine bindings…';
     let candidate;
     try {
-      const {files,axes} = await readCell(input.files);
+      if (picker === archive && archive.files[0].size > 256 * 1024 * 1024)
+        throw Error('Checkpoint exceeds 256 MiB.');
+      const files = picker === archive ? new Uint8Array(await archive.files[0].arrayBuffer()) :
+        await readCell(input.files);
       candidate = await load(files);
       const {instances} = await candidate.agent({op:'discover'});
       if (!instances.length) throw Error('No authorized position controls in this workcell.');
-      viewer = activate(candidate, axes);
+      viewer = activate(candidate, candidate.axes);
       runtime = candidate;
       $('parts').replaceChildren();
       for (const copy of instances) {
@@ -137,17 +157,61 @@ export function mountAgents(load, activate, propose) {
       $('agentLoad').hidden = false;
       $('cellPicker').hidden = true;
       $('cellName').textContent = instances[0].scene_id + ' · Revision ' + instances[0].scene_revision;
-      status.textContent = 'Select a machine to start a local position agent.';
+      if (picker === archive) {
+        status.textContent = 'Checkpoint paused. Resume to continue this simulation. Start a fresh session for new goals.';
+        savedProgram = runtime.pendingProgram;
+        if (savedProgram?.steps.length) status.textContent += ' ' + savedProgram.steps.length +
+          ' remaining steps for ' + savedProgram.instance + ' await review.';
+        const history = $('liveReceipts');
+        for (const request of runtime.snapshot().requests) {
+          const line = document.createElement('small');
+          line.dataset.request = request.request_id;
+          history.append(line);
+        }
+      } else status.textContent = 'Select a machine to start a local position agent.';
       controls();
       frame();
     } catch (e) {
       candidate?.dispose();
       status.textContent = e.message;
-      input.value = '';
-      input.disabled = false;
+      picker.value = '';
+      input.disabled = archive.disabled = false;
       $('design').inert = $('library').inert = false;
     }
   };
+
+  async function checkpoint(op) {
+    if (!runtime || busy || thinking) return;
+    busy = true;
+    controls();
+    try {
+      const bytes = await runtime.checkpoint(op, pending?.program?.steps ?? savedProgram?.steps ?? []);
+      const snap = runtime.snapshot();
+      if (op === 'save') {
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(new Blob([bytes], {type:'application/zip'}));
+        link.download = 'workcell-tick-' + snap.tick + '.forma.zip';
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+        status.textContent = 'Paused at tick ' + snap.tick + '. Check the download before closing.';
+      } else {
+        status.textContent = snap.frozen ? 'Paused at tick ' + snap.tick :
+          'Simulation resumed. Select a machine to start a new session when idle.';
+      }
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      busy = false;
+      controls();
+    }
+  }
+  $('liveSave').onclick = () => checkpoint('save');
+  $('liveStep').onclick = () => checkpoint('step');
+  $('liveCancel').onclick = () => {
+    runtime.cancel();
+    status.textContent = 'Run cancelled. Reopen a checkpoint to continue from its saved tick.';
+  };
+  $('liveResume').onclick = () => checkpoint('resume');
 
   attach.onclick = () => {
     if (!selected || active) return;
@@ -164,7 +228,7 @@ export function mountAgents(load, activate, propose) {
         $('agentAxes').append(label);
         return field;
       });
-      editor.bind(binding);
+      editor.bind(binding, savedProgram?.instance === binding.instance_id ? savedProgram.steps : undefined);
       showHistory(binding);
       $('agentPrompt').value = '';
       $('agentBound').textContent = 'Bound to ' + binding.instance_id;
@@ -193,6 +257,7 @@ export function mountAgents(load, activate, propose) {
     const update = journal(binding, position, source);
     return command({op:'goal', session_id:binding.session_id, revision, position}, receipt => {
       update('acknowledged · outcome unconfirmed', receipt);
+      savedProgram = undefined;
       pending = {id:receipt.request_id, binding, update, program};
       lastRevision = undefined;
       status.textContent = source + ' · Command accepted for ' + binding.instance_id + '.';

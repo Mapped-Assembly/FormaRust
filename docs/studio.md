@@ -64,6 +64,13 @@ and measured positions for the bound axes. An interrupted move without a final
 receipt stays unconfirmed. The history never restores a live session, model,
 prompt or simulation state. Nothing runs when you load a program.
 
+### Pause and reopen a live workcell
+
+Click **Save & pause** and wait for the ZIP download. In a blank Studio open
+**Machine agent**, choose that file and check the paused tick. Use **Step one
+tick** or **Resume**. See [live checkpoints](live-checkpoints.md) for supported
+workcells, outstanding programs and the native CLI.
+
 ### Reproduce the two-copy test
 
 From the repository root with Python Playwright installed, generate the
