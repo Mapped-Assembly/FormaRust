@@ -5,13 +5,14 @@ use crate::archive;
 
 const SCHEMA: &str = "forma.scene-package/2";
 const MAX_TICKS: u64 = 100_000;
-/// Files accepted by the self-contained, single MJCF profile.
+/// Legacy standalone input order, retained for the four-buffer WASM API.
 pub const INPUTS: [&str; 4] = [
     "machine-package.json",
     "configuration.json",
     "observation.json",
     "model.xml",
 ];
+const DOCUMENTS: [&str; 3] = [INPUTS[0], INPUTS[1], INPUTS[2]];
 /// Validated relative names and original bytes.
 pub type Files = BTreeMap<String, Vec<u8>>;
 
@@ -46,28 +47,127 @@ pub struct Cursor {
     integration: Vec<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     factory: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    world_sha256: Option<String>,
 }
 
-fn check_inputs(files: &Files) -> Result<(), Error> {
-    if files.len() != INPUTS.len()
-        || INPUTS.iter().any(|k| !files.contains_key(*k))
+/// Read exactly the declared workcell inputs through a host's bounded reader.
+pub fn read_inputs(mut read: impl FnMut(&str) -> Result<Vec<u8>, String>) -> Result<Files, String> {
+    let mut files = Files::new();
+    for name in &DOCUMENTS {
+        archive::add(&mut files, name.to_string(), read(name)?)?;
+    }
+    let config: Value =
+        serde_json::from_slice(&files["configuration.json"]).map_err(|e| e.to_string())?;
+    for artifact in config["artifacts"].as_array().ok_or("Missing artifacts")? {
+        let path = artifact["path"].as_str().ok_or("Missing artifact path")?;
+        archive::safe_path(path)?;
+        archive::add(&mut files, path.into(), read(path)?)?;
+    }
+    check_inputs(&files).map_err(|e| e.to_string())?;
+    Ok(files)
+}
+
+/// Validate the closed inventory and bind the original scene, transforms and
+/// authoring bytes to the cursor. Standalone legacy inputs omit this digest.
+pub fn check_inputs(files: &Files) -> Result<Option<String>, Error> {
+    if DOCUMENTS.iter().any(|k| !files.contains_key(*k))
         || files.values().any(|b| b.len() > archive::MAX_FILE)
     {
-        return Err(fail(
-            "Live checkpoints require one self-contained model.xml and three workcell JSON files",
-        ));
+        return Err(fail("Missing or oversized workcell input"));
     }
     let config: Value = serde_json::from_slice(&files["configuration.json"])
         .map_err(|_| fail("Invalid configuration"))?;
-    if config["model"] != "model.xml"
-        || config["artifacts"].as_array().map(Vec::len) != Some(1)
-        || config["artifacts"][0]["path"] != "model.xml"
-        || config["artifacts"][0]["sha256"] != format!("{:x}", Sha256::digest(&files["model.xml"]))
-    {
-        return Err(fail(
-            "Live checkpoint requires a pinned standalone model.xml",
-        ));
+    let observation: Value = serde_json::from_slice(&files["observation.json"])
+        .map_err(|_| fail("Invalid observation"))?;
+    let artifacts = config["artifacts"]
+        .as_array()
+        .ok_or_else(|| fail("Missing artifacts"))?;
+    let mut paths = std::collections::BTreeSet::new();
+    let mut sources = std::collections::BTreeSet::new();
+    let mut total = 0;
+    for entry in artifacts {
+        let path = entry["path"]
+            .as_str()
+            .ok_or_else(|| fail("Missing artifact path"))?;
+        archive::safe_path(path).map_err(|e| fail(&e))?;
+        if DOCUMENTS.contains(&path)
+            || ["package.json", "run.json"]
+                .iter()
+                .any(|name| name.eq_ignore_ascii_case(path))
+            || !paths.insert(path)
+        {
+            return Err(fail("Duplicate artifact"));
+        }
+        let data = files
+            .get(path)
+            .ok_or_else(|| fail("Missing pinned artifact"))?;
+        total += data.len();
+        if total > 128 * 1024 * 1024 {
+            return Err(fail("Artifacts exceed 128 MiB"));
+        }
+        let hash = entry["sha256"]
+            .as_str()
+            .ok_or_else(|| fail("Missing artifact pin"))?;
+        crate::physics::verify_asset(path, data, hash)?;
+        if let Some(pin) = entry.get("editable_for") {
+            let id = pin["asset_id"]
+                .as_str()
+                .ok_or_else(|| fail("Missing CAD asset ID"))?;
+            let version = pin["asset_version"]
+                .as_u64()
+                .ok_or_else(|| fail("Missing CAD version"))?;
+            if !sources.insert((id, version))
+                || !observation["scene"]["assets"]
+                    .as_array()
+                    .is_some_and(|assets| {
+                        assets.iter().any(|a| {
+                            a["id"] == id
+                                && a["filesystem_version"] == version
+                                && a["source_digest"]
+                                    .as_str()
+                                    .is_some_and(|d| d.strip_prefix("sha256:").unwrap_or(d) == hash)
+                        })
+                    })
+            {
+                return Err(fail("Conflicting editable asset pin"));
+            }
+        }
+        if entry.get("editable_for").is_some() || path.ends_with(".forma.json") {
+            validate_design(data)?;
+        }
     }
+    let model = config["model"]
+        .as_str()
+        .ok_or_else(|| fail("Missing model"))?;
+    if files.len() != paths.len() + 3 || !paths.contains(model) {
+        return Err(fail("Unlisted input or unpinned model"));
+    }
+    if paths.len() == 1 && model == "model.xml" {
+        return Ok(None);
+    }
+    let mut digest = Sha256::new();
+    for (path, bytes) in files {
+        digest.update((path.len() as u64).to_le_bytes());
+        digest.update(path.as_bytes());
+        digest.update(Sha256::digest(bytes));
+    }
+    Ok(Some(format!("{:x}", digest.finalize())))
+}
+
+fn validate_design(data: &[u8]) -> Result<(), Error> {
+    if data.len() > 1_000_000 {
+        return Err(fail("Design too large"));
+    }
+    let design: Value =
+        serde_json::from_slice(data).map_err(|_| fail("Invalid Workbench document"))?;
+    if design["version"] != 1 || design["nodes"].as_array().is_none_or(Vec::is_empty) {
+        return Err(fail("Expected Workbench v1 feature tree"));
+    }
+    let load = json!({"op":"load","nodes":design["nodes"]});
+    crate::workbench::Design::default()
+        .edit(0, &load.to_string(), true)
+        .map_err(|e| fail(&e))?;
     Ok(())
 }
 
@@ -78,9 +178,12 @@ impl Cursor {
         let run = files
             .remove("run.json")
             .ok_or_else(|| fail("Missing live checkpoint"))?;
-        check_inputs(&files)?;
+        let world_sha256 = check_inputs(&files)?;
         let cursor: Self =
             serde_json::from_slice(&run).map_err(|_| fail("Malformed live checkpoint"))?;
+        if cursor.world_sha256 != world_sha256 {
+            return Err(fail("World input digest mismatch"));
+        }
         cursor.check()?;
         Ok((files, cursor))
     }
@@ -173,7 +276,7 @@ impl Execution {
         integration: Vec<f64>,
         remaining: Vec<instance::Position>,
     ) -> Result<Vec<u8>, Error> {
-        check_inputs(&files)?;
+        let world_sha256 = check_inputs(&files)?;
         let session = self
             .interactive
             .as_ref()
@@ -222,6 +325,7 @@ impl Execution {
             .checked_sub(moves.len() as u64)
             .ok_or_else(|| fail("Invalid revision"))?;
         let cursor = Cursor {
+            world_sha256,
             profile: if session.production.is_some() {
                 "interactive-factory/1"
             } else {

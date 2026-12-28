@@ -19,7 +19,7 @@ pub struct Package {
     pub files: BTreeMap<String, Vec<u8>>,
 }
 /// Read a regular file beneath a trusted root without following package-controlled symlinks.
-fn read_file(root: &Path, relative: &str) -> Result<Vec<u8>> {
+pub(crate) fn read_file(root: &Path, relative: &str) -> Result<Vec<u8>> {
     safe_path(relative)?;
     let mut path = root.to_path_buf();
     for part in relative.split('/') {

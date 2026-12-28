@@ -14,6 +14,10 @@ impl LivePackage {
         let (files, cursor) = Cursor::read(bytes).map_err(js_error)?;
         Ok(Self(files, cursor))
     }
+    /// Complete inventory, including nested binary assets.
+    pub fn names(&self) -> String {
+        serde_json::json!(self.0.keys().collect::<Vec<_>>()).to_string()
+    }
     /// Copy a named input from the closed inventory.
     pub fn file(&self, name: &str) -> Result<Vec<u8>, JsValue> {
         self.0
@@ -76,6 +80,46 @@ impl Runtime {
     pub fn live_steps(&mut self, steps: u32) -> Result<(), JsValue> {
         self.execution
             .advance_live(steps.into(), &mut self.engine)
+            .map_err(js_error)
+    }
+}
+
+/// Owned inventory for a single browser capture.
+#[wasm_bindgen]
+#[derive(Default)]
+pub struct LiveFiles(Files);
+
+#[wasm_bindgen]
+impl LiveFiles {
+    #[wasm_bindgen(constructor)]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Validate an interactive folder before the worker loads its model.
+    pub fn validate(self) -> Result<(), JsValue> {
+        forma_core::execution::live::check_inputs(&self.0)
+            .map(|_| ())
+            .map_err(js_error)
+    }
+
+    pub fn add(&mut self, name: String, bytes: Vec<u8>) -> Result<(), JsValue> {
+        forma_core::archive::add(&mut self.0, name, bytes).map_err(js_error)
+    }
+
+    pub fn save(
+        self,
+        runtime: &Runtime,
+        values: &[f64],
+        remaining: &str,
+    ) -> Result<Vec<u8>, JsValue> {
+        runtime
+            .execution
+            .save_live(
+                self.0,
+                values.to_vec(),
+                serde_json::from_str(remaining).map_err(js_error)?,
+            )
             .map_err(js_error)
     }
 }

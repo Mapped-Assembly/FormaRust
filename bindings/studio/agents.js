@@ -30,7 +30,7 @@ async function readCell(list) {
   return files;
 }
 
-export function mountAgents(load, activate, propose) {
+export function mountAgents(load, activate, propose, editCopy) {
   const input = $('cellFiles'), archive = $('liveFile'), status = $('agentStatus'), attach = $('agentAttach'),
     send = $('agentSend'), stop = $('agentStop');
   let runtime, viewer, selected, active, busy = false, lastRevision, pending, thinking = false, fields = [];
@@ -38,9 +38,42 @@ export function mountAgents(load, activate, propose) {
   const editor = programEditor(readGoal, play);
   $('agentModel').hidden = !propose;
 
+  function worldFiles() {
+    const list = $('worldAsset'), edit = $('worldEdit');
+    const assets = runtime.assets;
+    if (!assets.length) return;
+    $('worldPanel').hidden = false;
+    list.replaceChildren(...assets.map(a => new Option(a.path, a.path)));
+    const selectedAsset = () => assets[list.selectedIndex];
+    list.onchange = () => {
+      const a = selectedAsset();
+      edit.hidden = !editCopy || !(a.editable_for || a.path.endsWith('.forma.json'));
+    };
+    list.onchange();
+    $('worldDownload').onclick = async () => {
+      const path = list.value;
+      try {
+        const bytes = await runtime.asset(path);
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(new Blob([bytes], {type:'application/octet-stream'}));
+        link.download = path.split('/').pop();
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+      } catch (e) { status.textContent = String(e); }
+    };
+    edit.onclick = async () => {
+      const {path, sha256} = selectedAsset();
+      try {
+        const source = await runtime.asset(path);
+        if (runtime.snapshot().frozen) await editCopy(JSON.parse(new TextDecoder().decode(source)), sha256);
+      } catch (e) { status.textContent = String(e); }
+    };
+  }
+
   function controls() {
     const state = runtime?.snapshot();
     const frozen = state?.frozen;
+    $('worldEdit').disabled = !frozen || busy || thinking;
     $('liveSave').disabled = busy || thinking || !!state?.error ||
       !['running','waiting_for_action'].includes(state?.status);
     $('liveStep').hidden = !frozen || state.status !== 'running';
@@ -185,6 +218,7 @@ export function mountAgents(load, activate, propose) {
       if (!instances.length) throw Error('No authorized position controls in this workcell.');
       viewer = activate(candidate, candidate.axes);
       runtime = candidate;
+      worldFiles();
       $('parts').replaceChildren();
       for (const copy of instances) {
         const button = document.createElement('button');

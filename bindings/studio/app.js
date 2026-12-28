@@ -380,7 +380,7 @@ async function init() {
     await show();
   } else {
     $('agentPanel').hidden = false;
-    mountAgents(data => openWorkerRuntime(data, 'machine-package.json', null, host.embedded), activateCell, host.propose);
+    mountAgents(data => openWorkerRuntime(data, 'machine-package.json', null, host.embedded), activateCell, host.propose, host.editCopy);
     if (host.recipes) setupLibrary();
     if (host.importSaved && $('saved-machine')) {
       $('saved').hidden = false;

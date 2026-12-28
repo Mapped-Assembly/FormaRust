@@ -1,11 +1,10 @@
-//! Explicit native simulation continuation. Only a fresh temporary directory
-//! receives archive bytes. Existing files are never replaced.
+//! Explicit native simulation continuation. Only verified inputs enter the MuJoCo VFS. Existing files are never replaced.
 use super::*;
 use forma_core::{
     archive,
     execution::{
         instance::AgentCommand,
-        live::{Cursor, Files, INPUTS},
+        live::{read_inputs, Cursor},
     },
 };
 use std::{
@@ -44,21 +43,16 @@ pub fn cli(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     }
     let path = Path::new(input);
     let (files, cursor) = if path.is_dir() && goal.is_some() {
-        let mut files = Files::new();
-        for name in INPUTS {
-            files.insert(name.into(), read(&path.join(name), archive::MAX_FILE)?);
-        }
+        let files = read_inputs(|name| crate::scene_package::read_file(path, name))?;
         (files, None)
     } else {
         let (files, cursor) = Cursor::read(&read(path, archive::MAX_PACKAGE)?)?;
         (files, Some(cursor))
     };
-    let stage = tempfile::tempdir()?;
-    fs::write(stage.path().join("model.xml"), &files["model.xml"])?;
     let package = serde_json::from_slice(&files["machine-package.json"])?;
     let config = serde_json::from_slice(&files["configuration.json"])?;
     let observation = serde_json::from_slice(&files["observation.json"])?;
-    let mut engine = Engine::new(stage.path(), &config)?;
+    let mut engine = Engine::from_inputs(&files, &config)?;
     let dt = unsafe { (*engine.model).opt.timestep };
     let mut run =
         Execution::for_observation(&package, &config, dt, engine.feedback(), &observation)?;

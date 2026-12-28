@@ -162,6 +162,10 @@ impl Engine {
                 return Err(err("Duplicate artifact"));
             }
         }
+        Self::from_inputs(&files, config)
+    }
+
+    fn from_inputs(files: &BTreeMap<String, Vec<u8>>, config: &Value) -> Result<Self, Error> {
         let model_path = config["model"]
             .as_str()
             .ok_or_else(|| err("Missing model path"))?;

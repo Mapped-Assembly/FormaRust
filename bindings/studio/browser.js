@@ -183,6 +183,10 @@ async function simulate(files) {
 }
 export const host = {
   propose,
+  async editCopy(initial, pin) {
+    await wasm;
+    mountWorkbench(new CadDocument(), propose, simulate, initial, embedded.mujoco, '#' + pin);
+  },
   editMachine() {
     const initial = artifacts['design.forma.json']
       ? JSON.parse(artifacts['design.forma.json'])
