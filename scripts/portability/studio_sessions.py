@@ -15,7 +15,7 @@ from instance_motion import files, fixture
 
 def write_cells(root: Path) -> None:
     """Write trusted examples without changing existing folders."""
-    for kind, names in [("slide", ("west", "east")), ("hinge", ("lid-17", "lid-42"))]:
+    for kind, names in [("xy", ("west", "east")), ("slide", ("west", "east")), ("hinge", ("lid-17", "lid-42"))]:
         case = fixture(kind, names, 1)
         case["observation.json"]["scope"]["agent_instances"] = list(names)
         folder = root / kind
@@ -122,6 +122,86 @@ def trial(page: Page, url: str, folder: Path, model: Path | None) -> dict[str, A
                 times=[one["feedback"]["time_s"], after["feedback"]["time_s"]], workers=1, cancelled=True)
 
 
+def programs(page: Page, url: str, folder: Path) -> dict[str, Any]:
+    """Exercise a nested XY pair through save, reload, replay and cancellation."""
+    def open_cell(name: str) -> str:
+        """Reload at time zero with an explicit, fresh attachment."""
+        page.goto(url)
+        page.click("#agentPanel summary")
+        page.set_input_files("#cellFiles", folder)
+        page.click(f'[data-instance="{name}"]')
+        assert page.evaluate("snapshot.feedback.time_s") == 0
+        assert not page.evaluate("async () => (await policy({op:'discover'})).result.active")
+        page.click("#agentAttach")
+        page.wait_for_selector("#agentGoal1")
+        page.click("#programs summary")
+        return page.evaluate("async () => (await policy({op:'discover'})).result.active.session_id")
+
+    sid = open_cell("west")
+    first = {"axis-west": 70, "y-west": 30}
+    second = {"axis-west": 20, "y-west": 65}
+    reading = page.evaluate("session_id => policy({op:'observe',session_id})", sid)["result"]
+    assert reading["position"] == {"axis-west": 0, "y-west": 0}
+    for bad in [80, {"axis-west": 40}, {**first, "y-east": 20}, {**first, "y-west": 130}]:
+        for op, payload in [("goal", dict(position=bad)), ("validate_program", dict(steps=[first, bad]))]:
+            command = dict(op=op, session_id=sid, revision=0, **payload)
+            assert page.evaluate("cmd => policy(cmd)", command)["rejected"]
+    assert page.evaluate("snapshot.feedback.time_s") == 0
+    for goal in [first, second]:
+        page.fill("#agentGoal", str(goal["axis-west"]))
+        page.fill("#agentGoal1", str(goal["y-west"]))
+        page.click("#addStep")
+    page.fill("#programName", "Traverse")
+    page.click("#saveProgram")
+    assert page.locator("#programList option").count() == 2
+    page.evaluate("""() => {
+        const key = Object.keys(localStorage).find(k => k.startsWith('forma.agent.v1.program.'));
+        const bad = JSON.parse(localStorage[key]);
+        bad.steps[1]['y-west'] = 121;
+        localStorage[key + '-broken'] = JSON.stringify(bad);
+    }""")
+    assert open_cell("east") != sid
+    assert page.locator("#programList option").count() == 1
+    fresh = open_cell("west")
+    assert fresh != sid
+    assert page.locator("#programList option").count() == 2
+    page.select_option("#programList", label="Traverse")
+    assert page.locator("#steps li").count() == 2
+    page.click("#runProgram")
+    page.click('[data-instance="east"]')
+    page.locator("#agentHistory small").nth(1).wait_for()
+    receipts = sorted(page.evaluate("snapshot.requests"), key=lambda r: r["time_s"])
+    assert len(receipts) == 2
+    for receipt, goal in zip(receipts, [first, second]):
+        assert receipt["status"] == "completed" and receipt["target"]["session_id"] == fresh
+        measured = receipt["feedback"]["positions"]
+        assert all(abs(measured[k] - value) < .1 for k, value in goal.items())
+        assert measured["axis-east"] == measured["y-east"] == 0
+    open_cell("west")
+    page.click("#historyPanel summary")
+    assert page.locator("#agentArchive small").filter(has_text="completed").count() == 2
+    assert page.locator("#agentHistory small").count() == 0
+    history = page.evaluate("""() => Object.keys(localStorage)
+        .filter(k => k.startsWith('forma.agent.v1.history.') && k.includes('xy-cell'))
+        .map(k => JSON.parse(localStorage[k]))""")
+    assert len(history) == 2
+    for row in history:
+        assert row["action"] == "drive-west" and set(row["positions"]) == set(first)
+        assert "session_id" not in row and row["status"] == "completed"
+    page.select_option("#programList", label="Traverse")
+    page.click("#runProgram")
+    page.locator("#agentStop").filter(has_text="Cancel run").click()
+    page.locator("#agentHistory small").filter(has_text="cancelled").wait_for()
+    assert len(page.evaluate("snapshot.requests")) == 1
+    open_cell("west")
+    page.click("#historyPanel summary")
+    assert page.locator("#agentArchive small").filter(has_text="cancelled").count() == 1
+    page.select_option("#programList", label="Traverse")
+    page.click("#deleteProgram")
+    assert page.locator("#programList option").count() == 1
+    return dict(cell="xy", measured=[r["feedback"]["positions"] for r in receipts], cancelled=True)
+
+
 def limited_scope(page: Page, url: str, root: Path) -> None:
     """Missing input must not load an example, and visible peers cannot grant control."""
     page.goto(url)
@@ -169,6 +249,7 @@ def main() -> None:
         page.on("request", lambda r: errors.append(r.url) if offline and r.url.startswith("http") else None)
         inspect_worker(page)
         results = [trial(page, url, root / name, args.gguf) for name in ("slide", "hinge")]
+        results.append(programs(page, url, root / "xy"))
         limited_scope(page, url, root)
         assert not errors, errors
         print(json.dumps(dict(chromium=browser.version, offline=offline, results=results)))

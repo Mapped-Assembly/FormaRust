@@ -71,6 +71,7 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
   const geomNames=Array.from({length:model.ngeom},(_,i)=>name(5,i));
   const siteNames=Array.from({length:model.nsite},(_,i)=>name(6,i));
   const metadata={joint_bodies:Array.from(model.jnt_bodyid,i=>bodyNames[i]),joint_names:Array.from({length:model.njnt},(_,i)=>name(3,i)),actuator_names:Array.from({length:model.nu},(_,i)=>name(19,i))};
+  if(config.instance_controls)metadata.body_parents=Object.fromEntries(bodyNames.slice(1).map((body,i)=>[body,bodyNames[model.body_parentid[i+1]]]));
   for(const key of ['jnt_type','jnt_qposadr','jnt_dofadr','jnt_limited','jnt_range','actuator_trntype','actuator_trnid','actuator_dyntype','actuator_gaintype','actuator_biastype','actuator_gainprm','actuator_biasprm','actuator_gear','actuator_ctrllimited','actuator_ctrlrange','actuator_forcelimited','actuator_forcerange'])metadata[key]=Array.from(model[key]);
   const bindings=JSON.parse(bind_model(JSON.stringify(config),JSON.stringify(metadata)));
   for(const b of bindings){data.qpos[b.q]=b.neutral*b.factor;data.ctrl[b.a]=b.neutral*b.factor;}

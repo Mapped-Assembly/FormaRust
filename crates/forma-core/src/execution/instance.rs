@@ -35,7 +35,15 @@ pub(crate) struct Target {
     source_digest: String,
     pub(crate) body: String,
     pub(crate) axis: String,
+    #[serde(default)]
+    pub(crate) additional_axes: BTreeMap<String, String>,
     action: String,
+}
+
+impl Target {
+    pub(crate) fn drives(&self) -> impl Iterator<Item = (&String, &String)> {
+        std::iter::once((&self.axis, &self.body)).chain(&self.additional_axes)
+    }
 }
 
 impl Controls {
@@ -94,7 +102,7 @@ impl Controls {
                 return Err(fail("Missing, ambiguous or stale runtime owner"));
             }
             if !bodies.insert(&target.body)
-                || !axes.insert(&target.axis)
+                || target.drives().any(|(axis, _)| !axes.insert(axis))
                 || !commands.insert(&target.action)
                 || !actions.contains(&target.action)
                 || request
@@ -112,13 +120,15 @@ impl Controls {
             .get(id)
             .ok_or_else(|| fail("Unknown control instance"))?;
         if request.scope.bodies.get(id) != Some(&target.body)
-            || request.scope.axes.len() != 1
-            || !request.scope.axes.contains(&target.axis)
+            || request.scope.axes.len() != target.drives().count()
+            || target
+                .drives()
+                .any(|(axis, _)| !request.scope.axes.contains(axis))
             || request.scope.tcp_site.is_some()
             || !request.scope.gripper_axes.is_empty()
         {
             return Err(fail(
-                "Expected selected instance and its single position axis",
+                "Expected selected instance and its single position axis plus all declared additional axes",
             ));
         }
         actions.retain(|action| action == &target.action);
@@ -183,6 +193,16 @@ impl Execution {
     }
 }
 
+/// Absolute positions in declared units. Scalars only apply to single-axis machines.
+#[derive(Deserialize)]
+#[serde(untagged)]
+pub enum Position {
+    /// Legacy scalar goal.
+    Scalar(f64),
+    /// Complete vector keyed by axis ID.
+    Axes(BTreeMap<String, f64>),
+}
+
 /// Commands from the trusted host. A goal cannot specify a machine or an actuator.
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
@@ -210,7 +230,16 @@ pub enum AgentCommand {
         /// Revision at which the policy observed the machine.
         revision: u64,
         /// Desired absolute position.
-        position: f64,
+        position: Position,
+    },
+    /// Check every waypoint before allowing the host to begin playback.
+    ValidateProgram {
+        /// Current attachment.
+        session_id: String,
+        /// Current runtime revision.
+        revision: u64,
+        /// Ordered absolute waypoints.
+        steps: Vec<Position>,
     },
     /// Release an idle session or cancel an in-flight run.
     Stop {
@@ -230,8 +259,26 @@ pub(super) struct Agents {
 pub(super) struct Binding {
     pub(super) target: Value,
     pub(super) action: String,
-    pub(super) axis: String,
-    parameter: String,
+    pub(super) parameters: BTreeMap<String, String>,
+}
+
+impl Binding {
+    fn invocation(&self, position: Position) -> Result<super::Invocation, Error> {
+        let mut parameters = BTreeMap::new();
+        for (axis, key) in &self.parameters {
+            let value = match &position {
+                Position::Scalar(v) if self.parameters.len() == 1 => Some(*v),
+                Position::Axes(map) if map.len() == self.parameters.len() => map.get(axis).copied(),
+                _ => None,
+            }
+            .ok_or_else(|| fail("Expected a complete position for the bound axes"))?;
+            parameters.insert(key.clone(), value);
+        }
+        Ok(super::Invocation {
+            action_id: self.action.clone(),
+            parameters,
+        })
+    }
 }
 
 impl Execution {
@@ -281,27 +328,40 @@ impl Execution {
             else {
                 return Err(fail("Unknown agent action"));
             };
-            // Fixed-target, gripper and multi-parameter packages retain their original API.
             if action.handler != "move"
-                || action.parameters.len() != 1
+                || action.parameters.len() != declared.drives().count()
+                || action.parameter_axes.len() != action.parameters.len()
                 || !action.targets.is_empty()
                 || !action.completion.positions
                 || action.completion.timeout_s > 30.0
             {
                 continue;
             }
-            let (key, p) = action.parameters.first_key_value().unwrap();
-            let axis = self
-                .axes
-                .iter()
-                .find(|a| a.axis_id == declared.axis)
-                .ok_or_else(|| fail("Unknown agent axis"))?;
-            if action.parameter_axes.get(key) != Some(&declared.axis)
-                || p.minimum > p.maximum
-                || p.minimum < axis.minimum
-                || p.maximum > axis.maximum
-            {
-                continue;
+            let mut parameters = BTreeMap::new();
+            let mut descriptors = vec![];
+            let mut minima = BTreeMap::new();
+            for (id, body) in declared.drives() {
+                let axis = self
+                    .axes
+                    .iter()
+                    .find(|a| &a.axis_id == id)
+                    .ok_or_else(|| fail("Unknown agent axis"))?;
+                let (key, p) = action
+                    .parameters
+                    .iter()
+                    .find(|(k, _)| action.parameter_axes.get(*k) == Some(id))
+                    .ok_or_else(|| fail("Agent action does not match declared axes"))?;
+                if p.minimum > p.maximum || p.minimum < axis.minimum || p.maximum > axis.maximum {
+                    return Err(fail("Invalid agent limits"));
+                }
+                let unit = config["definition"]["axes"]
+                    .as_array()
+                    .and_then(|axes| axes.iter().find(|a| a["axis_id"] == *id))
+                    .and_then(|a| a["unit"].as_str())
+                    .ok_or_else(|| fail("Missing axis unit"))?;
+                parameters.insert(id.clone(), key.clone());
+                minima.insert(key.clone(), p.minimum);
+                descriptors.push(json!({"axis":id,"body":body,"minimum":p.minimum,"maximum":p.maximum,"unit":unit}));
             }
             super::validate_invocation(
                 &session.definitions,
@@ -309,24 +369,19 @@ impl Execution {
                 &self.feedback,
                 super::Invocation {
                     action_id: declared.action.clone(),
-                    parameters: BTreeMap::from([(key.clone(), p.minimum)]),
+                    parameters: minima,
                 },
             )?;
-            let unit = config["definition"]["axes"]
-                .as_array()
-                .and_then(|axes| axes.iter().find(|a| a["axis_id"] == declared.axis))
-                .and_then(|a| a["unit"].as_str())
-                .ok_or_else(|| fail("Missing axis unit"))?;
-            target["minimum"] = json!(p.minimum);
-            target["maximum"] = json!(p.maximum);
-            target["unit"] = json!(unit);
+            for field in ["minimum", "maximum", "unit"] {
+                target[field] = descriptors[0][field].clone();
+            }
+            target["axes"] = Value::Array(descriptors);
             session.agents.choices.insert(
                 id,
                 Binding {
                     target,
                     action: declared.action.clone(),
-                    axis: declared.axis.clone(),
-                    parameter: key.clone(),
+                    parameters,
                 },
             );
         }
@@ -382,13 +437,52 @@ impl Execution {
                     .as_ref()
                     .filter(|a| a.target["session_id"] == session_id)
                     .ok_or_else(|| fail("Stale agent session"))?;
-                let position = self
-                    .feedback
-                    .positions
-                    .get(&binding.axis)
-                    .ok_or_else(|| fail("Missing position"))?;
-                Ok(json!({"position":position,"revision":session.revision,
-                    "unit":binding.target["unit"],"minimum":binding.target["minimum"],"maximum":binding.target["maximum"]}))
+                let mut positions = BTreeMap::new();
+                for id in binding.parameters.keys() {
+                    positions.insert(
+                        id,
+                        self.feedback
+                            .positions
+                            .get(id)
+                            .ok_or_else(|| fail("Missing position"))?,
+                    );
+                }
+                if positions.len() == 1 {
+                    return Ok(
+                        json!({"position":positions.values().next(),"revision":session.revision,
+                        "unit":binding.target["unit"],"minimum":binding.target["minimum"],"maximum":binding.target["maximum"]}),
+                    );
+                }
+                Ok(
+                    json!({"position":positions,"revision":session.revision,"axes":binding.target["axes"]}),
+                )
+            }
+            AgentCommand::ValidateProgram {
+                session_id,
+                revision,
+                steps,
+            } => {
+                let binding = agents
+                    .active
+                    .as_ref()
+                    .filter(|b| b.target["session_id"] == session_id)
+                    .ok_or_else(|| fail("Stale agent session"))?;
+                if self.status != "waiting_for_action"
+                    || revision != session.revision
+                    || !(1..=32).contains(&steps.len())
+                    || session.requests.len() + steps.len() > 256
+                {
+                    return Err(fail("Busy, stale or invalid program size"));
+                }
+                for step in steps {
+                    super::validate_invocation(
+                        &session.definitions,
+                        &self.axes,
+                        &self.feedback,
+                        binding.invocation(step)?,
+                    )?;
+                }
+                Ok(json!({"revision":revision}))
             }
             AgentCommand::Goal {
                 session_id,
@@ -406,7 +500,7 @@ impl Execution {
                     epoch: session.epoch.clone(),
                     expected_revision: revision,
                     action_id: binding.action.clone(),
-                    parameters: BTreeMap::from([(binding.parameter.clone(), position)]),
+                    parameters: binding.invocation(position)?.parameters,
                 };
                 let mut result = self.dispatch_bound(request, Some(&binding))?;
                 result.as_object_mut().unwrap().remove("feedback");

@@ -497,9 +497,15 @@ output {
 #agentPanel input { max-width: 100%; margin: 8px 0; }
 #agentForm { border: none; padding: 8px 0; }
 #agentForm label { display: block; margin-top: 10px; }
-#agentGoal { width: 100%; min-width: 0; font: inherit; padding: 8px; border: 1px solid var(--line); border-radius: 6px; }
+#agentAxes input, #programs input, #programList { width: 100%; min-width: 0; font: inherit; padding: 8px; border: 1px solid var(--line); border-radius: 6px; }
 #agentAttach { margin-top: 10px; }
 #agentHistory { max-height: 160px; overflow: auto; color: var(--teal); }
 #agentSend { flex: none; white-space: nowrap; }
 #agentModel { margin: 8px 0 14px; }
 #agentPrompt { height: 76px; min-height: 50px; }
+
+#programs, #historyPanel { margin: 12px 0; }
+#programs button { margin: 4px 0; }
+#steps, #agentArchive { max-height: 210px; overflow: auto; font-size: 12px; }
+#steps { padding-left: 24px; }
+#agentArchive small { display: block; margin-bottom: 8px; }

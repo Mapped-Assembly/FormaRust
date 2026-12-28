@@ -30,23 +30,38 @@
               <button id="agentAttach" class="accent" disabled>Start session</button>
               <form id="agentForm" hidden>
                 <strong id="agentBound"></strong>
-                <label id="agentUnit" for="agentGoal">Goal</label>
-                <div class="row">
-                  <input type="number" id="agentGoal" required step="any" />
-                  <button class="accent" id="agentSend">Move</button>
-                </div>
+                <div id="agentAxes"></div>
+                <button class="accent" id="agentSend">Move</button>
+                <button type="button" id="agentStop">End session</button>
+                <details id="programs">
+                  <summary>Saved programs</summary>
+                  <label for="programList">Program on this machine</label>
+                  <select id="programList"></select>
+                  <label for="programName">Save as</label>
+                  <input id="programName" maxlength="64" placeholder="Program name" />
+                  <button type="button" id="addStep">Add current goal</button>
+                  <button type="button" id="undoStep">Undo step</button>
+                  <ol id="steps"></ol>
+                  <button type="button" id="saveProgram">Save copy</button>
+                  <button type="button" id="deleteProgram">Delete saved</button>
+                  <button type="button" class="accent" id="runProgram">Run steps</button>
+                </details>
                 <details id="agentModel" hidden>
                   <summary>Use a local model</summary>
                   <input type="file" id="agentFile" accept=".gguf" aria-label="Agent GGUF" />
                   <label for="agentPrompt">Position instruction</label>
                   <textarea id="agentPrompt" maxlength="512" placeholder="Move to halfway along the axis"></textarea>
                   <button type="button" id="agentAsk">Ask and move</button>
-                  <small>One simulated move per request. Only the bound axis reading and limits go to the model.</small>
+                  <small>One simulated move per request. Only the bound readings and limits go to the model.</small>
                 </details>
-                <button type="button" id="agentStop">End session</button>
               </form>
             </div>
             <small id="agentStatus" role="status"></small>
+            <small id="storeWarning" role="alert"></small>
+            <details id="historyPanel" hidden>
+              <summary>Local session history</summary>
+              <div id="agentArchive"></div>
+            </details>
             <div id="agentHistory" aria-live="polite"></div>
           </details>
         </section>

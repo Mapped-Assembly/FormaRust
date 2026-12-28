@@ -73,8 +73,8 @@ spacer fixture comparison across a checkpoint.
 
 ## Selected motion in a loaded workcell
 
-The initial [#105](https://github.com/Mapped-Assembly/FormaRust/issues/105)
-profile supports one independently actuated position axis per instance. A
+The [#105](https://github.com/Mapped-Assembly/FormaRust/issues/105)
+profile supports coordinated position axes per instance. A
 trusted host opens the complete workcell once. The policy submits ordinary
 `ActionRequest` values to that execution. The policy cannot supply the
 selection, edit the package or switch the selected instance during dispatch.
@@ -83,8 +83,18 @@ selection, edit the package or switch the selected instance during dispatch.
 | --- | --- |
 | Configuration | `instance_controls` pins `world_id`, `run_id`, `scene_id`, `scene_revision` and an `instances` map keyed by placed instance ID. Each entry supplies `asset_id`, `asset_version`, `source_digest`, `body`, `axis` and `action`. The existing configuration hash covers these fields. |
 | Scene | Each controlled instance has one whole-body runtime dependency. This profile uses the instance ID as the registered machine ID and requires the live epoch. Replacing a pin, owner or run requires a new binding. |
-| Observation request | `scope.control` contains the world, run and selected instance IDs. Grant exactly its axis and include its body. The host can also grant read access to the peer body for comparison. Omit both selection and controls for existing unscoped packages. |
+| Observation request | `scope.control` contains the world, run and selected instance IDs. Grant exactly its axes and include its root body. The host can also grant read access to the peer body for comparison. Omit both selection and controls for existing unscoped packages. |
 | Execution | Both adapters supply joint owner names from the compiled model. Rust verifies the joint, servo and body relationship and compares the selected neutral body origin with the authored world origin within 1e-8 m. Capabilities and receipts identify the target. Repeated request IDs retain the existing epoch-local retry semantics. |
+
+The primary `axis` belongs to `body`. The optional `additional_axes` map
+assigns each extra axis ID to its compiled joint body. For example, the XY
+fixture uses `"axis": "axis-west"`, `"body": "link-west"` and
+`"additional_axes": {"y-west": "stage-west"}`. Each joint must be on that
+root or below it without crossing another controlled root. All actuated axes
+must be accounted for exactly once. The authorized move maps one parameter to
+each axis through `parameter_axes`. A Studio goal supplies the complete
+`position` object, for example `{"axis-west":70,"y-west":30}`. Single-axis
+sessions still accept a scalar. See [saved programs](studio.md#save-and-replay-a-program).
 
 Run from the repository root after installing MuJoCo 4.1.0, the Rust WASM
 target, wasm-bindgen-cli 0.2.108, Python Playwright and Chromium. Configure
