@@ -135,11 +135,9 @@ impl Store {
         if data.len() > 8 * 1024 * 1024 {
             return Err("Snapshot exceeds 8 MiB".into());
         }
-        let scene = Scene::from_json(&data).map_err(|e| e.to_string())?;
-        if scene.id != id {
-            return Err("Saved scene ID does not match its filename".into());
-        }
-        Ok(Some(scene))
+        Scene::reopen(&data, id)
+            .map(Some)
+            .map_err(|e| e.to_string())
     }
 }
 
