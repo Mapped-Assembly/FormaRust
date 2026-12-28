@@ -16,7 +16,7 @@ See the [mobile navigation preview](docs/navigation.md) for read-only pathfindin
 
 See the [portability matrix and replay commands](docs/portability.md).
 
-Shared ownership and migration status: [scene authority](docs/scene-authority.md).
+[World ownership and handoff](docs/world-ownership.md) · [Historical scene migration](docs/scene-authority.md)
 
 [Trace physical inventory](docs/entity-lifecycle.md) from opening stock through processing, packing and dispatch with `forma-service audit-lifecycle`.
 

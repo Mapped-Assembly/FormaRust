@@ -537,14 +537,14 @@ pub struct Scene {
 }
 #[wasm_bindgen]
 impl Scene {
-    /// Import an OI document using the same importer as the native service.
+    /// Assign an ID on OI import or require that exact ID when reopening a snapshot.
     #[wasm_bindgen(constructor)]
     pub fn new(document: &str, id: &str) -> Result<Scene, JsValue> {
         let value: serde_json::Value = serde_json::from_str(document).map_err(js_error)?;
         let scene = if value["format"] == "astra.scene" {
             forma_core::oi::import(document, id)
         } else {
-            forma_core::Scene::from_json(document)
+            forma_core::Scene::reopen(document, id)
         }
         .map_err(js_error)?;
         Ok(Self {

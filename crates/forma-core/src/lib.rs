@@ -230,6 +230,18 @@ impl Scene {
         scene.validate()?;
         Ok(scene)
     }
+    /// Reopen a snapshot in an existing scene slot. Never relabel a different scene.
+    pub fn reopen(input: &str, expected_id: &str) -> Result<Self, Error> {
+        let scene = Self::from_json(input)?;
+        if scene.id != expected_id {
+            return Err(Error::new(
+                "SCENE",
+                "id",
+                "Snapshot targets a different scene",
+            ));
+        }
+        Ok(scene)
+    }
     /// Validate before writing so non-finite floats cannot silently become null.
     pub fn to_json(&self) -> Result<String, Error> {
         self.validate()?;

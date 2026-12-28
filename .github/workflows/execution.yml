@@ -69,6 +69,11 @@ jobs:
           name: portable-job-roundtrip
           path: target/roundtrip/
           retention-days: 7
+      - name: Verify scoped publication and offline scene identity
+        run: |
+          export FORMA_WORLD_BINDINGS="$RUNNER_TEMP/world-bindings"
+          wasm-bindgen --target no-modules --out-dir "$FORMA_WORLD_BINDINGS" target/wasm32-unknown-unknown/release/forma_wasm.wasm
+          cargo test --locked -p forma-core --test world_ownership -- --include-ignored --nocapture
       - name: Compare native advisory operations with DOM-free Node and offline Chromium
         env:
           LD_LIBRARY_PATH: /tmp/forma-mujoco
