@@ -15,7 +15,7 @@ from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from embodied_p8 import HERE, Json, digest, save
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import Page, sync_playwright
 
 C = runpy.run_path(str(HERE / "compare-locator.py"))
 compare = C["REPLAY"]["compare"]
@@ -49,7 +49,50 @@ def capture(binary: Path, root: Path, arm: str, out: Path) -> None:
         raise ValueError(replay)
 
 
-def second(studio: Path, out: Path, commands: list[Json]) -> Json:
+def reject_spent(page: Page, original: Json, blank: str, point: list[float]) -> Json:
+    """Issue a new move against a retired blank at the current revision."""
+    page.locator("#toolPanel:enabled").wait_for(state="visible")
+    fresh = "repull-" + blank
+    before = page.evaluate("snapshot")
+    ledger = before["stock"]
+    events = ledger["history"]["events"]
+    if (
+        ledger != original["stock"]
+        or blank in ledger["active"]
+        or len(events) != 1
+        or events[0]["action"]["inputs"] != [blank]
+        or events[0]["operation"] != original["moves"][-2]["request"]["request_id"]
+        or any(r["request_id"] == fresh for r in before["requests"])
+    ):
+        raise ValueError("Missing committed A pull or reused request ID")
+    for axis, value in zip("XYZ", point, strict=True):
+        page.fill("#tool" + axis, str(value))
+    page.fill("#toolId", fresh)
+    page.click("#toolMove")
+    page.wait_for_function("!document.getElementById('toolPanel').disabled")
+    error = page.inner_text("#agentStatus")
+    if f"LOCATION at {blank}: Expected an active root at this station" not in error:
+        raise ValueError(f"Expected ledger rejection, got {error}")
+    after = page.evaluate("snapshot")
+    if before != after:
+        raise ValueError("Rejected pull changed inventory, receipts or execution state")
+    return {
+        "request_id": fresh,
+        "blank": blank,
+        "code": "LOCATION",
+        "tick": before["tick"],
+        "revision": before["runtime_revision"],
+        "active": sorted(ledger["active"]),
+        "request_count": len(before["requests"]),
+        "snapshot_unchanged": True,
+        "inventory_sha256": digest(json.dumps(ledger, sort_keys=True).encode()),
+        "receipts_sha256": digest(
+            json.dumps([before["requests"], before["receipts"]], sort_keys=True).encode()
+        ),
+    }
+
+
+def second(studio: Path, out: Path, commands: list[Json], stock: Json) -> Json:
     """Operate the shipped file picker and tool panel with networking disabled."""
     import sys
 
@@ -93,6 +136,11 @@ def second(studio: Path, out: Path, commands: list[Json]) -> Json:
             if download(page, out / "retained.forma.zip") != cursor(path):
                 raise ValueError("Failed replacement changed the original checkpoint")
         page.click("#liveResume")
+        blank = min(stock)
+        rejected = reject_spent(page, cursor(path), blank, stock[blank]["pull_tcp_scene_m"])
+        if download(page, out / "after-rejection.forma.zip") != cursor(path):
+            raise ValueError("Rejected pull changed the saved world")
+        page.click("#liveResume")
         events = []
         for command in commands:
             revision = page.evaluate("snapshot.runtime_revision")
@@ -124,7 +172,7 @@ def second(studio: Path, out: Path, commands: list[Json]) -> Json:
         if errors:
             raise ValueError(errors)
         browser.close()
-        return {"start": start, "events": events, "chromium": browser.version}
+        return {"rejected": rejected, "start": start, "events": events, "chromium": browser.version}
 
 
 def cursor(path: Path) -> Json:
@@ -168,7 +216,7 @@ def resume(studio: Path, root: Path, arm: str, out: Path) -> None:
         },
         move(cert["parked_tcp_scene_m"], 2),
     ]
-    result = second(studio, out, commands)
+    result = second(studio, out, commands, stock)
     with gzip.open(out / "second.json.gz", "wt") as f:
         json.dump(result, f, allow_nan=False)
 
@@ -268,11 +316,25 @@ def audit(binary: Path, root: Path, controls: Path, arm: str, out: Path) -> Json
         web["start"]["objects"][k]["source_digest"] != v for k, v in digests.items()
     ):
         raise ValueError("Stock replaced or duplicated")
+    history = returned["stock"]["history"]
+    pulls = history["events"]
+    if (
+        len(pulls) != 2
+        or pulls[:1] != incoming["stock"]["history"]["events"]
+        or [event["action"]["inputs"] for event in pulls] != [[name] for name in stock]
+        or [event["operation"] for event in pulls] != ids[::2]
+        or {row["entity"]["id"]: row["source"] for row in history["initial"]} != digests
+        or set(returned["stock"]["active"]) != {"pulled-" + key for key in ids[::2]}
+        or web["rejected"]["request_id"] in requests
+        or cursor(out / "next.forma.zip")["stock"] != returned["stock"]
+    ):
+        raise ValueError("Pull ledger disagrees with receipts, stock or native continuation")
     batch = {
         "arm": arm,
         "verification_sha256": cert["verification_sha256"],
         "stock": digests,
-        "consumed": dict(zip(stock, ids[::2], strict=True)),
+        "consumed": {e["action"]["inputs"][0]: e["operation"] for e in pulls},
+        "rejected_repull": web["rejected"],
     }
     save(out / "score.json", report)
     return {
@@ -327,12 +389,15 @@ def report(binary: Path, root: Path, controls: Path, output: Path) -> Json:
     }
 
 
-def reject_mutation(binary: Path, out: Path) -> None:
-    """Rehash a changed integration word and require independent reconstruction."""
+def reject_mutation(binary: Path, out: Path, *, stock: bool = False) -> None:
+    """Rehash a changed ledger or solver word and require independent reconstruction."""
     with ZipFile(out / "native.forma.zip") as archive:
         files = {name: archive.read(name) for name in archive.namelist()}
     record = json.loads(files["run.json"])
-    record["integration"][2] += 0.01
+    if stock:
+        record["stock"]["history"]["events"].clear()
+    else:
+        record["integration"][2] += 0.01
     raw = files["run.json"] = json.dumps(record).encode()
     manifest = json.loads(files["package.json"])
     manifest["files"]["run.json"] = {
@@ -340,7 +405,7 @@ def reject_mutation(binary: Path, out: Path) -> None:
         "sha256": sha256(raw).hexdigest(),
     }
     files["package.json"] = json.dumps(manifest).encode()
-    path = out / "invalid.forma.zip"
+    path = out / ("invalid-stock.forma.zip" if stock else "invalid.forma.zip")
     with ZipFile(path, "w", ZIP_DEFLATED) as archive:
         for name, data in files.items():
             archive.writestr(name, data)
@@ -351,8 +416,9 @@ def reject_mutation(binary: Path, out: Path) -> None:
         capture_output=True,
         timeout=300,
     )
-    if not failed.returncode or "Solver state differs" not in failed.stderr:
-        raise ValueError(f"Expected solver mismatch, got {failed.stderr}")
+    expected = "Stock differs" if stock else "Solver state differs"
+    if not failed.returncode or expected not in failed.stderr:
+        raise ValueError(f"Expected {expected}, got {failed.stderr}")
 
 
 def main() -> None:
@@ -366,6 +432,7 @@ def main() -> None:
         capture(args.binary, args.verification, arm, args.output / arm)
         if arm == "present":
             reject_mutation(args.binary, args.output / arm)
+            reject_mutation(args.binary, args.output / arm, stock=True)
         resume(args.studio, args.verification, arm, args.output / arm)
     summary = report(args.binary, args.verification, args.controls, args.output)
     save(args.output / "comparison.json", summary)

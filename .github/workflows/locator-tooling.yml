@@ -132,7 +132,7 @@ jobs:
           python -m pip install playwright
           python -m playwright install --with-deps chromium
           bash scripts/build-studio.sh target/forma-studio.html
-      - name: Compare contact-loaded .forma.zip handoffs to uninterrupted controls
+      - name: Reject fresh-ID pulls of spent blanks after reopen and compare all three controls
         run: |
           python scripts/spacer-handoff.py target/release/forma-service target/forma-studio.html \
             /tmp/spacers/verification /tmp/locator-comparison /tmp/spacer-handoff

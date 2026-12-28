@@ -302,12 +302,22 @@ must preserve the entire run record. For the present arm, the test also
 changes a solver word and recomputes the archive checksum. Native must
 reject it and Studio must retain the original world after replacement fails.
 
-Studio resumes through the tool panel, pulls, holds and releases B, then
+The batch fixture pins each blank to a pull station in joint millimetres.
+After reopening, Studio requests A again with the unused ID
+`repull-spacer-A` at the current revision. The lifecycle ledger must reject
+the retired input with `LOCATION` before dispatch. The test compares the
+entire worker snapshot (including inventory and both receipt lists) and
+the re-saved run record against their pre-request values. The present
+trial also removes the first ledger event and recomputes the archive hash.
+Native must reject that archive when replaying the completed moves.
+
+Studio pulls, holds and releases B through the tool panel, then
 rejects a conflicting request ID from A without advancing. A fresh native
 process checks the returned vector, observes the world and advances one
 tick. The comparison checks requests, receipts, measured poses and both
-products against the uninterrupted runs. The report pairs each stock
-digest with its pull ID, including failed inspections. Verification comes
+products against the uninterrupted runs. The report reads consumption from committed
+transform events and matches both input digests and pull IDs against the
+physical trace. A completed pull spends a blank even if inspection fails. Verification comes
 from the independent fixture inputs. This simulation does not grant a
 tool lease or allocate shared stock.
 
