@@ -22,9 +22,14 @@ class DemoLifecycleTests(unittest.TestCase):
             child, messages = supervisor.start('fixture', [sys.executable, '-c', program], dict(os.environ))
             pid = supervisor.message(child, messages)['pid']
             supervisor.close()
+            stat = Path(f'/proc/{pid}/stat')
             for _ in range(50):
-                stat = Path(f'/proc/{pid}/stat')
-                if not stat.exists() or stat.read_text().split()[2] == 'Z':
+                try:
+                    state = stat.read_text().rsplit(')', 1)[1].split()[0]
+                except (FileNotFoundError, ProcessLookupError):
+                    # Linux may reap the process after open but before read.
+                    break
+                if state == 'Z':
                     break
                 time.sleep(.02)
             else:

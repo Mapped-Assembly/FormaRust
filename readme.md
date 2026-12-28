@@ -1,6 +1,18 @@
 # FormaRust
 
-Browser execution and editing now share the Rust core through [WASM bindings](docs/browser-runtime.md). The supported position-servo task path runs MuJoCo locally without the OF HTTP runtime. Other native adapters and authoring have not yet migrated.
+FormaRust is the Rust implementation of Forma for CAD authoring, assembly and simulation. The standalone workspace runs without a legacy CAD installation. [What changed in 0.3.0](docs/release-0.3.0.md) · [Installation and migration](docs/workspace-launcher.md)
+
+[Build the standalone Forma Studio HTML](docs/studio.md#standalone-browser-edition). Open it offline, select a local GGUF model and describe a machine. Rust/WASM generates the CAD and runs the simulation with MuJoCo inside the browser. The [service-backed edition](docs/studio.md#service-backed-edition-on-linux-or-wsl2) remains available.
+
+Browser execution and editing now share the Rust core through [WASM bindings](docs/browser-runtime.md). The supported position-servo task path runs MuJoCo locally without the OF HTTP runtime. The guided CLI also supports mechanical part authoring and STEP export.
+
+[Resume a running simulation offline](scripts/html/README.md#resume-a-native-dwell-offline-166) from a standalone HTML file. The indexing-cell example restores a paused native MuJoCo dwell in Rust/WASM, including its completed receipts.
+
+[Carry a guided job through offline HTML and back to Rust](scripts/html/README.md#portable-jobs-167). Correct one failed answer, advance the simulation and save a new standalone copy before reattaching a local model.
+
+[Generate a MuJoCo simulation from guided CAD](scripts/html/README.md#generate-physics-from-guided-cad). Run a rigid assembly on a rotary inspection fixture, inspect its mass and inertia, and bring the offline checkpoint back to Rust.
+
+See the [mobile navigation preview](docs/navigation.md) for read-only pathfinding from MuJoCo geometry.
 
 See the [portability matrix and replay commands](docs/portability.md).
 
@@ -8,12 +20,13 @@ Shared ownership and migration status: [scene authority](docs/scene-authority.md
 
 [Trace physical inventory](docs/entity-lifecycle.md) from opening stock through processing, packing and dispatch with `forma-service audit-lifecycle`.
 
-Shared Rust scene-editing core for OpenIndustries and OpenForma. This first slice
-implements validated contracts, an OI importer, authoritative scene edits,
-and a local HTTP service, durable snapshots and an installed OI/Python demo. CAD
-generation and active physics remain outside this slice.
-
 ## Run
+
+[Turn a project brief into mechanical components and dependencies with a local model](docs/guided.md). Use `forma-service guided` to propose missing dimensions and materials, review assumptions and retry only the failed task. [Export rectangular STEP solids](docs/guided.md#generate-step-solids-from-accepted-specifications) with `forma-service guided cad FILE OUTPUT_DIR`. Repeat the command to resume or repair individual parts.
+
+[Solve a branching assembly](docs/guided.md#solve-branching-assemblies-with-face-constraints) with local-model feature proposals, rectangular pockets and through-cuts, and Rust face constraints. [Inspect the four-solid housing](evidence/guided-constraints/assembly.step).
+
+[Generate a display frame](docs/guided.md#assemble-plates-with-aligned-through-windows) with matching through-windows, automatic plate positioning and per-component retries. [Inspect the resulting STEP assembly](evidence/guided-frame/assembly.step).
 
 [Run the embodied agent end to end](fixtures/e2e/README.md) across three native MuJoCo machines, then audit its actions and shared memory offline.
 

@@ -110,3 +110,35 @@ FORMA_OPENFORMA_PYTHON="$PWD/.venv/bin/python" .venv/bin/python -m unittest disc
 ```
 
 The default lightweight tests skip the real CAD suite when `FORMA_OPENFORMA_PYTHON` is absent. The dedicated `Installed OpenForma adapter` CI job installs the pinned upstream archive and always enables those tests. The upstream API additionally tests actual STEP import, invalid declarations, corrupted base detection and incomplete failed versions. LLM-dependent tests: none (provider explicitly unavailable).
+
+## Opt in to the Rust solid compiler during migration
+
+For the paired #175 development branches, build
+[forma-solid](forma-solid.md) and use OpenForma's
+[feature/175-rust-cad-assets branch](https://github.com/Mapped-Assembly/OpenForma/tree/feature/175-rust-cad-assets).
+The isolated worker below needs the migration build of OpenForma 0.4.9
+with backend selection. The published 0.4.9 alone lacks that API.
+Keep this environment separate from the legacy authoring extra.
+The example assumes the two checkouts are siblings and starts at
+the FormaRust repository root.
+
+```bash
+cargo build --locked -p forma-core --bin forma-solid
+python -m venv .venv-rust-worker
+source .venv-rust-worker/bin/activate
+python -m pip install 'pydantic>=2.12,<3'
+python -m pip install --no-deps ../OpenForma ./python
+export PATH="$PWD/target/debug:$PATH"
+export FORMA_CAD_BACKEND=rust
+python -I -m forma_client.authoring --check
+python tests/test_rust_worker.py -v
+```
+
+Start the service with the same environment and pass this interpreter
+to `--openforma-python`. Backend selection belongs to the host. No job
+can select an executable. The existing default still checks the legacy
+OpenForma pin and CadQuery. A missing binary, incompatible OpenForma
+build or unsupported operation never switches from Rust to OCCT.
+This setup covers declarative solid authoring only. It does not enable
+STEP inspection, simulation or full OpenForma functionality in this
+minimal environment. Distribution pins and installers are unchanged.

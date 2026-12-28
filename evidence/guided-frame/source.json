@@ -1,0 +1,549 @@
+{
+  "accepted": [
+    {
+      "reasons": {
+        "mechanical": "Designing and constructing the three-layer mechanical frame involves mechanical motion to assemble and position the components. The frame must be constructed from aluminum, nylon, and steel, which are physical structures."
+      },
+      "scope": {
+        "biological_experiment": false,
+        "domains": [],
+        "electrical_control": false,
+        "fluid_network": false,
+        "mechanical_motion": true,
+        "physical_structure": true,
+        "wiring": false
+      }
+    },
+    {
+      "context": {
+        "geometric_requirements": [
+          "120 mm wide",
+          "80 mm high",
+          "6 mm thick"
+        ],
+        "loads": [
+          "110 mm wide",
+          "70 mm high",
+          "8 mm thick"
+        ],
+        "manufacturing_constraints": [
+          "100 mm wide",
+          "60 mm high",
+          "3 mm thick"
+        ],
+        "scope": "three-layer mechanical frame for a small display"
+      }
+    },
+    {
+      "components": [
+        {
+          "id": "base",
+          "material": "aluminum",
+          "source": "Start with an aluminum base 120 mm wide, 80 mm high and 6 mm thick"
+        },
+        {
+          "id": "spacer",
+          "material": "nylon",
+          "source": "Mount a nylon spacer 110 mm wide, 70 mm high and 8 mm thick on the base"
+        },
+        {
+          "id": "cover",
+          "material": "steel",
+          "source": "Mount a steel cover 100 mm wide, 60 mm high and 3 mm thick on the spacer"
+        }
+      ],
+      "mounts": [
+        {
+          "parent_id": "base",
+          "supported_id": "spacer"
+        },
+        {
+          "parent_id": "spacer",
+          "supported_id": "cover"
+        }
+      ]
+    },
+    {
+      "dimensions_mm": {
+        "height": 80,
+        "thickness": 6,
+        "width": 120
+      },
+      "material": "aluminum"
+    },
+    {
+      "dimensions_mm": {
+        "height": 70,
+        "thickness": 8,
+        "width": 110
+      },
+      "material": "nylon"
+    },
+    {
+      "dimensions_mm": {
+        "height": 60,
+        "thickness": 3,
+        "width": 100
+      },
+      "material": "steel"
+    }
+  ],
+  "assumptions": {},
+  "blocked": [],
+  "continuation": {
+    "sha256": "408e0235daf1baa254fd741e9b82f09348895fd251f55aee081eb2f4bf06a188",
+    "state": {
+      "attempts": [
+        {
+          "action_id": "7dbfbf86b9d12fc06f646eb0106c5c8fe4c44587371a0890d4f101085b0fe48e",
+          "model": "qwen-local",
+          "outcome": {
+            "answer": {
+              "reasons": {
+                "mechanical": "Designing and assembling three-layer mechanical frame"
+              },
+              "scope": {
+                "biological_experiment": false,
+                "domains": [],
+                "electrical_control": false,
+                "fluid_network": false,
+                "mechanical_motion": false,
+                "physical_structure": true,
+                "wiring": true
+              }
+            }
+          },
+          "submission_id": "7dbfbf86b9d12fc06f646eb0106c5c8fe4c44587371a0890d4f101085b0fe48e:0"
+        },
+        {
+          "action_id": "7dbfbf86b9d12fc06f646eb0106c5c8fe4c44587371a0890d4f101085b0fe48e",
+          "model": "qwen-local",
+          "outcome": {
+            "answer": {
+              "reasons": {
+                "mechanical": "Designing and constructing the three-layer mechanical frame involves mechanical motion to assemble and position the components. The frame must be constructed from aluminum, nylon, and steel, which are physical structures."
+              },
+              "scope": {
+                "biological_experiment": false,
+                "domains": [],
+                "electrical_control": false,
+                "fluid_network": false,
+                "mechanical_motion": true,
+                "physical_structure": true,
+                "wiring": false
+              }
+            }
+          },
+          "submission_id": "7dbfbf86b9d12fc06f646eb0106c5c8fe4c44587371a0890d4f101085b0fe48e:1"
+        },
+        {
+          "action_id": "7ed95de08d0cd384b6784a11d05cc04b492c52e922e0596aca27b8ef577a62c2",
+          "model": "qwen-local",
+          "outcome": {
+            "answer": {
+              "context": {
+                "geometric_requirements": [
+                  "120 mm wide",
+                  "80 mm high",
+                  "6 mm thick"
+                ],
+                "loads": [
+                  "110 mm wide",
+                  "70 mm high",
+                  "8 mm thick"
+                ],
+                "manufacturing_constraints": [
+                  "100 mm wide",
+                  "60 mm high",
+                  "3 mm thick"
+                ],
+                "scope": "three-layer mechanical frame for a small display"
+              }
+            }
+          },
+          "submission_id": "7ed95de08d0cd384b6784a11d05cc04b492c52e922e0596aca27b8ef577a62c2:2"
+        },
+        {
+          "action_id": "4a37299587b61c8689d33e0948452c14d54f4375b8bd3df746f0280c9ccab2ed",
+          "model": "qwen-local",
+          "outcome": {
+            "answer": {
+              "components": [
+                {
+                  "id": "base",
+                  "material": "aluminum",
+                  "source": "Start with an aluminum base 120 mm wide, 80 mm high and 6 mm thick"
+                },
+                {
+                  "id": "spacer",
+                  "material": "nylon",
+                  "source": "Mount a nylon spacer 110 mm wide, 70 mm high and 8 mm thick on the base"
+                },
+                {
+                  "id": "cover",
+                  "material": "steel",
+                  "source": "Mount a steel cover 100 mm wide, 60 mm high and 3 mm thick on the spacer"
+                }
+              ],
+              "mounts": [
+                {
+                  "parent_id": "base",
+                  "supported_id": "spacer"
+                },
+                {
+                  "parent_id": "spacer",
+                  "supported_id": "cover"
+                }
+              ]
+            }
+          },
+          "submission_id": "4a37299587b61c8689d33e0948452c14d54f4375b8bd3df746f0280c9ccab2ed:3"
+        },
+        {
+          "action_id": "7151d21325b613afdb57bd297508d245cba7592d3f94a993623bf73940178e5d",
+          "model": "qwen-local",
+          "outcome": {
+            "answer": {
+              "dimensions_mm": {
+                "height": 80,
+                "thickness": 6,
+                "width": 120
+              },
+              "material": "aluminum"
+            }
+          },
+          "submission_id": "7151d21325b613afdb57bd297508d245cba7592d3f94a993623bf73940178e5d:4"
+        },
+        {
+          "action_id": "2ed5a2e4f14f06004638260860b78038daf5d9927eff1d1a260056b620c2fbb3",
+          "model": "qwen-local",
+          "outcome": {
+            "answer": {
+              "dimensions_mm": {
+                "height": 70,
+                "thickness": 8,
+                "width": 110
+              },
+              "material": "nylon"
+            }
+          },
+          "submission_id": "2ed5a2e4f14f06004638260860b78038daf5d9927eff1d1a260056b620c2fbb3:5"
+        },
+        {
+          "action_id": "f916bdf151c0b03dda363f81f3497ba2eb82de4ffd5c1c05693b26a5d86f0f7e",
+          "model": "qwen-local",
+          "outcome": {
+            "answer": {
+              "dimensions_mm": {
+                "height": 60,
+                "thickness": 3,
+                "width": 100
+              },
+              "material": "steel"
+            }
+          },
+          "submission_id": "f916bdf151c0b03dda363f81f3497ba2eb82de4ffd5c1c05693b26a5d86f0f7e:6"
+        }
+      ],
+      "brief": "I need a three-layer mechanical frame for a small display. Start with an aluminum base 120 mm wide, 80 mm high and 6 mm thick. Mount a nylon spacer 110 mm wide, 70 mm high and 8 mm thick on the base. Mount a steel cover 100 mm wide, 60 mm high and 3 mm thick on the spacer. Stack the plates face to face with matching centered rectangular through windows. Choose a practical common window size. Design only these three mechanical parts.",
+      "max_attempts": 2,
+      "profile": "c5b508c70ad65111f503e54b9a80be2774fd92d864374c36e8044754760baa5f",
+      "run_id": "01a81dd6-3b45-4393-9812-226f8ce84f6e"
+    }
+  },
+  "decomposition": {
+    "components": [
+      {
+        "id": "base",
+        "material": "aluminum",
+        "source": "Start with an aluminum base 120 mm wide, 80 mm high and 6 mm thick"
+      },
+      {
+        "id": "spacer",
+        "material": "nylon",
+        "source": "Mount a nylon spacer 110 mm wide, 70 mm high and 8 mm thick on the base"
+      },
+      {
+        "id": "cover",
+        "material": "steel",
+        "source": "Mount a steel cover 100 mm wide, 60 mm high and 3 mm thick on the spacer"
+      }
+    ],
+    "mounts": [
+      {
+        "parent_id": "base",
+        "supported_id": "spacer"
+      },
+      {
+        "parent_id": "spacer",
+        "supported_id": "cover"
+      }
+    ]
+  },
+  "format": "forma.generation-turn",
+  "next_action": null,
+  "plan": {
+    "brief": "I need a three-layer mechanical frame for a small display. Start with an aluminum base 120 mm wide, 80 mm high and 6 mm thick. Mount a nylon spacer 110 mm wide, 70 mm high and 8 mm thick on the base. Mount a steel cover 100 mm wide, 60 mm high and 3 mm thick on the spacer. Stack the plates face to face with matching centered rectangular through windows. Choose a practical common window size. Design only these three mechanical parts.",
+    "product_id": "01a81dd6-3b45-4393-9812-226f8ce84f6e",
+    "schema_version": "1.0",
+    "scope": {
+      "biological_experiment": false,
+      "domains": [],
+      "electrical_control": false,
+      "fluid_network": false,
+      "mechanical_motion": true,
+      "physical_structure": true,
+      "wiring": false
+    },
+    "tasks": [
+      {
+        "context": {
+          "geometric_requirements": [
+            "Start with an aluminum base 120 mm wide, 80 mm high and 6 mm thick",
+            "Mount a nylon spacer 110 mm wide, 70 mm high and 8 mm thick on the base",
+            "Mount a steel cover 100 mm wide, 60 mm high and 3 mm thick on the spacer"
+          ],
+          "loads": [
+            "110 mm wide",
+            "70 mm high",
+            "8 mm thick"
+          ],
+          "manufacturing_constraints": [
+            "100 mm wide",
+            "60 mm high",
+            "3 mm thick"
+          ],
+          "scope": "three-layer mechanical frame for a small display"
+        },
+        "dependencies": [],
+        "domain": "mechanical",
+        "errors": [],
+        "missing_inputs": [],
+        "provider": {
+          "any_scope": [
+            "physical_structure",
+            "mechanical_motion"
+          ],
+          "authoring": false,
+          "availability": "available",
+          "dependencies": [],
+          "discovery": false,
+          "domain": "mechanical",
+          "evaluation": false,
+          "fact_authorities": [
+            "geometry",
+            "dimensions",
+            "material",
+            "placement",
+            "motion"
+          ],
+          "ir_type": "MechanicalIR",
+          "limitations": [
+            "Native authoring uses generate_product with caller-supplied designs; no provider-hosted author or resolver."
+          ],
+          "owner": "OpenForma",
+          "provider_id": "openforma.native",
+          "provider_version": "1.0",
+          "reference_types": [
+            "same_object",
+            "spatial",
+            "hosted_by",
+            "uses_equipment",
+            "thermal_source"
+          ],
+          "required_context": [
+            {
+              "description": "Native mechanical context: scope.",
+              "name": "scope",
+              "required": true
+            },
+            {
+              "description": "Native mechanical context: geometric_requirements.",
+              "name": "geometric_requirements",
+              "required": true
+            },
+            {
+              "description": "Native mechanical context: loads.",
+              "name": "loads",
+              "required": true
+            },
+            {
+              "description": "Native mechanical context: manufacturing_constraints.",
+              "name": "manufacturing_constraints",
+              "required": true
+            }
+          ],
+          "resolution": false,
+          "schemas": [
+            {
+              "schema_id": "openforma.mechanical",
+              "versions": [
+                "1.0"
+              ]
+            }
+          ],
+          "validation": true
+        },
+        "reason": "Designing and constructing the three-layer mechanical frame involves mechanical motion to assemble and position the components. The frame must be constructed from aluminum, nylon, and steel, which are physical structures.",
+        "required_context": [
+          {
+            "description": "Native mechanical context: scope.",
+            "name": "scope",
+            "required": true
+          },
+          {
+            "description": "Native mechanical context: geometric_requirements.",
+            "name": "geometric_requirements",
+            "required": true
+          },
+          {
+            "description": "Native mechanical context: loads.",
+            "name": "loads",
+            "required": true
+          },
+          {
+            "description": "Native mechanical context: manufacturing_constraints.",
+            "name": "manufacturing_constraints",
+            "required": true
+          }
+        ],
+        "status": "ready",
+        "unresolved_dependencies": []
+      }
+    ]
+  },
+  "registry_sha256": "bafcd4a98919d37084f88912bf681941df4aafe89ed8d4764a43c2bdb2d2de47",
+  "remaining_attempts": 2,
+  "result": {
+    "artifact": {
+      "artifact_id": "01a81dd6-3b45-4393-9812-226f8ce84f6e.mechanical",
+      "components": [
+        {
+          "object_id": "base",
+          "part_definition_id": "base.part",
+          "ref_des": "base"
+        },
+        {
+          "object_id": "spacer",
+          "part_definition_id": "spacer.part",
+          "ref_des": "spacer"
+        },
+        {
+          "object_id": "cover",
+          "part_definition_id": "cover.part",
+          "ref_des": "cover"
+        }
+      ],
+      "domain": "mechanical",
+      "mechanical": {
+        "enclosure_type": "Unspecified",
+        "manufacturability_rating": "Unverified",
+        "mounting_guidance": "Declared mounting relationships only. Fasteners and fit unverified.",
+        "spatial_relationships": [
+          {
+            "relation": "mounted-on",
+            "source_ref_des": "spacer",
+            "target_ref_des": "base"
+          },
+          {
+            "relation": "mounted-on",
+            "source_ref_des": "cover",
+            "target_ref_des": "spacer"
+          }
+        ]
+      },
+      "parts": [
+        {
+          "dimensions_mm": {
+            "height": 80,
+            "thickness": 6,
+            "width": 120
+          },
+          "material": "aluminum",
+          "part_definition_id": "base.part"
+        },
+        {
+          "dimensions_mm": {
+            "height": 70,
+            "thickness": 8,
+            "width": 110
+          },
+          "material": "nylon",
+          "part_definition_id": "spacer.part"
+        },
+        {
+          "dimensions_mm": {
+            "height": 60,
+            "thickness": 3,
+            "width": 100
+          },
+          "material": "steel",
+          "part_definition_id": "cover.part"
+        }
+      ],
+      "revision": 1,
+      "schema_version": "1.0"
+    },
+    "evaluation": "unsupported",
+    "sha256": "dd50b9338e12ff90a4fa852fb9baf990c1e0dda7dc5e20aebb989808accb813f",
+    "status": "partial",
+    "unresolved": [
+      "Concept only. Physical fit and strength are unverified."
+    ]
+  },
+  "revision": 7,
+  "run_id": "01a81dd6-3b45-4393-9812-226f8ce84f6e",
+  "schema_version": "rust-guided-v4",
+  "status": "completed",
+  "submission_template": null,
+  "tasks": [
+    {
+      "accepted_sha256": "c686a67238a105e3710396847ac7e35be295a6df8ebe3524f19104b22ac62fdf",
+      "action_id": "7dbfbf86b9d12fc06f646eb0106c5c8fe4c44587371a0890d4f101085b0fe48e",
+      "depends_on": [],
+      "task_id": "select_domains"
+    },
+    {
+      "accepted_sha256": "78f5cc38c698e6329ba09fa8f4e6619ba4a81deef78251c2204ef5d306babfa8",
+      "action_id": "7ed95de08d0cd384b6784a11d05cc04b492c52e922e0596aca27b8ef577a62c2",
+      "depends_on": [
+        "select_domains"
+      ],
+      "task_id": "context/mechanical"
+    },
+    {
+      "accepted_sha256": "963babc46cd734a2a54fe57da9f46cd9c99506342c93ccecb64f075fc47a13de",
+      "action_id": "4a37299587b61c8689d33e0948452c14d54f4375b8bd3df746f0280c9ccab2ed",
+      "depends_on": [
+        "context/mechanical"
+      ],
+      "task_id": "decompose/mechanical"
+    },
+    {
+      "accepted_sha256": "5a9c0cad609ac2705ea325bee75e7d7fae0826db5333bf90231e47de3a96e203",
+      "action_id": "7151d21325b613afdb57bd297508d245cba7592d3f94a993623bf73940178e5d",
+      "depends_on": [
+        "decompose/mechanical"
+      ],
+      "task_id": "component/base"
+    },
+    {
+      "accepted_sha256": "d9e4d2acbd4bc652feeeee9f3d38e19f8af971246b062bdfc94fc541f505ef59",
+      "action_id": "2ed5a2e4f14f06004638260860b78038daf5d9927eff1d1a260056b620c2fbb3",
+      "depends_on": [
+        "decompose/mechanical",
+        "component/base"
+      ],
+      "task_id": "component/spacer"
+    },
+    {
+      "accepted_sha256": "cd972444d4ff3024b833c66abec0359dc75286a86b0f2113edd15a459579f177",
+      "action_id": "f916bdf151c0b03dda363f81f3497ba2eb82de4ffd5c1c05693b26a5d86f0f7e",
+      "depends_on": [
+        "decompose/mechanical",
+        "component/spacer"
+      ],
+      "task_id": "component/cover"
+    }
+  ]
+}

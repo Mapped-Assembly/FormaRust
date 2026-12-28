@@ -1,4 +1,5 @@
 """Separate P5.4 experiment fixtures; frozen P5 inputs are never edited."""
+import argparse
 import hashlib
 import json
 from pathlib import Path
@@ -8,7 +9,11 @@ import sys
 from typing import Any
 
 repo = Path(__file__).resolve().parents[1]
-out = Path(sys.argv[1]).resolve()
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("output", type=Path)
+parser.add_argument("--sparse-checkout", action="store_true", help="Fetch selected replay blobs from Git")
+args = parser.parse_args()
+out = args.output.resolve()
 out.mkdir(parents=True, exist_ok=False)
 cases = []
 base = repo / "fixtures/grasp-gantry"
@@ -80,6 +85,7 @@ required = {"failure-5101": True, "reference-5105": False, "gantry-reference": F
 subprocess.run([
     sys.executable, str(repo / "scripts/reproduce-contact-fixtures.py"),
     str(repo / "evidence/embodied-p5.3"), str(replays), "--manifest", "legacy-cases.json",
+    *(["--sparse-checkout"] if args.sparse_checkout else []),
     *(arg for case in required for arg in ("--case", case)),
 ], check=True)
 policies = repo / "evidence/embodied-p5.3-v3/raw/experiments/fixtures/hold-2n"

@@ -1,0 +1,122 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": 1,
+      "feature": {
+        "kind": "circle",
+        "x": 0,
+        "y": 0,
+        "radius": 12
+      }
+    },
+    {
+      "id": 2,
+      "feature": {
+        "kind": "extrude",
+        "profile": 1,
+        "height": 50
+      }
+    },
+    {
+      "id": 3,
+      "feature": {
+        "kind": "circle",
+        "x": 0,
+        "y": 0,
+        "radius": 5
+      }
+    },
+    {
+      "id": 4,
+      "feature": {
+        "kind": "extrude",
+        "profile": 3,
+        "height": 30
+      },
+      "pose": {
+        "pitch": 90,
+        "z": 25,
+        "x": 0
+      }
+    },
+    {
+      "id": 5,
+      "feature": {
+        "kind": "boolean",
+        "mode": "union",
+        "left": 2,
+        "right": 4,
+        "exact": false
+      }
+    },
+    {
+      "id": 6,
+      "feature": {
+        "kind": "circle",
+        "x": 0,
+        "y": 0,
+        "radius": 10
+      }
+    },
+    {
+      "id": 7,
+      "feature": {
+        "kind": "extrude",
+        "profile": 6,
+        "height": 50
+      }
+    },
+    {
+      "id": 8,
+      "feature": {
+        "kind": "circle",
+        "x": 0,
+        "y": 0,
+        "radius": 3
+      }
+    },
+    {
+      "id": 9,
+      "feature": {
+        "kind": "extrude",
+        "profile": 8,
+        "height": 30
+      },
+      "pose": {
+        "pitch": 90,
+        "z": 25,
+        "x": 0
+      }
+    },
+    {
+      "id": 10,
+      "feature": {
+        "kind": "boolean",
+        "mode": "union",
+        "left": 7,
+        "right": 9,
+        "exact": false
+      }
+    },
+    {
+      "id": 11,
+      "feature": {
+        "kind": "boolean",
+        "mode": "cut",
+        "left": 5,
+        "right": 10,
+        "exact": false
+      }
+    },
+    {
+      "id": 12,
+      "feature": {
+        "kind": "fillet",
+        "body": 11,
+        "corner": 500000,
+        "radius": 2
+      }
+    }
+  ]
+}

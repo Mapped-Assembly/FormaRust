@@ -1,0 +1,101 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": 1,
+      "feature": {
+        "kind": "rectangle",
+        "x": 20,
+        "y": 16,
+        "width": 40,
+        "height": 32
+      }
+    },
+    {
+      "id": 2,
+      "feature": {
+        "kind": "extrude",
+        "profile": 1,
+        "height": 14
+      }
+    },
+    {
+      "id": 3,
+      "feature": {
+        "kind": "rectangle",
+        "x": 30,
+        "y": 24,
+        "width": 20,
+        "height": 16
+      }
+    },
+    {
+      "id": 4,
+      "feature": {
+        "kind": "extrude",
+        "profile": 3,
+        "height": 26
+      }
+    },
+    {
+      "id": 5,
+      "feature": {
+        "kind": "boolean",
+        "left": 2,
+        "right": 4,
+        "mode": "union",
+        "exact": false
+      }
+    },
+    {
+      "id": 6,
+      "feature": {
+        "kind": "fillet",
+        "body": 5,
+        "corner": 400000,
+        "radius": 1.5,
+        "network_radii": {
+          "edges": [
+            1.5,
+            1.75,
+            2.0,
+            1.5,
+            1.75,
+            2.0,
+            1.5,
+            1.75,
+            2.0,
+            1.5,
+            1.75,
+            2.0,
+            1.5,
+            1.75,
+            2.0,
+            1.5,
+            1.75,
+            2.0,
+            1.5,
+            1.75,
+            2.0
+          ],
+          "vertices": [
+            1.5,
+            1.75,
+            1.5,
+            1.75,
+            1.5,
+            1.75,
+            1.5,
+            1.75,
+            1.5,
+            1.75,
+            1.5,
+            1.75,
+            1.5,
+            1.75
+          ]
+        }
+      }
+    }
+  ]
+}

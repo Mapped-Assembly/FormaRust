@@ -1,0 +1,14 @@
+{
+  "op": "load",
+  "nodes": [
+    {"id": 1, "feature": {"kind": "rectangle", "x": 0, "y": 0, "width": 80, "height": 50}},
+    {"id": 2, "feature": {"kind": "extrude", "profile": 1, "height": 3},
+     "finish": {
+       "version": 1, "seed": 73,
+       "layers": [
+         {"id": "grain", "target": "end_cap", "effect": "brush", "pitch_mm": 2, "angle_deg": 30, "roughness": 0.42},
+         {"id": "glaze", "target": "end_cap", "effect": "brush", "pitch_mm": 0.3, "angle_deg": 90, "roughness": 0.21, "mask": "grain"}
+       ]
+     }}
+  ]
+}

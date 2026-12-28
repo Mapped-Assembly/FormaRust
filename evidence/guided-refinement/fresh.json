@@ -1,0 +1,514 @@
+{
+  "accepted": [
+    {
+      "reasons": {
+        "mechanical": "To provide a stable base for the phone To hold the phone upright on the desk"
+      },
+      "scope": {
+        "biological_experiment": false,
+        "domains": [],
+        "electrical_control": false,
+        "fluid_network": false,
+        "mechanical_motion": true,
+        "physical_structure": true,
+        "wiring": false
+      }
+    },
+    {
+      "context": {
+        "geometric_requirements": [
+          "The stand should be rectangular in shape with dimensions of 10 cm x 15 cm x 2 cm"
+        ],
+        "loads": [
+          "The stand should be able to support a phone weighing up to 100 grams"
+        ],
+        "manufacturing_constraints": [
+          "The materials used should be lightweight and durable"
+        ],
+        "scope": "Design a passive mechanical stand"
+      }
+    },
+    {
+      "components": [
+        {
+          "id": "base",
+          "purpose": "Supports the entire assembly"
+        },
+        {
+          "id": "phone_holder",
+          "purpose": "Holds the phone vertically"
+        }
+      ],
+      "mounts": [
+        {
+          "parent_id": "base",
+          "supported_id": "phone_holder"
+        }
+      ]
+    },
+    {
+      "height_mm": 100,
+      "material": "Aluminum alloy",
+      "rationale": "Aluminum alloy is lightweight and strong, making it suitable for supporting a phone on a desk.",
+      "thickness_mm": 5,
+      "width_mm": 100
+    },
+    {
+      "height_mm": 100,
+      "material": "Aluminum alloy",
+      "mount_width_mm": 100,
+      "rationale": "Aluminum alloy is lightweight and durable, making it suitable for supporting the weight of a phone while providing stability.",
+      "thickness_mm": 5,
+      "width_mm": 100
+    }
+  ],
+  "assumptions": {
+    "base": {
+      "checks": {
+        "envelope_volume_mm3": 50000.0
+      },
+      "fixed": {},
+      "model_rationale": "Aluminum alloy is lightweight and strong, making it suitable for supporting a phone on a desk.",
+      "proposed": {
+        "height_mm": 100,
+        "material": "Aluminum alloy",
+        "thickness_mm": 5,
+        "width_mm": 100
+      },
+      "requires_review": true,
+      "status": "provisional"
+    },
+    "phone_holder": {
+      "checks": {
+        "envelope_volume_mm3": 50000.0,
+        "max_mount_width_mm": 100.0
+      },
+      "fixed": {},
+      "model_rationale": "Aluminum alloy is lightweight and durable, making it suitable for supporting the weight of a phone while providing stability.",
+      "proposed": {
+        "height_mm": 100,
+        "material": "Aluminum alloy",
+        "mount_width_mm": 100,
+        "thickness_mm": 5,
+        "width_mm": 100
+      },
+      "requires_review": true,
+      "status": "provisional"
+    }
+  },
+  "blocked": [],
+  "continuation": {
+    "sha256": "a64546eb7541649db1317f50f4dfbffe8efc4d240771828aaa45e0eb71a05a6e",
+    "state": {
+      "attempts": [
+        {
+          "action_id": "bd78631162310fe115132b07e6c607076c0fbcff7a125d6b9c9d6903132e66e4",
+          "model": "qwen-local",
+          "outcome": {
+            "answer": {
+              "reasons": {
+                "mechanical": "physical_structure mechanical_motion"
+              },
+              "scope": {
+                "biological_experiment": false,
+                "domains": [],
+                "electrical_control": false,
+                "fluid_network": false,
+                "mechanical_motion": true,
+                "physical_structure": true,
+                "wiring": true
+              }
+            }
+          },
+          "submission_id": "bd78631162310fe115132b07e6c607076c0fbcff7a125d6b9c9d6903132e66e4:0"
+        },
+        {
+          "action_id": "bd78631162310fe115132b07e6c607076c0fbcff7a125d6b9c9d6903132e66e4",
+          "model": "qwen-local",
+          "outcome": {
+            "answer": {
+              "reasons": {
+                "mechanical": "To provide a stable base for the phone To hold the phone upright on the desk"
+              },
+              "scope": {
+                "biological_experiment": false,
+                "domains": [],
+                "electrical_control": false,
+                "fluid_network": false,
+                "mechanical_motion": true,
+                "physical_structure": true,
+                "wiring": false
+              }
+            }
+          },
+          "submission_id": "bd78631162310fe115132b07e6c607076c0fbcff7a125d6b9c9d6903132e66e4:1"
+        },
+        {
+          "action_id": "9d51bb2d16a9372758fc7a8133db8c9bc6052418b7c8ad4f9051526cd3ca82ae",
+          "model": "qwen-local",
+          "outcome": {
+            "answer": {
+              "context": {
+                "geometric_requirements": [
+                  "The stand should be rectangular in shape with dimensions of 10 cm x 15 cm x 2 cm"
+                ],
+                "loads": [
+                  "The stand should be able to support a phone weighing up to 100 grams"
+                ],
+                "manufacturing_constraints": [
+                  "The materials used should be lightweight and durable"
+                ],
+                "scope": "Design a passive mechanical stand"
+              }
+            }
+          },
+          "submission_id": "9d51bb2d16a9372758fc7a8133db8c9bc6052418b7c8ad4f9051526cd3ca82ae:2"
+        },
+        {
+          "action_id": "bdebcaab31621b19fa4bd3d26313396a862b4284146450517aa9755f50e40dbf",
+          "model": "qwen-local",
+          "outcome": {
+            "answer": {
+              "components": [
+                {
+                  "id": "base",
+                  "purpose": "Supports the entire assembly"
+                },
+                {
+                  "id": "phone_holder",
+                  "purpose": "Holds the phone vertically"
+                }
+              ],
+              "mounts": [
+                {
+                  "parent_id": "base",
+                  "supported_id": "phone_holder"
+                }
+              ]
+            }
+          },
+          "submission_id": "bdebcaab31621b19fa4bd3d26313396a862b4284146450517aa9755f50e40dbf:3"
+        },
+        {
+          "action_id": "6229c0ee3888c6d583b20ec8b6a24262b4975ffa5502064ec224d7327fb16538",
+          "model": "qwen-local",
+          "outcome": {
+            "answer": {
+              "height_mm": 100,
+              "material": "Aluminum alloy",
+              "rationale": "Aluminum alloy is lightweight and strong, making it suitable for supporting a phone on a desk.",
+              "thickness_mm": 5,
+              "width_mm": 100
+            }
+          },
+          "submission_id": "6229c0ee3888c6d583b20ec8b6a24262b4975ffa5502064ec224d7327fb16538:4"
+        },
+        {
+          "action_id": "90dc4fa1010d3ed0bbcafecd79dd08a5cea413e12062abf4e4795dc45c6a7c84",
+          "model": "qwen-local",
+          "outcome": {
+            "answer": {
+              "height_mm": 100,
+              "material": "Aluminum alloy",
+              "mount_width_mm": 100,
+              "rationale": "Aluminum alloy is lightweight and durable, making it suitable for supporting the weight of a phone while providing stability.",
+              "thickness_mm": 5,
+              "width_mm": 100
+            }
+          },
+          "submission_id": "90dc4fa1010d3ed0bbcafecd79dd08a5cea413e12062abf4e4795dc45c6a7c84:5"
+        }
+      ],
+      "brief": "Design a passive mechanical stand to hold a phone upright on a desk.",
+      "max_attempts": 2,
+      "profile": "c5b508c70ad65111f503e54b9a80be2774fd92d864374c36e8044754760baa5f",
+      "run_id": "cb17df41-e53b-4f9b-8595-08309d61d211"
+    }
+  },
+  "decomposition": {
+    "components": [
+      {
+        "id": "base",
+        "purpose": "Supports the entire assembly"
+      },
+      {
+        "id": "phone_holder",
+        "purpose": "Holds the phone vertically"
+      }
+    ],
+    "mounts": [
+      {
+        "parent_id": "base",
+        "supported_id": "phone_holder"
+      }
+    ]
+  },
+  "format": "forma.generation-turn",
+  "next_action": null,
+  "plan": {
+    "brief": "Design a passive mechanical stand to hold a phone upright on a desk.",
+    "product_id": "cb17df41-e53b-4f9b-8595-08309d61d211",
+    "schema_version": "1.0",
+    "scope": {
+      "biological_experiment": false,
+      "domains": [],
+      "electrical_control": false,
+      "fluid_network": false,
+      "mechanical_motion": true,
+      "physical_structure": true,
+      "wiring": false
+    },
+    "tasks": [
+      {
+        "context": {
+          "geometric_requirements": [
+            "unknown"
+          ],
+          "loads": [
+            "unknown"
+          ],
+          "manufacturing_constraints": [
+            "unknown"
+          ],
+          "scope": "Design a passive mechanical stand"
+        },
+        "dependencies": [],
+        "domain": "mechanical",
+        "errors": [],
+        "missing_inputs": [],
+        "provider": {
+          "any_scope": [
+            "physical_structure",
+            "mechanical_motion"
+          ],
+          "authoring": false,
+          "availability": "available",
+          "dependencies": [],
+          "discovery": false,
+          "domain": "mechanical",
+          "evaluation": false,
+          "fact_authorities": [
+            "geometry",
+            "dimensions",
+            "material",
+            "placement",
+            "motion"
+          ],
+          "ir_type": "MechanicalIR",
+          "limitations": [
+            "Native authoring uses generate_product with caller-supplied designs; no provider-hosted author or resolver."
+          ],
+          "owner": "OpenForma",
+          "provider_id": "openforma.native",
+          "provider_version": "1.0",
+          "reference_types": [
+            "same_object",
+            "spatial",
+            "hosted_by",
+            "uses_equipment",
+            "thermal_source"
+          ],
+          "required_context": [
+            {
+              "description": "Native mechanical context: scope.",
+              "name": "scope",
+              "required": true
+            },
+            {
+              "description": "Native mechanical context: geometric_requirements.",
+              "name": "geometric_requirements",
+              "required": true
+            },
+            {
+              "description": "Native mechanical context: loads.",
+              "name": "loads",
+              "required": true
+            },
+            {
+              "description": "Native mechanical context: manufacturing_constraints.",
+              "name": "manufacturing_constraints",
+              "required": true
+            }
+          ],
+          "resolution": false,
+          "schemas": [
+            {
+              "schema_id": "openforma.mechanical",
+              "versions": [
+                "1.0"
+              ]
+            }
+          ],
+          "validation": true
+        },
+        "reason": "To provide a stable base for the phone To hold the phone upright on the desk",
+        "required_context": [
+          {
+            "description": "Native mechanical context: scope.",
+            "name": "scope",
+            "required": true
+          },
+          {
+            "description": "Native mechanical context: geometric_requirements.",
+            "name": "geometric_requirements",
+            "required": true
+          },
+          {
+            "description": "Native mechanical context: loads.",
+            "name": "loads",
+            "required": true
+          },
+          {
+            "description": "Native mechanical context: manufacturing_constraints.",
+            "name": "manufacturing_constraints",
+            "required": true
+          }
+        ],
+        "status": "ready",
+        "unresolved_dependencies": []
+      }
+    ]
+  },
+  "registry_sha256": "bafcd4a98919d37084f88912bf681941df4aafe89ed8d4764a43c2bdb2d2de47",
+  "remaining_attempts": 2,
+  "result": {
+    "artifact": {
+      "artifact_id": "cb17df41-e53b-4f9b-8595-08309d61d211.mechanical",
+      "components": [
+        {
+          "object_id": "base",
+          "part_definition_id": "base.part",
+          "ref_des": "base"
+        },
+        {
+          "object_id": "phone_holder",
+          "part_definition_id": "phone_holder.part",
+          "ref_des": "phone_holder"
+        }
+      ],
+      "domain": "mechanical",
+      "mechanical": {
+        "enclosure_type": "Unspecified",
+        "manufacturability_rating": "Unverified",
+        "mounting_guidance": "Declared mounting relationships only. Fasteners and fit unverified.",
+        "spatial_relationships": [
+          {
+            "relation": "mounted-on",
+            "source_ref_des": "phone_holder",
+            "target_ref_des": "base"
+          }
+        ]
+      },
+      "parts": [
+        {
+          "dimensions_mm": {
+            "height": 100,
+            "thickness": 5,
+            "width": 100
+          },
+          "material": "Aluminum alloy",
+          "part_definition_id": "base.part"
+        },
+        {
+          "dimensions_mm": {
+            "height": 100,
+            "thickness": 5,
+            "width": 100
+          },
+          "material": "Aluminum alloy",
+          "part_definition_id": "phone_holder.part"
+        }
+      ],
+      "revision": 1,
+      "schema_version": "1.0"
+    },
+    "assumptions": {
+      "base": {
+        "checks": {
+          "envelope_volume_mm3": 50000.0
+        },
+        "fixed": {},
+        "model_rationale": "Aluminum alloy is lightweight and strong, making it suitable for supporting a phone on a desk.",
+        "proposed": {
+          "height_mm": 100,
+          "material": "Aluminum alloy",
+          "thickness_mm": 5,
+          "width_mm": 100
+        },
+        "requires_review": true,
+        "status": "provisional"
+      },
+      "phone_holder": {
+        "checks": {
+          "envelope_volume_mm3": 50000.0,
+          "max_mount_width_mm": 100.0
+        },
+        "fixed": {},
+        "model_rationale": "Aluminum alloy is lightweight and durable, making it suitable for supporting the weight of a phone while providing stability.",
+        "proposed": {
+          "height_mm": 100,
+          "material": "Aluminum alloy",
+          "mount_width_mm": 100,
+          "thickness_mm": 5,
+          "width_mm": 100
+        },
+        "requires_review": true,
+        "status": "provisional"
+      }
+    },
+    "design_status": "provisional",
+    "evaluation": "unsupported",
+    "sha256": "044457f40affc52e4c63025096101ba271ae609aff01cf29bd3dc1381c277ed6",
+    "status": "partial",
+    "unresolved": [
+      "Review proposed dimensions, mounting contacts and materials before detailed CAD. Loads and stability have not been verified.",
+      "Concept only. Physical fit and strength are unverified."
+    ]
+  },
+  "revision": 6,
+  "run_id": "cb17df41-e53b-4f9b-8595-08309d61d211",
+  "schema_version": "rust-guided-v4",
+  "status": "completed",
+  "submission_template": null,
+  "tasks": [
+    {
+      "accepted_sha256": "71464eff0a1540cc48898d3f5e8d6d83c1914603ca6caef5a7ac2dea20c23a70",
+      "action_id": "bd78631162310fe115132b07e6c607076c0fbcff7a125d6b9c9d6903132e66e4",
+      "depends_on": [],
+      "task_id": "select_domains"
+    },
+    {
+      "accepted_sha256": "3eac906c16305d27ee282d1874c08290b8eb478caa38ecc6d5e193e9d902fc79",
+      "action_id": "9d51bb2d16a9372758fc7a8133db8c9bc6052418b7c8ad4f9051526cd3ca82ae",
+      "depends_on": [
+        "select_domains"
+      ],
+      "task_id": "context/mechanical"
+    },
+    {
+      "accepted_sha256": "13a9b035ddbdf9ccb065894358075d10c7fa8d3fe3801a929bf095febf7d0811",
+      "action_id": "bdebcaab31621b19fa4bd3d26313396a862b4284146450517aa9755f50e40dbf",
+      "depends_on": [
+        "context/mechanical"
+      ],
+      "task_id": "decompose/mechanical"
+    },
+    {
+      "accepted_sha256": "bd1b6175531d622179465983646785578dde665fe418218619cf370ba179c68c",
+      "action_id": "6229c0ee3888c6d583b20ec8b6a24262b4975ffa5502064ec224d7327fb16538",
+      "depends_on": [
+        "decompose/mechanical"
+      ],
+      "task_id": "component/base"
+    },
+    {
+      "accepted_sha256": "bd1b6175531d622179465983646785578dde665fe418218619cf370ba179c68c",
+      "action_id": "90dc4fa1010d3ed0bbcafecd79dd08a5cea413e12062abf4e4795dc45c6a7c84",
+      "depends_on": [
+        "decompose/mechanical",
+        "component/base"
+      ],
+      "task_id": "component/phone_holder"
+    }
+  ]
+}

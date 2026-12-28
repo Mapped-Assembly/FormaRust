@@ -2,7 +2,7 @@
 use super::{
     err,
     ffi::{mjData, mj_forward},
-    Engine, Error, Feedback,
+    Engine, Error, Feedback, Physics,
 };
 use forma_core::{
     execution::stream::{rolling::RollingWorld, Stream, SupplyWorld},
@@ -29,12 +29,10 @@ impl RollingWorld for Engine {
         &self,
         controls: &std::collections::BTreeMap<String, f64>,
     ) -> Result<Feedback, Error> {
-        let preview = self.preview_copy()?;
-        Ok(self.step_data(preview.scratch.0, controls))
+        self.with_rolling_preview(|preview| preview.step(controls))
     }
     fn preview_supply(&self, slots: &[Opening]) -> Result<Feedback, Error> {
-        let preview = self.preview_copy()?;
-        self.place(preview.scratch.0, slots)
+        self.with_rolling_preview(|preview| self.place(preview.scratch.0, slots))
     }
 }
 

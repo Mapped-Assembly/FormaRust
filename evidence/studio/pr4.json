@@ -1,0 +1,107 @@
+{
+  "browser": {
+    "chromium": "143.0.7499.0",
+    "offline": true,
+    "errors": [],
+    "step_sha256": "f931bf33c40b031a4c9c2ecc03d29eb46d8c1e512c799cda1c1b9966103eac49",
+    "paused": {
+      "ticks": 4720,
+      "angle": 5121.008310300961,
+      "turns": 12,
+      "rpm": 1449.9999999879485,
+      "minGap": -0.028660060774773344,
+      "maxGap": -0.0005624115553029552,
+      "unloaded": 0,
+      "seconds": 0.5899999999999889,
+      "cc": 0.6305092494598085,
+      "lpm": 0.9142384117167215,
+      "cams": [
+        {
+          "force": 15.604115862513572,
+          "lift": 4.1505207727145095,
+          "out": true,
+          "travel": 4.181233695624355,
+          "cc": 0.2101696104596841
+        },
+        {
+          "force": 9.15487734411239,
+          "lift": 0.7699957809278124,
+          "out": true,
+          "travel": 4.181240036874922,
+          "cc": 0.21016954816285635
+        },
+        {
+          "force": 11.221271404253079,
+          "lift": 1.336351273272578,
+          "out": false,
+          "travel": 4.181253641277939,
+          "cc": 0.21017009083726795
+        }
+      ]
+    },
+    "resumed_tick": 6452,
+    "html_sha256": "10b8d924e39261e7e884d52b58f26949ecf84c4b8a20efb8e5506dd176b6d7ca",
+    "completed": {
+      "ticks": 480197,
+      "angle": 521999.99999999994,
+      "turns": 1447,
+      "rpm": 2.8681874939673905e-07,
+      "minGap": -0.028660060774773344,
+      "maxGap": -0.0005336836800229339,
+      "unloaded": 0,
+      "seconds": 60.02462499944459,
+      "cc": 0.6305090860916559,
+      "lpm": 0.9142381748329022,
+      "cams": [
+        {
+          "force": 11.993427686857705,
+          "lift": 2.085622471770337,
+          "out": true,
+          "travel": 4.181255919120488,
+          "cc": 0.21016969394901033
+        },
+        {
+          "force": 8.377307663308097,
+          "lift": 0.27756245960484405,
+          "out": false,
+          "travel": 4.181255919120639,
+          "cc": 0.21016969491865412
+        },
+        {
+          "force": 15.609556393884024,
+          "lift": 3.8936868248929257,
+          "out": false,
+          "travel": 4.18125591912036,
+          "cc": 0.21016969722399145
+        }
+      ]
+    }
+  },
+  "step": {
+    "ocp": "7.8.1.1",
+    "sha256": "f931bf33c40b031a4c9c2ecc03d29eb46d8c1e512c799cda1c1b9966103eac49",
+    "solids": 40,
+    "home_pairs": 780,
+    "boolean_checks": 110,
+    "native_identical": true,
+    "interfaces_mm": {
+      "case_od": 110,
+      "flange_z": 60,
+      "pilot_od": 50,
+      "pilot_z": 69,
+      "shaft_od": 14,
+      "projection": 26,
+      "key_width": 5,
+      "keyed_height": 16,
+      "mount_pitch_diameter": 63,
+      "fastener_square": 56,
+      "pressure_z": 30,
+      "suction_z": 38,
+      "pressure_depth": 12,
+      "suction_depth": 14
+    },
+    "additional_sweep_booleans": 444,
+    "poses": 12,
+    "interference_limit_mm3": 1e-06
+  }
+}

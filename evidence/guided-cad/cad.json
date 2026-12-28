@@ -1,0 +1,113 @@
+{
+  "complete": true,
+  "job": {
+    "format": "forma.guided-step-v1",
+    "source_sha256": "cbfce55d100ebfd162aae20d77a6c277d01467f4aaab306ba1ce0bd8ed1b9f85",
+    "tasks": [
+      {
+        "attempts": [
+          {
+            "accepted": {
+              "checks": {
+                "edges": 12,
+                "extents_mm": [
+                  120.0,
+                  80.0,
+                  8.0
+                ],
+                "faces": 6,
+                "vertices": 8,
+                "volume_mm3": 76800.0
+              },
+              "sha256": "f8eeb9f77d128a97771755c7ebb6cf803064a610135aaa88a89b2466f717999e"
+            }
+          }
+        ],
+        "file": "001-base.step",
+        "specification": {
+          "assumptions": null,
+          "dimensions_mm": [
+            120.0,
+            80.0,
+            8.0
+          ],
+          "id": "base",
+          "material": "steel",
+          "supports": []
+        }
+      },
+      {
+        "attempts": [
+          {
+            "failed": "Output blocked by an untracked entry"
+          },
+          {
+            "accepted": {
+              "checks": {
+                "edges": 12,
+                "extents_mm": [
+                  30.0,
+                  90.0,
+                  10.0
+                ],
+                "faces": 6,
+                "vertices": 8,
+                "volume_mm3": 27000.0
+              },
+              "sha256": "ec0423e6acd4b2e6d5e728fd444b4bb00442b7dfa243135598833ce7e99b6487"
+            }
+          }
+        ],
+        "file": "002-aluminum_post.step",
+        "specification": {
+          "assumptions": null,
+          "dimensions_mm": [
+            30.0,
+            90.0,
+            10.0
+          ],
+          "id": "aluminum_post",
+          "material": "aluminum",
+          "supports": [
+            "base"
+          ]
+        }
+      },
+      {
+        "attempts": [
+          {
+            "accepted": {
+              "checks": {
+                "edges": 12,
+                "extents_mm": [
+                  100.0,
+                  50.0,
+                  3.0
+                ],
+                "faces": 6,
+                "vertices": 8,
+                "volume_mm3": 15000.0
+              },
+              "sha256": "2de4fbb155934e4710abbc370c9b16222fa3e0d19f87fbe2bda70ba74721b7f9"
+            }
+          }
+        ],
+        "file": "003-brass_sign.step",
+        "specification": {
+          "assumptions": null,
+          "dimensions_mm": [
+            100.0,
+            50.0,
+            3.0
+          ],
+          "id": "brass_sign",
+          "material": "brass",
+          "supports": [
+            "aluminum_post"
+          ]
+        }
+      }
+    ]
+  },
+  "sha256": "3c3241e1a19eb5733d7dee1ee5e86180255e38e31c50bd9da8fc5adfb628e81e"
+}

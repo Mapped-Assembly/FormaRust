@@ -1,0 +1,364 @@
+{
+  "accepted": [
+    {
+      "reasons": {
+        "mechanical": "Design only the physical structure of this passive mechanical assembly"
+      },
+      "scope": {
+        "biological_experiment": false,
+        "domains": [],
+        "electrical_control": false,
+        "fluid_network": false,
+        "mechanical_motion": false,
+        "physical_structure": true,
+        "wiring": false
+      }
+    },
+    {
+      "context": {
+        "geometric_requirements": [
+          "100 mm",
+          "80 mm",
+          "8 mm"
+        ],
+        "loads": [
+          "unknown"
+        ],
+        "manufacturing_constraints": [
+          "unknown"
+        ],
+        "scope": "design the physical structure"
+      }
+    },
+    {
+      "dimensions_mm": {
+        "height": 80,
+        "thickness": 8,
+        "width": 100
+      },
+      "material": "steel"
+    }
+  ],
+  "blocked": [],
+  "continuation": {
+    "sha256": "6845a17071a143308c4d760c993685f18feff7e3ff35b129b77bcf0f82853fe0",
+    "state": {
+      "attempts": [
+        {
+          "action_id": "2f2b5233c1ed999a6bda8c2ad13dcdd9c6bb2cb045f5d4a1b3996ade3030e74a",
+          "model": "qwen-local",
+          "outcome": {
+            "answer": {
+              "reasons": {
+                "mechanical": "Design only the physical structure of this passive mechanical assembly"
+              },
+              "scope": {
+                "biological_experiment": false,
+                "domains": [],
+                "electrical_control": false,
+                "fluid_network": false,
+                "mechanical_motion": false,
+                "physical_structure": true,
+                "wiring": false
+              }
+            }
+          },
+          "submission_id": "2f2b5233c1ed999a6bda8c2ad13dcdd9c6bb2cb045f5d4a1b3996ade3030e74a:0"
+        },
+        {
+          "action_id": "ba3b15187d06658532a0bf504a91c258de05ee3ca0ed1df7a669613ae7002c81",
+          "model": "qwen-local",
+          "outcome": {
+            "answer": {
+              "context": {
+                "geometric_requirements": [
+                  "100 mm",
+                  "80 mm",
+                  "8 mm"
+                ],
+                "loads": [
+                  "unknown"
+                ],
+                "manufacturing_constraints": [
+                  "unknown"
+                ],
+                "scope": "design the physical structure"
+              }
+            }
+          },
+          "submission_id": "ba3b15187d06658532a0bf504a91c258de05ee3ca0ed1df7a669613ae7002c81:1"
+        },
+        {
+          "action_id": "a6a43257e404d97aaa60b4aa917f715c2a40b700cfd1420ee758ea528814ab8a",
+          "model": "qwen-local",
+          "outcome": {
+            "answer": {
+              "dimensions_mm": {
+                "height": 80,
+                "thickness": 8,
+                "width": 100
+              },
+              "material": "steel"
+            }
+          },
+          "submission_id": "a6a43257e404d97aaa60b4aa917f715c2a40b700cfd1420ee758ea528814ab8a:2"
+        },
+        {
+          "action_id": "19d5ffdef8e5626cba86268a3163fd4921fc3addd57ba8885675f5672db028ac",
+          "model": "qwen-local",
+          "outcome": {
+            "answer": {
+              "dimensions_mm": {
+                "height": 40,
+                "thickness": 999,
+                "width": 60
+              },
+              "material": "aluminum"
+            }
+          },
+          "submission_id": "19d5ffdef8e5626cba86268a3163fd4921fc3addd57ba8885675f5672db028ac:3"
+        }
+      ],
+      "brief": "Design only the physical structure of this passive mechanical assembly. No wiring, electrical controls, motion, fluid networks or experiments. Loads unknown. Manufacturing constraints unknown.\nComponent base: steel. Width: 100 mm. Height: 80 mm. Thickness: 8 mm.\nComponent spacer on base: aluminum. Width: 60 mm. Height: 40 mm. Thickness: 12 mm.\nComponent cap on spacer: brass. Width: 50 mm. Height: 30 mm. Thickness: 4 mm.",
+      "max_attempts": 2,
+      "profile": "8daec3e7d8c290b8fda742829a1b97ef4e5d82de2f695920e0e1455f53442cf1",
+      "run_id": "62c5088a-e978-4397-bfaa-d24ed557ed20"
+    }
+  },
+  "format": "forma.generation-turn",
+  "next_action": {
+    "action_id": "19d5ffdef8e5626cba86268a3163fd4921fc3addd57ba8885675f5672db028ac",
+    "can_defer": false,
+    "depends_on": [
+      "context/mechanical"
+    ],
+    "domain": "mechanical",
+    "findings": [
+      "spacer needs thickness of 12 mm"
+    ],
+    "inputs": {
+      "component": "spacer",
+      "context_sha256": "13fba02b0e4d80b1e9a14ee91d11ab5b7972140b478966d88795d4b776135dcc",
+      "specification": "aluminum. Width: 60 mm. Height: 40 mm. Thickness: 12 mm."
+    },
+    "instructions": "Extract this component's exact dimensions in mm and its material. Use only the material name. Follow the named axes.",
+    "kind": "author_artifact",
+    "response_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "dimensions_mm": {
+          "additionalProperties": false,
+          "properties": {
+            "height": {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            "thickness": {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            "width": {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            }
+          },
+          "required": [
+            "height",
+            "thickness",
+            "width"
+          ],
+          "type": "object"
+        },
+        "material": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "dimensions_mm",
+        "material"
+      ],
+      "type": "object"
+    },
+    "task_id": "component/spacer"
+  },
+  "plan": {
+    "brief": "Design only the physical structure of this passive mechanical assembly. No wiring, electrical controls, motion, fluid networks or experiments. Loads unknown. Manufacturing constraints unknown.\nComponent base: steel. Width: 100 mm. Height: 80 mm. Thickness: 8 mm.\nComponent spacer on base: aluminum. Width: 60 mm. Height: 40 mm. Thickness: 12 mm.\nComponent cap on spacer: brass. Width: 50 mm. Height: 30 mm. Thickness: 4 mm.",
+    "product_id": "62c5088a-e978-4397-bfaa-d24ed557ed20",
+    "schema_version": "1.0",
+    "scope": {
+      "biological_experiment": false,
+      "domains": [],
+      "electrical_control": false,
+      "fluid_network": false,
+      "mechanical_motion": false,
+      "physical_structure": true,
+      "wiring": false
+    },
+    "tasks": [
+      {
+        "context": {
+          "geometric_requirements": [
+            "Component base: steel. Width: 100 mm. Height: 80 mm. Thickness: 8 mm.",
+            "Component spacer on base: aluminum. Width: 60 mm. Height: 40 mm. Thickness: 12 mm.",
+            "Component cap on spacer: brass. Width: 50 mm. Height: 30 mm. Thickness: 4 mm."
+          ],
+          "loads": [
+            "unknown"
+          ],
+          "manufacturing_constraints": [
+            "unknown"
+          ],
+          "scope": "design the physical structure"
+        },
+        "dependencies": [],
+        "domain": "mechanical",
+        "errors": [],
+        "missing_inputs": [],
+        "provider": {
+          "any_scope": [
+            "physical_structure",
+            "mechanical_motion"
+          ],
+          "authoring": false,
+          "availability": "available",
+          "dependencies": [],
+          "discovery": false,
+          "domain": "mechanical",
+          "evaluation": false,
+          "fact_authorities": [
+            "geometry",
+            "dimensions",
+            "material",
+            "placement",
+            "motion"
+          ],
+          "ir_type": "MechanicalIR",
+          "limitations": [
+            "Native authoring uses generate_product with caller-supplied designs; no provider-hosted author or resolver."
+          ],
+          "owner": "OpenForma",
+          "provider_id": "openforma.native",
+          "provider_version": "1.0",
+          "reference_types": [
+            "same_object",
+            "spatial",
+            "hosted_by",
+            "uses_equipment",
+            "thermal_source"
+          ],
+          "required_context": [
+            {
+              "description": "Native mechanical context: scope.",
+              "name": "scope",
+              "required": true
+            },
+            {
+              "description": "Native mechanical context: geometric_requirements.",
+              "name": "geometric_requirements",
+              "required": true
+            },
+            {
+              "description": "Native mechanical context: loads.",
+              "name": "loads",
+              "required": true
+            },
+            {
+              "description": "Native mechanical context: manufacturing_constraints.",
+              "name": "manufacturing_constraints",
+              "required": true
+            }
+          ],
+          "resolution": false,
+          "schemas": [
+            {
+              "schema_id": "openforma.mechanical",
+              "versions": [
+                "1.0"
+              ]
+            }
+          ],
+          "validation": true
+        },
+        "reason": "Design only the physical structure of this passive mechanical assembly",
+        "required_context": [
+          {
+            "description": "Native mechanical context: scope.",
+            "name": "scope",
+            "required": true
+          },
+          {
+            "description": "Native mechanical context: geometric_requirements.",
+            "name": "geometric_requirements",
+            "required": true
+          },
+          {
+            "description": "Native mechanical context: loads.",
+            "name": "loads",
+            "required": true
+          },
+          {
+            "description": "Native mechanical context: manufacturing_constraints.",
+            "name": "manufacturing_constraints",
+            "required": true
+          }
+        ],
+        "status": "ready",
+        "unresolved_dependencies": []
+      }
+    ]
+  },
+  "registry_sha256": "bafcd4a98919d37084f88912bf681941df4aafe89ed8d4764a43c2bdb2d2de47",
+  "remaining_attempts": 1,
+  "result": null,
+  "revision": 4,
+  "run_id": "62c5088a-e978-4397-bfaa-d24ed557ed20",
+  "schema_version": "rust-guided-v2",
+  "status": "awaiting_agent",
+  "submission_template": {
+    "action_id": "19d5ffdef8e5626cba86268a3163fd4921fc3addd57ba8885675f5672db028ac",
+    "expected_revision": 4,
+    "response": {},
+    "submission_id": "19d5ffdef8e5626cba86268a3163fd4921fc3addd57ba8885675f5672db028ac:4"
+  },
+  "tasks": [
+    {
+      "accepted_sha256": "122f4e074339bf2f563b59443312659ec38769377783e66defeedddd08b5aa92",
+      "action_id": "2f2b5233c1ed999a6bda8c2ad13dcdd9c6bb2cb045f5d4a1b3996ade3030e74a",
+      "depends_on": [],
+      "task_id": "select_domains"
+    },
+    {
+      "accepted_sha256": "13fba02b0e4d80b1e9a14ee91d11ab5b7972140b478966d88795d4b776135dcc",
+      "action_id": "ba3b15187d06658532a0bf504a91c258de05ee3ca0ed1df7a669613ae7002c81",
+      "depends_on": [
+        "select_domains"
+      ],
+      "task_id": "context/mechanical"
+    },
+    {
+      "accepted_sha256": "8ecf9bf3e3c6f34f0262a36bbe373ac27a0f2a1c577b8acbb9860b1de2a33c2d",
+      "action_id": "a6a43257e404d97aaa60b4aa917f715c2a40b700cfd1420ee758ea528814ab8a",
+      "depends_on": [
+        "context/mechanical"
+      ],
+      "task_id": "component/base"
+    },
+    {
+      "accepted_sha256": null,
+      "action_id": "19d5ffdef8e5626cba86268a3163fd4921fc3addd57ba8885675f5672db028ac",
+      "depends_on": [
+        "context/mechanical"
+      ],
+      "task_id": "component/spacer"
+    },
+    {
+      "accepted_sha256": null,
+      "action_id": "5d5a045dde209bbecea0722c84f240488df9cb30f6ee35d2d92077d634b9b0a6",
+      "depends_on": [
+        "context/mechanical"
+      ],
+      "task_id": "component/cap"
+    }
+  ]
+}

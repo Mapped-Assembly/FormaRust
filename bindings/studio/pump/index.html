@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob:; worker-src blob:; connect-src blob:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Forma Studio · PR4 radial piston pump</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--a:#6ce7cd;--b:#ffaf6e;--l:#293945;--mut:#a0b3c4}
+body{background:#0b121a;color:#ebf2fa;font:15px/1.4 system-ui,sans-serif;margin:0}
+main,header{padding:0 3.4vw;max-width:1860px;margin:auto}
+header,nav,.line,footer,.bar,.metric{display:flex;align-items:center;gap:9px}
+header,nav,.line,footer,.bar{justify-content:space-between}
+header{height:66px;border-bottom:1px solid var(--l)}
+.brand{letter-spacing:.19em;font-weight:800;font-size:18px}
+.brand:before{content:"";display:inline-block;transform:skew(-24deg);border-inline:5px solid var(--a);width:5px;height:15px;margin-right:12px}
+small,.label,.tag,footer,.mono{font:12px/1.45 ui-monospace,monospace;letter-spacing:.05em;color:var(--mut)}
+small,.label,.tag{text-transform:uppercase}.label,#status,b{color:var(--a)}
+nav{padding:22px 0 20px}h1{font-size:clamp(23px,2.4vw,39px);letter-spacing:-.04em;margin:2px 0}h2{font-size:17px;margin:0}
+button,select{font:600 14px system-ui;background:#162431;color:#ecf3fb;border:1px solid #344757;border-radius:7px;min-height:39px;padding:0 15px;cursor:pointer}
+button:hover,select:hover,button.active{border-color:var(--a);color:var(--a)}button.active{background:#183737}
+button:disabled{opacity:.45;cursor:wait}#play{background:var(--a);color:#092826;min-width:98px}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 346px;gap:18px}
+article,aside{border:1px solid var(--l);background:#101b26;border-radius:13px;overflow:hidden}
+article{display:flex;flex-direction:column}
+.bar,section{padding:17px 19px}
+.bar{flex-wrap:wrap}.bar:first-child{border-bottom:1px solid var(--l)}
+.bar:last-child,section+section{border-top:1px solid var(--l)}
+.stage{position:relative;min-height:415px;flex:1}
+#view{position:absolute;width:100%;height:100%;touch-action:none}
+.metric{align-items:baseline;margin-top:5px}.metric strong{font-size:33px;font-weight:550;font-variant-numeric:tabular-nums}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:15px 10px}
+#chart{width:100%;height:108px;display:block;margin:14px 0 8px}
+.piston{margin-top:12px;font-size:13px;font-variant-numeric:tabular-nums}
+.track{height:4px;background:#273b49;border-radius:2px;margin-top:6px}.fill{height:100%;border-radius:2px}
+p{margin:7px 0 0;color:var(--mut);font-size:13px;line-height:1.55}
+footer{padding:16px 0;flex-wrap:wrap}.tag{letter-spacing:.08em}
+#fault{color:#ff9b82;white-space:pre-wrap} #angle{min-width:7em;text-align:right}
+@media(max-width:990px){.layout{grid-template-columns:1fr}.stage{min-height:54vw}aside{display:grid;grid-template-columns:1fr 1fr}section+section{border:0}section:last-child{grid-column:1/-1}nav,.line{flex-wrap:wrap}}
+@media(max-width:640px){.stage{min-height:95vw}aside{display:block}section+section{border-top:1px solid var(--l)}button,select{padding:0 10px;font-size:13px}.bar{padding:12px}.hide{display:none}.tag{font-size:10px}header{height:55px}.brand{font-size:16px}nav{padding:13px 0}}
+</style></head>
+<body>
+<header><div class="brand">FORMA <span class="hide" style="font-weight:350">STUDIO</span></div><div class="tag">PR4 / 1X &nbsp; · &nbsp; <span id="status">Compiling CAD</span></div></header>
+<main><nav><div><div class="label">Bosch Rexroth &nbsp; / &nbsp; R900345609</div><h1>PR4 radial piston pump</h1></div>
+<div class="line"><button id="cad" disabled>CAD data ↓</button><button id="step" disabled>Export STEP ↓</button></div></nav><div id="fault"></div>
+<div class="layout"><article>
+<div class="bar"><div class="line"><button id="outer">Housing</button><button id="cut" class="active">Cutaway</button><button id="core">Drive</button></div>
+<div class="line"><button id="top">Axial</button><button id="iso">Isometric</button></div></div>
+<div class="stage"><canvas id="view"></canvas></div>
+<div class="bar"><div class="line"><button id="play" disabled>Pause</button><select id="speed" aria-label="Playback speed"><option value="0.0125">1/80 speed</option><option selected value="0.025">1/40 speed</option><option value="0.1">1/10 speed</option><option value="1">1× target</option></select><button id="restart">Reset</button></div>
+<div class="mono" id="time">0.000 s &nbsp; / &nbsp; 60 s test</div></div>
+</article>
+<aside>
+<section><div class="line"><h2>Live measurements</h2><small id="angle">0°</small></div>
+<div class="grid" style="margin-top:14px">
+<div><small>Shaft</small><div class="metric"><strong id="rpm">—</strong><small>rpm</small></div></div>
+<div><small>Revolutions</small><div class="metric"><strong id="rev">0</strong></div></div>
+<div><small>cm³ / rev</small><div class="metric"><strong id="cc">—</strong></div></div>
+<div><small>Ideal L / min</small><div class="metric"><strong id="flow">—</strong></div></div>
+</div><p id="note">Sampling full turns after startup.</p></section>
+<section><div class="line"><h2>Piston travel</h2><small>0 – 360°</small></div>
+<canvas id="chart" width="600" height="216"></canvas><div id="rows"></div></section>
+<section><div class="label">Engineering reconstruction</div>
+<p>RA 11260, pp. 3–6 · One pressure port. Ø110 mm case, Ø50 mm pilot and Ø14 mm shaft.</p>
+<p>Assumed Ø8 mm pistons. Eccentricity derived from 0.63 cm³/rev. Flow uses measured outward travel with ideal check valves. No pressure or leakage model.</p></section>
+</aside></div>
+<footer><span id="parts">Rust / WASM · Offline</span><span>Drag to orbit &nbsp; · &nbsp; Scroll to zoom &nbsp; · &nbsp; Shift + drag to pan</span></footer>
+</main><!--bundle--></body></html>

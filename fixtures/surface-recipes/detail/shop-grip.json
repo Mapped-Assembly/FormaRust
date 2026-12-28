@@ -1,0 +1,16 @@
+{
+  "op": "load",
+  "nodes": [
+    {"id":1,"feature":{"kind":"circle","x":0,"y":0,"radius":11.1125}},
+    {"id":2,"name":"ED128624 grip section","material":"aluminum",
+     "feature":{"kind":"extrude","profile":1,"height":114.3},
+     "finish":{"version":1,"seed":421,"layers":[
+       {"id":"grain","target":"cylinder","effect":"brush","origin_uv":[0,0.5],
+        "pitch_mm":2,"angle_deg":90,"roughness":0.43}
+     ]}},
+    {"id":3,"feature":{"kind":"detail","body":2,"pattern":{
+      "profile":"annular","direction":"cut","count":5,"width_mm":1.5875,
+      "depth_mm":1.5875,"spacing_mm":4.7625,"offset_mm":-43.65625
+    }}}
+  ]
+}

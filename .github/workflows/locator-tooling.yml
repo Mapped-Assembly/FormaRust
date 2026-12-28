@@ -24,13 +24,14 @@ on:
       - 'scripts/verify-locator.py'
       - 'scripts/register-locator.py'
       - 'scripts/produce-spacers.py'
+      - 'scripts/compare-locator.py'
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   tooling:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@master
@@ -74,6 +75,14 @@ jobs:
         with:
           name: golden-epic-spacer-batch
           path: /tmp/spacers/
+          retention-days: 14
+      - name: Compare present, removed and restored stops with native replay
+        run: python scripts/compare-locator.py target/release/forma-service /tmp/spacers/verification /tmp/locator-comparison
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: golden-epic-locator-comparison
+          path: /tmp/locator-comparison/
           retention-days: 14
       - name: Assemble and proof-load a second fixture on measured spacer supports
         run: |

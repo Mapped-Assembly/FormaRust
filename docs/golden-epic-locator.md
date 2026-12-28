@@ -215,3 +215,62 @@ production cycles continue in that process without resetting the solver.
 The repeat compares downstream commands and results with lease tokens
 removed. CI retains the packages and traces in `golden-epic-spacer-batch`.
 The matched production removal and restoration comparison belongs to #86.
+
+## P11.5 — remove and restore the locating stops
+
+[Issue #86](https://github.com/Mapped-Assembly/FormaRust/issues/86) asks
+whether the fixed bed can align the two spacers on its own. In the
+[matched simulation](../evidence/golden-epic/locator/batch/comparison.json)
+the bed alone failed both pieces. Reinstalling the same stops restored
+both passes.
+
+| Condition | Conforming | Peak X error | Peak spacer angle | Measured X pull during hold |
+| --- | ---: | ---: | ---: | ---: |
+| Both stops seated | 2/2 | 1.776 mm | 0.089° | 0.564 N |
+| Both stops on the floor | 0/2 | 26.379 mm | 33.0° | 0.073–0.097 N |
+| Same stops reseated | 2/2 | 1.776 mm | 0.089° | 0.564 N |
+
+Each arm starts a fresh native process and replays the same P11.4 package
+through center verification. The gantry parks and releases cable tension.
+For removal, it grasps each stop, lifts it at least 35 mm and returns it
+to its original floor location. The restored arm performs the same removal
+and then reinstalls both bodies in their original sockets. The scorer checks
+component digests, measured support, positions and the starting stock.
+The fixed bed, pockets, preloaded coupon, spacers, cable geometry, gantry
+and physical limits remain in the scene. Setup times differ by intervention.
+
+The comparison uses a fixed experimental program outside the production
+registry. No planner, automatic replacement, retries or inference are
+allowed. The model is deterministic. After settling, every arm gets the
+same six production commands. Each spacer receives a pull, a 0.6 s hold
+and a return to park. The second spacer is attempted even if the first
+fails. The measured force depends on the spring extension. Excess travel
+relaxes the cable, so this experiment matches actuator commands and does
+not impose constant force.
+
+The product verdict uses the same travel, support, height, angle, idle
+motion and release checks in all arms. Jaw and deck engagement are reported
+separately so a viable bed-only result can pass. A missing contact alone
+cannot establish dependency. If geometry and support pass but the spring
+load falls outside the envelope, the product result is inconclusive.
+Both controls must demonstrate successful engagement. A passing bed-only
+batch would change the verdict to `batch_succeeded_without_stops`.
+
+These results support the removable pair's contribution for this model
+and program. They do not establish that each stop is individually necessary,
+exclude another alignment method or validate hardware.
+
+### Reproduction
+
+Use the P11.4 verification directory above with a fresh output path.
+
+```sh
+python scripts/compare-locator.py target/release/forma-service /tmp/spacers/verification /tmp/locator-comparison
+```
+
+Each arm saves its intervention and production trace, then replays the
+entire sequence from the initial package and compares native receipts and
+observations. The report includes SHA-256 digests of uncompressed traces.
+CI retains the three reports and compressed traces in
+`golden-epic-locator-comparison` and the common starting package in
+`golden-epic-spacer-batch` for 14 days.

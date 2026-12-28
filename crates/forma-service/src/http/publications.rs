@@ -49,9 +49,10 @@ fn transact(state: &AppState, id: &str, request: Publication, check_only: bool) 
         .store
         .as_ref()
         .ok_or_else(|| storage_error("Publication requires --data-dir"))?;
-    let workspace = state.workspace.as_ref().ok_or_else(|| {
-        storage_error("Publication requires --asset-workspace and --openforma-python")
-    })?;
+    let workspace = state
+        .workspace
+        .as_ref()
+        .ok_or_else(|| storage_error("Publication requires --asset-workspace"))?;
     let mut scenes = state.scenes.lock().map_err(|_| poisoned())?;
     let mut runtime = state.jobs.lock().map_err(|_| poisoned())?;
     if runtime.recovery_required {

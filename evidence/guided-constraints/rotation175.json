@@ -1,0 +1,274 @@
+{
+  "brief": "evidence/guided-constraints/brief.txt",
+  "model": "Qwen2.5-1.5B-Instruct-Q4_K_M",
+  "gguf_sha256": "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e",
+  "llama_cpp": "b13574 f9e6c2572",
+  "runs": [
+    {
+      "base_width_mm": 100,
+      "source_sha256": "8ff241c1ca034f016c981d9e301911f5b3590fb0603629f765186c3c4e889d7d",
+      "assembly_sha256": "5d1ef6fc98c5c4717f73cc09a51927bc3375c7d1ac8333ec2d76f3b8f2f4654d",
+      "feature_calls": [
+        {
+          "part": "base",
+          "response": {
+            "features": [],
+            "mates": {}
+          },
+          "feedback": []
+        },
+        {
+          "part": "lid",
+          "response": {
+            "features": [
+              {
+                "depth_mm": 1.25,
+                "height_mm": 35.0,
+                "kind": "pocket",
+                "width_mm": 45.0
+              }
+            ],
+            "mates": {
+              "base": {
+                "parent_face": "top",
+                "child_face": "bottom",
+                "roll_deg": 0
+              }
+            }
+          },
+          "feedback": []
+        },
+        {
+          "part": "panel",
+          "response": {
+            "features": [
+              {
+                "height_mm": 25.0,
+                "kind": "through",
+                "width_mm": 20.0
+              }
+            ],
+            "mates": {
+              "base": {
+                "parent_face": "right",
+                "child_face": "bottom",
+                "roll_deg": 0
+              }
+            }
+          },
+          "feedback": []
+        },
+        {
+          "part": "panel",
+          "response": {
+            "features": [
+              {
+                "height_mm": 25.0,
+                "kind": "through",
+                "width_mm": 20.0
+              }
+            ],
+            "mates": {
+              "base": {
+                "parent_face": "right",
+                "child_face": "bottom",
+                "roll_deg": 0
+              }
+            }
+          },
+          "feedback": [
+            "No feasible face mate. base: No solid contact at the specified face offset. Check the face, turn and offset_mm."
+          ]
+        },
+        {
+          "part": "cover",
+          "response": {
+            "features": [
+              {
+                "depth_mm": 1.5,
+                "height_mm": 20.0,
+                "kind": "pocket",
+                "width_mm": 35.0
+              }
+            ],
+            "mates": {
+              "base": {
+                "parent_face": "front",
+                "child_face": "bottom",
+                "roll_deg": 0
+              }
+            }
+          },
+          "feedback": []
+        }
+      ],
+      "injected_offset_mm": [
+        999,
+        0
+      ],
+      "retry_dispatches": [
+        {
+          "attempt": 2,
+          "dispatch": "solve_component",
+          "task": "feature/panel"
+        },
+        {
+          "component": "panel",
+          "dispatch": "generate_step"
+        }
+      ],
+      "idle_dispatches": [],
+      "base_volume_mm3": 480000.0,
+      "mass_kg": 1.5969328124999997,
+      "step_inertia_kg_m2": 0.0022224413217187496,
+      "engine_inertia_kg_m2": 0.0022224413217187527,
+      "mujoco": "4.1.0",
+      "chromium": "158.0.8127.0",
+      "offline": true,
+      "saved_ticks": [
+        1232,
+        1262,
+        1462
+      ],
+      "restored_tick": 1462,
+      "final_tick": 2814,
+      "new_model_calls": 0,
+      "exact_receipts_and_feedback": true,
+      "added_torque_nm": 0.1,
+      "yaw_difference_deg_at_20ms": 0.3599615128304789
+    },
+    {
+      "base_width_mm": 110,
+      "source_sha256": "5c65053785d56bc81c7c1d6c1fc73411891697e1aaea49b38dc8c26d6aee84de",
+      "assembly_sha256": "9a26d678514dc28121c9224c3b635f3cbaf8adacb06c29882fbccb6394df0d6c",
+      "feature_calls": [
+        {
+          "part": "base",
+          "response": {
+            "features": [],
+            "mates": {}
+          },
+          "feedback": []
+        },
+        {
+          "part": "lid",
+          "response": {
+            "features": [
+              {
+                "depth_mm": 1.25,
+                "height_mm": 35.0,
+                "kind": "pocket",
+                "width_mm": 45.0
+              }
+            ],
+            "mates": {
+              "base": {
+                "parent_face": "top",
+                "child_face": "bottom",
+                "roll_deg": 0
+              }
+            }
+          },
+          "feedback": []
+        },
+        {
+          "part": "panel",
+          "response": {
+            "features": [
+              {
+                "height_mm": 25.0,
+                "kind": "through",
+                "width_mm": 20.0
+              }
+            ],
+            "mates": {
+              "base": {
+                "parent_face": "right",
+                "child_face": "bottom",
+                "roll_deg": 0
+              }
+            }
+          },
+          "feedback": []
+        },
+        {
+          "part": "panel",
+          "response": {
+            "features": [
+              {
+                "height_mm": 25.0,
+                "kind": "through",
+                "width_mm": 20.0
+              }
+            ],
+            "mates": {
+              "base": {
+                "parent_face": "right",
+                "child_face": "bottom",
+                "roll_deg": 0
+              }
+            }
+          },
+          "feedback": [
+            "No feasible face mate. base: No solid contact at the specified face offset. Check the face, turn and offset_mm."
+          ]
+        },
+        {
+          "part": "cover",
+          "response": {
+            "features": [
+              {
+                "depth_mm": 1.5,
+                "height_mm": 20.0,
+                "kind": "pocket",
+                "width_mm": 35.0
+              }
+            ],
+            "mates": {
+              "base": {
+                "parent_face": "front",
+                "child_face": "bottom",
+                "roll_deg": 0
+              }
+            }
+          },
+          "feedback": []
+        }
+      ],
+      "injected_offset_mm": [
+        999,
+        0
+      ],
+      "retry_dispatches": [
+        {
+          "attempt": 2,
+          "dispatch": "solve_component",
+          "task": "feature/panel"
+        },
+        {
+          "component": "panel",
+          "dispatch": "generate_step"
+        }
+      ],
+      "idle_dispatches": [],
+      "base_volume_mm3": 528000.0,
+      "mass_kg": 1.7265328125,
+      "step_inertia_kg_m2": 0.00267683632171875,
+      "engine_inertia_kg_m2": 0.0026768363217187525,
+      "mujoco": "4.1.0",
+      "chromium": "158.0.8127.0",
+      "offline": true,
+      "saved_ticks": [
+        1232,
+        1262,
+        1462
+      ],
+      "restored_tick": 1462,
+      "final_tick": 2814,
+      "new_model_calls": 0,
+      "exact_receipts_and_feedback": true,
+      "added_torque_nm": 0.1,
+      "yaw_difference_deg_at_20ms": 0.2988577724577455
+    }
+  ]
+}

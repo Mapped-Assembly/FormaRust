@@ -1,0 +1,228 @@
+{
+  "brief": "Build a mechanical XYC inspection stage with X and Y slides and a rotary C table. Stack these parts in order from bottom to top. Start with a steel bed 560 mm wide, 420 mm high and 24 mm thick with a 4 by 2 grid of narrow through slots. Mount a solid aluminum X slide 300 mm wide, 400 mm high and 28 mm thick on the bed. Mount a solid steel Y slide 268 mm wide, 228 mm high and 22 mm thick on the X slide. Mount a solid brass turntable 164 mm wide, 136 mm high and 24 mm thick on the Y slide. Fit a nylon inspection tray 150 mm wide, 120 mm high and 16 mm thick with a 4 by 3 grid of rectangular pockets on the turntable. Align every pocket to the inspection point over the bed center.",
+  "assembly_sha256": "1bf63193dbd47f7f80d2c2133940fc281ec944ac29ca8440c5a6167d4b2530cb",
+  "engine": "4.1.0",
+  "mass_kg": 66.01702679999995,
+  "axes": [
+    {
+      "axis_id": "x",
+      "kp": 39159.72288000001,
+      "kv": 1762.1875296000005,
+      "limit": 117.0,
+      "minimum_contact_mm2": 105300.0,
+      "moving_mass_kg": 24.474826800000006,
+      "unit": "mm"
+    },
+    {
+      "axis_id": "y",
+      "kp": 24644.522880000004,
+      "kv": 1109.0035296000003,
+      "limit": 77.0,
+      "minimum_contact_mm2": 61104.0,
+      "moving_mass_kg": 15.402826800000003,
+      "unit": "mm"
+    },
+    {
+      "axis_id": "yaw",
+      "inertia_kg_m2": 0.018140765359906257,
+      "kp": 29.02522457585001,
+      "kv": 1.3061351059132504,
+      "limit": 100.0,
+      "minimum_contact_mm2": 22304.0,
+      "unit": "degree"
+    }
+  ],
+  "measured_xy_mm_c_deg": [
+    [
+      28.71396,
+      62.766083,
+      30.000032
+    ],
+    [
+      36.237984,
+      25.265976,
+      -30.000064
+    ],
+    [
+      -36.238041,
+      25.266016,
+      30.000054
+    ],
+    [
+      -28.713921,
+      62.766056,
+      -30.000064
+    ],
+    [
+      48.713998,
+      28.124969,
+      30.000054
+    ],
+    [
+      16.237942,
+      -9.37504,
+      -30.000064
+    ],
+    [
+      -16.238011,
+      -9.375,
+      30.000064
+    ],
+    [
+      -48.713964,
+      28.12504,
+      -30.000064
+    ],
+    [
+      68.713996,
+      -6.516036,
+      30.000034
+    ],
+    [
+      -3.762089,
+      -44.01605,
+      -30.000054
+    ],
+    [
+      3.762032,
+      -44.016016,
+      30.000064
+    ],
+    [
+      -68.713994,
+      -6.515983,
+      -30.000054
+    ],
+    [
+      6.6e-05,
+      6e-06,
+      2.9e-05
+    ]
+  ],
+  "actions": 13,
+  "max_alignment_error_mm": 0.00012277896769328055,
+  "seconds": 12.882000000000971,
+  "feature_attempts": [
+    {
+      "model": "qwen.gguf",
+      "outcome": {
+        "answer": {
+          "features": [
+            {
+              "grid": {
+                "columns": 4,
+                "rows": 2
+              },
+              "height_mm": 52.5,
+              "kind": "through",
+              "width_mm": 35
+            }
+          ],
+          "mates": {}
+        }
+      },
+      "task": "feature/steel_bed"
+    },
+    {
+      "model": "qwen.gguf",
+      "outcome": {
+        "answer": {
+          "features": [],
+          "mates": {
+            "steel_bed": {
+              "child_face": "bottom",
+              "parent_face": "top"
+            }
+          }
+        }
+      },
+      "task": "feature/aluminum_x_slide"
+    },
+    {
+      "model": "qwen.gguf",
+      "outcome": {
+        "answer": {
+          "features": [],
+          "mates": {
+            "aluminum_x_slide": {
+              "child_face": "bottom",
+              "parent_face": "top"
+            }
+          }
+        }
+      },
+      "task": "feature/steel_y_slide"
+    },
+    {
+      "model": "qwen.gguf",
+      "outcome": {
+        "answer": {
+          "features": [],
+          "mates": {
+            "steel_y_slide": {
+              "child_face": "bottom",
+              "parent_face": "top"
+            }
+          }
+        }
+      },
+      "task": "feature/brass_turntable"
+    },
+    {
+      "model": "qwen.gguf",
+      "outcome": "interrupted",
+      "task": "feature/inspection_tray"
+    },
+    {
+      "model": "qwen.gguf",
+      "outcome": {
+        "answer": {
+          "features": [
+            {
+              "depth_mm": 12,
+              "grid": {
+                "columns": 4,
+                "rows": 3
+              },
+              "height_mm": 10,
+              "kind": "pocket",
+              "width_mm": 18.75
+            }
+          ],
+          "mates": {
+            "brass_turntable": {
+              "child_face": "bottom",
+              "parent_face": "top"
+            }
+          }
+        }
+      },
+      "task": "feature/inspection_tray"
+    }
+  ],
+  "html_sha256": "959bc3bf13e7b030d86cc91cf05f6148017cae26452027a60b02afff01664dde",
+  "wall_seconds": 281.1,
+  "model_sha256": "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db",
+  "chromium": "143.0.7499.0",
+  "offline": true,
+  "external_requests": [],
+  "interrupted": true,
+  "reloaded_without_model": true,
+  "model": "Qwen2.5-0.5B-Instruct-Q4_K_M.gguf",
+  "driver": "scripts/verify-browser-studio.py --xyc --interrupt",
+  "native_service": false,
+  "model_server": false,
+  "independent_step_check": "After browser export OCP read five valid solids. Volumes and combined Z inertia matched the CAD audit.",
+  "previous_parts_unchanged": 4,
+  "completed_project_test": {
+    "offline": true,
+    "chromium": "143.0.7499.0",
+    "model_loaded": false,
+    "external_requests": [],
+    "html_sha256": "de3ee0dfefd4fa34f248772e1a4dfb156a218f1eebe6c16176c5c65a7b03ffd4",
+    "actions": 13,
+    "max_alignment_error_mm": 0.00012277896769328055,
+    "simulation_json_identical": true,
+    "simulation_sha256": "aeffe76fa211e93c8a4dc804a979f6a7a34da3fc97da4dda1cbf4d6110151151"
+  }
+}

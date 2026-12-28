@@ -1,0 +1,625 @@
+{
+  "accepted": [
+    {
+      "reasons": {
+        "mechanical": "Designing a mechanical instrument housing involves creating a solid aluminum base, steel lid, brass panel, and nylon cover that are all rigid and stable. The design requires precise alignment and positioning of each component on their respective faces, which involves mechanical motion to ensure stability and functionality."
+      },
+      "scope": {
+        "biological_experiment": false,
+        "domains": [],
+        "electrical_control": false,
+        "fluid_network": false,
+        "mechanical_motion": true,
+        "physical_structure": true,
+        "wiring": false
+      }
+    },
+    {
+      "context": {
+        "geometric_requirements": [
+          "100 mm wide",
+          "80 mm high",
+          "60 mm thick"
+        ],
+        "loads": [
+          "steel lid",
+          "brass panel",
+          "nylon cover"
+        ],
+        "manufacturing_constraints": [
+          "shallow rectangular pocket",
+          "rectangular through opening"
+        ],
+        "scope": "mechanical instrument housing"
+      }
+    },
+    {
+      "components": [
+        {
+          "id": "base",
+          "material": "aluminum",
+          "source": "Start with a solid aluminum base 100 mm wide, 80 mm high and 60 mm thick"
+        },
+        {
+          "id": "lid",
+          "material": "steel",
+          "source": "Mount a steel lid 90 mm wide, 70 mm high and 5 mm thick on the top face of the base with a shallow rectangular pocket"
+        },
+        {
+          "id": "panel",
+          "material": "brass",
+          "source": "Mount a brass panel 40 mm wide, 50 mm high and 4 mm thick on the right face of the base with a rectangular through opening"
+        },
+        {
+          "id": "cover",
+          "material": "nylon",
+          "source": "Mount a nylon cover 70 mm wide, 40 mm high and 6 mm thick on the front face of the base with a shallow rectangular pocket"
+        }
+      ],
+      "mounts": [
+        {
+          "parent_id": "base",
+          "supported_id": "lid"
+        },
+        {
+          "parent_id": "base",
+          "supported_id": "panel"
+        },
+        {
+          "parent_id": "base",
+          "supported_id": "cover"
+        }
+      ]
+    },
+    {
+      "dimensions_mm": {
+        "height": 80,
+        "thickness": 60,
+        "width": 100
+      },
+      "material": "aluminum"
+    },
+    {
+      "dimensions_mm": {
+        "height": 70,
+        "thickness": 5,
+        "width": 90
+      },
+      "material": "steel"
+    },
+    {
+      "dimensions_mm": {
+        "height": 50,
+        "thickness": 4,
+        "width": 40
+      },
+      "material": "brass"
+    },
+    {
+      "dimensions_mm": {
+        "height": 40,
+        "thickness": 6,
+        "width": 70
+      },
+      "material": "nylon"
+    }
+  ],
+  "assumptions": {},
+  "blocked": [],
+  "continuation": {
+    "sha256": "4ff2ddceb9d54241cbe4ae5779cec924be2d00578f3f5d88c83fd0a60f9fa0aa",
+    "state": {
+      "attempts": [
+        {
+          "action_id": "99ddf3ca1f4641c281fa92860cc579d202d81296fbcf41b968c928f4483249f3",
+          "model": "qwen-local",
+          "outcome": {
+            "answer": {
+              "reasons": {
+                "mechanical": "Designing a mechanical instrument housing Mounting components on the base Mounting components on the lid Mounting components on the panel Mounting components on the cover"
+              },
+              "scope": {
+                "biological_experiment": false,
+                "domains": [],
+                "electrical_control": false,
+                "fluid_network": false,
+                "mechanical_motion": false,
+                "physical_structure": false,
+                "wiring": true
+              }
+            }
+          },
+          "submission_id": "99ddf3ca1f4641c281fa92860cc579d202d81296fbcf41b968c928f4483249f3:0"
+        },
+        {
+          "action_id": "99ddf3ca1f4641c281fa92860cc579d202d81296fbcf41b968c928f4483249f3",
+          "model": "qwen-local",
+          "outcome": {
+            "answer": {
+              "reasons": {
+                "mechanical": "Designing a mechanical instrument housing involves creating a solid aluminum base, steel lid, brass panel, and nylon cover that are all rigid and stable. The design requires precise alignment and positioning of each component on their respective faces, which involves mechanical motion to ensure stability and functionality."
+              },
+              "scope": {
+                "biological_experiment": false,
+                "domains": [],
+                "electrical_control": false,
+                "fluid_network": false,
+                "mechanical_motion": true,
+                "physical_structure": true,
+                "wiring": false
+              }
+            }
+          },
+          "submission_id": "99ddf3ca1f4641c281fa92860cc579d202d81296fbcf41b968c928f4483249f3:1"
+        },
+        {
+          "action_id": "7e344506ac6bd502d12416b41c6b9528f1c06a7728dc1e0bd95f47094989527f",
+          "model": "qwen-local",
+          "outcome": {
+            "answer": {
+              "context": {
+                "geometric_requirements": [
+                  "100 mm wide",
+                  "80 mm high",
+                  "60 mm thick"
+                ],
+                "loads": [
+                  "steel lid",
+                  "brass panel",
+                  "nylon cover"
+                ],
+                "manufacturing_constraints": [
+                  "shallow rectangular pocket",
+                  "rectangular through opening"
+                ],
+                "scope": "mechanical instrument housing"
+              }
+            }
+          },
+          "submission_id": "7e344506ac6bd502d12416b41c6b9528f1c06a7728dc1e0bd95f47094989527f:2"
+        },
+        {
+          "action_id": "14296eb048ef0c2e7383ea460d3e44425a509fe6828652fae9cc4555477e048f",
+          "model": "qwen-local",
+          "outcome": {
+            "answer": {
+              "components": [
+                {
+                  "id": "base",
+                  "material": "aluminum",
+                  "source": "Start with a solid aluminum base 100 mm wide, 80 mm high and 60 mm thick"
+                },
+                {
+                  "id": "lid",
+                  "material": "steel",
+                  "source": "Mount a steel lid 90 mm wide, 70 mm high and 5 mm thick on the top face of the base with a shallow rectangular pocket"
+                },
+                {
+                  "id": "panel",
+                  "material": "brass",
+                  "source": "Mount a brass panel 40 mm wide, 50 mm high and 4 mm thick on the right face of the base with a rectangular through opening"
+                },
+                {
+                  "id": "cover",
+                  "material": "nylon",
+                  "source": "Mount a nylon cover 70 mm wide, 40 mm high and 6 mm thick on the front face of the base with a shallow rectangular pocket"
+                }
+              ],
+              "mounts": [
+                {
+                  "parent_id": "base",
+                  "supported_id": "lid"
+                },
+                {
+                  "parent_id": "base",
+                  "supported_id": "panel"
+                },
+                {
+                  "parent_id": "base",
+                  "supported_id": "cover"
+                }
+              ]
+            }
+          },
+          "submission_id": "14296eb048ef0c2e7383ea460d3e44425a509fe6828652fae9cc4555477e048f:3"
+        },
+        {
+          "action_id": "3d225efc7edf9a990720b1dce84bc551fad246682aa251577b5460afc789b6d1",
+          "model": "qwen-local",
+          "outcome": {
+            "answer": {
+              "dimensions_mm": {
+                "height": 80,
+                "thickness": 60,
+                "width": 100
+              },
+              "material": "aluminum"
+            }
+          },
+          "submission_id": "3d225efc7edf9a990720b1dce84bc551fad246682aa251577b5460afc789b6d1:4"
+        },
+        {
+          "action_id": "68bfd5fe51d446081cb7e92ace628e0c0cb3ffd3d997e6b1883fd96d5b3185ff",
+          "model": "qwen-local",
+          "outcome": {
+            "answer": {
+              "dimensions_mm": {
+                "height": 70,
+                "thickness": 5,
+                "width": 90
+              },
+              "material": "steel"
+            }
+          },
+          "submission_id": "68bfd5fe51d446081cb7e92ace628e0c0cb3ffd3d997e6b1883fd96d5b3185ff:5"
+        },
+        {
+          "action_id": "b9ad850f1ad6eecba05a88d69dcaa3f811950db943750c7ec05b3591b5a09d49",
+          "model": "qwen-local",
+          "outcome": {
+            "answer": {
+              "dimensions_mm": {
+                "height": 50,
+                "thickness": 4,
+                "width": 40
+              },
+              "material": "brass"
+            }
+          },
+          "submission_id": "b9ad850f1ad6eecba05a88d69dcaa3f811950db943750c7ec05b3591b5a09d49:6"
+        },
+        {
+          "action_id": "d14b03617debaf37dad989f47fbff1c788fb97e2d93eaab3bc8166c8f7216abc",
+          "model": "qwen-local",
+          "outcome": {
+            "answer": {
+              "dimensions_mm": {
+                "height": 40,
+                "thickness": 6,
+                "width": 70
+              },
+              "material": "nylon"
+            }
+          },
+          "submission_id": "d14b03617debaf37dad989f47fbff1c788fb97e2d93eaab3bc8166c8f7216abc:7"
+        }
+      ],
+      "brief": "Design a mechanical instrument housing. Start with a solid aluminum base 100 mm wide, 80 mm high and 60 mm thick. Mount a steel lid 90 mm wide, 70 mm high and 5 mm thick on the top face of the base with a shallow rectangular pocket. Mount a brass panel 40 mm wide, 50 mm high and 4 mm thick on the right face of the base with a rectangular through opening. Mount a nylon cover 70 mm wide, 40 mm high and 6 mm thick on the front face of the base with a shallow rectangular pocket. Center each attachment on its face.",
+      "max_attempts": 4,
+      "profile": "c5b508c70ad65111f503e54b9a80be2774fd92d864374c36e8044754760baa5f",
+      "run_id": "15a94e1b-9da7-40ea-a5ff-cb26dfc6a9b4"
+    }
+  },
+  "decomposition": {
+    "components": [
+      {
+        "id": "base",
+        "material": "aluminum",
+        "source": "Start with a solid aluminum base 100 mm wide, 80 mm high and 60 mm thick"
+      },
+      {
+        "id": "lid",
+        "material": "steel",
+        "source": "Mount a steel lid 90 mm wide, 70 mm high and 5 mm thick on the top face of the base with a shallow rectangular pocket"
+      },
+      {
+        "id": "panel",
+        "material": "brass",
+        "source": "Mount a brass panel 40 mm wide, 50 mm high and 4 mm thick on the right face of the base with a rectangular through opening"
+      },
+      {
+        "id": "cover",
+        "material": "nylon",
+        "source": "Mount a nylon cover 70 mm wide, 40 mm high and 6 mm thick on the front face of the base with a shallow rectangular pocket"
+      }
+    ],
+    "mounts": [
+      {
+        "parent_id": "base",
+        "supported_id": "lid"
+      },
+      {
+        "parent_id": "base",
+        "supported_id": "panel"
+      },
+      {
+        "parent_id": "base",
+        "supported_id": "cover"
+      }
+    ]
+  },
+  "format": "forma.generation-turn",
+  "next_action": null,
+  "plan": {
+    "brief": "Design a mechanical instrument housing. Start with a solid aluminum base 100 mm wide, 80 mm high and 60 mm thick. Mount a steel lid 90 mm wide, 70 mm high and 5 mm thick on the top face of the base with a shallow rectangular pocket. Mount a brass panel 40 mm wide, 50 mm high and 4 mm thick on the right face of the base with a rectangular through opening. Mount a nylon cover 70 mm wide, 40 mm high and 6 mm thick on the front face of the base with a shallow rectangular pocket. Center each attachment on its face.",
+    "product_id": "15a94e1b-9da7-40ea-a5ff-cb26dfc6a9b4",
+    "schema_version": "1.0",
+    "scope": {
+      "biological_experiment": false,
+      "domains": [],
+      "electrical_control": false,
+      "fluid_network": false,
+      "mechanical_motion": true,
+      "physical_structure": true,
+      "wiring": false
+    },
+    "tasks": [
+      {
+        "context": {
+          "geometric_requirements": [
+            "Start with a solid aluminum base 100 mm wide, 80 mm high and 60 mm thick",
+            "Mount a steel lid 90 mm wide, 70 mm high and 5 mm thick on the top face of the base with a shallow rectangular pocket",
+            "Mount a brass panel 40 mm wide, 50 mm high and 4 mm thick on the right face of the base with a rectangular through opening",
+            "Mount a nylon cover 70 mm wide, 40 mm high and 6 mm thick on the front face of the base with a shallow rectangular pocket"
+          ],
+          "loads": [
+            "steel lid",
+            "brass panel",
+            "nylon cover"
+          ],
+          "manufacturing_constraints": [
+            "shallow rectangular pocket",
+            "rectangular through opening"
+          ],
+          "scope": "mechanical instrument housing"
+        },
+        "dependencies": [],
+        "domain": "mechanical",
+        "errors": [],
+        "missing_inputs": [],
+        "provider": {
+          "any_scope": [
+            "physical_structure",
+            "mechanical_motion"
+          ],
+          "authoring": false,
+          "availability": "available",
+          "dependencies": [],
+          "discovery": false,
+          "domain": "mechanical",
+          "evaluation": false,
+          "fact_authorities": [
+            "geometry",
+            "dimensions",
+            "material",
+            "placement",
+            "motion"
+          ],
+          "ir_type": "MechanicalIR",
+          "limitations": [
+            "Native authoring uses generate_product with caller-supplied designs; no provider-hosted author or resolver."
+          ],
+          "owner": "OpenForma",
+          "provider_id": "openforma.native",
+          "provider_version": "1.0",
+          "reference_types": [
+            "same_object",
+            "spatial",
+            "hosted_by",
+            "uses_equipment",
+            "thermal_source"
+          ],
+          "required_context": [
+            {
+              "description": "Native mechanical context: scope.",
+              "name": "scope",
+              "required": true
+            },
+            {
+              "description": "Native mechanical context: geometric_requirements.",
+              "name": "geometric_requirements",
+              "required": true
+            },
+            {
+              "description": "Native mechanical context: loads.",
+              "name": "loads",
+              "required": true
+            },
+            {
+              "description": "Native mechanical context: manufacturing_constraints.",
+              "name": "manufacturing_constraints",
+              "required": true
+            }
+          ],
+          "resolution": false,
+          "schemas": [
+            {
+              "schema_id": "openforma.mechanical",
+              "versions": [
+                "1.0"
+              ]
+            }
+          ],
+          "validation": true
+        },
+        "reason": "Designing a mechanical instrument housing involves creating a solid aluminum base, steel lid, brass panel, and nylon cover that are all rigid and stable. The design requires precise alignment and positioning of each component on their respective faces, which involves mechanical motion to ensure stability and functionality.",
+        "required_context": [
+          {
+            "description": "Native mechanical context: scope.",
+            "name": "scope",
+            "required": true
+          },
+          {
+            "description": "Native mechanical context: geometric_requirements.",
+            "name": "geometric_requirements",
+            "required": true
+          },
+          {
+            "description": "Native mechanical context: loads.",
+            "name": "loads",
+            "required": true
+          },
+          {
+            "description": "Native mechanical context: manufacturing_constraints.",
+            "name": "manufacturing_constraints",
+            "required": true
+          }
+        ],
+        "status": "ready",
+        "unresolved_dependencies": []
+      }
+    ]
+  },
+  "registry_sha256": "bafcd4a98919d37084f88912bf681941df4aafe89ed8d4764a43c2bdb2d2de47",
+  "remaining_attempts": 4,
+  "result": {
+    "artifact": {
+      "artifact_id": "15a94e1b-9da7-40ea-a5ff-cb26dfc6a9b4.mechanical",
+      "components": [
+        {
+          "object_id": "base",
+          "part_definition_id": "base.part",
+          "ref_des": "base"
+        },
+        {
+          "object_id": "lid",
+          "part_definition_id": "lid.part",
+          "ref_des": "lid"
+        },
+        {
+          "object_id": "panel",
+          "part_definition_id": "panel.part",
+          "ref_des": "panel"
+        },
+        {
+          "object_id": "cover",
+          "part_definition_id": "cover.part",
+          "ref_des": "cover"
+        }
+      ],
+      "domain": "mechanical",
+      "mechanical": {
+        "enclosure_type": "Unspecified",
+        "manufacturability_rating": "Unverified",
+        "mounting_guidance": "Declared mounting relationships only. Fasteners and fit unverified.",
+        "spatial_relationships": [
+          {
+            "relation": "mounted-on",
+            "source_ref_des": "lid",
+            "target_ref_des": "base"
+          },
+          {
+            "relation": "mounted-on",
+            "source_ref_des": "panel",
+            "target_ref_des": "base"
+          },
+          {
+            "relation": "mounted-on",
+            "source_ref_des": "cover",
+            "target_ref_des": "base"
+          }
+        ]
+      },
+      "parts": [
+        {
+          "dimensions_mm": {
+            "height": 80,
+            "thickness": 60,
+            "width": 100
+          },
+          "material": "aluminum",
+          "part_definition_id": "base.part"
+        },
+        {
+          "dimensions_mm": {
+            "height": 70,
+            "thickness": 5,
+            "width": 90
+          },
+          "material": "steel",
+          "part_definition_id": "lid.part"
+        },
+        {
+          "dimensions_mm": {
+            "height": 50,
+            "thickness": 4,
+            "width": 40
+          },
+          "material": "brass",
+          "part_definition_id": "panel.part"
+        },
+        {
+          "dimensions_mm": {
+            "height": 40,
+            "thickness": 6,
+            "width": 70
+          },
+          "material": "nylon",
+          "part_definition_id": "cover.part"
+        }
+      ],
+      "revision": 1,
+      "schema_version": "1.0"
+    },
+    "evaluation": "unsupported",
+    "sha256": "5cc5aa28e6daf81485207cd3df55be0aaeb9f62f21fff750542a371d86f38e77",
+    "status": "partial",
+    "unresolved": [
+      "Concept only. Physical fit and strength are unverified."
+    ]
+  },
+  "revision": 8,
+  "run_id": "15a94e1b-9da7-40ea-a5ff-cb26dfc6a9b4",
+  "schema_version": "rust-guided-v4",
+  "status": "completed",
+  "submission_template": null,
+  "tasks": [
+    {
+      "accepted_sha256": "d061693d145d8d1a4a333af45776564938da59dc8ae63be0dff17406602c2d36",
+      "action_id": "99ddf3ca1f4641c281fa92860cc579d202d81296fbcf41b968c928f4483249f3",
+      "depends_on": [],
+      "task_id": "select_domains"
+    },
+    {
+      "accepted_sha256": "5a063577efd4d9bf8a8de631ed958e2ce2b154ea37b5faad656e7eae442c3c48",
+      "action_id": "7e344506ac6bd502d12416b41c6b9528f1c06a7728dc1e0bd95f47094989527f",
+      "depends_on": [
+        "select_domains"
+      ],
+      "task_id": "context/mechanical"
+    },
+    {
+      "accepted_sha256": "04c83bebb0f951766d4882e0a61f9bd89ea8ac0ded7fc1d26dc615cd2aad0fb8",
+      "action_id": "14296eb048ef0c2e7383ea460d3e44425a509fe6828652fae9cc4555477e048f",
+      "depends_on": [
+        "context/mechanical"
+      ],
+      "task_id": "decompose/mechanical"
+    },
+    {
+      "accepted_sha256": "fa3d92e10335ce7468b528049180e8c301ecf5613734a1547d6b3736ea89ba12",
+      "action_id": "3d225efc7edf9a990720b1dce84bc551fad246682aa251577b5460afc789b6d1",
+      "depends_on": [
+        "decompose/mechanical"
+      ],
+      "task_id": "component/base"
+    },
+    {
+      "accepted_sha256": "bf2dd0c7650499c58ecf119f3b148142acb0d78f0470926b8e5a00064eea4ad4",
+      "action_id": "68bfd5fe51d446081cb7e92ace628e0c0cb3ffd3d997e6b1883fd96d5b3185ff",
+      "depends_on": [
+        "decompose/mechanical",
+        "component/base"
+      ],
+      "task_id": "component/lid"
+    },
+    {
+      "accepted_sha256": "6578e05e29f96feba8bbf2b088b804a69f4f0948196a7636f963034e4d857e6f",
+      "action_id": "b9ad850f1ad6eecba05a88d69dcaa3f811950db943750c7ec05b3591b5a09d49",
+      "depends_on": [
+        "decompose/mechanical",
+        "component/base"
+      ],
+      "task_id": "component/panel"
+    },
+    {
+      "accepted_sha256": "84edfbd253cccd315a3d82feaac2368cc957079f3de71cc6b244989d7e877019",
+      "action_id": "d14b03617debaf37dad989f47fbff1c788fb97e2d93eaab3bc8166c8f7216abc",
+      "depends_on": [
+        "decompose/mechanical",
+        "component/base"
+      ],
+      "task_id": "component/cover"
+    }
+  ]
+}

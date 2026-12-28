@@ -1,0 +1,74 @@
+{
+  "browser": "143.0.7499.0",
+  "engine": "MuJoCo 4.1.0 WASM",
+  "offline": true,
+  "method": "Two offline Chromium runs on a shared host with software WebGL. Durations are wall time. Memory is the sum of browser process RSS in bytes, including shared pages, sampled about every ten seconds. No leak guarantee.",
+  "longRun": {
+    "followers": 12,
+    "rpmTarget": 60,
+    "render": "Worker with Studio viewport drawn about once per second. Physics advances in 20 ms batches.",
+    "seconds": 605.505,
+    "ticks": 576120,
+    "cycles": 251,
+    "rtf": 0.9514702603611861,
+    "frames": 598,
+    "cycleTicks": 2290,
+    "maxTimeErrorSeconds": 6.711502464895602e-09,
+    "maxHomeErrorDeg": 0.002491622339958058,
+    "homeErrorSpreadDeg": 1.1275702593849246e-17,
+    "largestGapMm": 0,
+    "rssBytes": {
+      "first": 702078976,
+      "last": 543412224,
+      "peak": 702078976,
+      "earlyMedian": 614727680.0,
+      "lastMedian": 541952000.0
+    }
+  },
+  "largeRun": {
+    "followers": 96,
+    "rpmTarget": 600,
+    "render": "Live interface, 1280 x 960, 1x requested speed",
+    "sampleWindowSeconds": 190.47815309099678,
+    "rtf": 0.28769703564807503,
+    "largestGapMm": 0.006895435497606961,
+    "rssBytes": {
+      "first": 744988672,
+      "last": 704831488,
+      "peak": 803401728,
+      "earlyMedian": 741263360.0,
+      "lastMedian": 721524736.0
+    },
+    "pausedAtTick": 58220,
+    "cyclesAtSave": 105,
+    "restoreStateMatched": true,
+    "stoppedAfterResumeAtTick": 63000,
+    "cyclesAtStop": 114,
+    "checkpointSha256": "0cb5fcfa3e011d97ad31b26d7834902d64c6e3651f44f5846e2880c35a1ee806"
+  },
+  "uiCheck": {
+    "savedTick": 13400,
+    "matchedNextTick": 13401,
+    "queuedRPM": 120,
+    "injectedAt": 18041,
+    "faultTick": 18540
+  },
+  "solverCheck": {
+    "savedTicks": [
+      500,
+      1100,
+      1645,
+      2290,
+      4560
+    ],
+    "matchedFurtherTicksPerSave": 1200,
+    "faultInjectionTick": 2290,
+    "rejectedTicks": {
+      "weak": 2653,
+      "missing": 2292,
+      "limited": 6286
+    },
+    "comparison": "Exact equality of Rust progress and the complete integration vector at offsets 1, 20, 120, 820 and 1200 ticks."
+  },
+  "scope": "The long runs used the continuous worker during development. The final offline bundle was checked separately for exact resume, active faults, stop, step and rendering."
+}

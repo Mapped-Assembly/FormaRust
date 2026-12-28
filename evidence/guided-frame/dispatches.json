@@ -1,0 +1,41 @@
+[
+  [
+    {
+      "attempt": 1,
+      "dispatch": "through_window",
+      "task": "feature/base"
+    },
+    {
+      "component": "base",
+      "dispatch": "generate_step"
+    },
+    {
+      "attempt": 1,
+      "dispatch": "through_window",
+      "task": "feature/spacer"
+    }
+  ],
+  [
+    {
+      "attempt": 2,
+      "dispatch": "through_window",
+      "task": "feature/spacer"
+    },
+    {
+      "component": "spacer",
+      "dispatch": "generate_step"
+    }
+  ],
+  [
+    {
+      "attempt": 1,
+      "dispatch": "through_window",
+      "task": "feature/cover"
+    },
+    {
+      "component": "cover",
+      "dispatch": "generate_step"
+    }
+  ],
+  []
+]

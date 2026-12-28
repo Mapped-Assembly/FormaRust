@@ -8,17 +8,21 @@ pub mod execution;
 pub mod factory;
 mod frames;
 pub mod grasp;
+pub mod guided;
 pub mod html;
 pub mod ik;
 pub mod jobs;
 pub mod lifecycle;
+pub mod navigation;
 pub mod observation;
 pub mod oi;
 pub mod physics;
 pub mod planning;
+pub mod portable;
 pub mod production;
 pub mod publication;
 pub mod trajectory;
+pub mod workbench;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 
@@ -212,6 +216,12 @@ pub struct Scene {
     /// This archive is provenance, never a second authority for current transforms.
     pub source_oi: Option<serde_json::Value>,
 }
+
+#[cfg(test)]
+thread_local! {
+    static SCENE_VALIDATIONS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 impl Scene {
     /// Decode and validate a native snapshot. Unknown fields are rejected.
     pub fn from_json(input: &str) -> Result<Self, Error> {
@@ -227,6 +237,8 @@ impl Scene {
     }
     /// Validate identities, references, dimensions, frames and the parent graph.
     pub fn validate(&self) -> Result<(), Error> {
+        #[cfg(test)]
+        SCENE_VALIDATIONS.with(|calls| calls.set(calls.get() + 1));
         if self.schema_version != SCHEMA_VERSION
             && self.schema_version != "0.2.0"
             && self.schema_version != "0.3.0"

@@ -132,11 +132,9 @@ def start_workspace(workspace: Path, bundle: Path, *, port: int = 0, ui_port: in
     for name in ('bin/' + executable('forma-service'), 'ui/index.html'):
         if not (bundle / name).is_file():
             raise ValueError('Incomplete workspace bundle: missing ' + name)
-    # Check the same isolated environment used by the existing authoring bridge.
-    check = subprocess.run([sys.executable, '-I', '-m', 'forma_client.authoring', '--check'],
-                           capture_output=True, text=True, timeout=30)
-    if check.returncode:
-        raise ValueError('Compatible OpenForma/native authoring is unavailable. ' + check.stderr.strip()[-2000:])
+    backend = os.environ.get('FORMA_WORKSPACE_AUTHORING', 'rust')
+    if backend != 'rust':
+        raise ValueError('Only Rust authoring is available in this workspace')
     metadata = workspace / '.forma'
     metadata.mkdir(parents=True, exist_ok=True)
     with (metadata / 'launcher.lock').open('a+') as lock:
@@ -146,6 +144,8 @@ def start_workspace(workspace: Path, bundle: Path, *, port: int = 0, ui_port: in
             existing = workspace_status(workspace)
             if existing['status'] != 'ready':
                 raise RuntimeError('Workspace is already starting or unavailable; inspect its .forma/logs directory')
+            if existing.get('authoring_backend') != backend:
+                raise RuntimeError('Authoring backend differs. Stop the running workspace before switching.')
             print(json.dumps({**existing, 'status': 'already_running'}), flush=True)
             if open_browser:
                 webbrowser.open(existing['url'])
@@ -184,13 +184,15 @@ def start_workspace(workspace: Path, bundle: Path, *, port: int = 0, ui_port: in
                            FORMA_AGENT_EVALUATOR=str(bundle.resolve() / 'agent/evaluate.py'))
             child, messages = processes.start('rust', [str(bundle / 'bin' / executable('forma-service')), 'serve', '--port', str(port),
                 '--data-dir', str(metadata / 'scenes'), '--asset-workspace', str(workspace / 'forma-workspace'),
-                '--openforma-python', sys.executable, '--allow-origin', origin], env)
+                '--allow-origin', origin], env)
             endpoint = processes.message(child, messages)['endpoint']
             processes.healthy(endpoint, '/health')
             client = Client(endpoint, expected_workspace_id=config['service_workspace_id'])
             health = client.health()
             if health['protocol_version'] != '1' or not health['durable']:
                 raise RuntimeError('Incompatible or nonpersistent Rust service')
+            if client.capabilities()['asset_jobs'].get('authoring_backend') != backend:
+                raise RuntimeError('Service did not confirm the requested authoring backend')
             identity = health['identity']
             scene_id = config['scene_id']
             saved = metadata / 'scenes' / (scene_id.encode().hex() + '.json')
@@ -212,7 +214,7 @@ def start_workspace(workspace: Path, bundle: Path, *, port: int = 0, ui_port: in
             processes.healthy(origin, '/')
             info.update(status='ready', endpoint=endpoint, identity=identity, scene_id=scene_id,
                         url=origin + '/',
-                        authoring=True, machine_runtime=None, bundle=str(bundle))
+                        authoring=True, authoring_backend=backend, machine_runtime=None, bundle=str(bundle))
             write_json(metadata / 'services.json', info)
             ready = True
             print(json.dumps(info), flush=True)

@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": 1,
+      "feature": {
+        "kind": "path",
+        "x": 0,
+        "y": 0,
+        "closing": 0,
+        "segments": [
+          {
+            "length": 44,
+            "angle": 0,
+            "sweep": 0
+          },
+          {
+            "length": 32,
+            "angle": 90,
+            "sweep": 0
+          },
+          {
+            "length": 26,
+            "angle": 180,
+            "sweep": 0
+          },
+          {
+            "length": 18,
+            "angle": 270,
+            "sweep": 0
+          },
+          {
+            "length": 18,
+            "angle": 180,
+            "sweep": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": 2,
+      "feature": {
+        "kind": "extrude",
+        "profile": 1,
+        "height": 16
+      }
+    },
+    {
+      "id": 3,
+      "feature": {
+        "kind": "fillet",
+        "body": 2,
+        "corner": 400001,
+        "radius": 4,
+        "end_radius": 2,
+        "axial_radii": [
+          2,
+          3,
+          4,
+          5,
+          3,
+          4
+        ]
+      }
+    }
+  ]
+}

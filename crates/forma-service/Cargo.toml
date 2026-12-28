@@ -21,4 +21,9 @@ sha2 = "0.10"
 uuid = { version = "1.29.3", features = ["v4"] }
 
 [features]
+compat-tests = []
 mujoco = ["dep:base64", "dep:png"]
+
+[[example]]
+name = "cad175_native"
+required-features = ["mujoco"]

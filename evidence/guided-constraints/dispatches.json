@@ -1,0 +1,50 @@
+[
+  [
+    {
+      "attempt": 1,
+      "dispatch": "solve_component",
+      "task": "feature/base"
+    },
+    {
+      "component": "base",
+      "dispatch": "generate_step"
+    },
+    {
+      "attempt": 1,
+      "dispatch": "solve_component",
+      "task": "feature/lid"
+    },
+    {
+      "component": "lid",
+      "dispatch": "generate_step"
+    },
+    {
+      "attempt": 1,
+      "dispatch": "solve_component",
+      "task": "feature/panel"
+    }
+  ],
+  [
+    {
+      "attempt": 2,
+      "dispatch": "solve_component",
+      "task": "feature/panel"
+    },
+    {
+      "component": "panel",
+      "dispatch": "generate_step"
+    }
+  ],
+  [
+    {
+      "attempt": 1,
+      "dispatch": "solve_component",
+      "task": "feature/cover"
+    },
+    {
+      "component": "cover",
+      "dispatch": "generate_step"
+    }
+  ],
+  []
+]

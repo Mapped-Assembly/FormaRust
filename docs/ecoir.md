@@ -110,7 +110,7 @@ To import the original project declaration (requires OpenForma's fluidics packag
 ```python
 from pathlib import Path
 from forma_client import Client
-from forma_client.eco import import_water_study
+from scripts.import_water_study import import_water_study
 
 document, scene = import_water_study(
     Path('/path/to/openai-hackday/spaces/faux-cap/v1/water-loop/scenarios.json'))

@@ -41,7 +41,7 @@ def main() -> None:
         root=Path(directory);wheels=root/'wheels';wheels.mkdir()
         with tarfile.open(archive) as package:
             for item in package.getmembers():
-                if item.name.startswith('forma-demo/wheels/openforma-') and item.name.endswith('.whl'):
+                if item.name.startswith('forma-demo/wheels/forma_rust_client-') and item.name.endswith('.whl'):
                     source=package.extractfile(item)
                     assert source
                     (wheels/Path(item.name).name).write_bytes(source.read())
@@ -49,16 +49,14 @@ def main() -> None:
         python=root/('client/Scripts/python.exe' if os.name=='nt' else 'client/bin/python');cli=root/('client/Scripts/forma.exe' if os.name=='nt' else 'client/bin/forma')
         subprocess.run([str(python),'-m','pip','install','--no-deps',str(next(wheels.glob('*.whl')))],check=True)
         manifest=root/'workspace.json'
+        with archive.open('rb') as stream:
+            archive_digest = hashlib.file_digest(stream, 'sha256').hexdigest()
         manifest.write_text(json.dumps({'schema':1,'protocol':'1','platform':'windows-x86_64' if os.name=='nt' else 'linux-x86_64','python':'3.12',
-            'url':archive.as_uri(),'sha256':hashlib.file_digest(archive.open('rb'),'sha256').hexdigest()}))
+            'url':archive.as_uri(),'sha256':archive_digest}))
         env={**os.environ,'PYTHONPATH':'','FORMA_COMPONENT_CACHE':str(root/'cache'),'PIP_NO_INDEX':'1'}
         workspace=root/'project with spaces'
         base=[str(cli),'--workspace',str(workspace)]
-        # Prove version-specific default selection from the installed wheel.
-        default=subprocess.check_output([str(python),'-c',
-            'from forma_core.components import DEFAULT_MANIFEST; from forma_core._version import __version__; assert "/OpenForma/releases/download/openforma-v"+__version__+"/" in DEFAULT_MANIFEST; print(DEFAULT_MANIFEST)'],
-            cwd=root,env=env,text=True).strip()
-        print('Version-specific manifest:',default)
+        subprocess.run([str(python), '-I', '-m', 'pip', 'check'], check=True, cwd=root, env=env)
         bad=root/'bad.json'
         bad.write_text(json.dumps({**json.loads(manifest.read_text()),'sha256':'0'*64}))
         rejected=subprocess.run([str(cli),'install','--workspace',str(root/'bad-project'),'--manifest',bad.as_uri()],cwd=root,env=env,capture_output=True,text=True,timeout=240)
@@ -76,7 +74,32 @@ def main() -> None:
         agents=[]
         try:
             ready=line(service);assert ready['status']=='ready'
+            assert ready['authoring_backend'] == 'rust', ready
             bundle=Path(ready['bundle'])
+            installed=bundle/('.forma-venv/Scripts/python.exe' if os.name=='nt' else '.forma-venv/bin/python')
+            scripts=Path(__file__).resolve().parent
+            binary=bundle/('bin/forma-service.exe' if os.name=='nt' else 'bin/forma-service')
+            subprocess.run([installed, '-I', scripts/'check-client-wheels.py', archive], cwd=root, env=env, check=True)
+            slide_report = root / 'asset-slide.json'
+            subprocess.run([installed, '-I', '-m', 'unittest', 'discover', '-s', scripts.parent/'tests',
+                            '-p', 'test_native_authoring.py', '-v'], cwd=root, check=True,
+                           env={**env,'FORMA_SERVICE_BIN':str(binary),
+                                'FORMA_ASSET_SLIDE_REPORT':str(slide_report)})
+            evidence = json.loads(slide_report.read_bytes())
+            evidence['archive_sha256'] = archive_digest
+            evidence['service_sha256'] = hashlib.sha256(binary.read_bytes()).hexdigest()
+            evidence['revision'] = os.environ.get('GITHUB_SHA')
+            archive.with_suffix('.asset-slide.json').write_text(
+                json.dumps(evidence, indent=2) + '\n', encoding='utf-8')
+            for version in ('baseline', 'edited'):
+                row = evidence[version]
+                print('PASS reopened asset', row['pin']['asset'], row['step_sha256'],
+                      row['mass_kg'], 'kg', row['samples'][-1], flush=True)
+            slide=bundle/'fixtures/runtime-slide'
+            report=json.loads(subprocess.check_output([binary,'execute',slide/'machine-package.json',slide/'task.json'],
+                                                      cwd=root,env=env,timeout=60))
+            assert report['status']=='completed' and len(report['receipts'])==1,report
+            print('PASS installed plate lifecycle and MuJoCo slide')
             def post(path: str, value: Any) -> Any:
                 with urlopen(Request(ready['endpoint']+path,data=json.dumps(value).encode(),headers={
                     'Content-Type':'application/json','X-Forma-Workspace':ready['identity']['workspace_id'],

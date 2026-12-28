@@ -1,0 +1,87 @@
+// Offline coverage, clipping and physical invariance for the same recipe on two supports.
+import assert from 'node:assert/strict';
+import {readFileSync as read} from 'node:fs';
+import {resolve} from 'node:path';
+const base = resolve(process.argv[2] || 'bindings/browser/pkg');
+const {default:init,CadDocument} = await import('data:text/javascript;base64,'+read(base+'/forma_wasm.js').toString('base64'));
+await init({module_or_path:read(base+'/forma_wasm_bg.wasm')});
+const fixture = path => JSON.parse(read(new URL('../fixtures/'+path+'.json', import.meta.url)));
+const near = (a,b) => assert.ok(Math.abs(a-b)<1e-6, a+' versus '+b);
+const doc = new CadDocument();
+let revision=0;
+function edit(command) {
+  const state=JSON.parse(doc.edit(revision,JSON.stringify(command),false));
+  revision=state.revision;
+  return state;
+}
+const sheet=fixture('surface-recipes/wear');
+const recipe=sheet.nodes[0].finish;
+const [,paint,band,serial]=recipe.layers;
+const sample=(u,v)=>JSON.parse(doc.finish_stack(1,'paint',u,v));
+const map=()=>doc.finish_map(1,'steel',100,60);
+try {
+  paint.coating.wear_mm=0;
+  const cleanScene=edit(sheet).scene;
+  const clean=map();
+  const fresh=sample(0,0.5).channels;
+  near(fresh.metallic,0);
+  paint.coating.wear_mm=6;
+  assert.deepEqual(edit(sheet).scene,cleanScene);
+  const worn=map();
+  assert.deepEqual(map(),worn);
+  const steel=sample(0,0.5).channels;
+  near(steel.metallic,1);
+  assert.ok(steel.roughness<fresh.roughness);
+  assert.notDeepEqual(steel.base_color,fresh.base_color);
+  const mid=sample(0.03,0.5).channels.metallic;
+  recipe.seed++;
+  edit(sheet);
+  assert.notEqual(mid,sample(0.03,0.5).channels.metallic);
+  recipe.seed--;
+  paint.coating.variation=0;
+  edit(sheet);
+  for(const u of [0,0.03,0.06]){
+    const {channels,edge_mm}=sample(u,0.5);
+    near(edge_mm,u*100);
+    near(channels.metallic,1-u/0.06);
+    near(Math.hypot(...channels.normal_ts),1);
+  }
+  paint.coating.variation=0.85;
+  paint.coating.wear_mm=0;
+  assert.deepEqual(edit(sheet).scene,cleanScene);
+  assert.deepEqual(map(),clean);
+  paint.coating.wear_mm=6;
+  band.coating.region_mm[0]=-26;
+  edit(sheet);
+  assert.deepEqual(sample(0.25,0.5).channels.base_color,serial.coating.color);
+  recipe.layers.splice(2,2,serial,band);
+  edit(sheet);
+  assert.deepEqual(sample(0.25,0.5).channels.base_color,band.coating.color);
+  recipe.layers.splice(2,2,band,serial);
+  edit(sheet);
+  assert.throws(()=>sample(0.8,0.8),/clipped/);
+  edit({op:'trim',id:1,loop_id:7,points:[[0.2,0.4],[0.3,0.4],[0.3,0.6],[0.2,0.6]]});
+  assert.throws(()=>sample(0.25,0.5),/clipped/);
+  near(map()[(30*100+25)*9+8],0);
+  near(sample(0.31,0.5).edge_mm,1);
+  near(sample(0.8,0.8).channels.metallic,0);
+  const invalid=structuredClone(sheet);
+  invalid.nodes[0].finish.layers[3].coating.stencil=['01','a'];
+  assert.throws(()=>edit(invalid),/stencil/);
+  assert.throws(()=>doc.finish_map(1,'paint',513,1),/dimensions/);
+  assert.throws(()=>sample(0.25,0.5),/clipped/);
+  const solid=fixture('surface-recipes/materials');
+  for(const l of recipe.layers)l.target='end_cap';
+  solid.nodes[1].finish=recipe;
+  edit(solid);
+  const machine=()=>JSON.parse(doc.machine('inspection'));
+  const baseline=machine();
+  near(JSON.parse(doc.finish_stack(2,'paint',0,0.5)).channels.metallic,1);
+  paint.coating.wear_mm=0;
+  edit(solid);
+  near(JSON.parse(doc.finish_stack(2,'paint',0,0.5)).channels.metallic,0);
+  const restored=machine();
+  assert.equal(baseline['model.xml'],restored['model.xml']);
+  assert.deepEqual(JSON.parse(baseline['cad.json']).parts,JSON.parse(restored['cad.json']).parts);
+  console.log({fresh,steel,mid,mass:JSON.parse(restored['cad.json']).mass_kg});
+} finally {doc.free();}

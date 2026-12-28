@@ -1,0 +1,94 @@
+name: Offline STEP assembly import
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [dev, main]
+    paths:
+      - .github/workflows/step-assemblies.yml
+      - crates/forma-core/examples/sheet_exchange.rs
+      - crates/forma-core/examples/verify_studio_parts.rs
+      - crates/forma-core/src/guided/cad/constraints.rs
+      - crates/forma-core/src/guided/cad/constraints/**
+      - crates/forma-core/src/guided/studio/prompt.rs
+      - crates/forma-core/src/workbench/solver.rs
+      - crates/forma-core/src/workbench/solver/**
+      - fixtures/assembly180/**
+      - scripts/verify-guided-placement.py
+      - crates/forma-core/src/guided/cad/step.rs
+      - crates/forma-core/src/guided/cad/step/**
+      - crates/forma-core/src/workbench/mod.rs
+      - crates/forma-core/src/workbench/kernel/region.rs
+      - crates/forma-core/src/workbench/kernel/read.rs
+      - crates/forma-core/src/workbench/kernel/read/**
+      - crates/forma-core/src/workbench/spline.rs
+      - crates/forma-core/src/workbench/spline/**
+      - crates/forma-wasm/src/lib.rs
+      - fixtures/surface177/occt/**
+      - scripts/verify-clean-step.py
+      - scripts/step_browser.py
+      - bindings/studio/workbench/index.js
+      - bindings/studio/workbench/layout.html
+      - fixtures/step179/**
+      - scripts/verify-kernel.py
+
+permissions:
+  contents: read
+
+jobs:
+  nested:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run the native importer and build standalone Studio before installing the reference kernel
+        run: |
+          if ldconfig -p | grep -E 'lib(TKernel|TKSTEP|TKDESTEP)\.so'; then
+            echo "Unexpected Open CASCADE library on the production runner"
+            exit 1
+          fi
+          cargo test --locked -p forma-core --lib -- step spline assembly180 closed_loop guided::cad::constraints
+          cargo run --locked -p forma-core --example sheet_exchange -- target/step-native
+          cargo install wasm-bindgen-cli --version 0.2.108 --locked
+          FORMA_WORKBENCH=1 bash scripts/build-studio.sh target/studio.html
+      - name: Exercise standalone Studio without CAD packages
+        id: clean
+        run: |
+          python -m venv .clean
+          .clean/bin/python -m pip install playwright==1.62.0
+          .clean/bin/python -m playwright install --with-deps chromium --only-shell
+          .clean/bin/python scripts/verify-clean-step.py target/studio.html target/step-native target/step-clean
+          cat target/step-clean/results.json
+          .clean/bin/python scripts/verify-guided-placement.py target/guided
+          cat target/guided/results.json
+      - name: Run the full kernel regression with the independent comparison reader
+        if: "!cancelled() && steps.clean.outcome != 'skipped'"
+        run: |
+          python -m venv .reference
+          .reference/bin/python -m pip install playwright==1.62.0 cadquery-ocp==7.8.1.1.post1
+          .reference/bin/python scripts/verify-kernel.py target/studio.html target/step179
+          cat target/step179/results.json
+          .reference/bin/python -m pip install mujoco==4.1.0
+          .reference/bin/python scripts/verify-guided-placement.py target/guided --reference
+          .reference/bin/python scripts/html/verify_joint_motion.py target/joints --browser target/step179/results.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: step179
+          path: |
+            target/step-clean/
+            target/guided/*.json
+            target/joints/
+            target/step179/

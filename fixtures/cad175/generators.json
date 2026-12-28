@@ -1,0 +1,28 @@
+{
+  "gears": {
+    "kind":"spur_gear_pair","driver_ref":"GEAR_DRIVER","driven_ref":"GEAR_DRIVEN",
+    "driver_teeth":20,"driven_teeth":40,"module_mm":2,"pressure_angle_deg":20,
+    "face_width_mm":8,"bore_diameter_mm":6,"backlash_mm":0.1,"cycle_seconds":6
+  },
+  "hinge": {
+    "kind":"print_in_place_hinge","fixed_ref":"PIP_FIXED","moving_ref":"PIP_MOVING",
+    "hinge_length_mm":56,"barrel_diameter_mm":10,"pin_diameter_mm":4,"radial_clearance_mm":0.35,
+    "axial_clearance_mm":0.4,"wall_thickness_mm":1.8,"leaf_width_mm":24,"leaf_thickness_mm":3,
+    "travel_deg":110,"stop_thickness_mm":2
+  },
+  "flexure": {
+    "kind":"monolithic_flexure_hinge","fixed_ref":"FLEX_FIXED","moving_ref":"FLEX_MOVING",
+    "flexure_thickness_mm":0.8,"flexure_width_mm":14,"flexure_length_mm":10,
+    "rigid_body_length_mm":24,"rigid_body_width_mm":24,"rigid_body_thickness_mm":4,
+    "bend_direction":"positive_z","nominal_travel_deg":22,"preview_samples":41,
+    "young_mpa":1800,"load_n":1
+  },
+  "hardware": {
+    "kind":"hardware_ir","size_mm":[80,60,30],"wall_mm":2,
+    "component_placements":[
+      {"ref_des":"PCB1","position_mm":[0,0,-12],"size_mm":[60,40,2],"rz_deg":0},
+      {"ref_des":"U1","position_mm":[-12,0,-8],"size_mm":[12,8,6],"rz_deg":30},
+      {"ref_des":"J1","position_mm":[20,0,-6],"size_mm":[10,12,10],"rz_deg":90}
+    ]
+  }
+}

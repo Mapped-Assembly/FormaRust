@@ -1,0 +1,330 @@
+{
+  "brief": "Build a mechanical XYC inspection stage with X and Y slides and a rotary C table. Stack these parts in order from bottom to top. Start with a rounded steel bed 560 mm wide, 420 mm high and 24 mm thick with a 4 by 2 grid of obround through slots. Mount a rounded aluminum X slide 300 mm wide, 400 mm high and 28 mm thick with a 2 by 4 grid of round through holes on the bed. Mount a solid rounded steel Y slide 268 mm wide, 228 mm high and 22 mm thick on the X slide. Mount a circular brass turntable 216 mm wide, 216 mm high and 24 mm thick with a ring of 16 round through holes on the Y slide. Fit a circular nylon inspection tray 182 mm wide, 182 mm high and 16 mm thick with a ring of 12 circular pockets on the turntable. Align every pocket to the inspection point over the bed center.",
+  "assembly_sha256": "a62d2d172df35b408c7100e7d238b35a0d64da1f85a85bbb26149e10e91e425d",
+  "engine": "4.1.0",
+  "mass_kg": 67.89854020587428,
+  "axes": [
+    {
+      "axis_id": "x",
+      "kp": 42946.98327974098,
+      "kv": 1932.6142475883441,
+      "limit": 117.0,
+      "minimum_contact_mm2": 98471.35787982024,
+      "moving_mass_kg": 26.841864549838114,
+      "unit": "mm"
+    },
+    {
+      "axis_id": "y",
+      "kp": 28946.05064670266,
+      "kv": 1302.5722791016199,
+      "limit": 77.0,
+      "minimum_contact_mm2": 56406.216525689604,
+      "moving_mass_kg": 18.091281654189164,
+      "unit": "mm"
+    },
+    {
+      "axis_id": "yaw",
+      "inertia_kg_m2": 0.042402131332115595,
+      "kp": 67.84341013138496,
+      "kv": 3.0529534559123226,
+      "limit": 100.0,
+      "minimum_contact_mm2": 34676.771392176,
+      "unit": "degree"
+    }
+  ],
+  "measured_xy_mm_c_deg": [
+    [
+      -53.58972,
+      -30.940039,
+      30.000038
+    ],
+    [
+      -61.880009,
+      3.3e-05,
+      -30.000064
+    ],
+    [
+      6.3e-05,
+      -61.880063,
+      30.000061
+    ],
+    [
+      -30.940033,
+      -53.589643,
+      -30.000064
+    ],
+    [
+      53.589721,
+      -30.939981,
+      30.000049
+    ],
+    [
+      30.939976,
+      -53.589676,
+      -30.000064
+    ],
+    [
+      53.589669,
+      30.940063,
+      30.000045
+    ],
+    [
+      61.880009,
+      -3.3e-05,
+      -30.000064
+    ],
+    [
+      -6.3e-05,
+      61.880063,
+      30.000061
+    ],
+    [
+      30.940033,
+      53.589643,
+      -30.000064
+    ],
+    [
+      -53.589721,
+      30.939981,
+      30.000049
+    ],
+    [
+      -30.939976,
+      53.589676,
+      -30.000064
+    ],
+    [
+      3.7e-05,
+      -6.3e-05,
+      3.6e-05
+    ]
+  ],
+  "actions": 13,
+  "max_alignment_error_mm": 8.848930780895224e-05,
+  "seconds": 13.092000000001041,
+  "feature_attempts": [
+    {
+      "model": "qwen.gguf",
+      "outcome": {
+        "answer": {
+          "features": [],
+          "mates": {},
+          "profile": {
+            "corner_radius_mm": 42,
+            "slot_length_mm": 92.4,
+            "tool_diameter_mm": 22.5
+          }
+        }
+      },
+      "task": "feature/bed"
+    },
+    {
+      "model": "qwen.gguf",
+      "outcome": {
+        "answer": {
+          "features": [],
+          "mates": {
+            "bed": {
+              "child_face": "bottom",
+              "parent_face": "top"
+            }
+          },
+          "profile": {
+            "corner_radius_mm": 45,
+            "tool_diameter_mm": 20
+          }
+        }
+      },
+      "task": "feature/aluminum_x_slide"
+    },
+    {
+      "model": "qwen.gguf",
+      "outcome": {
+        "answer": {
+          "features": [],
+          "mates": {
+            "aluminum_x_slide": {
+              "child_face": "bottom",
+              "parent_face": "top"
+            }
+          },
+          "profile": {
+            "corner_radius_mm": 22.8
+          }
+        }
+      },
+      "task": "feature/steel_y_slide"
+    },
+    {
+      "model": "qwen.gguf",
+      "outcome": {
+        "answer": {
+          "features": [],
+          "mates": {
+            "steel_y_slide": {
+              "child_face": "bottom",
+              "parent_face": "top"
+            }
+          },
+          "profile": {
+            "diameter_mm": 216,
+            "pitch_radius_mm": 99.36,
+            "tool_diameter_mm": 11
+          }
+        }
+      },
+      "task": "feature/brass_turntable"
+    },
+    {
+      "model": "qwen.gguf",
+      "outcome": "interrupted",
+      "task": "feature/inspection_tray"
+    },
+    {
+      "model": "qwen.gguf",
+      "outcome": {
+        "answer": {
+          "features": [],
+          "mates": {
+            "brass_turntable": {
+              "child_face": "bottom",
+              "parent_face": "top"
+            }
+          },
+          "profile": {
+            "depth_mm": 8,
+            "diameter_mm": 182,
+            "pitch_radius_mm": 61.88,
+            "tool_diameter_mm": 18
+          }
+        }
+      },
+      "task": "feature/inspection_tray"
+    }
+  ],
+  "html_sha256": "31e070ed41d1e602099cdb3d113959e0eae52bca7960bc9a884e04149a9de42c",
+  "wall_seconds": 291.7,
+  "model_sha256": "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db",
+  "chromium": "143.0.7499.0",
+  "offline": true,
+  "external_requests": [],
+  "interrupted": true,
+  "reloaded_without_model": true,
+  "model": "Qwen2.5-0.5B-Instruct-Q4_K_M.gguf",
+  "native_service": false,
+  "model_server": false,
+  "prior_parts_unchanged": 4,
+  "step_validation": {
+    "ocp": "7.8.1.1",
+    "files": [
+      {
+        "file": "assembly.step",
+        "sha256": "a62d2d172df35b408c7100e7d238b35a0d64da1f85a85bbb26149e10e91e425d",
+        "cylindrical_faces": 196,
+        "solids": [
+          {
+            "id": "bed",
+            "closed": true,
+            "volume_mm3": 5230149.7651001485
+          },
+          {
+            "id": "aluminum_x_slide",
+            "closed": true,
+            "volume_mm3": 3240956.628018136
+          },
+          {
+            "id": "steel_y_slide",
+            "closed": true,
+            "volume_mm3": 1334470.8415509262
+          },
+          {
+            "id": "brass_turntable",
+            "closed": true,
+            "volume_mm3": 842952.1408112134
+          },
+          {
+            "id": "inspection_tray",
+            "closed": true,
+            "volume_mm3": 391819.4357557192
+          }
+        ],
+        "validated": true
+      },
+      {
+        "file": "001-bed.step",
+        "sha256": "52c52c912e417fb1bf5e2bb1eb6809a69b4ab1dd2731804ff09f6772ca068b83",
+        "cylindrical_faces": 36,
+        "solids": [
+          {
+            "id": "bed",
+            "closed": true,
+            "volume_mm3": 5230149.7651001485
+          }
+        ],
+        "validated": true
+      },
+      {
+        "file": "002-aluminum_x_slide.step",
+        "sha256": "3cbe676b10048d632d4751c3304b0917214acfd8b271516248abd4c0ff64e6c2",
+        "cylindrical_faces": 36,
+        "solids": [
+          {
+            "id": "aluminum_x_slide",
+            "closed": true,
+            "volume_mm3": 3240956.628018136
+          }
+        ],
+        "validated": true
+      },
+      {
+        "file": "003-steel_y_slide.step",
+        "sha256": "239f7a6e97863742cc98837d55420edc75267191bdedd4f5c3385e15f3291228",
+        "cylindrical_faces": 4,
+        "solids": [
+          {
+            "id": "steel_y_slide",
+            "closed": true,
+            "volume_mm3": 1334470.8415509262
+          }
+        ],
+        "validated": true
+      },
+      {
+        "file": "004-brass_turntable.step",
+        "sha256": "93292b277041dc8f5b039af3a448b5d9a2a7715b76c062132e4597b0f1b4ff95",
+        "cylindrical_faces": 68,
+        "solids": [
+          {
+            "id": "brass_turntable",
+            "closed": true,
+            "volume_mm3": 842952.1408112134
+          }
+        ],
+        "validated": true
+      },
+      {
+        "file": "005-inspection_tray.step",
+        "sha256": "1b60b52132826a164fe3fc05f79018ad49228ba411ce4df01ee5de826f400188",
+        "cylindrical_faces": 52,
+        "solids": [
+          {
+            "id": "inspection_tray",
+            "closed": true,
+            "volume_mm3": 391819.4357557192
+          }
+        ],
+        "validated": true
+      }
+    ]
+  },
+  "standalone_reopen": {
+    "html_sha256": "956f4e9d013dcd7f27399254ea2c60c0bd07cee599d0059c215b978e884ebaed",
+    "offline": true,
+    "external_requests": [],
+    "actions": 13,
+    "max_alignment_error_mm": 8.848930780895224e-05,
+    "model_loaded": false,
+    "chromium": "143.0.7499.0",
+    "simulation_json_identical": true
+  }
+}

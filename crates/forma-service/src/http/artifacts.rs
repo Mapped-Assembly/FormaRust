@@ -33,7 +33,7 @@ fn read(root: &Path, relative: &str, limit: u64) -> Result<Vec<u8>, Error> {
     Ok(bytes)
 }
 pub(crate) fn verify(root: &Path, result: &AssetResult) -> Result<AssetReference, Error> {
-    verify_read(root, result, None).map(|(asset, _)| asset)
+    verify_read(root, result, |_, _| {}).map(|(asset, _)| asset)
 }
 /// Return the exact bytes verified against the manifest, never a second unchecked read.
 pub(super) fn read_artifact(
@@ -42,20 +42,27 @@ pub(super) fn read_artifact(
     kind: &str,
 ) -> Result<Vec<u8>, Error> {
     let name = match kind {
+        "tree" => "model.tree.json",
+        "step" => "model.step",
         "preview" => "model.stl",
         "specification" => "specification.json",
         _ => return Err(invalid("Unsupported artifact kind")),
     };
-    verify_read(root, result, Some(name))?
-        .1
-        .ok_or_else(|| invalid("Artifact unavailable"))
+    let mut output = None;
+    verify_read(root, result, |path, bytes| {
+        if path == name {
+            output = Some(bytes);
+        }
+    })?;
+    output.ok_or_else(|| invalid("Artifact unavailable"))
 }
-fn verify_read(
+
+/// Only use captured bytes after the entire inventory and metadata have passed.
+pub(crate) fn verify_read(
     root: &Path,
     result: &AssetResult,
-    requested: Option<&str>,
-) -> Result<(AssetReference, Option<Vec<u8>>), Error> {
-    let mut output = None;
+    mut capture: impl FnMut(&str, Vec<u8>),
+) -> Result<(AssetReference, Value), Error> {
     let id = &result.asset.asset_id;
     if id.is_empty()
         || !id
@@ -73,7 +80,8 @@ fn verify_read(
         return Err(invalid("Manifest digest mismatch"));
     }
     let manifest: Value = serde_json::from_slice(&bytes).map_err(|e| invalid(&e.to_string()))?;
-    if manifest["schema_id"] != "forma.authored-asset/1"
+    let native = manifest["schema_id"] == super::native::SCHEMA;
+    if (!native && manifest["schema_id"] != "forma.authored-asset/1")
         || manifest["asset"] != serde_json::to_value(&result.asset).unwrap()
         || manifest["coordinates"]
             != serde_json::json!({"units":"mm","up_axis":"Z","handedness":"right"})
@@ -94,17 +102,27 @@ fn verify_read(
     let files = manifest["files"]
         .as_array()
         .ok_or_else(|| invalid("Missing file inventory"))?;
-    let required = [
-        "specification.json",
-        "model.py",
-        "model.step",
-        "model.stl",
-        "model.tree.json",
-    ];
+    let required: &[&str] = if native {
+        super::native::validate_metadata(&manifest, result).map_err(|e| invalid(&e.to_string()))?;
+        &[
+            "specification.json",
+            "model.step",
+            "model.stl",
+            "model.tree.json",
+        ]
+    } else {
+        &[
+            "specification.json",
+            "model.py",
+            "model.step",
+            "model.stl",
+            "model.tree.json",
+        ]
+    };
     if files.len() != required.len() {
         return Err(invalid("Unexpected artifact inventory"));
     }
-    for name in required {
+    for &name in required {
         let matches: Vec<_> = files.iter().filter(|f| f["path"] == name).collect();
         if matches.len() != 1 {
             return Err(invalid("Missing or repeated artifact"));
@@ -137,9 +155,7 @@ fn verify_read(
                 }
             }
         }
-        if requested == Some(name) {
-            output = Some(data);
-        }
+        capture(name, data);
     }
     let dimensions: [f64; 3] = serde_json::from_value(geometry["dimensions_xyz_mm"].clone())
         .map_err(|_| invalid("Missing dimensions"))?;
@@ -171,6 +187,6 @@ fn verify_read(
                 dimensions[1] / 1000.0,
             ],
         },
-        output,
+        manifest,
     ))
 }

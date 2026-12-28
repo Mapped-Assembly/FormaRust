@@ -1,0 +1,42 @@
+[
+  {
+    "case": "blade",
+    "surface_samples": 1089,
+    "edge_samples": 264,
+    "max_position_mm": 1.467511591522657e-14,
+    "max_normal_difference": 2.8785114215094193e-11,
+    "max_edge_mm": 1.145853433319398e-13,
+    "max_trim_residual": 2.4424906541753444e-15,
+    "valid": true
+  },
+  {
+    "case": "loft",
+    "surface_samples": 1089,
+    "edge_samples": 330,
+    "max_position_mm": 0.0,
+    "max_normal_difference": 9.300682334250144e-12,
+    "max_edge_mm": 5.0242958677880805e-15,
+    "max_trim_residual": 0.0,
+    "valid": true
+  },
+  {
+    "case": "sleeve",
+    "surface_samples": 1089,
+    "edge_samples": 264,
+    "max_position_mm": 1.5744825799789052e-14,
+    "max_normal_difference": 2.547414037848155e-10,
+    "max_edge_mm": 2.3326345583232643e-14,
+    "max_trim_residual": 2.220446049250313e-16,
+    "valid": true
+  },
+  {
+    "case": "torus",
+    "surface_samples": 1089,
+    "edge_samples": 132,
+    "max_position_mm": 1.1546319456101628e-14,
+    "max_normal_difference": 1.7710102151170892e-10,
+    "max_edge_mm": 7.53644380168212e-15,
+    "max_trim_residual": 0.0,
+    "valid": true
+  }
+]

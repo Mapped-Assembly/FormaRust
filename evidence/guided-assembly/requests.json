@@ -1,0 +1,53 @@
+[
+  {
+    "task": "select_domains",
+    "action_id": "2f2b5233c1ed999a6bda8c2ad13dcdd9c6bb2cb045f5d4a1b3996ade3030e74a",
+    "submission": "2f2b5233c1ed999a6bda8c2ad13dcdd9c6bb2cb045f5d4a1b3996ade3030e74a:0",
+    "feedback": [],
+    "remaining": 1,
+    "raw_content": "{\n  \"reasons\": [\n    {\n      \"domain\": \"mechanical\",\n      \"reason\": \"Design only the physical structure of this passive mechanical assembly\"\n    }\n  ],\n  \"scope\": {\n    \"biological_experiment\": false,\n    \"chemical\": false,\n    \"electrical_control\": false,\n    \"fluid_network\": false,\n    \"human\": false,\n    \"mechanical_motion\": false,\n    \"physical_structure\": true,\n    \"process\": false,\n    \"space\": false,\n    \"thermal\": false,\n    \"wiring\": false\n  }\n}"
+  },
+  {
+    "task": "context/mechanical",
+    "action_id": "ba3b15187d06658532a0bf504a91c258de05ee3ca0ed1df7a669613ae7002c81",
+    "submission": "ba3b15187d06658532a0bf504a91c258de05ee3ca0ed1df7a669613ae7002c81:1",
+    "feedback": [],
+    "remaining": 1,
+    "raw_content": "{\n  \"context\": {\n    \"geometric_requirements\": [\"100 mm\", \"80 mm\", \"8 mm\"],\n    \"loads\": [\"unknown\"],\n    \"manufacturing_constraints\": [\"unknown\"],\n    \"scope\": \"design the physical structure\"\n  }\n}"
+  },
+  {
+    "task": "component/base",
+    "action_id": "a6a43257e404d97aaa60b4aa917f715c2a40b700cfd1420ee758ea528814ab8a",
+    "submission": "a6a43257e404d97aaa60b4aa917f715c2a40b700cfd1420ee758ea528814ab8a:2",
+    "feedback": [],
+    "remaining": 1,
+    "raw_content": "{\n  \"dimensions_mm\": {\n    \"height\": 80,\n    \"thickness\": 8,\n    \"width\": 100\n  },\n  \"material\": \"steel\"\n}"
+  },
+  {
+    "task": "component/spacer",
+    "action_id": "19d5ffdef8e5626cba86268a3163fd4921fc3addd57ba8885675f5672db028ac",
+    "submission": "19d5ffdef8e5626cba86268a3163fd4921fc3addd57ba8885675f5672db028ac:3",
+    "feedback": [],
+    "remaining": 1,
+    "raw_content": "{\n  \"dimensions_mm\": {\n    \"height\": 40,\n    \"thickness\": 12,\n    \"width\": 60\n  },\n  \"material\": \"aluminum\"\n}",
+    "fault": "Injected 999 mm thickness"
+  },
+  {
+    "task": "component/spacer",
+    "action_id": "19d5ffdef8e5626cba86268a3163fd4921fc3addd57ba8885675f5672db028ac",
+    "submission": "19d5ffdef8e5626cba86268a3163fd4921fc3addd57ba8885675f5672db028ac:4",
+    "feedback": [
+      "spacer needs thickness of 12 mm"
+    ],
+    "remaining": 0,
+    "raw_content": "{\n  \"dimensions_mm\": {\n    \"height\": 40,\n    \"thickness\": 12,\n    \"width\": 60\n  },\n  \"material\": \"aluminum\"\n}"
+  },
+  {
+    "task": "component/cap",
+    "action_id": "5d5a045dde209bbecea0722c84f240488df9cb30f6ee35d2d92077d634b9b0a6",
+    "submission": "5d5a045dde209bbecea0722c84f240488df9cb30f6ee35d2d92077d634b9b0a6:5",
+    "feedback": [],
+    "remaining": 1,
+    "raw_content": "{\n  \"dimensions_mm\": {\n    \"height\": 30,\n    \"thickness\": 4,\n    \"width\": 50\n  },\n  \"material\": \"brass\"\n}"
+  }
+]

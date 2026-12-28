@@ -1,4 +1,10 @@
 //! Native MuJoCo ABI binding. All task decisions use forma-core::execution.
+pub mod asset_slide;
+pub mod cad_machine;
+mod checkpoint;
+mod portable;
+pub use portable::job;
+pub mod navigation;
 mod rolling;
 pub use rolling::rolling;
 mod supply;
@@ -44,9 +50,13 @@ struct Engine {
     data: *mut mjData,
     bindings: Vec<Binding>,
     initial: Vec<f64>,
+    // Only rolling path prediction retains a workspace across calls.
+    rolling_scratch: std::cell::Cell<Option<Scratch>>,
 }
 impl Drop for Engine {
     fn drop(&mut self) {
+        // Free the cached data while its model is still alive.
+        drop(self.rolling_scratch.take());
         unsafe {
             if !self.data.is_null() {
                 mj_deleteData(self.data);
@@ -85,11 +95,42 @@ impl Drop for Vfs {
     }
 }
 impl Engine {
-    /// Load only hash-pinned input through the core's shared MJCF resolver.
-    fn new(root: &Path, config: &Value) -> Result<Self, Error> {
+    /// Own the compiled model and its data independently of the input buffers.
+    fn from_vfs(vfs: &Vfs) -> Result<Self, Error> {
         if unsafe { mj_version() } != mjVERSION_HEADER as i32 {
             return Err(err("Native binding requires MuJoCo 4.1.0 ABI"));
         }
+        let mut message = [0i8; 2048];
+        let filename = CString::new("model.xml").unwrap();
+        let model = unsafe {
+            mj_loadXML(
+                filename.as_ptr(),
+                &vfs.0,
+                message.as_mut_ptr(),
+                message.len() as i32,
+            )
+        };
+        if model.is_null() {
+            return Err(err(
+                unsafe { CStr::from_ptr(message.as_ptr()) }.to_string_lossy()
+            ));
+        }
+        let mut engine = Self {
+            model,
+            data: ptr::null_mut(),
+            bindings: vec![],
+            initial: vec![],
+            rolling_scratch: Default::default(),
+        };
+        engine.data = unsafe { mj_makeData(model) };
+        if engine.data.is_null() {
+            return Err(err("Could not allocate simulation data"));
+        }
+        Ok(engine)
+    }
+
+    /// Load only hash-pinned input through the core's shared MJCF resolver.
+    fn new(root: &Path, config: &Value) -> Result<Self, Error> {
         let root = root.canonicalize().map_err(err)?;
         let mut files = BTreeMap::new();
         let mut total = 0;
@@ -131,31 +172,7 @@ impl Engine {
         for (name, source) in &prepared.assets {
             vfs.add(name, &files[source])?;
         }
-        let mut message = [0i8; 2048];
-        let filename = CString::new("model.xml").unwrap();
-        let model = unsafe {
-            mj_loadXML(
-                filename.as_ptr(),
-                &vfs.0,
-                message.as_mut_ptr(),
-                message.len() as i32,
-            )
-        };
-        if model.is_null() {
-            return Err(err(
-                unsafe { CStr::from_ptr(message.as_ptr()) }.to_string_lossy()
-            ));
-        }
-        let mut engine = Self {
-            model,
-            data: ptr::null_mut(),
-            bindings: vec![],
-            initial: vec![],
-        };
-        engine.data = unsafe { mj_makeData(model) };
-        if engine.data.is_null() {
-            return Err(err("Could not allocate simulation data"));
-        }
+        let mut engine = Self::from_vfs(&vfs)?;
         let metadata = engine.metadata();
         engine.bindings = physics::bind(config, &metadata)?;
         unsafe {
@@ -538,18 +555,43 @@ fn grasp_feasibility(
 
 impl Engine {
     fn preview_copy(&self) -> Result<PreviewEngine<'_>, Error> {
-        let data = unsafe { mj_makeData(self.model) };
-        if data.is_null() {
-            return Err(err("Cannot allocate preview scratch state"));
-        }
-        // Preserve integration state including velocities, controls and solver warm start.
-        unsafe {
-            mj_copyData(data, self.model, self.data);
+        self.refresh_preview(None)
+    }
+
+    fn refresh_preview(&self, spare: Option<Scratch>) -> Result<PreviewEngine<'_>, Error> {
+        let scratch = match spare {
+            Some(data) => data,
+            None => {
+                let data = unsafe { mj_makeData(self.model) };
+                if data.is_null() {
+                    return Err(err("Cannot allocate preview scratch state"));
+                }
+                Scratch(data)
+            }
+        };
+        // Copy on every checkout, including controls, velocities and solver warm start.
+        // The spare comes only from this engine and is exclusively owned here.
+        if unsafe { mj_copyData(scratch.0, self.model, self.data) }.is_null() {
+            return Err(err("Cannot refresh preview scratch state"));
         }
         Ok(PreviewEngine {
             engine: self,
-            scratch: Scratch(data),
+            scratch,
         })
+    }
+
+    fn with_rolling_preview(
+        &self,
+        run: impl FnOnce(&mut PreviewEngine<'_>) -> Result<Feedback, Error>,
+    ) -> Result<Feedback, Error> {
+        // Take ownership before calling out. A nested preview must obtain its
+        // own data. Errors and unwinding drop the checked-out scratch normally.
+        let mut preview = self.refresh_preview(self.rolling_scratch.take())?;
+        let feedback = run(&mut preview)?;
+        if feedback.fault.is_none() {
+            self.rolling_scratch.set(Some(preview.scratch));
+        }
+        Ok(feedback)
     }
 
     fn step_data(&self, data: *mut mjData, controls: &BTreeMap<String, f64>) -> Feedback {
@@ -582,6 +624,18 @@ impl Physics for PreviewEngine<'_> {
 }
 /// Execute a saved package with the exact task engine exported through WASM.
 pub fn execute(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
+    let (args, pause) = match args {
+        [package, task, flag, number] if flag == "--pause-in-action" => {
+            let root = Path::new(package).parent().ok_or("Missing project")?;
+            if root.join("machine-package.json") != Path::new(package)
+                || root.join("task.json") != Path::new(task)
+            {
+                return Err("Use machine-package.json and task.json in the same project".into());
+            }
+            (&args[..2], Some(number.parse::<usize>()?))
+        }
+        _ => (args, None),
+    };
     // A controlled interruption uses the same terminal path as an operator cancel.
     let (args, cancel_ms) = match args {
         [rest @ .., flag, value] if flag == "--cancel-after-ms" => {
@@ -609,11 +663,14 @@ pub fn execute(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     let mut engine = Engine::new(root, &config)?;
     let dt = unsafe { (*engine.model).opt.timestep };
     let mut execution = Execution::new(&package, &task, &config, dt, engine.feedback())?;
+    if let Some(number) = pause {
+        return checkpoint::capture(root, &config, execution, &mut engine, number);
+    }
     execution.start()?;
     let start = std::time::Instant::now();
     let mut failure = None;
     let mut elapsed_ms = 0_u64;
-    while execution.snapshot()["status"] == "running" {
+    while execution.is_running() {
         if cancel_ms.map(u64::from) == Some(elapsed_ms) {
             execution.cancel();
             break;
@@ -743,15 +800,13 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
             match command["op"].as_str() {
                 Some("tooling") => {
                     let tools = registry.as_mut().ok_or("No host verification")?;
-                    request.identity.runtime_revision = execution.snapshot()["runtime_revision"]
-                        .as_u64()
-                        .ok_or("Missing revision")?;
+                    request.identity.runtime_revision =
+                        execution.runtime_revision().ok_or("Missing revision")?;
                     tools.handle(&command, &request.project_execution(&config, &execution)?)
                 }
                 Some("observe") => {
-                    let snapshot = execution.snapshot();
-                    request.identity.runtime_revision = snapshot["runtime_revision"]
-                        .as_u64()
+                    request.identity.runtime_revision = execution
+                        .runtime_revision()
                         .ok_or("Missing runtime revision")?;
                     let observation = request.project_execution(&config, &execution)?;
                     let mut capabilities = execution.interactive_capabilities()?;
@@ -768,10 +823,9 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                     if !vision {
                         return Err("Vision disabled by host".into());
                     }
-                    let snapshot = execution.snapshot();
                     if command["epoch"] != request.identity.epoch
                         || command["expected_revision"].as_u64().is_none()
-                        || command["expected_revision"] != snapshot["runtime_revision"]
+                        || command["expected_revision"].as_u64() != execution.runtime_revision()
                     {
                         return Err("Stale camera request".into());
                     }
@@ -781,7 +835,7 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                         command["view"].as_str().ok_or("Camera view required")?,
                     )?;
                     result["epoch"] = json!(request.identity.epoch);
-                    result["runtime_revision"] = snapshot["runtime_revision"].clone();
+                    result["runtime_revision"] = json!(execution.runtime_revision());
                     Ok(result)
                 }
                 Some("capabilities") => Ok(execution.interactive_capabilities()?),
@@ -801,9 +855,8 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                         &mut engine,
                         |state| {
                             if command["record_observations"] == true {
-                                sample.identity.runtime_revision = state.snapshot()
-                                    ["runtime_revision"]
-                                    .as_u64()
+                                sample.identity.runtime_revision = state
+                                    .runtime_revision()
                                     .ok_or_else(|| err("Missing revision"))?;
                                 recorded.push(sample.project_execution(&config, state)?);
                             }
@@ -816,9 +869,8 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                     Ok(result)
                 }
                 Some("wait") => {
-                    let snapshot = execution.snapshot();
-                    if command["epoch"] != snapshot["epoch"]
-                        || command["expected_revision"] != snapshot["runtime_revision"]
+                    if command["epoch"].as_str() != execution.runtime_epoch()
+                        || command["expected_revision"].as_u64() != execution.runtime_revision()
                     {
                         return Err("Stale wait request".into());
                     }
@@ -840,10 +892,8 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                         while remaining > 0 {
                             let count = remaining.min(batch);
                             execution.wait(count as f64 * dt, &mut engine)?;
-                            request.identity.runtime_revision = execution.snapshot()
-                                ["runtime_revision"]
-                                .as_u64()
-                                .ok_or("Missing revision")?;
+                            request.identity.runtime_revision =
+                                execution.runtime_revision().ok_or("Missing revision")?;
                             recorded_observations
                                 .push(request.project_execution(&config, &execution)?);
                             remaining -= count;
@@ -851,9 +901,8 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                     } else {
                         execution.wait(seconds, &mut engine)?;
                     }
-                    request.identity.runtime_revision = execution.snapshot()["runtime_revision"]
-                        .as_u64()
-                        .ok_or("Missing revision")?;
+                    request.identity.runtime_revision =
+                        execution.runtime_revision().ok_or("Missing revision")?;
                     let mut result = json!({
                         "observation": request.project_execution(&config, &execution)?,
                         "controls_maintained": true
@@ -920,8 +969,7 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                 }
                 Some("check_reachability") => {
                     execution.observation_feedback()?;
-                    let snapshot = execution.snapshot();
-                    if snapshot["status"] != "waiting_for_action" {
+                    if execution.status() != "waiting_for_action" {
                         return Err("Runtime not idle".into());
                     }
                     let position: [f64; 3] =
@@ -929,7 +977,7 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                     let tool_z: Option<[f64; 3]> =
                         serde_json::from_value(command["tool_z_scene"].clone())?;
                     let mut result = solve_cartesian(&engine, &config, &request, position, tool_z)?;
-                    result["runtime_revision"] = snapshot["runtime_revision"].clone();
+                    result["runtime_revision"] = json!(execution.runtime_revision());
                     Ok(result)
                 }
                 Some("dispatch")
@@ -950,14 +998,10 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                             }
                             action = resolved.clone();
                         } else {
-                            let snapshot = execution.snapshot();
-                            if snapshot["status"] != "waiting_for_action"
-                                || snapshot["runtime_revision"].as_u64()
-                                    != Some(action.expected_revision)
-                                || snapshot["epoch"].as_str() != Some(action.epoch.as_str())
-                                || snapshot["requests"].as_array().is_some_and(|a| {
-                                    a.iter().any(|r| r["request_id"] == action.request_id)
-                                })
+                            if execution.status() != "waiting_for_action"
+                                || execution.runtime_revision() != Some(action.expected_revision)
+                                || execution.runtime_epoch() != Some(action.epoch.as_str())
+                                || execution.request_receipt(&action.request_id).is_some()
                             {
                                 return Err("Stale, busy, or reused Cartesian request".into());
                             }
@@ -1022,12 +1066,7 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                                 a["action_id"] == action.action_id && a["handler"] == "grip"
                             })
                         });
-                        let duplicate =
-                            execution.snapshot()["requests"]
-                                .as_array()
-                                .is_some_and(|rows| {
-                                    rows.iter().any(|r| r["request_id"] == action.request_id)
-                                });
+                        let duplicate = execution.request_receipt(&action.request_id).is_some();
                         // dispatch_gripper validates exact idempotent retries and rejects ID collisions.
                         if is_grip && !duplicate {
                             let mut scratch = engine.preview_copy()?;
@@ -1059,15 +1098,14 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                     // A duplicate receipt must never trigger another action.
                     let mut recorded_observations = Vec::new();
                     if receipt["status"] == "accepted" {
-                        while execution.snapshot()["status"] == "running" {
+                        while execution.is_running() {
                             if execution.advance(0.02, &mut engine).is_err() {
                                 break;
                             }
                             if command["record_observations"] == true {
                                 let mut sample_request = request.clone();
-                                sample_request.identity.runtime_revision = execution.snapshot()
-                                    ["runtime_revision"]
-                                    .as_u64()
+                                sample_request.identity.runtime_revision = execution
+                                    .runtime_revision()
                                     .ok_or("Missing sample revision")?;
                                 recorded_observations.push(
                                     sample_request
@@ -1174,19 +1212,17 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                 }
                 Some("cancel") => {
                     execution.cancel();
-                    Ok(json!({"status":execution.snapshot()["status"]}))
+                    Ok(json!({"status":execution.status()}))
                 }
                 _ => Err("Unknown interactive operation".into()),
             }
         })();
         if let Some(tools) = registry.as_mut().filter(|t| t.active()) {
             let mut sample = request.clone();
-            let current = execution.snapshot()["runtime_revision"]
-                .as_u64()
-                .and_then(|revision| {
-                    sample.identity.runtime_revision = revision;
-                    sample.project_execution(&config, &execution).ok()
-                });
+            let current = execution.runtime_revision().and_then(|revision| {
+                sample.identity.runtime_revision = revision;
+                sample.project_execution(&config, &execution).ok()
+            });
             tools.inspect(current.as_ref());
         }
         let envelope = match response {

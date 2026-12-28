@@ -1,0 +1,29 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FormaRust · Surface bench</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#11191e;color:#f1f5ef;font:15px system-ui}main{max-width:1160px;margin:auto;padding:3vw}
+header,nav,section,footer{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+header{justify-content:space-between;border-bottom:1px solid #3c474b;padding-bottom:16px}
+b,output,summary{color:#98ebc2;font:600 13px monospace}h1{font-size:clamp(28px,4vw,48px);letter-spacing:-.045em;margin:20px 0}
+select,button{background:#223039;color:inherit;font:inherit;border:1px solid #44555d;border-radius:7px;padding:10px}
+button,input,select,summary{cursor:pointer}button:disabled{opacity:.4}#step{background:#97edc4;color:#112c29}
+section{display:grid;grid-template-columns:1fr 1fr;margin:20px 0}figure{margin:0;overflow:hidden;border-radius:12px;background:#1c2931}
+figcaption{padding:15px;font-weight:600}canvas{display:block;width:100%}small,p,details{color:#bfccd2;line-height:1.55}
+#stats{font:14px monospace;color:#a3edce}input{accent-color:#96eac2;vertical-align:middle}
+@media(max-width:620px){section{grid-template-columns:1fr}main{padding:16px}}
+</style><main>
+<header><strong>FormaRust &nbsp; / &nbsp; Materials</strong><b id="status">Starting Rust…</b></header>
+<h1>Surface bench</h1>
+<nav><select id="part" aria-label="Part"></select><select id="edit" aria-label="Dimensions"><option value="0">Original</option><option value="1">Edited</option></select>
+<select id="level" aria-label="Detail"><option value="0">Coarse</option><option value="1" selected>Fine</option></select>
+<label>Light <input id="light" type="range" min="0" max="90" value="0"> <output id="az">0°</output></label>
+<button id="play">Sweep light</button></nav>
+<section><figure><figcaption>01 &nbsp; Bare stock</figcaption><canvas width="1024" height="768" id="bare"></canvas></figure>
+<figure><figcaption>02 &nbsp; Finished</figcaption><canvas width="1024" height="768" id="partView"></canvas></figure></section>
+<div id="stats"></div><p id="scope"></p>
+<footer><button id="step">Save STEP</button><button id="glb">Save GLB</button><button id="save">Save case</button><button id="open">Reopen case</button><input type="file" hidden id="file" accept=".json"><button id="xml">Collision XML</button></footer>
+<p>STEP carries the modeled geometry. Save the case to keep the recipe and physical operations together. Reopen accepts saved benchmark cases.</p>
+<p>Shop uses the grip section in <cite>Machine Shop Practice</cite> (Pennsylvania, 1973), ED128624, pp. 147–148. The five grooves use a regular spacing assumption. Edited adds 0.5 mm of depth.</p>
+<details><summary>Rejected edits</summary><p id="diagnostic"></p></details></main>
+<script type="text/plain" id="binary">@@WASM@@</script><script type="text/plain" id="worker">@@WORKER@@</script>
+<script type="application/json" id="suite">@@SUITE@@</script><script>@@APP@@</script></html>

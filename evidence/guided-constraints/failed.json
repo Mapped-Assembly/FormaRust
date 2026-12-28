@@ -1,0 +1,305 @@
+{
+  "accepted": [
+    {
+      "component": {
+        "assumptions": null,
+        "dimensions_mm": [
+          100.0,
+          80.0,
+          60.0
+        ],
+        "id": "base",
+        "material": "aluminum",
+        "supports": []
+      },
+      "contact_area_mm2": {},
+      "features": [],
+      "mates": {},
+      "pose": {
+        "axes": [
+          [
+            1.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            1.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "origin_mm": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "requires_review": true,
+      "volume_mm3": 480000.0
+    },
+    {
+      "component": {
+        "assumptions": null,
+        "dimensions_mm": [
+          90.0,
+          70.0,
+          5.0
+        ],
+        "id": "lid",
+        "material": "steel",
+        "supports": [
+          "base"
+        ]
+      },
+      "contact_area_mm2": {
+        "base": 6300.0
+      },
+      "features": [
+        {
+          "depth_mm": 1.25,
+          "height_mm": 35.0,
+          "kind": "pocket",
+          "offset_mm": [
+            0.0,
+            0.0
+          ],
+          "width_mm": 45.0
+        }
+      ],
+      "mates": {
+        "base": {
+          "child_face": "bottom",
+          "offset_mm": [
+            0.0,
+            0.0
+          ],
+          "parent_face": "top",
+          "quarter_turns": 0
+        }
+      },
+      "pose": {
+        "axes": [
+          [
+            1.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            1.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "origin_mm": [
+          5.0,
+          5.0,
+          60.0
+        ]
+      },
+      "requires_review": true,
+      "volume_mm3": 29531.25
+    }
+  ],
+  "complete": false,
+  "findings": [
+    "No feasible face mate. base: No solid contact at the specified face offset. Check the face, turn and offset_mm."
+  ],
+  "format": "forma.constraints-v1",
+  "next": {
+    "inputs": {
+      "component": "panel",
+      "source": "Mount a brass panel 40 mm wide, 50 mm high and 4 mm thick on the right face of the base with a rectangular through opening",
+      "suggested_cut": {
+        "height_mm": 25.0,
+        "width_mm": 20.0
+      },
+      "supports": [
+        "base"
+      ]
+    },
+    "instructions": "Describe this component only. Output one mate per support. Copy the parent face from the source. Default to child_face bottom. Omit offsets and turns unless requested. For a solid use features: []. Otherwise use the suggested_cut dimensions for a single centered opening or pocket unless specified. Stock dimensions are not cut dimensions. Omit depth for a through opening.",
+    "kind": "solve_component",
+    "response_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "features": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "height_mm": {
+                "exclusiveMinimum": 0,
+                "type": "number"
+              },
+              "kind": {
+                "enum": [
+                  "through"
+                ],
+                "type": "string"
+              },
+              "offset_mm": {
+                "items": {
+                  "type": "number"
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "type": "array"
+              },
+              "width_mm": {
+                "exclusiveMinimum": 0,
+                "type": "number"
+              }
+            },
+            "required": [
+              "kind",
+              "width_mm",
+              "height_mm"
+            ],
+            "type": "object"
+          },
+          "maxItems": 5,
+          "minItems": 1,
+          "type": "array"
+        },
+        "mates": {
+          "additionalProperties": false,
+          "properties": {
+            "base": {
+              "additionalProperties": false,
+              "properties": {
+                "child_face": {
+                  "enum": [
+                    "bottom"
+                  ],
+                  "type": "string"
+                },
+                "offset_mm": {
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "type": "array"
+                },
+                "parent_face": {
+                  "enum": [
+                    "top",
+                    "bottom",
+                    "left",
+                    "right",
+                    "front",
+                    "back"
+                  ],
+                  "type": "string"
+                },
+                "quarter_turns": {
+                  "maximum": 3,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "parent_face"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "base"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "mates",
+        "features"
+      ],
+      "type": "object"
+    },
+    "task_id": "feature/panel"
+  },
+  "remaining_attempts": 3,
+  "sha256": "2a16b8dd82ccbdb205d800857c8aad07f2913400869b0bb931393401b88b413e",
+  "state": {
+    "assembly_sha256": null,
+    "attempts": [
+      {
+        "model": "qwen-local",
+        "outcome": {
+          "answer": {
+            "features": [],
+            "mates": {}
+          }
+        },
+        "task": "feature/base"
+      },
+      {
+        "model": "qwen-local",
+        "outcome": {
+          "answer": {
+            "features": [
+              {
+                "depth_mm": 1.25,
+                "height_mm": 35.0,
+                "kind": "pocket",
+                "width_mm": 45.0
+              }
+            ],
+            "mates": {
+              "base": {
+                "child_face": "bottom",
+                "parent_face": "top",
+                "quarter_turns": 0
+              }
+            }
+          }
+        },
+        "task": "feature/lid"
+      },
+      {
+        "model": "qwen-local",
+        "outcome": {
+          "answer": {
+            "features": [
+              {
+                "height_mm": 25.0,
+                "kind": "through",
+                "offset_mm": [
+                  0.0,
+                  0.0
+                ],
+                "width_mm": 20.0
+              }
+            ],
+            "mates": {
+              "base": {
+                "child_face": "bottom",
+                "offset_mm": [
+                  999,
+                  0
+                ],
+                "parent_face": "right",
+                "quarter_turns": 0
+              }
+            }
+          }
+        },
+        "task": "feature/panel"
+      }
+    ],
+    "files": [
+      "4510d6edcaf48ea42531977414aca28e630c47fe2df0125a95b0e7f2b1de9a39",
+      "e5fac953421e1f5a2a093824ba47561900aafb642fb2dfbe41345902598df99f"
+    ],
+    "source_sha256": "4ff2ddceb9d54241cbe4ae5779cec924be2d00578f3f5d88c83fd0a60f9fa0aa"
+  }
+}

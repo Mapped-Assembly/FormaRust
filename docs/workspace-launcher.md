@@ -2,7 +2,7 @@
 
 The general launcher starts an empty workspace or reopens its saved scene. It
 never generates the demo arm, starts a machine runtime, claims a lease or arms
-hardware. OpenForma authoring is installed and invoked only for submitted jobs.
+hardware. Rust handles declarative CAD jobs by default.
 
 After extracting the reviewed workspace archive:
 
@@ -19,11 +19,28 @@ forma-demo/.forma-venv/bin/forma start --workspace ./my-project
 forma-demo/.forma-venv/bin/forma status --workspace ./my-project
 ```
 
-An independently installed CLI can select the components with `--bundle PATH` or
-`FORMA_BUNDLE`. Automatic binary/dashboard acquisition through `pip install
-openforma` is the next epic milestone, not supplied by this launcher. The current
-bundle targets Linux/WSL2 x86_64, Python 3.12, and Ubuntu-24.04-compatible native
-libraries. The separate articulated demo remains an explicitly selected example.
+The standalone client wheel provides `forma`. Select a reviewed extracted bundle
+with `--bundle PATH` or `FORMA_BUNDLE`, or use `forma install --workspace PATH
+--manifest URL` with the matching platform manifest. On Windows x64 use
+`py -3.12 forma-demo/run-forma.py start --workspace .\my-project`.
+Each platform needs its own archive. No registry access is required after install.
+
+## Authoring and migration
+
+Only Rust authoring is available. Unset `FORMA_WORKSPACE_AUTHORING` or use
+`rust`. Stop the previous service and back up the complete project including
+`.forma`, saved scenes and `forma-workspace`. Test on a copy with a new bundle
+and an explicit `--bundle` path. Keep the old archive and component pin intact.
+Existing v1 manifests are checked against their original hashes. Historical
+Python source is data and is never executed. Reopen saved scenes with their
+original versions and inspect STEP and preview artifacts before editing.
+
+Native generation creates immutable v2 assets. For unsupported edits or an
+incompatible base, keep the prior pin, preserve the original STEP and rebuild
+a supported declaration as a separate asset. See the [operation inventory](https://github.com/Mapped-Assembly/FormaRust/blob/dev/fixtures/cad175/operations.json).
+Do not replace an exact surface with a preview. For release rollback stop the
+new service and reopen the untouched backup with its matching archived bundle.
+Keep newer revisions separately. Never downgrade a live store in place.
 
 ## Workspace contents and ownership
 
@@ -46,7 +63,7 @@ endpoint query parameters, a Connect step and browser-stored addresses are not
 required. Connection only reads workspace state; starting agent inference remains
 an explicit action.
 
-A second start for the same workspace reports the existing verified endpoint and
+A second start with the same backend reports the existing verified endpoint and
 exits. It never creates another scene authority or stops the first launcher.
 An unavailable/starting workspace reports an error instead of reusing an unchecked
 URL. Independent workspace directories may run simultaneously.
@@ -73,9 +90,7 @@ UI edit/save; repeated startup; graceful restart with exact snapshot comparison;
 preserved runtime guards without a running machine; occupied ports; corrupt saved
 state; and shutdown cleanup. No agent/MCP host configuration is installed yet.
 
-Build with `scripts/package_demo.py --workspace-openforma-revision COMMIT` and an
-exact reviewed `--oi-revision`; the archive records component revisions. This is
-workstream 1 of OpenForma #107, extending FormaRust #14.
+Build with `scripts/package_demo.py --workspace` and an exact reviewed UI revision.
 
 ## Optional embodied agent
 
@@ -83,3 +98,39 @@ Bundles built with `--embodied-agent` include the SO-101 example, Goose
 runner and independent evaluator. Read [the agent guide](agent/README.md)
 in the distribution. Set the provider credentials and allowed model list on
 the host before startup. Opening the workspace never starts inference.
+
+## Dashboard STEP import
+
+The packaged dashboard passes STEP files to the FormaRust Workbench WASM reader
+in an isolated worker. Supported solids are displayed as placed parts in millimeters
+under a flat assembly root. The dashboard preview does not preserve nested product
+metadata or presentation colors. Keep the original file for exchange. Unsupported
+profiles and wire-only inputs fail explicitly. The build removes the dashboard's
+previous importer before npm installation. The archive check independently rejects
+its JavaScript and WASM payloads.
+
+## Simulate a published solid
+
+Save the reopened scene snapshot (the JSON returned by the client's
+`snapshot` method) as `room.json`. For an instance named `plate`, run
+this from the directory containing the extracted package and project.
+
+```sh
+forma-demo/bin/forma-service asset-slide ./my-project/forma-workspace plate < room.json
+```
+
+On Windows use `forma-service.exe` with the same arguments in cmd.exe.
+The command resolves the instance's pinned version, checks the published
+digests and replays the feature tree to reproduce the STEP export. It loads
+the verified STL at millimeter scale into MuJoCo and sets mass from the
+analytic solid volume and aluminum density (2700 kg/m³). The fixture accepts
+one native aluminum solid and measures translation along a spring without
+contacts or rotation. It does not evaluate assembly collisions or import
+arbitrary STEP files.
+
+The clean Linux and Windows jobs run
+`python scripts/installed-distribution-test.py <workspace-archive.tar.gz>`
+with Python 3.12. Each writes a sibling `*.asset-slide.json` report with
+archive and binary hashes, version pins, STEP hashes and motion samples.
+The #184 plate test compares both pocket depths against the analytic spring
+solution, rejects a substituted STEP and repeats the original run after rollback.

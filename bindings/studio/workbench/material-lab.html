@@ -1,0 +1,19 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FormaRust · Finish study</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#192d32;background:#f3f2ed;font:15px system-ui,sans-serif}main{width:min(1390px,93%);margin:auto;padding:32px 0}header,.pair,.tools,.line{display:flex;align-items:center;justify-content:space-between;gap:12px}header{border-bottom:1px solid #c2c9c4;padding-bottom:17px}small,.badge,output{font:600 12px ui-monospace,monospace;letter-spacing:.06em}small,.badge{text-transform:uppercase;color:#346960}.badge{background:#dbebe1;padding:7px 11px;border-radius:5px}h1{font-size:clamp(30px,4vw,56px);letter-spacing:-.055em;margin:27px 0 5px;line-height:1.1}p{color:#526264;line-height:1.55;margin:8px 0 24px}section{display:grid;gap:15px;grid-template-columns:repeat(4,1fr)}article{background:white;border:1px solid #d7dcda;border-radius:13px;padding:12px;min-width:0}canvas{background:#dde2df;border-radius:7px;width:100%;aspect-ratio:1;display:block}h2{margin:13px 0 10px;font-size:clamp(15px,1.6vw,22px);letter-spacing:-.035em}.line{font-size:13px;line-height:1.9;color:#627074}.line b{font:600 13px monospace;color:#1c3536}.tools{margin:20px 0;padding:16px 20px;border-radius:12px;background:#1a3437;color:white;flex-wrap:wrap;gap:18px}input{accent-color:#64d7b0;min-width:70px;width:11vw}output{color:#b5f5da;min-width:42px}select,button{cursor:pointer;font:600 14px system-ui;padding:10px 12px;border:0;border-radius:7px;background:#f5f8f6;color:#163733}button{background:#acf1c9;min-width:118px}footer{border-top:1px solid #c2c9c4;padding-top:14px;font-size:13px;color:#51676b;margin-top:23px}.tools label{font-size:13px}strong{letter-spacing:-.03em;font-size:20px}@media(max-width:850px){section{grid-template-columns:1fr 1fr;gap:8px}.tools{padding:14px;gap:11px}.tools .pair{flex:1;white-space:nowrap;gap:6px}main{padding-top:16px}input{flex:1}.line,.line b{font-size:11px}article{padding:8px}.badge,small{font-size:10px}.line{gap:2px}header small{display:none}button,select{font-size:12px;min-width:auto}}
+</style><body><main>
+<header><strong>FormaRust</strong><small>Material library &nbsp; / &nbsp; Study 01</small><span class="badge" id="status">Loading WASM</span></header>
+<h1>One light, four finishes</h1>
+<p>Compare identical curved samples. Change the field width to see when fine marks fade out.</p>
+<div class="tools">
+<button id="play">Sweep light</button>
+<label class="pair">Light <input id="light" type="range" min="-75" max="75" value="14"><output id="degrees">14°</output></label>
+<label class="pair">Rotation <input id="angle" type="range" min="-90" max="90" value="0" step="5"><output id="rotation">0°</output></label>
+<label class="pair">Field width <select id="span"><option value="12">12 mm</option><option value="48">48 mm</option><option value="240">240 mm</option></select></label>
+</div>
+<section id="samples"></section>
+<footer>Live Rust / WebAssembly · Seed 73 · Filtered at 192 × 192 samples per finish. The light changes shading only. Height is visual relief and leaves part geometry and contact properties unchanged.</footer>
+</main>
+<script type="application/octet-stream" id="binary">WASM_DATA</script>
+<script>APP_CONTENT</script></body></html>

@@ -1,10 +1,19 @@
-name: Exact OpenForma release wheel acceptance
+name: Standalone workspace acceptance
 on:
   workflow_dispatch:
   pull_request:
     paths:
       - 'python/**'
+      - 'crates/forma-service/src/physics/asset_slide.rs'
+      - 'crates/forma-service/src/http/artifacts.rs'
+      - 'crates/forma-service/src/http/native.rs'
+      - 'crates/forma-core/src/workbench/solid_asset.rs'
+      - 'tests/test_native_authoring.py'
+      - 'fixtures/cad175/cases.json'
       - 'scripts/package_demo.py'
+      - 'scripts/stage_release.py'
+      - 'Cargo.toml'
+      - 'scripts/workspace-step.js'
       - 'scripts/check-client-wheels.py'
       - 'scripts/run-forma.py'
       - 'scripts/workspace-mcp.ts'
@@ -20,9 +29,20 @@ permissions:
   contents: read
 jobs:
   installed:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            platform: linux-x86_64
+          - os: windows-latest
+            platform: windows-x86_64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     steps:
+      - name: Preserve exact fixture bytes
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
       - uses: ./.github/actions/checkout-workspace-ui
       - uses: dtolnay/rust-toolchain@stable
@@ -34,37 +54,73 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Build the public OpenForma wheel from the companion release pipeline
-        run: python -m pip wheel --no-deps --wheel-dir release-wheels 'https://github.com/Mapped-Assembly/OpenForma/archive/26666335db42d6e5e7db6eb48f1e1bb6f542c906.zip'
-      - name: Distinguish standalone and bundled clients and reject mismatched authoring
-        run: python scripts/check-client-wheels.py release-wheels/*.whl
-      - name: Build workspace archive with native authoring and dashboard
+      - run: python -m pip install mujoco==4.1.0
+      - if: runner.os == 'Linux'
+        run: python -m pip install patchelf
+      - name: Build an MSVC import library from the exact packaged DLL
+        if: runner.os == 'Windows'
+        shell: pwsh
         run: |
-          pip install mujoco==4.1.0 patchelf
-          cargo install wasm-bindgen-cli --version 0.2.108 --locked
-          python scripts/package_demo.py --oi consumer --oi-revision "$(git -C consumer rev-parse HEAD)" --workspace-openforma-revision 26666335db42d6e5e7db6eb48f1e1bb6f542c906 --openforma-wheel release-wheels/*.whl --openforma-version 0.4.9 --output dist/forma-workspace-linux-x86_64.tar.gz
-      - name: Automatic install and real MCP onboarding
-        run: python scripts/installed-distribution-test.py dist/forma-workspace-linux-x86_64.tar.gz
-      - name: Install browser for acceptance only
-        working-directory: consumer
-        run: |
-          npm run build:sdk
-          npx playwright install --with-deps chromium
-      - name: Fresh offline install, edit, save and restart
-        working-directory: consumer
-        env:
-          FORMA_WORKSPACE_ARCHIVE: ${{ github.workspace }}/dist/forma-workspace-linux-x86_64.tar.gz
-        run: node scripts/installed-workspace-test.mjs
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $tools = (Get-ChildItem "$vs\VC\Tools\MSVC" -Directory | Sort-Object Name -Descending | Select-Object -First 1).FullName
+          $bin = "$tools\bin\Hostx64\x64"
+          $dll = python -c "from importlib.metadata import distribution; print(distribution('mujoco').locate_file('mujoco/mujoco.dll'))"
+          $exports = & "$bin\dumpbin.exe" /exports $dll | ForEach-Object {
+            if ($_ -match '^\s*\d+\s+[\dA-F]+\s+[\dA-F]+\s+(\w+)') { $Matches[1] }
+          }
+          if ($exports -notcontains 'mj_step') { throw 'Missing MuJoCo exports' }
+          @('LIBRARY mujoco.dll','EXPORTS') + $exports | Set-Content "$env:RUNNER_TEMP\mujoco.def" -Encoding ascii
+          & "$bin\lib.exe" /machine:x64 "/def:$env:RUNNER_TEMP\mujoco.def" "/out:$env:RUNNER_TEMP\mujoco.lib"
+          "MUJOCO_DYNAMIC_LINK_DIR=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
+      - run: cargo install wasm-bindgen-cli --version 0.2.108 --locked
+      - name: Package the native workspace
+        shell: bash
+        run: python scripts/package_demo.py --oi consumer --oi-revision "$(git -C consumer rev-parse HEAD)" --workspace --output dist/forma-workspace-${{ matrix.platform }}.tar.gz
       - uses: actions/upload-artifact@v4
-        if: always()
         with:
-          name: forma-workspace-linux-x86_64
-          path: dist/forma-workspace-linux-x86_64.tar.gz
-          if-no-files-found: warn
+          name: standalone-${{ matrix.platform }}
+          path: dist/*.tar.gz
           compression-level: 0
-      - uses: actions/upload-artifact@v4
-        if: always()
+  clean:
+    needs: installed
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            platform: linux-x86_64
+          - os: windows-latest
+            platform: windows-x86_64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
         with:
-          name: installed-workspace-evidence
-          path: consumer/test-results/installed-workspace/
-          if-no-files-found: warn
+          sparse-checkout: |
+            tests
+            scripts
+            fixtures
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: standalone-${{ matrix.platform }}
+          path: dist
+      - name: Verify offline install, plate publication, simulation and MCP
+        run: python scripts/installed-distribution-test.py dist/forma-workspace-${{ matrix.platform }}.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: asset-slide-${{ matrix.platform }}
+          path: dist/*.asset-slide.json
+          if-no-files-found: error
+      - name: Stage versioned downloads after clean acceptance
+        run: python scripts/stage_release.py dist/forma-workspace-${{ matrix.platform }}.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.platform }}
+          path: |
+            dist/*.tar.gz
+            dist/workspace*.json
+            dist/*.whl
+          if-no-files-found: error
+          compression-level: 0

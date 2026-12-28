@@ -1,0 +1,43 @@
+{
+  "brief": "Design a mechanical linear positioning stage. Start with a solid steel base 260 mm wide, 110 mm high and 16 mm thick. Mount an aluminum carriage 100 mm wide, 80 mm high and 22 mm thick on the top face of the base with a shallow rectangular pocket. Centre the carriage on the base.",
+  "mujoco": "4.1.0",
+  "before_x_mm": [
+    64.00006735700907,
+    -6.735700906672843e-05,
+    -64.00006735700907,
+    6.735700906672843e-05
+  ],
+  "after_x_mm": [
+    48.00006496799849,
+    -6.496799847876022e-05,
+    -48.00006496799849,
+    6.496799847876022e-05
+  ],
+  "stock_width_mm": [
+    100,
+    140
+  ],
+  "pocket_depth_mm": [
+    5.5,
+    8
+  ],
+  "moving_mass_kg": [
+    0.44550000000000006,
+    0.6220800000000002
+  ],
+  "limit_mm": [
+    72,
+    54
+  ],
+  "step_sha256": [
+    "5b03177036f66827f6e65fab0e2a5fb0b898f2f6551600c27ca999389b2679cb",
+    "61bfbae68f72bd4ef363bec1a609a88cd280fc47663d5655693a179e2aedfc1c"
+  ],
+  "restored_identical": true,
+  "source_preserved": true,
+  "offline": true,
+  "external_requests": [],
+  "chromium": "143.0.7499.0",
+  "model_sha256": "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db",
+  "html_sha256": "7037e8e7742e24e2d67f8db6a27b9379e105b5359e22bd74115397678fcf08b2"
+}

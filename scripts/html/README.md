@@ -32,6 +32,225 @@ on 4.1.0 the feed settles at 10.48304 mm in both runs. Both fault after
 indexing and suppress return. The independent Python probe checks steady
 contact only.
 
+## Resume a native dwell offline (#166)
+
+Use a Linux bundle built from this revision. The existing exporter packages
+one live simulation when given a one-based action number. For example,
+
+```sh
+python scripts/html/build.py --bundle "$BUNDLE" --pause-in-action 2 \
+  --output Forma-Resume.html fixtures/indexing-cell
+```
+
+The Rust process runs to the midpoint of the requested action's first
+sustained dwell and waits while the exporter writes the file. Opening the
+file via `file://` needs only Chromium. Check the paused tick and receipt,
+then press **Resume**. **Reopen save** restores the same boundary. Select
+**Transfer** and apply −5 N before resuming to hold the carriage short of
+its target. This changes a real MuJoCo input. The controller must withhold
+both the transfer and return receipts.
+
+Supported boundaries are ticks inside a later simulated position move's
+dwell (at least two timesteps), after one or more completed actions, with
+no active contacts. Requests outside this scope fail explicitly. Interactive,
+factory, regulated contact and hardware sessions are excluded. The example
+has no random input or inventory. To attach a guided journal, see
+[portable jobs](#portable-jobs-167) and [guided recovery](../../docs/guided.md#open-the-interrupted-turn-offline).
+
+The live manifest pins project files, runtime modules and the serialized
+`forma.portable-job` v1 checkpoint with `forma.execution.dwell` v2 state. Rust restores completed receipts,
+control interpolation, action/timeout clocks and dwell onset into a newly
+validated task. The browser installs MuJoCo 4.1.0's full integration state,
+derives the visual frame without a step and reinstalls the solver warm start.
+Module and asset hashes detect mismatches within a trusted export. They do
+not authenticate arbitrary HTML. Open files only from trusted sources.
+
+### Reproduce from source
+
+Use Linux x86-64, Rust stable with wasm32-unknown-unknown, wasm-bindgen-cli
+0.2.108, Node 22 and Python 3.12. In a fresh virtual environment run
+
+```sh
+python -m pip install mujoco-core==4.1.0 playwright
+python -m playwright install chromium
+mkdir -p target/mujoco
+export MUJOCO_DYNAMIC_LINK_DIR="$PWD/target/mujoco"
+export LD_LIBRARY_PATH="$MUJOCO_DYNAMIC_LINK_DIR:${LD_LIBRARY_PATH:-}"
+lib=$(python -c 'from importlib.metadata import distribution; print(distribution("mujoco-core").locate_file("mujoco/libmujoco.so.4.1.0"))')
+ln -sf "$lib" target/mujoco/libmujoco.so.4.1.0
+ln -sf "$lib" target/mujoco/libmujoco.so
+cargo build --locked -p forma-service --features mujoco
+bash scripts/build-browser.sh
+npm ci --prefix bindings/browser --ignore-scripts
+python scripts/html/verify_resume.py both target/handoff
+```
+
+The verifier records an uninterrupted native reference, writes a separate
+paused HTML, sends SIGKILL, waits for termination and removes the staged
+machine. Use `capture` and `verify` instead of `both` to split the hosts.
+The receiving test harness reads reference.json outside the page and places
+only Forma-Resume.html in a clean directory with a fresh browser profile
+and networking disabled. The page uses no Python, local service or sidecar.
+The test requires exact tick, action sequence, counts and status, time and
+dwell differences below 1e-8 s and position differences below 0.2 mm or
+degrees. It also checks a changed load, altered model, damaged checkpoint,
+inconsistent tick and incompatible runtime. See resume-results.json for
+the file hash, restore latency and observations. The local trial restored
+tick 934 in 0.93 s (12,712,157 bytes, Chromium 131 on Linux), confirmed
+transfer at tick 959 and finished at tick 1699. The loaded run stopped at
+65 mm with only the original index receipt. Sizes and latency vary by build.
+
+## Portable jobs (#167)
+
+A portable job pairs a guided turn with one explicitly selected machine task.
+The example attaches the indexing cell to the three-part assembly exercise.
+The CAD design does not generate this machine or its motion. Both travel
+under one job ID and revision. Simulation-only exports omit the guided turn.
+
+Use the same bundle and dependencies as above. For a current job, replace
+the example journal with the JSON written by `forma-service guided run`.
+
+```sh
+python scripts/html/build.py --bundle "$BUNDLE" --pause-in-action 2 \
+  --guided evidence/guided-assembly/failed.json --output original.html fixtures/indexing-cell
+```
+
+Open original.html offline. The example has one attempt left for the spacer.
+Expand the instructions and submit the following correction with **Validate
+and continue**. Rust checks the answer inside WASM. The next task is the cap.
+
+```json
+{"material":"aluminum","dimensions_mm":{"width":60,"height":40,"thickness":12}}
+```
+
+Press **Advance 20 ms**, then **Save updated HTML**. Open the r1 download
+on another device. Advance three more times and save r2. Use the newest
+download for subsequent work. **Reopen save** returns to the file you
+opened. Files never update each other and browser storage is unnecessary.
+A new save includes one checkpoint, the same runtime and project files,
+and one additional ancestor digest. Unsaved editor text is excluded.
+The viewer supports inspection, manual answers, simulation and saving
+with no model. Keep credentials and private notes out of briefs and answers.
+
+Return the latest download to the native host. Set COPY to its path.
+Use the same destination for subsequent imports to enforce lineage.
+
+```sh
+service="$BUNDLE/bin/forma-service"
+"$service" job import "$COPY" job.json
+"$service" job show job.json
+"$service" job run job.json 8080 qwen-local 90
+"$service" job simulate job.json
+"$service" job show job.json
+```
+
+Only `job run` contacts a model. It accepts a loopback port, model, optional
+timeout in seconds and optional maximum calls for this invocation. A missing
+listener leaves the checkpoint unchanged. Once dispatched, interruptions
+and timeouts consume attempts under the guided policy. A completed turn
+requires zero calls. Simulation can finish independently with `job simulate`.
+Import reads the inert JSON payload, verifies assets and runtime pins,
+replays guided decisions and restores the MuJoCo integration vector without
+executing HTML scripts. Only open trusted HTML. Digests detect mismatches
+and divergent history, and do not authenticate the file's author.
+
+An older revision or a sibling cannot overwrite the latest native job.
+To keep both, import to a fresh destination with a new job ID. The fork
+retains the original guided IDs and history.
+
+```sh
+"$service" job import original.html alternate.json --fork
+```
+
+### Round-trip verification
+
+After the source build above, run the following from the repository root.
+
+```sh
+python scripts/html/verify_roundtrip.py target/roundtrip
+```
+
+CI uses a recorded final model answer on loopback. For local inference add
+`--port 8080 --model qwen-local` with an OpenAI-compatible local server.
+Optionally pass `--trace DIR` containing the failed and restored journals
+from the guided assembly test. The verifier kills the paused native owner,
+removes the project copy, launches fresh offline Chromium processes and
+checks both the guided and physics results against native references. It
+also tests a missing listener, damaged inputs, obsolete revisions, siblings,
+forks, repeated saves, and a completed browser cycle. Results and standalone
+copies go in the output directory. Tested on Linux x86-64 Chromium with
+390 × 844 touch emulation. Physical phones, Safari and Firefox are untested.
+
+## Generate physics from guided CAD
+
+Build the MuJoCo-enabled service and browser runtime as above. The example
+uses [the four-part housing](../../docs/guided.md#solve-branching-assemblies-with-face-constraints).
+Set BUNDLE to a runtime built from this revision. With a local OpenAI-compatible
+model serving on port 8080, run these commands in a fresh output directory.
+
+```sh
+service=target/debug/forma-service
+mkdir -p target/housing
+"$service" guided start target/housing/source.json "$(cat evidence/guided-constraints/brief.txt)" 4
+"$service" guided run target/housing/source.json 8080 qwen-local 90
+"$service" guided assemble constraints target/housing/source.json target/housing/parts 8080 qwen-local
+"$service" guided physics target/housing/source.json target/housing/parts target/housing/machine
+"$service" execute target/housing/machine/machine-package.json target/housing/machine/task.json
+python scripts/html/build.py --bundle "$BUNDLE" --pause-in-action 2 \
+  --guided target/housing/source.json --output housing.html target/housing/machine
+```
+
+Open the HTML offline, drag to orbit and use **Download STEP** to extract
+the verified assembly. **Resume** advances the simulation. **Save updated
+HTML** pauses at the current tick and downloads another portable file.
+Import that download using the [job commands](#portable-jobs-167).
+The completed design requires no additional model calls.
+
+### What comes from CAD
+
+`guided physics` requires a new destination. It replays both journals,
+rebuilds each constrained solid and checks the part and assembly STEP
+bytes and pins. It emits the MJCF, configuration, machine package,
+simulation task, original assembly STEP and a cad.json audit record.
+The checkpoint requires the matching guided journal. No indexing-cell
+project is involved.
+
+Each part becomes a body fixed to the root, with one collision and inertia
+box per disjoint material cell. The solver has already oriented the cells
+in the assembly frame. Pockets and openings leave empty space. Millimetres
+convert to metres. Nominal densities in kg/m³ are 2700 for aluminum,
+7850 for steel, 8500 for brass and 1150 for nylon. Unknown materials fail
+explicitly. The report records the centre of mass and moment of inertia
+about the test axis. MuJoCo independently derives inertia from the boxes.
+
+The test places the rigid assembly on an ideal vertical spindle through
+the centre of the root stock. Its position servo uses the calculated
+inertia to set a 40 rad/s natural frequency and 0.9 damping ratio. It
+turns to −60°, 0°, 75° and 0° at a commanded 60°/s with a 200 ms dwell.
+This is a prescribed inspection test for orthogonal constrained solids.
+It does not infer movable joints, estimate mounting strength, simulate
+fastener failure or import arbitrary third-party STEP files.
+
+### Verify the round trip
+
+Use the same build as the portable job verifier with Python mujoco 4.1.0
+installed. CI checks the committed housing journals and STEP inputs.
+Add `--step` with the optional OCP bindings to measure volume and inertia
+independently from the combined STEP. To check a newly generated housing
+with the same four-part layout, also provide `--source target/housing/source.json
+--parts target/housing/parts`.
+
+```sh
+python scripts/html/verify_cad.py target/cad-roundtrip
+```
+
+The test compares the MuJoCo mass matrix, part masses and centre of mass
+with Rust. It rejects swapped geometry and an unrelated guided run, kills
+the paused process, removes the staged machine, and reopens standalone
+files in fresh offline Chromium sessions with touch emulation. It requires
+identical receipts and final feedback after native reimport. A separate
+0.1 N·m load changes the angle and prevents the inspection receipt.
+
 ## Ten-carton verification (#124)
 
 Run the headless suite from the repository root with the installed MuJoCo
@@ -279,3 +498,17 @@ END
   carriers outside a common active reservation. It adds solver cost and
   covers only these modeled participants over one step. Route declarations
   remain necessary. This is simulation logic, with no hardware safety claim.
+
+### Portable surface finishes
+
+Pass `--finish fixtures/surface-recipes/portable.json` to the ordinary
+`--bundle` build to include an independent, editable CAD inspector below
+a live workcell. Install the Studio dependencies first and use a bundle built
+with the new `CadDocument.finish_glb` web binding. The inspector has its own
+embedded copy of the CAD module and design. It does not change simulation
+state, shade the live workcell or require a server. Paused and guided jobs
+cannot include the inspector.
+
+Omit the project for a finish-only page. In that mode a trusted local
+`--finish-wasm` web package can replace the installed bundle. See the
+[build and offline test](../../docs/surface-recipes.md#portable-finishes).

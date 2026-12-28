@@ -1,0 +1,165 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": 1,
+      "feature": {
+        "kind": "nurbs",
+        "patch": {
+          "u": {
+            "degree": 1,
+            "knots": [
+              0,
+              0,
+              1,
+              1
+            ]
+          },
+          "v": {
+            "degree": 1,
+            "knots": [
+              0,
+              0,
+              1,
+              1
+            ]
+          },
+          "steps": 16,
+          "net": [
+            [
+              [
+                -20,
+                -15,
+                23.75,
+                1
+              ],
+              [
+                -20,
+                15,
+                16.25,
+                1
+              ]
+            ],
+            [
+              [
+                20,
+                -15,
+                16.25,
+                1
+              ],
+              [
+                20,
+                15,
+                23.75,
+                1
+              ]
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": 2,
+      "feature": {
+        "kind": "nurbs",
+        "patch": {
+          "u": {
+            "degree": 1,
+            "knots": [
+              0,
+              0,
+              1,
+              1
+            ]
+          },
+          "v": {
+            "degree": 1,
+            "knots": [
+              0,
+              0,
+              1,
+              1
+            ]
+          },
+          "steps": 16,
+          "net": [
+            [
+              [
+                -20,
+                -15,
+                16.25,
+                1
+              ],
+              [
+                -20,
+                15,
+                23.75,
+                1
+              ]
+            ],
+            [
+              [
+                20,
+                -15,
+                23.75,
+                1
+              ],
+              [
+                20,
+                15,
+                16.25,
+                1
+              ]
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": 3,
+      "feature": {
+        "kind": "boolean",
+        "left": 1,
+        "right": 2,
+        "mode": "union",
+        "exact": false
+      }
+    },
+    {
+      "id": 4,
+      "feature": {
+        "kind": "fillet",
+        "body": 3,
+        "corner": 800000,
+        "radius": 2
+      }
+    },
+    {
+      "id": 5,
+      "feature": {
+        "kind": "fillet",
+        "body": 4,
+        "corner": 800001,
+        "radius": 3
+      }
+    },
+    {
+      "id": 6,
+      "feature": {
+        "kind": "fillet",
+        "body": 5,
+        "corner": 800002,
+        "radius": 1.5
+      }
+    },
+    {
+      "id": 7,
+      "feature": {
+        "kind": "fillet",
+        "body": 6,
+        "corner": 800003,
+        "radius": 2.5
+      }
+    }
+  ]
+}

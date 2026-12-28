@@ -2,11 +2,21 @@ name: Shared native and WASM execution
 on: [push, pull_request]
 jobs:
   physics:
-    runs-on: ubuntu-latest
+    # Playwright 1.56.1 in scripts/portability has no Chromium shell for Ubuntu 26.04.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 2
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/evidence/*
+            /evidence/guided-assembly/
+            /evidence/guided-constraints/
+            /evidence/embodied-manipulation/traces/final--gantry-final-native.json.gz
+            /evidence/embodied-p5.3/input-index.json
+            /evidence/embodied-p5.3-v3/raw/experiments/fixtures/hold-2n/
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
@@ -36,6 +46,47 @@ jobs:
           cargo test --locked -p forma-service --features mujoco
           ./scripts/build-browser.sh
           npm ci --prefix bindings/browser
+      - name: Save a live dwell and terminate its native owner
+        env:
+          LD_LIBRARY_PATH: /tmp/forma-mujoco
+        run: |
+          python scripts/html/verify_resume.py capture target/handoff
+          cp scripts/html/verify_resume.py target/handoff/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-dwell-handoff
+          path: target/handoff/
+          retention-days: 7
+      - name: Round-trip a guided job through fresh offline touch browsers
+        env:
+          LD_LIBRARY_PATH: /tmp/forma-mujoco
+        run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+          python scripts/html/verify_roundtrip.py target/roundtrip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: portable-job-roundtrip
+          path: target/roundtrip/
+          retention-days: 7
+      - name: Compare native advisory operations with DOM-free Node and offline Chromium
+        env:
+          LD_LIBRARY_PATH: /tmp/forma-mujoco
+        run: |
+          npm ci --ignore-scripts --prefix scripts/portability
+          (cd scripts/portability && npx playwright install --only-shell chromium)
+          python scripts/portability/advisory.py
+      - name: Verify cut CAD geometry, inertia and offline simulation round trip
+        env:
+          LD_LIBRARY_PATH: /tmp/forma-mujoco
+        run: |
+          python scripts/html/verify_cad.py target/cad-roundtrip
+          python scripts/html/verify_resize.py target/cad-roundtrip/manual
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cad-physics-roundtrip
+          path: target/cad-roundtrip/
+          retention-days: 7
       - name: Check physical completion and collision rejection on both hosts
         env:
           LD_LIBRARY_PATH: /tmp/forma-mujoco
@@ -43,7 +94,7 @@ jobs:
           node scripts/test-execution.mjs
           node scripts/test-grasp-integration-state.mjs
           node scripts/test-grasp-package.mjs
-          python scripts/prepare-trajectory-validation.py /tmp/trajectory
+          python scripts/prepare-trajectory-validation.py /tmp/trajectory --sparse-checkout
           node scripts/validate-trajectory.mjs native /tmp/trajectory/cases.json /tmp/trajectory/native target/debug/forma-service
           node scripts/validate-trajectory.mjs wasm /tmp/trajectory/cases.json /tmp/trajectory/wasm
           node scripts/validate-planning.mjs /tmp/trajectory target/debug/forma-service
@@ -88,15 +139,31 @@ jobs:
           python scripts/prepare-regulated-closure.py fixtures/grasp-gantry /tmp/persistent-gantry --close-action close_gripper --open-action open_gripper --maximum-force-n 15 --approach-rate-fraction 0.4 --unload-rate-fraction 1 --penetration-stop-fraction 0.65 --hold-policy /tmp/hold-policy.json
           python scripts/validate-contact-closure.py target/debug/forma-service /tmp/persistent-cases.json /tmp/persistent-native
           node scripts/validate-contact-closure.mjs /tmp/persistent-cases.json /tmp/persistent-wasm
-      - name: Replay all 21 V3 closure cases on scheduler changes
+      - name: Replay all 21 V3 closure cases on scheduler, host or input changes
         if: github.event_name == 'pull_request'
         env:
           MUJOCO_DYNAMIC_LINK_DIR: /tmp/forma-mujoco
           LD_LIBRARY_PATH: /tmp/forma-mujoco
         run: |
-          if git diff --quiet HEAD^ HEAD -- crates/forma-core/src/execution.rs scripts/verify-release-replay.py; then
+          # The first parent of the PR merge commit is the base. Include
+          # host-only edits and the inputs used to rebuild the replay cases.
+          if git diff --quiet HEAD^ HEAD -- \
+            .github/workflows/execution.yml Cargo.toml Cargo.lock rust-toolchain.toml \
+            crates/forma-core/Cargo.toml crates/forma-core/src/{lib,execution,observation,grasp,planning,trajectory,ik}.rs \
+            crates/forma-core/src/{execution,observation,grasp,planning,trajectory,ik}/ \
+            crates/forma-service/ crates/forma-wasm/ bindings/browser/ \
+            scripts/build-browser.sh scripts/reproduce-contact-fixtures.py scripts/prepare-trajectory-validation.py \
+            scripts/prepare-{persistent-validation,regulated-closure}.py \
+            scripts/validate-contact-closure.{py,mjs} scripts/verify-release-replay.py \
+            evidence/embodied-p5.3/{input-index.json,input-blobs/} \
+            evidence/embodied-p5.3-v3/raw/experiments/wasm-v3/summary.json.gz \
+            fixtures/grasp-gantry/; then
             exit 0
           fi
+          git sparse-checkout add --stdin <<'PATHS'
+          /evidence/embodied-p5.3/input-blobs/
+          /evidence/embodied-p5.3-v3/raw/experiments/wasm-v3/summary.json.gz
+          PATHS
           python scripts/reproduce-contact-fixtures.py evidence/embodied-p5.3 /tmp/v3-input
           python scripts/prepare-persistent-validation.py /tmp/v3-input /tmp/v3
           cargo build --locked --release -p forma-service --features mujoco
@@ -116,4 +183,27 @@ jobs:
           name: release-replay
           path: /tmp/release-*/
           if-no-files-found: ignore
+          retention-days: 14
+
+  offline-resume:
+    needs: physics
+    runs-on: ubuntu-24.04
+    # A separate VM without a checkout, Forma installation or source workspace.
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: native-dwell-handoff
+          path: handoff
+      - name: Verify file-only resume with Chromium networking disabled
+        run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+          python handoff/verify_resume.py verify handoff
+      - uses: actions/upload-artifact@v4
+        with:
+          name: offline-resume-results
+          path: handoff/resume-results.json
           retention-days: 14

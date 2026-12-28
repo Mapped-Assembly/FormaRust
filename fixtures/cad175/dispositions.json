@@ -1,0 +1,23 @@
+{
+  "native_required": {},
+  "retire": {
+    "kernel.get_native_shape": {
+      "reason": "A process-local OCCT object has no portable Rust or browser lifetime.",
+      "migration": "Use the original environment to export STEP with units, occurrence paths and a separate selection map. Archive the source and hashes. Reopen supported bodies in Workbench, compare bounds and volumes and rebind selections before editing. Keep unsupported or ambiguous bodies pinned to the original project."
+    },
+    "local_authoring.execute_model_py": {
+      "reason": "Running project Python would restore an executable authoring dependency and bypass declarative validation.",
+      "migration": "Keep the complete v1 directory and manifest as read-only evidence. Translate supported stock and cuts from specification.json to a new native asset. Compare STEP bodies, material and placement before switching the scene pin. Retain the old pin for rollback. Preserve custom programs offline when their features cannot be represented."
+    }
+  },
+  "preview_only": {
+    "export_stl": {
+      "reason": "The binary triangle export loses the analytic boundary and feature history.",
+      "migration": "Regenerate the display STL alongside STEP and the feature tree. Use the verified STEP for dimensions and retain the original manufacturing export if its tolerance matters."
+    },
+    "kernel.tessellate": {
+      "reason": "The display mesher has no selectable chord-error guarantee.",
+      "migration": "Use native previews for viewing. Preserve any tolerance-controlled mesh and its settings separately. Block collision or precision consumers until a validated mesh path is available."
+    }
+  }
+}

@@ -1,0 +1,502 @@
+[
+  {
+    "domain": "mechanical",
+    "ir_type": "MechanicalIR",
+    "owner": "OpenForma",
+    "provider_id": "openforma.native",
+    "provider_version": "1.0",
+    "schemas": [
+      {
+        "schema_id": "openforma.mechanical",
+        "versions": [
+          "1.0"
+        ]
+      }
+    ],
+    "authoring": false,
+    "validation": true,
+    "evaluation": false,
+    "resolution": false,
+    "discovery": false,
+    "required_context": [
+      {
+        "name": "scope",
+        "description": "Native mechanical context: scope.",
+        "required": true
+      },
+      {
+        "name": "geometric_requirements",
+        "description": "Native mechanical context: geometric_requirements.",
+        "required": true
+      },
+      {
+        "name": "loads",
+        "description": "Native mechanical context: loads.",
+        "required": true
+      },
+      {
+        "name": "manufacturing_constraints",
+        "description": "Native mechanical context: manufacturing_constraints.",
+        "required": true
+      }
+    ],
+    "reference_types": [
+      "same_object",
+      "spatial",
+      "hosted_by",
+      "uses_equipment",
+      "thermal_source"
+    ],
+    "any_scope": [
+      "physical_structure",
+      "mechanical_motion"
+    ],
+    "dependencies": [],
+    "fact_authorities": [
+      "geometry",
+      "dimensions",
+      "material",
+      "placement",
+      "motion"
+    ],
+    "availability": "available",
+    "limitations": [
+      "Native authoring uses generate_product with caller-supplied designs; no provider-hosted author or resolver."
+    ]
+  },
+  {
+    "domain": "electrical",
+    "ir_type": "ElectricalIR",
+    "owner": "OpenForma",
+    "provider_id": "openforma.native",
+    "provider_version": "1.0",
+    "schemas": [
+      {
+        "schema_id": "openforma.electrical",
+        "versions": [
+          "1.0"
+        ]
+      }
+    ],
+    "authoring": false,
+    "validation": true,
+    "evaluation": false,
+    "resolution": false,
+    "discovery": false,
+    "required_context": [
+      {
+        "name": "scope",
+        "description": "Native electrical context: scope.",
+        "required": true
+      },
+      {
+        "name": "supply_requirements",
+        "description": "Native electrical context: supply_requirements.",
+        "required": true
+      },
+      {
+        "name": "load_requirements",
+        "description": "Native electrical context: load_requirements.",
+        "required": true
+      },
+      {
+        "name": "interface_requirements",
+        "description": "Native electrical context: interface_requirements.",
+        "required": true
+      }
+    ],
+    "reference_types": [
+      "same_object",
+      "spatial",
+      "hosted_by",
+      "uses_electrical_port",
+      "thermal_source"
+    ],
+    "any_scope": [
+      "wiring",
+      "electrical_control"
+    ],
+    "dependencies": [],
+    "fact_authorities": [
+      "pins",
+      "connectivity",
+      "power"
+    ],
+    "availability": "available",
+    "limitations": [
+      "Native authoring uses generate_product with caller-supplied designs; no provider-hosted author or resolver."
+    ]
+  },
+  {
+    "domain": "biological",
+    "ir_type": "BiologicalIR",
+    "owner": "OpenForma",
+    "provider_id": "openforma.native",
+    "provider_version": "1.0",
+    "schemas": [
+      {
+        "schema_id": "openforma.biological",
+        "versions": [
+          "1.0"
+        ]
+      }
+    ],
+    "authoring": false,
+    "validation": true,
+    "evaluation": false,
+    "resolution": false,
+    "discovery": false,
+    "required_context": [
+      {
+        "name": "scope",
+        "description": "Native biological context: scope.",
+        "required": true
+      },
+      {
+        "name": "biological_question",
+        "description": "Native biological context: biological_question.",
+        "required": true
+      },
+      {
+        "name": "experimental_conditions",
+        "description": "Native biological context: experimental_conditions.",
+        "required": true
+      },
+      {
+        "name": "evidence_sources",
+        "description": "Native biological context: evidence_sources.",
+        "required": true
+      }
+    ],
+    "reference_types": [
+      "same_object",
+      "spatial",
+      "hosted_by"
+    ],
+    "any_scope": [
+      "biological_experiment"
+    ],
+    "dependencies": [],
+    "fact_authorities": [
+      "experiment",
+      "observations"
+    ],
+    "availability": "available",
+    "limitations": [
+      "Native authoring uses generate_product with caller-supplied designs; no provider-hosted author or resolver."
+    ]
+  },
+  {
+    "domain": "fluidic",
+    "ir_type": "FluidicIR",
+    "owner": "OpenForma",
+    "provider_id": "openforma.native",
+    "provider_version": "1.0",
+    "schemas": [
+      {
+        "schema_id": "openforma.fluidic",
+        "versions": [
+          "1.0"
+        ]
+      }
+    ],
+    "authoring": false,
+    "validation": true,
+    "evaluation": false,
+    "resolution": false,
+    "discovery": false,
+    "required_context": [
+      {
+        "name": "scope",
+        "description": "Native fluidic context: scope.",
+        "required": true
+      },
+      {
+        "name": "fluid_properties",
+        "description": "Native fluidic context: fluid_properties.",
+        "required": true
+      },
+      {
+        "name": "operating_conditions",
+        "description": "Native fluidic context: operating_conditions.",
+        "required": true
+      },
+      {
+        "name": "flow_requirements",
+        "description": "Native fluidic context: flow_requirements.",
+        "required": true
+      }
+    ],
+    "reference_types": [
+      "same_object",
+      "spatial",
+      "hosted_by",
+      "uses_fluidic_port",
+      "thermal_source"
+    ],
+    "any_scope": [
+      "fluid_network"
+    ],
+    "dependencies": [],
+    "fact_authorities": [
+      "flow",
+      "fluid_network"
+    ],
+    "availability": "available",
+    "limitations": [
+      "Native authoring uses generate_product with caller-supplied designs; no provider-hosted author or resolver."
+    ]
+  },
+  {
+    "domain": "chemical",
+    "ir_type": "ChemicalIR",
+    "owner": "OpenForma",
+    "provider_id": "openforma.native",
+    "provider_version": "1.0",
+    "schemas": [
+      {
+        "schema_id": "openforma.chemical",
+        "versions": [
+          "1.0"
+        ]
+      }
+    ],
+    "authoring": false,
+    "validation": true,
+    "evaluation": true,
+    "resolution": false,
+    "discovery": false,
+    "required_context": [
+      {
+        "name": "scope",
+        "description": "Native chemical context: scope.",
+        "required": true
+      },
+      {
+        "name": "chemical_requirements",
+        "description": "Native chemical context: chemical_requirements.",
+        "required": true
+      },
+      {
+        "name": "evidence_requirements",
+        "description": "Native chemical context: evidence_requirements.",
+        "required": true
+      }
+    ],
+    "reference_types": [
+      "uses_species",
+      "uses_reaction",
+      "thermal_source"
+    ],
+    "any_scope": [],
+    "dependencies": [],
+    "fact_authorities": [
+      "chemical.species",
+      "chemical.reaction",
+      "chemical.composition"
+    ],
+    "availability": "available",
+    "limitations": [
+      "Native authoring uses generate_product with caller-supplied designs; no provider-hosted author or resolver."
+    ]
+  },
+  {
+    "domain": "process",
+    "ir_type": "ProcessIR",
+    "owner": "OpenForma",
+    "provider_id": "openforma.native",
+    "provider_version": "1.0",
+    "schemas": [
+      {
+        "schema_id": "openforma.process",
+        "versions": [
+          "1.0",
+          "1.1"
+        ]
+      }
+    ],
+    "authoring": false,
+    "validation": true,
+    "evaluation": true,
+    "resolution": false,
+    "discovery": false,
+    "required_context": [
+      {
+        "name": "scope",
+        "description": "Native process context: scope.",
+        "required": true
+      },
+      {
+        "name": "process_requirements",
+        "description": "Native process context: process_requirements.",
+        "required": true
+      },
+      {
+        "name": "stream_requirements",
+        "description": "Native process context: stream_requirements.",
+        "required": true
+      },
+      {
+        "name": "evidence_requirements",
+        "description": "Native process context: evidence_requirements.",
+        "required": true
+      }
+    ],
+    "reference_types": [
+      "uses_species",
+      "uses_reaction",
+      "uses_equipment",
+      "uses_electrical_port",
+      "uses_fluidic_port",
+      "uses_thermal_interface",
+      "thermal_source",
+      "spatial",
+      "same_object"
+    ],
+    "any_scope": [],
+    "dependencies": [],
+    "fact_authorities": [
+      "process.topology",
+      "process.stream",
+      "process.operation"
+    ],
+    "availability": "available",
+    "limitations": [
+      "Native authoring uses generate_product with caller-supplied designs; no provider-hosted author or resolver."
+    ]
+  },
+  {
+    "domain": "thermal",
+    "ir_type": "ThermalIR",
+    "owner": "OpenForma",
+    "provider_id": "openforma.native",
+    "provider_version": "1.0",
+    "schemas": [
+      {
+        "schema_id": "openforma.thermal",
+        "versions": [
+          "1.0"
+        ]
+      }
+    ],
+    "authoring": false,
+    "validation": true,
+    "evaluation": true,
+    "resolution": false,
+    "discovery": false,
+    "required_context": [
+      {
+        "name": "scope",
+        "description": "Native thermal context: scope.",
+        "required": true
+      },
+      {
+        "name": "thermal_requirements",
+        "description": "Native thermal context: thermal_requirements.",
+        "required": true
+      },
+      {
+        "name": "boundary_requirements",
+        "description": "Native thermal context: boundary_requirements.",
+        "required": true
+      },
+      {
+        "name": "evidence_requirements",
+        "description": "Native thermal context: evidence_requirements.",
+        "required": true
+      }
+    ],
+    "reference_types": [
+      "uses_thermal_interface",
+      "thermal_source"
+    ],
+    "any_scope": [],
+    "dependencies": [],
+    "fact_authorities": [
+      "thermal.network",
+      "thermal.heat_transfer",
+      "thermal.heat_duty",
+      "thermal.temperature"
+    ],
+    "availability": "available",
+    "limitations": [
+      "Native authoring uses generate_product with caller-supplied designs; no provider-hosted author or resolver."
+    ]
+  },
+  {
+    "domain": "human",
+    "ir_type": "HumanIR",
+    "owner": "OpenForma",
+    "provider_id": "openforma.native",
+    "provider_version": "1.0",
+    "schemas": [
+      {
+        "schema_id": "openforma.human",
+        "versions": [
+          "1.0"
+        ]
+      }
+    ],
+    "authoring": false,
+    "validation": true,
+    "evaluation": false,
+    "resolution": false,
+    "discovery": false,
+    "required_context": [
+      {
+        "name": "scope",
+        "description": "Native human context: scope.",
+        "required": true
+      },
+      {
+        "name": "participant_requirements",
+        "description": "Native human context: participant_requirements.",
+        "required": true
+      },
+      {
+        "name": "evidence_requirements",
+        "description": "Native human context: evidence_requirements.",
+        "required": true
+      }
+    ],
+    "reference_types": [
+      "same_object",
+      "spatial"
+    ],
+    "any_scope": [],
+    "dependencies": [],
+    "fact_authorities": [
+      "human.anthropometry",
+      "human.capabilities",
+      "human.roles",
+      "human.constraints"
+    ],
+    "availability": "available",
+    "limitations": [
+      "Native authoring uses generate_product with caller-supplied designs; no provider-hosted author or resolver."
+    ]
+  },
+  {
+    "domain": "space",
+    "ir_type": "SpaceIR",
+    "owner": "OpenIndustries",
+    "provider_id": "openindustries.space",
+    "provider_version": "unregistered",
+    "schemas": [],
+    "authoring": false,
+    "validation": false,
+    "evaluation": false,
+    "resolution": false,
+    "discovery": false,
+    "required_context": [],
+    "reference_types": [],
+    "any_scope": [],
+    "dependencies": [],
+    "fact_authorities": [],
+    "availability": "unavailable",
+    "limitations": [
+      "Reserved external domain; no SpaceIR schema or implementation is supplied by OpenForma.",
+      "Schema identifiers, versions and required context will be advertised by the owning provider."
+    ]
+  }
+]

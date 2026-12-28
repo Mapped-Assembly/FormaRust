@@ -1,0 +1,61 @@
+[
+  {
+    "task": "select_domains",
+    "action_id": "c744aa67712029c8c0019ee1284472cf4c8452576c68e9eec52c4af4f46b1906",
+    "submission": "c744aa67712029c8c0019ee1284472cf4c8452576c68e9eec52c4af4f46b1906:0",
+    "feedback": [],
+    "remaining": 1,
+    "raw_content": "{\n  \"reasons\": [\n    {\n      \"domain\": \"mechanical\",\n      \"reason\": \"design the mechanical structure\"\n    }\n  ],\n  \"scope\": {\n    \"biological_experiment\": false,\n    \"chemical\": false,\n    \"electrical_control\": false,\n    \"fluid_network\": false,\n    \"human\": false,\n    \"mechanical_motion\": false,\n    \"physical_structure\": true,\n    \"process\": false,\n    \"space\": false,\n    \"thermal\": false,\n    \"wiring\": false\n  }\n}"
+  },
+  {
+    "task": "context/mechanical",
+    "action_id": "817c0669611f351421e9e0cd73d72c95885978deea15f031eb0f419622b7eef2",
+    "submission": "817c0669611f351421e9e0cd73d72c95885978deea15f031eb0f419622b7eef2:1",
+    "feedback": [],
+    "remaining": 1,
+    "raw_content": "{\n  \"context\": {\n    \"geometric_requirements\": [\"120 mm wide\", \"80 mm high\", \"8 mm thick\"],\n    \"loads\": [\"brass sign\"],\n    \"manufacturing_constraints\": [\"steel base\", \"aluminum post\", \"brass sign\"],\n    \"scope\": \"mechanical structure\"\n  }\n}"
+  },
+  {
+    "task": "decompose/mechanical",
+    "action_id": "203256712e375dfc2ff7e12b384c7f9309064413fcf2ace92530739f7a09387e",
+    "submission": "203256712e375dfc2ff7e12b384c7f9309064413fcf2ace92530739f7a09387e:2",
+    "feedback": [],
+    "remaining": 1,
+    "raw_content": "{\n  \"components\": [\n    {\n      \"id\": \"base\",\n      \"material\": \"steel\",\n      \"source\": \"Start with a steel base 120 mm wide, 80 mm high and 8 mm thick\"\n    },\n    {\n      \"id\": \"aluminum_post\",\n      \"material\": \"aluminum\",\n      \"source\": \"Mount an aluminum post 30 mm wide, 90 mm high and 10 mm thick on the base\"\n    },\n    {\n      \"id\": \"brass_sign\",\n      \"material\": \"brass\",\n      \"source\": \"A brass sign 100 mm wide, 50 mm high and 3 mm thick sits on the post\"\n    }\n  ],\n  \"mounts\": [\n    {\n      \"parent_id\": \"base\",\n      \"supported_id\": \"aluminum_post\"\n    },\n    {\n      \"parent_id\": \"aluminum_post\",\n      \"supported_id\": \"brass_sign\"\n    }\n  ]\n}"
+  },
+  {
+    "task": "component/base",
+    "action_id": "1937e65983914226ea121162111db8b8e873a0df27d8770e07b0100cfbb11d12",
+    "submission": "1937e65983914226ea121162111db8b8e873a0df27d8770e07b0100cfbb11d12:3",
+    "feedback": [],
+    "remaining": 1,
+    "raw_content": "{\n  \"dimensions_mm\": {\n    \"height\": 80,\n    \"thickness\": 8,\n    \"width\": 120\n  },\n  \"material\": \"steel\"\n}"
+  },
+  {
+    "task": "component/aluminum_post",
+    "action_id": "7f0c599e2f3fe4bc6d13c9952f6d8536ad1ac3110a5e987e6a84f099e6056930",
+    "submission": "7f0c599e2f3fe4bc6d13c9952f6d8536ad1ac3110a5e987e6a84f099e6056930:4",
+    "feedback": [],
+    "remaining": 1,
+    "raw_content": "{\n  \"dimensions_mm\": {\n    \"height\": 90,\n    \"thickness\": 10,\n    \"width\": 30\n  },\n  \"material\": \"aluminum\"\n}",
+    "fault": "Injected 999 mm thickness"
+  },
+  {
+    "task": "component/aluminum_post",
+    "action_id": "7f0c599e2f3fe4bc6d13c9952f6d8536ad1ac3110a5e987e6a84f099e6056930",
+    "submission": "7f0c599e2f3fe4bc6d13c9952f6d8536ad1ac3110a5e987e6a84f099e6056930:5",
+    "feedback": [
+      "aluminum_post needs thickness of 10 mm"
+    ],
+    "remaining": 0,
+    "raw_content": "{\n  \"dimensions_mm\": {\n    \"height\": 90,\n    \"thickness\": 10,\n    \"width\": 30\n  },\n  \"material\": \"aluminum\"\n}"
+  },
+  {
+    "task": "component/brass_sign",
+    "action_id": "3e235cd29e1a4f4bac050c441199be643afec2275317eaa9b24814120c6713f8",
+    "submission": "3e235cd29e1a4f4bac050c441199be643afec2275317eaa9b24814120c6713f8:6",
+    "feedback": [],
+    "remaining": 1,
+    "raw_content": "{\n  \"dimensions_mm\": {\n    \"height\": 50,\n    \"thickness\": 3,\n    \"width\": 100\n  },\n  \"material\": \"brass\"\n}"
+  }
+]

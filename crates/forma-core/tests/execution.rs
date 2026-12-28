@@ -47,6 +47,8 @@ fn completion_requires_feedback_and_uninterrupted_dwell() {
         force: 0.0,
         steps: 0,
     };
+    assert_eq!(r.runtime_revision(), None);
+    assert_eq!(r.runtime_epoch(), None);
     r.start().unwrap();
     r.advance(0.1, &mut e).unwrap();
     assert_eq!(r.snapshot()["status"], "running");
@@ -139,13 +141,35 @@ fn interactive_actions_preserve_clock_and_reject_stale_or_duplicate_requests() {
         action_id: "grasp".into(),
         parameters: BTreeMap::from([("target".into(), target)]),
     };
+    let check_state = |runtime: &Execution| {
+        let report = runtime.snapshot();
+        assert_eq!(runtime.is_running(), report["status"] == "running");
+        assert_eq!(runtime.status(), report["status"].as_str().unwrap());
+        assert_eq!(runtime.runtime_epoch(), report["epoch"].as_str());
+        assert_eq!(
+            runtime.runtime_revision(),
+            report["runtime_revision"].as_u64()
+        );
+        assert_eq!(
+            runtime.time_s(),
+            report["feedback"]["time_s"].as_f64().unwrap()
+        );
+        for receipt in report["requests"].as_array().unwrap() {
+            let id = receipt["request_id"].as_str().unwrap();
+            assert_eq!(runtime.request_receipt(id), Some(receipt));
+        }
+    };
+    check_state(&runtime);
+    assert_eq!(runtime.request_receipt("first"), None);
     let first = request("first", 0, 1.0);
     assert!(runtime.dispatch(request("invalid", 0, 11.0)).is_err());
     assert_eq!(engine.steps, 0);
     runtime.dispatch(first.clone()).unwrap();
     assert!(runtime.dispatch(request("busy", 1, 2.0)).is_err());
-    while runtime.snapshot()["status"] == "running" {
-        runtime.advance(0.1, &mut engine).unwrap();
+    check_state(&runtime);
+    while runtime.is_running() {
+        runtime.advance(0.02, &mut engine).unwrap();
+        check_state(&runtime);
     }
     assert_eq!(runtime.snapshot()["status"], "waiting_for_action");
     let time = engine.time;
@@ -168,8 +192,130 @@ fn interactive_actions_preserve_clock_and_reject_stale_or_duplicate_requests() {
     assert!(engine.time > time);
     assert_eq!(runtime.snapshot()["receipts"].as_array().unwrap().len(), 2);
     runtime.cancel();
+    check_state(&runtime);
     let revision = runtime.snapshot()["runtime_revision"].as_u64().unwrap();
     assert!(runtime
         .dispatch(request("after-cancel", revision, 3.0))
         .is_err());
+}
+
+fn constrained(limits: Value, initial: Feedback) -> Result<Execution, Error> {
+    use sha2::{Digest, Sha256};
+    let (mut p, mut t, mut config) = inputs();
+    config["motion_limits"] = limits;
+    let pin = format!("{:x}", Sha256::digest(serde_json::to_vec(&config).unwrap()));
+    p["adapter"]["configuration_sha256"] = json!(pin);
+    t["configuration_sha256"] = json!(pin);
+    Execution::new(&p, &t, &config, 0.01, initial)
+}
+
+fn motion_limits() -> Value {
+    json!({"enforce_axis_bounds":true,"projections":[{"body":"slide","reference":"base",
+        "direction":[0.6,0.8,0.0],"minimum_mm":4.9,"maximum_mm":5.1}]})
+}
+
+fn measured(tick: usize) -> Feedback {
+    let mut f = feedback(tick as f64 * 0.01, tick as f64 * 0.1, 3.);
+    for (body, x, y) in [("slide", 7., 5.), ("base", 4., 1.)] {
+        f.observations.insert(format!("body:{body}:x_mm"), x);
+        f.observations.insert(format!("body:{body}:y_mm"), y);
+    }
+    f
+}
+
+#[test]
+fn bad_motion_limits_or_missing_reference_fail_before_stepping() {
+    let mut invalid = motion_limits();
+    invalid["projections"][0]["direction"] = json!([1., 2., 3.]);
+    assert!(constrained(invalid, measured(0)).is_err());
+    let mut initial = measured(0);
+    initial.observations.remove("body:base:y_mm");
+    assert!(constrained(motion_limits(), initial).is_err());
+}
+
+#[test]
+fn a_single_bad_tick_rejects_the_entire_move_and_keeps_last_good_feedback() {
+    struct Spike(usize, &'static str);
+    impl Physics for Spike {
+        fn step(&mut self, _: &BTreeMap<String, f64>) -> Result<Feedback, Error> {
+            self.0 += 1;
+            let mut f = measured(self.0);
+            if self.0 == 4 {
+                match self.1 {
+                    "axis" => *f.positions.get_mut("axis").unwrap() = 10.1,
+                    "above" => *f.observations.get_mut("body:slide:y_mm").unwrap() += 1.,
+                    "below" => *f.observations.get_mut("body:base:x_mm").unwrap() += 1.,
+                    _ => {
+                        f.observations.remove("body:base:x_mm");
+                    }
+                }
+            }
+            Ok(f)
+        }
+    }
+    for mode in ["axis", "above", "below", "missing"] {
+        let mut run = constrained(motion_limits(), measured(0)).unwrap();
+        let mut physics = Spike(0, mode);
+        run.start().unwrap();
+        assert!(run.advance(0.1, &mut physics).is_err());
+        assert_eq!(physics.0, 4);
+        let report = run.snapshot();
+        assert_eq!(report["status"], "faulted");
+        assert_eq!(report["receipts"], json!([]));
+        assert_eq!(report["feedback"]["time_s"], 0.03);
+        assert_eq!(report["fault_diagnostic"]["sample_time_s"], 0.04);
+        assert_eq!(report["fault_diagnostic"]["feedback_valid"], false);
+        assert!(run.start().is_err());
+    }
+}
+
+#[test]
+fn preview_starts_with_current_state_and_an_independent_request_budget() {
+    use forma_core::execution::ActionRequest;
+    let (p, _, c) = inputs();
+    let mut live = Execution::interactive(
+        &p,
+        &c,
+        0.01,
+        feedback(0., 0., 3.),
+        "live".into(),
+        ["axis".to_owned()].into_iter().collect(),
+        ["grasp".to_owned()].into_iter().collect(),
+    )
+    .unwrap();
+    let mut physics = Engine {
+        time: 0.,
+        force: 3.,
+        steps: 0,
+    };
+    let request = |id: usize, revision: u64| ActionRequest {
+        request_id: format!("grasp-{id}"),
+        epoch: "live".into(),
+        expected_revision: revision,
+        action_id: "grasp".into(),
+        parameters: BTreeMap::from([("target".into(), 1.)]),
+    };
+    for prior in 0..=255 {
+        let revision = live.runtime_revision().unwrap();
+        if [0, 100, 255].contains(&prior) {
+            let before = live.snapshot();
+            assert_eq!(before["receipts"].as_array().unwrap().len(), prior);
+            let mut preview = live.fork_preview().unwrap();
+            let mut expected = before.clone();
+            expected["receipts"] = json!([]);
+            expected["requests"] = json!([]);
+            assert_eq!(preview.snapshot(), expected);
+            // Reuse an ID from live history without consuming a live slot.
+            preview.dispatch(request(0, revision)).unwrap();
+            assert!(preview.fork_preview().is_err());
+            preview.cancel();
+            assert_eq!(live.snapshot(), before);
+            assert_eq!(live.clone().snapshot(), before);
+        }
+        live.dispatch(request(prior, revision)).unwrap();
+        while live.is_running() {
+            live.advance(0.02, &mut physics).unwrap();
+        }
+    }
+    assert_eq!(live.snapshot()["receipts"].as_array().unwrap().len(), 256);
 }

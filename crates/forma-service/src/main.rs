@@ -1,4 +1,5 @@
 //! CLI conversion and local HTTP entry point.
+mod guided;
 mod http;
 #[cfg(feature = "mujoco")]
 mod physics;
@@ -17,12 +18,16 @@ async fn serve(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     let mut port = 0u16;
     let mut origins = Vec::new();
     let mut data_dir = None;
+    #[cfg(feature = "compat-tests")]
     let mut python = None;
+    #[cfg(not(feature = "compat-tests"))]
+    let python = None;
     let mut workspace = None;
     let mut timeout = 300u64;
     let mut options = args.iter();
     while let Some(option) = options.next() {
         match option.as_str() {
+            #[cfg(feature = "compat-tests")]
             "--openforma-python" => {
                 python = Some(std::path::PathBuf::from(
                     options
@@ -57,24 +62,19 @@ async fn serve(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
             _ => return Err(format!("Unknown serve option: {option}").into()),
         }
     }
-    if python.is_some() != workspace.is_some() || timeout == 0 || timeout > 3600 {
-        return Err(
-            "Use both --openforma-python and --asset-workspace; timeout must be 1–3600 seconds"
-                .into(),
-        );
+    if (python.is_some() && workspace.is_none()) || timeout == 0 || timeout > 3600 {
+        return Err("Invalid authoring workspace or timeout (expected 1–3600 seconds)".into());
     }
-    if python.is_some() && data_dir.is_none() {
+    if workspace.is_some() && data_dir.is_none() {
         return Err("Authoring requires --data-dir for durable job recovery".into());
     }
     let shutdown = Arc::new(AtomicBool::new(false));
-    let executor = python
-        .zip(workspace)
-        .map(|(python, workspace)| http::ExecutorConfig {
-            python,
-            workspace,
-            timeout: std::time::Duration::from_secs(timeout),
-            shutdown: shutdown.clone(),
-        });
+    let executor = workspace.map(|workspace| http::ExecutorConfig {
+        python,
+        workspace,
+        timeout: std::time::Duration::from_secs(timeout),
+        shutdown: shutdown.clone(),
+    });
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", port))
         .await
         .map_err(|e| {
@@ -122,6 +122,52 @@ async fn serve(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
 /// Preserve the existing import/validation CLI while exposing the service.
 async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    #[cfg(feature = "mujoco")]
+    if args.first().is_some_and(|op| op == "cad-machine") {
+        return physics::cad_machine::cli(&args[1..]);
+    }
+    if args == ["assembly"] {
+        let mut input = String::new();
+        io::stdin().take(1_048_577).read_to_string(&mut input)?;
+        if input.len() > 1_048_576 {
+            return Err("Assembly input exceeds 1 MiB".into());
+        }
+        println!("{}", forma_core::workbench::assembly_transaction(&input)?);
+        return Ok(());
+    }
+    if args.len() == 2 && args[0] == "inspect-cad" {
+        let mut bytes = Vec::new();
+        io::stdin().take(16_777_217).read_to_end(&mut bytes)?;
+        if bytes.len() > 16_777_216 {
+            return Err("CAD input exceeds 16 MiB".into());
+        }
+        let query = std::fs::read_to_string(&args[1])?;
+        println!(
+            "{}",
+            forma_core::workbench::inspection::inspect(&bytes, &query)?
+        );
+        return Ok(());
+    }
+    #[cfg(feature = "mujoco")]
+    if args.len() == 3 && args[0] == "asset-slide" {
+        let mut input = String::new();
+        io::stdin().read_to_string(&mut input)?;
+        let scene = forma_core::Scene::from_json(&input)?;
+        println!(
+            "{}",
+            physics::asset_slide::simulate(args[1].as_ref(), &scene, &args[2])?
+        );
+        return Ok(());
+    }
+    if args.len() == 3 && args[0] == "stage-solid" {
+        return http::native::worker(args[1].as_ref(), args[2].as_ref());
+    }
+    if args.first().is_some_and(|s| s == "studio") {
+        return guided::studio::serve(&args[1..]).await;
+    }
+    if args.first().is_some_and(|s| s == "guided") {
+        return guided::cli(&args[1..]);
+    }
     if args.first().is_some_and(|s| s == "package") {
         return scene_package::cli(&args[1..]).map_err(Into::into);
     }
@@ -138,12 +184,20 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             return Err("Build forma-service with --features mujoco for native execution".into());
         }
     }
-    if args
-        .first()
-        .is_some_and(|s| matches!(s.as_str(), "execute" | "stream" | "rolling"))
-    {
+    if args.first().is_some_and(|s| {
+        matches!(
+            s.as_str(),
+            "execute" | "stream" | "rolling" | "job" | "navigate"
+        )
+    }) {
         #[cfg(feature = "mujoco")]
         {
+            if args[0] == "job" {
+                return physics::job(&args[1..]);
+            }
+            if args[0] == "navigate" {
+                return physics::navigation::run(&args[1..]);
+            }
             if args[0] == "rolling" {
                 return physics::rolling(&args[1..]);
             }
@@ -175,15 +229,9 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
     if args.as_slice() == ["eco-evaluate"] {
-        #[derive(serde::Deserialize)]
-        #[serde(deny_unknown_fields)]
-        struct Input {
-            document: forma_core::eco::Document,
-            scene: Option<forma_core::Scene>,
-        }
         let mut input = String::new();
         io::stdin().read_to_string(&mut input)?;
-        let request: Input = serde_json::from_str(&input)?;
+        let request: forma_core::eco::EvaluationRequest = serde_json::from_str(&input)?;
         println!(
             "{}",
             serde_json::to_string_pretty(&request.document.evaluate(request.scene.as_ref())?)?
@@ -193,7 +241,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let valid = matches!(args.as_slice(), [mode, _] if mode == "import-oi")
         || matches!(args.as_slice(), [mode] if mode == "validate");
     if !valid {
-        return Err("Usage: forma-service serve [--port 0] [--allow-origin http://localhost:5173] | import-oi <scene-id> | validate | factory | audit-lifecycle | plan-production | eco-evaluate | package export/import (see docs/native-scene-packages.md) | execute or stream <package.json> <task.json> | rolling new or resume <package.json> <tasks.json> <directory>".into());
+        return Err("Usage: forma-service serve [--port 0] [--allow-origin http://localhost:5173] | import-oi <scene-id> | validate | factory | audit-lifecycle | plan-production | eco-evaluate | package export/import (see docs/native-scene-packages.md) | execute or stream <package.json> <task.json> | navigate <configuration.json> <request.json> | rolling new or resume <package.json> <tasks.json> <directory>".into());
     }
     let mut input = String::new();
     io::stdin().read_to_string(&mut input)?;

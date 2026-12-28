@@ -2,7 +2,7 @@
 
 Manual UI controls and agents use the same job API. Rust owns the lifecycle and immutable submission identity. The job ledger contains intended scene/instance references, not another scene snapshot. OpenForma authoring is connected by the [installed adapter](openforma-adapter.md); scene publication is connected in #11.
 
-**Default capability:** the service accepts, persists, polls and cancels jobs without an executor. Enable the [installed OpenForma adapter](openforma-adapter.md) to execute declarative jobs. Without those worker options, `GET /v1/capabilities` reports `asset_jobs.executor_available: false`. Accepted jobs remain queued until an executor is connected; acceptance never claims generated geometry or a scene edit. The Rust lifecycle exposes start/progress/succeed/fail for the installed adapter; browser/native clients cannot forge worker completion through HTTP.
+**Default capability:** the service accepts, persists, polls and cancels jobs without an executor. Supply `--data-dir` and `--asset-workspace` for [Rust-native authoring](asset-publication.md#native-authoring). Add `--openforma-python` only to select the [installed OpenForma adapter](openforma-adapter.md). Without those worker options, `GET /v1/capabilities` reports `asset_jobs.executor_available: false`. Accepted jobs remain queued until an executor is connected; acceptance never claims generated geometry or a scene edit. The Rust lifecycle exposes start/progress/succeed/fail for both executors; browser/native clients cannot forge worker completion through HTTP.
 
 ## Submission contract
 

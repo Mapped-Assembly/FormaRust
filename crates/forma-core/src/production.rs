@@ -35,7 +35,14 @@ pub struct Order {
     /// Unordered capabilities, never an ordered program.
     pub operations: Vec<Operation>,
     /// Maximum distinct projected inventories.
+    #[serde(deserialize_with = "state_limit")]
     pub state_limit: usize,
+}
+
+// Decode the same integer domain on wasm32 and native. A value too large for
+// usize must still reach the planner's invalid-order check and never wrap.
+fn state_limit<'de, D: serde::Deserializer<'de>>(input: D) -> Result<usize, D::Error> {
+    Ok(usize::try_from(u64::deserialize(input)?).unwrap_or(usize::MAX))
 }
 
 /// Search results distinguish proof of infeasibility from bounded exhaustion.

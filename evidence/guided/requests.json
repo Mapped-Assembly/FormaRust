@@ -1,0 +1,49 @@
+[
+  {
+    "kind": "select_domains",
+    "action_id": "411b5ac404094ec8694bd9ebc7df610f2b77ccc86acfc1e8fcb3ba22d5b272be",
+    "submission_id": "411b5ac404094ec8694bd9ebc7df610f2b77ccc86acfc1e8fcb3ba22d5b272be:0",
+    "status": "in_flight",
+    "findings": []
+  },
+  {
+    "kind": "provide_context",
+    "action_id": "f350aacdbea866d01c74f560cda148390ebe5292ceecff38bd06aef5b1ca5030",
+    "submission_id": "f350aacdbea866d01c74f560cda148390ebe5292ceecff38bd06aef5b1ca5030:1",
+    "status": "in_flight",
+    "findings": []
+  },
+  {
+    "kind": "author_artifact",
+    "action_id": "d42f1653575c87b21c4c67a5e9fbaf22c9d589487d159a0e5781decb85bea715",
+    "submission_id": "d42f1653575c87b21c4c67a5e9fbaf22c9d589487d159a0e5781decb85bea715:2",
+    "status": "in_flight",
+    "findings": [],
+    "fault": "runner killed before reply delivery"
+  },
+  {
+    "kind": "author_artifact",
+    "action_id": "d42f1653575c87b21c4c67a5e9fbaf22c9d589487d159a0e5781decb85bea715",
+    "submission_id": "d42f1653575c87b21c4c67a5e9fbaf22c9d589487d159a0e5781decb85bea715:3",
+    "status": "in_flight",
+    "findings": [],
+    "fault": "injected HTTP 503 before inference"
+  },
+  {
+    "kind": "author_artifact",
+    "action_id": "d42f1653575c87b21c4c67a5e9fbaf22c9d589487d159a0e5781decb85bea715",
+    "submission_id": "d42f1653575c87b21c4c67a5e9fbaf22c9d589487d159a0e5781decb85bea715:4",
+    "status": "in_flight",
+    "findings": [],
+    "fault": "injected broken reference"
+  },
+  {
+    "kind": "author_artifact",
+    "action_id": "d42f1653575c87b21c4c67a5e9fbaf22c9d589487d159a0e5781decb85bea715",
+    "submission_id": "d42f1653575c87b21c4c67a5e9fbaf22c9d589487d159a0e5781decb85bea715:5",
+    "status": "in_flight",
+    "findings": [
+      "components[0].part_definition_id must match parts[0].part_definition_id"
+    ]
+  }
+]

@@ -8,6 +8,11 @@ on:
     branches: [main, dev]
     paths:
       - .github/workflows/blend-session.yml
+      - crates/forma-core/src/workbench/blend.rs
+      - crates/forma-core/src/workbench/blend/**
+      - crates/forma-core/src/guided/cad/step/analytic/blend.rs
+      - crates/forma-core/examples/blend_exchange.rs
+      - fixtures/blends178/**
       - scripts/verify-blends.py
       - scripts/summarize-blend-session.py
       - scripts/test-blend-session.py
@@ -17,7 +22,7 @@ permissions:
 
 concurrency:
   group: blend-session-${{ github.event.pull_request.number || 'dev' }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   chromium:
@@ -71,7 +76,7 @@ jobs:
           python=.session-env/bin/python
           args=(--rounds 3)
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
-            args=(--rounds 1 --cases duo tapered-l mixed pyramid boss)
+            args=(--rounds 1)
           fi
           record_memory() {
             for file in /proc/meminfo /proc/pressure/memory /sys/fs/cgroup/memory.{events,current,max}; do

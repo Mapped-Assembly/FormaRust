@@ -1,0 +1,30 @@
+{
+  "document": {
+    "grounded": ["base"],
+    "mechanical": {
+      "format": "opencad-identity",
+      "assembly_snapshot": {
+        "version": 1,
+        "assembly": {
+          "id": "bench", "name": "Rotated carriage, stop and pivot", "root_ids": ["base"],
+          "components": {
+            "base": {"id":"base","name":"Base","geometry_refs":["ground"],"child_ids":["slide","stop","lever"]},
+            "slide": {"id":"slide","name":"Carriage","geometry_refs":["car"],"transform":{"translation_mm":[0,0,20],"rotation_quaternion_xyzw":[0,0,0.7071067811865476,0.7071067811865476]}},
+            "stop": {"id":"stop","name":"Stop","geometry_refs":["stopper"],"transform":{"translation_mm":[-28,0,20]}},
+            "lever": {"id":"lever","name":"Lever","geometry_refs":["arm"],"transform":{"translation_mm":[60,0,20],"rotation_quaternion_xyzw":[0,0,0.7071067811865476,0.7071067811865476]}}
+          }
+        }
+      },
+      "kinematic_joints": [
+        {"id":"slide-x","type":"prismatic","parent_shape_id":"ground","child_shape_id":"car","origin_mm":[0,0,20],"axis":[-1,0,0],"unit":"mm","lower_limit":-10,"upper_limit":25},
+        {"id":"weld","type":"fixed","parent_shape_id":"ground","child_shape_id":"stopper","origin_mm":[0,0,0],"axis":[0,0,0],"unit":"none","lower_limit":0,"upper_limit":0},
+        {"id":"pivot","type":"revolute","parent_shape_id":"ground","child_shape_id":"arm","origin_mm":[40,0,20],"axis":[0,-1,0],"unit":"radian","lower_limit":-0.5,"upper_limit":0.5}
+      ],
+      "axis_joints":{"turn":"pivot","feed":"slide-x"}
+    }
+  },
+  "drives": {
+    "turn":{"kp":0.01,"kv":0.00035,"effort_limit":0.01,"target":0.5},
+    "feed":{"kp":120,"kv":1.6,"effort_limit":3,"target":25}
+  }
+}

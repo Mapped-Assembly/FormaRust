@@ -2932,6 +2932,14 @@ unsafe extern "C" {
     );
 }
 unsafe extern "C" {
+    pub fn mj_setState(
+        m: *const mjModel,
+        d: *mut mjData,
+        state: *const mjtNum,
+        sig: ::std::os::raw::c_int,
+    );
+}
+unsafe extern "C" {
     pub fn mj_id2name(
         m: *const mjModel,
         type_: ::std::os::raw::c_int,

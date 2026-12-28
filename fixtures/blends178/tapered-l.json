@@ -1,0 +1,131 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": 1,
+      "feature": {
+        "kind": "path",
+        "x": 0,
+        "y": 0,
+        "closing": 0,
+        "segments": [
+          {
+            "length": 44,
+            "angle": 0,
+            "sweep": 0
+          },
+          {
+            "length": 32,
+            "angle": 90,
+            "sweep": 0
+          },
+          {
+            "length": 26,
+            "angle": 180,
+            "sweep": 0
+          },
+          {
+            "length": 18,
+            "angle": 270,
+            "sweep": 0
+          },
+          {
+            "length": 18,
+            "angle": 180,
+            "sweep": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": 2,
+      "feature": {
+        "kind": "path",
+        "x": 0,
+        "y": 0,
+        "closing": 0,
+        "segments": [
+          {
+            "length": 35.2,
+            "angle": 0,
+            "sweep": 0
+          },
+          {
+            "length": 25.6,
+            "angle": 90,
+            "sweep": 0
+          },
+          {
+            "length": 20.8,
+            "angle": 180,
+            "sweep": 0
+          },
+          {
+            "length": 14.4,
+            "angle": 270,
+            "sweep": 0
+          },
+          {
+            "length": 14.4,
+            "angle": 180,
+            "sweep": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": 3,
+      "feature": {
+        "kind": "loft",
+        "profile": 1,
+        "top": 2,
+        "height": 16
+      }
+    },
+    {
+      "id": 4,
+      "feature": {
+        "kind": "fillet",
+        "corner": 400000,
+        "body": 3,
+        "radius": 1.5,
+        "network_radii": {
+          "edges": [
+            1.2,
+            1.2,
+            1.2,
+            1.2,
+            1.2,
+            1.2,
+            1.2,
+            1.2,
+            1.2,
+            1.2,
+            1.2,
+            1.2,
+            1.2,
+            1.2,
+            1.2,
+            1.2,
+            1.2,
+            1.2
+          ],
+          "vertices": [
+            1.5,
+            1.5,
+            1.5,
+            1.5,
+            1.5,
+            1.5,
+            1.5,
+            1.5,
+            1.5,
+            1.5,
+            1.5,
+            1.5
+          ]
+        }
+      }
+    }
+  ]
+}

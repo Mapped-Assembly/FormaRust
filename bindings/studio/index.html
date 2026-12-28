@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Forma Studio</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <header>
+      <div class="row"><b class="logo">FORMA</b><span class="studio">Studio</span></div>
+      <div class="row">
+        <span id="engine"></span
+        ><select id="projects" aria-label="Open local project">
+          <option value="">Projects</option></select
+        ><button id="new">+ New</button>
+      </div>
+    </header>
+    <main>
+      <aside>
+        <section id="library" hidden>
+          <div class="split"><label for="recipe">Part library</label><span id="recipeCount"></span></div>
+          <select id="recipe"></select>
+          <div id="dimensions">
+            <label><span id="widthLabel">Width</span><input id="partWidth" type="number" min="1" step="any" /></label>
+            <label id="heightField">Height<input id="partHeight" type="number" min="1" step="any" /></label>
+            <label><span id="depthLabel">Length</span><input id="partDepth" type="number" min="1" step="any" /></label>
+            <label id="boreField">Bore<input id="partBore" type="number" min="0.5" step="any" /></label>
+          </div>
+          <div class="split">
+            <select id="alloy" aria-label="Part material"><option>steel</option><option>aluminum</option><option>brass</option><option>nylon</option></select>
+            <button id="makePart" class="accent">Build part →</button>
+          </div>
+          <div class="split"><small>mm · No model needed</small><button id="asBrief">Use as brief</button></div>
+          <small id="partError" role="alert" hidden></small>
+        </section>
+        <section id="local" hidden>
+          <div class="split">
+            <label for="gguf">On-device model</label><span id="backend">CPU · WASM</span>
+          </div>
+          <input type="file" id="gguf" accept=".gguf" />
+          <small id="modelHelp"
+            >Choose a local GGUF. The model runs here and projects save in this browser.</small
+          >
+          <a
+            id="weights"
+            href="https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf?download=true"
+            target="_blank"
+            rel="noopener noreferrer"
+            >Get Qwen2.5 0.5B · 491 MB ↗</a
+          >
+          <button type="button" id="stop" hidden>Stop and save</button>
+        </section>
+        <form id="design">
+          <div class="split">
+            <label for="brief">Machine brief</label
+            ><button type="button" id="example">Try an example</button>
+          </div>
+          <textarea
+            id="brief"
+            maxlength="4096"
+            required
+            placeholder="What should the machine do? Describe the base, moving parts and how they fit together."
+          ></textarea>
+          <label for="motion">Motion test</label>
+          <select id="motion">
+            <option value="">Choose from brief</option>
+            <option value="part">Catalog part · inspection</option>
+            <option value="carousel">Turned tool carousel · C</option>
+            <option value="xy">Cross slide · X / Y</option>
+            <option value="xyc">Inspection table · X / Y / C</option>
+            <option value="linear">Linear carriage · X</option>
+            <option value="index">Rotary table · Z</option>
+            <option value="inspection">Rigid assembly · inspection</option>
+          </select>
+          <button id="build" class="accent">Build and simulate →</button>
+        </form>
+        <section>
+          <div class="split"><label>Build progress</label><span id="calls"></span></div>
+          <ol>
+            <li>Choose motion</li>
+            <li>Plan components</li>
+            <li>Solve mates &amp; build STEP</li>
+            <li>Generate physics</li>
+            <li>Run simulation</li>
+          </ol>
+          <div id="note" role="status">Ready for a brief</div>
+          <button id="resume" hidden>Resume build</button
+          ><button id="revise" hidden>Edit as new design</button>
+        </section>
+        <section id="assembly" hidden>
+          <div class="split"><label>Components</label><span id="mass"></span></div>
+          <div id="parts"></div>
+        </section>
+        <section id="downloads" hidden>
+          <label>Project files</label>
+          <div class="row" id="files"></div>
+        </section>
+      </aside>
+      <article>
+        <div id="stage">
+          <canvas id="view" hidden aria-label="Generated CAD in the simulated machine"></canvas>
+          <div id="datum" title="Inspection point over bed centre" hidden></div>
+          <div id="welcome">
+            <div class="symbol">
+              <svg
+                viewBox="0 0 100 100"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linejoin="round"
+              >
+                <path d="M8 63 50 42 92 63 50 85Z M8 63V73L50 94 92 73V63M50 85V94" />
+                <path
+                  stroke="#ff995c"
+                  d="M19 28 50 12 81 28 50 44Z M19 28V45L50 61 81 45V28M50 44V61"
+                />
+                <path stroke-dasharray="3 4" d="M19 45V64M81 45V64M50 61V81" />
+              </svg>
+            </div>
+            <label id="eyebrow">Local design workspace</label>
+            <h1 id="title">Start with a machine</h1>
+            <p id="hint">
+              Build a part from the library or describe a machine using your local model. Add dimensions in millimetres for precise control.
+            </p>
+            <button class="accent" id="saved" hidden>Run saved machine</button>
+            <div id="tips">
+              Steel &nbsp; · &nbsp; Aluminum &nbsp; · &nbsp; Brass &nbsp; · &nbsp; Nylon
+            </div>
+          </div>
+          <div id="sectionView" hidden style="position:absolute;inset:0;background:#131c25"></div>
+          <div id="tools" hidden>
+            <button id="section" hidden>Section</button>
+            <button id="explode" hidden title="Separate parts for viewing only">Explode</button>
+            <button id="iso">Isometric</button><button id="top">Top</button
+            ><button id="zoomout" aria-label="Zoom out">−</button
+            ><button id="zoomin" aria-label="Zoom in">+</button>
+          </div>
+          <div id="caption" hidden>
+            <strong id="fixture"></strong
+            ><small>Drag to orbit · Scroll to zoom · Shift-drag to pan</small>
+          </div>
+        </div>
+        <footer>
+          <div class="split">
+            <div class="row">
+              <button id="run" disabled class="accent">▶︎ Run</button
+              ><button id="restart" disabled>Reset</button><span id="state">Waiting for CAD</span>
+            </div>
+            <output id="time">0.000 s</output>
+          </div>
+          <div id="track"><i></i></div>
+          <div class="split">
+            <output id="reading">Axis —</output><span id="receipt">0 actions verified</span>
+          </div>
+        </footer>
+      </article>
+    </main>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

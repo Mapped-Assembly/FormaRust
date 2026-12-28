@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": 1,
+      "feature": {
+        "kind": "rectangle",
+        "x": 0,
+        "y": 0,
+        "width": 40,
+        "height": 30
+      }
+    },
+    {
+      "id": 2,
+      "feature": {
+        "kind": "extrude",
+        "profile": 1,
+        "height": 20
+      },
+      "pose": {
+        "roll": 19,
+        "pitch": -24,
+        "yaw": 37,
+        "x": 4,
+        "y": 7,
+        "z": -2
+      }
+    },
+    {
+      "id": 3,
+      "feature": {
+        "kind": "fillet",
+        "body": 2,
+        "corner": 200007,
+        "radius": 3
+      }
+    }
+  ]
+}

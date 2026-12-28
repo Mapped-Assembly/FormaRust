@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "status": "planned acceptance cases, not measured results",
+  "cases": [
+    {"id":"armor", "stock":"cylindrical panel", "radius_mm":[120,150], "span_deg":60, "height_mm":100, "hole_radius_mm":6, "hole_offset_mm":[10,18], "pitch_mm":2, "probe":"mid-height arc excluding hole", "detail":"recessed line"},
+    {"id":"pump", "stock":"round cover", "radius_mm":[45,55], "height_mm":12, "pitch_mm":2, "probe":"radial segment on end cap", "detail":"engraved ring"},
+    {"id":"grip", "stock":"cylinder", "radius_mm":[16,18], "height_mm":110, "pitch_mm":2, "probe":"generator crossing tread", "detail":"raised tread", "require_independent_author":true}
+  ],
+  "chord_tolerance_mm":[0.2,0.05],
+  "max_pitch_error_mm":0.02,
+  "max_anchor_drift_mm":0.05,
+  "max_seam_gap_mm":0.01,
+  "max_native_wasm_sample_delta":0.000001,
+  "image":{"width":1024,"height":768,"light_azimuth_deg":[0,45,90],"elevation_deg":45,"max_mean_absolute_channel_error_8bit":2}
+}
