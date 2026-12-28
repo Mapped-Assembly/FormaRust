@@ -30,6 +30,16 @@ def logical(report: dict[str, Any], system: str) -> dict[str, Any]:
         raise ValueError(f"Expected {system} execution")
     checkpoint = report["checkpoint"].copy()
     del checkpoint["chromium"]
+    # The broken-file picker fires during motion, not on a scheduled tick.
+    # live_checkpoint verifies that the saved tick equals the observed frozen
+    # boundary and requires byte-identical native/Studio continuation from it.
+    interruption = checkpoint.pop("program_tick")
+    if not (
+        checkpoint["completed"] < interruption < checkpoint["final_tick"]
+        and checkpoint["byte_identical"] is True
+    ):
+        raise ValueError(f"Invalid {system} program interruption at {interruption}")
+    print(f"{system} in-flight file-picker interruption at tick {interruption}")
     cad = []
     for trial in report["cad"]["trials"]:
         for stage in ("baseline", "rebound"):

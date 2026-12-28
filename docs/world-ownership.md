@@ -184,7 +184,18 @@ records the revision, file hashes, platform, browser and measured results.
 The [comparator](../scripts/workcell/compare.py) checks both reports from the
 same kit, with absolute tolerance 1e-8 and relative tolerance 1e-9 for solver
 values. IDs, ticks, event order, inventory and rejection digests must match.
-Binary, browser build and ZIP metadata can differ across platforms.
+The in-flight invalid file selection is asynchronous. Each host records
+that interruption tick, compares it exactly to its first frozen frame and
+requires byte-identical continuation against native from there. Only the
+timing of that user input is host-specific. All scheduled boundaries must
+match across hosts. Binary, browser build and ZIP metadata can differ.
+
+For a contact-loaded checkpoint, return to the originating native platform
+after offline Studio. The [replay bounds](live-checkpoints.md#compatibility)
+permit small free-body differences during independent verification. Switching
+native operating systems mid-run can exceed those bounds. In a separate
+Windows → Studio → Linux trial the removed-stop run was rejected on return
+at tick 52,223. Keep the source archive and use the originating platform.
 
 1. Edit each slide and lid in turn. Compare scoped motion, receipts and peer
    isolation on both hosts. Exercise Studio sessions and a saved XY program.
