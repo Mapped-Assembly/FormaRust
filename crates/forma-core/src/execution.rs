@@ -427,6 +427,7 @@ pub struct Execution {
 }
 #[derive(Clone)]
 struct Interactive {
+    production: Option<crate::factory::live::Live>,
     agents: instance::Agents,
     target: Option<Value>,
     epoch: String,
@@ -633,6 +634,7 @@ impl Execution {
         allowed_actions: std::collections::BTreeSet<String>,
     ) -> Result<Self, Error> {
         let session = Interactive {
+            production: None,
             agents: Default::default(),
             target: None,
             epoch,
@@ -1031,6 +1033,7 @@ impl Execution {
             motion: self.motion.clone(),
             cycle: self.cycle.clone(),
             interactive: Some(Interactive {
+                production: session.production.clone(),
                 agents: Default::default(),
                 target: session.target.clone(),
                 epoch: session.epoch.clone(),
@@ -1274,6 +1277,12 @@ impl Execution {
             "status":"accepted","runtime_revision":session.revision,"time_s":self.feedback.time_s});
         if let Some(target) = agent.map(|a| &a.target).or(session.target.as_ref()) {
             receipt["target"] = target.clone();
+            if let Some(factory) = &mut session.production {
+                factory.dispatched(
+                    target["instance_id"].as_str().expect("verified target"),
+                    &self.actions[0].1,
+                );
+            }
         }
         session.active = Some(request.request_id.clone());
         session
@@ -1679,7 +1688,15 @@ impl Execution {
         if self.lanes.is_empty() {
             let fraction = self.command();
             self.sample(physics)?;
-            return self.consume(fraction);
+            let result = self.consume(fraction);
+            if let Some(factory) = self
+                .interactive
+                .as_mut()
+                .and_then(|s| s.production.as_mut())
+            {
+                factory.step(result.is_ok() && self.status == "waiting_for_action")?;
+            }
+            return result;
         }
         let fractions = self.prepare_lanes();
         self.sample(physics)?;
@@ -2302,7 +2319,16 @@ impl Execution {
         }
         let steps = (seconds / self.timestep).ceil() as usize;
         for _ in 0..steps {
-            if let Err(error) = self.sample(physics) {
+            if let Err(error) = self.sample(physics).and_then(|()| {
+                if let Some(factory) = self
+                    .interactive
+                    .as_mut()
+                    .and_then(|s| s.production.as_mut())
+                {
+                    factory.step(false)?;
+                }
+                Ok(())
+            }) {
                 self.error = Some(error.to_string());
                 self.status = "faulted".into();
                 self.bump_revision();
@@ -2415,6 +2441,9 @@ impl Execution {
             report["fault_diagnostic"] = diagnostic.clone();
         }
         if let Some(session) = &self.interactive {
+            if let Some(factory) = &session.production {
+                report["factory"] = factory.snapshot();
+            }
             report["epoch"] = json!(session.epoch);
             report["runtime_revision"] = json!(session.revision);
             report["requests"] = json!(session

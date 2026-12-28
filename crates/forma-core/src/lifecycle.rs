@@ -177,6 +177,10 @@ pub struct Record {
 }
 
 impl Record {
+    pub(crate) fn components(&self) -> &[Amount] {
+        &self.entity.components
+    }
+
     fn new(entity: &Entity, created: u64) -> Self {
         Self {
             created,

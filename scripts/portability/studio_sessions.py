@@ -10,11 +10,36 @@ from typing import Any
 
 from playwright.sync_api import Page, sync_playwright
 
-from instance_motion import files, fixture
+from instance_motion import ROOT, digest, encode, files, fixture
+
+
+def mill_cell() -> dict[str, Any]:
+    """Bind two serial textile jobs to measured XY moves alongside timed work."""
+    cell = fixture("xy", ("west", "east"), 1)
+    project = json.loads((ROOT / "fixtures/factory/mill.json").read_text(encoding="utf-8"))
+    jobs = {job["id"]: job for job in project["jobs"]}
+    project["resources"]["west"] = 1
+    for name in ("cut", "wrap"):
+        jobs[name].update(resource="west", duration=0)
+    jobs["fold"]["duration"] = 171
+    config = cell["configuration.json"]
+    config["live_factory"] = dict(project=project, gates={
+        "cut": {"axis-west": 150, "y-west": 60}, "wrap": {"axis-west": 5, "y-west": 100}},
+        inputs=[dict(id="outage", tick=100, expected_revision=0, change=dict(op="hold", resource="Forklift")),
+                dict(id="recover", tick=1000, expected_revision=1, change=dict(op="resume", resource="Forklift"))])
+    sha = digest(encode(config))
+    cell["machine-package.json"]["adapter"]["configuration_sha256"] = sha
+    cell["observation.json"]["identity"]["configuration_sha256"] = sha
+    cell["observation.json"]["scope"]["agent_instances"] = ["west", "east"]
+    return cell
 
 
 def write_cells(root: Path) -> None:
     """Write trusted examples without changing existing folders."""
+    mill = root / "mill"
+    mill.mkdir(parents=True, exist_ok=False)
+    for name, data in files(mill_cell()).items():
+        (mill / name).write_text(data, encoding="utf-8")
     for kind, names in [("xy", ("west", "east")), ("slide", ("west", "east")), ("hinge", ("lid-17", "lid-42"))]:
         case = fixture(kind, names, 1)
         case["observation.json"]["scope"]["agent_instances"] = list(names)

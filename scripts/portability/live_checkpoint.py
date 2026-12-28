@@ -55,6 +55,7 @@ def open_archive(page: Page, path: Path) -> None:
 def invalid_cases(page: Page, source: Path) -> list[str]:
     """Rehash semantic corruptions to require more than ZIP integrity checking."""
     names = ["unsafe", "duplicate", "oversize", "hash", "engine", "tick", "state", "world", "pin", "revision", "steps"]
+    names += ["lot", "inventory", "balance", "reservation", "order", "gate", "factory_tick", "missing_factory"]
     for kind in names:
         with ZipFile(source) as bundle:
             files = {k: bundle.read(k) for k in bundle.namelist()}
@@ -74,6 +75,23 @@ def invalid_cases(page: Page, source: Path) -> list[str]:
             record["moves"][0]["request"]["expected_revision"] += 1
         elif kind == "steps":
             record["remaining"] = [{"axis-east": 30, "y-east": 20}]
+        elif kind == "lot":
+            record["factory"]["ledger"]["history"]["initial"][0]["source"] = "wrong"
+        elif kind == "inventory":
+            del record["factory"]["ledger"]["active"]["yarn"]
+        elif kind == "balance":
+            record["factory"]["balances"][0]["quantity"] = "100000"
+        elif kind == "reservation":
+            record["factory"]["running"]["cut"]["locks"] = []
+        elif kind == "order":
+            record["factory"]["pending"].remove("wrap")
+        elif kind == "gate":
+            record["factory"]["gate_ticks"]["cut"] = 100
+        elif kind == "factory_tick":
+            record["factory"]["tick"] += 1
+        elif kind == "missing_factory":
+            del record["factory"]
+            record["profile"] = "interactive-position/1"
         body = encode(record)
         files["run.json"] = body.encode()
         manifest["files"]["run.json"] = dict(bytes=len(body), sha256=digest(body))
@@ -101,9 +119,28 @@ def verify(page: Page, root: Path, url: str) -> dict[str, Any]:
     write_cells(root)
     goal = encode({"axis-west": 150, "y-west": 60})
     start, control, single = [root / (n + ".forma.zip") for n in ("start", "control", "single")]
-    native("move", root / "xy", "west", goal, 173, start)
-    native("move", root / "xy", "west", goal, 174, single)
-    expected = native("move", root / "xy", "west", goal, 2000, control)
+    native("move", root / "mill", "west", goal, 173, start)
+    native("move", root / "mill", "west", goal, 174, single)
+    expected = native("move", root / "mill", "west", goal, 2000, control)
+    plain = root / "plain.forma.zip"
+    native("move", root / "xy", "west", goal, 173, plain)
+    assert "factory" not in cursor(plain) and native("inspect", plain)["factory"] is None
+    before = cursor(start)["factory"]
+    assert before["tick"] == 173 and before["held"] == ["Forklift"]
+    assert before["in_flight"] == "cut" and before["completed"] == ["receipt"]
+    assert before["ledger"]["history"]["initial"][0]["source"] == "lot-08"
+    assert before["inventory"]["yarn"] == [dict(material="cotton", unit="mg", quantity="5000000")]
+    assert before["running"]["cut"]["locks"] == ["entity/cloth", "entity/trim", "entity/yarn"]
+    assert before["running"]["fold"]["until"] == 174 and "wrap" in before["pending"]
+    after = cursor(single)["factory"]
+    assert after["completed"] == ["fold", "receipt"] and "blank" not in after["inventory"]
+    assert after["running"]["cut"] == before["running"]["cut"] and "box" in after["inventory"]
+    assert after["balances"] == before["balances"]
+    for machine, x in [("east", 150), ("west", 149)]:
+        other = encode({"axis-" + machine: x, "y-" + machine: 60})
+        check = native("move", root / "mill", machine, other, 2000, root / f"other-{machine}.forma.zip")
+        assert check["factory"]["gate_ticks"]["cut"] is None
+        assert "yarn" in check["factory"]["inventory"]
     original = start.read_bytes()
     native("resume", start, 1, start, reject=True)
     assert start.read_bytes() == original
@@ -112,6 +149,9 @@ def verify(page: Page, root: Path, url: str) -> dict[str, Any]:
     rejected = invalid_cases(page, start)
     open_archive(page, start)
     reopened = root / "reopened.forma.zip"
+    assert page.evaluate("snapshot.factory") == before
+    page.click("#factoryPanel summary")
+    page.locator("#factoryDetails").filter(has_text="lot-08").wait_for()
     assert save(page, reopened) == cursor(start)
     page.reload()
     page.click("#agentPanel summary")
@@ -119,6 +159,7 @@ def verify(page: Page, root: Path, url: str) -> dict[str, Any]:
     page.click("#liveStep")
     page.locator("#liveTick").filter(has_text="174").wait_for()
     step = root / "step.forma.zip"
+    assert page.evaluate("snapshot.factory") == after
     assert save(page, step) == cursor(single)
     assert native("inspect", step) == native("inspect", single)
     page.click("#liveResume")
@@ -127,10 +168,13 @@ def verify(page: Page, root: Path, url: str) -> dict[str, Any]:
     assert save(page, final) == cursor(control)
     assert native("inspect", final) == expected
     assert len(expected["receipts"]) == 1
+    assert expected["factory"]["gate_ticks"] == {"cut": expected["tick"], "wrap": None}
+    assert "wrap" in expected["factory"]["running"]
+    assert "yarn" not in expected["factory"]["inventory"]
     for a, b in [(start, reopened), (single, step), (control, final)]:
         assert a.read_bytes() == b.read_bytes()
     dwell = root / "dwell.forma.zip"
-    native("move", root / "xy", "west", goal, 915, dwell)
+    native("move", root / "mill", "west", goal, 915, dwell)
     assert cursor(dwell)["satisfied"] is not None
     assert native("resume", dwell, 22, root / "after-dwell.forma.zip") == expected
 
@@ -148,6 +192,8 @@ def verify(page: Page, root: Path, url: str) -> dict[str, Any]:
     mid = root / "program.forma.zip"
     program = save(page, mid)
     assert program["moves"][-1]["status"] == "accepted"
+    assert program["factory"]["in_flight"] == "wrap"
+    assert program["factory"]["tick"] == program["tick"]
     assert program["remaining"] == [{"axis-west": 65, "y-west": 30}]
     page.reload()
     page.click("#agentPanel summary")
@@ -169,9 +215,16 @@ def verify(page: Page, root: Path, url: str) -> dict[str, Any]:
     assert native("inspect", finished) == result
     assert finished.read_bytes() == (root / "native-final.forma.zip").read_bytes()
     assert len(result["receipts"]) == 3 and result["remaining"] == []
+    factory = result["factory"]
+    assert factory["status"] == "complete" and factory["tick"] == result["tick"]
+    assert not any(factory[key] for key in ("running", "held", "pending"))
+    assert factory["balances"] == [dict(material="polymer", unit="mm", quantity="4000")]
+    assert factory["ledger"]["active"] == {"remainder": {"at": "mill"}}
+    operations = [event["operation"] for event in factory["ledger"]["history"]["events"]]
+    assert len(set(operations)) == len(operations) == len(factory["completed"]) == 9
     assert result["positions"]["y-east"] == result["positions"]["axis-east"] == 0
     return dict(reopened=173, next_tick=174, dwell_tick=915, byte_identical=True, completed=expected["tick"], program_tick=program["tick"],
-                final_tick=result["tick"], receipts=len(result["receipts"]), rejected=rejected)
+                final_tick=result["tick"], receipts=len(result["receipts"]), operations=operations, balances=factory["balances"], rejected=rejected)
 
 
 def main() -> None:

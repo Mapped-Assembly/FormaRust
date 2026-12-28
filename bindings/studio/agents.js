@@ -88,10 +88,50 @@ export function mountAgents(load, activate, propose) {
     controls();
   }
 
+  let factoryRevision;
+  function showFactory(state) {
+    if (!state) return;
+    $('factoryPanel').hidden = false;
+    $('factoryStatus').textContent = state.name + ' · Tick ' + state.tick + ' · ' + state.status.replaceAll('_', ' ');
+    // Render the Rust projection only on inventory, schedule or binding changes.
+    const revision = [state.receipts.length, state.in_flight].join('/');
+    if (revision === factoryRevision) return;
+    factoryRevision = revision;
+    const rows = document.createDocumentFragment();
+    function line(text, tag = 'small') {
+      const node = document.createElement(tag);
+      node.textContent = text;
+      rows.append(node);
+    }
+    const amounts = entries => entries.map(a => a.quantity + ' ' + a.unit + ' ' + a.material).join(', ');
+    line('On hand', 'strong');
+    line(amounts(state.balances) || 'Empty');
+    for (const [id, items] of Object.entries(state.inventory)) {
+      const location = state.ledger.active[id];
+      line(id + ' · ' + amounts(items) + (location.at ? ' at ' + location.at : ' inside ' + location.inside));
+    }
+    line('Reservations', 'strong');
+    for (const [id, job] of Object.entries(state.running)) {
+      const goal = state.goals[id];
+      const end = goal ? (state.in_flight === id ? 'in motion' : 'awaiting move') : 'until tick ' + job.until;
+      line(id + ' · ' + job.resource + ' · ' + end + ' · ' + job.locks.join(', '));
+      if (goal) line(Object.entries(goal).map(([axis, value]) => axis + ' = ' + value).join(', '));
+    }
+    if (!Object.keys(state.running).length) line('None');
+    if (state.held.length) line('Held · ' + state.held.join(', '));
+    line('Orders', 'strong');
+    line('Pending · ' + (state.pending.join(', ') || 'None'));
+    line('Completed · ' + (state.completed.join(', ') || 'None'));
+    line('Opening lots', 'strong');
+    for (const lot of state.ledger.history.initial) line(lot.source + ' · ' + lot.entity.id);
+    $('factoryDetails').replaceChildren(rows);
+  }
+
   function frame() {
     const snap = runtime.snapshot();
     if (lastRevision !== snap.runtime_revision || snap.error) {
       lastRevision = snap.runtime_revision;
+      showFactory(snap.factory);
       if (snap.error) status.textContent = snap.error;
       for (const line of $('liveReceipts').children) {
         const record = snap.requests.find(r => r.request_id === line.dataset.request);

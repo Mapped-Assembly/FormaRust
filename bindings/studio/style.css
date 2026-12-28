@@ -509,3 +509,8 @@ output {
 #steps, #agentArchive { max-height: 210px; overflow: auto; font-size: 12px; }
 #steps { padding-left: 24px; }
 #agentArchive small { display: block; margin-bottom: 8px; }
+
+#factoryPanel { margin: 12px 0; }
+#factoryDetails { max-height: 260px; overflow: auto; }
+#factoryDetails strong, #factoryDetails small { display: block; margin: 6px 0; }
+#factoryDetails strong { font-size: 12px; margin-top: 12px; }

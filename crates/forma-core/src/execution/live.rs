@@ -44,6 +44,8 @@ pub struct Cursor {
     moves: Vec<Move>,
     remaining: Vec<instance::Position>,
     integration: Vec<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    factory: Option<Value>,
 }
 
 fn check_inputs(files: &Files) -> Result<(), Error> {
@@ -84,7 +86,17 @@ impl Cursor {
     }
 
     fn check(&self) -> Result<(), Error> {
-        if self.profile != "interactive-position/1"
+        let factory_profile = self.factory.is_some();
+        if self.profile
+            != (if factory_profile {
+                "interactive-factory/1"
+            } else {
+                "interactive-position/1"
+            })
+            || self
+                .factory
+                .as_ref()
+                .is_some_and(|f| f["tick"] != self.tick)
             || self.engine != "4.1.0"
             || self.spec != 32767
             || self.moves.len() > 256
@@ -210,7 +222,13 @@ impl Execution {
             .checked_sub(moves.len() as u64)
             .ok_or_else(|| fail("Invalid revision"))?;
         let cursor = Cursor {
-            profile: "interactive-position/1".into(),
+            profile: if session.production.is_some() {
+                "interactive-factory/1"
+            } else {
+                "interactive-position/1"
+            }
+            .into(),
+            factory: session.production.as_ref().map(|f| f.snapshot()),
             engine: "4.1.0".into(),
             spec: 32767,
             target,
@@ -290,6 +308,14 @@ impl Execution {
             || self.satisfied != cursor.satisfied
         {
             return Err(fail("Checkpoint scheduler mismatch"));
+        }
+        let restored = self
+            .interactive
+            .as_ref()
+            .and_then(|s| s.production.as_ref())
+            .map(|f| f.snapshot());
+        if restored != cursor.factory {
+            return Err(fail("Factory state differs from verified workcell history"));
         }
         self.remainder = cursor.remainder;
         Ok(())

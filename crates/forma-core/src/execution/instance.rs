@@ -174,6 +174,7 @@ impl Execution {
             }
         };
         let session = Interactive {
+            production: None,
             agents: Default::default(),
             epoch: request.identity.epoch.clone(),
             revision: 0,
@@ -188,6 +189,30 @@ impl Execution {
         request.validate_manipulation_capabilities(&execution.interactive_capabilities()?)?;
         if let Some(table) = controls {
             execution.prepare_agents(config, request, &observation, &table)?;
+        }
+        if let Some(factory) = config.get("live_factory") {
+            let session = execution
+                .interactive
+                .as_mut()
+                .ok_or_else(|| fail("Expected interactive workcell"))?;
+            if session.target.is_none() {
+                return Err(fail("Live factory requires pinned instances"));
+            }
+            let production = crate::factory::live::Live::bind(factory, |id, goal| {
+                let binding = session
+                    .agents
+                    .choices
+                    .get(id)
+                    .ok_or_else(|| fail("Unauthorized factory machine"))?;
+                super::validate_invocation(
+                    &session.definitions,
+                    &execution.axes,
+                    &execution.feedback,
+                    binding.invocation(Position::Axes(goal.clone()))?,
+                )?;
+                Ok(())
+            })?;
+            session.production = Some(production);
         }
         Ok(execution)
     }

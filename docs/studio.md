@@ -74,8 +74,9 @@ workcells, outstanding programs and the native CLI.
 ### Reproduce the two-copy test
 
 From the repository root with Python Playwright installed, generate the
-[slide, hinge and XY examples](../scripts/portability/studio_sessions.py) in a new
-directory. Choose any child folder in Studio.
+[slide, hinge, XY and mill examples](../scripts/portability/studio_sessions.py) in a new
+directory. Choose any child folder in Studio. In **mill**, open **Factory state**
+and follow the [three mill goals](live-checkpoints.md#factory-checkpoints).
 
 ```sh
 python3 scripts/portability/studio_sessions.py --examples target/agent-cells
