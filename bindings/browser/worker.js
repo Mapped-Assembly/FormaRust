@@ -1,3 +1,4 @@
+import {runLocator} from './locator-experiment.js';
 /** Platform clock and message binding. All simulation decisions execute in Rust. */
 import {openRuntime,openLive,validateWorkcell} from './index.js';
 
@@ -59,6 +60,12 @@ function tick() {
 
 self.onmessage = async ({data}) => {
   try {
+    if (typeof LOCATOR_EXPERIMENT !== 'undefined' && LOCATOR_EXPERIMENT &&
+        data.command === 'locator' && !runtime && !loading) {
+      loading = true;
+      await runLocator(data, openRuntime);
+      return;
+    }
     if (data.command === 'load') {
       if (runtime || loading) throw Error('One runtime per worker');
       loading = true;

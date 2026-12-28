@@ -389,6 +389,22 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
         runtime.restore_shaft(cursor,JSON.stringify(measured));
       },
     } : {}),
+    ...(typeof LOCATOR_EXPERIMENT !== 'undefined' && LOCATOR_EXPERIMENT ? {
+      restoreLocator({engine,state,boundary}) {
+        const spec=mj.mjtState.mjSTATE_INTEGRATION.value;
+        if(data.time!==0 || engine!=='4.1.0' || mj.mj_versionString()!==engine ||
+           state.length!==mj.mj_stateSize(model,spec) || !state.every(Number.isFinite))
+          throw Error('Invalid gantry state');
+        mj.mj_setState(model,data,state,spec);
+        mj.mj_forward(model,data);
+        mj.mj_setState(model,data,state,spec);
+        if(integrationState(mj,model,data).values.some((v,i)=>v!==state[i]))
+          throw Error('Incomplete gantry restore');
+        runtime.restore_locator(pin,boundary,JSON.stringify(feedback()));
+      },
+      saveLocator:()=>({engine:mj.mj_versionString(),state:integrationState(mj,model,data).values,
+        boundary:runtime.locator_boundary(pin)}),
+    } : {}),
     integrationState:()=>integrationState(mj,model,data),
    start:()=>runtime.start(),pause:()=>runtime.pause(),cancel:()=>runtime.cancel(),advance:seconds=>runtime.advance(seconds),snapshot:()=>JSON.parse(runtime.snapshot()),
     faultDiagnostic:()=>JSON.parse(runtime.fault_diagnostic()),

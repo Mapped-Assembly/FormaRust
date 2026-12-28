@@ -35,7 +35,10 @@ async function bundle(file) {
     platform: 'browser',
     target: 'es2022',
     plugins: [plugin],
-    define: { 'import.meta.url': 'location.href' },
+    define: {
+      'import.meta.url': 'location.href',
+      LOCATOR_EXPERIMENT: JSON.stringify(process.env.FORMA_LOCATOR_EXPERIMENT === '1'),
+    },
     minify: true,
     external: ['node:*', 'module'],
   });
