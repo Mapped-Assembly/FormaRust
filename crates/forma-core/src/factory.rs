@@ -1,4 +1,5 @@
 //! Deterministic finite production runs. Hosts supply time and controls, never inventory.
+pub(crate) mod live;
 use crate::{
     identifier,
     lifecycle::{Action, Event, Ledger, Opening},
@@ -307,7 +308,14 @@ impl Transfer {
     }
 }
 
-fn simulate(mut run: Run, gate: Option<&BTreeMap<String, Option<u32>>>) -> Result<Value, Error> {
+fn simulate(run: Run, gate: Option<&BTreeMap<String, Option<u32>>>) -> Result<Value, Error> {
+    simulate_with_ledger(run, gate).map(|(state, _)| state)
+}
+
+fn simulate_with_ledger(
+    mut run: Run,
+    gate: Option<&BTreeMap<String, Option<u32>>>,
+) -> Result<(Value, Ledger), Error> {
     let p = &mut run.project;
     if p.version != 1 {
         return Err(failure("SCHEMA", "project.version"));
@@ -504,11 +512,14 @@ fn simulate(mut run: Run, gate: Option<&BTreeMap<String, Option<u32>>>) -> Resul
     } else {
         "complete"
     };
-    Ok(json!({
-        "version":1, "mode":if gate.is_some(){"mujoco_transfer"}else{"virtual"}, "tick":run.until, "status":status, "next_tick":next_tick,
-        "input_revision":controls.len(), "held":held, "running":running, "pending":pending,
-        "completed":finished, "receipts":receipts, "ledger":ledger
-    }))
+    Ok((
+        json!({
+            "version":1, "mode":if gate.is_some(){"mujoco_transfer"}else{"virtual"}, "tick":run.until, "status":status, "next_tick":next_tick,
+            "input_revision":controls.len(), "held":held, "running":running, "pending":pending,
+            "completed":finished, "receipts":receipts, "ledger":ledger
+        }),
+        ledger,
+    ))
 }
 
 /// Run a bounded virtual project through an inclusive tick. Exact command retries are idempotent.

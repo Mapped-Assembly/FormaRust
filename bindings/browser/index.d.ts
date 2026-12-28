@@ -14,7 +14,20 @@ export type AgentCommand =
  | {op:'goal';session_id:string;revision:number;position:AgentPosition}
  | {op:'validate_program';session_id:string;revision:number;steps:AgentPosition[]}
  | {op:'stop'|'observe';session_id:string};
+/** Quantities use decimal strings so browsers retain exact integer balances. */
+export interface FactoryAmount {
+ material:string; unit:'piece'|'mg'|'mm'; quantity:string;
+}
+export interface LiveFactorySnapshot {
+ mode:'live_factory'; name:string; status:string; tick:number; next_tick:number|null;
+ inventory:Record<string,FactoryAmount[]>; balances:FactoryAmount[];
+ held:string[]; pending:string[]; completed:string[]; capacity:Record<string,number>;
+ running:Record<string,{resource:string;locks:string[];until:number|null}>;
+ goals:Record<string,Record<string,number>>; gate_ticks:Record<string,number|null>;
+ in_flight:string|null; receipts:Record<string,unknown>[]; ledger:Record<string,unknown>;
+}
 export interface ExecutionSnapshot {
+ factory?:LiveFactorySnapshot | {mode:'mujoco_transfer';[key:string]:unknown};
  frozen?:boolean; tick?:number; runtime_revision?:number;
  requests?:Record<string,unknown>[];
  status:string; action_index:number; action_count:number; error:string|null;

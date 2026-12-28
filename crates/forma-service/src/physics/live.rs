@@ -110,7 +110,7 @@ pub fn cli(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     let snapshot = run.snapshot();
     println!(
         "{}",
-        json!({"remaining":cursor.remaining(),"tick":cursor.tick(),"revision":run.runtime_revision(),"status":run.status(),"positions":snapshot["feedback"]["positions"],"receipts":snapshot["receipts"]})
+        json!({"factory":snapshot["factory"],"remaining":cursor.remaining(),"tick":cursor.tick(),"revision":run.runtime_revision(),"status":run.status(),"positions":snapshot["feedback"]["positions"],"receipts":snapshot["receipts"]})
     );
     Ok(())
 }
