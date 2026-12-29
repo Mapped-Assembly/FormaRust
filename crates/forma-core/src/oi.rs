@@ -46,6 +46,13 @@ struct Placement {
 pub fn import(input: &str, scene_id: &str) -> Result<Scene, Error> {
     let original: Value =
         serde_json::from_str(input).map_err(|e| Error::new("DECODE", "$", &e.to_string()))?;
+    if original.get("non_penetration").is_some() || original.get("nonPenetration").is_some() {
+        return Err(Error::new(
+            "NON_PORTABLE",
+            "non_penetration",
+            "Use a native scene to preserve physical rules",
+        ));
+    }
     let manifest: Manifest = serde_json::from_value(original.clone())
         .map_err(|e| Error::new("DECODE", "$", &e.to_string()))?;
     if manifest.format != "astra.scene" || manifest.version != 1 {
@@ -120,6 +127,7 @@ pub fn import(input: &str, scene_id: &str) -> Result<Scene, Error> {
             .collect(),
         regions: Vec::new(),
         animation: Some(manifest.animation),
+        non_penetration: None,
         source_oi: Some(original),
     };
     scene.validate()?;

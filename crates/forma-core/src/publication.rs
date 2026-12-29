@@ -120,6 +120,7 @@ pub fn prepare(
         .checked_add(1)
         .ok_or_else(|| Error::new("REVISION_OVERFLOW", "revision", "Revision exhausted"))?;
     precommit(scene, &mut candidate)?;
+    crate::non_penetration::check_publication(scene, &candidate)?;
     candidate.validate_world_frames()?;
     Ok(candidate)
 }
