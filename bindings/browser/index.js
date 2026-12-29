@@ -180,9 +180,10 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
     return signature.get(id);
   }
   function pack(state){
-    const q=state.qpos, v=state.qvel, p=state.xpos, R=state.xmat;
+    const warned=hasSolverWarning(state);
+    const q=state.qpos, v=state.qvel;
     packet[0]=state.time;
-    packet[1]=hasSolverWarning(state)?2:(!q.every(Number.isFinite)||!v.every(Number.isFinite)?1:0);
+    packet[1]=warned?2:(!q.every(Number.isFinite)||!v.every(Number.isFinite)?1:0);
     let k=2;
     for(const b of bindings)packet[k++]=(b.velocity?v[b.d]:q[b.q])/b.factor;
     for(const [addr,lo,hi,factor] of limited){
@@ -209,6 +210,9 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
       active.set(body,(active.get(body)??0)+normal);
       if(depth>0)active.set(penetration,Math.max(active.get(penetration)??0,depth));
     });
+    // Materializing the Embind contact vector can grow MuJoCo's WASM
+    // memory. Earlier typed views are then detached, even in the same tick.
+    const p=state.xpos, R=state.xmat;
     for(let i=1;i<bodyNames.length;i++){
       let squared=0;
       for(let j=i*3;j<i*3+3;j++){

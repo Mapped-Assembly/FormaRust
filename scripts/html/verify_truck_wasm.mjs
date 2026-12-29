@@ -43,11 +43,18 @@ const open = (files, pkg = 'machine-package.json') =>
 
 // Reuse native's mutated inputs. An unrelated digest or schema rejection
 // must not pass for an invalid physical binding.
-async function rejectInvalid(dir, files, delivery) {
+async function rejectInvalid(dir, files, delivery, rounds) {
   for (const name of files.keys()) {
     if (/^invalid-.*\.json$/.test(name)) await assert.rejects(open(files, name), /transfer contact.*move9/);
   }
-  const invalid = delivery ? [
+  const invalid = rounds ? [
+    ['wrong-finger', /reload finger/],
+    ['reused-stock', /reload carton/],
+    ['wrong-comb', /reload comb/],
+    ['short-bed', /reload bed capacity/],
+    ['missing-stock', /MANIFEST/],
+    ['forward-only', /cannot reverse/],
+  ] : delivery ? [
     ['swapped-steering', /delivery steering/],
     ['shared-bed', /delivery bed/],
     ['wrong-face', /delivery pusher/],
@@ -69,7 +76,8 @@ async function rejectInvalid(dir, files, delivery) {
 async function replay(trial) {
   const dir = join(root, trial);
   const files = inputs(join(dir, 'line'));
-  const delivery = !!JSON.parse(files.get('configuration.json')).truck_dispatch.delivery;
+  const spec = JSON.parse(files.get('configuration.json')).truck_dispatch;
+  const delivery = !!spec.delivery, rounds = !!spec.round_trips;
   const { engine_version, host, wall_seconds, ...native } = JSON.parse(readFileSync(join(dir, 'report.json')));
   assert.equal(host, 'native-rust');
   assert.equal(engine_version, '4.1.0');
@@ -78,10 +86,11 @@ async function replay(trial) {
   try {
     assert.equal(sim.engineVersion, engine_version);
     sim.start();
-    const cancel = trial.startsWith('cancel-');
+    const cancel = trial === 'cancel' || trial.startsWith('cancel-');
     // The runtime stops its own clock on completion. Leave enough headroom
     // for a lane recovery, a full drive and the braking timeout.
-    const stop = cancel ? (delivery ? 15800 : 2400) : 32000;
+    const stop = rounds ? (cancel ? 24000 : 150000) : cancel ? (delivery ? 15800 : 2400) : 32000;
+    let previous = [], clock = 0;
     for (let ms = 0; ms < stop; ms += 20) {
       try {
         sim.advance(0.02);
@@ -89,6 +98,18 @@ async function replay(trial) {
         if (native.status !== 'faulted' || error.message !== native.error) throw error;
         assert.equal(sim.snapshot().status, 'faulted', trial);
         break;
+      }
+      if (rounds && (ms+20)%2000 === 0) {
+        // Earlier receipts must survive later trips intact on one monotone clock.
+        const snap = sim.snapshot(), f = snap.factory;
+        assert(f.tick > clock && Math.abs(f.tick - snap.feedback.time_s*1000)<1e-5);
+        const events = f.ledger.history.events;
+        assert.deepEqual(events.slice(0,previous.length),previous);
+        assert.deepEqual(events,native.factory.ledger.history.events.slice(0,events.length));
+        assert.deepEqual(f.ledger.history.initial,native.factory.ledger.history.initial);
+        previous = events;
+        clock = f.tick;
+        if (snap.status === 'completed') break;
       }
     }
     if (cancel) sim.cancel();
@@ -100,7 +121,7 @@ async function replay(trial) {
   } finally {
     sim.dispose();
   }
-  if (trial === 'open-1') await rejectInvalid(dir, files, delivery);
+  if (trial === 'open-1' || trial === 'open') await rejectInvalid(dir, files, delivery, rounds);
 }
 
 const trials = readdirSync(root, { withFileTypes: true }).filter(entry => entry.isDirectory());

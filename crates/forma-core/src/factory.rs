@@ -1,5 +1,6 @@
 //! Deterministic finite production runs. Hosts supply time and controls, never inventory.
 mod dispatch;
+pub(crate) use dispatch::TripGates;
 pub mod inventory;
 pub(crate) mod live;
 pub mod schedule;

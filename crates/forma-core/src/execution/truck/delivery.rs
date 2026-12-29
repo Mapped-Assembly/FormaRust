@@ -14,12 +14,12 @@ use std::{
 
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Bay {
+pub(super) struct Bay {
     slide: String,
     pusher: String,
     face: String,
-    bed: String,
-    slot_y_mm: f64,
+    pub(super) bed: String,
+    pub(super) slot_y_mm: f64,
 }
 
 #[derive(Clone, Deserialize)]
@@ -27,28 +27,28 @@ struct Bay {
 pub(super) struct Route {
     pub(super) target_x_mm: f64,
     pub(super) target_y_mm: f64,
-    receiver_x_mm: f64,
-    rear_axle_mm: f64,
-    wheelbase_mm: f64,
-    straight_mm: f64,
-    turn_mm: f64,
-    unload_mm: f64,
-    steering: BTreeMap<String, String>,
-    bays: BTreeMap<String, Bay>,
+    pub(super) receiver_x_mm: f64,
+    pub(super) rear_axle_mm: f64,
+    pub(super) wheelbase_mm: f64,
+    pub(super) straight_mm: f64,
+    pub(super) turn_mm: f64,
+    pub(super) unload_mm: f64,
+    pub(super) steering: BTreeMap<String, String>,
+    pub(super) bays: BTreeMap<String, Bay>,
 }
 
 #[derive(Clone, Default)]
 pub(super) struct Run {
-    origin_x: f64,
-    peak_steer: f64,
-    peak_yaw: f64,
+    pub(super) origin_x: f64,
+    pub(super) peak_steer: f64,
+    pub(super) peak_yaw: f64,
     peak_error: f64,
-    arrival: Option<u32>,
-    parking: Value,
+    pub(super) arrival: Option<u32>,
+    pub(super) parking: Value,
     released: BTreeMap<String, Dwell>,
     peak_push: Map,
-    gates: BTreeMap<String, u32>,
-    unloads: BTreeMap<String, Value>,
+    pub(super) gates: BTreeMap<String, u32>,
+    pub(super) unloads: BTreeMap<String, Value>,
 }
 
 pub(super) fn yaw(f: &Feedback, id: &str) -> Result<f64, Error> {
@@ -129,7 +129,13 @@ impl Route {
     // A smooth lane change parameterized by the *measured* rear-axle Y.
     // Derivatives give the path heading and curvature. The wheel servos
     // receive angles only. Tire contact determines motion and yaw.
-    fn track(&self, origin_x: f64, v: &Vehicle, distance: f64) -> (f64, f64) {
+    pub(super) fn track(
+        &self,
+        origin_x: f64,
+        v: &Vehicle,
+        distance: f64,
+        reverse: bool,
+    ) -> (f64, f64) {
         let (sin, cos) = v.yaw.sin_cos();
         let rear_x = v.x - self.rear_axle_mm * sin;
         let progress = distance + self.rear_axle_mm * (cos - 1.);
@@ -139,7 +145,8 @@ impl Route {
         let error = origin_x + width * (u - s / TAU) - rear_x;
         let slope = width * (1. - c) / self.turn_mm;
         let curvature = width * TAU * s / (self.turn_mm.powi(2) * (1. + slope * slope).powf(1.5));
-        let heading = slope.atan() + v.yaw;
+        // Motion reversal changes the sign of heading feedback.
+        let heading = (slope.atan() + v.yaw) * if reverse { -1. } else { 1. };
         // Cross-track and heading gains expressed in inverse millimeters.
         let steer = -(self.wheelbase_mm * (curvature + 0.000006 * error + 0.004 * heading)).atan();
         (steer.clamp(-0.6, 0.6).to_degrees(), error)
@@ -154,6 +161,12 @@ impl Route {
 }
 
 impl Run {
+    pub(super) fn next_trip(&mut self) {
+        *self = Self {
+            origin_x: self.origin_x,
+            ..Self::default()
+        };
+    }
     pub(super) fn steer(
         &mut self,
         r: &Route,
@@ -162,7 +175,7 @@ impl Run {
         f: &Feedback,
         controls: &mut Map,
     ) -> bool {
-        let (angle, error) = r.track(self.origin_x, v, distance);
+        let (angle, error) = r.track(self.origin_x, v, distance, false);
         self.peak_error = self.peak_error.max(error.abs());
         self.peak_yaw = self.peak_yaw.max(v.yaw.to_degrees().abs());
         // Both steering joints must actually deflect. Limit the change to
@@ -251,7 +264,8 @@ impl Dispatch {
             return Err(fail("Truck moved away from the receiving bay"));
         }
         let pushing = self.phase == Phase::Unloading;
-        let stroke = route.unload_mm;
+        let offset = self.receiver_offset();
+        let stroke = route.unload_mm - offset;
         let command = if pushing {
             (85. * elapsed as f64 / 1000.).min(stroke)
         } else {
@@ -276,7 +290,7 @@ impl Dispatch {
             let released = run.peak_push[job] > 0.
                 && slide.abs() <= 0.5
                 && home > v.x + 65.
-                && (c.x_mm - route.receiver_x_mm).abs() <= 8.
+                && (c.x_mm - (route.receiver_x_mm + offset)).abs() <= 8.
                 && (c.y_mm - bay.slot_y_mm).abs() <= 12.
                 && (12.0..=17.).contains(&c.z_mm)
                 && c.still()

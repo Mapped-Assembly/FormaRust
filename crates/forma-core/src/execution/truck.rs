@@ -8,6 +8,8 @@ use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
 mod delivery;
+mod reverse;
+mod rounds;
 
 const DWELL_MS: u32 = 180;
 const SUPPORT_N: f64 = 0.70;
@@ -42,6 +44,7 @@ struct Spec {
     acceleration_mm_s2: f64,
     lanes: BTreeMap<String, Slot>,
     delivery: Option<delivery::Route>,
+    round_trips: Option<rounds::Plan>,
 }
 
 #[derive(Clone, Copy, PartialEq, Serialize)]
@@ -55,6 +58,12 @@ enum Phase {
     Dispatched,
     Unloading,
     Returning,
+    ReturningEmpty,
+    ReverseDocking,
+    ResettingSlides,
+    Feeding,
+    Withdrawing,
+    Staging,
     Delivered,
     Held,
 }
@@ -74,6 +83,7 @@ impl Dwell {
 #[derive(Clone)]
 pub(super) struct Dispatch {
     spec: Spec,
+    cycles: Option<Box<rounds::Cycles>>,
     delivery: Option<Box<delivery::Run>>,
     contacts: BTreeMap<String, Contacts>,
     origin: f64,
@@ -188,10 +198,11 @@ impl Dispatch {
             .factory
             .as_ref()
             .ok_or_else(|| fail("Truck requires a factory"))?;
-        if spec.delivery.is_some() {
-            factory.validate_delivery(&spec.truck, &spec.destination)?;
-        } else {
-            factory.validate_dispatch(&spec.truck, &spec.destination)?;
+        match (&spec.round_trips, &spec.delivery) {
+            (Some(_), None) => return Err(fail("Round trips require local receiving")),
+            (Some(_), Some(_)) => {} // Verify the full supply below.
+            (None, Some(_)) => factory.validate_delivery(&spec.truck, &spec.destination)?,
+            (None, None) => factory.validate_dispatch(&spec.truck, &spec.destination)?,
         }
         let ids = factory.ids();
         let axis = |id: &str| {
@@ -261,12 +272,18 @@ impl Dispatch {
             .as_ref()
             .map(|route| route.bind(&spec, run, &mut owned))
             .transpose()?;
+        let cycles = spec
+            .round_trips
+            .as_ref()
+            .map(|plan| plan.bind(&spec, &contacts, run, &mut owned))
+            .transpose()?;
         if run.clearances.iter().any(|(_, c)| owned.contains(&c.axis)) {
             return Err(fail("Clearance must not control a truck axis"));
         }
         let origin = body(&run.feedback, &spec.truck, "y_mm")?;
         Ok(Self {
             spec,
+            cycles,
             delivery,
             contacts,
             origin,
@@ -379,8 +396,26 @@ impl Dispatch {
         let v = self.vehicle(f)?;
         let s = &self.spec;
         let distance = v.y - self.origin;
+        if self.cycles.is_some() {
+            self.check_storage(f)?;
+            match self.phase {
+                Phase::ReturningEmpty | Phase::ReverseDocking => {
+                    return self.reverse_drive(&v, f, controls, t);
+                }
+                Phase::ResettingSlides | Phase::Feeding | Phase::Withdrawing | Phase::Staging => {
+                    self.reload(&v, f, controls, t, elapsed)?;
+                    return Ok(false);
+                }
+                _ => {}
+            }
+        }
         if matches!(self.phase, Phase::Unloading | Phase::Returning) {
-            return self.unload(&v, f, controls, t, elapsed);
+            let done = self.unload(&v, f, controls, t, elapsed)?;
+            if done && self.cycles.is_some() {
+                self.start_return(t);
+                return Ok(false);
+            }
+            return Ok(done);
         }
         if matches!(self.phase, Phase::Loading | Phase::Retracting) {
             if distance.abs() >= 1. || !v.grounded {
@@ -547,6 +582,9 @@ impl Dispatch {
         time: f64,
         receipts: &[Value],
     ) -> Result<Value, Error> {
+        if let Some(cycles) = &self.cycles {
+            return cycles.snapshot(self, factory, status, time, receipts);
+        }
         if let Some(run) = &self.delivery {
             return run.snapshot(self, factory, status, time, receipts);
         }
@@ -576,6 +614,9 @@ impl Dispatch {
             "rear_y_mm":y.map(|y|y-self.spec.rear_mm),"events":events});
         if let Some(run) = &self.delivery {
             run.report(&mut report, self, f);
+        }
+        if let Some(cycles) = &self.cycles {
+            cycles.report(self, &mut report);
         }
         report
     }

@@ -377,6 +377,30 @@ offline at phone width, pauses during the turn, then verifies completion,
 loss of steering and a blocked receiver. Its two views use the same live
 MuJoCo frame. Playback speed changes the number of steps per update.
 
+## Reverse parking and repeated loading
+
+Use a single live execution for the entire [three-trip route](../../docs/portable-factory.md#repeated-truck-deliveries-124).
+The native verifier writes pinned inputs and reports for the WASM check.
+
+```sh
+python scripts/html/verify_round_trips.py target/debug/forma-service target/truck-round-trips
+node scripts/html/verify_truck_wasm.mjs target/truck-round-trips
+python scripts/html/verify_round_trip_browser.py "$BUNDLE" target/debug/examples/html_manifest "$CHROMIUM" dist/parity
+```
+
+| Intervention | Received | Empty returns | Outstanding inventory |
+| --- | ---: | ---: | --- |
+| Three full batches | 30 | 3 | None |
+| End stop blocks the feed rail | 10 | 1 | Truck and 20 waiting cartons |
+| Cancel at 24 s while reversing | 10 | 0 | Truck and 20 waiting cartons |
+
+The execution workflow retains the `physical-truck-round-trips` artifact.
+The distribution workflow exports `Truck-Round-Trips.html` with normal
+and blocked reloads. Its offline phone-width test pauses during reverse
+parking and checks the original inventory and history through resumption.
+The viewer follows the current batch and the count of all released cartons.
+Reset and scenario selection deliberately start a new simulation.
+
 ## Physical handoffs and automatic replenishment
 
 Run from the repository root with the installed MuJoCo service. The fixture

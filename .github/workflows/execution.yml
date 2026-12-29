@@ -83,6 +83,18 @@ jobs:
         run: |
           python scripts/html/verify_delivery.py target/debug/forma-service target/delivery
           node scripts/html/verify_truck_wasm.mjs target/delivery
+      - name: Verify continuous return, reverse docking and physical reload
+        env:
+          LD_LIBRARY_PATH: /tmp/forma-mujoco
+        run: |
+          python scripts/html/verify_round_trips.py target/debug/forma-service target/truck-round-trips
+          node scripts/html/verify_truck_wasm.mjs target/truck-round-trips
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: physical-truck-round-trips
+          path: target/truck-round-trips/
+          retention-days: 7
       - uses: actions/upload-artifact@v4
         if: always()
         with:

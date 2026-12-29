@@ -74,7 +74,8 @@ def compile_html(bundle: Path, validator: Path | None, projects: list[Path],
             if validator is None:
                 raise ValueError("Live builds require --validator")
             # Preflight in native simulation. A physical fault is a valid live scenario.
-            timeout = 120 if (cfg.get("truck_dispatch") or {}).get("delivery") else 30
+            truck = cfg.get("truck_dispatch") or {}
+            timeout = 600 if truck.get("round_trips") else 120 if truck.get("delivery") else 30
             result = subprocess.run([bundle / "bin/forma-service", "execute",
                 Path(tmp) / "machine-package.json", Path(tmp) / "task.json"], cwd=tmp, capture_output=True, timeout=timeout)
             if not result.stdout:
