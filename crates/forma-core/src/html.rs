@@ -77,10 +77,20 @@ pub fn live_manifest(
         Feedback {
             time_s: 0.,
             positions: positions.clone(),
-            // Only the observation schema is needed to validate invocation bindings.
+            // This disposable instance checks the observation schema only.
+            // A sparse pair may be absent at the end of native preflight
+            // (e.g. a carton has left its bed). Enable sparse lookup only
+            // for advertised collections. Execution also checks both names.
+            // No samples or receipts are carried into the live instance.
             observations: observation_names
                 .iter()
-                .map(|key| (key.clone(), 0.))
+                .map(|key| {
+                    let pairs = matches!(
+                        key.as_str(),
+                        "contact_pairs_complete" | "body_contact_pairs_complete"
+                    );
+                    (key.clone(), if pairs { 1. } else { 0. })
+                })
                 .collect(),
             fault: None,
             joints: vec![],
