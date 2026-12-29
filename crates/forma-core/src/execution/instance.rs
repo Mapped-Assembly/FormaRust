@@ -154,6 +154,15 @@ impl Execution {
         initial: Feedback,
         request: &ObservationRequest,
     ) -> Result<Self, Error> {
+        // An observation scope names visible bodies, but does not bind joint
+        // displacements to a continuous scene path. Never run it unguarded.
+        if request.scene.non_penetration.is_some() {
+            return Err(Error::new(
+                "NON_PENETRATION_BINDING",
+                "scene.non_penetration",
+                "Protected scenes require a guarded task with explicit position bindings",
+            ));
+        }
         let observation = request.project(config, &initial)?;
         let mut actions: BTreeSet<String> =
             serde_json::from_value(config["interactive_actions"].clone())

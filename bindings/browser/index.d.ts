@@ -99,6 +99,29 @@ export function openRuntime(files:Map<string,Uint8Array>,packagePath?:string,tas
  /** Copied engine integration state for trusted host diagnostics, not agent authority. */
  integrationState():{spec:number;values:number[]}|null;
 }>;
+export interface GuardedSweep {
+ decision:'verified'|'blocked'|'unresolved'; path_verified:boolean; safe_fraction:number;
+ rule_id:string|null; bracket:[number,number]|null; witness:unknown; reason:string|null;
+}
+export interface GuardedTick {
+ sweep:GuardedSweep; accepted:boolean; committed:boolean; resulting_revision:number;
+ start_time_s:number; trial_time_s:number;
+}
+/** Only accepted tick() calls advance the MuJoCo and scheduler clocks. */
+export function openGuardedRuntime(files:Map<string,Uint8Array>,guard:{
+ scene:Record<string,unknown>;
+ bindings:{axis_id:string;frame_id:string;channel:`${'translation'|'rotation'}_${'x'|'y'|'z'}`;reversed?:boolean}[];
+ errors?:{surface_id:string;revision:string;tessellation_mm:number;distance_field_mm:number}[];
+ max_queries?:number;
+},wasmOptions?:unknown,engineOptions?:{wasmBinary:Uint8Array}):Promise<{
+ /** Return the decision for this tick, discarding the trial even when accepted. */
+ preview():GuardedTick;
+ tick():GuardedTick;
+ moveObstacle(request:unknown):{sweep:GuardedSweep;recheck:GuardedSweep|null;accepted_fraction:number;resulting_revision:number};
+ snapshot():{scene:Record<string,unknown>&{revision:number};execution:ExecutionSnapshot};
+ integrationState():{spec:number;values:number[]}|null;
+ dispose():void;
+}>;
 export type CartesianCommand = {op:'observe'} |
  {op:'hold'; revision:number; samples:number} |
  {op:'move'; revision:number; id:string; point:[number,number,number]};

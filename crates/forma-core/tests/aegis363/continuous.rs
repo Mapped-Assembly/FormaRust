@@ -1,4 +1,4 @@
-//! Compare M2's generic mesh sweep with the independent M0 controls.
+//! Compare continuous verification and motion commits with the frozen M0 controls.
 use super::{
     fixture::inputs,
     geometry::{sub, Tri, V},
@@ -51,10 +51,10 @@ fn pair(meshes: [&[Tri]; 2], poses: [Transform; 2], geometry: Value) -> Scene {
     }).to_string()).unwrap()
 }
 
-fn request(scene: &Scene, end: Transform) -> SweepRequest {
+fn request(scene: &Scene, id: &str, end: Transform) -> SweepRequest {
     from_value(
         json!({"scene_revision":scene.revision, "interpolation":"linear_xyz",
-        "frames":[{"id":"arm","end":end}]}),
+        "frames":[{"id":id,"end":end}]}),
     )
     .unwrap()
 }
@@ -98,7 +98,7 @@ fn rotating_box_matches_the_viewer_and_independent_first_limit() {
             [angle(-30.), obstacle],
             json!({"kind":"solid"}),
         );
-        let request = request(&scene, angle(30.));
+        let request = request(&scene, "arm", angle(30.));
         let oracle = evaluate(shift);
 
         // One full motion request. Neither end collides, and with +7.5 mm
@@ -151,17 +151,28 @@ fn rotating_box_matches_the_viewer_and_independent_first_limit() {
     }
 }
 
-#[test]
-fn imposed_translation_of_pilot_01_faces_blocks_before_the_saved_crossing() {
-    // This imposed translation tests the production sweep on real geometry.
-    // It neither reconstructs the original gait nor approves the failed suit.
-    let rig = &inputs().rigs[0];
-    let case = inputs().cases[0]
+fn at_z(z: f64) -> Transform {
+    Transform {
+        translation_m: [0., 0., z],
+        ..Transform::default()
+    }
+}
+
+// Impose a translation on two real faces. The saved gait and the uncorrected
+// suit remain negative controls. Only the displaced starting pose is valid.
+fn approach(
+    pilot: usize,
+    mode: &str,
+    expected: [[usize; 2]; 2],
+    moving: &str,
+) -> (Scene, SweepRequest) {
+    let rig = &inputs().rigs[pilot];
+    let case = inputs().cases[pilot]
         .iter()
-        .find(|case| case.mode == "run")
+        .find(|case| case.mode == mode)
         .unwrap();
-    assert_eq!((case.a, case.b), ([9, 151], [2, 898]));
-    let mesh = rig.mesh(&pose(&rig.joints, 0, &case.mode, case.phase));
+    assert_eq!([case.a, case.b], expected);
+    let mesh = rig.mesh(&pose(&rig.joints, pilot, &case.mode, case.phase));
     let faces = [case.a, case.b].map(|[unit, id]| {
         mesh[unit]
             .iter()
@@ -170,17 +181,19 @@ fn imposed_translation_of_pilot_01_faces_blocks_before_the_saved_crossing() {
             .tri
     });
     verify_hit(faces, case);
-    let [arm, chest] = faces.map(|tri| tri.map(|p| p.map(|x| x * 100.)));
-    let offset = |z| Transform {
-        translation_m: [0., 0., z],
-        ..Transform::default()
-    };
+    let [arm, plate] = faces.map(|tri| tri.map(|p| p.map(|x| x * 100.)));
     let scene = pair(
-        [&[arm], &[chest]],
-        [offset(-0.2), offset(0.)],
+        [&[arm], &[plate]],
+        ["arm", "plate"].map(|id| at_z(if id == moving { -0.2 } else { 0. })),
         json!({"kind":"shell","thickness_mm":1.}),
     );
-    let request = request(&scene, offset(0.2));
+    let request = request(&scene, moving, at_z(0.2));
+    (scene, request)
+}
+
+#[test]
+fn imposed_translation_of_pilot_01_faces_blocks_before_the_saved_crossing() {
+    let (scene, request) = approach(0, "run", [[9, 151], [2, 898]], "arm");
     let report = json!(scene.verify_sweep(&request).unwrap());
     let [lo, hi] = blocked(&report);
     assert!(hi < 0.5);
@@ -195,4 +208,65 @@ fn imposed_translation_of_pilot_01_faces_blocks_before_the_saved_crossing() {
             .unwrap_err();
         assert_eq!(error.code, "NON_PENETRATION");
     }
+}
+
+fn stop_before_crossing(scene: &mut Scene, command: &SweepRequest) {
+    let initial = scene.clone();
+    let preview = scene.preview_motion(command).unwrap();
+    assert_eq!(*scene, initial);
+    let [lo, hi] = blocked(&json!(preview.sweep));
+    assert!(hi < 0.5);
+    assert!(0. < preview.accepted_fraction && preview.accepted_fraction <= lo);
+    let mut expected = initial
+        .sample_sweep(command, preview.accepted_fraction)
+        .unwrap();
+    expected.revision += 1;
+    let committed = scene.advance_motion(command).unwrap();
+    assert_eq!(json!(committed), json!(preview));
+    assert_eq!(committed.resulting_revision, expected.revision);
+    assert_eq!(*scene, expected);
+    scene.validate().unwrap();
+}
+
+#[test]
+fn pilot_01_forearm_holds_until_the_chest_plate_withdraws_then_reaches_its_target() {
+    let (mut scene, mut reach) = approach(0, "run", [[9, 151], [2, 898]], "arm");
+    stop_before_crossing(&mut scene, &reach);
+    let held = scene.clone();
+    assert_eq!(
+        scene.advance_motion(&reach).unwrap_err().code,
+        "NON_PENETRATION_STALE"
+    );
+    reach.scene_revision = held.revision;
+    let retry = scene.advance_motion(&reach).unwrap();
+    assert_eq!(retry.accepted_fraction, 0.);
+    assert_eq!(scene, held);
+
+    // Withdraw the obstacle through the same verifier, keeping the stopped
+    // forearm in place. Reissue its original destination in the live scene.
+    let withdraw = request(&scene, "plate", at_z(0.4));
+    assert!(scene.advance_motion(&withdraw).unwrap().sweep.path_verified);
+    assert_eq!(scene.instances[0], held.instances[0]);
+    assert_eq!(scene.instances[1].transform, at_z(0.4));
+    reach.scene_revision = scene.revision;
+    let resumed = scene.advance_motion(&reach).unwrap();
+    assert!(resumed.sweep.path_verified);
+    assert_eq!(resumed.accepted_fraction, 1.);
+    assert_eq!(scene.instances[0].transform, reach.frames[0].end);
+    assert_eq!(scene.instances[1].transform, at_z(0.4));
+    assert_eq!(scene.revision, held.revision + 2);
+    scene.validate().unwrap();
+}
+
+#[test]
+fn pilot_02_rear_plate_stops_at_the_forearm_and_can_reverse() {
+    let (mut scene, drive) = approach(1, "walk", [[9, 88], [1, 172]], "plate");
+    let initial = scene.clone();
+    stop_before_crossing(&mut scene, &drive);
+    let reverse = request(&scene, "plate", initial.instances[1].transform.clone());
+    let retreat = scene.advance_motion(&reverse).unwrap();
+    assert!(retreat.sweep.path_verified);
+    assert_eq!(retreat.accepted_fraction, 1.);
+    assert_eq!(scene.instances, initial.instances);
+    assert_eq!(scene.revision, initial.revision + 2);
 }
