@@ -40,8 +40,15 @@ jobs:
           AEGIS363_GAIT_OUT: ${{ runner.temp }}/aegis363
         run: |
           cargo test --release --locked -p forma-core --test aegis363 -- --exact gait::corrected_both_pilots --nocapture
-          python scripts/aegis363/gait.py "$AEGIS363_GAIT_OUT" "$AEGIS363_GAIT_OUT/gait.html"
           test -s "$AEGIS363_GAIT_OUT/gait-metrics.json"
+      - name: Verify front and rear fits, blocked installation and recovery (#363)
+        env:
+          AEGIS363_GAIT_OUT: ${{ runner.temp }}/aegis363
+        run: |
+          cargo test --release --locked -p forma-core --test aegis363 -- --exact gait::assembly::partial_gaits gait::assembly::chest_installation --nocapture --test-threads=1
+          python scripts/aegis363/gait.py "$AEGIS363_GAIT_OUT" "$AEGIS363_GAIT_OUT/gait.html" --partial
+          python scripts/aegis363/assembly.py "$AEGIS363_GAIT_OUT" "$AEGIS363_GAIT_OUT/assembly.html"
+          test -s "$AEGIS363_GAIT_OUT/partial-metrics.json"
       - name: Upload Aegis 11 inspection viewer and trace
         uses: actions/upload-artifact@v4
         with:
@@ -51,6 +58,9 @@ jobs:
             ${{ runner.temp }}/aegis363/trace.json
             ${{ runner.temp }}/aegis363/gait.html
             ${{ runner.temp }}/aegis363/gait-*.json
+            ${{ runner.temp }}/aegis363/partial-*.json
+            ${{ runner.temp }}/aegis363/assembly.html
+            ${{ runner.temp }}/aegis363/assembly-*.json
           if-no-files-found: error
           retention-days: 7
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings

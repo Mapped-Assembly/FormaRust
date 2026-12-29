@@ -26,6 +26,16 @@ pub(super) struct Fit<'a> {
 
 impl<'a> Fit<'a> {
     pub fn new(rig: &'a Rig, pilot: usize) -> Self {
+        Self::build(rig, pilot, None)
+    }
+
+    /// A physical panel in the same bone coordinates as its locked unit.
+    /// Clip in the source child frame, before tailoring or posing any piece.
+    pub fn half(rig: &'a Rig, pilot: usize, front: bool) -> Self {
+        Self::build(rig, pilot, Some(front))
+    }
+
+    fn build(rig: &'a Rig, pilot: usize, side: Option<bool>) -> Self {
         let mm = 100. * rig.scale;
         let mut armor: [Vec<Tri>; 17] = from_fn(|_| Vec::new());
         let mut source_faces = 0;
@@ -43,6 +53,9 @@ impl<'a> Fit<'a> {
                     for front in [true, false] {
                         for piece in half(face, s.split, front) {
                             covered += area(piece);
+                            if side.is_some_and(|requested| requested != front) {
+                                continue;
+                            }
                             let local = s.bone_local(piece);
                             armor[k].push(from_fn(|v| {
                                 let [x, y, _] = local[v];
@@ -70,17 +83,25 @@ impl<'a> Fit<'a> {
                     }
                     assert!((area(face) - covered).abs() < 1e-10);
                 } else {
-                    armor[k].push(s.bone_local(face).map(|p| match k {
-                        1 => [p[0] * [1., 0.85][pilot], p[1], p[2]],
-                        8 | 14 => {
-                            // Keep axial reach and tailor only the radial cut.
-                            let axis = sub(rig.joints[k + 1], rig.joints[k]);
-                            let along = dot(axis, p) / dot(axis, axis);
-                            let radial = 0.80;
-                            from_fn(|i| radial * p[i] + (1. - radial) * along * axis[i])
-                        }
-                        _ => p,
-                    }));
+                    let fit = |piece| {
+                        s.bone_local(piece).map(|p| match k {
+                            1 => [p[0] * [1., 0.85][pilot], p[1], p[2]],
+                            8 | 14 => {
+                                // Keep axial reach and tailor only the radial cut.
+                                let axis = sub(rig.joints[k + 1], rig.joints[k]);
+                                let along = dot(axis, p) / dot(axis, axis);
+                                let radial = 0.80;
+                                from_fn(|i| radial * p[i] + (1. - radial) * along * axis[i])
+                            }
+                            _ => p,
+                        })
+                    };
+                    if let Some(front) = side {
+                        armor[k].extend(half(face, s.split, front).into_iter().map(fit));
+                    } else {
+                        // The remaining units lock as the original uncut mesh once.
+                        armor[k].push(fit(face));
+                    }
                 }
             }
         }
@@ -154,5 +175,43 @@ impl<'a> Fit<'a> {
             }
         }
         error.map(|x| x + 1e-7)
+    }
+}
+
+#[test]
+fn every_panel_partitions_the_locked_fit_without_masking_skin() {
+    for (pilot, rig) in crate::inputs().rigs.iter().enumerate() {
+        let locked = Fit::new(rig, pilot);
+        let front = Fit::half(rig, pilot, true);
+        let rear = Fit::half(rig, pilot, false);
+        assert_eq!(front.skin, locked.skin);
+        assert_eq!(rear.skin, locked.skin);
+
+        // Track each child-stream face through the split. Comparing only area
+        // per unit could miss a duplicated piece replacing a different face.
+        let mut f = front.armor.each_ref().map(|v| v.iter());
+        let mut r = rear.armor.each_ref().map(|v| v.iter());
+        let mut whole = locked.armor.each_ref().map(|v| v.iter());
+        for s in &rig.surfaces {
+            let k = s.unit;
+            for &face in &s.raw {
+                let nf = half(face, s.split, true).len();
+                let nr = half(face, s.split, false).len();
+                assert!(nf + nr > 0);
+                let pieces = f[k].by_ref().take(nf).chain(r[k].by_ref().take(nr));
+                if k == 2 || k == 3 {
+                    // These plates retain their physical cut at lock. The
+                    // front/rear union must match even the ordered triangles.
+                    assert!(pieces.eq(whole[k].by_ref().take(nf + nr)));
+                } else {
+                    let original = whole[k].next().unwrap();
+                    let covered = pieces.copied().map(area).sum::<f64>();
+                    assert!((area(*original) - covered).abs() < 1e-10);
+                }
+            }
+        }
+        for mut stream in f.into_iter().chain(r).chain(whole) {
+            assert!(stream.next().is_none());
+        }
     }
 }

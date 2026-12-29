@@ -17,6 +17,7 @@ const paint = id => arms.includes(id) ? [62, 186, 220] :
   torso.includes(id) ? [238, 152, 67] : [159, 184, 209];
 const colors = Array.from({length:17}, (_, id) => paint(id));
 let pilot, frames, landmarks, index, image, depth, projected, height, floor;
+let selectedPilot=0, fit="locked", bounds;
 let padView, pixels, width, rows;
 let yaw = 0.61, pitch = 0.14, zoom = 1, drag;
 let pending, playing = false, start, skinVisible = true;
@@ -54,46 +55,6 @@ function extent() {
   });
   floor = low;
   height = high-low;
-}
-
-// Project the three corners and rasterize a two-sided triangle. Coordinates
-// and depth use the same scale so the face normal is in camera space.
-function triangle(data, a, b, c, color) {
-  const W = width, H = rows;
-  const x = data[a], y = data[a+1], z = data[a+2];
-  const x1 = data[b], y1 = data[b+1], z1 = data[b+2];
-  const x2 = data[c], y2 = data[c+1], z2 = data[c+2];
-  const left = Math.max(0,Math.ceil(Math.min(x,x1,x2)));
-  const right = Math.min(W-1,Math.floor(Math.max(x,x1,x2)));
-  const top = Math.max(0,Math.ceil(Math.min(y,y1,y2)));
-  const bottom = Math.min(H-1,Math.floor(Math.max(y,y1,y2)));
-  if (left>right || top>bottom) return;
-  const dx=x1-x, dy=y1-y, dz=z1-z, ex=x2-x, ey=y2-y, ez=z2-z;
-  const det=dx*ey-ex*dy;
-  if (Math.abs(det)<1e-7) return;
-  const nx=dy*ez-dz*ey, ny=dz*ex-dx*ez;
-  const length=Math.sqrt(nx*nx+ny*ny+det*det);
-  const light=Math.max(0,Math.sign(det)*(-.47*nx-.73*ny+.49*det)/length);
-  const edge=1-Math.abs(det)/length;
-  const shade=.42+.64*light+.14*edge;
-  const light2=light*light, light4=light2*light2;
-  const shine=58*light4*light4*light4*light2+42*edge*edge*edge;
-  const r=Math.min(255,Math.round(color[0]*shade+shine));
-  const g=Math.min(255,Math.round(color[1]*shade+shine));
-  const bl=Math.min(255,Math.round(color[2]*shade+shine+7));
-  for (let row=top; row<=bottom; row++) {
-    let u=((left-x)*ey-(row-y)*ex)/det, v=((row-y)*dx-(left-x)*dy)/det;
-    for (let col=left, i=row*W+col; col<=right; col++,i++,u+=ey/det,v-=dy/det) {
-      if (u<0 || v<0 || u+v>1) continue;
-      const d=z+u*dz+v*ez;
-      if (d<=depth[i]) continue;
-      depth[i]=d;
-      pixels[i*4]=r;
-      pixels[i*4+1]=g;
-      pixels[i*4+2]=bl;
-      pixels[i*4+3]=255;
-    }
-  }
 }
 
 function render(frame) {
@@ -214,7 +175,7 @@ function show(i) {
   controls("stages").forEach((b,j)=>b.setAttribute("aria-pressed",part===j));
   const gait=f.stage==="Walk" || f.stage==="Sprint";
   const cycle=gait ? Math.min(2,1+Math.floor((f.t-frames[landmarks[part]].t)/(f.stage==="Walk"?1.16:.74))) : 0;
-  const stageGap=motionBounds[pilots.indexOf(pilot)][f.stage];
+  const stageGap=bounds[f.stage];
   $("gapLabel").textContent=(stageGap ? f.stage : "Sequence")+" gap lower bound";
   $("bound").textContent=floorGap(stageGap ?? pilot.gap_mm);
   $("command").textContent=gait ? f.stage+" · "+cycle+" / 2" : f.stage;
@@ -227,7 +188,12 @@ function show(i) {
 }
 
 function select(p) {
-  pilot=pilots[p];
+  selectedPilot=p;
+  const source=pilots[p];
+  const cut=fit==="locked" ? source : source.partial[fit];
+  bounds=cut.bounds ?? motionBounds[p];
+  pilot=source.partial ? {...source,...cut,armor:cut.armor.map(expand)} : source;
+  controls("fit").forEach(b=>b.setAttribute("aria-pressed",b.dataset.fit===fit));
   frames=pilot.frames;
   projected=new Float64Array(Math.max(pilot.skin.positions.length,...pilot.armor.map(v=>v.length)));
   extent();
@@ -235,7 +201,8 @@ function select(p) {
   landmarks.push(frames.length-1);
   controls("pilots").forEach((b,i)=>b.setAttribute("aria-pressed",p===i));
   $("scrub").max=frames.length-1;
-  $("identity").textContent="Aegis 11 · Pilot 0"+(p+1);
+  const label=$("fit").querySelector('[aria-pressed="true"]');
+  $("identity").textContent="Aegis 11 · Pilot 0"+(p+1)+(source.partial?" · "+label.textContent:"");
   $("intervals").textContent=pilot.intervals;
   $("overall").textContent=floorGap(pilot.gap_mm);
   show(index || 0);
@@ -268,6 +235,12 @@ function redraw() {
   if (frames) show(index);
 }
 controls("pilots").forEach((b,i)=>b.onclick=()=>select(i));
+$("fit").hidden=!pilots[0].partial;
+controls("fit").forEach(b=>b.onclick=()=>{
+  fit=b.dataset.fit;
+  yaw=fit==="rear" ? Math.PI-.61 : .61;
+  select(selectedPilot);
+});
 controls("stages").forEach((b,i)=>b.onclick=()=>{
   play(false);
   const station=landmarks[i];
@@ -289,7 +262,7 @@ function magnify(factor) {
 }
 controls("camera").forEach((b,i)=>b.onclick=()=>{
   if (i===3 || i===4) return magnify(i===3?1/1.22:1.22);
-  yaw=[0,Math.PI/2,Math.PI,0,0,.61][i];
+  yaw=[0,Math.PI/2,Math.PI,0,0,fit==="rear"?Math.PI-.61:.61][i];
   pitch=i===5 ? .14 : 0;
   zoom=1;
   render(frames[index]);
