@@ -1,4 +1,4 @@
-"""Package the candidate browser build and replay both inventory traces per OS."""
+"""Package the candidate browser build and replay all inventory and scheduling traces per OS."""
 
 from __future__ import annotations
 
@@ -25,11 +25,14 @@ BROWSER = (
     "bindings/browser/pkg/forma_wasm_bg.wasm",
 )
 FIXTURES = {
+    "fixtures/factory/mill.json": "029f936c1eec7e907597b09185d981f9f91c94be53cb1a76266b67fbae69d753",
     "fixtures/factory/inventory/contention.json": "38dc864a579eeb1df982a88b0abc69f39589223af2c874b90adcf378889d89b0",
     "fixtures/factory/warehouse.json": "55f0b4118d3d890f59c4870af9e35a02fc4635dda1d455e067668ae8593ebde0",
 }
 # The independent race may choose either winner. Ordered operations are invariant.
 TRACES = {
+    "shift-mill": "889f3cf57c65516096f3e5f5fd8d1a3e0bbd48487ccd92bae9eb6375fc21f808",
+    "shift-warehouse": "9a8589b3537746f4ad936a89e336633d822cc251a10d88add0425af40d3d46c2",
     "contention": "12825713b5d21bb32180b0f547be8591ee9e21bd97223971cb7295edb7d27666",
     "warehouse": "4d569fb6877a734328ba56dd5c6baeb84d651dd08f4bfa2343086a84148d6653",
 }
@@ -78,13 +81,18 @@ def stage(kit: Path, work: Path, revision: str) -> None:
 
 
 def qualify(results: dict[str, Record]) -> Record:
-    """Require both full comparisons, restart races and failed Studio writes."""
+    """Require all full comparisons, restart races and failed Studio writes."""
     if results.keys() != TRACES.keys():
-        raise ValueError("Expected manufacturing and warehouse evidence")
+        raise ValueError("Expected inventory and shift evidence for both workloads")
     cases = {}
     for name, golden in TRACES.items():
         result = results[name]
-        valid = {"east", "west"} if name == "contention" else {"north", "express"}
+        valid = {
+            "contention": {"east", "west"},
+            "warehouse": {"north", "express"},
+            "shift-mill": {"a", "b"},
+            "shift-warehouse": {"a", "b"},
+        }[name]
         if (
             result.get("hosts") != ["native", "node", "studio"]
             or set(result.get("winners", {})) != set(result["hosts"])
@@ -126,10 +134,15 @@ def replay(
     shutil.copyfile(HERE / "inventory-hosts.mjs", work / "inventory-hosts.mjs")
     results = {}
     for name in TRACES:
-        script = f"{name}.mjs"
+        args = (
+            ["schedule.mjs", name.removeprefix("shift-")]
+            if name.startswith("shift-")
+            else [f"{name}.mjs"]
+        )
+        script = args[0]
         shutil.copyfile(HERE / script, work / script)
         raw = subprocess.check_output(
-            ["node", "--experimental-vm-modules", script],
+            ["node", "--experimental-vm-modules", *args],
             cwd=work,
             env=env,
             timeout=240,

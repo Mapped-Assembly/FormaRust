@@ -24,6 +24,7 @@ The workflow uploads `target/portability/matrix.json` and `matrix.md` or a
 Both Rust core portability jobs use the same candidate Studio and scene WASM
 build. Each runner builds its own native CLI and executes the
 [manufacturing and warehouse experiments](portable-factory.md#two-machine-contention-114)
+and the [shift and restart trials](portable-factory.md#shifts-and-bounded-catch-up-115)
 inside the temporary consumer. The frozen release archives serve only the v1
 checks. To reproduce CI, prepare the dependencies above and the
 [browser build prerequisites](browser-runtime.md#build). Build the shared kit
@@ -46,8 +47,8 @@ compares every ordered response, receipt, rejection and subsequent inspection
 against uninterrupted Node execution. The ordered traces are independently
 pinned. Either contender may win the separate race. The runner requires an
 aborted IndexedDB write and successful recovery in each case. Missing evidence
-or divergence fails the report. The platform artifacts include `contention.json`
-and `warehouse.json` alongside the matrix.
+or divergence fails the report. The platform artifacts include `contention.json`,
+`warehouse.json`, `shift-mill.json` and `shift-warehouse.json` alongside the matrix.
 
 The extended report keeps the original 3/49 result in `baseline_matrix`.
 The combined `matrix` covers 70 pairs with three additional candidate columns.

@@ -10,11 +10,11 @@ import {createContext, runInContext, SourceTextModule} from "node:vm";
 import {chromium} from "playwright";
 
 const root = mkdtempSync(join(tmpdir(), "forma-inventory-"));
-function native(slot) {
+function native(slot, operation) {
   const run = promisify(execFile);
   return {
     async send(request) {
-      const child = run(resolve(process.platform==="win32" ? "target/forma-default.exe" : "target/forma-default"),["inventory",join(root,slot)]);
+      const child = run(resolve(process.platform==="win32" ? "target/forma-default.exe" : "target/forma-default"),[operation,join(root,slot)],{maxBuffer:16*1024*1024});
       child.child.stdin.end(JSON.stringify(request));
       return JSON.parse((await child).stdout);
     },
@@ -22,7 +22,7 @@ function native(slot) {
   };
 }
 
-async function nodeHost(slot) {
+async function nodeHost(slot, operation) {
   const path = join(root,slot+".json");
   let inventory;
   async function restart() {
@@ -33,7 +33,7 @@ async function nodeHost(slot) {
     context.bytes = readFileSync("bindings/browser/pkg/forma_wasm_bg.wasm");
     context.initSync = binding.namespace.initSync;
     runInContext("initSync({module:bytes})",context);
-    inventory = binding.namespace.inventory;
+    inventory = binding.namespace[operation];
   }
   await restart();
   return {
@@ -53,21 +53,21 @@ async function nodeHost(slot) {
   };
 }
 
-async function studio(context,slot) {
+async function studio(context,slot, api) {
   let page;
   async function restart() {
     await page?.close();
     page = await context.newPage();
     await page.goto(pathToFileURL(resolve("target/agent-studio.html")).href);
-    await page.waitForFunction(()=>typeof globalThis.formaInventory==="function");
+    await page.waitForFunction(name=>typeof globalThis[name]==="function",api);
     assert.equal(await page.evaluate(()=>navigator.onLine),false);
   }
   await restart();
   return {
     restart,
     async send(request) {
-      const raw = await page.evaluate(([key,text])=>globalThis.formaInventory(key,text),
-        [slot,JSON.stringify(request)]);
+      const raw = await page.evaluate(([name,key,text])=>globalThis[name](key,text),
+        [api,slot,JSON.stringify(request)]);
       const {checkpoint,...reply} = JSON.parse(raw);
       return reply;
     },
@@ -88,7 +88,7 @@ async function studio(context,slot) {
   };
 }
 
-export async function compareInventory(exercise, race) {
+export async function compareInventory(exercise, race, operation="inventory") {
   const browser = await chromium.launch({executablePath:process.env.CHROME_PATH || undefined});
   try {
     const context = await browser.newContext({offline:true,serviceWorkers:"block"});
@@ -100,10 +100,15 @@ export async function compareInventory(exercise, race) {
     });
     const requests = [];
     context.on("request",r=>{if (/^https?:/.test(r.url())) requests.push(r.url());});
-    const control = await exercise(await nodeHost("control"),false);
+    const hosts = {
+      native: key => native(key,operation),
+      node: key => nodeHost(key,operation),
+      studio: key => studio(context,key,operation==="schedule"?"formaSchedule":"formaInventory"),
+    };
+    const control = await exercise(await hosts.node("control"),false,hosts.node);
     const winners = {};
-    for (const [name,make] of Object.entries({native,node:nodeHost,studio:key=>studio(context,key)})) {
-      const trace = await exercise(await make(name),true);
+    for (const [name,make] of Object.entries(hosts)) {
+      const trace = await exercise(await make(name),true,key=>make(name+"-"+key));
       assert.deepEqual(trace,control,name+" diverged from uninterrupted control");
       const key = name+"-race";
       const first = await make(key);

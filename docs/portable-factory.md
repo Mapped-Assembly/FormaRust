@@ -292,3 +292,65 @@ uninterrupted control after every request. The test checks each lot's location
 and destination and accounts for all 24 pieces through ticks 10, 11 and 12.
 It also aborts a Studio dispatch write before acknowledgement and reopens
 the journal to verify recovery. These are virtual transfers only.
+
+## Shifts and bounded catch-up (#115)
+
+Use `forma-service schedule DIRECTORY` with JSON on stdin. Each directory
+has one virtual schedule in `schedule.json`. Offline Studio exposes
+`await formaSchedule(slot, requestText)` in a separate IndexedDB database.
+The private scene WASM export `schedule(savedText, requestText)` returns
+JSON text. Start with empty saved text. Like inventory, serialize writes
+and atomically publish any returned checkpoint before acknowledging it.
+Keep the original checkpoint string to preserve integer precision.
+
+```bash
+slot=$(mktemp -d)
+python -c 'import json,sys; print(json.dumps({"open":{"project":json.load(sys.stdin),"shifts":{"Loom":[[0,6],[10,80]]}}}))' < fixtures/factory/mill.json | target/forma-default schedule "$slot"
+echo '{"advance":{"id":"first","expected_revision":0,"target":80,"max_ticks":7}}' | target/forma-default schedule "$slot"
+echo '"inspect"' | target/forma-default schedule "$slot"
+echo '{"advance":{"id":"next","expected_revision":1,"target":80,"max_ticks":73}}' | target/forma-default schedule "$slot"
+```
+
+- Opening runs the existing virtual factory through tick zero. Each calendar
+  contains ordered, non-overlapping half-open working windows `[start,end)`
+  in integer project ticks. Omitted resources are always open. A job may
+  finish exactly at close. It starts only if the remaining windows can
+  cover its duration. Gaps pause work without releasing stock or capacity.
+  `paused` lists these running jobs. Unrelated resources keep working.
+- At each boundary, due jobs commit by ID, controls apply in input order,
+  then ready jobs compete by descending priority and ascending ID. Arrivals
+  are inclusive. All dependencies must have completed. Hold blocks new
+  starts. Cancellation frees locks without producing material or satisfying
+  dependencies. An already completed job cannot be cancelled.
+- Advance through `min(target, tick + max_ticks)`. Each request covers 1 to
+  4,096 ticks. The receipt reports the actual tick and remaining distance.
+  Continue with a new ID and the next batch revision. Time must advance
+  beyond the committed tick. Supply optional `inputs` in this batch's
+  interval, excluding the previous tick and including the reached tick.
+  Controls use the separate `input_revision` sequence from the factory
+  contract. No host clock, render frames or sleeping threads drive the run.
+- Inspect and exact batch retries publish nothing. A retry returns the
+  original receipt with current state. Changed duplicates, stale revisions,
+  rollback and invalid controls leave the journal unchanged. A trusted
+  checkpoint contains the opening and accepted advances. Replay reconstructs
+  the ledger and schedule from that history. Limits are 256 jobs, 512 shift
+  windows, 512 control entries and 1,024 batches. The tick budget bounds
+  virtual progress per call. It does not cap the CPU cost of replaying history.
+- This journal owns a separate virtual run. It cannot inject sensor evidence
+  or finish measured jobs. Existing live workcells retain their feedback
+  and fault reconciliation contracts.
+
+After the same setup as the inventory experiment, run both workloads.
+
+```bash
+node --experimental-vm-modules scripts/portability/schedule.mjs mill > target/shift-mill.json
+node --experimental-vm-modules scripts/portability/schedule.mjs warehouse > target/shift-warehouse.json
+```
+
+The mill shares a loom between cutting and folding. The warehouse limits
+receiving, forklift and dispatch capacity. Both cancel a paused rush job,
+restart at several boundaries and compare the final job history against
+one uninterrupted advance. A second policy changes IDs, priority, capacity,
+arrival time, shift windows and declaration order. The independent writer
+race allows either winner. The [portability matrix](portability.md#candidate-inventory-matrix-114)
+requires the complete ordered traces on Linux and Windows.

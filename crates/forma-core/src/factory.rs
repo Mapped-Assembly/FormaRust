@@ -1,6 +1,7 @@
 //! Deterministic finite production runs. Hosts supply time and controls, never inventory.
 pub mod inventory;
 pub(crate) mod live;
+pub mod schedule;
 use crate::{
     identifier,
     lifecycle::{Action, Event, Ledger, Opening},
@@ -10,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
-#[derive(Clone, Deserialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Project {
     version: u32,
@@ -19,7 +20,7 @@ struct Project {
     resources: BTreeMap<String, u32>,
     jobs: Vec<Job>,
 }
-#[derive(Clone, Deserialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Job {
     id: String,
@@ -314,8 +315,16 @@ fn simulate(run: Run, gate: Option<&BTreeMap<String, Option<u32>>>) -> Result<Va
 }
 
 fn simulate_with_ledger(
+    run: Run,
+    gate: Option<&BTreeMap<String, Option<u32>>>,
+) -> Result<(Value, Ledger), Error> {
+    simulate_calendar(run, gate, &BTreeMap::new())
+}
+
+fn simulate_calendar(
     mut run: Run,
     gate: Option<&BTreeMap<String, Option<u32>>>,
+    shifts: &schedule::Calendar,
 ) -> Result<(Value, Ledger), Error> {
     let p = &mut run.project;
     if p.version != 1 {
@@ -369,6 +378,9 @@ fn simulate_with_ledger(
     let mut receipts = Vec::new();
     let mut controls = BTreeMap::new();
     let mut times = BTreeSet::from([0]);
+    for windows in shifts.values() {
+        times.extend(windows.iter().map(|w| w[0]));
+    }
     for j in &p.jobs {
         times.insert(j.arrival);
     }
@@ -451,6 +463,14 @@ fn simulate_with_ledger(
             if !keys.is_disjoint(&locked) {
                 continue;
             }
+            let shift_end = if let Some(windows) = shifts.get(&j.resource) {
+                let Some(end) = schedule::finish(windows, t, j.duration) else {
+                    continue;
+                };
+                Some(end)
+            } else {
+                None
+            };
             // Reject overdraw and invalid material balances before work acquires capacity.
             let mut preview = ledger.clone();
             if let Err(e) = preview.apply(j.event(t, &ledger)) {
@@ -461,6 +481,7 @@ fn simulate_with_ledger(
             }
             let end = match gate.and_then(|ends| ends.get(&j.id)) {
                 Some(finish) => *finish,
+                None if shift_end.is_some() => shift_end,
                 _ => Some(
                     t.checked_add(j.duration)
                         .ok_or_else(|| failure("TIME", &j.id))?,
@@ -495,6 +516,18 @@ fn simulate_with_ledger(
     let next_tick = active
         .values()
         .filter_map(|(end, _)| *end)
+        .chain(
+            p.jobs
+                .iter()
+                .filter(|j| pending.contains(&j.id))
+                .filter_map(|j| shifts.get(&j.resource))
+                .filter_map(|windows| {
+                    windows
+                        .iter()
+                        .map(|w| w[0])
+                        .find(|&start| start > run.until)
+                }),
+        )
         .chain(
             p.jobs
                 .iter()

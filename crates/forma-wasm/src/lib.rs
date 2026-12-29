@@ -975,3 +975,9 @@ impl Runtime {
 pub fn inventory(saved: &str, input: &str) -> String {
     forma_core::factory::inventory::run(saved, input).to_string()
 }
+
+/// Advance a finite virtual schedule without a host clock or solver.
+#[wasm_bindgen]
+pub fn schedule(saved: &str, input: &str) -> String {
+    forma_core::factory::schedule::run(saved, input).to_string()
+}

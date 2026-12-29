@@ -10,16 +10,17 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from evidence import Record, markdown, matrix
 from inventory_matrix import BROWSER, TRACES, extend, metadata, stage
 from run import BASELINE
+
+from evidence import Record, markdown, matrix
 
 
 class InventoryMatrixTests(unittest.TestCase):
     """Require complete candidate evidence while keeping release results immutable."""
 
     def setUp(self) -> None:
-        """Construct two small, independently pinned traces."""
+        """Construct small, independently pinned traces."""
         passed = {
             "scene-edit-reopen": [h for h in BASELINE["hosts"] if h != "python-local"],
             "advisory-planning": ["native"],
@@ -36,7 +37,12 @@ class InventoryMatrixTests(unittest.TestCase):
         }
         self.results: Record = {}
         pins = {}
-        for name, winner in (("contention", "west"), ("warehouse", "express")):
+        for name, winner in (
+            ("contention", "west"),
+            ("warehouse", "express"),
+            ("shift-mill", "a"),
+            ("shift-warehouse", "b"),
+        ):
             hosts = ["native", "node", "studio"]
             trace = [{"after": {"revision": 1, "receipts": [winner]}}]
             self.results[name] = {
@@ -52,7 +58,7 @@ class InventoryMatrixTests(unittest.TestCase):
         self.enterContext(patch.dict(TRACES, pins))
 
     def test_candidate_only(self) -> None:
-        """Verify both cases without crediting frozen npm or workspace payloads."""
+        """Verify all cases without crediting frozen npm or workspace payloads."""
         original = deepcopy(self.report["matrix"])
         extend(self.report, {"candidate": "abc", "results": self.results})
         self.assertEqual(original, self.report["baseline_matrix"])
@@ -68,12 +74,14 @@ class InventoryMatrixTests(unittest.TestCase):
     def test_incomplete_or_changed(self) -> None:
         """Withhold all three cells on a missing case, host, abort or changed receipt."""
         original = deepcopy(self.report)
-        for fault in ("missing", "host", "abort", "receipt", "revision"):
+        for fault in ("missing", "shift", "host", "abort", "receipt", "revision"):
             with self.subTest(fault=fault):
                 results = deepcopy(self.results)
                 case = results["warehouse"]
                 if fault == "missing":
                     del results["contention"]
+                elif fault == "shift":
+                    del results["shift-warehouse"]
                 elif fault == "host":
                     case["hosts"].pop()
                 elif fault == "abort":
