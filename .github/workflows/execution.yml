@@ -124,6 +124,18 @@ jobs:
             target/live-inventory/*/studio.forma.zip
           if-no-files-found: error
           retention-days: 7
+      - name: Reconcile interrupted physical transfers across native and offline Studio
+        env:
+          LD_LIBRARY_PATH: /tmp/forma-mujoco
+        run: python scripts/portability/transfer_recovery.py target/agent-studio.html target/transfer-recovery
+      - uses: actions/upload-artifact@v4
+        with:
+          name: transfer-recovery
+          path: |
+            target/transfer-recovery/report.json
+            target/transfer-recovery/*/*.forma.zip
+          if-no-files-found: error
+          retention-days: 7
       - name: Compare native advisory operations with DOM-free Node and offline Chromium
         env:
           LD_LIBRARY_PATH: /tmp/forma-mujoco

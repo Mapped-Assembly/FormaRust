@@ -286,6 +286,12 @@ impl Cursor {
         if self.profile
             != (if self.target.is_null() {
                 CARTESIAN
+            } else if self
+                .inventory
+                .as_ref()
+                .is_some_and(|v| v.get("transfer").is_some())
+            {
+                "interactive-transfer/1"
             } else if self.inventory.is_some() {
                 "interactive-inventory/1"
             } else if factory_profile {
@@ -463,6 +469,8 @@ impl Execution {
             world_sha256,
             profile: if target.is_null() {
                 CARTESIAN
+            } else if session.transfer.is_some() {
+                "interactive-transfer/1"
             } else if session.inventory.is_some() {
                 "interactive-inventory/1"
             } else if session.production.is_some() {
@@ -472,7 +480,7 @@ impl Execution {
             }
             .into(),
             stock: session.stock.as_ref().map(|s| s.snapshot()),
-            inventory: session.inventory.as_ref().map(|i| i.state.clone()),
+            inventory: session.inventory_snapshot(),
             factory: session.production.as_ref().map(|f| f.snapshot()),
             engine: "4.1.0".into(),
             spec: 32767,
@@ -598,11 +606,23 @@ impl Execution {
         if restored != cursor.factory {
             return Err(fail("Factory state differs from verified workcell history"));
         }
-        match (
-            self.interactive.as_mut().and_then(|s| s.inventory.as_mut()),
-            &cursor.inventory,
-        ) {
-            (Some(inventory), Some(state)) => inventory.restore(state, cursor.tick)?,
+        let session = self
+            .interactive
+            .as_mut()
+            .ok_or_else(|| fail("Missing interactive workcell"))?;
+        match (session.inventory.as_mut(), &cursor.inventory) {
+            (Some(inventory), Some(state)) => {
+                if let Some(transfer) = &mut session.transfer {
+                    transfer.restore(
+                        inventory,
+                        state,
+                        cursor.tick,
+                        self.status == "waiting_for_action",
+                    )?;
+                } else {
+                    inventory.restore(state, cursor.tick)?
+                }
+            }
             (None, None) => {}
             _ => return Err(fail("Live inventory configuration and checkpoint differ")),
         }
@@ -626,9 +646,11 @@ impl Execution {
             .inventory
             .as_mut()
             .ok_or_else(|| fail("No live inventory"))?;
-        Ok(inventory
-            .request(input, tick)
-            .unwrap_or_else(|e| serde_json::json!({"ok":false,"error":e})))
+        let result = match &mut session.transfer {
+            Some(t) => t.request(inventory, input, tick, self.status == "waiting_for_action"),
+            None => inventory.request(input, tick),
+        };
+        Ok(result.unwrap_or_else(|e| serde_json::json!({"ok":false,"error":e})))
     }
 
     /// Explicit, bounded continuation, stopping at the next measured action boundary.
