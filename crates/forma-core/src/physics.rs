@@ -163,6 +163,14 @@ pub fn bind(config: &Value, model: &Value) -> Result<Vec<Binding>, Error> {
     if actuators.len() != model["actuator_names"].as_array().map_or(0, Vec::len) {
         return Err(error("Every native actuator requires a binding"));
     }
+    // A chassis-only model still needs wheel validation, but has no dock jobs.
+    if config.get("transfer_contacts").is_some()
+        || config["truck_dispatch"]["lanes"]
+            .as_object()
+            .is_some_and(|lanes| !lanes.is_empty())
+    {
+        truck::validate_docks(config, model, &result)?;
+    }
     if config.get("truck_dispatch").is_some() {
         truck::validate(config, model, &result)?;
     }

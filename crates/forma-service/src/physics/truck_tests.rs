@@ -79,3 +79,18 @@ fn wheel_bindings_reject_wrong_drive_or_geometry() {
         assert_eq!(error.code, "PHYSICS_CONTRACT", "{invalid}");
     }
 }
+
+#[test]
+fn every_declared_truck_lane_needs_contact_bindings() {
+    let mut line = config();
+    line["truck_dispatch"]["lanes"]["load"] = json!({});
+    for contacts in [Value::Null, json!({}), json!({"other": {}})] {
+        if !contacts.is_null() {
+            line["transfer_contacts"] = contacts;
+        }
+        let Err(error) = load(MODEL, &line) else {
+            panic!("accepted a lane without matching contact bindings");
+        };
+        assert!(error.to_string().contains("transfer contacts"), "{error}");
+    }
+}

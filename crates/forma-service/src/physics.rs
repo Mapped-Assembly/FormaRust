@@ -1,5 +1,6 @@
 //! Native MuJoCo ABI binding. All task decisions use forma-core::execution.
 pub mod asset_slide;
+mod benchmark;
 pub mod cad_machine;
 mod checkpoint;
 pub mod live;
@@ -185,7 +186,9 @@ impl Engine {
             vfs.add(name, &files[source])?;
         }
         let mut engine = Self::from_vfs(&vfs)?;
-        let metadata = engine.binding_metadata(config.get("truck_dispatch").is_some());
+        let metadata = engine.binding_metadata(
+            config.get("truck_dispatch").is_some() || config.get("transfer_contacts").is_some(),
+        );
         engine.bindings = physics::bind(config, &metadata)?;
         unsafe {
             let d = &mut *engine.data;
@@ -222,7 +225,7 @@ impl Engine {
     }
     /// Normalize 4.1 boolean flags to the numeric arrays used by the WASM adapter.
     /// Copy immutable model descriptors across the common validation boundary.
-    fn binding_metadata(&self, truck: bool) -> Value {
+    fn binding_metadata(&self, dock_geometry: bool) -> Value {
         unsafe {
             let m = &*self.model;
             let nj = m.njnt as usize;
@@ -247,7 +250,7 @@ impl Engine {
                 ))
                 .collect::<std::collections::BTreeMap<_, _>>());
             // Ownership, axes and dimensions come from the compiled model.
-            if truck {
+            if dock_geometry {
                 let ng = m.ngeom as usize;
                 let nb = m.nbody as usize;
                 value["neq"] = json!(m.neq);
@@ -648,13 +651,24 @@ impl Engine {
         Ok(feedback)
     }
 
-    fn step_data(&self, data: *mut mjData, controls: &BTreeMap<String, f64>) -> Feedback {
+    fn step_data(
+        &self,
+        data: *mut mjData,
+        controls: &BTreeMap<String, f64>,
+        cost: Option<&mut benchmark::Cost>,
+    ) -> Feedback {
         unsafe {
             for b in &self.bindings {
                 *(*data).ctrl.add(b.a) = controls[&b.id] * b.factor;
             }
-            mj_step(self.model, data);
-            mj_forward(self.model, data);
+            let step = || mj_step(self.model, data);
+            let forward = || mj_forward(self.model, data);
+            if let Some(cost) = cost {
+                cost.measure(data, step, forward);
+            } else {
+                step();
+                forward();
+            }
         }
         self.feedback_for(data)
     }
@@ -662,7 +676,7 @@ impl Engine {
 
 impl Physics for Engine {
     fn step(&mut self, controls: &BTreeMap<String, f64>) -> Result<Feedback, Error> {
-        Ok(self.step_data(self.data, controls))
+        Ok(self.step_data(self.data, controls, None))
     }
 }
 
@@ -673,12 +687,12 @@ struct PreviewEngine<'a> {
 }
 impl Physics for PreviewEngine<'_> {
     fn step(&mut self, controls: &BTreeMap<String, f64>) -> Result<Feedback, Error> {
-        Ok(self.engine.step_data(self.scratch.0, controls))
+        Ok(self.engine.step_data(self.scratch.0, controls, None))
     }
 }
 /// Execute a saved package with the exact task engine exported through WASM.
 pub fn execute(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
-    let (args, pause) = match args {
+    let (mut args, pause) = match args {
         [package, task, flag, number] if flag == "--pause-in-action" => {
             let root = Path::new(package).parent().ok_or("Missing project")?;
             if root.join("machine-package.json") != Path::new(package)
@@ -690,20 +704,28 @@ pub fn execute(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
         }
         _ => (args, None),
     };
-    // A controlled interruption uses the same terminal path as an operator cancel.
-    let (args, cancel_ms) = match args {
-        [rest @ .., flag, value] if flag == "--cancel-after-ms" => {
-            let ms = value.parse::<u32>()?;
-            if ms == 0 || ms % 20 != 0 {
-                return Err("Cancellation requires a positive multiple of 20 ms".into());
-            }
-            (rest, Some(ms))
+    let mut cancel_ms = None;
+    let mut benchmark_out = None;
+    while let [rest @ .., flag, value] = args {
+        if value.is_empty() || value.starts_with("--") {
+            break;
         }
-        _ => (args, None),
-    };
-    if !(2..=3).contains(&args.len()) {
+        match flag.as_str() {
+            "--benchmark-out" if benchmark_out.is_none() => benchmark_out = Some(Path::new(value)),
+            "--cancel-after-ms" if cancel_ms.is_none() => {
+                let ms = value.parse::<u32>()?;
+                if ms == 0 || ms % 20 != 0 {
+                    return Err("Cancellation requires a positive multiple of 20 ms".into());
+                }
+                cancel_ms = Some(ms);
+            }
+            _ => break,
+        }
+        args = rest;
+    }
+    if !(2..=3).contains(&args.len()) || args.iter().any(|arg| arg.starts_with("--")) {
         return Err(
-            "Usage: forma-service execute PACKAGE.json TASK.json [OBSERVATION_REQUEST.json] [--cancel-after-ms MS]".into(),
+            "Usage: forma-service execute PACKAGE.json TASK.json [OBSERVATION_REQUEST.json] [--cancel-after-ms MS] [--benchmark-out FILE]".into(),
         );
     }
     let package_path = Path::new(&args[0]);
@@ -721,6 +743,8 @@ pub fn execute(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
         return checkpoint::capture(root, &config, execution, &mut engine, number);
     }
     execution.start()?;
+    let mut cost = benchmark::Cost::default();
+    let initial_time = unsafe { (*engine.data).time };
     let start = std::time::Instant::now();
     let mut failure = None;
     let mut elapsed_ms = 0_u64;
@@ -730,11 +754,24 @@ pub fn execute(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
             break;
         }
         elapsed_ms += 20;
-        if let Err(error) = execution.advance(0.02, &mut engine) {
+        let result = if benchmark_out.is_some() {
+            execution.advance(
+                0.02,
+                &mut benchmark::Measured {
+                    engine: &mut engine,
+                    cost: &mut cost,
+                },
+            )
+        } else {
+            execution.advance(0.02, &mut engine)
+        };
+        if let Err(error) = result {
             failure = Some(error);
             break;
         }
     }
+    // Stop before snapshot generation, observation requests, and output I/O.
+    let wall = start.elapsed();
     let mut report = execution.snapshot();
     if let Some(path) = args.get(2) {
         let request: forma_core::observation::ObservationRequest =
@@ -748,7 +785,17 @@ pub fn execute(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     report["engine_version"] = json!(engine_version());
     report["host"] = json!("native-rust");
     report["wall_seconds"] = json!(start.elapsed().as_secs_f64());
-    println!("{}", serde_json::to_string_pretty(&report)?);
+    let mut output = serde_json::to_string_pretty(&report)?;
+    output.push('\n');
+    if let Some(path) = benchmark_out {
+        let simulated_s = unsafe { (*engine.data).time } - initial_time;
+        let metrics = cost.report(&report["status"], dt, simulated_s, wall, output.as_bytes());
+        // Publish only a complete sidecar, never overwrite an input or an earlier run.
+        let mut file = tempfile::NamedTempFile::new_in(path.parent().unwrap_or(Path::new(".")))?;
+        serde_json::to_writer_pretty(&mut file, &metrics)?;
+        file.persist_noclobber(path)?;
+    }
+    print!("{output}");
     if report["status"] == "cancelled" {
         return Err("Execution cancelled".into());
     }

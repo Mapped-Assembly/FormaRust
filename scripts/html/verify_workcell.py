@@ -121,6 +121,15 @@ def generate(folder: Path, modes: list[str], *, paired: bool = False) -> Path:
                     "value": 0.7,
                 }
             )
+            # Keep the controller and all motion limits under the model pin.
+            config["transfer_contacts"][job]["dock"] = {
+                "pusher": f"pusher{i}",
+                "slide": f"slide{i}",
+                "barrier_geom": f"stop{i}",
+                "target_mm": 100,
+                "rate_mm_s": 65,
+                "completion": action["completion"],
+            }
         package["actions"].append(action)
         task["actions"].append({"action_id": job, "parameters": {"position": 100}})
         project["resources"][resource] = 1

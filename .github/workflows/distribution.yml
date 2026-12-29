@@ -65,6 +65,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/parity"
           tar xzf dist/forma-workspace-linux-x86_64.tar.gz -C "$RUNNER_TEMP/parity" --strip-components=1 forma-demo/bin/forma-service forma-demo/lib forma-demo/runtime forma-demo/licenses/mujoco forma-demo/manifest.json --wildcards 'forma-demo/wheels/forma_rust_client-*.whl'
           python scripts/html/verify_physical.py "$RUNNER_TEMP/parity/bin/forma-service" dist/parity/physical
+          cat dist/parity/physical/benchmarks.md >> "$GITHUB_STEP_SUMMARY"
           python scripts/html/verify_pipeline.py "$RUNNER_TEMP/parity/bin/forma-service" dist/parity/pipeline
           python scripts/html/verify_stream.py "$RUNNER_TEMP/parity/bin/forma-service" dist/parity/stream
           python scripts/html/verify_rolling.py "$RUNNER_TEMP/parity/bin/forma-service" dist/parity/rolling

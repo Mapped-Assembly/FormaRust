@@ -279,15 +279,15 @@ checks separation at receipt and at the final sample. Dispatch after the
 dock is virtual. A held reservation records the last committed location.
 Use measured coordinates to reconcile a stranded load.
 
-For the paired fixture, the hashed configuration contains a
-`transfer_contacts` map keyed by factory job. Each entry declares `payload`,
-`payload_geom`, `driver_geom`, `support_geom`, `minimum_support_n` and
-`minimum_dwell_s`. The model author supplies the geometry assignments.
-Rust checks the bound stock ID, named geometries, predicates and dwell before
-motion. Incomplete contact data resets the dwell even if forces are present.
-The headless test tries six invalid edits to the ninth action while keeping
-the task and configuration fixed. Each must fail before a run starts.
-Older fixtures without this contract retain their original completion rules.
+The paired fixture pins each job's payload, contact participants, minimum
+support and dwell in `transfer_contacts`. Its `dock` entry also pins the
+slide, pusher, barrier geom, commanded stroke, rate and completion rule.
+Rust cross-checks the compiled model on both hosts, including the free
+carton, its fixed bed, the pusher face and the barrier lift. A retry needs a
+fresh measured push. The transfer needs a positive gap between carton and
+face throughout dwell. Earlier cartons must remain supported and clear
+while other lanes run. The truck takes over after the dock handoff.
+Legacy fixtures without `dock` retain their existing contact rules.
 
 | Trial | Intervention | Expected physical receipts |
 | --- | --- | --- |
@@ -302,9 +302,39 @@ The native execute option `--cancel-after-ms MS` accepts positive multiples
 of the 20 ms host advance interval. Cancellation emits a terminal report
 and exits 1. This tests controlled interruption, without crash recovery or
 checkpoint restore. Each trial directory retains pinned inputs, the raw
-report, stderr and a per-carton table. The audit mutates a copy of the
-open report to test rejection of missing, duplicate, stale, unsupported,
-still-loaded or misattributed evidence. These checks never write inventory.
+report, stderr, `cartons.json` and `benchmark.json`. The suite compares the
+input files against the open control, allowing only the indicated physical
+change and derived hashes. The cancellation uses the same scene as recovery.
+It also checks corrupted reports, invalid measurement records, weakened
+action packages and substituted geometry with freshly computed hashes.
+
+### Headless timing and WASM parity
+
+For a source build, install the [browser prerequisites](../../docs/browser-runtime.md#build),
+the native MuJoCo 4.1.0 library and Python 3.11+ with Playwright. Run from
+the checkout root. These commands need no renderer or external workspace.
+
+```sh
+cargo build --locked --release -p forma-service --features mujoco
+./scripts/build-browser.sh
+npm ci --prefix bindings/browser
+python scripts/html/verify_physical.py target/release/forma-service target/physical
+node scripts/html/verify_physical_wasm.mjs target/physical
+```
+
+The shared execution workflow runs the debug service and saves the entire
+`physical-transfer-evidence` artifact, including WASM snapshots. The installed
+distribution workflow runs the packaged service and retains the corresponding
+`physical/` directory. Each posts `benchmarks.md` to the job summary.
+`benchmarks.json` includes the source revision, executable digest, run digests,
+counts and costs. Compare like builds on the same hardware.
+
+For a single headless trial, append `--benchmark-out NEW_FILE` to
+`forma-service execute PACKAGE TASK`. It also works with `--cancel-after-ms`.
+A completed, faulted or cancelled execution emits a separate record bound to
+the exact bytes of stdout by SHA-256. Use a fresh path. Admission errors
+produce no trial. See the [measurement protocol](../../docs/physical-protocol.md#measuring-the-paired-line)
+for clock boundaries and verdicts.
 
 ## Physical truck dispatch
 

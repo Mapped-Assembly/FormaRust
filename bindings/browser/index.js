@@ -122,7 +122,7 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
   const geomNames=Array.from({length:model.ngeom},(_,i)=>name(5,i));
   const siteNames=Array.from({length:model.nsite},(_,i)=>name(6,i));
   const metadata={joint_bodies:Array.from(model.jnt_bodyid,i=>bodyNames[i]),joint_names:Array.from({length:model.njnt},(_,i)=>name(3,i)),actuator_names:Array.from({length:model.nu},(_,i)=>name(19,i))};
-  if(config.truck_dispatch){
+  if(config.truck_dispatch || config.transfer_contacts){
     Object.assign(metadata,{body_names:bodyNames,geom_names:geomNames,neq:model.neq,ntendon:model.ntendon});
     for(const key of ['body_parentid','body_pos','body_quat','qpos0','jnt_bodyid','jnt_axis','jnt_pos','geom_bodyid','geom_type','geom_size','geom_pos','geom_quat'])metadata[key]=Array.from(model[key]);
   }

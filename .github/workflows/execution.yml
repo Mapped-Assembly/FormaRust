@@ -71,6 +71,19 @@ jobs:
           name: portable-job-roundtrip
           path: target/roundtrip/
           retention-days: 7
+      - name: Reconcile nine physical transfer trials and measure headless solver work
+        env:
+          LD_LIBRARY_PATH: /tmp/forma-mujoco
+        run: |
+          python scripts/html/verify_physical.py target/debug/forma-service target/physical
+          cat target/physical/benchmarks.md >> "$GITHUB_STEP_SUMMARY"
+          node scripts/html/verify_physical_wasm.mjs target/physical
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: physical-transfer-evidence
+          path: target/physical/
+          retention-days: 7
       - name: Verify physical truck loading and dispatch on native and WASM
         env:
           LD_LIBRARY_PATH: /tmp/forma-mujoco

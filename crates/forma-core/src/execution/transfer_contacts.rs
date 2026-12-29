@@ -1,7 +1,9 @@
 //! Optional per-job contact requirements pinned with the physical model.
 //! Execution::consume applies all three predicates together on every dwell sample.
+mod dock;
 use super::{fail, Action, Feedback, Map};
 use crate::{observation::contact_key, Error};
+pub(super) use dock::Dock;
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -15,6 +17,7 @@ pub(super) struct Contacts {
     pub(super) driver_geom: String,
     pub(super) minimum_support_n: f64,
     pub(super) minimum_dwell_s: f64,
+    dock: Option<dock::Contract>,
 }
 
 pub(super) fn validate(
@@ -23,15 +26,16 @@ pub(super) fn validate(
     bodies: &[String],
     actions: &[(Action, Map)],
     initial: &Feedback,
-) -> Result<(), Error> {
+) -> Result<BTreeMap<String, Dock>, Error> {
     let specs: BTreeMap<String, Contacts> = serde_json::from_value(value.clone())
         .map_err(|e| fail(&format!("Invalid transfer contact configuration: {e}")))?;
     if specs.len() != jobs.len() || actions.len() < jobs.len() {
         return Err(fail("Expected one transfer contact contract per job"));
     }
+    let mut docks = BTreeMap::new();
     // A single job can include preparatory actions. Only its last action gives credit.
     let transfers = &actions[actions.len() - jobs.len()..];
-    for ((job, body), (action, _)) in jobs.iter().zip(bodies).zip(transfers) {
+    for ((job, body), (action, targets)) in jobs.iter().zip(bodies).zip(transfers) {
         let spec = specs
             .get(job)
             .ok_or_else(|| fail(&format!("Missing transfer contact contract for {job}")))?;
@@ -75,8 +79,15 @@ pub(super) fn validate(
                 "Invalid transfer contact participants or dwell conditions for {job}"
             )));
         }
+        if let Some(contract) = &spec.dock {
+            let dock = Dock::bind(contract, spec, job, action, targets, initial)?;
+            docks.insert(job.clone(), dock);
+        }
     }
-    Ok(())
+    if !docks.is_empty() && docks.len() != jobs.len() {
+        return Err(fail("Missing dock evidence contract"));
+    }
+    Ok(docks)
 }
 
 #[cfg(test)]
@@ -86,11 +97,11 @@ mod tests {
     use serde_json::json;
     use sha2::{Digest, Sha256};
 
-    const SUPPORT: &str = r#"contact:["bed","box"]"#;
-    const RELEASE: &str = r#"contact:["box","face"]"#;
+    pub(super) const SUPPORT: &str = r#"contact:["bed","box"]"#;
+    pub(super) const RELEASE: &str = r#"contact:["box","face"]"#;
 
     // Synthetic observations isolate the dwell and ledger logic from the solver.
-    fn sample(time_s: f64, slide: f64) -> Feedback {
+    pub(super) fn sample(time_s: f64, slide: f64) -> Feedback {
         Feedback {
             time_s,
             positions: [("slide".into(), slide)].into(),
@@ -116,7 +127,7 @@ mod tests {
         }
     }
 
-    fn open(edit: impl FnOnce(&mut Value)) -> Result<Execution, Error> {
+    pub(super) fn open(edit: impl FnOnce(&mut Value)) -> Result<Execution, Error> {
         macro_rules! fixture {
             ($name:literal) => {
                 serde_json::from_str::<Value>(include_str!(concat!(
