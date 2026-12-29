@@ -104,14 +104,56 @@ Run with the same native build and library setup as above.
 
 ```sh
 python scripts/verify-locator.py target/release/forma-service /tmp/locator-load
+python scripts/check-locator-evidence.py target/release/forma-service /tmp/locator-load
 ```
 
 The [verification record](../evidence/golden-epic/locator/verification.json)
 includes the assembled instance, limits, observed ranges, violations and
 replay results. CI retains both pinned packages, resolved orders, reports and
 compressed command traces in `golden-epic-locator-load` for 14 days.
-Session hashes cover the uncompressed JSON bytes. Tool registration remains
-disabled pending #84.
+Session hashes cover the uncompressed JSON bytes. Registration is a separate
+step, described below.
+
+### #124 P3 — Rust assembly evidence
+
+The [Rust observer](../crates/forma-core/src/locator.rs) reads the compiled
+order, batch dimensions and load limits. Run the commands above to reproduce
+both arms. The controller changes one stock goal, leaving the spare stop on
+the floor in the control. Both arms must use identical resolved orders and
+one configuration digest. Each arm starts with loose stock and runs continuously
+through the pull. Native replay starts a fresh process from the same inputs,
+compares every recorded response and obtains a verdict at the final revision.
+
+The interactive service enables auditing at launch with `--verify-locator`.
+It collects the native projections of completed actions before encoding the
+response. The read-only request `{"op":"locator_evidence"}` accepts no
+measurements or expected outcome. The observer retains the initial stock,
+peak bilateral lifts and a rolling window of the last three actions. This
+keeps its memory bounded even for long production sessions.
+
+* `assembly_evidence` identifies each stop by measured socket position, checks
+  its lift and validates release over the last 0.5 s of the settling wait.
+  Every seated key must independently support its weight on the deck. The
+  gripper must be clear, the stop still and the pose within the order limits.
+  The report includes measured centers, maximum errors, minimum support and
+  withdrawal, sample count, loose stock and the exact revision interval.
+* The [load check](../crates/forma-core/src/locator/load.rs) uses the unloaded
+  reference immediately before the commanded pull. Both trials are graded
+  over the pull endpoint and following hold. The control must fail by measured
+  excess X travel. The name of the trial is never supplied to the observer.
+* A missing interval, stale revision, changed body or invalid measurement
+  cannot qualify the fixture. The live test challenges each arm before the
+  hold, at completion, with a forged result and after further motion. A separate
+  replay removes an interior sample and must return inconclusive.
+* The CI verification JSON records the tested revision, model digest, solver
+  version and time step. Inspect the accompanying order, initial package and
+  compressed sessions for model inputs, commands and all observations.
+  The older checked-in P11 records predate this observer. Generate new
+  evidence before registering a tool.
+
+The P11 stock planner and inventory audit remain in use. Subsequent batch
+spacers have separate return pulleys and their own production measurements.
+This proof covers the locator with the reference preloaded blank only.
 
 ## P11.3 — register the verified instance
 
@@ -123,8 +165,9 @@ P11.2 with its complete output directory.
 python scripts/register-locator.py target/release/forma-service /tmp/locator-load /tmp/locator-registration
 ```
 
-The trusted host checks the protocol, order and session hashes, re-scores
-both traces and requires successful verification, replay and negative controls.
+The trusted host checks the protocol, order and session hashes, rebuilds
+the fixture and requests fresh native scores for both traces. It requires
+successful verification, replay and negative controls.
 It supplies a certificate at startup via `--tool-certificate`. The certificate
 pins the report digest, end revision, scene, epoch, configuration, bed and stop
 identities, assembly poses, support pairs, operation and limits. Only the host
@@ -133,7 +176,9 @@ attestation. Ordinary interactive sessions and the stateless
 `plan-production` command have no authority to issue reservations.
 
 The harness replays the assembled trial and compares every native response
-before requesting registration in that same process. Each `tooling` command
+before requesting registration in that same process. The registry also
+requires a fresh passing Rust proof with both sockets occupied at the
+registration revision. Each `tooling` command
 carries an action, epoch and expected runtime revision.
 
 - `register` requires the verification digest at the exact verified endpoint.

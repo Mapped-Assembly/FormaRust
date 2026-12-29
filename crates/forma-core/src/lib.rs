@@ -15,6 +15,7 @@ pub mod html;
 pub mod ik;
 pub mod jobs;
 pub mod lifecycle;
+pub mod locator;
 pub mod navigation;
 pub mod observation;
 pub mod oi;

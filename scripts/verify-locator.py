@@ -6,6 +6,7 @@ import argparse
 import gzip
 import json
 import math
+import os
 import runpy
 from collections.abc import Callable
 from pathlib import Path
@@ -41,8 +42,6 @@ def run(binary: Path, root: Path, control: bool, batch: Json | None = None) -> J
 
     def pull(session: Json, state: Json, move: Callable, act: Callable, auth: Callable) -> None:
         """Continue from the measured assembly without resetting the solver."""
-        if not control:
-            session["assembly"] = A["assess"](dict(session, protocol_completed=True), job)
         session["baseline"] = state
         allowed = {frozenset(pair) for pair in state["contact_pairs"]}
         for surface in ("right_x-1", "right_x1", "bed_deck"):
@@ -62,55 +61,50 @@ def run(binary: Path, root: Path, control: bool, batch: Json | None = None) -> J
         destination=A["destination"],
         load_test=pull,
     )
-    raw = json.dumps(session, allow_nan=False).encode()
-    (root / "session.json.gz").write_bytes(gzip.compress(raw, compresslevel=1, mtime=0))
+    try:
+        result = score(binary, root, session)
+        if result["status"] == "passed":
+            # Keep the P11 stock reconciliation separate from the physical verdict.
+            session["assembly"] = inventory_report(session, job)
+    finally:
+        raw = json.dumps(session, allow_nan=False).encode()
+        (root / "session.json.gz").write_bytes(gzip.compress(raw, compresslevel=1, mtime=0))
     report: Json = {
         "configuration_sha256": job["configuration_sha256"],
         "session_sha256": digest(raw),
         "order_sha256": digest((root / "order.json").read_bytes()),
         "available_as_tool": False,
         "assembly": session.get("assembly"),
-        "status": "inconclusive",
+        **result,
     }
-    report["replay"] = G["P8"]["REPLAY"](binary, root / "fixture", session)
-    if report["replay"]["passed"]:
-        report.update(score(session, job))
-        if report["status"] == "passed":
-            # An interrupted trace must never qualify the fixture.
-            frames = load_events(session)[1]["result"]["recorded_observations"]
-            middle = len(frames) // 2
-            removed = frames.pop(middle)
-            report["missing_sample_check"] = score(session, job)["status"]
+    if report["status"] == "passed":
+        # A recorded trace with an interior hole must fail full native replay.
+        frames = load_events(session)[1]["result"]["recorded_observations"]
+        middle = len(frames) // 2
+        removed = frames.pop(middle)
+        try:
+            interrupted = score(binary, root, session)
+            report["missing_sample_check"] = interrupted["status"]
+            report["missing_sample_replay"] = interrupted["replay"]
+        finally:
             frames.insert(middle, removed)
     save(root / "report.json", report)
     return report
 
 
-def reading(sample: Json, job: Json, reference: list[float], stop: str | None, part: str = "blank") -> Json:
+def reading(sample: Json, job: Json, reference: list[float], stop: str | None, part: str) -> Json:
     """Derive horizontal cable force from observed endpoints and the pinned spring law."""
     spec = job["load"]
-    geom = "spacer"
-    if part != "blank":
-        line = job["batch"]["stock"][part]
-        spec = dict(
-            spec,
-            guide_mjcf_m=line["guide_mjcf_m"],
-            return_site_mjcf_m=line["return_site_mjcf_m"],
-            slack_length_m=line["slack_length_m"],
-        )
-        geom = part + "_face"
-    x, y, z = spec["guide_mjcf_m"]
+    line = job["batch"]["stock"][part]
+    geom = part + "_face"
+    x, y, z = line["guide_mjcf_m"]
     guide = [x, z, -y]
     point = position(sample, part)
     segment = math.dist(point, guide)
-    end = guide
-    length = segment
-    if "return_site_mjcf_m" in spec:
-        u, v, w = spec["return_site_mjcf_m"]
-        end = [u, w, -v]
-        length += math.dist(guide, end)
-    length += math.dist(EVAL["vector"](sample["tcp_scene_m"]), end)
-    tension = max(0, length - spec["slack_length_m"]) * spec["stiffness_n_m"]
+    u, v, w = line["return_site_mjcf_m"]
+    end = [u, w, -v]
+    length = segment + math.dist(guide, end) + math.dist(EVAL["vector"](sample["tcp_scene_m"]), end)
+    tension = max(0, length - line["slack_length_m"]) * spec["stiffness_n_m"]
     q = [EVAL["number"](v) for v in sample["objects"][part]["rotation_scene_xyzw"]]
     if len(q) != 4 or abs(math.hypot(*q) - 1) > 1e-6 or segment == 0:
         raise ValueError("Invalid workpiece pose")
@@ -132,10 +126,8 @@ def reading(sample: Json, job: Json, reference: list[float], stop: str | None, p
     }
 
 
-def assess_hold(
-    samples: list[Json], baseline: Json, job: Json, stop: str | None, part: str = "blank"
-) -> Json:
-    """Apply identical measured acceptance criteria to verification and production."""
+def assess_hold(samples: list[Json], baseline: Json, job: Json, stop: str | None, part: str) -> Json:
+    """Measure subsequent production pulls on the separate return pulleys."""
     spec = job["load"]
     reference = position(baseline, part)
     if abs(samples[-1]["time_s"] - samples[0]["time_s"] - spec["dwell_s"]) > 1e-8:
@@ -182,46 +174,52 @@ def assess_hold(
     }
 
 
-def score(session: Json, job: Json) -> Json:
-    """Require complete measurements before classifying physical failures."""
-    try:
-        if not session["protocol_completed"] or session["trace"]["terminal"] or session.get("final_error"):
-            raise ValueError(session.get("failure") or "Incomplete trial")
-        spec = job["load"]
-        history = EVAL["samples"](session)
-        if history[0]["identity"]["configuration_sha256"] != job["configuration_sha256"]:
-            raise ValueError("Wrong package")
-        baseline = session["baseline"]
-        if baseline not in history:
-            raise ValueError("Unknown starting state")
-        stock, slots = A["measure"](baseline, job)
-        seated = [p for p in job["parts"] if p not in stock]
-        stop = next((p for p, s in zip(seated, slots, strict=True) if s == "right"), None)
-        reference = position(baseline, "blank")
-        initial = reading(baseline, job, reference, stop)
-        if (
-            initial["load_x_n"]
-            or initial["x_error_m"] > 0.0001
-            or initial["land_support_n"] < spec["min_land_support_n"]
-        ):
-            raise ValueError("Invalid unloaded reference")
-        move, wait = load_events(session)
-        if (
-            move["command"]["op"] != "move_end_effector"
-            or move["command"]["position_scene_m"] != spec["pull_tcp_scene_m"]
-            or wait["command"]["op"] != "wait"
-        ):
-            raise ValueError("Missing pull or dwell")
-        samples = [move["result"]["observation"], *wait["result"]["recorded_observations"]]
-        if (
-            samples[-1] != history[-1]
-            or samples[0]["time_s"] <= baseline["time_s"]
-            or abs(samples[-1]["time_s"] - samples[0]["time_s"] - spec["dwell_s"]) > 1e-8
-        ):
-            raise ValueError("Incomplete load interval")
-        return assess_hold(samples, baseline, job, stop)
-    except (ValueError, KeyError, IndexError, TypeError, StopIteration) as error:
-        return {"status": "inconclusive", "error": str(error)}
+def inventory_report(session: Json, job: Json) -> Json:
+    """Reconcile the P11 decisions against observations up to the start of the pull."""
+    move, _ = load_events(session)
+    timeline = session["trace"]["timeline"]
+    before = timeline[:timeline.index(move)]
+    return A["assess"](
+        dict(session, trace=dict(session["trace"], timeline=before), final_state=None), job
+    )
+
+
+def score(binary: Path, folder: Path, session: Json) -> Json:
+    """Compare the full trace and request the proof from the same live Rust owner."""
+    proof: Json = {}
+
+    def read_proof(call: Callable[[Json], Json]) -> None:
+        """Only the native runtime can supply observations and the verdict."""
+        reply = call({"op": "locator_evidence"})
+        if not reply["ok"]:
+            raise ValueError(reply["error"])
+        proof.update(reply["result"])
+
+    replay = G["P8"]["REPLAY"](binary, folder / "fixture", session, locator=True, after_replay=read_proof)
+    if (
+        not replay["passed"]
+        or not session["protocol_completed"]
+        or session["trace"]["terminal"]
+        or session.get("final_error")
+    ):
+        return {
+            "status": "inconclusive",
+            "replay": replay,
+            "error": replay.get("error", "Incomplete trial"),
+        }
+    if proof.get("status") != "inconclusive" and (
+        proof["start"] != session["baseline"]["identity"]
+        or session["baseline"] not in (
+            event.get("result", {}).get("observation") for event in session["trace"]["timeline"]
+        )
+        or proof["end"] != session["final_state"]["observation"]["identity"]
+    ):
+        return {
+            "status": "inconclusive",
+            "replay": replay,
+            "error": "Wrong proof interval",
+        }
+    return {**proof, "replay": replay}
 
 
 def main() -> None:
@@ -242,10 +240,14 @@ def main() -> None:
     control = run(args.binary, args.output / "missing-right", True, batch)
     passed = (
         nominal["status"] == "passed"
+        and nominal["assembly_evidence"]["all_seated"]
+        and not nominal["missing_sample_replay"]["passed"]
+        and "recorded_observations: lengths differ" in nominal["missing_sample_replay"]["error"]
         and nominal.get("missing_sample_check") == "inconclusive"
         and control["status"] == "failed"
         and control["loaded_stop"] is None
         and "x_error_m" in control["violations"]
+        and nominal["order_sha256"] == control["order_sha256"]
         and nominal["configuration_sha256"] == control["configuration_sha256"]
     )
     save(
@@ -254,6 +256,8 @@ def main() -> None:
             "simulation_only": True,
             "available_as_tool": False,
             "verification_passed": passed,
+            "rust_revision": os.environ.get("GITHUB_SHA"),
+            "model_sha256": digest((args.output / "assembled/fixture/model.xml").read_bytes()),
             "protocol": json.loads(LOAD.read_text()),
             "assembled": nominal,
             "missing_right": control,
