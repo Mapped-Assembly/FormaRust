@@ -4,6 +4,8 @@
 uses the [continuous sweep](non-penetration-sweeps.md) to decide which
 motion may become authoritative. Start with a [valid fit](non-penetration.md).
 The original Aegis resting interference is still an error.
+See [deterministic replay and restart](non-penetration-replay.md) to transfer
+a running move between native and offline WASM.
 
 ## Kinematic scene commands
 
@@ -70,6 +72,8 @@ per command. The matching browser methods return objects.
 | `{"op":"preview"}` | `preview()` | Trial the next tick and discard all candidate state. |
 | `{"op":"tick"}` | `tick()` | Trial and commit one verified tick. |
 | `{"op":"snapshot"}` | `snapshot()` | Read the current scene and execution, including receipts and measured feedback. |
+| `{"op":"checkpoint"}` | `checkpoint()` | Save the running task at its last accepted tick. The native response wraps the string in `checkpoint`. |
+| `{"op":"restore","checkpoint":…}` | `restore(text)` | Install a saved tick in a fresh matching session without stepping. |
 | `{"op":"move_obstacle","request":…}` | `moveObstacle(request)` | Sweep an external frame while the task clock stays fixed. |
 
 The host drives the clock. Stop issuing ticks when `accepted` is false.

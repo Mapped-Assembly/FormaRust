@@ -65,7 +65,7 @@ fn binding(manifest: &Value) -> Result<String, Error> {
 }
 
 impl Execution {
-    fn check_save_point(&self, index: usize) -> Result<(), Error> {
+    fn check_save_point(&self, index: usize, guarded: bool) -> Result<(), Error> {
         if self.cycle.is_some()
             || self.interactive.is_some()
             || self.factory.is_some()
@@ -79,7 +79,7 @@ impl Execution {
                 "Only single-machine simulated position moves support dwell checkpoints",
             ));
         }
-        if index == 0 || index >= self.actions.len() {
+        if (!guarded && index == 0) || index >= self.actions.len() {
             return Err(fail(
                 "Choose a later action with at least two ticks of dwell",
             ));
@@ -93,7 +93,7 @@ impl Execution {
         let index = number
             .checked_sub(1)
             .ok_or_else(|| fail("Action numbers start at one"))?;
-        self.check_save_point(index)?;
+        self.check_save_point(index, false)?;
         if self.actions[index].0.completion.dwell_s < 2. * self.timestep {
             return Err(fail("Choose an action with at least two ticks of dwell"));
         }
@@ -121,12 +121,22 @@ impl Execution {
         manifest: &Value,
         integration: Vec<f64>,
     ) -> Result<DwellCheckpoint, Error> {
+        self.save_cursor(binding(manifest)?, integration, false)
+    }
+
+    /// The guarded profile can also pause during the first position move.
+    pub(super) fn save_cursor(
+        &self,
+        binding: String,
+        integration: Vec<f64>,
+        guarded: bool,
+    ) -> Result<DwellCheckpoint, Error> {
         let completed = self.status == "completed";
         let index = self
             .current
             .checked_sub(usize::from(completed))
             .ok_or_else(|| fail("Invalid cursor"))?;
-        self.check_save_point(index)?;
+        self.check_save_point(index, guarded)?;
         let since = self.satisfied;
         let action = &self.actions[index].0;
         let remaining = if completed {
@@ -144,7 +154,7 @@ impl Execution {
             format: "forma.execution.dwell".into(),
             version: 2,
             completed,
-            binding: binding(manifest)?,
+            binding,
             tick: (self.time_s() / self.timestep).round() as u64,
             timestep_s: self.timestep,
             action_index: self.current,
@@ -168,12 +178,23 @@ impl Execution {
         saved: DwellCheckpoint,
         actual: Feedback,
     ) -> Result<(), Error> {
+        self.restore_cursor(&binding(manifest)?, saved, actual, false)
+    }
+
+    /// Restore a checked cursor against a binding derived from trusted inputs.
+    pub(super) fn restore_cursor(
+        &mut self,
+        expected_binding: &str,
+        saved: DwellCheckpoint,
+        actual: Feedback,
+        guarded: bool,
+    ) -> Result<(), Error> {
         let bad = || fail("Inconsistent or incompatible dwell checkpoint");
         let i = saved
             .action_index
             .checked_sub(usize::from(saved.completed))
             .ok_or_else(bad)?;
-        self.check_save_point(i)?;
+        self.check_save_point(i, guarded)?;
         let now = saved.feedback.time_s;
         let dt = self.timestep;
         let close = |x: f64, y: f64| (x - y).abs() < 1e-8;
@@ -181,7 +202,7 @@ impl Execution {
             || saved.format != "forma.execution.dwell"
             || !matches!(saved.version, 1 | 2)
             || (saved.completed && saved.action_index != self.actions.len())
-            || saved.binding != binding(manifest)?
+            || saved.binding != expected_binding
             || saved.timestep_s != dt
             || saved.receipts.len() != saved.action_index
             || self.actions[i].0.action_id != saved.action_id

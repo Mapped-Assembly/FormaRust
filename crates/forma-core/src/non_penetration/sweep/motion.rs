@@ -202,7 +202,8 @@ impl<'a> Body<'a> {
                 Frame::InstanceYUp => mm,
             }
         };
-        for (f, feature) in s.features.iter().enumerate() {
+        for f in s.feature_order() {
+            let feature = &s.features[f];
             for (index, &tri) in feature.triangles.iter().enumerate() {
                 let start = tri.map(local);
                 let end = skin.map_or(start, |d| d.features[f].triangles[index].map(local));

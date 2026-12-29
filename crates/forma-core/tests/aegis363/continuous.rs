@@ -270,3 +270,48 @@ fn pilot_02_rear_plate_stops_at_the_forearm_and_can_reverse() {
     assert_eq!(scene.instances, initial.instances);
     assert_eq!(scene.revision, initial.revision + 2);
 }
+
+// Share the two imposed crossings with the native and offline replay runners.
+// Only export the starting inputs, after verifying each stop and withdrawal.
+#[test]
+fn replay_inputs() {
+    let out = std::env::var_os("AEGIS363_REPLAY_OUT").map(std::path::PathBuf::from);
+    for (name, (mut scene, mut drive), obstacle) in [
+        (
+            "pilot-01.json",
+            approach(0, "run", [[9, 151], [2, 898]], "arm"),
+            "plate",
+        ),
+        (
+            "pilot-02.json",
+            approach(1, "walk", [[9, 88], [1, 172]], "plate"),
+            "arm",
+        ),
+    ] {
+        let source = json!({"scene":scene, "request":drive});
+        stop_before_crossing(&mut scene, &drive);
+        let moving = scene
+            .instances
+            .iter()
+            .position(|i| i.id == drive.frames[0].id)
+            .unwrap();
+        let held = scene.instances[moving].clone();
+        let withdraw = request(&scene, obstacle, at_z(0.4));
+        assert!(
+            scene.advance_motion(&withdraw).unwrap().sweep.path_verified,
+            "{name}"
+        );
+        assert_eq!(scene.instances[moving], held);
+        drive.scene_revision = scene.revision;
+        assert!(
+            scene.advance_motion(&drive).unwrap().sweep.path_verified,
+            "{name}"
+        );
+        assert_eq!(scene.instances[moving].transform, drive.frames[0].end);
+        scene.validate().unwrap();
+        if let Some(dir) = &out {
+            std::fs::create_dir_all(dir).unwrap();
+            std::fs::write(dir.join(name), serde_json::to_vec(&source).unwrap()).unwrap();
+        }
+    }
+}

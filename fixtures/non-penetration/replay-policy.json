@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "engine": "4.1.0",
+  "timestep_s": 0.002,
+  "max_attempts": 1500,
+  "absolute": {
+    "seconds": 1e-12,
+    "fraction": 1e-10,
+    "mm": 1e-7,
+    "axis_mm_or_degree": 1e-8
+  },
+  "expected": {
+    "slide-tie": {"stop_tick": 79, "rule": "mount", "pair": ["base-shell", "plate-shell"], "end_tick": 328},
+    "slide-budget": {"stop_tick": 79, "rule": "mount", "pair": ["base-shell", "plate-shell"], "end_tick": 79},
+    "slide-clear": {"stop_tick": null, "rule": null, "pair": null, "end_tick": 318},
+    "rotating-plate": {"stop_tick": 36, "rule": "clearance", "pair": ["arm", "plate"], "end_tick": 206},
+    "pilot-01": {"stop_tick": 106, "rule": "clearance", "pair": ["arm", "plate"], "end_tick": 355},
+    "pilot-02": {"stop_tick": 94, "rule": "clearance", "pair": ["arm", "plate"], "end_tick": 355}
+  },
+  "variants": ["plain-1", "plain-2", "plain-3", "permuted", "local-restart", "cross-restart"]
+}

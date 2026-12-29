@@ -294,22 +294,64 @@ async function loadMachine(files,packagePath,taskPath,wasmOptions,engineOptions,
   if(guardText){
     runtime=new GuardedRuntime(text(packagePath),text(taskPath),configText,model.opt.timestep,JSON.stringify(feedback()),guardText);
     scratchData=new mj.MjData(model);
+    function publish(){
+      // Rust has accepted this exact integration and scheduler. Install the
+      // matching data without forwarding or re-running the physics step.
+      const previous=data;data=scratchData;scratchData=previous;
+    }
+    function checkpointSpec(){
+      const spec=mj.mjtState?.mjSTATE_INTEGRATION?.value;
+      if(mj.mj_versionString()!=='4.1.0'||spec!==32767)throw Error('Incompatible guarded MuJoCo ABI');
+      return spec;
+    }
+    function checkpoint(){
+      const spec=checkpointSpec();
+      const state=integrationState(mj,model,data);
+      if(state?.spec!==spec||!state.values.every(Number.isFinite)||hasSolverWarning(data))
+        throw Error('Invalid guarded integration state');
+      return runtime.checkpoint(Float64Array.from(state.values));
+    }
+    function restore(checkpoint){
+      if(typeof checkpoint!=='string')throw Error('Expected a guarded checkpoint string');
+      const spec=checkpointSpec();
+      runtime.restore(checkpoint,(words,controls)=>{
+        if(words.length!==mj.mj_stateSize(model,spec)||!words.every(Number.isFinite))
+          throw Error('Incompatible guarded integration state');
+        const values=Array.from(words);
+        mj.mj_resetData(model,scratchData);
+        mj.mj_setState(model,scratchData,values,spec);
+        // Reconstruct measured transforms and contacts without advancing time.
+        // Forward dynamics can overwrite the saved solver warm start.
+        mj.mj_forward(model,scratchData);
+        mj.mj_setState(model,scratchData,values,spec);
+        const installed=integrationState(mj,model,scratchData);
+        if(!installed||installed.values.some((value,i)=>!Object.is(value,values[i])))
+          throw Error('Incomplete guarded integration restore');
+        for(const b of bindings){
+          const control=controls.get(b.id);
+          if(!Number.isFinite(control)||Math.abs(scratchData.ctrl[b.a]-control*b.factor)>1e-10)
+            throw Error('Guarded controller and actuator disagree');
+        }
+        const measured=unpack(pack(scratchData));
+        if(measured.fault)throw Error(measured.fault);
+        return JSON.stringify(measured);
+      });
+      publish();
+    }
     function trial(commit){
       // A rejected attempt may have left warnings and derived fields in scratch.
       // Copy controls, velocities, warm start, loads and constraint state anew.
       mj.mj_resetData(model,scratchData);
       if(!copyIntegrationState(mj,model,data,scratchData))throw Error('Complete scratch integration-state copy unavailable');
       const report=runtime.trial_tick(stepper(scratchData),commit);
-      if(report.committed){
-        // The Rust scheduler has accepted this exact integration. Publish the
-        // matching mjData without forwarding or re-running the physics step.
-        const previous=data;data=scratchData;scratchData=previous;
-      }
+      if(report.committed)publish();
       return report;
     }
     return {
       preview:()=>trial(false),
       tick:()=>trial(true),
+      checkpoint,
+      restore,
       moveObstacle:request=>JSON.parse(runtime.move_obstacle(JSON.stringify(request))),
       snapshot:()=>JSON.parse(runtime.snapshot()),
       integrationState:()=>integrationState(mj,model,data),

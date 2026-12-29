@@ -1,31 +1,34 @@
 //! Transactional fixed-step motion for tasks with explicit position bindings.
 //! The host owns MuJoCo. It must step disposable engine data and install those
 //! exact data only together with the candidate returned by a successful trial.
+mod restart;
 use super::{Execution, Physics};
 use crate::{
     non_penetration::sweep::{
-        FrameTarget, GeometryError, Interpolation, MotionReport, SweepReport, SweepRequest,
-        MAX_QUERIES,
+        default_queries, deserialize_queries, FrameTarget, GeometryError, Interpolation,
+        MotionReport, SweepReport, SweepRequest,
     },
     Error, Scene, Transform,
 };
+pub use restart::GuardedCheckpoint;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Complete scene and mapping for the starting engine state. Each scalar
 /// position drives one local channel relative to that captured starting pose.
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct MotionGuard {
     scene: Scene,
     bindings: Vec<Binding>,
     #[serde(default)]
     errors: Vec<GeometryError>,
-    max_queries: Option<usize>,
+    #[serde(default = "default_queries", deserialize_with = "deserialize_queries")]
+    max_queries: usize,
 }
 
-#[derive(Clone, Deserialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Binding {
     axis_id: String,
@@ -35,7 +38,7 @@ struct Binding {
     reversed: bool,
 }
 
-#[derive(Clone, Copy, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Deserialize, Serialize, PartialEq, Eq, PartialOrd, Ord)]
 #[serde(rename_all = "snake_case")]
 enum Channel {
     TranslationX,
@@ -81,6 +84,8 @@ struct Drive {
 /// Owns the scheduler, verified scene, fixed work limits and initial calibration.
 /// No unguarded scheduler methods are exposed after binding.
 pub struct GuardedExecution {
+    restart: Option<restart::Binding>,
+    accepted_tick: u64,
     execution: Execution,
     scene: Scene,
     drives: Vec<Drive>,
@@ -91,6 +96,10 @@ pub struct GuardedExecution {
 /// A trial describes a possible commit. Preview never consumes the candidate.
 #[derive(Debug, Serialize)]
 pub struct TickReport {
+    /// Integer tick before the trial. Rejected trials consume no time.
+    pub start_tick: u64,
+    /// Projected accepted tick if the candidate is published.
+    pub resulting_tick: u64,
     /// Continuous mesh evidence. Engine contact measurements stay in Feedback.
     pub sweep: SweepReport,
     /// Only a verified whole tick is eligible for publication.
@@ -135,7 +144,6 @@ impl GuardedExecution {
             errors,
             max_queries,
         } = guard;
-        let max_queries = max_queries.unwrap_or(MAX_QUERIES).min(MAX_QUERIES);
         let initial = scene.verify_sweep(&SweepRequest {
             scene_revision: scene.revision,
             interpolation: Interpolation::LinearXyz,
@@ -221,6 +229,8 @@ impl GuardedExecution {
             ));
         }
         Ok(Self {
+            restart: None,
+            accepted_tick: (execution.time_s() / execution.timestep_s()).round() as u64,
             execution,
             scene,
             drives,
@@ -276,7 +286,13 @@ impl GuardedExecution {
             return Err(invalid("time_s", "Expected exactly one model timestep"));
         }
         let (result, scene) = self.scene.stage_motion(&self.request(&trial)?, false)?;
+        let resulting_tick = self
+            .accepted_tick
+            .checked_add(u64::from(scene.is_some()))
+            .ok_or_else(|| invalid("tick", "Tick counter exhausted"))?;
         let report = TickReport {
+            start_tick: self.accepted_tick,
+            resulting_tick,
             sweep: result.sweep,
             accepted: scene.is_some(),
             resulting_revision: result.resulting_revision,
@@ -284,6 +300,8 @@ impl GuardedExecution {
             trial_time_s,
         };
         let candidate = scene.map(|scene| Self {
+            restart: self.restart.clone(),
+            accepted_tick: resulting_tick,
             execution: trial,
             scene,
             drives: self.drives.clone(),
@@ -306,26 +324,39 @@ impl GuardedExecution {
             ));
         }
         for frame in &request.frames {
-            for drive in &self.drives {
-                let driven = &drive.binding.frame_id;
-                if contains(&self.scene, driven, &frame.id)?
-                    || contains(&self.scene, &frame.id, driven)?
-                {
-                    return Err(invalid(
-                        &frame.id,
-                        "Cannot move a driven assembly independently",
-                    ));
-                }
-            }
+            self.check_external(&frame.id)?;
         }
         let mut motion = request.clone();
         motion.errors.clone_from(&self.errors);
         motion.max_queries = self.max_queries.min(request.max_queries);
-        self.scene.advance_motion(&motion)
+        let report = self.scene.advance_motion(&motion)?;
+        if report.accepted_fraction > 0. {
+            if let Some(binding) = &mut self.restart {
+                for frame in &motion.frames {
+                    let pose = self
+                        .scene
+                        .frame_step(&frame.id)
+                        .expect("verified obstacle")
+                        .0;
+                    binding.external.insert(frame.id.clone(), pose.clone());
+                }
+            }
+        }
+        Ok(report)
+    }
+
+    fn check_external(&self, id: &str) -> Result<(), Error> {
+        for drive in &self.drives {
+            let driven = &drive.binding.frame_id;
+            if contains(&self.scene, driven, id)? || contains(&self.scene, id, driven)? {
+                return Err(invalid(id, "Cannot move a driven assembly independently"));
+            }
+        }
+        Ok(())
     }
 
     /// Read the last accepted state. Speculative contacts never escape a trial.
     pub fn snapshot(&self) -> Value {
-        json!({"scene": self.scene, "execution": self.execution.snapshot()})
+        json!({"accepted_tick":self.accepted_tick, "scene": self.scene, "execution": self.execution.snapshot()})
     }
 }
