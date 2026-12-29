@@ -122,10 +122,17 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
   const geomNames=Array.from({length:model.ngeom},(_,i)=>name(5,i));
   const siteNames=Array.from({length:model.nsite},(_,i)=>name(6,i));
   const metadata={joint_bodies:Array.from(model.jnt_bodyid,i=>bodyNames[i]),joint_names:Array.from({length:model.njnt},(_,i)=>name(3,i)),actuator_names:Array.from({length:model.nu},(_,i)=>name(19,i))};
+  if(config.truck_dispatch){
+    Object.assign(metadata,{body_names:bodyNames,geom_names:geomNames,neq:model.neq,ntendon:model.ntendon});
+    for(const key of ['body_parentid','body_quat','jnt_bodyid','jnt_axis','jnt_pos','geom_bodyid','geom_type','geom_size','geom_pos','geom_quat'])metadata[key]=Array.from(model[key]);
+  }
   if(config.instance_controls)metadata.body_parents=Object.fromEntries(bodyNames.slice(1).map((body,i)=>[body,bodyNames[model.body_parentid[i+1]]]));
   for(const key of ['jnt_type','jnt_qposadr','jnt_dofadr','jnt_limited','jnt_range','actuator_trntype','actuator_trnid','actuator_dyntype','actuator_gaintype','actuator_biastype','actuator_gainprm','actuator_biasprm','actuator_gear','actuator_ctrllimited','actuator_ctrlrange','actuator_forcelimited','actuator_forcerange'])metadata[key]=Array.from(model[key]);
   const bindings=JSON.parse(bind_model(JSON.stringify(config),JSON.stringify(metadata)));
-  for(const b of bindings){data.qpos[b.q]=b.neutral*b.factor;data.ctrl[b.a]=b.neutral*b.factor;}
+  for(const b of bindings){
+    if(!b.velocity)data.qpos[b.q]=b.neutral*b.factor;
+    data.ctrl[b.a]=b.neutral*b.factor;
+  }
   mj.mj_forward(model,data);
   check_neutral(JSON.stringify(config),JSON.stringify(metadata),JSON.stringify(bindings),new Float64Array(data.qfrc_bias));
    const initialPositions=Array.from(data.xpos),force=new mj.DoubleBuffer(6),velocity=new mj.DoubleBuffer(6);
@@ -177,7 +184,7 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
     packet[0]=state.time;
     packet[1]=hasSolverWarning(state)?2:(!q.every(Number.isFinite)||!v.every(Number.isFinite)?1:0);
     let k=2;
-    for(const b of bindings)packet[k++]=q[b.q]/b.factor;
+    for(const b of bindings)packet[k++]=(b.velocity?v[b.d]:q[b.q])/b.factor;
     for(const [addr,lo,hi,factor] of limited){
       packet[k++]=q[addr];packet[k++]=lo;packet[k++]=hi;packet[k++]=factor;
     }

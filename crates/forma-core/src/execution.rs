@@ -9,6 +9,7 @@ mod stock;
 pub mod stream;
 mod transfer;
 mod transfer_contacts;
+mod truck;
 use crate::Error;
 pub use checkpoint::DwellCheckpoint;
 use serde::{Deserialize, Serialize};
@@ -399,6 +400,7 @@ impl Leg {
 /// Rust-owned execution state, shared by native and WASM hosts.
 #[derive(Clone)]
 pub struct Execution {
+    truck: Option<Box<truck::Dispatch>>,
     lanes: BTreeMap<String, Execution>,
     leg: Option<Leg>,
     factory: Option<crate::factory::Transfer>,
@@ -969,6 +971,7 @@ impl Execution {
             None
         };
         let mut result = Self {
+            truck: None,
             lanes: BTreeMap::new(),
             leg: None,
             factory,
@@ -1025,6 +1028,9 @@ impl Execution {
                 }
             }
         }
+        if config.get("truck_dispatch").is_some() {
+            result.truck = Some(Box::new(truck::Dispatch::bind(config, &result)?));
+        }
         result.admit_reserved()?;
         Ok(result)
     }
@@ -1040,6 +1046,7 @@ impl Execution {
         // Keep ordinary Clone lossless for live checkpoints. Build this branch
         // explicitly so neither history is even temporarily materialized.
         Ok(Self {
+            truck: None,
             lanes: self.lanes.clone(),
             leg: self.leg.clone(),
             factory: self.factory.clone(),
@@ -1735,6 +1742,20 @@ impl Execution {
             }
             return result;
         }
+        if self.truck.as_ref().is_some_and(|truck| truck.active()) {
+            self.sample(physics)?;
+            let truck = self.truck.as_mut().unwrap();
+            if truck.step(&self.feedback, &mut self.controls)? {
+                // The departure gate and the inventory commit must agree.
+                truck.commit(
+                    self.factory.as_ref().unwrap(),
+                    self.feedback.time_s,
+                    &self.receipts,
+                )?;
+                self.status = "completed".into();
+            }
+            return Ok(());
+        }
         let fractions = self.prepare_lanes();
         self.sample(physics)?;
         self.finish_lanes(fractions)
@@ -1784,7 +1805,11 @@ impl Execution {
             if self.current != self.lanes.len() {
                 return Err(fail("Unconfirmed transfers require reconciliation"));
             }
-            self.status = "completed".into();
+            if let Some(truck) = &mut self.truck {
+                truck.begin(&self.feedback)?;
+            } else {
+                self.status = "completed".into();
+            }
         }
         Ok(())
     }
@@ -2471,8 +2496,14 @@ impl Execution {
             report["machines"][id] = json!({"status":status,"error":lane.error,"recovery":lane.recovery_report(status),"time_s":lane.feedback.time_s});
         }
         if let Some(binding) = &self.factory {
-            report["factory"] =
-                binding.snapshot(&self.status, self.feedback.time_s, &self.receipts);
+            report["factory"] = if let Some(truck) = &self.truck {
+                report["truck_dispatch"] = truck.report(&self.status, &self.feedback);
+                truck
+                    .snapshot(binding, &self.status, self.feedback.time_s, &self.receipts)
+                    .unwrap_or_else(|error| json!({"status":"faulted","error":error.to_string()}))
+            } else {
+                binding.snapshot(&self.status, self.feedback.time_s, &self.receipts)
+            };
         }
         if let Some(held) = self.grasp_hold_report() {
             report["grasp_hold"] = held.clone();

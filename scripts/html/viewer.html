@@ -122,7 +122,7 @@ let dt,steps,loadApplied,task;
 const axis=$('axis'),force=$('force');
 function showLoad(){$('reading').textContent=Number(force.value).toFixed(1)+(axis.selectedOptions[0]?.dataset.unit==='mm'?' N':' Nm')}
 axis.onchange=force.oninput=showLoad;
-let binding=null, playing=false, sim, timer, gauges=[], openRuntime;
+let binding=null, truck=null, playing=false, sim, timer, gauges=[], openRuntime;
 const select=$('cases');
 data.cases.forEach((c,i)=>select.add(new Option(c.label,i)));
 function stop(){clearTimeout(timer);playing=false;$('pause').disabled=true}
@@ -206,7 +206,7 @@ function setupCad(c,model){
  };
  $('view').onclick=()=>{az=.65;el=.47;drawBoxes(sim.model,sim.frame())};
 }
-// Render oriented box geometry directly from the model and live MuJoCo frame.
+// Project the model's oriented boxes and driven wheels from the live frame.
 function drawBoxes(model,frame){
  const canvas=$('cell'),ctx=canvas.getContext('2d'),W=canvas.width,H=canvas.height;
  const bodies=new Map(frame.bodies.map(b=>[b.index,b]));
@@ -215,17 +215,38 @@ function drawBoxes(model,frame){
  const project=cad?cadProject:binding?.parallel?.length>4?([x,y,z])=>[y+.14*x,.85*x-.65*z,.6*x+.8*z]:([x,y,z])=>[.94*x+.34*y,.18*x-.50*y-.85*z,.29*x-.8*y+.53*z];
  const faces=[],all=[];
  for(const g of model.geoms){
-  if(g.type!==6)continue;
+  const tire=g.type===5&&truck?.tires.includes(g.id);
+  if(g.type!==6&&!tire)continue;
   const [w,x,y,z]=g.quaternion,b=bodies.get(g.body);
   const local=[1-2*(y*y+z*z),2*(x*y-z*w),2*(x*z+y*w),2*(x*y+z*w),1-2*(x*x+z*z),2*(y*z-x*w),2*(x*z-y*w),2*(y*z+x*w),1-2*(x*x+y*y)];
-  const corners=Array.from({length:8},(_,k)=>{
-   const p=add(g.position_mm,rotate(local,g.size_mm.map((v,i)=>k&(1<<i)?v:-v)));
+  const point=offset=>{
+   const p=add(g.position_mm,rotate(local,offset));
    return project(b?add(b.position_mm,rotate(b.rotation,p)):p);
-  });
+  };
+  if(tire){
+   const [r,h]=g.size_mm;
+   const rim=Array.from({length:24},(_,i)=>[r*Math.cos(i*Math.PI/12),r*Math.sin(i*Math.PI/12)]);
+   const [back,front]=[-h,h].map(t=>rim.map(([u,v])=>point([u,v,t])));
+   all.push(...back,...front);
+   const depth=point([0,0,0])[2];
+   for(let i=0;i<rim.length;i++){
+    const j=(i+1)%rim.length;
+    faces.push({pts:[front[i],front[j],back[j],back[i]],depth,color:'#122126'});
+   }
+   const near=front[0][2]>back[0][2]?h:-h;
+   faces.push({pts:near===h?front:back,depth,color:'#17272b'});
+   faces.push({pts:rim.map(([u,v])=>point([u*.48,v*.48,near])),depth,color:'#8fa8ab'});
+   faces.push({pts:[[-.09,0],[.09,0],[.09,.44],[-.09,.44]].map(([u,v])=>point([r*u,r*v,near])),depth,color:'#25444b'});
+   continue;
+  }
+  const corners=Array.from({length:8},(_,k)=>point(g.size_mm.map((v,i)=>k&(1<<i)?v:-v)));
   all.push(...corners);
   const part=cad?.parts.find(p=>p.body===model.bodies.find(item=>item.index===g.body)?.name);
   const stock=part&&cad.features_and_mates.find(a=>a.component.id===part.id).component;
-  const depth=corners.reduce((s,p)=>s+p[2],0)/8;
+  // Long support surfaces can have a center closer to the camera than
+  // the cargo on top. Draw their top plane before the free bodies.
+  const support=truck&&(g.id===truck.deck||(g.body===0&&g.position_mm[2]+g.size_mm[2]<=0));
+  const depth=support?Math.min(...corners.map(p=>p[2])):corners.reduce((s,p)=>s+p[2],0)/8;
   for(const ids of [[0,1,3,2],[4,6,7,5],[0,4,5,1],[2,3,7,6],[0,2,6,4],[1,5,7,3]]){
    const pts=ids.map(i=>corners[i]),[a,c,d]=pts;
    const area=(c[0]-a[0])*(d[1]-a[1])-(c[1]-a[1])*(d[0]-a[0]);
@@ -248,6 +269,16 @@ function drawBoxes(model,frame){
  const xmin=Math.min(...xs),xmax=Math.max(...xs),ymin=Math.min(...ys),ymax=Math.max(...ys);
  const scale=Math.min(W*.9/(xmax-xmin),H*.83/(ymax-ymin));
  ctx.clearRect(0,0,W,H);
+ if(truck){
+  const deck=model.bodies.find(b=>b.name===truck.truck);
+  const x=bodies.get(deck.index).position_mm[0];
+  ctx.save();ctx.strokeStyle='#ffd08b';ctx.lineWidth=3;ctx.setLineDash([10,8]);ctx.beginPath();
+  for(const side of [-1,1]){
+   const [u,v]=project([x+side*(truck.deck_half_width_mm+40),truck.exit_y_mm,0]);
+   ctx.lineTo(W/2+(u-(xmin+xmax)/2)*scale,H/2+(v-(ymin+ymax)/2)*scale);
+  }
+  ctx.stroke();ctx.restore();
+ }
  for(const f of faces.sort((a,b)=>a.depth-b.depth)){
   ctx.beginPath();
   for(const [x,y] of f.pts)ctx.lineTo(W/2+(x-(xmin+xmax)/2)*scale,H/2+(y-(ymin+ymax)/2)*scale);
@@ -269,18 +300,22 @@ function factoryView(s){
  if(!binding)throw Error('Unexpected factory state');
  if(s.machines){
   const machines=Object.entries(s.machines);
-  $('load').textContent=s.receipts.length+' / '+machines.length+' verified';
+  const trip=s.truck_dispatch;
+  $('load').textContent=trip?trip.phase.toUpperCase()+' · '+Object.keys(trip.loads).length+' / '+machines.length+' packed':s.receipts.length+' / '+machines.length+' verified';
   const jobs=binding.project.jobs;
   $('queue').replaceChildren(...jobs.filter(j=>s.machines[j.id]).map(j=>{
    const m=s.machines[j.id],row=document.createElement('div'),label=document.createElement('small');
    const x=s.feedback.observations['body:'+j.action.id+':x_mm'];
    const held=['faulted','cancelled'].includes(m.status),done=m.status==='completed';
-   label.textContent=(held?'HELD':done?'VERIFIED':m.recovery?'CLEARING':m.status.toUpperCase())+' · '+x.toFixed(1)+"\u00a0mm";
+   const state=trip?.loads[j.id]?'PACKED':held?'HELD':done?(trip?'DOCKED':'VERIFIED'):m.recovery?'CLEARING':m.status.toUpperCase();
+   label.textContent=state+' · '+x.toFixed(1)+"\u00a0mm";
    label.style.color=held?'#ffae8a':done?'#88eed0':'#b3c3cb';
    row.append(j.resource,label);return row;
   }));
-  $('note').textContent='Blue pushers move amber loads. Red barriers can block a lane. Dispatch is virtual. '+f.completed.length+' of '+jobs.length+' jobs complete.';
-  $('audit').textContent=JSON.stringify({...f,machines:s.machines},null,2);
+  $('note').textContent=trip?
+   s.receipts.length+' docked · '+trip.travel_mm.toFixed(0)+' mm traveled · Rear '+trip.rear_y_mm.toFixed(0)+' mm · Exit '+truck.exit_y_mm+' mm':
+   'Blue pushers move amber loads. Red barriers can block a lane. Dispatch is virtual. '+f.completed.length+' of '+jobs.length+' jobs complete.';
+  $('audit').textContent=JSON.stringify({...f,machines:s.machines,truck_dispatch:trip},null,2);
   return;
  }
  const jobs=binding.project.jobs,load=jobs.find(j=>j.id===binding.job).action.id;
@@ -385,7 +420,7 @@ async function load(){
  $('status').textContent='Loading';sim?.dispose();sim=null;
  const c=data.cases[+select.value],files=new Map(Object.entries(c.files).map(([k,v])=>[k,bytes(v)]));
  const json=k=>JSON.parse(decode(c.files[k]));
- task=json('task.json');binding=task.factory;
+ task=json('task.json');binding=task.factory;truck=json('configuration.json').truck_dispatch;
  cad=c.manifest.cad_source_sha256?json('cad.json'):null;
  document.body.classList.toggle('multi',!!binding?.parallel?.length);
  document.querySelector('h1').textContent=binding?.project.name??'Machine cycle';

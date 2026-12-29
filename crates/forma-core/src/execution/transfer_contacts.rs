@@ -6,15 +6,15 @@ use serde::Deserialize;
 use serde_json::Value;
 use std::collections::BTreeMap;
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Contacts {
-    payload: String,
-    payload_geom: String,
-    support_geom: String,
-    driver_geom: String,
-    minimum_support_n: f64,
-    minimum_dwell_s: f64,
+pub(super) struct Contacts {
+    pub(super) payload: String,
+    pub(super) payload_geom: String,
+    pub(super) support_geom: String,
+    pub(super) driver_geom: String,
+    pub(super) minimum_support_n: f64,
+    pub(super) minimum_dwell_s: f64,
 }
 
 pub(super) fn validate(

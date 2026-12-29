@@ -71,6 +71,18 @@ jobs:
           name: portable-job-roundtrip
           path: target/roundtrip/
           retention-days: 7
+      - name: Verify physical truck loading and dispatch on native and WASM
+        env:
+          LD_LIBRARY_PATH: /tmp/forma-mujoco
+        run: |
+          python scripts/html/verify_truck.py target/debug/forma-service target/truck
+          node scripts/html/verify_truck_wasm.mjs target/truck
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: physical-truck-dispatch
+          path: target/truck/
+          retention-days: 7
       - name: Verify scoped publication and offline scene identity
         run: |
           export FORMA_WORLD_BINDINGS="$RUNNER_TEMP/world-bindings"
