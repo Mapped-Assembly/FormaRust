@@ -219,6 +219,49 @@ last committed placements and reservations under
 positions of stranded bodies. The model covers one outbound trip on a
 straight guide, without steering, unloading or vehicle reuse.
 
+## Steering to a receiving dock and unloading (#124)
+
+Set `truck_dispatch.delivery` to keep stock in the simulated factory.
+The original shipment mode retires a truck and its contents at the exit.
+In delivery mode, passing the exit is an intermediate measurement. The
+same vehicle and cartons remain active throughout the trip.
+
+The [delivery fixture](../scripts/html/delivery_fixture.py) specifies the
+target deck center in world millimeters, rear axle offset, wheelbase,
+straight and turning distances, steering axes, unloading stroke and a
+fixed receiving bed for each dock job. Two front hubs have a steering
+hinge followed by a rolling hinge. The six roll drives generate traction.
+The truck can translate along all three axes and yaw. Roll and pitch
+remain constrained. Neither the chassis nor the free cartons have a
+position drive.
+
+Rust uses the measured rear axle position, heading and lateral error to
+steer through a lane change. The reference curve changes steering angles
+only. Measured cargo positions are transformed into deck coordinates
+before checking retention. Insufficient steering response or more than
+45 mm of lateral tracking error commands braking. Before unloading,
+both steering joints must have deflected by at least 8° and the chassis
+must have yawed by at least 5°. Rust then requires a continuous 180 ms
+stop with less than 5 mm/s speed, lateral error at most 4 mm, longitudinal
+error at most 10 mm, final heading within 0.25° and steering within 1°.
+
+Arrival moves the truck with its contents to the receiving station in
+one `haul` event. Ten truck-mounted pushers extend independently toward
+the receiving beds and retract. Each `unload/<job>` event requires
+measured pushing force followed by at least 180 ms with the pusher home,
+the carton settled on its assigned bed, at least 0.70 N of bed support
+and zero deck and pusher force. A blocked carton stays packed and
+reserved. Released cartons are immediately available at the new station.
+The final successful inventory contains the empty truck and ten loose
+cartons at the destination. There is no external shipment.
+
+Inspect `truck_dispatch.arrival`, `truck_dispatch.unloads` and the
+steering, heading and tracking peaks alongside `factory.arrival_tick`,
+`factory.unload_gates` and the lifecycle history. In this mode
+`factory.dispatch_tick` remains null. The route is one forward lane
+change between parallel docks. It does not cover reverse parking,
+obstacle avoidance, suspension dynamics or hardware operation.
+
 ## Two-machine contention (#114)
 
 This experiment uses a standalone virtual account with one Rust writer per

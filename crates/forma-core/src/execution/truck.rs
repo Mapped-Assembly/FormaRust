@@ -7,6 +7,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
+mod delivery;
+
 const DWELL_MS: u32 = 180;
 const SUPPORT_N: f64 = 0.70;
 const RETURN_MM_S: f64 = 160.0;
@@ -39,6 +41,7 @@ struct Spec {
     speed_mm_s: f64,
     acceleration_mm_s2: f64,
     lanes: BTreeMap<String, Slot>,
+    delivery: Option<delivery::Route>,
 }
 
 #[derive(Clone, Copy, PartialEq, Serialize)]
@@ -50,6 +53,9 @@ enum Phase {
     Driving,
     Braking,
     Dispatched,
+    Unloading,
+    Returning,
+    Delivered,
     Held,
 }
 
@@ -68,6 +74,7 @@ impl Dwell {
 #[derive(Clone)]
 pub(super) struct Dispatch {
     spec: Spec,
+    delivery: Option<Box<delivery::Run>>,
     contacts: BTreeMap<String, Contacts>,
     origin: f64,
     phase: Phase,
@@ -122,6 +129,20 @@ struct Vehicle {
     z: f64,
     speed: f64,
     grounded: bool,
+    yaw: f64,
+}
+
+impl Vehicle {
+    // Coordinates in the moving frame of the deck, in millimeters.
+    fn relative(&self, c: &Cargo) -> (f64, f64) {
+        let (sin, cos) = self.yaw.sin_cos();
+        let (x, y) = (c.x_mm - self.x, c.y_mm - self.y);
+        (x * cos + y * sin, y * cos - x * sin)
+    }
+
+    fn rear(&self, s: &Spec) -> f64 {
+        self.y - s.rear_mm * self.yaw.cos() - s.deck_half_width_mm * self.yaw.sin().abs()
+    }
 }
 
 #[derive(Serialize)]
@@ -143,8 +164,9 @@ impl Cargo {
         (0.0..=0.005).contains(&self.speed_m_s) && (0.0..=0.1).contains(&self.spin_rad_s)
     }
     fn retained(&self, v: &Vehicle, spec: &Spec, slot: &Slot) -> bool {
-        (self.x_mm - v.x).abs() <= 8.
-            && (self.y_mm - v.y - slot.slot_y_mm).abs() <= 6.
+        let (across, along) = v.relative(self);
+        across.abs() <= 8.
+            && (along - slot.slot_y_mm).abs() <= 6.
             && (13.0..=17.).contains(&(self.z_mm - v.z))
             && (self.slide_mm - spec.dock_mm).abs() <= 0.5
             && self.pusher_x_mm + 8. < v.x - spec.deck_half_width_mm
@@ -166,7 +188,11 @@ impl Dispatch {
             .factory
             .as_ref()
             .ok_or_else(|| fail("Truck requires a factory"))?;
-        factory.validate_dispatch(&spec.truck, &spec.destination)?;
+        if spec.delivery.is_some() {
+            factory.validate_delivery(&spec.truck, &spec.destination)?;
+        } else {
+            factory.validate_dispatch(&spec.truck, &spec.destination)?;
+        }
         let ids = factory.ids();
         let axis = |id: &str| {
             run.axes
@@ -230,12 +256,18 @@ impl Dispatch {
             }
             slots.push(l.slot_y_mm);
         }
+        let delivery = spec
+            .delivery
+            .as_ref()
+            .map(|route| route.bind(&spec, run, &mut owned))
+            .transpose()?;
         if run.clearances.iter().any(|(_, c)| owned.contains(&c.axis)) {
             return Err(fail("Clearance must not control a truck axis"));
         }
         let origin = body(&run.feedback, &spec.truck, "y_mm")?;
         Ok(Self {
             spec,
+            delivery,
             contacts,
             origin,
             phase: Phase::Dock,
@@ -267,6 +299,11 @@ impl Dispatch {
             z: body(f, &s.truck, "z_mm")?,
             speed: 1000. * body(f, &s.truck, "linear_speed_m_s")?,
             grounded: road > 1.,
+            yaw: if self.delivery.is_some() {
+                delivery::yaw(f, &s.truck)?
+            } else {
+                0.
+            },
         })
     }
 
@@ -304,6 +341,13 @@ impl Dispatch {
     pub(super) fn begin(&mut self, f: &Feedback) -> Result<(), Error> {
         let v = self.vehicle(f)?;
         let s = &self.spec;
+        if let Some(route) = &s.delivery {
+            if (route.target_y_mm - self.origin - s.travel_mm).abs() > 0.5
+                || (route.target_x_mm - v.x).abs() < s.deck_half_width_mm
+            {
+                return Err(fail("Receiving pose does not match the route"));
+            }
+        }
         if (v.y - self.origin).abs() >= 1.
             || v.speed >= 1.
             || !v.grounded
@@ -335,6 +379,9 @@ impl Dispatch {
         let v = self.vehicle(f)?;
         let s = &self.spec;
         let distance = v.y - self.origin;
+        if matches!(self.phase, Phase::Unloading | Phase::Returning) {
+            return self.unload(&v, f, controls, t, elapsed);
+        }
         if matches!(self.phase, Phase::Loading | Phase::Retracting) {
             if distance.abs() >= 1. || !v.grounded {
                 return Err(fail("Truck moved while loading"));
@@ -406,15 +453,28 @@ impl Dispatch {
         for (job, l) in &s.lanes {
             let c = self.cargo(f, job)?;
             self.min_support = Some(self.min_support.map_or(c.deck_n, |n| n.min(c.deck_n)));
-            self.max_drift = self.max_drift.max((c.y_mm - v.y - l.slot_y_mm).abs());
+            self.max_drift = self.max_drift.max((v.relative(&c).1 - l.slot_y_mm).abs());
+            if let Some(route) = &s.delivery {
+                retained &= route.stowed(job, &self.contacts[job], f)?;
+            }
             retained &= c.retained(&v, s, l);
             still &= c.still();
+        }
+        let mut aligned = true;
+        let mut timeout = 6500;
+        let mut tracking = true;
+        if let (Some(route), Some(run)) = (&s.delivery, &mut self.delivery) {
+            timeout = 15000;
+            tracking = run.steer(route, &v, distance, f, controls);
+            aligned = run.aligned(route, &v, f);
         }
         let fault = if !retained {
             Some("Cargo retention lost")
         } else if !v.grounded {
             Some("Truck lost road contact")
-        } else if (elapsed > 1400 && distance < 60.) || elapsed > 6500 {
+        } else if !tracking {
+            Some("Steering missed the receiving route")
+        } else if (elapsed > 1400 && distance < 60.) || elapsed > timeout {
             Some("Truck failed to clear the exit")
         } else {
             None
@@ -434,15 +494,24 @@ impl Dispatch {
             self.change(Phase::Braking, t);
             return Ok(false);
         }
-        Ok(self.ready.ready(
+        let arrived = self.ready.ready(
             t,
-            v.y - s.rear_mm > s.exit_y_mm
+            aligned
+                && v.rear(s) > s.exit_y_mm
                 && distance >= s.travel_mm - 50.
                 && v.speed < 5.
                 && speed < 5.
                 && self.peak_wheel > 0.1
                 && still,
-        ))
+        );
+        if arrived {
+            if let (Some(route), Some(run)) = (&s.delivery, &mut self.delivery) {
+                run.park(route, &v, f, t, controls);
+                self.change(Phase::Unloading, t);
+                return Ok(false);
+            }
+        }
+        Ok(arrived)
     }
 
     pub(super) fn commit(
@@ -452,6 +521,11 @@ impl Dispatch {
         receipts: &[Value],
     ) -> Result<(), Error> {
         let t = tick(time);
+        if self.delivery.is_some() {
+            self.snapshot(factory, "completed", time, receipts)?;
+            self.change(Phase::Delivered, t);
+            return Ok(());
+        }
         factory.dispatch_snapshot(
             "completed",
             time,
@@ -473,6 +547,9 @@ impl Dispatch {
         time: f64,
         receipts: &[Value],
     ) -> Result<Value, Error> {
+        if let Some(run) = &self.delivery {
+            return run.snapshot(self, factory, status, time, receipts);
+        }
         factory.dispatch_snapshot(
             status,
             time,
@@ -493,10 +570,14 @@ impl Dispatch {
             self.phase
         };
         let y = body(f, &self.spec.truck, "y_mm").ok();
-        json!({"phase":phase,"truck":self.spec.truck,"loads":self.loads,"dispatch_tick":self.departed,
+        let mut report = json!({"phase":phase,"truck":self.spec.truck,"loads":self.loads,"dispatch_tick":self.departed,
             "peak_speed_mm_s":self.peak_speed,"peak_wheel_rad_s":self.peak_wheel,"max_drift_mm":self.max_drift,
             "minimum_deck_n_in_transit":self.min_support,"travel_mm":y.map(|y|y-self.origin),
-            "rear_y_mm":y.map(|y|y-self.spec.rear_mm),"events":events})
+            "rear_y_mm":y.map(|y|y-self.spec.rear_mm),"events":events});
+        if let Some(run) = &self.delivery {
+            run.report(&mut report, self, f);
+        }
+        report
     }
 }
 

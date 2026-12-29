@@ -1,14 +1,62 @@
 //! A single reserved truck continues the measured dock jobs on the same ledger.
-//! Only the executor supplies load and departure times. No calendar job can
+//! Only the executor supplies loading, travel and unloading times. No calendar job can
 //! predict a shipment or drain the manifest after a failed physical run.
 use super::{failure, simulate_with_ledger, Run, Transfer};
 use crate::{
     identifier,
-    lifecycle::{Action, Event, Exit},
+    lifecycle::{Action, Event, Exit, Ledger},
     Error,
 };
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
+
+/// A projection from one observation. The scheduler releases a payload to
+/// the truck at the dock. A local recipient takes it only at measured unpack.
+struct Manifest {
+    state: Value,
+    ledger: Ledger,
+    reservations: BTreeSet<String>,
+    now: u32,
+}
+
+impl Manifest {
+    fn apply(
+        &mut self,
+        operation: String,
+        tick: u32,
+        at: &str,
+        action: Action,
+    ) -> Result<(), Error> {
+        self.ledger.apply(Event {
+            operation,
+            tick: tick.into(),
+            at: at.into(),
+            expected_revision: self.ledger.history().events.len() as u64,
+            action,
+        })?;
+        Ok(())
+    }
+
+    fn finish(mut self, job: &str, truck: &str, status: &str) -> Value {
+        if status == "completed" {
+            self.state["completed"]
+                .as_array_mut()
+                .expect("scheduler job list")
+                .push(json!(job));
+        } else {
+            self.state["running"][job] = json!({
+                "locks": self.reservations, "resource": truck, "until": null,
+            });
+            self.state["status"] = json!(if matches!(status, "cancelled" | "faulted") {
+                "reconciliation_required"
+            } else {
+                "awaiting_feedback"
+            });
+        }
+        self.state["ledger"] = json!(self.ledger);
+        self.state
+    }
+}
 
 impl Transfer {
     /// Bind a closed manifest before motion. Transfer::bind has already checked
@@ -53,6 +101,24 @@ impl Transfer {
         Ok(())
     }
 
+    /// Reserve the operation names unique to a receiving bay. Outbound
+    /// shipments do not use these operations and keep their original contract.
+    pub(crate) fn validate_delivery(&self, truck: &str, destination: &str) -> Result<(), Error> {
+        self.validate_dispatch(truck, destination)?;
+        let ids: BTreeSet<_> = self.ids().into_iter().collect();
+        if ids.contains("delivery") {
+            return Err(failure("MANIFEST", "delivery"));
+        }
+        for id in &ids {
+            let unload = format!("unload/{id}");
+            identifier(&unload, "truck_dispatch.unload")?;
+            if ids.contains(&unload) {
+                return Err(failure("MANIFEST", &unload));
+            }
+        }
+        Ok(())
+    }
+
     fn dock_station(&self, truck: &str) -> Result<&str, Error> {
         self.project
             .initial
@@ -75,6 +141,107 @@ impl Transfer {
         loads: &BTreeMap<String, u32>,
         departed: Option<u32>,
     ) -> Result<Value, Error> {
+        if (status == "completed") != departed.is_some() {
+            return Err(failure("MANIFEST", "truck_dispatch.departure"));
+        }
+        let mut run = self.loaded_manifest(
+            elapsed,
+            receipts,
+            truck,
+            loads,
+            departed.map(|t| (t, "exit")),
+        )?;
+        if let Some(t) = departed {
+            if t != run.now {
+                return Err(failure("MANIFEST", "truck_dispatch.departure"));
+            }
+            run.apply(
+                "dispatch".into(),
+                t,
+                "exit",
+                Action::Dispatch {
+                    id: truck.into(),
+                    reason: Exit::Shipment,
+                    destination: destination.into(),
+                },
+            )?;
+        }
+        run.state["dispatch_tick"] = json!(departed);
+        Ok(run.finish("dispatch", truck, status))
+    }
+
+    /// A local receiving bay keeps the truck and all cartons in active stock.
+    /// Arrival transfers the container once. Each measured unload releases
+    /// just that carton, even if a later transfer jams or is cancelled.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn delivery_snapshot(
+        &self,
+        status: &str,
+        elapsed: f64,
+        receipts: &[Value],
+        truck: &str,
+        destination: &str,
+        loads: &BTreeMap<String, u32>,
+        arrival: Option<u32>,
+        unloads: &BTreeMap<String, u32>,
+    ) -> Result<Value, Error> {
+        if status == "completed" && unloads.len() != self.project.jobs.len() {
+            return Err(failure("MANIFEST", "truck_dispatch.delivery"));
+        }
+        let mut run = self.loaded_manifest(
+            elapsed,
+            receipts,
+            truck,
+            loads,
+            arrival.map(|t| (t, destination)),
+        )?;
+        let mut gates = BTreeMap::new();
+        let mut unpacks = Vec::new();
+        for job in &self.project.jobs {
+            let Action::Transfer { id, .. } = &job.action else {
+                return Err(failure("TRANSFER", &job.id));
+            };
+            let measured = unloads.get(&job.id).copied();
+            gates.insert(&job.id, measured);
+            if let Some(t) = measured {
+                if arrival.is_none_or(|at| t <= at) || t > run.now {
+                    return Err(failure("TIME", &job.id));
+                }
+                unpacks.push((t, &job.id, id));
+            }
+        }
+        if unpacks.len() != unloads.len() {
+            return Err(failure("MANIFEST", "truck_dispatch.unloads"));
+        }
+        unpacks.sort_unstable();
+        for (t, job, id) in unpacks {
+            run.apply(
+                format!("unload/{job}"),
+                t,
+                destination,
+                Action::Unpack {
+                    id: id.clone(),
+                    container: truck.into(),
+                },
+            )?;
+            run.reservations.remove(&format!("entity/{id}"));
+        }
+        run.state["dispatch_tick"] = Value::Null;
+        run.state["arrival_tick"] = json!(arrival);
+        run.state["unload_gates"] = json!(gates);
+        Ok(run.finish("delivery", truck, status))
+    }
+
+    /// Replay the common measured dock and loading history. Haul is one
+    /// container transfer, committed only after every pack has been verified.
+    fn loaded_manifest(
+        &self,
+        elapsed: f64,
+        receipts: &[Value],
+        truck: &str,
+        loads: &BTreeMap<String, u32>,
+        haul: Option<(u32, &str)>,
+    ) -> Result<Manifest, Error> {
         let tick = |secs: f64| (secs * 1000.0 - 1e-7).ceil() as u32;
         let now = tick(elapsed);
         let mut gates: BTreeMap<_, _> = self.ids().into_iter().map(|id| (id, None)).collect();
@@ -98,12 +265,11 @@ impl Transfer {
         if !elapsed.is_finite()
             || elapsed < 0.
             || (!loads.is_empty() && receipts.len() != gates.len())
-            || (status == "completed") != departed.is_some()
-            || departed.is_some_and(|t| t != now || loads.len() != gates.len())
+            || haul.is_some_and(|(t, _)| t > now || loads.len() != gates.len())
         {
             return Err(failure("MANIFEST", "truck_dispatch.departure"));
         }
-        let (mut state, mut ledger) = simulate_with_ledger(
+        let (mut state, ledger) = simulate_with_ledger(
             Run {
                 project: self.project.clone(),
                 until: now,
@@ -125,7 +291,7 @@ impl Transfer {
             let measured = loads.get(&job.id).copied();
             load_gates.insert(&job.id, measured);
             if let Some(t) = measured {
-                if t <= last_dock || t > now || departed.is_some_and(|end| t >= end) {
+                if t <= last_dock || t > now || haul.is_some_and(|(end, _)| t >= end) {
                     return Err(failure("TIME", &job.id));
                 }
                 packs.push((t, &job.id, id));
@@ -134,19 +300,19 @@ impl Transfer {
         if packs.len() != loads.len() {
             return Err(failure("MANIFEST", "truck_dispatch.loads"));
         }
+        state["gates"] = json!(gates);
+        state["load_gates"] = json!(load_gates);
+        state["run_sha256"] = json!(self.digest);
+        let mut run = Manifest {
+            state,
+            ledger,
+            reservations,
+            now,
+        };
         // A single sample can release several cartons. Break ties by dock job.
         packs.sort_unstable();
-        let mut commit = |operation: String, tick: u32, at: &str, action: Action| {
-            ledger.apply(Event {
-                operation,
-                tick: tick.into(),
-                at: at.into(),
-                expected_revision: ledger.history().events.len() as u64,
-                action,
-            })
-        };
         for (t, job, id) in packs {
-            commit(
+            run.apply(
                 format!("load/{job}"),
                 t,
                 dock,
@@ -156,57 +322,27 @@ impl Transfer {
                 },
             )?;
         }
-        if let Some(t) = departed {
-            commit(
+        if let Some((t, to)) = haul {
+            run.apply(
                 "haul".into(),
                 t,
                 dock,
                 Action::Transfer {
                     id: truck.into(),
                     carrier: truck.into(),
-                    to: "exit".into(),
+                    to: to.into(),
                     evidence: format!("mujoco/{}/haul", self.digest),
                 },
             )?;
-            commit(
-                "dispatch".into(),
-                t,
-                "exit",
-                Action::Dispatch {
-                    id: truck.into(),
-                    reason: Exit::Shipment,
-                    destination: destination.into(),
-                },
-            )?;
-            state["completed"]
-                .as_array_mut()
-                .expect("scheduler job list")
-                .push(json!("dispatch"));
-        } else {
-            // The dock scheduler still holds undelivered items. Its inventory
-            // locks pass directly to the truck after each validated handoff.
-            state["running"]["dispatch"] = json!({
-                "locks": reservations, "resource": truck, "until": null,
-            });
-            state["status"] = json!(if matches!(status, "cancelled" | "faulted") {
-                "reconciliation_required"
-            } else {
-                "awaiting_feedback"
-            });
         }
-        state["gates"] = json!(gates);
-        state["load_gates"] = json!(load_gates);
-        state["dispatch_tick"] = json!(departed);
-        state["run_sha256"] = json!(self.digest);
-        state["ledger"] = json!(ledger);
-        Ok(state)
+        Ok(run)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::lifecycle::{History, Ledger};
+    use crate::lifecycle::History;
 
     fn fixture() -> Transfer {
         let opening = |item: &str, at: &str| {
@@ -230,6 +366,164 @@ mod tests {
     fn receipts() -> [Value; 2] {
         [("east", 0.5), ("west", 1.)]
             .map(|(id, time)| json!({"status":"completed","job":id,"action_id":id,"time_s":time}))
+    }
+
+    fn delivery(
+        line: &Transfer,
+        status: &str,
+        arrival: Option<u32>,
+        unloads: &[(&str, u32)],
+    ) -> Result<Value, Error> {
+        line.validate_delivery("van", "yard")?;
+        line.delivery_snapshot(
+            status,
+            4.,
+            &receipts(),
+            "van",
+            "yard",
+            &BTreeMap::from([("east".into(), 2000), ("west".into(), 2100)]),
+            arrival,
+            &unloads
+                .iter()
+                .map(|&(job, t)| (job.to_owned(), t))
+                .collect(),
+        )
+    }
+
+    #[test]
+    fn delivery_replays_measured_handoffs_without_retiring_any_stock() {
+        let line = fixture();
+        let read = || {
+            delivery(
+                &line,
+                "completed",
+                Some(3000),
+                &[("east", 3900), ("west", 3600)],
+            )
+            .unwrap()
+        };
+        let state = read();
+        assert_eq!(state, read());
+        assert_eq!(state["status"], "complete");
+        assert_eq!(state["running"], json!({}));
+        assert_eq!(state["completed"], json!(["east", "west", "delivery"]));
+        assert_eq!(state["arrival_tick"], 3000);
+        assert_eq!(state["dispatch_tick"], Value::Null);
+        assert_eq!(state["unload_gates"], json!({"east":3900,"west":3600}));
+        let ledger = &state["ledger"];
+        assert_eq!(
+            ledger["active"],
+            json!({"A":{"at":"yard"},"B":{"at":"yard"},"van":{"at":"yard"}})
+        );
+        let events = &ledger["history"]["events"];
+        assert_eq!(events.as_array().unwrap().len(), 7);
+        assert_eq!(
+            events[4],
+            json!({
+                "operation":"haul", "expected_revision":4, "at":"dock", "tick":3000,
+                "action":{"kind":"transfer","carrier":"van","id":"van","to":"yard",
+                    "evidence":format!("mujoco/{}/haul", line.digest)}
+            })
+        );
+        assert_eq!(
+            events[5],
+            json!({
+                "operation":"unload/west", "expected_revision":5, "at":"yard", "tick":3600,
+                "action":{"kind":"unpack","id":"A","container":"van"}
+            })
+        );
+        assert_eq!(events[6]["operation"], "unload/east");
+        let replay =
+            Ledger::replay(serde_json::from_value(ledger["history"].clone()).unwrap()).unwrap();
+        assert_eq!(json!(replay), *ledger);
+        for id in ["A", "B", "van"] {
+            let record = replay.record(id).unwrap();
+            assert_eq!(record.retired, None);
+            assert!(record.contents.is_empty());
+        }
+    }
+
+    #[test]
+    fn delivery_only_releases_confirmed_unloads_on_an_interrupted_run() {
+        let line = fixture();
+        let en_route = delivery(&line, "faulted", None, &[]).unwrap();
+        assert_eq!(en_route["arrival_tick"], Value::Null);
+        assert_eq!(
+            en_route["ledger"]["history"]["events"]
+                .as_array()
+                .unwrap()
+                .len(),
+            4
+        );
+        assert_eq!(
+            en_route["ledger"]["active"],
+            json!({"A":{"inside":"van"},"B":{"inside":"van"},"van":{"at":"dock"}})
+        );
+        let arrived = delivery(&line, "running", Some(3000), &[]).unwrap();
+        assert_eq!(arrived["status"], "awaiting_feedback");
+        assert_eq!(arrived["ledger"]["active"]["van"], json!({"at":"yard"}));
+        for pending in [&en_route, &arrived] {
+            assert_eq!(pending["unload_gates"], json!({"east":null,"west":null}));
+            assert_eq!(
+                pending["running"]["delivery"]["locks"],
+                json!(["entity/A", "entity/B", "entity/van"])
+            );
+        }
+        let held = delivery(&line, "cancelled", Some(3000), &[("east", 3500)]).unwrap();
+        assert_eq!(held["status"], "reconciliation_required");
+        assert_eq!(held["unload_gates"], json!({"east":3500,"west":null}));
+        assert_eq!(held["completed"], json!(["east", "west"]));
+        assert_eq!(
+            held["running"]["delivery"]["locks"],
+            json!(["entity/A", "entity/van"])
+        );
+        assert_eq!(held["ledger"]["entities"]["van"]["contents"], json!(["A"]));
+        assert_eq!(
+            held["ledger"]["active"],
+            json!({"A":{"inside":"van"},"B":{"at":"yard"},"van":{"at":"yard"}})
+        );
+    }
+
+    #[test]
+    fn delivery_requires_the_full_load_before_arrival_and_bounded_unload_times() {
+        let line = fixture();
+        assert!(line
+            .delivery_snapshot(
+                "running",
+                4.,
+                &receipts(),
+                "van",
+                "yard",
+                &BTreeMap::from([("east".into(), 2000)]),
+                Some(3000),
+                &BTreeMap::new(),
+            )
+            .is_err());
+        assert!(delivery(&line, "running", Some(2100), &[]).is_err());
+        assert!(delivery(&line, "running", Some(4100), &[]).is_err());
+        let partial = [("east", 3500)];
+        assert!(delivery(&line, "running", None, &partial).is_err());
+        assert!(delivery(&line, "running", Some(3500), &partial).is_err());
+        assert!(delivery(&line, "running", Some(3000), &[("east", 4100)]).is_err());
+        assert!(delivery(&line, "completed", Some(3000), &partial).is_err());
+        assert!(delivery(
+            &line,
+            "completed",
+            Some(3000),
+            &[("east", 3500), ("fake", 3600)]
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn delivery_reserves_its_operation_names_only_for_local_handoffs() {
+        for conflict in ["delivery", "unload/east"] {
+            let mut line = fixture();
+            line.job = conflict.into();
+            line.project.jobs[1].id = conflict.into();
+            line.validate_dispatch("van", "yard").unwrap();
+            assert!(line.validate_delivery("van", "yard").is_err());
+        }
     }
 
     #[test]

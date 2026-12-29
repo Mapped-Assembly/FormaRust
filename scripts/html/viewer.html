@@ -12,6 +12,8 @@ button:disabled{opacity:.45}article{background:#1a2629;padding:24px;border-radiu
 output{font:500 32px monospace}meter{display:block;width:100%;height:28px;accent-color:#86ebc5}p,small{color:#adbfbd;line-height:1.5}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}summary{cursor:pointer;padding:14px 0}#status{color:#ffd08b}
 #line{margin-top:18px}#cell{width:100%;display:block;background:radial-gradient(ellipse,#284447,#142022);border-radius:12px;margin:10px 0}
+#route{width:100%;background:#1a292d;border-radius:8px;margin-bottom:6px}
+#travel[hidden]{display:none}
 #queue{display:flex;flex-wrap:wrap;gap:7px}#queue div{flex:1;background:#203336;border-radius:8px;padding:10px;text-transform:capitalize;overflow-wrap:anywhere}
 #queue small{text-transform:none;display:block;font:11px monospace;margin-top:5px}#note{font-size:13px;line-height:1.4}
 @media(max-width:560px){main{padding:17px}article{padding:14px;margin:10px 0}h1{font-size:27px}button{padding:11px}#info{overflow-wrap:anywhere}}
@@ -65,6 +67,8 @@ body.cad h1{font-size:clamp(28px,5vw,43px)}
 </div>
 <div id=line hidden><section><b>LIVE TRANSFER</b><span id=load></span></section>
 <canvas id=cell width=1080 height=456 aria-label="Simulated box geometry"></canvas>
+<canvas id=route width=1080 height=152 hidden aria-label="Full delivery route"></canvas>
+<section id=travel hidden><b>DELIVERY ROUTE</b><select id=pace aria-label="Playback speed"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select></section>
 <div id=queue></div><p id=note></p>
 <details><summary>Factory ledger and receipts</summary><pre id=audit></pre></details></div>
 <article><section><b>AXIS FEEDBACK</b><span id=clock></span></section><div id=axes></div></article>
@@ -207,8 +211,8 @@ function setupCad(c,model){
  $('view').onclick=()=>{az=.65;el=.47;drawBoxes(sim.model,sim.frame())};
 }
 // Project the model's oriented boxes and driven wheels from the live frame.
-function drawBoxes(model,frame){
- const canvas=$('cell'),ctx=canvas.getContext('2d'),W=canvas.width,H=canvas.height;
+function drawBoxes(model,frame,overview=false){
+ const canvas=$(overview?'route':'cell'),ctx=canvas.getContext('2d'),W=canvas.width,H=canvas.height;
  const bodies=new Map(frame.bodies.map(b=>[b.index,b]));
  const rotate=(m,v)=>[0,1,2].map(i=>m[i*3]*v[0]+m[i*3+1]*v[1]+m[i*3+2]*v[2]);
  const add=(a,b)=>a.map((x,i)=>x+b[i]);
@@ -266,15 +270,24 @@ function drawBoxes(model,frame){
  if(!all.length)return;
  if(cad)return drawMaterial(ctx,W,H,faces);
  const xs=all.map(p=>p[0]),ys=all.map(p=>p[1]);
- const xmin=Math.min(...xs),xmax=Math.max(...xs),ymin=Math.min(...ys),ymax=Math.max(...ys);
+ let xmin=Math.min(...xs),xmax=Math.max(...xs),ymin=Math.min(...ys),ymax=Math.max(...ys);
+ if(truck?.delivery&&!overview){
+  // Follow the measured chassis. Keep a second, fixed-scale view of both
+  // docks so lateral motion and failures remain visible on small screens.
+  const deck=model.bodies.find(b=>b.name===truck.truck);
+  const [cx,cy]=project(bodies.get(deck.index).position_mm);
+  const radius=truck.rear_mm+230;
+  xmin=cx-radius+90;xmax=cx+radius+90;ymin=cy-365;ymax=cy+270;
+ }
  const scale=Math.min(W*.9/(xmax-xmin),H*.83/(ymax-ymin));
  ctx.clearRect(0,0,W,H);
  if(truck){
   const deck=model.bodies.find(b=>b.name===truck.truck);
   const x=bodies.get(deck.index).position_mm[0];
   ctx.save();ctx.strokeStyle='#ffd08b';ctx.lineWidth=3;ctx.setLineDash([10,8]);ctx.beginPath();
-  for(const side of [-1,1]){
-   const [u,v]=project([x+side*(truck.deck_half_width_mm+40),truck.exit_y_mm,0]);
+  const gate=truck.delivery?[-150,truck.delivery.target_x_mm+170]:[x-truck.deck_half_width_mm-40,x+truck.deck_half_width_mm+40];
+  for(const side of gate){
+   const [u,v]=project([side,truck.exit_y_mm,0]);
    ctx.lineTo(W/2+(u-(xmin+xmax)/2)*scale,H/2+(v-(ymin+ymax)/2)*scale);
   }
   ctx.stroke();ctx.restore();
@@ -296,23 +309,29 @@ function factoryView(s){
  $('line').hidden=!f;
  if(!f){if(binding)throw Error('Missing factory feedback adapter');return;}
  if(f.error)throw Error(f.error.message);
- drawBoxes(sim.model,sim.frame());
+ const frame=sim.frame();
+ drawBoxes(sim.model,frame);
+ if(truck?.delivery)drawBoxes(sim.model,frame,true);
  if(!binding)throw Error('Unexpected factory state');
  if(s.machines){
   const machines=Object.entries(s.machines);
   const trip=s.truck_dispatch;
   $('load').textContent=trip?trip.phase.toUpperCase()+' · '+Object.keys(trip.loads).length+' / '+machines.length+' packed':s.receipts.length+' / '+machines.length+' verified';
+  if(trip?.arrival)$('load').textContent=trip.phase.toUpperCase()+' · '+Object.keys(trip.unloads).length+' / '+machines.length+' received';
   const jobs=binding.project.jobs;
   $('queue').replaceChildren(...jobs.filter(j=>s.machines[j.id]).map(j=>{
    const m=s.machines[j.id],row=document.createElement('div'),label=document.createElement('small');
    const x=s.feedback.observations['body:'+j.action.id+':x_mm'];
    const held=['faulted','cancelled'].includes(m.status),done=m.status==='completed';
-   const state=trip?.loads[j.id]?'PACKED':held?'HELD':done?(trip?'DOCKED':'VERIFIED'):m.recovery?'CLEARING':m.status.toUpperCase();
+   const state=trip?.unloads?.[j.id]?'RECEIVED':trip?.loads[j.id]?'PACKED':held?'HELD':done?(trip?'DOCKED':'VERIFIED'):m.recovery?'CLEARING':m.status.toUpperCase();
    label.textContent=state+' · '+x.toFixed(1)+"\u00a0mm";
    label.style.color=held?'#ffae8a':done?'#88eed0':'#b3c3cb';
    row.append(j.resource,label);return row;
   }));
-  $('note').textContent=trip?
+  const steering=truck?.delivery&&Object.values(truck.delivery.steering).map(id=>s.feedback.positions[id].toFixed(1)+'°').join(' / ');
+  $('note').textContent=steering?
+   'Steering '+steering+' · Yaw '+trip.yaw_deg.toFixed(1)+'° · Lateral '+trip.lateral_mm.toFixed(0)+' mm · Forward '+trip.travel_mm.toFixed(0)+' mm':
+   trip?
    s.receipts.length+' docked · '+trip.travel_mm.toFixed(0)+' mm traveled · Rear '+trip.rear_y_mm.toFixed(0)+' mm · Exit '+truck.exit_y_mm+' mm':
    'Blue pushers move amber loads. Red barriers can block a lane. Dispatch is virtual. '+f.completed.length+' of '+jobs.length+' jobs complete.';
   $('audit').textContent=JSON.stringify({...f,machines:s.machines,truck_dispatch:trip},null,2);
@@ -421,6 +440,8 @@ async function load(){
  const c=data.cases[+select.value],files=new Map(Object.entries(c.files).map(([k,v])=>[k,bytes(v)]));
  const json=k=>JSON.parse(decode(c.files[k]));
  task=json('task.json');binding=task.factory;truck=json('configuration.json').truck_dispatch;
+ $('travel').hidden=!truck?.delivery;
+ $('route').hidden=!truck?.delivery;
  cad=c.manifest.cad_source_sha256?json('cad.json'):null;
  document.body.classList.toggle('multi',!!binding?.parallel?.length);
  document.querySelector('h1').textContent=binding?.project.name??'Machine cycle';
@@ -456,7 +477,7 @@ async function load(){
  select.disabled=$('run').disabled=$('reset').disabled=false;$('run').textContent=resume?'Resume':'Run cycle';paint();
 }
 function tick(){
- try{try{sim.advance(.02)}catch(e){if(sim.snapshot().status!=='faulted')throw e}
+ try{try{sim.advance(.02*(truck?.delivery?Number($('pace').value):1))}catch(e){if(sim.snapshot().status!=='faulted')throw e}
  paint();if(playing)timer=setTimeout(tick,20)}catch(e){error(e)}
 }
 function startCycle(){
