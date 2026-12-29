@@ -2,7 +2,7 @@
 //! All curvature bounds below are with respect to normalized segment time.
 use super::{
     bvh::{Bounds, Bvh},
-    Plan,
+    Plan, ShellSegment,
 };
 use crate::{
     frames::transform_point,
@@ -144,6 +144,57 @@ pub(super) struct Body<'a> {
 }
 
 impl<'a> Body<'a> {
+    /// The input is already in world millimetres. Vertex paths are chords,
+    /// so the speed is the endpoint displacement and curvature is zero.
+    pub(super) fn linear(s: &ShellSegment<'a>) -> Result<Self, Error> {
+        let mut faces = Vec::with_capacity(s.start_mm.len());
+        let mut bounds = Vec::with_capacity(s.start_mm.len());
+        for (index, (&start, &end)) in s.start_mm.iter().zip(s.end_mm).enumerate() {
+            if start
+                .into_iter()
+                .chain(end)
+                .any(|p| !(0.0..=1e6).contains(&norm(p)))
+            {
+                return Err(unresolved(
+                    s.id,
+                    "Non-finite or out-of-range shell coordinates",
+                ));
+            }
+            if !regular(start, end) {
+                return Err(unresolved(
+                    s.id,
+                    &format!("Cannot exclude collapse of shell triangle {index}"),
+                ));
+            }
+            let speed = (0..3)
+                .map(|i| norm(sub(end[i], start[i])))
+                .fold(0., f64::max)
+                * 1.000000001;
+            let mid = morph(start, end, 0.5);
+            let chord = Bounds::swept(start, end, s.error_mm + GUARD);
+            let ball = Bounds::swept(mid, mid, speed * 0.5 + s.error_mm + GUARD);
+            bounds.push(chord.union(ball));
+            faces.push(Face {
+                feature: s.id,
+                index,
+                start,
+                end,
+                acceleration: 0.,
+                speed,
+            });
+        }
+        Ok(Self {
+            chain: Vec::new(),
+            faces,
+            bvh: Bvh::build(bounds),
+            radius: s.radius_mm,
+            error: s.error_mm,
+            // Even identical endpoints lack the scene path's prior M1 proof.
+            fixed: false,
+            direct_translation: false,
+        })
+    }
+
     pub(super) fn build(plan: &Plan<'a>, s: &'a Surface) -> Result<Self, Error> {
         let mut chain = vec![Channel {
             start: &s.local_frame,
@@ -283,6 +334,9 @@ impl<'a> Body<'a> {
 }
 
 fn world(chain: &[Channel<'_>], mut tri: Triangle, u: f64) -> Result<Triangle, Error> {
+    if chain.is_empty() {
+        return Ok(tri);
+    }
     for p in &mut tri {
         *p = p.map(|v| v / 1000.);
     }

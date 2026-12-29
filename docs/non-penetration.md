@@ -88,4 +88,4 @@ Publication cannot lower a gap, change phases or drop protections.
 compiler both pilots' complete shoulder/chest pairs at rest and all five
 isolated crossings. Their 1 mm test shells and 2 mm free gap are regression
 parameters. Translating the obstacle gives a control for binding and reload.
-A corrected suit and its complete motion remain open.
+The [corrected suit](../fixtures/aegis363/GAIT.md) runs the full two-pilot gait separately.

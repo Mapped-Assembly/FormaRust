@@ -38,8 +38,17 @@ support function analytically. The production solver consumes triangles and
 transforms. Tests compare its bracket and witness against that independent
 solution, including the safe side of the bracket. A separate test moves the
 original Pilot 01 forearm face through its chest witness on a controlled
-translation. The recorded Aegis gait and the uncorrected resting fit remain
-negative evidence.
+translation. The original Aegis inputs remain negative evidence.
+
+For articulated meshes already posed in world millimetres,
+`non_penetration::sweep::verify_shell_sweep` takes ordered triangle endpoints,
+shell radii and a conservative per-shell bound on deviations from the chord.
+The caller supplies stable vertex correspondence and all protected pairs.
+This API uses the same BVH, work limits and clearance predicate, checks stationary
+pairs and allows no contact exemptions. It returns per-rule work only on
+success. It covers open shells without solid containment or scene mutation.
+See the [corrected Aegis gait](../fixtures/aegis363/GAIT.md) for a complete
+example with curved rigid motion, blended skin and a second verifier.
 
 ## Author a segment
 

@@ -5,6 +5,7 @@ mod bvh;
 mod ccd;
 mod commit;
 mod motion;
+mod shell;
 
 use super::{
     binding, ordered, stale, unresolved, Feature, Geometry, MotionModel, PairOrder, Policy, Rule,
@@ -13,6 +14,7 @@ use super::{
 use crate::{Error, Scene, Transform};
 pub use commit::MotionReport;
 use serde::{Deserialize, Serialize};
+pub use shell::{verify_shell_sweep, ShellRule, ShellSegment};
 use std::collections::BTreeMap;
 
 /// Supported physical interpolation contracts.
@@ -372,7 +374,14 @@ impl Scene {
             let a = &bodies[r.a.surface_id.as_str()];
             let b = &bodies[r.b.surface_id.as_str()];
             report.stats.rules += 1;
-            match work.pair(r, &plan.policy.phase, a, b, &mut report.stats) {
+            let pair = ShellRule {
+                id: &r.id,
+                a: &r.a.surface_id,
+                b: &r.b.surface_id,
+                required_gap_mm: r.required_gap_mm,
+            };
+            let permissions = Some((plan.policy.phase.as_str(), r.contacts.as_slice()));
+            match work.pair(pair, permissions, a, b, &mut report.stats) {
                 Ok(None) => {}
                 Ok(Some(hit)) => {
                     // Across rules the earliest proven prefix and earliest

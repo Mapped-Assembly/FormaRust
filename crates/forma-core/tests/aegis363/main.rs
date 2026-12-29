@@ -1,7 +1,8 @@
-//! #363 M0 regression oracles and M1 static fit checks. Never issue a motion approval for Aegis.
+//! #363. Keep the negative oracles separate from the corrected, locked gait.
 mod continuous;
 mod controls;
 mod fixture;
+mod gait;
 mod geometry;
 mod pose;
 mod rules;
