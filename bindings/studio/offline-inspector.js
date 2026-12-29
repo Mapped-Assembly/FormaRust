@@ -71,6 +71,22 @@ export function inspector(canvas, camera, draw, focus) {
     toggle.setAttribute('aria-expanded',String(visible));
     highlight();refresh();draw();
   }
+  // Chromium can suppress the compatibility click immediately after an
+  // orbit gesture. Handle a stationary touch directly and consume only its
+  // synthetic click. Mouse, keyboard and assistive clicks stay native.
+  let tap;
+  toggle.addEventListener('touchstart',event=>{
+    tap=event.touches.length===1 ? event.touches[0] : null;
+  },{passive:true});
+  toggle.addEventListener('touchcancel',()=>{tap=null;});
+  toggle.addEventListener('touchend',event=>{
+    const start=tap, end=event.changedTouches[0];
+    tap=null;
+    if(!start || toggle.disabled || !event.cancelable || start.identifier!==end.identifier ||
+      Math.hypot(end.clientX-start.clientX,end.clientY-start.clientY)>6)return;
+    event.preventDefault();
+    show(panel.hidden);
+  },{passive:false});
   toggle.onclick=()=>show(panel.hidden);
   menu.onchange=()=>{selected=bodies[menu.selectedIndex];show(true);};
   el('focusEntity').onclick=()=>{
