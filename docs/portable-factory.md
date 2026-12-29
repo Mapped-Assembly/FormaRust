@@ -174,6 +174,51 @@ MuJoCo. Dispatch is a virtual ledger operation that leaves the body in the
 model. These examples do not implement physical handoffs, repeated feeding
 or collision avoidance between machines sharing a travel path.
 
+## Loading a truck and dispatching its manifest (#124)
+
+The optional `truck_dispatch` object in the pinned MuJoCo configuration
+continues those parallel transfers on the same 2 ms clock. The project
+opens with one truck at the dock and one free carton per transfer. It
+contains only these transfers. A timed shipping job, extra stock or a
+second job claiming a slide or wheel fails validation. The existing
+examples without this object keep their virtual dispatch behavior.
+
+See [the executable fixture](../scripts/html/verify_truck.py) for all
+fields and [the verification commands](../scripts/html/README.md#physical-truck-dispatch).
+The contract names the truck body, deck, road, matched wheel and tire
+arrays, destination and a slot for each dock job. Slots name the slide,
+pusher and barrier geometry and specify a longitudinal offset from the
+truck center. The model uses 30 mm cubes and an 8 mm pusher overhang.
+The chassis slides along Y and settles vertically. Only the wheels drive
+it. Each wheel axis declares `control: "velocity"` and `unit: "rad/s"`.
+Its entry in `feedback.positions` is measured angular velocity. Existing
+position axes keep their original units and feedback.
+
+1. Rust waits for every dock receipt, checks that the cartons are still
+   supported on their beds and confirms the truck is parked on the road.
+2. The pushers extend across the gap and retract. Each load requires
+   measured pusher contact on the outward stroke followed by 180 ms of
+   release with the pusher home. During that dwell the carton must be
+   stationary in its slot, supported by at least 0.70 N on the deck with
+   zero bed, pusher and barrier contact. Each accepted load records one
+   `pack` event. A missed stroke can leave a partially loaded vehicle.
+3. Only a full manifest enables the wheel drives. Rust checks deck
+   support, road contact and cargo position on every driving step. Loss
+   of retention or lack of progress commands braking and holds shipment.
+   The rear must clear the exit, the truck must travel to within 50 mm
+   of the requested distance, and the vehicle and cargo must settle for
+   180 ms before Rust records `haul` and a single `dispatch` of the truck
+   with its contents.
+
+`receipts` and `factory.gates` describe the original dock transfers.
+`truck_dispatch.loads` contains the subsequent contact evidence.
+`factory.load_gates` and `factory.dispatch_tick` give the corresponding
+inventory times in milliseconds. A fault or cancellation leaves the
+last committed placements and reservations under
+`reconciliation_required`. Consult live coordinates for the actual
+positions of stranded bodies. The model covers one outbound trip on a
+straight guide, without steering, unloading or vehicle reuse.
+
 ## Two-machine contention (#114)
 
 This experiment uses a standalone virtual account with one Rust writer per

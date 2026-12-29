@@ -185,12 +185,14 @@ impl Engine {
             vfs.add(name, &files[source])?;
         }
         let mut engine = Self::from_vfs(&vfs)?;
-        let metadata = engine.metadata();
+        let metadata = engine.binding_metadata(config.get("truck_dispatch").is_some());
         engine.bindings = physics::bind(config, &metadata)?;
         unsafe {
             let d = &mut *engine.data;
             for b in &engine.bindings {
-                *d.qpos.add(b.q) = b.neutral * b.factor;
+                if !b.velocity {
+                    *d.qpos.add(b.q) = b.neutral * b.factor;
+                }
                 *d.ctrl.add(b.a) = b.neutral * b.factor;
             }
             mj_forward(engine.model, engine.data);
@@ -215,9 +217,12 @@ impl Engine {
             }
         }
     }
+    fn metadata(&self) -> Value {
+        self.binding_metadata(false)
+    }
     /// Normalize 4.1 boolean flags to the numeric arrays used by the WASM adapter.
     /// Copy immutable model descriptors across the common validation boundary.
-    fn metadata(&self) -> Value {
+    fn binding_metadata(&self, truck: bool) -> Value {
         unsafe {
             let m = &*self.model;
             let nj = m.njnt as usize;
@@ -241,6 +246,25 @@ impl Engine {
                     self.name(1, *m.body_parentid.add(i) as usize)
                 ))
                 .collect::<std::collections::BTreeMap<_, _>>());
+            // Ownership, axes and dimensions come from the compiled model.
+            if truck {
+                let ng = m.ngeom as usize;
+                let nb = m.nbody as usize;
+                value["neq"] = json!(m.neq);
+                value["ntendon"] = json!(m.ntendon);
+                value["body_names"] = json!((0..nb).map(|i| self.name(1, i)).collect::<Vec<_>>());
+                value["geom_names"] = json!((0..ng).map(|i| self.name(5, i)).collect::<Vec<_>>());
+                field!(body_parentid, nb);
+                field!(body_quat, nb * 4);
+                field!(jnt_bodyid, nj);
+                field!(jnt_axis, nj * 3);
+                field!(jnt_pos, nj * 3);
+                field!(geom_bodyid, ng);
+                field!(geom_type, ng);
+                field!(geom_size, ng * 3);
+                field!(geom_pos, ng * 3);
+                field!(geom_quat, ng * 4);
+            }
             field!(jnt_type, nj);
             field!(jnt_qposadr, nj);
             field!(jnt_dofadr, nj);
@@ -267,7 +291,7 @@ impl Engine {
             value
         }
     }
-    /// Read actual joint positions, contact forces and body poses from MuJoCo.
+    /// Read actual joint feedback, contact forces and body poses from MuJoCo.
     fn feedback(&self) -> Feedback {
         self.feedback_for(self.data)
     }
@@ -392,7 +416,14 @@ impl Engine {
                 positions: self
                     .bindings
                     .iter()
-                    .map(|b| (b.id.clone(), *d.qpos.add(b.q) / b.factor))
+                    .map(|b| {
+                        let reading = if b.velocity {
+                            *d.qvel.add(b.d)
+                        } else {
+                            *d.qpos.add(b.q)
+                        };
+                        (b.id.clone(), reading / b.factor)
+                    })
                     .collect(),
                 observations,
                 fault,
@@ -1298,3 +1329,6 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
 #[cfg(test)]
 #[path = "grasp_state_tests.rs"]
 mod grasp_state_tests;
+
+#[cfg(test)]
+mod truck_tests;

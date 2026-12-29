@@ -306,6 +306,46 @@ report, stderr and a per-carton table. The audit mutates a copy of the
 open report to test rejection of missing, duplicate, stale, unsupported,
 still-loaded or misattributed evidence. These checks never write inventory.
 
+## Physical truck dispatch
+
+This separate extension of the paired line runs a guided six-wheel truck
+in the same MuJoCo world as the ten cartons. See the
+[runtime contract](../../docs/portable-factory.md#loading-a-truck-and-dispatching-its-manifest-124).
+With the native engine and [browser prerequisites](../../docs/browser-runtime.md#build)
+installed, run from the repository root. The Python fixture imports Playwright.
+
+```sh
+cargo build --locked -p forma-service --features mujoco
+./scripts/build-browser.sh
+npm ci --prefix bindings/browser
+python scripts/html/verify_truck.py target/debug/forma-service target/truck
+node scripts/html/verify_truck_wasm.mjs target/truck
+```
+
+The shared execution workflow saves inputs and raw reports in the
+`physical-truck-dispatch` artifact. The Node script runs the same files
+through the production browser binding.
+It compares the full inventory, receipt times, fault decisions, phase
+transitions and measured state. The fixture parameters are simulation
+regression targets and have no hardware calibration.
+
+| Trial | Cases | Docked | Packed | Expected outcome |
+| --- | ---: | ---: | ---: | --- |
+| Open lane and recoverable stops | 3 | 10 | 10 | One loaded truck clears the exit and stops |
+| Jam, missed carton or cancellation on lane 2 or 9 | 6 | 9 | 0 | Hold before loading |
+| Snag at the dock edge on lane 2 or 9 | 2 | 10 | 9 | Keep the tenth carton at the dock |
+| Free-spinning tires or insufficient motor torque | 2 | 10 | 10 | Hold for insufficient travel |
+| Low deck friction | 1 | 10 | 10 | Brake when cargo slips out of tolerance |
+
+The distribution workflow checks the packaged service and a standalone
+`Truck-Dispatch.html` in offline Chromium. It pauses during travel to
+inspect all eleven locks, resumes to shipment, and checks a lane 9 snag
+and clean reset. Run it with the installed bundle and manifest validator.
+
+```sh
+python scripts/html/verify_truck_browser.py "$BUNDLE" target/debug/examples/html_manifest "$CHROMIUM" dist/parity
+```
+
 ## Physical handoffs and automatic replenishment
 
 Run from the repository root with the installed MuJoCo service. The fixture

@@ -5,6 +5,8 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 
+mod truck;
+
 fn error(message: &str) -> Error {
     Error::new("PHYSICS_CONTRACT", "model", message)
 }
@@ -23,8 +25,11 @@ pub struct Binding {
     pub d: usize,
     /// Declared-unit to engine-unit conversion.
     pub factor: f64,
-    /// Initial position in declared units.
+    /// Initial command in declared units.
     pub neutral: f64,
+    /// Wheel drives read angular velocity instead of the absolute hinge angle.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub velocity: bool,
 }
 fn number(v: &Value, key: &str, index: usize) -> Result<f64, Error> {
     v[key][index]
@@ -51,8 +56,11 @@ pub fn bind(config: &Value, model: &Value) -> Result<Vec<Binding>, Error> {
             .as_str()
             .ok_or_else(|| error("Missing axis identity"))?;
         let b = &config["bindings"][id];
-        if b["control"] != "position" {
-            return Err(error("Unsupported control: requires native position servo"));
+        let velocity = config["truck_dispatch"]["wheels"]
+            .as_array()
+            .is_some_and(|wheels| wheels.iter().any(|wheel| wheel == id));
+        if b["control"] != if velocity { "velocity" } else { "position" } {
+            return Err(error("Control mode does not match the declared axis"));
         }
         let j = names(
             "joint_names",
@@ -67,12 +75,13 @@ pub fn bind(config: &Value, model: &Value) -> Result<Vec<Binding>, Error> {
                 .ok_or_else(|| error("Missing actuator binding"))?,
         )?;
         let kind = number(model, "jnt_type", j)?;
-        let factor = match kind as i32 {
-            3 => std::f64::consts::PI / 180.0,
-            2 => 0.001,
+        let (unit, factor) = match (kind, velocity) {
+            (3.0, true) => ("rad/s", 1.0),
+            (3.0, false) => ("degree", std::f64::consts::PI / 180.0),
+            (2.0, false) => ("mm", 0.001),
             _ => return Err(error("Only scalar native joints are supported")),
         };
-        if axis["unit"] != if kind == 3.0 { "degree" } else { "mm" } {
+        if axis["unit"] != unit {
             return Err(error("Axis/native unit mismatch"));
         }
         let lo = axis["minimum"]
@@ -83,7 +92,22 @@ pub fn bind(config: &Value, model: &Value) -> Result<Vec<Binding>, Error> {
             .as_f64()
             .ok_or_else(|| error("Missing axis maximum"))?
             * factor;
-        if number(model, "jnt_limited", j)? != 0.0
+        if velocity
+            && (number(model, "jnt_limited", j)? != 0.0
+                || axis["neutral"].as_f64() != Some(0.0)
+                || lo >= 0.0
+                || hi <= 0.0
+                || number(model, "actuator_ctrllimited", a)? != 1.0
+                || number(model, "actuator_forcelimited", a)? != 1.0
+                || number(model, "actuator_forcerange", 2 * a)? >= 0.0
+                || number(model, "actuator_forcerange", 2 * a + 1)? <= 0.0)
+        {
+            return Err(error(
+                "Wheel requires a free hinge, speed and torque limits",
+            ));
+        }
+        if !velocity
+            && number(model, "jnt_limited", j)? != 0.0
             && (lo < number(model, "jnt_range", 2 * j)? - 1e-8
                 || hi > number(model, "jnt_range", 2 * j + 1)? + 1e-8)
         {
@@ -96,6 +120,14 @@ pub fn bind(config: &Value, model: &Value) -> Result<Vec<Binding>, Error> {
             return Err(error("Axis exceeds native control range"));
         }
         let gain = number(model, "actuator_gainprm", 10 * a)?;
+        let stiffness = number(model, "actuator_biasprm", 10 * a + 1)?;
+        let damping = number(model, "actuator_biasprm", 10 * a + 2)?;
+        // MuJoCo's velocity shortcut is torque = gain * (control - qvel).
+        let valid_servo = if velocity {
+            stiffness == 0.0 && damping == -gain
+        } else {
+            (stiffness + gain).abs() <= 1e-8 && damping <= 0.0
+        };
         if number(model, "actuator_trntype", a)? != 0.0
             || number(model, "actuator_trnid", 2 * a)? != j as f64
             || number(model, "actuator_dyntype", a)? != 0.0
@@ -103,8 +135,7 @@ pub fn bind(config: &Value, model: &Value) -> Result<Vec<Binding>, Error> {
             || number(model, "actuator_biastype", a)? != 1.0
             || gain <= 0.0
             || number(model, "actuator_biasprm", 10 * a)? != 0.0
-            || (number(model, "actuator_biasprm", 10 * a + 1)? + gain).abs() > 1e-8
-            || number(model, "actuator_biasprm", 10 * a + 2)? > 0.0
+            || !valid_servo
         {
             return Err(error("Unsupported native servo semantics"));
         }
@@ -122,6 +153,7 @@ pub fn bind(config: &Value, model: &Value) -> Result<Vec<Binding>, Error> {
             a,
             q: number(model, "jnt_qposadr", j)? as usize,
             d: number(model, "jnt_dofadr", j)? as usize,
+            velocity,
             factor,
             neutral: axis["neutral"]
                 .as_f64()
@@ -130,6 +162,9 @@ pub fn bind(config: &Value, model: &Value) -> Result<Vec<Binding>, Error> {
     }
     if actuators.len() != model["actuator_names"].as_array().map_or(0, Vec::len) {
         return Err(error("Every native actuator requires a binding"));
+    }
+    if config.get("truck_dispatch").is_some() {
+        truck::validate(config, model, &result)?;
     }
     if let Some(raw) = config.get("instance_controls") {
         let controls = crate::execution::instance::Controls::read(raw)?;
