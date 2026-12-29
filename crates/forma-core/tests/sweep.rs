@@ -1,6 +1,6 @@
 //! #363. Exercise the public sweep contract independently of the Aegis controls.
 use forma_core::{
-    non_penetration::{sweep::SweepRequest, Geometry, MotionModel, Surface},
+    non_penetration::{sweep::SweepRequest, Frame, Geometry, MotionModel, Surface, Units},
     Scene, Transform,
 };
 use serde_json::{from_value, json, Value};
@@ -67,6 +67,90 @@ fn skins(scene: &mut Scene, base: f64, plate: f64) -> Value {
     policy.rules[0].motion_model = MotionModel::Deforming;
     json!({"scene_revision":scene.revision,"interpolation":"linear_xyz","frames":[],
         "deformations":[stretch(&policy.surfaces[0],base),stretch(&policy.surfaces[1],plate)]})
+}
+
+#[test]
+fn inspection_applies_skin_basis_attachment_and_parent_even_when_hidden() {
+    let mut scene = mount();
+    let mut parent = scene.instances[0].clone();
+    parent.id = "carrier".into();
+    scene.instances.push(parent);
+    scene.instances[1].parent_id = Some("carrier".into());
+    scene.instances[1].visible = false;
+    let policy = scene.non_penetration.as_mut().unwrap();
+    let plate = &mut policy.surfaces[1];
+    plate.local_frame.translation_m[0] = 0.001;
+    plate.frame = Frame::CadZUp;
+    plate.units = Units::Metres;
+    let face = [[0.; 3], [0.010, 0., 0.], [0., 0., 0.010]];
+    plate.features[0].triangles = vec![face, face.map(|[x, y, z]| [x + 0.020, y, z])];
+    let mut other = plate.features[0].clone();
+    other.id = "alpha".into();
+    other.triangles = vec![face.map(|[x, y, z]| [x, y, z + 0.025])];
+    plate.features.push(other);
+    policy.rules[0].b.revision = plate.revision();
+    policy.rules[0].motion_model = MotionModel::Deforming;
+    let mut end = plate.clone();
+    end.features[0].triangles[0][1][0] = 0.018;
+    let request: SweepRequest = from_value(json!({
+        "scene_revision": scene.revision, "interpolation":"linear_xyz",
+        "frames":[{"id":"carrier","end":{"translation_m":[0,0,0],"rotation_xyz_deg":[0,0,360]}}],
+        "deformations":[deformation(plate, &end)]
+    }))
+    .unwrap();
+    policy.surfaces.reverse();
+    let before = scene.clone();
+    let meshes = scene.inspection_meshes(&request, 0.25).unwrap();
+    assert_eq!(scene, before);
+    assert_eq!(meshes.len(), 2);
+    assert_eq!(meshes[0].id, "plate-shell");
+    assert_eq!(meshes[0].instance_id, "plate");
+    let features = &meshes[0].features;
+    assert_eq!(features[0].id, "pad");
+    assert_eq!(features[1].id, "alpha");
+    // The stretching tip reaches 12 mm locally. Its 1 mm attachment is
+    // applied before the quarter turn around the carrier's Z axis.
+    for (point, expected) in [
+        (features[0].triangles[0][1], [0., 13., 6.]),
+        (features[0].triangles[1][0], [0., 21., 6.]),
+        (features[1].triangles[0][0], [-25., 1., 6.]),
+    ] {
+        for i in 0..3 {
+            assert!((point[i] - expected[i]).abs() < 1e-10, "{point:?}");
+        }
+    }
+}
+
+#[test]
+fn inspection_can_show_a_blocked_witness_without_publishing_it() {
+    let mut scene = mount();
+    let rule = &mut scene.non_penetration.as_mut().unwrap().rules[0];
+    std::mem::swap(&mut rule.a, &mut rule.b);
+    for contact in &mut rule.contacts {
+        std::mem::swap(&mut contact.a_feature, &mut contact.b_feature);
+    }
+    let before = scene.clone();
+    let request = from_value(travel(&scene, -6.)).unwrap();
+    let report = scene.verify_sweep(&request).unwrap();
+    let hit = report.bracket.unwrap()[1];
+    let witness = report.witness.unwrap();
+    let meshes = scene.inspection_meshes(&request, hit).unwrap();
+    assert_eq!(meshes[1].features[0].id, witness.a_feature);
+    assert_eq!(meshes[0].features[0].id, witness.b_feature);
+    assert_eq!(
+        meshes[1].features[0].triangles[witness.a_triangle][0][2],
+        witness.point_a_mm[2]
+    );
+    assert_eq!(
+        meshes[0].features[0].triangles[witness.b_triangle][0][2],
+        witness.point_b_mm[2]
+    );
+    assert!(scene
+        .sample_sweep(&request, hit)
+        .unwrap()
+        .validate()
+        .is_err());
+    assert_eq!(scene, before);
 }
 
 #[test]
@@ -217,6 +301,7 @@ fn request_rejects_invalid_scene_and_frame_bindings() {
     let req = from_value(input.clone()).unwrap();
     for u in [f64::NAN, -0.1, 1.1] {
         assert!(scene.sample_sweep(&req, u).is_err());
+        assert!(scene.inspection_meshes(&req, u).is_err());
     }
     for (field, bad) in [
         ("interpolation", json!("guess")),
@@ -236,6 +321,10 @@ fn request_rejects_invalid_scene_and_frame_bindings() {
     }
     scene.revision += 1;
     assert!(scene.verify_sweep(&req).is_err());
+    assert_eq!(
+        scene.inspection_meshes(&req, 0.).unwrap_err().code,
+        "NON_PENETRATION_STALE"
+    );
     scene.revision -= 1;
     scene.instances[1].transform = Transform::default();
     assert_eq!(

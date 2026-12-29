@@ -257,7 +257,7 @@ async fn local(State(s): State<Shared>, req: Request, next: Next) -> Response {
     let policy = if worker {
         "default-src 'self'; script-src 'self' 'unsafe-eval'; object-src 'none'"
     } else {
-        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'"
+        "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'"
     };
     h.insert(header::CONTENT_SECURITY_POLICY, policy.parse().unwrap());
     response
@@ -306,58 +306,48 @@ pub(crate) async fn serve(args: &[String]) -> Result<()> {
         host: host.clone(),
         busy: Default::default(),
     });
+    // Only the small, fixed set of JS modules shared with offline Studio.
+    // The document may compile Rust WASM, but JS string evaluation stays worker-only.
+    macro_rules! studio_module {
+        ($file:literal) => {
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "text/javascript")],
+                    include_str!(concat!("../../../../bindings/studio/", $file)),
+                )
+            })
+        };
+    }
     let app = Router::new()
+        .route("/clearance.js", studio_module!("clearance.js"))
+        .route("/clearance-ui.js", studio_module!("clearance-ui.js"))
+        .route("/clearance-view.js", studio_module!("clearance-view.js"))
+        .route("/workbench/view.js", studio_module!("workbench/view.js"))
+        .route("/workbench/mesh.js", studio_module!("workbench/mesh.js"))
+        .route(
+            "/workbench/software.js",
+            studio_module!("workbench/software.js"),
+        )
+        .route(
+            "/clearance-example.json",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "application/json")],
+                    include_str!("../../../../fixtures/non-penetration/rotating-plate.json"),
+                )
+            }),
+        )
         .route(
             "/",
             get(|| async {
                 axum::response::Html(include_str!("../../../../bindings/studio/index.html"))
             }),
         )
-        .route(
-            "/app.js",
-            get(|| async {
-                (
-                    [(header::CONTENT_TYPE, "text/javascript")],
-                    include_str!("../../../../bindings/studio/app.js"),
-                )
-            }),
-        )
-        .route(
-            "/host.js",
-            get(|| async {
-                (
-                    [(header::CONTENT_TYPE, "text/javascript")],
-                    include_str!("../../../../bindings/studio/host.js"),
-                )
-            }),
-        )
-        .route(
-            "/agents.js",
-            get(|| async {
-                (
-                    [(header::CONTENT_TYPE, "text/javascript")],
-                    include_str!("../../../../bindings/studio/agents.js"),
-                )
-            }),
-        )
-        .route(
-            "/agent-store.js",
-            get(|| async {
-                (
-                    [(header::CONTENT_TYPE, "text/javascript")],
-                    include_str!("../../../../bindings/studio/agent-store.js"),
-                )
-            }),
-        )
-        .route(
-            "/viewer.js",
-            get(|| async {
-                (
-                    [(header::CONTENT_TYPE, "text/javascript")],
-                    include_str!("../../../../bindings/studio/viewer.js"),
-                )
-            }),
-        )
+        .route("/app.js", studio_module!("app.js"))
+        .route("/host.js", studio_module!("host.js"))
+        .route("/agents.js", studio_module!("agents.js"))
+        .route("/agent-store.js", studio_module!("agent-store.js"))
+        .route("/viewer.js", studio_module!("viewer.js"))
         .route(
             "/style.css",
             get(|| async {

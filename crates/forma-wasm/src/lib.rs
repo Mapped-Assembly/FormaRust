@@ -616,6 +616,16 @@ impl Scene {
             .map_err(core_error)?;
         serde_json::to_string(&pose).map_err(js_error)
     }
+    /// Read protected world triangles in millimetres at a diagnostic sweep fraction.
+    pub fn inspection_meshes(&self, request: &str, u: f64) -> Result<String, JsValue> {
+        let request = serde_json::from_str(request).map_err(js_error)?;
+        let meshes = self
+            .editor
+            .scene()
+            .inspection_meshes(&request, u)
+            .map_err(core_error)?;
+        serde_json::to_string(&meshes).map_err(js_error)
+    }
     /// Read a serialized immutable snapshot.
     pub fn snapshot(&self) -> String {
         serde_json::to_string(self.editor.scene()).unwrap()

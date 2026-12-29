@@ -47,7 +47,9 @@ async function bundle(file) {
 const kit = resolve('../../target/live-kit');
 const {execFileSync} = await import('node:child_process');
 execFileSync(process.execPath,['build-live.mjs',kit]);
+const {clearanceShell} = await import('./build-clearance.mjs');
 const assets = {
+  'clearance-shell': Buffer.from(await clearanceShell()),
   'forma-wasm': await readFile('../browser/pkg/forma_wasm_bg.wasm'),
   'mujoco-wasm': await readFile('../browser/node_modules/@mujoco/mujoco/mujoco.wasm'),
   'llm-wasm': await readFile('node_modules/@wllama/wllama/esm/wasm/wllama.wasm'),

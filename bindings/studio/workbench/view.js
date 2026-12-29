@@ -16,7 +16,7 @@ function faceNormal(face) {
   }
 }
 
-export function viewport(canvas, overlay) {
+export function viewport(canvas, overlay, axes = 'XYZ') {
   const pen = overlay.getContext('2d');
   let rasterize = softwareRenderer(pen);
   let gpu = null, lastDraw;
@@ -52,9 +52,9 @@ export function viewport(canvas, overlay) {
     u,
     v,
     n;
-  function iso() {
-    az = 0.55;
-    el = 0.62;
+  function iso(azimuth = 0.55, elevation = 0.62) {
+    az = azimuth;
+    el = elevation;
   }
   function top() {
     az = 0;
@@ -292,13 +292,13 @@ export function viewport(canvas, overlay) {
     const depth =
       Math.max(1, ...parts.flatMap((b) => b.bounds.map((p) => len(sub(p, [cx, cy, cz]))))) * 1.1;
     gpu?.begin(u, v, n, [(2 * scale) / w, (2 * scale) / h, -1 / depth]);
-    parts.forEach(({ id, mesh, delta: offset }, i) => {
+    parts.forEach(({ id, mesh, delta: offset, tint: displayTint }, i) => {
       const clash = scene.clashes.some(([a, b]) => a === id || b === id);
       const rgb = clash
         ? [1, 0.26, 0.21]
         : id === selected
           ? [0.35, 0.93, 0.82]
-          : [
+          : displayTint ?? [
               [0.63, 0.75, 0.89],
               [0.94, 0.56, 0.26],
               [0.84, 0.9, 0.96],
@@ -345,7 +345,7 @@ export function viewport(canvas, overlay) {
       pen.strokeStyle = pen.fillStyle = ['#f19379', '#6ed6b3', '#88baf0'][i];
       pen.stroke();
       pen.font = '11px monospace';
-      pen.fillText('XYZ'[i], x + dx * 1.36 - 3, y + dy * 1.36 + 4);
+      pen.fillText(axes[i], x + dx * 1.36 - 3, y + dy * 1.36 + 4);
     }
   }
   iso();

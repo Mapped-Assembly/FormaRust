@@ -1,4 +1,5 @@
-import { openWorkerRuntime } from '/runtime/index.js';
+import { mountInspector } from './clearance.js';
+import { openWorkerRuntime, sceneFactory } from '/runtime/index.js';
 import { host } from './host.js';
 import { mountAgents } from './agents.js';
 import { makeViewer } from './viewer.js';
@@ -394,8 +395,38 @@ async function show() {
   $('example').hidden = $('build').hidden = true;
   await poll();
 }
+// A separate read-only scene keeps diagnostic poses out of the active project.
+async function inspectClearance() {
+  const launch = $('clearance');
+  launch.disabled = true;
+  const dialog = document.createElement('dialog');
+  dialog.id = 'clearance-dialog';
+  dialog.setAttribute('aria-label','Clearance inspector');
+  const container = document.createElement('div');
+  container.id = 'clearance-root';
+  dialog.append(container);
+  document.body.append(dialog);
+  try {
+    const [create, input] = await Promise.all([sceneFactory(),host.clearanceExample()]);
+    dialog.showModal();
+    const dispose = mountInspector(container,create,[{name:'Rotating plate',input}],{
+      leave:()=>dialog.close(), exportHtml:host.exportClearance,
+    });
+    dialog.onclose = () => {
+      dispose();
+      dialog.remove();
+      launch.disabled = false;
+    };
+  } catch (error) {
+    dialog.remove();
+    launch.disabled = false;
+    fail(error);
+  }
+}
 async function init() {
   const config = await host.list();
+  $('clearance').onclick = inspectClearance;
+  $('clearance').disabled = false;
   $('engine').textContent = config.model + ' · local';
   for (const p of config.projects) $('projects').add(new Option(p.brief.slice(0, 65), p.id));
   if (id) {
