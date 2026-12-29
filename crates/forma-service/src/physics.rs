@@ -842,6 +842,7 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
         _ => (args, None),
     };
     let vision = args.len() == 3 && args[2] == "--scoped-vision";
+    let verify_locator = args.len() == 3 && args[2] == "--verify-locator";
     let mut registry = if args.len() == 4 && args[2] == "--tool-certificate" {
         Some(tooling::Registry::new(serde_json::from_slice(
             &std::fs::read(&args[3])?,
@@ -849,9 +850,9 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     } else {
         None
     };
-    if args.len() != 2 && !vision && registry.is_none() {
+    if args.len() != 2 && !vision && !verify_locator && registry.is_none() {
         return Err(
-            "Usage: forma-service interactive PACKAGE.json OBSERVATION_REQUEST.json [--scoped-vision | --tool-certificate FILE | --save-live FILE]".into(),
+            "Usage: forma-service interactive PACKAGE.json OBSERVATION_REQUEST.json [--scoped-vision | --verify-locator | --tool-certificate FILE | --save-live FILE]".into(),
         );
     }
     let package_path = Path::new(&args[0]);
@@ -895,6 +896,15 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     let dt = unsafe { (*engine.model).opt.timestep };
     let mut execution =
         Execution::for_observation(&package, &config, dt, engine.feedback(), &request)?;
+    // Recompute the proof in the process that actually grants the lease.
+    let mut locator =
+        if verify_locator || (registry.is_some() && request.scene.id == "twin-stop-locator") {
+            Some(forma_core::locator::Trial::new(
+                request.project_execution(&config, &execution)?,
+            )?)
+        } else {
+            None
+        };
     let stdin = std::io::stdin();
     let mut stdout = std::io::stdout().lock();
     writeln!(
@@ -932,10 +942,31 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                     live::publish(path, &bytes)?;
                     Ok(json!({"saved":true,"revision":execution.runtime_revision()}))
                 }
+                Some("locator_evidence") => {
+                    let trial = locator.as_ref().ok_or("Locator verification disabled")?;
+                    if command != json!({"op":"locator_evidence"}) {
+                        return Err("Read-only locator query".into());
+                    }
+                    let mut proof =
+                        trial.verdict(execution.runtime_revision().ok_or("Missing revision")?);
+                    proof["solver"] =
+                        json!({"engine":"MuJoCo","version":engine_version(),"timestep_s":dt});
+                    Ok(proof)
+                }
                 Some("tooling") => {
                     let tools = registry.as_mut().ok_or("No host verification")?;
                     request.identity.runtime_revision =
                         execution.runtime_revision().ok_or("Missing revision")?;
+                    if command["action"] == "register" {
+                        if let Some(trial) = &locator {
+                            let proof = trial.verdict(request.identity.runtime_revision);
+                            if proof["status"] != "passed"
+                                || proof["assembly_evidence"]["all_seated"] != true
+                            {
+                                return Err("A current native locator proof is required".into());
+                            }
+                        }
+                    }
                     tools.handle(&command, &request.project_execution(&config, &execution)?)
                 }
                 Some("observe") => {
@@ -1041,6 +1072,9 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                         "observation": request.project_execution(&config, &execution)?,
                         "controls_maintained": true
                     });
+                    if let Some(trial) = &mut locator {
+                        trial.record(&command, &recorded_observations);
+                    }
                     if command["record_observations"] == true {
                         result["recorded_observations"] = json!(recorded_observations);
                     }
@@ -1331,6 +1365,13 @@ pub fn interactive(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
                     if current["status"] == "faulted" {
                         scoped_receipt["fault_diagnostic"] =
                             json!(scoped_fault(&engine, &request, &execution));
+                    }
+                    if let Some(trial) = &mut locator {
+                        if current["status"] == "completed" && current["feedback_valid"] == true {
+                            trial.record(&command, &recorded_observations);
+                        } else {
+                            trial.record(&command, &[]);
+                        }
                     }
                     let mut response = json!({"receipt":scoped_receipt,"status":snapshot["status"],
                         "observation":observation,"feedback_valid":current["feedback_valid"],

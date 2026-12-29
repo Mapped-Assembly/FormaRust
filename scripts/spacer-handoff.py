@@ -24,7 +24,7 @@ compare = C["REPLAY"]["compare"]
 def capture(binary: Path, root: Path, arm: str, out: Path) -> None:
     """Independently verify the fixture, run A, save and terminate its owner."""
     out.mkdir(parents=True, exist_ok=False)
-    cert, session = C["P"]["REG"]["certify"](root)
+    cert, session = C["P"]["REG"]["certify"](binary, root)
     folder = root / "assembled"
     job = json.loads((folder / "order.json").read_text())
     events: list[Json] = []
@@ -181,9 +181,9 @@ def cursor(path: Path) -> Json:
         return json.loads(archive.read("run.json"))
 
 
-def resume(studio: Path, root: Path, arm: str, out: Path) -> None:
+def resume(binary: Path, studio: Path, root: Path, arm: str, out: Path) -> None:
     """Derive the remaining commands from the job, independently of the control."""
-    cert, _ = C["P"]["REG"]["certify"](root)
+    cert, _ = C["P"]["REG"]["certify"](binary, root)
     folder = root / "assembled"
     job = json.loads((folder / "order.json").read_text())
     with gzip.open(out / "first.json.gz") as f:
@@ -250,7 +250,7 @@ def audit(binary: Path, root: Path, controls: Path, arm: str, out: Path) -> Json
     """Rescore both cycles and require the control trace and material identities."""
     folder = root / "assembled"
     job = json.loads((folder / "order.json").read_text())
-    cert, session = C["P"]["REG"]["certify"](root)
+    cert, session = C["P"]["REG"]["certify"](binary, root)
     with gzip.open(out / "first.json.gz") as f:
         first = json.load(f)
     with gzip.open(out / "second.json.gz") as f:
@@ -433,7 +433,7 @@ def main() -> None:
         if arm == "present":
             reject_mutation(args.binary, args.output / arm)
             reject_mutation(args.binary, args.output / arm, stock=True)
-        resume(args.studio, args.verification, arm, args.output / arm)
+        resume(args.binary, args.studio, args.verification, arm, args.output / arm)
     summary = report(args.binary, args.verification, args.controls, args.output)
     save(args.output / "comparison.json", summary)
     print(summary["outcome"])

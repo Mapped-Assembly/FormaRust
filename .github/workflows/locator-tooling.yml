@@ -22,6 +22,7 @@ on:
       - 'scripts/bridge_tooling.py'
       - 'scripts/check-bridge.py'
       - 'scripts/verify-locator.py'
+      - 'scripts/check-locator-evidence.py'
       - 'scripts/register-locator.py'
       - 'scripts/produce-spacers.py'
       - 'scripts/compare-locator.py'
@@ -53,8 +54,11 @@ jobs:
           name: golden-epic-locator-assembly
           path: /tmp/locator/
           retention-days: 14
-      - name: Verify locator alignment and reject the missing stop
-        run: python scripts/verify-locator.py target/release/forma-service /tmp/locator-load
+      - name: Check release, alignment and the missing-stop control in Rust
+        run: |
+          binary=target/release/forma-service
+          python scripts/verify-locator.py "$binary" /tmp/locator-load
+          python scripts/check-locator-evidence.py "$binary" /tmp/locator-load
       - uses: actions/upload-artifact@v4
         if: always()
         with:

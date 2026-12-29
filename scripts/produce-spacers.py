@@ -283,7 +283,7 @@ def main() -> None:
         "--compare-trace", type=Path, help="Require matching commands and native results from a prior run"
     )
     args = parser.parse_args()
-    cert, session = REG["certify"](args.verification)
+    cert, session = REG["certify"](args.binary, args.verification)
     args.output.mkdir(parents=True, exist_ok=False)
     root = args.verification / "assembled"
     job = json.loads((root / "order.json").read_text())

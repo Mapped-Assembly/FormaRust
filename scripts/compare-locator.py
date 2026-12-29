@@ -226,7 +226,7 @@ def score(events: list[Json], arm: str, job: Json, cert: Json, assembly: Json) -
 def run(binary: Path, root: Path, out: Path, arm: str) -> Json:
     """Capture an intervention and replay its ordered native receipts from the initial package."""
     out.mkdir(parents=True, exist_ok=False)
-    cert, session = P["REG"]["certify"](root)
+    cert, session = P["REG"]["certify"](binary, root)
     folder = root / "assembled"
     job = json.loads((folder / "order.json").read_text())
     events: list[Json] = []

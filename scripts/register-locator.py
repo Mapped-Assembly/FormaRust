@@ -7,15 +7,18 @@ import gzip
 import json
 import runpy
 from collections.abc import Callable
+from copy import deepcopy
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from embodied_p8 import HERE, Json, digest, save
 
 VERIFY = runpy.run_path(str(HERE / "verify-locator.py"))
-REPLAY = runpy.run_path(str(HERE / "replay-embodied-session.py"))["replay"]
+SESSION = runpy.run_path(str(HERE / "replay-embodied-session.py"))
+REPLAY = SESSION["replay"]
 
 
-def certify(root: Path) -> tuple[Json, Json]:
+def certify(binary: Path, root: Path) -> tuple[Json, Json]:
     """Check both raw trials before binding the tool to the replay endpoint."""
     raw = (root / "verification.json").read_bytes()
     record = json.loads(raw)
@@ -41,9 +44,24 @@ def certify(root: Path) -> tuple[Json, Json]:
             or job["configuration_sha256"] != record["assembled"]["configuration_sha256"]
         ):
             raise ValueError("Unpinned evidence")
-        scored = VERIFY["score"](session, job)
-        if any(report.get(k) != v for k, v in scored.items()):
-            raise ValueError("Verification record mismatch")
+        # Rebuild the package from the declared fixture instead of trusting a
+        # self-consistent report that loosened the order or changed the cable.
+        with TemporaryDirectory() as work:
+            fresh = Path(work)
+            fixture = VERIFY["A"]
+            expected = fixture["prepare"](fresh, fixture["ORDER"], protocol, deepcopy(job.get("batch")))
+            if (
+                job != expected
+                or report["order_sha256"] != record["assembled"]["order_sha256"]
+                or digest((folder / "fixture/model.xml").read_bytes()) != record["model_sha256"]
+                or any(
+                    file.read_bytes() != (folder / "fixture" / file.name).read_bytes()
+                    for file in (fresh / "fixture").iterdir()
+                )
+            ):
+                raise ValueError("Changed locator package")
+        scored = VERIFY["score"](binary, folder, session)
+        SESSION["compare"]({k: report[k] for k in scored}, scored, "verification")
         if key == "missing_right" and (
             scored["status"] != "failed"
             or scored["loaded_stop"] is not None
@@ -52,15 +70,28 @@ def certify(root: Path) -> tuple[Json, Json]:
             raise ValueError("Ineffective control")
     if (
         scored["status"] != "passed"
+        or not scored["assembly_evidence"]["all_seated"]
+        or report["missing_sample_replay"]["passed"]
         or report["missing_sample_check"] != "inconclusive"
         or report["assembly"] != session["assembly"]
+        or session["assembly"] != VERIFY["inventory_report"](session, job)
         or report["assembly"]["identity"] != scored["start"]
     ):
         raise ValueError("Incomplete assembly or load evidence")
-    parts = {job["base"]["id"]: dict(report["assembly"]["bed"])}
+    measured = scored["assembly_evidence"]
+    parts = {job["base"]["id"]: dict(measured["bed"])}
     for part, data in job["parts"].items():
+        held = measured["components"][part]
+        previous = report["assembly"]["components"][part]
+        SESSION["compare"](held["measured"], previous["measured"], part)
+        if (
+            held["socket"] != previous["socket"]
+            or previous["source_scene_m"]
+            != session["initial"]["observation"]["objects"][part]["body_origin_scene_m"]
+        ):
+            raise ValueError("Assembly disagrees with canonical observations")
         parts[part] = dict(
-            report["assembly"]["components"][part]["measured"],
+            held["measured"],
             support=sorted(["bed_deck", data["support_geom"]]),
         )
     instance = job["id"]
@@ -183,7 +214,7 @@ def main() -> None:
     parser.add_argument("verification", type=Path)
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
-    cert, session = certify(args.verification)
+    cert, session = certify(args.binary, args.verification)
     args.output.mkdir(parents=True, exist_ok=False)
     path = args.output / "certificate.json"
     save(path, cert)
