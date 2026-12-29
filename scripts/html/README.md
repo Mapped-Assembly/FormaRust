@@ -253,6 +253,10 @@ identical receipts and final feedback after native reimport. A separate
 
 ## Ten-carton verification (#124)
 
+The [historical audit](../../docs/physical-baseline.md) covers the separate
+one-carton experiment and its nine virtual bypasses. The [protocol](../../docs/physical-protocol.md)
+records the comparison rules for both experiments.
+
 Run the headless suite from the repository root with the installed MuJoCo
 service and the same Python dependencies as verify_workcell.py. The shared
 fixture imports Playwright, but this command launches no browser.
@@ -274,6 +278,16 @@ least 0.70 N for the 80 g load and zero pusher contact force. The audit also
 checks separation at receipt and at the final sample. Dispatch after the
 dock is virtual. A held reservation records the last committed location.
 Use measured coordinates to reconcile a stranded load.
+
+For the paired fixture, the hashed configuration contains a
+`transfer_contacts` map keyed by factory job. Each entry declares `payload`,
+`payload_geom`, `driver_geom`, `support_geom`, `minimum_support_n` and
+`minimum_dwell_s`. The model author supplies the geometry assignments.
+Rust checks the bound stock ID, named geometries, predicates and dwell before
+motion. Incomplete contact data resets the dwell even if forces are present.
+The headless test tries six invalid edits to the ninth action while keeping
+the task and configuration fixed. Each must fail before a run starts.
+Older fixtures without this contract retain their original completion rules.
 
 | Trial | Intervention | Expected physical receipts |
 | --- | --- | --- |

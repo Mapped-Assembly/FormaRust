@@ -1,0 +1,19 @@
+{
+  "runtime": {
+    "forma_revision": "3585b342e7276a7480e0dcf1219c524800d17112",
+    "native_features": [
+      "mujoco"
+    ],
+    "native_mujoco": "4.1.0",
+    "wasm_mujoco_package": "4.1.0",
+    "native_sha256": "91f60422f73c357fffff5e7027d6d2f7cd4268240eb3cefd1a91c05e03ed5dbf",
+    "wasm_sha256": "8f82d6466f89f0e7c70ae6b6e4e7fa709e9e5d88fc0a1c10071830b45be66b12",
+    "wasm_bindgen": "wasm-bindgen 0.2.108",
+    "node": "v24.24.0"
+  },
+  "rustc": "rustc 1.101.0 (4fe83d837 2026-12-22)",
+  "browser": "Chromium 158.0.8127.0",
+  "native_engine_sha256": "8f3caf5a5bf04563c2052d0200f4ee65c566fc0215381d519def28e5b29a9d60",
+  "wasm_engine_sha256": "b4b59d8129e7435b1f756cbdd58b8b20bb52f79026efbb84866a18dc6483d42b",
+  "report_sha256": "40dd47a1866ebe7d2a8ac9202ec79863ece9944f24a3e692f2bfe4469ab85a36"
+}

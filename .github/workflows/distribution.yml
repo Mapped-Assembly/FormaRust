@@ -12,6 +12,7 @@ on:
       - 'scripts/html/**'
       - 'fixtures/indexing-cell/**'
       - 'fixtures/feedback-transfer/**'
+      - 'fixtures/physical124/**'
       - 'fixtures/factory/**'
       - 'bindings/browser/**'
       - 'crates/**'
@@ -69,6 +70,9 @@ jobs:
           python scripts/html/verify_rolling.py "$RUNNER_TEMP/parity/bin/forma-service" dist/parity/rolling
           python scripts/html/verify_paths.py "$RUNNER_TEMP/parity/bin/forma-service" dist/parity/paths
           python scripts/html/verify_transfer.py "$RUNNER_TEMP/parity" target/debug/examples/html_manifest "$chromium" dist/parity
+          python scripts/html/audit_transfer.py fixtures/physical124/transfer-results.json.gz dist/parity/baseline-cartons.csv
+          diff -u fixtures/physical124/cartons.csv dist/parity/baseline-cartons.csv
+          python scripts/html/audit_transfer.py dist/parity/transfer-results.json dist/parity/transfer-cartons.csv
           python scripts/html/verify_workcell.py "$RUNNER_TEMP/parity" target/debug/examples/html_manifest "$chromium" dist/parity
           python scripts/html/verify.py "$RUNNER_TEMP/parity" target/debug/examples/html_manifest "$chromium" dist/parity
           python -m pip install --no-index --no-deps "$RUNNER_TEMP"/parity/wheels/forma_rust_client-*.whl
@@ -95,6 +99,7 @@ jobs:
             consumer/test-results/installed-workspace/
             dist/parity/results.json
             dist/parity/transfer-results.json
+            dist/parity/*-cartons.csv
             dist/parity/workcell-results.json
             dist/parity/physical/
             dist/parity/pipeline/
