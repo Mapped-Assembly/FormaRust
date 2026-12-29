@@ -19,6 +19,45 @@ the build offline. Set `CHROME_PATH` to use an existing compatible Chromium.
 The workflow uploads `target/portability/matrix.json` and `matrix.md` or a
 `difference.txt` on failure. A mismatch fails the job even if the final states agree.
 
+## Candidate inventory matrix (#114)
+
+Both Rust core portability jobs use the same candidate Studio and scene WASM
+build. Each runner builds its own native CLI and executes the
+[manufacturing and warehouse experiments](portable-factory.md#two-machine-contention-114)
+inside the temporary consumer. The frozen release archives serve only the v1
+checks. To reproduce CI, prepare the dependencies above and the
+[browser build prerequisites](browser-runtime.md#build). Build the shared kit
+once from a clean checkout on Linux.
+
+```bash
+bash scripts/build-studio.sh target/agent-studio.html
+python scripts/portability/inventory_matrix.py target/inventory-kit
+```
+
+Copy the kit directory to the same path on Windows at the same commit.
+Run the following on each platform.
+
+```bash
+python scripts/portability/run.py --inventory-kit target/inventory-kit
+```
+
+The kit manifest pins the revision, byte lengths and hashes. Each experiment
+compares every ordered response, receipt, rejection and subsequent inspection
+against uninterrupted Node execution. The ordered traces are independently
+pinned. Either contender may win the separate race. The runner requires an
+aborted IndexedDB write and successful recovery in each case. Missing evidence
+or divergence fails the report. The platform artifacts include `contention.json`
+and `warehouse.json` alongside the matrix.
+
+The extended report keeps the original 3/49 result in `baseline_matrix`.
+The combined `matrix` covers 70 pairs with three additional candidate columns.
+Only the inventory row adds coverage. The documented CLI and offline Studio
+API count as verified, bringing the total to 5/70. Direct Node access to the
+private WASM binding remains experimental. All seven frozen inventory cells
+remain blocked. `inventory` records the tested payloads, fixture digests,
+race winners and trace hashes. This measures virtual inventory transactions.
+Physical transfer recovery has a [separate gate](live-checkpoints.md#interrupted-physical-transfers).
+
 ## Current advisory bindings
 
 Test the [local advisory entry](browser-runtime.md#local-planning-and-ecoir)
@@ -44,7 +83,7 @@ binding, excluding the harness, HTTP headers and separate MuJoCo payload.
 
 ## How to read the evidence
 
-Each platform reports seven capabilities × seven execution paths. The denominator
+The frozen v1 baseline reports seven capabilities × seven execution paths. The denominator
 includes every cell, including gaps. Only verified local execution counts in the
 numerator. A successful v1 run verifies three local pairs out of 49 for that
 platform. This measures this suite's coverage, not overall ecosystem support.
@@ -57,7 +96,7 @@ platform. This measures this suite's coverage, not overall ecosystem support.
 
 Python in-process editing is unsupported. Blocked includes pairs without a test
 in this suite. The connected workspace, simulated motion, inventory scheduling
-and complete scene archive rows stay blocked here. Keep using the independent
+and complete scene archive rows stay blocked in the frozen baseline. Keep using the independent
 [workspace](https://github.com/Mapped-Assembly/FormaRust/issues/104),
 [machine](https://github.com/Mapped-Assembly/FormaRust/issues/105) and
 [archive](https://github.com/Mapped-Assembly/FormaRust/issues/106) gates.

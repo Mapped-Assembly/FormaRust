@@ -15,6 +15,7 @@ import urllib.request
 from pathlib import Path
 
 from evidence import Record, compare, digest, markdown, matrix, verify
+from inventory_matrix import TRACES, extend, replay
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -64,9 +65,8 @@ def prepare(work: Path, workspace: Path, npm: Path) -> Record:
             or manifest["openforma_release"]["version"] != pins[HOST]["version"]):
         raise ValueError("Unexpected workspace identity")
     for source, local in contents.items():
-        if source.startswith(("runtime/", "bin/", "lib/")):
-            if digest(work / local) != runtime["files"][source]:
-                raise ValueError(f"Workspace manifest mismatch: {source}")
+        if source.startswith(("runtime/", "bin/", "lib/")) and digest(work / local) != runtime["files"][source]:
+            raise ValueError(f"Workspace manifest mismatch: {source}")
     (work / SERVICE).chmod(0o755)
     return {"rustc": manifest["rustc"], "wasm_bindgen": runtime["wasm_bindgen"],
             "service_version": manifest["forma_version"], "protocol": manifest["protocol"]}
@@ -132,9 +132,17 @@ def run(work: Path, workspace: Path, npm: Path, reference: Path) -> Record:
     }
 
 
+def build_binary(args: list[str], name: str) -> Path:
+    """Find the exact executable emitted by this Cargo invocation."""
+    build = subprocess.check_output(["cargo", "build", "--locked", *args, "--message-format=json"], cwd=ROOT)
+    return next(Path(record["executable"]) for record in map(json.loads, build.splitlines())
+                if record.get("executable") and record["target"]["name"] == name)
+
+
 def main() -> None:
     """Build the reference and save either a report or a minimal mismatch description."""
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--inventory-kit", type=Path, help="Also replay current inventory consumers")
     parser.add_argument("--workspace", type=Path)
     parser.add_argument("--npm", type=Path)
     parser.add_argument("--output", type=Path, default=ROOT / "target/portability")
@@ -144,13 +152,10 @@ def main() -> None:
     if bool(args.workspace) != bool(args.npm):
         parser.error("Supply both archives or omit both to download pinned artifacts")
     args.output.mkdir(parents=True, exist_ok=True)
-    for name in ("matrix.json", "matrix.md", "difference.txt"):
+    for name in ("matrix.json", "matrix.md", "difference.txt", *(f"{n}.json" for n in TRACES)):
         (args.output / name).unlink(missing_ok=True)
     try:
-        build = subprocess.check_output(["cargo", "build", "--locked", "-p", "forma-core", "--example",
-                                         "replay_scene", "--message-format=json"], cwd=ROOT)
-        binary = next(Path(record["executable"]) for record in map(json.loads, build.splitlines())
-                      if record.get("executable") and record["target"]["name"] == "replay_scene")
+        binary = build_binary(["-p", "forma-core", "--example", "replay_scene"], "replay_scene")
         with tempfile.TemporaryDirectory() as tmp:
             work = Path(tmp)
             archives = []
@@ -160,6 +165,11 @@ def main() -> None:
                     urllib.request.urlretrieve(BASELINE["artifacts"][key]["url"], source)
                 archives.append(source)
             report = run(work, *archives, binary)
+            if args.inventory_kit:
+                native = build_binary(["-p", "forma-service"], "forma-service")
+                env = {k: v for k, v in os.environ.items() if k not in ("NODE_PATH", "NODE_OPTIONS", "PYTHONPATH")}
+                inventory = replay(args.inventory_kit, work, report["candidate"], native, env, args.output)
+                extend(report, inventory)
         output = (args.output / "matrix.json").resolve()
         report["evidence_url"] = report["evidence_url"] or output.as_uri()
         output.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
