@@ -6,6 +6,9 @@ It starts by validating the initial fit. A successful result covers every active
 pair throughout the declared interpolation. It never commits an edit or advances
 the physics engine.
 
+Use the [clearance inspector](non-penetration-inspection.md) to select the
+limiting surfaces in Studio or open a protected sweep in standalone HTML.
+
 ## Reproduce the plate crossing
 
 The [complete input](../fixtures/non-penetration/rotating-plate.json) turns

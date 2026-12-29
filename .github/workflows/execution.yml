@@ -161,6 +161,31 @@ jobs:
         run: |
           bash scripts/build-studio.sh target/agent-studio.html
           python scripts/portability/studio_sessions.py --studio target/agent-studio.html
+      - name: Inspect swept clearance on two assemblies with the same runtime and viewer
+        env:
+          LD_LIBRARY_PATH: /tmp/forma-mujoco
+        run: |
+          out=target/clearance
+          inputs=target/guarded-replay/inputs
+          node bindings/studio/build-clearance.mjs "$out/inspection.html" \
+            fixtures/non-penetration/rotating-plate.json "$inputs"/pilot-*.json
+          sha256sum target/debug/forma-service bindings/browser/pkg/forma_wasm_bg.wasm \
+            target/agent-studio.html "$out/inspection.html" > "$out/build.sha256"
+          python scripts/aegis363/panel_fixture.py "$out/panel"
+          node scripts/aegis363/check-panel.mjs "$out/panel"
+          python scripts/aegis363/verify_inspector.py target/agent-studio.html \
+            "$out/inspection.html" "$out/panel" "$out/browser" --aegis "$inputs"
+          sha256sum --check "$out/build.sha256"
+          node bindings/studio/build-clearance.mjs "$out/FormaRust-Clearance-Inspector.html" \
+            "$out"/panel/panel{,-clear,-unresolved}.json fixtures/non-penetration/rotating-plate.json \
+            "$inputs"/pilot-*.json "$out"/panel/panel-renamed{,-clear,-unresolved}.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: clearance-inspection
+          path: target/clearance/
+          if-no-files-found: error
+          retention-days: 7
       - name: Compare blocked and recovered delivery forks in installed offline HTML
         env:
           LD_LIBRARY_PATH: /tmp/forma-mujoco
