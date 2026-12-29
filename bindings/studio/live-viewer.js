@@ -119,7 +119,7 @@ function viewport() {
   };
 }
 
-globalThis.openFormaWorld = async (manifest, worlds, embedded, notices) => {
+globalThis.launchLiveWorld = async (manifest, worlds, embedded, notices) => {
   const view=viewport();
   let live, selected=0, inventory, busy=false, lastSnapshot, previousStatus;
   const world=()=>manifest.worlds[selected];

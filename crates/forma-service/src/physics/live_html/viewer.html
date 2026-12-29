@@ -58,7 +58,7 @@ try {
  const worlds=await Promise.all(manifest.worlds.map((w,i)=>unpack('world-'+i,w.source_sha256)));
  const js=bytes=>URL.createObjectURL(new Blob([bytes],{type:'text/javascript'}));
  await import(js(blobs.viewer));
- await globalThis.openFormaWorld(manifest,worlds,{workerUrl:js(blobs.worker),forma:blobs.forma,mujoco:blobs.mujoco},new TextDecoder().decode(blobs.notices));
+ await globalThis.launchLiveWorld(manifest,worlds,{workerUrl:js(blobs.worker),forma:blobs.forma,mujoco:blobs.mujoco},new TextDecoder().decode(blobs.notices));
 } catch(error) {
  byId('notice').textContent=String(error);
  byId('status').textContent='Unavailable';
