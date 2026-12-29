@@ -131,6 +131,14 @@ pub(super) fn validate_docks(
         .ok_or_else(|| error("Missing transfer contacts"))?;
     let pinned = contacts.values().any(|c| c.get("dock").is_some());
     let truck = config.get("truck_dispatch");
+    if let Some(spec) = truck {
+        if spec["lanes"]
+            .as_object()
+            .is_none_or(|lanes| lanes.keys().ne(contacts.keys()))
+        {
+            return Err(error("Expected transfer contacts for every truck lane"));
+        }
+    }
     if !pinned && truck.is_none() {
         // Legacy contact-only models do not prescribe this dock geometry.
         return Ok(());
