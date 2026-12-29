@@ -37,7 +37,7 @@ pub(super) fn armor_mm(fit: &Fit) -> Vec<Vec<f64>> {
 fn replay(fit: &Fit, path: &[Sample], gap: f64, intervals: usize) -> Value {
     let mm = 100. * fit.rig.scale;
     let skin = &fit.rig.skin;
-    // Remap only recorded vertices. The central liner is context, disjoint
+    // Remap only recorded vertices. The protected central liner is disjoint
     // from the complete set of arm-influenced faces used for clearance.
     let mut remap = vec![None; skin.points.len()];
     let mut points = Vec::new();
@@ -78,9 +78,9 @@ impl Evidence {
         let pilot = self.metrics.len() + 1;
         let lower = proofs
             .iter()
-            .flat_map(|p| p.gap_lower_mm)
+            .flat_map(|p| p.gaps())
             .fold(f64::INFINITY, f64::min);
-        let all = || proofs.iter().flat_map(|p| p.work.values());
+        let all = || proofs.iter().flat_map(|p| p.stats());
         times.sort_by(f64::total_cmp);
         let metrics = json!({
             "pilot":pilot,"commands":times.len(),"verified_intervals":proofs.len(),"unresolved":0,
@@ -121,7 +121,7 @@ impl Evidence {
             fs::write(dir.join("gait-replay.json"), &replay).unwrap();
             let trace = json!({
                 "replay_sha256":format!("{:x}", Sha256::digest(&replay)),
-                "version":"aegis363.gait.v1","digests":DIGESTS,"armor_units":NAMES,"skin_unit":17,
+                "version":"aegis363.gait.v1","digests":DIGESTS,"armor_units":NAMES,"skin_unit":17,"liner_unit":18,
                 "gap_order":pairs,"required_gap_mm":GAP,"armor_thickness_mm":1.,
                 "interpolation":"linear pelvis, absolute shortest-arc SLERP, forward kinematics, linear blend skin",
                 "pilots":self.traces

@@ -3,13 +3,13 @@
 This is the **corrected fit** row of [#363](https://github.com/Mapped-Assembly/FormaRust/issues/363).
 The [original](README.md) still fails at rest and at its saved crossing phases.
 Both pilots now pass those same poses and the entire prescribed motion with a
-second cut of the armor. The pilot geometry and motion commands are unchanged.
+fixed recut of the armor. The pilot geometry and motion commands are unchanged.
 See [partial assembly](ASSEMBLY.md) for the cut halves and support handoff.
 
 ## Reproduce
 
 Use stable Rust and Python 3.10 or newer from the workspace root. The full run
-uses the release profile because it checks over 35 billion possible face pairs
+uses the release profile because it checks over 66 billion possible face pairs
 before pruning. The ordinary debug suite covers the saved poses, error bounds,
 frozen arm and between-tick negative controls. Rust core CI runs both.
 
@@ -30,29 +30,37 @@ The browser replays native results and never grants motion approval.
 
 [The fit generator](../../crates/forma-core/tests/aegis363/gait/fit.rs)
 works in bone coordinates, before posing. It uses the [frozen inputs](SHA256SUMS)
-and all 17,528 source armor triangles. It cuts the chest and collar at their
-existing physical split planes and checks the partition area of each source
-face. Both plates stay rigidly attached to their original bone after lock.
-Each fragment appears once. This gives 18,036 triangles per pilot in 17 units.
-The replay and the verifier use the same cut. No extra original plate or
-collision-only proxy is installed.
+and all 17,528 source armor triangles. It splits the spine, chest and collar
+on their original child planes. The partition regression accounts for the
+area of every source face and compares the actual fragments to the locked
+triangles in order. Each fragment appears once. The verifier and replay
+share the same 18,180 triangles across 17 locked units.
 
-All offsets below are physical millimetres. Let d be signed distance along
-local +Z from the child split plane, positive toward the front. Y stays fixed.
+The previous fit from [#381](https://github.com/Mapped-Assembly/FormaRust/pull/381)
+is a negative control. Seven pairs of triangles still cross at rest in that
+version. Both pilots have pelvis–spine, chest–collar and collar–helmet
+intersections. Pilot 01 also has a spine–chest crossing. The test checks
+the actual open edge and face interiors before applying shell thickness.
 
-| Region | Pilot 01 | Pilot 02 |
-| --- | --- | --- |
-| Chest front X factor | 0.60 | 0.52 |
-| Chest rear X factor | 0.90 | 0.72 |
-| Spine X factor | 1.00 | 0.85 |
-| Shoulder radius about the bind upper arm | 0.80 | 0.80 |
-| Forearms, gloves and all other units except collar | Original | Original |
+The new mounts are constant throughout installation and motion. Here x and y
+are bone coordinates in mm and d is the signed depth from the child split
+along local +Z. Bracketed factors give Pilot 01 and Pilot 02 respectively.
 
-For both pilots, front and rear chest Z become 195 + 0.35d and −145 + 0.35d.
-The collar keeps its width with Z = 112 − 0.25Y + 0.4d in front and
-−100 + 0.60Y + 0.4d behind. The open sides leave room for the shoulders.
-The upper arm keeps its axial reach. This is an articulated geometry fixture,
-without a structural analysis of the plates or their attachments.
+| Plate | X | Y | Z |
+| --- | --- | --- | --- |
+| Spine front | [0.90, 0.765]x | 0.28y + 212 | 207 + 0.24d |
+| Spine rear | [1, 0.85]x | 0.70y + 42 | −104 + 0.35d |
+| Chest front | [0.54, 0.468]x | 0.38y + 185 | 213 + 0.35d |
+| Chest rear | [0.90, 0.72]x | 0.95y + 62 | −183 + 0.35d |
+| Collar front | x | 0.32y − 62 | [110, 130] + 0.24d |
+| Collar rear | 0.82x | 0.55y − 30 | −132 + 0.30y + 0.30d |
+
+The front spine plate sits higher to clear the thighs at full squat. This
+leaves a visible gap above the pelvis when standing. The rear plate stays
+lower. The collar fits below the helmet and the outer chest installs last.
+The shoulders retain the earlier 0.80 radial factor about the upper arm and
+the original axial reach. Forearms and gloves are unchanged. This test
+measures clearance. It does not certify protective coverage or strength.
 
 ## Commands and scoring
 
@@ -84,10 +92,13 @@ on either arm and 0.32 rad on the legs. These are command limits.
 The initial pose and every closed time interval require two successful checks.
 Units 8–10, 14–16 and all 9,892 unmasked arm-influenced triangles (group 17,
 including mixed shoulder weights) each face spine 1, chest 2 and collar 3.
-The free material gap must exceed **2 mm**. Armor has 0.5 mm radius on each
-side and skin has zero radius. There are no permitted contacts in these 21
-pairs. Other pairings, the display liner, partial installation, dynamic loads
-and unrestricted user motion are outside this result.
+The [additional 18 rules](../../crates/forma-core/tests/aegis363/gait/neighbors.rs)
+pair the three torso units with each other and with the pelvis, helmet,
+two thighs and 3,316 central liner triangles (group 18). The two disjoint
+skin groups use the same conservative motion envelope. The free material
+gap must exceed **2 mm**. Armor has 0.5 mm radius on each side and skin has
+zero radius. None of these 39 pairs permits contact. Other pairings, dynamic
+loads and unrestricted user motion are outside this result.
 
 Between frames, translate the pelvis linearly, interpolate each absolute
 rotation by shortest-arc SLERP, reconstruct bone origins at fixed bind lengths
@@ -112,28 +123,22 @@ against the envelope.
 If either proof fails, bisect the same joint path and retry both children.
 Failure at depth eight fails the test. Every original tick must be covered
 without gaps. The trace records each accepted interval, motion errors, the 21
-gap bounds in `gap_order` and work by rule. The replay digest binds the
+arm bounds in `gap_order`, the 18 named bounds in `neighbors` and work by rule. The replay digest binds the
 geometry and poses to the trace. The offline builder rejects missing evidence.
 
 ## Reference run
 
 | Pilot | Walk | Sprint | Squat | Whole sequence | Verified intervals | Unresolved |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 01 | ≥12.000 mm | ≥12.000 mm | ≥8.510 mm | ≥8.510 mm | 336 | 0 |
-| 02 | ≥6.486 mm | ≥6.939 mm | ≥7.716 mm | ≥6.486 mm | 349 | 0 |
+| 01 | ≥9.535 mm | ≥12.000 mm | ≥7.479 mm | ≥7.479 mm | 374 | 0 |
+| 02 | ≥11.608 mm | ≥4.899 mm | ≥5.353 mm | ≥4.899 mm | 361 | 0 |
 
-Three native release runs on Linux x86-64 (AMD EPYC 9V74) produced identical
-`gait-trace.json` and `gait-replay.json` bytes. Timing varies with host load.
-The first run reported a 77,028 KiB peak resident set for the test process
-including evidence preparation. Counters below cover accepted M2 intervals.
-Times include mesh generation, both verifiers and any retries per command.
-`gait-metrics.json` records host details and timing separately from decisions.
+Two native release runs on Linux x86-64 produced identical
+`gait-trace.json` and `gait-replay.json` bytes. The first pilot had 460,470
+candidates and 510,732 narrow queries in accepted intervals. The second
+had 537,721 candidates and 640,853 queries. The `gait-metrics.json` file records
+host details and timing, including any retries, separately from decisions.
 
-| Pilot | Candidates | Narrow queries | p95 | Worst |
-| --- | ---: | ---: | ---: | ---: |
-| 01 | 602,920 | 629,398 | 64.42 ms | 443.22 ms |
-| 02 | 743,516 | 832,316 | 40.10 ms | 1,024.08 ms |
-
-The 45 Hz cadence describes the commanded motion. These measurements are
-offline verification costs. The [native/WASM restart controls](../../docs/non-penetration-replay.md)
+The 45 Hz cadence describes the commanded motion. These are offline checks.
+The [native/WASM restart controls](../../docs/non-penetration-replay.md)
 exercise separate guarded inputs.

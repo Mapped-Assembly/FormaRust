@@ -163,16 +163,16 @@ footer { display:grid; gap:14px; background:var(--panel); padding:16px 3.6% 20px
     </div>
   </section>
   <section>
-    <div class="row"><h2>Arm to torso</h2><small class="mint">✓ Verified</small></div>
+    <div class="row"><h2>Torso clearance</h2><small class="mint">✓ Verified</small></div>
     <div>
       <small id="gapLabel">Sequence gap lower bound</small>
       <div class="mint" id="bound"></div>
     </div>
     <div class="row"><span>Required clearance</span><output>2 mm</output></div>
     <div class="row"><span>Full sequence bound</span><output id="overall"></output></div>
-    <div class="row"><span>Protected pairs</span><output>21</output></div>
+    <div class="row"><span>Protected pairs</span><output>39</output></div>
     <div class="row"><span>Verified intervals</span><output id="intervals"></output></div>
-    <p>Both armored arms and all 9,892 arm-influenced skin triangles checked against the chest, collar and spine.</p>
+    <p>Chest, collar and spine checked against each other, arms, helmet, pelvis, thighs and both skin surfaces.</p>
   </section>
   <section>
     <h2>Wrist reach</h2>
@@ -183,7 +183,7 @@ footer { display:grid; gap:14px; background:var(--panel); padding:16px 3.6% 20px
   </section>
   <section>
     <button id="arms" aria-pressed="true">Arm skin overlay</button>
-    <p>Read-only Rust replay. The slate torso liner is visual only. Hiding arm skin leaves the checks unchanged. Drag to orbit and scroll to zoom.</p>
+    <p>Checks include all 9,892 arm skin and 3,316 torso liner triangles, even when hidden. Drag to orbit and scroll to zoom.</p>
   </section>
 </aside>
 </main>
