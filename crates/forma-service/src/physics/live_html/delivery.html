@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob:; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:; connect-src blob:; base-uri 'none'; form-action 'none'">
+<title>Delivery lab · FormaRust</title>
+<style>
+:root{--ink:#102731;--muted:#536b77;--edge:#d3dfe2;--paper:#fff;--teal:#006e64;--mono:ui-monospace,'Cascadia Code',Consolas,monospace}
+*{box-sizing:border-box}body{margin:0;background:#f0f4f5;color:var(--ink);font:14px/1.45 system-ui,sans-serif}
+button,select{border:1px solid var(--edge);border-radius:8px;padding:9px 13px;background:white;font:600 13px/1.35 system-ui;color:inherit;cursor:pointer;min-height:38px}
+button:hover,select:hover{background:#edf4f5}button:disabled{opacity:.5;cursor:default}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #20a8cf;outline-offset:2px}
+[hidden]{display:none!important}svg{vertical-align:middle}h1,h2,p,dl,dd{margin:0}h1{font-size:clamp(23px,2.1vw,32px);line-height:1.16;letter-spacing:-.04em}h2{font-size:18px;letter-spacing:-.025em}
+header,.row,.seg,.transport,.mark,.bar,.title,.views{display:flex;align-items:center;gap:10px}
+header{height:66px;padding:0 22px;background:white;border-bottom:1px solid var(--edge);justify-content:space-between}
+.mark{font-size:20px;letter-spacing:-.045em;font-weight:750;gap:8px}.mark svg{color:var(--teal)}.mark b{font-size:13px;font-weight:500;letter-spacing:0;color:var(--muted);border-left:1px solid var(--edge);padding-left:15px;margin-left:8px}
+.seg{background:#edf2f4;padding:4px;gap:3px;border-radius:10px}.seg button,.views button{background:transparent;border-color:transparent;min-height:32px;padding:6px 12px;color:var(--muted)}
+.seg button[aria-pressed=true]{color:white;background:var(--ink)}.seg button:hover,.views button:hover{color:var(--ink)}
+#live:before,#replay:before{content:"";display:inline-block;height:8px;width:8px;border-radius:50%;background:#0bbf96;margin-right:7px}#replay:before{background:#f6a43d}
+#full{padding:7px 10px}#full svg{width:18px;height:18px}.bar,.title{justify-content:space-between}.mono,.caps,dd,#clock,#indicator{font-family:var(--mono);font-variant-numeric:tabular-nums}.caps{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);font-weight:650}
+main{display:grid;grid-template-columns:minmax(0,1fr) 335px;gap:16px;padding:18px;max-width:1750px;margin:auto}
+.left,.right{min-width:0;display:flex;flex-direction:column;gap:14px}.card{background:var(--paper);border:1px solid var(--edge);border-radius:14px;overflow:hidden}
+.stage{position:relative;min-height:395px;flex:1;background:#e5edf0}.stage canvas{position:absolute;height:100%;width:100%;inset:0;touch-action:none;outline:0}
+.top,.bottom{position:absolute;left:18px;right:18px;pointer-events:none}.top{top:17px}.bottom{bottom:18px;display:flex;align-items:end;justify-content:space-between;gap:6px}
+.tag,.views{border:1px solid #c9d7dc;background:rgba(255,255,255,.9);border-radius:9px}.tag{padding:7px 11px;font:600 11px var(--mono);letter-spacing:.05em;text-transform:uppercase}
+.views{pointer-events:auto;padding:2px;gap:1px}.views button{padding:5px 10px}.views [aria-pressed=true]{background:#dee9ed;color:var(--ink)}
+#indicator{color:var(--teal)}#app[data-mode=replay] #indicator{color:#9b5206}
+#notice{max-width:70%;padding:9px 12px;background:#fffffff2;border-radius:8px;font-size:13px;box-shadow:0 2px 9px #122d3510}
+#app[data-state=error] #notice{color:#993719;max-width:100%}
+#clock{padding:6px 10px;font-size:12px;background:#142c37;color:white;border-radius:7px;white-space:nowrap}
+.transport{padding:12px;gap:8px;flex-wrap:wrap}#play{background:var(--ink);color:white;border-color:var(--ink);min-width:99px}#play::before{content:"";display:inline-block;margin-right:8px;border:5px solid transparent;border-right:0;border-left:8px solid currentColor}#play.running::before{height:11px;border:solid currentColor;border-width:0 3px;width:3px}#play:hover{background:#254450}
+.timeline{flex:1;min-width:80px;position:relative}.line{height:6px;background:#e4ecef;border-radius:8px;overflow:hidden}.line div{height:100%;width:0;background:var(--teal)}
+#seek{display:block;width:100%;margin:0;accent-color:#9b5206}#tickLabel{font:12px var(--mono);white-space:nowrap}
+.side{padding:18px}.intro p{margin-top:9px;color:var(--muted);min-height:41px}.branches{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:15px}
+.branches button{padding:11px 10px;text-align:left;font-size:14px}.branches small{display:block;font-size:12px;color:var(--muted);font-weight:480;margin-top:3px}
+#blocked[aria-pressed=true]{background:#fff1e9;border-color:#ce6539;color:#973d17}#recovered[aria-pressed=true]{background:#e3f6ee;border-color:#238876;color:#065e51}
+.run{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;font:11px var(--mono);color:var(--muted);margin-top:13px}
+.readings{display:grid;grid-template-columns:1fr 1fr;gap:14px 12px;margin-top:13px}
+dt{color:var(--muted);font-size:12px}dd{font-size:19px;letter-spacing:-.04em;margin-top:1px}dd small{font:12px system-ui;letter-spacing:0;color:var(--muted)}
+.graph{padding:15px 18px 12px}.graph canvas{width:100%;height:86px;display:block;margin-top:6px}.graph small{color:var(--muted)}
+.ledger{flex:1;display:flex;flex-direction:column}.ledger .readings{margin-top:10px}.ledger dd{font-size:25px;font-weight:550}
+#receipt{color:var(--muted);font-size:13px;padding:10px 0;flex:1}#match{font-size:11px;color:var(--teal);font-weight:650}#download{width:100%}
+dialog{border:none;border-radius:16px;padding:22px;width:min(650px,94%);max-height:90dvh;color:var(--ink)}dialog::backdrop{background:#0b192b78}
+dialog p{color:var(--muted);margin:12px 0}table{border-collapse:collapse;width:100%;font-size:13px}td,th{border-bottom:1px solid var(--edge);padding:7px 2px;text-align:right}td:first-child,th:first-child{text-align:left}
+pre{background:#ecf2f4;padding:10px;font:11px/1.5 var(--mono);overflow-wrap:anywhere;white-space:pre-wrap}summary{cursor:pointer;font-weight:600;margin:13px 0}
+@media(min-width:851px){main{min-height:calc(100dvh - 66px)}.seg{position:absolute;left:50%;transform:translateX(-50%)}}
+@media(max-width:1100px){main{padding:12px;gap:12px;grid-template-columns:minmax(0,1fr) 304px}.side{padding:14px}.transport{gap:5px}.transport button,.transport select{padding:8px 10px}.mark b{display:none}}
+@media(max-width:850px){header{padding:0 12px;height:57px}.mark{font-size:17px}main{display:flex;flex-direction:column;padding:10px;gap:10px}.left,.right{display:contents}
+.stage{min-height:0;flex:auto;height:clamp(290px,50dvh,510px);order:1}.transport{order:2}.intro{order:3}.telemetry{order:4}.ledger{order:5}.graph{order:6}
+#full{display:none}.row{gap:5px}.seg button{padding:6px 9px}.seg{gap:0}.intro h1{font-size:21px}.intro p{min-height:0;margin-top:4px}.branches{margin-top:10px}.readings{grid-template-columns:repeat(3,1fr)}.ledger .readings{grid-template-columns:1fr 1fr}
+.top,.bottom{left:10px;right:10px}.top{top:10px}.bottom{bottom:10px}.views button{padding:4px 8px}.tag{padding:6px;font-size:10px}#notice{font-size:12px;line-height:1.3;padding:6px 8px}.transport{padding:9px}.transport button,.transport select{min-height:40px}
+}
+@media(max-width:590px){.mark span{display:none}header{gap:4px;padding:0 9px}.stage{height:clamp(280px,42dvh,440px)}.timeline{order:5;flex-basis:55%}#tickLabel{order:6}.transport{justify-content:space-between}#play{min-width:82px}.transport select{padding:6px}.side{padding:13px}.readings{grid-template-columns:1fr 1fr}.seg button{font-size:12px}#evidence{padding:7px 9px}#clock{font-size:11px}.graph .bar{flex-wrap:wrap;gap:3px}#seek{min-height:22px}}
+</style></head>
+<body><div id="app" data-mode="live" data-ready="false" data-branch="blocked" data-state="loading">
+<header>
+<div class="mark" aria-label="FormaRust"><svg width="28" height="30" viewBox="0 0 32 34" fill="none" aria-hidden="true"><path d="M2 8L16 1 30 8 16 15Z" fill="currentColor"/><path d="M2 12L14 18V32L2 25Z" fill="#112d38"/><path d="M18 18L30 12V19L18 25Z" fill="#24ab91"/></svg><span>FormaRust</span><b>Delivery lab</b></div>
+<nav class="seg" aria-label="Data source"><button id="live" aria-pressed="true">Live physics</button><button id="replay" aria-pressed="false">Replay</button></nav>
+<div class="row"><button id="evidence">Evidence</button><button id="full" aria-label="Toggle fullscreen" title="Toggle fullscreen"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 8V2H8 M12 2H18V8 M18 12V18H12 M8 18H2V12"/></svg></button></div>
+</header><main>
+<div class="left">
+<section class="card stage"><canvas id="scene" aria-label="Carton transfer. Drag to orbit and pinch to zoom."></canvas>
+<div class="bar top"><span class="tag" id="indicator">Loading</span><div class="views"><button id="iso" aria-pressed="true">3D</button><button id="top">Top</button><button id="side">Side</button></div></div>
+<div class="bottom"><div id="notice" role="status">Verifying the embedded workcell…</div><span id="clock">0.000 s</span></div></section>
+<section class="card transport" aria-label="Time controls">
+<button id="play" disabled>Run</button><button id="step" disabled>Step</button><button id="reset" disabled>Reset</button>
+<div class="timeline"><div id="track" class="line"><div id="fill"></div></div><input id="seek" type="range" min="0" step="1" value="0" aria-label="Seek recorded frames" hidden></div>
+<span id="tickLabel">Tick —</span><select id="speed" aria-label="Playback speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>
+</section>
+<section class="card graph"><div class="bar"><strong>Carton position</strong><small id="target"></small></div><canvas id="plot" aria-label="Measured carton X and delivery window in millimeters"></canvas></section>
+</div>
+<aside class="right">
+<section class="card side intro"><h1>Gate clearance</h1><p id="prompt">Choose a branch and run the same carton through the gate.</p>
+<div class="branches"><button id="blocked" aria-pressed="true">A · Blocked<small>Gate down</small></button><button id="recovered" aria-pressed="false">B · Recovered<small>Gate lifted</small></button></div>
+<div class="run"><span id="parent"></span><span id="identity"></span></div></section>
+<section class="card side telemetry"><div class="bar"><h2>Measurements</h2><span class="caps">MuJoCo</span></div>
+<dl class="readings">
+<div><dt>Carton X</dt><dd><span id="position">—</span> <small>mm</small></dd></div>
+<div><dt>Gate force</dt><dd><span id="force">—</span> <small>N</small></dd></div>
+<div><dt>Peak gate force</dt><dd><span id="peakGate">—</span> <small>N</small></dd></div>
+<div><dt>Peak push force</dt><dd><span id="peakPush">—</span> <small>N</small></dd></div>
+<div><dt>Bed support</dt><dd><span id="support">—</span> <small>N</small></dd></div>
+<div><dt>Stable samples</dt><dd id="stable">—</dd></div>
+</dl></section>
+<section class="card side ledger"><div class="bar"><h2>Inventory</h2><span id="match"></span></div>
+<dl class="readings"><div><dt>Reserved</dt><dd id="reserved">—</dd></div><div><dt>Dispatched</dt><dd id="credit">—</dd></div></dl>
+<p id="receipt"></p><button id="download" disabled>Save checkpoint</button></section>
+</aside></main></div>
+<dialog id="details"><div class="title"><h2>Native comparison</h2><button id="close">Close</button></div>
+<p id="about"></p><table><thead><tr><th>Measured outcome</th><th>Blocked</th><th>Recovered</th></tr></thead><tbody id="compare"></tbody></table>
+<p id="limits"></p><details><summary>Run identities and receipts</summary><pre id="proof"></pre></details>
+<div class="row"><button id="json">Manifest</button><button id="license">Notices</button></div></dialog>
+<!--payloads-->
+<script type="module">
+const el=id=>document.getElementById(id);
+const decode=id=>Uint8Array.from(atob(el(id).textContent),c=>c.charCodeAt(0));
+const hash=async data=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),n=>n.toString(16).padStart(2,'0')).join('');
+const unpack=async(id,expected,compressed=false)=>{
+ const bytes=decode(id);
+ if(await hash(bytes)!==expected)throw Error('Invalid '+id+' digest. Re-export with the original kit.');
+ return compressed?new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()):bytes;
+};
+try{
+ const manifest=JSON.parse(new TextDecoder().decode(decode('manifest')));
+ const kit=name=>unpack(name,manifest.runtime.hashes[name],true);
+ const url=URL.createObjectURL(new Blob([await kit('viewer')],{type:'text/javascript'}));
+ await import(url);URL.revokeObjectURL(url);
+ await globalThis.launchDelivery(manifest,{unpack,kit,hash});
+}catch(e){el('app').dataset.state='error';el('notice').textContent='Cannot open experiment. '+e.message;}
+</script></body></html>

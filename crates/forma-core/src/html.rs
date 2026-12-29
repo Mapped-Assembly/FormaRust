@@ -178,25 +178,7 @@ pub fn export_live_html(
             "Expected one checkpoint, optional variant, or sequence with variant and tail".into(),
         );
     }
-    if runtime["schema"] != "forma.live-kit/1"
-        || runtime["mujoco"] != "4.1.0"
-        || runtime["version"] != env!("CARGO_PKG_VERSION")
-        || runtime["revision"].as_str().is_none_or(str::is_empty)
-    {
-        return Err("runtime.json: install a matching FormaRust live kit with MuJoCo 4.1.0".into());
-    }
-    let mut assets = String::new();
-    for name in ["viewer", "worker", "forma", "mujoco", "notices"] {
-        let bytes = kit
-            .get(name)
-            .ok_or_else(|| format!("Missing runtime.{name}"))?;
-        if runtime["hashes"][name] != format!("{:x}", Sha256::digest(bytes)) {
-            return Err(format!(
-                "runtime.{name}: digest mismatch, reinstall the live kit"
-            ));
-        }
-        embed(&mut assets, name, bytes);
-    }
+    let mut assets = embedded_kit(runtime, kit, "forma.live-kit/1")?;
     let mut worlds = Vec::new();
     let mut lots = std::collections::BTreeSet::new();
     let mut transfers = std::collections::BTreeSet::new();
@@ -234,7 +216,36 @@ pub fn export_live_html(
     Ok((html, manifest))
 }
 
-fn embed(assets: &mut String, id: &str, bytes: &[u8]) {
+/// Check the trusted install kit before embedding any executable bytes.
+pub fn embedded_kit(
+    runtime: &Value,
+    kit: &BTreeMap<String, Vec<u8>>,
+    schema: &str,
+) -> Result<String, String> {
+    if runtime["schema"] != schema
+        || runtime["mujoco"] != "4.1.0"
+        || runtime["version"] != env!("CARGO_PKG_VERSION")
+        || runtime["revision"].as_str().is_none_or(str::is_empty)
+    {
+        return Err("runtime.json: install a matching FormaRust live kit with MuJoCo 4.1.0".into());
+    }
+    let mut assets = String::new();
+    for name in ["viewer", "worker", "forma", "mujoco", "notices"] {
+        let bytes = kit
+            .get(name)
+            .ok_or_else(|| format!("Missing runtime.{name}"))?;
+        if runtime["hashes"][name] != format!("{:x}", Sha256::digest(bytes)) {
+            return Err(format!(
+                "runtime.{name}: digest mismatch, reinstall the live kit"
+            ));
+        }
+        embed(&mut assets, name, bytes);
+    }
+    Ok(assets)
+}
+
+/// Encode binary input as inert base64 under a host-owned element ID.
+pub fn embed(assets: &mut String, id: &str, bytes: &[u8]) {
     use base64::{engine::general_purpose::STANDARD, Engine};
     assets.push_str(&format!(
         "<script type=\"application/octet-stream\" id=\"{id}\">{}</script>\n",

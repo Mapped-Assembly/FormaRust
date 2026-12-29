@@ -426,3 +426,92 @@ archives for interrupted strokes, pre-commit recovery, lost acknowledgements
 and a corrective stroke. The test also transplants a delivery journal into a
 stranded checkpoint, refreshes the file hashes and checks that both hosts
 reject it while Studio retains the open world.
+
+### Compare two delivery forks offline
+
+Open `FormaRust-Delivery.html` from disk in a recent Chromium browser with
+networking off. Choose **A · Blocked** and press **Run**, then repeat with
+**B · Recovered**. **Evidence** shows both native references and marks each
+branch only after the live worker has matched it. Expand the run identities
+to inspect the starting inventory, fork lineage, goals and terminal receipt.
+Drag to orbit, zoom, or use the three camera presets.
+
+Both runs start at tick 977 after the first obstruction and withdrawal.
+The same 50 g carton is reserved in each independent history. It slides in
+X and Z under gravity. The pusher moves through 20, 143 and 20 mm in both
+trials. Only the gate lift changes. With the spring gate down, the carton
+reaches the target under load and then slides back out of the window.
+Raising the gate 80 mm lets the carton settle after release.
+
+| Gate | Final tick | Carton X | Peak gate contact | Reserved | Dispatched |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Down | 2385 | −820.721 mm | 2.699 N | 1 | 0 |
+| Raised | 2786 | −749.983 mm | 0 N | 0 | 1 |
+
+The graph shows the X projection of the target. The transfer rule checks
+the 3D distance within 20 mm of (−750, 0, 0) mm, prior driver contact,
+release, complete contact observations, support of at least 0.2 N and ten
+consecutive stable samples. The blocked result is `UNCONFIRMED`. Retrying a
+successful reconciliation returns the same dispatch receipt. The two
+simulation histories do not share an inventory or control real equipment.
+
+- **Live physics** loads the selected fork into a dedicated worker running
+  the Rust runtime and MuJoCo 4.1.0 WASM. **Step** integrates one 2 ms
+  tick. Playback speed changes batching. Switching forks or pressing
+  **Reset** discards the active worker and restores the selected fork paused.
+  **Save checkpoint** unlocks only after the result, full per-tick trace
+  digest and final archive digest agree with native. Save before switching.
+- **Replay** stops the worker. **Frame** and the seek bar inspect native
+  samples every five ticks (10 ms), plus the exact terminal tick. Seeking
+  creates no motion commands, inventory writes, new proof or checkpoints.
+  If the browser cannot start the live worker, select Replay explicitly.
+
+#### Reproduce the delivery build
+
+In the `delivery-branches` artifact of the shared execution workflow,
+`delivery-branches/` contains the HTML, inputs, native and browser saves,
+screenshots and `report.json`. The sibling `delivery-kit/` contains the
+versioned browser runtime and notices. From the extracted artifact root,
+use an installed MuJoCo-enabled service with its matching shared library.
+The output must be a new file.
+
+```sh
+forma-service live html --delivery \
+  delivery-branches/parent.forma.zip delivery-branches/blocked.forma.zip \
+  delivery-branches/recovered.forma.zip delivery-branches/plan.json \
+  delivery-kit delivery.html > delivery-manifest.json
+cmp delivery.html delivery-branches/FormaRust-Delivery.html
+```
+
+For a fresh fixture on Linux, follow the toolchain and MuJoCo environment
+setup in [the shared execution workflow](../.github/workflows/execution.yml).
+Install Python Playwright with Chromium for the acceptance harness.
+Use a fresh output directory for each invocation.
+
+```sh
+cargo build --locked -p forma-service --features mujoco
+bash scripts/build-studio.sh target/agent-studio.html
+node bindings/studio/build-live.mjs target/delivery-kit --delivery
+python scripts/html/verify_delivery_branches.py \
+  target/debug/forma-service target/delivery-kit target/delivery-branches
+```
+
+Python prepares the example and tests the installed command. Export from
+existing inputs and offline use require no Python, network or server. The
+delivery profile accepts two distinct unadvanced direct forks, one pending
+physical transfer, a controlled gate and three two-axis goals per branch.
+Use body-local boxes, spheres or cylinders with direct colors. It supports
+up to 32 bodies, 256 geoms and 10,000 additional solver ticks per branch.
+The HTML needs Web Crypto, gzip decompression and local blob scripts. Live
+mode also needs a worker and WASM. Use a trusted kit and HTML file. Embedded
+digests identify bytes and detect corruption, without authenticating the
+publisher.
+
+The harness exports twice in isolated directories with identical inputs and
+requires identical HTML bytes. Generating new forks intentionally assigns
+new run IDs. It independently executes each goal and reconciliation through
+the CLI, compares browser checkpoint bytes and inspections, and opens the
+file offline on desktop and touch-sized Chromium. The solver trace covers
+tick, carton X, linear speed, pusher and gate contacts, bed support and stable
+sample count on **every** integrated tick. The report includes file size,
+browser version and cold startup measurements.

@@ -9,6 +9,7 @@ mod motion;
 mod stock;
 pub mod stream;
 mod transfer;
+pub use transfer::trial::DeliveryTrial;
 mod transfer_contacts;
 mod truck;
 use crate::Error;

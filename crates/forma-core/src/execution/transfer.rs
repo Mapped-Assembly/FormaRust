@@ -1,5 +1,6 @@
 //! A pinned, one-shipment workcell. Derive the decision from accepted solver
 //! samples, including during reconstruction. The caller never supplies a verdict.
+pub(super) mod trial;
 use super::{fail, observed, Feedback, Interactive};
 use crate::{factory::inventory::Live, identifier, observation::contact_key, Error};
 use serde::{Deserialize, Serialize};
