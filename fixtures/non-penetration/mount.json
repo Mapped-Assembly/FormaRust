@@ -1,0 +1,198 @@
+{
+  "schema_version": "0.3.0",
+  "id": "mount-check",
+  "revision": 0,
+  "coordinates": {
+    "units": "m",
+    "up_axis": "Y",
+    "handedness": "right"
+  },
+  "room_width_depth_height_m": [
+    1,
+    1,
+    1
+  ],
+  "assets": [
+    {
+      "id": "stock",
+      "source_digest": "sha256:196388d9cf74c9995d329fcedb6fe4b62bda0308ca38645dc7b2d9966dcf58f9",
+      "dimensions_xyz_m": [
+        0.01,
+        0.01,
+        0.001
+      ]
+    }
+  ],
+  "instances": [
+    {
+      "id": "base",
+      "name": "Base",
+      "asset_id": "stock",
+      "visible": true,
+      "transform": {
+        "translation_m": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation_xyz_deg": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    {
+      "id": "plate",
+      "name": "Plate",
+      "asset_id": "stock",
+      "visible": true,
+      "transform": {
+        "translation_m": [
+          0.0,
+          0.0,
+          0.003
+        ],
+        "rotation_xyz_deg": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      }
+    }
+  ],
+  "regions": [],
+  "non_penetration": {
+    "phase": "free",
+    "phases": [
+      "free",
+      "locked",
+      "removed"
+    ],
+    "surfaces": [
+      {
+        "id": "base-shell",
+        "instance_id": "base",
+        "asset_id": "stock",
+        "source_digest": "sha256:196388d9cf74c9995d329fcedb6fe4b62bda0308ca38645dc7b2d9966dcf58f9",
+        "units": "mm",
+        "frame": "instance_y_up",
+        "local_frame": {
+          "translation_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation_xyz_deg": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "geometry": {
+          "kind": "shell",
+          "thickness_mm": 1.0
+        },
+        "features": [
+          {
+            "id": "seat",
+            "triangles": [
+              [
+                [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                [
+                  10.0,
+                  0.0,
+                  0.0
+                ],
+                [
+                  0.0,
+                  10.0,
+                  0.0
+                ]
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "id": "plate-shell",
+        "instance_id": "plate",
+        "asset_id": "stock",
+        "source_digest": "sha256:196388d9cf74c9995d329fcedb6fe4b62bda0308ca38645dc7b2d9966dcf58f9",
+        "units": "mm",
+        "frame": "instance_y_up",
+        "local_frame": {
+          "translation_m": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation_xyz_deg": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "geometry": {
+          "kind": "shell",
+          "thickness_mm": 1.0
+        },
+        "features": [
+          {
+            "id": "pad",
+            "triangles": [
+              [
+                [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                [
+                  10.0,
+                  0.0,
+                  0.0
+                ],
+                [
+                  0.0,
+                  10.0,
+                  0.0
+                ]
+              ]
+            ]
+          }
+        ]
+      }
+    ],
+    "rules": [
+      {
+        "id": "mount",
+        "a": {
+          "surface_id": "base-shell",
+          "revision": "sha256:6bf825fe51b52490560fbc998ffc26b12219cb9ae1c607c5b62fce0a2228a6e2"
+        },
+        "b": {
+          "surface_id": "plate-shell",
+          "revision": "sha256:ef7ba62dd7d088a7fed3a749919c59031e6f0223362a42c3f86742ef883fc8d8"
+        },
+        "required_gap_mm": 2.0,
+        "active_phases": [
+          "free",
+          "locked"
+        ],
+        "motion_model": "rigid",
+        "response": "block",
+        "contacts": [
+          {
+            "a_feature": "seat",
+            "b_feature": "pad",
+            "phase": "locked"
+          }
+        ]
+      }
+    ]
+  }
+}

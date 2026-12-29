@@ -9,10 +9,12 @@ when adding a corrected fit.
 ## Run from the repository root
 
 ```sh
-cargo test --locked -p forma-core --test aegis363 --test trajectory
+cargo test --locked -p forma-core --test aegis363 --test trajectory --test non_penetration
 ```
 
-The **Rust core** workflow runs both targets in a named step on pushes and
+The [M1 static fit tests](../../docs/non-penetration.md) run the frozen geometry
+through the shared Rust scene validator. The **Rust core** workflow runs all
+three targets in a named step on pushes and
 pull requests before the full workspace suite. Download the `aegis363`
 artifact within seven days to inspect `index.html` and `trace.json`.
 The tests run without the original HTML, a browser, a GPU or a physics engine.

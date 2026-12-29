@@ -28,17 +28,22 @@ impl Scene {
         let mut current = Some(entity_id);
         let mut result = point;
         while let Some(id) = current {
-            let (pose, parent) = if let Some(item) = self.instances.iter().find(|i| i.id == id) {
-                (&item.transform, item.parent_id.as_deref())
-            } else if let Some(region) = self.regions.iter().find(|r| r.id == id) {
-                (&region.transform, region.parent_id.as_deref())
-            } else {
-                return Err(Error::new("REFERENCE", id, "Unknown frame entity"));
-            };
+            let (pose, parent) = self.frame_step(id)?;
             result = transform_point(pose, result)?;
             current = parent;
         }
         Ok(result)
+    }
+
+    // Shared with mesh compilation, which resolves each chain once per surface.
+    pub(crate) fn frame_step(&self, id: &str) -> Result<(&Transform, Option<&str>), Error> {
+        if let Some(item) = self.instances.iter().find(|i| i.id == id) {
+            Ok((&item.transform, item.parent_id.as_deref()))
+        } else if let Some(region) = self.regions.iter().find(|r| r.id == id) {
+            Ok((&region.transform, region.parent_id.as_deref()))
+        } else {
+            Err(Error::new("REFERENCE", id, "Unknown frame entity"))
+        }
     }
 
     /// Four rectangle corners in scene coordinates, preserving local XZ winding.
@@ -62,7 +67,7 @@ impl Scene {
     }
 }
 
-fn transform_point(pose: &Transform, point: [f64; 3]) -> Result<[f64; 3], Error> {
+pub(crate) fn transform_point(pose: &Transform, point: [f64; 3]) -> Result<[f64; 3], Error> {
     // Three.js intrinsic XYZ equals Rx * Ry * Rz; column-vector application is Z, Y, X.
     let [x, y, z] = pose
         .rotation_xyz_deg

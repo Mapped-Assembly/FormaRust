@@ -43,6 +43,16 @@ pub enum Operation {
         /// Existing binding identity.
         dependency_id: String,
     },
+    /// Install or rebind the complete policy as one checked edit.
+    SetNonPenetration {
+        /// Explicit surface revisions, conditions and current phase.
+        policy: crate::non_penetration::Policy,
+    },
+    /// Enter a declared phase only if the current fit satisfies its rules.
+    SetNonPenetrationPhase {
+        /// Declared phase identity.
+        phase: String,
+    },
     /// Commit authored display tracks without changing machine or layout state.
     SetAnimation {
         /// OI timeline with instance or component keys.
@@ -101,7 +111,7 @@ pub struct Capabilities {
     /// Command/snapshot contract version.
     pub schema_version: &'static str,
     /// Exact supported operation names.
-    pub operations: [&'static str; 10],
+    pub operations: [&'static str; 12],
     /// Supported region coordinate frames.
     pub region_frames: [&'static str; 2],
     /// Whether this session has an earlier edit.
@@ -184,6 +194,7 @@ impl Editor {
                 "Publication must advance this scene exactly once",
             ));
         }
+        crate::non_penetration::check_publication(&self.scene, &scene)?;
         let mut next = Self::new(scene)?;
         next.receipts = self.receipts.clone();
         Ok(next)
@@ -214,6 +225,8 @@ impl Editor {
                 "set_dependency",
                 "set_dependencies",
                 "remove_dependency",
+                "set_non_penetration",
+                "set_non_penetration_phase",
             ],
             region_frames: ["scene", "parent"],
             can_undo: !self.past.is_empty(),
@@ -277,8 +290,23 @@ impl Editor {
         let mut candidate = self.scene.clone();
         match &command.action {
             Operation::SetAnimation { animation } => candidate.animation = Some(animation.clone()),
+            Operation::SetNonPenetration { policy } => {
+                candidate.schema_version = "0.3.0".into();
+                candidate.non_penetration = Some(policy.clone());
+            }
+            Operation::SetNonPenetrationPhase { phase } => {
+                let policy = candidate.non_penetration.as_mut().ok_or_else(|| {
+                    Error::new(
+                        "NON_PENETRATION_BINDING",
+                        "non_penetration",
+                        "No policy installed",
+                    )
+                })?;
+                policy.phase.clone_from(phase);
+            }
             Operation::ReplaceOi { document } => {
-                if !candidate.regions.is_empty()
+                if candidate.non_penetration.is_some()
+                    || !candidate.regions.is_empty()
                     || !candidate.dependencies.is_empty()
                     || candidate
                         .instances
@@ -390,7 +418,9 @@ impl Editor {
         candidate.validate_world_frames()?;
         // Only document boundaries need a geometry archive in undo history.
         let document = match &command.action {
-            Operation::ReplaceOi { .. } => true,
+            Operation::ReplaceOi { .. }
+            | Operation::SetNonPenetration { .. }
+            | Operation::SetNonPenetrationPhase { .. } => true,
             Operation::Undo {} => self.past.last().is_some_and(|l| l.document.is_some()),
             Operation::Redo {} => self.future.last().is_some_and(|l| l.document.is_some()),
             _ => false,

@@ -264,10 +264,25 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         );
         return Ok(());
     }
+    if args.as_slice() == ["surface-revision"] {
+        let surface: forma_core::non_penetration::Surface =
+            serde_json::from_reader(io::stdin().lock())?;
+        println!("{}", surface.revision());
+        return Ok(());
+    }
+    if args.as_slice() == ["check-fit"] {
+        let scene: forma_core::Scene = serde_json::from_reader(io::stdin().lock())?;
+        let report = scene
+            .compile_non_penetration()
+            .map_err(|e| serde_json::to_string(&e).expect("serializable diagnostic"))?
+            .ok_or("Scene has no non_penetration policy")?;
+        println!("{}", serde_json::to_string_pretty(&report)?);
+        return Ok(());
+    }
     let valid = matches!(args.as_slice(), [mode, _] if mode == "import-oi")
         || matches!(args.as_slice(), [mode] if mode == "validate");
     if !valid {
-        return Err("Usage: forma-service serve [--port 0] [--allow-origin http://localhost:5173] | import-oi <scene-id> | validate | inventory <directory> | schedule <directory> | factory | audit-lifecycle | plan-production | eco-evaluate | package export/import (see docs/native-scene-packages.md) | execute or stream <package.json> <task.json> | navigate <configuration.json> <request.json> | rolling new or resume <package.json> <tasks.json> <directory>".into());
+        return Err("Usage: forma-service serve [--port 0] [--allow-origin http://localhost:5173] | import-oi <scene-id> | validate | check-fit | surface-revision | inventory <directory> | schedule <directory> | factory | audit-lifecycle | plan-production | eco-evaluate | package export/import (see docs/native-scene-packages.md) | execute or stream <package.json> <task.json> | navigate <configuration.json> <request.json> | rolling new or resume <package.json> <tasks.json> <directory>".into());
     }
     let mut input = String::new();
     io::stdin().read_to_string(&mut input)?;

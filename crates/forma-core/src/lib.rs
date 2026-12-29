@@ -16,6 +16,7 @@ pub mod ik;
 pub mod jobs;
 pub mod lifecycle;
 pub mod navigation;
+pub mod non_penetration;
 pub mod observation;
 pub mod oi;
 pub mod physics;
@@ -211,6 +212,13 @@ pub struct Scene {
     /// Declared selections, attachments and runtime bindings.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub dependencies: Vec<dependencies::Dependency>,
+    /// Optional protected surfaces and static fit requirements.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "non_penetration::present"
+    )]
+    pub non_penetration: Option<non_penetration::Policy>,
     /// Committed authored display timeline, independent of physical execution.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub animation: Option<serde_json::Value>,
@@ -251,6 +259,20 @@ impl Scene {
     }
     /// Validate identities, references, dimensions, frames and the parent graph.
     pub fn validate(&self) -> Result<(), Error> {
+        self.compile_non_penetration().map(|_| ())
+    }
+
+    /// Bind declared surfaces at the current pose and check the active phase.
+    /// Returns None only for scenes without a policy. No path is certified.
+    pub fn compile_non_penetration(&self) -> Result<Option<non_penetration::FitReport>, Error> {
+        self.validate_structure()?;
+        self.non_penetration
+            .as_ref()
+            .map(|policy| policy.compile(self))
+            .transpose()
+    }
+
+    fn validate_structure(&self) -> Result<(), Error> {
         #[cfg(test)]
         SCENE_VALIDATIONS.with(|calls| calls.set(calls.get() + 1));
         if self.schema_version != SCHEMA_VERSION
@@ -264,12 +286,14 @@ impl Scene {
             ));
         }
         if self.schema_version != "0.3.0"
-            && (!self.dependencies.is_empty() || self.assets.iter().any(|a| a.semantics.is_some()))
+            && (self.non_penetration.is_some()
+                || !self.dependencies.is_empty()
+                || self.assets.iter().any(|a| a.semantics.is_some()))
         {
             return Err(Error::new(
                 "SCHEMA",
                 "schema_version",
-                "Semantic dependencies require snapshot 0.3.0",
+                "Semantic dependencies and non_penetration require snapshot 0.3.0",
             ));
         }
         identifier(&self.id, "id")?;

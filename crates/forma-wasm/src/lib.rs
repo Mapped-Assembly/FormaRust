@@ -541,6 +541,14 @@ impl Runtime {
     }
 }
 
+/// Pin one explicitly authored physical surface for use in a scene rule.
+#[wasm_bindgen]
+pub fn surface_revision(input: &str) -> Result<String, JsValue> {
+    let surface: forma_core::non_penetration::Surface =
+        serde_json::from_str(input).map_err(js_error)?;
+    Ok(surface.revision())
+}
+
 /// Browser binding of the existing authoritative scene editor, not a second editor.
 #[wasm_bindgen]
 pub struct Scene {
@@ -557,10 +565,19 @@ impl Scene {
         } else {
             forma_core::Scene::reopen(document, id)
         }
-        .map_err(js_error)?;
+        .map_err(core_error)?;
         Ok(Self {
-            editor: forma_core::edit::Editor::new(scene).map_err(js_error)?,
+            editor: forma_core::edit::Editor::new(scene).map_err(core_error)?,
         })
+    }
+    /// Read current static fit evidence or JSON null for an unguarded scene.
+    pub fn non_penetration_report(&self) -> Result<String, JsValue> {
+        let fit = self
+            .editor
+            .scene()
+            .compile_non_penetration()
+            .map_err(core_error)?;
+        serde_json::to_string(&fit).map_err(js_error)
     }
     /// Read a serialized immutable snapshot.
     pub fn snapshot(&self) -> String {

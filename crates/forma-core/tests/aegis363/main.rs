@@ -1,8 +1,9 @@
-//! #363 M0: regression oracles only. Never issue a motion approval for Aegis.
+//! #363 M0 regression oracles and M1 static fit checks. Never issue a motion approval for Aegis.
 mod controls;
 mod fixture;
 mod geometry;
 mod pose;
+mod rules;
 mod sweep;
 
 use fixture::{inputs, Case, Rig, ARMS, TORSO};

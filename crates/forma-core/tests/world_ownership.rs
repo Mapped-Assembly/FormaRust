@@ -36,6 +36,7 @@ fn pair() -> Scene {
         regions: vec![],
         dependencies: vec![],
         animation: None,
+        non_penetration: None,
         source_oi: None,
     };
     for (id, x) in [("west", -1.), ("east", 1.)] {
