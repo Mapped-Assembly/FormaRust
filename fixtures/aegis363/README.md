@@ -12,9 +12,11 @@ when adding a corrected fit.
 cargo test --locked -p forma-core --test aegis363 --test trajectory
 ```
 
-The existing workspace test job discovers this integration target. No private
-HTML, network service, browser, GPU or physics engine is needed. For a trace and
-a standalone viewer, run the following commands with Python 3.10+ available.
+The **Rust core** workflow runs both targets in a named step on pushes and
+pull requests before the full workspace suite. Download the `aegis363`
+artifact within seven days to inspect `index.html` and `trace.json`.
+The tests run without the original HTML, a browser, a GPU or a physics engine.
+To build the same trace and viewer locally, use Python 3.10+.
 
 ```sh
 AEGIS363_OUT="$PWD/target/aegis363" cargo test --locked -p forma-core --test aegis363 -- --nocapture
