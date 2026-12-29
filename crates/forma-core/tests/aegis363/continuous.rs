@@ -15,20 +15,36 @@ use serde_json::{from_value, json, Value};
 use sha2::{Digest, Sha256};
 
 fn pair(meshes: [&[Tri]; 2], poses: [Transform; 2], geometry: Value) -> Scene {
+    named_pair(["arm", "plate"], meshes, poses, geometry)
+}
+
+pub(super) fn mesh_asset(name: &str, triangles: &[Tri]) -> forma_core::AssetReference {
+    let hash = Sha256::digest(serde_json::to_vec(triangles).unwrap());
+    let size = [0, 1, 2].map(|axis| {
+        let values = triangles.iter().flatten().map(|p| p[axis]);
+        (values.clone().fold(f64::NEG_INFINITY, f64::max) - values.fold(f64::INFINITY, f64::min))
+            / 1000.
+    });
+    from_value(
+        json!({"id":name,"source_digest":format!("sha256:{hash:x}"),"dimensions_xyz_m":size}),
+    )
+    .unwrap()
+}
+
+pub(super) fn named_pair(
+    names: [&str; 2],
+    meshes: [&[Tri]; 2],
+    poses: [Transform; 2],
+    geometry: Value,
+) -> Scene {
     let mut assets = vec![];
     let mut instances = vec![];
     let surfaces = [0, 1].map(|i| {
-        let name = ["arm", "plate"][i];
+        let name = names[i];
         let triangles = meshes[i];
-        let hash = Sha256::digest(serde_json::to_vec(triangles).unwrap());
-        let source = format!("sha256:{hash:x}");
-        let size = [0, 1, 2].map(|axis| {
-            let values = triangles.iter().flatten().map(|p| p[axis]);
-            (values.clone().fold(f64::NEG_INFINITY, f64::max)
-                - values.fold(f64::INFINITY, f64::min))
-                / 1000.
-        });
-        assets.push(json!({"id":name, "source_digest":source, "dimensions_xyz_m":size}));
+        let asset = mesh_asset(name, triangles);
+        let source = asset.source_digest.clone();
+        assets.push(asset);
         instances.push(json!({"id":name, "asset_id":name, "name":name,
             "transform":poses[i], "visible":true}));
         from_value::<Surface>(json!({
@@ -51,7 +67,7 @@ fn pair(meshes: [&[Tri]; 2], poses: [Transform; 2], geometry: Value) -> Scene {
     }).to_string()).unwrap()
 }
 
-fn request(scene: &Scene, id: &str, end: Transform) -> SweepRequest {
+pub(super) fn request(scene: &Scene, id: &str, end: Transform) -> SweepRequest {
     from_value(
         json!({"scene_revision":scene.revision, "interpolation":"linear_xyz",
         "frames":[{"id":id,"end":end}]}),

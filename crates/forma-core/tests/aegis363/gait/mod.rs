@@ -1,4 +1,5 @@
 //! Acceptance 01, corrected fit. Every segment needs two positive proofs.
+mod assembly;
 mod evidence;
 mod fit;
 mod independent;
@@ -115,27 +116,32 @@ fn corrected_both_pilots() {
     for (pilot, rig) in inputs().rigs.iter().enumerate() {
         let fit = Fit::new(rig, pilot);
         let path = sequence(&rig.joints, pilot);
-        let mut a = Endpoint::new(path[0].t, path[0].bones, &fit);
-        // Require an explicit static fit before accepting any command.
-        verify(&a, &a, [0.; 18]).expect("initial fit");
-        let mut proofs = Vec::new();
-        let mut times = Vec::new();
-        for sample in &path[1..] {
-            let start = Instant::now();
-            let b = Endpoint::new(sample.t, sample.bones, &fit);
-            certify(&fit, &a, &b, 0, &mut proofs);
-            times.push(start.elapsed().as_secs_f64() * 1000.);
-            a = b;
-        }
-        score(&rig.joints, pilot, &path);
-        assert_eq!(proofs[0].interval_s[0], 0.);
-        assert_eq!(proofs.last().unwrap().interval_s[1], a.t);
-        assert!(proofs
-            .windows(2)
-            .all(|w| w[0].interval_s[1] == w[1].interval_s[0]));
+        let (proofs, times) = verify_path(&fit, pilot, &path);
         evidence.record(&fit, &path, &proofs, times);
     }
     evidence.save();
+}
+
+fn verify_path(fit: &Fit, pilot: usize, path: &[sequence::Sample]) -> (Vec<Proof>, Vec<f64>) {
+    let mut a = Endpoint::new(path[0].t, path[0].bones, fit);
+    // Require an explicit static fit before accepting any command.
+    verify(&a, &a, [0.; 18]).expect("initial fit");
+    let mut proofs = Vec::new();
+    let mut times = Vec::new();
+    for sample in &path[1..] {
+        let start = Instant::now();
+        let b = Endpoint::new(sample.t, sample.bones, fit);
+        certify(fit, &a, &b, 0, &mut proofs);
+        times.push(start.elapsed().as_secs_f64() * 1000.);
+        a = b;
+    }
+    score(&fit.rig.joints, pilot, path);
+    assert_eq!(proofs[0].interval_s[0], 0.);
+    assert_eq!(proofs.last().unwrap().interval_s[1], a.t);
+    assert!(proofs
+        .windows(2)
+        .all(|w| w[0].interval_s[1] == w[1].interval_s[0]));
+    (proofs, times)
 }
 
 #[test]

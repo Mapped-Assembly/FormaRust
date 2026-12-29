@@ -4,6 +4,7 @@ This is the **corrected fit** row of [#363](https://github.com/Mapped-Assembly/F
 The [original](README.md) still fails at rest and at its saved crossing phases.
 Both pilots now pass those same poses and the entire prescribed motion with a
 second cut of the armor. The pilot geometry and motion commands are unchanged.
+See [partial assembly](ASSEMBLY.md) for the cut halves and support handoff.
 
 ## Reproduce
 

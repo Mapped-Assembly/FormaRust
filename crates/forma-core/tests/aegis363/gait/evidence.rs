@@ -20,6 +20,20 @@ pub(super) struct Evidence {
     metrics: Vec<Value>,
 }
 
+pub(super) fn armor_mm(fit: &Fit) -> Vec<Vec<f64>> {
+    let mm = 100. * fit.rig.scale;
+    fit.armor
+        .iter()
+        .map(|group| {
+            group
+                .iter()
+                .flatten()
+                .flat_map(|&p: &V| scaled(p, mm))
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
 fn replay(fit: &Fit, path: &[Sample], gap: f64, intervals: usize) -> Value {
     let mm = 100. * fit.rig.scale;
     let skin = &fit.rig.skin;
@@ -39,35 +53,8 @@ fn replay(fit: &Fit, path: &[Sample], gap: f64, intervals: usize) -> Value {
         })
     };
     let indices: Vec<_> = fit.skin.iter().flatten().map(&mut remap_vertex).collect();
-    let mut protected = vec![false; skin.faces.len()];
-    for (i, _) in fit.rig.arm_skin() {
-        protected[i] = true;
-    }
-    let torso: Vec<_> = skin
-        .faces
-        .iter()
-        .enumerate()
-        .filter(|(i, f)| {
-            !protected[*i]
-                && f.iter().any(|&v| {
-                    (4 * v..4 * v + 4)
-                        .any(|k| skin.weights[k] > 0. && (1..=3).contains(&skin.bones[k]))
-                })
-        })
-        .flat_map(|(_, f)| f)
-        .map(remap_vertex)
-        .collect();
-    let armor: Vec<_> = fit
-        .armor
-        .iter()
-        .map(|group| {
-            group
-                .iter()
-                .flatten()
-                .flat_map(|&p: &V| scaled(p, mm))
-                .collect::<Vec<_>>()
-        })
-        .collect();
+    let torso: Vec<_> = fit.rig.liner().flatten().map(remap_vertex).collect();
+    let armor = armor_mm(fit);
     let frames: Vec<_> = path
         .iter()
         .map(|s| {

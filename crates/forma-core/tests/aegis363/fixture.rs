@@ -95,6 +95,25 @@ impl Rig {
                 })
             })
     }
+    /// Central torso triangles excluding the independently protected arm rings.
+    pub fn liner(&self) -> impl Iterator<Item = &[usize; 3]> {
+        let skin = &self.skin;
+        let mut protected = vec![false; skin.faces.len()];
+        for (i, _) in self.arm_skin() {
+            protected[i] = true;
+        }
+        skin.faces
+            .iter()
+            .enumerate()
+            .filter(move |(i, f)| {
+                !protected[*i]
+                    && f.iter().any(|&v| {
+                        (4 * v..4 * v + 4)
+                            .any(|k| skin.weights[k] > 0. && (1..=3).contains(&skin.bones[k]))
+                    })
+            })
+            .map(|(_, f)| f)
+    }
     pub fn mesh(&self, frames: &[Frame; 17]) -> [Vec<Face>; 18] {
         let mut groups: [Vec<Face>; 18] = std::array::from_fn(|_| Vec::new());
         for s in &self.surfaces {

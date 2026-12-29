@@ -119,6 +119,28 @@ fn oblique(points: &[Point; 18], pad: f64, mut lower: f64) -> f64 {
     lower
 }
 
+/// Additional rigid pairs in the assembly cell, including the obstacle.
+pub(super) fn rigid_gap(
+    a: [&[Triangle]; 2],
+    b: [&[Triangle]; 2],
+    radii: f64,
+) -> Result<f64, String> {
+    for pair in [a, b] {
+        if pair[0].is_empty()
+            || pair[0].len() != pair[1].len()
+            || pair
+                .into_iter()
+                .flatten()
+                .flatten()
+                .flatten()
+                .any(|x| !(-1e6..=1e6).contains(x))
+        {
+            return Err("invalid rigid shell endpoints".into());
+        }
+    }
+    Tree::new(a[0], a[1]).gap(1, &Tree::new(b[0], b[1]), 1, radii + 1e-7)
+}
+
 /// Guaranteed material gaps in arm-major order, then spine, chest, collar.
 pub(super) fn verify(a: &Groups, b: &Groups, errors: &[f64; 18]) -> Result<[f64; 21], String> {
     let ids = [8, 9, 10, 14, 15, 16, 17, 1, 2, 3];
