@@ -17,15 +17,19 @@ jobs:
             /evidence/embodied-manipulation/traces/final--gantry-final-native.json.gz
             /evidence/embodied-p5.3/input-index.json
             /evidence/embodied-p5.3-v3/raw/experiments/fixtures/hold-2n/
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Audit the demonstration catalog and its coverage rules
+        run: |
+          python scripts/catalog/verify.py
+          python -m unittest discover -s scripts/catalog
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
       - name: Install pinned native engine and WASM toolchain
         run: |
           pip install mujoco==4.1.0
@@ -188,6 +192,19 @@ jobs:
           retention-days: 7
       - name: Check long source clocks across handoffs, pauses and speed changes
         run: node scripts/portability/replay-clock.mjs
+      - name: Compare native, renderer-free WASM and live Three.js workcell results
+        env:
+          LD_LIBRARY_PATH: /tmp/forma-mujoco
+        run: |
+          python scripts/portability/verify_projects.py target/debug/forma-service target/live-kit target/projects
+          cat target/projects/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: renderer-independence
+          path: target/projects/
+          if-no-files-found: error
+          retention-days: 7
       - name: Compare blocked and recovered delivery forks in installed offline HTML
         env:
           LD_LIBRARY_PATH: /tmp/forma-mujoco

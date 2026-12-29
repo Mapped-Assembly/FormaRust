@@ -1,0 +1,144 @@
+{
+  "frame": {
+    "model_frame": "model",
+    "rotation": [
+      [
+        1,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        1
+      ],
+      [
+        0,
+        -1,
+        0
+      ]
+    ],
+    "scene_frame": "scene",
+    "translation_m": [
+      0,
+      0,
+      0
+    ]
+  },
+  "identity": {
+    "configuration_sha256": "dbf2508cfc161de2ab8f7e49a1b2760f63d613644a0b32e654fddce420fd7284",
+    "epoch": "boot-slide-0",
+    "runtime_revision": 0,
+    "scene_revision": 4
+  },
+  "scene": {
+    "assets": [
+      {
+        "dimensions_xyz_m": [
+          0.16,
+          0.04,
+          0.08
+        ],
+        "filesystem_version": 1,
+        "id": "slide",
+        "manifest_path": "assets/slide/v1/manifest.json",
+        "source_digest": "b8a7e24e95497806eafbe1b4a897b70ecf6e57f4bfca8c770091e1f075304006"
+      }
+    ],
+    "coordinates": {
+      "handedness": "right",
+      "units": "m",
+      "up_axis": "Y"
+    },
+    "dependencies": [
+      {
+        "entity_id": "west",
+        "id": "guard-west",
+        "instance_id": "west",
+        "kind": "runtime",
+        "runtime_owner": {
+          "epoch": "boot-slide-0",
+          "machine_id": "west"
+        }
+      },
+      {
+        "entity_id": "east",
+        "id": "guard-east",
+        "instance_id": "east",
+        "kind": "runtime",
+        "runtime_owner": {
+          "epoch": "boot-slide-0",
+          "machine_id": "east"
+        }
+      }
+    ],
+    "id": "shipping-yard",
+    "instances": [
+      {
+        "asset_id": "slide",
+        "asset_version": 1,
+        "id": "west",
+        "name": "west",
+        "transform": {
+          "rotation_xyz_deg": [
+            0,
+            0,
+            0
+          ],
+          "translation_m": [
+            -1,
+            0,
+            0
+          ]
+        },
+        "visible": true
+      },
+      {
+        "asset_id": "slide",
+        "asset_version": 1,
+        "id": "east",
+        "name": "east",
+        "transform": {
+          "rotation_xyz_deg": [
+            0,
+            0,
+            0
+          ],
+          "translation_m": [
+            -1,
+            0,
+            -0.15
+          ]
+        },
+        "visible": true
+      }
+    ],
+    "regions": [],
+    "revision": 4,
+    "room_width_depth_height_m": [
+      8,
+      6,
+      3
+    ],
+    "schema_version": "0.3.0"
+  },
+  "scope": {
+    "agent_instances": [
+      "west",
+      "east"
+    ],
+    "axes": [
+      "axis-west"
+    ],
+    "bodies": {
+      "east": "link-east",
+      "west": "link-west"
+    },
+    "control": {
+      "instance_id": "west",
+      "run_id": "boot-slide-0-run",
+      "world_id": "workshop"
+    },
+    "geoms": []
+  }
+}

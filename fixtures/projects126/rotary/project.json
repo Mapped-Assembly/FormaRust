@@ -1,0 +1,13 @@
+{
+  "schema_id": "forma.workcell-project/1",
+  "configuration_sha256": "3eb7495addc0084ba62323ce4037a788d0651205fa209cac846174b00744b755",
+  "instance": "pivot-a",
+  "position": 72,
+  "unit": "degree",
+  "requires": [
+    "physics.interactive",
+    "factory"
+  ],
+  "shifts": {"pivot-a": [[0, 450], [450, 1501]]},
+  "acceptance": "settled_motion"
+}

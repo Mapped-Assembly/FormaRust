@@ -10,6 +10,7 @@ on:
       - 'crates/forma-core/src/workbench/solid_asset.rs'
       - 'tests/test_native_authoring.py'
       - 'fixtures/cad175/cases.json'
+      - 'fixtures/projects126/**'
       - 'scripts/package_demo.py'
       - 'scripts/build-browser.sh'
       - 'scripts/portability/**'
@@ -139,7 +140,7 @@ jobs:
         run: python scripts/installed-distribution-test.py dist/forma-workspace-${{ matrix.platform }}.tar.gz --html-output dist/html
       - name: Summarize native and offline WASM measurements
         if: runner.os == 'Linux'
-        run: cat dist/html/summary.md >> "$GITHUB_STEP_SUMMARY"
+        run: cat dist/html/summary.md dist/html/projects/summary.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: offline-html-${{ matrix.platform }}

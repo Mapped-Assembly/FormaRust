@@ -1,0 +1,158 @@
+"""Run one installed project with and without the Three.js viewer, fully offline."""
+
+from __future__ import annotations
+
+import base64
+import gzip
+import hashlib
+import json
+import re
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from typing import Any
+
+from playwright.sync_api import Browser, Page, expect
+from viewer_controls import orbit
+
+
+def _blank_host(html: Path, seed: Path, destination: Path) -> dict[str, Any] | None:
+    """Copy only inert worker inputs into a document with no viewer or canvas."""
+    data = html.read_bytes()
+
+    def payload(name: str) -> bytes:
+        """Decode a single base64 field from the shipped HTML."""
+        tag = f'id="{name}">'.encode()
+        assert data.count(tag) == 1, name
+        start = data.index(tag) + len(tag)
+        return base64.b64decode(
+            data[start : data.index(b"</script>", start)], validate=True
+        )
+
+    manifest = json.loads(payload("manifest"))
+    (world,) = manifest["worlds"]
+    assert world["tick"] == 0 and world["goal"]["status"] == "accepted"
+    pins = {
+        name: manifest["runtime"]["hashes"][name]
+        for name in ("worker", "forma", "mujoco")
+    }
+    pins["world-0"] = world["source_sha256"]
+    with destination.open("xb") as page:
+        page.write(b"<!doctype html><title>Worker</title>")
+        for name, digest in pins.items():
+            raw = payload(name)
+            assert hashlib.sha256(raw).hexdigest() == digest, name
+            if name == "world-0":
+                assert raw == seed.read_bytes()
+            if name == "worker":
+                # Fail if the renderer gets bundled into the worker itself.
+                worker = gzip.decompress(raw)
+                assert b"__THREE__" not in worker and b"WebGLRenderer" not in worker
+            page.write(f'<script type="application/octet-stream" id="{name}">'.encode())
+            page.write(base64.b64encode(raw))
+            page.write(b"</script>")
+    return world.get("transfer")
+
+
+def _rendered(page: Page, html: Path, transfer: bool, dest: Path) -> None:
+    """Use the public controls and require real WebGL draws after orbit and resume."""
+    page.goto(html.resolve().as_uri())
+    expect(page.locator("#status")).to_have_text("Paused", timeout=30000)
+    expect(page.locator("#scene")).to_have_attribute(
+        "data-engine", re.compile("three.js r[0-9]+")
+    )
+    before = page.evaluate("projectProbe.draws")
+    orbit(page, touch=False)
+    expect(page.locator("#tick")).to_have_text("0")
+    after = page.evaluate("projectProbe.draws")
+    assert after > before > 0
+    page.click("#resume")
+    expect(page.locator("#status")).to_have_text("Stopped", timeout=45000)
+    assert page.evaluate("projectProbe.draws") > after
+    if transfer:
+        page.click("#resolve")
+        expect(page.locator("#notice")).to_have_text(
+            re.compile(r"^(Transfer reconciled|UNCONFIRMED)")
+        )
+    with page.expect_download() as download:
+        page.click("#save")
+    download.value.save_as(dest)
+
+
+def compare_hosts(
+    browser: Browser, html: Path, seed: Path, work: Path, transfer: bool
+) -> dict[str, Any]:
+    """Compare independent solver results, command streams, feedback and full ZIPs."""
+    errors: list[str] = []
+    evidence = []
+    for rendered in (False, True):
+        page = browser.new_page(offline=True, viewport={"width": 960, "height": 700})
+        try:
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.on("websocket", lambda ws: errors.append(ws.url))
+            page.on(
+                "request",
+                lambda r: (
+                    errors.append(r.url)
+                    if r.url.startswith(("http:", "https:"))
+                    else None
+                ),
+            )
+            page.add_init_script(path=Path(__file__).with_name("project-hosts.js"))
+            if rendered:
+                _rendered(page, html, transfer, work / "three.zip")
+            else:
+                with TemporaryDirectory() as temp:
+                    blank = Path(temp) / "worker.html"
+                    spec = _blank_host(html, seed, blank)
+                    assert bool(spec) == transfer
+                    page.goto(blank.as_uri())
+                    with page.expect_worker() as pending:
+                        page.evaluate("openWithoutView()")
+                    pending.value.evaluate("""() => {
+                        OffscreenCanvas.prototype.getContext = () => {
+                            postMessage({error:'Headless worker requested a canvas'});
+                            throw Error('Headless worker requested a canvas');
+                        };
+                    }""")
+                    result = page.evaluate("args => runWithoutView(args)", spec)
+                (work / "headless.zip").write_bytes(bytes(result))
+                assert page.evaluate(
+                    "!window.__THREE__ && !document.querySelector('canvas')"
+                )
+            assert not errors, errors
+            probe = page.evaluate(
+                "async () => ({...projectProbe, loaded: await projectProbe.loaded})"
+            )
+            assert (
+                "error" not in probe
+                and probe["loaded"][0] == hashlib.sha256(seed.read_bytes()).hexdigest()
+            )
+            assert probe["initial"]["tick"] == 0 and probe["initial"]["frozen"]
+            assert (
+                probe["initial"]["status"] == "running" and probe["final"]["tick"] > 0
+            )
+            evidence.append(probe)
+        finally:
+            page.close()
+    bare, three = evidence
+    assert bare["contexts"] == 0 and three["contexts"] > 0
+    assert bare["draws"] == 0 and three["draws"] > 0
+    for field in ("loaded", "commands", "initial", "final"):
+        assert bare[field] == three[field], f"Renderer changed {field}"
+    saved = (work / "three.zip").read_bytes()
+    assert saved == (work / "headless.zip").read_bytes(), (
+        "Renderer changed checkpoint bytes"
+    )
+    return {
+        "webgl_draws": {"three": three["draws"], "headless": bare["draws"]},
+        "headless_context_requests": bare["contexts"],
+        "final_feedback": three["final"]["feedback"],
+        "external_requests": [],
+        "exact_commands": True,
+        "exact_feedback": True,
+        "tick": three["final"]["tick"],
+        "seed_sha256": three["loaded"][0],
+        "forma_wasm_sha256": three["loaded"][1],
+        "mujoco_wasm_sha256": three["loaded"][2],
+        "checkpoint_sha256": hashlib.sha256(saved).hexdigest(),
+    }

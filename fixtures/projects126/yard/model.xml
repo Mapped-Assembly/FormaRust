@@ -1,0 +1,62 @@
+<mujoco>
+  <option timestep="0.002" />
+  <worldbody>
+    <body name="link-west" pos="-1 0 0">
+      <joint name="axis-west" type="slide" axis="1 0 0" range="0 0.2" />
+      <geom type="box" size=".08 .04 .02" mass="1" rgba="0.10 0.40 0.59 1" />
+      <geom type="box" pos="0.074 0 0.002" size="0.006 0.043 0.028" rgba=".14 .76 .64 1" mass="0" contype="0" conaffinity="0" />
+      <geom type="box" pos="0 0 0.021" size="0.045 0.012 0.002" rgba="0.095 0.16 0.23 1" mass="0" contype="0" conaffinity="0" />
+    </body>
+    <body name="link-east" pos="-1 0.15 0">
+      <joint name="axis-east" type="slide" axis="1 0 0" range="0 0.2" />
+      <geom type="box" size=".08 .04 .02" mass="1" rgba="0.10 0.40 0.59 1" />
+      <geom type="box" pos="0.074 0 0.002" size="0.006 0.043 0.028" rgba=".14 .76 .64 1" mass="0" contype="0" conaffinity="0" />
+      <geom type="box" pos="0 0 0.021" size="0.045 0.012 0.002" rgba="0.095 0.16 0.23 1" mass="0" contype="0" conaffinity="0" />
+    </body>
+    <body name="bed" pos="-.85 0 -.035">
+      <geom name="base" type="box" size=".30 .07 .01" friction=".03 .001 .001" rgba="0.48 0.62 0.71 1" />
+      <geom type="box" pos="-0.18 0 -0.02" size="0.14 0.052 0.025" rgba="0.095 0.16 0.23 1" mass="0" contype="0" conaffinity="0" />
+      <geom type="box" pos="-0.11 -0.047 0.011" size="0.19 0.002 0.002" rgba="1 0.58 0.09 1" mass="0" contype="0" conaffinity="0" />
+      <geom type="box" pos="-0.11 0.047 0.011" size="0.19 0.002 0.002" rgba="1 0.58 0.09 1" mass="0" contype="0" conaffinity="0" />
+      <geom type="box" pos="-0.18 0.15 -0.02" size="0.14 0.052 0.025" rgba="0.095 0.16 0.23 1" mass="0" contype="0" conaffinity="0" />
+      <geom type="box" pos="-0.11 0.103 0.011" size="0.19 0.002 0.002" rgba="1 0.58 0.09 1" mass="0" contype="0" conaffinity="0" />
+      <geom type="box" pos="-0.11 0.197 0.011" size="0.19 0.002 0.002" rgba="1 0.58 0.09 1" mass="0" contype="0" conaffinity="0" />
+      <geom type="box" pos="0 0.02 -0.053" size="0.34 0.265 0.025" rgba="0.095 0.16 0.23 1" mass="0" contype="0" conaffinity="0" />
+      <geom type="box" pos="0 0.02 -0.024" size="0.333 0.258 0.006" rgba="0.48 0.62 0.71 1" mass="0" contype="0" conaffinity="0" />
+      <geom type="box" pos="0.1 0 0.009" size="0.028 0.034 0.0006" rgba=".14 .76 .64 1" mass="0" contype="0" conaffinity="0" />
+      <geom type="box" pos="-0.19 -0.164 0.026" size="0.097 0.042 0.042" rgba="0.10 0.40 0.59 1" mass="0" contype="0" conaffinity="0" />
+      <geom type="box" pos="-0.28700000000000003 -0.164 0.025" size="0.002 0.043 0.043" rgba="0.095 0.16 0.23 1" mass="0" contype="0" conaffinity="0" />
+      <geom type="box" pos="-0.093 -0.164 0.025" size="0.002 0.043 0.043" rgba="0.095 0.16 0.23 1" mass="0" contype="0" conaffinity="0" />
+      <geom type="box" pos="0.05 -0.164 0.026" size="0.097 0.042 0.042" rgba=".90 .17 .11 1" mass="0" contype="0" conaffinity="0" />
+      <geom type="box" pos="-0.047 -0.164 0.025" size="0.002 0.043 0.043" rgba="0.095 0.16 0.23 1" mass="0" contype="0" conaffinity="0" />
+      <geom type="box" pos="0.14700000000000002 -0.164 0.025" size="0.002 0.043 0.043" rgba="0.095 0.16 0.23 1" mass="0" contype="0" conaffinity="0" />
+      <geom type="box" pos="0.208 0.16 0.026" size="0.097 0.042 0.042" rgba="0.10 0.40 0.59 1" mass="0" contype="0" conaffinity="0" />
+      <geom type="box" pos="0.11099999999999999 0.16 0.025" size="0.002 0.043 0.043" rgba="0.095 0.16 0.23 1" mass="0" contype="0" conaffinity="0" />
+      <geom type="box" pos="0.305 0.16 0.025" size="0.002 0.043 0.043" rgba="0.095 0.16 0.23 1" mass="0" contype="0" conaffinity="0" />
+      <geom type="box" pos="0.208 0.049 0.026" size="0.097 0.042 0.042" rgba="1 0.58 0.09 1" mass="0" contype="0" conaffinity="0" />
+      <geom type="box" pos="0.11099999999999999 0.049 0.025" size="0.002 0.043 0.043" rgba="0.095 0.16 0.23 1" mass="0" contype="0" conaffinity="0" />
+      <geom type="box" pos="0.305 0.049 0.025" size="0.002 0.043 0.043" rgba="0.095 0.16 0.23 1" mass="0" contype="0" conaffinity="0" />
+      <geom type="box" pos="-0.29 -0.215 0.005" size="0.013 0.013 0.024" rgba="1 0.58 0.09 1" mass="0" contype="0" conaffinity="0" />
+      <geom type="box" pos="-0.29 -0.215 0.012" size="0.014 0.014 0.004" rgba="0.095 0.16 0.23 1" mass="0" contype="0" conaffinity="0" />
+      <geom type="box" pos="-0.29 0.24 0.005" size="0.013 0.013 0.024" rgba="1 0.58 0.09 1" mass="0" contype="0" conaffinity="0" />
+      <geom type="box" pos="-0.29 0.24 0.012" size="0.014 0.014 0.004" rgba="0.095 0.16 0.23 1" mass="0" contype="0" conaffinity="0" />
+      <geom type="box" pos="0.31 -0.215 0.005" size="0.013 0.013 0.024" rgba="1 0.58 0.09 1" mass="0" contype="0" conaffinity="0" />
+      <geom type="box" pos="0.31 -0.215 0.012" size="0.014 0.014 0.004" rgba="0.095 0.16 0.23 1" mass="0" contype="0" conaffinity="0" />
+      <geom type="box" pos="0.31 0.24 0.005" size="0.013 0.013 0.024" rgba="1 0.58 0.09 1" mass="0" contype="0" conaffinity="0" />
+      <geom type="box" pos="0.31 0.24 0.012" size="0.014 0.014 0.004" rgba="0.095 0.16 0.23 1" mass="0" contype="0" conaffinity="0" />
+      <geom name="stop" type="box" pos=".098 -.10 .04" size=".01 .045 .03" rgba=".90 .17 .11 1" />
+    </body>
+    <body name="carton" pos="-.865 0 0">
+      <joint name="travel" type="slide" axis="1 0 0" damping=".2" />
+      <joint name="settle" type="slide" axis="0 0 1" />
+      <geom name="load" type="box" size=".02 .02 .025" mass=".05" friction=".03 .001 .001" rgba="1 0.58 0.09 1" />
+      <geom type="box" pos="-0.013 0 0" size="0.0015 0.0204 0.0254" rgba="0.095 0.16 0.23 1" mass="0" contype="0" conaffinity="0" />
+      <geom type="box" pos="0.013 0 0" size="0.0015 0.0204 0.0254" rgba="0.095 0.16 0.23 1" mass="0" contype="0" conaffinity="0" />
+      <geom type="box" pos="0 -0.0203 0.006" size="0.008 0.0004 0.006" rgba=".84 .91 .94 1" mass="0" contype="0" conaffinity="0" />
+    </body>
+  </worldbody>
+  <actuator>
+    <position name="servo-west" joint="axis-west" kp="1000" kv="40" />
+    <position name="servo-east" joint="axis-east" kp="1000" kv="40" />
+  </actuator>
+</mujoco>

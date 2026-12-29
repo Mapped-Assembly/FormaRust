@@ -1,0 +1,84 @@
+{
+  "actions": [
+    {
+      "action_id": "drive-pivot-a",
+      "completion": {
+        "conditions": [],
+        "dwell_s": 0.1,
+        "positions": true,
+        "source": "simulated",
+        "timeout_s": 3,
+        "tolerance": 0.1
+      },
+      "handler": "move",
+      "parameter_axes": {
+        "position": "axis-pivot-a"
+      },
+      "parameters": {
+        "position": {
+          "maximum": 90,
+          "minimum": 0
+        }
+      },
+      "rates": {
+        "axis-pivot-a": 100
+      },
+      "targets": {},
+      "tool_parameters": []
+    },
+    {
+      "action_id": "drive-pivot-b",
+      "completion": {
+        "conditions": [],
+        "dwell_s": 0.1,
+        "positions": true,
+        "source": "simulated",
+        "timeout_s": 3,
+        "tolerance": 0.1
+      },
+      "handler": "move",
+      "parameter_axes": {
+        "position": "axis-pivot-b"
+      },
+      "parameters": {
+        "position": {
+          "maximum": 90,
+          "minimum": 0
+        }
+      },
+      "rates": {
+        "axis-pivot-b": 100
+      },
+      "targets": {},
+      "tool_parameters": []
+    }
+  ],
+  "adapter": {
+    "configuration_sha256": "3eb7495addc0084ba62323ce4037a788d0651205fa209cac846174b00744b755"
+  },
+  "definition": {
+    "axes": [
+      {
+        "axis_id": "axis-pivot-a",
+        "label": "pivot-a",
+        "max_rate": 100,
+        "maximum": 90,
+        "minimum": 0,
+        "neutral": 0,
+        "unit": "degree"
+      },
+      {
+        "axis_id": "axis-pivot-b",
+        "label": "pivot-b",
+        "max_rate": 100,
+        "maximum": 90,
+        "minimum": 0,
+        "neutral": 0,
+        "unit": "degree"
+      }
+    ],
+    "machine_id": "hinge-cell"
+  },
+  "format": "forma.machine-package",
+  "version": 1
+}

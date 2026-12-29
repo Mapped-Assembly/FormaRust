@@ -1,5 +1,7 @@
 # What the first transfer line proved
 
+The [demo catalog](demo-catalog.md) extends this baseline across the #126 migration.
+
 [Issue #124](https://github.com/Mapped-Assembly/FormaRust/issues/124) asks
 whether ten dispatches mean ten cartons physically arrived. In the original
 recovery case, **one carton moved in MuJoCo and nine bypassed the shuttle**.

@@ -72,7 +72,7 @@ pub(super) fn export(args: &[String]) -> Result<(), Box<dyn Error>> {
 
 type Kit = (Value, BTreeMap<String, Vec<u8>>);
 
-fn read_kit(kit: &str) -> Result<Kit, Box<dyn Error>> {
+pub(super) fn read_kit(kit: &str) -> Result<Kit, Box<dyn Error>> {
     let kit = Path::new(kit);
     let metadata = read(&kit.join("runtime.json"), 65536).map_err(|_| {
         "runtime.json: missing or oversized metadata. Reinstall the pinned runtime kit."
