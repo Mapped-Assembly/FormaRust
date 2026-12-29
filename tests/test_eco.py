@@ -39,9 +39,9 @@ class EcoTests(unittest.TestCase):
         """Stop the owned service process."""
         _stop_service(cls)
 
-    def test_cli_http_identical_for_both_models_without_scene_mutation(self) -> None:
+    def test_cli_http_identical_for_all_models_without_scene_mutation(self) -> None:
         """Both transports call the same Rust core and leave the scene untouched."""
-        for name in ('water.json', 'tracer.json'):
+        for name in ('water.json', 'tracer.json', 'retention.json'):
             document = read(name)
             scene = read('scene.json') if document['scene'] else None
             before = self.a.snapshot(scene['id']) if scene else None
@@ -53,7 +53,39 @@ class EcoTests(unittest.TestCase):
             self.assertEqual(result, self.b.evaluate_eco(document))
             if scene:
                 self.assertEqual(self.a.snapshot(scene['id']), before)
-        self.assertEqual(self.a.capabilities()['eco']['schema_id'], 'forma.eco/1')
+        capabilities = self.a.capabilities()['eco']
+        self.assertEqual(capabilities['schema_id'], 'forma.eco/1')
+        self.assertEqual(capabilities['models'], ['water_budget', 'conservative_tracer', 'moisture_retention'])
+
+    def test_retention_verifier_recomputes_both_arms_from_trusted_inputs(self) -> None:
+        """Reject fabricated success, a missing row, a changed measurement and a substituted input."""
+        doc = read('retention.json')
+        request = {'document': doc, 'scene': read('scene.json')}
+        result = self.a.evaluate_eco(doc)
+
+        def verify(claim: dict[str, Any]) -> subprocess.CompletedProcess[str]:
+            """Use the CLI verifier with an independently supplied request."""
+            return subprocess.run([str(BINARY), 'eco-verify'], capture_output=True, text=True,
+                                  input=json.dumps({'request': request, 'result': claim}), timeout=30)
+
+        good = verify(result)
+        self.assertEqual(good.returncode, 0, good.stderr)
+        self.assertEqual(json.loads(good.stdout), {'verified': True, 'study_id': doc['id']})
+        for change in ('status', 'missing', 'measurement', 'input'):
+            altered = copy.deepcopy(result)
+            rows = altered['scenarios'][0]['daily']
+            if change == 'status':
+                self.assertEqual(altered['scenarios'][-1]['summary']['status'], 'failed')
+                altered['scenarios'][-1]['summary']['status'] = 'passed'
+            elif change == 'missing':
+                rows.pop(3)
+            elif change == 'measurement':
+                rows[2]['covered']['drainage_l'] += 1
+            else:
+                altered['input']['model']['parameters']['required_gain_l'] = 0
+            rejection = verify(altered)
+            self.assertNotEqual(rejection.returncode, 0)
+            self.assertIn('ECO_MISMATCH', rejection.stderr)
 
     def test_invalid_document_returns_structured_error(self) -> None:
         """A schema or reference failure never yields partial results."""

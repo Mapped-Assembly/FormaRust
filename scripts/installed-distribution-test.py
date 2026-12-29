@@ -1,5 +1,6 @@
 """Exercise automatic component acquisition and MCP from a fresh installed CLI."""
 from __future__ import annotations
+import argparse
 import hashlib
 import json
 import os
@@ -36,7 +37,11 @@ def rpc(process: subprocess.Popen[str], method: str, params: dict[str, Any] | No
 
 def main() -> None:
     """Install without a source checkout, download/cache the archive, and use its agent adapter."""
-    archive=Path(sys.argv[1]).resolve()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("archive", type=Path)
+    parser.add_argument("--reference-output", type=Path, help="Fresh Linux reference evidence directory")
+    args = parser.parse_args()
+    archive = args.archive.resolve()
     with tempfile.TemporaryDirectory() as directory:
         root=Path(directory);wheels=root/'wheels';wheels.mkdir()
         with tarfile.open(archive) as package:
@@ -122,14 +127,14 @@ def main() -> None:
             eco=bundle/'fixtures/eco'
             scene=json.loads((eco/'scene.json').read_text())
             post('/v1/scenes',{'format':'native','document':scene})
-            for name in ('water.json','tracer.json'):
+            for name in ('water.json','tracer.json','retention.json'):
                 document=json.loads((eco/name).read_text())
                 native_env={**env};native_env.pop('LD_LIBRARY_PATH',None)
                 result=subprocess.run([str(bundle/('bin/forma-service.exe' if os.name=='nt' else 'bin/forma-service')),'eco-evaluate'],
                     input=json.dumps({'document':document,'scene':scene if document['scene'] else None}),
                     cwd=root,env=native_env,text=True,capture_output=True,check=True)
                 assert post('/v1/eco/evaluate',document)==json.loads(result.stdout)
-            print('PASS installed EcoIR water-budget and tracer CLI/HTTP equivalence')
+            print('PASS installed EcoIR water-budget, tracer and retention CLI/HTTP equivalence')
             agent=subprocess.Popen(config['mcp']['servers']['forma']['command'],cwd=root,env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)
             agents.append(agent)
             assert rpc(agent,'initialize')['result']['capabilities']['tools']=={}
@@ -155,6 +160,13 @@ def main() -> None:
             with socket.create_connection(('127.0.0.1',occupied_port),timeout=2):
                 pass
             occupied.close()
+        if args.reference_output:
+            # Keep the installation, but take the dashboard, service and MCP offline first.
+            subprocess.run(
+                [sys.executable, "-I", scripts / "html/verify_recording.py",
+                 args.reference_output.resolve(), "--installed", bundle, installed],
+                cwd=root, env=env, check=True, timeout=1100,
+            )
 
 
 if __name__=='__main__':

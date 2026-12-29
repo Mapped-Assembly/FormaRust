@@ -1,8 +1,10 @@
-//! Experimental standalone HTML target for pinned live machine tasks.
+//! Standalone HTML targets for pinned live machine tasks and committed recordings.
+mod replay;
 use crate::{
     execution::{Execution, Feedback},
     Error,
 };
+pub use replay::{export_replay_html, MAX_RECORDING};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
@@ -171,7 +173,6 @@ pub fn export_live_html(
     inputs: &[Vec<u8>],
     sequence: bool,
 ) -> Result<(String, Value), String> {
-    use base64::{engine::general_purpose::STANDARD, Engine};
     if !(if sequence { 3..=33 } else { 1..=2 }).contains(&inputs.len()) {
         return Err(
             "Expected one checkpoint, optional variant, or sequence with variant and tail".into(),
@@ -185,12 +186,6 @@ pub fn export_live_html(
         return Err("runtime.json: install a matching FormaRust live kit with MuJoCo 4.1.0".into());
     }
     let mut assets = String::new();
-    let mut embed = |id: &str, bytes: &[u8]| {
-        assets.push_str(&format!(
-            "<script type=\"application/octet-stream\" id=\"{id}\">{}</script>\n",
-            STANDARD.encode(bytes)
-        ));
-    };
     for name in ["viewer", "worker", "forma", "mujoco", "notices"] {
         let bytes = kit
             .get(name)
@@ -200,7 +195,7 @@ pub fn export_live_html(
                 "runtime.{name}: digest mismatch, reinstall the live kit"
             ));
         }
-        embed(name, bytes);
+        embed(&mut assets, name, bytes);
     }
     let mut worlds = Vec::new();
     let mut lots = std::collections::BTreeSet::new();
@@ -230,11 +225,19 @@ pub fn export_live_html(
                 }
             }
         }
-        embed(&format!("world-{index}"), bytes);
+        embed(&mut assets, &format!("world-{index}"), bytes);
         worlds.push(world);
     }
     let manifest = json!({"format":"forma.live-html/1","runtime":runtime,"worlds":worlds,"sequence":sequence,"modes":{"live":1,"agent":1,"recorded_replay":1}});
-    embed("manifest", manifest.to_string().as_bytes());
+    embed(&mut assets, "manifest", manifest.to_string().as_bytes());
     let html = include_str!("live_viewer.html").replace("<!--payloads-->", &assets);
     Ok((html, manifest))
+}
+
+fn embed(assets: &mut String, id: &str, bytes: &[u8]) {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    assets.push_str(&format!(
+        "<script type=\"application/octet-stream\" id=\"{id}\">{}</script>\n",
+        STANDARD.encode(bytes)
+    ));
 }

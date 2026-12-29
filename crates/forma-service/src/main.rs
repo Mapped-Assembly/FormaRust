@@ -254,6 +254,26 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         println!("{}", serde_json::to_string(&order.plan()?)?);
         return Ok(());
     }
+    if args.as_slice() == ["eco-verify"] {
+        #[derive(serde::Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Evidence {
+            request: forma_core::eco::EvaluationRequest,
+            result: serde_json::Value,
+        }
+        let evidence: Evidence = serde_json::from_reader(io::stdin().lock())?;
+        // The reference input is supplied independently, never taken from the claim.
+        let request = evidence.request;
+        let measured = request.document.evaluate(request.scene.as_ref())?;
+        if measured != evidence.result {
+            return Err("ECO_MISMATCH: evidence differs from the recomputed study".into());
+        }
+        println!(
+            "{}",
+            serde_json::json!({"verified":true,"study_id": request.document.id})
+        );
+        return Ok(());
+    }
     if args.as_slice() == ["eco-evaluate"] {
         let mut input = String::new();
         io::stdin().read_to_string(&mut input)?;
@@ -282,7 +302,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let valid = matches!(args.as_slice(), [mode, _] if mode == "import-oi")
         || matches!(args.as_slice(), [mode] if mode == "validate");
     if !valid {
-        return Err("Usage: forma-service serve [--port 0] [--allow-origin http://localhost:5173] | import-oi <scene-id> | validate | check-fit | surface-revision | inventory <directory> | schedule <directory> | factory | audit-lifecycle | plan-production | eco-evaluate | package export/import (see docs/native-scene-packages.md) | execute or stream <package.json> <task.json> | navigate <configuration.json> <request.json> | rolling new or resume <package.json> <tasks.json> <directory>".into());
+        return Err("Usage: forma-service serve [--port 0] [--allow-origin http://localhost:5173] | import-oi <scene-id> | validate | check-fit | surface-revision | inventory <directory> | schedule <directory> | factory | audit-lifecycle | plan-production | eco-evaluate | eco-verify | package export/import (see docs/native-scene-packages.md) | execute or stream <package.json> <task.json> | navigate <configuration.json> <request.json> | rolling new or resume <package.json> <tasks.json> <directory>".into());
     }
     let mut input = String::new();
     io::stdin().read_to_string(&mut input)?;

@@ -1,10 +1,9 @@
 # EcoIR v1: existing environmental models in the Rust core
 
 `forma-core::eco::Document` owns the versioned environmental contract, validation,
-and deterministic batch evaluation. The first two models port the existing Faux
-Cap daily water budget and saved EcoIR conservative-tracer prototype. No Python
-trajectory calculator is added. Python only maps source inputs, performs existing
-OpenForma fluidic checks during import, and calls the Rust service.
+and deterministic batch evaluation. The models include the original Faux Cap
+daily tank budget, a conservative tracer and a paired moisture-retention study
+for #124 P4. The Python client maps inputs and calls the Rust service.
 
 ## Ownership and scope
 
@@ -25,9 +24,9 @@ Results include their complete input document and scene pin. Persisting committe
 live environmental state, equipment coupling and dashboard/MCP-specific UI remain
 follow-up work; they must reuse this core rather than implement another solver.
 
-The core uses only serde and the standard library and builds for
-`wasm32-unknown-unknown`. The HTTP server is native. A browser-facing WASM wrapper
-is not included, and target compilation is not evidence of browser execution.
+The native CLI, HTTP service and `evaluateEco` in the physics-free advisory
+WASM module use the same Rust evaluator. The portability suite compares
+results and rejection cases in the native service, Node and offline Chromium.
 
 ## Contract and numerical semantics
 
@@ -57,6 +56,83 @@ XZ area is checked against its pinned scene asset. Tank/catchment design metrics
 source scene SHA-256 and native network checks are preserved by `import_water_study`;
 callers using lower-level `water_document` supply reviewed design assumptions and
 nominal rates explicitly. Direct service calls do not claim native fluidic validation.
+
+### Paired moisture retention
+
+The [reference study](../fixtures/eco/retention.json) uses one horizontal
+growing medium in the [Faux Cap scene](../fixtures/eco/scene.json). Rust
+resolves its instance, asset version and source digest against the pinned
+scene revision. A 1.1 × 3.9 m footprint and 0.22 m depth give 943.8 L of bulk
+medium. Assumed porosity of 0.45 and field capacity of 0.28 by volume give
+424.71 L saturation and 264.264 L field capacity. The cover is a surface
+boundary specified by two transmission fractions. There is no second bed
+or independent weather trace to tune.
+
+Each arm starts with 255 L. Across seven days it receives 47.19 L gross rain
+and 34 L of irrigation beneath the cover. For the control, both fractions
+are one. The same Rust step applies to each arm in this order.
+
+1. Multiply rain depth in mm by area in m² to get litres. Count excluded rain
+   as an outflow and add transmitted rain and irrigation to yesterday's storage.
+2. Spill above saturation. Drain the specified daily fraction of water above
+   field capacity, here 0.5.
+3. Multiply potential evaporation by area, cover evaporation transmission and
+   `min(1, remaining storage / field capacity)`. Limit the loss to available
+   water. Carry the new storage into the next day.
+4. Check starting storage plus gross rain and irrigation against ending storage
+   plus excluded rain, overflow, drainage and evaporation. Recheck cumulative
+   totals after each day. With the assumed density of 1 kg/L the mass and
+   volume balances have the same numerical value.
+
+The reported gain is covered minus uncovered ending storage. An independent
+check compares this with total avoided losses. A gain of at least 20 L passes
+the illustrative target. The target never enters the water equation.
+
+| Rain transmission | Evaporation transmission | End water | Gain over open bed | Verdict |
+| ---: | ---: | ---: | ---: | --- |
+| 100% | 45% | 246.23 L | +46.53 L | Pass |
+| 100% | 20% | 260.95 L | +61.25 L | Pass |
+| 100% | 80% | 217.19 L | +17.49 L | Fail |
+| 0% | 80% | 186.05 L | −13.65 L | Fail |
+| 100% | 100% | 199.70 L | 0.00 L | Fail |
+
+The nominal cover saves 69.76 L of evaporation, but the wetter medium drains
+23.23 L more. Excluding all rain can reverse the benefit. These synthetic
+sensitivity cases have no assigned probabilities. Weather, delivery, porosity,
+drainage, evaporation response and transmission need independent measurements
+before predicting a field result. The model assumes no plants, capillary rise,
+lateral flow or recirculation. It resolves neither subsurface gradients nor
+intraday rainfall intensity. The separate tank budget still has no soil memory.
+
+#### Reproduction and evidence checks
+
+From the repository root, with a native Rust toolchain installed, run the
+paired study and verify the complete result.
+
+```sh
+cargo test --locked -p forma-core --test eco --test retention
+cargo build --locked -p forma-service
+python3 - <<'PYTHON' | target/debug/forma-service eco-verify
+import json
+import subprocess
+from pathlib import Path
+root = Path("fixtures/eco")
+request = {key: json.loads((root / name).read_text())
+           for key, name in [("document", "retention.json"), ("scene", "scene.json")]}
+result = json.loads(subprocess.check_output(
+    ["target/debug/forma-service", "eco-evaluate"], input=json.dumps(request), text=True))
+print(json.dumps({"request": request, "result": result}))
+PYTHON
+```
+
+The shared execution workflow retains `moisture-retention-evidence`, including
+the paired request and native result in `retention.json` and the tested Git
+revision in `provenance.json`. Run `forma-service eco-verify < retention.json`
+to recompute and check every field. A verified record can include failed
+trials. Verification checks reproducibility under the supplied inputs. For an
+independent audit, compare the request to the trusted fixture and scene at the
+tested revision first. Altering both the request and its recomputed result
+would constitute a different experiment.
 
 ### Conservative tracer
 
@@ -146,7 +222,7 @@ or delete code in the independent `openai-hackday` repository.
 
 ## Deliberate limitations
 
-No calibrated crop yield, soil retention/infiltration/drainage, heat/humidity
+No calibrated crop yield, soil retention, infiltration, drainage, heat/humidity
 balance, weather forecasting, hydraulic pressure/flow solve, wind/sand protection,
 treatment kinetics or physical-trial validation is claimed. Inputs and results
 remain explicitly synthetic. [OpenForma #113](https://github.com/Mapped-Assembly/OpenForma/issues/113)

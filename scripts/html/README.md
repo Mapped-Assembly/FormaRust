@@ -758,3 +758,10 @@ or predict facility throughput.
    one in-flight checkpoint with the shared Rust packager. At nonzero ticks
    the file opens for manual continuation. Start a fresh local policy only
    at tick zero. Session credentials and previous control authority are excluded.
+
+## Recorded evidence comparisons (#124)
+
+The installed Rust command `forma-service live html --replay RECORD.json SHA256 OUTPUT.html`
+packages an already committed comparison with live operations disabled.
+See [installed evidence](../../docs/installed-evidence.md) for the headless
+transfer, locator and moisture runs and their offline acceptance matrix.

@@ -1,0 +1,51 @@
+{
+  "schema_id": "forma.eco/1",
+  "id": "faux-cap-paired-moisture",
+  "provenance": {
+    "evidence_status": "synthetic-sensitivity-scenarios",
+    "sources": [
+      "fixtures/eco/scene.json#bed-1-1-medium",
+      "docs/ecoir.md#paired-moisture-retention"
+    ],
+    "assumptions": [
+      "One initially uniform bare growing medium with a horizontal top. Water density is fixed at 1 kg/L.",
+      "Irrigation arrives below the cover. Excluded rain and overflow leave the bed. No lateral inflow, plant uptake, capillary rise or return flow.",
+      "After infiltration and overflow, a fraction of water above field capacity drains each day. Evaporation is supply limited below field capacity.",
+      "All weather, irrigation, medium properties and cover transmission factors are synthetic. The 20 L target is an illustrative decision threshold.",
+      "The sensitivity cases are selected perturbations, not a confidence interval. No measured calibration, material characterization or field validation is available."
+    ]
+  },
+  "scene": {
+    "id": "faux-cap-growing-space-v1",
+    "revision": 0,
+    "entity_ids": ["bed-1-1-medium"]
+  },
+  "model": {
+    "kind": "moisture_retention",
+    "parameters": {
+      "medium_instance_id": "bed-1-1-medium",
+      "medium_source_digest": "sha256:421b14d60b4824c4bc731f47c80e1d3ac13458ffc76129f334fe5f21c463fefc",
+      "initial_storage_l": 255.0,
+      "porosity": 0.45,
+      "field_capacity_fraction": 0.28,
+      "daily_drainage_fraction": 0.5,
+      "required_gain_l": 20.0,
+      "covers": [
+        {"id": "nominal", "rain_transmission_fraction": 1.0, "evaporation_transmission_fraction": 0.45},
+        {"id": "less-evaporation", "rain_transmission_fraction": 1.0, "evaporation_transmission_fraction": 0.2},
+        {"id": "more-evaporation", "rain_transmission_fraction": 1.0, "evaporation_transmission_fraction": 0.8},
+        {"id": "rain-exclusion", "rain_transmission_fraction": 0.0, "evaporation_transmission_fraction": 0.8},
+        {"id": "transparent-control", "rain_transmission_fraction": 1.0, "evaporation_transmission_fraction": 1.0}
+      ],
+      "days": [
+        {"day": 1, "rainfall_mm": 0.0, "irrigation_l": 16.0, "potential_evaporation_mm": 4.0},
+        {"day": 2, "rainfall_mm": 3.0, "irrigation_l": 0.0, "potential_evaporation_mm": 5.0},
+        {"day": 3, "rainfall_mm": 0.0, "irrigation_l": 12.0, "potential_evaporation_mm": 6.0},
+        {"day": 4, "rainfall_mm": 8.0, "irrigation_l": 0.0, "potential_evaporation_mm": 4.0},
+        {"day": 5, "rainfall_mm": 0.0, "irrigation_l": 0.0, "potential_evaporation_mm": 5.0},
+        {"day": 6, "rainfall_mm": 0.0, "irrigation_l": 6.0, "potential_evaporation_mm": 5.0},
+        {"day": 7, "rainfall_mm": 0.0, "irrigation_l": 0.0, "potential_evaporation_mm": 4.0}
+      ]
+    }
+  }
+}

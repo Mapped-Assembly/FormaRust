@@ -1,10 +1,13 @@
 """Compare the local advisory WASM in Node and Chromium with the native service."""
 from __future__ import annotations
 
+import argparse
 import json
+import os
 import math
 import subprocess
 from copy import deepcopy
+from pathlib import Path
 from typing import Any, NamedTuple
 
 from evidence import Record, difference
@@ -28,10 +31,14 @@ class Case(NamedTuple):
 
 
 def cases() -> list[Case]:
-    """Exercise every decision and both models, including scene and validation failures."""
+    """Exercise every decision and EcoIR model, including scene and validation failures."""
     data = inputs()
     order, scene = data["order"], data["eco_scene"]
     water, tracer = data["models"]
+    # The frozen v1 release inputs predate the cover experiment.
+    retention = json.loads((ROOT / "fixtures/eco/retention.json").read_bytes())
+    invalid_cover = deepcopy(retention)
+    invalid_cover["model"]["parameters"]["covers"][0]["evaporation_transmission_fraction"] = 1.2
     stock = order["stock"]
     large = 2**53
     bound = {**water, "scene": {**water["scene"], "revision": large + 1}}
@@ -62,6 +69,9 @@ def cases() -> list[Case]:
         plan("oversized_limit", "invalid_production_order at production", state_limit=2**32 + 256),
         eco("water", water, scene),
         eco("tracer", tracer),
+        eco("retention", retention, scene),
+        eco("retention_stale", retention, {**scene, "revision": scene["revision"] + 1}, conflict),
+        eco("invalid_cover", invalid_cover, scene, "ECO_INVALID at evaporation_transmission_fraction"),
         Case("unbound", "evaluateEco", {"document": tracer}),
         eco("bad_schema", {**tracer, "schema_id": "forma.eco/99"}, error="ECO_INVALID at schema_id"),
         eco("unknown_entity", missing, scene, "ECO_INVALID at scene.entity_ids"),
@@ -117,6 +127,9 @@ def compare(expected: Any, actual: Any, path: str = "$") -> None:
 
 def main() -> None:
     """Run both WASM hosts once and identify the first failing host, case and JSON path."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--retention-evidence", type=Path)
+    args = parser.parse_args()
     probes = cases()
     requests = [case.request() for case in probes]
     reference = [native(case, req["input"]) for case, req in zip(probes, requests)]
@@ -130,6 +143,18 @@ def main() -> None:
                 compare(expected, json.loads(raw))
             except ValueError as error:
                 raise ValueError(f"{host}/{case.name}: {error}") from error
+    if args.retention_evidence:
+        index = next(i for i, case in enumerate(probes) if case.name == "retention")
+        package = {"request": probes[index].payload, **reference[index]}
+        raw = json.dumps(package, allow_nan=False, indent=2)
+        verified = subprocess.run([SERVICE, "eco-verify"], cwd=ROOT, input=raw, text=True,
+                                  capture_output=True, check=True, timeout=30)
+        folder = args.retention_evidence
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "retention.json").write_text(raw + "\n", encoding="utf-8")
+        provenance = {"revision": os.environ.get("GITHUB_SHA"), "verification": json.loads(verified.stdout),
+                      "compared_hosts": ["native", "node", "offline-chromium"]}
+        (folder / "provenance.json").write_text(json.dumps(provenance, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({"hosts": ["native", "node", "chromium"], "bytes": report["bytes"],
                       "passed": [case.name for case in probes]}, indent=2))
 

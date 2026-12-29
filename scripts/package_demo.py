@@ -45,6 +45,39 @@ def build_client(wheels: Path) -> dict[str, str]:
             "sha256": hashlib.sha256(wheel.read_bytes()).hexdigest()}
 
 
+def package_reference_projects(bundle: Path) -> dict[str, str]:
+    """Install the headless reference drivers and pin their files and packaged inputs."""
+    scripts = (
+        "run-reference-projects.py",
+        "reference_recording.py",
+        "html/physical_benchmark.py",
+        "html/verify_physical.py",
+        "html/verify_workcell.py",
+        "html/verify_transfer.py",
+        "assemble-locator.py",
+        "check-locator-evidence.py",
+        "embodied_p8.py",
+        "evaluate-embodied-session.py",
+        "p8_baseline.py",
+        "replay-embodied-session.py",
+        "run-embodied-p5.py",
+        "run-embodied-p8.py",
+        "run-production.py",
+        "verify-locator.py",
+    )
+    for name in scripts:
+        destination = bundle / "scripts" / name
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(ROOT / "scripts" / name, destination)
+    folders = ("scripts", "fixtures/feedback-transfer", "fixtures/grasp-gantry",
+               "fixtures/production/locator", "fixtures/eco")
+    return {
+        path.relative_to(bundle).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+        for folder in folders
+        for path in sorted((bundle / folder).rglob("*")) if path.is_file()
+    }
+
+
 def build_dashboard(oi: Path) -> None:
     """Build the pinned dashboard without installing the retired STEP importer."""
     manifest = oi / "package.json"
@@ -212,6 +245,8 @@ def main() -> None:
             for folder in ("bin", "lib", "runtime", "ui", "agent")
             for path in sorted((bundle / folder).rglob("*")) if path.is_file()
         }
+        if args.workspace:
+            manifest["runtime"]["files"].update(package_reference_projects(bundle))
         (bundle / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
         shutil.copy2(ROOT / ("docs/workspace-launcher.md" if args.workspace else "docs/installed-demo.md"), bundle / "README.md")
         args.output.parent.mkdir(parents=True, exist_ok=True)
