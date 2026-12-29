@@ -178,3 +178,33 @@ pub fn export_live_html(
         .map(|(html, _)| html)
         .map_err(js_error)
 }
+
+/// Bounded, run-specific physical transfer trial. All requests go through the
+/// same shared execution owner that verified the incoming fork.
+#[wasm_bindgen]
+pub struct DeliveryTrial(forma_core::execution::DeliveryTrial);
+
+#[wasm_bindgen]
+impl DeliveryTrial {
+    /// Bind a new local session. A recording cannot be used as a runtime.
+    #[wasm_bindgen(constructor)]
+    pub fn new(
+        runtime: &mut Runtime,
+        gate: &str,
+        goals: &str,
+        nonce: String,
+    ) -> Result<DeliveryTrial, JsValue> {
+        let goals = serde_json::from_str(goals).map_err(js_error)?;
+        forma_core::execution::DeliveryTrial::new(&mut runtime.execution, gate, goals, nonce)
+            .map(Self)
+            .map_err(js_error)
+    }
+
+    /// Read the initial frame with zero steps or request a bounded batch.
+    pub fn advance(&mut self, runtime: &mut Runtime, count: u32) -> Result<String, JsValue> {
+        self.0
+            .advance(&mut runtime.execution, &mut runtime.engine, count as usize)
+            .map(|v| v.to_string())
+            .map_err(js_error)
+    }
+}

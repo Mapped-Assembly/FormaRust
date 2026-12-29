@@ -1,5 +1,5 @@
 /** MuJoCo ABI and asset I/O only. Rust owns time, controls, action gates and receipts. */
-import init, {Runtime,GuardedRuntime,LivePackage,LiveFiles,guided_turn,bind_model,check_neutral,verify_asset,prepare_model} from './pkg/forma_wasm.js';
+import init, {Runtime,GuardedRuntime,DeliveryTrial,LivePackage,LiveFiles,guided_turn,bind_model,check_neutral,verify_asset,prepare_model} from './pkg/forma_wasm.js';
 import loadMujoco from '@mujoco/mujoco';
 import {integrationState,copyIntegrationState} from './integration-state.js';
 const slice=(array,index,count,scale=1)=>Array.from(array.slice(index,index+count),v=>v*scale);
@@ -434,6 +434,11 @@ async function loadMachine(files,packagePath,taskPath,wasmOptions,engineOptions,
        prefix(mj.mjtState.mjSTATE_QVEL),prefix(mj.mjtState.mjSTATE_WARMSTART));
      mj.mj_setState(model,data,Array.from(verified),state.spec);
      archive.verify(liveState().values);
+    },
+    // This scoped handle cannot control another worker or a recorded frame.
+    delivery(gate,goals){
+      const trial=new DeliveryTrial(runtime,gate,JSON.stringify(goals),crypto.randomUUID());
+      return count=>JSON.parse(trial.advance(runtime,count));
     },
     liveInventory:input=>runtime.live_inventory(input),
     stepLive:(count=1)=>runtime.live_steps(count),

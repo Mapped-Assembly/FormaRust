@@ -44,8 +44,59 @@ pub(super) fn validated_world(path: &str) -> Result<Vec<u8>, Box<dyn std::error:
     Ok(bytes)
 }
 
+type Restored = (
+    Execution,
+    Engine,
+    Value,
+    forma_core::observation::ObservationRequest,
+);
+
+/// Reconstruct only in a fresh engine, checking the full integration vector
+/// before handing the owner to either CLI execution or an offline export.
+pub(super) fn restore(
+    files: &forma_core::execution::live::Files,
+    cursor: Option<&Cursor>,
+) -> Result<Restored, Box<dyn std::error::Error>> {
+    let package = serde_json::from_slice(&files["machine-package.json"])?;
+    let config = serde_json::from_slice(&files["configuration.json"])?;
+    let observation: forma_core::observation::ObservationRequest =
+        serde_json::from_slice(&files["observation.json"])?;
+    let mut engine = Engine::from_inputs(files, &config)?;
+    let dt = unsafe { (*engine.model).opt.timestep };
+    let mut run =
+        Execution::for_observation(&package, &config, dt, engine.feedback(), &observation)?;
+    if let Some(cursor) = cursor {
+        run.reconstruct_live(cursor, &mut engine)?;
+        // SAFETY: the live model is valid. Size the prefixes before qvel and
+        // qacc_warmstart from the compiled model, including any history.
+        let (velocity, warmstart) = unsafe {
+            (
+                mj_stateSize(engine.model, mjtState_mjSTATE_QVEL as i32 - 1) as usize,
+                mj_stateSize(engine.model, mjtState_mjSTATE_WARMSTART as i32 - 1) as usize,
+            )
+        };
+        let values = cursor.verified_replay(
+            &checkpoint::live_integration(&engine)?,
+            &engine.metadata(),
+            velocity,
+            warmstart,
+        )?;
+        // SAFETY: exact vector length and all values verified against this engine.
+        unsafe {
+            mj_setState(
+                engine.model,
+                engine.data,
+                values.as_ptr(),
+                mjtState_mjSTATE_INTEGRATION as i32,
+            );
+        }
+        cursor.verified_state(&checkpoint::live_integration(&engine)?)?;
+    }
+    Ok((run, engine, config, observation))
+}
+
 fn execute(args: &[String]) -> Result<(Value, Vec<u8>), Box<dyn std::error::Error>> {
-    const USAGE:&str="live html SAVE KIT OUTPUT.html [VARIANT_SAVE] | live fork SAVE_OR_SLOT NEW_SAVE | live inventory SAVE NEW_SAVE | live import SAVE SLOT | live recover SLOT NEW_SAVE | live inspect|observe SAVE_OR_SLOT | live hold SAVE TICKS NEW_SAVE | live resume|next SAVE TICKS NEW_SAVE | live move FOLDER_OR_SAVE INSTANCE POSITION_JSON TICKS NEW_SAVE";
+    const USAGE:&str="live html SAVE KIT OUTPUT.html [VARIANT_SAVE] | live html --delivery PARENT BLOCKED RECOVERED PLAN.json KIT OUTPUT.html | live fork SAVE_OR_SLOT NEW_SAVE | live inventory SAVE NEW_SAVE | live import SAVE SLOT | live recover SLOT NEW_SAVE | live inspect|observe SAVE_OR_SLOT | live hold SAVE TICKS NEW_SAVE | live resume|next SAVE TICKS NEW_SAVE | live move FOLDER_OR_SAVE INSTANCE POSITION_JSON TICKS NEW_SAVE";
     let [op, input, rest @ ..] = args else {
         return Err(USAGE.into());
     };
@@ -81,14 +132,7 @@ fn execute(args: &[String]) -> Result<(Value, Vec<u8>), Box<dyn std::error::Erro
         let (files, cursor) = Cursor::read(&bytes)?;
         (files, Some(cursor))
     };
-    let package = serde_json::from_slice(&files["machine-package.json"])?;
-    let config = serde_json::from_slice(&files["configuration.json"])?;
-    let mut observation: forma_core::observation::ObservationRequest =
-        serde_json::from_slice(&files["observation.json"])?;
-    let mut engine = Engine::from_inputs(&files, &config)?;
-    let dt = unsafe { (*engine.model).opt.timestep };
-    let mut run =
-        Execution::for_observation(&package, &config, dt, engine.feedback(), &observation)?;
+    let (mut run, mut engine, config, mut observation) = restore(&files, cursor.as_ref())?;
     let mut remaining = Vec::new();
     if let Some(cursor) = cursor {
         if goal.is_none() {
@@ -103,31 +147,6 @@ fn execute(args: &[String]) -> Result<(Value, Vec<u8>), Box<dyn std::error::Erro
                 serde_json::to_value(remaining.remove(0))?,
             ));
         }
-        run.reconstruct_live(&cursor, &mut engine)?;
-        // SAFETY: the live model is valid. Size the prefixes before qvel and
-        // qacc_warmstart from the compiled model, including any history.
-        let (velocity, warmstart) = unsafe {
-            (
-                mj_stateSize(engine.model, mjtState_mjSTATE_QVEL as i32 - 1) as usize,
-                mj_stateSize(engine.model, mjtState_mjSTATE_WARMSTART as i32 - 1) as usize,
-            )
-        };
-        let values = cursor.verified_replay(
-            &checkpoint::live_integration(&engine)?,
-            &engine.metadata(),
-            velocity,
-            warmstart,
-        )?;
-        // SAFETY: exact vector length and all values verified against this engine.
-        unsafe {
-            mj_setState(
-                engine.model,
-                engine.data,
-                values.as_ptr(),
-                mjtState_mjSTATE_INTEGRATION as i32,
-            );
-        }
-        cursor.verified_state(&checkpoint::live_integration(&engine)?)?;
     }
     if let Some((id, position)) = goal {
         let revision = run.runtime_revision().ok_or("Expected interactive run")?;
@@ -173,6 +192,7 @@ fn execute(args: &[String]) -> Result<(Value, Vec<u8>), Box<dyn std::error::Erro
         if config.get("instance_controls").is_some() || config.get("cartesian").is_none() {
             return Err("Live hold requires an idle Cartesian workcell".into());
         }
+        let dt = unsafe { (*engine.model).opt.timestep };
         if steps == 0 || steps > 100_000 || steps as f64 * dt > 2. {
             return Err("Hold requires 1 tick to 2 seconds".into());
         }
