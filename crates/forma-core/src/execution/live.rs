@@ -3,6 +3,10 @@
 use super::*;
 use crate::archive;
 
+mod fork;
+pub use fork::fork_checkpoint;
+pub(super) use fork::Fork;
+
 const SCHEMA: &str = "forma.scene-package/2";
 const CARTESIAN: &str = "interactive-cartesian/1";
 const MAX_TICKS: u64 = 100_000;
@@ -36,6 +40,8 @@ pub struct Cursor {
     engine: String,
     spec: u32,
     target: Value,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    lineage: Vec<Fork>,
     tick: u64,
     revision: u64,
     timestep: f64,
@@ -161,13 +167,17 @@ pub fn check_inputs(files: &Files) -> Result<Option<String>, Error> {
     {
         return Ok(None);
     }
+    Ok(Some(inputs_digest(files)))
+}
+
+fn inputs_digest(files: &Files) -> String {
     let mut digest = Sha256::new();
     for (path, bytes) in files {
         digest.update((path.len() as u64).to_le_bytes());
         digest.update(path.as_bytes());
         digest.update(Sha256::digest(bytes));
     }
-    Ok(Some(format!("{:x}", digest.finalize())))
+    format!("{:x}", digest.finalize())
 }
 
 fn validate_design(data: &[u8]) -> Result<(), Error> {
@@ -278,10 +288,27 @@ impl Cursor {
             return Err(fail("World input digest mismatch"));
         }
         cursor.check()?;
+        cursor.check_lineage(&files)?;
         Ok((files, cursor))
     }
 
+    fn encode(&self, mut files: Files) -> Result<Vec<u8>, Error> {
+        self.check_lineage(&files)?;
+        let run = serde_json::to_vec(self).map_err(|_| fail("Cannot encode checkpoint"))?;
+        live_credentials::check(&run)?;
+        archive::add(&mut files, "run.json".into(), run).map_err(|s| fail(&s))?;
+        archive::encode(files, SCHEMA).map_err(|s| fail(&s))
+    }
+
     fn check(&self) -> Result<(), Error> {
+        // Validate even the pending key before a fork can replace it.
+        let mut requests = std::collections::BTreeSet::new();
+        if self.moves.iter().any(|m| {
+            let id = &m.request.request_id;
+            id.trim().is_empty() || id.len() > 128 || !requests.insert(id)
+        }) {
+            return Err(fail("Invalid or duplicate checkpoint request"));
+        }
         let factory_profile = self.factory.is_some();
         if self.profile
             != (if self.target.is_null() {
@@ -400,7 +427,7 @@ impl Execution {
     /// Capture between ticks. This leaves the owner's clocks and leases unchanged.
     pub fn save_live(
         &self,
-        mut files: Files,
+        files: Files,
         integration: Vec<f64>,
         remaining: Vec<instance::Position>,
     ) -> Result<Vec<u8>, Error> {
@@ -439,7 +466,7 @@ impl Execution {
                 instance
             };
             // Session nonces occur in both the original target and its request ID.
-            if receipt["target"]["session_id"].is_string() {
+            if session.lineage.is_empty() && receipt["target"]["session_id"].is_string() {
                 request.request_id = format!("history-{}", request.expected_revision);
             }
             let positions = if receipt["feedback"]["positions"].is_object() {
@@ -467,6 +494,7 @@ impl Execution {
             .ok_or_else(|| fail("Invalid revision"))?;
         let cursor = Cursor {
             world_sha256,
+            lineage: session.lineage.clone(),
             profile: if target.is_null() {
                 CARTESIAN
             } else if session.transfer.is_some() {
@@ -502,10 +530,7 @@ impl Execution {
         };
         cursor.check()?;
         cursor.check_tail(self)?;
-        let run = serde_json::to_vec(&cursor).map_err(|_| fail("Cannot encode checkpoint"))?;
-        live_credentials::check(&run)?;
-        archive::add(&mut files, "run.json".into(), run).map_err(|s| fail(&s))?;
-        archive::encode(files, SCHEMA).map_err(|s| fail(&s))
+        cursor.encode(files)
     }
 
     /// Reconstruct the command ledger and scheduler on a disposable new host.
@@ -523,7 +548,7 @@ impl Execution {
         if self.timestep != cursor.timestep
             || session.revision != 0
             || session.agents.active.is_some()
-            || session.target.as_ref().unwrap_or(&Value::Null) != &cursor.target
+            || session.target.as_ref().unwrap_or(&Value::Null) != &cursor.original_target()
             || self.status != "waiting_for_action"
         {
             return Err(fail("Checkpoint requires a fresh matching workcell"));
@@ -554,7 +579,10 @@ impl Execution {
             if cartesian {
                 self.dispatch(m.request.clone())?;
             } else {
-                let binding = session.agents.binding(&m.instance, &m.request.action_id)?;
+                let mut binding = session.agents.binding(&m.instance, &m.request.action_id)?;
+                if let Some(edge) = cursor.owner(index) {
+                    binding.target["run_id"] = json!(edge.run_id);
+                }
                 self.interactive.as_mut().unwrap().agents.active = Some(binding.clone());
                 self.dispatch_bound(m.request.clone(), Some(&binding))?;
                 self.interactive.as_mut().unwrap().agents.active = None;
@@ -626,6 +654,11 @@ impl Execution {
             (None, None) => {}
             _ => return Err(fail("Live inventory configuration and checkpoint differ")),
         }
+        if let Some(edge) = cursor.lineage.last() {
+            session.agents.select_run(&edge.run_id);
+            session.target = Some(cursor.target.clone());
+            session.lineage = cursor.lineage.clone();
+        }
         self.remainder = cursor.remainder;
         Ok(())
     }
@@ -650,7 +683,11 @@ impl Execution {
             Some(t) => t.request(inventory, input, tick, self.status == "waiting_for_action"),
             None => inventory.request(input, tick),
         };
-        Ok(result.unwrap_or_else(|e| serde_json::json!({"ok":false,"error":e})))
+        let mut reply = result.unwrap_or_else(|e| serde_json::json!({"ok":false,"error":e}));
+        if let Some(edge) = session.lineage.last() {
+            reply["run_id"] = json!(edge.run_id);
+        }
+        Ok(reply)
     }
 
     /// Explicit, bounded continuation, stopping at the next measured action boundary.

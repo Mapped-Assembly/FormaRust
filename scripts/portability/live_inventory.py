@@ -12,6 +12,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 from instance_motion import ROOT, SERVICE, digest, encode, fixture, write_package
 from live_checkpoint import cursor, fresh_studio, native, open_archive, save
+from live_forks import browser_fork
 from playwright.sync_api import Browser, Page, sync_playwright
 
 Json = dict[str, Any]
@@ -265,6 +266,21 @@ def experiment(browser: Browser, url: str, root: Path, winner: str, other: str) 
     end = save(page, archive("studio"))
     assert archive("studio").read_bytes() == final.read_bytes()
     page.close()
+    # Branch while the only blank and clamp are reserved. Replaying a claim
+    # is idempotent in the new ledger, and its next commit leaves the parent intact.
+    page = fresh_studio(browser, url, errors)
+    open_archive(page, start)
+    child = archive("fork")
+    child_id = browser_fork(page, start, child)
+    child_replies = browser_batch(page, middle)
+    assert child_replies == batch(child, archive("fork-native"), middle)
+    assert all(reply.pop("run_id") == child_id for reply in child_replies)
+    assert child_replies == control[2:6]
+    branched = save(page, archive("fork-studio"))
+    assert branched["inventory"] == boundary["inventory"]
+    assert archive("fork-native").read_bytes() == archive("fork-studio").read_bytes()
+    assert cursor(start) == opening
+    page.close()
     assert not errors, errors
     assert end["inventory"]["lots"] == {
         "plate": amount(600),
@@ -289,6 +305,7 @@ def experiment(browser: Browser, url: str, root: Path, winner: str, other: str) 
     assert end["moves"][-1]["status"] == "completed" and end["tick"] == 937
     return {
         "winner": winner,
+        "fork_run_id": child_id,
         "ticks": [173, 174, end["tick"]],
         "inventory": end["inventory"],
         "byte_identical": True,

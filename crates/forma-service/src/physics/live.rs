@@ -5,7 +5,7 @@ use forma_core::{
     archive,
     execution::{
         instance::AgentCommand,
-        live::{read_inputs, Cursor},
+        live::{fork_checkpoint, read_inputs, Cursor},
     },
 };
 use std::{
@@ -45,13 +45,13 @@ pub(super) fn validated_world(path: &str) -> Result<Vec<u8>, Box<dyn std::error:
 }
 
 fn execute(args: &[String]) -> Result<(Value, Vec<u8>), Box<dyn std::error::Error>> {
-    const USAGE:&str="live html SAVE KIT OUTPUT.html [VARIANT_SAVE] | live inventory SAVE NEW_SAVE | live import SAVE SLOT | live recover SLOT NEW_SAVE | live inspect|observe SAVE_OR_SLOT | live hold SAVE TICKS NEW_SAVE | live resume|next SAVE TICKS NEW_SAVE | live move FOLDER_OR_SAVE INSTANCE POSITION_JSON TICKS NEW_SAVE";
+    const USAGE:&str="live html SAVE KIT OUTPUT.html [VARIANT_SAVE] | live fork SAVE_OR_SLOT NEW_SAVE | live inventory SAVE NEW_SAVE | live import SAVE SLOT | live recover SLOT NEW_SAVE | live inspect|observe SAVE_OR_SLOT | live hold SAVE TICKS NEW_SAVE | live resume|next SAVE TICKS NEW_SAVE | live move FOLDER_OR_SAVE INSTANCE POSITION_JSON TICKS NEW_SAVE";
     let [op, input, rest @ ..] = args else {
         return Err(USAGE.into());
     };
     let (mut goal, steps, output) = match (op.as_str(), rest) {
         ("import", [_]) => (None, 0, None),
-        ("recover" | "inventory", [out]) => (None, 0, Some(out)),
+        ("recover" | "inventory" | "fork", [out]) => (None, 0, Some(out)),
         ("inspect" | "observe", []) => (None, 0, None),
         ("resume" | "next" | "hold", [steps, out]) => (None, steps.parse::<u64>()?, Some(out)),
         ("move", [id, position, steps, out]) => (
@@ -65,15 +65,20 @@ fn execute(args: &[String]) -> Result<(Value, Vec<u8>), Box<dyn std::error::Erro
         return Err("Requires MuJoCo 4.1.0".into());
     }
     let path = Path::new(input);
-    let (files, cursor) = if op == "recover" || Slot::exists(path) {
-        let bytes = Slot::open(path, false)?.load(op == "recover")?;
-        let (files, cursor) = Cursor::read(&bytes)?;
-        (files, Some(cursor))
-    } else if path.is_dir() && goal.is_some() {
+    let slot = op == "recover" || Slot::exists(path);
+    let (files, cursor) = if !slot && path.is_dir() && goal.is_some() {
         let files = read_inputs(|name| crate::scene_package::read_file(path, name))?;
         (files, None)
     } else {
-        let (files, cursor) = Cursor::read(&read(path, archive::MAX_PACKAGE)?)?;
+        let mut bytes = if slot {
+            Slot::open(path, false)?.load(op == "recover")?
+        } else {
+            read(path, archive::MAX_PACKAGE)?
+        };
+        if op == "fork" {
+            bytes = fork_checkpoint(&bytes, &uuid::Uuid::new_v4().simple().to_string())?;
+        }
+        let (files, cursor) = Cursor::read(&bytes)?;
         (files, Some(cursor))
     };
     let package = serde_json::from_slice(&files["machine-package.json"])?;
@@ -135,10 +140,13 @@ fn execute(args: &[String]) -> Result<(Value, Vec<u8>), Box<dyn std::error::Erro
     }
     if op == "observe" {
         observation.identity.runtime_revision = run.runtime_revision().ok_or("Missing revision")?;
-        return Ok((
-            serde_json::to_value(observation.project_execution(&config, &run)?)?,
-            Vec::new(),
-        ));
+        let mut observed = serde_json::to_value(observation.project_execution(&config, &run)?)?;
+        let snapshot = run.snapshot();
+        if let Some(lineage) = snapshot.get("lineage") {
+            observed["run_id"] = snapshot["target"]["run_id"].clone();
+            observed["lineage"] = lineage.clone();
+        }
+        return Ok((observed, Vec::new()));
     }
     // Execute a bounded sequence on this one owner, without a save or reload
     // between operations. The export is published before replies are emitted.
@@ -184,6 +192,18 @@ fn execute(args: &[String]) -> Result<(Value, Vec<u8>), Box<dyn std::error::Erro
     }
     let snapshot = run.snapshot();
     let mut result = json!({"factory":snapshot["factory"],"remaining":cursor.remaining(),"tick":cursor.tick(),"revision":run.runtime_revision(),"status":run.status(),"positions":snapshot["feedback"]["positions"],"receipts":snapshot["receipts"]});
+    if let Some(id) = snapshot["target"].get("run_id") {
+        result["run_id"] = id.clone();
+    }
+    if let Some(lineage) = snapshot.get("lineage") {
+        result["lineage"] = lineage.clone();
+        result["requests"] = snapshot["requests"].clone();
+        for receipt in result["requests"].as_array_mut().unwrap() {
+            if let Some(target) = receipt["target"].as_object_mut() {
+                target.remove("session_id");
+            }
+        }
+    }
     if op == "inventory" {
         result["inventory_replies"] = json!(trace);
     }

@@ -440,6 +440,7 @@ struct Interactive {
     stock: Option<stock::Stock>,
     production: Option<crate::factory::live::Live>,
     agents: instance::Agents,
+    lineage: Vec<live::Fork>,
     target: Option<Value>,
     epoch: String,
     revision: u64,
@@ -650,6 +651,7 @@ impl Execution {
             stock: None,
             production: None,
             agents: Default::default(),
+            lineage: vec![],
             target: None,
             epoch,
             revision: 0,
@@ -1072,6 +1074,7 @@ impl Execution {
                 stock: session.stock.clone(),
                 production: session.production.clone(),
                 agents: Default::default(),
+                lineage: session.lineage.clone(),
                 target: session.target.clone(),
                 epoch: session.epoch.clone(),
                 revision: session.revision,
@@ -1261,6 +1264,13 @@ impl Execution {
                 return Ok(receipt.clone());
             }
             return Err(fail("Request ID reused with different payload"));
+        }
+        if session
+            .lineage
+            .last()
+            .is_some_and(|edge| request.request_id != edge.request_id(request.expected_revision))
+        {
+            return Err(fail("Request belongs to another run"));
         }
         if self.status != "waiting_for_action"
             || request.expected_revision != session.revision
@@ -2562,11 +2572,25 @@ impl Execution {
             if let Some(stock) = &session.stock {
                 report["stock"] = stock.snapshot();
             }
+            if let Some(target) = &session.target {
+                report["target"] = target.clone();
+            }
+            let mut requests: Vec<_> = session.requests.values().collect();
+            if !session.lineage.is_empty() {
+                report["lineage"] = json!(session.lineage);
+                // Branch IDs do not sort chronologically. Pair measured action
+                // completions with the original dispatch, including inherited work.
+                requests.sort_by_key(|(request, _)| request.expected_revision);
+                let completed = requests.iter().filter(|(_, r)| r["status"] == "completed");
+                for (i, (_, r)) in completed.enumerate() {
+                    report["receipts"][i]["request_id"] = r["request_id"].clone();
+                    report["receipts"][i]["run_id"] = r["target"]["run_id"].clone();
+                }
+            }
             report["epoch"] = json!(session.epoch);
             report["runtime_revision"] = json!(session.revision);
-            report["requests"] = json!(session
-                .requests
-                .values()
+            report["requests"] = json!(requests
+                .iter()
                 .map(|(_, receipt)| receipt)
                 .collect::<Vec<_>>());
             report["feedback_valid"] = json!(self.status != "faulted");

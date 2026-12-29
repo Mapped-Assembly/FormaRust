@@ -29,6 +29,8 @@ export interface LiveFactorySnapshot {
 export interface ExecutionSnapshot {
  factory?:LiveFactorySnapshot | {mode:'mujoco_transfer';[key:string]:unknown};
  frozen?:boolean; tick?:number; runtime_revision?:number;
+ target?:{run_id:string;[key:string]:unknown}|null;
+ lineage?:{run_id:string;parent_run_id:string;parent_sha256:string;fork_tick:number;fork_revision:number;nonce:string}[];
  requests?:Record<string,unknown>[];
  status:string; action_index:number; action_count:number; error:string|null;
   feedback:{time_s:number;positions:Record<string,number>;observations:Record<string,number>};
@@ -130,7 +132,11 @@ export function openWorkerRuntime(files:Map<string,Uint8Array>|Uint8Array,packag
  cartesian:{scene_id:string;scene_revision:number;site:string;timestep:number}|null;
  liveInventory(input:string):Promise<string>;
  moveTool(request:CartesianCommand):Promise<Record<string,unknown>>;
- checkpoint(op:'save',steps?:AgentPosition[]):Promise<Uint8Array>;checkpoint(op:'step'|'resume'):Promise<void>;agent(command:AgentCommand):Promise<Record<string,unknown>>}>;
+ checkpoint(op:'save',steps?:AgentPosition[]):Promise<Uint8Array>;
+ /** Create a new run from a frozen instance checkpoint. The parent worker stays paused. */
+ checkpoint(op:'fork',steps?:AgentPosition[]):Promise<{parent:Uint8Array;child:Uint8Array}>;
+ checkpoint(op:'freeze'|'step'|'resume'):Promise<void>;
+ agent(command:AgentCommand):Promise<Record<string,unknown>>}>;
 /** Bind the existing core editor; all commits and history remain in Rust. */
 export function openScene(document:unknown,id:string):Promise<Scene>;
 

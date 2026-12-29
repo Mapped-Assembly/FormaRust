@@ -38,6 +38,8 @@ function records(binding, kind) {
       if (!key.startsWith(start)) continue;
       try {
         const row = JSON.parse(store.getItem(key));
+        // Programs describe the machine. Session history belongs to one run.
+        if (kind === 'history' && row?.run !== binding.run_id) continue;
         if (Number.isFinite(row?.time)) rows.push({...row, key});
       } catch { /* Ignore damaged entries independently. */ }
     }
@@ -133,6 +135,14 @@ export function programEditor(readGoal, play) {
   });
   $('runProgram').onclick = () => play(steps.slice(), name.value.trim() || 'Draft');
   return {
+    clear() {
+      binding = undefined;
+      programs = steps = [];
+      list.replaceChildren();
+      $('steps').replaceChildren();
+      $('agentForm').reset();
+      $('agentBound').textContent = '';
+    },
     bind(copy, remaining) {
       binding = copy;
       refresh();
