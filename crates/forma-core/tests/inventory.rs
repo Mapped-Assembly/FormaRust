@@ -2,8 +2,10 @@ use forma_core::factory::inventory::run;
 use serde_json::{json, Value};
 
 fn opening() -> Value {
-    let spec: Value =
-        serde_json::from_str(include_str!("../../../fixtures/factory/contention.json")).unwrap();
+    let spec: Value = serde_json::from_str(include_str!(
+        "../../../fixtures/factory/inventory/contention.json"
+    ))
+    .unwrap();
     json!({"open":spec})
 }
 

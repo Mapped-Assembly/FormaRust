@@ -192,7 +192,7 @@ npm ci --ignore-scripts --prefix scripts/portability
 node --experimental-vm-modules scripts/portability/contention.mjs > target/inventory-contention.json
 ```
 
-The [opening manifest](../fixtures/factory/contention.json) gives two machines
+The [opening manifest](../fixtures/factory/inventory/contention.json) gives two machines
 a shared clamp, one 1,000 mg steel blank and three active lot slots. The CLI
 uses a fresh process per request. Studio reloads the local HTML with networking
 disabled and reads IndexedDB. The headless consumer reopens the journal in a
@@ -213,7 +213,7 @@ to wrap the fixture as JSON:
 
 ```bash
 slot=$(mktemp -d)
-python -c 'import json,sys; print(json.dumps({"open":json.load(sys.stdin)}))' < fixtures/factory/contention.json | target/forma-default inventory "$slot"
+python -c 'import json,sys; print(json.dumps({"open":json.load(sys.stdin)}))' < fixtures/factory/inventory/contention.json | target/forma-default inventory "$slot"
 echo '{"apply":{"operation":"hold","owner":"east","expected_revision":0,"tick":17,"action":{"kind":"reserve","lot":"blank","amount":{"material":"steel","unit":"mg","quantity":1000},"tool":"clamp"}}}' | target/forma-default inventory "$slot"
 echo '"inspect"' | target/forma-default inventory "$slot"
 ```

@@ -10,7 +10,7 @@ import {createContext, runInContext, SourceTextModule} from "node:vm";
 import {chromium} from "playwright";
 
 const root = mkdtempSync(join(tmpdir(), "forma-inventory-"));
-const manifest = JSON.parse(readFileSync("fixtures/factory/contention.json"));
+const manifest = JSON.parse(readFileSync("fixtures/factory/inventory/contention.json"));
 const open = {open:manifest};
 const [east,west] = manifest.machines;
 const amount = quantity => ({material:"steel",unit:"mg",quantity});
