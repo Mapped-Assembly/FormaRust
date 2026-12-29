@@ -9,13 +9,14 @@ when adding a corrected fit.
 ## Run from the repository root
 
 ```sh
-cargo test --locked -p forma-core --test aegis363 --test trajectory --test non_penetration
+cargo test --locked -p forma-core --test aegis363 --test trajectory --test non_penetration --test sweep
 ```
 
 The [M1 static fit tests](../../docs/non-penetration.md) run the frozen geometry
-through the shared Rust scene validator. The **Rust core** workflow runs all
-three targets in a named step on pushes and
-pull requests before the full workspace suite. Download the `aegis363`
+through the shared Rust scene validator. The [M2 sweep tests](../../docs/non-penetration-sweeps.md)
+check the continuous rotating-box control and an imposed motion of the
+original crossing faces. The **Rust core** workflow runs all four targets
+in a named step on pushes and pull requests before the full workspace suite. Download the `aegis363`
 artifact within seven days to inspect `index.html` and `trace.json`.
 The tests run without the original HTML, a browser, a GPU or a physics engine.
 To build the same trace and viewer locally, use Python 3.10+.

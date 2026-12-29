@@ -1,4 +1,5 @@
 //! #363 M0 regression oracles and M1 static fit checks. Never issue a motion approval for Aegis.
+mod continuous;
 mod controls;
 mod fixture;
 mod geometry;

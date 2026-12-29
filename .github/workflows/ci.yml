@@ -31,7 +31,7 @@ jobs:
         env:
           AEGIS363_OUT: ${{ runner.temp }}/aegis363
         run: |
-          cargo test --locked -p forma-core --test aegis363 --test trajectory --test non_penetration
+          cargo test --locked -p forma-core --test aegis363 --test trajectory --test non_penetration --test sweep
           python scripts/aegis363/build.py "$AEGIS363_OUT" "$AEGIS363_OUT/index.html"
           test -s "$AEGIS363_OUT/index.html"
           test -s "$AEGIS363_OUT/trace.json"
