@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aegis 11 · Mesh crossing | FormaRust #363</title>
+<style>
+:root{color-scheme:dark;--ink:#edf4fa;--muted:#a3b4c9;--dim:#8297b0;--line:#2b3a4a;--cold:#6ae1ea;--warm:#ffc480;--bad:#ff867e;--ok:#76e4b4;--panel:#111d2a;--mono:ui-monospace,Consolas,monospace}
+*{box-sizing:border-box}body{margin:0;background:#0b131d;color:var(--ink);font:14px/1.48 system-ui,sans-serif}
+button,a,select,input{font:inherit}button,a{touch-action:manipulation;cursor:pointer;color:inherit;text-decoration:none}
+button,a.download,select{border:1px solid var(--line);padding:9px 14px;border-radius:7px;background:#152332;font-size:13px;font-weight:550}
+button:hover,a.download:hover{background:#213347}button:focus-visible,select:focus-visible,a:focus-visible,canvas:focus-visible{outline:2px solid var(--cold);outline-offset:2px}
+button[aria-pressed=true]{background:#1d3945;color:#9ef3f7;border-color:#46838e}button:disabled{opacity:.38;cursor:default}
+h1,h2,p{margin:0}h1{font-size:clamp(22px,2.8vw,33px);font-weight:600;letter-spacing:-.042em}h2{font-size:21px;letter-spacing:-.025em}
+p{color:var(--muted)}small,.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}small{color:var(--muted);font-size:11px;letter-spacing:.09em;text-transform:uppercase}
+header,.row,.group,.brand,.legend,.buttons{display:flex;align-items:center;gap:10px}header,.row{justify-content:space-between}
+header{height:62px;border-bottom:1px solid var(--line)}.brand{font-weight:650;letter-spacing:-.02em;font-size:17px}
+.brand span{font:12px var(--mono);color:var(--muted);border-left:1px solid #415364;padding-left:12px}
+main{max-width:1440px;margin:auto;padding:0 clamp(14px,3.2vw,48px) 20px}
+.intro{margin:20px 0 18px;flex-wrap:wrap;gap:14px}.intro p{margin-top:4px}
+.buttons{gap:4px;background:#0c1520;border:1px solid var(--line);border-radius:10px;padding:4px}
+.buttons button{border-color:transparent;background:none;color:var(--muted)}
+.buttons button[aria-pressed=true]{background:#26394b;color:white}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,345px);gap:16px}
+.card{border:1px solid var(--line);border-radius:14px;background:var(--panel);overflow:hidden;min-width:0}
+#field{position:relative;background:radial-gradient(ellipse at 50% 40%,#273d50 0%,#142435 56%,#0e1a28 98%);min-height:400px;flex:1}
+#field:before{content:"";position:absolute;inset:0;background:radial-gradient(#a4c8eb25 1px,transparent 1px);background-size:22px 22px;pointer-events:none}
+.stage{display:flex;flex-direction:column}.toolbar{padding:12px 16px;background:#111e2b;gap:8px;flex-wrap:wrap}
+#field canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}#field canvas:active{cursor:grabbing}
+.corner,.hint,.legend{position:absolute;pointer-events:none}.corner{left:18px;top:17px}.corner b{display:block;font-size:16px;font-weight:550}.corner small{color:#b4c9d6}
+.hint{bottom:14px;right:18px;color:#aabbce;font-size:12px}.legend{bottom:14px;left:18px;font-size:12px;gap:14px}
+.legend span:before,.dot:before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;margin-right:7px}
+.a{color:var(--cold)}.b{color:var(--warm)}.warn{color:var(--bad)}.pass{color:var(--ok)}
+#samples{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:13px;border-top:1px solid var(--line)}
+#samples button{text-align:left;line-height:1.65;padding:10px 12px}#samples small{font-size:10px;letter-spacing:.05em}#samples b{display:block;font-size:14px;font-weight:600}
+select{max-width:100%}.icon{padding:6px 12px;font-size:15px}.group{gap:6px}
+aside{padding:20px}aside h2{margin-top:7px}aside p{font-size:13px;margin-top:8px}
+section+section{margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
+.metric{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
+.metric b{display:block;font-size:23px;font-weight:550;letter-spacing:-.03em}.metric b span{font-size:14px;color:var(--muted)}
+#inset{width:100%;height:148px;display:block;cursor:zoom-in;background:#0d1824;border-radius:8px;margin:11px 0}
+.data{font:12px/1.5 var(--mono);color:#cdddea;font-variant-numeric:tabular-nums}.data.row{margin-top:7px;flex-wrap:wrap;gap:3px}
+#readout{font-size:12px;text-transform:uppercase;letter-spacing:.07em;font-weight:600}
+#chart{width:100%;height:155px;display:block;touch-action:none;cursor:crosshair}
+#scrub{padding:14px 20px;border-top:1px solid var(--line)}
+#u{width:100%;accent-color:var(--cold);cursor:pointer;margin:12px 0 7px}
+#stops{flex-wrap:wrap}#stops button,#shift button{padding:7px 10px}
+#scope{font-size:12px;color:var(--dim);padding-top:13px}#trace{margin-top:12px;display:block;width:100%}
+[hidden]{display:none!important}
+@media(min-width:1100px){#field{min-height:clamp(434px,54vh,750px)}}
+@media(max-width:950px){.layout{grid-template-columns:minmax(0,1fr) 300px;gap:12px}aside{padding:15px}#samples{grid-template-columns:repeat(2,1fr)}.hint{display:none}#field{min-height:365px}.toolbar{padding:10px}.toolbar button{font-size:12px;padding:8px}.toolbar small{display:none}}
+@media(max-width:760px){.layout{grid-template-columns:1fr}.intro{margin:14px 0}.intro p{font-size:13px}.intro .buttons{width:100%}.intro .buttons button{flex:1;font-size:12px;padding:9px 3px}header{height:54px}.brand span{font-size:10px;padding-left:8px}a.download{padding:7px;font-size:11px}#field{min-height:clamp(325px,49svh,510px)}.corner{top:12px;left:12px}.corner b{font-size:14px}.corner small{font-size:10px}.legend{left:12px;bottom:10px}#samples{gap:6px;padding:9px}#samples button{padding:7px 10px}#samples b{font-size:13px}.metric{margin-top:8px}#inset{height:180px}#readout{font-size:11px}#scrub{padding:10px}#stops button{font-size:12px}.toolbar .group{gap:4px}}
+@media(max-width:400px){.brand{font-size:15px;gap:6px}.icon{padding:6px 8px!important}.toolbar button{padding:7px 6px}#samples small{letter-spacing:0}#samples b{font-size:12px}}
+
+.legend,.hint,.corner{text-shadow:0 1px 5px #000,0 0 4px #071321}
+.legend{background:#0d1929de;border-radius:5px;padding:4px 8px;left:10px;bottom:10px}
+@media(min-width:951px) and (max-height:900px){
+header{height:52px}.intro{margin:13px 0}.intro h1{font-size:27px}
+aside{padding:16px}section+section{margin-top:12px;padding-top:12px}
+#inset{height:clamp(98px,16vh,140px)}.metric{margin-top:9px}
+#samples{padding:10px}#samples button{padding:7px 10px}
+}
+@media(max-width:430px){#stops{gap:4px}#stops button{flex:1;padding:8px 4px;white-space:nowrap;font-size:11px}}
+@media(max-width:365px){.toolbar{justify-content:center}#stops{display:grid;grid-template-columns:repeat(3,1fr)}}
+</style></head><body>
+<main>
+<header>
+<div class="brand"><svg width="25" height="26" viewBox="0 0 25 26" fill="none" aria-hidden="true"><path d="M2 8 13 2l10 5-11 6L2 8Z" stroke="#6ae1ea" stroke-width="2"/><path d="M2 13l10 5 11-6M2 18l10 5 11-6" stroke="#6ae1ea" stroke-width="2"/></svg>FormaRust <span>#363 / M0</span></div>
+<a id="download" class="download" download="Aegis-363-Trace.json">Save trace ↓</a>
+</header>
+<div class="row intro"><div><h1 id="title">Aegis 11 · Mesh crossing</h1><p id="subtitle"></p></div>
+<div class="buttons" id="modes"><button>Armor samples</button><button>Continuous control</button></div></div>
+<div class="layout">
+<div class="card stage">
+<div class="row toolbar" id="tools">
+<div class="group" id="views"><button>Suit</button><button>Pair</button><button>Triangles</button></div>
+<div class="group"><button class="icon" id="minus" aria-label="Zoom out">−</button><button class="icon" id="plus" aria-label="Zoom in">+</button><button id="reset">Reset view</button></div>
+</div>
+<div class="row toolbar" id="plate"><span>Plate offset</span><div id="shift" class="group"><button>0 mm</button><button>+7.5 mm</button><button>+15 mm</button></div></div>
+<div id="field"><canvas id="scene" tabindex="0" aria-label="Orbit the inspected armor with the arrow keys or drag"></canvas>
+<div id="label" class="corner"></div><div class="hint" id="hint">Drag to orbit · Scroll to zoom</div>
+<div class="legend"><span class="a" id="keyA"></span><span class="b" id="keyB"></span></div>
+</div>
+<div id="samples"></div>
+<div id="scrub">
+<div class="row"><small>Motion fraction</small><span class="mono" id="time"></span></div>
+<input type="range" min="0" max="1" step="0.000001" value="0.5" id="u" aria-label="Motion fraction">
+<div class="group" id="stops"><button>Start</button><button>First limit</button><button>Minimum</button><button>Midpoint</button><button>End</button></div>
+</div>
+</div>
+<aside class="card">
+<section><div id="readout" class="dot"></div><h2 id="pair"></h2><div class="metric" id="numbers"></div><p id="reason"></p></section>
+<section id="detail"><div class="row"><small>Intersection detail</small><button id="inspect" class="icon" style="font-size:12px">Inspect</button></div>
+<canvas id="inset" aria-label="Isolated triangles and the edge crossing"></canvas>
+<div id="facts"></div></section>
+<section id="plot"><small>Signed X gap · mm</small><canvas id="chart" aria-label="Gap throughout the analytic sweep"></canvas><div id="limits"></div></section>
+<section><small id="noteHead"></small><p id="note"></p></section>
+</aside>
+</div>
+<div id="scope"></div>
+</main>
+<script>
+"use strict";
+const [report,streams]=/*DATA*/;
+/*SCRIPT*/
+</script>
+</body></html>

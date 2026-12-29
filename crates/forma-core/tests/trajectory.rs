@@ -197,6 +197,13 @@ fn clear_forecast_is_repeatable_and_live_scheduler_is_unchanged() {
     assert_eq!(e.snapshot(), before);
     assert_eq!(first["physics_steps"], p.calls);
     assert_eq!(first["executed"], false);
+    assert_eq!(first["preview_only"], true);
+    assert_eq!(first["path_verified"], false);
+    assert!(first["limitations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|v| v.as_str().is_some_and(|s| s.contains("discrete samples"))));
 }
 #[test]
 fn actual_contact_keys_produce_scoped_evidence_and_missing_telemetry_is_unknown() {
