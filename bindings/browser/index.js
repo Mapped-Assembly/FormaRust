@@ -365,6 +365,7 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
      mj.mj_setState(model,data,Array.from(verified),state.spec);
      archive.verify(liveState().values);
     },
+    liveInventory:input=>runtime.live_inventory(input),
     stepLive:()=>runtime.live_steps(1),
     // A bounded external load on one simulated axis, never a commanded pose.
     ...(resume?{
@@ -554,6 +555,7 @@ export function openWorkerRuntime(files,packagePath,taskPath,embedded){
     snapshot:()=>({...current,error:error??current.error}),frame:()=>frame,axes:data.axes,pendingProgram:data.pendingProgram,
     cartesian:data.cartesian,moveTool:request=>call('cartesian',request),
     assets:data.assets,asset:path=>call('asset',path),
+    liveInventory:input=>call('inventory',input),
     agent:request=>call('agent',request),checkpoint:(op,steps=[])=>call('checkpoint',{op,steps}),dispose:()=>disconnect("Runtime disconnected")});}
   };
   worker.postMessage({command:'load',files,packagePath,taskPath,forma:embedded?.forma,mujoco:embedded?.mujoco});

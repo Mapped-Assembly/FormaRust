@@ -81,6 +81,13 @@ self.onmessage = async ({data}) => {
       } catch (error) {
         self.postMessage({reply:data.id, rejected:String(error)});
       }
+    } else if (data.command === "inventory") {
+      try {
+        if (!frozen) throw Error("Freeze the workcell before an inventory transaction.");
+        self.postMessage({reply:data.id,result:runtime.liveInventory(data.request)});
+      } catch (error) {
+        self.postMessage({reply:data.id,rejected:String(error)});
+      }
     } else if (data.command === 'checkpoint') {
       // The worker is the only clock owner. Freeze between complete ticks,
       // without a scheduler pause/start pair consuming two revisions.

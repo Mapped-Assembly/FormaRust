@@ -429,6 +429,7 @@ pub struct Execution {
 }
 #[derive(Clone)]
 struct Interactive {
+    inventory: Option<crate::factory::inventory::Live>,
     stock: Option<stock::Stock>,
     production: Option<crate::factory::live::Live>,
     agents: instance::Agents,
@@ -637,6 +638,7 @@ impl Execution {
         allowed_actions: std::collections::BTreeSet<String>,
     ) -> Result<Self, Error> {
         let session = Interactive {
+            inventory: None,
             stock: None,
             production: None,
             agents: Default::default(),
@@ -1040,6 +1042,7 @@ impl Execution {
             motion: self.motion.clone(),
             cycle: self.cycle.clone(),
             interactive: Some(Interactive {
+                inventory: session.inventory.clone(),
                 stock: session.stock.clone(),
                 production: session.production.clone(),
                 agents: Default::default(),

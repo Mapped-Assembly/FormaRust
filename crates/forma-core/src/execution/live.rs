@@ -49,6 +49,8 @@ pub struct Cursor {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     factory: Option<Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    inventory: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     stock: Option<Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     world_sha256: Option<String>,
@@ -153,6 +155,7 @@ pub fn check_inputs(files: &Files) -> Result<Option<String>, Error> {
         return Err(fail("Unlisted input or unpinned model"));
     }
     if paths.len() == 1
+        && config.get("live_inventory").is_none()
         && model == "model.xml"
         && (config.get("cartesian").is_none() || config.get("instance_controls").is_some())
     {
@@ -244,6 +247,16 @@ impl Cursor {
         live_credentials::check(&run)?;
         let cursor: Self =
             serde_json::from_slice(&run).map_err(|_| fail("Malformed live checkpoint"))?;
+        if cursor.inventory.is_some()
+            && (world_sha256.is_none()
+                || cursor.target.is_null()
+                || cursor.factory.is_some()
+                || cursor.stock.is_some())
+        {
+            return Err(fail(
+                "Inventory requires an exclusive pinned instance workcell",
+            ));
+        }
         if cursor.profile == CARTESIAN
             && (cursor.remainder != 0.
                 || world_sha256.is_none()
@@ -273,6 +286,8 @@ impl Cursor {
         if self.profile
             != (if self.target.is_null() {
                 CARTESIAN
+            } else if self.inventory.is_some() {
+                "interactive-inventory/1"
             } else if factory_profile {
                 "interactive-factory/1"
             } else {
@@ -448,6 +463,8 @@ impl Execution {
             world_sha256,
             profile: if target.is_null() {
                 CARTESIAN
+            } else if session.inventory.is_some() {
+                "interactive-inventory/1"
             } else if session.production.is_some() {
                 "interactive-factory/1"
             } else {
@@ -455,6 +472,7 @@ impl Execution {
             }
             .into(),
             stock: session.stock.as_ref().map(|s| s.snapshot()),
+            inventory: session.inventory.as_ref().map(|i| i.state.clone()),
             factory: session.production.as_ref().map(|f| f.snapshot()),
             engine: "4.1.0".into(),
             spec: 32767,
@@ -580,8 +598,37 @@ impl Execution {
         if restored != cursor.factory {
             return Err(fail("Factory state differs from verified workcell history"));
         }
+        match (
+            self.interactive.as_mut().and_then(|s| s.inventory.as_mut()),
+            &cursor.inventory,
+        ) {
+            (Some(inventory), Some(state)) => inventory.restore(state, cursor.tick)?,
+            (None, None) => {}
+            _ => return Err(fail("Live inventory configuration and checkpoint differ")),
+        }
         self.remainder = cursor.remainder;
         Ok(())
+    }
+
+    /// Inventory revisions are independent of motion requests. The solver clock
+    /// supplies the only valid timestamp for a new transaction.
+    pub fn live_inventory(&mut self, input: &str) -> Result<Value, Error> {
+        live_credentials::check(input.as_bytes())?;
+        let session = self
+            .interactive
+            .as_mut()
+            .ok_or_else(|| fail("Expected interactive workcell"))?;
+        let tick = session
+            .revision
+            .checked_sub(session.requests.len() as u64)
+            .ok_or_else(|| fail("Invalid live tick"))?;
+        let inventory = session
+            .inventory
+            .as_mut()
+            .ok_or_else(|| fail("No live inventory"))?;
+        Ok(inventory
+            .request(input, tick)
+            .unwrap_or_else(|e| serde_json::json!({"ok":false,"error":e})))
     }
 
     /// Explicit, bounded continuation, stopping at the next measured action boundary.

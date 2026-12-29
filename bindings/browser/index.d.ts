@@ -105,6 +105,7 @@ export type CartesianCommand = {op:'observe'} |
 /** Execute in a browser worker, independent of viewport frame rate. */
 export function openWorkerRuntime(files:Map<string,Uint8Array>|Uint8Array,packagePath:string,taskPath:string|null,embedded?:{workerUrl:string;forma:Uint8Array;mujoco:Uint8Array}):Promise<RuntimeHandle & {
  cartesian:{scene_id:string;scene_revision:number;site:string;timestep:number}|null;
+ liveInventory(input:string):Promise<string>;
  moveTool(request:CartesianCommand):Promise<Record<string,unknown>>;
  checkpoint(op:'save',steps?:AgentPosition[]):Promise<Uint8Array>;checkpoint(op:'step'|'resume'):Promise<void>;agent(command:AgentCommand):Promise<Record<string,unknown>>}>;
 /** Bind the existing core editor; all commits and history remain in Rust. */

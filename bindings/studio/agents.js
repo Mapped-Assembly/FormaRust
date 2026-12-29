@@ -309,6 +309,14 @@ export function mountAgents(load, stage, propose, editCopy) {
   current.onclick = () => openWorld(null, 'current');
   previous.onclick = () => openWorld(null, 'previous');
 
+  // Live journals belong to this workcell worker, never the standalone IndexedDB slot.
+  globalThis.formaLiveInventory = async input => {
+    if (!runtime || busy || thinking || !runtime.snapshot().frozen)
+      throw Error("Open a frozen workcell first.");
+    if (typeof input !== "string") throw TypeError("Expected inventory request JSON text");
+    return runtime.liveInventory(input);
+  };
+
   async function checkpoint(op) {
     if (!runtime || busy || thinking) return;
     busy = true;

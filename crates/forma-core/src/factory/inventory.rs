@@ -399,7 +399,7 @@ fn decode<T: serde::de::DeserializeOwned>(raw: &str) -> Result<T, Error> {
     serde_json::from_str(raw).map_err(|e| Error::new("SCHEMA", "$", &e.to_string()))
 }
 
-fn transact(saved: &str, input: &str) -> Result<Value, Error> {
+fn transact(saved: &str, input: &str, live_tick: Option<u64>) -> Result<Value, Error> {
     let request: Request = decode(input)?;
     let preview = matches!(request, Request::Preview(_));
     let (mut journal, command, mut publish) = match request {
@@ -433,6 +433,9 @@ fn transact(saved: &str, input: &str) -> Result<Value, Error> {
             }
             receipt = inv.receipts[i].clone();
         } else {
+            if live_tick.is_some_and(|tick| tick != c.tick) {
+                return Err(failure("TIME", "tick"));
+            }
             inv.execute(m, &c, &journal.commands)?;
             receipt = inv.receipts.last().unwrap().clone();
             journal.commands.push(c);
@@ -449,5 +452,62 @@ fn transact(saved: &str, input: &str) -> Result<Value, Error> {
 /// Apply one JSON request. Only replies with a checkpoint require a host write.
 /// The empty string denotes absent storage, never an existing empty file.
 pub fn run(saved: &str, input: &str) -> Value {
-    transact(saved, input).unwrap_or_else(|error| json!({"ok":false,"error":error}))
+    transact(saved, input, None).unwrap_or_else(|error| json!({"ok":false,"error":error}))
+}
+
+/// Mutable only through the owning simulation. Receipts contain the complete
+/// accepted commands, so a cursor needs no second copy of the command log.
+#[derive(Clone)]
+pub(crate) struct Live {
+    saved: String,
+    pub(crate) state: Value,
+}
+
+impl Live {
+    pub(crate) fn bind(input: &Value, allowed: impl Fn(&str) -> bool) -> Result<Self, Error> {
+        let opening: Manifest = decode(&input.to_string())?;
+        if opening.machines.is_empty() || !opening.machines.iter().all(|id| allowed(id)) {
+            return Err(failure("OWNER", "live_inventory.machines"));
+        }
+        let state = Inventory::new(&opening)?.snapshot(&opening);
+        let saved = serde_json::to_string(&Journal {
+            opening,
+            commands: vec![],
+        })
+        .unwrap();
+        Ok(Self { saved, state })
+    }
+
+    pub(crate) fn request(&mut self, input: &str, tick: u64) -> Result<Value, Error> {
+        let mut reply = transact(&self.saved, input, Some(tick))?;
+        if let Some(Value::String(next)) = reply.as_object_mut().unwrap().remove("checkpoint") {
+            self.saved = next;
+            self.state = reply["state"].clone();
+        }
+        Ok(reply)
+    }
+
+    /// Rebuild from the pinned manifest, never from the supplied balances or holds.
+    pub(crate) fn restore(&mut self, state: &Value, tick: u64) -> Result<(), Error> {
+        let mut journal: Journal = decode(&self.saved)?;
+        let receipts = state["receipts"]
+            .as_array()
+            .filter(|v| v.len() <= LIMIT)
+            .ok_or_else(|| failure("SCHEMA", "inventory.receipts"))?;
+        for receipt in receipts {
+            let command: Command = decode(&receipt["command"].to_string())?;
+            if command.tick > tick {
+                return Err(failure("TIME", "inventory.tick"));
+            }
+            journal.commands.push(command);
+        }
+        let saved = serde_json::to_string(&journal).unwrap();
+        let rebuilt = transact(&saved, r#""inspect""#, None)?;
+        if rebuilt["state"] != *state {
+            return Err(failure("REPLAY", "inventory"));
+        }
+        self.saved = saved;
+        self.state = rebuilt["state"].clone();
+        Ok(())
+    }
 }
