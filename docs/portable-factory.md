@@ -173,3 +173,69 @@ The offline examples use separate shuttle lanes. Every carton moves in
 MuJoCo. Dispatch is a virtual ledger operation that leaves the body in the
 model. These examples do not implement physical handoffs, repeated feeding
 or collision avoidance between machines sharing a travel path.
+
+## Two-machine contention (#114)
+
+This experiment uses a standalone virtual account with one Rust writer per
+journal. It runs independently of the finite scheduler and live physics.
+It does not update a live workcell, a .forma.zip archive or external stock.
+
+From the repository root with the [browser build prerequisites](browser-runtime.md#build)
+and Node 22, run on Linux:
+
+```bash
+cargo build --locked -p forma-service
+cp target/debug/forma-service target/forma-default
+bash scripts/build-studio.sh target/agent-studio.html
+npm ci --ignore-scripts --prefix scripts/portability
+(cd scripts/portability && npx playwright install --only-shell chromium)
+node --experimental-vm-modules scripts/portability/contention.mjs > target/inventory-contention.json
+```
+
+The [opening manifest](../fixtures/factory/inventory/contention.json) gives two machines
+a shared clamp, one 1,000 mg steel blank and three active lot slots. The CLI
+uses a fresh process per request. Studio reloads the local HTML with networking
+disabled and reads IndexedDB. The headless consumer reopens the journal in a
+fresh WASM instance with no DOM or host imports. The test compares every
+response and subsequent inspection with the uninterrupted Node consumer.
+
+Both machines request revision zero. Only one may win. The independent race
+records whichever request reaches the writer first. The ordered replay fixes
+east first so that transaction order is identical across hosts. A 600 mg cut
+returns 400 mg to stock. West reserves and cancels that remainder. Two partial
+holds then follow the stock through a second split, ending at 600 + 250 + 150 mg.
+A separate Studio check aborts the write of the first cut before acknowledgement.
+
+### Journal contract
+
+Pass one JSON request per invocation. For example, with Python available only
+to wrap the fixture as JSON:
+
+```bash
+slot=$(mktemp -d)
+python -c 'import json,sys; print(json.dumps({"open":json.load(sys.stdin)}))' < fixtures/factory/inventory/contention.json | target/forma-default inventory "$slot"
+echo '{"apply":{"operation":"hold","owner":"east","expected_revision":0,"tick":17,"action":{"kind":"reserve","lot":"blank","amount":{"material":"steel","unit":"mg","quantity":1000},"tool":"clamp"}}}' | target/forma-default inventory "$slot"
+echo '"inspect"' | target/forma-default inventory "$slot"
+```
+
+- Use `preview` in place of `apply` for a read-only projection. Inspect and preview
+  never publish. Each successful new apply advances the account revision once.
+  Ticks are explicit and nondecreasing. Retry with the exact original command
+  after an uncertain acknowledgement. Changed payloads conflict.
+- A reservation's operation ID is its durable key. Only its owner can
+  `release` it (cancellation) or `commit` it with `reservation`, `used`,
+  `product` and a fresh `remainder` ID if stock remains. Unused claims and
+  tooling are released. Other claims move to the remainder. Material outputs
+  retain their ancestry in the lifecycle ledger.
+- Each lot has one material and one exact positive unsigned 64-bit quantity
+  in mg, mm or pieces. No implicit conversions or rounding are allowed.
+  Keep original JSON text for integers beyond JavaScript's safe range.
+  Capacity counts active lots. The 1,024-command limit reserves space to
+  release every outstanding claim. The trusted journal replays on every call.
+- Native serializes writers on a directory lock and atomically replaces the
+  journal. Offline Studio exposes `await formaInventory(slot, requestText)`
+  and acknowledges after the IndexedDB transaction completes. For a headless
+  consumer, `inventory(savedText, requestText)` in the scene WASM entry returns
+  JSON text. Supply an empty string only for absent storage. Serialize reads
+  and writes, publishing the returned checkpoint if present before acknowledging.
+  The Node experiment uses one synchronous writer with atomic rename.

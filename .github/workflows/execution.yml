@@ -124,6 +124,13 @@ jobs:
           name: host-capabilities
           path: target/capabilities.json
           if-no-files-found: error
+      - name: Verify atomic inventory contention across native, headless Node and offline Studio
+        run: node --experimental-vm-modules scripts/portability/contention.mjs > target/inventory-contention.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: inventory-contention
+          path: target/inventory-contention.json
+          if-no-files-found: error
       - name: Verify cut CAD geometry, inertia and offline simulation round trip
         env:
           LD_LIBRARY_PATH: /tmp/forma-mujoco

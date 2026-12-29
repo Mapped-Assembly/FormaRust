@@ -52,6 +52,7 @@ impl Host {
         }
         if matches!(self, Self::Native(_) | Self::Wasm) {
             ops["factory"] = operation("virtual_execution", None);
+            ops["inventory"] = operation("virtual_execution", None);
             let engine = match self {
                 Self::Native(version) => version,
                 _ => None,
