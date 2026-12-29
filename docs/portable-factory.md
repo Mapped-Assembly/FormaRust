@@ -262,6 +262,48 @@ steering, heading and tracking peaks alongside `factory.arrival_tick`,
 change between parallel docks. It does not cover reverse parking,
 obstacle avoidance, suspension dynamics or hardware operation.
 
+## Repeated truck deliveries (#124)
+
+Add `truck_dispatch.round_trips` alongside `delivery` to run a finite
+shuttle service. The [example](../scripts/html/round_trip_fixture.py)
+starts with one truck and thirty individually identified, free cartons
+in one MuJoCo instance. The original ten transfer jobs own the first batch.
+Each of the one or two additional batches maps those same lanes to new
+carton bodies and geometries in opening stock. Each batch also identifies
+its feeder fingers and signed comb stroke. Missing stock, reused IDs,
+incompatible drives and insufficient receiving space fail at binding.
+
+After each set of ten measured releases the truck backs along the same
+S-curve. Rust reverses heading correction and commands negative wheel
+velocities. The last 1.2 m is the approach to the loading dock. The return
+requires a clear deck, road contact, measured steering and yaw, simultaneous
+reverse rotation of all six wheels and a continuous 180 ms stop. The
+fixture checks the original pose to within 1.5 mm laterally, 1 mm along
+the lane and 0.1° in heading. Each wheel must slow below 0.05 rad/s and
+the chassis below 1 mm/s.
+
+Only a confirmed return releases the next batch for staging. The empty
+dock pushers withdraw, a motorized comb moves the queued cartons sideways
+onto the lanes and the comb retracts. The same slides advance the cartons
+to the dock. Each transfer needs measured finger and pusher contact, then
+a stable release on its own bed before loading. The truck fills receiving
+slots from far to near at 45 mm spacing. Earlier loads must stay supported
+in their slots during later trips. The truck also returns after the last
+delivery. It waits empty when the declared supply runs out.
+
+`truck_dispatch.trips` records the per-trip carton IDs, staging forces,
+loads, arrivals, unloads and parking measurements. `factory.trips` holds
+the corresponding inventory clocks. First-trip operation names stay
+unchanged, followed by `return`, then `trip/2/...` and `trip/3/...`.
+Each round adds 32 ledger events, including two transfers of the truck.
+An interruption preserves the last confirmed placement and reserves the
+truck and outstanding stock for reconciliation. The live pose can differ
+from that placement during a drive. No cartons leave the simulated world.
+
+This is a bounded supply and storage model on level ground. The reverse
+route retraces the outbound lane. The simulation has no external restocking,
+traffic negotiation or automatic clearing of a jammed feed rail.
+
 ## Two-machine contention (#114)
 
 This experiment uses a standalone virtual account with one Rust writer per

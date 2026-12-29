@@ -10,6 +10,9 @@ use crate::{
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
+mod round_trips;
+pub(crate) use round_trips::TripGates;
+
 /// A projection from one observation. The scheduler releases a payload to
 /// the truck at the dock. A local recipient takes it only at measured unpack.
 struct Manifest {
@@ -62,6 +65,10 @@ impl Transfer {
     /// Bind a closed manifest before motion. Transfer::bind has already checked
     /// the dock reservations, distinct payloads, carriers and opening inventory.
     pub(crate) fn validate_dispatch(&self, truck: &str, destination: &str) -> Result<(), Error> {
+        self.validate_manifest(truck, destination, 1)
+    }
+
+    fn validate_manifest(&self, truck: &str, destination: &str, trips: usize) -> Result<(), Error> {
         identifier(truck, "truck_dispatch.truck")?;
         identifier(destination, "truck_dispatch.destination")?;
         let p = &self.project;
@@ -70,7 +77,7 @@ impl Transfer {
         if self.pipeline.is_some()
             || !(2..=16).contains(&ids.len())
             || p.jobs.len() != ids.len()
-            || p.initial.len() != ids.len() + 1
+            || p.initial.len() != trips * ids.len() + 1
             || p.resources.len() != ids.len()
             || dock == "exit"
             || destination == dock
@@ -105,6 +112,10 @@ impl Transfer {
     /// shipments do not use these operations and keep their original contract.
     pub(crate) fn validate_delivery(&self, truck: &str, destination: &str) -> Result<(), Error> {
         self.validate_dispatch(truck, destination)?;
+        self.reserve_delivery_names()
+    }
+
+    fn reserve_delivery_names(&self) -> Result<(), Error> {
         let ids: BTreeSet<_> = self.ids().into_iter().collect();
         if ids.contains("delivery") {
             return Err(failure("MANIFEST", "delivery"));
@@ -366,6 +377,152 @@ mod tests {
     fn receipts() -> [Value; 2] {
         [("east", 0.5), ("west", 1.)]
             .map(|(id, time)| json!({"status":"completed","job":id,"action_id":id,"time_s":time}))
+    }
+
+    fn shuttle() -> (Transfer, [TripGates; 2]) {
+        let mut line = fixture();
+        for id in ["C", "D"] {
+            let mut next = line.project.initial[1].clone();
+            next.entity.id = id.into();
+            next.source = id.into();
+            line.project.initial.push(next);
+        }
+        let trips = [("A", "B", 0u32), ("C", "D", 5000)].map(|(west, east, start)| {
+            let pair =
+                |t: u32| BTreeMap::from([("east".into(), start + t), ("west".into(), start + t)]);
+            TripGates {
+                payloads: BTreeMap::from([
+                    ("east".into(), east.into()),
+                    ("west".into(), west.into()),
+                ]),
+                dock: if start == 0 {
+                    BTreeMap::new()
+                } else {
+                    pair(1000)
+                },
+                loads: pair(2000),
+                arrival: Some(start + 3000),
+                unloads: pair(4000),
+                returned: Some(start + 5000),
+            }
+        });
+        (line, trips)
+    }
+
+    #[test]
+    fn returns_use_one_replayable_ledger_and_distinct_infeed_stock() {
+        let (line, trips) = shuttle();
+        let batches = trips.each_ref().map(|t| t.payloads.clone());
+        line.validate_round_trips("van", "yard", &batches).unwrap();
+        let read = || {
+            line.round_trip_snapshot("completed", 10., &receipts(), "van", "yard", &trips)
+                .unwrap()
+        };
+        let state = read();
+        assert_eq!(read(), state);
+        assert_eq!(state["running"], json!({}));
+        assert_eq!(state["trips"][0]["dock"], json!({"east":500,"west":1000}));
+        assert_eq!(state["return_tick"], 10000);
+        let ledger = &state["ledger"];
+        assert_eq!(
+            ledger["active"],
+            json!({
+                "A":{"at":"yard"}, "B":{"at":"yard"}, "C":{"at":"yard"}, "D":{"at":"yard"},
+                "van":{"at":"dock"}
+            })
+        );
+        let events = &ledger["history"]["events"];
+        assert_eq!(events.as_array().unwrap().len(), 16);
+        assert_eq!(events[7]["operation"], "return");
+        assert_eq!(events[8]["operation"], "trip/2/east");
+        assert_eq!(events[8]["action"]["id"], "D");
+        assert_eq!(events[15]["operation"], "trip/2/return");
+        let replay =
+            Ledger::replay(serde_json::from_value(ledger["history"].clone()).unwrap()).unwrap();
+        assert_eq!(json!(replay), *ledger);
+    }
+
+    #[test]
+    fn a_failed_return_or_reload_never_erases_the_prior_delivery() {
+        let (line, mut trips) = shuttle();
+        trips[1] = TripGates {
+            payloads: trips[1].payloads.clone(),
+            ..TripGates::default()
+        };
+        trips[0].returned = None;
+        let read = |records: &[TripGates]| {
+            line.round_trip_snapshot("cancelled", 6., &receipts(), "van", "yard", records)
+                .unwrap()
+        };
+        let missed = read(&trips);
+        assert_eq!(missed["status"], "reconciliation_required");
+        assert_eq!(missed["ledger"]["active"]["van"], json!({"at":"yard"}));
+        assert_eq!(
+            missed["running"]["delivery"]["locks"],
+            json!(["entity/C", "entity/D", "entity/van"])
+        );
+        trips[0].returned = Some(5000);
+        trips[1].dock.insert("west".into(), 6000);
+        let jam = read(&trips);
+        assert_eq!(
+            jam["ledger"]["active"],
+            json!({
+                "A":{"at":"yard"}, "B":{"at":"yard"}, "C":{"at":"dock"}, "D":{"at":"infeed"},
+                "van":{"at":"dock"}
+            })
+        );
+        assert_eq!(jam["gates"], json!({"east":null,"west":6000}));
+        assert_eq!(jam["running"]["delivery"], missed["running"]["delivery"]);
+        assert_eq!(
+            &jam["ledger"]["history"]["events"].as_array().unwrap()[..7],
+            missed["ledger"]["history"]["events"].as_array().unwrap()
+        );
+    }
+
+    #[test]
+    fn reload_rejects_aliases_missing_and_surplus_stock() {
+        let (mut line, trips) = shuttle();
+        let batches = trips.each_ref().map(|t| t.payloads.clone());
+        let check = |line: &Transfer, batches: &[_]| {
+            line.validate_round_trips("van", "yard", batches).is_err()
+        };
+        let mut swapped = batches.clone();
+        swapped.swap(0, 1);
+        assert!(check(&line, &swapped));
+        for invalid in ["A", "D", "van", "unknown"] {
+            let mut broken = batches.clone();
+            broken[1].insert("west".into(), invalid.into());
+            assert!(check(&line, &broken));
+        }
+        line.project.initial.last_mut().unwrap().at = "yard".into();
+        assert!(check(&line, &batches));
+        line.project.initial.pop();
+        assert!(check(&line, &batches));
+        assert!(check(&line, &batches[..1]));
+    }
+
+    #[test]
+    fn round_trips_reject_early_credit_and_incomplete_returns() {
+        let (line, trips) = shuttle();
+        let invalid = |change: fn(&mut [TripGates; 2])| {
+            let mut broken = trips.clone();
+            change(&mut broken);
+            assert!(line
+                .round_trip_snapshot("completed", 10., &receipts(), "van", "yard", &broken)
+                .is_err());
+        };
+        invalid(|r| r[0].returned = None);
+        invalid(|r| r[0].returned = Some(4000));
+        invalid(|r| r[0].returned = Some(6000));
+        invalid(|r| r[1].dock.clear());
+        invalid(|r| {
+            r[1].loads.remove("east");
+        });
+        invalid(|r| r[1].arrival = Some(7000));
+        invalid(|r| r[1].arrival = Some(9000));
+        invalid(|r| r[1].unloads.clear());
+        invalid(|r| r[1].returned = None);
+        invalid(|r| r[1].returned = Some(10001));
     }
 
     fn delivery(

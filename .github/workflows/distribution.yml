@@ -76,6 +76,7 @@ jobs:
           python scripts/html/verify_workcell.py "$RUNNER_TEMP/parity" target/debug/examples/html_manifest "$chromium" dist/parity
           python scripts/html/verify_truck_browser.py "$RUNNER_TEMP/parity" target/debug/examples/html_manifest "$chromium" dist/parity
           python scripts/html/verify_delivery_browser.py "$RUNNER_TEMP/parity" target/debug/examples/html_manifest "$chromium" dist/parity
+          python scripts/html/verify_round_trip_browser.py "$RUNNER_TEMP/parity" target/debug/examples/html_manifest "$chromium" dist/parity
           python scripts/html/verify.py "$RUNNER_TEMP/parity" target/debug/examples/html_manifest "$chromium" dist/parity
           python -m pip install --no-index --no-deps "$RUNNER_TEMP"/parity/wheels/forma_rust_client-*.whl
           forma-factory --bundle "$RUNNER_TEMP/parity" --output dist/parity/factory.html fixtures/factory/*.json
@@ -111,6 +112,8 @@ jobs:
             dist/parity/Shared-Workcell.html
             dist/parity/Truck-Dispatch.html
             dist/parity/Truck-Delivery.html
+            dist/parity/Truck-Round-Trips.html
+            dist/parity/round-trips-*.json
             dist/parity/delivery-*.json
             dist/parity/truck-browser.json
             dist/parity/Factory-Transfer.html

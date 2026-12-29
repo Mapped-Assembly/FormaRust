@@ -2,6 +2,7 @@
 //! contact pair by itself does not prove that a geom belongs to the right load.
 use super::{error, number, Binding, Error, Value};
 use std::collections::BTreeSet;
+mod reload;
 
 fn id(names: &Value, name: &Value) -> Result<usize, Error> {
     let name = name
@@ -26,6 +27,25 @@ fn coordinate(spec: &Value, key: &str) -> Result<f64, Error> {
         .as_f64()
         .map(|v| v * 0.001)
         .ok_or_else(|| error("Missing delivery coordinate"))
+}
+
+// The dock and its reload queue carry the same 30 mm free cartons. In
+// particular, another geom attached to the comb cannot stand in for stock.
+fn free_carton(model: &Value, body: usize, geom: usize) -> Result<bool, Error> {
+    let mut joints = model["jnt_bodyid"]
+        .as_array()
+        .ok_or_else(|| error("Missing joint owners"))?
+        .iter()
+        .enumerate()
+        .filter_map(|(j, owner)| (owner == body).then_some(j));
+    Ok(joints.next().is_some_and(|j| model["jnt_type"][j] == 0)
+        && joints.next().is_none()
+        && model["geom_bodyid"][geom] == body
+        && model["geom_type"][geom] == 6
+        && (number(model, "geom_quat", 4 * geom)?.abs() - 1.).abs() < 1e-10
+        && (0..3).all(|i| {
+            model["geom_pos"][3 * geom + i] == 0.0 && model["geom_size"][3 * geom + i] == 0.015
+        }))
 }
 
 // The receiving bed is fixed in the world. At the target pose, each bay
@@ -275,20 +295,9 @@ pub(super) fn validate(config: &Value, model: &Value, bindings: &[Binding]) -> R
         let bed = geom(&contract["support_geom"], 6)?;
         let slide = axis(&lane["slide"])?;
         let pusher = body(&lane["pusher"])?;
-        let mut cargo_joints = owned(payload);
-        let free = cargo_joints
-            .next()
-            .is_some_and(|j| model["jnt_type"][j] == 0)
-            && cargo_joints.next().is_none();
         // The release gate measures clearance from body origins. The carton
         // has a 15 mm half-extent and the pusher reaches 8 mm ahead of its body.
-        if !free
-            || model["geom_bodyid"][carton] != payload
-            || !aligned("geom_quat", carton)?
-            || (0..3).any(|i| {
-                model["geom_pos"][3 * carton + i] != 0.0
-                    || model["geom_size"][3 * carton + i] != 0.015
-            })
+        if !free_carton(model, payload, carton)?
             || model["geom_bodyid"][bed] != 0
             || model["geom_bodyid"][face] != pusher
             || model["body_parentid"][pusher] != 0
@@ -320,6 +329,9 @@ pub(super) fn validate(config: &Value, model: &Value, bindings: &[Binding]) -> R
         {
             return Err(error("Truck lane barrier does not match its lift"));
         }
+    }
+    if let Some(plan) = spec.get("round_trips") {
+        reload::validate(config, model, axis(&plan["feeder"])?, truck)?;
     }
     Ok(())
 }
