@@ -11,15 +11,13 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
 
-from build import compile_html
-from playwright.sync_api import sync_playwright
-
 SOURCE = Path(__file__).resolve().parents[2] / "fixtures/feedback-transfer"
 
 
 def scenario(folder: Path, obstacle: bool = False, raised: bool = False, gate: bool = False, stuck: bool = False) -> Path:
     """Repin each model and optional clearance policy while preserving the payload gates."""
-    shutil.copytree(SOURCE, folder)
+    # Installed fixtures can be read-only. Make writable copies for each intervention.
+    shutil.copytree(SOURCE, folder, copy_function=shutil.copyfile)
     model = folder / "model.xml"
     xml = model.read_text()
     if obstacle:
@@ -125,6 +123,9 @@ def check(report: dict[str, Any], index: int) -> None:
 
 def verify(bundle: Path, validator: Path, browser: Path, out: Path) -> None:
     """Rebuild the live artifact and compare canonical Rust results on both hosts."""
+    from build import compile_html
+    from playwright.sync_api import sync_playwright
+
     out.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory() as tmp, sync_playwright() as pw:
         root = Path(tmp)

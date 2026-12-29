@@ -16,7 +16,7 @@ pub fn capabilities() -> String {
         "measured_physics": false,
         "eco": {
             "schema_id": eco::VERSION,
-            "models": ["water_budget", "conservative_tracer"],
+            "models": eco::MODELS,
             "max_cells": eco::MAX_CELLS,
             "persistent_environment_state": false
         }

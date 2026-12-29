@@ -11,8 +11,6 @@ from tempfile import TemporaryDirectory
 from typing import Any
 from xml.etree import ElementTree as ET
 
-from build import compile_html
-from playwright.sync_api import sync_playwright
 from verify_transfer import SOURCE, scenario
 
 
@@ -267,6 +265,9 @@ def reject_conflicts(bundle: Path, folder: Path) -> None:
 
 def verify(bundle: Path, validator: Path, browser: Path, out: Path) -> None:
     """Compare native execution and a real offline browser with shared-clock checks."""
+    from build import compile_html
+    from playwright.sync_api import sync_playwright
+
     out.mkdir(parents=True, exist_ok=True)
     scenarios = {
         "Three shuttles": ["open", "clear", "clear"],

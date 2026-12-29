@@ -27,7 +27,7 @@ function check(report) {
   assert.equal(caps.schema_id, "forma.advisory-capabilities/1");
   assert.equal(caps.protocol_version, "1");
   assert.equal(caps.eco.schema_id, "forma.eco/1");
-  assert.deepEqual(caps.eco.models, ["water_budget", "conservative_tracer"]);
+  assert.deepEqual(caps.eco.models, ["water_budget", "conservative_tracer", "moisture_retention"]);
   assert.equal(caps.eco.persistent_environment_state, false);
   assert.deepEqual(caps.local, ["planProduction", "evaluateEco"]);
   assert.deepEqual([...report.exports], [...caps.local, "capabilities", "hostCapabilities", "negotiate", "default", "initSync"].sort());
