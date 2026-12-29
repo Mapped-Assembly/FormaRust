@@ -8,6 +8,7 @@ mod motion;
 mod stock;
 pub mod stream;
 mod transfer;
+mod transfer_contacts;
 use crate::Error;
 pub use checkpoint::DwellCheckpoint;
 use serde::{Deserialize, Serialize};
@@ -832,6 +833,9 @@ impl Execution {
             let parallel = ids.len() > 1;
             if parallel && (actions.len() != ids.len() || interactive.is_some()) {
                 return Err(fail("Expected one transfer action per parallel job"));
+            }
+            if let Some(contacts) = config.get("transfer_contacts") {
+                transfer_contacts::validate(contacts, &ids, &bodies, &actions, &initial)?;
             }
             let mut owners = BTreeMap::new();
             for (index, body) in bodies.into_iter().enumerate() {

@@ -25,6 +25,8 @@ def generate(folder: Path, modes: list[str], *, paired: bool = False) -> Path:
     project = task["factory"]["project"]
     project.update(name=folder.name, resources={"outbound": 1}, initial=[], jobs=[])
     config.update(bindings={}, transfer_clearances=[])
+    if paired:
+        config["transfer_contacts"] = {}
     config["definition"].update(machine_id="line", axes=[])
     package.update(definition=config["definition"], actions=[])
     task.update(machine_id="line", actions=[])
@@ -93,7 +95,18 @@ def generate(folder: Path, modes: list[str], *, paired: bool = False) -> Path:
             if key.endswith(":y_mm"):
                 condition["value"] += offset
         if paired:
-            # Require support and zero pusher force throughout the Rust dwell.
+            # Bind the required measurements to the same pin as the MuJoCo model.
+            config["transfer_contacts"][job] = {
+                "payload": item,
+                "payload_geom": f"box{i}",
+                "support_geom": f"bed{i}",
+                "driver_geom": f"face{i}",
+                "minimum_support_n": 0.7,
+                "minimum_dwell_s": 0.18,
+            }
+            action["completion"]["conditions"].append(
+                {"observation": "contact_pairs_complete", "operator": "eq", "value": 1}
+            )
             action["completion"]["conditions"].append(
                 {
                     "observation": f'contact:["box{i}","face{i}"]',

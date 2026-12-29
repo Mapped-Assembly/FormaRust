@@ -125,6 +125,57 @@ def reject_corruption(report: dict[str, Any]) -> None:
         raise AssertionError(f"Audit accepted {fault} evidence")
 
 
+def reject_weakened_gates(service: Path, src: Path) -> None:
+    """Keep the task and model pins fixed while changing only the action package."""
+    original = json.loads((src / "machine-package.json").read_bytes())
+    # Change a non-leading action so validating only the first lane cannot pass.
+    for fault in (
+        "missing_support",
+        "weak_support",
+        "wrong_pair",
+        "no_release",
+        "incomplete",
+        "short_dwell",
+    ):
+        package = deepcopy(original)
+        completion = package["actions"][8]["completion"]
+        conditions = completion["conditions"]
+        support = next(
+            p for p in conditions if p["observation"] == 'contact:["bed9","box9"]'
+        )
+        if fault == "missing_support":
+            conditions.remove(support)
+        elif fault == "weak_support":
+            support["value"] = 0.01
+        elif fault == "wrong_pair":
+            support["observation"] = 'contact:["bed2","box2"]'
+        elif fault == "short_dwell":
+            completion["dwell_s"] = 0.002
+        else:
+            remove = (
+                'contact:["box9","face9"]'
+                if fault == "no_release"
+                else "contact_pairs_complete"
+            )
+            completion["conditions"] = [
+                p for p in conditions if p["observation"] != remove
+            ]
+        altered = src / f"invalid-{fault}.json"
+        altered.write_text(json.dumps(package))
+        result = subprocess.run(
+            [service, "execute", altered, src / "task.json"],
+            check=False,
+            capture_output=True,
+            timeout=30,
+        )
+        altered.with_suffix(".stderr").write_bytes(result.stderr)
+        assert result.returncode != 0 and not result.stdout, fault
+        assert b"transfer contact" in result.stderr and b"move9" in result.stderr, (
+            result.stderr
+        )
+    print("Rejected six altered action packages before execution", flush=True)
+
+
 def run(service: Path, out: Path) -> None:
     """Keep inputs and raw reports even when an acceptance assertion fails."""
     if not __debug__:
@@ -155,6 +206,7 @@ def run(service: Path, out: Path) -> None:
         rows = verify(report, trial, lane)
         if trial == "open":
             reject_corruption(report)
+            reject_weakened_gates(service, src)
         (folder / "cartons.json").write_text(json.dumps(rows, indent=2))
         print(
             folder.name,
