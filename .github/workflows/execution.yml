@@ -103,8 +103,11 @@ jobs:
         env:
           LD_LIBRARY_PATH: /tmp/forma-mujoco
         run: |
-          node bindings/studio/build-live.mjs target/live-kit
           python scripts/portability/verify_live_html.py target/live-kit target/live-html
+      - name: Compare eight physical handoffs, agent stops, replay and Studio HTML export
+        env:
+          LD_LIBRARY_PATH: /tmp/forma-mujoco
+        run: python scripts/portability/verify_yard.py target/live-kit target/agent-studio.html target/live-html/visit
       - uses: actions/upload-artifact@v4
         with:
           name: live-html

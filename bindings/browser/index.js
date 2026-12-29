@@ -63,15 +63,31 @@ export async function validateWorkcell(files, wasmOptions) {
 }
 
 /** Stage a checkpoint in a disposable worker before publishing its first frame. */
-export async function openLive(bytes, wasmOptions, engineOptions) {
+export async function openLive(bytes, wasmOptions, engineOptions, policy) {
  await init(wasmOptions);
  const archive = new LivePackage(bytes);
  let candidate;
  try {
   const files = new Map(JSON.parse(archive.names())
     .map(name => [name,archive.file(name)]));
-  candidate = await openRuntime(files,'machine-package.json',null,undefined,undefined,undefined,engineOptions);
+  candidate = await openRuntime(files,'machine-package.json',null,undefined,undefined,undefined,engineOptions ? {...engineOptions} : undefined);
   candidate.restoreLive(archive);
+  if (policy) {
+    // Start an independent trial from a verified first goal. No stored session
+    // or existing action may be adopted as the local agent's authority.
+    const verified = candidate.snapshot();
+    if (archive.tick() !== 0 || verified.requests.length !== 1 ||
+        verified.requests[0].target?.instance_id !== policy.instance)
+      throw Error('Local policy requires the initial selected-machine checkpoint.');
+    candidate.dispose();
+    candidate = await openRuntime(files,'machine-package.json',null,undefined,undefined,undefined,engineOptions ? {...engineOptions} : undefined);
+    const binding = candidate.agent({op:'attach',instance_id:policy.instance,
+      nonce:crypto.randomUUID(),revision:candidate.snapshot().runtime_revision});
+    const session_id = binding.session_id;
+    const reading = candidate.agent({op:'observe',session_id});
+    candidate.agent({op:'goal',session_id,revision:reading.revision,position:policy.position});
+    candidate.stopPolicy = () => candidate.agent({op:'stop',session_id});
+  }
   candidate.pendingProgram = JSON.parse(archive.pending());
   return candidate;
  } catch (error) {
@@ -366,7 +382,7 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
      archive.verify(liveState().values);
     },
     liveInventory:input=>runtime.live_inventory(input),
-    stepLive:()=>runtime.live_steps(1),
+    stepLive:(count=1)=>runtime.live_steps(count),
     // A bounded external load on one simulated axis, never a commanded pose.
     ...(resume?{
      guidedTurn:()=>guided?JSON.parse(guided):null,
@@ -558,7 +574,7 @@ export function openWorkerRuntime(files,packagePath,taskPath,embedded){
     liveInventory:input=>call('inventory',input),
     agent:request=>call('agent',request),checkpoint:(op,steps=[])=>call('checkpoint',{op,steps}),dispose:()=>disconnect("Runtime disconnected")});}
   };
-  worker.postMessage({command:'load',files,packagePath,taskPath,forma:embedded?.forma,mujoco:embedded?.mujoco});
+  worker.postMessage({command:'load',files,packagePath,taskPath,policy:embedded?.policy,forma:embedded?.forma,mujoco:embedded?.mujoco});
  });
 }
 

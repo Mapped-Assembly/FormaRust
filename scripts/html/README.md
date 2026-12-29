@@ -541,7 +541,7 @@ reconcile measured contact. Save & pause downloads a live .forma.zip for
 Reopen or native `forma-service live inspect`. Select the corresponding
 trial before reopening. Reset reloads that trial's embedded state.
 The viewer supports visible boxes, spheres and cylinders. Other geometry
-fails at viewer initialization. This live profile excludes replay and agents.
+fails at viewer initialization. Use Run agent on an initial goal to record a replay.
 
 ### Prepare and qualify the kit
 
@@ -567,5 +567,55 @@ and a rigid stop. The second scene uses two independent hinges and varies
 the active jaw spacing and setpoint (72 or 30 degrees). Chromium runs offline
 at desktop and phone viewport sizes. Each trial saves at tick one, reopens
 and runs to completion or timeout, then returns to native for exact cursor
-and inspection comparison. The historical eight-transfer replay remains
+and inspection comparison. The historical DS–01 trace remains
 a separate qualification.
+
+### Eight-transfer visit, agent and replay
+
+The offline Studio build also produces target/live-kit. To generate the kit,
+native controls, dock HTML, single-trial Studio export and visit report, run
+the preparation commands above followed by
+
+```sh
+python scripts/portability/verify_yard.py target/live-kit target/forma-studio.html target/visit
+```
+
+Use the same Rust exporter with a variant and ordered tail for a sequence.
+
+```sh
+forma-service live html in1.zip live-kit dock.html obstructed-in1.zip --sequence \
+    in2.zip in3.zip in4.zip out4.zip out3.zip out2.zip out1.zip
+```
+
+Each nominal checkpoint must have its own lot and transfer ID, the same
+selected instance and scene, and an initial accepted goal. The second input
+is a separate first-leg variant. The example models a cutaway 6.058 m
+container, one shared dock and eight independent guided 400 kg pallet solves.
+Unload nearest first and reload deepest first. Staging the next load is
+scripted. Each solve owns its own reservation and inventory journal. The
+viewer sums confirmed dispatches. Timing excludes staging, truck travel
+and conveyors. The geometry and gains are illustrative, with simplified
+contact boxes. The example does not reproduce the historical DS–01 trace
+or predict facility throughput.
+
+1. Open dock.html offline and choose **Run agent** for the visit. **Resume**
+   runs the selected checkpoint manually. **Reset** discards the current
+   recording. **Variant** selects a rigid obstruction on the first transfer.
+2. The local policy attaches to the selected instance, observes its revision
+   and issues the pinned position goal. No model is required. Each ten-tick
+   batch uses the frozen worker, with its interval timer off. A loaded slide
+   with under 0.02 mm progress per batch and over 5 mm remaining for half a
+   simulated second triggers a stop. Rust separately checks measured contact,
+   settled support and destination before dispatch. Operator cancellation
+   ends the session without requesting credit. Recordings stop at 20,000 samples.
+3. After the run, use **Replay** to seek, select handoffs and change playback
+   speed. Replay uses sampled worker poses and the source simulation clock.
+   Evidence separates recorded contacts and the terminal inventory decision.
+   Playback is local to this tab and sends no commands. The test compares
+   the drive and pallet at tick 500 and the end of every handoff with native
+   controls within 2 mm and checks the full journal and receipt outcomes.
+4. In standalone Studio, open **Machine agent**, reopen a supported live ZIP
+   and select **Export live HTML**. This pauses the worker and exports that
+   one in-flight checkpoint with the shared Rust packager. At nonzero ticks
+   the file opens for manual continuation. Start a fresh local policy only
+   at tick zero. Session credentials and previous control authority are excluded.

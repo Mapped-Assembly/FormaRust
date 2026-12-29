@@ -145,3 +145,30 @@ impl LiveFiles {
             .map_err(js_error)
     }
 }
+
+/// Package the frozen worker's capture without transporting any host credentials.
+#[wasm_bindgen]
+pub fn export_live_html(
+    bytes: Vec<u8>,
+    runtime: &str,
+    viewer: Vec<u8>,
+    worker: Vec<u8>,
+    forma: Vec<u8>,
+    mujoco: Vec<u8>,
+    notices: Vec<u8>,
+) -> Result<String, JsValue> {
+    let kit = [
+        ("viewer", viewer),
+        ("worker", worker),
+        ("forma", forma),
+        ("mujoco", mujoco),
+        ("notices", notices),
+    ]
+    .into_iter()
+    .map(|(k, v)| (k.to_owned(), v))
+    .collect();
+    let runtime = serde_json::from_str(runtime).map_err(js_error)?;
+    forma_core::html::export_live_html(&runtime, &kit, &[bytes], false)
+        .map(|(html, _)| html)
+        .map_err(js_error)
+}
