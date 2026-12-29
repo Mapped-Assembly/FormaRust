@@ -25,7 +25,27 @@ pub(super) fn read(path: &Path, limit: usize) -> Result<Vec<u8>, Box<dyn std::er
 }
 
 pub fn cli(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
-    const USAGE:&str="live inventory SAVE NEW_SAVE | live import SAVE SLOT | live recover SLOT NEW_SAVE | live inspect|observe SAVE_OR_SLOT | live hold SAVE TICKS NEW_SAVE | live resume|next SAVE TICKS NEW_SAVE | live move FOLDER_OR_SAVE INSTANCE POSITION_JSON TICKS NEW_SAVE";
+    if args.first().is_some_and(|arg| arg == "html") {
+        return super::live_html::export(&args[1..]);
+    }
+    let (reply, _) = execute(args)?;
+    println!("{reply}");
+    Ok(())
+}
+
+/// Reconstruct the source in a private native engine before embedding it.
+pub(super) fn validated_world(path: &str) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+    let (reply, bytes) = execute(&["inspect".into(), path.into()])?;
+    if reply["status"] != "running" {
+        return Err(
+            "live html requires an in-flight move. Save with live move before completion.".into(),
+        );
+    }
+    Ok(bytes)
+}
+
+fn execute(args: &[String]) -> Result<(Value, Vec<u8>), Box<dyn std::error::Error>> {
+    const USAGE:&str="live html SAVE KIT OUTPUT.html [VARIANT_SAVE] | live inventory SAVE NEW_SAVE | live import SAVE SLOT | live recover SLOT NEW_SAVE | live inspect|observe SAVE_OR_SLOT | live hold SAVE TICKS NEW_SAVE | live resume|next SAVE TICKS NEW_SAVE | live move FOLDER_OR_SAVE INSTANCE POSITION_JSON TICKS NEW_SAVE";
     let [op, input, rest @ ..] = args else {
         return Err(USAGE.into());
     };
@@ -115,11 +135,10 @@ pub fn cli(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     }
     if op == "observe" {
         observation.identity.runtime_revision = run.runtime_revision().ok_or("Missing revision")?;
-        println!(
-            "{}",
-            serde_json::to_string(&observation.project_execution(&config, &run)?)?
-        );
-        return Ok(());
+        return Ok((
+            serde_json::to_value(observation.project_execution(&config, &run)?)?,
+            Vec::new(),
+        ));
     }
     // Execute a bounded sequence on this one owner, without a save or reload
     // between operations. The export is published before replies are emitted.
@@ -168,8 +187,7 @@ pub fn cli(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     if op == "inventory" {
         result["inventory_replies"] = json!(trace);
     }
-    println!("{result}");
-    Ok(())
+    Ok((result, bytes))
 }
 
 pub(super) fn publish(dest: &Path, bytes: &[u8]) -> Result<(), Box<dyn std::error::Error>> {

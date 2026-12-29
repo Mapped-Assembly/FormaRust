@@ -512,3 +512,60 @@ cannot include the inspector.
 Omit the project for a finish-only page. In that mode a trusted local
 `--finish-wasm` web package can replace the installed bundle. See the
 [build and offline test](../../docs/surface-recipes.md#portable-finishes).
+
+## Live checkpoint export with Rust
+
+Use a trusted MuJoCo-enabled `forma-service`, the MuJoCo 4.1.0 shared library
+and the matching `live-kit` directory. Start with a running interactive
+position or transfer checkpoint with one active goal on the selected instance
+and no queued program. The optional second checkpoint selects an alternative
+initial condition for the same scene, world and machine.
+
+```sh
+forma-service live html clear.forma.zip live-kit yard.html blocked.forma.zip
+forma-service live html arm.forma.zip live-kit rotary.html wide-arm.forma.zip
+```
+
+Export needs no repository, Python, Node, server or network. Supply a new
+destination. Native replay checks the checkpoint before publication. The CLI
+prints the manifest to stdout. The exporter embeds the validated, reserialized
+checkpoint, so its digest describes the embedded bytes. Runtime hashes detect
+corruption. They do not authenticate an untrusted HTML file or kit.
+
+Open the HTML from disk in Chromium with WebGL2, workers, WebAssembly,
+SubtleCrypto and DecompressionStream. The solver uses dynamic JavaScript
+compilation. The content policy blocks external network connections.
+Use Resume or Step to start, drag to orbit, and open Evidence to inspect
+the source manifest, requests and inventory. Confirm transfer asks Rust to
+reconcile measured contact. Save & pause downloads a live .forma.zip for
+Reopen or native `forma-service live inspect`. Select the corresponding
+trial before reopening. Reset reloads that trial's embedded state.
+The viewer supports visible boxes, spheres and cylinders. Other geometry
+fails at viewer initialization. This live profile excludes replay and agents.
+
+### Prepare and qualify the kit
+
+Use the Linux dependencies in the Shared native and WASM execution workflow,
+including MUJOCO_DYNAMIC_LINK_DIR and LD_LIBRARY_PATH for the native library.
+From the repository root run
+
+```sh
+cargo build --locked -p forma-service --features mujoco
+bash scripts/build-studio.sh
+node bindings/studio/build-live.mjs target/live-kit
+python scripts/portability/verify_live_html.py target/live-kit target/live-html
+```
+
+The Python harness authors inputs and drives the tests. It exports each pair
+twice from separate clean installation directories with the same pinned binaries
+and kit. No timestamps or paths are excluded from byte comparison. The runtime
+records the kit build commit. Startup measurements in report.json include page
+load and trial selection and are outside the deterministic files.
+
+The miniature shipping yard exercises one carton handoff with a clear dock
+and a rigid stop. The second scene uses two independent hinges and varies
+the active jaw spacing and setpoint (72 or 30 degrees). Chromium runs offline
+at desktop and phone viewport sizes. Each trial saves at tick one, reopens
+and runs to completion or timeout, then returns to native for exact cursor
+and inspection comparison. The historical eight-transfer replay remains
+a separate qualification.
