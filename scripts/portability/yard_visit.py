@@ -22,7 +22,9 @@ def pallet(body: ET.Element, x: float, color: str) -> None:
         geom(body, (x + dx, 0, 0.09), (0.024, 0.476, 0.40), NAVY)
 
 
-def handoff(folder: Path, index: int, blocked: bool = False) -> int:
+def handoff(
+    folder: Path, index: int, blocked: bool = False, *, drive_kp: int = 360000
+) -> int:
     """Stage one pallet and return the millimetre drive target."""
     outbound = index >= 4
     slot = 7 - index if outbound else index
@@ -52,7 +54,9 @@ def handoff(folder: Path, index: int, blocked: bool = False) -> int:
         geom(arm, (0, 0, 0.33), (0.092, 0.48, 0.04), YELLOW)
         geom(arm, (0, 0, -0.38), (0.09, 0.51, 0.06), NAVY)
         servo = root.find(f"actuator/position[@joint='axis-{name}']")
-        servo.attrib.update(kp="360000", kv="17500")
+        servo.attrib.update(
+            kp=str(drive_kp) if name == "west" else "360000", kv="17500"
+        )
         obj = next(o for o in scene["instances"] if o["id"] == name)
         obj["transform"]["translation_m"] = [x, 0, -y]
     for axis in cfg["definition"]["axes"]:

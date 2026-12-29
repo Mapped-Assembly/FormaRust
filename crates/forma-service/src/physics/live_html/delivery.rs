@@ -1,6 +1,6 @@
 //! Compile two direct descendants of one paused physical transfer. The replay
 //! contains measured native poses only. The live worker receives only its fork.
-use super::{publish, read, read_kit};
+use super::{publish, read, read_kit, visible_geoms};
 use crate::physics::{checkpoint, engine_version, live::restore, Engine};
 use forma_core::{
     execution::{
@@ -34,17 +34,9 @@ fn geometry(engine: &Engine) -> Result<Value> {
             .map(|i| json!({"index":i,"name":engine.name(1,i),"parent":*m.body_parentid.add(i)}))
             .collect();
         let mut geoms = Vec::new();
-        for i in 0..m.ngeom as usize {
-            if !(0..=2).contains(&*m.geom_group.add(i)) {
-                continue;
-            }
+        for (i, color) in visible_geoms(engine)? {
             let kind = *m.geom_type.add(i);
             let body = *m.geom_bodyid.add(i);
-            if !matches!(kind, 2 | 5 | 6) || body == 0 || *m.geom_matid.add(i) >= 0 {
-                return Err(
-                    "Use body-local box, sphere or cylinder geometry with direct colors".into(),
-                );
-            }
             let mm = |p: *const f64| {
                 slice::from_raw_parts(p.add(3 * i), 3)
                     .iter()
@@ -54,7 +46,7 @@ fn geometry(engine: &Engine) -> Result<Value> {
             geoms.push(json!({"id":engine.name(5,i),"body":body,"type":kind,
                 "position_mm":mm(m.geom_pos),"size_mm":mm(m.geom_size),
                 "quaternion":slice::from_raw_parts(m.geom_quat.add(i*4),4),
-                "color":slice::from_raw_parts(m.geom_rgba.add(i*4),4)}));
+                "color":color}));
         }
         Ok(json!({"bodies":bodies,"geoms":geoms,"units":"mm","up_axis":"Z"}))
     }
@@ -80,7 +72,7 @@ fn capture(
     goals: &Value,
     blocked: bool,
 ) -> Result<(Value, Vec<u8>)> {
-    let (files, cursor) = Cursor::read(bytes)?;
+    let (files, cursor) = Cursor::read_html(bytes)?;
     let data = serde_json::to_value(&cursor)?;
     let edge = data["lineage"]
         .as_array()
@@ -133,7 +125,7 @@ pub(super) fn export(args: &[String]) -> Result<()> {
     let (runtime, kit) = read_kit(kit)?;
     let mut assets = embedded_kit(&runtime, &kit, "forma.delivery-kit/1")?;
     let parent = read(Path::new(source), MAX_INPUT)?;
-    let (files, cursor) = Cursor::read(&parent)?;
+    let (files, cursor) = Cursor::read_html(&parent)?;
     let (mut run, engine, config, _) = restore(&files, Some(&cursor))?;
     if run.status() != "waiting_for_action"
         || !cursor.remaining().is_empty()

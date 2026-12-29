@@ -1,18 +1,20 @@
 """Build an offline Linux x86_64 demo from an explicitly pinned OI checkout."""
 from __future__ import annotations
+
 import argparse
-from email.parser import BytesParser
-import os
 import hashlib
 import json
+import os
 import platform
-import sys
-from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tarfile
 import tempfile
 import zipfile
+from email.parser import BytesParser
+from importlib.metadata import distribution
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -76,6 +78,35 @@ def package_reference_projects(bundle: Path) -> dict[str, str]:
         for folder in folders
         for path in sorted((bundle / folder).rglob("*")) if path.is_file()
     }
+
+
+def package_html_kits(bundle: Path) -> None:
+    """Build both installed export profiles from the same WASM and pinned engine notices."""
+    engine = distribution("mujoco-core")
+    if engine.version != "4.1.0":
+        raise RuntimeError("HTML export requires mujoco-core==4.1.0")
+    # The browser package omits the notices. Use the same wheel files as
+    # build-studio.sh without fetching another copy or building Studio.
+    licenses = bundle / "licenses/mujoco"
+    licenses.mkdir(parents=True, exist_ok=True)
+    notices = {
+        "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+        "LICENSES_THIRD_PARTY.md": "aec5167579b94d6926340175b4f764b5159f4933657556d89bbfb8238d3b3eb8",
+    }
+    for entry in engine.files or []:
+        if entry.name in notices and "licenses" in entry.parts:
+            data = entry.locate().read_bytes()
+            if hashlib.sha256(data).hexdigest() != notices.pop(entry.name):
+                raise RuntimeError(f"Unexpected MuJoCo notice: {entry.name}")
+            (licenses / entry.name).write_bytes(data)
+    if notices:
+        raise RuntimeError(f"Missing MuJoCo notices: {sorted(notices)}")
+    for name, flags in (("live-kit", ()), ("delivery-kit", ("--delivery",))):
+        output = bundle / "runtime" / name
+        run(
+            "node", "bindings/studio/build-live.mjs", str(output.resolve()), *flags,
+            "--licenses", str(licenses.resolve())
+        )
 
 
 def build_dashboard(oi: Path) -> None:
@@ -142,7 +173,6 @@ def main() -> None:
     if run("git", "status", "--porcelain", "--untracked-files=no"):
         parser.error("Commit FormaRust changes before packaging so native and WASM share an exact revision")
     # The wheel is a build-time source of the pinned engine, not a user runtime.
-    from importlib.metadata import distribution
     mujoco = distribution("mujoco")
     if mujoco.version != "4.1.0":
         parser.error("Packaging requires the pinned build dependency mujoco==4.1.0")
@@ -173,6 +203,8 @@ def main() -> None:
             raise RuntimeError(f"Git Bash not found beside {git}")
     run(bash, "scripts/build-browser.sh")
     run("npm", "ci", cwd=ROOT / "bindings/browser")
+    if args.workspace:
+        run("npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund", cwd=ROOT / "bindings/studio")
     build_dashboard(oi)
     wasm_digest = hashlib.sha256((ROOT / "bindings/browser/pkg/forma_wasm_bg.wasm").read_bytes()).hexdigest()
     if not any(hashlib.sha256(path.read_bytes()).hexdigest() == wasm_digest for path in (oi / "dist").rglob("*.wasm")):
@@ -204,6 +236,7 @@ def main() -> None:
         shutil.copytree(ROOT / "fixtures", bundle / "fixtures")
         client = build_client(bundle / "wheels")
         if args.workspace:
+            package_html_kits(bundle)
             shutil.copy2(ROOT / "scripts/forma_bootstrap.py", bundle / "forma_bootstrap.py")
             shutil.copy2(ROOT / "scripts/forma_portable.py", bundle / "forma_portable.py")
             shutil.copy2(ROOT / "scripts/run-forma.py", bundle / "run-forma.py")

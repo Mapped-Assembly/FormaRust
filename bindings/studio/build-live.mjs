@@ -7,7 +7,9 @@ import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
 
-const delivery = process.argv[3] === '--delivery';
+const delivery = process.argv.includes('--delivery');
+const noticeArg = process.argv.indexOf('--licenses');
+const licenses = noticeArg === -1 ? '../../target/studio-licenses' : resolve(process.argv[noticeArg+1]);
 const out = resolve(process.argv[2] || 'target/live-kit');
 process.chdir(fileURLToPath(new URL('.', import.meta.url)));
 const metadata = async path => JSON.parse(await readFile(path,'utf8'));
@@ -26,8 +28,8 @@ async function bundle(entry) {
   });
   return result.outputFiles[0].contents;
 }
-const notices = await Promise.all(['node_modules/three/LICENSE','../../target/studio-licenses/LICENSE',
-  '../../target/studio-licenses/LICENSES_THIRD_PARTY.md'].map(path=>readFile(path,'utf8')));
+const notices = await Promise.all(['node_modules/three/LICENSE',resolve(licenses,'LICENSE'),
+  resolve(licenses,'LICENSES_THIRD_PARTY.md')].map(path=>readFile(path,'utf8')));
 const assets = {
   viewer:await bundle(delivery ? 'delivery-viewer.js' : 'live-viewer.js'),
   worker:await bundle(delivery ? 'delivery-worker.js' : '../browser/worker.js'),

@@ -679,8 +679,67 @@ the source manifest, requests and inventory. Confirm transfer asks Rust to
 reconcile measured contact. Save & pause downloads a live .forma.zip for
 Reopen or native `forma-service live inspect`. Select the corresponding
 trial before reopening. Reset reloads that trial's embedded state.
-The viewer supports visible boxes, spheres and cylinders. Other geometry
-fails at viewer initialization. Use Run agent on an initial goal to record a replay.
+The installed exporter checks compiled visible geometry before writing. Use
+body-local boxes, spheres and cylinders with direct or solid material colors.
+Visible meshes, textured materials and world-owned geometry are outside this
+profile. Use Run agent on an initial goal to record a replay.
+
+### Reproduce an installed release export
+
+The workspace ships `runtime/live-kit` for individual workcells and ordered
+visits, and `runtime/delivery-kit` for the [forked delivery experiment](../../docs/live-checkpoints.md#compare-two-delivery-forks-offline).
+Both include the browser worker, viewer, Rust WASM, solver and notices.
+The workspace manifest pins the executable and both kits. Use a trusted
+distribution and keep its files together.
+
+From an installed Linux bundle, with two matching in-flight saves, run
+
+```sh
+bin/forma-service live html clear.zip runtime/live-kit cell.html blocked.zip > cell.json
+bin/forma-service live html --expect-manifest cell.json \
+  clear.zip runtime/live-kit again.html blocked.zip
+cmp cell.html again.html
+```
+
+The optional manifest check also covers every world in a `--sequence`.
+A different machine, checkpoint, order or runtime invalidates the previous
+manifest before publication. Re-run the reference trials after a change.
+This checks consistency, not the identity of the publisher. Supply a fresh
+output name. Do not redirect stdout into the previous manifest.
+
+The [workspace release workflow](../../.github/workflows/release-wheel.yml)
+installs the archive in a clean job, shuts down the dashboard and checks kit
+hashes on both platforms before staging. Linux also runs offline Chromium
+against the installed CLI. Reproduce that gate on Linux with Python 3.12,
+Playwright and Chromium installed for the test driver, from a checkout of
+the matching revision.
+
+```sh
+python scripts/installed-distribution-test.py \
+  dist/forma-workspace-linux-x86_64.tar.gz --html-output dist/html
+```
+
+The `offline-html-linux-x86_64` artifact contains `report.json`, a timing
+summary and the examples. Exporting existing saves requires no Python or
+browser automation. Timing includes host work and varies between runs.
+The native resume measurement includes process startup, restore and save.
+The browser visit includes worker startup and display work. Replay error is
+reported in millimeters. The deterministic policy makes no inference calls.
+
+- `dock.html` compares two isolated installs with identical inputs. Changing
+  only the last outbound drive gain from 360000 to 320000 must change the
+  model digest and HTML, and the prior manifest must be rejected.
+- `yard.html` pairs a single clear and obstructed transfer. `rotary.html`
+  retains the two successful jaw and setpoint variants.
+- `rotary-blocked.html` uses the same 72° command on the same hinge twice.
+  Select the variant to move an 8 mm radius smooth stop from Y = 155 mm
+  to Y = 81 mm. Contact must stop the arm short, the command must time out
+  without a completion receipt and the second hinge must stay at zero.
+  The worker and native CLI must agree on contact force, tick, positions,
+  checkpoint state and inspection after a one-tick save and reopen.
+- `delivery/FormaRust-Delivery.html` compares independent blocked and
+  recovered forks with a recorded native reference. Generating fresh forks
+  assigns new IDs. Reusing the exact input archives produces identical HTML.
 
 ### Prepare and qualify the kit
 

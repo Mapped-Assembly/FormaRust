@@ -4,6 +4,7 @@ use super::*;
 use crate::archive;
 
 mod fork;
+pub use super::live_credentials::check_html as check_html_metadata;
 pub use fork::fork_checkpoint;
 pub(super) use fork::Fork;
 
@@ -249,12 +250,34 @@ fn free_body_roundoff(
 impl Cursor {
     /// Validate inventory, solver compatibility and bounds before loading a model.
     pub fn read(bytes: &[u8]) -> Result<(Files, Self), Error> {
+        Self::decode(bytes, false)
+    }
+
+    /// Check both the live profile and the additional disclosure boundary for HTML.
+    pub fn read_html(bytes: &[u8]) -> Result<(Files, Self), Error> {
+        Self::decode(bytes, true)
+    }
+
+    fn decode(bytes: &[u8], html: bool) -> Result<(Files, Self), Error> {
         let mut files = archive::decode(bytes, SCHEMA).map_err(|s| fail(&s))?;
         let run = files
             .remove("run.json")
             .ok_or_else(|| fail("Missing live checkpoint"))?;
         let world_sha256 = check_inputs(&files)?;
-        live_credentials::check(&run)?;
+        if html {
+            let config: Value = serde_json::from_slice(&files["configuration.json"])
+                .map_err(|_| fail("Invalid configuration"))?;
+            for (name, data) in &files {
+                if config["model"].as_str() == Some(name.as_str()) {
+                    live_credentials::check_model(data)?;
+                } else if name.to_ascii_lowercase().ends_with(".json") {
+                    live_credentials::check_html(data)?;
+                }
+            }
+            live_credentials::check_html(&run)?;
+        } else {
+            live_credentials::check(&run)?;
+        }
         let cursor: Self =
             serde_json::from_slice(&run).map_err(|_| fail("Malformed live checkpoint"))?;
         if cursor.inventory.is_some()
