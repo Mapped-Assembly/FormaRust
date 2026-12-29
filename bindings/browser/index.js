@@ -76,7 +76,7 @@ export async function openLive(bytes, wasmOptions, engineOptions, policy) {
     // Start an independent trial from a verified first goal. No stored session
     // or existing action may be adopted as the local agent's authority.
     const verified = candidate.snapshot();
-    if (archive.tick() !== 0 || verified.requests.length !== 1 ||
+    if (verified.lineage?.length || archive.tick() !== 0 || verified.requests.length !== 1 ||
         verified.requests[0].target?.instance_id !== policy.instance)
       throw Error('Local policy requires the initial selected-machine checkpoint.');
     candidate.dispose();

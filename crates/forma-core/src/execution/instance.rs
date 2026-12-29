@@ -3,6 +3,7 @@ use super::{fail, Execution, Feedback, Interactive};
 use crate::{observation::ObservationRequest, Error};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Host selection. Never take this from a model-generated action.
@@ -179,6 +180,7 @@ impl Execution {
             stock: super::stock::Stock::bind(config, &observation)?,
             production: None,
             agents: Default::default(),
+            lineage: vec![],
             epoch: request.identity.epoch.clone(),
             revision: 0,
             definitions: vec![],
@@ -483,7 +485,14 @@ impl Execution {
                     .generation
                     .checked_add(1)
                     .ok_or_else(|| fail("Session limit"))?;
-                binding.target["session_id"] = json!(format!("{nonce}-{}", agents.generation));
+                let lease = format!("{nonce}-{}", agents.generation);
+                binding.target["session_id"] = match session.lineage.last() {
+                    Some(edge) => json!(format!(
+                        "{:x}",
+                        Sha256::digest(format!("{}:{lease}", edge.run_id))
+                    )),
+                    None => json!(lease),
+                };
                 let result = binding.target.clone();
                 agents.active = Some(binding);
                 Ok(result)
@@ -556,7 +565,10 @@ impl Execution {
                     .cloned()
                     .ok_or_else(|| fail("Stale agent session"))?;
                 let request = super::ActionRequest {
-                    request_id: format!("agent-{session_id}-{revision}"),
+                    request_id: session.lineage.last().map_or_else(
+                        || format!("agent-{session_id}-{revision}"),
+                        |edge| edge.request_id(revision),
+                    ),
                     epoch: session.epoch.clone(),
                     expected_revision: revision,
                     action_id: binding.action.clone(),
@@ -585,6 +597,12 @@ impl Execution {
 }
 
 impl Agents {
+    pub(super) fn select_run(&mut self, run_id: &str) {
+        for choice in self.choices.values_mut() {
+            choice.target["run_id"] = json!(run_id);
+        }
+    }
+
     pub(super) fn binding(&self, instance: &str, action: &str) -> Result<Binding, Error> {
         self.choices
             .get(instance)

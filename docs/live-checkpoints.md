@@ -14,6 +14,57 @@ steps** under **Saved programs** and click **Run steps**. A new move replaces
 the pending sequence. No browser prompt, model, session nonce or executable
 policy is needed to restore a checkpoint.
 
+## Fork a paused run
+
+Use **Save & pause** and then **Fork paused run** to try an alternative from
+the displayed tick. The child opens paused. Check its run ID, parent and fork
+tick under **Machine agent**. Hover over the parent to see the SHA-256 digest
+of the exact capture used for this fork. **Recover previous world** restores
+that capture. Download each branch separately to keep it beyond the next
+replacement. A child has no live session. Resume to finish any in-flight move
+or attach a new session to issue a goal or review remaining steps.
+
+The native command accepts a checkpoint or a live slot and writes a new
+archive without overwriting any existing file. For the two alternatives in
+[#343](https://github.com/Mapped-Assembly/FormaRust/issues/343), start from
+the tick-937 control produced by `scripts/portability/live_checkpoint.py`.
+
+```sh
+forma-service live fork control.forma.zip left.forma.zip
+forma-service live fork control.forma.zip right.forma.zip
+forma-service live move left.forma.zip west '{"axis-west":5,"y-west":60}' 300 left-1237.forma.zip
+forma-service live move right.forma.zip west '{"axis-west":120,"y-west":60}' 300 right-1237.forma.zip
+forma-service live inspect left-1237.forma.zip
+forma-service live fork left-1237.forma.zip grandchild.forma.zip
+```
+
+Both moves reach tick 1237 and revision 1239. Compare the measured west X
+positions (about 93.800 and 120.043 mm) by run and request ID. The child
+copies the solver vector, pinned workcell inputs, inventory, reservations,
+factory schedule and pending steps. Completed actions retain their original
+run and request IDs. A move still in progress and new moves use
+`<child-run-id>-history-<dispatch-revision>`. Inventory operations keep their
+existing journal keys for retries. The response identifies the branch.
+
+### Identity and compatibility
+
+Ordinary save, import, step and resume preserve identity. The original
+configuration and observation describe the root workcell. Compatible v2
+saves without `lineage` are roots and keep their existing serialization.
+Position, factory, inventory and transfer workcells have instance run IDs.
+Cartesian-only saves have no instance run ID and continue to support ordinary
+resume. Readers predating this feature reject a child with the additional
+`lineage` field. Keep the original parent for those readers.
+
+Each fork appends one entry to `run.json` in oldest-first order. It records
+`run_id`, `parent_run_id`, `parent_sha256`, `fork_tick`, `fork_revision` and a
+fresh public nonce. A run can have up to 32 ancestors. The shared Rust
+reader checks the chain against the root, selected run, immutable inputs,
+command prefix and request owners. Both hosts also replay the checkpoint
+before publishing it. To independently verify a claimed parent, compare
+its exact ZIP digest with `parent_sha256`. Recompressing that parent changes
+the digest. These checks provide integrity without authenticating a sender.
+
 ## Replace and recover a world
 
 In **Machine agent → Replace world**, select another trusted live archive.
@@ -126,8 +177,7 @@ The loader does not silently rewrite signed-off contents. A v1 design
 archive opens with [native package import](native-scene-packages.md).
 It has no solver state to migrate. Start a new live run from a configured
 workcell. Compatible v2 archives retain their original bytes and run ID.
-Explicit branch identities and parent history are tracked in
-[#343](https://github.com/Mapped-Assembly/FormaRust/issues/343).
+See [Fork a paused run](#fork-a-paused-run) to start an independent trial.
 
 ## Editable sources and external files
 

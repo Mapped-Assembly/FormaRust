@@ -146,6 +146,12 @@ impl LiveFiles {
     }
 }
 
+/// Branch a frozen capture. The host restores the returned archive in a new worker.
+#[wasm_bindgen]
+pub fn fork_live(bytes: &[u8], nonce: &str) -> Result<Vec<u8>, JsValue> {
+    forma_core::execution::live::fork_checkpoint(bytes, nonce).map_err(js_error)
+}
+
 /// Package the frozen worker's capture without transporting any host credentials.
 #[wasm_bindgen]
 pub fn export_live_html(

@@ -1,5 +1,6 @@
 /** Platform clock and message binding. All simulation decisions execute in Rust. */
 import {openRuntime,openLive,validateWorkcell} from './index.js';
+import {fork_live} from './pkg/forma_wasm.js';
 
 let runtime, timer, last, sent;
 let frozen = false, loading = false, disposed = false;
@@ -100,9 +101,13 @@ self.onmessage = async ({data}) => {
         runtime.stepLive(10);
       } else if (data.request.op === 'freeze') {
         frozen = true;
-      } else if (data.request.op === 'save') {
+      } else if (data.request.op === 'save' || (frozen && !runtime.stopPolicy && data.request.op === 'fork')) {
         try {
-          result = runtime.saveLive(data.request.steps);
+          // Keep exactly the bytes the child names as its parent for recovery.
+          const parent = runtime.saveLive(data.request.steps);
+          result = data.request.op === 'fork'
+            ? {parent, child:fork_live(parent, crypto.randomUUID().replaceAll('-', ''))}
+            : parent;
           frozen = true;
         } catch (error) {
           last = performance.now();

@@ -78,6 +78,8 @@ export function mountAgents(load, stage, propose, editCopy) {
     $('worldEdit').disabled = !frozen || busy || thinking;
     $('liveSave').disabled = busy || thinking || !!state?.error ||
       !['running','waiting_for_action'].includes(state?.status);
+    $('liveFork').hidden = !frozen || !state?.target?.run_id;
+    $('liveFork').disabled = $('liveSave').disabled;
     $('liveHtml').hidden = !globalThis.exportLiveHtml;
     $('liveHtml').disabled = $('liveSave').disabled || state?.status !== 'running';
     $('liveStep').hidden = !frozen || state.status !== 'running';
@@ -220,6 +222,8 @@ export function mountAgents(load, stage, propose, editCopy) {
   async function openWorld(picker, key) {
     if (busy || thinking || (picker && !picker.files.length)) return;
     const old = runtime;
+    const fork = key === 'fork';
+    if (fork && !old?.snapshot().frozen) return;
     busy = true;
     input.disabled = archive.disabled = current.disabled = previous.disabled = replace.disabled = true;
     $('design').inert = $('library').inert = $('parts').inert = true;
@@ -227,24 +231,29 @@ export function mountAgents(load, stage, propose, editCopy) {
     status.textContent = 'Checking world…';
     let candidate, staged, backup, instances, files;
     try {
-      if (old) {
+      if (fork) {
+        // Stage the frozen child before committing either recovery slot.
+        ({parent:backup, child:files} = await old.checkpoint('fork', remaining()));
+      } else if (old) {
         // Stop the worker clock before any file, database or engine work.
         await old.checkpoint('freeze');
         backup = await old.checkpoint('save', remaining());
         await recovery({write:{current:backup}});
       }
-      if (key) {
+      if (key && !fork) {
         files = await recovery({read:key});
         if (!(files instanceof Uint8Array)) throw Error('Recovery checkpoint unavailable.');
       } else if (picker === input) {
         files = await readCell(input.files);
-      } else {
+      } else if (picker) {
         const file = picker.files[0];
         if (file.size > 256 * 1024 * 1024) throw Error('Checkpoint exceeds 256 MiB.');
         files = new Uint8Array(await file.arrayBuffer());
       }
       candidate = await load(files);
-      ({instances} = await candidate.agent({op:'discover'}));
+      const discovery = await candidate.agent({op:'discover'});
+      if (discovery.active) throw Error('Expected a world without an active session.');
+      instances = discovery.instances;
       if (!instances.length && !candidate.cartesian) throw Error('No authorized position controls in this workcell.');
       staged = stage(candidate, candidate.axes);
       if (old) {
@@ -271,6 +280,7 @@ export function mountAgents(load, stage, propose, editCopy) {
     old?.dispose();
     active = selected = pending = lastRevision = factoryRevision = undefined;
     fields = [];
+    editor.clear();
     savedProgram = runtime.pendingProgram;
     for (const id of ['parts','agentHistory','agentArchive','liveReceipts','factoryDetails','agentAxes','worldAsset'])
       $(id).replaceChildren();
@@ -288,6 +298,13 @@ export function mountAgents(load, stage, propose, editCopy) {
     }
     const info = runtime.cartesian || instances[0];
     $('cellName').textContent = info.scene_id + ' · Revision ' + info.scene_revision;
+    const {target, lineage} = runtime.snapshot();
+    const parent = lineage?.at(-1);
+    $('liveRun').hidden = !target?.run_id;
+    $('liveRun').textContent = target?.run_id ? 'Run ' + target.run_id : '';
+    $('liveLineage').hidden = !parent;
+    $('liveLineage').textContent = parent ? 'Forked from ' + parent.parent_run_id + ' at tick ' + parent.fork_tick : '';
+    $('liveLineage').title = parent ? 'Parent SHA-256 ' + parent.parent_sha256 : '';
     if (runtime.cartesian) {
       for (const id of ['toolX','toolY','toolZ','toolId']) $(id).value = '';
       $('toolReading').textContent = '';
@@ -310,6 +327,7 @@ export function mountAgents(load, stage, propose, editCopy) {
   archive.onchange = input.onchange = replace.onchange = event => openWorld(event.target);
   current.onclick = () => openWorld(null, 'current');
   previous.onclick = () => openWorld(null, 'previous');
+  $('liveFork').onclick = () => openWorld(null, 'fork');
 
   // Live journals belong to this workcell worker, never the standalone IndexedDB slot.
   globalThis.formaLiveInventory = async input => {
