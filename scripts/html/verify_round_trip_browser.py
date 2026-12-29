@@ -43,10 +43,18 @@ def check(html: Path, browser: Path, out: Path) -> None:
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         page.select_option("#pace", "4")
         page.click("#run")
+        # Activate the visible control on the first docking frame. A delayed
+        # scroll or cross-process click can otherwise land in the next trip.
         page.wait_for_function(
-            "report.truck_dispatch.phase==='reverse_docking' || report.status==='faulted'"
+            """() => {
+                if (report.status === 'faulted') throw Error(report.error);
+                if (report.truck_dispatch.phase !== 'reverse_docking') return false;
+                const pause = document.getElementById('pause');
+                if (pause.disabled || !pause.offsetWidth) throw Error('Pause unavailable');
+                pause.click();
+                return true;
+            }"""
         )
-        page.click("#pause", timeout=5000)
         paused = page.evaluate("report")
         assert paused["status"] == "paused"
         assert paused["truck_dispatch"]["received"] == 10

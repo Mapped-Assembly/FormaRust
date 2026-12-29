@@ -18,10 +18,10 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}summary{cursor:po
 #progress span{flex:1;background:#203034;border-radius:6px;padding:8px;color:#a8c5c6;font:12px/1.5 monospace}
 #progress span.active{box-shadow:inset 0 -3px #f5bf77;color:#ffd08b}
 #progress span.parked{box-shadow:inset 0 -3px #88eed0;color:#88eed0}
-body.rounds #queue{grid-template-columns:repeat(5,minmax(0,1fr))}
-body.rounds #queue div{font-size:12px;padding:8px 5px}
-body.rounds #queue small{font-size:10px}
-@media(max-width:460px){body.rounds #queue div{font-size:11px}body.rounds #queue small{font-size:9px}}
+body.multi.rounds #queue{grid-template-columns:repeat(5,minmax(0,1fr))}
+body.multi.rounds #queue div{font-size:12px;padding:8px 5px}
+body.rounds #queue small{font-size:10px;white-space:pre-line}
+@media(max-width:460px){body.multi.rounds #queue div{font-size:11px}body.rounds #queue small{font-size:9px}#progress span{font-size:11px;padding:7px}}
 #queue{display:flex;flex-wrap:wrap;gap:7px}#queue div{flex:1;background:#203336;border-radius:8px;padding:10px;text-transform:capitalize;overflow-wrap:anywhere}
 #queue small{text-transform:none;display:block;font:11px monospace;margin-top:5px}#note{font-size:13px;line-height:1.4}
 @media(max-width:560px){main{padding:17px}article{padding:14px;margin:10px 0}h1{font-size:27px}button{padding:11px}#info{overflow-wrap:anywhere}}
@@ -349,7 +349,7 @@ function factoryView(s){
    const held=['faulted','cancelled'].includes(current?s.status:m.status);
    const done=current?!!f.gates[j.id]:m.status==='completed';
    const state=trip?.unloads?.[j.id]?'RECEIVED':trip?.loads[j.id]?'PACKED':held?'HELD':done?(trip?'DOCKED':'VERIFIED'):m.recovery?'CLEARING':trip?.trip>1?'INFEED':m.status.toUpperCase();
-   label.textContent=state+(current?' ':' · ')+x.toFixed(current?0:1)+"\u00a0mm";
+   label.textContent=state+(current?'\n':' · ')+x.toFixed(current?0:1)+"\u00a0mm";
    label.style.color=held?'#ffae8a':done?'#88eed0':'#b3c3cb';
    row.append(current?item:j.resource,label);return row;
   }));
