@@ -108,6 +108,22 @@ jobs:
           name: live-checkpoint
           path: target/live-checkpoint/
           retention-days: 7
+      - name: Compare live inventory handoffs with uninterrupted native and Studio controls
+        env:
+          LD_LIBRARY_PATH: /tmp/forma-mujoco
+        run: python scripts/portability/live_inventory.py target/agent-studio.html target/live-inventory
+      - uses: actions/upload-artifact@v4
+        with:
+          name: live-inventory
+          path: |
+            target/live-inventory/report.json
+            target/live-inventory/*/start.forma.zip
+            target/live-inventory/*/returned.forma.zip
+            target/live-inventory/*/final.forma.zip
+            target/live-inventory/*/control.forma.zip
+            target/live-inventory/*/studio.forma.zip
+          if-no-files-found: error
+          retention-days: 7
       - name: Compare native advisory operations with DOM-free Node and offline Chromium
         env:
           LD_LIBRARY_PATH: /tmp/forma-mujoco

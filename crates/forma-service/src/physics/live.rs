@@ -25,13 +25,13 @@ pub(super) fn read(path: &Path, limit: usize) -> Result<Vec<u8>, Box<dyn std::er
 }
 
 pub fn cli(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
-    const USAGE:&str="live import SAVE SLOT | live recover SLOT NEW_SAVE | live inspect|observe SAVE_OR_SLOT | live hold SAVE TICKS NEW_SAVE | live resume|next SAVE TICKS NEW_SAVE | live move FOLDER_OR_SAVE INSTANCE POSITION_JSON TICKS NEW_SAVE";
+    const USAGE:&str="live inventory SAVE NEW_SAVE | live import SAVE SLOT | live recover SLOT NEW_SAVE | live inspect|observe SAVE_OR_SLOT | live hold SAVE TICKS NEW_SAVE | live resume|next SAVE TICKS NEW_SAVE | live move FOLDER_OR_SAVE INSTANCE POSITION_JSON TICKS NEW_SAVE";
     let [op, input, rest @ ..] = args else {
         return Err(USAGE.into());
     };
     let (mut goal, steps, output) = match (op.as_str(), rest) {
         ("import", [_]) => (None, 0, None),
-        ("recover", [out]) => (None, 0, Some(out)),
+        ("recover" | "inventory", [out]) => (None, 0, Some(out)),
         ("inspect" | "observe", []) => (None, 0, None),
         ("resume" | "next" | "hold", [steps, out]) => (None, steps.parse::<u64>()?, Some(out)),
         ("move", [id, position, steps, out]) => (
@@ -121,7 +121,28 @@ pub fn cli(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
         );
         return Ok(());
     }
-    if op == "hold" {
+    // Execute a bounded sequence on this one owner, without a save or reload
+    // between operations. The export is published before replies are emitted.
+    let mut trace = Vec::new();
+    if op == "inventory" {
+        #[derive(serde::Deserialize)]
+        #[serde(rename_all = "snake_case")]
+        enum Input {
+            Advance(u64),
+            Request(String),
+        }
+        let inputs: Vec<Input> = serde_json::from_reader(std::io::stdin().lock())?;
+        if inputs.is_empty() || inputs.len() > 1024 {
+            return Err("Expected 1 to 1024 live inputs".into());
+        }
+        run.live_inventory(r#""inspect""#)?;
+        for input in inputs {
+            match input {
+                Input::Advance(n) => run.advance_live(n, &mut engine)?,
+                Input::Request(raw) => trace.push(run.live_inventory(&raw)?),
+            }
+        }
+    } else if op == "hold" {
         if config.get("instance_controls").is_some() || config.get("cartesian").is_none() {
             return Err("Live hold requires an idle Cartesian workcell".into());
         }
@@ -143,10 +164,11 @@ pub fn cli(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
         publish(Path::new(out), &bytes)?;
     }
     let snapshot = run.snapshot();
-    println!(
-        "{}",
-        json!({"factory":snapshot["factory"],"remaining":cursor.remaining(),"tick":cursor.tick(),"revision":run.runtime_revision(),"status":run.status(),"positions":snapshot["feedback"]["positions"],"receipts":snapshot["receipts"]})
-    );
+    let mut result = json!({"factory":snapshot["factory"],"remaining":cursor.remaining(),"tick":cursor.tick(),"revision":run.runtime_revision(),"status":run.status(),"positions":snapshot["feedback"]["positions"],"receipts":snapshot["receipts"]});
+    if op == "inventory" {
+        result["inventory_replies"] = json!(trace);
+    }
+    println!("{result}");
     Ok(())
 }
 

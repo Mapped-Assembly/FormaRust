@@ -174,6 +174,7 @@ impl Execution {
             }
         };
         let session = Interactive {
+            inventory: None,
             stock: super::stock::Stock::bind(config, &observation)?,
             production: None,
             agents: Default::default(),
@@ -190,6 +191,23 @@ impl Execution {
         request.validate_manipulation_capabilities(&execution.interactive_capabilities()?)?;
         if let Some(table) = controls {
             execution.prepare_agents(config, request, &observation, &table)?;
+        }
+        if let Some(opening) = config.get("live_inventory") {
+            let session = execution
+                .interactive
+                .as_mut()
+                .ok_or_else(|| fail("Expected interactive workcell"))?;
+            if session.target.is_none()
+                || session.stock.is_some()
+                || config.get("live_factory").is_some()
+            {
+                return Err(fail(
+                    "Live inventory requires exclusive ownership on a pinned workcell",
+                ));
+            }
+            session.inventory = Some(crate::factory::inventory::Live::bind(opening, |id| {
+                session.agents.choices.contains_key(id)
+            })?);
         }
         if let Some(factory) = config.get("live_factory") {
             let session = execution

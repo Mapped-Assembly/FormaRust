@@ -68,6 +68,13 @@ impl LivePackage {
 
 #[wasm_bindgen]
 impl Runtime {
+    /// Execute against the worker-owned inventory without stepping the engine.
+    pub fn live_inventory(&mut self, input: &str) -> Result<String, JsValue> {
+        self.execution
+            .live_inventory(input)
+            .map(|r| r.to_string())
+            .map_err(super::core_error)
+    }
     /// Save the frozen interactive cursor and its immutable source files.
     pub fn save_live(
         &self,

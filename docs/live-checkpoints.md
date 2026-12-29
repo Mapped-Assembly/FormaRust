@@ -77,6 +77,7 @@ factory and checks a rejected replacement during a two-step program.
 | `forma.scene-package/1` | Existing native `package export` and `package import` for authored scenes, pinned CAD and manufacturing attachments. No live tick. |
 | `forma.scene-package/2`, profile `interactive-position/1` | Native `live` and offline or service-backed Studio. MuJoCo 4.1.0 on both ends, complete integration mask 32767, one pinned MJCF and its declared assets, instance controls and measured position moves. |
 | `forma.scene-package/2`, profile `interactive-factory/1` | Same requirements plus a configuration-pinned finite factory project, its capacity and entity reservations, inventory ledger, receipts and outstanding orders. |
+| `forma.scene-package/2`, profile `interactive-inventory/1` | Pinned position workcell with an independent virtual inventory revision. Commands, receipts, material history and claims travel with the solver state. |
 | `forma.scene-package/2`, profile `interactive-cartesian/1` | Pinned Cartesian workcell between actions with the tool released. Native interactive sessions and offline Studio preserve measured moves, idle ticks and request IDs. |
 | Guided portable jobs | Continue using the existing guided job importer and dwell contract. |
 
@@ -264,3 +265,56 @@ target/debug/forma-service live move target/live-checkpoint/mill west '{"axis-we
 action boundary. `live next SAVE TICKS NEW_SAVE` explicitly authorizes the
 first remaining waypoint at idle. Output uses a temporary file on the
 destination filesystem and refuses to overwrite any existing file.
+
+## Live inventory journal (#114)
+
+Set `configuration.json.live_inventory` to the opening manifest from the
+[inventory contract](portable-factory.md#two-machine-contention-114) before
+pinning the configuration. Only machines authorized by the workcell can
+participate. This profile exclusively owns its inventory. It rejects a second
+finite factory or stock writer. Legacy position, factory and Cartesian
+archives retain their original formats.
+
+The opening stock stays in the pinned configuration. The `inventory` field
+of `run.json` contains the ordered accepted commands in their receipts, lot
+ancestry, current balances, reservations and tool claims. Reopening rebuilds
+the journal from the pinned opening and verifies the complete projection.
+A rejected request is never committed. An exact retry returns its original
+receipt even after the clock advances. New requests must supply the current
+simulation tick and expected inventory revision. Inventory transactions do
+not advance the clock, dispatch motion or prove a physical material transfer.
+
+With a MuJoCo-enabled native CLI, supply an array of up to 1,024 inputs.
+Each request carries JSON text to preserve exact integers. Each advance
+steps at most the requested number of ticks and stops at a motion boundary.
+
+```bash
+printf '%s\n' '[{"request":"\"inspect\""},{"advance":1},{"request":"\"inspect\""}]' |
+  target/debug/forma-service live inventory start.forma.zip next.forma.zip
+```
+
+Use a new output path. The CLI prints ordered `inventory_replies` after
+publishing the archive. Inspect each reply's `ok` field. A rejected command
+leaves the journal unchanged and the batch continues.
+
+In offline Studio open the archive under **Machine agent**. While frozen,
+`await window.formaLiveInventory('"inspect"')` returns JSON text from that
+workcell's worker. Pass an encoded `apply` or `preview` request to the same
+API. Use **Save & pause** to export changes before leaving the page. The
+standalone `formaInventory` storage slots are separate and never consulted.
+
+After building the native service and standalone Studio as in the execution
+workflow, run the experiment in a new output directory.
+
+```bash
+python scripts/portability/live_inventory.py target/agent-studio.html target/live-inventory
+```
+
+Both trials begin with the same 1,000 mg blank and reverse the winning
+machine. At tick 173 the winner holds the blank and clamp. The other request
+was rejected and must retry explicitly. Studio steps to 174, cuts a 600 mg
+plate and reserves the remaining 400 mg for the other machine. Native resumes,
+cancels the hold and splits the remainder into a washer and ring. The test
+compares receipts and complete archive bytes with controls, including the
+solver state at tick 937. The workflow uploads the `live-inventory` report
+and comparison archives.
