@@ -7,7 +7,7 @@ use forma_core::{
         live::{fork_checkpoint, Cursor},
         DeliveryTrial,
     },
-    html::{embed, embedded_kit, MAX_RECORDING},
+    html::{delivery_capabilities, embed, embedded_kit, MAX_RECORDING},
 };
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -28,7 +28,10 @@ fn geometry(engine: &Engine) -> Result<Value> {
     unsafe {
         let m = &*engine.model;
         if m.nbody > 32 || m.ngeom > 256 {
-            return Err("Expected a compact delivery workcell".into());
+            return Err(
+                "model: delivery size limit exceeded. Use at most 32 bodies and 256 geometries."
+                    .into(),
+            );
         }
         let bodies: Vec<_> = (1..m.nbody as usize)
             .map(|i| json!({"index":i,"name":engine.name(1,i),"parent":*m.body_parentid.add(i)}))
@@ -77,9 +80,18 @@ fn capture(
     let edge = data["lineage"]
         .as_array()
         .and_then(|a| a.last())
-        .ok_or("Expected a fork")?;
-    if fork_checkpoint(parent, edge["nonce"].as_str().ok_or("Missing fork nonce")?)? != bytes {
-        return Err("Expected an unadvanced direct fork of the supplied parent archive".into());
+        .ok_or("run.lineage: missing fork. Run live fork from the paused transfer.")?;
+    if fork_checkpoint(
+        parent,
+        edge["nonce"]
+            .as_str()
+            .ok_or("run.lineage.nonce: missing value. Recreate the fork.")?,
+    )? != bytes
+    {
+        return Err(
+            "run.lineage: incompatible fork. Supply an unadvanced direct fork of the parent."
+                .into(),
+        );
     }
     let (mut run, mut engine, _, _) = restore(&files, Some(&cursor))?;
     let mut trial = DeliveryTrial::new(
@@ -107,7 +119,7 @@ fn capture(
     let final_save = run.save_live(files, checkpoint::live_integration(&engine)?, vec![])?;
     let recording = serde_json::to_vec(&samples)?;
     if recording.len() > MAX_RECORDING {
-        return Err("Delivery recording exceeds limit".into());
+        return Err("recording: size limit exceeded. Shorten the transfer.".into());
     }
     let entry = json!({"source_sha256":hash(bytes),"run_id":edge["run_id"],"lineage":data["lineage"],
         "goals":goals,"final_tick":sample["tick"],"final_sha256":hash(&final_save),"result":result,
@@ -120,7 +132,9 @@ pub(super) fn export(args: &[String]) -> Result<()> {
         return Err("Usage: forma-service live html --delivery PARENT BLOCKED RECOVERED PLAN.json KIT OUTPUT.html".into());
     };
     if !dest.ends_with(".html") || engine_version() != "4.1.0" {
-        return Err("Expected .html output and MuJoCo 4.1.0".into());
+        return Err(
+            "destination or engine: unsupported target. Use .html and MuJoCo 4.1.0.".into(),
+        );
     }
     let (runtime, kit) = read_kit(kit)?;
     let mut assets = embedded_kit(&runtime, &kit, "forma.delivery-kit/1")?;
@@ -131,7 +145,10 @@ pub(super) fn export(args: &[String]) -> Result<()> {
         || !cursor.remaining().is_empty()
         || !config["live_transfer"].is_object()
     {
-        return Err("Expected an idle physical transfer with no queued steps".into());
+        return Err(
+            "parent.status: incompatible save. Use an idle physical transfer with no queued steps."
+                .into(),
+        );
     }
     let opening = run.live_inventory(r#""inspect""#)?;
     let initial = &opening["state"];
@@ -152,8 +169,11 @@ pub(super) fn export(args: &[String]) -> Result<()> {
     let model = serde_json::to_vec(&geometry(&engine)?)?;
     embed(&mut assets, "geometry", &model);
     let program = read(Path::new(program), 65536)?;
-    let plan: Value = serde_json::from_slice(&program)?;
-    let gate = plan["gate"].as_str().ok_or("Missing gate body")?;
+    let plan: Value = serde_json::from_slice(&program)
+        .map_err(|_| "plan: invalid JSON. Supply a delivery plan with both branches.")?;
+    let gate = plan["gate"]
+        .as_str()
+        .ok_or("plan.gate: missing body. Specify a controlled lift body.")?;
     let owner = config["live_transfer"]["owner"]
         .as_str()
         .ok_or("Missing owner")?;
@@ -163,12 +183,12 @@ pub(super) fn export(args: &[String]) -> Result<()> {
         .as_object()
         .and_then(|map| map.iter().find(|(_, body)| *body == gate))
         .map(|(axis, _)| axis)
-        .ok_or("Gate must be a controlled body")?;
+        .ok_or("plan.gate: unknown gate. Choose a controlled lift body.")?;
     let goals = |key: &str| {
         plan[key]
             .as_array()
             .filter(|a| a.len() == 3)
-            .ok_or("Expected three position goals per branch")
+            .ok_or_else(|| format!("plan.{key}: invalid goals. Supply three position goals."))
     };
     let (low, high) = (goals("blocked")?, goals("recovered")?);
     if low.iter().zip(high).any(|(a, b)| {
@@ -179,7 +199,7 @@ pub(super) fn export(args: &[String]) -> Result<()> {
             || b.as_object().map(|m| m.len()) != Some(2)
     }) || !matches!((low[0][lift].as_f64(),high[0][lift].as_f64()),(Some(a),Some(b)) if a<b)
     {
-        return Err("Use the same pusher strokes and change only the gate lift".into());
+        return Err("plan.recovered: incompatible goals. Use the same pusher strokes and change only the gate lift.".into());
     }
     let mut branches = json!({});
     for (name, path) in [("blocked", left), ("recovered", right)] {
@@ -190,7 +210,7 @@ pub(super) fn export(args: &[String]) -> Result<()> {
         branches[name] = entry;
     }
     if branches["blocked"]["run_id"] == branches["recovered"]["run_id"] {
-        return Err("Supply two distinct forks".into());
+        return Err("branches.run_id: duplicate run. Supply two distinct forks.".into());
     }
     let inputs: std::collections::BTreeMap<_, _> =
         files.iter().map(|(name, b)| (name, hash(b))).collect();
@@ -199,7 +219,7 @@ pub(super) fn export(args: &[String]) -> Result<()> {
         "timestep_s":unsafe{(*engine.model).opt.timestep},"transfer":transfer,"gate":gate,"lift_axis":lift,
         "initial_inventory":initial,"bindings":config["bindings"],
         "source_files":inputs,"plan_sha256":hash(&program),"geometry_sha256":hash(&model),"branches":branches,
-        "modes":["live","replay"],"recording_stride":5,"units":{"length":"mm","force":"N","speed":"m/s"}});
+        "modes":["live","replay"],"capabilities":delivery_capabilities(),"recording_stride":5,"units":{"length":"mm","force":"N","speed":"m/s"}});
     embed(&mut assets, "manifest", manifest.to_string().as_bytes());
     let html = include_str!("delivery.html").replace("<!--payloads-->", &assets);
     publish(Path::new(dest), html.as_bytes())?;

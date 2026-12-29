@@ -2,6 +2,8 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { openWorkerRuntime } from '../browser/index.js';
+import { ReplayClock } from './replay-clock.js';
+import { inspector } from './offline-inspector.js';
 
 const el = id => document.getElementById(id);
 const text = (id, value) => { el(id).textContent = value; };
@@ -67,13 +69,20 @@ function viewport() {
   let group, last;
   const draw=()=>renderer.render(scene,camera);
   orbit.addEventListener('change',draw);
-  function fit(name) {
+  function fit(body) {
     if(!group)return;
-    const bounds=new THREE.Box3().setFromObject(group.getObjectByName(name)||group);
+    const node=typeof body==='string'?group.getObjectByName(body):body;
+    const bounds=new THREE.Box3().setFromObject(node||group);
     const size=bounds.getSize(new THREE.Vector3()).length()||1;
     const center=bounds.getCenter(new THREE.Vector3());
     orbit.target.copy(center);
-    camera.position.set(.53,-1.1,.85).normalize().multiplyScalar(size*1.58/Math.min(1,camera.aspect)).add(center);
+    // Reserve room for the title and lower touch controls in narrow viewports.
+    const {clientWidth:w,clientHeight:h}=canvas;
+    const compact=w<700 && h>0;
+    const distance=compact?1.95/Math.min(1,camera.aspect,Math.max(.8,h/420)):1.58/Math.min(1,camera.aspect);
+    if(compact)camera.setViewOffset(w,h,0,18,w,h);
+    else camera.clearViewOffset();
+    camera.position.set(.53,-1.1,.85).normalize().multiplyScalar(size*distance).add(center);
     camera.near=size/1000;
     camera.far=size*100;
     camera.updateProjectionMatrix();
@@ -82,6 +91,7 @@ function viewport() {
   }
   const resize=()=>{
     const {clientWidth:w,clientHeight:h}=canvas;
+    if(!w||!h)return;
     renderer.setSize(w,h,false);
     camera.aspect=w/h;
     camera.updateProjectionMatrix();
@@ -89,9 +99,10 @@ function viewport() {
   };
   new ResizeObserver(resize).observe(canvas);
   resize();
+  const panel=inspector(canvas,camera,draw,fit);
   return {
-    fit,
-    install(next, frame) {
+    fit, panel,
+    install(next, frame, target) {
       if(group) {
         scene.remove(group);
         group.traverse(node=>{node.geometry?.dispose();node.material?.dispose();});
@@ -99,6 +110,7 @@ function viewport() {
       group=next;
       scene.add(group);
       pose(group,frame);
+      panel.install(group,target);
       const box=new THREE.Box3().setFromObject(group);
       const size=box.getSize(new THREE.Vector3()).length();
       const center=box.getCenter(new THREE.Vector3());
@@ -126,11 +138,46 @@ globalThis.launchLiveWorld = async (manifest, worlds, embedded, notices) => {
   // A run records immutable samples from the single stepped owner. Playback
   // never sends a message to that owner, including on handoff boundaries.
   let samples=[], runs=[], replay=false, playing=false, cancelled=false, agent=false;
-  let shown=-1, wall=0, elapsed=0, initial=0;
+  let shown=-1, clock, initial=0;
   const dispatches=stock=>stock?.history.events.filter(e=>e.action.kind==='dispatch').length||0;
   const count=()=>runs.filter(r=>r.dispatched).length;
+  function describe(meta,state,run,recorded){
+    const {target,goal,transfer,timestep_s:dt}=meta;
+    const contacts=state.contacts??state.feedback.observations;
+    const events=[(recorded?'Read-only replay':'Live simulation')+' · Tick '+state.tick];
+    if(run){
+      // During replay, only disclose events through the displayed sample.
+      for(const step of run.steps){
+        if(recorded && step.time>state.time)continue;
+        const action=step.stage==='reconcile'?(step.dispatched?'Dispatched':'Withheld'):
+          step.stage==='motion'?step.status:step.source;
+        events.push(step.time.toFixed(3)+' s · '+run.label+' · '+action);
+      }
+    }else{
+      for(const entry of state.requests)events.push(entry.action_id+' · '+entry.status);
+      if(transfer)events.push(transfer.lot+' · '+inventory.transfer.status);
+    }
+    for(const [key,n] of Object.entries(contacts||{})){
+      if(!key.startsWith('body_contact:') || !(n>0))continue;
+      const pair=JSON.parse(key.slice('body_contact:'.length));
+      events.push(pair.join(' ↔ ')+' · '+n.toFixed(3)+' N');
+    }
+    const lineage=state.lineage??meta.lineage??[];
+    const runId=lineage.at(-1)?.run_id??target.run_id;
+    const assumptions=['MuJoCo '+meta.engine+' · '+dt*1000+' ms steps',
+      target.axis+' goal '+goal.request.parameters.position+' '+(meta.units[target.axis]==='degree'?'°':meta.units[target.axis])];
+    if(transfer)assumptions.push('Destination ±'+transfer.tolerance_mm+' mm · minimum support '+transfer.minimum_support_n+' N');
+    if(manifest.sequence)assumptions.push('Scripted staging between independent physical transfers.');
+    return {
+      events:events.join('\n'),
+      assumptions:assumptions.join('\n'),
+      lineage:[target.scene_id+' · rev '+target.scene_revision,
+        ...lineage.map(edge=>edge.parent_run_id+' → fork at tick '+edge.fork_tick),
+        'Run '+runId,'Export input '+meta.source_sha256].join('\n'),
+    };
+  }
   function clearLog(){
-    samples=[];runs=[];shown=-1;
+    samples=[];runs=[];shown=-1;clock=null;
     el('handoff').replaceChildren();
     text('progress',manifest.sequence?(worlds.length-1)+' transfers · scripted staging':'Local policy · no model');
   }
@@ -146,12 +193,15 @@ globalThis.launchLiveWorld = async (manifest, worlds, embedded, notices) => {
     const sample=samples[index], run=runs[sample.run];
     const meta=manifest.worlds[run.index];
     if(shown!==sample.run){
-      view.install(build(run.model),sample.frame);
+      view.install(build(run.model),sample.frame,meta.target.body);
       shown=sample.run;
     }else view.update(sample.frame);
+    view.panel.update(()=>describe(meta,sample,run,true));
     el('handoff').value=String(run.start);
     el('seek').value=String(index);
     text('status','Replay');
+    text('clock','Recorded time');
+    el('clock').dataset.overload='false';
     text('tick',sample.tick);
     text('time',sample.time.toFixed(3)+' s');
     text('position',sample.axis.toFixed(2)+' '+meta.units[meta.target.axis]);
@@ -160,24 +210,26 @@ globalThis.launchLiveWorld = async (manifest, worlds, embedded, notices) => {
     text('progress',run.label+' · '+(sample.run+1)+' / '+runs.length);
     text('notice','Read-only · '+(Object.keys(sample.contacts).length?'Measured contact':'Recorded motion'));
   }
-  function pauseReplay(){playing=false;text('play','Play');}
+  function pauseReplay(){
+    if(playing)clock.rate(performance.now(),0);
+    playing=false;text('play','Play');
+  }
   el('play').onclick=()=>{
     if(playing)return pauseReplay();
-    if(+el('seek').value===samples.length-1)seek(0);
-    elapsed=samples[+el('seek').value].time;
-    wall=performance.now();playing=true;text('play','Pause');
+    if(+el('seek').value===samples.length-1){clock.seek(0);seek(0);}
+    clock.rate(performance.now(),Number(el('rate').value));
+    playing=true;text('play','Pause');
   };
+  el('rate').onchange=e=>{if(playing)clock.rate(performance.now(),Number(e.target.value));};
   function playback(){
     if(!playing)return;
-    const now=performance.now();
-    elapsed+=(now-wall)*Number(el('rate').value)/1000;
-    wall=now;
-    let index=+el('seek').value;
-    while(index+1<samples.length&&samples[index+1].time<=elapsed)index++;
+    const index=clock.index(performance.now());
     if(index!==+el('seek').value)seek(index);
     if(index===samples.length-1)pauseReplay();
   }
-  el('seek').oninput=el('handoff').onchange=e=>{pauseReplay();seek(+e.target.value);};
+  el('seek').oninput=el('handoff').onchange=e=>{
+    pauseReplay();clock.seek(+e.target.value);seek(+e.target.value);
+  };
   el('replay').onclick=()=>{
     if(busy||!samples.length)return;
     replay=!replay;
@@ -188,10 +240,11 @@ globalThis.launchLiveWorld = async (manifest, worlds, embedded, notices) => {
     text('replay',replay?'Exit replay':'Replay');
     pauseReplay();
     if(replay){
+      clock=new ReplayClock(samples.map(s=>s.time));
       el('seek').max=String(samples.length-1);
       shown=-1;seek(0);
     }else{
-      view.install(build(live.model),live.frame());
+      view.install(build(live.model),live.frame(),world().target.body);
       text('notice','Live result · '+runs.at(-1).status);
       text('progress',count()+' dispatches · '+runs.length+' trials');
       refresh();
@@ -282,18 +335,25 @@ globalThis.launchLiveWorld = async (manifest, worlds, embedded, notices) => {
     const fault=snap.error && !(end==='timed_out' && snap.feedback_valid && snap.status==='waiting_for_action');
     const running=snap.status==='running'&&!fault;
     const {target,units,transfer}=world();
+    const meta=world(), run=runs.at(-1);
+    view.panel.update(()=>describe(meta,snap,run?.index===selected?run:null,false));
     const axis=target.axis;
     text('tick',!agent&&runs.length?runs.at(-1).tick:snap.tick);
     text('time',(runs.length?samples.at(-1)?.time??0:snap.feedback.time_s).toFixed(3)+' s');
     text('axis',axis);
     text('position',snap.feedback.positions[axis].toFixed(2)+(units[axis]==='degree'?'°':' '+units[axis]));
     text('status',agent?'Agent':fault?'Fault':!running?'Stopped':snap.frozen?'Paused':'Running');
+    const {owner,overruns,limitedMs}=snap.clock;
+    const pacing=owner==='agent'?'Agent steps':!running?'Stopped':snap.frozen?'Paused':'Real time';
+    text('clock',overruns ? pacing+' · Overload · '+Math.round(limitedMs)+' ms skipped' : pacing);
+    el('clock').dataset.overload=String(overruns>0);
     text('resume',!running?'Finished':snap.frozen?'Resume':'Pause');
     el('resume').disabled=busy||!running;
     el('step').disabled=busy||!running||!snap.frozen;
     el('save').disabled=busy||!!fault;
     el('reset').disabled=el('trial').disabled=el('load').disabled=busy;
-    el('agent').disabled=busy||!snap.frozen||snap.tick!==0||world().tick!==0||!!runs.length;
+    el('agent').disabled=busy||!snap.frozen||snap.tick!==0||world().tick!==0||
+      world().agent_eligible===false||!!snap.lineage?.length||!!runs.length;
     el('replay').disabled=busy||!samples.length;
     el('info').disabled=busy;
     if(runs.length){
@@ -320,7 +380,7 @@ globalThis.launchLiveWorld = async (manifest, worlds, embedded, notices) => {
       const stock=meta.transfer?JSON.parse(await next.liveInventory('"inspect"')).state:null;
       if(meta.transfer&&!stock)throw Error('Inventory is unavailable.');
       const model=build(next.model);
-      view.install(model,next.frame());
+      view.install(model,next.frame(),meta.target.body);
       live?.dispose();
       live=next;
       previousStatus=null;
@@ -386,19 +446,22 @@ globalThis.launchLiveWorld = async (manifest, worlds, embedded, notices) => {
     await reconcile();
   });
   el('fit').onclick=()=>view.fit();
-  el('focus').onclick=()=>view.fit(world().target.body);
-  el('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
+  el('focus').onclick=()=>view.fit(manifest.worlds[replay?runs[shown].index:selected].target.body);
   el('info').onclick=async()=>{
     if(replay){
       const sample=samples[+el('seek').value];
       const {model,...run}=runs[sample.run];
-      text('data',JSON.stringify({mode:'recorded',sample,terminal:run,source:manifest.worlds[run.index]},null,2));
+      text('data',JSON.stringify({mode:'recorded',sample,terminal:run,source:manifest.worlds[run.index],
+        capabilities:manifest.capabilities},null,2));
       el('details').showModal();
       return;
     }
     const s=live.snapshot();
     if(world().transfer&&s.frozen&&!busy)inventory=JSON.parse(await live.liveInventory('"inspect"')).state;
-    text('data',JSON.stringify({trials:runs.map(({model,...r})=>r),staging:manifest.sequence?'Scripted between independent solves':null,tick:s.tick,requests:s.requests,receipts:s.receipts,inventory,source:world(),runtime:manifest.runtime},null,2));
+    text('data',JSON.stringify({trials:runs.map(({model,...r})=>r),
+      staging:manifest.sequence?'Scripted between independent solves':null,tick:s.tick,clock:s.clock,
+      requests:s.requests,receipts:s.receipts,inventory,source:world(),runtime:manifest.runtime,
+      capabilities:manifest.capabilities},null,2));
     el('details').showModal();
   };
   el('close').onclick=()=>el('details').close();

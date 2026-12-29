@@ -684,6 +684,44 @@ body-local boxes, spheres and cylinders with direct or solid material colors.
 Visible meshes, textured materials and world-owned geometry are outside this
 profile. Use Run agent on an initial goal to record a replay.
 
+### Inspect a run and its clock
+
+Open **Inspect** or tap a body. The panel follows the displayed pose and
+lists coordinates, events, assumptions and input lineage. Select another
+body and press **Focus** to frame it. Drag to orbit, tap **Inspect** again
+to collapse the panel, or use fullscreen. Inspection during replay reads
+only recorded samples. It cannot submit commands or issue receipts.
+
+Use `manifest.capabilities` (`forma.html-capabilities/1`) for decisions
+across exporters. The mode map gives a version for `live`, `agent` and
+`recorded_replay`. Zero means unavailable. Each enabled mode declares
+its browser requirements and evidence source. The same block describes
+checkpoint compatibility, seed applicability, network and model needs.
+Older top-level mode names remain available to existing readers.
+
+| Export | Live | Agent | Replay |
+| --- | --- | --- | --- |
+| Standalone task | Yes | No | No |
+| Initial workcell goal | Yes | Local policy | Recorded in this session |
+| Continued or forked workcell goal | Yes | No | No |
+| Paired delivery forks | Yes | No | Embedded native measurements |
+| Committed evidence | No | No | Embedded report |
+
+For mixed alternatives, inspect `worlds[i].agent_eligible` before starting
+an agent. A new policy starts from an unforked tick-zero goal. Resume or
+step a restored checkpoint explicitly. During a policy run only the agent
+may advance its worker. The worker rejects manual transitions, stock writes
+and duplicate steps against an old tick. The stop action releases control
+before inventory reconciliation. Reset starts a fresh trial.
+
+Manual playback admits at most 100 ms of elapsed time per worker wakeup.
+The clock shows overload and the cumulative wall time excluded from pacing.
+Only actual solver ticks advance the simulation and its reservation clock.
+The paired delivery viewer separately caps its live display interval at
+120 ms. Both replay players seek by recorded source time across long frame
+gaps, speed changes and pauses. Run `node scripts/portability/replay-clock.mjs`
+to check two hours of timestamps, including a shared handoff boundary.
+
 ### Reproduce an installed release export
 
 The workspace ships `runtime/live-kit` for individual workcells and ordered
@@ -725,6 +763,21 @@ browser automation. Timing includes host work and varies between runs.
 The native resume measurement includes process startup, restore and save.
 The browser visit includes worker startup and display work. Replay error is
 reported in millimeters. The deterministic policy makes no inference calls.
+
+For isolated solver timing, supply a new sidecar path to the installed CLI.
+
+```sh
+bin/forma-service live resume clear.zip 3000 plain.zip
+bin/forma-service live resume clear.zip 3000 measured.zip --benchmark-out cost.json
+cmp plain.zip measured.zip
+```
+
+`solver_s` sums native MuJoCo `mj_step` and `mj_forward` during the
+requested continuation. It excludes startup, reconstruction, saving and
+rendering. `wall_s` covers the continuation loop. `steps` counts the ticks
+actually integrated up to the action boundary. `report_sha256` identifies
+the output ZIP. Timing is never embedded in the save. The installed tests
+compare both saves byte for byte and check the phase totals.
 
 - `dock.html` compares two isolated installs with identical inputs. Changing
   only the last outbound drive gain from 360000 to 320000 must change the

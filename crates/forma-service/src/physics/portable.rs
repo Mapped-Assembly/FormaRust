@@ -138,9 +138,13 @@ impl Store {
             .as_object_mut()
             .ok_or("Missing manifest")?
             .remove("checkpoint_sha256");
-        if manifest["runtime"]["native_mujoco"] != engine_version()
-            || forma_core::html::live_manifest(&files, &manifest["runtime"], &keys)? != manifest
-        {
+        let mut expected = forma_core::html::live_manifest(&files, &manifest["runtime"], &keys)?;
+        // The original dwell exporter had no capabilities block. Preserve
+        // those saves but verify the entire block when the exporter supplied it.
+        if manifest.get("capabilities").is_none() {
+            expected.as_object_mut().unwrap().remove("capabilities");
+        }
+        if manifest["runtime"]["native_mujoco"] != engine_version() || expected != manifest {
             return Err("Incompatible project manifest".into());
         }
         let mut run = Execution::new(

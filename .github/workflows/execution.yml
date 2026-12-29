@@ -186,6 +186,8 @@ jobs:
           path: target/clearance/
           if-no-files-found: error
           retention-days: 7
+      - name: Check long source clocks across handoffs, pauses and speed changes
+        run: node scripts/portability/replay-clock.mjs
       - name: Compare blocked and recovered delivery forks in installed offline HTML
         env:
           LD_LIBRARY_PATH: /tmp/forma-mujoco
@@ -205,7 +207,7 @@ jobs:
           LD_LIBRARY_PATH: /tmp/forma-mujoco
         run: |
           python scripts/portability/verify_live_html.py target/live-kit target/live-html
-      - name: Compare eight physical handoffs, agent stops, replay and Studio HTML export
+      - name: Check clock overload, control contention, eight handoffs and Studio export
         env:
           LD_LIBRARY_PATH: /tmp/forma-mujoco
         run: python scripts/portability/verify_yard.py target/live-kit target/agent-studio.html target/live-html/visit

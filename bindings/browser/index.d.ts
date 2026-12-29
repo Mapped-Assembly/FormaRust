@@ -29,6 +29,8 @@ export interface LiveFactorySnapshot {
 export interface ExecutionSnapshot {
  factory?:LiveFactorySnapshot | {mode:'mujoco_transfer';[key:string]:unknown};
  frozen?:boolean; tick?:number; runtime_revision?:number;
+ /** Worker pacing only. Excluded from simulation state and checkpoint bytes. */
+ clock?:{owner:'timer'|'manual'|'agent'; limitedMs:number; overruns:number};
  target?:{run_id:string;[key:string]:unknown}|null;
  lineage?:{run_id:string;parent_run_id:string;parent_sha256:string;fork_tick:number;fork_revision:number;nonce:string}[];
  requests?:Record<string,unknown>[];

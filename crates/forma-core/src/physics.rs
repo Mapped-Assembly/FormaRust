@@ -51,7 +51,7 @@ pub fn bind(config: &Value, model: &Value) -> Result<Vec<Binding>, Error> {
     let mut result = vec![];
     let mut joints = BTreeSet::new();
     let mut actuators = BTreeSet::new();
-    for axis in axes {
+    for (index, axis) in axes.iter().enumerate() {
         let id = axis["axis_id"]
             .as_str()
             .ok_or_else(|| error("Missing axis identity"))?;
@@ -59,20 +59,38 @@ pub fn bind(config: &Value, model: &Value) -> Result<Vec<Binding>, Error> {
         let velocity = config["truck_dispatch"]["wheels"]
             .as_array()
             .is_some_and(|wheels| wheels.iter().any(|wheel| wheel == id));
-        if b["control"] != if velocity { "velocity" } else { "position" } {
-            return Err(error("Control mode does not match the declared axis"));
+        // Report the declared axis index without echoing untrusted names.
+        let invalid = |field: &str, message: &str| {
+            Error::new(
+                "PHYSICS_CONTRACT",
+                &format!("configuration.bindings[axis {index}].{field}"),
+                message,
+            )
+        };
+        let mode = if velocity { "velocity" } else { "position" };
+        if b["control"] != mode {
+            return Err(invalid(
+                "control",
+                &format!("Control mode does not match the declared axis. Use {mode} control."),
+            ));
         }
         let j = names(
             "joint_names",
-            b["joint"]
-                .as_str()
-                .ok_or_else(|| error("Missing joint binding"))?,
+            b["joint"].as_str().ok_or_else(|| {
+                invalid(
+                    "joint",
+                    "Missing joint binding. Name the corresponding model joint.",
+                )
+            })?,
         )?;
         let a = names(
             "actuator_names",
-            b["actuator"]
-                .as_str()
-                .ok_or_else(|| error("Missing actuator binding"))?,
+            b["actuator"].as_str().ok_or_else(|| {
+                invalid(
+                    "actuator",
+                    "Missing actuator binding. Name the corresponding model actuator.",
+                )
+            })?,
         )?;
         let kind = number(model, "jnt_type", j)?;
         let (unit, factor) = match (kind, velocity) {

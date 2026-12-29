@@ -18,7 +18,10 @@ canvas{width:100%;height:100%;display:block;position:absolute;inset:0;touch-acti
 h1{font-size:clamp(22px,3.4vw,47px);letter-spacing:-.055em;line-height:1.1;margin:0 0 5px}
 #identity,section small{color:#324c5c}nav{position:absolute;right:3vw;bottom:16px}
 nav button{background:#fffdfbf0;border-color:#bac7ce;color:#173042}
-#notice{position:absolute;bottom:16px;left:3vw;background:#0e202de8;color:#f7fcff;border-radius:7px;padding:10px 14px;max-width:65%}
+#notice{position:absolute;bottom:16px;left:3vw;background:#0e202de8;color:#f7fcff;border-radius:7px;padding:10px 14px;max-width:calc(100% - 390px);pointer-events:none}
+.viewDock{display:flex;flex:1}.viewDock>section{container-type:inline-size}
+#clock{display:block;color:#b9d2de;font:12px/1.5 ui-monospace,monospace;overflow-wrap:anywhere}
+#clock[data-overload=true]{color:#ffc462}
 #notice:empty{display:none}dl{margin:0;display:grid;grid-template-columns:repeat(5,1fr);padding:15px 3vw;gap:14px;border-bottom:1px solid #384956}
 dd{margin:3px 0 0;font-size:clamp(16px,2vw,25px);font-weight:550;font-variant-numeric:tabular-nums}#status{color:#77dec2}
 dialog{width:min(92vw,760px);color:inherit;background:#192a37;border:1px solid #6c8495;border-radius:12px}dialog::backdrop{background:#07141bbb}pre{max-height:60vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
@@ -27,17 +30,19 @@ dialog{width:min(92vw,760px);color:inherit;background:#192a37;border:1px solid #
 #seek{flex:1;min-width:100px;accent-color:#77dec2}#agent{color:#77dec2}#cancel{color:#ffb590}
 #progress{font:13px ui-monospace,monospace}#transport button{padding:8px 12px}
 [hidden]{display:none!important}#handoff{max-width:158px}
-@media(max-width:700px){#transport{gap:6px}#notice{max-width:95%}#transport select{padding:7px}#progress{font-size:11px}section{min-height:36dvh}}
+@media(max-width:700px){#transport{gap:6px}#notice{max-width:95%}#transport select{padding:7px}#progress{font-size:11px}section{min-height:36dvh}dl>div{min-width:0;overflow-wrap:anywhere}}
+@container (max-width:980px){#notice{bottom:61px;max-width:94%;font-size:13px}nav{bottom:8px;gap:5px}nav button{padding:10px 9px;font-size:13px}}
 </style></head>
 <body><main>
 <header><strong>Forma<i>Rust</i></strong><small class="mono">LIVE SIMULATION &nbsp; / &nbsp; OFFLINE</small>
 <div class="row"><select id="trial" aria-label="Trial" hidden><option value="0">Original</option><option value="1">Variant</option></select>
 <button id="info">Evidence</button><button id="full">Fullscreen</button></div></header>
-<section><canvas id="scene" aria-label="Live physics viewport. Drag to orbit and pinch to zoom."></canvas>
+<div class="viewDock"><section><canvas id="scene" aria-label="Live physics viewport. Drag to orbit, pinch to zoom or tap a body to inspect it."></canvas>
 <div class="title"><h1 id="title">Live workcell</h1><small id="identity"></small></div>
 <div id="notice" role="status">Checking embedded files…</div>
-<nav><button id="fit">Fit view</button><button id="focus">Focus machine</button></nav></section>
-<dl><div><dt>STATE</dt><dd id="status">Loading</dd></div><div><dt>TICK</dt><dd id="tick">—</dd></div><div><dt>SIM TIME</dt><dd id="time">—</dd></div><div><dt id="axis">POSITION</dt><dd id="position">—</dd></div><div><dt id="metric">OUTCOME</dt><dd id="outcome">—</dd></div></dl>
+<nav><button id="fit">Fit view</button><button id="focus">Focus machine</button><button id="inspect" aria-expanded="false" aria-controls="inspector" disabled>Inspect</button></nav></section>
+<aside id="inspector" aria-label="Body inspector" hidden></aside></div>
+<dl><div><dt>STATE</dt><dd id="status">Loading</dd></div><div><dt>TICK</dt><dd id="tick">—</dd></div><div><dt>SIM TIME</dt><dd id="time">—</dd><dd id="clock"></dd></div><div><dt id="axis">POSITION</dt><dd id="position">—</dd></div><div><dt id="metric">OUTCOME</dt><dd id="outcome">—</dd></div></dl>
 <div class="row" id="transport">
 <button id="agent" disabled>Run agent</button><button id="cancel" hidden>Cancel agent</button>
 <span id="progress">Local policy · no model</span>

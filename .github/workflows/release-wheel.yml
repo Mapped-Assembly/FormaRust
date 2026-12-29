@@ -18,12 +18,15 @@ on:
       - 'bindings/browser/**'
       - 'bindings/studio/**'
       - 'crates/forma-core/src/html.rs'
+      - 'crates/forma-core/src/html/**'
       - 'crates/forma-core/src/live_viewer.html'
       - 'crates/forma-core/src/execution/live*.rs'
       - 'crates/forma-core/src/execution/live/**'
       - 'crates/forma-service/src/physics/live*.rs'
       - 'crates/forma-service/src/physics/live_html/**'
       - 'crates/forma-wasm/src/live.rs'
+      - 'crates/forma-service/src/physics/benchmark.rs'
+      - 'crates/forma-service/src/physics/portable.rs'
       - 'scripts/stage_release.py'
       - 'Cargo.toml'
       - 'scripts/workspace-step.js'
@@ -112,6 +115,7 @@ jobs:
             tests
             scripts
             fixtures
+            bindings/studio
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -124,6 +128,13 @@ jobs:
         run: |
           python -m pip install playwright
           python -m playwright install --with-deps chromium
+      - uses: actions/setup-node@v4
+        if: runner.os == 'Linux'
+        with:
+          node-version: '22'
+      - name: Verify two hours of source timestamps with the bundled replay clock
+        if: runner.os == 'Linux'
+        run: node scripts/portability/replay-clock.mjs
       - name: Verify offline install, plate publication, simulation, MCP and HTML kits
         run: python scripts/installed-distribution-test.py dist/forma-workspace-${{ matrix.platform }}.tar.gz --html-output dist/html
       - name: Summarize native and offline WASM measurements

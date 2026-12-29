@@ -14,15 +14,15 @@ header,.row,.seg,.transport,.mark,.bar,.title,.views{display:flex;align-items:ce
 header{height:66px;padding:0 22px;background:white;border-bottom:1px solid var(--edge);justify-content:space-between}
 .mark{font-size:20px;letter-spacing:-.045em;font-weight:750;gap:8px}.mark svg{color:var(--teal)}.mark b{font-size:13px;font-weight:500;letter-spacing:0;color:var(--muted);border-left:1px solid var(--edge);padding-left:15px;margin-left:8px}
 .seg{background:#edf2f4;padding:4px;gap:3px;border-radius:10px}.seg button,.views button{background:transparent;border-color:transparent;min-height:32px;padding:6px 12px;color:var(--muted)}
-.seg button[aria-pressed=true]{color:white;background:var(--ink)}.seg button:hover,.views button:hover{color:var(--ink)}
+.seg button[aria-pressed=true]{color:white;background:var(--ink)}.seg button:hover:not([aria-pressed=true]),.views button:hover{color:var(--ink)}
 #live:before,#replay:before{content:"";display:inline-block;height:8px;width:8px;border-radius:50%;background:#0bbf96;margin-right:7px}#replay:before{background:#f6a43d}
 #full{padding:7px 10px}#full svg{width:18px;height:18px}.bar,.title{justify-content:space-between}.mono,.caps,dd,#clock,#indicator{font-family:var(--mono);font-variant-numeric:tabular-nums}.caps{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);font-weight:650}
 main{display:grid;grid-template-columns:minmax(0,1fr) 335px;gap:16px;padding:18px;max-width:1750px;margin:auto}
 .left,.right{min-width:0;display:flex;flex-direction:column;gap:14px}.card{background:var(--paper);border:1px solid var(--edge);border-radius:14px;overflow:hidden}
-.stage{position:relative;min-height:395px;flex:1;background:#e5edf0}.stage canvas{position:absolute;height:100%;width:100%;inset:0;touch-action:none;outline:0}
-.top,.bottom{position:absolute;left:18px;right:18px;pointer-events:none}.top{top:17px}.bottom{bottom:18px;display:flex;align-items:end;justify-content:space-between;gap:6px}
+.viewDock{display:flex;flex:1}.stage{position:relative;min-height:395px;flex:1;background:#e5edf0}.stage canvas{position:absolute;height:100%;width:100%;inset:0;touch-action:none;outline:0}
+.top,.bottom{position:absolute;left:18px;right:18px;pointer-events:none}.top{top:17px;flex-wrap:wrap;gap:4px}.bottom{bottom:18px;display:flex;align-items:end;justify-content:space-between;gap:6px}
 .tag,.views{border:1px solid #c9d7dc;background:rgba(255,255,255,.9);border-radius:9px}.tag{padding:7px 11px;font:600 11px var(--mono);letter-spacing:.05em;text-transform:uppercase}
-.views{pointer-events:auto;padding:2px;gap:1px}.views button{padding:5px 10px}.views [aria-pressed=true]{background:#dee9ed;color:var(--ink)}
+.views{margin-left:auto;pointer-events:auto;padding:2px;gap:1px}.views button{padding:5px 10px}.views [aria-pressed=true]{background:#dee9ed;color:var(--ink)}
 #indicator{color:var(--teal)}#app[data-mode=replay] #indicator{color:#9b5206}
 #notice{max-width:70%;padding:9px 12px;background:#fffffff2;border-radius:8px;font-size:13px;box-shadow:0 2px 9px #122d3510}
 #app[data-state=error] #notice{color:#993719;max-width:100%}
@@ -46,10 +46,11 @@ pre{background:#ecf2f4;padding:10px;font:11px/1.5 var(--mono);overflow-wrap:anyw
 @media(max-width:1100px){main{padding:12px;gap:12px;grid-template-columns:minmax(0,1fr) 304px}.side{padding:14px}.transport{gap:5px}.transport button,.transport select{padding:8px 10px}.mark b{display:none}}
 @media(max-width:850px){header{padding:0 12px;height:57px}.mark{font-size:17px}main{display:flex;flex-direction:column;padding:10px;gap:10px}.left,.right{display:contents}
 .stage{min-height:0;flex:auto;height:clamp(290px,50dvh,510px);order:1}.transport{order:2}.intro{order:3}.telemetry{order:4}.ledger{order:5}.graph{order:6}
-#full{display:none}.row{gap:5px}.seg button{padding:6px 9px}.seg{gap:0}.intro h1{font-size:21px}.intro p{min-height:0;margin-top:4px}.branches{margin-top:10px}.readings{grid-template-columns:repeat(3,1fr)}.ledger .readings{grid-template-columns:1fr 1fr}
+#full{padding:6px}.row{gap:5px}.seg button{padding:6px 9px}.seg{gap:0}.intro h1{font-size:21px}.intro p{min-height:0;margin-top:4px}.branches{margin-top:10px}.readings{grid-template-columns:repeat(3,1fr)}.ledger .readings{grid-template-columns:1fr 1fr}
 .top,.bottom{left:10px;right:10px}.top{top:10px}.bottom{bottom:10px}.views button{padding:4px 8px}.tag{padding:6px;font-size:10px}#notice{font-size:12px;line-height:1.3;padding:6px 8px}.transport{padding:9px}.transport button,.transport select{min-height:40px}
 }
 @media(max-width:590px){.mark span{display:none}header{gap:4px;padding:0 9px}.stage{height:clamp(280px,42dvh,440px)}.timeline{order:5;flex-basis:55%}#tickLabel{order:6}.transport{justify-content:space-between}#play{min-width:82px}.transport select{padding:6px}.side{padding:13px}.readings{grid-template-columns:1fr 1fr}.seg button{font-size:12px}#evidence{padding:7px 9px}#clock{font-size:11px}.graph .bar{flex-wrap:wrap;gap:3px}#seek{min-height:22px}}
+@media(max-width:370px){.mark{display:none}.seg button{padding:6px}header{padding:0 5px}#notice{max-width:65%}}
 </style></head>
 <body><div id="app" data-mode="live" data-ready="false" data-branch="blocked" data-state="loading">
 <header>
@@ -58,9 +59,10 @@ pre{background:#ecf2f4;padding:10px;font:11px/1.5 var(--mono);overflow-wrap:anyw
 <div class="row"><button id="evidence">Evidence</button><button id="full" aria-label="Toggle fullscreen" title="Toggle fullscreen"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 8V2H8 M12 2H18V8 M18 12V18H12 M8 18H2V12"/></svg></button></div>
 </header><main>
 <div class="left">
-<section class="card stage"><canvas id="scene" aria-label="Carton transfer. Drag to orbit and pinch to zoom."></canvas>
-<div class="bar top"><span class="tag" id="indicator">Loading</span><div class="views"><button id="iso" aria-pressed="true">3D</button><button id="top">Top</button><button id="side">Side</button></div></div>
+<div class="viewDock"><section class="card stage"><canvas id="scene" aria-label="Carton transfer. Drag to orbit, pinch to zoom or tap a body to inspect it."></canvas>
+<div class="bar top"><span class="tag" id="indicator">Loading</span><div class="views"><button id="iso" aria-pressed="true">3D</button><button id="top">Top</button><button id="side">Side</button><button id="inspect" aria-expanded="false" aria-controls="inspector" disabled>Inspect</button></div></div>
 <div class="bottom"><div id="notice" role="status">Verifying the embedded workcell…</div><span id="clock">0.000 s</span></div></section>
+<aside id="inspector" aria-label="Body inspector" hidden></aside></div>
 <section class="card transport" aria-label="Time controls">
 <button id="play" disabled>Run</button><button id="step" disabled>Step</button><button id="reset" disabled>Reset</button>
 <div class="timeline"><div id="track" class="line"><div id="fill"></div></div><input id="seek" type="range" min="0" step="1" value="0" aria-label="Seek recorded frames" hidden></div>

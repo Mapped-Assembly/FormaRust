@@ -1,5 +1,6 @@
 // One live solver owner at a time. Recorded frames never enter the worker.
 import {makeScene} from './delivery-scene.js';
+import {ReplayClock} from './replay-clock.js';
 
 const el=id=>document.getElementById(id);
 const text=(id,value)=>{el(id).textContent=value;};
@@ -46,7 +47,7 @@ globalThis.launchDelivery=async (manifest,{unpack,kit,hash})=>{
   const view=makeScene(el('scene'));
   let source='live', branch='blocked', active=branches.blocked;
   let worker, generation=0, timer, raf, last, debt, pending, playing;
-  let frames, position, points=[], checkpoint, current;
+  let frames, position, points=[], checkpoint, current, replayClock, limitedMs=0;
   const seen={};
   const plot=()=>{if(points.length)graph(points,first,active.final_tick,target,tolerance);};
   new ResizeObserver(plot).observe(el('plot'));
@@ -69,7 +70,7 @@ globalThis.launchDelivery=async (manifest,{unpack,kit,hash})=>{
     text('limits','Simulation only. The carton slides along a guide under gravity. Dispatch requires a push, release, at least '+
       transfer.minimum_support_n+' N of bed support and 10 settled samples inside the target. A blocked transfer keeps its reservation. Replay shows native measurements at '+(dt*manifest.recording_stride*1000).toFixed(0)+' ms intervals and the final tick.');
     text('proof',JSON.stringify({revision:manifest.runtime.revision,parent_sha256:manifest.parent_sha256,
-      initial_inventory:inventory,branches,verification:seen},null,2));
+      initial_inventory:inventory,branches,verification:seen,capabilities:manifest.capabilities},null,2));
     el('details').showModal();
   }
   function controls(){
@@ -84,7 +85,8 @@ globalThis.launchDelivery=async (manifest,{unpack,kit,hash})=>{
     text('step',live?'Step':'Frame');
     el('play').classList.toggle('running',playing);
     text('play',playing?'Pause':live?'Run':'Play');
-    text('indicator',(live?'Live':'Read-only replay')+' · '+data.state);
+    text('indicator',(live?'Live':'Read-only replay')+' · '+data.state+
+      (live&&limitedMs?' · Overload · '+Math.round(limitedMs)+' ms skipped':''));
   }
   function paint(sample,frame){
     current=sample;
@@ -102,6 +104,26 @@ globalThis.launchDelivery=async (manifest,{unpack,kit,hash})=>{
     text('reserved',Number(result?.reserved??(inventory.reservations[transfer.id]?.lot===transfer.lot)));
     text('credit',result?.credit??inventory.history.events.length);
     const recorded=source==='replay';
+    view.panel.update(()=>({
+      events:[
+        (recorded?'Read-only replay':'Live simulation')+' · Tick '+sample.tick,
+        sample.goal?'Command '+sample.goal+' of '+active.goals.length:'At fork',
+        'Gate '+sample.gate_n.toFixed(3)+' N · Push '+sample.push_n.toFixed(3)+' N',
+        'Bed support '+sample.support_n.toFixed(3)+' N',
+        result?.code??sample.stable_samples+' settled samples',
+      ].join('\n'),
+      assumptions:[
+        'MuJoCo '+manifest.engine+' · '+dt*1000+' ms steps',
+        'Goal '+target+' ± '+tolerance+' mm · '+transfer.minimum_support_n+' N minimum support',
+        recorded?'Native measurements every '+manifest.recording_stride+' ticks and at the final tick.':
+          'Dispatch requires release and 10 settled samples.',
+      ].join('\n'),
+      lineage:[
+        ...active.lineage.map(edge=>edge.parent_run_id+' → fork at tick '+edge.fork_tick),
+        'Run '+active.run_id,
+        (recorded?'Recording '+active.recording_sha256:'Export input '+active.source_sha256),
+      ].join('\n'),
+    }));
     const msg=!sample.goal?'Paused after the first obstruction.':sample.gate_n>0?'Gate contact · carton under load':
       sample.push_n>0?'Pusher in contact':sample.goal===1?(branch==='blocked'?'Holding gate down':'Lifting gate'):
       sample.goal===2?'Advancing pusher':'Withdrawing pusher';
@@ -137,27 +159,29 @@ globalThis.launchDelivery=async (manifest,{unpack,kit,hash})=>{
   }
   function animate(now){
     if(!playing||pending)return;
-    // The first frame timestamp can predate the click that started this run.
-    debt+=Math.max(0,Math.min(0.12,(now-last)/1000))*Number(el('speed').value)/dt;
-    last=now;
     if(source==='live'){
+      // Throttle only the live worker. A late display frame during replay
+      // should jump directly to the recorded tick at the source time.
+      const elapsed=Math.max(0,now-last);
+      limitedMs+=Math.max(0,elapsed-120);
+      debt+=Math.min(120,elapsed)*Number(el('speed').value)/(1000*dt);
+      last=Math.max(last,now);
       const count=Math.min(100,Math.floor(debt));
       if(!count)return schedule();
       debt-=count;pending=true;
       worker.postMessage({op:'advance',count});
     }else{
-      const start=frames[position].sample.tick;
-      let next=position;
-      while(next+1<frames.length&&frames[next+1].sample.tick<=start+debt)next++;
-      debt-=frames[next].sample.tick-start;
+      const next=replayClock.index(now);
       if(next!==position)replayAt(next);
       schedule();
     }
   }
   async function load(mode,name){
     stop();
+    view.panel.clear();
     const id=++generation;
     source=mode;branch=name;active=branches[name];
+    limitedMs=0;
     checkpoint=current=frames=null;points=[];
     Object.assign(data,{ready:'false',mode,branch:name,state:'loading',match:'false',tick:first});
     select(['live','replay'],mode);select(['blocked','recovered'],name);
@@ -175,6 +199,7 @@ globalThis.launchDelivery=async (manifest,{unpack,kit,hash})=>{
           unpack('record-'+name,active.recording_sha256)]);
         if(generation!==id)return;
         frames=read(rows);view.init(read(model),transfer);
+        replayClock=new ReplayClock(frames.map(row=>row.sample.tick*dt));
         el('seek').max=frames.length-1;
         data.ready='true';replayAt(0);return;
       }
@@ -211,6 +236,7 @@ globalThis.launchDelivery=async (manifest,{unpack,kit,hash})=>{
   }
   el('play').onclick=()=>{
     playing=!playing;
+    if(source==='replay')replayClock.rate(performance.now(),playing?Number(el('speed').value):0);
     if(playing){
       last=performance.now();debt=0;data.state='running';schedule();
     }else{
@@ -219,13 +245,20 @@ globalThis.launchDelivery=async (manifest,{unpack,kit,hash})=>{
     }
     controls();
   };
+  el('speed').onchange=e=>{
+    if(source==='replay'&&playing)replayClock.rate(performance.now(),Number(e.target.value));
+  };
   el('step').onclick=()=>{
-    if(source==='replay')return replayAt(position+1);
+    if(source==='replay'){
+      replayClock.seek(position+1);
+      return replayAt(position+1);
+    }
     pending=true;controls();worker.postMessage({op:'advance',count:1});
   };
   el('seek').oninput=()=>{
     if(source!=='replay'||!frames)return;
-    playing=false;cancelAnimationFrame(raf);replayAt(Number(el('seek').value));
+    playing=false;cancelAnimationFrame(raf);
+    replayClock.seek(Number(el('seek').value));replayAt(Number(el('seek').value));
   };
   for(const mode of ['live','replay'])el(mode).onclick=()=>{if(mode!==source)load(mode,branch);};
   for(const name of ['blocked','recovered'])el(name).onclick=()=>{if(name!==branch)load(source,name);};
@@ -236,7 +269,6 @@ globalThis.launchDelivery=async (manifest,{unpack,kit,hash})=>{
   };
   el('evidence').onclick=evidence;
   el('close').onclick=()=>el('details').close();
-  el('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
   el('download').onclick=()=>{if(source==='live'&&checkpoint)download(branch+'.forma.zip',checkpoint,'application/zip');};
   el('json').onclick=()=>download('delivery-manifest.json',JSON.stringify(manifest,null,2),'application/json');
   el('license').onclick=async()=>download('notices.txt',await kit('notices'),'text/plain');

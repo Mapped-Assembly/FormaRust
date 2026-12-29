@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 from pathlib import Path
 from xml.etree import ElementTree as ET
@@ -101,6 +102,58 @@ def altered(source: Path, dest: Path, case: str) -> None:
         archive.writestr("package.json", encode(manifest))
 
 
+def check_capabilities(manifest: Json) -> None:
+    """Audit only the modes actually reachable from this installed artifact."""
+    capabilities = manifest["capabilities"]
+    assert capabilities["schema"] == "forma.html-capabilities/1"
+    assert capabilities["seed"] == {"applicable": False, "value": None}
+    assert capabilities["network_required"] is False
+    assert capabilities["model_required"] is False
+    checkpoint = capabilities["checkpoint"]
+    assert checkpoint["format"] == "forma.scene-package/2"
+    assert checkpoint["mujoco"] == manifest["runtime"]["mujoco"] == "4.1.0"
+    assert checkpoint["explicit_resume"] is True and checkpoint["condition"]
+    requirements = capabilities["requires"]
+    source = capabilities["provenance"]
+    modes = capabilities["modes"]
+    assert {"Worker", "WebAssembly", "SubtleCrypto", "DecompressionStream"} <= set(
+        requirements["live"]
+    )
+    assert source["live"] == "simulated"
+    if manifest["format"] == "forma.delivery-html/1":
+        assert manifest["modes"] == ["live", "replay"]
+        assert modes == {"live": 1, "agent": 0, "recorded_replay": 1}
+        assert checkpoint["profiles"] == ["interactive-transfer/1"]
+        assert source["recorded_replay"] == "native_recording"
+        assert "Canvas2D" in requirements["recorded_replay"]
+        assert {"Worker", "WebAssembly", "WebGL2"}.isdisjoint(
+            requirements["recorded_replay"]
+        )
+    else:
+        assert manifest["format"] == "forma.live-html/1"
+        worlds = manifest["worlds"]
+        can_run = int(any(w["agent_eligible"] for w in worlds))
+        assert (
+            modes
+            == manifest["modes"]
+            == {"live": 1, "agent": can_run, "recorded_replay": can_run}
+        )
+        assert checkpoint["profiles"] == sorted({w["profile"] for w in worlds})
+        for world in worlds:
+            assert world["requires"] == requirements["live"]
+            assert world["engine"] == checkpoint["mujoco"]
+            assert world["checkpoint"] == checkpoint["format"]
+            if world["lineage"] or world["tick"]:
+                assert not world["agent_eligible"]
+        if can_run:
+            assert source["recorded_replay"] == "session_recording"
+            assert source["agent"] == "simulated_local_policy"
+        if manifest["sequence"]:
+            assert source["staging"] == "scripted"
+    enabled = {name for name, version in modes.items() if version}
+    assert set(requirements) == enabled == set(source) - {"staging"}
+
+
 def check_rejections(service: Path, kit: Path, work: Path) -> dict[str, bool]:
     """Require specific rejections, no partial publication and no leaked input markers."""
 
@@ -120,12 +173,12 @@ def check_rejections(service: Path, kit: Path, work: Path) -> dict[str, bool]:
         "solid": "",
         "hidden": "",
         "transparent": "",
-        "capsule": "unsupported visible geometry",
-        "world": "unsupported visible geometry",
-        "texture": "textures are unsupported",
+        "capsule": "unsupported visible geometry. Use a body-local sphere, cylinder or box.",
+        "world": "unsupported visible geometry. Use a body-local sphere, cylinder or box.",
+        "texture": "material: textures are unsupported. Use a solid RGBA color.",
         "comment": "Remove local paths",
-        "binding": "Missing actuator binding",
-        "mode": "Control mode does not match",
+        "binding": ".actuator: Missing actuator binding. Name the corresponding model actuator.",
+        "mode": ".control: Control mode does not match the declared axis. Use position control.",
         "credential": "Remove credentials",
         "session": "live session authority",
         "host": "Remove local paths",
@@ -147,6 +200,42 @@ def check_rejections(service: Path, kit: Path, work: Path) -> dict[str, bool]:
             assert not output.exists() and not result.stdout
         else:
             assert result.returncode == 0 and output.is_file(), (case, result.stderr)
+            check_capabilities(json.loads(result.stdout))
             output.unlink()
         outcomes[case] = True
+
+    # A continued or forked goal can be advanced manually, but cannot
+    # authorize a fresh agent or replay a trace that has never been run.
+    original = work / "solid.zip"
+    for case, args in (
+        ("resumed", ("resume", original, 1)),
+        ("fork", ("fork", original)),
+    ):
+        source = work / f"{case}.zip"
+        saved = invoke(*args, source)
+        assert saved.returncode == 0, saved.stderr
+        output = work / f"{case}.html"
+        result = invoke("html", source, kit, output)
+        assert result.returncode == 0, result.stderr
+        manifest = json.loads(result.stdout)
+        check_capabilities(manifest)
+        assert manifest["modes"] == {"live": 1, "agent": 0, "recorded_replay": 0}
+        assert bool(manifest["worlds"][0]["lineage"]) == (case == "fork")
+        output.unlink()
+        outcomes[case] = True
+
+    # Reject inconsistent runtime pins before publishing any HTML.
+    clone = work / "incompatible"
+    shutil.copytree(kit, clone)
+    pins = json.loads((kit / "runtime.json").read_bytes())
+    for key in ("schema", "mujoco", "version", "revision"):
+        (clone / "runtime.json").write_text(
+            json.dumps({**pins, key: ""}), encoding="utf-8"
+        )
+        output = work / f"bad-{key}.html"
+        failed = invoke("html", original, clone, output)
+        assert failed.returncode and not failed.stdout and not output.exists()
+        assert f"runtime.{key}:" in failed.stderr
+        assert "install" in failed.stderr.lower() and "kit" in failed.stderr
+        outcomes[f"runtime.{key}"] = True
     return outcomes
