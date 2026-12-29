@@ -1,7 +1,7 @@
 // Standalone host. All decisions and generated files come from the Rust session.
 import { Wllama } from '@wllama/wllama';
 import { inventoryStore } from "./inventory.js";
-import init, { inventory, Studio, part_recipes, catalog_checkpoint } from '../browser/pkg/forma_wasm.js';
+import init, { schedule, inventory, Studio, part_recipes, catalog_checkpoint } from '../browser/pkg/forma_wasm.js';
 
 const $ = (id) => document.getElementById(id);
 function bytes(id) {
@@ -22,6 +22,7 @@ const embedded = {
   mujoco: bytes('mujoco-wasm'),
 };
 const wasm = init({ module_or_path: embedded.forma });
+globalThis.formaSchedule = inventoryStore(wasm, schedule, "forma-schedule-v1");
 globalThis.formaInventory = inventoryStore(wasm, inventory);
 const db = new Promise((resolve, reject) => {
   const req = indexedDB.open('forma-studio-v1', 1);

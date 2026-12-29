@@ -114,7 +114,7 @@ jobs:
         with:
           name: inventory-kit
           path: target/inventory-kit
-      - name: Compare scene, manufacturing and warehouse consumers
+      - name: Compare scene, inventory and shift schedules across native, Node and offline Studio
         run: python scripts/portability/run.py --inventory-kit target/inventory-kit
       - name: Summarize tested pairs
         shell: bash

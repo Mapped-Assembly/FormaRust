@@ -1,10 +1,10 @@
 // One serializable transaction per request, including across same-origin tabs.
 // Rust owns the journal and validation. A candidate is acknowledged only on commit.
-export function inventoryStore(ready, inventory) {
+export function inventoryStore(ready, inventory, name = "forma-inventory-v1") {
   let database;
   function connect() {
     return new Promise((resolve, reject) => {
-      const request = indexedDB.open("forma-inventory-v1", 1);
+      const request = indexedDB.open(name, 1);
       request.onupgradeneeded = () => request.result.createObjectStore("journals");
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
