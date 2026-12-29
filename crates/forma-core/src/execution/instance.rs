@@ -174,6 +174,7 @@ impl Execution {
             }
         };
         let session = Interactive {
+            transfer: None,
             inventory: None,
             stock: super::stock::Stock::bind(config, &observation)?,
             production: None,
@@ -208,6 +209,21 @@ impl Execution {
             session.inventory = Some(crate::factory::inventory::Live::bind(opening, |id| {
                 session.agents.choices.contains_key(id)
             })?);
+        }
+        if config.get("live_transfer").is_some() {
+            let session = execution
+                .interactive
+                .as_mut()
+                .ok_or_else(|| fail("Expected interactive transfer"))?;
+            let inv = session
+                .inventory
+                .as_mut()
+                .ok_or_else(|| fail("Transfer requires live inventory"))?;
+            session.transfer = Some(super::transfer::Transfer::bind(
+                config,
+                inv,
+                &execution.feedback,
+            )?);
         }
         if let Some(factory) = config.get("live_factory") {
             let session = execution

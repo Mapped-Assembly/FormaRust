@@ -7,6 +7,7 @@ mod live_credentials;
 mod motion;
 mod stock;
 pub mod stream;
+mod transfer;
 use crate::Error;
 pub use checkpoint::DwellCheckpoint;
 use serde::{Deserialize, Serialize};
@@ -429,6 +430,7 @@ pub struct Execution {
 }
 #[derive(Clone)]
 struct Interactive {
+    transfer: Option<transfer::Transfer>,
     inventory: Option<crate::factory::inventory::Live>,
     stock: Option<stock::Stock>,
     production: Option<crate::factory::live::Live>,
@@ -638,6 +640,7 @@ impl Execution {
         allowed_actions: std::collections::BTreeSet<String>,
     ) -> Result<Self, Error> {
         let session = Interactive {
+            transfer: None,
             inventory: None,
             stock: None,
             production: None,
@@ -1042,6 +1045,7 @@ impl Execution {
             motion: self.motion.clone(),
             cycle: self.cycle.clone(),
             interactive: Some(Interactive {
+                transfer: session.transfer.clone(),
                 inventory: session.inventory.clone(),
                 stock: session.stock.clone(),
                 production: session.production.clone(),
@@ -1274,6 +1278,9 @@ impl Execution {
             )
         }) {
             return Err(fail("Action targets unauthorized axis"));
+        }
+        if let Some(transfer) = &session.transfer {
+            transfer.authorize(agent.and_then(|b| b.target["instance_id"].as_str()))?;
         }
         let pending = if let Some(stock) = &session.stock {
             stock.stage(
@@ -2327,6 +2334,9 @@ impl Execution {
         let previous = std::mem::replace(&mut self.feedback, feedback);
         // Refresh evidence from the accepted sample without applying a second control step.
         self.maintain_grasp(false);
+        if let Some(transfer) = self.interactive.as_mut().and_then(|s| s.transfer.as_mut()) {
+            transfer.sample(&self.feedback);
+        }
         // A validated physics step changes observable state.
         if let Some(session) = self.interactive.as_mut() {
             session.revision = session.revision.saturating_add(1);

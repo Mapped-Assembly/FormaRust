@@ -78,6 +78,7 @@ factory and checks a rejected replacement during a two-step program.
 | `forma.scene-package/2`, profile `interactive-position/1` | Native `live` and offline or service-backed Studio. MuJoCo 4.1.0 on both ends, complete integration mask 32767, one pinned MJCF and its declared assets, instance controls and measured position moves. |
 | `forma.scene-package/2`, profile `interactive-factory/1` | Same requirements plus a configuration-pinned finite factory project, its capacity and entity reservations, inventory ledger, receipts and outstanding orders. |
 | `forma.scene-package/2`, profile `interactive-inventory/1` | Pinned position workcell with an independent virtual inventory revision. Commands, receipts, material history and claims travel with the solver state. |
+| `forma.scene-package/2`, profile `interactive-transfer/1` | A single reserved warehouse piece with a pinned pusher and payload. Import reconstructs the measured outcome before accepting the journal. |
 | `forma.scene-package/2`, profile `interactive-cartesian/1` | Pinned Cartesian workcell between actions with the tool released. Native interactive sessions and offline Studio preserve measured moves, idle ticks and request IDs. |
 | Guided portable jobs | Continue using the existing guided job importer and dwell contract. |
 
@@ -318,3 +319,60 @@ cancels the hold and splits the remainder into a washer and ring. The test
 compares receipts and complete archive bytes with controls, including the
 solver state at tick 937. The workflow uploads the `live-inventory` report
 and comparison archives.
+
+### Interrupted physical transfers
+
+For one simulated shipment, declare one stored piece in `live_inventory` and
+pin a `live_transfer` in the same configuration. The example from
+[the recovery experiment](../scripts/portability/transfer_recovery.py)
+uses a guided carton and a separate pusher.
+
+```json
+{
+  "live_transfer": {
+    "id": "pull-1", "owner": "west", "lot": "lot",
+    "payload": "carton", "support": "bed",
+    "destination": "outbound", "destination_mm": [-750, 0, 0],
+    "tolerance_mm": 20, "minimum_support_n": 0.2
+  }
+}
+```
+
+Opening reserves the piece for the pinned machine at revision 1. The source
+is the initial payload body position. The two station radii must be disjoint.
+Use `"inspect"` through the live inventory interface above. At a completed
+motion boundary, submit the current tick and inventory revision.
+
+```json
+{"reconcile":{"operation":"resolve","transfer":"pull-1","owner":"west","expected_revision":1,"tick":878}}
+```
+
+Rust requires ten consecutive MuJoCo samples at the same station with
+complete contact observations, sufficient support, zero pusher force,
+linear speed at most 0.001 m/s and angular speed at most 0.01 rad/s.
+
+| Evidence | Ledger result |
+| --- | --- |
+| Settled at destination after pusher contact | Dispatch once to the pinned destination. |
+| Settled at source | Release the claim and retain the piece. |
+| Motion running, insufficient evidence or between stations | Return `UNCONFIRMED` and retain the reservation. The owner can complete a stranded move after the stroke ends. |
+
+Once settled at a station, reconcile before attempting further motion.
+A resolved cell is terminal. Exact retries return the same receipt.
+Conflicting retries and fresh IDs cannot dispatch again. This profile
+rejects virtual writes and caller-supplied verdicts. On import the runtime
+replays motion and rebuilds the journal, including the decision if present.
+This covers checkpoint recovery in one simulation history. It does not
+coordinate separate copies of an archive or verify real hardware.
+
+Run the offline test with the same build and environment as above.
+
+```sh
+python scripts/portability/transfer_recovery.py target/agent-studio.html target/transfer-recovery
+```
+
+The `transfer-recovery` CI artifact contains the report and comparison
+archives for interrupted strokes, pre-commit recovery, lost acknowledgements
+and a corrective stroke. The test also transplants a delivery journal into a
+stranded checkpoint, refreshes the file hashes and checks that both hosts
+reject it while Studio retains the open world.
