@@ -5,6 +5,7 @@
 mod fit;
 mod proximity;
 mod solid;
+pub mod sweep;
 
 use crate::{identifier, Error, Scene, Transform};
 use serde::{Deserialize, Deserializer, Serialize};

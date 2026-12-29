@@ -367,7 +367,8 @@ def atomic_imports(browser: Browser, root: Path, url: str, errors: list[str]) ->
     assert page.locator("#factoryPanel").is_hidden()
     page.click("#recoverPrevious")
     page.locator("#liveTick").filter(has_text="174").wait_for()
-    assert page.locator("#factoryPanel").is_visible()
+    # Replacing a live world updates the tick before the next frame renders its factory.
+    page.locator("#factoryPanel").wait_for(state="visible")
     recovered = root / "recovered.forma.zip"
     save(page, recovered)
     assert recovered.read_bytes() == stepped.read_bytes()

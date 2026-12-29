@@ -10,7 +10,7 @@ pub const REQUIRED_MM: f64 = 2.0;
 
 type Point = [f64; 3];
 
-fn box_mesh([x, y, z]: Point, [a, b, c]: Point) -> [[Point; 3]; 12] {
+pub(super) fn box_mesh([x, y, z]: Point, [a, b, c]: Point) -> [[Point; 3]; 12] {
     let v = [
         [x, y, z],
         [a, y, z],

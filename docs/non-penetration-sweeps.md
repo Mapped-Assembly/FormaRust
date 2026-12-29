@@ -1,0 +1,115 @@
+# Continuous mesh clearance
+
+[Issue #363, M2](https://github.com/Mapped-Assembly/FormaRust/issues/363)
+adds a read-only check for one physical segment of a [protected scene](non-penetration.md).
+It starts by validating the initial fit. A successful result covers every active
+pair throughout the declared interpolation. It never commits an edit or advances
+the physics engine.
+
+## Reproduce the plate crossing
+
+The [complete input](../fixtures/non-penetration/rotating-plate.json) turns
+a forearm box from −30° to +30° about Z. The required clearance is 2 mm.
+Both endpoints clear the plate. The command prints the blocking witness and
+returns a nonzero status.
+
+```sh
+cargo run --locked -p forma-service -- verify-sweep < fixtures/non-penetration/rotating-plate.json
+```
+
+To verify full travel, change the plate's X translation to 0.015 m.
+
+```sh
+jq '.scene.instances[1].transform.translation_m[0] = 0.015' fixtures/non-penetration/rotating-plate.json |
+  cargo run --locked -p forma-service -- verify-sweep
+```
+
+| Plate shift | Independent prediction |
+| --- | --- |
+| 0 mm | The first clearance limit is at 0.2203326066435 of the motion. |
+| +7.5 mm | The midpoint clears by 2.5 mm but an earlier part of the turn violates the gap. |
+| +15 mm | The minimum gap is approximately 9.334072 mm. |
+
+The [M0 oracle](../crates/forma-core/tests/aegis363/sweep.rs) solves the
+support function analytically. The production solver consumes triangles and
+transforms. Tests compare its bracket and witness against that independent
+solution, including the safe side of the bracket. A separate test moves the
+original Pilot 01 forearm face through its chest witness on a controlled
+translation. The recorded Aegis gait and the uncorrected resting fit remain
+negative evidence.
+
+## Author a segment
+
+Rust callers use `Scene::verify_sweep(&request)`. The CLI reads a JSON
+object with `scene` and `request`. The browser calls
+`scene.verify_sweep(JSON.stringify(request))` and parses the JSON result.
+The same scene can display a diagnostic sample through `sample_sweep`
+with the request and a fraction from 0 to 1. A diagnostic pose may collide.
+It retains the starting revision and must never be treated as an edit receipt.
+
+| Request field | Contract |
+| --- | --- |
+| `scene_revision` | Exact starting scene revision. The current phase, hierarchy, units and active feature permissions remain fixed. |
+| `interpolation` | `linear_xyz` interpolates local translation in metres and each unwrapped intrinsic XYZ angle in degrees. A 360° channel traverses a full turn. |
+| `frames` | Array of `{id, end}` for moving instance or region frames. Each end is a complete scene transform. Other frames retain their local poses and inherit ancestor motion. |
+| `deformations` | Optional array of `{surface_id, start_revision, end_revision, features}`. End features replace the starting features in the surface pin. Keep feature IDs, triangle order and corresponding vertex order. Interpolate local vertices before applying the attachment and hierarchy. |
+| `errors` | Optional array of `{surface_id, revision, tessellation_mm, distance_field_mm}`. Declare worst-case bounds valid over the whole interval. Omitting an entry designates the supplied triangles as the exact protected geometry. |
+| `max_queries` | Optional lower limit on time-local triangle queries, capped at 250,000 across all active rules. |
+
+A deforming pair needs at least one explicit shell morph. Rigid pairs cannot
+silently change vertices. A quadratic Bernstein bound on the oriented area
+rejects possible interior triangle collapse. Deforming closed solids and
+topology changes are unsupported. The caller owns surface completeness,
+vertex correspondence and the validity of supplied error bounds. The
+verifier accepts no proxy-only pass or inferred renderer track. For playback,
+use the same interpolation or submit the actual motion as separately bound
+segments. The Aegis control viewer uses θ = (u − 0.5)π/3. Its recorded
+pilot samples do not specify a continuous IK trajectory.
+
+## Verification and failure behavior
+
+1. The static fit validates pins, solid topology, containment and thickness.
+   Each frame contributes to conservative speed and acceleration bounds.
+   For a point at radius at most r, incoming speed v and acceleration a,
+   a rotation with summed absolute channel rate ω contributes
+   2ωv + ω²r to a. Outgoing speed is bounded by v + ωr plus the translation
+   rate. Rates are per normalized time, in radians and millimetres.
+2. Each BVH leaf encloses the endpoint chord padded by a/8 and a second
+   enclosure around the midpoint padded by v/2. Their union also includes
+   the source error and a numeric guard. Only strict separation prunes a
+   pair. Nodes split deterministically at the median.
+3. For each surviving triangle pair the midpoint proximity query proposes
+   a separating axis. Project every vertex at both ends. Over an interval
+   of width h the deviation from each chord is bounded by ah²/8. Both
+   bodies' error bounds and shell radii count. A separate midpoint speed
+   bound must also establish separation. A direct monotone translation to
+   or from the origin plane permits exact endpoint equality when the
+   declared interface and gap allow it.
+4. Subdivide unproven intervals left first. A block requires an actual
+   violating sample within 10⁻⁵ of the certified prefix. When rules limit
+   travel together, report the earliest witnessed violation and the minimum
+   certified fraction across rules. Four static replays of the accepted
+   prefix can veto clearance. Samples alone cannot grant clearance.
+
+Only `verified` sets `path_verified` and exits the CLI successfully.
+`blocked` includes the safe fraction, bracket, rule and world-space feature
+witness at the upper bound. `unresolved` grants zero travel. Invalid inputs,
+stale bindings and unsupported geometry return a structured error.
+Ambiguous tangencies, including some moving solid contacts, can remain
+unresolved. Each query permits up to 2 million node visits, 250,000 candidate
+pairs and 32 subdivision levels. The numeric domain uses a 10⁻⁶ mm guard,
+a conservative 1,000 m radius bound, 64 frames including the attachment and
+3,600° of aggregate absolute Euler channel values along a chain.
+
+The existing sampled trajectory preview keeps its original evidence level.
+Applying a verified step and rolling back an engine trial belong to M3.
+
+## Tests
+
+```sh
+cargo test --locked -p forma-core --lib non_penetration
+cargo test --locked -p forma-core --test sweep --test aegis363 --test non_penetration --test trajectory
+cargo test --locked -p forma-service --test sweep
+bash scripts/build-browser.sh
+node scripts/aegis363/check-fit.mjs
+```

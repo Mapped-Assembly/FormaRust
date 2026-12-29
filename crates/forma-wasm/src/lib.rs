@@ -579,6 +579,26 @@ impl Scene {
             .map_err(core_error)?;
         serde_json::to_string(&fit).map_err(js_error)
     }
+    /// Verify one physical interval without advancing the editor.
+    pub fn verify_sweep(&self, request: &str) -> Result<String, JsValue> {
+        let request = serde_json::from_str(request).map_err(js_error)?;
+        let report = self
+            .editor
+            .scene()
+            .verify_sweep(&request)
+            .map_err(core_error)?;
+        serde_json::to_string(&report).map_err(js_error)
+    }
+    /// Diagnostic interpolation for the viewer. A pose may be obstructed.
+    pub fn sample_sweep(&self, request: &str, u: f64) -> Result<String, JsValue> {
+        let request = serde_json::from_str(request).map_err(js_error)?;
+        let pose = self
+            .editor
+            .scene()
+            .sample_sweep(&request, u)
+            .map_err(core_error)?;
+        serde_json::to_string(&pose).map_err(js_error)
+    }
     /// Read a serialized immutable snapshot.
     pub fn snapshot(&self) -> String {
         serde_json::to_string(self.editor.scene()).unwrap()

@@ -81,8 +81,8 @@ Publication cannot lower a gap, change phases or drop protections.
 - The checker uses floating-point distances, convex separating axes and
   containment. It does not repair meshes, certify proxies or provide a swept
   clearance guarantee. Workbench interference checks and sampled trajectory
-  previews retain their original evidence levels. Continuous verification
-  and engine step rollback belong to M2 and M3.
+  previews retain their original evidence levels. Use [M2 sweep verification](non-penetration-sweeps.md)
+  to check a motion segment. Engine step rollback belongs to M3.
 
 [The frozen Aegis tests](../fixtures/aegis363/README.md) feed the shared
 compiler both pilots' complete shoulder/chest pairs at rest and all five

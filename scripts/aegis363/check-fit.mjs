@@ -44,3 +44,44 @@ assert.equal(contact.gap_mm, 0);
 restored.free();
 scene.free();
 console.log("Static fit, blocked edit, scoped contact and reload passed in WASM");
+
+// Exercise one continuous request through the same binding as the viewer.
+// The support function below is independent of the triangle verifier.
+const trial = JSON.parse(readFileSync("fixtures/non-penetration/rotating-plate.json", "utf8"));
+const motion = JSON.stringify(trial.request);
+const controls = [0, 7.5, 15];
+const offsets = [...controls, ...Array.from({length: 36}, (_, i) => -6.25 + i * 0.5)];
+for (const offset of offsets) {
+  trial.scene.instances[1].transform.translation_m[0] = offset / 1000;
+  const editor = new Scene(JSON.stringify(trial.scene), trial.scene.id);
+  const initial = editor.snapshot();
+  const report = JSON.parse(editor.verify_sweep(motion));
+  const theta = u => (u - 0.5) * Math.PI / 3;
+  const gap = u => 295 + offset - 300 * Math.cos(theta(u)) - 20 * Math.abs(Math.sin(theta(u)));
+  for (const u of [0, 0.217, 0.5, 0.73, 1]) {
+    const pose = JSON.parse(editor.sample_sweep(motion, u)).instances[0].transform;
+    assert.ok(Math.abs(pose.rotation_xyz_deg[2] * Math.PI / 180 - theta(u)) < 1e-12);
+  }
+  const radius = Math.hypot(300, 20);
+  const clear = 295 + offset - radius > 2;
+  if (clear) {
+    assert.equal(report.decision, "verified");
+    assert.equal(report.safe_fraction, 1);
+    assert.equal(report.bracket, null);
+  } else {
+    assert.equal(report.decision, "blocked");
+    const [lo, hi] = report.bracket;
+    assert.equal(report.safe_fraction, lo);
+    assert.ok(0 < lo && lo < hi && hi - lo <= 1e-5);
+    const first = 0.5 - (Math.atan2(20, 300) + Math.acos((293 + offset) / radius)) / (Math.PI / 3);
+    assert.ok(lo <= first && first <= hi);
+    assert.ok(gap(lo) >= 2 && gap(hi) < 2);
+    assert.equal(report.witness.a_feature, "arm");
+    assert.equal(report.witness.b_feature, "plate");
+  }
+  assert.equal(report.path_verified, clear);
+  assert.equal(editor.snapshot(), initial);
+  editor.free();
+  if (controls.includes(offset)) console.log("WASM sweep", offset, report.decision, report.safe_fraction, report.bracket);
+}
+console.log("WASM matched the continuous support oracle at", offsets.length, "plate positions");
