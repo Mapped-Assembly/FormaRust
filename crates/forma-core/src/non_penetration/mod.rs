@@ -125,6 +125,14 @@ impl serde_json::ser::Formatter for Canonical {
 }
 
 impl Surface {
+    // Face order is shared by static queries and the swept BVH. Keep the
+    // authored indices for skin correspondence and the original content pin.
+    fn feature_order(&self) -> Vec<usize> {
+        let mut order: Vec<_> = (0..self.features.len()).collect();
+        order.sort_unstable_by_key(|&i| &self.features[i].id);
+        order
+    }
+
     /// Compute an explicit content pin when authoring or rebinding. Includes
     /// feature identity, skin vertices, attachment, thickness and asset pins.
     /// World placements are live inputs, checked at every validation.
@@ -201,6 +209,32 @@ pub struct Rule {
     pub contacts: Vec<Contact>,
 }
 
+// Evaluate each unordered physical pair in the same direction, even when
+// the author exchanges A and B. This fixes distance ties and budget use.
+// Applying the swap again restores the authored contact and witness sides.
+#[derive(Clone, Copy)]
+struct PairOrder(bool);
+
+impl PairOrder {
+    fn new(rule: &Rule) -> Self {
+        Self(rule.a.surface_id > rule.b.surface_id)
+    }
+
+    fn orient<T>(self, a: T, b: T) -> (T, T) {
+        if self.0 {
+            (b, a)
+        } else {
+            (a, b)
+        }
+    }
+}
+
+fn ordered<'a, T>(items: &'a [T], id: impl Fn(&'a T) -> &'a str) -> Vec<&'a T> {
+    let mut result: Vec<_> = items.iter().collect();
+    result.sort_unstable_by_key(|&item| id(item));
+    result
+}
+
 // Error-free transforms. Each pair sums to the exact result, residual last.
 fn two_sum(a: f64, b: f64) -> [f64; 2] {
     let s = a + b;
@@ -257,7 +291,7 @@ impl Policy {
         unique(self.rules.iter().map(|r| &r.id), "non_penetration.rules")?;
         let mut surfaces = BTreeMap::new();
         let mut transforms = 2_000_000;
-        for s in &self.surfaces {
+        for s in ordered(&self.surfaces, |s| &s.id) {
             let instance = scene
                 .instances
                 .iter()
@@ -294,7 +328,7 @@ impl Policy {
         let mut used = BTreeSet::new();
         let mut claims = BTreeSet::new();
         let mut pairs = BTreeMap::new();
-        for rule in &self.rules {
+        for rule in ordered(&self.rules, |r| &r.id) {
             let resolve = |selector: &Selector| {
                 let surface = surfaces
                     .get(selector.surface_id.as_str())

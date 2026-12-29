@@ -6,7 +6,10 @@ mod ccd;
 mod commit;
 mod motion;
 
-use super::{binding, stale, unresolved, Feature, Geometry, MotionModel, Policy, Rule, Witness};
+use super::{
+    binding, ordered, stale, unresolved, Feature, Geometry, MotionModel, PairOrder, Policy, Rule,
+    Witness,
+};
 use crate::{Error, Scene, Transform};
 pub use commit::MotionReport;
 use serde::{Deserialize, Serialize};
@@ -61,8 +64,15 @@ pub struct GeometryError {
 }
 
 pub(crate) const MAX_QUERIES: usize = 250_000;
-fn default_queries() -> usize {
+pub(crate) fn default_queries() -> usize {
     MAX_QUERIES
+}
+
+// Cap on the wire before narrowing to the host's pointer width (32 bits on WASM).
+pub(crate) fn deserialize_queries<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<usize, D::Error> {
+    Ok(u64::deserialize(d)?.min(MAX_QUERIES as u64) as usize)
 }
 
 /// Immutable motion request against the scene's active phase.
@@ -82,7 +92,7 @@ pub struct SweepRequest {
     #[serde(default)]
     pub errors: Vec<GeometryError>,
     /// May lower the deterministic narrow-phase budget.
-    #[serde(default = "default_queries")]
+    #[serde(default = "default_queries", deserialize_with = "deserialize_queries")]
     pub max_queries: usize,
 }
 
@@ -131,6 +141,9 @@ pub struct SweepReport {
     pub bracket: Option<[f64; 2]>,
     /// Limiting or unresolved rule ID when known.
     pub rule_id: Option<String>,
+    /// Limiting or unresolved surface IDs in lexical order. Witness points
+    /// and feature IDs retain the rule's authored A/B orientation.
+    pub surface_ids: Option<[String; 2]>,
     /// Conflicting features and world points at the upper bound.
     pub witness: Option<Witness>,
     /// Diagnostic reason for a block or unresolved request.
@@ -140,6 +153,12 @@ pub struct SweepReport {
 }
 
 impl SweepReport {
+    fn identify(&mut self, rule: &Rule) {
+        self.rule_id = Some(rule.id.clone());
+        let (first, second) = PairOrder::new(rule).orient(&rule.a, &rule.b);
+        self.surface_ids = Some([first.surface_id.clone(), second.surface_id.clone()]);
+    }
+
     fn uncertain(&mut self, reason: &str) {
         self.decision = Decision::Unresolved;
         self.path_verified = false;
@@ -184,7 +203,7 @@ impl<'a> Plan<'a> {
             return Err(binding(&policy.phase, "No active protection rules"));
         }
         let mut targets = BTreeMap::new();
-        for target in &request.frames {
+        for target in ordered(&request.frames, |f| &f.id) {
             target.end.validate(&target.id)?;
             scene.frame_step(&target.id)?;
             if targets.insert(target.id.as_str(), &target.end).is_some() {
@@ -203,7 +222,7 @@ impl<'a> Plan<'a> {
             Ok(surface)
         };
         let mut skins = BTreeMap::new();
-        for d in &request.deformations {
+        for d in ordered(&request.deformations, |d| &d.surface_id) {
             let id = &d.surface_id;
             let s = source(id, &d.start_revision)?;
             if skins.insert(id.as_str(), d).is_some() {
@@ -240,7 +259,7 @@ impl<'a> Plan<'a> {
             }
         }
         let mut errors = BTreeMap::new();
-        for e in &request.errors {
+        for e in ordered(&request.errors, |e| &e.surface_id) {
             source(&e.surface_id, &e.revision)?;
             let error = e.tessellation_mm + e.distance_field_mm;
             if !error.is_finite()
@@ -286,13 +305,14 @@ impl Scene {
             safe_fraction: 1.,
             bracket: None,
             rule_id: None,
+            surface_ids: None,
             witness: None,
             reason: None,
             stats: Stats::default(),
         };
         let mut work = ccd::Work::new(request.max_queries.min(MAX_QUERIES));
         let mut bodies = BTreeMap::new();
-        for s in &plan.policy.surfaces {
+        for s in ordered(&plan.policy.surfaces, |s| &s.id) {
             let body = motion::Body::build(&plan, s)?;
             for face in &body.faces {
                 report.stats.max_vertex_travel_mm =
@@ -310,17 +330,19 @@ impl Scene {
                     // Across rules the earliest proven prefix and earliest
                     // witnessed violation can come from different brackets.
                     report.safe_fraction = report.safe_fraction.min(hit.lo);
+                    // Rules are visited by ID. Strict comparison leaves the
+                    // lexically first rule in place for an exact time tie.
                     if report.bracket.is_none_or(|prev| hit.hi < prev[1]) {
                         report.path_verified = false;
                         report.decision = Decision::Blocked;
                         report.bracket = Some([hit.lo, hit.hi]);
-                        report.rule_id = Some(r.id.clone());
+                        report.identify(r);
                         report.witness = Some(hit.witness);
                         report.reason = Some(hit.reason.into());
                     }
                 }
                 Err(reason) => {
-                    report.rule_id = Some(r.id.clone());
+                    report.identify(r);
                     report.uncertain(reason);
                     return Ok(report);
                 }

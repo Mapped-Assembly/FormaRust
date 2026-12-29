@@ -5,7 +5,7 @@ use super::{
     motion::{sub, Body, Point, GUARD},
     Rule, Stats, Witness,
 };
-use crate::non_penetration::{proximity, solid, two_sum, Triangle};
+use crate::non_penetration::{proximity, solid, two_sum, PairOrder, Triangle};
 
 type Candidate = (usize, usize);
 type Result<T> = std::result::Result<T, &'static str>;
@@ -40,6 +40,8 @@ impl Work {
         b: &Body,
         stats: &mut Stats,
     ) -> Result<Option<Hit>> {
+        let order = PairOrder::new(rule);
+        let (a, b) = order.orient(a, b);
         stats.possible_pairs += a.faces.len() as u64 * b.faces.len() as u64;
         // A constant relative pose with exact geometry has the M1 proof.
         if a.fixed && b.fixed && a.error + b.error == 0. {
@@ -54,6 +56,7 @@ impl Work {
         stats.candidates += pairs - self.pairs;
         let candidates = candidates.ok_or("Swept BVH budget or numeric envelope exceeded")?;
         let mut check = Check {
+            order,
             rule,
             phase,
             a,
@@ -66,6 +69,7 @@ impl Work {
 }
 
 struct Check<'a> {
+    order: PairOrder,
     rule: &'a Rule,
     phase: &'a str,
     a: &'a Body<'a>,
@@ -123,11 +127,14 @@ impl Check<'_> {
     }
 
     fn clearance(&self, (i, j): Candidate) -> (bool, f64) {
-        let contact = self.rule.contacts.iter().any(|c| {
-            c.phase == self.phase
-                && c.a_feature == self.a.faces[i].feature
-                && c.b_feature == self.b.faces[j].feature
-        });
+        let (a, b) = self
+            .order
+            .orient(self.a.faces[i].feature, self.b.faces[j].feature);
+        let contact = self
+            .rule
+            .contacts
+            .iter()
+            .any(|c| c.phase == self.phase && c.a_feature == a && c.b_feature == b);
         (
             contact,
             if contact {
@@ -236,8 +243,8 @@ impl Check<'_> {
         } else {
             return Ok(None);
         };
-        let a = &self.a.faces[i];
-        let b = &self.b.faces[j];
+        let (a, b) = self.order.orient(&self.a.faces[i], &self.b.faces[j]);
+        let (point_a_mm, point_b_mm) = self.order.orient(sample.p, sample.q);
         Ok(Some(Hit {
             lo,
             hi: u,
@@ -247,8 +254,8 @@ impl Check<'_> {
                 b_feature: b.feature.into(),
                 a_triangle: a.index,
                 b_triangle: b.index,
-                point_a_mm: sample.p,
-                point_b_mm: sample.q,
+                point_a_mm,
+                point_b_mm,
                 gap_mm: (reason != "interior_overlap").then_some(gap),
                 required_gap_mm: required,
                 contact_allowed: contact,

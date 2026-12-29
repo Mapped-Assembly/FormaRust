@@ -1,4 +1,4 @@
-//! #363 M2. Exercise the public sweep contract independently of the Aegis controls.
+//! #363. Exercise the public sweep contract independently of the Aegis controls.
 use forma_core::{
     non_penetration::{sweep::SweepRequest, Geometry, MotionModel, Surface},
     Scene, Transform,
@@ -192,6 +192,15 @@ fn both_error_sources_count_on_both_surfaces() {
 }
 
 #[test]
+fn work_budget_is_capped_before_narrowing_to_wasm_word_size() {
+    let mut input = travel(&mount(), -24.);
+    let default = from_value::<SweepRequest>(input.clone()).unwrap();
+    input["max_queries"] = json!(1_u64 << 32);
+    let large = from_value::<SweepRequest>(input).unwrap();
+    assert_eq!(large.max_queries, default.max_queries);
+}
+
+#[test]
 fn exhausted_work_cannot_approve_a_crossing() {
     let scene = mount();
     let mut input = travel(&scene, -24.);
@@ -354,6 +363,114 @@ fn earlier_of_two_crossings_wins_regardless_of_rule_order() {
         scene.non_penetration.as_mut().unwrap().rules.reverse();
         input["frames"].as_array_mut().unwrap().reverse();
     }
+}
+
+#[test]
+fn tied_rules_and_features_keep_their_witness_and_budget_under_permutation() {
+    let mut scene = mount();
+    let policy = scene.non_penetration.as_mut().unwrap();
+    // Both features attain exactly the same distance. The lexically first
+    // feature has a distant face before the limiting face in its source.
+    let base = &mut policy.surfaces[0];
+    let mut tip = base.features[0].clone();
+    tip.id = "alpha-tip".into();
+    let far = tip.triangles[0].map(|[x, y, z]| [x + 100., y, z]);
+    tip.triangles.insert(0, far);
+    base.features.push(tip);
+    policy.rules[0].a.revision = base.revision();
+    let mut second = policy.surfaces[1].clone();
+    second.id = "z-coincident".into();
+    let mut rule = policy.rules[0].clone();
+    rule.id = "alpha-rule".into();
+    rule.b.surface_id = second.id.clone();
+    rule.b.revision = second.revision();
+    policy.surfaces.push(second);
+    policy.rules.push(rule);
+
+    let mut input = travel(&scene, -6.);
+    input["frames"].as_array_mut().unwrap().push(json!({
+        "id":"base", "end":Transform::default()
+    }));
+    let expected = sweep(&scene, input.clone(), "blocked");
+    first_limit(&expected, 0.25);
+    assert_eq!(expected["rule_id"], "alpha-rule");
+    assert_eq!(
+        expected["surface_ids"],
+        json!(["base-shell", "z-coincident"])
+    );
+    assert_eq!(expected["witness"]["a_feature"], "alpha-tip");
+    assert_eq!(expected["witness"]["a_triangle"], 1);
+
+    // Exhaustion in the last pair must supersede the provisional hit and
+    // name the same unresolved pair in both runs.
+    let budget = expected["stats"]["queries"].as_u64().unwrap() - 1;
+    let mut limited = input.clone();
+    limited["max_queries"] = json!(budget);
+    let unresolved = sweep(&scene, limited, "unresolved");
+    assert_eq!(unresolved["rule_id"], "mount");
+    assert_eq!(
+        unresolved["surface_ids"],
+        json!(["base-shell", "plate-shell"])
+    );
+    assert!(unresolved["witness"].is_null());
+    assert_eq!(unresolved["stats"]["queries"], budget);
+
+    let policy = scene.non_penetration.as_mut().unwrap();
+    policy.surfaces[0].features.reverse();
+    // Reauthoring feature order changes the content pin. The solver must
+    // never silently repin an input while canonicalizing its traversal.
+    assert_eq!(scene.validate().unwrap_err().code, "NON_PENETRATION_STALE");
+    let policy = scene.non_penetration.as_mut().unwrap();
+    for r in &mut policy.rules {
+        r.a.revision = policy.surfaces[0].revision();
+    }
+    policy.rules.reverse();
+    policy.surfaces.reverse();
+    scene.instances.reverse();
+    input["frames"].as_array_mut().unwrap().reverse();
+    let fit = scene.compile_non_penetration().unwrap().unwrap();
+    let closest = fit.pairs[0].closest.as_ref().unwrap();
+    assert_eq!(closest.a_feature, "alpha-tip");
+    assert_eq!(closest.a_triangle, 1);
+    assert_eq!(sweep(&scene, input.clone(), "blocked"), expected);
+    input["max_queries"] = json!(budget);
+    assert_eq!(sweep(&scene, input, "unresolved"), unresolved);
+}
+
+#[test]
+fn exchanging_selectors_preserves_contact_scope_and_reports_the_authored_sides() {
+    let mut scene = mount();
+    scene.non_penetration.as_mut().unwrap().phase = "locked".into();
+    let original = sweep(&scene, travel(&scene, 0.), "blocked");
+    let rule = &mut scene.non_penetration.as_mut().unwrap().rules[0];
+    std::mem::swap(&mut rule.a, &mut rule.b);
+    for contact in &mut rule.contacts {
+        std::mem::swap(&mut contact.a_feature, &mut contact.b_feature);
+    }
+    sweep(&scene, travel(&scene, 1.), "verified");
+    let swapped = sweep(&scene, travel(&scene, 0.), "blocked");
+    for field in [
+        "stats",
+        "rule_id",
+        "surface_ids",
+        "bracket",
+        "safe_fraction",
+    ] {
+        assert_eq!(swapped[field], original[field]);
+    }
+    assert_eq!(swapped["witness"]["a_feature"], "pad");
+    assert_eq!(swapped["witness"]["b_feature"], "seat");
+    assert_eq!(
+        swapped["witness"]["point_a_mm"],
+        original["witness"]["point_b_mm"]
+    );
+    assert_eq!(swapped["witness"]["contact_allowed"], true);
+    scene.instances[1].transform.translation_m[2] = 0.001;
+    let fit = scene.compile_non_penetration().unwrap().unwrap();
+    let witness = fit.pairs[0].closest.as_ref().unwrap();
+    assert!(witness.contact_allowed);
+    assert_eq!(witness.point_a_mm[2], 1.);
+    assert_eq!(witness.point_b_mm[2], 0.);
 }
 
 #[test]

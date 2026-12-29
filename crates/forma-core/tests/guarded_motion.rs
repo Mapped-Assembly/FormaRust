@@ -156,9 +156,77 @@ fn bind(guard: Value) -> Result<GuardedExecution, Error> {
         "../../../fixtures/runtime-slide/machine-package.json"
     ))
     .unwrap();
-    let mut execution = Execution::new(&package, &task, &config, 0.002, sample(0., 0.))?;
-    execution.start()?;
-    GuardedExecution::new(execution, &config, from_value(guard).unwrap())
+    GuardedExecution::start(
+        &package,
+        &task,
+        &config,
+        0.002,
+        sample(0., 0.),
+        from_value(guard).unwrap(),
+    )
+}
+
+#[test]
+fn restore_rechecks_the_destination_even_after_a_successful_decode() {
+    let fresh = bind(guard()).unwrap();
+    let measured = sample(1., 0.002);
+    let advanced = fresh
+        .trial_tick(&mut Scratch(measured.clone()))
+        .unwrap()
+        .1
+        .unwrap();
+    let text = advanced.checkpoint(vec![0.002, 0.001]).unwrap();
+    let mut reversed = guard();
+    reversed["bindings"][0]["reversed"] = json!(true);
+    let mut different_gap = guard();
+    different_gap["scene"]["non_penetration"]["rules"][0]["required_gap_mm"] = json!(3.);
+
+    for destination in [
+        bind(reversed).unwrap(),
+        bind(different_gap).unwrap(),
+        advanced,
+    ] {
+        let before = destination.snapshot();
+        assert!(destination.read_checkpoint(&text).is_err());
+        let decoded = fresh.read_checkpoint(&text).unwrap();
+        assert!(destination.restore(decoded, measured.clone()).is_err());
+        assert_eq!(destination.snapshot(), before);
+    }
+}
+
+#[test]
+fn restart_recovers_the_withdrawn_plate_only_with_matching_engine_feedback() {
+    let fresh = bind(guard()).unwrap();
+    let measured = sample(1., 0.002);
+    let mut run = fresh
+        .trial_tick(&mut Scratch(measured.clone()))
+        .unwrap()
+        .1
+        .unwrap();
+    let mut next = Scratch(sample(40., 0.004));
+    let (blocked, _) = run.trial_tick(&mut next).unwrap();
+    assert_eq!(blocked.sweep.decision, Decision::Blocked);
+    let withdrawal = from_value(json!({
+        "scene_revision":1, "interpolation":"linear_xyz",
+        "frames":[{"id":"plate", "end":{"translation_m":[0.075,0.,0.],"rotation_xyz_deg":[0.,0.,0.]}}]
+    })).unwrap();
+    assert_eq!(
+        run.move_obstacle(&withdrawal).unwrap().accepted_fraction,
+        1.
+    );
+    let text = run.checkpoint(vec![0.002, 0.001]).unwrap();
+
+    let before = fresh.snapshot();
+    let decoded = fresh.read_checkpoint(&text).unwrap();
+    assert!(fresh.restore(decoded, sample(2., 0.002)).is_err());
+    assert_eq!(fresh.snapshot(), before);
+
+    let decoded = fresh.read_checkpoint(&text).unwrap();
+    let resumed = fresh.restore(decoded, measured).unwrap();
+    assert_eq!(resumed.snapshot(), run.snapshot());
+    let uninterrupted = run.trial_tick(&mut next).unwrap().1.unwrap();
+    let replayed = resumed.trial_tick(&mut next).unwrap().1.unwrap();
+    assert_eq!(replayed.snapshot(), uninterrupted.snapshot());
 }
 
 #[test]

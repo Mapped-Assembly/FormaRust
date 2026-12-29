@@ -71,6 +71,19 @@ jobs:
           name: portable-job-roundtrip
           path: target/roundtrip/
           retention-days: 7
+      - name: Compare guarded replay and restart on native and offline WASM
+        env:
+          LD_LIBRARY_PATH: /tmp/forma-mujoco
+          AEGIS363_REPLAY_OUT: ${{ github.workspace }}/target/guarded-replay/inputs
+        run: |
+          cargo test --locked -p forma-core --test aegis363 replay_inputs
+          python scripts/portability/guarded_replay.py "$AEGIS363_REPLAY_OUT" target/guarded-replay
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: guarded-replay
+          path: target/guarded-replay/
+          retention-days: 7
       - name: Reconcile nine physical transfer trials and measure headless solver work
         env:
           LD_LIBRARY_PATH: /tmp/forma-mujoco

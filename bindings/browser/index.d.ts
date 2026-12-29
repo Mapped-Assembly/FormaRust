@@ -103,11 +103,11 @@ export function openRuntime(files:Map<string,Uint8Array>,packagePath?:string,tas
 }>;
 export interface GuardedSweep {
  decision:'verified'|'blocked'|'unresolved'; path_verified:boolean; safe_fraction:number;
- rule_id:string|null; bracket:[number,number]|null; witness:unknown; reason:string|null;
+ rule_id:string|null; surface_ids:[string,string]|null; bracket:[number,number]|null; witness:unknown; reason:string|null;
 }
 export interface GuardedTick {
  sweep:GuardedSweep; accepted:boolean; committed:boolean; resulting_revision:number;
- start_time_s:number; trial_time_s:number;
+ start_time_s:number; trial_time_s:number; start_tick:number; resulting_tick:number;
 }
 /** Only accepted tick() calls advance the MuJoCo and scheduler clocks. */
 export function openGuardedRuntime(files:Map<string,Uint8Array>,guard:{
@@ -119,8 +119,12 @@ export function openGuardedRuntime(files:Map<string,Uint8Array>,guard:{
  /** Return the decision for this tick, discarding the trial even when accepted. */
  preview():GuardedTick;
  tick():GuardedTick;
+ /** Save a running task at an accepted tick, including the complete engine integration. */
+ checkpoint():string;
+ /** Restore the opaque checkpoint into a fresh guarded task without stepping. */
+ restore(checkpoint:string):void;
  moveObstacle(request:unknown):{sweep:GuardedSweep;recheck:GuardedSweep|null;accepted_fraction:number;resulting_revision:number};
- snapshot():{scene:Record<string,unknown>&{revision:number};execution:ExecutionSnapshot};
+ snapshot():{scene:Record<string,unknown>&{revision:number};execution:ExecutionSnapshot;accepted_tick:number};
  integrationState():{spec:number;values:number[]}|null;
  dispose():void;
 }>;

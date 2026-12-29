@@ -1,7 +1,8 @@
 //! Static narrow phase over declared physical features. Broad bounds only
 //! discard work when they cannot improve the witness or violate the gap.
 use super::{
-    binding, proximity, solid, unresolved, Bound, Frame, Geometry, Rule, Surface, Triangle, Units,
+    binding, proximity, solid, unresolved, Bound, Frame, Geometry, PairOrder, Rule, Surface,
+    Triangle, Units,
 };
 use crate::{frames::transform_point, Error, Scene};
 use serde::Serialize;
@@ -134,19 +135,20 @@ impl<'a> Mesh<'a> {
         *transforms = transforms
             .checked_sub(work)
             .ok_or_else(|| unresolved(&s.id, "Surface transform budget exhausted"))?;
+        let order = s.feature_order();
         if radius == 0. {
             // Topology is defined before frame changes. Rotating coplanar
             // vertices individually can introduce tiny apparent concavities.
-            let authored: Vec<_> = s
-                .features
+            let authored: Vec<_> = order
                 .iter()
-                .flat_map(|f| f.triangles.iter().copied())
+                .flat_map(|&i| s.features[i].triangles.iter().copied())
                 .collect();
             solid::validate(&authored).map_err(|reason| unresolved(&s.id, reason))?;
         }
         let mut triangles = Vec::with_capacity(count);
         let mut faces = Vec::with_capacity(count);
-        for feature in &s.features {
+        for id in order {
+            let feature = &s.features[id];
             if feature.triangles.is_empty() {
                 return Err(binding(&feature.id, "Empty feature"));
             }
@@ -234,6 +236,8 @@ struct Budget {
 
 impl Budget {
     fn evaluate(&mut self, rule: &Rule, phase: &str, a: &Mesh, b: &Mesh) -> Result<Witness, Error> {
+        let order = PairOrder::new(rule);
+        let (a, b) = order.orient(a, b);
         let exhausted = || unresolved(&rule.id, "Static pair budget exhausted");
         let count = a
             .faces
@@ -284,6 +288,7 @@ impl Budget {
                 if !d.is_finite() {
                     return Err(unresolved(&rule.id, "Unresolved triangle distance"));
                 }
+                let (fa, fb) = order.orient(fa, fb);
                 let contact = rule.contacts.iter().any(|c| {
                     c.phase == phase && c.a_feature == fa.feature && c.b_feature == fb.feature
                 });
@@ -302,6 +307,7 @@ impl Budget {
                     None
                 };
                 if d < distance || reason.is_some() {
+                    let (p, q) = order.orient(p, q);
                     let witness = Witness {
                         a_feature: fa.feature.into(),
                         b_feature: fb.feature.into(),
