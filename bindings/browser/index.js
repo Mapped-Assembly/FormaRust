@@ -124,7 +124,7 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
   const metadata={joint_bodies:Array.from(model.jnt_bodyid,i=>bodyNames[i]),joint_names:Array.from({length:model.njnt},(_,i)=>name(3,i)),actuator_names:Array.from({length:model.nu},(_,i)=>name(19,i))};
   if(config.truck_dispatch){
     Object.assign(metadata,{body_names:bodyNames,geom_names:geomNames,neq:model.neq,ntendon:model.ntendon});
-    for(const key of ['body_parentid','body_quat','jnt_bodyid','jnt_axis','jnt_pos','geom_bodyid','geom_type','geom_size','geom_pos','geom_quat'])metadata[key]=Array.from(model[key]);
+    for(const key of ['body_parentid','body_pos','body_quat','qpos0','jnt_bodyid','jnt_axis','jnt_pos','geom_bodyid','geom_type','geom_size','geom_pos','geom_quat'])metadata[key]=Array.from(model[key]);
   }
   if(config.instance_controls)metadata.body_parents=Object.fromEntries(bodyNames.slice(1).map((body,i)=>[body,bodyNames[model.body_parentid[i+1]]]));
   for(const key of ['jnt_type','jnt_qposadr','jnt_dofadr','jnt_limited','jnt_range','actuator_trntype','actuator_trnid','actuator_dyntype','actuator_gaintype','actuator_biastype','actuator_gainprm','actuator_biasprm','actuator_gear','actuator_ctrllimited','actuator_ctrlrange','actuator_forcelimited','actuator_forcerange'])metadata[key]=Array.from(model[key]);

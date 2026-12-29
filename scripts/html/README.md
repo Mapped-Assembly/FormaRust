@@ -346,6 +346,37 @@ and clean reset. Run it with the installed bundle and manifest validator.
 python scripts/html/verify_truck_browser.py "$BUNDLE" target/debug/examples/html_manifest "$CHROMIUM" dist/parity
 ```
 
+## Steered delivery and physical unloading
+
+Use the same native service and browser builds as for truck dispatch.
+Run the two checks together so that the WASM host receives the exact
+native fixture files and the same cancellation time.
+
+```sh
+python scripts/html/verify_delivery.py target/debug/forma-service target/delivery
+node scripts/html/verify_truck_wasm.mjs target/delivery
+python scripts/html/verify_delivery_browser.py "$BUNDLE" target/debug/examples/html_manifest "$CHROMIUM" dist/parity
+```
+
+The truck travels 5.4 m forward and changes lanes by 360 mm. It carries
+the ten free cartons to fixed receiving beds. The native audit reconstructs
+the ledger, checks individual contact pairs, and rejects altered inputs
+and reports. See the [runtime contract](../../docs/portable-factory.md#steering-to-a-receiving-dock-and-unloading-124)
+for geometry, control and acceptance limits.
+
+| Intervention | Arrives | Unpacked | Remaining reservation |
+| --- | --- | ---: | --- |
+| Normal delivery | Yes | 10 | None |
+| Steering torque limited to ±1 nN·m | No | 0 | Truck and all ten cartons |
+| Obstruct receiver 2 or 9 | Yes | 9 | Truck and the obstructed carton |
+| Cancel at 15.8 s during unloading | Yes | 0 | Truck and all ten cartons |
+
+The shared execution workflow saves the `physical-truck-delivery` artifact.
+The installed distribution check exports `Truck-Delivery.html`, opens it
+offline at phone width, pauses during the turn, then verifies completion,
+loss of steering and a blocked receiver. Its two views use the same live
+MuJoCo frame. Playback speed changes the number of steps per update.
+
 ## Physical handoffs and automatic replenishment
 
 Run from the repository root with the installed MuJoCo service. The fixture

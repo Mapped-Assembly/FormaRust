@@ -255,7 +255,9 @@ impl Engine {
                 value["body_names"] = json!((0..nb).map(|i| self.name(1, i)).collect::<Vec<_>>());
                 value["geom_names"] = json!((0..ng).map(|i| self.name(5, i)).collect::<Vec<_>>());
                 field!(body_parentid, nb);
+                field!(body_pos, nb * 3);
                 field!(body_quat, nb * 4);
+                field!(qpos0, m.nq as usize);
                 field!(jnt_bodyid, nj);
                 field!(jnt_axis, nj * 3);
                 field!(jnt_pos, nj * 3);
