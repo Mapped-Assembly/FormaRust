@@ -4,7 +4,7 @@
 use super::{failure, Action, Event, Ledger, Opening};
 use crate::{
     identifier,
-    lifecycle::{Amount, Entity},
+    lifecycle::{Amount, Entity, Exit, Location},
     Error,
 };
 use serde::{Deserialize, Serialize};
@@ -23,6 +23,24 @@ struct Manifest {
     initial: Vec<Opening>,
     machines: BTreeSet<String>,
     tools: BTreeSet<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    warehouse: Option<Warehouse>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Warehouse {
+    dock: String,
+    receiving_slots: u32,
+    dispatch_per_tick: u32,
+}
+
+impl Manifest {
+    fn warehouse(&self) -> Result<&Warehouse, Error> {
+        self.warehouse
+            .as_ref()
+            .ok_or_else(|| failure("WAREHOUSE", "warehouse"))
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -54,6 +72,18 @@ struct Command {
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 enum Effect {
+    Receive {
+        delivery: String,
+        entity: Entity,
+    },
+    Store {
+        lot: String,
+    },
+    Dispatch {
+        reservation: String,
+        shipment: String,
+        destination: String,
+    },
     Reserve {
         lot: String,
         amount: Amount,
@@ -104,6 +134,12 @@ impl Inventory {
         if m.initial.len() > m.capacity as usize || m.capacity == 0 {
             return Err(failure("CAPACITY", "capacity"));
         }
+        if let Some(w) = &m.warehouse {
+            identifier(&w.dock, "dock")?;
+            if w.dock == m.account || w.receiving_slots == 0 || w.dispatch_per_tick == 0 {
+                return Err(failure("WAREHOUSE", "warehouse"));
+            }
+        }
         for id in m.tools.iter().chain(&m.machines) {
             identifier(id, "resource")?;
         }
@@ -127,6 +163,36 @@ impl Inventory {
         Ok(&self.ledger.record(lot).expect("active lot").components()[0])
     }
 
+    fn occupied(&self, station: &str) -> usize {
+        self.ledger
+            .active()
+            .values()
+            .filter(|location| matches!(location,Location::At(at) if at==station))
+            .count()
+    }
+
+    fn record(&mut self, c: &Command, station: &str, action: Action) -> Result<(), Error> {
+        self.ledger.apply(Event {
+            operation: c.operation.clone(),
+            expected_revision: self.ledger.history().events.len() as u64,
+            tick: c.tick,
+            at: station.into(),
+            action,
+        })?;
+        Ok(())
+    }
+
+    fn owned(&self, reservation: &str, owner: &str) -> Result<&Hold, Error> {
+        let hold = self
+            .holds
+            .get(reservation)
+            .ok_or_else(|| failure("NOT_RESERVED", "reservation"))?;
+        if hold.owner != owner {
+            return Err(failure("OWNER", "reservation"));
+        }
+        Ok(hold)
+    }
+
     fn execute(&mut self, m: &Manifest, c: &Command, previous: &[Command]) -> Result<(), Error> {
         identifier(&c.operation, "operation")?;
         if self.index.contains_key(&c.operation) {
@@ -142,14 +208,91 @@ impl Inventory {
             return Err(failure("OWNER", "owner"));
         }
         // Leave room to settle every outstanding reservation even at the journal limit.
-        if matches!(c.action, Effect::Reserve { .. })
-            && previous.len() + self.holds.len() + 2 > LIMIT
-        {
+        let needed = match c.action {
+            Effect::Reserve { .. } => 2,
+            Effect::Receive { .. } | Effect::Store { .. } => 1,
+            Effect::Dispatch { .. } | Effect::Commit { .. } | Effect::Release { .. } => 0,
+        };
+        if previous.len() + self.holds.len() + needed > LIMIT {
             return Err(failure("LIMIT", "commands"));
         }
         match &c.action {
+            Effect::Receive { delivery, entity } => {
+                let w = m.warehouse()?;
+                if entity.components.len() != 1 {
+                    return Err(failure("ACCOUNT", "entity.components"));
+                }
+                if self.occupied(&w.dock) >= w.receiving_slots as usize {
+                    return Err(failure("DOCK_FULL", "dock"));
+                }
+                self.record(
+                    c,
+                    &w.dock,
+                    Action::Receive {
+                        delivery: delivery.clone(),
+                        entity: entity.clone(),
+                    },
+                )?;
+            }
+            Effect::Store { lot } => {
+                let w = m.warehouse()?;
+                if self.occupied(&m.account) >= m.capacity as usize {
+                    return Err(failure("CAPACITY", "account"));
+                }
+                self.record(
+                    c,
+                    &w.dock,
+                    Action::Transfer {
+                        id: lot.clone(),
+                        to: m.account.clone(),
+                        carrier: c.owner.clone(),
+                        evidence: format!("virtual/{}", c.operation),
+                    },
+                )?;
+            }
+            Effect::Dispatch {
+                reservation,
+                shipment,
+                destination,
+            } => {
+                let w = m.warehouse()?;
+                identifier(shipment, "shipment")?;
+                let hold = self.owned(reservation, &c.owner)?;
+                if self.stock(&hold.lot)? != &hold.amount {
+                    return Err(failure("PARTIAL_HOLD", "reservation"));
+                }
+                if previous
+                    .iter()
+                    .any(|p| matches!(&p.action,Effect::Dispatch{shipment:id,..} if id==shipment))
+                {
+                    return Err(failure("DUPLICATE_ID", "shipment"));
+                }
+                let shipped = previous
+                    .iter()
+                    .rev()
+                    .take_while(|p| p.tick == c.tick)
+                    .filter(|p| matches!(p.action, Effect::Dispatch { .. }))
+                    .count();
+                if shipped >= w.dispatch_per_tick as usize {
+                    return Err(failure("DISPATCH_LIMIT", "tick"));
+                }
+                self.record(
+                    c,
+                    &m.account,
+                    Action::Dispatch {
+                        id: hold.lot.clone(),
+                        reason: Exit::Shipment,
+                        destination: destination.clone(),
+                    },
+                )?;
+                self.holds.remove(reservation);
+            }
             Effect::Reserve { lot, amount, tool } => {
                 let stock = self.stock(lot)?;
+                if !matches!(self.ledger.active().get(lot),Some(Location::At(at)) if at==&m.account)
+                {
+                    return Err(failure("NOT_STORED", "lot"));
+                }
                 check_amount(amount, stock)?;
                 if let Some(id) = tool {
                     if !m.tools.contains(id) {
@@ -180,14 +323,7 @@ impl Inventory {
                 );
             }
             Effect::Release { reservation } | Effect::Commit { reservation, .. } => {
-                let hold = self
-                    .holds
-                    .get(reservation)
-                    .ok_or_else(|| failure("NOT_RESERVED", "reservation"))?
-                    .clone();
-                if hold.owner != c.owner {
-                    return Err(failure("OWNER", "reservation"));
-                }
+                let hold = self.owned(reservation, &c.owner)?.clone();
                 if let Effect::Commit {
                     used,
                     product,
@@ -204,7 +340,7 @@ impl Inventory {
                     match (left, remainder) {
                         (0, None) => {}
                         (1.., Some(id)) => {
-                            if self.ledger.active().len() >= m.capacity as usize {
+                            if self.occupied(&m.account) >= m.capacity as usize {
                                 return Err(failure("CAPACITY", "remainder"));
                             }
                             outputs.push(Entity {
@@ -217,17 +353,15 @@ impl Inventory {
                         }
                         _ => return Err(failure("BALANCE", "remainder")),
                     }
-                    self.ledger.apply(Event {
-                        operation: c.operation.clone(),
-                        expected_revision: self.ledger.history().events.len() as u64,
-                        tick: c.tick,
-                        at: m.account.clone(),
-                        action: Action::Transform {
+                    self.record(
+                        c,
+                        &m.account,
+                        Action::Transform {
                             process: c.owner.clone(),
                             inputs: vec![hold.lot.clone()],
                             outputs,
                         },
-                    })?;
+                    )?;
                     // Preserve unrelated claims across a split without reusing retired IDs.
                     if let Some(id) = remainder {
                         for other in self.holds.values_mut().filter(|h| h.lot == hold.lot) {
@@ -251,8 +385,13 @@ impl Inventory {
             .keys()
             .map(|k| (k, self.stock(k).expect("active stock")))
             .collect();
-        json!({"account":m.account,"revision":self.receipts.len(),"lots":lots,"reservations":self.holds,
-               "receipts":self.receipts,"history":self.ledger.history()})
+        let mut state = json!({"account":m.account,"revision":self.receipts.len(),"lots":lots,"reservations":self.holds,
+               "receipts":self.receipts,"history":self.ledger.history()});
+        if let Some(w) = &m.warehouse {
+            state["warehouse"] = json!({"limits":w,"storage_slots":m.capacity,
+                "receiving":self.occupied(&w.dock),"stored":self.occupied(&m.account),"locations":self.ledger.active()});
+        }
+        state
     }
 }
 
