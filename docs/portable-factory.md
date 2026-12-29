@@ -239,3 +239,56 @@ echo '"inspect"' | target/forma-default inventory "$slot"
   JSON text. Supply an empty string only for absent storage. Serialize reads
   and writes, publishing the returned checkpoint if present before acknowledging.
   The Node experiment uses one synchronous writer with atomic rename.
+
+## Warehouse transactions (#114)
+
+Use the same virtual journal and host adapters as the two-machine experiment.
+After the build and install steps above, run both checks from the checkout.
+
+```bash
+node --experimental-vm-modules scripts/portability/warehouse.mjs > target/warehouse-transactions.json
+node --experimental-vm-modules scripts/portability/contention.mjs > target/inventory-contention.json
+```
+
+The warehouse experiment uses the three deliveries and order destinations
+from [the warehouse project](../fixtures/factory/warehouse.json). The journal
+opens with the following manifest.
+
+```json
+{
+  "schema_id": "forma.inventory/1",
+  "account": "bay",
+  "capacity": 2,
+  "initial": [],
+  "machines": ["inbound", "forklift", "picker", "outbound"],
+  "tools": [],
+  "warehouse": {"dock": "dock", "receiving_slots": 1, "dispatch_per_tick": 1}
+}
+```
+
+The optional warehouse object enables three additional actions. Each uses
+the existing operation ID, owner, expected revision and explicit tick.
+Machine IDs identify participants. The manifest does not grant role-specific
+permissions.
+
+- `receive` accepts a unique delivery ID and a fresh single-component entity.
+  A lot occupies one dock slot until moved. Staged lots appear in `lots` and
+  `warehouse.locations` and cannot be reserved.
+- `store` moves a dock lot by ID into the account if a storage slot is free.
+  Capacity counts lots, independent of their quantities. A full bay leaves
+  the lot on the dock. A manufacturing split consumes a free bay slot.
+- `dispatch` requires a unique shipment ID, a destination and a reservation
+  covering the whole stored lot. Only its owner can ship it. For a partial
+  shipment, split the lot first and reserve the resulting shipment lot.
+  Dispatch retires the lot and frees its storage slot and tool atomically.
+  The rate counts successful shipments per explicit tick. Replaying receipts,
+  previewing or reopening cannot reset that count.
+
+The shared execution workflow uploads the ordered control trace and race
+winners as `warehouse-transactions`. Native processes and offline Studio tabs
+compete for one dock slot. Headless Node serializes requests through one
+writer. Arrival order may vary. For fixed inputs all three hosts must match the
+uninterrupted control after every request. The test checks each lot's location
+and destination and accounts for all 24 pieces through ticks 10, 11 and 12.
+It also aborts a Studio dispatch write before acknowledgement and reopens
+the journal to verify recovery. These are virtual transfers only.

@@ -131,6 +131,13 @@ jobs:
           name: inventory-contention
           path: target/inventory-contention.json
           if-no-files-found: error
+      - name: Verify constrained receiving, storage and dispatch across inventory hosts
+        run: node --experimental-vm-modules scripts/portability/warehouse.mjs > target/warehouse-transactions.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: warehouse-transactions
+          path: target/warehouse-transactions.json
+          if-no-files-found: error
       - name: Verify cut CAD geometry, inertia and offline simulation round trip
         env:
           LD_LIBRARY_PATH: /tmp/forma-mujoco

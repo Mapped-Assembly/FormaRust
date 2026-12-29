@@ -74,3 +74,50 @@ fn no_write_on_invalid_precision_provenance_or_resource() {
     assert_eq!(request(&saved, &json!("inspect"))["state"]["revision"], 0);
     assert_eq!(accept(&saved, &cmd), candidate);
 }
+
+#[test]
+fn warehouse_is_opt_in_and_requires_distinct_bounded_stations() {
+    let mut open = opening();
+    let original = accept("", &open);
+    let delivery = json!({"apply":{"operation":"in","owner":"west","tick":1,"expected_revision":0,
+        "action":{"kind":"receive","delivery":"truck","entity":{"id":"load","components":[]}}}});
+    assert_eq!(request(&original, &delivery)["error"]["code"], "WAREHOUSE");
+    for (dock, slots, rate) in [("mill", 1, 1), ("dock", 0, 1), ("dock", 1, 0)] {
+        open["open"]["warehouse"] =
+            json!({"dock":dock,"receiving_slots":slots,"dispatch_per_tick":rate});
+        assert_eq!(request("", &open)["error"]["code"], "WAREHOUSE");
+    }
+    open["open"]["warehouse"] = json!({"dock":"dock","receiving_slots":2,"dispatch_per_tick":2});
+    let saved = accept("", &open);
+    let invalid = request(&saved, &delivery);
+    assert_eq!(invalid["error"]["code"], "ACCOUNT");
+    assert!(invalid.get("checkpoint").is_none());
+}
+
+#[test]
+fn dock_occupancy_does_not_steal_storage_slots_from_splits() {
+    let mut open = opening();
+    open["open"]["capacity"] = json!(2);
+    open["open"]["warehouse"] = json!({"dock":"in","receiving_slots":1,"dispatch_per_tick":1});
+    let start = accept("", &open);
+    let held = accept(
+        &start,
+        &claim(json!({"material":"steel","unit":"mg","quantity":1000})),
+    );
+    let inbound = json!({"apply":{"operation":"arrive","owner":"east","tick":8,"expected_revision":1,
+        "action":{"kind":"receive","delivery":"truck","entity":{"id":"load","components":[
+            {"material":"plate","unit":"piece","quantity":2}]}}}});
+    let staged = accept(&held, &inbound);
+    let cut = json!({"apply":{"operation":"cut","owner":"west","expected_revision":2,"tick":9,
+        "action":{"kind":"commit","reservation":"hold","product":"part","remainder":"scrap",
+            "used":{"material":"steel","unit":"mg","quantity":600}}}});
+    let split = accept(&staged, &cut);
+    let state = request(&split, &json!("inspect"));
+    assert_eq!(state["state"]["warehouse"]["stored"], 2);
+    assert_eq!(state["state"]["warehouse"]["receiving"], 1);
+    let putaway = json!({"apply":{"operation":"store","owner":"east","tick":10,"expected_revision":3,
+        "action":{"kind":"store","lot":"load"}}});
+    let rejected = request(&split, &putaway);
+    assert_eq!(rejected["error"]["code"], "CAPACITY");
+    assert!(rejected.get("checkpoint").is_none());
+}
