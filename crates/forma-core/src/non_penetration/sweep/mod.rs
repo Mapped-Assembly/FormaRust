@@ -96,6 +96,19 @@ pub struct SweepRequest {
     pub max_queries: usize,
 }
 
+/// Diagnostic geometry at one fraction of a requested sweep. Includes
+/// protected surfaces even when their instances are hidden in the scene.
+#[derive(Debug, Clone, Serialize)]
+pub struct InspectionMesh {
+    /// Stable surface ID used by the rule's A/B selectors.
+    pub id: String,
+    /// Instance carrying the surface.
+    pub instance_id: String,
+    /// Source feature and triangle order, in world Y-up millimetres.
+    /// Like witness points, these precede any shell thickness offset.
+    pub features: Vec<Feature>,
+}
+
 /// Result for the entire requested interval.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -179,6 +192,13 @@ struct Plan<'a> {
 }
 
 impl<'a> Plan<'a> {
+    fn for_sample(scene: &'a Scene, request: &'a SweepRequest, u: f64) -> Result<Self, Error> {
+        if !(0.0..=1.).contains(&u) {
+            return Err(binding("u", "Expected a fraction in [0,1]"));
+        }
+        Self::bind(scene, request)
+    }
+
     fn bind(scene: &'a Scene, request: &'a SweepRequest) -> Result<Self, Error> {
         if scene.revision != request.scene_revision {
             return Err(stale(
@@ -288,11 +308,39 @@ impl Scene {
     /// Evaluate one diagnostic pose using the same channels as the verifier.
     /// The result can be obstructed. Validate before using it as a new scene.
     pub fn sample_sweep(&self, request: &SweepRequest, u: f64) -> Result<Self, Error> {
-        if !(0.0..=1.).contains(&u) {
-            return Err(binding("u", "Expected a fraction in [0,1]"));
+        Plan::for_sample(self, request, u)?.sample(u)
+    }
+
+    /// Sample the verifier's world triangles without committing a pose or
+    /// claiming clearance. Use the bracket's upper bound to inspect a hit.
+    pub fn inspection_meshes(
+        &self,
+        request: &SweepRequest,
+        u: f64,
+    ) -> Result<Vec<InspectionMesh>, Error> {
+        let plan = Plan::for_sample(self, request, u)?;
+        let mut meshes = Vec::with_capacity(plan.policy.surfaces.len());
+        for surface in &plan.policy.surfaces {
+            let body = motion::Body::build(&plan, surface)?;
+            let mut features = surface.features.clone();
+            // The verifier traverses features by ID. Scatter the evaluated
+            // triangles back into their authored slots for witness lookup.
+            let mut index = 0;
+            for f in surface.feature_order() {
+                for triangle in &mut features[f].triangles {
+                    *triangle = body
+                        .at(index, u)
+                        .map_err(|why| unresolved(&surface.id, why))?;
+                    index += 1;
+                }
+            }
+            meshes.push(InspectionMesh {
+                id: surface.id.clone(),
+                instance_id: surface.instance_id.clone(),
+                features,
+            });
         }
-        let plan = Plan::bind(self, request)?;
-        plan.sample(u)
+        Ok(meshes)
     }
 
     /// Check a continuous motion without editing the authoring or runtime state.

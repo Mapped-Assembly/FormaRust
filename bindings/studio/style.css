@@ -514,3 +514,13 @@ output {
 #factoryDetails { max-height: 260px; overflow: auto; }
 #factoryDetails strong, #factoryDetails small { display: block; margin: 6px 0; }
 #factoryDetails strong { font-size: 12px; margin-top: 12px; }
+
+#clearance-dialog {
+  border:0; padding:0; width:100vw; height:100dvh; max-width:none; max-height:none;
+  margin:0; background:#0c131c; overflow:hidden;
+}
+#clearance-root { height:100% }
+@media (max-width:960px) {
+  header { height:auto; min-height:55px; flex-wrap:wrap; padding:8px 12px }
+  header .row { flex-wrap:wrap }
+}

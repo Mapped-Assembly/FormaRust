@@ -76,6 +76,9 @@ export function mountWorkbench(doc, propose, simulate, initial = null, engine = 
   root.innerHTML = layout;
   element('style', root, style);
   const $ = (key) => root.querySelector('#wb-' + key);
+  const inspector = document.getElementById('clearance');
+  $('clearance').hidden = !inspector;
+  $('clearance').onclick = () => inspector?.click();
   const ink = $('ink'),
     view = viewport($('view'), ink);
   let state,

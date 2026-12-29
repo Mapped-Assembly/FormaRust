@@ -195,7 +195,26 @@ async function simulate(files) {
   location.hash = id;
   location.reload();
 }
+import plate from '../../fixtures/non-penetration/rotating-plate.json';
+
+async function base64(blob) {
+  const reader = new FileReader();
+  return new Promise((resolve, reject) => {
+    reader.onerror = () => reject(reader.error);
+    reader.onload = () => resolve(reader.result.split(',')[1]);
+    reader.readAsDataURL(blob);
+  });
+}
+
 export const host = {
+  clearanceExample: async () => plate,
+  async exportClearance(entry) {
+    const stream = new Blob([embedded.forma]).stream().pipeThrough(new CompressionStream('gzip'));
+    const core = await base64(await new Response(stream).blob());
+    const data = await base64(new Blob([JSON.stringify([entry])]));
+    const shell = new TextDecoder().decode(bytes('clearance-shell'));
+    return new Blob([shell.replace('__CORE_BYTES__',core).replace('__INPUT_BYTES__',data)], {type:'text/html'});
+  },
   propose,
   async editCopy(initial, pin) {
     await wasm;

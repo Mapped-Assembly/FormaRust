@@ -7,6 +7,7 @@ const api = async (path, options) => {
 const json = async (path, options) => (await api(path, options)).json();
 
 export const host = {
+  clearanceExample: () => json('/clearance-example.json'),
   list: () => json('/jobs'),
   get: (id) => json('/jobs/' + id),
   start: (brief, motion) =>
