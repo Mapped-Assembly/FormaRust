@@ -3,6 +3,7 @@ pub mod asset_slide;
 mod benchmark;
 pub mod cad_machine;
 mod checkpoint;
+pub mod guarded;
 pub mod live;
 mod live_html;
 mod live_slot;
@@ -438,7 +439,8 @@ impl Engine {
     }
 }
 
-/// A disposable kinematics workspace. Its qpos is never copied to the live engine.
+/// Owns independent engine data. Guarded execution can promote the entire
+/// allocation after validation. Other trials simply drop it.
 struct Scratch(*mut mjData);
 impl Drop for Scratch {
     fn drop(&mut self) {
@@ -680,7 +682,7 @@ impl Physics for Engine {
     }
 }
 
-/// Non-authoritative MuJoCo data; the immutable model is borrowed from live.
+/// Trial MuJoCo data. The immutable model is borrowed from live.
 struct PreviewEngine<'a> {
     engine: &'a Engine,
     scratch: Scratch,

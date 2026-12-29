@@ -102,7 +102,7 @@ a conservative 1,000 m radius bound, 64 frames including the attachment and
 3,600° of aggregate absolute Euler channel values along a chain.
 
 The existing sampled trajectory preview keeps its original evidence level.
-Applying a verified step and rolling back an engine trial belong to M3.
+See [guarded runtime commits](non-penetration-runtime.md) for step execution and rollback.
 
 ## Tests
 

@@ -1,5 +1,5 @@
 /** MuJoCo ABI and asset I/O only. Rust owns time, controls, action gates and receipts. */
-import init, {Runtime,LivePackage,LiveFiles,guided_turn,bind_model,check_neutral,verify_asset,prepare_model} from './pkg/forma_wasm.js';
+import init, {Runtime,GuardedRuntime,LivePackage,LiveFiles,guided_turn,bind_model,check_neutral,verify_asset,prepare_model} from './pkg/forma_wasm.js';
 import loadMujoco from '@mujoco/mujoco';
 import {integrationState,copyIntegrationState} from './integration-state.js';
 const slice=(array,index,count,scale=1)=>Array.from(array.slice(index,index+count),v=>v*scale);
@@ -98,10 +98,29 @@ export async function openLive(bytes, wasmOptions, engineOptions, policy) {
 
 /** Load a complete pinned package from a Map of relative filenames to bytes. */
 export async function openRuntime(files, packagePath='machine-package.json', taskPath='task.json', wasmOptions, diagnosticObserver, resume, engineOptions, stepTiming) {
+ return loadMachine(files,packagePath,taskPath,wasmOptions,engineOptions,{diagnosticObserver,resume,stepTiming});
+}
+
+/** Start a task that can advance only by independently verified fixed ticks. */
+export async function openGuardedRuntime(files, guard, wasmOptions, engineOptions) {
+ const guardText=JSON.stringify(guard);
+ if(!guardText)throw Error('A motion guard is required');
+ return loadMachine(files,'machine-package.json','task.json',wasmOptions,engineOptions,{guardText});
+}
+
+async function loadMachine(files,packagePath,taskPath,wasmOptions,engineOptions,{diagnosticObserver,resume,stepTiming,guardText}) {
  await init(wasmOptions);
- const json=path=>JSON.parse(new TextDecoder().decode(files.get(path)));
-  const pkg=json(packagePath),task=taskPath?json(taskPath):null,config=json('configuration.json');
- const mj=engineOptions?await loadMujoco(engineOptions):await loadMujoco();let model,data,runtime;
+ const text=path=>new TextDecoder().decode(files.get(path));
+ const json=path=>JSON.parse(text(path));
+ const configText=text('configuration.json');
+ const pkg=json(packagePath),task=taskPath?json(taskPath):null,config=JSON.parse(configText);
+ const mj=engineOptions?await loadMujoco(engineOptions):await loadMujoco();
+ let model,data,runtime,scratchData,force,velocity,disposed=false;
+ function dispose(){
+  if(disposed)return;
+  disposed=true;
+  runtime?.free();force?.delete();velocity?.delete();scratchData?.delete();data?.delete();model?.delete();
+ }
  try {
   for(const artifact of config.artifacts){
    const path=artifact.path;
@@ -135,7 +154,8 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
   }
   mj.mj_forward(model,data);
   check_neutral(JSON.stringify(config),JSON.stringify(metadata),JSON.stringify(bindings),new Float64Array(data.qfrc_bias));
-   const initialPositions=Array.from(data.xpos),force=new mj.DoubleBuffer(6),velocity=new mj.DoubleBuffer(6);
+   const initialPositions=Array.from(data.xpos);
+   force=new mj.DoubleBuffer(6);velocity=new mj.DoubleBuffer(6);
   // One slot table per runtime. All live and scratch steps exchange Float64Array
   // packets. Construct named objects only for initial state, restores and recorders.
   const dense=['max_penetration_mm','contact_pairs_complete','body_contact_pairs_complete','penetration_pairs_complete'];
@@ -271,10 +291,34 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
     advance.formaBufferV1=layout;
     return advance;
   }
+  if(guardText){
+    runtime=new GuardedRuntime(text(packagePath),text(taskPath),configText,model.opt.timestep,JSON.stringify(feedback()),guardText);
+    scratchData=new mj.MjData(model);
+    function trial(commit){
+      // A rejected attempt may have left warnings and derived fields in scratch.
+      // Copy controls, velocities, warm start, loads and constraint state anew.
+      mj.mj_resetData(model,scratchData);
+      if(!copyIntegrationState(mj,model,data,scratchData))throw Error('Complete scratch integration-state copy unavailable');
+      const report=runtime.trial_tick(stepper(scratchData),commit);
+      if(report.committed){
+        // The Rust scheduler has accepted this exact integration. Publish the
+        // matching mjData without forwarding or re-running the physics step.
+        const previous=data;data=scratchData;scratchData=previous;
+      }
+      return report;
+    }
+    return {
+      preview:()=>trial(false),
+      tick:()=>trial(true),
+      moveObstacle:request=>JSON.parse(runtime.move_obstacle(JSON.stringify(request))),
+      snapshot:()=>JSON.parse(runtime.snapshot()),
+      integrationState:()=>integrationState(mj,model,data),
+      dispose,
+    };
+  }
   const step=stepper(data);
-   const text=path=>new TextDecoder().decode(files.get(path));
-   runtime=task?new Runtime(text(packagePath),text(taskPath),text('configuration.json'),model.opt.timestep,JSON.stringify(feedback()),step):
-     Runtime.interactive(text(packagePath),text('configuration.json'),text('observation.json'),model.opt.timestep,JSON.stringify(feedback()),step,
+   runtime=task?new Runtime(text(packagePath),text(taskPath),configText,model.opt.timestep,JSON.stringify(feedback()),step):
+     Runtime.interactive(text(packagePath),configText,text('observation.json'),model.opt.timestep,JSON.stringify(feedback()),step,
       JSON.stringify(Object.fromEntries(geomNames.map((g,i)=>[g,bodyNames[model.geom_bodyid[i]]]))));
    // Only restore into a newly validated machine. Forward derives the display
    // frame without stepping. Reinstall the saved solver state before resuming.
@@ -341,7 +385,6 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
   }
   const cartesian = !task && config.cartesian && !config.instance_controls
     ? json('observation.json') : null;
-  let disposed=false;
   return {
    ...scene,
     engineVersion:mj.mj_versionString(),
@@ -533,9 +576,9 @@ export async function openRuntime(files, packagePath='machine-package.json', tas
      }finally{scratch.delete();}
     },
 
-    dispose:()=>{if(!disposed){disposed=true;runtime.free();force.delete();velocity.delete();data.delete();model.delete();}}
+    dispose
   };
- }catch(e){runtime?.free();data?.delete();model?.delete();throw e;}
+ }catch(e){dispose();throw e;}
 }
 
 /** Browser handle: commands go to the Rust runtime worker; snapshots are read-only. */

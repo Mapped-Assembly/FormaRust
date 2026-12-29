@@ -1,13 +1,14 @@
 //! Continuous clearance for a single, explicitly interpolated scene segment.
-//! A decision is read-only. The caller retains the original scene even if
-//! diagnostic sampling exposes an obstructed configuration.
+//! Verification and preview are read-only. Execution publishes only proven motion.
 
 mod bvh;
 mod ccd;
+mod commit;
 mod motion;
 
 use super::{binding, stale, unresolved, Feature, Geometry, MotionModel, Policy, Rule, Witness};
 use crate::{Error, Scene, Transform};
+pub use commit::MotionReport;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -59,7 +60,7 @@ pub struct GeometryError {
     pub distance_field_mm: f64,
 }
 
-const MAX_QUERIES: usize = 250_000;
+pub(crate) const MAX_QUERIES: usize = 250_000;
 fn default_queries() -> usize {
     MAX_QUERIES
 }
@@ -100,6 +101,8 @@ pub enum Decision {
 /// Deterministic work counters across the active rules.
 #[derive(Debug, Default, Clone, Serialize)]
 pub struct Stats {
+    /// Upper bound on any protected vertex's travel over the whole segment.
+    pub max_vertex_travel_mm: f64,
     /// Number of protected pairs evaluated.
     pub rules: usize,
     /// Triangle pairs before pruning.
@@ -291,6 +294,10 @@ impl Scene {
         let mut bodies = BTreeMap::new();
         for s in &plan.policy.surfaces {
             let body = motion::Body::build(&plan, s)?;
+            for face in &body.faces {
+                report.stats.max_vertex_travel_mm =
+                    report.stats.max_vertex_travel_mm.max(face.speed);
+            }
             bodies.insert(s.id.as_str(), body);
         }
         for r in &plan.rules {

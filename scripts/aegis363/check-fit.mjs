@@ -85,3 +85,36 @@ for (const offset of offsets) {
   if (controls.includes(offset)) console.log("WASM sweep", offset, report.decision, report.safe_fraction, report.bracket);
 }
 console.log("WASM matched the continuous support oracle at", offsets.length, "plate positions");
+
+// Runtime preview and publication share the same proof. Withdraw the plate
+// independently and resume the same arm without reopening the scene.
+trial.scene.instances[1].transform.translation_m[0] = 0;
+const live = new Scene(JSON.stringify(trial.scene), trial.scene.id);
+try {
+  const original = live.snapshot();
+  const preview = JSON.parse(live.preview_motion(motion));
+  assert.equal(live.snapshot(), original);
+  assert.equal(preview.sweep.decision, "blocked");
+  assert.equal(preview.recheck.path_verified, true);
+  assert.ok(preview.accepted_fraction > 0 && preview.accepted_fraction <= 0.2203326066435);
+  assert.deepEqual(JSON.parse(live.advance_motion(motion)), preview);
+  const held = JSON.parse(live.snapshot());
+  assert.equal(held.instances[0].transform.rotation_xyz_deg[2], -30 + 60 * preview.accepted_fraction);
+  assert.throws(() => live.advance_motion(motion), {code: "NON_PENETRATION_STALE"});
+  const target = JSON.parse(motion);
+  target.scene_revision = held.revision;
+  assert.equal(JSON.parse(live.advance_motion(JSON.stringify(target))).accepted_fraction, 0);
+  assert.deepEqual(JSON.parse(live.snapshot()), held);
+  const withdrawal = {
+    scene_revision: held.revision, interpolation: "linear_xyz",
+    frames: [{id: held.instances[1].id, end: {translation_m: [0.015, 0, 0], rotation_xyz_deg: [0, 0, 0]}}],
+  };
+  const cleared = JSON.parse(live.advance_motion(JSON.stringify(withdrawal)));
+  assert.equal(cleared.accepted_fraction, 1);
+  target.scene_revision = cleared.resulting_revision;
+  assert.equal(JSON.parse(live.advance_motion(JSON.stringify(target))).accepted_fraction, 1);
+  assert.equal(JSON.parse(live.snapshot()).instances[0].transform.rotation_xyz_deg[2], 30);
+} finally {
+  live.free();
+}
+console.log("WASM stopped at the rechecked pose and resumed after plate withdrawal");

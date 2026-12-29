@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use wasm_bindgen::prelude::*;
 
 mod buffer;
+mod guarded;
 mod live;
 struct Engine(js_sys::Function, Option<buffer::Buffer>);
 
@@ -587,6 +588,22 @@ impl Scene {
             .scene()
             .verify_sweep(&request)
             .map_err(core_error)?;
+        serde_json::to_string(&report).map_err(js_error)
+    }
+    /// Preview the exact pose transition, including a shortened segment's proof.
+    pub fn preview_motion(&self, request: &str) -> Result<String, JsValue> {
+        let request = serde_json::from_str(request).map_err(js_error)?;
+        let report = self
+            .editor
+            .scene()
+            .preview_motion(&request)
+            .map_err(core_error)?;
+        serde_json::to_string(&report).map_err(js_error)
+    }
+    /// Commit only proven motion and retain the verified pose for the next request.
+    pub fn advance_motion(&mut self, request: &str) -> Result<String, JsValue> {
+        let request = serde_json::from_str(request).map_err(js_error)?;
+        let report = self.editor.advance_motion(&request).map_err(core_error)?;
         serde_json::to_string(&report).map_err(js_error)
     }
     /// Diagnostic interpolation for the viewer. A pose may be obstructed.

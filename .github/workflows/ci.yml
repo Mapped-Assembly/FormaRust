@@ -31,7 +31,7 @@ jobs:
         env:
           AEGIS363_OUT: ${{ runner.temp }}/aegis363
         run: |
-          cargo test --locked -p forma-core --test aegis363 --test trajectory --test non_penetration --test sweep
+          cargo test --locked -p forma-core --test aegis363 --test trajectory --test non_penetration --test sweep --test guarded_motion
           python scripts/aegis363/build.py "$AEGIS363_OUT" "$AEGIS363_OUT/index.html"
           test -s "$AEGIS363_OUT/index.html"
           test -s "$AEGIS363_OUT/trace.json"
@@ -88,6 +88,7 @@ jobs:
           cargo install wasm-bindgen-cli --version 0.2.108 --locked
           bash scripts/build-studio.sh target/agent-studio.html
           node scripts/aegis363/check-fit.mjs
+          node scripts/aegis363/guarded.mjs
           python3 scripts/portability/inventory_matrix.py target/inventory-kit
       - uses: actions/upload-artifact@v4
         with:

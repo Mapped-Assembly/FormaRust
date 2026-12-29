@@ -102,6 +102,34 @@ fn two_deforming_surfaces_cross_before_a_clear_midpoint() {
 }
 
 #[test]
+fn shortened_skin_motion_repins_only_the_verified_shape() {
+    let mut scene = mount();
+    let motion: SweepRequest = from_value(skins(&mut scene, 14., -16.)).unwrap();
+    let before = scene.clone();
+    let result = scene.advance_motion(&motion).unwrap();
+    assert!(result.recheck.unwrap().path_verified);
+    assert!((0.1 - 1e-5..=0.1).contains(&result.accepted_fraction));
+    let mut expected = before
+        .sample_sweep(&motion, result.accepted_fraction)
+        .unwrap();
+    expected.revision += 1;
+    assert_eq!(scene, expected);
+    let policy = scene.non_penetration.as_ref().unwrap();
+    for (surface, target) in policy.surfaces.iter().zip(&motion.deformations) {
+        assert_ne!(surface.revision(), target.start_revision);
+        assert_ne!(surface.revision(), target.end_revision);
+    }
+    scene.validate().unwrap();
+    let mut stale = motion;
+    stale.scene_revision = scene.revision;
+    assert_eq!(
+        scene.advance_motion(&stale).unwrap_err().code,
+        "NON_PENETRATION_STALE"
+    );
+    assert_eq!(scene, expected);
+}
+
+#[test]
 fn unwrapped_parent_turn_cannot_collapse_to_the_same_endpoint() {
     let mut scene = mount();
     let mut carrier = scene.instances[0].clone();

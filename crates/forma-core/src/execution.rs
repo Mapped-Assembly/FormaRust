@@ -1,6 +1,7 @@
 //! Single-owner machine execution. Physics bindings only exchange controls and observations.
 mod checkpoint;
 mod cycle;
+pub mod guarded;
 pub mod instance;
 pub mod live;
 mod live_credentials;

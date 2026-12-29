@@ -205,6 +205,27 @@ impl Editor {
         &self.scene
     }
 
+    /// Commit verified physical motion as a layout history barrier. Keep prior
+    /// command receipts so a retried edit cannot move the scene a second time.
+    pub fn advance_motion(
+        &mut self,
+        request: &crate::non_penetration::sweep::SweepRequest,
+    ) -> Result<crate::non_penetration::sweep::MotionReport, Error> {
+        if self.simulation_active {
+            return Err(Error::new(
+                "SIMULATION_ACTIVE",
+                "scene",
+                "Simulation owns the pose",
+            ));
+        }
+        let report = self.scene.advance_motion(request)?;
+        if report.accepted_fraction > 0. {
+            self.past.clear();
+            self.future.clear();
+        }
+        Ok(report)
+    }
+
     /// Host-provided lifecycle gate. Does not start, stop or detect an external simulation.
     pub fn set_simulation_active(&mut self, active: bool) {
         self.simulation_active = active;
