@@ -30,3 +30,5 @@ No browser, CAD service or external repository is needed to run the Rust tests.
 child zone. Its world point was computed independently using Three.js at the OI
 revision above: compose each translation/quaternion/unit-scale matrix from an
 XYZ Euler, then apply the child matrix followed by the parent matrix to the point.
+
+[Aegis 11](aegis363/README.md) freezes the #363 arm and torso crossings, including the source motion and analytic sweep control.
