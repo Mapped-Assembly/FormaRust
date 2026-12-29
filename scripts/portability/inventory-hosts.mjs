@@ -14,7 +14,7 @@ function native(slot) {
   const run = promisify(execFile);
   return {
     async send(request) {
-      const child = run(resolve("target/forma-default"),["inventory",join(root,slot)]);
+      const child = run(resolve(process.platform==="win32" ? "target/forma-default.exe" : "target/forma-default"),["inventory",join(root,slot)]);
       child.child.stdin.end(JSON.stringify(request));
       return JSON.parse((await child).stdout);
     },
@@ -79,6 +79,7 @@ async function studio(context,slot) {
           if (this.name==="journals") {
             IDBObjectStore.prototype.put = put;
             this.transaction.abort();
+            console.debug("forma:inventory-write-aborted");
           }
           return request;
         };
@@ -91,6 +92,12 @@ export async function compareInventory(exercise, race) {
   const browser = await chromium.launch({executablePath:process.env.CHROME_PATH || undefined});
   try {
     const context = await browser.newContext({offline:true,serviceWorkers:"block"});
+    let abortedStudioWrite = false;
+    context.on("console", message => {
+      if (message.type() === "debug" && message.text() === "forma:inventory-write-aborted") {
+        abortedStudioWrite = true;
+      }
+    });
     const requests = [];
     context.on("request",r=>{if (/^https?:/.test(r.url())) requests.push(r.url());});
     const control = await exercise(await nodeHost("control"),false);
@@ -103,8 +110,9 @@ export async function compareInventory(exercise, race) {
       winners[name] = await race(first,name==="node" ? first : await make(key));
     }
     assert.deepEqual(requests,[]);
+    assert.ok(abortedStudioWrite);
     console.log(JSON.stringify({chromium:browser.version(),winners,hosts:Object.keys(winners),
-      abortedStudioWrite:true,trace:control},null,2));
+      abortedStudioWrite,trace:control},null,2));
   } finally {
     await browser.close();
     rmSync(root,{recursive:true,force:true});

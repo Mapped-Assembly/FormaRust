@@ -47,7 +47,38 @@ jobs:
           cargo run --locked -p forma-core --example edit_scene > /tmp/edited.json
           cargo run --locked -p forma-service -- validate < /tmp/edited.json > /tmp/edited-reloaded.json
           diff /tmp/edited.json /tmp/edited-reloaded.json
+  inventory-kit:
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            scripts
+            crates
+            bindings
+            fixtures
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Package the candidate WASM and offline Studio for both platforms
+        run: |
+          cargo install wasm-bindgen-cli --version 0.2.108 --locked
+          bash scripts/build-studio.sh target/agent-studio.html
+          python3 scripts/portability/inventory_matrix.py target/inventory-kit
+      - uses: actions/upload-artifact@v4
+        with:
+          name: inventory-kit
+          path: target/inventory-kit/
+          if-no-files-found: error
+          retention-days: 7
   portability:
+    needs: inventory-kit
     if: github.event_name == 'pull_request' || github.ref == 'refs/heads/dev'
     strategy:
       fail-fast: false
@@ -79,8 +110,12 @@ jobs:
         run: |
           npm ci --ignore-scripts
           npx playwright install chromium
-      - name: Compare native editor, installed service, Node and offline Chromium
-        run: python scripts/portability/run.py
+      - uses: actions/download-artifact@v4
+        with:
+          name: inventory-kit
+          path: target/inventory-kit
+      - name: Compare scene, manufacturing and warehouse consumers
+        run: python scripts/portability/run.py --inventory-kit target/inventory-kit
       - name: Summarize tested pairs
         shell: bash
         run: cat target/portability/matrix.md >> "$GITHUB_STEP_SUMMARY"

@@ -92,16 +92,24 @@ def matrix(baseline: Record, passed: dict[str, list[str]]) -> Record:
 def markdown(report: Record) -> str:
     """Render the same run as a concise CI summary."""
     m = report["matrix"]
-    hosts = report["baseline"]["hosts"]
+    hosts = m.get("hosts", report["baseline"]["hosts"])
     lines = [
         f"## Scene replay on {report['platform']}",
-        f"Verified local pairs: {m['verified']}/{m['declared']}. "
-        "Installed Python passed via HTTP. Private WASM checks are experimental.",
+        (f"Verified local pairs: {m['verified']}/{m['declared']}. "
+        "Installed Python passed via HTTP. Private WASM checks are experimental."),
         "", "| Capability | " + " | ".join(hosts) + " |",
         "| --- |" + " --- |" * len(hosts),
     ]
     for name, row in m["rows"].items():
         lines.append(f"| {name} | " + " | ".join(row[h] for h in hosts) + " |")
+    if "inventory" in report:
+        lines.extend(["", "### Candidate inventory replay", "",
+                      (f"Commit `{report['candidate']}`. Frozen v1 coverage remains "
+                      f"{report['baseline_matrix']['verified']}/{report['baseline_matrix']['declared']}."),
+                      "The CLI and offline Studio use documented interfaces. Node uses private WASM."])
+        for name, case in report["inventory"]["cases"].items():
+            lines.append(f"- {name} matched on all three hosts across {case['steps']} steps "
+                         f"through revision {case['revision']}. Trace `{case['trace_sha256']}`")
     lines.extend(["", "Blocked includes checks outside this replay. Untested targets: "
                   + ", ".join(report["baseline"]["other_targets"]) + ".",
                   "", f"Run command: `{report['command']}`", "", f"Evidence: {report['evidence_url']}"])
