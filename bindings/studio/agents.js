@@ -78,6 +78,8 @@ export function mountAgents(load, stage, propose, editCopy) {
     $('worldEdit').disabled = !frozen || busy || thinking;
     $('liveSave').disabled = busy || thinking || !!state?.error ||
       !['running','waiting_for_action'].includes(state?.status);
+    $('liveHtml').hidden = !globalThis.exportLiveHtml;
+    $('liveHtml').disabled = $('liveSave').disabled || state?.status !== 'running';
     $('liveStep').hidden = !frozen || state.status !== 'running';
     $('liveResume').hidden = !frozen;
     $('liveCancel').hidden = !!active || frozen || state?.status !== 'running';
@@ -322,12 +324,13 @@ export function mountAgents(load, stage, propose, editCopy) {
     busy = true;
     controls();
     try {
-      const bytes = await runtime.checkpoint(op, remaining());
+      const html = op === 'html';
+      const bytes = await runtime.checkpoint(html ? 'save' : op, remaining());
       const snap = runtime.snapshot();
-      if (op === 'save') {
+      if (html || op === 'save') {
         const link = document.createElement('a');
-        link.href = URL.createObjectURL(new Blob([bytes], {type:'application/zip'}));
-        link.download = 'workcell-tick-' + snap.tick + '.forma.zip';
+        link.href = URL.createObjectURL(new Blob([html ? await globalThis.exportLiveHtml(bytes) : bytes], {type:html?'text/html':'application/zip'}));
+        link.download = 'workcell-tick-' + snap.tick + (html ? '.html' : '.forma.zip');
         link.click();
         setTimeout(() => URL.revokeObjectURL(link.href), 30000);
         status.textContent = 'Paused at tick ' + snap.tick + '. Check the download before closing.';
@@ -337,12 +340,13 @@ export function mountAgents(load, stage, propose, editCopy) {
           'Simulation resumed. Select a machine to start a new session when idle.';
       }
     } catch (error) {
-      status.textContent = error.message;
+      status.textContent = error.message || String(error);
     } finally {
       busy = false;
       controls();
     }
   }
+  $('liveHtml').onclick = () => checkpoint('html');
   $('liveSave').onclick = () => checkpoint('save');
   $('liveStep').onclick = () => checkpoint('step');
   $('liveCancel').onclick = () => {

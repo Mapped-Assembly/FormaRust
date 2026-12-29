@@ -152,3 +152,79 @@ pub fn checkpoint_manifest(bytes: &[u8]) -> Result<Value, Error> {
         "seed":null,"recording":null,"provenance":"simulated"
     }))
 }
+
+/// Assemble verified native or Studio captures using the same trusted runtime kit.
+/// A sequence has a nominal first transfer, alternative first transfer and ordered tail.
+pub fn export_live_html(
+    runtime: &Value,
+    kit: &BTreeMap<String, Vec<u8>>,
+    inputs: &[Vec<u8>],
+    sequence: bool,
+) -> Result<(String, Value), String> {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    if !(if sequence { 3..=33 } else { 1..=2 }).contains(&inputs.len()) {
+        return Err(
+            "Expected one checkpoint, optional variant, or sequence with variant and tail".into(),
+        );
+    }
+    if runtime["schema"] != "forma.live-kit/1"
+        || runtime["mujoco"] != "4.1.0"
+        || runtime["version"] != env!("CARGO_PKG_VERSION")
+        || runtime["revision"].as_str().is_none_or(str::is_empty)
+    {
+        return Err("runtime.json: install a matching FormaRust live kit with MuJoCo 4.1.0".into());
+    }
+    let mut assets = String::new();
+    let mut embed = |id: &str, bytes: &[u8]| {
+        assets.push_str(&format!(
+            "<script type=\"application/octet-stream\" id=\"{id}\">{}</script>\n",
+            STANDARD.encode(bytes)
+        ));
+    };
+    for name in ["viewer", "worker", "forma", "mujoco", "notices"] {
+        let bytes = kit
+            .get(name)
+            .ok_or_else(|| format!("Missing runtime.{name}"))?;
+        if runtime["hashes"][name] != format!("{:x}", Sha256::digest(bytes)) {
+            return Err(format!(
+                "runtime.{name}: digest mismatch, reinstall the live kit"
+            ));
+        }
+        embed(name, bytes);
+    }
+    let mut worlds = Vec::new();
+    let mut lots = std::collections::BTreeSet::new();
+    let mut transfers = std::collections::BTreeSet::new();
+    for (index, bytes) in inputs.iter().enumerate() {
+        let world = checkpoint_manifest(bytes).map_err(|e| e.to_string())?;
+        if sequence && (world["tick"] != 0 || !world["transfer"].is_object()) {
+            return Err("Sequence requires initial physical transfer checkpoints".into());
+        }
+        if sequence && (index != 1) {
+            for (field, seen) in [("lot", &mut lots), ("id", &mut transfers)] {
+                let id = world["transfer"][field]
+                    .as_str()
+                    .ok_or("Sequence requires physical transfers")?;
+                if !seen.insert(id.to_owned()) {
+                    return Err(format!("Duplicate transfer {field}"));
+                }
+            }
+        }
+        if index > 0 {
+            let base: &Value = &worlds[0];
+            for key in ["world_id", "scene_id", "instance_id"] {
+                if world["target"][key] != base["target"][key] {
+                    return Err(format!(
+                        "variant.{key}: choose the same workcell and machine"
+                    ));
+                }
+            }
+        }
+        embed(&format!("world-{index}"), bytes);
+        worlds.push(world);
+    }
+    let manifest = json!({"format":"forma.live-html/1","runtime":runtime,"worlds":worlds,"sequence":sequence,"modes":{"live":1,"agent":1,"recorded_replay":1}});
+    embed("manifest", manifest.to_string().as_bytes());
+    let html = include_str!("live_viewer.html").replace("<!--payloads-->", &assets);
+    Ok((html, manifest))
+}

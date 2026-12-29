@@ -23,6 +23,11 @@ nav button{background:#fffdfbf0;border-color:#bac7ce;color:#173042}
 dd{margin:3px 0 0;font-size:clamp(16px,2vw,25px);font-weight:550;font-variant-numeric:tabular-nums}#status{color:#77dec2}
 dialog{width:min(92vw,760px);color:inherit;background:#192a37;border:1px solid #6c8495;border-radius:12px}dialog::backdrop{background:#07141bbb}pre{max-height:60vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
 @media(max-width:700px){header,footer{padding:10px 12px}dl{grid-template-columns:repeat(3,1fr);gap:8px}button,select,label{font-size:13px;padding:10px}.mono{display:none}#notice{bottom:58px;max-width:94%;font-size:13px}nav{bottom:8px}section{min-height:44dvh}.row{gap:6px}header{gap:6px}#identity{font-size:10px}}
+#transport{padding:8px 3vw;background:#192a37;border-bottom:1px solid #354255}
+#seek{flex:1;min-width:100px;accent-color:#77dec2}#agent{color:#77dec2}#cancel{color:#ffb590}
+#progress{font:13px ui-monospace,monospace}#transport button{padding:8px 12px}
+[hidden]{display:none!important}#handoff{max-width:158px}
+@media(max-width:700px){#transport{gap:6px}#notice{max-width:95%}#transport select{padding:7px}#progress{font-size:11px}section{min-height:36dvh}}
 </style></head>
 <body><main>
 <header><strong>Forma<i>Rust</i></strong><small class="mono">LIVE SIMULATION &nbsp; / &nbsp; OFFLINE</small>
@@ -33,7 +38,14 @@ dialog{width:min(92vw,760px);color:inherit;background:#192a37;border:1px solid #
 <div id="notice" role="status">Checking embedded files…</div>
 <nav><button id="fit">Fit view</button><button id="focus">Focus machine</button></nav></section>
 <dl><div><dt>STATE</dt><dd id="status">Loading</dd></div><div><dt>TICK</dt><dd id="tick">—</dd></div><div><dt>SIM TIME</dt><dd id="time">—</dd></div><div><dt id="axis">POSITION</dt><dd id="position">—</dd></div><div><dt id="metric">OUTCOME</dt><dd id="outcome">—</dd></div></dl>
-<footer><div class="row"><button id="resume" disabled>Resume</button><button id="step" disabled>Step</button><button id="reset" disabled>Reset</button><button id="resolve" hidden>Confirm transfer</button></div>
+<div class="row" id="transport">
+<button id="agent" disabled>Run agent</button><button id="cancel" hidden>Cancel agent</button>
+<span id="progress">Local policy · no model</span>
+<button id="replay" disabled>Replay</button><button id="play" hidden>Play</button>
+<select id="handoff" hidden aria-label="Recorded handoff"></select>
+<input type="range" id="seek" hidden min="0" step="1" value="0" aria-label="Recorded samples">
+<select id="rate" hidden aria-label="Replay speed"><option value="0.25">¼×</option><option value="1" selected>1×</option><option value="4">4×</option></select>
+</div><footer><div class="row"><button id="resume" disabled>Resume</button><button id="step" disabled>Step</button><button id="reset" disabled>Reset</button><button id="resolve" hidden>Confirm transfer</button></div>
 <div class="row"><button id="save" disabled>Save &amp; pause</button><label for="load">Reopen</label><input hidden type="file" id="load" accept=".zip"></div></footer>
 </main>
 <dialog id="details"><div class="row"><button id="close">Close</button><button id="license">Notices</button></div><pre id="data"></pre></dialog>

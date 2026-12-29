@@ -43,12 +43,19 @@ async function bundle(file) {
   });
   return result.outputFiles[0].contents;
 }
+// Build the same pinned export kit used by the installed native command.
+const kit = resolve('../../target/live-kit');
+const {execFileSync} = await import('node:child_process');
+execFileSync(process.execPath,['build-live.mjs',kit]);
 const assets = {
   'forma-wasm': await readFile('../browser/pkg/forma_wasm_bg.wasm'),
   'mujoco-wasm': await readFile('../browser/node_modules/@mujoco/mujoco/mujoco.wasm'),
   'llm-wasm': await readFile('node_modules/@wllama/wllama/esm/wasm/wllama.wasm'),
   'physics-worker': await bundle('../browser/worker.js'),
 };
+for (const name of ['runtime.json','worker.gz','forma.gz','viewer.gz','mujoco.gz','notices.gz']) {
+  assets['export-'+name]=await readFile(resolve(kit,name));
+}
 // Optional completed project. Embed opaque journal bytes, never executable markup.
 if (project) {
   const checkpoint = await readFile(project);

@@ -123,43 +123,197 @@ globalThis.launchLiveWorld = async (manifest, worlds, embedded, notices) => {
   const view=viewport();
   let live, selected=0, inventory, busy=false, lastSnapshot, previousStatus;
   const world=()=>manifest.worlds[selected];
+  // A run records immutable samples from the single stepped owner. Playback
+  // never sends a message to that owner, including on handoff boundaries.
+  let samples=[], runs=[], replay=false, playing=false, cancelled=false, agent=false;
+  let shown=-1, wall=0, elapsed=0, initial=0;
+  const dispatches=stock=>stock?.history.events.filter(e=>e.action.kind==='dispatch').length||0;
+  const count=()=>runs.filter(r=>r.dispatched).length;
+  function clearLog(){
+    samples=[];runs=[];shown=-1;
+    el('handoff').replaceChildren();
+    text('progress',manifest.sequence?(worlds.length-1)+' transfers · scripted staging':'Local policy · no model');
+  }
+  function record(run,base){
+    const s=live.snapshot(), frame=live.frame();
+    const contacts=Object.fromEntries(Object.entries(s.feedback.observations||{})
+      .filter(([key,value])=>key.startsWith('body_contact:')&&value>0));
+    samples.push({frame,contacts,axis:s.feedback.positions[world().target.axis],
+      tick:s.tick,time:base+s.tick*world().timestep_s,run});
+  }
+  function seek(index){
+    if(!replay)return;
+    const sample=samples[index], run=runs[sample.run];
+    const meta=manifest.worlds[run.index];
+    if(shown!==sample.run){
+      view.install(build(run.model),sample.frame);
+      shown=sample.run;
+    }else view.update(sample.frame);
+    el('handoff').value=String(run.start);
+    el('seek').value=String(index);
+    text('status','Replay');
+    text('tick',sample.tick);
+    text('time',sample.time.toFixed(3)+' s');
+    text('position',sample.axis.toFixed(2)+' '+meta.units[meta.target.axis]);
+    text('outcome',meta.transfer?runs.filter(r=>r.dispatched&&r.end<=index).length:
+      index===run.end?run.status:'recorded');
+    text('progress',run.label+' · '+(sample.run+1)+' / '+runs.length);
+    text('notice','Read-only · '+(Object.keys(sample.contacts).length?'Measured contact':'Recorded motion'));
+  }
+  function pauseReplay(){playing=false;text('play','Play');}
+  el('play').onclick=()=>{
+    if(playing)return pauseReplay();
+    if(+el('seek').value===samples.length-1)seek(0);
+    elapsed=samples[+el('seek').value].time;
+    wall=performance.now();playing=true;text('play','Pause');
+  };
+  function playback(){
+    if(!playing)return;
+    const now=performance.now();
+    elapsed+=(now-wall)*Number(el('rate').value)/1000;
+    wall=now;
+    let index=+el('seek').value;
+    while(index+1<samples.length&&samples[index+1].time<=elapsed)index++;
+    if(index!==+el('seek').value)seek(index);
+    if(index===samples.length-1)pauseReplay();
+  }
+  el('seek').oninput=el('handoff').onchange=e=>{pauseReplay();seek(+e.target.value);};
+  el('replay').onclick=()=>{
+    if(busy||!samples.length)return;
+    replay=!replay;
+    for(const id of ['play','seek','handoff','rate'])el(id).hidden=!replay;
+    document.querySelector('footer').hidden=replay;
+    el('agent').hidden=replay;
+    el('trial').disabled=replay;
+    text('replay',replay?'Exit replay':'Replay');
+    pauseReplay();
+    if(replay){
+      el('seek').max=String(samples.length-1);
+      shown=-1;seek(0);
+    }else{
+      view.install(build(live.model),live.frame());
+      text('notice','Live result · '+runs.at(-1).status);
+      text('progress',count()+' dispatches · '+runs.length+' trials');
+      refresh();
+    }
+  };
+  el('cancel').onclick=()=>{cancelled=true;el('cancel').disabled=true;};
+  el('agent').onclick=()=>action(async()=>{
+    clearLog();
+    agent=true;cancelled=false;
+    el('cancel').hidden=false;el('cancel').disabled=false;
+    try{
+      const order=manifest.sequence&&initial===0?[0,...worlds.slice(2).map((_,i)=>i+2)]:[initial];
+      let base=0;
+      for(const index of order){
+        if(cancelled)break;
+        const meta=manifest.worlds[index];
+        const policy={instance:meta.target.instance_id,position:meta.goal.request.parameters.position};
+        await install(index,worlds[index],policy);
+        const label=meta.transfer?.lot||policy.instance;
+        const run={label,index,model:live.model,start:samples.length,
+          steps:[{stage:'load',source:manifest.sequence?'scripted staging':'initial state',time:base}]};
+        const n=runs.push(run)-1;
+        el('handoff').add(new Option(label,String(run.start)));
+        text('progress',(n+1)+' / '+order.length+' · '+label);
+        text('notice','Local agent · '+policy.instance+' · measured motion');
+        record(n,base);
+        // The initial goal is already acknowledged. Only step while it is
+        // running. A timeout, cancellation or missing receipt ends the visit.
+        let stall=0;
+        while(!cancelled&&live.snapshot().status==='running'){
+          if(samples.length>=20000){cancelled=true;break;}
+          await live.checkpoint('sample');
+          record(n,base);
+          const current=samples.at(-1), prior=samples.at(-2);
+          // Stop a loaded slide after half a simulated second with measured
+          // driver contact, negligible travel and a significant goal error.
+          const driven=Object.keys(current.contacts).some(k=>JSON.parse(k.slice('body_contact:'.length)).includes(meta.target.body));
+          const stalled=meta.transfer && driven && Math.abs(current.axis-prior.axis)<.02 &&
+              Math.abs(current.axis-policy.position)>5;
+          stall=stalled?stall+(current.tick-prior.tick)*meta.timestep_s:0;
+          if(stall>=.5){
+            run.obstruction={duration_s:stall,axis:current.axis,contacts:current.contacts};
+            break;
+          }
+        }
+        const s=live.snapshot();
+        const receipt=s.requests[0];
+        run.end=samples.length-1;
+        run.tick=s.tick;
+        run.status=cancelled?'cancelled':run.obstruction?'obstructed':receipt.status;
+        base=samples.at(-1).time;
+        const stopped=await live.checkpoint('stopPolicy');
+        run.stop=stopped.status;
+        run.steps.push({stage:'motion',source:'simulated',time:base,status:run.status});
+        if(cancelled){
+          text('notice','Agent cancelled · no new dispatch');
+          break;
+        }
+        if(meta.transfer){
+          const reply=await reconcile();
+          run.inventory=inventory;
+          run.dispatched=reply.ok&&dispatches(inventory)===1;
+          run.error=reply.error?.code;
+          run.steps.push({stage:'reconcile',source:'inventory',time:base,dispatched:run.dispatched});
+          if(!run.dispatched){
+            if(run.obstruction)text('notice','Obstruction · agent stopped · '+run.error+' · no dispatch');
+            break;
+          }
+        }
+        if(receipt.status!=='completed')break;
+        text('notice','Agent finished · '+base.toFixed(3)+' simulated seconds');
+      }
+      text('progress',count()+' dispatches · '+runs.length+' trials');
+    }finally{
+      agent=false;
+      el('cancel').hidden=true;
+    }
+  });
+  clearLog();
   function paint() {
-    if(!live)return;
+    if(!live||replay)return;
     const snap=live.snapshot();
     view.update(live.frame());
     if(lastSnapshot===snap.feedback)return;
     lastSnapshot=snap.feedback;
-    const request=snap.requests.find(r=>r.request_id===world().goal.request.request_id);
+    const request=runs.length?snap.requests[0]:snap.requests.find(r=>r.request_id===world().goal.request.request_id);
     const end=request?.status;
     const fault=snap.error && !(end==='timed_out' && snap.feedback_valid && snap.status==='waiting_for_action');
     const running=snap.status==='running'&&!fault;
     const {target,units,transfer}=world();
     const axis=target.axis;
-    text('tick',snap.tick);
-    text('time',snap.feedback.time_s.toFixed(3)+' s');
+    text('tick',!agent&&runs.length?runs.at(-1).tick:snap.tick);
+    text('time',(runs.length?samples.at(-1)?.time??0:snap.feedback.time_s).toFixed(3)+' s');
     text('axis',axis);
     text('position',snap.feedback.positions[axis].toFixed(2)+(units[axis]==='degree'?'°':' '+units[axis]));
-    text('status',fault?'Fault':!running?'Stopped':snap.frozen?'Paused':'Running');
+    text('status',agent?'Agent':fault?'Fault':!running?'Stopped':snap.frozen?'Paused':'Running');
     text('resume',!running?'Finished':snap.frozen?'Resume':'Pause');
     el('resume').disabled=busy||!running;
     el('step').disabled=busy||!running||!snap.frozen;
     el('save').disabled=busy||!!fault;
     el('reset').disabled=el('trial').disabled=el('load').disabled=busy;
+    el('agent').disabled=busy||!snap.frozen||snap.tick!==0||world().tick!==0||!!runs.length;
+    el('replay').disabled=busy||!samples.length;
+    el('info').disabled=busy;
+    if(runs.length){
+      for(const id of ['save','load','step','resume','resolve'])el(id).disabled=true;
+    }
     text('metric',transfer?'DISPATCHES':'MOVE');
-    text('outcome',transfer?inventory.history.events.filter(e=>e.action.kind==='dispatch').length:end);
-    el('resolve').hidden=!transfer||running||!!inventory?.transfer.decision;
+    text('outcome',transfer?(runs.length?count():dispatches(inventory)):end);
+    el('resolve').hidden=!!runs.length||!transfer||running||!!inventory?.transfer.decision;
     el('resolve').disabled=busy||!!fault;
     if(fault)text('notice',snap.error);
-    else if(previousStatus!==snap.status&&!busy&&!running&&!inventory?.transfer.decision)
+    else if(!runs.length&&previousStatus!==snap.status&&!busy&&!running&&!inventory?.transfer.decision)
       text('notice',end==='completed'?(transfer?'Motion complete. Confirm the transfer against measured contact.':'Goal reached.'):'Motion ended · '+end);
     previousStatus=snap.status;
   }
   function refresh(){lastSnapshot=null;paint();}
-  async function install(index,bytes) {
-    const next = await openWorkerRuntime(bytes,'machine-package.json',null,embedded);
+  async function install(index,bytes,policy) {
+    const next = await openWorkerRuntime(bytes,'machine-package.json',null,{...embedded,policy});
     try {
       const meta=manifest.worlds[index];
-      const receipt=next.snapshot().requests.find(r=>r.request_id===meta.goal.request.request_id);
+      const receipt=policy?next.snapshot().requests[0]:next.snapshot().requests.find(r=>r.request_id===meta.goal.request.request_id);
       if(receipt?.target?.instance_id!==meta.target.instance_id || receipt.action_id!==meta.goal.request.action_id ||
         next.model.configuration_sha256!==meta.target.configuration_sha256 || next.engineVersion!==meta.engine)
         throw Error('Configuration mismatch. Reopen a save from this trial.');
@@ -172,12 +326,14 @@ globalThis.launchLiveWorld = async (manifest, worlds, embedded, notices) => {
       previousStatus=null;
       selected=index;
       inventory=stock;
-      el('trial').value=String(index);
+      if(!policy){initial=index;clearLog();el('trial').value=String(index);}
       const name=meta.target.scene_id.replaceAll('-',' ').replace(/\b\w/g,s=>s.toUpperCase());
       document.title=name+' · FormaRust';
       text('title',name);
       text('identity',meta.target.instance_id+'  /  REV '+meta.target.scene_revision+'  /  MuJoCo '+next.engineVersion);
-      text('notice',next.snapshot().status==='running'?'Paused at tick '+next.snapshot().tick+'. Resume or step to continue.':'Reopened · '+receipt.status);
+      text('notice',manifest.sequence&&!policy&&index===0&&next.snapshot().tick===0?
+        'Run agent for the full visit. Resume moves one load.':
+        next.snapshot().status==='running'?'Paused at tick '+next.snapshot().tick+'. Resume or step to continue.':'Reopened · '+receipt.status);
     } catch(e) {next.dispose();throw e;}
   }
   async function action(fn) {
@@ -185,7 +341,7 @@ globalThis.launchLiveWorld = async (manifest, worlds, embedded, notices) => {
     busy=true;refresh();
     text('notice','');
     try {await fn();}
-    catch(error){el('trial').value=String(selected);text('notice',String(error));}
+    catch(error){el('trial').value=String(initial);text('notice',String(error));}
     finally{busy=false;refresh();}
   }
   el('trial').hidden=worlds.length===1;
@@ -196,7 +352,7 @@ globalThis.launchLiveWorld = async (manifest, worlds, embedded, notices) => {
   });
   el('reset').onclick=()=>action(async()=>{
     await live.checkpoint('freeze');
-    await install(selected,worlds[selected]);
+    await install(initial,worlds[initial]);
   });
   el('step').onclick=()=>action(()=>live.checkpoint('step'));
   el('resume').onclick=()=>action(()=>live.checkpoint(live.snapshot().frozen?'resume':'freeze'));
@@ -215,28 +371,39 @@ globalThis.launchLiveWorld = async (manifest, worlds, embedded, notices) => {
     await live.checkpoint('freeze');
     await install(selected,new Uint8Array(await file.arrayBuffer()));
   });
-  el('resolve').onclick=()=>action(async()=>{
-    await live.checkpoint('freeze');
+  async function reconcile(){
     const t=world().transfer;
     const reply=JSON.parse(await live.liveInventory(JSON.stringify({reconcile:{
       operation:'html-confirm',owner:t.owner,transfer:t.id,expected_revision:inventory.revision,tick:live.snapshot().tick,
     }})));
-    if(reply.ok)inventory=reply.state;
+    inventory=reply.ok?reply.state:JSON.parse(await live.liveInventory('"inspect"')).state;
     text('notice',reply.ok?'Transfer reconciled · '+inventory.transfer.status:
       reply.error.code+' · No inventory change.');
+    return reply;
+  }
+  el('resolve').onclick=()=>action(async()=>{
+    await live.checkpoint('freeze');
+    await reconcile();
   });
   el('fit').onclick=()=>view.fit();
   el('focus').onclick=()=>view.fit(world().target.body);
   el('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
   el('info').onclick=async()=>{
+    if(replay){
+      const sample=samples[+el('seek').value];
+      const {model,...run}=runs[sample.run];
+      text('data',JSON.stringify({mode:'recorded',sample,terminal:run,source:manifest.worlds[run.index]},null,2));
+      el('details').showModal();
+      return;
+    }
     const s=live.snapshot();
     if(world().transfer&&s.frozen&&!busy)inventory=JSON.parse(await live.liveInventory('"inspect"')).state;
-    text('data',JSON.stringify({tick:s.tick,requests:s.requests,receipts:s.receipts,inventory,source:world(),runtime:manifest.runtime},null,2));
+    text('data',JSON.stringify({trials:runs.map(({model,...r})=>r),staging:manifest.sequence?'Scripted between independent solves':null,tick:s.tick,requests:s.requests,receipts:s.receipts,inventory,source:world(),runtime:manifest.runtime},null,2));
     el('details').showModal();
   };
   el('close').onclick=()=>el('details').close();
   el('license').onclick=()=>text('data',notices);
   await install(0,worlds[0]);
-  function render(){paint();requestAnimationFrame(render);}
+  function render(){if(replay)playback();else paint();requestAnimationFrame(render);}
   render();
 };

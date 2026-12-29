@@ -68,7 +68,7 @@ self.onmessage = async ({data}) => {
         frozen = data.files instanceof Uint8Array;
         if (!frozen && data.taskPath === null && data.files.has('observation.json'))
           await validateWorkcell(data.files, wasm);
-        runtime = frozen ? await openLive(data.files, wasm, engine) :
+        runtime = frozen ? await openLive(data.files, wasm, engine, data.policy) :
           await openRuntime(data.files, data.packagePath, data.taskPath, wasm, undefined, undefined, engine);
       } finally {
         loading = false;
@@ -92,7 +92,13 @@ self.onmessage = async ({data}) => {
       // The worker is the only clock owner. Freeze between complete ticks,
       // without a scheduler pause/start pair consuming two revisions.
       let result;
-      if (data.request.op === 'freeze') {
+      if (frozen && runtime.stopPolicy && data.request.op === 'stopPolicy') {
+        result = runtime.stopPolicy();
+        runtime.stopPolicy = null;
+      } else if (frozen && runtime.stopPolicy && data.request.op === 'sample') {
+        // Bounded work at a tick boundary. The wall-clock timer stays off.
+        runtime.stepLive(10);
+      } else if (data.request.op === 'freeze') {
         frozen = true;
       } else if (data.request.op === 'save') {
         try {
