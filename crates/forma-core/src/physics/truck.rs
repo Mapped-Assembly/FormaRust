@@ -32,17 +32,12 @@ fn coordinate(spec: &Value, key: &str) -> Result<f64, Error> {
 // The dock and its reload queue carry the same 30 mm free cartons. In
 // particular, another geom attached to the comb cannot stand in for stock.
 fn free_carton(model: &Value, body: usize, geom: usize) -> Result<bool, Error> {
-    let mut joints = model["jnt_bodyid"]
-        .as_array()
-        .ok_or_else(|| error("Missing joint owners"))?
-        .iter()
-        .enumerate()
-        .filter_map(|(j, owner)| (owner == body).then_some(j));
+    let mut joints = owned_joints(model, body);
     Ok(joints.next().is_some_and(|j| model["jnt_type"][j] == 0)
         && joints.next().is_none()
         && model["geom_bodyid"][geom] == body
         && model["geom_type"][geom] == 6
-        && (number(model, "geom_quat", 4 * geom)?.abs() - 1.).abs() < 1e-10
+        && axis_aligned(model, "geom_quat", geom)?
         && (0..3).all(|i| {
             model["geom_pos"][3 * geom + i] == 0.0 && model["geom_size"][3 * geom + i] == 0.015
         }))
@@ -110,6 +105,122 @@ fn chassis_axes(model: &Value, chassis: &[usize], steering: bool) -> bool {
     }
 }
 
+fn owned_joints(model: &Value, body: usize) -> impl Iterator<Item = usize> + '_ {
+    model["jnt_bodyid"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .enumerate()
+        .filter_map(move |(j, owner)| (owner == body).then_some(j))
+}
+
+fn axis_aligned(model: &Value, key: &str, index: usize) -> Result<bool, Error> {
+    Ok((number(model, key, 4 * index)?.abs() - 1.).abs() < 1e-10)
+}
+
+// A contact predicate alone cannot prove that a named geom actually belongs to
+// the payload, its slide or the commanded barrier. Check the compiled model
+// before either the standalone dock or a truck can consume those readings.
+pub(super) fn validate_docks(
+    config: &Value,
+    model: &Value,
+    bindings: &[Binding],
+) -> Result<(), Error> {
+    let contacts = config["transfer_contacts"]
+        .as_object()
+        .ok_or_else(|| error("Missing transfer contacts"))?;
+    let pinned = contacts.values().any(|c| c.get("dock").is_some());
+    let truck = config.get("truck_dispatch");
+    if !pinned && truck.is_none() {
+        // Legacy contact-only models do not prescribe this dock geometry.
+        return Ok(());
+    }
+    if model["neq"] != 0 || model["ntendon"] != 0 {
+        return Err(error("Expected a free payload with no welds or tendons"));
+    }
+    let body = |name: &Value| id(&model["body_names"], name);
+    let geom = |name: &Value| {
+        let g = id(&model["geom_names"], name)?;
+        if model["geom_type"][g] != 6 {
+            return Err(error("Expected box geometry at dock"));
+        }
+        Ok(g)
+    };
+    let slide_matches = |owner: usize, name: &Value, direction: usize| -> Result<bool, Error> {
+        let axis = bindings
+            .iter()
+            .find(|a| name == &a.id)
+            .ok_or_else(|| error("Unknown dock axis"))?;
+        Ok(owned_joints(model, owner).eq([axis.j])
+            && model["jnt_type"][axis.j] == 2
+            && model["jnt_axis"][3 * axis.j + direction] == 1.0
+            && model["body_parentid"][owner] == 0
+            && axis_aligned(model, "body_quat", owner)?)
+    };
+    let options = config["transfer_clearances"]
+        .as_array()
+        .ok_or_else(|| error("Missing dock barrier clearances"))?;
+    for (job, contract) in contacts {
+        let dock = &contract["dock"];
+        let lane = truck.map_or(dock, |spec| &spec["lanes"][job]);
+        if pinned
+            && ["pusher", "slide", "barrier_geom"]
+                .iter()
+                .any(|key| !dock[key].is_string() || dock[key] != lane[key])
+        {
+            return Err(error(
+                "Dock and truck require a matching pusher, slide and barrier",
+            ));
+        }
+        let payload = body(&contract["payload"])?;
+        let carton = geom(&contract["payload_geom"])?;
+        let face = geom(&contract["driver_geom"])?;
+        let bed = geom(&contract["support_geom"])?;
+        let pusher = body(&lane["pusher"])?;
+        // The release gate measures clearance from body origins. The carton
+        // has a 15 mm half-extent and the pusher reaches 8 mm ahead of its body.
+        let y = number(model, "body_pos", 3 * payload + 1)?;
+        if !free_carton(model, payload, carton)?
+            || model["geom_bodyid"][bed] != 0
+            || model["geom_bodyid"][face] != pusher
+            || !slide_matches(pusher, &lane["slide"], 0)?
+            || !axis_aligned(model, "geom_quat", face)?
+            || (number(model, "geom_pos", 3 * face)? + number(model, "geom_size", 3 * face)?
+                - 0.008)
+                .abs()
+                > 1e-9
+            || pinned
+                && (!axis_aligned(model, "geom_quat", bed)?
+                    || (number(model, "body_pos", 3 * pusher + 1)? - y).abs() > 1e-9
+                    || (number(model, "geom_pos", 3 * bed + 1)? - y).abs() + 0.015
+                        > number(model, "geom_size", 3 * bed + 1)? + 1e-9)
+        {
+            return Err(error(
+                "Dock lane requires a free payload, fixed bed and matching pusher",
+            ));
+        }
+        // Validate every possible recovery, including alternative lift targets.
+        let gate = geom(&lane["barrier_geom"])?;
+        let mut clearances = options
+            .iter()
+            .filter(|o| o["job"] == job.as_str())
+            .peekable();
+        if clearances.peek().is_none() {
+            return Err(error("Missing dock barrier clearance"));
+        }
+        for clearance in clearances {
+            let barrier = body(&clearance["obstacle"])?;
+            if model["geom_bodyid"][gate] != barrier
+                || !slide_matches(barrier, &clearance["axis"], 2)?
+                || pinned && (number(model, "body_pos", 3 * barrier + 1)? - y).abs() > 1e-9
+            {
+                return Err(error("Dock lane barrier does not match its lift"));
+            }
+        }
+    }
+    Ok(())
+}
+
 // MuJoCo joint types: free = 0, slide = 2, hinge = 3.
 // MuJoCo geom types: plane = 0, cylinder = 5, box = 6.
 pub(super) fn validate(config: &Value, model: &Value, bindings: &[Binding]) -> Result<(), Error> {
@@ -129,17 +240,8 @@ pub(super) fn validate(config: &Value, model: &Value, bindings: &[Binding]) -> R
             .find(|b| name == &b.id)
             .ok_or_else(|| error("Unknown truck axis"))
     };
-    let joints = model["jnt_bodyid"]
-        .as_array()
-        .ok_or_else(|| error("Missing joint owners"))?;
-    let owned = |b: usize| {
-        joints
-            .iter()
-            .enumerate()
-            .filter_map(move |(j, owner)| (owner == b).then_some(j))
-    };
-    let aligned =
-        |key: &str, i: usize| Ok::<_, Error>((number(model, key, 4 * i)?.abs() - 1.).abs() < 1e-10);
+    let owned = |b| owned_joints(model, b);
+    let aligned = |key, i| axis_aligned(model, key, i);
     let truck = body(&spec["truck"])?;
     let deck = geom(&spec["deck"], 6)?;
     let road = geom(&spec["road"], 0)?;
@@ -285,49 +387,6 @@ pub(super) fn validate(config: &Value, model: &Value, bindings: &[Binding]) -> R
             {
                 return Err(error("Expected matching fixed delivery bed"));
             }
-        }
-    }
-    for (job, lane) in lanes {
-        let contract = &config["transfer_contacts"][job];
-        let payload = body(&contract["payload"])?;
-        let carton = geom(&contract["payload_geom"], 6)?;
-        let face = geom(&contract["driver_geom"], 6)?;
-        let bed = geom(&contract["support_geom"], 6)?;
-        let slide = axis(&lane["slide"])?;
-        let pusher = body(&lane["pusher"])?;
-        // The release gate measures clearance from body origins. The carton
-        // has a 15 mm half-extent and the pusher reaches 8 mm ahead of its body.
-        if !free_carton(model, payload, carton)?
-            || model["geom_bodyid"][bed] != 0
-            || model["geom_bodyid"][face] != pusher
-            || model["body_parentid"][pusher] != 0
-            || !aligned("body_quat", pusher)?
-            || !aligned("geom_quat", face)?
-            || (number(model, "geom_pos", 3 * face)? + number(model, "geom_size", 3 * face)?
-                - 0.008)
-                .abs()
-                > 1e-9
-            || !owned(pusher).eq([slide.j])
-            || model["jnt_type"][slide.j] != 2
-            || model["jnt_axis"][slide.j * 3] != 1.0
-        {
-            return Err(error(
-                "Truck lane requires a free payload, fixed bed and matching pusher",
-            ));
-        }
-        let gate = geom(&lane["barrier_geom"], 6)?;
-        let clearance = config["transfer_clearances"]
-            .as_array()
-            .and_then(|options| options.iter().find(|option| option["job"] == job.as_str()))
-            .ok_or_else(|| error("Missing truck lane clearance"))?;
-        let barrier = body(&clearance["obstacle"])?;
-        let lift = axis(&clearance["axis"])?;
-        if model["geom_bodyid"][gate] != barrier
-            || !owned(barrier).eq([lift.j])
-            || model["jnt_type"][lift.j] != 2
-            || model["jnt_axis"][lift.j * 3 + 2] != 1.0
-        {
-            return Err(error("Truck lane barrier does not match its lift"));
         }
     }
     if let Some(plan) = spec.get("round_trips") {

@@ -257,6 +257,66 @@ impl Transfer {
         )
     }
 
+    /// Return the actual ledger binding, never a caller-supplied evidence string.
+    pub(crate) fn transfer_evidence(&self, job: &str, entity: &str) -> Result<&str, Error> {
+        match self
+            .project
+            .jobs
+            .iter()
+            .find(|j| j.id == job)
+            .map(|j| &j.action)
+        {
+            Some(Action::Transfer { id, evidence, .. }) if id == entity => Ok(evidence),
+            _ => Err(failure("EVIDENCE", job)),
+        }
+    }
+
+    pub(crate) fn virtual_count(&self, state: &Value) -> usize {
+        self.project
+            .jobs
+            .iter()
+            .filter(|j| {
+                j.duration > 0
+                    && state["completed"]
+                        .as_array()
+                        .is_some_and(|ids| ids.iter().any(|id| id == &j.id))
+            })
+            .count()
+    }
+
+    /// Receipt order is solver order. Simultaneous independent transfers are
+    /// legal, but a second receipt for the same reservation never is.
+    fn receipt_gates(
+        &self,
+        elapsed: f64,
+        receipts: &[Value],
+        manifest: bool,
+    ) -> Result<BTreeMap<String, Option<u32>>, Error> {
+        let mut gates: BTreeMap<_, _> = self.ids().into_iter().map(|id| (id, None)).collect();
+        let mut last = 0.;
+        for receipt in receipts {
+            let id = receipt["job"]
+                .as_str()
+                .ok_or_else(|| failure("RECEIPT", "job"))?;
+            let gate = gates.get_mut(id).ok_or_else(|| failure("RECEIPT", id))?;
+            let time = receipt["time_s"]
+                .as_f64()
+                .ok_or_else(|| failure("TIME", id))?;
+            if receipt["status"] != "completed"
+                || gate.is_some()
+                || time <= 0.
+                || time < last
+                || time > elapsed
+                || (manifest && receipt["action_id"] != id)
+            {
+                return Err(failure("RECEIPT", id));
+            }
+            *gate = Some((time * 1000. - 1e-7).ceil().max(1.) as u32);
+            last = time;
+        }
+        Ok(gates)
+    }
+
     pub(crate) fn snapshot(&self, status: &str, elapsed: f64, receipts: &[Value]) -> Value {
         // Factory time is integer milliseconds. Never backdate an accepted measurement.
         let tick = (elapsed * 1000.0 - 1e-7).ceil().max(1.0) as u32;
@@ -274,17 +334,14 @@ impl Transfer {
         } else {
             (elapsed * 1000.0 + 1e-7).floor() as u32
         };
-        let mut ends = BTreeMap::from([(self.job.clone(), accepted.then_some(tick))]);
-        if self.pipeline.is_some() || !self.parallel.is_empty() {
-            for id in self.ids() {
-                let finish = receipts
-                    .iter()
-                    .find(|r| r["job"] == id && r["status"] == "completed")
-                    .and_then(|r| r["time_s"].as_f64())
-                    .map(|time| (time * 1000. - 1e-7).ceil().max(1.) as u32);
-                ends.insert(id, finish);
+        let ends = if self.pipeline.is_some() || !self.parallel.is_empty() {
+            match self.receipt_gates(elapsed, receipts, false) {
+                Ok(ends) => ends,
+                Err(e) => return json!({"status":"reconciliation_required","error":e}),
             }
-        }
+        } else {
+            BTreeMap::from([(self.job.clone(), accepted.then_some(tick))])
+        };
         let mut state = match self.project_at(until, &ends) {
             Ok(s) => s,
             Err(e) => return json!({"status":"reconciliation_required","error":e}),

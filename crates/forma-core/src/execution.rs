@@ -52,13 +52,13 @@ struct Parameter {
     minimum: f64,
     maximum: f64,
 }
-#[derive(Clone, Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize, PartialEq)]
 struct Condition {
     observation: String,
     operator: String,
     value: f64,
 }
-#[derive(Clone, Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize, PartialEq)]
 struct Completion {
     source: String,
     positions: bool,
@@ -231,7 +231,7 @@ impl ContactControl {
 }
 
 /// Host-declared jaw groups and eligible scene bodies; no object is selected by a command.
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 pub struct BilateralContact {
     /// Two disjoint sets of physical jaw body names.
     pub jaw_groups: [Vec<String>; 2],
@@ -403,6 +403,7 @@ pub struct Execution {
     truck: Option<Box<truck::Dispatch>>,
     lanes: BTreeMap<String, Execution>,
     leg: Option<Leg>,
+    dock: Option<Box<transfer_contacts::Dock>>,
     factory: Option<crate::factory::Transfer>,
     clearances: Vec<(String, Clearance)>,
     recovery: Option<Value>,
@@ -829,6 +830,7 @@ impl Execution {
         };
         let mut clearances = Vec::new();
         let mut legs = BTreeMap::new();
+        let mut docks = BTreeMap::new();
         let factory = if task.get("factory").is_some() {
             let (binding, bodies) = crate::factory::Transfer::bind(task, package)?;
             let ids = binding.ids();
@@ -837,7 +839,12 @@ impl Execution {
                 return Err(fail("Expected one transfer action per parallel job"));
             }
             if let Some(contacts) = config.get("transfer_contacts") {
-                transfer_contacts::validate(contacts, &ids, &bodies, &actions, &initial)?;
+                docks = transfer_contacts::validate(contacts, &ids, &bodies, &actions, &initial)?;
+                if !docks.is_empty() && (!parallel || binding.pipeline.is_some()) {
+                    return Err(fail(
+                        "Dock evidence requires independent parallel transfers",
+                    ));
+                }
             }
             let mut owners = BTreeMap::new();
             for (index, body) in bodies.into_iter().enumerate() {
@@ -974,6 +981,7 @@ impl Execution {
             truck: None,
             lanes: BTreeMap::new(),
             leg: None,
+            dock: None,
             factory,
             clearances,
             recovery: None,
@@ -1016,6 +1024,7 @@ impl Execution {
                 for (id, action) in ids.into_iter().zip(&result.actions) {
                     let mut lane = template.clone();
                     lane.actions.push(action.clone());
+                    lane.dock = docks.remove(&id).map(Box::new);
                     lane.clearances
                         .retain(|(_, option)| option.job.as_ref() == Some(&id));
                     if let Some(leg) = legs.remove(&id) {
@@ -1049,6 +1058,7 @@ impl Execution {
             truck: None,
             lanes: self.lanes.clone(),
             leg: self.leg.clone(),
+            dock: self.dock.clone(),
             factory: self.factory.clone(),
             clearances: self.clearances.clone(),
             recovery: self.recovery.clone(),
@@ -1385,6 +1395,9 @@ impl Execution {
         self.starts = self.controls.clone();
         self.elapsed = 0.0;
         self.satisfied = None;
+        if let Some(dock) = &mut self.dock {
+            dock.reset_attempt();
+        }
         self.contact_candidate = None;
         self.closure_summary = None;
         self.release = None;
@@ -1660,6 +1673,11 @@ impl Execution {
                 let mut pair = [body, &option.obstacle];
                 pair.sort();
                 let key = format!("body_contact:{}", serde_json::to_string(&pair).ok()?);
+                if observed(f, "contact_pairs_complete") != Some(1.)
+                    || observed(f, "body_contact_pairs_complete") != Some(1.)
+                {
+                    return None;
+                }
                 let force = observed(f, &key)?;
                 let axis = self.axes.iter().find(|a| a.axis_id == option.axis)?;
                 let rate = action.rates.get(&option.axis).unwrap_or(&axis.max_rate);
@@ -1747,6 +1765,8 @@ impl Execution {
             let truck = self.truck.as_mut().unwrap();
             if truck.step(&self.feedback, &mut self.controls)? {
                 // The departure gate and the inventory commit must agree.
+                self.check_dock_receipts()?;
+                let truck = self.truck.as_mut().unwrap();
                 truck.commit(
                     self.factory.as_ref().unwrap(),
                     self.feedback.time_s,
@@ -1778,6 +1798,9 @@ impl Execution {
     }
 
     fn finish_lanes(&mut self, fractions: Map) -> Result<(), Error> {
+        // A slow or obstructed lane must not mask a load that left its bed.
+        // The truck takes over retention checks only after the handoff.
+        self.check_waiting_docks()?;
         let previous = self.current;
         for (job, fraction) in fractions {
             let lane = self.lanes.get_mut(&job).unwrap();
@@ -1787,18 +1810,23 @@ impl Execution {
                 lane.error = Some(error.to_string());
             }
             if lane.status == "completed" {
-                let mut receipt = lane.receipts[0].clone();
+                let receipt = &mut lane.receipts[0];
                 receipt["job"] = json!(job);
+                if let Some(dock) = &lane.dock {
+                    let binding = self.factory.as_ref().unwrap();
+                    dock.stamp(binding, &job, receipt, &self.feedback, lane.satisfied)?;
+                }
                 if let Some(leg) = &lane.leg {
                     receipt["leg"] = json!({"start_s":leg.started, "origin_mm":leg.origin,
                         "displacement_mm":leg.travel, "peak_contact_n":leg.peak,
                         "support_n":observed(&lane.feedback,&leg.support)});
                 }
-                self.receipts.push(receipt);
+                self.receipts.push(receipt.clone());
                 self.current += 1;
             }
         }
         if self.current != previous {
+            self.check_dock_receipts()?;
             self.admit_reserved()?;
         }
         if self.lanes.values().all(|l| l.status != "running") {
@@ -1918,7 +1946,12 @@ impl Execution {
             Some(leg) => leg.settled(&self.feedback)?,
             None => true,
         };
+        let dock_ready = self
+            .dock
+            .as_mut()
+            .is_none_or(|dock| dock.observe(&self.feedback));
         let matches = settled
+            && dock_ready
             && (if regulated {
                 regulated_match && self.release.is_none()
             } else {
@@ -2355,7 +2388,8 @@ impl Execution {
             self.record_fault(code, &error, Some(&feedback));
             return Err(error);
         }
-        if (feedback.time_s - self.feedback.time_s - self.timestep).abs() > 1e-7 {
+        let delta = feedback.time_s - self.feedback.time_s;
+        if delta <= 0. || (delta - self.timestep).abs() > 1e-7_f64.min(self.timestep * 0.01) {
             let error = fail("Physics clock did not advance exactly one step");
             self.record_fault("physics_clock", &error, Some(&feedback));
             return Err(error);
@@ -2496,6 +2530,12 @@ impl Execution {
             report["machines"][id] = json!({"status":status,"error":lane.error,"recovery":lane.recovery_report(status),"time_s":lane.feedback.time_s});
         }
         if let Some(binding) = &self.factory {
+            if let Err(error) = self.check_dock_receipts() {
+                report["status"] = json!("faulted");
+                report["error"] = json!(error.to_string());
+                report["factory"] = json!({"status":"reconciliation_required","error":error});
+                return report;
+            }
             report["factory"] = if let Some(truck) = &self.truck {
                 report["truck_dispatch"] = truck.report(&self.status, &self.feedback);
                 truck
@@ -2504,6 +2544,9 @@ impl Execution {
             } else {
                 binding.snapshot(&self.status, self.feedback.time_s, &self.receipts)
             };
+        }
+        if let Some(evidence) = self.dock_evidence(&report["factory"]) {
+            report["transfer_evidence"] = evidence;
         }
         if let Some(held) = self.grasp_hold_report() {
             report["grasp_hold"] = held.clone();

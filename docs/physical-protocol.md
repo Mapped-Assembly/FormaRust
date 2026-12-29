@@ -68,3 +68,73 @@ and wrong-entity evidence. A declared contact requirement must survive edits
 to the action package. Missing, weaker or substituted contact gates must fail
 before motion. No comparison here establishes continuous replenishment,
 physical truck loading or hardware accuracy.
+
+## Measuring the paired line
+
+This section describes the additional evidence for the same nine trials.
+The historical #123 comparison and the #127 controller, force thresholds
+and motion budgets above stay fixed. The ten dock receipts are the physical
+scope. Dispatch in this comparison remains a separate virtual operation.
+The [truck trials](../scripts/html/README.md#physical-truck-dispatch)
+exercise physical dispatch separately.
+
+### Evidence in the Rust runtime
+
+Each lane starts with its own stock reservation. Its pinned slide must
+produce positive payload contact during this attempt. The 30 mm carton
+must then separate from the face, remain supported and satisfy the pinned
+motion conditions for the full dwell. The face extends 8 mm beyond the
+pusher origin, so the center separation must exceed 23 mm on the stroke axis.
+Only a complete contact collection with known participants may omit a
+zero-force pair. A clearance command requires measured obstruction contact
+and a stalled slide. Retrying clears the previous push and dwell.
+
+The Rust executor freezes the accepted lane sample and links its receipt
+to the entity and the ledger's `mujoco/<run_sha256>/<job>` evidence.
+It checks that receipt against the lane before projecting inventory.
+Jobs may finish on the same step or at different times. A second receipt
+for a job, an unknown job, a changed reading or an earlier timestamp cannot
+satisfy the projection. Each accepted carton stays on its bed under
+observation while the remaining lanes run. Loss of support or clearance
+stops the line for reconciliation. Prior receipts remain historical facts.
+
+`transfer_evidence.jobs` maps each declared job to its entity, verdict,
+receipt index and gate tick. The physical counts are disjoint. A timed-out
+lane is failed, a cancelled pending lane is unresolved, and both retain
+their stock locks. The virtual count covers completed timed jobs separately.
+The report records the original attempt in `machines[job].recovery` and the
+successful attempt's forces, pose and clock in `receipts`.
+
+### Clock boundaries
+
+`forma.execution-benchmark.v1` records headless native work in seconds.
+
+| Field | Measurement |
+| --- | --- |
+| `simulated_s` | Final minus initial MuJoCo time, checked against steps × 0.002 s and the last feedback sample |
+| `wall_s` | Monotonic elapsed time for execution and controller updates, excluding setup, final snapshot, serialization and file I/O |
+| `mj_step_s`, `mj_forward_s` | Accumulated elapsed time inside integration and the post-step dynamics refresh |
+| `solver_s` | Sum of both MuJoCo calls, included in wall time. This includes collision and dynamics work beyond constraint iterations. |
+| `mj_step_iterations`, `mj_forward_iterations` | Constraint iterations summed across reported islands, sampled separately after each call |
+| `render_s` | Zero for this headless host |
+
+The legacy `wall_seconds` includes final report preparation. Neither wall
+clock influences a controller, a ledger tick or host parity. CI checks
+the clocks, positive solver work, complete iteration counters and report
+digest. Wall time varies with hardware and runner load. Each host uses one
+world per trial. The WASM check compares intermediate ledger prefixes and
+final decisions against native and repeats every invalid binding.
+
+The [reproduction commands](../scripts/html/README.md#headless-timing-and-wasm-parity)
+regenerate the table below. The reference workload was measured on
+[the #364 merge](https://github.com/Mapped-Assembly/FormaRust/commit/c3cb4a2e3abafa986e9434b61116e42fc3b0ef13)
+and repeated with the additional checks. Each paired row applies to both
+lane 2 and lane 9. The five rows cover nine runs.
+
+| Trial | Verified | Failed | Unresolved | Virtual dispatches | Steps per run | Simulated seconds |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Open | 10 | 0 | 0 | 10 | 891 | 1.782 |
+| Recovered | 10 | 0 | 0 | 10 | 2,388 | 4.776 |
+| Jammed | 9 | 1 | 0 | 9 | 3,502 | 7.004 |
+| Missed | 9 | 1 | 0 | 9 | 1,751 | 3.502 |
+| Cancelled | 9 | 0 | 1 | 9 | 1,200 | 2.400 |

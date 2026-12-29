@@ -255,24 +255,8 @@ impl Transfer {
     ) -> Result<Manifest, Error> {
         let tick = |secs: f64| (secs * 1000.0 - 1e-7).ceil() as u32;
         let now = tick(elapsed);
-        let mut gates: BTreeMap<_, _> = self.ids().into_iter().map(|id| (id, None)).collect();
-        let mut last_dock = 0;
-        for r in receipts {
-            let id = r["job"].as_str().ok_or_else(|| failure("RECEIPT", "job"))?;
-            let gate = gates.get_mut(id).ok_or_else(|| failure("RECEIPT", id))?;
-            let t = tick(r["time_s"].as_f64().ok_or_else(|| failure("TIME", id))?);
-            if r["status"] != "completed"
-                || r["action_id"] != id
-                || t == 0
-                || t < last_dock
-                || t > now
-                || gate.is_some()
-            {
-                return Err(failure("RECEIPT", id));
-            }
-            *gate = Some(t);
-            last_dock = t;
-        }
+        let gates = self.receipt_gates(elapsed, receipts, true)?;
+        let last_dock = gates.values().flatten().copied().max().unwrap_or_default();
         if !elapsed.is_finite()
             || elapsed < 0.
             || (!loads.is_empty() && receipts.len() != gates.len())

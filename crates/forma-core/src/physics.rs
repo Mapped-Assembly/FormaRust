@@ -163,6 +163,9 @@ pub fn bind(config: &Value, model: &Value) -> Result<Vec<Binding>, Error> {
     if actuators.len() != model["actuator_names"].as_array().map_or(0, Vec::len) {
         return Err(error("Every native actuator requires a binding"));
     }
+    if config.get("transfer_contacts").is_some() || config.get("truck_dispatch").is_some() {
+        truck::validate_docks(config, model, &result)?;
+    }
     if config.get("truck_dispatch").is_some() {
         truck::validate(config, model, &result)?;
     }
