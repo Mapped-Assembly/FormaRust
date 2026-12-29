@@ -1,10 +1,10 @@
 """Exercise automatic component acquisition and MCP from a fresh installed CLI."""
 from __future__ import annotations
+
 import argparse
 import hashlib
 import json
 import os
-from pathlib import Path
 import queue
 import socket
 import subprocess
@@ -12,6 +12,7 @@ import sys
 import tarfile
 import tempfile
 import threading
+from pathlib import Path
 from typing import Any
 from urllib.request import Request, urlopen
 
@@ -40,6 +41,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
     parser.add_argument("--reference-output", type=Path, help="Fresh Linux reference evidence directory")
+    parser.add_argument("--html-output", type=Path, help="Verify the installed HTML kits after shutdown")
     args = parser.parse_args()
     archive = args.archive.resolve()
     with tempfile.TemporaryDirectory() as directory:
@@ -60,11 +62,10 @@ def main() -> None:
             'url':archive.as_uri(),'sha256':archive_digest}))
         env={**os.environ,'PYTHONPATH':'','FORMA_COMPONENT_CACHE':str(root/'cache'),'PIP_NO_INDEX':'1'}
         workspace=root/'project with spaces'
-        base=[str(cli),'--workspace',str(workspace)]
         subprocess.run([str(python), '-I', '-m', 'pip', 'check'], check=True, cwd=root, env=env)
         bad=root/'bad.json'
         bad.write_text(json.dumps({**json.loads(manifest.read_text()),'sha256':'0'*64}))
-        rejected=subprocess.run([str(cli),'install','--workspace',str(root/'bad-project'),'--manifest',bad.as_uri()],cwd=root,env=env,capture_output=True,text=True,timeout=240)
+        rejected=subprocess.run([str(cli),'install','--workspace',str(root/'bad-project'),'--manifest',bad.as_uri()],cwd=root,env=env,capture_output=True,text=True,check=False,timeout=240)
         assert rejected.returncode and 'checksum mismatch' in rejected.stderr,rejected
         assert not (root/'bad-project/.forma/components.json').exists()
         subprocess.run([str(cli),'install','--workspace',str(workspace),'--manifest',manifest.as_uri()],cwd=root,env=env,check=True,timeout=240)
@@ -72,7 +73,7 @@ def main() -> None:
         config=json.loads(subprocess.check_output([str(cli),'agent-config','--workspace',str(workspace)],cwd=root,env=env,text=True))
         occupied=socket.socket();occupied.bind(('127.0.0.1',0));occupied.listen()
         occupied_port=occupied.getsockname()[1]
-        failed=subprocess.run([str(cli),'start','--workspace',str(workspace),'--port',str(occupied_port),'--no-browser'],cwd=root,env=env,capture_output=True,text=True,timeout=60)
+        failed=subprocess.run([str(cli),'start','--workspace',str(workspace),'--port',str(occupied_port),'--no-browser'],cwd=root,env=env,capture_output=True,text=True,check=False,timeout=60)
         assert failed.returncode and 'ready' not in failed.stdout,failed
         assert occupied.getsockname()[1]==occupied_port
         service=subprocess.Popen([str(cli),'start','--workspace',str(workspace),'--no-browser'],cwd=root,env=env,stdout=subprocess.PIPE,text=True)
@@ -117,7 +118,7 @@ def main() -> None:
                 trial = bundle / 'agent/fixture'
                 assert (bundle / 'agent/evaluate.py').is_file()
                 probe = subprocess.run([str(bundle / ('bin/live_reasoning'+suffix)), '--session'],
-                    cwd=root, env=env, capture_output=True, text=True, timeout=20)
+                    cwd=root, env=env, capture_output=True, text=True, check=False, timeout=20)
                 assert 'usage: live_reasoning' in probe.stderr, probe.stderr
                 feedback = subprocess.run([str(bundle / ('bin/forma-service'+suffix)), 'interactive',
                     str(trial/'machine-package.json'), str(trial/'observation.json')], cwd=root,
@@ -160,6 +161,12 @@ def main() -> None:
             with socket.create_connection(('127.0.0.1',occupied_port),timeout=2):
                 pass
             occupied.close()
+        if args.html_output:
+            subprocess.run(
+                [sys.executable, scripts / "portability/verify_release_html.py",
+                 bundle, args.html_output.resolve()],
+                cwd=root, env=env, check=True, timeout=1500,
+            )
         if args.reference_output:
             # Keep the installation, but take the dashboard, service and MCP offline first.
             subprocess.run(

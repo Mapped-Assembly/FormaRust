@@ -1,16 +1,19 @@
 """Check a scripted sequence of eight independent physical dock handoffs."""
 
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from time import perf_counter
 
 from instance_motion import Json
 from live_checkpoint import cursor, fresh_studio, native, open_archive
 from live_inventory import batch
 from playwright.sync_api import Browser, Page, expect, sync_playwright
 from transfer_recovery import reconcile
+from verify_live_html import installed
 from yard_visit import DOCK, SLOTS, handoff
 
 
@@ -25,7 +28,9 @@ def references(root: Path) -> list[Json]:
         native("move", folder, "west", goal, 0, seed)
         spec = json.loads((folder / "configuration.json").read_bytes())["live_transfer"]
         end = root / f"end{i}.zip"
+        start = perf_counter()
         native("resume", seed, 5000, end)
+        resume_s = perf_counter() - start
         state = cursor(end)
         tick = state["tick"]
         final = root / f"final{i}.zip"
@@ -42,6 +47,7 @@ def references(root: Path) -> list[Json]:
         pos = state["integration"]
         row = {
             "lot": spec["lot"],
+            "native_resume_s": resume_s,
             "tick": tick,
             "status": state["moves"][-1]["status"],
             "drive_mm": pos[1] * 1000,
@@ -58,17 +64,37 @@ def references(root: Path) -> list[Json]:
     return results
 
 
-def export(root: Path, kit: Path, html: Path) -> None:
-    """Compile the ordered handoffs with the blocked first trial as a variant."""
-    native(
-        "html",
-        root / "0.zip",
-        kit,
-        html,
-        root / "8.zip",
-        "--sequence",
-        *(root / f"{i}.zip" for i in range(1, 8)),
+def export(root: Path, kit: Path, html: Path) -> Json:
+    """Compare two clean installs and invalidate evidence for a changed tail."""
+    # The obstruction is the alternative to the first leg. All eight nominal
+    # legs, including the last outbound pallet, must be bound to the reference.
+    seeds = [root / f"{i}.zip" for i in (0, 8, *range(1, 8))]
+    data, manifest = installed(root / "a", kit, seeds)
+    assert manifest["sequence"] and len(manifest["worlds"]) == 9
+    assert (data, manifest) == installed(root / "b", kit, seeds, prior=manifest)
+
+    altered = root / "changed"
+    goal = handoff(altered, 7, drive_kp=320000)
+    seed = root / "changed.zip"
+    native("move", altered, "west", goal, 0, seed)
+    other, changed = installed(root / "c", kit, [*seeds[:-1], seed], prior=manifest)
+    assert data != other
+    assert changed["worlds"][:-1] == manifest["worlds"][:-1]
+    final = changed["worlds"][-1]
+    assert final["files"]["model.xml"] != manifest["worlds"][-1]["files"]["model.xml"]
+    assert final["source_sha256"] != manifest["worlds"][-1]["source_sha256"]
+    html.write_bytes(data)
+    html.with_suffix(".manifest.json").write_text(
+        json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
     )
+    return {
+        "bytes": len(data),
+        "sha256": hashlib.sha256(data).hexdigest(),
+        "identical_installed_builds": True,
+        "changed_last_drive_sha256": hashlib.sha256(other).hexdigest(),
+        "stale_manifest_rejected": True,
+        "modes": manifest["modes"],
+    }
 
 
 def inspect(page: Page) -> Json:
@@ -143,9 +169,15 @@ def exercise(browser: Browser, html: Path, root: Path, control: list[Json]) -> J
     page.add_init_script("""window.sent=0;
     const send=Worker.prototype.postMessage;
     Worker.prototype.postMessage=function(...args){window.sent++;return send.apply(this,args)};""")
+    page.on("websocket", lambda ws: errors.append(ws.url))
+    started = perf_counter()
     page.goto(html.as_uri())
+    expect(page.locator("#agent")).to_be_enabled(timeout=30000)
+    startup_s = perf_counter() - started
+    started = perf_counter()
     page.click("#agent")
     expect(page.locator("#cancel")).to_be_hidden(timeout=180000)
+    visit_s = perf_counter() - started
     evidence = inspect(page)
     runs = evidence["trials"]
     assert len(runs) == 8, page.locator("#notice").inner_text()
@@ -203,6 +235,9 @@ def exercise(browser: Browser, html: Path, root: Path, control: list[Json]) -> J
     page.close()
     assert not errors, errors
     return {
+        "startup_s": startup_s,
+        "native_resume_s": [row["native_resume_s"] for row in control],
+        "browser_visit_s": visit_s,
         "trials": runs,
         "blocked": blocked,
         "cancelled": stopped,
@@ -255,12 +290,13 @@ def main() -> None:
         root = Path(tmp)
         control = references(root)
         html = out / "dock.html"
-        export(root, args.kit, html)
+        build = export(root, args.kit, html)
         browser = pw.chromium.launch(
             executable_path=os.getenv("CHROME_PATH"),
             args=["--enable-unsafe-swiftshader", "--use-angle=swiftshader"],
         )
         result = exercise(browser, html, root, control)
+        result["build"] = build
         studio_export(browser, args.studio.resolve(), root, out)
         browser.close()
         result["studio_return_tick"] = 2

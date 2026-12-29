@@ -106,8 +106,8 @@ def yard(obstructed: bool) -> Json:
     return cell
 
 
-def rotary(wide: bool) -> Json:
-    """A pair of independently hinged station arms with fixed tool nests."""
+def rotary(wide: bool, *, stop: bool | None = None) -> Json:
+    """Build two independent hinges and optionally park or engage a fixed stop."""
     cell = fixture("hinge", ("pivot-a", "pivot-b"), 0)
     root = ET.fromstring(cell["model.xml"])
     world = root.find("worldbody")
@@ -140,13 +140,44 @@ def rotary(wide: bool) -> Json:
                 (0.015, 0.004, 0.016),
                 MINT,
             )
+    if stop is not None:
+        # Only the post's Y coordinate changes between these two trials.
+        # A smooth roller resists the normal load without tangential friction.
+        sweep = world.find("body[@name='link-pivot-a']/geom")
+        sweep.set("name", "arm")
+        sweep.set("solref", ".008 1.5")
+        sweep.set("condim", "1")
+        post = ET.SubElement(
+            world,
+            "body",
+            name="rotary-stop",
+            pos=f"-.15 {0.081 if stop else 0.155} 0",
+        )
+        ET.SubElement(
+            post,
+            "geom",
+            name="stop",
+            type="cylinder",
+            size=".008 .03",
+            condim="1",
+            solref=".008 1.5",
+            rgba=RED,
+        )
+        cell["observation.json"]["scope"]["geoms"] = ["arm", "stop"]
     cell["model.xml"] = ET.tostring(root, encoding="unicode")
     return cell
 
 
 def write_cell(folder: Path, kind: str, variant: bool = False) -> None:
     """Pin the model, physical body locations and logical revision together."""
-    cell = yard(variant) if kind == "yard" else rotary(variant)
+    if kind == "yard":
+        cell = yard(variant)
+    elif kind == "rotary":
+        cell = rotary(variant)
+    elif kind == "rotary-blocked":
+        cell = rotary(False, stop=variant)
+    else:
+        raise ValueError(f"Unknown HTML workcell {kind}")
     config = cell["configuration.json"]
     scene = cell["observation.json"]["scene"]
     controls = config["instance_controls"]

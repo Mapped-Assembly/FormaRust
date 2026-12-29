@@ -116,7 +116,7 @@ pub fn live_manifest(
 /// Describe a data-only interactive checkpoint for the standalone live viewer.
 /// The host must verify native solver replay before publication.
 pub fn checkpoint_manifest(bytes: &[u8]) -> Result<Value, Error> {
-    let (files, cursor) = crate::execution::live::Cursor::read(bytes)?;
+    let (files, cursor) = crate::execution::live::Cursor::read_html(bytes)?;
     let invalid = |path: &str| {
         Error::new(
             "HTML_INPUT",
@@ -222,6 +222,8 @@ pub fn embedded_kit(
     kit: &BTreeMap<String, Vec<u8>>,
     schema: &str,
 ) -> Result<String, String> {
+    crate::execution::live::check_html_metadata(runtime.to_string().as_bytes())
+        .map_err(|e| e.to_string())?;
     if runtime["schema"] != schema
         || runtime["mujoco"] != "4.1.0"
         || runtime["version"] != env!("CARGO_PKG_VERSION")

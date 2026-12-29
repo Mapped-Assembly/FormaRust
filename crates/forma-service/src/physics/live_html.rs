@@ -1,7 +1,9 @@
 //! Bind the trusted, prebuilt browser runtime to verified simulation data.
 mod delivery;
+mod preflight;
 use super::live::{publish, read, validated_world};
 use forma_core::html::{export_live_html, export_replay_html, MAX_RECORDING};
+pub(super) use preflight::visible_geoms;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, error::Error, path::Path};
@@ -29,8 +31,17 @@ pub(super) fn export(args: &[String]) -> Result<(), Box<dyn Error>> {
         println!("{manifest}");
         return Ok(());
     }
+    // A prior manifest is a precondition, never a source of live state.
+    // Compare the entire ordered world list, including non-initial handoffs.
+    let (expected, args) = match args {
+        [flag, path, tail @ ..] if flag == "--expect-manifest" => {
+            let bytes = read(Path::new(path), 8 * 1024 * 1024)?;
+            (Some(serde_json::from_slice::<Value>(&bytes)?), tail)
+        }
+        _ => (None, args),
+    };
     let [source, kit, destination, variants @ ..] = args else {
-        return Err("Usage: forma-service live html SAVE KIT OUTPUT.html [VARIANT_SAVE [--sequence NEXT ...]]".into());
+        return Err("Usage: forma-service live html [--expect-manifest PREVIOUS.json] SAVE KIT OUTPUT.html [VARIANT_SAVE [--sequence NEXT ...]]".into());
     };
     let sequence = variants.get(1).is_some_and(|v| v == "--sequence");
     if variants.len() > 33 || (!sequence && variants.len() > 1) || !destination.ends_with(".html") {
@@ -50,6 +61,9 @@ pub(super) fn export(args: &[String]) -> Result<(), Box<dyn Error>> {
         }
     }
     let (html, manifest) = export_live_html(&runtime, &assets, &inputs, sequence)?;
+    if expected.as_ref().is_some_and(|prior| prior != &manifest) {
+        return Err("--expect-manifest: stale evidence for these inputs or runtime. Rebuild and verify the reference before reusing it.".into());
+    }
     publish(Path::new(destination), html.as_bytes())?;
     println!("{manifest}");
     Ok(())

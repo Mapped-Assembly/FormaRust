@@ -11,6 +11,19 @@ on:
       - 'tests/test_native_authoring.py'
       - 'fixtures/cad175/cases.json'
       - 'scripts/package_demo.py'
+      - 'scripts/build-browser.sh'
+      - 'scripts/portability/**'
+      - 'scripts/html/verify_delivery_branches.py'
+      - 'scripts/html/delivery_branch_fixture.py'
+      - 'bindings/browser/**'
+      - 'bindings/studio/**'
+      - 'crates/forma-core/src/html.rs'
+      - 'crates/forma-core/src/live_viewer.html'
+      - 'crates/forma-core/src/execution/live*.rs'
+      - 'crates/forma-core/src/execution/live/**'
+      - 'crates/forma-service/src/physics/live*.rs'
+      - 'crates/forma-service/src/physics/live_html/**'
+      - 'crates/forma-wasm/src/live.rs'
       - 'scripts/stage_release.py'
       - 'Cargo.toml'
       - 'scripts/workspace-step.js'
@@ -106,8 +119,22 @@ jobs:
         with:
           name: standalone-${{ matrix.platform }}
           path: dist
-      - name: Verify offline install, plate publication, simulation and MCP
-        run: python scripts/installed-distribution-test.py dist/forma-workspace-${{ matrix.platform }}.tar.gz
+      - name: Install the offline HTML test driver
+        if: runner.os == 'Linux'
+        run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: Verify offline install, plate publication, simulation, MCP and HTML kits
+        run: python scripts/installed-distribution-test.py dist/forma-workspace-${{ matrix.platform }}.tar.gz --html-output dist/html
+      - name: Summarize native and offline WASM measurements
+        if: runner.os == 'Linux'
+        run: cat dist/html/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: offline-html-${{ matrix.platform }}
+          path: dist/html/
+          if-no-files-found: error
+          retention-days: 14
       - uses: actions/upload-artifact@v4
         with:
           name: asset-slide-${{ matrix.platform }}
