@@ -41,22 +41,23 @@ pub struct Surface {
     pub raw: Vec<Tri>,
 }
 impl Surface {
-    pub fn world(&self, frames: &[Frame; 17], tri: Tri) -> Tri {
+    pub fn bone_local(&self, tri: Tri) -> Tri {
         let m = self.local;
         tri.map(|[x, y, z]| {
-            frames[self.unit].point(std::array::from_fn(|i| {
-                m[i] * x + m[4 + i] * y + m[8 + i] * z + m[12 + i]
-            }))
+            std::array::from_fn(|i| m[i] * x + m[4 + i] * y + m[8 + i] * z + m[12 + i])
         })
+    }
+    pub fn world(&self, frames: &[Frame; 17], tri: Tri) -> Tri {
+        self.bone_local(tri).map(|p| frames[self.unit].point(p))
     }
 }
 
 #[derive(Default)]
 pub struct Skin {
-    points: Vec<V>,
-    bones: Vec<u8>,
-    weights: Vec<f64>,
-    faces: Vec<[usize; 3]>,
+    pub points: Vec<V>,
+    pub bones: Vec<u8>,
+    pub weights: Vec<f64>,
+    pub faces: Vec<[usize; 3]>,
 }
 #[derive(Deserialize)]
 pub struct Rig {
@@ -66,7 +67,7 @@ pub struct Rig {
     pub surfaces: Vec<Surface>,
     pub decals: Vec<serde_json::Value>,
     #[serde(skip)]
-    skin: Skin,
+    pub skin: Skin,
 }
 impl Rig {
     pub fn vertex(&self, frames: &[Frame; 17], i: usize) -> V {
@@ -80,6 +81,19 @@ impl Rig {
             }
         }
         v
+    }
+    pub fn arm_skin(&self) -> impl Iterator<Item = (usize, [usize; 3])> + '_ {
+        let skin = &self.skin;
+        skin.faces
+            .iter()
+            .copied()
+            .enumerate()
+            .filter(|(_, indices)| {
+                indices.iter().any(|&v| {
+                    (4 * v..4 * v + 4)
+                        .any(|k| skin.weights[k] > 0. && ARMS.contains(&(skin.bones[k] as usize)))
+                })
+            })
     }
     pub fn mesh(&self, frames: &[Frame; 17]) -> [Vec<Face>; 18] {
         let mut groups: [Vec<Face>; 18] = std::array::from_fn(|_| Vec::new());
@@ -99,13 +113,8 @@ impl Rig {
         let vertices: Vec<_> = (0..skin.points.len())
             .map(|i| self.vertex(frames, i))
             .collect();
-        for (i, indices) in skin.faces.iter().enumerate() {
-            if indices.iter().any(|&v| {
-                (4 * v..4 * v + 4)
-                    .any(|k| skin.weights[k] > 0. && ARMS.contains(&(skin.bones[k] as usize)))
-            }) {
-                groups[17].push(Face::new([17, 0, i], indices.map(|v| vertices[v])));
-            }
+        for (i, indices) in self.arm_skin() {
+            groups[17].push(Face::new([17, 0, i], indices.map(|v| vertices[v])));
         }
         for id in TORSO {
             order(&mut groups[id]);

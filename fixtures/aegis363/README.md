@@ -3,8 +3,8 @@
 [FormaRust #363](https://github.com/Mapped-Assembly/FormaRust/issues/363) starts
 with a negative regression. A passing test means the checker found the original
 interference. Both pilots fail at rest. Each later sample starts from the bind
-data and remains diagnostic. No pose is committed. Keep these inputs intact
-when adding a corrected fit.
+data and remains diagnostic. No pose is committed. The [corrected locked fit](GAIT.md) uses these same
+inputs for a separate two-pilot continuous gait test and offline replay.
 
 ## Run from the repository root
 

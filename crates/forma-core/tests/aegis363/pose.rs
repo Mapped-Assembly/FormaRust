@@ -215,9 +215,8 @@ pub fn pose(j: &[V; 17], pilot: usize, gait: &str, phase: f64) -> [Frame; 17] {
     frames
 }
 
-/// Pin source world-matrix measurements over two cycles at 45 Hz. This checks
-/// command motion alone, without accepting any of the resulting poses.
-pub fn check_motion_targets(j: &[V; 17], pilot: usize) {
+/// Score actual commands or verified samples using the same frozen M0 pins.
+pub fn check_cycle(j: &[V; 17], pilot: usize, gait: &str, frames: &[[Frame; 17]]) {
     // Min/max wrist Z relative to its own shoulder, in dm. Per gait, +X then -X.
     let target = [
         [
@@ -230,36 +229,103 @@ pub fn check_motion_targets(j: &[V; 17], pilot: usize) {
         ],
     ][pilot];
     let near = |a: f64, b: f64| assert!((a - b).abs() < 1e-8, "pilot {pilot}: {a} vs {b}");
-    for (gait, period, flexion, expected) in [
-        ("walk", 1.16, 0.535043075, target[0]),
-        ("run", 0.74, 1.591591746, target[1]),
-    ] {
-        let ticks = 45.0_f64 * period;
-        let mut range = [[f64::INFINITY, f64::NEG_INFINITY]; 2];
-        for i in 0..(2. * ticks).ceil() as usize {
-            let phase = (i as f64 / ticks).fract();
-            let frames = pose(j, pilot, gait, phase);
-            let other = pose(j, pilot, gait, (phase + 0.5).fract());
-            for (side, limits) in range.iter_mut().enumerate() {
-                let k = 8 + 6 * side;
-                let [a, b, c] = [k, k + 1, k + 2].map(|x| frames[x].origin);
-                near(dot(unit(sub(b, a)), unit(sub(c, b))).acos(), flexion);
-                let z = c[2] - a[2];
-                let opposite = 14 - 6 * side;
-                near(z, other[opposite + 2].origin[2] - other[opposite].origin[2]);
-                limits[0] = limits[0].min(z);
-                limits[1] = limits[1].max(z);
-            }
-        }
-        for (actual, goal) in range.into_iter().flatten().zip(expected) {
-            near(actual, goal);
+    let (period, flexion, expected) = match gait {
+        "walk" => (1.16, 0.535043075, target[0]),
+        "run" => (0.74, 1.591591746, target[1]),
+        _ => panic!("unknown gait"),
+    };
+    let ticks = 45.0_f64 * period;
+    assert_eq!(frames.len(), (2. * ticks).ceil() as usize);
+    let mut range = [[f64::INFINITY, f64::NEG_INFINITY]; 2];
+    for (i, frames) in frames.iter().enumerate() {
+        let phase = (i as f64 / ticks).fract();
+        let other = pose(j, pilot, gait, (phase + 0.5).fract());
+        for (side, limits) in range.iter_mut().enumerate() {
+            let k = 8 + 6 * side;
+            let [a, b, c] = [k, k + 1, k + 2].map(|x| frames[x].origin);
+            near(dot(unit(sub(b, a)), unit(sub(c, b))).acos(), flexion);
+            let z = c[2] - a[2];
+            let opposite = 14 - 6 * side;
+            near(z, other[opposite + 2].origin[2] - other[opposite].origin[2]);
+            limits[0] = limits[0].min(z);
+            limits[1] = limits[1].max(z);
         }
     }
-    let pelvis = |gait, phase| pose(j, pilot, gait, phase)[0].origin[1];
-    let stand = pelvis("stand", 0.08);
-    near(
-        stand - pelvis("squat", 0.5),
-        [4.58364088, 4.0618881628][pilot],
+    for (actual, goal) in range.into_iter().flatten().zip(expected) {
+        near(actual, goal);
+    }
+}
+
+pub fn check_squat(pilot: usize, stand: &[Frame; 17], bottom: &[Frame; 17], end: &[Frame; 17]) {
+    let drop = stand[0].origin[1] - bottom[0].origin[1];
+    assert!((drop - [4.58364088, 4.0618881628][pilot]).abs() < 1e-8);
+    for (a, b) in stand.iter().zip(end) {
+        assert!(norm(sub(a.origin, b.origin)) < 1e-8);
+        assert!(a
+            .rotation_xyzw()
+            .iter()
+            .zip(b.rotation_xyzw())
+            .all(|(x, y)| (x - y).abs() < 1e-8));
+    }
+}
+
+pub fn check_motion_targets(j: &[V; 17], pilot: usize) {
+    for (gait, period) in [("walk", 1.16), ("run", 0.74)] {
+        let ticks = 45.0_f64 * period;
+        let frames: Vec<_> = (0..(2. * ticks).ceil() as usize)
+            .map(|i| pose(j, pilot, gait, (i as f64 / ticks).fract()))
+            .collect();
+        check_cycle(j, pilot, gait, &frames);
+    }
+    check_squat(
+        pilot,
+        &pose(j, pilot, "stand", 0.08),
+        &pose(j, pilot, "squat", 0.5),
+        &pose(j, pilot, "squat", 0.),
     );
-    near(stand, pelvis("squat", 0.));
+}
+
+impl Frame {
+    pub fn rotation_xyzw(self) -> [f64; 4] {
+        let Rotation([x, y, z], w) = self.rotation;
+        [x, y, z, w]
+    }
+
+    /// World angle of the shortest arc. Round the dot product down for the bound.
+    pub fn angle_bound(self, other: Self) -> f64 {
+        let a = self.rotation;
+        let b = other.rotation;
+        2. * ((dot(a.0, b.0) + a.1 * b.1).abs() - 1e-12)
+            .clamp(0., 1.)
+            .acos()
+    }
+}
+
+impl Rotation {
+    fn slerp(self, other: Self, t: f64) -> Self {
+        let d = dot(self.0, other.0) + self.1 * other.1;
+        let angle = d.abs().min(1.).acos();
+        // For very small angles use the continuous limit of sin(x)/x.
+        let sinc = |x: f64| if x.abs() < 1e-8 { 1. } else { x.sin() / x };
+        let weight = |v: f64| v * sinc(v * angle) / sinc(angle);
+        let (a, b) = (weight(1. - t), weight(t) * if d < 0. { -1. } else { 1. });
+        let v = add(mul(self.0, a), mul(other.0, b));
+        let w = self.1 * a + other.1 * b;
+        let length = (dot(v, v) + w * w).sqrt();
+        Self(mul(v, length.recip()), w / length)
+    }
+}
+
+/// Interpolate absolute rotations, then rebuild the chain at its bind lengths.
+pub fn interpolate(j: &[V; 17], a: &[Frame; 17], b: &[Frame; 17], t: f64) -> [Frame; 17] {
+    let mut out = *a;
+    out[0].origin = add(mul(a[0].origin, 1. - t), mul(b[0].origin, t));
+    for k in 0..17 {
+        out[k].rotation = a[k].rotation.slerp(b[k].rotation, t);
+        if k > 0 {
+            let p = PARENTS[k] as usize;
+            out[k].origin = out[p].point(sub(j[k], j[p]));
+        }
+    }
+    out
 }

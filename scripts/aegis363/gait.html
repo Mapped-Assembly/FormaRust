@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Aegis 11 · Corrected gait | FormaRust</title>
+<style>
+:root {
+  color-scheme:dark;
+  --bg:#0b1016; --panel:#101821; --edge:#283441; --fg:#edf4fc; --muted:#a1b2c4;
+  --mint:#7ce1be; --cold:#67d7f4; --warm:#ffb86a; --mono:ui-monospace,Consolas,monospace;
+}
+* { box-sizing:border-box }
+body { margin:0; background:var(--bg); color:var(--fg); font:14px/1.45 system-ui,sans-serif }
+header, .row, .group, .playback, .legend { display:flex; align-items:center; gap:10px }
+header, .row { justify-content:space-between }
+header { padding:14px 3%; border-bottom:1px solid var(--edge) }
+header b { font-size:18px; letter-spacing:-.6px }
+header span { color:var(--muted); border-left:1px solid var(--edge); padding-left:15px; margin-left:6px }
+button,select {
+  font:600 13px system-ui,sans-serif; color:inherit; border:1px solid #344453;
+  background:#182431; padding:8px 12px; border-radius:7px; cursor:pointer; touch-action:manipulation;
+}
+button:hover,select:hover { background:#293847 }
+button[aria-pressed=true] { color:var(--cold); border-color:#40819b; background:#163442 }
+:focus-visible { outline:2px solid var(--cold); outline-offset:2px }
+main { display:grid; grid-template-columns:minmax(0,1fr) 320px; min-height:calc(100dvh - 57px) }
+article { display:flex; flex-direction:column }
+#stage {
+  position:relative; isolation:isolate; flex:1; min-height:460px;
+  background:radial-gradient(ellipse at 50% 43%,#233548 0,#121e2b 44%,var(--bg) 90%);
+}
+#stage canvas { position:absolute; width:100%; height:100%; inset:0; cursor:grab; touch-action:none }
+#stage canvas:active { cursor:grabbing }
+.title { position:absolute; top:22px; left:3.6%; pointer-events:none; text-shadow:0 2px 5px #000 }
+#camera { position:absolute; bottom:16px; right:3.6%; gap:4px }
+#camera button { background:#14202bef; padding:7px 10px; font-size:12px }
+#camera button:hover { background:#293847 }
+.legend { position:absolute; bottom:24px; left:3.6%; pointer-events:none; gap:15px }
+h1,h2,p { margin:0 }
+h1 { font-size:clamp(21px,2.8vw,32px); font-weight:580; letter-spacing:-.04em }
+h2 { font-size:16px; font-weight:600; letter-spacing:-.02em }
+small,.mono,output { font:12px var(--mono); color:var(--muted); font-variant-numeric:tabular-nums }
+small { font-size:11px; text-transform:uppercase; letter-spacing:.08em }
+.cold { color:var(--cold) }
+.warm { color:var(--warm) }
+.mint { color:var(--mint) }
+p { color:var(--muted); font-size:13px }
+aside { background:var(--panel); border-left:1px solid var(--edge) }
+section { padding:20px 22px; border-bottom:1px solid var(--edge); display:grid; gap:13px }
+section:last-child { border:0 }
+#pilots button { flex:1; padding:10px }
+#bound { font-size:31px; font-weight:580; letter-spacing:-.04em; line-height:1.15 }
+#motion { width:100%; height:88px; border-block:1px solid var(--edge) }
+#motion+div { margin-top:-6px }
+#arms { width:100% }
+footer { display:grid; gap:14px; background:var(--panel); padding:16px 3.6% 20px; border-top:1px solid var(--edge) }
+#stages { display:flex; gap:5px }
+#stages button { flex:1; padding:8px 0; font-size:12px }
+#play { color:#092634; background:var(--cold); border-color:transparent; width:76px }
+#scrub { flex:1; width:50px; cursor:pointer; accent-color:var(--cold); margin:0 }
+#time { white-space:nowrap }
+@media(max-width:960px) {
+  main { grid-template-columns:minmax(0,1fr) 275px }
+  section { padding:17px 15px }
+  .legend { display:none }
+}
+@media(min-width:761px) and (max-height:920px) {
+  section { padding:14px 18px; gap:10px }
+  #motion { height:72px }
+  #stage { min-height:400px }
+  p { font-size:12px }
+  footer { padding:13px 3.6%; gap:10px }
+}
+@media(min-width:761px) and (max-height:780px) {
+  section { padding:10px 16px; gap:7px }
+  #motion { height:58px }
+  #bound { font-size:26px }
+  header { padding-block:10px }
+  main { min-height:calc(100dvh - 49px) }
+}
+@media(max-width:760px) {
+  main { display:block }
+  header { padding:10px 4% }
+  header span { display:none }
+  #stage { flex:none; height:calc(100svh - 226px); min-height:390px; max-height:700px }
+  .title { top:12px }
+  aside { border:0; display:grid; grid-template-columns:1fr 1fr }
+  section:first-child { grid-column:1/-1; order:-1; padding:10px 4% }
+  section:first-child h2 { display:none }
+  section:last-child { grid-column:1/-1 }
+  section { gap:9px }
+  #camera { bottom:10px }
+  footer { padding:11px 4%; gap:8px }
+  .playback { gap:7px }
+  #play { width:55px; padding:8px 0 }
+  select { padding:8px 4px }
+  #time { font-size:11px }
+}
+@media(max-width:560px) {
+  aside { display:block }
+  section { padding:16px 4% }
+  #stages button { font-size:11px }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="group">
+    <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true">
+      <path d="M2 8 14 1 26 8 14 15Z M2 11 12 17 12 27 2 21Z" fill="#67d7f4"/>
+      <path d="M16 17 26 11 26 21 16 27Z" fill="#eef4ff"/>
+    </svg>
+    <b>FormaRust</b><span>Motion verification · #363</span>
+  </div>
+  <small>Native replay · 45 Hz</small>
+</header>
+<main>
+<article>
+  <div id="stage">
+    <canvas id="pad" aria-hidden="true"></canvas>
+    <canvas id="scene" aria-label="Installed armor in 3D. Drag to rotate and scroll to zoom."></canvas>
+    <div class="title">
+      <small id="identity" class="cold"></small>
+      <h1 id="command"></h1>
+      <output id="sample"></output>
+    </div>
+    <div class="legend mono"><span class="cold">■ Arms</span><span class="warm">■ Torso</span></div>
+    <div class="group" id="camera" aria-label="Camera">
+      <button>Front</button><button>Side</button><button>Rear</button>
+      <button aria-label="Zoom out">−</button><button aria-label="Zoom in">+</button>
+      <button>Reset</button>
+    </div>
+  </div>
+  <footer>
+    <div class="playback">
+      <button id="play">Play</button>
+      <input id="scrub" aria-label="Recorded pose" type="range" min="0" value="0" step="1">
+      <output id="time"></output>
+      <select id="rate" aria-label="Playback speed">
+        <option value=".25">¼×</option><option value=".5">½×</option><option value="1" selected>1×</option>
+      </select>
+    </div>
+    <nav id="stages" aria-label="Jump to motion">
+      <button>Stand</button><button>Walk</button><button>Sprint</button>
+      <button>Stop</button><button>Squat</button><button>Finish</button>
+    </nav>
+  </footer>
+</article>
+<aside>
+  <section>
+    <h2>Corrected fit</h2>
+    <div id="pilots" class="group"><button>Pilot 01</button><button>Pilot 02</button></div>
+  </section>
+  <section>
+    <div class="row"><h2>Arm to torso</h2><small class="mint">✓ Verified</small></div>
+    <div>
+      <small id="gapLabel">Sequence gap lower bound</small>
+      <div class="mint" id="bound"></div>
+    </div>
+    <div class="row"><span>Required clearance</span><output>2 mm</output></div>
+    <div class="row"><span>Full sequence bound</span><output id="overall"></output></div>
+    <div class="row"><span>Protected pairs</span><output>21</output></div>
+    <div class="row"><span>Verified intervals</span><output id="intervals"></output></div>
+    <p>Both armored arms and all 9,892 arm-influenced skin triangles checked against the chest, collar and spine.</p>
+  </section>
+  <section>
+    <h2>Wrist reach</h2>
+    <p>Forward from each shoulder · mm</p>
+    <canvas id="motion" aria-label="Forward wrist displacement through the entire sequence"></canvas>
+    <div class="row"><output id="plus" class="cold"></output><output id="minus" class="warm"></output></div>
+    <div class="row"><span>Pelvis drop</span><output id="drop"></output></div>
+  </section>
+  <section>
+    <button id="arms" aria-pressed="true">Arm skin overlay</button>
+    <p>Read-only Rust replay. The slate torso liner is visual only. Hiding arm skin leaves the checks unchanged. Drag to orbit and scroll to zoom.</p>
+  </section>
+</aside>
+</main>
+<script id="gait" type="application/json">__GAIT_JSON__</script>
+<script>__GAIT_JS__</script>
+</body>
+</html>

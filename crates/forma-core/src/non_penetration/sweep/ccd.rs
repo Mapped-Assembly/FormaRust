@@ -3,9 +3,9 @@
 //! interval. Unproven intervals are split in time order, never skipped.
 use super::{
     motion::{sub, Body, Point, GUARD},
-    Rule, Stats, Witness,
+    ShellRule, Stats, Witness,
 };
-use crate::non_penetration::{proximity, solid, two_sum, PairOrder, Triangle};
+use crate::non_penetration::{proximity, solid, two_sum, Contact, PairOrder, Triangle};
 
 type Candidate = (usize, usize);
 type Result<T> = std::result::Result<T, &'static str>;
@@ -34,13 +34,13 @@ impl Work {
 
     pub fn pair(
         &mut self,
-        rule: &Rule,
-        phase: &str,
+        rule: ShellRule<'_>,
+        permissions: Option<(&str, &[Contact])>,
         a: &Body,
         b: &Body,
         stats: &mut Stats,
     ) -> Result<Option<Hit>> {
-        let order = PairOrder::new(rule);
+        let order = PairOrder(rule.a > rule.b);
         let (a, b) = order.orient(a, b);
         stats.possible_pairs += a.faces.len() as u64 * b.faces.len() as u64;
         // A constant relative pose with exact geometry has the M1 proof.
@@ -58,7 +58,7 @@ impl Work {
         let mut check = Check {
             order,
             rule,
-            phase,
+            permissions,
             a,
             b,
             stats,
@@ -70,8 +70,8 @@ impl Work {
 
 struct Check<'a> {
     order: PairOrder,
-    rule: &'a Rule,
-    phase: &'a str,
+    rule: ShellRule<'a>,
+    permissions: Option<(&'a str, &'a [Contact])>,
     a: &'a Body<'a>,
     b: &'a Body<'a>,
     stats: &'a mut Stats,
@@ -130,11 +130,11 @@ impl Check<'_> {
         let (a, b) = self
             .order
             .orient(self.a.faces[i].feature, self.b.faces[j].feature);
-        let contact = self
-            .rule
-            .contacts
-            .iter()
-            .any(|c| c.phase == self.phase && c.a_feature == a && c.b_feature == b);
+        let contact = self.permissions.is_some_and(|(phase, contacts)| {
+            contacts
+                .iter()
+                .any(|c| c.phase == phase && c.a_feature == a && c.b_feature == b)
+        });
         (
             contact,
             if contact {
