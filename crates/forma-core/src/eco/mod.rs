@@ -2,9 +2,11 @@
 //!
 //! These are deterministic batch models, not hydraulic, weather or crop solvers.
 //! Results are derived from explicit initial conditions, never a second scene store.
+mod retention;
 mod tracer;
 mod water;
 use crate::{identifier, Error, Scene};
+pub use retention::{Cover, MoistureDay, MoistureRetention};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashSet;
@@ -13,6 +15,8 @@ pub use water::{Bed, Day, Water, WaterScenario};
 
 /// Canonical environmental contract version, independent of scene versions.
 pub const VERSION: &str = "forma.eco/1";
+/// Models supported by both native and advisory hosts.
+pub const MODELS: [&str; 3] = ["water_budget", "conservative_tracer", "moisture_retention"];
 /// Bound computational work and output size for native and browser callers alike.
 pub const MAX_CELLS: usize = 100_000;
 
@@ -66,7 +70,7 @@ pub struct SceneBinding {
     pub entity_ids: Vec<String>,
 }
 
-/// The two existing model families, retaining their distinct numerical semantics.
+/// Versioned batch models, each with its own numerical semantics.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(
     tag = "kind",
@@ -79,6 +83,8 @@ pub enum Model {
     WaterBudget(Water),
     /// Simultaneous conservative tracer exchange, one-day steps.
     ConservativeTracer(Tracer),
+    /// Paired open and covered water inventories with carryover.
+    MoistureRetention(MoistureRetention),
 }
 
 impl Document {
@@ -158,6 +164,21 @@ impl Document {
                 let scene = scene.expect("binding checked above");
                 model.validate_scene(binding, scene)?;
                 model.run()?
+            }
+            Model::MoistureRetention(model) => {
+                let binding = self.scene.as_ref().ok_or_else(|| {
+                    Error::new(
+                        "REFERENCE",
+                        "scene",
+                        "Moisture retention requires scene binding",
+                    )
+                })?;
+                require(
+                    self.provenance.evidence_status == "synthetic-sensitivity-scenarios",
+                    "provenance.evidence_status",
+                    "This model is only validated for synthetic studies",
+                )?;
+                model.run(binding, scene.expect("binding checked above"))?
             }
             Model::ConservativeTracer(model) => {
                 model.validate()?;

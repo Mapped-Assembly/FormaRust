@@ -1,10 +1,30 @@
 //! Bind the trusted, prebuilt browser runtime to verified simulation data.
 use super::live::{publish, read, validated_world};
-use forma_core::html::export_live_html;
+use forma_core::html::{export_live_html, export_replay_html, MAX_RECORDING};
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, error::Error, path::Path};
 
 pub(super) fn export(args: &[String]) -> Result<(), Box<dyn Error>> {
+    if args.first().is_some_and(|arg| arg == "--replay") {
+        let [_, source, expected, destination] = args else {
+            return Err(
+                "Usage: forma-service live html --replay RECORD.json SHA256 OUTPUT.html".into(),
+            );
+        };
+        if !destination.ends_with(".html") {
+            return Err("Expected an HTML destination".into());
+        }
+        let bytes = read(Path::new(source), MAX_RECORDING)?;
+        let mut binary = std::fs::File::open(std::env::current_exe()?)?;
+        let mut hasher = Sha256::new();
+        std::io::copy(&mut binary, &mut hasher)?;
+        let digest = format!("{:x}", hasher.finalize());
+        let (html, manifest) = export_replay_html(&bytes, expected, &digest)?;
+        publish(Path::new(destination), html.as_bytes())?;
+        println!("{manifest}");
+        return Ok(());
+    }
     let [source, kit, destination, variants @ ..] = args else {
         return Err("Usage: forma-service live html SAVE KIT OUTPUT.html [VARIANT_SAVE [--sequence NEXT ...]]".into());
     };

@@ -5,6 +5,16 @@ on:
     paths:
       - 'python/**'
       - 'scripts/package_demo.py'
+      - 'scripts/run-reference-projects.py'
+      - 'scripts/reference_recording.py'
+      - 'scripts/*locator*.py'
+      - 'scripts/*embodied*.py'
+      - 'scripts/p8_baseline.py'
+      - 'scripts/run-production.py'
+      - 'fixtures/production/locator/**'
+      - 'fixtures/grasp-gantry/**'
+      - 'fixtures/eco/**'
+      - 'docs/installed-evidence.md'
       - 'scripts/workspace-step.js'
       - 'scripts/check-workspace-step.py'
       - 'scripts/build-browser.sh'
@@ -31,7 +41,7 @@ permissions:
 jobs:
   installed:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/checkout-workspace-ui
@@ -49,23 +59,35 @@ jobs:
           pip install mujoco==4.1.0 patchelf
           cargo install wasm-bindgen-cli --version 0.2.108 --locked
           python scripts/package_demo.py --oi consumer --oi-revision "$(git -C consumer rev-parse HEAD)" --workspace --output dist/forma-workspace-linux-x86_64.tar.gz
-      - name: Automatic install and real MCP onboarding
-        run: python scripts/installed-distribution-test.py dist/forma-workspace-linux-x86_64.tar.gz
+      - name: Install, check MCP and run all three reference projects from the pinned installation
+        run: |
+          python scripts/installed-distribution-test.py dist/forma-workspace-linux-x86_64.tar.gz --reference-output dist/reference
+          cat dist/reference/physical/benchmarks.md >> "$GITHUB_STEP_SUMMARY"
+          cp docs/installed-evidence.md dist/reference/README.md
       - name: Install browser for acceptance only
         working-directory: consumer
         run: |
           npm run build:sdk
           npx playwright install --with-deps chromium
-      - name: Compare installed native and standalone HTML physics offline
+      - name: Compare recorded evidence offline across cameras, frame rates and playback speeds
         run: |
           python -m pip install playwright
+          chromium=$(cd consumer && node -p "require('@playwright/test').chromium.executablePath()")
+          python scripts/html/verify_recording.py dist/reference --browser "$chromium"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: installed-reference-evidence
+          path: dist/reference/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Compare installed native and standalone HTML physics offline
+        run: |
           cargo build --locked -p forma-core --example html_manifest
           chromium=$(cd consumer && node -p "require('@playwright/test').chromium.executablePath()")
           python scripts/check-workspace-step.py consumer/dist "$chromium"
           mkdir -p "$RUNNER_TEMP/parity"
           tar xzf dist/forma-workspace-linux-x86_64.tar.gz -C "$RUNNER_TEMP/parity" --strip-components=1 forma-demo/bin/forma-service forma-demo/lib forma-demo/runtime forma-demo/licenses/mujoco forma-demo/manifest.json --wildcards 'forma-demo/wheels/forma_rust_client-*.whl'
-          python scripts/html/verify_physical.py "$RUNNER_TEMP/parity/bin/forma-service" dist/parity/physical
-          cat dist/parity/physical/benchmarks.md >> "$GITHUB_STEP_SUMMARY"
           python scripts/html/verify_pipeline.py "$RUNNER_TEMP/parity/bin/forma-service" dist/parity/pipeline
           python scripts/html/verify_stream.py "$RUNNER_TEMP/parity/bin/forma-service" dist/parity/stream
           python scripts/html/verify_rolling.py "$RUNNER_TEMP/parity/bin/forma-service" dist/parity/rolling
@@ -105,7 +127,6 @@ jobs:
             dist/parity/transfer-results.json
             dist/parity/*-cartons.csv
             dist/parity/workcell-results.json
-            dist/parity/physical/
             dist/parity/pipeline/
             dist/parity/stream/
             dist/parity/rolling/

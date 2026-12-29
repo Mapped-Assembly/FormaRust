@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>FormaRust · Evidence review</title>
+<style>
+:root{--ink:#182f3e;--mute:#516775;--line:#d8e1e5;--teal:#006957;--a:#1462a3;--b:#b04e10;--mono:ui-monospace,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:#f2f5f6;color:var(--ink);font:15px/1.45 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+nav,main,#error{width:min(1100px,100%);margin:auto;padding:0 24px}
+nav,header,.row,.controls,label{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+nav,.row,header{justify-content:space-between}
+header{margin:24px 0 14px}
+.banner{background:#132b39;color:#fff}
+nav{min-height:52px;font-weight:700;letter-spacing:-.4px;font-size:18px}
+nav span{color:#fcbd66}
+#mode,.tag{font:600 12px var(--mono);letter-spacing:.05em;text-transform:uppercase}
+#mode{color:#8cecce}
+h1,h2,p{margin:0}
+h1{font-size:clamp(24px,3vw,34px);line-height:1.15;letter-spacing:-.045em}
+h2{font-size:17px;letter-spacing:-.02em}
+#scope{margin:0 0 16px}
+label{max-width:100%}
+h2,#scope{overflow-wrap:anywhere}
+p,label,footer,.tag,small{color:var(--mute);font-size:14px}
+.tag{font-size:12px}
+button,select{font:600 14px system-ui;background:#fff;border:1px solid #bbcbd1;border-radius:7px;color:var(--ink);padding:9px 10px;cursor:pointer;max-width:100%}
+button:disabled{cursor:default;color:#637581;background:#eff3f5}
+button:hover:enabled,select:hover{border-color:var(--teal)}
+:focus-visible{outline:3px solid #288cc5;outline-offset:2px}
+section,details{background:#fff;border:1px solid var(--line);border-radius:14px;margin:14px 0}
+.pad{padding:16px 20px}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+article{padding:17px 20px;border-block:1px solid var(--line);background:#fafcfd;min-width:0;overflow-wrap:anywhere}
+article+article{border-left:1px solid var(--line);--color:var(--b)}
+article:first-child{--color:var(--a)}
+article label{color:var(--color);font-weight:700}
+article select{flex:1;min-width:0}
+.metric{margin:12px 0 4px;font-size:clamp(22px,3vw,30px);font-weight:650;color:var(--color);letter-spacing:-.04em;line-height:1.2}
+.verdict{font:650 14px system-ui;color:var(--ink);margin:8px 0 4px}
+.verdict span{padding:2px 7px;background:#e6ecf2;border-radius:5px}
+.verdict :is([data-status=verified],[data-status=passed]){color:#00634b;background:#d9f5eb}
+.verdict :is([data-status=failed],[data-status=unresolved]){color:#9c3913;background:#ffe6d8}
+#chart{width:100%;height:clamp(200px,30vh,305px);display:block}
+.controls{margin-top:6px}
+#play{background:var(--teal);color:white;min-width:80px}
+#seek{accent-color:var(--teal);min-width:45px;flex:1;cursor:pointer;height:26px;margin:0}
+#time{font:600 14px var(--mono)}
+summary{cursor:pointer;font-weight:650;padding:15px 20px}
+pre{margin:0;max-height:420px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.5 var(--mono)}
+footer{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:0 0 28px;overflow-wrap:anywhere}
+footer p{flex:1;min-width:150px}
+#assumptions{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:12px;font:12px var(--mono)}
+#revision{display:block;margin-top:6px;font:12px var(--mono);overflow-wrap:anywhere}
+#error{padding-top:40px;color:#a03611;overflow-wrap:anywhere}
+@media(max-width:700px){
+ nav,main{padding-inline:12px}
+ nav{min-height:44px}
+ header{margin-top:14px}
+ article,summary,.pad{padding:12px}
+ .pair{align-items:stretch}
+ article label{display:block}
+ article select{display:block;width:100%;margin:5px 0 0;padding:8px 3px;font-size:13px}
+ .row,.controls,label{gap:7px}
+ label,small,p,.verdict{font-size:13px}
+ .controls:has(select){display:grid;grid-template-columns:1.2fr .8fr 1fr;margin:12px 0}
+ .controls label{font-size:12px;display:block}
+ .controls label select{padding:8px 2px;display:block;width:100%;margin-top:4px;font-size:13px}
+ #time{font-size:12px}
+ #play{min-width:60px}
+ details .pair{grid-template-columns:100%}
+ footer{padding-bottom:14px}
+}
+</style>
+</head>
+<body>
+<div class="banner"><nav><div>Forma<span>Rust</span></div><div id="mode">Recorded replay</div></nav></div>
+<p id="error" role="alert" hidden></p>
+<main hidden>
+<header><h1>Evidence review</h1><label>Project <select id="project"></select></label></header>
+<p id="scope"></p>
+<section>
+  <div class="row pad"><h2 id="measure"></h2><label>Entity <select id="entity"></select></label></div>
+  <div class="pair">
+    <article>
+      <label>● A <select id="trial-a" aria-label="Trial A"></select></label>
+      <div class="metric" id="value-a"></div><small id="sample-a"></small>
+      <div class="verdict">Final verdict <span id="verdict-a"></span></div>
+      <p id="summary-a"></p>
+    </article>
+    <article>
+      <label>◆ B <select id="trial-b" aria-label="Trial B"></select></label>
+      <div class="metric" id="value-b"></div><small id="sample-b"></small>
+      <div class="verdict">Final verdict <span id="verdict-b"></span></div>
+      <p id="summary-b"></p>
+    </article>
+  </div>
+  <div class="pad">
+    <canvas id="chart" role="img" aria-label="Recorded samples by time for trials A and B"></canvas>
+    <div class="controls">
+      <button id="play">Play</button>
+      <input aria-label="Replay position" type="range" id="seek" min="0" max="1000" value="1000">
+      <output id="time"></output>
+    </div>
+    <div class="controls">
+      <label>Camera <select id="camera"><option value="front">Front</option><option value="iso">Isometric</option></select></label>
+      <label>Speed <select id="speed"><option value="1">1×</option><option value="8">8×</option></select></label>
+      <label>Frame rate <select id="fps"><option value="15">15 fps</option><option value="60" selected>60 fps</option></select></label>
+    </div>
+    <p style="margin-top:12px">Each marker is a recorded sample. Playback sweeps the chart in 4 seconds at 1×. Final verdicts stay fixed.</p>
+  </div>
+</section>
+<details>
+  <summary>Inspect entity evidence</summary>
+  <div class="pair">
+    <article><h2 id="title-a"></h2><pre id="details-a"></pre></article>
+    <article><h2 id="title-b"></h2><pre id="details-b"></pre></article>
+  </div>
+</details>
+<details>
+  <summary>Provenance and file hashes</summary>
+  <div class="pad"><div class="tag">Rust revision</div><code id="revision"></code><p id="assumptions"></p></div>
+</details>
+<footer>
+  <button id="live" disabled>Live intervention</button>
+  <p>Changes require a capable host and a new run. This offline file only replays committed results.</p>
+  <button id="download">Export evidence JSON ↓</button>
+</footer>
+</main>
+<!--payloads-->
+<script type="module">
+const get=id=>document.getElementById(id);
+const decode=id=>Uint8Array.from(atob(get(id).textContent),c=>c.charCodeAt(0));
+const parse=bytes=>JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes));
+const format=n=>Number(n.toPrecision(5)).toString();
+const sides=["a","b"];
+const canvas=get("chart"), ctx=canvas.getContext("2d");
+let projects, project, pair, duration, position=1, playing=false, last=0, frame;
+
+function options(id, rows) {
+  get(id).replaceChildren(...rows.map(row=>new Option(row.title||row.id,row.id)));
+}
+
+function selectProject() {
+  project=projects.find(p=>p.id===get("project").value);
+  get("scope").textContent=project.scope;
+  get("measure").textContent=project.measure+" ("+project.unit+")";
+  for(const side of sides) options("trial-"+side,project.trials);
+  get("trial-b").selectedIndex=1;
+  options("entity",project.trials[0].entities);
+  compare();
+}
+
+function compare() {
+  pause();
+  pair=sides.map(side=>{
+    const trial=project.trials.find(t=>t.id===get("trial-"+side).value);
+    const entity=trial.entities.find(e=>e.id===get("entity").value);
+    const verdict=get("verdict-"+side);
+    verdict.textContent=verdict.dataset.status=entity.verdict;
+    get("summary-"+side).textContent=trial.summary;
+    get("title-"+side).textContent=side.toUpperCase()+" · "+trial.title+" · "+entity.id;
+    get("details-"+side).textContent=JSON.stringify(entity,null,2);
+    return entity.samples;
+  });
+  duration=Math.max(...pair.map(samples=>samples.at(-1).time));
+  seek(1);
+}
+
+// Two parallel planes share the same units. The depth axis separates the trials.
+function draw() {
+  const w=canvas.clientWidth, h=canvas.clientHeight, dpi=Math.min(devicePixelRatio,2);
+  if(canvas.width!==Math.round(w*dpi)||canvas.height!==Math.round(h*dpi)){
+    canvas.width=Math.round(w*dpi);
+    canvas.height=Math.round(h*dpi);
+  }
+  ctx.setTransform(dpi,0,0,dpi,0,0);
+  ctx.clearRect(0,0,w,h);
+  ctx.font="12px ui-monospace,monospace";
+  let min=0,max=0;
+  for(const samples of pair) for(const sample of samples){
+    min=Math.min(min,sample.value);max=Math.max(max,sample.value);
+  }
+  if(min===max) max=1;
+  const iso=get("camera").value==="iso";
+  const margin=Math.max(...[0,1,2,3,4].map(i=>ctx.measureText(format(min+(max-min)*i/4)).width))+9;
+  const width=w-margin-18, height=h-49, depth=iso?width*.14:0;
+  const slope=iso?Math.min(.577,height*.6/width):0;
+  const projectPoint=(x,y,z)=>[margin+x*(width-depth)+z*depth,
+    14+(1-y)*(height-width*slope)+(x*(width-depth)+(1-z)*depth)*slope];
+  function line(a,b,color) {
+    ctx.beginPath();
+    ctx.moveTo(...a);ctx.lineTo(...b);
+    ctx.strokeStyle=color;ctx.stroke();
+  }
+  ctx.fillStyle="#516775";
+  ctx.textAlign="right";
+  for(let i=0;i<=4;i++){
+    const start=projectPoint(0,i/4,0);
+    line(start,projectPoint(1,i/4,0),"#d3dfe6");
+    ctx.fillText(format(min+(max-min)*i/4),start[0]-7,start[1]+4);
+  }
+  const ticks=w<480?2:4;
+  for(let i=0;i<=ticks;i++){
+    const x=i/ticks, start=projectPoint(x,0,0), end=projectPoint(x,0,1);
+    line(start,end,"#b6cbd6");
+    line(start,projectPoint(x,1,0),"#e0e8ed");
+    ctx.textAlign=i===ticks?"right":"center";
+    ctx.fillText(format(duration*x)+" "+project.clock_unit,start[0]+(i===ticks?7:0),start[1]+22,width/ticks-6);
+  }
+  if(iso) line(projectPoint(0,0,1),projectPoint(1,0,1),"#b6cbd6");
+  ctx.setLineDash([4,4]);
+  line(projectPoint(position,0,0),projectPoint(position,1,0),"#536571");
+  if(iso) line(projectPoint(position,0,1),projectPoint(position,1,1),"#536571");
+  ctx.setLineDash([]);
+  // Do not connect separate readings or synthesize motion between them.
+  for(const z of [1,0]){
+    const color=z?"#b04e10":"#1462a3";
+    for(const sample of pair[z]){
+      const x=duration?sample.time/duration:0;
+      const [px,py]=projectPoint(x,(sample.value-min)/(max-min),z);
+      ctx.globalAlpha=x > position ? .23 : 1;
+      line(projectPoint(x,0,z),[px,py],color+"55");
+      ctx.beginPath();
+      if(z){
+        ctx.moveTo(px,py-7);ctx.lineTo(px+7,py);
+        ctx.lineTo(px,py+7);ctx.lineTo(px-7,py);ctx.closePath();
+      } else ctx.arc(px,py,3.8,0,2*Math.PI);
+      ctx.fillStyle=color;ctx.fill();
+    }
+  }
+  ctx.globalAlpha=1;
+}
+
+function seek(fraction) {
+  position=fraction;
+  const time=duration*position;
+  get("seek").value=Math.round(position*1000);
+  get("time").textContent=format(time)+" "+project.clock_unit;
+  pair.forEach((samples,i)=>{
+    const reading=samples.findLast(sample=>sample.time<=time);
+    get("value-"+sides[i]).textContent=reading?format(reading.value)+" "+project.unit:"—";
+    get("sample-"+sides[i]).textContent=reading?
+      format(reading.time)+" "+project.clock_unit+" · "+reading.label:"Awaiting first sample";
+  });
+  draw();
+}
+
+function pause() {
+  playing=false;
+  cancelAnimationFrame(frame);
+  get("play").textContent="Play";
+}
+
+function update(now) {
+  if(now-last>=1000/Number(get("fps").value)-.5){
+    seek(Math.min(1,position+(now-last)*Number(get("speed").value)/4000));
+    last=now;
+    if(position===1) return pause();
+  }
+  frame=requestAnimationFrame(update);
+}
+
+try {
+  const bytes=decode("record"),manifest=parse(decode("manifest"));
+  const digest=await crypto.subtle.digest("SHA-256",bytes);
+  const hex=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("");
+  if(hex!==manifest.record_sha256) throw Error("Recording digest mismatch");
+  const record=parse(bytes);
+  if(record.schema!=="forma.recording/1" || manifest.format!=="forma.replay-html/1" ||
+     manifest.revision!==record.revision || manifest.service_sha256!==record.service_sha256 ||
+     manifest.modes?.recorded_replay!==1 || manifest.modes.live!==0 || manifest.modes.agent!==0)
+    throw Error("Incompatible recording or capabilities");
+  projects=record.projects;
+  get("revision").textContent=record.revision;
+  get("assumptions").textContent="Service SHA-256 · "+record.service_sha256+"\nRecording SHA-256 · "+hex;
+  get("download").onclick=()=>{
+    const link=document.createElement("a");
+    link.href=URL.createObjectURL(new Blob([bytes],{type:"application/json"}));
+    link.download="FormaRust-recording.json";
+    link.click();
+    setTimeout(()=>URL.revokeObjectURL(link.href),2000);
+  };
+  get("play").onclick=()=>{
+    if(playing) return pause();
+    if(position===1) seek(0);
+    playing=true;
+    get("play").textContent="Pause";
+    last=performance.now();
+    frame=requestAnimationFrame(update);
+  };
+  get("seek").oninput=e=>{pause();seek(Number(e.target.value)/1000)};
+  get("camera").onchange=draw;
+  get("project").onchange=selectProject;
+  for(const id of ["entity","trial-a","trial-b"]) get(id).onchange=compare;
+  options("project",projects);
+  document.querySelector("main").hidden=false;
+  selectProject();
+  new ResizeObserver(draw).observe(canvas);
+} catch(error) {
+  document.querySelector("main").hidden=true;
+  get("error").textContent="Cannot display recording. "+error.message;
+  get("error").hidden=false;
+}
+</script>
+</body>
+</html>

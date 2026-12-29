@@ -212,7 +212,13 @@ jobs:
         run: |
           npm ci --ignore-scripts --prefix scripts/portability
           (cd scripts/portability && npx playwright install --only-shell chromium)
-          python scripts/portability/advisory.py
+          python scripts/portability/advisory.py --retention-evidence target/retention-evidence
+      - uses: actions/upload-artifact@v4
+        with:
+          name: moisture-retention-evidence
+          path: target/retention-evidence/
+          if-no-files-found: error
+          retention-days: 14
       - name: Verify host discovery and unchanged worlds on rejection
         env:
           LD_LIBRARY_PATH: /tmp/forma-mujoco
