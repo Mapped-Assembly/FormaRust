@@ -99,6 +99,24 @@ jobs:
         run: |
           bash scripts/build-studio.sh target/agent-studio.html
           python scripts/portability/studio_sessions.py --studio target/agent-studio.html
+      - name: Export two live HTML worlds twice and compare offline runs to native
+        env:
+          LD_LIBRARY_PATH: /tmp/forma-mujoco
+        run: |
+          node bindings/studio/build-live.mjs target/live-kit
+          python scripts/portability/verify_live_html.py target/live-kit target/live-html
+      - uses: actions/upload-artifact@v4
+        with:
+          name: live-html
+          path: target/live-html/
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: live-kit
+          path: target/live-kit/
+          if-no-files-found: error
+          retention-days: 7
       - name: Reopen a live workcell on the same tick across native and offline Studio
         env:
           LD_LIBRARY_PATH: /tmp/forma-mujoco

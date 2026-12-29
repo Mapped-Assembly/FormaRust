@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob:; worker-src blob:; connect-src blob:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>FormaRust · Live workcell</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101c26;color:#f5f7f9;font:15px/1.45 system-ui}body,main{min-height:100dvh}
+main{display:flex;flex-direction:column}header,footer,nav,.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header,footer{padding:14px 3vw;justify-content:space-between}header{border-bottom:1px solid #384956}
+strong{letter-spacing:-.04em;font-size:21px}strong i{color:#f4b34b;font-style:normal}small,.mono,dt{font:12px/1.6 ui-monospace,monospace;letter-spacing:.05em;color:#b4c9d7}
+button,select,label{font:600 14px system-ui;cursor:pointer;color:inherit;background:#233644;border:1px solid #465868;border-radius:7px;padding:11px 15px}
+button:disabled{opacity:.46;cursor:default}button:hover:not(:disabled),label:hover{border-color:#f4b34b}
+#resume,#resolve{background:#ffc462;color:#15232b;border-color:#ffc462}
+section{position:relative;flex:1;min-height:49vh;overflow:hidden;background:#dce3e6;color:#142938}
+canvas{width:100%;height:100%;display:block;position:absolute;inset:0;touch-action:none}
+.title{position:absolute;top:4%;left:3vw;pointer-events:none;text-shadow:0 1px 8px #eff5f7}
+h1{font-size:clamp(22px,3.4vw,47px);letter-spacing:-.055em;line-height:1.1;margin:0 0 5px}
+#identity,section small{color:#324c5c}nav{position:absolute;right:3vw;bottom:16px}
+nav button{background:#fffdfbf0;border-color:#bac7ce;color:#173042}
+#notice{position:absolute;bottom:16px;left:3vw;background:#0e202de8;color:#f7fcff;border-radius:7px;padding:10px 14px;max-width:65%}
+#notice:empty{display:none}dl{margin:0;display:grid;grid-template-columns:repeat(5,1fr);padding:15px 3vw;gap:14px;border-bottom:1px solid #384956}
+dd{margin:3px 0 0;font-size:clamp(16px,2vw,25px);font-weight:550;font-variant-numeric:tabular-nums}#status{color:#77dec2}
+dialog{width:min(92vw,760px);color:inherit;background:#192a37;border:1px solid #6c8495;border-radius:12px}dialog::backdrop{background:#07141bbb}pre{max-height:60vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:700px){header,footer{padding:10px 12px}dl{grid-template-columns:repeat(3,1fr);gap:8px}button,select,label{font-size:13px;padding:10px}.mono{display:none}#notice{bottom:58px;max-width:94%;font-size:13px}nav{bottom:8px}section{min-height:44dvh}.row{gap:6px}header{gap:6px}#identity{font-size:10px}}
+</style></head>
+<body><main>
+<header><strong>Forma<i>Rust</i></strong><small class="mono">LIVE SIMULATION &nbsp; / &nbsp; OFFLINE</small>
+<div class="row"><select id="trial" aria-label="Trial" hidden><option value="0">Original</option><option value="1">Variant</option></select>
+<button id="info">Evidence</button><button id="full">Fullscreen</button></div></header>
+<section><canvas id="scene" aria-label="Live physics viewport. Drag to orbit and pinch to zoom."></canvas>
+<div class="title"><h1 id="title">Live workcell</h1><small id="identity"></small></div>
+<div id="notice" role="status">Checking embedded files…</div>
+<nav><button id="fit">Fit view</button><button id="focus">Focus machine</button></nav></section>
+<dl><div><dt>STATE</dt><dd id="status">Loading</dd></div><div><dt>TICK</dt><dd id="tick">—</dd></div><div><dt>SIM TIME</dt><dd id="time">—</dd></div><div><dt id="axis">POSITION</dt><dd id="position">—</dd></div><div><dt id="metric">OUTCOME</dt><dd id="outcome">—</dd></div></dl>
+<footer><div class="row"><button id="resume" disabled>Resume</button><button id="step" disabled>Step</button><button id="reset" disabled>Reset</button><button id="resolve" hidden>Confirm transfer</button></div>
+<div class="row"><button id="save" disabled>Save &amp; pause</button><label for="load">Reopen</label><input hidden type="file" id="load" accept=".zip"></div></footer>
+</main>
+<dialog id="details"><div class="row"><button id="close">Close</button><button id="license">Notices</button></div><pre id="data"></pre></dialog>
+<!--payloads-->
+<script type="module">
+const byId=id=>document.getElementById(id);
+try {
+ const decode=id=>Uint8Array.from(atob(byId(id).textContent),c=>c.charCodeAt(0));
+ const manifest=JSON.parse(new TextDecoder().decode(decode('manifest')));
+ const unpack=async (name,hash)=>{
+   const bytes=decode(name);
+   const sum=await crypto.subtle.digest('SHA-256',bytes);
+   if(Array.from(new Uint8Array(sum),v=>v.toString(16).padStart(2,'0')).join('')!==hash)
+     throw Error(name+' digest mismatch. Export the original package again.');
+   return bytes;
+ };
+ const blobs={};
+ for(const name of ['viewer','worker','forma','mujoco','notices']){
+   const bytes=await unpack(name,manifest.runtime.hashes[name]);
+   blobs[name]=new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+ }
+ const worlds=await Promise.all(manifest.worlds.map((w,i)=>unpack('world-'+i,w.source_sha256)));
+ const js=bytes=>URL.createObjectURL(new Blob([bytes],{type:'text/javascript'}));
+ await import(js(blobs.viewer));
+ await globalThis.openFormaWorld(manifest,worlds,{workerUrl:js(blobs.worker),forma:blobs.forma,mujoco:blobs.mujoco},new TextDecoder().decode(blobs.notices));
+} catch(error) {
+ byId('notice').textContent=String(error);
+ byId('status').textContent='Unavailable';
+}
+</script></body></html>

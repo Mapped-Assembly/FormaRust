@@ -442,7 +442,7 @@ impl Execution {
             if receipt["target"]["session_id"].is_string() {
                 request.request_id = format!("history-{}", request.expected_revision);
             }
-            let positions = if receipt["status"] == "completed" {
+            let positions = if receipt["feedback"]["positions"].is_object() {
                 Some(
                     serde_json::from_value(receipt["feedback"]["positions"].clone())
                         .map_err(|_| fail("Missing measurements"))?,

@@ -100,3 +100,55 @@ pub fn live_manifest(
     }
     Ok(manifest)
 }
+
+/// Describe a data-only interactive checkpoint for the standalone live viewer.
+/// The host must verify native solver replay before publication.
+pub fn checkpoint_manifest(bytes: &[u8]) -> Result<Value, Error> {
+    let (files, cursor) = crate::execution::live::Cursor::read(bytes)?;
+    let invalid = |path: &str| {
+        Error::new(
+            "HTML_INPUT",
+            path,
+            "Use an in-flight position or transfer checkpoint with one active goal",
+        )
+    };
+    let run = serde_json::to_value(&cursor).map_err(|_| invalid("run"))?;
+    if !matches!(
+        run["profile"].as_str(),
+        Some("interactive-position/1" | "interactive-transfer/1")
+    ) || !cursor.remaining().is_empty()
+    {
+        return Err(invalid("run.profile"));
+    }
+    let config: Value = serde_json::from_slice(&files["configuration.json"])
+        .map_err(|_| invalid("configuration"))?;
+    let goal = run["moves"]
+        .as_array()
+        .and_then(|m| m.last())
+        .filter(|m| m["status"] == "accepted" && m["instance"] == run["target"]["instance_id"])
+        .ok_or_else(|| invalid("run.moves"))?;
+    let hashes: BTreeMap<_, _> = files
+        .iter()
+        .map(|(k, v)| (k, format!("{:x}", Sha256::digest(v))))
+        .collect();
+    let units: BTreeMap<_, _> = config["definition"]["axes"]
+        .as_array()
+        .ok_or_else(|| invalid("axes"))?
+        .iter()
+        .map(|axis| {
+            Ok((
+                axis["axis_id"].as_str().ok_or_else(|| invalid("axis_id"))?,
+                &axis["unit"],
+            ))
+        })
+        .collect::<Result<_, Error>>()?;
+    Ok(json!({
+        "format":"forma.html.experimental","version":1,"mode":"live",
+        "checkpoint":"forma.scene-package/2","profile":run["profile"],
+        "engine":run["engine"],"tick":cursor.tick(),"timestep_s":run["timestep"],
+        "source_sha256":format!("{:x}",Sha256::digest(bytes)),"files":hashes,
+        "target":run["target"],"goal":goal,"units":units,"transfer":config.get("live_transfer"),
+        "requires":["WebAssembly","Worker","WebGL2","DecompressionStream","SubtleCrypto"],
+        "seed":null,"recording":null,"provenance":"simulated"
+    }))
+}
