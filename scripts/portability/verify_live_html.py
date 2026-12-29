@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -16,6 +17,35 @@ from live_checkpoint import cursor, native
 from live_inventory import batch
 from playwright.sync_api import Browser, Page, expect, sync_playwright
 from transfer_recovery import reconcile
+from viewer_controls import inspect_controls
+
+
+def measured_resume(seed: Path, limit: int, output: Path) -> tuple[float, Json]:
+    """Time the ordinary CLI and verify an independently measured continuation."""
+    started = perf_counter()
+    plain = native("resume", seed, limit, output)
+    cli_s = perf_counter() - started
+    measured = output.with_suffix(".measured.zip")
+    sidecar = output.with_suffix(".benchmark.json")
+    started = perf_counter()
+    result = native("resume", seed, limit, measured, "--benchmark-out", sidecar)
+    elapsed = perf_counter() - started
+    raw = output.read_bytes()
+    assert result == plain and measured.read_bytes() == raw
+    cost = json.loads(sidecar.read_bytes())
+    assert cost["schema"] == "forma.execution-benchmark.v1"
+    assert cost["report_sha256"] == hashlib.sha256(raw).hexdigest()
+    assert cost["status"] == plain["status"]
+    assert cost["host"] == "native-rust" and cost["engine_version"] == "4.1.0"
+    assert cost["render_s"] == 0 and cost["iterations_truncated"] is False
+    steps = cursor(output)["tick"] - cursor(seed)["tick"]
+    assert 0 < steps == cost["steps"] <= limit
+    assert cost["timestep_s"] == 0.002
+    assert math.isclose(cost["simulated_s"], steps * cost["timestep_s"], abs_tol=1e-12)
+    assert cost["mj_step_s"] > 0 and cost["mj_forward_s"] > 0
+    assert 0 < cost["solver_s"] <= cost["wall_s"] <= elapsed
+    assert math.isclose(cost["solver_s"], cost["mj_step_s"] + cost["mj_forward_s"])
+    return cli_s, cost
 
 
 def installed(
@@ -141,9 +171,7 @@ def trial(
     root = root / f"trial-{variant}"
     root.mkdir()
     reference = root / "reference.zip"
-    started = perf_counter()
-    native("resume", seed, 3000, reference)
-    native_resume_s = perf_counter() - started
+    native_resume_s, benchmark = measured_resume(seed, 3000, reference)
     tick = cursor(reference)["tick"]
     if yard:
         control = root / "control.zip"
@@ -199,6 +227,12 @@ def trial(
     start = monotonic()
     open_world()
     startup = monotonic() - start
+    controls = {}
+    if post:
+        controls = inspect_controls(
+            page, bool(variant), hashlib.sha256(seed.read_bytes()).hexdigest(), 0
+        )
+        expect(page.locator("#tick")).to_have_text("0")
     if variant:
         page.set_input_files("#load", root.parent / "start-0.zip")
         expect(page.locator("#notice")).to_contain_text(
@@ -213,6 +247,16 @@ def trial(
     save(page, step)
     native("resume", seed, 1, root / "one.zip")
     assert cursor(step) == cursor(root / "one.zip")
+    if post and variant:
+        # Ignore the reconstructed tick even though the workcell has moved.
+        _, partial = measured_resume(step, 20, root / "partial.zip")
+        assert partial["steps"] == 20 and partial["status"] == "running"
+        rejected = root / "unpublished.zip"
+        for existing in (step, rejected):
+            native(
+                "resume", step, 1, rejected, "--benchmark-out", existing, reject=True
+            )
+            assert not rejected.exists()
     open_world()
     page.set_input_files("#load", step)
     expect(page.locator("#tick")).to_have_text("1")
@@ -249,6 +293,8 @@ def trial(
     return {
         "startup_s": round(startup, 3),
         "native_resume_s": round(native_resume_s, 6),
+        "native_benchmark": benchmark,
+        "inspection": controls,
         "external_requests": [],
         "tick": tick,
         "move": a["moves"][-1]["status"],

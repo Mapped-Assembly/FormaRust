@@ -13,7 +13,7 @@ from live_checkpoint import cursor, fresh_studio, native, open_archive
 from live_inventory import batch
 from playwright.sync_api import Browser, Page, expect, sync_playwright
 from transfer_recovery import reconcile
-from verify_live_html import installed
+from verify_live_html import installed, measured_resume
 from yard_visit import DOCK, SLOTS, handoff
 
 
@@ -28,9 +28,7 @@ def references(root: Path) -> list[Json]:
         native("move", folder, "west", goal, 0, seed)
         spec = json.loads((folder / "configuration.json").read_bytes())["live_transfer"]
         end = root / f"end{i}.zip"
-        start = perf_counter()
-        native("resume", seed, 5000, end)
-        resume_s = perf_counter() - start
+        resume_s, benchmark = measured_resume(seed, 5000, end)
         state = cursor(end)
         tick = state["tick"]
         final = root / f"final{i}.zip"
@@ -48,6 +46,7 @@ def references(root: Path) -> list[Json]:
         row = {
             "lot": spec["lot"],
             "native_resume_s": resume_s,
+            "native_benchmark": benchmark,
             "tick": tick,
             "status": state["moves"][-1]["status"],
             "drive_mm": pos[1] * 1000,
@@ -104,6 +103,38 @@ def inspect(page: Page) -> Json:
     data = json.loads(page.locator("#data").inner_text())
     page.click("#close")
     return data
+
+
+def delay_clock(page: Page) -> None:
+    """Withhold the first timer wakeup for 250 ms on the actual offline worker."""
+    expect(page.locator("#resume")).to_be_enabled(timeout=30000)
+    assert len(page.workers) == 1
+    page.workers[0].evaluate("""() => {
+        const interval = self.setInterval.bind(self);
+        self.setInterval = (tick, period) => {
+            self.setInterval = interval;
+            const due = performance.now() + 250;
+            return interval(() => { if (performance.now() >= due) tick(); }, period);
+        };
+    }""")
+
+
+def clock_results(page: Page) -> Json:
+    """Require one accepted owner and an unchanged reservation per competing batch."""
+    batches = page.evaluate("batches")
+    # Eight nominal, one obstructed and one cancelled run.
+    assert len(batches) == 10
+    for attempt in batches:
+        assert attempt["manualDisabled"] and attempt["tick"] == 10, attempt
+        assert attempt["manualRejected"] and attempt["unchanged"], attempt
+        assert attempt["reservations"] == 1
+        conflicts = attempt["errors"]
+        assert len(conflicts) == 6 and all("Agent owns" in c for c in conflicts[:4])
+        assert "Stop the agent" in conflicts[4] and "Stale clock tick" in conflicts[5]
+    first = page.evaluate("firstOverrun")
+    assert first["owner"] == "timer" and first["limitedMs"] >= 149, first
+    assert first["tick"] == 50 and abs(first["seconds"] - 0.1) < 1e-9, first
+    return {"first_overrun": first, "contested_batches": batches}
 
 
 def check_replay(
@@ -166,9 +197,7 @@ def exercise(browser: Browser, html: Path, root: Path, control: list[Json]) -> J
             errors.append(r.url) if r.url.startswith(("http:", "https:")) else None
         ),
     )
-    page.add_init_script("""window.sent=0;
-    const send=Worker.prototype.postMessage;
-    Worker.prototype.postMessage=function(...args){window.sent++;return send.apply(this,args)};""")
+    page.add_init_script(path=Path(__file__).with_name("clock-probe.js"))
     page.on("websocket", lambda ws: errors.append(ws.url))
     started = perf_counter()
     page.goto(html.as_uri())
@@ -212,17 +241,21 @@ def exercise(browser: Browser, html: Path, root: Path, control: list[Json]) -> J
     for field in ("reservations", "receipts", "lots", "history", "revision"):
         assert blocked["inventory"][field] == control[8]["inventory"][field]
     page.click("#reset")
+    delay_clock(page)
     page.click("#resume")
+    expect(page.locator("#clock")).to_contain_text("Overload", timeout=30000)
     expect(page.locator("#status")).to_have_text("Stopped", timeout=60000)
     page.click("#resolve")
     expect(page.locator("#notice")).to_contain_text("UNCONFIRMED")
     manual = inspect(page)
+    assert manual["clock"]["overruns"] >= 1 and manual["clock"]["limitedMs"] >= 149
     assert (
         manual["tick"] == control[8]["tick"]
         and manual["inventory"] == control[8]["inventory"]
     )
     page.select_option("#trial", "0")
     page.click("#reset")
+    expect(page.locator("#clock")).to_have_text("Paused", timeout=30000)
     page.click("#agent")
     page.wait_for_function(
         "document.querySelector('#status').textContent==='Agent' && Number(document.querySelector('#tick').textContent)>0"
@@ -232,15 +265,18 @@ def exercise(browser: Browser, html: Path, root: Path, control: list[Json]) -> J
     (stopped,) = inspect(page)["trials"]
     assert stopped["stop"] == "cancelled" and stopped["tick"] < runs[0]["tick"]
     expect(page.locator("#outcome")).to_have_text("0")
+    clocks = clock_results(page)
     page.close()
     assert not errors, errors
     return {
         "startup_s": startup_s,
         "native_resume_s": [row["native_resume_s"] for row in control],
+        "native_benchmarks": [row["native_benchmark"] for row in control],
         "browser_visit_s": visit_s,
         "trials": runs,
         "blocked": blocked,
         "cancelled": stopped,
+        "clock": clocks,
         "max_error_mm": worst,
         "external_requests": errors,
         "staging": "scripted",
@@ -266,6 +302,11 @@ def studio_export(browser: Browser, studio: Path, root: Path, out: Path) -> None
     page.goto(html.as_uri())
     expect(page.locator("#tick")).to_have_text("1", timeout=30000)
     expect(page.locator("#status")).to_have_text("Paused")
+    expect(page.locator("#agent")).to_be_disabled()
+    modes = page.evaluate(
+        "JSON.parse(atob(document.getElementById('manifest').textContent)).capabilities.modes"
+    )
+    assert modes == {"live": 1, "agent": 0, "recorded_replay": 0}
     page.click("#step")
     expect(page.locator("#tick")).to_have_text("2")
     with page.expect_download() as event:

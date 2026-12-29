@@ -673,7 +673,9 @@ export function openWorkerRuntime(files,packagePath,taskPath,embedded){
     cartesian:data.cartesian,moveTool:request=>call('cartesian',request),
     assets:data.assets,asset:path=>call('asset',path),
     liveInventory:input=>call('inventory',input),
-    agent:request=>call('agent',request),checkpoint:(op,steps=[])=>call('checkpoint',{op,steps}),dispose:()=>disconnect("Runtime disconnected")});}
+    agent:request=>call('agent',request),
+    checkpoint:(op,steps=[])=>call('checkpoint',{op,steps,tick:current.tick}),
+    dispose:()=>disconnect("Runtime disconnected")});}
   };
   worker.postMessage({command:'load',files,packagePath,taskPath,policy:embedded?.policy,forma:embedded?.forma,mujoco:embedded?.mujoco});
  });

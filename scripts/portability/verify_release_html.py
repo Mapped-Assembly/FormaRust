@@ -77,6 +77,8 @@ def check_package(bundle: Path, service: Path) -> Json:
 
 def audit_html(path: Path, kit: Json) -> None:
     """Independently verify the embedded runtime, checkpoints and disclosure boundary."""
+    from html_rejections import check_capabilities
+
     html = path.read_bytes()
 
     def payload(name: str) -> bytes:
@@ -89,6 +91,7 @@ def audit_html(path: Path, kit: Json) -> None:
         )
 
     manifest = json.loads(payload("manifest"))
+    check_capabilities(manifest)
     assert manifest["runtime"] == kit
     for name, digest in kit["hashes"].items():
         assert sha(payload(name)) == digest
@@ -175,14 +178,22 @@ def exercise(bundle: Path, service: Path, output: Path, report: Json) -> None:
 def summary(report: Json) -> str:
     """Separate file and startup measurements from solver and replay observations."""
     visit = report["visit"]
+    costs = visit["native_benchmarks"]
+    assert len(costs) == 9
     lines = [
         "## Installed offline HTML",
         "",
-        "| Fixture | HTML bytes | Cold start (s) | Native resume (s) | Result |",
-        "| --- | ---: | ---: | ---: | --- |",
+        "| Fixture | HTML bytes | Cold start (s) | Native resume (s) | Solver only (ms) | Result |",
+        "| --- | ---: | ---: | ---: | ---: | --- |",
         (
             f"| Eight handoffs | {visit['build']['bytes']} | {visit['startup_s']:.3f} | "
-            f"{sum(visit['native_resume_s'][:8]):.3f} | 8 dispatched, obstruction withheld |"
+            f"{sum(visit['native_resume_s'][:8]):.3f} | "
+            f"{1000 * sum(c['solver_s'] for c in costs[:8]):.3f} | 8 dispatched |"
+        ),
+        (
+            f"| Obstructed handoff | {visit['build']['bytes']} | — | "
+            f"{visit['native_resume_s'][8]:.3f} | "
+            f"{1000 * costs[8]['solver_s']:.3f} | Dispatch withheld |"
         ),
     ]
     for name in ("yard", "rotary", "rotary-blocked"):
@@ -190,12 +201,15 @@ def summary(report: Json) -> str:
         for i, result in enumerate(case["cases"]):
             lines.append(
                 f"| {name} variant {i} | {case['bytes']} | {result['startup_s']:.3f} | "
-                f"{result['native_resume_s']:.3f} | {result['move']} |"
+                f"{result['native_resume_s']:.3f} | "
+                f"{1000 * result['native_benchmark']['solver_s']:.3f} | {result['move']} |"
             )
     lines.extend(
         [
             "",
             "Native resume includes CLI launch, solver, restore and save. The yard total covers the eight nominal legs.",
+            "Solver time sums only native MuJoCo `mj_step` and `mj_forward` calls during continuation.",
+            "Each instrumented run produced the same checkpoint bytes as its ordinary CLI run.",
             f"The browser visit took {visit['browser_visit_s']:.3f} s for {visit['simulated_seconds']:.3f} simulated seconds.",
             f"Maximum sampled yard replay error was {visit['max_error_mm']:.6g} mm across 16 comparisons.",
             "The deterministic local policy required zero model calls.",

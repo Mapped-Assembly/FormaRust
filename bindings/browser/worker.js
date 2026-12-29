@@ -4,6 +4,9 @@ import {fork_live} from './pkg/forma_wasm.js';
 
 let runtime, timer, last, sent;
 let frozen = false, loading = false, disposed = false;
+// Host diagnostics stay outside the Rust checkpoint and inventory clock.
+const maxIntervalMs = 100;
+let limitedMs = 0, overruns = 0, publishedTick, publishedStatus;
 
 function stop() {
   if (timer !== undefined) clearInterval(timer);
@@ -12,12 +15,23 @@ function stop() {
 
 // Use the snapshot already needed for display. Avoid serializing
 // the full receipt history on every physics tick.
-function publish(initial = false, now = performance.now()) {
+function displaySnapshot() {
   const snapshot = runtime.snapshot();
   if (snapshot.requests) {
     snapshot.frozen = frozen;
     snapshot.tick = snapshot.runtime_revision - snapshot.requests.length;
+    publishedTick = snapshot.tick;
+    publishedStatus = snapshot.status;
+    snapshot.clock = {
+      owner:runtime.stopPolicy ? 'agent' : frozen ? 'manual' : 'timer',
+      limitedMs, overruns,
+    };
   }
+  return snapshot;
+}
+
+function publish(initial = false, now = performance.now()) {
+  const snapshot = displaySnapshot();
   if (frozen || snapshot.status !== 'running') stop();
   self.postMessage({
     ...(initial ? {cartesian:runtime.cartesian,model: runtime.model, assets:runtime.assets, axes:runtime.axes, pendingProgram:runtime.pendingProgram, engineVersion: runtime.engineVersion} : {}),
@@ -35,14 +49,21 @@ function tick() {
   if (timer === undefined) return;
   const now = performance.now();
   try {
-    runtime.advance(Math.min((now - last) / 1000, .1));
+    // Rust accepts a maximum of 100 ms per advance. Disclose any skipped
+    // wall time without inventing solver ticks or aging a reservation.
+    const elapsed = Math.max(0, now - last);
+    if (elapsed > maxIntervalMs) {
+      limitedMs += elapsed - maxIntervalMs;
+      overruns++;
+    }
+    runtime.advance(Math.min(elapsed, maxIntervalMs) / 1000);
     last = now;
   } catch (error) {
     stop();
     // The host handles errors separately from frames. Send the Rust fault
     // snapshot first, even when the next display frame is not due yet.
     try {
-      self.postMessage({snapshot: runtime.snapshot(), frame: runtime.frame()});
+      self.postMessage({snapshot:displaySnapshot(), frame:runtime.frame()});
     } finally {
       self.postMessage({error: String(error)});
     }
@@ -85,6 +106,8 @@ self.onmessage = async ({data}) => {
     } else if (data.command === "inventory") {
       try {
         if (!frozen) throw Error("Freeze the workcell before an inventory transaction.");
+        if (runtime.stopPolicy && JSON.parse(data.request) !== 'inspect')
+          throw Error("Stop the agent before an inventory transaction.");
         self.postMessage({reply:data.id,result:runtime.liveInventory(data.request)});
       } catch (error) {
         self.postMessage({reply:data.id,rejected:String(error)});
@@ -93,10 +116,21 @@ self.onmessage = async ({data}) => {
       // The worker is the only clock owner. Freeze between complete ticks,
       // without a scheduler pause/start pair consuming two revisions.
       let result;
+      const {op, tick} = data.request;
+      if (runtime.stopPolicy && !['sample','stopPolicy','freeze'].includes(op)) {
+        self.postMessage({reply:data.id, rejected:'Agent owns the clock. Stop the agent before manual control.'});
+        return;
+      }
+      // Multiple callers can queue work against the same displayed tick.
+      // A step publishes its new tick before the next request is handled.
+      if ((op === 'sample' || op === 'step') && tick !== publishedTick) {
+        self.postMessage({reply:data.id, rejected:'Stale clock tick. Refresh the snapshot before stepping.'});
+        return;
+      }
       if (frozen && runtime.stopPolicy && data.request.op === 'stopPolicy') {
         result = runtime.stopPolicy();
         runtime.stopPolicy = null;
-      } else if (frozen && runtime.stopPolicy && data.request.op === 'sample') {
+      } else if (frozen && runtime.stopPolicy && op === 'sample' && publishedStatus === 'running') {
         // Bounded work at a tick boundary. The wall-clock timer stays off.
         runtime.stepLive(10);
       } else if (data.request.op === 'freeze') {

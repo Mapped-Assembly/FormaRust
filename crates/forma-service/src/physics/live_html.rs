@@ -19,7 +19,7 @@ pub(super) fn export(args: &[String]) -> Result<(), Box<dyn Error>> {
             );
         };
         if !destination.ends_with(".html") {
-            return Err("Expected an HTML destination".into());
+            return Err("destination: unsupported extension. Use an .html file.".into());
         }
         let bytes = read(Path::new(source), MAX_RECORDING)?;
         let mut binary = std::fs::File::open(std::env::current_exe()?)?;
@@ -48,14 +48,15 @@ pub(super) fn export(args: &[String]) -> Result<(), Box<dyn Error>> {
         return Err("Expected OUTPUT.html, optional variant and optional --sequence tail".into());
     }
     let (runtime, assets) = read_kit(kit)?;
-    let mut inputs = vec![validated_world(source)?];
+    let mut inputs = vec![validated_world(source).map_err(|e| format!("worlds[0]: {e}"))?];
     let mut total = inputs[0].len();
     for (i, path) in variants.iter().enumerate() {
         if i != 1 {
-            let bytes = validated_world(path)?;
+            let bytes =
+                validated_world(path).map_err(|e| format!("worlds[{}]: {e}", inputs.len()))?;
             total += bytes.len();
             if total > forma_core::archive::MAX_PACKAGE {
-                return Err("Sequence exceeds the package size limit".into());
+                return Err("worlds: sequence exceeds the package size limit. Split the sequence into smaller exports.".into());
             }
             inputs.push(bytes);
         }
@@ -73,12 +74,20 @@ type Kit = (Value, BTreeMap<String, Vec<u8>>);
 
 fn read_kit(kit: &str) -> Result<Kit, Box<dyn Error>> {
     let kit = Path::new(kit);
-    let runtime: Value = serde_json::from_slice(&read(&kit.join("runtime.json"), 65536)?)?;
+    let metadata = read(&kit.join("runtime.json"), 65536).map_err(|_| {
+        "runtime.json: missing or oversized metadata. Reinstall the pinned runtime kit."
+    })?;
+    let runtime: Value = serde_json::from_slice(&metadata)
+        .map_err(|_| "runtime.json: invalid JSON. Reinstall the pinned runtime kit.")?;
     let mut assets = BTreeMap::new();
     for name in ["viewer", "worker", "forma", "mujoco", "notices"] {
         assets.insert(
             name.to_string(),
-            read(&kit.join(format!("{name}.gz")), 32 * 1024 * 1024)?,
+            read(&kit.join(format!("{name}.gz")), 32 * 1024 * 1024).map_err(|_| {
+                format!(
+                    "runtime.{name}: missing or oversized asset. Reinstall the pinned runtime kit."
+                )
+            })?,
         );
     }
     Ok((runtime, assets))

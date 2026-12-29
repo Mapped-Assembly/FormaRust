@@ -22,6 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "portability"))
 from instance_motion import Json, encode
 from live_checkpoint import cursor
 from transfer_recovery import reconcile
+from viewer_controls import inspect_controls
 
 BRANCHES = ("blocked", "recovered")
 NAME = "FormaRust-Delivery.html"
@@ -361,6 +362,9 @@ def trial(
     paused("replay", branch)
     probe = page.evaluate("probe")
     assert probe["created"] == before and probe["active"] == 0
+    controls = inspect_controls(page, touch, reference["recording_sha256"], seed)
+    expect(page.locator("#lineage")).to_contain_text(reference["run_id"])
+    assert page.evaluate("probe") == probe
     button = page.locator("#download")
     assert not button.is_visible() or button.is_disabled()
     click("#play")
@@ -394,6 +398,7 @@ def trial(
         "external_requests": [],
         "exact_checkpoint": True,
         "read_only_replay": True,
+        "inspection": controls,
         "run_id": reference["run_id"],
         "final_sha256": sha(returned),
         "final_tick": finish,

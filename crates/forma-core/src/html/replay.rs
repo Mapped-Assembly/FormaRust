@@ -144,10 +144,11 @@ pub fn export_replay_html(
         }
         project.validate()?;
     }
+    let capabilities = super::capabilities::recording();
     let manifest = json!({
         "format":"forma.replay-html/1", "revision":data.revision, "service_sha256":service_sha256,
         "record_sha256":expected_sha256, "projects":ids,
-        "modes":{"live":0,"agent":0,"recorded_replay":1},
+        "modes":capabilities["modes"],"capabilities":capabilities,
     });
     let mut assets = String::new();
     super::embed(&mut assets, "record", bytes);

@@ -31,6 +31,24 @@ fn replay_is_data_only_and_bound_to_the_installed_run() {
         manifest["modes"],
         json!({"live":0,"agent":0,"recorded_replay":1})
     );
+    let capabilities = &manifest["capabilities"];
+    assert_eq!(capabilities["schema"], "forma.html-capabilities/1");
+    assert_eq!(capabilities["modes"], manifest["modes"]);
+    assert_eq!(capabilities["checkpoint"], Value::Null);
+    assert_eq!(
+        capabilities["provenance"],
+        json!({"recorded_replay":"committed_recording"})
+    );
+    assert_eq!(
+        capabilities["seed"],
+        json!({"applicable":false,"value":null})
+    );
+    assert_eq!(capabilities["requires"].as_object().unwrap().len(), 1);
+    assert!(!capabilities["requires"]["recorded_replay"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|feature| feature == "WebAssembly" || feature == "Worker"));
     assert_eq!(manifest["record_sha256"], sha);
     assert!(html.contains("id=\"record\"") && !html.contains("fake()"));
     assert_eq!(html, export_replay_html(&bytes, &sha, &service).unwrap().0);
@@ -66,4 +84,35 @@ fn malformed_comparisons_fail_even_with_a_matching_digest() {
     data["live"] = json!(true);
     let (bytes, sha) = seal(&data);
     assert!(export_replay_html(&bytes, &sha, &"b".repeat(64)).is_err());
+}
+
+#[test]
+fn task_exports_never_claim_an_agent_or_embedded_replay() {
+    let fixture =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/runtime-slide");
+    let files = [
+        "configuration.json",
+        "machine-package.json",
+        "task.json",
+        "model.xml",
+    ]
+    .into_iter()
+    .map(|name| (name.to_owned(), std::fs::read(fixture.join(name)).unwrap()))
+    .collect();
+    let runtime = json!({"forma_revision":"a".repeat(40), "native_mujoco":"4.1.0",
+        "wasm_mujoco_package":"4.1.0","wasm_sha256":"b".repeat(64)});
+    let task = forma_core::html::live_manifest(&files, &runtime, &[]).unwrap();
+    let caps = &task["capabilities"];
+    assert_eq!(caps["schema"], "forma.html-capabilities/1");
+    assert_eq!(
+        caps["modes"],
+        json!({"live":1,"agent":0,"recorded_replay":0})
+    );
+    assert_eq!(
+        caps["checkpoint"]["profiles"],
+        json!(["forma.execution.dwell/2"])
+    );
+    assert_eq!(caps["provenance"], json!({"live":"simulated"}));
+    assert_eq!(caps["seed"]["applicable"], false);
+    assert_eq!(caps["requires"].as_object().unwrap().len(), 1);
 }

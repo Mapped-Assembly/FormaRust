@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { inspector } from './offline-inspector.js';
 
 const V = THREE.Vector3;
 
@@ -270,13 +271,14 @@ export function makeScene(canvas) {
     if(renderer)renderer.render(scene,camera);
     else software(canvas,camera,machine.root);
   };
-  const fit=(view='iso')=>{
+  const fit=(view='iso',body)=>{
     mode=view;
     if(!bounds)return;
-    const center=bounds.getCenter(new V()), span=bounds.getSize(new V()).length();
+    const region=body?new THREE.Box3().setFromObject(body):bounds;
+    const center=region.getCenter(new V()), span=bounds.getSize(new V()).length();
     const direction=view==='top'?new V(0,-.00001,1):view==='side'?new V(0,-1,0):new V(-.8,-1.4,.97);
     camera.position.copy(direction.normalize().multiplyScalar(3*span).add(center));
-    if(view==='iso'){
+    if(view==='iso'&&!body){
       // The tall mast occupies only the back of the bed.
       const trim=new V(0,0,-(bounds.max.z-bounds.min.z)*.08);
       center.add(trim);
@@ -286,7 +288,7 @@ export function makeScene(canvas) {
     camera.zoom=1;
     camera.lookAt(center);
     camera.updateMatrixWorld();
-    const projected=bounds.clone().applyMatrix4(camera.matrixWorldInverse).getSize(new V());
+    const projected=region.clone().applyMatrix4(camera.matrixWorldInverse).getSize(new V());
     const aspect=canvas.width/canvas.height;
     const half=Math.max(projected.x/aspect,projected.y)*.55;
     Object.assign(camera,{top:half,bottom:-half,right:half*aspect,left:-half*aspect,far:span*20});
@@ -307,7 +309,9 @@ export function makeScene(canvas) {
   observer.observe(canvas);
   resize();
   const matrix=new THREE.Matrix4();
+  const panel=inspector(canvas,camera,render,body=>fit(mode,body));
   return {
+    panel,
     init(model,config){
       if(machine)release(machine.root);
       if(floor)release(floor);
@@ -336,6 +340,7 @@ export function makeScene(canvas) {
         light.shadow.camera.updateProjectionMatrix();
         light.shadow.normalBias=span*.0004;
         if(renderer){floor=environment(bounds);scene.add(floor);}
+        panel.install(machine.root,transfer.payload);
         fit(mode);
       } else render();
     },

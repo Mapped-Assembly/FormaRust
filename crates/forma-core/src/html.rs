@@ -1,9 +1,11 @@
 //! Standalone HTML targets for pinned live machine tasks and committed recordings.
+mod capabilities;
 mod replay;
 use crate::{
     execution::{Execution, Feedback},
     Error,
 };
+pub use capabilities::delivery_capabilities;
 pub use replay::{export_replay_html, MAX_RECORDING};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -16,8 +18,9 @@ pub fn live_manifest(
     runtime: &Value,
     observation_names: &[String],
 ) -> Result<Value, Error> {
-    let invalid =
-        |path: &str| Error::new("HTML_INPUT", path, "Missing or invalid live target input");
+    let invalid = |path: &str| {
+        Error::new("HTML_INPUT", path, "Missing or invalid live target input. Restore the declared project files and matching runtime pins.")
+    };
     let read = |path: &str| files.get(path).ok_or_else(|| invalid(path));
     let parse =
         |path: &str| serde_json::from_slice::<Value>(read(path)?).map_err(|_| invalid(path));
@@ -107,6 +110,7 @@ pub fn live_manifest(
         Sha256::digest(serde_json::to_vec(&hashes).map_err(|_| invalid("files"))?)
     );
     let mut manifest = json!({"format":"forma.html.experimental","version":1,"mode":"live","machine":task["machine_id"],"source_sha256":digest,"files":hashes,"runtime":runtime,"initial_axes":positions,"units":units,"timestep_s":dt,"seed":null,"requires":["WebAssembly","ES modules","blob URLs"],"recording":null});
+    manifest["capabilities"] = capabilities::task();
     if let Some(source) = cfg.get("cad_source_sha256") {
         manifest["cad_source_sha256"] = source.clone();
     }
@@ -154,13 +158,22 @@ pub fn checkpoint_manifest(bytes: &[u8]) -> Result<Value, Error> {
             ))
         })
         .collect::<Result<_, Error>>()?;
+    let lineage = run["lineage"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    let agent_eligible = cursor.tick() == 0
+        && lineage.is_empty()
+        && run["moves"]
+            .as_array()
+            .is_some_and(|moves| moves.len() == 1);
     Ok(json!({
         "format":"forma.html.experimental","version":1,"mode":"live",
         "checkpoint":"forma.scene-package/2","profile":run["profile"],
         "engine":run["engine"],"tick":cursor.tick(),"timestep_s":run["timestep"],
         "source_sha256":format!("{:x}",Sha256::digest(bytes)),"files":hashes,
         "target":run["target"],"goal":goal,"units":units,"transfer":config.get("live_transfer"),
-        "requires":["WebAssembly","Worker","WebGL2","DecompressionStream","SubtleCrypto"],
+        "requires":capabilities::WORKCELL,"lineage":lineage,"agent_eligible":agent_eligible,
         "seed":null,"recording":null,"provenance":"simulated"
     }))
 }
@@ -175,7 +188,7 @@ pub fn export_live_html(
 ) -> Result<(String, Value), String> {
     if !(if sequence { 3..=33 } else { 1..=2 }).contains(&inputs.len()) {
         return Err(
-            "Expected one checkpoint, optional variant, or sequence with variant and tail".into(),
+            "worlds: invalid checkpoint count. Supply one checkpoint, an optional variant, or a sequence of 3 to 33 checkpoints.".into(),
         );
     }
     let mut assets = embedded_kit(runtime, kit, "forma.live-kit/1")?;
@@ -183,17 +196,17 @@ pub fn export_live_html(
     let mut lots = std::collections::BTreeSet::new();
     let mut transfers = std::collections::BTreeSet::new();
     for (index, bytes) in inputs.iter().enumerate() {
-        let world = checkpoint_manifest(bytes).map_err(|e| e.to_string())?;
-        if sequence && (world["tick"] != 0 || !world["transfer"].is_object()) {
-            return Err("Sequence requires initial physical transfer checkpoints".into());
+        let world = checkpoint_manifest(bytes).map_err(|e| format!("worlds[{index}]: {e}"))?;
+        if sequence && (world["agent_eligible"] != true || !world["transfer"].is_object()) {
+            return Err(format!("worlds[{index}]: sequence requires an initial transfer. Supply an unforked tick-zero transfer with one goal."));
         }
         if sequence && (index != 1) {
             for (field, seen) in [("lot", &mut lots), ("id", &mut transfers)] {
                 let id = world["transfer"][field]
                     .as_str()
-                    .ok_or("Sequence requires physical transfers")?;
+                    .ok_or_else(|| format!("worlds[{index}].transfer.{field}: missing value. Supply a complete transfer."))?;
                 if !seen.insert(id.to_owned()) {
-                    return Err(format!("Duplicate transfer {field}"));
+                    return Err(format!("worlds[{index}].transfer.{field}: duplicate value. Use a distinct transfer {field} for each handoff."));
                 }
             }
         }
@@ -210,7 +223,9 @@ pub fn export_live_html(
         embed(&mut assets, &format!("world-{index}"), bytes);
         worlds.push(world);
     }
-    let manifest = json!({"format":"forma.live-html/1","runtime":runtime,"worlds":worlds,"sequence":sequence,"modes":{"live":1,"agent":1,"recorded_replay":1}});
+    let capabilities = capabilities::workcell(&worlds, sequence);
+    let manifest = json!({"format":"forma.live-html/1","runtime":runtime,"worlds":worlds,
+        "sequence":sequence,"modes":capabilities["modes"],"capabilities":capabilities});
     embed(&mut assets, "manifest", manifest.to_string().as_bytes());
     let html = include_str!("live_viewer.html").replace("<!--payloads-->", &assets);
     Ok((html, manifest))
@@ -224,18 +239,28 @@ pub fn embedded_kit(
 ) -> Result<String, String> {
     crate::execution::live::check_html_metadata(runtime.to_string().as_bytes())
         .map_err(|e| e.to_string())?;
-    if runtime["schema"] != schema
-        || runtime["mujoco"] != "4.1.0"
-        || runtime["version"] != env!("CARGO_PKG_VERSION")
-        || runtime["revision"].as_str().is_none_or(str::is_empty)
+    for (field, expected) in [
+        ("schema", schema),
+        ("mujoco", "4.1.0"),
+        ("version", env!("CARGO_PKG_VERSION")),
+    ] {
+        if runtime[field] != expected {
+            return Err(format!("runtime.{field}: incompatible kit. Install the matching kit with {field} {expected}."));
+        }
+    }
+    if runtime["revision"]
+        .as_str()
+        .is_none_or(|s| s.trim().is_empty())
     {
-        return Err("runtime.json: install a matching FormaRust live kit with MuJoCo 4.1.0".into());
+        return Err(
+            "runtime.revision: missing build revision. Reinstall the pinned runtime kit.".into(),
+        );
     }
     let mut assets = String::new();
     for name in ["viewer", "worker", "forma", "mujoco", "notices"] {
-        let bytes = kit
-            .get(name)
-            .ok_or_else(|| format!("Missing runtime.{name}"))?;
+        let bytes = kit.get(name).ok_or_else(|| {
+            format!("runtime.{name}: missing asset. Reinstall the pinned runtime kit.")
+        })?;
         if runtime["hashes"][name] != format!("{:x}", Sha256::digest(bytes)) {
             return Err(format!(
                 "runtime.{name}: digest mismatch, reinstall the live kit"
