@@ -1,5 +1,5 @@
 //! #363 partial assembly. Keep the free arm/torso policy active on the
-//! actual fragments. Install all six torso panels, one at a time.
+//! actual fragments. Install all 34 panels, one at a time.
 use super::{fit::Fit, inputs, sequence, verify, verify_path, Endpoint, GAP};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -90,8 +90,8 @@ fn install(cell: &Workpiece, rack: &mut Rack, frames: &mut Vec<Value>) -> Value 
     log.push(json!({"motion":accepted,"check":proof}));
     frames.push(cell.frame(&state, rack, "Approach"));
 
-    if cell.second {
-        // Move the same obstacle above, then down into, the insertion path.
+    {
+        // Exercise each first and second half. Move the same obstacle above, then down into, the insertion path.
         let [x, _, z] = cell.block;
         for p in [[x, HIGH, z], cell.block] {
             let entry = cell.move_stop(&state, p);
@@ -180,6 +180,13 @@ fn install(cell: &Workpiece, rack: &mut Rack, frames: &mut Vec<Value>) -> Value 
         let prior = detached.clone();
         assert!(cell.lock(&mut detached).is_err());
         assert_eq!(detached, prior);
+        let mut swapped = cell.locked.to_vec();
+        swapped.swap(0, 1);
+        let wrong = Workpiece {
+            locked: &swapped,
+            ..cell.clone()
+        };
+        assert!(wrong.lock(&mut state).is_err());
         let locked = cell.lock(&mut state).unwrap();
         assert_eq!(state.scene.instances.len(), 2);
         assert_eq!(state.scene.instances[0].id, cell.unit);
@@ -213,17 +220,20 @@ fn trial(kit: &Kit, first: &str, second: &str) -> (Value, Value) {
     let mut installs = vec![];
     let mut grips = std::collections::BTreeMap::new();
     let mut initial = std::collections::BTreeMap::new();
-    // Check all six staged panels against the body, stop and one another
+    // Check all 34 staged panels against the body, stop and one another
     // before accepting any motion. Later only two bodies can change.
     for (unit, _) in UNITS {
         for side in [first, second] {
             let cell = kit.workpiece(&rack, unit, side);
             let state = cell.begin(&rack);
-            initial.insert(cell.key.clone(), cell.prove(&state, &state).unwrap());
+            let proof = cell
+                .prove(&state, &state)
+                .unwrap_or_else(|e| panic!("{} staged: {e}", cell.panel));
+            initial.insert(cell.key.clone(), proof);
             grips.insert(cell.key, cell.grip);
         }
     }
-    let obstacle = flat(&kit.workpiece(&rack, "collar", first).obstacle);
+    let obstacle = flat(&kit.workpiece(&rack, UNITS[0].0, first).obstacle);
     for (unit, _) in UNITS {
         for side in [first, second] {
             let cell = kit.workpiece(&rack, unit, side);
@@ -231,8 +241,8 @@ fn trial(kit: &Kit, first: &str, second: &str) -> (Value, Value) {
             installs.push(install(&cell, &mut rack, &mut frames));
         }
     }
-    assert_eq!(rack.seated.len(), 6);
-    assert_eq!(rack.locks, ["collar", "spine", "chest"]);
+    assert_eq!(rack.seated.len(), 34);
+    assert_eq!(rack.locks, UNITS.map(|(name, _)| name));
     assert!(rack.offsets.values().all(|&v| v == [0.; 3]));
     let run = json!({"first":first,"frames":frames,"obstacle":obstacle,"grips":grips});
     let trace = json!({"pilot":kit.pilot,"first":first,"frames":frames,"initial":initial,"installs":installs});
@@ -244,19 +254,27 @@ fn trial(kit: &Kit, first: &str, second: &str) -> (Value, Value) {
     debug_assertions,
     ignore = "run explicitly with the locked gait in Rust core CI"
 )]
-fn torso_installation() {
+fn full_suit_installation() {
     let mut pilots = Vec::new();
     let mut traces = Vec::new();
-    for (pilot, rig) in inputs().rigs.iter().enumerate() {
-        let kit = Kit::new(rig, pilot);
-        let mut runs = Vec::new();
-        for (first, second) in [("front", "rear"), ("rear", "front")] {
-            let (run, trace) = trial(&kit, first, second);
-            runs.push(run);
-            traces.push(trace);
+    // The four cells share immutable input only. Keep each cell sequential,
+    // and collect in pilot/side order regardless of host scheduling.
+    let kits = [0, 1].map(|pilot| Kit::new(&inputs().rigs[pilot], pilot));
+    std::thread::scope(|scope| {
+        let jobs = kits.each_ref().map(|kit| {
+            [("front", "rear"), ("rear", "front")]
+                .map(|(first, second)| scope.spawn(move || trial(kit, first, second)))
+        });
+        for (kit, orders) in kits.iter().zip(jobs) {
+            let mut runs = Vec::new();
+            for job in orders {
+                let (run, trace) = job.join().unwrap();
+                runs.push(run);
+                traces.push(trace);
+            }
+            pilots.push(kit.replay(runs));
         }
-        pilots.push(kit.replay(runs));
-    }
+    });
     let replay_sha256 = save("assembly-replay.json", json!({"pilots":pilots}));
     save(
         "assembly-trace.json",

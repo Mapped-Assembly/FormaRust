@@ -2,7 +2,7 @@
 //! Everything here is in world millimetres. Only the active panel and
 //! stop may move during a stroke; the others stay on carriers or mounts.
 use super::{
-    super::{neighbors, Fit},
+    super::{fit::scaled, Fit},
     cell::{shift, Workpiece},
     flat, pose,
 };
@@ -10,12 +10,31 @@ use crate::{Rig, Tri, V};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
-pub(super) const UNITS: [(&str, usize); 3] = [("collar", 3), ("spine", 1), ("chest", 2)];
+// The chest back covers the rear shoulders and collar, so install it last.
+pub(super) const UNITS: [(&str, usize); 17] = [
+    ("boot-pos", 7),
+    ("boot-neg", 13),
+    ("shin-pos", 6),
+    ("shin-neg", 12),
+    ("thigh-pos", 5),
+    ("thigh-neg", 11),
+    ("pelvis", 0),
+    ("glove-pos", 10),
+    ("glove-neg", 16),
+    ("forearm-pos", 9),
+    ("forearm-neg", 15),
+    ("shoulder-pos", 8),
+    ("shoulder-neg", 14),
+    ("helmet", 4),
+    ("collar", 3),
+    ("spine", 1),
+    ("chest", 2),
+];
 pub(super) const HIGH: f64 = 2100.;
 
 pub(super) struct Kit {
     pub pilot: usize,
-    body: Vec<(String, Vec<Tri>, f64)>,
+    skin: Vec<Tri>,
     whole: BTreeMap<String, Vec<Tri>>,
     panels: BTreeMap<String, Vec<Tri>>,
 }
@@ -31,8 +50,8 @@ pub(super) struct Rack {
 impl Rack {
     pub fn new() -> Self {
         let mut offsets = BTreeMap::new();
-        for (i, (unit, _)) in UNITS.iter().enumerate() {
-            let distance = 650. + 320. * i as f64;
+        for (unit, _) in UNITS {
+            let distance = 850.;
             for (side, sign) in [("front", 1.), ("rear", -1.)] {
                 offsets.insert(format!("{unit}-{side}"), [0., 0., sign * distance]);
             }
@@ -63,38 +82,35 @@ impl Kit {
                 panels.insert(format!("{unit}-{side}"), std::mem::take(&mut half[k]));
             }
         }
-        let mut body: Vec<_> = full
-            .into_iter()
-            .enumerate()
-            .filter(|(k, _)| !(1..=3).contains(k))
-            .map(|(k, t)| (format!("unit{k:02}"), t, if k == 17 { 0. } else { 0.5 }))
+        let skin: Vec<_> = rig
+            .skin
+            .faces
+            .iter()
+            .map(|f| f.map(|i| scaled(rig.vertex(&bones, i), 100.)))
             .collect();
-        body.push(("liner".into(), neighbors::liner(&fit, &bones), 0.));
+        assert_eq!(skin.len(), 26756);
+        assert_eq!(panels.len(), 34);
+        assert_eq!(whole.len(), 17);
+        for (name, _) in UNITS {
+            let front = &panels[&format!("{name}-front")];
+            let rear = &panels[&format!("{name}-rear")];
+            assert!(front.iter().chain(rear).eq(&whole[name]));
+        }
         Self {
             pilot: pilot + 1,
-            body,
+            skin,
             whole,
             panels,
         }
     }
 
     pub fn replay(&self, runs: Vec<Value>) -> Value {
-        let mut armor = vec![vec![]; 17];
-        let mut skin = vec![];
-        let mut liner = vec![];
-        for (id, t, _) in &self.body {
-            match id.as_str() {
-                "liner" => liner = flat(t),
-                "unit17" => skin = flat(t),
-                _ => armor[id[4..].parse::<usize>().unwrap()] = flat(t),
-            }
-        }
         let panels: BTreeMap<_, _> = self
             .panels
             .iter()
             .map(|(name, t)| (name, flat(t)))
             .collect();
-        json!({"armor":armor,"skin":skin,"liner":liner,"panels":panels,"runs":runs})
+        json!({"skin":flat(&self.skin),"panels":panels,"runs":runs})
     }
 
     /// Stage a single stroke with all other surfaces present exactly once.
@@ -104,7 +120,7 @@ impl Kit {
         let key = format!("{unit}-{side}");
         let mate = format!("{unit}-{}", if side == "front" { "rear" } else { "front" });
         assert!(!rack.seated.contains(&key));
-        let mut stationary = self.body.clone();
+        let mut stationary = vec![("skin".to_owned(), self.skin.clone(), 0.)];
         for (u, _) in UNITS {
             if rack.locks.iter().any(|name| name == u) {
                 stationary.push((serial(u), self.whole[u].clone(), 0.5));
@@ -126,7 +142,7 @@ impl Kit {
             shift(&self.panels[&mate], rack.offsets[&mate]),
             0.5,
         ));
-        assert_eq!(stationary.len(), 21 - rack.locks.len());
+        assert_eq!(stationary.len(), 34 - rack.locks.len());
         let moving = &self.panels[&key];
         let sign = if side == "front" { 1. } else { -1. };
         let compare = |a: &&V, b: &&V| (sign * a[2]).total_cmp(&(sign * b[2]));

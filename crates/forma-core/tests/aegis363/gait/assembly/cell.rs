@@ -30,6 +30,7 @@ pub(super) fn shift(mesh: &[Tri], v: V) -> Vec<Tri> {
 
 /// One panel moving relative to the current rack. The mate can be
 /// waiting on its own carrier or already seated on the mount.
+#[derive(Clone)]
 pub(super) struct Workpiece<'a> {
     pub panel: String,
     pub key: String,
@@ -210,8 +211,15 @@ impl Workpiece<'_> {
         let Some(((id, fixed, _), rest)) = self.stationary.split_last() else {
             return Err("empty mount".into());
         };
-        if id != &self.first || self.locked.len() != fixed.len() + self.moving.len() {
-            return Err("missing first seat".into());
+        // A receipt requires the exact two seated streams, including their
+        // ordering and geometry. A same-size replacement must fail too.
+        let (front, rear) = if self.key.ends_with("-front") {
+            (self.moving, fixed.as_slice())
+        } else {
+            (fixed.as_slice(), self.moving)
+        };
+        if id != &self.first || !front.iter().chain(rear).eq(self.locked) {
+            return Err("missing or mismatched seat".into());
         }
         // Replace the two checks with exactly one assembled mesh. The
         // partition regression checks the identity of every cut fragment.
