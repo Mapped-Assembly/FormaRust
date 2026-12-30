@@ -1,10 +1,11 @@
 //! Keep replay inputs and non-deterministic performance data out of the
 //! decision trace. Only publish results after both pilots have passed.
 use super::{
+    coverage,
     fit::{scaled, Fit},
     neighbors,
     sequence::Sample,
-    Proof, GAP,
+    visibility, Proof, GAP,
 };
 use crate::{
     fixture::{DIGESTS, NAMES},
@@ -35,12 +36,16 @@ pub(super) fn armor_mm(fit: &Fit) -> Vec<Vec<f64>> {
         .collect()
 }
 
-fn replay(fit: &Fit, path: &[Sample], gap: f64, intervals: usize) -> Value {
+fn replay(fit: &Fit, pilot: usize, path: &[Sample], gap: f64, intervals: usize) -> Value {
     let mm = 100. * fit.rig.scale;
     let skin = &fit.rig.skin;
     let points: Vec<_> = skin.points.iter().flat_map(|&p| scaled(p, mm)).collect();
     let indices: Vec<_> = fit.skin.iter().flatten().collect();
     let armor = armor_mm(fit);
+    let front = Fit::half(fit.rig, pilot, true)
+        .armor
+        .each_ref()
+        .map(Vec::len);
     let frames: Vec<_> = path
         .iter()
         .map(|s| {
@@ -55,7 +60,7 @@ fn replay(fit: &Fit, path: &[Sample], gap: f64, intervals: usize) -> Value {
     json!({
         "joints":fit.rig.joints.map(|p|scaled(p,mm)),
         "skin":{"positions":points,"weights":skin.weights,"bones":skin.bones,"indices":indices},
-        "armor":armor,"frames":frames,"gap_mm":gap,"intervals":intervals
+        "armor":armor,"front_triangles":front,"return_triangles":fit.returns,"frames":frames,"gap_mm":gap,"intervals":intervals
     })
 }
 
@@ -79,13 +84,34 @@ impl Evidence {
         });
         eprintln!("{metrics}");
         self.metrics.push(metrics);
+        // Compare the exact #385 plate streams against the new geometry
+        // at every source command, independent of the rendered camera.
+        let original = Fit::before_returns(fit.rig, pilot - 1);
+        let exposure: Vec<Value> = path
+            .iter()
+            .map(|s| {
+                let audit = visibility::measure(&original.world(&s.bones), &fit.world(&s.bones));
+                let mut gained = 0;
+                for view in audit["views"].as_object().unwrap().values() {
+                    let count = view["samples"].as_u64().unwrap();
+                    let old = view["before_rigid"].as_u64().unwrap();
+                    let new = view["after_rigid"].as_u64().unwrap();
+                    assert!(count > 0 && new >= old && new <= count);
+                    assert_eq!(view["uncovered"], 0);
+                    gained += new - old;
+                }
+                assert!(gained > 0, "no rigid coverage improvement at {} s", s.t);
+                audit
+            })
+            .collect();
         if std::env::var_os("AEGIS363_GAIT_OUT").is_some() {
-            self.pilots.push(replay(fit, path, lower, proofs.len()));
+            self.pilots
+                .push(replay(fit, pilot - 1, path, lower, proofs.len()));
             self.traces.push(json!({
                 "pilot":pilot,"decision":"verified","scale":fit.rig.scale,
                 "triangles":fit.armor.each_ref().map(Vec::len),"skin_triangles":fit.skin.len(),
                 "commands":path.iter().map(|s|(s.t,s.stage,s.phase)).collect::<Vec<_>>(),
-                "intervals":proofs
+                "exposure":exposure,"intervals":proofs
             }));
         }
     }
@@ -95,11 +121,13 @@ impl Evidence {
             assert_eq!(self.pilots.len(), 2);
             let dir = Path::new(&dir);
             fs::create_dir_all(dir).unwrap();
-            let replay = serde_json::to_vec(&json!({"pilots":self.pilots})).unwrap();
+            let replay =
+                serde_json::to_vec(&json!({"pilots":self.pilots,"coverage":coverage::spec()}))
+                    .unwrap();
             fs::write(dir.join("gait-replay.json"), &replay).unwrap();
             let trace = json!({
                 "replay_sha256":format!("{:x}", Sha256::digest(&replay)),
-                "version":"aegis363.gait.v2","digests":DIGESTS,"armor_units":NAMES,"skin_unit":17,
+                "version":"aegis363.gait.v3","coverage":coverage::spec(),"digests":DIGESTS,"armor_units":NAMES,"skin_unit":17,
                 "gap_order":neighbors::names(),"required_gap_mm":GAP,"armor_thickness_mm":1.,
                 "interpolation":"linear pelvis, absolute shortest-arc SLERP, forward kinematics, linear blend skin",
                 "pilots":self.traces

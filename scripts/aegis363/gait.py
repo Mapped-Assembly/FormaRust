@@ -8,11 +8,12 @@ from math import isfinite
 from pathlib import Path
 from typing import Any
 
+from cover import LAYER, ORIGINAL, RETURNS, validate_exposure, validate_layer
 from mesh_index import indexed
 
 HERE = Path(__file__).resolve().parent
 SKIN = 17
-SKIN_FACES = 26_756
+SKIN_FACES = LAYER["faces"]
 SKIN_VERTICES = 14_517
 PAIRS = list(combinations(range(SKIN + 1), 2))
 RULES = [f"u{a:02}_u{b:02}" for a, b in PAIRS]
@@ -33,6 +34,12 @@ def validate(pilot: int, replay: dict[str, Any], trace: dict[str, Any]) -> None:
             or any(not 0 <= bone < SKIN for bone in skin["bones"])
             or [[f["t"], f["stage"], f["phase"]] for f in frames] != trace["commands"]):
         raise ValueError(f"Pilot {pilot} has inconsistent replay data")
+    if (replay.get("return_triangles") != RETURNS
+            or sum(trace["triangles"]) != ORIGINAL[pilot-1]+sum(RETURNS)
+            or any(not extra < front < total for extra, front, total in zip(
+                RETURNS, replay["front_triangles"], trace["triangles"], strict=True))):
+        raise ValueError(f"Pilot {pilot} is missing rigid panels or returns")
+    validate_exposure(trace["exposure"], len(frames))
     validate_intervals(pilot, frames, trace, replay["intervals"], replay["gap_mm"])
 
 
@@ -56,6 +63,10 @@ def validate_intervals(pilot: int, frames: list[dict[str, Any]], trace: dict[str
                 or not all(isfinite(e) and e >= 0 for e in errors)
                 or not all(isfinite(gap) and gap > 2 for gap in gaps)):
             raise ValueError(f"Pilot {pilot} lacks clearance evidence at {time} s")
+        # A radius of 4.5 mm is already charged in each armor/cover rule.
+        raw = [gap+LAYER["outer_mm"] for gap, (_, b) in zip(gaps, PAIRS) if b == SKIN]
+        if proof.get("skin_gap_lower_mm") != raw:
+            raise ValueError("Missing or inconsistent clearance to the underlying skin")
         lower = min(lower, *gaps)
         ends.add(end)
         time = end
@@ -86,14 +97,15 @@ def add_partial(directory: Path, pilots: list[dict[str, Any]],
     partial = json.loads((directory / "partial-trace.json").read_bytes())
     expected = {(pilot, side) for pilot in (1, 2) for side in ("front", "rear")}
     cases = {(case["pilot"], case["side"]): case for case in partial["cases"]}
-    if (partial["required_gap_mm"] != 2 or set(cases) != expected
+    if (partial.get("coverage") != LAYER or partial["required_gap_mm"] != 2 or set(cases) != expected
             or len(partial["cases"]) != len(expected)):
         raise ValueError("Expected one front and one rear proof per pilot")
     for i, data in enumerate(pilots, 1):
         # Rust appends the rear triangles to the front of each locked unit.
         # Verify the exact split so the viewer can share one indexed mesh.
         data["partial"] = {}
-        data["front_triangles"] = cases[i, "front"]["triangles"]
+        if data["front_triangles"] != cases[i, "front"]["triangles"]:
+            raise ValueError("Front stream differs from the locked comparison")
         for side in ("front", "rear"):
             case = cases[i, side]
             raw = (directory / f"partial-{i}-{side}.json").read_bytes()
@@ -118,26 +130,30 @@ def add_partial(directory: Path, pilots: list[dict[str, Any]],
 def build(directory: Path, output: Path, partial: bool = False) -> None:
     """Validate both pilots and embed recorded meshes and poses without a server."""
     raw = (directory / "gait-replay.json").read_bytes()
-    pilots = json.loads(raw)["pilots"]
+    replay = json.loads(raw)
+    pilots = replay["pilots"]
     trace = json.loads((directory / "gait-trace.json").read_bytes())
+    validate_layer(trace, replay)
     if sha256(raw).hexdigest() != trace["replay_sha256"]:
         raise ValueError("Replay does not match the verified geometry and poses")
-    if (trace["version"] != "aegis363.gait.v2" or len(pilots) != 2
+    if (trace["version"] != "aegis363.gait.v3" or len(pilots) != 2
             or trace["gap_order"] != RULES or trace["required_gap_mm"] != 2
             or trace["armor_thickness_mm"] != 1 or len(trace["armor_units"]) != SKIN
             or trace["skin_unit"] != SKIN):
         raise ValueError("Expected both pilots and all 153 armor and skin pairs")
     for index, (data, result) in enumerate(zip(pilots, trace["pilots"], strict=True), 1):
         validate(index, data, result)
+        data["exposure"] = result["exposure"]
         data["bounds"] = motion_bounds(result, result["commands"])
     if partial:
         add_partial(directory, pilots, trace["pilots"])
     for data in pilots:
         data["armor"] = [indexed(unit) for unit in data["armor"]]
-    payload = {"pilots": pilots, "names": [*trace["armor_units"], "full skin"]}
+    payload = {"pilots": pilots, "coverage": LAYER, "names": [*trace["armor_units"], "flex layer"]}
     recording = json.dumps(payload, separators=(",", ":"), allow_nan=False)
     template = (HERE / "gait.html").read_text(encoding="utf-8")
     script = (HERE / "raster.js").read_text(encoding="utf-8")
+    script += (HERE / "coverage.js").read_text(encoding="utf-8")
     script += (HERE / "gait.js").read_text(encoding="utf-8")
     page = template.replace("__GAIT_JS__", script)
     page = page.replace("__GAIT_JSON__", recording.replace("<", r"\u003c"))

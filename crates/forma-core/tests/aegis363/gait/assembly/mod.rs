@@ -62,7 +62,7 @@ fn partial_gaits() {
     save("partial-metrics.json", json!(metrics));
     save(
         "partial-trace.json",
-        json!({"required_gap_mm":GAP,"cases":cases}),
+        json!({"required_gap_mm":GAP,"coverage":super::coverage::spec(),"cases":cases}),
     );
 }
 
@@ -275,9 +275,54 @@ fn full_suit_installation() {
             pilots.push(kit.replay(runs));
         }
     });
-    let replay_sha256 = save("assembly-replay.json", json!({"pilots":pilots}));
+    let replay_sha256 = save(
+        "assembly-replay.json",
+        json!({"pilots":pilots,"coverage":super::coverage::spec()}),
+    );
     save(
         "assembly-trace.json",
-        json!({"replay_sha256":replay_sha256,"required_gap_mm":GAP,"trials":traces}),
+        json!({"replay_sha256":replay_sha256,"required_gap_mm":GAP,"coverage":super::coverage::spec(),"trials":traces}),
     );
+}
+
+#[test]
+fn installation_protects_the_flex_layer_before_any_plate_is_seated() {
+    use super::coverage::{FACES, OUTER};
+    for (pilot, rig) in inputs().rigs.iter().enumerate() {
+        let kit = Kit::new(rig, pilot);
+        let rack = Rack::new();
+        let cell = kit.workpiece(&rack, UNITS[0].0, "front");
+        let skin = cell
+            .stationary
+            .iter()
+            .find(|(id, _, _)| id == "skin")
+            .unwrap();
+        assert_eq!(skin.1.len(), FACES);
+        assert_eq!(skin.2, OUTER);
+        // A small panel parallel to the highest point is well clear of the
+        // bare pilot, but embedded in the layer. The stop must respect it too.
+        let &[x, y, z] = skin
+            .1
+            .iter()
+            .flatten()
+            .max_by(|a, b| a[1].total_cmp(&b[1]))
+            .unwrap();
+        let face = |dy| {
+            [[
+                [x - 2., y + dy, z - 2.],
+                [x + 4., y + dy, z - 2.],
+                [x - 2., y + dy, z + 4.],
+            ]]
+        };
+        let (near, far) = (face(4.), face(40.));
+        let fixed = std::slice::from_ref(skin);
+        assert!(guard::check(fixed, [&near; 2], [&far; 2])
+            .unwrap_err()
+            .contains("panel_skin"));
+        assert!(guard::check(fixed, [&far; 2], [&near; 2])
+            .unwrap_err()
+            .contains("obstacle_skin"));
+        let bare = [(skin.0.clone(), skin.1.clone(), 0.)];
+        guard::check(&bare, [&near; 2], [&far; 2]).unwrap();
+    }
 }

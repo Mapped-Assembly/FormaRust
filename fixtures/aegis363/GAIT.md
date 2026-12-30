@@ -2,13 +2,14 @@
 
 This is the **corrected fit** row of [#363](https://github.com/Mapped-Assembly/FormaRust/issues/363).
 The [original](README.md) still fails at rest and at its saved crossing phases.
-Both pilots now pass those same poses and the entire prescribed motion with a
-fixed recut of the armor. The pilot geometry and motion commands are unchanged.
+Both pilots now pass those same poses and the entire prescribed motion with
+fixed plate extensions and a flexible protective layer. The pilot geometry
+and motion commands are unchanged.
 See [partial assembly](ASSEMBLY.md) for the cut halves and support handoff.
 
 ## Reproduce
 
-Use stable Rust and Python 3.10 or newer from the workspace root. The full run
+Use stable Rust, Node.js 20+ and Python 3.10+ from the workspace root. The full run
 uses the release profile because each locked interval accounts for more than
 800 million possible face pairs before pruning. The ordinary debug suite covers the saved poses, error bounds,
 frozen arm and between-tick negative controls. Rust core CI runs both.
@@ -17,6 +18,7 @@ frozen arm and between-tick negative controls. Rust core CI runs both.
 cargo test --locked -p forma-core --test aegis363 --test shell_sweep
 export AEGIS363_GAIT_OUT="$PWD/target/aegis363"
 cargo test --release --locked -p forma-core --test aegis363 -- --exact gait::corrected_both_pilots --nocapture
+node scripts/aegis363/check-coverage.mjs
 python3 scripts/aegis363/gait.py "$AEGIS363_GAIT_OUT" "$AEGIS363_GAIT_OUT/gait.html"
 ```
 
@@ -26,7 +28,10 @@ recorded frames. Inspect the pair with the lowest certified bound in a
 stage or the complete sequence. The viewer highlights both surfaces at
 the last recorded pose at or before that interval. The displayed bound
 applies to the whole interval. A software depth buffer renders the installed
-plates and complete pilot. The overlay switch affects display only.
+plates, flexible layer and complete pilot. Pause and use **Compare sides**
+to inspect the changes at the same pose. Switch between the earlier plates,
+the rigid extensions and the complete suit. These switches affect display
+only. The verified bounds apply to the complete configuration.
 The browser replays native results and never grants motion approval.
 
 ## What changed
@@ -39,6 +44,9 @@ source triangle. At lock each unit uses its front stream followed by its rear
 stream, once. The installation test compares that exact ordered geometry
 in world coordinates to the first standing pose of the locked gait. The
 two pilots have 22,556 and 22,596 armor triangles after clipping.
+Each receives 128 additional rigid triangles, bringing the totals to
+22,684 and 22,724. The test compares the original triangle streams in order
+and checks each added face for transverse crossings with its own panel.
 
 The previous fit from [#381](https://github.com/Mapped-Assembly/FormaRust/pull/381)
 is a negative control. Seven pairs of triangles still cross at rest in that
@@ -91,9 +99,42 @@ The gloves move outward to clear the hips. Transform each point back
 to its bone once and check the round trip. Installation and all three
 gait configurations use these fixed mounts and recalculated radii.
 
-The plates have visible space at the joints, sides and abdomen. This fit
-tests clearance and kinematic attachment. Protective coverage, plate strength
-and the design of mechanical fasteners remain outside the test.
+## Protective coverage
+
+[Sixteen rigid side guards](../../crates/forma-core/tests/aegis363/gait/returns.rs)
+extend 13 front panels. The spine, chest and helmet gain a guard on
+each side. Each shin, boot, shoulder, forearm and glove gains one
+outboard guard. Four folded quads start at an outboard edge of the
+projected hull. Their vertices are bound to the existing bone and enter
+the same installation, sweep and obstruction checks as the original
+panel. The hip, thigh and collar margins need room to flex.
+
+The pilot starts in a [continuous underlayer](../../crates/forma-core/tests/aegis363/gait/coverage.rs).
+Let S be the union of the 26,756 posed skin triangles and d the distance
+to S in millimetres. Model material on the exterior between d = 2.5 and
+d = 4.5. This gives a **2.5 mm skin gap** and **2 mm of material**.
+A ray from outside toward any skin point must cross both levels.
+Distance to a set can change by at most the distance traveled, so that
+crossing traverses at least 2 mm of material. The argument holds at every
+instant, including between commands, even if the nearest triangle changes.
+The [viewer](../../scripts/aegis363/coverage.js) draws the outside of the
+union using offset faces, rounded edges and vertex spheres.
+
+The separate [exposure test](../../crates/forma-core/tests/aegis363/gait/visibility.rs)
+uses parallel rays on an 8 mm world grid from the front, back, both sides,
+above and below. For each ray hitting skin, compare the nearest skin
+depth with metal in the [#385 fit](https://github.com/Mapped-Assembly/FormaRust/pull/385)
+and in the extended fit. Ignore the extra coverage from metal thickness.
+Count a remaining opening as backed only when the ray brackets the two
+distance levels. The test requires a rigid coverage gain at every pose,
+no loss in any view, and zero unbacked rays. Percentages weight each
+skin hit equally across the 326 recorded poses per pilot. They measure
+projected coverage and depend on the chosen directions and spacing.
+
+This is a geometric model. Air spaces between individual rigid plates
+remain for movement. The layer can bridge close folds and does not model
+fabric stretch, seams, ventilation, visor optics, fasteners, impact
+resistance or a protective rating.
 
 ## Commands and scoring
 
@@ -124,10 +165,13 @@ on either arm and 0.32 rad on the legs. These are command limits.
 
 The initial pose and every closed time interval require two successful checks.
 [Generate all 153 unordered pairs](../../crates/forma-core/tests/aegis363/gait/neighbors.rs)
-from units 0–16 and the complete pilot surface at 17. Each of the 136
-armor pairs and 17 armor–skin pairs must have **more than 2 mm** of free
-space. Armor has 0.5 mm radius on each side. The zero-radius skin retains
-all 26,756 triangles, including mixed joint weights. No pair has a contact
+from units 0–16 and the covered pilot at 17. Each of the 136 armor
+pairs and 17 armor–layer pairs must have **more than 2 mm** of free
+space. Both checks charge 0.5 mm on each side of the armor and the
+full 4.5 mm dilation of the complete unmasked skin, including mixed
+joint weights. This bounds separation even from the filled envelope
+containing the air gap. Each armor–layer bound also proves a lower
+bound 4.5 mm larger against the original skin. No pair has a contact
 exemption. A locked unit includes both halves. Its internal seam and
 self-intersections within the skin are outside this pair policy.
 
@@ -155,27 +199,43 @@ If either proof fails, bisect the same joint path and retry both children.
 Failure at depth eight fails the test. Every original tick must be covered
 without gaps. Workers verify separate command ranges. The test joins
 the results in time order and checks continuity before recording them.
-The `aegis363.gait.v2` trace stores 18 chord errors, 153 material gap
-bounds in `gap_order` and the work for each named pair in every interval.
+The `aegis363.gait.v3` trace stores 18 chord errors, 153 material gap
+bounds in `gap_order`, 17 underlying skin bounds in `skin_gap_lower_mm`
+and the work for each named pair in every interval. The `exposure` entries
+follow the recorded pose order.
 The offline builder checks the expected triangle products and binds the
 replay geometry and poses to the trace by digest.
 
 ## Reference run
 
+Rigid coverage increased by at least 5.46 percentage points per pose
+across all views and by at least 12.48 points on each side. CI requires
+at least 5 and 10 points respectively. Of 20,290,142 sampled rays to
+skin, 8,161,007 hit rigid plates, up from 6,682,156. The flexible layer
+covered all 12,129,135 remaining rays.
+
+| Pilot | Rays to skin | Previous rigid | Extended rigid | Flex only | Uncovered |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 01 | 10,925,110 | 33.892% | 41.538% | 58.462% | 0 |
+| 02 | 9,365,032 | 31.814% | 38.686% | 61.314% | 0 |
+
+The following bounds cover armor against other units and the outer
+surface of the flexible layer. Its inner surface stays 2.5 mm from skin.
+The separate armor-to-skin bounds are at least 7.735 mm and 7.888 mm.
+
 | Pilot | Walk | Sprint | Squat | Whole sequence | Verified intervals | Unresolved |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 01 | ≥9.482 mm | ≥7.735 mm | ≥4.753 mm | ≥4.753 mm | 507 | 0 |
-| 02 | ≥10.427 mm | ≥6.256 mm | ≥7.888 mm | ≥6.256 mm | 448 | 0 |
+| 01 | ≥5.150 mm | ≥3.235 mm | ≥2.457 mm | ≥2.457 mm | 544 | 0 |
+| 02 | ≥6.727 mm | ≥5.607 mm | ≥3.388 mm | ≥3.388 mm | 499 | 0 |
 
-Pilot 01's lowest bound is between the spine and +X thigh just before the
-deepest squat (6.1778–6.2000 s). Pilot 02's is between the pelvis and
-+X thigh during the second sprint (4.1644–4.1756 s). These are conservative
-interval bounds. The exact closest distance may be larger.
+Both lowest bounds occur just before the deepest squat (6.1778–6.2000 s).
+Pilot 01 is limited by the spine and +X thigh, Pilot 02 by the spine
+and flexible layer. The exact closest distances may be larger.
 
 Two native release runs on Linux x86-64 produced identical
-`gait-trace.json` and `gait-replay.json` bytes. Pilot 01 had 17,572,438
-candidates and 22,820,756 narrow queries in accepted intervals. Pilot 02
-had 16,686,954 candidates and 22,058,732 queries. The `gait-metrics.json` file records
+`gait-trace.json` and `gait-replay.json` bytes. Pilot 01 had 23,933,963
+candidates and 31,526,081 narrow queries in accepted intervals. Pilot 02
+had 19,756,084 candidates and 25,560,924 queries. The `gait-metrics.json` file records
 host details and timing, including any retries, separately from decisions.
 
 The 45 Hz cadence describes the commanded motion. These are offline checks.

@@ -1,11 +1,14 @@
 //! Acceptance 01, corrected fit. Every segment needs two positive proofs.
 mod assembly;
+mod coverage;
 mod evidence;
 mod fit;
 mod independent;
 mod limbs;
 mod neighbors;
+mod returns;
 mod sequence;
+mod visibility;
 
 use crate::{inputs, pose::interpolate};
 use fit::{Fit, Mesh};
@@ -22,6 +25,7 @@ struct Proof {
     interval_s: [f64; 2],
     error_mm: [f64; 18],
     gap_lower_mm: Vec<f64>,
+    skin_gap_lower_mm: [f64; 17],
     work: BTreeMap<String, Stats>,
 }
 

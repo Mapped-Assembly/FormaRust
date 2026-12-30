@@ -8,7 +8,7 @@ starts with no armor installed. Each ends with 17 locked units.
 
 ## Reproduce
 
-Use stable Rust and Python 3.10+ from the repository root. The Rust core
+Use stable Rust, Node.js 20+ and Python 3.10+ from the repository root. The Rust core
 workflow runs the ordinary debug controls and names all three expensive
 release tests explicitly. Download its `aegis363` artifact or run locally.
 
@@ -19,6 +19,7 @@ cargo test --release --locked -p forma-core --test aegis363 -- --exact \
   gait::corrected_both_pilots gait::assembly::partial_gaits \
   gait::assembly::full_suit_installation --nocapture --test-threads=1
 python3 scripts/aegis363/gait.py "$AEGIS363_GAIT_OUT" "$AEGIS363_GAIT_OUT/gait.html" --partial
+node scripts/aegis363/check-coverage.mjs
 python3 scripts/aegis363/assembly.py "$AEGIS363_GAIT_OUT" "$AEGIS363_GAIT_OUT/assembly.html"
 ```
 
@@ -38,38 +39,40 @@ Both viewers read native results.
 of the 17 units in the original child frame, before tailoring, binding or
 posing. A face in the split plane belongs to the front. A regression walks
 each source triangle and accounts for both sets of fragments. All 17 units
-retain the cuts at lock. The mounted streams must equal the ordered front
+retain the cuts at lock. Sixteen rigid side guards travel with the
+front halves. The mounted streams must equal the ordered front
 and rear triangles of the gait mesh exactly. Even a replacement with the
 right triangle count and different face order fails.
 
 Both pilots follow the [same 325 commands](GAIT.md) per configuration. The
 initial pose and each interval of the 45 Hz sequence require two independent
 clearance proofs for all 153 pairs. Each configuration retains all 26,756
-skin triangles. The table gives conservative material clearance bounds for
+skin triangles with the [flexible layer](GAIT.md#protective-coverage).
+The table gives conservative material clearance bounds for
 the entire sequence, rounded down. The threshold is 2 mm. Each run refines
 its own intervals, so a partial fit can have a looser lower bound than the
 locked suit.
 
 | Pilot | Fit | Armor triangles | Intervals | Lower bound |
 | --- | --- | ---: | ---: | ---: |
-| 01 | Front | 12,564 | 467 | 4.753 mm |
-| 01 | Rear | 9,992 | 423 | 3.022 mm |
-| 01 | Locked | 22,556 | 507 | 4.753 mm |
-| 02 | Front | 12,576 | 414 | 3.932 mm |
-| 02 | Rear | 10,020 | 398 | 2.807 mm |
-| 02 | Locked | 22,596 | 448 | 6.256 mm |
+| 01 | Front | 12,692 | 498 | 2.457 mm |
+| 01 | Rear | 9,992 | 436 | 2.939 mm |
+| 01 | Locked | 22,684 | 544 | 2.457 mm |
+| 02 | Front | 12,704 | 463 | 3.388 mm |
+| 02 | Rear | 10,020 | 412 | 3.842 mm |
+| 02 | Locked | 22,724 | 499 | 3.388 mm |
 
 Each interval accounts for all 136 combinations of two different armor
-units and the 17 comparisons against the full skin. The six runs cover
+units and the 17 comparisons against the full covered skin. The six runs cover
 1,950 commands, including the transitions between gaits. Together they
-produce 2,657 verified intervals and 406,521 pair bounds. The lowest
-partial bound is between Pilot 02's rear +X shin panel and the skin in
-the first sprint.
+produce 2,852 verified intervals and 436,356 pair bounds. The lowest
+partial bound is between Pilot 01's front spine and +X thigh panels
+just before the deepest squat.
 
 ## Install all 34 halves and recover from obstruction
 
 The [standing cell](../../crates/forma-core/tests/aegis363/gait/assembly/kit.rs)
-starts with all 26,756 unmasked skin triangles and 34 panels on kinematic
+starts with the flexible layer over all 26,756 skin triangles and 34 panels on kinematic
 carriers. The panels start 850 mm from their own mounts along world +Z
 (front) or −Z (rear). The [installation test](../../crates/forma-core/tests/aegis363/gait/assembly/mod.rs)
 runs a separate cell for each pilot and order. Within a cell, serials,
@@ -84,8 +87,10 @@ that choice. A first seat alone never earns a lock.
 1. Before motion, verify all staged panels against the skin, each other and
    the stop. For each subsequent stroke, check both the panel and the stop
    against all waiting and seated halves, locked units and the entire skin.
-   The armor and 80 × 64 × 20 mm stop have 1 mm shell thickness. The skin
-   has zero radius. No contact exemptions apply.
+   The armor and 80 × 64 × 20 mm stop have 1 mm shell thickness. The two moving
+   objects must also clear the full 4.5 mm offset of the skin. A regression
+   places each object 4 mm from bare skin and requires rejection with
+   the layer present. No contact exemptions apply.
 2. Bring the active half to 480 mm from its mount. Move the stop overhead at
    Y = 2,100 mm and lower it 350 mm outward from the leading seated vertex,
    aligned in X and Y. Both endpoints of the remaining stroke are clear.
@@ -108,17 +113,17 @@ that choice. A first seat alone never earns a lock.
 
 ### Reference run
 
-| Pilot | First side | Recovered panels | Locks | Lowest bound against skin or other armor |
+| Pilot | First side | Recovered panels | Locks | Lowest bound against the layer or other armor |
 | --- | --- | ---: | ---: | ---: |
 | 01 | Front | 34/34 | 17 | 2.252 mm |
 | 01 | Rear | 34/34 | 17 | 2.252 mm |
-| 02 | Front | 34/34 | 17 | 10.229 mm |
-| 02 | Rear | 34/34 | 17 | 10.229 mm |
+| 02 | Front | 34/34 | 17 | 9.114 mm |
+| 02 | Rear | 34/34 | 17 | 9.114 mm |
 
 The table summarizes accepted motion including withdrawal. The panel–stop
 limit above is separate. Pilot 01's lowest other bound occurs as the
 rear spine panel approaches the locked pelvis. Pilot 02's occurs as the
-rear −X forearm panel approaches the locked −X glove. Each run has 289
+front +X forearm panel approaches the flexible layer. Each run has 289
 recorded poses and ends at revision 256. A blocked retry leaves the clock unchanged.
 
 The [cell guard](../../crates/forma-core/tests/aegis363/gait/assembly/guard.rs)
@@ -132,9 +137,9 @@ checker covers the full original interval. A negative control moves the
 stop through the skin between clear endpoints.
 
 The carriers and mounts are rigid constraints. The trial does not model
-gripper bodies, latch loads, protective coverage, other installation
+gripper bodies, latch loads, garment mechanics, other installation
 orders or a moving pilot during installation. Both installation and gait verification
-check every unit against every other unit and the entire skin.
+check every unit against every other unit and the entire covered pilot.
 
 ## Inspect the evidence
 

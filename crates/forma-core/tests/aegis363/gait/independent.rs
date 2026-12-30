@@ -160,10 +160,14 @@ pub(super) fn verify(a: &Groups, b: &Groups, errors: &[f64; 18]) -> Result<Vec<f
     let trees: [Tree; 18] = std::array::from_fn(|k| Tree::new(&a[k], &b[k]));
     super::neighbors::pairs()
         .map(|(u, v)| {
-            // Each armor shell is 1 mm thick. The skin surface has zero radius.
+            // Each armor shell is 1 mm thick. Charge the full skin dilation.
             // At the validated 10^6 mm scale, 10^-7 mm covers rounding of the
             // differences, three-term dot products, normalization and padding.
-            let radii = if v == 17 { 0.5 } else { 1. };
+            let radii = if v == 17 {
+                0.5 + super::coverage::OUTER
+            } else {
+                1.
+            };
             let pad = errors[u] + errors[v] + radii + 1e-7;
             trees[u]
                 .gap(1, &trees[v], 1, pad)
@@ -182,10 +186,10 @@ mod tests {
 
     #[test]
     fn rejects_a_single_crossing_between_clear_endpoints() {
-        let mut a = std::array::from_fn(|i| planes(10. * i as f64));
-        a[17].push(planes(-5.)[0]);
+        let mut a = std::array::from_fn(|i| planes(20. * i as f64));
+        a[17].push(planes(-8.)[0]);
         let mut b = a.clone();
-        b[17][1] = planes(5.)[0];
+        b[17][1] = planes(8.)[0];
         for pose in [&a, &b] {
             verify(pose, pose, &[0.; 18]).unwrap();
         }
@@ -195,7 +199,18 @@ mod tests {
 
     #[test]
     fn cancels_common_motion_but_charges_both_errors_and_radii() {
-        let frame = |x| std::array::from_fn(|i| planes(x + 5. * i as f64));
+        let frame = |x| {
+            std::array::from_fn(|i| {
+                planes(
+                    x + 5. * i as f64
+                        + if i == 17 {
+                            super::super::coverage::OUTER
+                        } else {
+                            0.
+                        },
+                )
+            })
+        };
         let (a, b) = (frame(0.), frame(100.));
         let gaps = verify(&a, &b, &[0.5; 18]).unwrap();
         assert!((2.99..=3.).contains(&gaps[0]));
