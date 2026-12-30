@@ -9,6 +9,7 @@ from typing import Any
 
 from cover import LAYER, ORIGINAL, RETURNS, validate_layer
 from mesh_index import indexed
+from sweep_evidence import verify_work
 
 HERE = Path(__file__).resolve().parent
 UNITS = (
@@ -17,21 +18,25 @@ UNITS = (
     "helmet", "collar", "spine", "chest",
 )
 PANELS = {f"{unit}-{side}" for unit in UNITS for side in ("front", "rear")}
-BODY = {"skin"}
 
 
-def verify_guard(proof: dict[str, Any], panel: str, stationary: set[str]) -> None:
-    """Require both moving surfaces against exactly the stationary bodies in this stroke."""
-    pairs = {f"{moving}_{fixed}" for moving in ("panel", "obstacle") for fixed in BODY | stationary}
-    if not proof or set(proof["work"]) != pairs or set(proof["gap_lower_mm"]) != pairs:
+def verify_guard(proof: dict[str, Any], panel: str, faces: int,
+                 stationary: dict[str, int]) -> None:
+    """Match both moving surfaces to each stationary mesh, including the full skin."""
+    moving = {"panel": faces, "obstacle": 12}
+    products = {f"{name}_{fixed}": count * size for name, count in moving.items()
+                for fixed, size in stationary.items()}
+    if not proof or proof["gap_lower_mm"].keys() != products.keys():
         raise ValueError(f"Incomplete guard coverage for {panel}")
+    verify_work(proof["work"], products, panel, substeps=proof["substeps"])
     gaps = [proof["panel_obstacle_mm"], *proof["gap_lower_mm"].values()]
     if not all(isfinite(gap) and gap > 2 for gap in gaps):
         raise ValueError(f"Insufficient clearance for {panel}")
 
 
 def verify_install(install: dict[str, Any], frames: list[dict[str, Any]],
-                   serial: str, receipt: list[str] | None, stationary: set[str]) -> None:
+                   serial: str, receipt: list[str] | None,
+                   faces: int, stationary: dict[str, int]) -> None:
     """Match each accepted move, the blocked retry and the pair's single lock."""
     panel = install["panel"]
     stages = [frame["stage"] for frame in frames]
@@ -68,7 +73,7 @@ def verify_install(install: dict[str, Any], frames: list[dict[str, Any]],
             raise ValueError(f"Incorrect stroke position for {panel}")
         if index in (1, 4, 6, 7, 8) and frame["obstacle"] != frames[index-1]["obstacle"]:
             raise ValueError(f"Unrecorded stop motion for {panel}")
-    verify_guard(install["initial"], panel, stationary)
+    verify_guard(install["initial"], panel, faces, stationary)
     revision = frames[0]["revision"]
     for request in install["requests"]:
         motion = request["motion"]
@@ -76,16 +81,19 @@ def verify_install(install: dict[str, Any], frames: list[dict[str, Any]],
                 motion["accepted_fraction"] != 1 or not motion["sweep"]["path_verified"]):
             raise ValueError(f"Unverified motion for {panel}")
         if motion["accepted_fraction"]:
-            verify_guard(request["check"], panel, stationary)
+            verify_guard(request["check"], panel, faces, stationary)
             revision += 1
         if motion["resulting_revision"] != revision:
             raise ValueError(f"Stale motion evidence for {panel}")
     if receipt is not None:
         # The mounted mate has become part of the moving, joined unit.
-        verify_guard(install["locked"], panel, stationary - {receipt[0]})
+        rest = stationary.copy()
+        joined = faces + rest.pop(receipt[0])
+        verify_guard(install["locked"], panel, joined, rest)
 
 
-def verify_run(run: dict[str, Any], trial: dict[str, Any], pilot: int, first: str) -> None:
+def verify_run(run: dict[str, Any], trial: dict[str, Any], pilot: int, first: str,
+               meshes: dict[str, list[float]]) -> None:
     """Reject stale playback, unrecorded moves or handoffs before contact."""
     second = "rear" if first == "front" else "front"
     frames = run["frames"]
@@ -100,21 +108,27 @@ def verify_run(run: dict[str, Any], trial: dict[str, Any], pilot: int, first: st
         raise ValueError("Expected all 34 staged panels before the first stroke")
     locks: list[str] = []
     panels = [f"{unit}-{side}" for unit in UNITS for side in (first, second)]
-    staged = {f"P{pilot:02}-{name}" for name in panels}
+    if set(meshes) != PANELS or any(not m or len(m) % 9 for m in meshes.values()):
+        raise ValueError(f"Invalid panel geometry for pilot {pilot}")
+    staged = {f"P{pilot:02}-{name}": len(meshes[name]) // 9 for name in panels}
+    staged["skin"] = LAYER["faces"]
     present = staged.copy()
     groups = groupby(frames, key=lambda f: f["panel"])
     for panel, install, (key, group) in zip(panels, trial["installs"], groups, strict=True):
         if key != panel or install["panel"] != panel or len(run["grips"][panel]) != 3:
             raise ValueError(f"Wrong panel or grip for {panel}")
         active = f"P{pilot:02}-{panel}"
-        verify_guard(trial["initial"][panel], panel, staged - {active})
+        initial = staged.copy()
+        faces = initial.pop(active)
+        verify_guard(trial["initial"][panel], panel, faces, initial)
         unit, side = panel.rsplit("-", 1)
         receipt = None if side == first else [f"P{pilot:02}-{unit}-{s}" for s in (first, second)]
         steps = list(group)
-        verify_install(install, steps, active, receipt, present - {active})
+        stationary = present.copy()
+        stationary.pop(active)
+        verify_install(install, steps, active, receipt, faces, stationary)
         if receipt is not None:
-            present.difference_update(receipt)
-            present.add(f"P{pilot:02}-{unit}")
+            present[f"P{pilot:02}-{unit}"] = sum(present.pop(key) for key in receipt)
         for frame in steps:
             stage = frame["stage"]
             if stage == "Locked":
@@ -132,7 +146,7 @@ def verify_run(run: dict[str, Any], trial: dict[str, Any], pilot: int, first: st
                 raise ValueError(f"Invalid support, position or clearance at {panel} {stage}")
             previous = frame
     if (locks != list(UNITS) or any(any(v) for v in previous["offsets"].values())
-            or present != {f"P{pilot:02}-{name}" for name in UNITS}):
+            or set(present) != {"skin"} | {f"P{pilot:02}-{name}" for name in UNITS}):
         raise ValueError("The final suit must contain exactly 17 locked units")
 
 
@@ -148,7 +162,7 @@ def build(directory: Path, output: Path) -> None:
         raise ValueError("Missing or mismatched installation evidence")
     for p, pilot in enumerate(data["pilots"]):
         for i, (run, first) in enumerate(zip(pilot["runs"], ["front", "rear"], strict=True)):
-            verify_run(run, trace["trials"][2*p+i], p+1, first)
+            verify_run(run, trace["trials"][2*p+i], p+1, first, pilot["panels"])
         if (set(pilot["panels"]) != PANELS or not all(pilot["panels"].values())
                 or len(pilot["skin"]) != 9 * LAYER["faces"]
                 or sum(map(len, pilot["panels"].values())) != 9 * (ORIGINAL[p]+sum(RETURNS))):

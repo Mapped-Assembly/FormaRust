@@ -50,6 +50,38 @@ success. It covers open shells without solid containment or scene mutation.
 See the [corrected Aegis gait](../fixtures/aegis363/GAIT.md) for a complete
 example with curved rigid motion, blended skin and a second verifier.
 
+## Check a demo before export
+
+Use `non_penetration::sweep::verify_complete_shell_sweep` when every
+distinct shell must stay apart. A selective sweep can verify arm–back and
+chest–back while missing an arm–chest crossing. The complete check reports
+the first missing pair in lexical order in `details.surface_ids`.
+
+1. Take the inventory of shell IDs and triangle counts from the physical
+   assembly before posing or hiding meshes. Include backing and skin. Pin
+   the source geometry separately since face counts cannot detect a
+   same-size substitution or an object omitted from both inputs.
+2. Check the starting pose, then call
+   `verify_complete_shell_sweep(&inventory, &shells, &rules, minimum_gap_mm)?`
+   for each closed interval. Include one rule per unordered pair. Supply
+   thickness and motion error in the shell data. Every rule must require
+   at least the chosen positive floor. Keep the last verified state on
+   a missing binding, obstruction or unresolved interval.
+3. Bind the proof to the geometry and commands used in playback. Before
+   writing the viewer, reject gaps in time, absent pairs and incomplete
+   triangle products. Test a removed rule and a crossing between clear
+   endpoints. For intentional contacts, document the specific interface
+   and use a separate contact-aware guard.
+
+[The Aegis gait](../crates/forma-core/tests/aegis363/gait/neighbors.rs)
+checks all 153 pairs at a 2 mm floor for each locked or partial suit.
+[Installation](../scripts/aegis363/assembly.py) uses a separate panel–stop
+guard and accounts for the remaining pairs against the current rack.
+A whole-stroke box separation counts once. Subdivided sweeps count the
+full face product per span. Locking replaces the two halves with their
+combined face count. These work checks validate the native record, and
+the native solver remains responsible for measuring clearance.
+
 ## Author a segment
 
 Rust callers use `Scene::verify_sweep(&request)`. The CLI reads a JSON
@@ -120,6 +152,8 @@ See [guarded runtime commits](non-penetration-runtime.md) for step execution and
 
 ```sh
 cargo test --locked -p forma-core --lib non_penetration
+cargo test --locked -p forma-core --test shell_sweep
+python3 scripts/aegis363/test_sweep_evidence.py
 cargo test --locked -p forma-core --test sweep --test aegis363 --test non_penetration --test trajectory
 cargo test --locked -p forma-service --test sweep
 bash scripts/build-browser.sh

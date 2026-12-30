@@ -14,7 +14,7 @@ use super::{
 use crate::{Error, Scene, Transform};
 pub use commit::MotionReport;
 use serde::{Deserialize, Serialize};
-pub use shell::{verify_shell_sweep, ShellRule, ShellSegment};
+pub use shell::{verify_complete_shell_sweep, verify_shell_sweep, ShellRule, ShellSegment};
 use std::collections::BTreeMap;
 
 /// Supported physical interpolation contracts.

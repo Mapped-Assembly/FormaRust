@@ -1,6 +1,6 @@
 //! World-space shell sweeps use the same continuous proof as scene motion.
 use forma_core::non_penetration::{
-    sweep::{verify_shell_sweep, ShellRule, ShellSegment},
+    sweep::{verify_complete_shell_sweep, verify_shell_sweep, ShellRule, ShellSegment},
     Triangle,
 };
 
@@ -184,4 +184,78 @@ fn large_separated_sets_prune_but_candidate_exhaustion_never_returns_a_partial_r
     let err = verify_shell_sweep(&[plate, crossing], &[RULE]).unwrap_err();
     assert_eq!(err.code, "NON_PENETRATION_UNRESOLVED");
     assert!(err.message.contains("budget"));
+}
+
+#[test]
+fn complete_sweep_rejects_an_omitted_crossing_even_when_every_body_has_a_rule() {
+    let a = [face(0.)];
+    let b = [face(100.)];
+    let start = [face(-10.)];
+    let end = [face(30.)];
+    let plate = shell("plate", &a, &a);
+    let far = shell("far", &b, &b);
+    let sheet = shell("sheet", &start, &end);
+    let inventory = [("sheet", 1), ("plate", 1), ("far", 1)];
+    let left = ShellRule {
+        id: "left",
+        b: "far",
+        ..RULE
+    };
+    let right = ShellRule {
+        id: "right",
+        a: "far",
+        ..RULE
+    };
+    let bodies = [sheet, plate, far];
+    verify_shell_sweep(&bodies, &[left, right]).unwrap();
+    let duplicate = ShellRule {
+        id: "extra",
+        a: "far",
+        b: "plate",
+        ..RULE
+    };
+    for rules in [vec![left, right], vec![right, duplicate, left]] {
+        let err = verify_complete_shell_sweep(&inventory, &bodies, &rules, 2.).unwrap_err();
+        assert_eq!(err.code, "NON_PENETRATION_BINDING");
+        assert_eq!(
+            err.details.unwrap()["surface_ids"],
+            serde_json::json!(["plate", "sheet"])
+        );
+    }
+    let rules = [right, RULE, left];
+    for frame in [&start, &end] {
+        let pose = [far, plate, shell("sheet", frame, frame)];
+        let work = verify_complete_shell_sweep(&inventory, &pose, &rules, 2.).unwrap();
+        assert_eq!(work.len(), 3);
+    }
+    let err = verify_complete_shell_sweep(&inventory, &bodies, &rules, 2.).unwrap_err();
+    assert_eq!(err.code, "NON_PENETRATION");
+    assert_eq!(err.path, "free");
+    assert!(err.details.unwrap()["fraction"].as_f64().unwrap() < 0.21);
+}
+
+#[test]
+fn complete_sweep_requires_the_source_inventory_and_clearance_floor() {
+    let a = [face(0.)];
+    let b = [face(100.)];
+    let shells = [shell("plate", &a, &a), shell("sheet", &b, &b)];
+    let inventory = [("plate", 1), ("sheet", 1)];
+    for invalid in [
+        vec![],
+        vec![("plate", 1), ("sheet", 1), ("hidden", 1)],
+        vec![("plate", 1), ("sheet", 2)],
+        vec![("plate", 1), ("plate", 1)],
+        vec![("plate", 1), ("other", 1)],
+    ] {
+        assert!(verify_complete_shell_sweep(&invalid, &shells, &[RULE], 2.).is_err());
+    }
+    for floor in [0., f64::NAN, f64::INFINITY, 2.001] {
+        assert!(verify_complete_shell_sweep(&inventory, &shells, &[RULE], floor).is_err());
+    }
+    let reverse = ShellRule {
+        a: RULE.b,
+        b: RULE.a,
+        ..RULE
+    };
+    verify_complete_shell_sweep(&inventory, &shells, &[reverse], 1.).unwrap();
 }

@@ -4,7 +4,7 @@ use super::{
     coverage::{complete, FACES, INNER, OUTER},
     independent, Endpoint, Proof, GAP,
 };
-use forma_core::non_penetration::sweep::{verify_shell_sweep, ShellRule, ShellSegment};
+use forma_core::non_penetration::sweep::{verify_complete_shell_sweep, ShellRule, ShellSegment};
 use std::array::from_fn;
 
 pub(super) fn pairs() -> impl Iterator<Item = (usize, usize)> {
@@ -37,7 +37,12 @@ pub(super) fn verify(a: &Endpoint, b: &Endpoint, error: [f64; 18]) -> Result<Pro
             required_gap_mm: GAP,
         })
         .collect();
-    let work = verify_shell_sweep(&shells, &rules).map_err(|e| format!("{e:?}"))?;
+    if a.source_faces != b.source_faces {
+        return Err("source inventory changed within the interval".into());
+    }
+    let inventory: [(&str, usize); 18] = from_fn(|i| (ids[i].as_str(), a.source_faces[i]));
+    let work = verify_complete_shell_sweep(&inventory, &shells, &rules, GAP)
+        .map_err(|e| format!("{e:?}"))?;
     let gap_lower_mm = independent::verify(&a.mesh, &b.mesh, &error)?;
     assert_eq!(work.len(), 136 + 17);
     assert_eq!(gap_lower_mm.len(), work.len());
@@ -74,6 +79,7 @@ fn moving_face(group: usize, x: f64) -> Endpoint {
     *mesh[group].last_mut().unwrap() = face(x, 0.);
     Endpoint {
         t: x,
+        source_faces: mesh.each_ref().map(Vec::len),
         bones: crate::pose(&crate::inputs().rigs[0].joints, 0, "stand", 0.),
         mesh,
     }

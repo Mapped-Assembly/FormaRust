@@ -10,6 +10,7 @@ from typing import Any
 
 from cover import LAYER, ORIGINAL, RETURNS, validate_exposure, validate_layer
 from mesh_index import indexed
+from sweep_evidence import verify_work
 
 HERE = Path(__file__).resolve().parent
 SKIN = 17
@@ -57,8 +58,8 @@ def validate_intervals(pilot: int, frames: list[dict[str, Any]], trace: dict[str
     for proof in proofs:
         start, end = proof["interval_s"]
         gaps, errors = proof["gap_lower_mm"], proof["error_mm"]
-        coverage = {name: w["possible_pairs"] for name, w in proof["work"].items()}
-        if (start != time or not start < end or not isfinite(end) or coverage != expected
+        verify_work(proof["work"], expected, f"Pilot {pilot} at {time} s")
+        if (start != time or not start < end or not isfinite(end)
                 or len(gaps) != len(PAIRS) or len(errors) != len(sizes)
                 or not all(isfinite(e) and e >= 0 for e in errors)
                 or not all(isfinite(gap) and gap > 2 for gap in gaps)):
