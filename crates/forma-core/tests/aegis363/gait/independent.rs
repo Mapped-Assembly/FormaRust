@@ -141,10 +141,9 @@ pub(super) fn rigid_gap(
     Tree::new(a[0], a[1]).gap(1, &Tree::new(b[0], b[1]), 1, radii + 1e-7)
 }
 
-/// Guaranteed material gaps in arm-major order, then spine, chest, collar.
-pub(super) fn verify(a: &Groups, b: &Groups, errors: &[f64; 18]) -> Result<[f64; 21], String> {
-    let ids = [8, 9, 10, 14, 15, 16, 17, 1, 2, 3];
-    for k in ids {
+/// Reuse one independent projection tree per surface over the whole interval.
+pub(super) fn verify(a: &Groups, b: &Groups, errors: &[f64; 18]) -> Result<Vec<f64>, String> {
+    for k in 0..18 {
         if a[k].is_empty()
             || a[k].len() != b[k].len()
             || !(0.0..=1e6).contains(&errors[k])
@@ -158,21 +157,19 @@ pub(super) fn verify(a: &Groups, b: &Groups, errors: &[f64; 18]) -> Result<[f64;
             return Err(format!("invalid endpoints or chord error for body {k}"));
         }
     }
-    let trees = ids.map(|k| Tree::new(&a[k], &b[k]));
-    let mut gaps = [0.; 21];
-    for (index, gap) in gaps.iter_mut().enumerate() {
-        let (i, j) = (index / 3, 7 + index % 3);
-        let (u, v) = (ids[i], ids[j]);
-        // Each armor shell is 1 mm thick. The skin surface has zero radius.
-        // At the validated 10^6 mm scale, 10^-7 mm covers rounding of the
-        // differences, three-term dot products, normalization and padding.
-        let radii = if u == 17 { 0.5 } else { 1. };
-        let pad = errors[u] + errors[v] + radii + 1e-7;
-        *gap = trees[i]
-            .gap(1, &trees[j], 1, pad)
-            .map_err(|e| format!("pair {u}/{v}: {e}"))?;
-    }
-    Ok(gaps)
+    let trees: [Tree; 18] = std::array::from_fn(|k| Tree::new(&a[k], &b[k]));
+    super::neighbors::pairs()
+        .map(|(u, v)| {
+            // Each armor shell is 1 mm thick. The skin surface has zero radius.
+            // At the validated 10^6 mm scale, 10^-7 mm covers rounding of the
+            // differences, three-term dot products, normalization and padding.
+            let radii = if v == 17 { 0.5 } else { 1. };
+            let pad = errors[u] + errors[v] + radii + 1e-7;
+            trees[u]
+                .gap(1, &trees[v], 1, pad)
+                .map_err(|e| format!("pair {u}/{v}: {e}"))
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -185,24 +182,24 @@ mod tests {
 
     #[test]
     fn rejects_a_single_crossing_between_clear_endpoints() {
-        let mut a = std::array::from_fn(|i| planes(if i < 8 { 0. } else { 20. }));
-        a[17].push(planes(-20.)[0]);
+        let mut a = std::array::from_fn(|i| planes(10. * i as f64));
+        a[17].push(planes(-5.)[0]);
         let mut b = a.clone();
-        b[17][1] = planes(20.)[0];
+        b[17][1] = planes(5.)[0];
         for pose in [&a, &b] {
             verify(pose, pose, &[0.; 18]).unwrap();
         }
         let err = verify(&a, &b, &[0.; 18]).unwrap_err();
-        assert!(err.contains("pair 17/1") && err.contains("triangles 1 and 0"));
+        assert!(err.contains("pair 0/17") && err.contains("triangles 0 and 1"));
     }
 
     #[test]
     fn cancels_common_motion_but_charges_both_errors_and_radii() {
-        let frame = |x| std::array::from_fn(|i| planes(if i < 8 { x } else { x + 5. }));
+        let frame = |x| std::array::from_fn(|i| planes(x + 5. * i as f64));
         let (a, b) = (frame(0.), frame(100.));
         let gaps = verify(&a, &b, &[0.5; 18]).unwrap();
         assert!((2.99..=3.).contains(&gaps[0]));
-        assert!((3.49..=3.5).contains(&gaps[20]));
+        assert!((3.49..=3.5).contains(&gaps[152]));
         assert!(verify(&a, &b, &[1.; 18]).is_err());
     }
 }

@@ -2,8 +2,9 @@
 //! decision trace. Only publish results after both pilots have passed.
 use super::{
     fit::{scaled, Fit},
+    neighbors,
     sequence::Sample,
-    Proof, GAP, PROTECTED,
+    Proof, GAP,
 };
 use crate::{
     fixture::{DIGESTS, NAMES},
@@ -37,23 +38,8 @@ pub(super) fn armor_mm(fit: &Fit) -> Vec<Vec<f64>> {
 fn replay(fit: &Fit, path: &[Sample], gap: f64, intervals: usize) -> Value {
     let mm = 100. * fit.rig.scale;
     let skin = &fit.rig.skin;
-    // Remap only recorded vertices. The protected central liner is disjoint
-    // from the complete set of arm-influenced faces used for clearance.
-    let mut remap = vec![None; skin.points.len()];
-    let mut points = Vec::new();
-    let mut bones = Vec::new();
-    let mut weights = Vec::new();
-    let mut remap_vertex = |&v: &usize| {
-        *remap[v].get_or_insert_with(|| {
-            let id = points.len() / 3;
-            points.extend(scaled(skin.points[v], mm));
-            bones.extend_from_slice(&skin.bones[4 * v..4 * v + 4]);
-            weights.extend_from_slice(&skin.weights[4 * v..4 * v + 4]);
-            id
-        })
-    };
-    let indices: Vec<_> = fit.skin.iter().flatten().map(&mut remap_vertex).collect();
-    let torso: Vec<_> = fit.rig.liner().flatten().map(remap_vertex).collect();
+    let points: Vec<_> = skin.points.iter().flat_map(|&p| scaled(p, mm)).collect();
+    let indices: Vec<_> = fit.skin.iter().flatten().collect();
     let armor = armor_mm(fit);
     let frames: Vec<_> = path
         .iter()
@@ -68,7 +54,7 @@ fn replay(fit: &Fit, path: &[Sample], gap: f64, intervals: usize) -> Value {
         .collect();
     json!({
         "joints":fit.rig.joints.map(|p|scaled(p,mm)),
-        "skin":{"positions":points,"weights":weights,"bones":bones,"indices":indices,"torso":torso},
+        "skin":{"positions":points,"weights":skin.weights,"bones":skin.bones,"indices":indices},
         "armor":armor,"frames":frames,"gap_mm":gap,"intervals":intervals
     })
 }
@@ -109,20 +95,12 @@ impl Evidence {
             assert_eq!(self.pilots.len(), 2);
             let dir = Path::new(&dir);
             fs::create_dir_all(dir).unwrap();
-            let pairs: Vec<_> = PROTECTED[..7]
-                .iter()
-                .flat_map(|a| {
-                    PROTECTED[7..]
-                        .iter()
-                        .map(move |b| format!("u{a:02}_u{b:02}"))
-                })
-                .collect();
             let replay = serde_json::to_vec(&json!({"pilots":self.pilots})).unwrap();
             fs::write(dir.join("gait-replay.json"), &replay).unwrap();
             let trace = json!({
                 "replay_sha256":format!("{:x}", Sha256::digest(&replay)),
-                "version":"aegis363.gait.v1","digests":DIGESTS,"armor_units":NAMES,"skin_unit":17,"liner_unit":18,
-                "gap_order":pairs,"required_gap_mm":GAP,"armor_thickness_mm":1.,
+                "version":"aegis363.gait.v2","digests":DIGESTS,"armor_units":NAMES,"skin_unit":17,
+                "gap_order":neighbors::names(),"required_gap_mm":GAP,"armor_thickness_mm":1.,
                 "interpolation":"linear pelvis, absolute shortest-arc SLERP, forward kinematics, linear blend skin",
                 "pilots":self.traces
             });

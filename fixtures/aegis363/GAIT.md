@@ -1,4 +1,4 @@
-# Aegis 11 · corrected locked suit
+# Aegis 11 · full suit motion
 
 This is the **corrected fit** row of [#363](https://github.com/Mapped-Assembly/FormaRust/issues/363).
 The [original](README.md) still fails at rest and at its saved crossing phases.
@@ -9,8 +9,8 @@ See [partial assembly](ASSEMBLY.md) for the cut halves and support handoff.
 ## Reproduce
 
 Use stable Rust and Python 3.10 or newer from the workspace root. The full run
-uses the release profile because it checks over 76 billion possible face pairs
-before pruning. The ordinary debug suite covers the saved poses, error bounds,
+uses the release profile because each locked interval accounts for more than
+800 million possible face pairs before pruning. The ordinary debug suite covers the saved poses, error bounds,
 frozen arm and between-tick negative controls. Rust core CI runs both.
 
 ```sh
@@ -22,8 +22,11 @@ python3 scripts/aegis363/gait.py "$AEGIS363_GAIT_OUT" "$AEGIS363_GAIT_OUT/gait.h
 
 Open `gait.html` offline or download the `aegis363` CI artifact. Select a
 pilot and jump to Walk, Sprint or the deepest Squat. The timeline selects
-recorded frames. A software depth buffer renders the installed plates, arm
-region and a slate torso liner. The overlay switch affects display only.
+recorded frames. Inspect the pair with the lowest certified bound in a
+stage or the complete sequence. The viewer highlights both surfaces at
+the last recorded pose at or before that interval. The displayed bound
+applies to the whole interval. A software depth buffer renders the installed
+plates and complete pilot. The overlay switch affects display only.
 The browser replays native results and never grants motion approval.
 
 ## What changed
@@ -64,16 +67,29 @@ negative regression preserves eight actual pelvis and helmet crossings
 on the two pilots. The full suit uses the same 17 bone frames and the same
 26,756 skin triangles. No skin vertex or weight is adjusted to improve a gap.
 
+[The installation fit](https://github.com/Mapped-Assembly/FormaRust/pull/384)
+passed at rest. Its moving geometry remains a negative control. For each
+pilot, the test reproduces five transverse intersections in the original
+triangle streams before applying any shell thickness.
+
+| Pose index (from zero) | Stage | Surfaces that crossed |
+| ---: | --- | --- |
+| 40 | Walk | Pelvis and skin |
+| 165 | Sprint | Shoulder and forearm, shoulder and skin |
+| 280 | Squat | Pelvis and thigh, thigh and skin |
+
 For the other 14 units, first place the source halves in the standing frame.
 The shoulders retain the previous 0.80 radial cut about the upper arm
 before this step. Apply the fixed affine cuts in
 [limbs.rs](../../crates/forma-core/tests/aegis363/gait/limbs.rs) and
 [fit.rs](../../crates/forma-core/tests/aegis363/gait/fit.rs) in millimetres.
-The boots follow the toe slope. Separate bands leave room at the ankle,
-knee, wrist and elbow. Shallower front thigh plates and a higher rear helmet
-rim clear the spine and collar through deep flexion. Transform each point
-back to its bone once and check the round trip. All subsequent posing uses
-that fixed geometry, including the recalculated radius for the chord bound.
+The front pelvis guard sits higher and narrower between the flexing thighs.
+The rear belt stays below the lumbar plate. Shorter rear thigh and calf
+panels leave the knee free to bend. The boots retain their toe slope.
+The upper arm and forearm plates leave room at the elbow during sprint.
+The gloves move outward to clear the hips. Transform each point back
+to its bone once and check the round trip. Installation and all three
+gait configurations use these fixed mounts and recalculated radii.
 
 The plates have visible space at the joints, sides and abdomen. This fit
 tests clearance and kinematic attachment. Protective coverage, plate strength
@@ -107,15 +123,13 @@ on either arm and 0.32 rad on the legs. These are command limits.
 ## Proof and scope
 
 The initial pose and every closed time interval require two successful checks.
-Units 8–10, 14–16 and all 9,892 unmasked arm-influenced triangles (group 17,
-including mixed shoulder weights) each face spine 1, chest 2 and collar 3.
-The [additional 18 rules](../../crates/forma-core/tests/aegis363/gait/neighbors.rs)
-pair the three torso units with each other and with the pelvis, helmet,
-two thighs and 3,316 central liner triangles (group 18). The two disjoint
-skin groups use the same conservative motion envelope. The free material
-gap must exceed **2 mm**. Armor has 0.5 mm radius on each side and skin has
-zero radius. None of these 39 pairs permits contact. Other pairings, dynamic
-loads and unrestricted user motion are outside this result.
+[Generate all 153 unordered pairs](../../crates/forma-core/tests/aegis363/gait/neighbors.rs)
+from units 0–16 and the complete pilot surface at 17. Each of the 136
+armor pairs and 17 armor–skin pairs must have **more than 2 mm** of free
+space. Armor has 0.5 mm radius on each side. The zero-radius skin retains
+all 26,756 triangles, including mixed joint weights. No pair has a contact
+exemption. A locked unit includes both halves. Its internal seam and
+self-intersections within the skin are outside this pair policy.
 
 Between frames, translate the pelvis linearly, interpolate each absolute
 rotation by shortest-arc SLERP, reconstruct bone origins at fixed bind lengths
@@ -139,21 +153,29 @@ against the envelope.
 
 If either proof fails, bisect the same joint path and retry both children.
 Failure at depth eight fails the test. Every original tick must be covered
-without gaps. The trace records each accepted interval, motion errors, the 21
-arm bounds in `gap_order`, the 18 named bounds in `neighbors` and work by rule. The replay digest binds the
-geometry and poses to the trace. The offline builder rejects missing evidence.
+without gaps. Workers verify separate command ranges. The test joins
+the results in time order and checks continuity before recording them.
+The `aegis363.gait.v2` trace stores 18 chord errors, 153 material gap
+bounds in `gap_order` and the work for each named pair in every interval.
+The offline builder checks the expected triangle products and binds the
+replay geometry and poses to the trace by digest.
 
 ## Reference run
 
 | Pilot | Walk | Sprint | Squat | Whole sequence | Verified intervals | Unresolved |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 01 | ≥12.000 mm | ≥12.000 mm | ≥8.629 mm | ≥8.629 mm | 374 | 0 |
-| 02 | ≥9.475 mm | ≥10.596 mm | ≥7.888 mm | ≥7.888 mm | 361 | 0 |
+| 01 | ≥9.482 mm | ≥7.735 mm | ≥4.753 mm | ≥4.753 mm | 507 | 0 |
+| 02 | ≥10.427 mm | ≥6.256 mm | ≥7.888 mm | ≥6.256 mm | 448 | 0 |
+
+Pilot 01's lowest bound is between the spine and +X thigh just before the
+deepest squat (6.1778–6.2000 s). Pilot 02's is between the pelvis and
++X thigh during the second sprint (4.1644–4.1756 s). These are conservative
+interval bounds. The exact closest distance may be larger.
 
 Two native release runs on Linux x86-64 produced identical
-`gait-trace.json` and `gait-replay.json` bytes. The first pilot had 408,596
-candidates and 419,048 narrow queries in accepted intervals. The second
-had 571,295 candidates and 623,791 queries. The `gait-metrics.json` file records
+`gait-trace.json` and `gait-replay.json` bytes. Pilot 01 had 17,572,438
+candidates and 22,820,756 narrow queries in accepted intervals. Pilot 02
+had 16,686,954 candidates and 22,058,732 queries. The `gait-metrics.json` file records
 host details and timing, including any retries, separately from decisions.
 
 The 45 Hz cadence describes the commanded motion. These are offline checks.

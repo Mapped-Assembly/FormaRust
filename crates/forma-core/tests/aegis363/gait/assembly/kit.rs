@@ -89,6 +89,10 @@ impl Kit {
             .map(|f| f.map(|i| scaled(rig.vertex(&bones, i), 100.)))
             .collect();
         assert_eq!(skin.len(), 26756);
+        assert_eq!(
+            skin, full[17],
+            "installation and gait must use the same skin"
+        );
         assert_eq!(panels.len(), 34);
         assert_eq!(whole.len(), 17);
         for (name, _) in UNITS {
