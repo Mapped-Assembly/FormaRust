@@ -5,8 +5,7 @@
 const $ = id => document.getElementById(id);
 const {pilots} = JSON.parse($("assembly").textContent);
 for(const pilot of pilots) {
-  pilot.armor=pilot.armor.map(expand);
-  for(const key of ["skin","liner"]) pilot[key]=expand(pilot[key]);
+  pilot.skin=expand(pilot.skin);
   for(const key of Object.keys(pilot.panels)) pilot.panels[key]=expand(pilot.panels[key]);
 }
 const scene = $("scene"), raster = scene.getContext("2d");
@@ -16,19 +15,19 @@ const buttons = id => Array.from($(id).children);
 const zero = [0,0,0], sides = ["front","rear"];
 const color = {front:[60,194,221],rear:[247,157,64],obstacle:[255,73,86],locked:[88,206,161]};
 const waiting = {front:[64,124,152],rear:[164,119,77]};
-const unitOf = panel => panel.split("-")[0];
-const sideOf = panel => panel.split("-")[1];
-const title = s => s[0].toUpperCase()+s.slice(1);
+const unitOf = panel => panel.slice(0,panel.lastIndexOf("-"));
+const sideOf = panel => panel.slice(panel.lastIndexOf("-")+1);
+const title = s => s[0].toUpperCase()+s.slice(1).replace("-pos"," +X").replace("-neg"," −X");
 const length = a => Math.hypot(...a);
 const at = (p,offset) => p.map((v,k)=>v+offset[k]);
 const mix = (p,q,t) => p.map((v,k)=>v+(q[k]-v)*t);
 
 let pilot,run,units,panels,active,choice=0,order=0;
-let autoView=true;
+let autoView=true,staged=true;
 let keys,duration,time=0,playing=false,clock,request;
 let yaw,pitch,zoom,detail=false,drag;
 let pixels,width,rows,depth,image,projected;
-let pivot,floor,extent,cached,still,stillDepth,focus;
+let pivot,floor,extent,cached,still,stillDepth,focus,lockCount;
 
 // Frame the pilot plus the entire path. A camera move invalidates the
 // stationary mesh cache. The carrier and obstacle always use fresh offsets.
@@ -41,7 +40,8 @@ function frameView() {
       hi[j]=Math.max(hi[j],x);
     }
   }
-  for(const m of pilot.armor) include(m);
+  include(pilot.skin);
+  for(const panel of panels) include(pilot.panels[panel]);
   floor=lo[1];
   if(detail) {
     // Follow the active half rather than widening the shot for the queues.
@@ -49,10 +49,7 @@ function frameView() {
     hi.fill(-Infinity);
     include(pilot.panels[active]);
   } else {
-    for(const panel of panels) {
-      include(pilot.panels[panel]);
-      include(pilot.panels[panel],run.frames[0].offsets[panel]);
-    }
+    for(const panel of panels) include(pilot.panels[panel],run.frames[0].offsets[panel]);
     for(const frame of run.frames) include(run.obstacle,frame.obstacle);
   }
   pivot=lo.map((v,k)=>(v+hi[k])/2);
@@ -65,9 +62,10 @@ function draw(frame) {
   if(!width || !rows) return;
   const s=Math.sin(yaw),c=Math.cos(yaw),t=Math.sin(pitch),d=Math.cos(pitch);
   const compact=scene.clientWidth<550;
+  const fraction=compact ? .66 : scene.clientHeight<490 ? .74 : .8;
   const scale=zoom*Math.min(width*.86/Math.hypot(extent[0],extent[2]),
-    rows*(compact?.66:.8)/(extent[1]+120));
-  const X=width/2,Y=rows*(compact?.54:.5);
+    rows*fraction/(extent[1]+120));
+  const X=width/2,Y=rows*(compact && scene.clientHeight>375 ? .53 : .5);
   if(detail && focus.some((v,i)=>v!==frame.offsets[active][i])) {
     focus=frame.offsets[active];
     cached=false;
@@ -106,9 +104,18 @@ function draw(frame) {
     }
     pixels.fill(0);
     depth.fill(-Infinity);
-    for(const v of pilot.armor) mesh(v,zero,[151,174,198]);
-    mesh(pilot.liner,zero,[64,87,118]);
-    mesh(pilot.skin,zero,[96,116,153]);
+    mesh(pilot.skin,zero,[115,133,158]);
+    // Only the active plate and stop translate during a handoff. Retain
+    // every stationary panel at its recorded depth until the next change.
+    for(const panel of panels) {
+      if(panel===active) continue;
+      const offset=frame.offsets[panel];
+      if(!staged && length(offset)>0) continue;
+      const side=sideOf(panel);
+      const rgb=frame.locks.includes(unitOf(panel)) ? color.locked
+        : length(offset)>0 ? waiting[side] : color[side];
+      mesh(pilot.panels[panel],offset,rgb);
+    }
     still.set(pixels);
     stillDepth.set(depth);
     cached=true;
@@ -116,12 +123,8 @@ function draw(frame) {
     pixels.set(still);
     depth.set(stillDepth);
   }
-  for(const panel of panels) {
-    const side=sideOf(panel);
-    const rgb=frame.locks.includes(unitOf(panel)) ? color.locked
-      : panel===active ? color[side] : waiting[side];
-    mesh(pilot.panels[panel],frame.offsets[panel],rgb);
-  }
+  const locked=frame.locks.includes(unitOf(active));
+  mesh(pilot.panels[active],frame.offsets[active],locked?color.locked:color[sideOf(active)]);
   mesh(run.obstacle,frame.obstacle,color.obstacle);
   raster.putImageData(image,0,0);
   // The last projected mesh is the obstacle. Draw corner brackets even
@@ -166,7 +169,7 @@ function draw(frame) {
     raster.fill();
     // Keep the support label attached to the measured grip, even through
     // occlusion. It never contributes a surface to the depth buffer.
-    const dir=sideOf(active)==="front"?-1:1;
+    const dir=x<width/2?-1:1;
     const dx=clamp(dir*80,46-x/unit,(width-x)/unit-46);
     const dy=clamp(y/unit<145?55:-55,20-y/unit,(rows-y)/unit-20);
     raster.beginPath();
@@ -204,7 +207,7 @@ function resize() {
 // faster illustrative travel speed for the unloaded stop above the pilot.
 function schedule() {
   let elapsed=0;
-  const dwell={Ready:800,Approach:250,Blocked:2200,Withdraw:550,Resume:400,Seated:800,Locked:1300};
+  const dwell={Ready:260,Approach:100,Blocked:830,Withdraw:210,Resume:200,Seated:280,Locked:480};
   keys=run.frames.map((frame,i)=>{
     const next=run.frames[i+1];
     const start=elapsed;
@@ -213,38 +216,45 @@ function schedule() {
     if(next) {
       const distance=(a,b)=>Math.hypot(...a.map((v,j)=>v-b[j]));
       const travel=Math.max(...panels.map(k=>distance(frame.offsets[k],next.offsets[k])));
-      elapsed+=Math.round(Math.max(4*travel,distance(frame.obstacle,next.obstacle)));
+      elapsed+=Math.round(Math.max(1.3*travel,.32*distance(frame.obstacle,next.obstacle)));
     }
     return {start,move,frame};
   });
   duration=elapsed;
   $("timeline").max=duration;
   $("units").replaceChildren();
-  for(const unit of units) {
-    const b=document.createElement("button");
-    b.textContent=title(unit);
-    b.onclick=()=>seek(unit,0,"Ready");
-    $("units").appendChild(b);
-  }
+  $("progress").replaceChildren();
+  units.forEach((unit,i)=>{
+    const label=String(i+1).padStart(2,"0")+"  ·  "+title(unit);
+    $("units").add(new Option(label,unit));
+    $("progress").appendChild(document.createElement("span"));
+  });
 }
 
-// Every pair has two Ready and Seated records. Keep the obstruction and
-// final lock directly accessible even while the first half is approaching.
-function seek(unit,half,stage) {
-  const panel=unit+"-"+sides[half===0?order:1-order];
+// Keep event navigation on the selected physical half. Only a lock
+// advances to its mate if the selected half is the first to seat.
+function seek(unit,side,stage) {
+  const panel=unit+"-"+(stage==="Locked"?sides[1-order]:side);
   const key=keys.find(k=>k.frame.panel===panel && k.frame.stage===stage);
   show(key.start);
   play(false);
 }
 
-function events(unit) {
-  $("events").replaceChildren();
-  for(const stage of ["Ready","Approach","Blocked","Withdraw","Resume","Seated","Locked"]) {
-    const b=document.createElement("button");
-    b.textContent=stage;
-    b.onclick=()=>seek(unit,stage==="Ready"?0:1,stage);
-    $("events").appendChild(b);
-  }
+for(const stage of ["Ready","Approach","Blocked","Withdraw","Resume","Seated","Locked","Full suit"]) {
+  const b=document.createElement("button");
+  b.textContent=stage;
+  if(stage==="Full suit") {
+    b.id="complete";
+    b.onclick=()=>{
+      detail=false;
+      $("detail").setAttribute("aria-pressed",false);
+      resetView();
+      frameView();
+      show(duration);
+      play(false);
+    };
+  } else b.onclick=()=>seek(unitOf(active),sideOf(active),stage);
+  $("events").appendChild(b);
 }
 
 function show(ms) {
@@ -253,8 +263,8 @@ function show(ms) {
   const {frame,move}=keys[i],next=keys[i+1];
   const {panel,locks,holder}=frame;
   const unit=unitOf(panel),side=sideOf(panel);
-  if(panel!==active) {
-    if(!active || unit!==unitOf(active)) events(unit);
+  if(panel!==active || lockCount!==locks.length) {
+    lockCount=locks.length;
     active=panel;
     if(autoView) yaw=defaultYaw();
     if(detail) frameView();
@@ -263,8 +273,8 @@ function show(ms) {
   let view=frame,stage=frame.stage;
   if(next && time>move) {
     const u=(time-move)/(next.start-move),to=next.frame;
-    view={...frame,offsets:{},obstacle:mix(frame.obstacle,to.obstacle,u)};
-    for(const k of panels) view.offsets[k]=mix(frame.offsets[k],to.offsets[k],u);
+    view={...frame,obstacle:mix(frame.obstacle,to.obstacle,u)};
+    view.offsets={...frame.offsets,[panel]:mix(frame.offsets[panel],to.offsets[panel],u)};
     // Support, locks, gap and revision remain the last committed values.
     stage=to.stage==="Withdraw"?"Withdraw":to.stage==="Resume"?"Resume":"Approach";
   }
@@ -278,13 +288,15 @@ function show(ms) {
     Approach:positioning
       ? ["Positioning stop","The panel stays on its carrier while the stop moves into the insertion path."]
       : ["In transit","The carrier keeps its grip while the approach is checked against the stop and installed surfaces."],
-    Blocked:["Held on carrier","The stop blocks the second half. It stays unlocked and supported, clear of the mount."],
+    Blocked:["Held on carrier","The stop blocks this half. It stays supported and unlocked until the path clears."],
     Withdraw:["Panel held","The stop withdraws while the carrier holds the same panel at the accepted position."],
     Resume:target
       ? ["At target","The carrier keeps its grip until support transfers to the mount."]
-      : first?["In transit","The first half advances to its mount."]:["Approach resumed","The same panel moves from its held position after the path clears."],
+      : ["Approach resumed","The same panel moves from its held position after the path clears."],
     Seated:["On mount",first?"The mount supports the first half. Its partner is still on the carrier.":"The mount supports both halves. Locking is a separate step."],
-    Locked:["Handoff complete","Both halves are seated and the "+unit+" is locked. Both carriers have released their grips."]
+    Locked:locks.length===units.length
+      ? ["Full suit locked","All "+panels.length+" panels are seated. Each of the "+units.length+" pairs locked once after both carriers handed off."]
+      : ["Handoff complete","Both halves are seated and the "+title(unit)+" is locked. Both carriers have released their grips."]
   };
   const [status,summary]=labels[stage];
   $("identity").textContent="Pilot 0"+(choice+1)+" · "+title(unit)+" · "+title(side);
@@ -304,14 +316,17 @@ function show(ms) {
   for(const s of sides) {
     const key=unit+"-"+s;
     const distance=length(view.offsets[key]);
-    const onMount=key===panel?holder==="mount":s===run.first;
+    const onMount=key===panel?holder==="mount":distance===0;
     $(s).textContent=onMount?"Mounted":distance<=1e-8?"At target":distance.toFixed(1)+" mm";
     $(s+"Bar").style.width=100*(1-distance/length(run.frames[0].offsets[key]))+"%";
   }
   $("timeline").value=time;
   $("step").textContent=(i+1)+" / "+keys.length;
-  buttons("units").forEach((b,j)=>{
-    b.setAttribute("aria-pressed",units[j]===unit);
+  if($("units").value!==unit) $("units").value=unit;
+  $("prev").disabled=unit===units[0];
+  $("next").disabled=unit===units.at(-1);
+  buttons("progress").forEach((b,j)=>{
+    b.classList.toggle("current",units[j]===unit);
     b.classList.toggle("done",locks.includes(units[j]));
   });
   buttons("panels").forEach((b,j)=>b.setAttribute("aria-pressed",sides[j]===side));
@@ -320,8 +335,10 @@ function show(ms) {
 }
 
 function defaultYaw() {
+  if(!detail && lockCount===units.length) return .48;
   const angle=detail?1.02:1.12;
-  return sideOf(active)==="front"?angle:Math.PI-angle;
+  const direction=unitOf(active).endsWith("-neg")?-1:1;
+  return direction*(sideOf(active)==="front"?angle:Math.PI-angle);
 }
 function resetView() {
   autoView=true;
@@ -331,7 +348,7 @@ function resetView() {
 }
 function select(p,first) {
   const previous=keys?.findLast(k=>k.start<=time)?.frame;
-  const half=previous && sideOf(previous.panel)!==run.first?1:0;
+  const firstHalf=!previous || sideOf(previous.panel)===run.first;
   choice=p;
   order=first;
   pilot=pilots[p];
@@ -339,14 +356,13 @@ function select(p,first) {
   panels=[...new Set(run.frames.map(f=>f.panel))];
   units=[...new Set(panels.map(unitOf))];
   active=panels[0];
-  projected=new Float64Array(Math.max(...[...pilot.armor,pilot.skin,pilot.liner,...Object.values(pilot.panels),run.obstacle].map(v=>v.length)));
+  projected=new Float64Array(Math.max(...[pilot.skin,...Object.values(pilot.panels),run.obstacle].map(v=>v.length)));
   buttons("pilots").forEach((b,j)=>b.setAttribute("aria-pressed",p===j));
   buttons("order").forEach((b,j)=>b.setAttribute("aria-pressed",first===j));
   schedule();
   resetView();
   frameView();
-  events(units[0]);
-  seek(previous?unitOf(previous.panel):units[0],half,previous?.stage??"Ready");
+  seek(previous?unitOf(previous.panel):units[0],sides[firstHalf?first:1-first],previous?.stage??"Ready");
 }
 
 function animate(now) {
@@ -374,14 +390,21 @@ function camera() {
 }
 buttons("pilots").forEach((b,i)=>b.onclick=()=>select(i,order));
 buttons("order").forEach((b,i)=>b.onclick=()=>select(choice,i));
-buttons("panels").forEach((b,i)=>b.onclick=()=>seek(unitOf(active),i===order?0:1,"Ready"));
+buttons("panels").forEach((b,i)=>b.onclick=()=>seek(unitOf(active),sides[i],"Ready"));
+$("units").onpointerdown=()=>play(false);
+$("units").onchange=e=>seek(e.target.value,run.first,"Ready");
+$("prev").onclick=()=>seek(units[$("units").selectedIndex-1],run.first,"Ready");
+$("next").onclick=()=>seek(units[$("units").selectedIndex+1],run.first,"Ready");
 buttons("camera").forEach((b,i)=>b.onclick=()=>{
   if(i<3) {
     autoView=false;
     yaw=[0,Math.PI/2,Math.PI][i];
     pitch=0;
   } else if(i<5) zoom=clamp(zoom*(i===3?1/1.22:1.22),.6,3);
-  else {
+  else if(b.id==="staged") {
+    staged=!staged;
+    b.setAttribute("aria-pressed",staged);
+  } else {
     detail=i===5?false:!detail;
     $("detail").setAttribute("aria-pressed",detail);
     resetView();

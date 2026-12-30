@@ -9,7 +9,7 @@ See [partial assembly](ASSEMBLY.md) for the cut halves and support handoff.
 ## Reproduce
 
 Use stable Rust and Python 3.10 or newer from the workspace root. The full run
-uses the release profile because it checks over 66 billion possible face pairs
+uses the release profile because it checks over 76 billion possible face pairs
 before pruning. The ordinary debug suite covers the saved poses, error bounds,
 frozen arm and between-tick negative controls. Rust core CI runs both.
 
@@ -30,11 +30,12 @@ The browser replays native results and never grants motion approval.
 
 [The fit generator](../../crates/forma-core/tests/aegis363/gait/fit.rs)
 works in bone coordinates, before posing. It uses the [frozen inputs](SHA256SUMS)
-and all 17,528 source armor triangles. It splits the spine, chest and collar
-on their original child planes. The partition regression accounts for the
-area of every source face and compares the actual fragments to the locked
-triangles in order. Each fragment appears once. The verifier and replay
-share the same 18,180 triangles across 17 locked units.
+and all 17,528 source armor triangles. All 17 units are cut on their
+physical split planes before fitting. A partition test accounts for each
+source triangle. At lock each unit uses its front stream followed by its rear
+stream, once. The installation test compares that exact ordered geometry
+in world coordinates to the first standing pose of the locked gait. The
+two pilots have 22,556 and 22,596 armor triangles after clipping.
 
 The previous fit from [#381](https://github.com/Mapped-Assembly/FormaRust/pull/381)
 is a negative control. Seven pairs of triangles still cross at rest in that
@@ -42,7 +43,7 @@ version. Both pilots have pelvis–spine, chest–collar and collar–helmet
 intersections. Pilot 01 also has a spine–chest crossing. The test checks
 the actual open edge and face interiors before applying shell thickness.
 
-The new mounts are constant throughout installation and motion. Here x and y
+The three torso mounts remain fixed as in #382. Here x and y
 are bone coordinates in mm and d is the signed depth from the child split
 along local +Z. Bracketed factors give Pilot 01 and Pilot 02 respectively.
 
@@ -55,12 +56,28 @@ along local +Z. Bracketed factors give Pilot 01 and Pilot 02 respectively.
 | Collar front | x | 0.32y − 62 | [110, 130] + 0.24d |
 | Collar rear | 0.82x | 0.55y − 30 | −132 + 0.30y + 0.30d |
 
-The front spine plate sits higher to clear the thighs at full squat. This
-leaves a visible gap above the pelvis when standing. The rear plate stays
-lower. The collar fits below the helmet and the outer chest installs last.
-The shoulders retain the earlier 0.80 radial factor about the upper arm and
-the original axial reach. Forearms and gloves are unchanged. This test
-measures clearance. It does not certify protective coverage or strength.
+### From the standing fit to a moving suit
+
+The mounts from [#382](https://github.com/Mapped-Assembly/FormaRust/pull/382)
+left the limbs, pelvis and helmet untested against the complete skin. A
+negative regression preserves eight actual pelvis and helmet crossings
+on the two pilots. The full suit uses the same 17 bone frames and the same
+26,756 skin triangles. No skin vertex or weight is adjusted to improve a gap.
+
+For the other 14 units, first place the source halves in the standing frame.
+The shoulders retain the previous 0.80 radial cut about the upper arm
+before this step. Apply the fixed affine cuts in
+[limbs.rs](../../crates/forma-core/tests/aegis363/gait/limbs.rs) and
+[fit.rs](../../crates/forma-core/tests/aegis363/gait/fit.rs) in millimetres.
+The boots follow the toe slope. Separate bands leave room at the ankle,
+knee, wrist and elbow. Shallower front thigh plates and a higher rear helmet
+rim clear the spine and collar through deep flexion. Transform each point
+back to its bone once and check the round trip. All subsequent posing uses
+that fixed geometry, including the recalculated radius for the chord bound.
+
+The plates have visible space at the joints, sides and abdomen. This fit
+tests clearance and kinematic attachment. Protective coverage, plate strength
+and the design of mechanical fasteners remain outside the test.
 
 ## Commands and scoring
 
@@ -130,13 +147,13 @@ geometry and poses to the trace. The offline builder rejects missing evidence.
 
 | Pilot | Walk | Sprint | Squat | Whole sequence | Verified intervals | Unresolved |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 01 | ≥9.535 mm | ≥12.000 mm | ≥7.479 mm | ≥7.479 mm | 374 | 0 |
-| 02 | ≥11.608 mm | ≥4.899 mm | ≥5.353 mm | ≥4.899 mm | 361 | 0 |
+| 01 | ≥12.000 mm | ≥12.000 mm | ≥8.629 mm | ≥8.629 mm | 374 | 0 |
+| 02 | ≥9.475 mm | ≥10.596 mm | ≥7.888 mm | ≥7.888 mm | 361 | 0 |
 
 Two native release runs on Linux x86-64 produced identical
-`gait-trace.json` and `gait-replay.json` bytes. The first pilot had 460,470
-candidates and 510,732 narrow queries in accepted intervals. The second
-had 537,721 candidates and 640,853 queries. The `gait-metrics.json` file records
+`gait-trace.json` and `gait-replay.json` bytes. The first pilot had 408,596
+candidates and 419,048 narrow queries in accepted intervals. The second
+had 571,295 candidates and 623,791 queries. The `gait-metrics.json` file records
 host details and timing, including any retries, separately from decisions.
 
 The 45 Hz cadence describes the commanded motion. These are offline checks.

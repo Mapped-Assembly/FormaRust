@@ -75,6 +75,36 @@ fn mount(unit: usize, pilot: usize, front: bool, [x, y, depth]: V, mm: f64, prev
     }
 }
 
+/// The pelvis clears the upper thighs and the bottom of the lumbar plate.
+/// Lift the helmet rim above the collar, keeping its back inside the pack.
+/// Parameters are fixed in the standing Y-up frame, in millimetres.
+fn pelvis_or_helmet(pilot: usize, k: usize, front: bool, mesh: &mut [Tri]) {
+    let idx = |a: f64, b: f64| [a, b][pilot];
+    for [x, y, z] in mesh.iter_mut().flatten() {
+        match (k, front) {
+            (0, true) => {
+                *x *= 0.90;
+                *y = (*y - idx(837., 732.)) * 0.90 + idx(850., 748.);
+                *z = 162. + (*z - idx(29., 49.)) * 0.44;
+            }
+            (0, false) => {
+                *x *= 0.90;
+                *y = (*y - idx(843., 738.)) * 0.62 + idx(854., 752.);
+                *z = -90. + (*z - idx(29., 49.)) * 0.32;
+            }
+            (4, true) => {
+                *y = (*y - idx(1519., 1394.)) * 0.90 + idx(1551., 1426.);
+                *z = 194. + (*z - 21.) * 0.35;
+            }
+            (4, false) => {
+                *y = (*y - idx(1543., 1420.)) * 0.74 + idx(1624., 1504.);
+                *z = -48. + (*z - idx(249., 263.)) * idx(0.17, 0.08);
+            }
+            _ => unreachable!(),
+        }
+    }
+}
+
 pub(super) struct Fit<'a> {
     pub rig: &'a Rig,
     pub armor: [Vec<Tri>; 17],
@@ -85,7 +115,13 @@ pub(super) struct Fit<'a> {
 
 impl<'a> Fit<'a> {
     pub fn new(rig: &'a Rig, pilot: usize) -> Self {
-        Self::build(rig, pilot, None, false)
+        let mut locked = Self::half(rig, pilot, true);
+        let rear = Self::half(rig, pilot, false);
+        for (k, panels) in rear.armor.into_iter().enumerate() {
+            locked.armor[k].extend(panels);
+            locked.radii[k] = locked.radii[k].max(rear.radii[k]);
+        }
+        locked
     }
 
     /// Locked cut from #381 before correcting the torso intersections.
@@ -96,7 +132,31 @@ impl<'a> Fit<'a> {
     /// A physical panel in the same bone coordinates as its locked unit.
     /// Clip in the source child frame, before tailoring or posing any piece.
     pub fn half(rig: &'a Rig, pilot: usize, front: bool) -> Self {
-        Self::build(rig, pilot, Some(front), false)
+        // Start with the actual cut fragments from #382. Fit the remaining
+        // units in the standing frame, then bind them to their original bone.
+        let mut fit = Self::build(rig, pilot, Some(front), false);
+        let bones = crate::pose(&rig.joints, pilot, "stand", 0.);
+        for (k, plate) in fit.armor.iter_mut().enumerate() {
+            if (1..=3).contains(&k) {
+                continue;
+            }
+            let bone = bones[k];
+            for p in plate.iter_mut().flatten() {
+                *p = scaled(bone.point(*p), 100.);
+            }
+            if k == 0 || k == 4 {
+                pelvis_or_helmet(pilot, k, front, plate);
+            } else {
+                super::limbs::mount(pilot, k, front, plate);
+            }
+            for p in plate.iter_mut().flatten() {
+                let local = bone.local(scaled(*p, 0.01));
+                crate::near(*p, scaled(bone.point(local), 100.));
+                *p = local;
+            }
+            fit.radii[k] = plate.iter().flatten().map(|&p| norm(p)).fold(0., f64::max);
+        }
+        fit
     }
 
     fn build(rig: &'a Rig, pilot: usize, side: Option<bool>, previous: bool) -> Self {
@@ -231,9 +291,10 @@ impl<'a> Fit<'a> {
 #[test]
 fn every_panel_partitions_the_locked_fit_without_masking_skin() {
     for (pilot, rig) in crate::inputs().rigs.iter().enumerate() {
-        let locked = Fit::new(rig, pilot);
-        let front = Fit::half(rig, pilot, true);
-        let rear = Fit::half(rig, pilot, false);
+        // Account for every source face before applying the full suit mounts.
+        let locked = Fit::build(rig, pilot, None, false);
+        let front = Fit::build(rig, pilot, Some(true), false);
+        let rear = Fit::build(rig, pilot, Some(false), false);
         assert_eq!(front.skin, locked.skin);
         assert_eq!(rear.skin, locked.skin);
 
@@ -262,6 +323,51 @@ fn every_panel_partitions_the_locked_fit_without_masking_skin() {
         }
         for mut stream in f.into_iter().chain(r).chain(whole) {
             assert!(stream.next().is_none());
+        }
+    }
+}
+
+#[test]
+fn mounted_halves_lock_once_on_their_original_bones() {
+    for (pilot, rig) in crate::inputs().rigs.iter().enumerate() {
+        let locked = Fit::new(rig, pilot);
+        let front = Fit::half(rig, pilot, true);
+        let rear = Fit::half(rig, pilot, false);
+        for (side, half) in [(true, &front), (false, &rear)] {
+            let source = Fit::build(rig, pilot, Some(side), false);
+            assert_eq!(source.skin, half.skin);
+            for (before, after) in source.armor.iter().zip(&half.armor) {
+                assert_eq!(before.len(), after.len());
+                assert!(after.iter().all(|&t| area(t) > 0.));
+            }
+        }
+        for k in 0..17 {
+            assert!(front.armor[k]
+                .iter()
+                .chain(&rear.armor[k])
+                .eq(&locked.armor[k]));
+        }
+    }
+}
+
+#[test]
+fn previous_pelvis_and_helmet_crossed_unmasked_skin() {
+    for (pilot, rig) in crate::inputs().rigs.iter().enumerate() {
+        let bones = crate::pose(&rig.joints, pilot, "stand", 0.);
+        for front in [true, false] {
+            let old = Fit::build(rig, pilot, Some(front), false).world(&bones);
+            let witnesses = if front {
+                [(0, 2, 21626), [(4, 247, 14284), (4, 249, 1042)][pilot]]
+            } else {
+                [
+                    (0, 0, [21577, 21336][pilot]),
+                    (4, 57, [14246, 14250][pilot]),
+                ]
+            };
+            for (unit, face, index) in witnesses {
+                let skin = rig.skin.faces[index].map(|i| scaled(rig.vertex(&bones, i), 100.));
+                assert!(crate::crossing(old[unit][face], skin).is_some());
+            }
         }
     }
 }

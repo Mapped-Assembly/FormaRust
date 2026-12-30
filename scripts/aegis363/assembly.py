@@ -1,18 +1,22 @@
-"""Verify the six-panel torso installation orders for both pilots before bundling offline."""
+"""Verify the 34-panel suit installation orders for both pilots before bundling offline."""
 from argparse import ArgumentParser
 from hashlib import sha256
 from itertools import groupby
 import json
-from math import isfinite
+from math import isclose, isfinite
 from pathlib import Path
 from typing import Any
 
 from mesh_index import indexed
 
 HERE = Path(__file__).resolve().parent
-UNITS = ("collar", "spine", "chest")
+UNITS = (
+    "boot-pos", "boot-neg", "shin-pos", "shin-neg", "thigh-pos", "thigh-neg", "pelvis",
+    "glove-pos", "glove-neg", "forearm-pos", "forearm-neg", "shoulder-pos", "shoulder-neg",
+    "helmet", "collar", "spine", "chest",
+)
 PANELS = {f"{unit}-{side}" for unit in UNITS for side in ("front", "rear")}
-BODY = {"unit00", "liner", *(f"unit{i:02}" for i in range(4, 18))}
+BODY = {"skin"}
 
 
 def verify_guard(proof: dict[str, Any], panel: str, stationary: set[str]) -> None:
@@ -26,38 +30,50 @@ def verify_guard(proof: dict[str, Any], panel: str, stationary: set[str]) -> Non
 
 
 def verify_install(install: dict[str, Any], frames: list[dict[str, Any]],
-                   receipt: list[str] | None, stationary: set[str]) -> None:
+                   serial: str, receipt: list[str] | None, stationary: set[str]) -> None:
     """Match each accepted move, the blocked retry and the pair's single lock."""
     panel = install["panel"]
     stages = [frame["stage"] for frame in frames]
-    if receipt is None:
-        expected = ["Ready", "Approach", "Resume", "Seated"]
-        decisions = ["verified", "verified"]
-    else:
-        withdrawals = stages.count("Withdraw")
-        if not withdrawals:
-            raise ValueError(f"Missing withdrawal for {panel}")
-        expected = ["Ready", "Approach", "Approach", "Approach", "Blocked",
-                    *(["Withdraw"] * withdrawals), "Resume", "Seated", "Locked"]
-        decisions = ["verified"] * 3 + ["blocked", "blocked"] + ["verified"] * (withdrawals + 1)
+    expected = ["Ready", "Approach", "Approach", "Approach", "Blocked",
+                "Withdraw", "Resume", "Seated"]
+    if receipt is not None:
+        expected.append("Locked")
+    decisions = ["verified"] * 3 + ["blocked", "blocked", "verified", "verified"]
     moves = [request["motion"] for request in install["requests"]]
     if (stages != expected or install["receipt"] != receipt
             or (install["locked"] is None) != (receipt is None)
             or [m["sweep"]["decision"] for m in moves] != decisions):
         raise ValueError(f"Invalid sequence or lock for {panel}")
-    if receipt is not None:
-        blocked, hold = moves[3:5]
-        held = frames[4]["offsets"]
-        if (not 0 < blocked["accepted_fraction"] < 1
-                or not blocked["recheck"]["path_verified"] or hold["accepted_fraction"] != 0
-                or install["requests"][4]["held_at"] != held[panel]
-                or any(f["offsets"] != held for f in frames[5:-3])
-                or frames[4]["obstacle"] == frames[-4]["obstacle"]):
-            raise ValueError(f"Missing hold or recovery evidence for {panel}")
+    blocked, hold = moves[3:5]
+    held = frames[4]["offsets"]
+    lower, upper = blocked["sweep"]["bracket"]
+    witness = blocked["sweep"]["witness"]
+    if (not 0 < lower <= 117/480 <= upper < 1 or upper-lower > 1e-5
+            or blocked["accepted_fraction"] != lower or not blocked["recheck"]["path_verified"]
+            or witness["a_feature"] != serial or witness["b_feature"] != "stop"
+            or any(move["sweep"]["surface_ids"] != [serial, "stop"] for move in (blocked, hold))
+            or hold["accepted_fraction"] != 0 or install["requests"][4]["held_at"] != held[panel]
+            or not 363 < abs(held[panel][2]) < 363.005 or frames[5]["offsets"] != held
+            or frames[4]["obstacle"] == frames[5]["obstacle"]):
+        raise ValueError(f"Missing hold or recovery evidence for {panel}")
+    # Bind the pictured approach and hold to the accepted prefix. The three
+    # approach records include the two moves that position the obstacle.
+    sign = 1 if panel.endswith("-front") else -1
+    remaining = 480 * (1 - lower)
+    distances = [850, 480, 480, 480, remaining, remaining, 0, 0, 0]
+    for index, frame in enumerate(frames):
+        x, y, z = frame["offsets"][panel]
+        if x or y or not isclose(z, sign * distances[index], rel_tol=0, abs_tol=1e-7):
+            raise ValueError(f"Incorrect stroke position for {panel}")
+        if index in (1, 4, 6, 7, 8) and frame["obstacle"] != frames[index-1]["obstacle"]:
+            raise ValueError(f"Unrecorded stop motion for {panel}")
     verify_guard(install["initial"], panel, stationary)
     revision = frames[0]["revision"]
     for request in install["requests"]:
         motion = request["motion"]
+        if motion["sweep"]["decision"] == "verified" and (
+                motion["accepted_fraction"] != 1 or not motion["sweep"]["path_verified"]):
+            raise ValueError(f"Unverified motion for {panel}")
         if motion["accepted_fraction"]:
             verify_guard(request["check"], panel, stationary)
             revision += 1
@@ -78,8 +94,9 @@ def verify_run(run: dict[str, Any], trial: dict[str, Any], pilot: int, first: st
             or len(run["obstacle"]) != 12 * 9):
         raise ValueError(f"Recording mismatch for pilot {pilot}, {first} first")
     previous = frames[0]
-    if previous["revision"] != 1 or not all(any(v) for v in previous["offsets"].values()):
-        raise ValueError("Expected six staged panels before the first stroke")
+    staged_offsets = {key: [0, 0, 850 if key.endswith("-front") else -850] for key in PANELS}
+    if previous["revision"] != 1 or previous["offsets"] != staged_offsets:
+        raise ValueError("Expected all 34 staged panels before the first stroke")
     locks: list[str] = []
     panels = [f"{unit}-{side}" for unit in UNITS for side in (first, second)]
     staged = {f"P{pilot:02}-{name}" for name in panels}
@@ -90,10 +107,10 @@ def verify_run(run: dict[str, Any], trial: dict[str, Any], pilot: int, first: st
             raise ValueError(f"Wrong panel or grip for {panel}")
         active = f"P{pilot:02}-{panel}"
         verify_guard(trial["initial"][panel], panel, staged - {active})
-        unit, side = panel.split("-")
+        unit, side = panel.rsplit("-", 1)
         receipt = None if side == first else [f"P{pilot:02}-{unit}-{s}" for s in (first, second)]
         steps = list(group)
-        verify_install(install, steps, receipt, present - {active})
+        verify_install(install, steps, active, receipt, present - {active})
         if receipt is not None:
             present.difference_update(receipt)
             present.add(f"P{pilot:02}-{unit}")
@@ -107,12 +124,15 @@ def verify_run(run: dict[str, Any], trial: dict[str, Any], pilot: int, first: st
             if (set(offsets) != PANELS or frame["locks"] != locks
                     or frame["revision"] != previous["revision"] + (0 if ready else 1)
                     or frame["holder"] != ("mount" if stage in ("Seated", "Locked") else "carrier")
-                    or not frame["gap_mm"] > 2
+                    or not isfinite(frame["gap_mm"]) or not frame["gap_mm"] > 2
                     or (offsets[panel] == [0, 0, 0]) != at_mount
                     or any(offsets[p] != previous["offsets"][p] for p in PANELS if p != panel or ready)
                     or (ready and previous["obstacle"] != frame["obstacle"])):
                 raise ValueError(f"Invalid support, position or clearance at {panel} {stage}")
             previous = frame
+    if (locks != list(UNITS) or any(any(v) for v in previous["offsets"].values())
+            or present != {f"P{pilot:02}-{name}" for name in UNITS}):
+        raise ValueError("The final suit must contain exactly 17 locked units")
 
 
 def build(directory: Path, output: Path) -> None:
@@ -128,14 +148,11 @@ def build(directory: Path, output: Path) -> None:
         for i, (run, first) in enumerate(zip(pilot["runs"], ["front", "rear"], strict=True)):
             verify_run(run, trace["trials"][2*p+i], p+1, first)
         if (set(pilot["panels"]) != PANELS or not all(pilot["panels"].values())
-                or len(pilot["armor"]) != 17
-                or [i for i, mesh in enumerate(pilot["armor"]) if not mesh] != [1, 2, 3]
-                or not pilot["skin"] or not pilot["liner"]):
+                or len(pilot["skin"]) != 9 * 26756
+                or sum(map(len, pilot["panels"].values())) != 9 * (22556, 22596)[p]):
             raise ValueError(f"Missing or duplicated geometry for pilot {p+1}")
         pilot["panels"] = {key: indexed(mesh) for key, mesh in pilot["panels"].items()}
-        pilot["armor"] = [indexed(group) for group in pilot["armor"]]
-        for key in ("skin", "liner"):
-            pilot[key] = indexed(pilot[key])
+        pilot["skin"] = indexed(pilot["skin"])
     page = (HERE / "assembly.html").read_text(encoding="utf-8")
     script = (HERE / "assembly.js").read_text(encoding="utf-8")
     script = (HERE / "raster.js").read_text(encoding="utf-8") + script

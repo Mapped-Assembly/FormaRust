@@ -41,11 +41,11 @@ jobs:
         run: |
           cargo test --release --locked -p forma-core --test aegis363 -- --exact gait::corrected_both_pilots --nocapture
           test -s "$AEGIS363_GAIT_OUT/gait-metrics.json"
-      - name: Verify partial fits and blocked collar, spine and chest installation (#363)
+      - name: Verify both full suits, 34 blocked halves per order and recovery (#363)
         env:
           AEGIS363_GAIT_OUT: ${{ runner.temp }}/aegis363
         run: |
-          cargo test --release --locked -p forma-core --test aegis363 -- --exact gait::assembly::partial_gaits gait::assembly::torso_installation --nocapture --test-threads=1
+          cargo test --release --locked -p forma-core --test aegis363 -- --exact gait::assembly::partial_gaits gait::assembly::full_suit_installation --nocapture --test-threads=1
           python scripts/aegis363/gait.py "$AEGIS363_GAIT_OUT" "$AEGIS363_GAIT_OUT/gait.html" --partial
           python scripts/aegis363/assembly.py "$AEGIS363_GAIT_OUT" "$AEGIS363_GAIT_OUT/assembly.html"
           test -s "$AEGIS363_GAIT_OUT/partial-metrics.json"

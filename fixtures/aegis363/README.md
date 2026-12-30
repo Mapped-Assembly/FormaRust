@@ -5,9 +5,9 @@ with a negative regression. A passing test means the checker found the original
 interference. Both pilots fail at rest. Each later sample starts from the bind
 data and remains diagnostic. No pose is committed. The [corrected locked fit](GAIT.md) uses these same
 inputs for a separate two-pilot continuous gait test and offline replay.
-The [partial assembly regression](ASSEMBLY.md) covers both armor halves,
-the locked suit and blocked collar, spine and chest panels that resume on
-the same carrier.
+The [full suit regression](ASSEMBLY.md) installs all 34 halves on each
+pilot, tests blocked motion and recovery for each panel and checks both
+installation orders. The same geometry drives the three gait configurations.
 
 ## Run from the repository root
 

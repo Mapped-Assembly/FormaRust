@@ -94,6 +94,13 @@ impl Frame {
     pub fn point(&self, local: V) -> V {
         add(self.origin, mul(self.rotation.apply(local), self.scale))
     }
+
+    /// Bind a fitted point once, so all subsequent poses use the same rigid plate.
+    pub fn local(&self, world: V) -> V {
+        let Rotation(v, w) = self.rotation;
+        let inverse = Rotation(mul(v, -1.), w);
+        mul(inverse.apply(sub(world, self.origin)), self.scale.recip())
+    }
 }
 
 /// Live full-speed gait at a normalized phase. Pilot IDs are zero-based.
