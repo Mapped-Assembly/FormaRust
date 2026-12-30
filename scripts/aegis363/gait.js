@@ -4,9 +4,8 @@
 // never a blend between poses. A software depth buffer also works offline
 // without WebGL or a graphics driver.
 const $ = id => document.getElementById(id);
-const {pilots} = JSON.parse($("gait").textContent);
-const motionBounds = __MOTION_BOUNDS__;
-const floorGap = mm => (Math.floor(mm*1000)/1000).toFixed(3)+" mm";
+const {pilots,names} = JSON.parse($("gait").textContent);
+const floorGap = mm => mm<2.001 ? ">2.000 mm" : (Math.floor(mm*1000)/1000).toFixed(3)+" mm";
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 const scene = $("scene"), raster = scene.getContext("2d");
 const ctx = $("pad").getContext("2d");
@@ -15,9 +14,10 @@ const controls = id => Array.from($(id).children);
 const arms = [8, 9, 10, 14, 15, 16], torso = [1, 2, 3];
 const paint = id => arms.includes(id) ? [62, 186, 220] :
   torso.includes(id) ? [238, 152, 67] : [159, 184, 209];
-const colors = Array.from({length:17}, (_, id) => paint(id));
+const colors = [...Array.from({length:17}, (_, id) => paint(id)), [98,118,151]];
+const legend = document.querySelector(".legend");
 let pilot, frames, landmarks, index, image, depth, projected, height, floor;
-let selectedPilot=0, fit="locked", bounds;
+let selectedPilot=0, fit="locked", stage, inspecting=false, palette=colors;
 let padView, pixels, width, rows;
 let yaw = 0.61, pitch = 0.14, zoom = 1, drag;
 let pending, playing = false, start, skinVisible = true;
@@ -113,11 +113,9 @@ function render(frame) {
       project(i, x*m[0]+y*m[1]+z*m[2]+m[3],
         x*m[4]+y*m[5]+z*m[6]+m[7], x*m[8]+y*m[9]+z*m[10]+m[11]);
     }
-    for (let i=0; i<v.length; i+=9) triangle(projected,i,i+3,i+6,colors[id]);
+    for (let i=0; i<v.length; i+=9) triangle(projected,i,i+3,i+6,palette[id]);
   });
-  // The torso underlayer shares the arm vertex buffer, but does not
-  // participate in the protected arm-skin pairs.
-  if (skinVisible || pilot.skin.torso) {
+  if (skinVisible) {
     const {positions,bones,weights,indices}=pilot.skin;
     for (let i=0; i<positions.length; i+=3) {
       let X=0,Y=0,Z=0;
@@ -132,13 +130,9 @@ function render(frame) {
       }
       project(i,X,Y,Z);
     }
-    function drawSkin(faces,color) {
-      for (let i=0; i<faces.length; i+=3) {
-        triangle(projected,3*faces[i],3*faces[i+1],3*faces[i+2],color);
-      }
+    for (let i=0; i<indices.length; i+=3) {
+      triangle(projected,3*indices[i],3*indices[i+1],3*indices[i+2],palette[17]);
     }
-    if (pilot.skin.torso) drawSkin(pilot.skin.torso,[65,86,114]);
-    if (skinVisible) drawSkin(indices,[98,118,151]);
   }
   raster.putImageData(image,0,0);
 }
@@ -168,19 +162,39 @@ function plot(frame) {
   $("drop").textContent=(frames[0].bones[0][1]-frame.bones[0][1]).toFixed(1)+" mm";
 }
 
-function show(i) {
+function highlight(on, pair) {
+  inspecting=on;
+  const [a,b]=pair;
+  palette=on ? colors.map((_,id)=>id===a ? colors[8] : id===b ? colors[1] : [76,92,109]) : colors;
+  legend.classList.toggle("active",on);
+  legend.children[0].textContent="■ "+(on ? names[a] : "Arms");
+  legend.children[1].textContent="■ "+(on ? names[b] : "Torso");
+  $("inspect").classList.toggle("active",on);
+  $("inspect").setAttribute("aria-pressed",on);
+  if (on && b===17) {
+    skinVisible=true;
+    $("arms").setAttribute("aria-pressed","true");
+  }
+}
+
+function show(i,inspectStage) {
   index=i;
   const f=frames[i];
   const part=landmarks.findLastIndex(k=>k<=index);
   controls("stages").forEach((b,j)=>b.setAttribute("aria-pressed",part===j));
   const gait=f.stage==="Walk" || f.stage==="Sprint";
   const cycle=gait ? Math.min(2,1+Math.floor((f.t-frames[landmarks[part]].t)/(f.stage==="Walk"?1.16:.74))) : 0;
-  const stageGap=bounds[f.stage];
-  $("gapLabel").textContent=(stageGap ? f.stage : "Sequence")+" gap lower bound";
-  $("bound").textContent=floorGap(stageGap ?? pilot.gap_mm);
+  stage=inspectStage ?? (pilot.bounds[f.stage] ? f.stage : "Sequence");
+  const {mm,pair,interval}=pilot.bounds[stage];
+  if (Boolean(inspectStage)!==inspecting) highlight(Boolean(inspectStage),pair);
+  $("gapLabel").textContent=stage+" gap lower bound";
+  $("bound").textContent=floorGap(mm);
+  $("pair").textContent=pair.map(id=>names[id]).join(" ↔ ");
+  $("span").textContent=interval.map(t=>t.toFixed(4)).join(" – ")+" s";
   $("command").textContent=gait ? f.stage+" · "+cycle+" / 2" : f.stage;
   const period=gait ? (f.stage==="Walk"?" · 1.16 s":" · 0.74 s") : "";
-  $("sample").textContent="Pose "+(index+1)+" / "+frames.length+period;
+  const context=inspecting ? (f.t===interval[0] ? " · Interval start" : " · Preceding pose") : period;
+  $("sample").textContent="Pose "+(index+1)+" / "+frames.length+context;
   $("scrub").value=index;
   $("time").textContent=f.t.toFixed(2)+" / "+duration().toFixed(2)+" s";
   plot(f);
@@ -191,8 +205,13 @@ function select(p) {
   selectedPilot=p;
   const source=pilots[p];
   const cut=fit==="locked" ? source : source.partial[fit];
-  bounds=cut.bounds ?? motionBounds[p];
-  pilot=source.partial ? {...source,...cut,armor:cut.armor.map(expand)} : source;
+  const armor=source.armor.map(([vertices,indices],id)=>{
+    // Rust emits front first, then rear. Split only the index stream.
+    if (fit==="front") indices=indices.slice(0,3*source.front_triangles[id]);
+    if (fit==="rear") indices=indices.slice(3*source.front_triangles[id]);
+    return expand([vertices,indices]);
+  });
+  pilot={...source,...cut,armor};
   controls("fit").forEach(b=>b.setAttribute("aria-pressed",b.dataset.fit===fit));
   frames=pilot.frames;
   projected=new Float64Array(Math.max(pilot.skin.positions.length,...pilot.armor.map(v=>v.length)));
@@ -232,7 +251,7 @@ function play(on) {
 function redraw() {
   resize(scene,Math.min(devicePixelRatio,1.8,Math.sqrt(1400000/(scene.clientWidth*scene.clientHeight))));
   resize(graph.canvas,2);
-  if (frames) show(index);
+  if (frames) show(index,inspecting ? stage : undefined);
 }
 controls("pilots").forEach((b,i)=>b.onclick=()=>select(i));
 $("fit").hidden=!pilots[0].partial;
@@ -250,6 +269,15 @@ controls("stages").forEach((b,i)=>b.onclick=()=>{
 $("scrub").oninput=()=>{ play(false); show(Number($("scrub").value)) };
 $("play").onclick=()=>play(!playing);
 $("rate").onchange=restartClock;
+$("inspect").onclick=()=>{
+  play(false);
+  if (inspecting) return show(index);
+  // The limiting interval may begin between samples. Show its preceding
+  // recorded pose and retain the interval bound from the native proof.
+  const [time]=pilot.bounds[stage].interval;
+  show(frames.findLastIndex(f=>f.t<=time),stage);
+  if (scene.getBoundingClientRect().top<0) scene.scrollIntoView({block:"start"});
+};
 $("arms").onclick=()=>{
   skinVisible=!skinVisible;
   $("arms").setAttribute("aria-pressed",skinVisible);

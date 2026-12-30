@@ -7,34 +7,31 @@ mod limbs;
 mod neighbors;
 mod sequence;
 
-use crate::{inputs, pose::interpolate, ARMS, TORSO};
+use crate::{inputs, pose::interpolate};
 use fit::{Fit, Mesh};
-use forma_core::non_penetration::sweep::{verify_shell_sweep, ShellRule, ShellSegment, Stats};
+use forma_core::non_penetration::sweep::Stats;
+use neighbors::verify;
 use sequence::{score, sequence, Bones};
 use serde::Serialize;
-use std::{array::from_fn, collections::BTreeMap, time::Instant};
+use std::{collections::BTreeMap, time::Instant};
 
-const PROTECTED: [usize; 10] = [8, 9, 10, 14, 15, 16, 17, 1, 2, 3];
 const GAP: f64 = 2.;
 
 #[derive(Serialize)]
 struct Proof {
     interval_s: [f64; 2],
     error_mm: [f64; 18],
-    gap_lower_mm: [f64; 21],
+    gap_lower_mm: Vec<f64>,
     work: BTreeMap<String, Stats>,
-    neighbors: neighbors::Proof,
 }
 
 impl Proof {
     fn gaps(&self) -> impl Iterator<Item = f64> + '_ {
-        self.gap_lower_mm
-            .into_iter()
-            .chain(self.neighbors.gap_lower_mm.values().copied())
+        self.gap_lower_mm.iter().copied()
     }
 
     fn stats(&self) -> impl Iterator<Item = &Stats> {
-        self.work.values().chain(self.neighbors.work.values())
+        self.work.values()
     }
 }
 
@@ -42,7 +39,6 @@ struct Endpoint {
     t: f64,
     bones: Bones,
     mesh: Mesh,
-    liner: Vec<crate::Tri>,
 }
 impl Endpoint {
     fn new(t: f64, bones: Bones, fit: &Fit) -> Self {
@@ -50,46 +46,8 @@ impl Endpoint {
             t,
             bones,
             mesh: fit.world(&bones),
-            liner: neighbors::liner(fit, &bones),
         }
     }
-}
-
-fn verify(a: &Endpoint, b: &Endpoint, error: [f64; 18]) -> Result<Proof, String> {
-    let ids: [String; 18] = from_fn(|i| format!("unit{i:02}"));
-    let shells = PROTECTED.map(|i| ShellSegment {
-        id: &ids[i],
-        start_mm: &a.mesh[i],
-        end_mm: &b.mesh[i],
-        radius_mm: if i == 17 { 0. } else { 0.5 },
-        error_mm: error[i],
-    });
-    let pairs: [(usize, usize); 21] = from_fn(|i| (PROTECTED[i / 3], TORSO[i % 3]));
-    let names = pairs.map(|(s, t)| format!("u{s:02}_u{t:02}"));
-    let rules: [ShellRule; 21] = from_fn(|i| ShellRule {
-        id: &names[i],
-        a: &ids[pairs[i].0],
-        b: &ids[pairs[i].1],
-        required_gap_mm: GAP,
-    });
-    let work = verify_shell_sweep(&shells, &rules).map_err(|e| format!("{e:?}"))?;
-    let gap_lower_mm = independent::verify(&a.mesh, &b.mesh, &error)?;
-    assert_eq!(work.len(), 21);
-    for (i, (s, t)) in pairs.into_iter().enumerate() {
-        let stats = &work[&names[i]];
-        assert_eq!(
-            stats.possible_pairs,
-            (a.mesh[s].len() * a.mesh[t].len()) as u64
-        );
-        assert!(gap_lower_mm[i] > GAP);
-    }
-    Ok(Proof {
-        interval_s: [a.t, b.t],
-        error_mm: error,
-        gap_lower_mm,
-        work,
-        neighbors: neighbors::verify(a, b, &error)?,
-    })
 }
 
 /// Subdivide the *same* root-linear / shortest-arc FK path when a chord
@@ -110,8 +68,6 @@ fn certify(fit: &Fit, a: &Endpoint, b: &Endpoint, depth: usize, out: &mut Vec<Pr
 
 #[test]
 fn corrected_fit_clears_the_original_crossing_phases() {
-    assert_eq!(ARMS, PROTECTED[..6]);
-    assert_eq!(TORSO, PROTECTED[7..]);
     for (pilot, rig) in inputs().rigs.iter().enumerate() {
         let fit = Fit::new(rig, pilot);
         score(&rig.joints, pilot, &sequence(&rig.joints, pilot));
@@ -141,21 +97,45 @@ fn corrected_both_pilots() {
 }
 
 fn verify_path(fit: &Fit, pilot: usize, path: &[sequence::Sample]) -> (Vec<Proof>, Vec<f64>) {
-    let mut a = Endpoint::new(path[0].t, path[0].bones, fit);
-    // Require an explicit static fit before accepting any command.
-    verify(&a, &a, [0.; 18]).expect("initial fit");
+    score(&fit.rig.joints, pilot, path);
+    let first = Endpoint::new(path[0].t, path[0].bones, fit);
+    verify(&first, &first, [0.; 18]).expect("initial fit");
+    // The prescribed commands are immutable. Verify disjoint ranges in
+    // parallel and join in time order before publishing either pilot.
     let mut proofs = Vec::new();
     let mut times = Vec::new();
-    for sample in &path[1..] {
-        let start = Instant::now();
-        let b = Endpoint::new(sample.t, sample.bones, fit);
-        certify(fit, &a, &b, 0, &mut proofs);
-        times.push(start.elapsed().as_secs_f64() * 1000.);
-        a = b;
-    }
-    score(&fit.rig.joints, pilot, path);
+    let workers = std::thread::available_parallelism().map_or(1, |n| n.get().min(4));
+    let chunk = (path.len() - 1).div_ceil(workers);
+    std::thread::scope(|scope| {
+        let jobs: Vec<_> = path[1..]
+            .chunks(chunk)
+            .enumerate()
+            .map(|(i, commands)| {
+                scope.spawn(move || {
+                    let start = &path[i * chunk];
+                    let mut a = Endpoint::new(start.t, start.bones, fit);
+                    let mut proofs = Vec::new();
+                    let mut times = Vec::new();
+                    for sample in commands {
+                        let start = Instant::now();
+                        let b = Endpoint::new(sample.t, sample.bones, fit);
+                        certify(fit, &a, &b, 0, &mut proofs);
+                        times.push(start.elapsed().as_secs_f64() * 1000.);
+                        a = b;
+                    }
+                    (proofs, times)
+                })
+            })
+            .collect();
+        for job in jobs {
+            let (segments, costs) = job.join().unwrap();
+            proofs.extend(segments);
+            times.extend(costs);
+        }
+    });
+    assert_eq!(times.len(), path.len() - 1);
     assert_eq!(proofs[0].interval_s[0], 0.);
-    assert_eq!(proofs.last().unwrap().interval_s[1], a.t);
+    assert_eq!(proofs.last().unwrap().interval_s[1], path.last().unwrap().t);
     assert!(proofs
         .windows(2)
         .all(|w| w[0].interval_s[1] == w[1].interval_s[0]));
@@ -172,16 +152,10 @@ fn curved_world_points_stay_in_the_sweep_envelope() {
             let a = crate::pose(&rig.joints, pilot, mode, phase);
             let b = crate::pose(&rig.joints, pilot, mode, phase + step);
             let error = fit.bounds(&a, &b);
-            // Both disjoint skin groups use the same conservative bound.
-            let surfaces = |bones: &Bones| {
-                let mut mesh = fit.world(bones);
-                mesh[17].extend(neighbors::liner(&fit, bones));
-                mesh
-            };
-            let start = surfaces(&a);
-            let end = surfaces(&b);
+            let start = fit.world(&a);
+            let end = fit.world(&b);
             for u in [0.25, 0.5, 0.75] {
-                let mid = surfaces(&interpolate(&rig.joints, &a, &b, u));
+                let mid = fit.world(&interpolate(&rig.joints, &a, &b, u));
                 for k in 0..18 {
                     assert_eq!(start[k].len(), mid[k].len());
                     for (i, p) in mid[k].iter().flatten().enumerate() {
@@ -217,6 +191,6 @@ fn previous_torso_fit_crossed_at_rest() {
         if pilot == 0 {
             assert!(crossing(m[1][168], m[2][4]).is_some());
         }
-        assert!(neighbors::verify(&old, &old, &[0.; 18]).is_err());
+        assert!(verify(&old, &old, [0.; 18]).is_err());
     }
 }

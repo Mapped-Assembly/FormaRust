@@ -43,26 +43,28 @@ and rear triangles of the gait mesh exactly. Even a replacement with the
 right triangle count and different face order fails.
 
 Both pilots follow the [same 325 commands](GAIT.md) per configuration. The
-initial pose, complete 45 Hz motion and 39 protected pairs use the same
-two continuous verifiers. Each half keeps all 9,892 arm-influenced skin
-triangles and all 3,316 torso liner triangles. The table gives conservative
-material clearance bounds for the entire walk, sprint, stop and squat
-sequence, rounded down. Refinement can stop above 12 mm. The threshold is 2 mm.
+initial pose and each interval of the 45 Hz sequence require two independent
+clearance proofs for all 153 pairs. Each configuration retains all 26,756
+skin triangles. The table gives conservative material clearance bounds for
+the entire sequence, rounded down. The threshold is 2 mm. Each run refines
+its own intervals, so a partial fit can have a looser lower bound than the
+locked suit.
 
 | Pilot | Fit | Armor triangles | Intervals | Lower bound |
 | --- | --- | ---: | ---: | ---: |
-| 01 | Front | 12,564 | 374 | 8.629 mm |
-| 01 | Rear | 9,992 | 374 | 12.000 mm |
-| 01 | Locked | 22,556 | 374 | 8.629 mm |
-| 02 | Front | 12,576 | 361 | 7.888 mm |
-| 02 | Rear | 10,020 | 361 | 9.475 mm |
-| 02 | Locked | 22,596 | 361 | 7.888 mm |
+| 01 | Front | 12,564 | 467 | 4.753 mm |
+| 01 | Rear | 9,992 | 423 | 3.022 mm |
+| 01 | Locked | 22,556 | 507 | 4.753 mm |
+| 02 | Front | 12,576 | 414 | 3.932 mm |
+| 02 | Rear | 10,020 | 398 | 2.807 mm |
+| 02 | Locked | 22,596 | 448 | 6.256 mm |
 
-The original 21 rules protect the arm units and arm skin against the spine,
-chest and collar. An additional 18 rules protect the three torso units
-against each other, the pelvis, helmet, thighs and liner. Across the six
-runs, 1,950 commands produced 2,205 verified intervals. All passed. These
-checks do not cover every possible pair of armor units.
+Each interval accounts for all 136 combinations of two different armor
+units and the 17 comparisons against the full skin. The six runs cover
+1,950 commands, including the transitions between gaits. Together they
+produce 2,657 verified intervals and 406,521 pair bounds. The lowest
+partial bound is between Pilot 02's rear +X shin panel and the skin in
+the first sprint.
 
 ## Install all 34 halves and recover from obstruction
 
@@ -108,16 +110,16 @@ that choice. A first seat alone never earns a lock.
 
 | Pilot | First side | Recovered panels | Locks | Lowest bound against skin or other armor |
 | --- | --- | ---: | ---: | ---: |
-| 01 | Front | 34/34 | 17 | 6.099 mm |
-| 01 | Rear | 34/34 | 17 | 6.099 mm |
-| 02 | Front | 34/34 | 17 | 3.200 mm |
-| 02 | Rear | 34/34 | 17 | 3.200 mm |
+| 01 | Front | 34/34 | 17 | 2.252 mm |
+| 01 | Rear | 34/34 | 17 | 2.252 mm |
+| 02 | Front | 34/34 | 17 | 10.229 mm |
+| 02 | Rear | 34/34 | 17 | 10.229 mm |
 
 The table summarizes accepted motion including withdrawal. The panel–stop
-limit above is separate. Pilot 01's lowest other bound is at the rear
-pelvis against skin. Pilot 02's is at the −X front thigh against the
-staged front glove. Each run has 289 recorded poses and ends at revision
-256. A blocked retry leaves the clock unchanged.
+limit above is separate. Pilot 01's lowest other bound occurs as the
+rear spine panel approaches the locked pelvis. Pilot 02's occurs as the
+rear −X forearm panel approaches the locked −X glove. Each run has 289
+recorded poses and ends at revision 256. A blocked retry leaves the clock unchanged.
 
 The [cell guard](../../crates/forma-core/tests/aegis363/gait/assembly/guard.rs)
 uses the swept bounds of both endpoints for rigid translation. A separating
@@ -131,9 +133,8 @@ stop through the skin between clear endpoints.
 
 The carriers and mounts are rigid constraints. The trial does not model
 gripper bodies, latch loads, protective coverage, other installation
-orders or a moving pilot during installation. The full skin and all other
-plates are checked during installation. Gait verification uses the 39
-declared pairs above.
+orders or a moving pilot during installation. Both installation and gait verification
+check every unit against every other unit and the entire skin.
 
 ## Inspect the evidence
 

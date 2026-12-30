@@ -1,4 +1,4 @@
-//! #363 partial assembly. Keep the free arm/torso policy active on the
+//! #363 partial assembly. Check all unit pairs and the full skin on the
 //! actual fragments. Install all 34 panels, one at a time.
 use super::{fit::Fit, inputs, sequence, verify, verify_path, Endpoint, GAP};
 use serde_json::{json, Value};

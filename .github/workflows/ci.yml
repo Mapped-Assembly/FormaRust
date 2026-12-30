@@ -35,13 +35,13 @@ jobs:
           python scripts/aegis363/build.py "$AEGIS363_OUT" "$AEGIS363_OUT/index.html"
           test -s "$AEGIS363_OUT/index.html"
           test -s "$AEGIS363_OUT/trace.json"
-      - name: Verify both corrected Aegis gaits across every interval (#363)
+      - name: Verify 136 armor pairs and 17 full-skin pairs on both Aegis pilots (#363)
         env:
           AEGIS363_GAIT_OUT: ${{ runner.temp }}/aegis363
         run: |
           cargo test --release --locked -p forma-core --test aegis363 -- --exact gait::corrected_both_pilots --nocapture
           test -s "$AEGIS363_GAIT_OUT/gait-metrics.json"
-      - name: Verify both full suits, 34 blocked halves per order and recovery (#363)
+      - name: Verify all 153 pairs in partial gaits and recover every blocked panel (#363)
         env:
           AEGIS363_GAIT_OUT: ${{ runner.temp }}/aegis363
         run: |

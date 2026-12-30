@@ -1,4 +1,4 @@
-//! A second, fixed cut of the installed suit. No change to pilot
+//! Fixed mounts shared by installation and motion. No change to pilot
 //! geometry, commands, skin weights or the original crossing fixtures.
 use super::sequence::Bones;
 use crate::{geometry::area, half, pose::PARENTS, sub, Rig, Tri, V};
@@ -105,18 +105,49 @@ fn pelvis_or_helmet(pilot: usize, k: usize, front: bool, mesh: &mut [Tri]) {
     }
 }
 
+/// Fit a central front guard between the flexing thighs and a wider
+/// rear belt below the lumbar plate. All dimensions in standing mm.
+fn waist(pilot: usize, front: bool, mesh: &mut [Tri]) {
+    let (width, height, top, inner, depth) = match (pilot, front) {
+        (0, true) => (0.35, 150., 1140., 200., 39.),
+        (1, true) => (0.35, 150., 1035., 200., 39.),
+        (0, false) => (0.90, 150., 993., -92., 32.),
+        (1, false) => (0.75, 135., 883., -92., 32.),
+        _ => unreachable!(),
+    };
+    let bounds = |k: usize| {
+        mesh.iter()
+            .flatten()
+            .fold([f64::INFINITY, f64::NEG_INFINITY], |[lo, hi], p| {
+                [lo.min(p[k]), hi.max(p[k])]
+            })
+    };
+    let [y0, y1] = bounds(1);
+    let [z0, z1] = bounds(2);
+    let z_ref = if front { z0 } else { z1 };
+    for [x, y, z] in mesh.iter_mut().flatten() {
+        *x *= width;
+        *y = top - height * (y1 - *y) / (y1 - y0);
+        *z = inner + depth * (*z - z_ref) / (z1 - z0);
+    }
+}
+
 pub(super) struct Fit<'a> {
     pub rig: &'a Rig,
     pub armor: [Vec<Tri>; 17],
-    pub skin: Vec<[usize; 3]>,
+    pub skin: &'a [[usize; 3]],
     radii: [f64; 17],
     influences: [f64; 17],
 }
 
 impl<'a> Fit<'a> {
     pub fn new(rig: &'a Rig, pilot: usize) -> Self {
-        let mut locked = Self::half(rig, pilot, true);
-        let rear = Self::half(rig, pilot, false);
+        Self::locked(rig, pilot, true)
+    }
+
+    fn locked(rig: &'a Rig, pilot: usize, motion_fit: bool) -> Self {
+        let mut locked = Self::panel(rig, pilot, true, motion_fit);
+        let rear = Self::panel(rig, pilot, false, motion_fit);
         for (k, panels) in rear.armor.into_iter().enumerate() {
             locked.armor[k].extend(panels);
             locked.radii[k] = locked.radii[k].max(rear.radii[k]);
@@ -132,6 +163,10 @@ impl<'a> Fit<'a> {
     /// A physical panel in the same bone coordinates as its locked unit.
     /// Clip in the source child frame, before tailoring or posing any piece.
     pub fn half(rig: &'a Rig, pilot: usize, front: bool) -> Self {
+        Self::panel(rig, pilot, front, true)
+    }
+
+    fn panel(rig: &'a Rig, pilot: usize, front: bool, motion_fit: bool) -> Self {
         // Start with the actual cut fragments from #382. Fit the remaining
         // units in the standing frame, then bind them to their original bone.
         let mut fit = Self::build(rig, pilot, Some(front), false);
@@ -146,8 +181,14 @@ impl<'a> Fit<'a> {
             }
             if k == 0 || k == 4 {
                 pelvis_or_helmet(pilot, k, front, plate);
+                if motion_fit && k == 0 {
+                    waist(pilot, front, plate);
+                }
             } else {
                 super::limbs::mount(pilot, k, front, plate);
+                if motion_fit {
+                    super::limbs::tailor(pilot, k, front, plate);
+                }
             }
             for p in plate.iter_mut().flatten() {
                 let local = bone.local(scaled(*p, 0.01));
@@ -222,12 +263,10 @@ impl<'a> Fit<'a> {
                 .map(|&p| norm(p))
                 .fold(0., f64::max)
         });
-        let skin: Vec<_> = rig.arm_skin().map(|(_, face)| face).collect();
-        assert_eq!(skin.len(), 9892);
+        let skin = rig.skin.faces.as_slice();
+        assert_eq!(skin.len(), 26756);
         let mut influences = [0_f64; 17];
-        // The same skin error bound covers the protected arm faces and
-        // the disjoint liner faces transformed with the original weights.
-        for &i in skin.iter().flatten().chain(rig.liner().flatten()) {
+        for &i in skin.iter().flatten() {
             let mut total = 0.;
             for k in 4 * i..4 * i + 4 {
                 let w = rig.skin.weights[k];
@@ -295,6 +334,7 @@ fn every_panel_partitions_the_locked_fit_without_masking_skin() {
         let locked = Fit::build(rig, pilot, None, false);
         let front = Fit::build(rig, pilot, Some(true), false);
         let rear = Fit::build(rig, pilot, Some(false), false);
+        assert_eq!(locked.skin, rig.skin.faces);
         assert_eq!(front.skin, locked.skin);
         assert_eq!(rear.skin, locked.skin);
 
@@ -368,6 +408,43 @@ fn previous_pelvis_and_helmet_crossed_unmasked_skin() {
                 let skin = rig.skin.faces[index].map(|i| scaled(rig.vertex(&bones, i), 100.));
                 assert!(crate::crossing(old[unit][face], skin).is_some());
             }
+        }
+    }
+}
+
+/// #384 passed standing installation. These unpadded edge/face witnesses
+/// must still cross when its original mounts follow the recorded commands.
+#[test]
+fn standing_fit_crosses_during_walk_sprint_and_squat() {
+    for (pilot, rig) in crate::inputs().rigs.iter().enumerate() {
+        let old = Fit::locked(rig, pilot, false);
+        let path = super::sequence(&rig.joints, pilot);
+        for (frame, stage, witnesses) in [
+            (40, "Walk", vec![(0, 10, 17, [8277, 13117])]),
+            (
+                165,
+                "Sprint",
+                vec![(8, 0, 9, [21, 28]), (8, 7, 17, [19231, 19228])],
+            ),
+            (
+                280,
+                "Squat",
+                vec![
+                    (0, 2, 5, [651, 666]),
+                    (5, [633, 648][pilot], 17, [22067, 22080]),
+                ],
+            ),
+        ] {
+            let sample = &path[frame];
+            assert_eq!(sample.stage, stage);
+            let pose = super::Endpoint::new(sample.t, sample.bones, &old);
+            for (a, i, b, j) in witnesses {
+                assert!(
+                    crate::crossing(pose.mesh[a][i], pose.mesh[b][j[pilot]]).is_some(),
+                    "pilot {pilot} {stage} pair {a}/{b}"
+                );
+            }
+            assert!(super::verify(&pose, &pose, [0.; 18]).is_err());
         }
     }
 }
