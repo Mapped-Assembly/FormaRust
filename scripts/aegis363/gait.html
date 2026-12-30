@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Aegis 11 · Protective coverage | FormaRust</title>
+<title>Aegis 11 · Rigid armor coverage | FormaRust</title>
 <style>
 :root {
   color-scheme:dark;
@@ -68,15 +68,17 @@ section:last-child { border:0 }
 #flexKey { color:#c3acff }
 .legend.active #flexKey,.legend.active #guardKey { display:none }
 #layers { gap:4px }
-#layers button { flex:1; padding:8px 1px; font-size:12px }
+#layers button { flex:1; padding:8px 1px; font-size:12px; white-space:nowrap }
+#layers #flex { flex:1.45 }
 #layers #flex[aria-pressed=true] { background:#2c2850; border-color:#7469ab; color:#dbd3ff }
 #exposure { display:grid; gap:8px }
-#view,#profile,#arms { padding:5px 7px; font-size:12px }
+#view,#scope,#profile,#arms { padding:5px 7px; font-size:12px }
 #view { min-width:98px }
 #profile,#arms { flex:1 }
 #arms[aria-pressed=false] { color:var(--muted) }
-#coverageBar { display:flex; border-radius:3px; height:7px; overflow:hidden; background:var(--warm) }
+#coverageBar { display:flex; border-radius:3px; height:9px; overflow:hidden; background:var(--warm) }
 #rigidBar { background:var(--cold) }
+#addedBar { background:var(--mint) }
 #flexBar { background:#ab91fb }
 #values { display:flex; gap:8px; justify-content:space-between; font-size:12px }
 #values span { display:grid; gap:2px }
@@ -86,7 +88,8 @@ section:last-child { border:0 }
 #values .flexColor { color:#c3acff }
 #rayCount { font:11px var(--mono); text-transform:none; letter-spacing:0 }
 #comparison { border-left:3px solid var(--warm) }
-#gain { color:var(--fg) }
+#gain { color:var(--fg); white-space:nowrap }
+#gainRow { font-size:13px }
 #gapLabel { letter-spacing:.04em }
 footer { display:grid; gap:14px; background:var(--panel); padding:16px 3.6% 20px; border-top:1px solid var(--edge) }
 #stages { display:flex; gap:5px }
@@ -158,7 +161,7 @@ footer { display:grid; gap:14px; background:var(--panel); padding:16px 3.6% 20px
       <path d="M2 8 14 1 26 8 14 15Z M2 11 12 17 12 27 2 21Z" fill="#67d7f4"/>
       <path d="M16 17 26 11 26 21 16 27Z" fill="#eef4ff"/>
     </svg>
-    <b>FormaRust</b><span>Protective coverage · #363</span>
+    <b>FormaRust</b><span>Rigid armor coverage · #363</span>
   </div>
   <small>Native replay · 45 Hz</small>
 </header>
@@ -175,7 +178,7 @@ footer { display:grid; gap:14px; background:var(--panel); padding:16px 3.6% 20px
     </div>
     <div class="legend mono">
       <span class="cold">■ Arms</span><span class="warm">■ Torso</span>
-      <span class="mint" id="guardKey">■ Guards</span><span id="flexKey">■ Flex</span>
+      <span class="mint" id="guardKey">■ Extensions</span><span id="flexKey">■ Flex</span>
     </div>
     <div class="group" id="camera" aria-label="Camera">
       <button>Front</button><button title="Alternate the +X and −X profiles">Side</button><button>Rear</button>
@@ -216,18 +219,25 @@ footer { display:grid; gap:14px; background:var(--panel); padding:16px 3.6% 20px
       </select>
     </div>
     <div class="group" id="layers" role="group" aria-label="Compare protective layers">
-      <button id="original" title="Previous plates without the guards and flex layer">Previous</button>
-      <button id="guards" title="New rigid plates with the flex layer hidden">Guards</button>
-      <button id="flex" title="Show the complete verified configuration">Guards + flex</button>
+      <button id="original" title="Show the #386 plates and side guards without flex">Previous</button>
+      <button id="guards" title="Show the added rigid extensions in green without flex">Extended</button>
+      <button id="flex" title="Show the complete verified configuration">Extended + flex</button>
     </div>
     <div id="exposure">
-      <div id="coverageBar" aria-hidden="true"><span id="rigidBar"></span><span id="flexBar"></span></div>
-      <div id="values">
-        <span class="cold">Rigid<output id="rigidCount"></output></span>
-        <span class="flexColor">Flex only<output id="backedCount"></output></span>
-        <span class="mint">Open rays<output id="openCount"></output></span>
+      <div class="row" id="gainRow">
+        <select id="scope" aria-label="Coverage time range">
+          <option value="pose">This pose</option><option value="stage">This stage</option>
+          <option value="all">All poses</option>
+        </select>
+        <output id="gain" aria-label="Rigid coverage in #386 and with the extensions"></output>
       </div>
-      <div class="row"><span>Rigid before → after</span><output id="gain"></output></div>
+      <div id="coverageBar" aria-hidden="true"><span id="rigidBar"></span><span id="addedBar"></span><span id="flexBar"></span></div>
+      <div id="values">
+        <span class="cold">#386 rigid<output id="rigidCount"></output></span>
+        <span class="mint" title="Share of skin rays newly intercepted by rigid armor">Added<output id="addedCount"></output></span>
+        <span class="flexColor">Flex only<output id="backedCount"></output></span>
+        <span>Open rays<output id="openCount"></output></span>
+      </div>
       <small id="rayCount"></small>
     </div>
     <p id="partialNote" hidden>Choose Locked to compare coverage across all six directions.</p>
@@ -238,7 +248,7 @@ footer { display:grid; gap:14px; background:var(--panel); padding:16px 3.6% 20px
   </section>
   <section id="comparison" hidden>
     <h2>Comparison only</h2>
-    <p>Enable the flex layer to see verified clearances. The comparison keeps the same poses and camera.</p>
+    <p>Previous includes the #386 side guards. Green shows the new rigid extensions. Select the flex layer to see the verified clearances.</p>
   </section>
   <section id="clearance">
     <div class="row"><h2>Suit clearance</h2><small class="mint">✓ Verified</small></div>

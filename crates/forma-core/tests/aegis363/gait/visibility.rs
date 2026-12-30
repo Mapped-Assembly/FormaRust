@@ -70,9 +70,12 @@ fn crosses_layer(eye: f64, skin_limit: f64, hit: f64) -> bool {
 
 /// Count center-surface armor hits in front of the first skin hit. Ignoring
 /// shell thickness avoids crediting extra coverage along the cut edges.
-pub(super) fn measure(bare: &Mesh, guarded: &Mesh) -> Value {
+/// Use the same skin lattice for #385, #386 and the extended panels.
+/// A new face can occlude a previous face, but must never uncover a ray.
+pub(super) fn measure(initial: &Mesh, bare: &Mesh, guarded: &Mesh) -> Value {
     let skin = &bare[SKIN];
     assert!(!skin.is_empty() && skin == &guarded[SKIN]);
+    assert_eq!(&initial[SKIN], skin);
     let mut lo = [f64::INFINITY; 3];
     let mut hi = [f64::NEG_INFINITY; 3];
     for point in skin.iter().flatten() {
@@ -94,27 +97,32 @@ pub(super) fn measure(bare: &Mesh, guarded: &Mesh) -> Value {
             size: [x, y].map(|k| ((hi[k] / PITCH).floor() - (lo[k] / PITCH).floor()) as usize + 1),
         };
         let body = grid.depths(skin.iter());
+        let first = grid.depths(initial[..SKIN].iter().flatten());
         let before = grid.depths(bare[..SKIN].iter().flatten());
         let after = grid.depths(guarded[..SKIN].iter().flatten());
         for (side, name) in names.into_iter().enumerate() {
             let limit = [hi[z], -lo[z]][side];
             let eye = limit + OUTER + PITCH;
             let (mut samples, mut old, mut new, mut backed) = (0, 0, 0, 0);
-            for ((s, a), b) in body.iter().zip(&before).zip(&after) {
+            let mut original = 0;
+            for (i, s) in body.iter().enumerate() {
                 let hit = s[side];
                 if !hit.is_finite() {
                     continue;
                 }
                 samples += 1;
-                old += usize::from(a[side] > hit);
-                if b[side] > hit {
+                let [a, b, c] = [first[i][side], before[i][side], after[i][side]];
+                assert!(a <= b && b <= c, "a previous plate disappeared in {name}");
+                original += usize::from(a > hit);
+                old += usize::from(b > hit);
+                if c > hit {
                     new += 1;
                 } else if crosses_layer(eye, limit, hit) {
                     backed += 1;
                 }
             }
             views[name] = json!({
-                "samples":samples, "before_rigid":old, "after_rigid":new,
+                "samples":samples, "initial_rigid":original, "before_rigid":old, "after_rigid":new,
                 "before_exposed":samples-old, "after_exposed":samples-new,
                 "backed":backed, "uncovered":samples-new-backed
             });
@@ -138,14 +146,28 @@ fn front_and_back_use_the_nearest_skin_and_ignore_internal_plates() {
     bare[1].extend(rectangle(8., 20.));
     let mut guarded = bare.clone();
     guarded[1] = rectangle(16., 20.).to_vec();
-    let views = &measure(&bare, &guarded)["views"];
+    let views = &measure(&bare, &bare, &guarded)["views"];
     assert_eq!(
         views["front"],
-        json!({"samples":6,"before_rigid":2,"after_rigid":4,
+        json!({"samples":6,"initial_rigid":2,"before_rigid":2,"after_rigid":4,
         "before_exposed":4,"after_exposed":2,"backed":2,"uncovered":0})
     );
     assert_eq!(views["back"]["after_exposed"], 6);
     assert_eq!(views["back"]["backed"], 6);
     assert_eq!(views["+x"]["samples"], 0);
     assert!(!crosses_layer(10. + INNER, 10., 10.));
+}
+
+#[test]
+#[should_panic(expected = "a previous plate disappeared in front")]
+fn shifting_a_guard_cannot_trade_one_set_of_skin_hits_for_another() {
+    // Either guard intercepts one ray. Counting only hits per view would
+    // miss the hole left at x = 4 when the plate moves to x = 12.
+    let face = |x, z| [[x, 0., z], [x + 11., 0., z], [x, 11., z]];
+    let mut prior: Mesh = std::array::from_fn(|_| Vec::new());
+    prior[SKIN].extend([face(0., 0.), face(8., 0.)]);
+    prior[0].push(face(0., 20.));
+    let mut shifted = prior.clone();
+    shifted[0][0] = face(8., 20.);
+    measure(&prior, &prior, &shifted);
 }

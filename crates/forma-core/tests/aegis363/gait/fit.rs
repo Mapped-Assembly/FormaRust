@@ -136,7 +136,7 @@ pub(super) struct Fit<'a> {
     pub rig: &'a Rig,
     pub armor: [Vec<Tri>; 17],
     pub skin: &'a [[usize; 3]],
-    pub returns: [usize; 17],
+    pub added: [usize; 17],
     radii: [f64; 17],
     influences: [f64; 17],
 }
@@ -154,9 +154,18 @@ impl<'a> Fit<'a> {
         )
     }
 
+    /// Reference fit from #386, including its 16 folded side guards.
+    pub fn guarded(rig: &'a Rig, pilot: usize) -> Self {
+        Self::join(
+            Self::baseline(rig, pilot, true),
+            Self::baseline(rig, pilot, false),
+        )
+    }
+
     fn join(mut locked: Self, rear: Self) -> Self {
         for (k, panels) in rear.armor.into_iter().enumerate() {
             locked.armor[k].extend(panels);
+            locked.added[k] += rear.added[k];
             locked.radii[k] = locked.radii[k].max(rear.radii[k]);
         }
         locked
@@ -170,27 +179,44 @@ impl<'a> Fit<'a> {
     /// A physical panel in the same bone coordinates as its locked unit.
     /// Clip in the source child frame, before tailoring or posing any piece.
     pub fn half(rig: &'a Rig, pilot: usize, front: bool) -> Self {
+        let mut fit = Self::baseline(rig, pilot, front);
+        fit.extend(pilot, |k, plate| match (front, k) {
+            (true, 5..=7 | 11..=13) => super::greaves::add(pilot, k, plate),
+            (true, 8..=10 | 14..=16) => super::bracers::add(pilot, k, plate),
+            (true, 2..=4) | (false, 0 | 1 | 9 | 15) => super::plates::add(pilot, k, plate),
+            _ => Vec::new(),
+        });
+        fit
+    }
+
+    fn baseline(rig: &'a Rig, pilot: usize, front: bool) -> Self {
         let mut fit = Self::panel(rig, pilot, front, true);
         if front {
-            let bones = crate::pose(&rig.joints, pilot, "stand", 0.);
-            for (k, plate) in fit.armor.iter_mut().enumerate() {
-                let bone = bones[k];
-                let world: Vec<Tri> = plate
-                    .iter()
-                    .map(|t| t.map(|p| scaled(bone.point(p), 100.)))
-                    .collect();
-                let extra = super::returns::add(pilot, k, &world);
-                fit.returns[k] = extra.len();
-                for face in extra {
-                    let local = face.map(|p| bone.local(scaled(p, 0.01)));
-                    for p in local {
-                        fit.radii[k] = fit.radii[k].max(norm(p));
-                    }
-                    plate.push(local);
-                }
-            }
+            fit.extend(pilot, |k, plate| super::returns::add(pilot, k, plate));
         }
         fit
+    }
+
+    /// Bind each new strip once in standing millimetres. Updating the
+    /// radius here includes the new extrema in every SLERP error bound.
+    fn extend(&mut self, pilot: usize, make: impl Fn(usize, &[Tri]) -> Vec<Tri>) {
+        let bones = crate::pose(&self.rig.joints, pilot, "stand", 0.);
+        for (k, plate) in self.armor.iter_mut().enumerate() {
+            let bone = bones[k];
+            let world: Vec<Tri> = plate
+                .iter()
+                .map(|t| t.map(|p| scaled(bone.point(p), 100.)))
+                .collect();
+            let extra = make(k, &world);
+            self.added[k] = extra.len();
+            for face in extra {
+                let local = face.map(|p| bone.local(scaled(p, 0.01)));
+                for p in local {
+                    self.radii[k] = self.radii[k].max(norm(p));
+                }
+                plate.push(local);
+            }
+        }
     }
 
     fn panel(rig: &'a Rig, pilot: usize, front: bool, motion_fit: bool) -> Self {
@@ -308,7 +334,7 @@ impl<'a> Fit<'a> {
         }
         Self {
             rig,
-            returns: [0; 17],
+            added: [0; 17],
             armor,
             skin,
             radii,
@@ -402,10 +428,10 @@ fn mounted_halves_lock_once_on_their_original_bones() {
         let front = Fit::half(rig, pilot, true);
         let rear = Fit::half(rig, pilot, false);
         for (side, half) in [(true, &front), (false, &rear)] {
-            let source = Fit::build(rig, pilot, Some(side), false);
+            let source = Fit::baseline(rig, pilot, side);
             assert_eq!(source.skin, half.skin);
             for (k, (before, after)) in source.armor.iter().zip(&half.armor).enumerate() {
-                assert_eq!(before.len() + half.returns[k], after.len());
+                assert_eq!(before.len() + half.added[k], after.len());
                 assert!(after.iter().all(|&t| area(t) > 0.));
             }
         }
@@ -483,20 +509,61 @@ fn standing_fit_crosses_during_walk_sprint_and_squat() {
 #[test]
 fn rigid_returns_keep_old_plates_and_do_not_cut_through_their_own_panel() {
     for (pilot, rig) in crate::inputs().rigs.iter().enumerate() {
-        let front = Fit::half(rig, pilot, true);
-        let old = Fit::panel(rig, pilot, true, true);
-        assert_eq!(front.returns.iter().sum::<usize>(), 128);
-        for (k, mesh) in front.armor.iter().enumerate() {
-            let first = old.armor[k].len();
-            assert_eq!(&mesh[..first], old.armor[k]);
-            for i in first..mesh.len() {
-                assert!(
-                    mesh[..i]
-                        .iter()
-                        .all(|&face| crate::crossing(mesh[i], face).is_none()),
-                    "pilot {pilot} unit {k} triangle {i}"
-                );
+        for front in [true, false] {
+            let original = Fit::panel(rig, pilot, front, true);
+            let guarded = Fit::baseline(rig, pilot, front);
+            let extended = Fit::half(rig, pilot, front);
+            assert_eq!(
+                guarded.added.iter().sum::<usize>(),
+                if front { 128 } else { 0 }
+            );
+            for (k, mesh) in extended.armor.iter().enumerate() {
+                let first = original.armor[k].len();
+                assert_eq!(&mesh[..first], original.armor[k]);
+                assert_eq!(&mesh[..guarded.armor[k].len()], guarded.armor[k]);
+                for i in first..mesh.len() {
+                    assert!(
+                        mesh[..i]
+                            .iter()
+                            .all(|&face| crate::crossing(mesh[i], face).is_none()),
+                        "pilot {pilot} front {front} unit {k} triangle {i}"
+                    );
+                }
             }
         }
+    }
+}
+
+#[test]
+fn rigid_extensions_are_attached_on_all_seventeen_units() {
+    for (pilot, rig) in crate::inputs().rigs.iter().enumerate() {
+        let mut extended = [false; 17];
+        for front in [true, false] {
+            let fit = Fit::half(rig, pilot, front);
+            for (unit, plate) in fit.armor.iter().enumerate() {
+                let (base, added) = plate.split_at(plate.len() - fit.added[unit]);
+                extended[unit] |= !added.is_empty();
+                // Each new quad must start on two existing vertices.
+                // Check in bone space to allow only round-trip error.
+                let mut mounted: Vec<_> = base.iter().flatten().copied().collect();
+                let (strips, remainder) = added.as_chunks::<2>();
+                assert!(remainder.is_empty());
+                for quad in strips {
+                    let mut anchors: Vec<V> = vec![];
+                    for &p in quad.iter().flatten() {
+                        if mounted.iter().any(|&q| norm(sub(p, q)) < 1e-9) && !anchors.contains(&p)
+                        {
+                            anchors.push(p);
+                        }
+                    }
+                    assert!(
+                        anchors.len() >= 2,
+                        "floating guard on pilot {pilot}, unit {unit}"
+                    );
+                    mounted.extend(quad.iter().flatten().copied());
+                }
+            }
+        }
+        assert_eq!(extended, [true; 17]);
     }
 }

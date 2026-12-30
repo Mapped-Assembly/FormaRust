@@ -40,7 +40,9 @@ of the 17 units in the original child frame, before tailoring, binding or
 posing. A face in the split plane belongs to the front. A regression walks
 each source triangle and accounts for both sets of fragments. All 17 units
 retain the cuts at lock. Sixteen rigid side guards travel with the
-front halves. The mounted streams must equal the ordered front
+front halves. The [new extensions](GAIT.md#extended-rigid-plates) are
+part of 15 front and four rear halves throughout staging, obstruction,
+withdrawal and seating. The mounted streams must equal the ordered front
 and rear triangles of the gait mesh exactly. Even a replacement with the
 right triangle count and different face order fails.
 
@@ -55,19 +57,19 @@ locked suit.
 
 | Pilot | Fit | Armor triangles | Intervals | Lower bound |
 | --- | --- | ---: | ---: | ---: |
-| 01 | Front | 12,692 | 498 | 2.457 mm |
-| 01 | Rear | 9,992 | 436 | 2.939 mm |
-| 01 | Locked | 22,684 | 544 | 2.457 mm |
-| 02 | Front | 12,704 | 463 | 3.388 mm |
-| 02 | Rear | 10,020 | 412 | 3.842 mm |
-| 02 | Locked | 22,724 | 499 | 3.388 mm |
+| 01 | Front | 12,864 | 505 | 2.457 mm |
+| 01 | Rear | 10,012 | 436 | 2.939 mm |
+| 01 | Locked | 22,876 | 547 | 2.457 mm |
+| 02 | Front | 12,876 | 473 | 2.355 mm |
+| 02 | Rear | 10,040 | 412 | 3.683 mm |
+| 02 | Locked | 22,916 | 506 | 2.355 mm |
 
 Each interval accounts for all 136 combinations of two different armor
 units and the 17 comparisons against the full covered skin. The six runs cover
 1,950 commands, including the transitions between gaits. Together they
-produce 2,852 verified intervals and 436,356 pair bounds. The lowest
-partial bound is between Pilot 01's front spine and +X thigh panels
-just before the deepest squat.
+produce 2,879 verified intervals and 440,487 pair bounds. The lowest
+partial bound is between Pilot 02's front −X boot panel and the
+flexible layer in sprint.
 
 ## Install all 34 halves and recover from obstruction
 
@@ -115,15 +117,14 @@ that choice. A first seat alone never earns a lock.
 
 | Pilot | First side | Recovered panels | Locks | Lowest bound against the layer or other armor |
 | --- | --- | ---: | ---: | ---: |
-| 01 | Front | 34/34 | 17 | 2.252 mm |
-| 01 | Rear | 34/34 | 17 | 2.252 mm |
-| 02 | Front | 34/34 | 17 | 9.114 mm |
-| 02 | Rear | 34/34 | 17 | 9.114 mm |
+| 01 | Front | 34/34 | 17 | 3.057 mm |
+| 01 | Rear | 34/34 | 17 | 3.057 mm |
+| 02 | Front | 34/34 | 17 | 2.804 mm |
+| 02 | Rear | 34/34 | 17 | 2.804 mm |
 
 The table summarizes accepted motion including withdrawal. The panel–stop
-limit above is separate. Pilot 01's lowest other bound occurs as the
-rear spine panel approaches the locked pelvis. Pilot 02's occurs as the
-front +X forearm panel approaches the flexible layer. Each run has 289
+limit above is separate. The lowest other bound occurs on both pilots
+as the second −X glove panel approaches its seated mate. Each run has 289
 recorded poses and ends at revision 256. A blocked retry leaves the clock unchanged.
 
 The [cell guard](../../crates/forma-core/tests/aegis363/gait/assembly/guard.rs)

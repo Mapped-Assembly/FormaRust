@@ -9,9 +9,17 @@ LAYER = {
     "thickness_mm": 2,
     "faces": 26_756,
 }
-# Front stream additions in bone order. Each side contributes four quads.
-RETURNS = [0, 16, 16, 0, 16, 0, 8, 8, 8, 8, 8, 0, 8, 8, 8, 8, 8]
-ORIGINAL = (22_556, 22_596)
+# The #386 guards are part of the baseline. New faces end each physical
+# half independently, in bone order. The viewer uses both cut positions.
+FRONT_ADDED = [0, 0, 8, 4, 8, 16, 8, 16, 12, 12, 12, 16, 8, 16, 12, 12, 12]
+REAR_ADDED = [4, 8, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 4, 0]
+BASE_FRONT = (12_692, 12_704)
+BASE_REAR = (9_992, 10_020)
+
+
+def face_counts(pilot: int) -> tuple[int, int]:
+    """Return expected front and rear counts for a zero-based pilot."""
+    return BASE_FRONT[pilot] + sum(FRONT_ADDED), BASE_REAR[pilot] + sum(REAR_ADDED)
 
 
 def validate_layer(trace: dict[str, Any], replay: dict[str, Any]) -> None:
@@ -24,21 +32,30 @@ def validate_exposure(audits: list[dict[str, Any]], poses: int) -> None:
     """Account for all six projections at every locked pose."""
     if len(audits) != poses:
         raise ValueError("Missing pose coverage")
+    rigid = improved = rays = 0
     for audit in audits:
         views = audit["views"]
         if audit["pitch_mm"] != 8 or set(views) != {"front", "back", "+x", "-x", "top", "bottom"}:
             raise ValueError("Expected six directions on the 8 mm grid")
-        gained = total = 0
+        guards = gained = total = 0
         for direction, sample in views.items():
             n = sample["samples"]
-            a, b = sample["before_rigid"], sample["after_rigid"]
-            if (any(type(x) is not int for x in sample.values()) or n <= 0 or not 0 <= a <= b <= n
+            first, a, b = sample["initial_rigid"], sample["before_rigid"], sample["after_rigid"]
+            if (any(type(x) is not int for x in sample.values()) or n <= 0 or not 0 <= first <= a <= b <= n
                     or sample["before_exposed"] != n-a or sample["after_exposed"] != n-b
                     or sample["backed"] != n-b or sample["uncovered"] != 0):
                 raise ValueError("Uncovered skin or inconsistent projected counts")
-            if direction in ("+x", "-x") and (b-a)*10 < n:
-                raise ValueError("Rigid side coverage gain below 10 percentage points")
+            if direction in ("+x", "-x") and (a-first)*10 < n:
+                raise ValueError("Missing the #386 side guard gain over #385")
+            guards += a-first
+            if a == b:
+                raise ValueError("No extra rigid coverage in one projection")
+            rigid += b
             gained += b-a
             total += n
-        if gained*20 < total:
+        if guards*20 < total or gained*20 < total:
             raise ValueError("Rigid coverage gain below 5 percentage points")
+        improved += gained
+        rays += total
+    if rays == 0 or 2*rigid < rays or 100*improved < 12*rays:
+        raise ValueError("Expected at least 50% rigid coverage and 12 points gained per pilot")
