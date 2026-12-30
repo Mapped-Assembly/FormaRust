@@ -7,6 +7,21 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) type Calendar = BTreeMap<String, Vec<[u32; 2]>>;
 
+fn valid_windows(windows: &[[u32; 2]]) -> bool {
+    !windows.is_empty()
+        && windows.iter().all(|w| w[0] < w[1])
+        && windows.windows(2).all(|w| w[0][1] <= w[1][0])
+}
+
+/// Admit a non-interruptible operation only if no off-shift ticks are needed.
+/// This preflight neither advances the calendar nor awards physical credit.
+pub fn admits_continuous(windows: &[[u32; 2]], tick: u32, duration: u32) -> bool {
+    duration > 0
+        && windows.len() <= 512
+        && valid_windows(windows)
+        && finish(windows, tick, duration).is_some_and(|end| end - tick == duration)
+}
+
 /// Consume working ticks only. A job keeps its resource and entity locks in gaps.
 /// Never acquire locks without a feasible finish in the declared horizon.
 pub(super) fn finish(windows: &[[u32; 2]], tick: u32, mut remaining: u32) -> Option<u32> {
@@ -92,11 +107,7 @@ fn transact(saved: &str, input: &str) -> Result<Value, Error> {
         return Err(failure("LIMIT", "shifts"));
     }
     for (resource, windows) in &plan.shifts {
-        if !plan.project.resources.contains_key(resource)
-            || windows.is_empty()
-            || windows.iter().any(|w| w[0] >= w[1])
-            || windows.windows(2).any(|w| w[0][1] > w[1][0])
-        {
+        if !plan.project.resources.contains_key(resource) || !valid_windows(windows) {
             return Err(failure("SHIFT", resource));
         }
     }
@@ -175,4 +186,19 @@ fn transact(saved: &str, input: &str) -> Result<Value, Error> {
 /// Apply one request to a trusted virtual scheduling journal. Errors never publish.
 pub fn run(saved: &str, input: &str) -> Value {
     transact(saved, input).unwrap_or_else(|error| json!({"ok":false,"error":error}))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::admits_continuous;
+
+    #[test]
+    fn continuous_motion_can_cross_touching_shifts_but_cannot_pause() {
+        let shifts = [[3, 7], [7, 10], [13, 15]];
+        assert!(admits_continuous(&shifts, 4, 6));
+        assert!(!admits_continuous(&shifts, 4, 7));
+        assert!(!admits_continuous(&shifts, 10, 1));
+        assert!(!admits_continuous(&[[0, 6], [5, 12]], 0, 4));
+        assert!(!admits_continuous(&[], 0, 1));
+    }
 }

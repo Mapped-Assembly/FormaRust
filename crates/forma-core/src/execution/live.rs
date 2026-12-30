@@ -10,7 +10,8 @@ pub(super) use fork::Fork;
 
 const SCHEMA: &str = "forma.scene-package/2";
 const CARTESIAN: &str = "interactive-cartesian/1";
-const MAX_TICKS: u64 = 100_000;
+/// Inclusive solver budget for a supported live checkpoint.
+pub const MAX_TICKS: u64 = 100_000;
 /// Legacy standalone input order, retained for the four-buffer WASM API.
 pub const INPUTS: [&str; 4] = [
     "machine-package.json",
@@ -511,10 +512,7 @@ impl Execution {
             });
         }
         moves.sort_by_key(|m| m.request.expected_revision);
-        let tick = session
-            .revision
-            .checked_sub(moves.len() as u64)
-            .ok_or_else(|| fail("Invalid revision"))?;
+        let tick = self.live_tick()?;
         let cursor = Cursor {
             world_sha256,
             lineage: session.lineage.clone(),
@@ -686,18 +684,27 @@ impl Execution {
         Ok(())
     }
 
+    /// Count only integrated steps. Each accepted request also consumes a revision.
+    pub fn live_tick(&self) -> Result<u64, Error> {
+        let session = self
+            .interactive
+            .as_ref()
+            .ok_or_else(|| fail("Expected interactive workcell"))?;
+        session
+            .revision
+            .checked_sub(session.requests.len() as u64)
+            .ok_or_else(|| fail("Invalid live tick"))
+    }
+
     /// Inventory revisions are independent of motion requests. The solver clock
     /// supplies the only valid timestamp for a new transaction.
     pub fn live_inventory(&mut self, input: &str) -> Result<Value, Error> {
         live_credentials::check(input.as_bytes())?;
+        let tick = self.live_tick()?;
         let session = self
             .interactive
             .as_mut()
             .ok_or_else(|| fail("Expected interactive workcell"))?;
-        let tick = session
-            .revision
-            .checked_sub(session.requests.len() as u64)
-            .ok_or_else(|| fail("Invalid live tick"))?;
         let inventory = session
             .inventory
             .as_mut()

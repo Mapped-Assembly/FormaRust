@@ -25,6 +25,9 @@ pub(super) fn read(path: &Path, limit: usize) -> Result<Vec<u8>, Box<dyn std::er
 }
 
 pub fn cli(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
+    if args.first().is_some_and(|arg| arg == "project") {
+        return super::live_project::execute(&args[1..]);
+    }
     if args.first().is_some_and(|arg| arg == "html") {
         return super::live_html::export(&args[1..]);
     }
@@ -93,6 +96,22 @@ pub(super) fn restore(
         cursor.verified_state(&checkpoint::live_integration(&engine)?)?;
     }
     Ok((run, engine, config, observation))
+}
+
+/// Use the same scoped, revision-checked goal for direct and project entry.
+pub(super) fn submit_goal(
+    run: &mut Execution,
+    id: String,
+    position: Value,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let revision = run.runtime_revision().ok_or("Expected interactive run")?;
+    let target = run.agent_command(AgentCommand::Attach {
+        instance_id: id,
+        nonce: uuid::Uuid::new_v4().to_string(),
+        revision,
+    })?;
+    run.agent_command(serde_json::from_value(json!({"op":"goal","session_id":target["session_id"],"revision":revision,"position":position}))?)?;
+    Ok(())
 }
 
 fn execute(
@@ -165,13 +184,7 @@ fn execute(
         }
     }
     if let Some((id, position)) = goal {
-        let revision = run.runtime_revision().ok_or("Expected interactive run")?;
-        let target = run.agent_command(AgentCommand::Attach {
-            instance_id: id,
-            nonce: uuid::Uuid::new_v4().to_string(),
-            revision,
-        })?;
-        run.agent_command(serde_json::from_value(json!({"op":"goal","session_id":target["session_id"],"revision":revision,"position":position}))?)?;
+        submit_goal(&mut run, id, position)?;
     }
     if op == "observe" {
         observation.identity.runtime_revision = run.runtime_revision().ok_or("Missing revision")?;

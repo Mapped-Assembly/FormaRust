@@ -1,0 +1,84 @@
+{
+  "actions": [
+    {
+      "action_id": "drive-west",
+      "completion": {
+        "conditions": [],
+        "dwell_s": 0.1,
+        "positions": true,
+        "source": "simulated",
+        "timeout_s": 3,
+        "tolerance": 0.1
+      },
+      "handler": "move",
+      "parameter_axes": {
+        "position": "axis-west"
+      },
+      "parameters": {
+        "position": {
+          "maximum": 200,
+          "minimum": 0
+        }
+      },
+      "rates": {
+        "axis-west": 100
+      },
+      "targets": {},
+      "tool_parameters": []
+    },
+    {
+      "action_id": "drive-east",
+      "completion": {
+        "conditions": [],
+        "dwell_s": 0.1,
+        "positions": true,
+        "source": "simulated",
+        "timeout_s": 3,
+        "tolerance": 0.1
+      },
+      "handler": "move",
+      "parameter_axes": {
+        "position": "axis-east"
+      },
+      "parameters": {
+        "position": {
+          "maximum": 200,
+          "minimum": 0
+        }
+      },
+      "rates": {
+        "axis-east": 100
+      },
+      "targets": {},
+      "tool_parameters": []
+    }
+  ],
+  "adapter": {
+    "configuration_sha256": "dbf2508cfc161de2ab8f7e49a1b2760f63d613644a0b32e654fddce420fd7284"
+  },
+  "definition": {
+    "axes": [
+      {
+        "axis_id": "axis-west",
+        "label": "west",
+        "max_rate": 100,
+        "maximum": 200,
+        "minimum": 0,
+        "neutral": 0,
+        "unit": "mm"
+      },
+      {
+        "axis_id": "axis-east",
+        "label": "east",
+        "max_rate": 100,
+        "maximum": 200,
+        "minimum": 0,
+        "neutral": 0,
+        "unit": "mm"
+      }
+    ],
+    "machine_id": "slide-cell"
+  },
+  "format": "forma.machine-package",
+  "version": 1
+}

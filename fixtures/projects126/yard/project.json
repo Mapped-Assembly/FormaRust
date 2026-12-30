@@ -1,0 +1,12 @@
+{
+  "schema_id": "forma.workcell-project/1",
+  "configuration_sha256": "dbf2508cfc161de2ab8f7e49a1b2760f63d613644a0b32e654fddce420fd7284",
+  "instance": "west",
+  "position": 150,
+  "unit": "mm",
+  "requires": [
+    "physics.interactive",
+    "inventory"
+  ],
+  "acceptance": "confirmed_transfer"
+}

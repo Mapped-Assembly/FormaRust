@@ -134,3 +134,14 @@ with Python 3.12. Each writes a sibling `*.asset-slide.json` report with
 archive and binary hashes, version pins, STEP hashes and motion samples.
 The #184 plate test compares both pocket depths against the analytic spring
 solution, rejects a substituted STEP and repeats the original run after rollback.
+
+## Run a physical project directly
+
+The installed service can run a selected workcell without starting the dashboard. Run these examples from the directory containing the extracted bundle. Use a fresh output directory for each trial.
+
+```sh
+forma-demo/bin/forma-service live project forma-demo/fixtures/projects126/yard yard-result
+forma-demo/bin/forma-service live project forma-demo/fixtures/projects126/rotary rotary-result --html forma-demo/runtime/live-kit
+```
+
+Inspect `result.json` for acceptance and the final solver tick. Open `rotary-result/world.html` offline, choose **Resume**, then save the result. Compare the returned archive with `rotary-result/final.forma.zip`. Adding the same `--html` option to a yard run also exposes **Confirm transfer** after motion stops. The yard requires measured release and stable support before the reserved carton can be dispatched.

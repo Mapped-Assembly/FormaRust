@@ -42,6 +42,15 @@ def check_package(bundle: Path, service: Path) -> Json:
 
     assert sha(checked(service)) == runtime["native_sha256"]
     assert runtime["native_mujoco"] == runtime["wasm_mujoco_package"] == "4.1.0"
+    for project in ("yard", "rotary"):
+        for name in (
+            "project.json",
+            "machine-package.json",
+            "configuration.json",
+            "observation.json",
+            "model.xml",
+        ):
+            checked(bundle / "fixtures/projects126" / project / name)
     engine = checked(bundle / "runtime/node_modules/@mujoco/mujoco/mujoco.wasm")
     profiles = {}
     for name in PROFILES:
@@ -129,6 +138,7 @@ def exercise(bundle: Path, service: Path, output: Path, report: Json) -> None:
     from instance_motion import SERVICE
     from playwright.sync_api import sync_playwright
     from verify_live_html import qualify
+    from verify_projects import verify as verify_projects
     from verify_yard import exercise as run_visit
     from verify_yard import export, references
 
@@ -142,6 +152,12 @@ def exercise(bundle: Path, service: Path, output: Path, report: Json) -> None:
             args=["--enable-unsafe-swiftshader", "--use-angle=swiftshader"],
         )
         report["chromium"] = browser.version
+        report["projects"] = verify_projects(
+            browser, service, kit, bundle / "fixtures/projects126", output / "projects"
+        )
+        assert report["projects"]["runtime"] == report["kits"]["live-kit"]
+        for html in (output / "projects").glob("*/native/world.html"):
+            audit_html(html, report["kits"]["live-kit"])
         for name in ("yard", "rotary", "rotary-blocked"):
             with TemporaryDirectory() as tmp:
                 report[name] = qualify(browser, kit, output, name, Path(tmp))

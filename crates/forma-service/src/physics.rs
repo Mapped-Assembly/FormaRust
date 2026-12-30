@@ -6,6 +6,7 @@ mod checkpoint;
 pub mod guarded;
 pub mod live;
 mod live_html;
+mod live_project;
 mod live_slot;
 mod portable;
 pub use portable::job;

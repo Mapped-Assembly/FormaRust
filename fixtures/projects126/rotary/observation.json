@@ -1,0 +1,143 @@
+{
+  "frame": {
+    "model_frame": "model",
+    "rotation": [
+      [
+        1,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        1
+      ],
+      [
+        0,
+        -1,
+        0
+      ]
+    ],
+    "scene_frame": "scene",
+    "translation_m": [
+      0,
+      0,
+      0
+    ]
+  },
+  "identity": {
+    "configuration_sha256": "3eb7495addc0084ba62323ce4037a788d0651205fa209cac846174b00744b755",
+    "epoch": "boot-hinge-0",
+    "runtime_revision": 0,
+    "scene_revision": 4
+  },
+  "scene": {
+    "assets": [
+      {
+        "dimensions_xyz_m": [
+          0.16,
+          0.04,
+          0.08
+        ],
+        "filesystem_version": 1,
+        "id": "hinge",
+        "manifest_path": "assets/hinge/v1/manifest.json",
+        "source_digest": "7706c3c94d5f9b598a2bc7385eb7c51aba74f4eed2aa467bfcb2c611a0897fa2"
+      }
+    ],
+    "coordinates": {
+      "handedness": "right",
+      "units": "m",
+      "up_axis": "Y"
+    },
+    "dependencies": [
+      {
+        "entity_id": "pivot-a",
+        "id": "guard-pivot-a",
+        "instance_id": "pivot-a",
+        "kind": "runtime",
+        "runtime_owner": {
+          "epoch": "boot-hinge-0",
+          "machine_id": "pivot-a"
+        }
+      },
+      {
+        "entity_id": "pivot-b",
+        "id": "guard-pivot-b",
+        "instance_id": "pivot-b",
+        "kind": "runtime",
+        "runtime_owner": {
+          "epoch": "boot-hinge-0",
+          "machine_id": "pivot-b"
+        }
+      }
+    ],
+    "id": "rotary-cell",
+    "instances": [
+      {
+        "asset_id": "hinge",
+        "asset_version": 1,
+        "id": "pivot-a",
+        "name": "pivot-a",
+        "transform": {
+          "rotation_xyz_deg": [
+            0,
+            0,
+            0
+          ],
+          "translation_m": [
+            -0.15,
+            0,
+            0
+          ]
+        },
+        "visible": true
+      },
+      {
+        "asset_id": "hinge",
+        "asset_version": 1,
+        "id": "pivot-b",
+        "name": "pivot-b",
+        "transform": {
+          "rotation_xyz_deg": [
+            0,
+            0,
+            0
+          ],
+          "translation_m": [
+            0.15,
+            0,
+            0
+          ]
+        },
+        "visible": true
+      }
+    ],
+    "regions": [],
+    "revision": 4,
+    "room_width_depth_height_m": [
+      8,
+      6,
+      3
+    ],
+    "schema_version": "0.3.0"
+  },
+  "scope": {
+    "axes": [
+      "axis-pivot-a"
+    ],
+    "bodies": {
+      "pivot-a": "link-pivot-a",
+      "pivot-b": "link-pivot-b"
+    },
+    "control": {
+      "instance_id": "pivot-a",
+      "run_id": "boot-hinge-0-run",
+      "world_id": "workshop"
+    },
+    "geoms": [
+      "arm",
+      "stop"
+    ]
+  }
+}

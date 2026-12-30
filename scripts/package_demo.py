@@ -72,7 +72,7 @@ def package_reference_projects(bundle: Path) -> dict[str, str]:
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / "scripts" / name, destination)
     folders = ("scripts", "fixtures/feedback-transfer", "fixtures/grasp-gantry",
-               "fixtures/production/locator", "fixtures/eco")
+               "fixtures/production/locator", "fixtures/eco", "fixtures/projects126")
     return {
         path.relative_to(bundle).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
         for folder in folders
