@@ -6,7 +6,8 @@ interference. Both pilots fail at rest. Each later sample starts from the bind
 data and remains diagnostic. No pose is committed. The [corrected locked fit](GAIT.md) uses these same
 inputs for a separate two-pilot continuous gait test and offline replay.
 The [partial assembly regression](ASSEMBLY.md) covers both armor halves,
-the locked suit and a blocked chest plate that resumes on the same carrier.
+the locked suit and blocked collar, spine and chest panels that resume on
+the same carrier.
 
 ## Run from the repository root
 

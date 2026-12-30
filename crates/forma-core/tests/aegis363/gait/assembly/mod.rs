@@ -1,5 +1,5 @@
 //! #363 partial assembly. Keep the free arm/torso policy active on the
-//! actual fragments. Separately exercise a carrier handing off a chest plate.
+//! actual fragments. Install all six torso panels, one at a time.
 use super::{fit::Fit, inputs, sequence, verify, verify_path, Endpoint, GAP};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -44,13 +44,13 @@ fn partial_gaits() {
             let (proofs, mut times) = verify_path(&fit, pilot, &path);
             let lower = proofs
                 .iter()
-                .flat_map(|p| p.gap_lower_mm)
+                .flat_map(|p| p.gaps())
                 .fold(f64::INFINITY, f64::min);
             times.sort_by(f64::total_cmp);
             eprintln!("pilot {} {side}: {} steps, {} intervals, lower {lower:.6} mm, p95 {:.2} ms, max {:.2} ms",pilot+1,times.len(),proofs.len(),times[(95*times.len()).div_ceil(100)-1],times.last().unwrap());
             metrics.push(json!({"pilot":pilot+1,"side":side,"p95_ms":times[(95*times.len()).div_ceil(100)-1],
-                "worst_ms":times.last(),"queries":proofs.iter().flat_map(|p|p.work.values()).map(|w|w.queries).sum::<usize>(),
-                "candidates":proofs.iter().flat_map(|p|p.work.values()).map(|w|w.candidates).sum::<usize>()}));
+                "worst_ms":times.last(),"queries":proofs.iter().flat_map(|p|p.stats()).map(|w|w.queries).sum::<usize>(),
+                "candidates":proofs.iter().flat_map(|p|p.stats()).map(|w|w.candidates).sum::<usize>()}));
             let hash = save(
                 &format!("partial-{}-{side}.json", pilot + 1),
                 json!(super::evidence::armor_mm(&fit)),
@@ -68,6 +68,8 @@ fn partial_gaits() {
 
 mod cell;
 mod guard;
+mod kit;
+use kit::{Kit, Rack, HIGH, UNITS};
 
 use crate::{pose, Tri};
 use cell::Workpiece;
@@ -77,85 +79,86 @@ fn flat(triangles: &[Tri]) -> Vec<f64> {
     triangles.iter().flatten().flatten().copied().collect()
 }
 
-fn install(cell: Workpiece) -> (Value, Value) {
-    let mut state = cell.begin();
-    let first = if cell.sign < 0. { "front" } else { "rear" };
-    let mut frames = vec![cell.frame(
-        &state,
-        if first == "front" {
-            "Front only"
-        } else {
-            "Rear only"
-        },
-    )];
-    let ((_, seated, _), rest) = cell.stationary.split_last().unwrap();
-    let fixed =
-        guard::check(rest, [seated; 2], [&cell.obstacle; 2]).expect("first plate clears pilot");
+fn install(cell: &Workpiece, rack: &mut Rack, frames: &mut Vec<Value>) -> Value {
+    let mut state = cell.begin(rack);
     let initial = cell.prove(&state, &state).expect("valid starting cell");
-    let mut log = Vec::new();
-
-    let approach = cell.advance(&state, 340.);
+    frames.push(cell.frame(&state, rack, "Ready"));
+    let mut log = vec![];
+    let approach = cell.advance(&state, 480.);
     let (accepted, proof) = cell.travel(&mut state, &approach).unwrap();
     assert_eq!(accepted.sweep.decision, Decision::Verified);
     log.push(json!({"motion":accepted,"check":proof}));
-    frames.push(cell.frame(&state, "Approach"));
+    frames.push(cell.frame(&state, rack, "Approach"));
 
-    // The opposite endpoint is clear. A sampled-only gate would seat now.
-    let target = cell.advance(&state, 0.);
-    state
-        .scene
-        .sample_sweep(&target, 1.)
-        .unwrap()
-        .validate()
-        .unwrap();
-    let mut exhausted = target.clone();
-    exhausted.max_queries = 0;
-    let mut stale = state.clone();
-    stale.scene.non_penetration.as_mut().unwrap().surfaces[0].features[0].triangles[0][0][0] += 1.;
-    let untouched = stale.clone();
-    assert!(cell.travel(&mut stale, &target).is_err());
-    assert_eq!(stale, untouched);
-    let before = state.clone();
-    assert!(cell.travel(&mut state, &exhausted).is_err());
-    assert_eq!(before, state);
-    let (blocked, proof) = cell.travel(&mut state, &target).unwrap();
-    assert_eq!(blocked.sweep.decision, Decision::Blocked, "{blocked:?}");
-    let witness = blocked.sweep.witness.as_ref().unwrap();
-    assert_eq!(witness.a_feature, cell.panel);
-    assert_eq!(witness.b_feature, "stop");
-    // A leading vertex projects inside the stop face. The first 2 mm
-    // material gap occurs at 200 + 10 + two half thicknesses + 2 = 213 mm.
-    let exact = (340. - 213.) / 340.;
-    let [lo, hi] = blocked.sweep.bracket.unwrap();
-    assert!(lo <= exact && exact <= hi && hi - lo <= 1e-5);
-    assert_eq!(blocked.accepted_fraction, lo);
-    assert!(blocked.recheck.as_ref().unwrap().path_verified);
-    let held = state.position(&cell.panel);
-    assert!((213.0..213.004).contains(&held[2].abs()));
-    assert_eq!(state.holder(), "carrier");
-    assert_eq!(held, state.position("carrier"));
-    assert!(state.receipt.is_none());
-    frames.push(cell.frame(&state, "Blocked"));
-    log.push(json!({"motion":blocked,"check":proof}));
+    if cell.second {
+        // Move the same obstacle above, then down into, the insertion path.
+        let [x, _, z] = cell.block;
+        for p in [[x, HIGH, z], cell.block] {
+            let entry = cell.move_stop(&state, p);
+            let (placed, proof) = cell.travel(&mut state, &entry).unwrap();
+            assert_eq!(placed.sweep.decision, Decision::Verified);
+            log.push(json!({"motion":placed,"check":proof}));
+            frames.push(cell.frame(&state, rack, "Approach"));
+        }
+        // The opposite endpoint is clear. A sampled-only gate would seat now.
+        let target = cell.advance(&state, 0.);
+        state
+            .scene
+            .sample_sweep(&target, 1.)
+            .unwrap()
+            .validate()
+            .unwrap();
+        let mut exhausted = target.clone();
+        exhausted.max_queries = 0;
+        let mut stale = state.clone();
+        stale.scene.non_penetration.as_mut().unwrap().surfaces[0].features[0].triangles[0][0][0] +=
+            1.;
+        let untouched = stale.clone();
+        assert!(cell.travel(&mut stale, &target).is_err());
+        assert_eq!(stale, untouched);
+        let before = state.clone();
+        assert!(cell.travel(&mut state, &exhausted).is_err());
+        assert_eq!(before, state);
+        let (blocked, proof) = cell.travel(&mut state, &target).unwrap();
+        assert_eq!(blocked.sweep.decision, Decision::Blocked, "{blocked:?}");
+        let witness = blocked.sweep.witness.as_ref().unwrap();
+        assert_eq!(witness.a_feature, cell.panel);
+        assert_eq!(witness.b_feature, "stop");
+        // A leading vertex projects inside the stop face. The first 2 mm
+        // material gap occurs at 350 + 10 + two half thicknesses + 2 = 363 mm.
+        let exact = (480. - 363.) / 480.;
+        let [lo, hi] = blocked.sweep.bracket.unwrap();
+        assert!(lo <= exact && exact <= hi && hi - lo <= 1e-5);
+        assert_eq!(blocked.accepted_fraction, lo);
+        assert!(blocked.recheck.as_ref().unwrap().path_verified);
+        let held = state.position(&cell.panel);
+        assert!((363.0..363.005).contains(&held[2].abs()));
+        assert_eq!(state.holder(), "carrier");
+        assert_eq!(held, state.position("carrier"));
+        assert!(state.receipt.is_none());
+        frames.push(cell.frame(&state, rack, "Blocked"));
+        log.push(json!({"motion":blocked,"check":proof}));
 
-    let saved = state.clone();
-    assert!(cell.travel(&mut state, &target).is_err()); // stale revision
-    let retry = cell.advance(&state, 0.);
-    let (hold, _) = cell.travel(&mut state, &retry).unwrap();
-    assert_eq!(hold.sweep.decision, Decision::Blocked);
-    assert_eq!(hold.accepted_fraction, 0.);
-    assert!(cell.seat(&mut state, &cell.panel).is_err());
-    assert!(cell.lock(&mut state).is_err());
-    assert_eq!(saved, state);
-    log.push(json!({"motion":hold,"held_at":held}));
+        let saved = state.clone();
+        assert!(cell.travel(&mut state, &target).is_err()); // stale revision
+        let retry = cell.advance(&state, 0.);
+        let (hold, check) = cell.travel(&mut state, &retry).unwrap();
+        assert_eq!(hold.sweep.decision, Decision::Blocked);
+        assert_eq!(hold.accepted_fraction, 0.);
+        assert!(cell.seat(&mut state, &cell.panel).is_err());
+        assert!(cell.lock(&mut state).is_err());
+        assert_eq!(saved, state);
+        log.push(json!({"motion":hold,"check":check,"held_at":held}));
 
-    let withdraw = cell.withdraw(&state);
-    let (cleared, proof) = cell.travel(&mut state, &withdraw).unwrap();
-    assert_eq!(cleared.sweep.decision, Decision::Verified);
-    assert_eq!(held, state.position(&cell.panel));
-    assert_eq!(state.holder(), "carrier");
-    frames.push(cell.frame(&state, "Withdraw"));
-    log.push(json!({"motion":cleared,"check":proof}));
+        // Increase the gap while lifting the stop clear of the entire rig.
+        let withdraw = cell.move_stop(&state, [x, HIGH, z - 25. * cell.sign]);
+        let (cleared, proof) = cell.travel(&mut state, &withdraw).unwrap();
+        assert_eq!(cleared.sweep.decision, Decision::Verified);
+        assert_eq!(held, state.position(&cell.panel));
+        assert_eq!(state.holder(), "carrier");
+        frames.push(cell.frame(&state, rack, "Withdraw"));
+        log.push(json!({"motion":cleared,"check":proof}));
+    }
 
     let resume = cell.advance(&state, 0.);
     let (arrival, proof) = cell.travel(&mut state, &resume).unwrap();
@@ -163,39 +166,76 @@ fn install(cell: Workpiece) -> (Value, Value) {
     assert_eq!(state.position(&cell.panel), [0.; 3]);
     assert_eq!(state.holder(), "carrier");
     log.push(json!({"motion":arrival,"check":proof}));
-    frames.push(cell.frame(&state, "Resume"));
+    frames.push(cell.frame(&state, rack, "Resume"));
 
     assert!(cell.lock(&mut state).is_err());
     assert!(cell.seat(&mut state, &cell.first).is_err());
     cell.seat(&mut state, &cell.panel).unwrap();
     assert_eq!(state.holder(), "mount");
     assert!(state.receipt.is_none());
-    frames.push(cell.frame(&state, "Seated"));
-    let mut detached = state.clone();
-    detached.scene.instances[2].parent_id = None;
-    let prior = detached.clone();
-    assert!(cell.lock(&mut detached).is_err());
-    assert_eq!(detached, prior);
-    let locked = cell.lock(&mut state).unwrap();
-    assert_eq!(state.scene.instances.len(), 2);
-    assert_eq!(state.scene.instances[0].id, "chest");
-    assert_eq!(
-        state.scene.non_penetration.as_ref().unwrap().surfaces[0].features[0].triangles,
-        cell.locked
-    );
-    assert_eq!(state.position("chest"), [0.; 3]);
-    assert_eq!(
-        state.receipt,
-        Some([cell.first.clone(), cell.panel.clone()])
-    );
-    let done = state.clone();
-    assert!(cell.lock(&mut state).is_err());
-    assert_eq!(state, done);
-    frames.push(cell.frame(&state, "Locked"));
-    let run = json!({"first":first,"panel":cell.panel,"grip":cell.grip,
-        "obstacle":flat(&cell.obstacle),"frames":frames});
-    let trace = json!({"first":first,"panel":cell.panel,"first_seat":fixed,"initial":initial,"requests":log,
-        "frames":frames,"locked":locked,"receipt":state.receipt});
+    frames.push(cell.frame(&state, rack, "Seated"));
+    let locked = if cell.second {
+        let mut detached = state.clone();
+        detached.scene.instances[2].parent_id = None;
+        let prior = detached.clone();
+        assert!(cell.lock(&mut detached).is_err());
+        assert_eq!(detached, prior);
+        let locked = cell.lock(&mut state).unwrap();
+        assert_eq!(state.scene.instances.len(), 2);
+        assert_eq!(state.scene.instances[0].id, cell.unit);
+        assert_eq!(
+            state.scene.non_penetration.as_ref().unwrap().surfaces[0].features[0].triangles,
+            cell.locked
+        );
+        assert_eq!(state.position(&cell.unit), [0.; 3]);
+        assert_eq!(
+            state.receipt,
+            Some([cell.first.clone(), cell.panel.clone()])
+        );
+        let done = state.clone();
+        assert!(cell.lock(&mut state).is_err());
+        assert_eq!(state, done);
+        frames.push(cell.frame(&state, rack, "Locked"));
+        locked
+    } else {
+        let single = state.clone();
+        assert!(cell.lock(&mut state).is_err());
+        assert_eq!(single, state);
+        Value::Null
+    };
+    cell.finish(&state, rack);
+    json!({"panel":cell.key,"initial":initial,"requests":log,"locked":locked,"receipt":state.receipt})
+}
+
+fn trial(kit: &Kit, first: &str, second: &str) -> (Value, Value) {
+    let mut rack = Rack::new();
+    let mut frames = vec![];
+    let mut installs = vec![];
+    let mut grips = std::collections::BTreeMap::new();
+    let mut initial = std::collections::BTreeMap::new();
+    // Check all six staged panels against the body, stop and one another
+    // before accepting any motion. Later only two bodies can change.
+    for (unit, _) in UNITS {
+        for side in [first, second] {
+            let cell = kit.workpiece(&rack, unit, side);
+            let state = cell.begin(&rack);
+            initial.insert(cell.key.clone(), cell.prove(&state, &state).unwrap());
+            grips.insert(cell.key, cell.grip);
+        }
+    }
+    let obstacle = flat(&kit.workpiece(&rack, "collar", first).obstacle);
+    for (unit, _) in UNITS {
+        for side in [first, second] {
+            let cell = kit.workpiece(&rack, unit, side);
+            eprintln!("Installing {} ({first} first)", cell.panel);
+            installs.push(install(&cell, &mut rack, &mut frames));
+        }
+    }
+    assert_eq!(rack.seated.len(), 6);
+    assert_eq!(rack.locks, ["collar", "spine", "chest"]);
+    assert!(rack.offsets.values().all(|&v| v == [0.; 3]));
+    let run = json!({"first":first,"frames":frames,"obstacle":obstacle,"grips":grips});
+    let trace = json!({"pilot":kit.pilot,"first":first,"frames":frames,"initial":initial,"installs":installs});
     (run, trace)
 }
 
@@ -204,61 +244,18 @@ fn install(cell: Workpiece) -> (Value, Value) {
     debug_assertions,
     ignore = "run explicitly with the locked gait in Rust core CI"
 )]
-fn chest_installation() {
+fn torso_installation() {
     let mut pilots = Vec::new();
     let mut traces = Vec::new();
     for (pilot, rig) in inputs().rigs.iter().enumerate() {
-        let bones = pose(&rig.joints, pilot, "stand", 0.);
-        let full = Fit::new(rig, pilot).world(&bones);
-        let [front, rear] = [true, false]
-            .map(|side| std::mem::take(&mut Fit::half(rig, pilot, side).world(&bones)[2]));
-        let liner: Vec<Tri> = rig
-            .liner()
-            .map(|f| f.map(|v| rig.vertex(&bones, v).map(|x| 100. * x)))
-            .collect();
-        assert_eq!(liner.len(), 3316);
+        let kit = Kit::new(rig, pilot);
         let mut runs = Vec::new();
-        let id = |s: &str| format!("P0{}-chest-{s}", pilot + 1);
-        for (sign, first, moving) in [(-1., &front, &rear), (1., &rear, &front)] {
-            // Install the chest before the adjacent spine and collar.
-            let mut stationary: Vec<_> = (0..18)
-                .filter(|k| !(1..=3).contains(k))
-                .map(|k| {
-                    (
-                        format!("unit{k:02}"),
-                        full[k].clone(),
-                        if k == 17 { 0. } else { 0.5 },
-                    )
-                })
-                .collect();
-            stationary.push(("liner".into(), liner.clone(), 0.));
-            let first_id = id(if sign > 0. { "rear" } else { "front" });
-            stationary.push((first_id.clone(), first.clone(), 0.5));
-            let cell = Workpiece::new(
-                id(if sign > 0. { "front" } else { "rear" }),
-                first_id,
-                sign,
-                moving,
-                &full[2],
-                stationary,
-            );
-            let (run, trace) = install(cell);
+        for (first, second) in [("front", "rear"), ("rear", "front")] {
+            let (run, trace) = trial(&kit, first, second);
             runs.push(run);
             traces.push(trace);
         }
-        let armor: Vec<_> = (0..17)
-            .map(|k| {
-                if (1..=3).contains(&k) {
-                    vec![]
-                } else {
-                    flat(&full[k])
-                }
-            })
-            .collect();
-        pilots.push(
-            json!({"armor":armor,"liner":flat(&liner),"skin":flat(&full[17]),
-            "front":flat(&front),"rear":flat(&rear),"runs":runs}),
-        );
+        pilots.push(kit.replay(runs));
     }
     let replay_sha256 = save("assembly-replay.json", json!({"pilots":pilots}));
     save(

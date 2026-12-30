@@ -16,6 +16,65 @@ pub(super) fn scaled(p: V, k: f64) -> V {
     p.map(|x| x * k)
 }
 
+/// Fixed bone-local mounts. Offsets are in millimetres, scales are
+/// dimensionless, and depth is measured from the *source* child split.
+/// No parameter varies with pose, gait, assembly order or obstruction.
+fn mount(unit: usize, pilot: usize, front: bool, [x, y, depth]: V, mm: f64, previous: bool) -> V {
+    let spine = [1., 0.85][pilot];
+    let chest = if front {
+        [0.60, 0.52][pilot]
+    } else {
+        [0.90, 0.72][pilot]
+    };
+    if previous {
+        // #381 retained a single uncut spine. Its chest and collar
+        // mounts remain available for a negative control.
+        if unit == 2 {
+            let seam = if front { 195. } else { -145. };
+            return [x * chest, y, seam / mm + 0.35 * depth];
+        }
+        assert_eq!(unit, 3);
+        let seam = if front {
+            112. / mm - 0.25 * y
+        } else {
+            -100. / mm + 0.60 * y
+        };
+        return [x, y, seam + 0.4 * depth];
+    }
+
+    match (unit, front) {
+        // The thighs sweep above the pelvis in a deep squat. Raise only
+        // the anterior band and keep the lumbar plate down at the waist.
+        (1, true) => [
+            x * spine * 0.90,
+            0.28 * y + 212. / mm,
+            207. / mm + 0.24 * depth,
+        ],
+        (1, false) => [x * spine, 0.70 * y + 42. / mm, -104. / mm + 0.35 * depth],
+        // The outer chest sits above the abdominal band. Its taller back
+        // passes behind the collar as the last pair travels to its seat.
+        (2, true) => [
+            x * chest * 0.90,
+            0.38 * y + 185. / mm,
+            213. / mm + 0.35 * depth,
+        ],
+        (2, false) => [x * chest, 0.95 * y + 62. / mm, -183. / mm + 0.35 * depth],
+        // Fit beneath the helmet. The canted rear follows the neck and
+        // the front offset accounts for each pilot's sternum profile.
+        (3, true) => [
+            x,
+            0.32 * y - 62. / mm,
+            [110., 130.][pilot] / mm + 0.24 * depth,
+        ],
+        (3, false) => [
+            0.82 * x,
+            0.55 * y - 30. / mm,
+            -132. / mm + 0.30 * y + 0.30 * depth,
+        ],
+        _ => unreachable!(),
+    }
+}
+
 pub(super) struct Fit<'a> {
     pub rig: &'a Rig,
     pub armor: [Vec<Tri>; 17],
@@ -26,16 +85,21 @@ pub(super) struct Fit<'a> {
 
 impl<'a> Fit<'a> {
     pub fn new(rig: &'a Rig, pilot: usize) -> Self {
-        Self::build(rig, pilot, None)
+        Self::build(rig, pilot, None, false)
+    }
+
+    /// Locked cut from #381 before correcting the torso intersections.
+    pub fn previous(rig: &'a Rig, pilot: usize) -> Self {
+        Self::build(rig, pilot, None, true)
     }
 
     /// A physical panel in the same bone coordinates as its locked unit.
     /// Clip in the source child frame, before tailoring or posing any piece.
     pub fn half(rig: &'a Rig, pilot: usize, front: bool) -> Self {
-        Self::build(rig, pilot, Some(front))
+        Self::build(rig, pilot, Some(front), false)
     }
 
-    fn build(rig: &'a Rig, pilot: usize, side: Option<bool>) -> Self {
+    fn build(rig: &'a Rig, pilot: usize, side: Option<bool>, previous: bool) -> Self {
         let mm = 100. * rig.scale;
         let mut armor: [Vec<Tri>; 17] = from_fn(|_| Vec::new());
         let mut source_faces = 0;
@@ -43,7 +107,7 @@ impl<'a> Fit<'a> {
             let k = s.unit;
             for &face in &s.raw {
                 source_faces += 1;
-                if k == 2 || k == 3 {
+                if (1..=3).contains(&k) && !(previous && k == 1) {
                     // Remount the two physical plates independently, retaining
                     // every fragment once. Distance from the source split along
                     // local +Z (unchanged by these streams' child transforms).
@@ -61,23 +125,7 @@ impl<'a> Fit<'a> {
                                 let [x, y, _] = local[v];
                                 let [u, v, w] = piece[v];
                                 let depth = (a * u + b * v + c * w + d) / c;
-                                if k == 2 {
-                                    // Preserve more coverage on the back, outside
-                                    // the forward reach of the crouching pilot.
-                                    let (width, seam) = if front {
-                                        ([0.60, 0.52][pilot], 195.)
-                                    } else {
-                                        ([0.90, 0.72][pilot], -145.)
-                                    };
-                                    [x * width, y, seam / mm + 0.35 * depth]
-                                } else {
-                                    let seam = if front {
-                                        112. / mm - 0.25 * y
-                                    } else {
-                                        -100. / mm + 0.60 * y
-                                    };
-                                    [x, y, seam + 0.4 * depth]
-                                }
+                                mount(k, pilot, front, [x, y, depth], mm, previous)
                             }));
                         }
                     }
@@ -117,7 +165,9 @@ impl<'a> Fit<'a> {
         let skin: Vec<_> = rig.arm_skin().map(|(_, face)| face).collect();
         assert_eq!(skin.len(), 9892);
         let mut influences = [0_f64; 17];
-        for &i in skin.iter().flatten() {
+        // The same skin error bound covers the protected arm faces and
+        // the disjoint liner faces transformed with the original weights.
+        for &i in skin.iter().flatten().chain(rig.liner().flatten()) {
             let mut total = 0.;
             for k in 4 * i..4 * i + 4 {
                 let w = rig.skin.weights[k];
@@ -199,7 +249,7 @@ fn every_panel_partitions_the_locked_fit_without_masking_skin() {
                 let nr = half(face, s.split, false).len();
                 assert!(nf + nr > 0);
                 let pieces = f[k].by_ref().take(nf).chain(r[k].by_ref().take(nr));
-                if k == 2 || k == 3 {
+                if (1..=3).contains(&k) {
                     // These plates retain their physical cut at lock. The
                     // front/rear union must match even the ordered triangles.
                     assert!(pieces.eq(whole[k].by_ref().take(nf + nr)));

@@ -8,6 +8,21 @@ from pathlib import Path
 from typing import Any
 
 HERE = Path(__file__).resolve().parent
+TORSO = (1, 2, 3)
+LINER_FACES = 3316
+ARM_PAIRS = [(a, b) for a in (8, 9, 10, 14, 15, 16, 17) for b in TORSO]
+NEIGHBOR_PAIRS = [(a, b) for i, a in enumerate(TORSO)
+                  for b in (*TORSO[i+1:], 0, 4, 5, 11, 18)]
+
+
+def gaps(proof: dict[str, Any]) -> list[float]:
+    """Combine the arm-major array and the separately named torso checks."""
+    return [*proof["gap_lower_mm"], *proof["neighbors"]["gap_lower_mm"].values()]
+
+
+def coverage(proof: dict[str, Any]) -> dict[str, int]:
+    """Return the triangle product recorded by the engine for each rule."""
+    return {rule: work["possible_pairs"] for rule, work in proof["work"].items()}
 
 
 def validate(pilot: int, replay: dict[str, Any], trace: dict[str, Any], pairs: list[str]) -> None:
@@ -18,6 +33,7 @@ def validate(pilot: int, replay: dict[str, Any], trace: dict[str, Any], pairs: l
             or [len(unit) for unit in replay["armor"]] != [9*n for n in trace["triangles"]]
             or len(replay["skin"]["indices"]) != 3*trace["skin_triangles"]
             or trace["skin_triangles"] != 9892
+            or len(replay["skin"]["torso"]) != 3*LINER_FACES
             or [[f["t"], f["stage"], f["phase"]] for f in frames] != trace["commands"]):
         raise ValueError(f"Pilot {pilot} has inconsistent replay data")
     validate_intervals(pilot, frames, trace, pairs, replay["intervals"], replay["gap_mm"])
@@ -27,22 +43,24 @@ def validate_intervals(pilot: int, frames: list[dict[str, Any]], trace: dict[str
                        pairs: list[str], count: int, bound: float) -> None:
     """Check contiguous coverage of the common motion and all protected faces."""
     proofs = trace["intervals"]
-    sizes = [*trace["triangles"], trace["skin_triangles"]]
-    if len(sizes) != 18 or any(n <= 0 for n in sizes):
+    sizes = [*trace["triangles"], trace["skin_triangles"], LINER_FACES]
+    if len(sizes) != 19 or any(n <= 0 for n in sizes):
         raise ValueError("Missing armor or skin geometry")
-    expected = {f"u{a:02}_u{b:02}": sizes[a]*sizes[b]
-                for a in (8, 9, 10, 14, 15, 16, 17) for b in (1, 2, 3)}
+    arms = {name: sizes[a]*sizes[b] for name, (a, b) in zip(pairs, ARM_PAIRS, strict=True)}
+    neighbors = {f"u{a:02}_u{b:02}": sizes[a]*sizes[b] for a, b in NEIGHBOR_PAIRS}
     ends = {0.0}
     lower = float("inf")
     time = 0.0
     for proof in proofs:
         start, end = proof["interval_s"]
-        gaps = proof["gap_lower_mm"]
-        coverage = {rule: work["possible_pairs"] for rule, work in proof["work"].items()}
-        if (start != time or not start < end or coverage != expected
-                or len(gaps) != len(pairs) or not all(isfinite(gap) and gap > 2 for gap in gaps)):
+        extra = proof.get("neighbors")
+        if (start != time or not start < end or coverage(proof) != arms
+                or len(proof["gap_lower_mm"]) != len(arms) or not extra
+                or coverage(extra) != neighbors
+                or extra["gap_lower_mm"].keys() != neighbors.keys()
+                or not all(isfinite(gap) and gap > 2 for gap in gaps(proof))):
             raise ValueError(f"Pilot {pilot} lacks clearance evidence at {time} s")
-        lower = min(lower, *gaps)
+        lower = min(lower, *gaps(proof))
         ends.add(end)
         time = end
     if (any(f["t"] not in ends for f in frames) or time != frames[-1]["t"]
@@ -57,7 +75,7 @@ def motion_bounds(trace: dict[str, Any], commands: list[list[Any]]) -> dict[str,
         times = [t for t, stage, _ in commands if stage == name]
         finish = commands[-1][0] if name == "Squat" else times[-1]
         result[name] = min(
-            min(proof["gap_lower_mm"]) for proof in trace["intervals"]
+            min(gaps(proof)) for proof in trace["intervals"]
             if times[0] <= proof["interval_s"][0] < finish
         )
     return result
@@ -104,9 +122,10 @@ def build(directory: Path, output: Path, partial: bool = False) -> None:
     trace = json.loads((directory / "gait-trace.json").read_text(encoding="utf-8"))
     if sha256(raw.encode()).hexdigest() != trace["replay_sha256"]:
         raise ValueError("Replay does not match the verified geometry and poses")
-    pairs = [f"u{a:02}_u{b:02}" for a in (8, 9, 10, 14, 15, 16, 17) for b in (1, 2, 3)]
-    if len(pilots) != 2 or trace["gap_order"] != pairs or trace["required_gap_mm"] != 2:
-        raise ValueError("Expected both pilots and all 21 protected pairs")
+    pairs = [f"u{a:02}_u{b:02}" for a, b in ARM_PAIRS]
+    if (len(pilots) != 2 or trace["gap_order"] != pairs or trace["required_gap_mm"] != 2
+            or trace["skin_unit"] != 17 or trace["liner_unit"] != 18):
+        raise ValueError("Expected both pilots and the protected armor and skin groups")
     for index, (data, result) in enumerate(zip(pilots, trace["pilots"], strict=True), 1):
         validate(index, data, result, pairs)
     if partial:

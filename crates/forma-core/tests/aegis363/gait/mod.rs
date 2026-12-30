@@ -3,6 +3,7 @@ mod assembly;
 mod evidence;
 mod fit;
 mod independent;
+mod neighbors;
 mod sequence;
 
 use crate::{inputs, pose::interpolate, ARMS, TORSO};
@@ -21,12 +22,26 @@ struct Proof {
     error_mm: [f64; 18],
     gap_lower_mm: [f64; 21],
     work: BTreeMap<String, Stats>,
+    neighbors: neighbors::Proof,
+}
+
+impl Proof {
+    fn gaps(&self) -> impl Iterator<Item = f64> + '_ {
+        self.gap_lower_mm
+            .into_iter()
+            .chain(self.neighbors.gap_lower_mm.values().copied())
+    }
+
+    fn stats(&self) -> impl Iterator<Item = &Stats> {
+        self.work.values().chain(self.neighbors.work.values())
+    }
 }
 
 struct Endpoint {
     t: f64,
     bones: Bones,
     mesh: Mesh,
+    liner: Vec<crate::Tri>,
 }
 impl Endpoint {
     fn new(t: f64, bones: Bones, fit: &Fit) -> Self {
@@ -34,6 +49,7 @@ impl Endpoint {
             t,
             bones,
             mesh: fit.world(&bones),
+            liner: neighbors::liner(fit, &bones),
         }
     }
 }
@@ -71,6 +87,7 @@ fn verify(a: &Endpoint, b: &Endpoint, error: [f64; 18]) -> Result<Proof, String>
         error_mm: error,
         gap_lower_mm,
         work,
+        neighbors: neighbors::verify(a, b, &error)?,
     })
 }
 
@@ -154,11 +171,17 @@ fn curved_world_points_stay_in_the_sweep_envelope() {
             let a = crate::pose(&rig.joints, pilot, mode, phase);
             let b = crate::pose(&rig.joints, pilot, mode, phase + step);
             let error = fit.bounds(&a, &b);
-            let start = fit.world(&a);
-            let end = fit.world(&b);
+            // Both disjoint skin groups use the same conservative bound.
+            let surfaces = |bones: &Bones| {
+                let mut mesh = fit.world(bones);
+                mesh[17].extend(neighbors::liner(&fit, bones));
+                mesh
+            };
+            let start = surfaces(&a);
+            let end = surfaces(&b);
             for u in [0.25, 0.5, 0.75] {
-                let mid = fit.world(&interpolate(&rig.joints, &a, &b, u));
-                for k in PROTECTED {
+                let mid = surfaces(&interpolate(&rig.joints, &a, &b, u));
+                for k in 0..18 {
                     assert_eq!(start[k].len(), mid[k].len());
                     for (i, p) in mid[k].iter().flatten().enumerate() {
                         let q = start[k][i / 3][i % 3];
@@ -172,5 +195,27 @@ fn curved_world_points_stay_in_the_sweep_envelope() {
                 }
             }
         }
+    }
+}
+
+/// Keep the previous fitted geometry as an independent negative control.
+/// These are transverse intersections at rest, before adding any thickness.
+#[test]
+fn previous_torso_fit_crossed_at_rest() {
+    use crate::geometry::crossing;
+    for (pilot, rig) in inputs().rigs.iter().enumerate() {
+        let fit = Fit::previous(rig, pilot);
+        let bones = crate::pose(&rig.joints, pilot, "stand", 0.);
+        let old = Endpoint::new(0., bones, &fit);
+        // Face offsets in the #381 mounted streams, before any recut.
+        let (chest, collar, helmet) = [(230, 1, 225), (231, 13, 224)][pilot];
+        let m = &old.mesh;
+        assert!(crossing(m[0][80], m[1][0]).is_some());
+        assert!(crossing(m[2][chest], m[3][collar]).is_some());
+        assert!(crossing(m[3][0], m[4][helmet]).is_some());
+        if pilot == 0 {
+            assert!(crossing(m[1][168], m[2][4]).is_some());
+        }
+        assert!(neighbors::verify(&old, &old, &[0.; 18]).is_err());
     }
 }

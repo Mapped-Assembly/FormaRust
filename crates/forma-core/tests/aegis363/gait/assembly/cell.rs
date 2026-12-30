@@ -1,9 +1,8 @@
 //! Kinematic installation trial. The moving panel is a rigid child of the
 //! carrier frame until it arrives. Scene transforms are metres, meshes mm.
-use super::guard;
+use super::{guard, kit::Rack};
 use crate::{
     continuous::{mesh_asset, named_pair, request},
-    sweep::box_mesh,
     Tri, V,
 };
 use forma_core::{
@@ -23,16 +22,20 @@ fn offset(v: V) -> Transform {
     }
 }
 
-fn shift(mesh: &[Tri], v: V) -> Vec<Tri> {
+pub(super) fn shift(mesh: &[Tri], v: V) -> Vec<Tri> {
     mesh.iter()
         .map(|t| t.map(|p| [0, 1, 2].map(|i| p[i] + v[i])))
         .collect()
 }
 
-/// The first plate is already on the mount. This workpiece also holds all
-/// immutable geometry used by the independent checks and the offline replay.
+/// One panel moving relative to the current rack. The mate can be
+/// waiting on its own carrier or already seated on the mount.
 pub(super) struct Workpiece<'a> {
     pub panel: String,
+    pub key: String,
+    pub unit: String,
+    pub second: bool,
+    pub block: V,
     pub first: String,
     pub sign: f64,
     pub grip: V,
@@ -62,67 +65,46 @@ impl State {
     }
 }
 
-impl<'a> Workpiece<'a> {
-    pub fn new(
-        panel: String,
-        first: String,
-        sign: f64,
-        moving: &'a [Tri],
-        locked: &'a [Tri],
-        stationary: Vec<(String, Vec<Tri>, f64)>,
-    ) -> Self {
-        // A 20 mm deep stop covers the leading vertex in XY. Both ends of
-        // the requested insertion clear it. Only the swept path is blocked.
-        let points = moving.iter().flatten();
-        let compare = |a: &&V, b: &&V| (sign * a[2]).total_cmp(&(sign * b[2]));
-        let &[x, y, z] = points.clone().min_by(compare).unwrap();
-        let grip = *points.max_by(compare).unwrap();
-        let mid = z + sign * 200.;
-        let obstacle = box_mesh([x - 40., y - 32., mid - 10.], [x + 40., y + 32., mid + 10.]);
-        Self {
-            panel,
-            first,
-            sign,
-            grip,
-            obstacle,
-            moving,
-            locked,
-            stationary,
-        }
-    }
-
-    pub fn begin(&self) -> State {
+impl Workpiece<'_> {
+    pub fn begin(&self, rack: &Rack) -> State {
         let mut scene = named_pair(
             [&self.panel, STOP],
             [self.moving, &self.obstacle],
-            [Transform::default(), Transform::default()],
+            [offset(rack.offsets[&self.key]), offset(rack.stop)],
             json!({"kind":"shell","thickness_mm":1.}),
         );
-        for (id, z) in [(MOUNT, 0.), (CARRIER, self.sign * 480.)] {
+        scene.revision = rack.revision;
+        for (id, translation) in [(MOUNT, [0.; 3]), (CARRIER, rack.offsets[&self.key])] {
             scene.regions.push(Region {
                 id: id.into(),
                 name: id.into(),
                 parent_id: None,
-                transform: offset([0., 0., z]),
+                transform: offset(translation),
                 size_xz_m: [0.1, 0.1],
             });
         }
         scene.instances[0].parent_id = Some(CARRIER.into());
-        let (name, plate, _) = self.stationary.last().unwrap();
-        assert_eq!(name, &self.first);
-        scene.assets.push(mesh_asset(name, plate));
-        scene.instances.push(
-            serde_json::from_value(json!({
-                "id":name,"name":name,"asset_id":name,"visible":true,
-                "parent_id":MOUNT,"transform":Transform::default()
-            }))
-            .unwrap(),
-        );
+        scene.instances[0].transform = Transform::default();
+        if self.second {
+            let (name, plate, _) = self.stationary.last().unwrap();
+            assert_eq!(name, &self.first);
+            scene.assets.push(mesh_asset(name, plate));
+            scene.instances.push(
+                serde_json::from_value(json!({
+                    "id":name,"name":name,"asset_id":name,"visible":true,
+                    "parent_id":MOUNT,"transform":Transform::default()
+                }))
+                .unwrap(),
+            );
+        }
         scene.validate().unwrap();
-        State {
+        let state = State {
             scene,
             receipt: None,
-        }
+        };
+        assert_eq!(state.position(&self.panel), rack.offsets[&self.key]);
+        assert_eq!(state.position(STOP), rack.stop);
+        state
     }
 
     pub fn advance(&self, state: &State, remaining: f64) -> SweepRequest {
@@ -133,19 +115,20 @@ impl<'a> Workpiece<'a> {
         )
     }
 
-    pub fn withdraw(&self, state: &State) -> SweepRequest {
-        request(&state.scene, STOP, offset([0., 800., -25. * self.sign]))
+    pub fn move_stop(&self, state: &State, destination: V) -> SweepRequest {
+        request(&state.scene, STOP, offset(destination))
     }
 
     fn supported(&self, state: &State) -> bool {
         let parts = &state.scene.instances;
-        parts.len() == 3
+        parts.len() == 2 + usize::from(self.second)
             && parts[0].id == self.panel
             && parts[0].transform == Transform::default()
             && parts[1].id == STOP
-            && parts[2].id == self.first
-            && parts[2].parent_id.as_deref() == Some(MOUNT)
-            && parts[2].transform == Transform::default()
+            && (!self.second
+                || (parts[2].id == self.first
+                    && parts[2].parent_id.as_deref() == Some(MOUNT)
+                    && parts[2].transform == Transform::default()))
             && parts[0].parent_id.is_some()
     }
 
@@ -215,7 +198,8 @@ impl<'a> Workpiece<'a> {
     }
 
     pub fn lock(&self, state: &mut State) -> Result<Value, String> {
-        if state.receipt.is_some()
+        if !self.second
+            || state.receipt.is_some()
             || !self.supported(state)
             || state.holder() != MOUNT
             || state.scene.instances[0].id != self.panel
@@ -234,10 +218,10 @@ impl<'a> Workpiece<'a> {
         let stop = shift(&self.obstacle, state.position(STOP));
         let proof = guard::check(rest, [self.locked; 2], [&stop; 2])?;
         // Carry the actual stop pose and scene clock across the handoff.
-        // Only one canonical chest instance survives, with both serials in
+        // Only one canonical unit instance survives, with both serials in
         // its receipt. Never overlay the seated fragments with a second suit.
         let mut joined = named_pair(
-            ["chest", STOP],
+            [&self.unit, STOP],
             [self.locked, &self.obstacle],
             [
                 Transform::default(),
@@ -254,14 +238,35 @@ impl<'a> Workpiece<'a> {
         Ok(proof)
     }
 
-    pub fn frame(&self, state: &State, stage: &str) -> Value {
+    /// Commit a completed handoff. The next stroke starts at the same
+    /// revision and stop position. The two fragments retire at lock.
+    pub fn finish(&self, state: &State, rack: &mut Rack) {
+        assert_eq!(state.holder(), MOUNT);
+        assert_eq!(state.position(&state.scene.instances[0].id), [0.; 3]);
+        assert_eq!(self.second, state.receipt.is_some());
+        assert!(rack.seated.insert(self.key.clone()));
+        rack.offsets.insert(self.key.clone(), [0.; 3]);
+        if self.second {
+            assert!(!rack.locks.contains(&self.unit));
+            rack.locks.push(self.unit.clone());
+        }
+        rack.revision = state.scene.revision;
+        rack.stop = state.position(STOP);
+    }
+
+    pub fn frame(&self, state: &State, rack: &Rack, stage: &str) -> Value {
         let p = state.position(&state.scene.instances[0].id);
         let o = state.position(STOP);
         let panel = shift(self.moving, p);
         let stop = shift(&self.obstacle, o);
         let gap = super::super::independent::rigid_gap([&panel; 2], [&stop; 2], 1.).unwrap();
-        json!({"stage":stage,"front":if self.sign>0.{p}else{[0.;3]},
-           "rear":if self.sign<0.{p}else{[0.;3]},"obstacle":o,"holder":state.holder(),
-           "locked":state.receipt.is_some(),"revision":state.scene.revision,"gap_mm":gap})
+        let mut offsets = rack.offsets.clone();
+        offsets.insert(self.key.clone(), p);
+        let mut locks = rack.locks.clone();
+        if state.receipt.is_some() {
+            locks.push(self.unit.clone());
+        }
+        json!({"stage":stage,"panel":self.key,"offsets":offsets,"locks":locks,
+           "obstacle":o,"holder":state.holder(),"revision":state.scene.revision,"gap_mm":gap})
     }
 }
