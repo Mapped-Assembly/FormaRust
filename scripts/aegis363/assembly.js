@@ -3,7 +3,7 @@
 // The native trace owns the assembly state. Only draw translations between
 // successive accepted poses, never a rejected proposal or a synthetic lock.
 const $ = id => document.getElementById(id);
-const {pilots} = JSON.parse($("assembly").textContent);
+const {pilots,coverage} = JSON.parse($("assembly").textContent);
 for(const pilot of pilots) {
   pilot.skin=expand(pilot.skin);
   for(const key of Object.keys(pilot.panels)) pilot.panels[key]=expand(pilot.panels[key]);
@@ -23,7 +23,7 @@ const at = (p,offset) => p.map((v,k)=>v+offset[k]);
 const mix = (p,q,t) => p.map((v,k)=>v+(q[k]-v)*t);
 
 let pilot,run,units,panels,active,choice=0,order=0;
-let autoView=true,staged=true;
+let autoView=true,staged=true,flexVisible=true;
 let keys,duration,time=0,playing=false,clock,request;
 let yaw,pitch,zoom,detail=false,drag;
 let pixels,width,rows,depth,image,projected;
@@ -105,6 +105,7 @@ function draw(frame) {
     pixels.fill(0);
     depth.fill(-Infinity);
     mesh(pilot.skin,zero,[115,133,158]);
+    if(flexVisible) drawCoverage(projected.subarray(0,pilot.skin.length),null,scale*coverage.outer_mm,[126,121,209]);
     // Only the active plate and stop translate during a handoff. Retain
     // every stationary panel at its recorded depth until the next change.
     for(const panel of panels) {
@@ -388,6 +389,14 @@ function camera() {
   cached=false;
   show(time);
 }
+$("inner").textContent=coverage.inner_mm+" mm";
+$("thickness").textContent=(coverage.outer_mm-coverage.inner_mm).toFixed(1)+" mm";
+$("flex").onclick=()=>{
+  flexVisible=!flexVisible;
+  $("flex").setAttribute("aria-pressed",flexVisible);
+  $("flex").textContent=flexVisible?"Flex visible":"Flex hidden";
+  camera();
+};
 buttons("pilots").forEach((b,i)=>b.onclick=()=>select(i,order));
 buttons("order").forEach((b,i)=>b.onclick=()=>select(choice,i));
 buttons("panels").forEach((b,i)=>b.onclick=()=>seek(unitOf(active),sides[i],"Ready"));

@@ -35,7 +35,7 @@ jobs:
           python scripts/aegis363/build.py "$AEGIS363_OUT" "$AEGIS363_OUT/index.html"
           test -s "$AEGIS363_OUT/index.html"
           test -s "$AEGIS363_OUT/trace.json"
-      - name: Verify 136 armor pairs and 17 full-skin pairs on both Aegis pilots (#363)
+      - name: Verify Aegis protective coverage and 153 swept pairs on both pilots (#363)
         env:
           AEGIS363_GAIT_OUT: ${{ runner.temp }}/aegis363
         run: |
@@ -48,6 +48,7 @@ jobs:
           cargo test --release --locked -p forma-core --test aegis363 -- --exact gait::assembly::partial_gaits gait::assembly::full_suit_installation --nocapture --test-threads=1
           python scripts/aegis363/gait.py "$AEGIS363_GAIT_OUT" "$AEGIS363_GAIT_OUT/gait.html" --partial
           python scripts/aegis363/assembly.py "$AEGIS363_GAIT_OUT" "$AEGIS363_GAIT_OUT/assembly.html"
+          node scripts/aegis363/check-coverage.mjs
           test -s "$AEGIS363_GAIT_OUT/partial-metrics.json"
       - name: Upload Aegis 11 inspection viewer and trace
         uses: actions/upload-artifact@v4

@@ -7,6 +7,7 @@ from math import isclose, isfinite
 from pathlib import Path
 from typing import Any
 
+from cover import LAYER, ORIGINAL, RETURNS, validate_layer
 from mesh_index import indexed
 
 HERE = Path(__file__).resolve().parent
@@ -140,6 +141,7 @@ def build(directory: Path, output: Path) -> None:
     raw = (directory / "assembly-replay.json").read_bytes()
     trace = json.loads((directory / "assembly-trace.json").read_bytes())
     data = json.loads(raw)
+    validate_layer(trace, data)
     if (trace["replay_sha256"] != sha256(raw).hexdigest()
             or trace["required_gap_mm"] != 2 or len(data["pilots"]) != 2
             or len(trace["trials"]) != 4):
@@ -148,13 +150,14 @@ def build(directory: Path, output: Path) -> None:
         for i, (run, first) in enumerate(zip(pilot["runs"], ["front", "rear"], strict=True)):
             verify_run(run, trace["trials"][2*p+i], p+1, first)
         if (set(pilot["panels"]) != PANELS or not all(pilot["panels"].values())
-                or len(pilot["skin"]) != 9 * 26756
-                or sum(map(len, pilot["panels"].values())) != 9 * (22556, 22596)[p]):
+                or len(pilot["skin"]) != 9 * LAYER["faces"]
+                or sum(map(len, pilot["panels"].values())) != 9 * (ORIGINAL[p]+sum(RETURNS))):
             raise ValueError(f"Missing or duplicated geometry for pilot {p+1}")
         pilot["panels"] = {key: indexed(mesh) for key, mesh in pilot["panels"].items()}
         pilot["skin"] = indexed(pilot["skin"])
     page = (HERE / "assembly.html").read_text(encoding="utf-8")
     script = (HERE / "assembly.js").read_text(encoding="utf-8")
+    script = (HERE / "coverage.js").read_text(encoding="utf-8") + script
     script = (HERE / "raster.js").read_text(encoding="utf-8") + script
     payload = json.dumps(data, separators=(",", ":"), allow_nan=False).replace("<", r"\u003c")
     result = page.replace("__ASSEMBLY_JS__", script).replace("__ASSEMBLY_JSON__", payload)

@@ -54,6 +54,8 @@ p { color:var(--muted); font-size:13px }
 #staged[aria-pressed=false] { text-decoration:line-through }
 .legend { position:absolute; left:3%; bottom:24px; pointer-events:none; gap:14px; text-shadow:0 1px 3px #030c17 }
 .legend span::before { content:""; display:inline-block; width:8px; height:8px; margin-right:6px; background:currentColor }
+#flex { flex:none; font-size:12px; padding:6px 10px }
+#flex[aria-pressed=true] { color:#d1c6ff; border-color:#766ab8; background:#2c2850 }
 footer { padding:14px 3% 18px; border-top:1px solid var(--edge); display:grid; gap:12px; background:var(--rail) }
 #play { min-width:80px; color:#0a2130; background:var(--ice); border-color:transparent }
 #timeline { min-width:40px; flex:1; width:60px; margin:0; accent-color:var(--ice); cursor:pointer }
@@ -100,6 +102,8 @@ section button { flex:1 }
   section { padding:7px 14px; gap:5px }
   section:last-child h2 { display:none }
   #load { gap:5px }
+  section:last-child p { font-size:11px }
+  #panels button { padding-block:4px }
   #state { font-size:20px }
   header { padding-block:8px }
   main { min-height:calc(100dvh - 45px) }
@@ -209,9 +213,9 @@ section button { flex:1 }
     <p>Lower bound at the last accepted pose. Required clearance is 2 mm.</p>
   </section>
   <section>
-    <h2>Read-only Rust replay</h2>
-    <p>Both halves must seat before locking. Choose a panel to replay its obstruction and recovery.</p>
-    <p>The ring tracks the grip and red corners mark the stop. Use Staged to hide waiting panels. Drag to orbit and scroll to zoom. Timing is illustrative.</p>
+    <div class="row"><strong>Flex layer</strong><button id="flex" aria-pressed="true" title="Toggle the installed flex layer in this view">Flex visible</button></div>
+    <div class="row"><span>Skin gap <output id="inner"></output></span><span>Thickness <output id="thickness"></output></span></div>
+    <p>The pilot wears the layer in every trial. The ring marks the grip and red corners track the stop. Timing is illustrative.</p>
   </section>
 </aside>
 </main>

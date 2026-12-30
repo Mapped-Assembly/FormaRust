@@ -124,7 +124,11 @@ impl Kit {
         let key = format!("{unit}-{side}");
         let mate = format!("{unit}-{}", if side == "front" { "rear" } else { "front" });
         assert!(!rack.seated.contains(&key));
-        let mut stationary = vec![("skin".to_owned(), self.skin.clone(), 0.)];
+        let mut stationary = vec![(
+            "skin".to_owned(),
+            self.skin.clone(),
+            super::super::coverage::OUTER,
+        )];
         for (u, _) in UNITS {
             if rack.locks.iter().any(|name| name == u) {
                 stationary.push((serial(u), self.whole[u].clone(), 0.5));
