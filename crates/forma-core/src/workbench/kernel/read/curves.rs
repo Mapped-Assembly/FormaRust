@@ -242,6 +242,7 @@ impl Model<'_> {
                 });
             }
         }
+        check_reload(&nodes)?;
         build(&nodes)?;
         let doc = json!({"version":1,"nodes":nodes});
         limits(&doc)?;

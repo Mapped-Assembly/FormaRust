@@ -135,6 +135,7 @@ impl Design {
             ids.insert(name, body);
             expected.push((sub(position, origin), number(&row["volume_mm3"])?));
         }
+        check_reload(&nodes)?;
         let scene = build(&nodes)?;
         if scene.bodies.len() != expected.len() {
             return Err("Imported body count mismatch".into());

@@ -854,10 +854,8 @@ impl Design {
         if nodes.is_empty() {
             return Err("No manifold STEP solids".into());
         }
+        check_reload(&nodes)?;
         let mut doc = json!({"version":1,"motion":"inspection","nodes":nodes});
-        if doc.to_string().len() > 512_000 {
-            return Err("Imported design too large".into());
-        }
         // Verification is transient. Only nodes enter the editable document.
         doc["step_properties"] = moments::report(&nodes)?;
         if healing.tolerance_mm > 0. {

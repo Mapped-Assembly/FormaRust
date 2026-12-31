@@ -241,12 +241,10 @@ impl Model<'_> {
                 },
             });
         }
+        check_reload(&nodes)?;
         let doc = json!({"version":1,"motion":"inspection","nodes":nodes});
         limits(&doc)?;
         let text = doc.to_string();
-        if text.len() > 511_900 {
-            return Err(BAD.into());
-        }
         build(&nodes)?;
         if external {
             return Ok(text);

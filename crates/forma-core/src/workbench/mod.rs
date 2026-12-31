@@ -1215,6 +1215,29 @@ enum Action {
     Undo,
     Redo,
 }
+const RELOAD_BYTES: usize = 512_000;
+
+fn size_error() -> String {
+    format!(
+        "Design exceeds the {RELOAD_BYTES}-byte reload limit. Simplify meshes or split the design."
+    )
+}
+
+// Count the complete command a fresh Design must accept, including defaults and
+// resolved edge references. Serialize borrowed nodes without cloning the tree.
+fn check_reload(nodes: &[Node]) -> R<()> {
+    #[derive(Serialize)]
+    struct Load<'a> {
+        op: &'static str,
+        nodes: &'a [Node],
+    }
+    let command = serde_json::to_vec(&Load { op: "load", nodes }).map_err(|e| e.to_string())?;
+    if command.len() > RELOAD_BYTES {
+        return Err(size_error());
+    }
+    Ok(())
+}
+
 fn limits(v: &Value) -> R<()> {
     match v {
         Value::Number(n) if n.as_f64().is_none_or(|x| x.abs() > 1e6) => {
@@ -1246,10 +1269,16 @@ impl Design {
         if revision != self.revision {
             return Err("Stale edit. Review the current design.".into());
         }
-        if request.len() > 512_000 {
-            return Err("Edit too large".into());
+        // JSON.stringify can expand short exponents (1e-6 becomes 0.000001).
+        // Allow bounded spelling differences only for loads. The normalized
+        // command still has to fit the same budget as every accepted edit.
+        if request.len() > 2 * RELOAD_BYTES {
+            return Err(size_error());
         }
         let raw: Value = serde_json::from_str(request).map_err(|e| e.to_string())?;
+        if request.len() > RELOAD_BYTES && raw["op"] != "load" {
+            return Err(size_error());
+        }
         limits(&raw)?;
         let action: Action = serde_json::from_value(raw).map_err(|e| e.to_string())?;
         if let (true, Action::Move { id, x, y, .. }) = (preview, &action) {
@@ -1319,6 +1348,8 @@ impl Design {
                 pose.x = x;
                 pose.y = y;
                 if incremental && !preview {
+                    // rebuild can mutate cached bounds and consume a rigid mesh.
+                    check_reload(&next)?;
                     if let Some(patch) = self.drag.rebuild(&next, id, rigid)? {
                         self.record(next, false, false);
                         return Ok(json!({"nodes": self.nodes, "revision": self.revision,
@@ -1372,6 +1403,9 @@ impl Design {
             Action::Undo => next = self.undo.last().ok_or("Nothing to undo")?.clone(),
             Action::Redo => next = self.redo.last().ok_or("Nothing to redo")?.clone(),
         }
+        // Avoid building an oversized import. A fillet can still acquire new
+        // references during the build, so check its final representation too.
+        check_reload(&next)?;
         finish::validate(&next)?;
         let mut drag = (!preview).then(drag::Snapshot::default);
         let mut scene = build_scene(&next, drag.as_mut())?;
@@ -1441,10 +1475,11 @@ impl Design {
                 return Err("Reduce Boolean preview steps".into());
             }
         }
-        if next.iter().any(|n| n.finish.is_some())
-            && json!({"op":"load","nodes":&next}).to_string().len() > 512_000
+        if next
+            .iter()
+            .any(|n| matches!(n.feature, Kind::Fillet { .. }))
         {
-            return Err("Finished design exceeds the reload limit".into());
+            check_reload(&next)?;
         }
         if let Some(snapshot) = drag {
             self.drag = snapshot;
