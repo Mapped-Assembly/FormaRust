@@ -1,6 +1,6 @@
 //! Independent checks on daily and cumulative water conservation, controls and invalid evidence.
 use forma_core::{
-    eco::{Document, Model, MoistureRetention},
+    eco::{Document, Model, MoistureRetention, RetentionRun},
     Scene,
 };
 use serde_json::{json, Value};
@@ -84,6 +84,73 @@ fn every_day_conserves_water_and_transports_the_previous_inventory() {
         scenarios[4]["summary"]["uncovered"]
     );
     assert_eq!(scenarios[4]["summary"]["status"], "failed");
+}
+
+#[test]
+fn live_rows_are_exact_prefixes_and_gain_does_not_decide_early() {
+    let (doc, scene) = fixture();
+    let batch = doc.evaluate(Some(&scene)).unwrap();
+    let mut run = RetentionRun::from_json(
+        include_str!("../../../fixtures/projects126/moisture/retention.json"),
+        include_str!("../../../fixtures/projects126/moisture/scene.json"),
+    )
+    .unwrap();
+    assert_eq!(run.days(), 7);
+    run.advance(0).unwrap();
+    for tick in 0..=7 {
+        assert_eq!(run.tick(), tick as u64);
+        let live = run.snapshot();
+        assert_eq!(live["medium"], batch["scenarios"][0]["medium"]);
+        assert_eq!(live["required_gain_l"], 20.);
+        assert_eq!(live["scenarios"].as_array().unwrap().len(), 5);
+        for (i, case) in live["scenarios"].as_array().unwrap().iter().enumerate() {
+            let expected = &batch["scenarios"][i];
+            let rows = expected["daily"].as_array().unwrap();
+            assert_eq!(case["id"], expected["id"]);
+            assert_eq!(case["daily"].as_array().unwrap(), &rows[..tick]);
+            for arm in ["covered", "uncovered"] {
+                let end = check_ledger(&case[arm], 255.);
+                if tick == 0 {
+                    close(end, 255.);
+                } else {
+                    close(end, value(&rows[tick - 1][arm], "end_storage_l"));
+                }
+            }
+            if tick < 7 {
+                assert_eq!(case.get("status"), Some(&Value::Null));
+            } else {
+                for (key, expected_value) in expected["summary"].as_object().unwrap() {
+                    assert_eq!(case[key], *expected_value);
+                }
+            }
+        }
+        if tick == 3 {
+            assert!(value(&live["scenarios"][0], "retention_delta_l") > 20.);
+        }
+        if tick < 7 {
+            assert!(run.result().is_err());
+            run.advance(1).unwrap();
+        }
+    }
+    run.advance(u64::MAX).unwrap();
+    assert_eq!(run.tick(), 7);
+    assert_eq!(run.result().unwrap(), batch);
+}
+
+#[test]
+fn a_later_overflow_is_detected_only_at_that_step_and_keeps_the_last_good_day() {
+    let (mut doc, scene) = fixture();
+    parameters(&mut doc).days[1].rainfall_mm = f64::MAX;
+    let mut run = RetentionRun::from_json(
+        &serde_json::to_string(&doc).unwrap(),
+        &scene.to_json().unwrap(),
+    )
+    .unwrap();
+    run.advance(1).unwrap();
+    let first_day = run.snapshot();
+    assert!(run.advance(6).is_err());
+    assert_eq!(run.snapshot(), first_day);
+    assert!(run.result().is_err());
 }
 
 #[test]

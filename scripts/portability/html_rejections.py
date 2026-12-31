@@ -111,7 +111,10 @@ def check_capabilities(manifest: Json) -> None:
     assert capabilities["model_required"] is False
     checkpoint = capabilities["checkpoint"]
     assert checkpoint["format"] == "forma.scene-package/2"
-    assert checkpoint["mujoco"] == manifest["runtime"]["mujoco"] == "4.1.0"
+    if checkpoint["profiles"] == ["eco-retention/1"]:
+        assert checkpoint["eco"] == "EcoIR" and "mujoco" not in checkpoint
+    else:
+        assert checkpoint["mujoco"] == manifest["runtime"]["mujoco"] == "4.1.0"
     assert checkpoint["explicit_resume"] is True and checkpoint["condition"]
     requirements = capabilities["requires"]
     source = capabilities["provenance"]
@@ -141,7 +144,7 @@ def check_capabilities(manifest: Json) -> None:
         assert checkpoint["profiles"] == sorted({w["profile"] for w in worlds})
         for world in worlds:
             assert world["requires"] == requirements["live"]
-            assert world["engine"] == checkpoint["mujoco"]
+            assert world["engine"] == checkpoint.get("eco", checkpoint.get("mujoco"))
             assert world["checkpoint"] == checkpoint["format"]
             if world["lineage"] or world["tick"]:
                 assert not world["agent_eligible"]

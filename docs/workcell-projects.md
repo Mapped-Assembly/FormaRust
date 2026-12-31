@@ -1,6 +1,6 @@
 # Run a workcell with or without a viewer
 
-The [catalog](demo-catalog.md) distinguishes physical actions from recorded, virtual and scripted steps. Four projects share the installed Rust command. The single-carton yard and rotary cell demonstrate individual moves. The ten-carton line and shipping yard run complete batches. Only the five project files change.
+The [catalog](demo-catalog.md) distinguishes physical actions from recorded, virtual and scripted steps. Six projects share the installed Rust command. The single-carton yard and rotary cell demonstrate individual moves. The ten-carton line and shipping yard run complete batches. The locator assembles and tests a fixture under load. The moisture study compares five paired water balances.
 
 ## Run from the extracted workspace
 
@@ -12,6 +12,8 @@ BUNDLE="$PWD/forma-demo"
 "$BUNDLE/bin/forma-service" live project "$BUNDLE/fixtures/projects126/rotary" rotary-result --html "$BUNDLE/runtime/live-kit"
 "$BUNDLE/bin/forma-service" live project "$BUNDLE/fixtures/projects126/transfer-line" line-result --html "$BUNDLE/runtime/live-kit"
 "$BUNDLE/bin/forma-service" live project "$BUNDLE/fixtures/projects126/shipping-yard" visit-result --html "$BUNDLE/runtime/live-kit"
+"$BUNDLE/bin/forma-service" live project "$BUNDLE/fixtures/projects126/locator" locator-result --html "$BUNDLE/runtime/live-kit"
+"$BUNDLE/bin/forma-service" live project "$BUNDLE/fixtures/projects126/moisture" moisture-result --html "$BUNDLE/runtime/live-kit"
 ```
 
 The first command runs headlessly. The second runs headlessly and also writes `rotary-result/world.html`. Add the same `--html` option to the yard command to inspect a transfer. Open the HTML offline and choose **Resume**. Only the single-carton yard uses **Confirm transfer**. Batch projects advance and reconcile automatically. Open **Evidence** to inspect the journal and measured contacts. Save the result and compare it with `final.forma.zip`. Where available, **Run agent** selects a different control policy and may stop early. Replay cannot advance a checkpoint.
@@ -20,12 +22,12 @@ A valid physical failure exits normally. Read `accepted` in `result.json` before
 
 | Output | Meaning |
 | --- | --- |
-| `start.forma.zip` | Tick zero, selected instance, accepted goal, pinned model and initial reservations. The browser receives these bytes. |
-| `final.forma.zip` | Native solver state, action history and inventory after the decision. A compatible host can inspect the archive using `forma-service live inspect`. |
-| `result.json` | Project and checkpoint hashes, target, measurements, terminal tick, motion status, acceptance and any inventory rejection. |
+| `start.forma.zip` | Tick zero with pinned inputs and the selected goal, program or study. The browser receives these bytes. |
+| `final.forma.zip` | Native solver state and evidence after the decision, including action history and inventory where applicable. A compatible host can inspect the archive using `forma-service live inspect`. |
+| `result.json` | Project and checkpoint hashes, terminal tick, measurements, acceptance and the applicable motion, program or study evidence. |
 | `world.html` | Optional #118 offline export of the start checkpoint. Each live run makes its own measurements. |
 
-## Project contract
+## Position and transfer projects
 
 Place `project.json` beside a standard [live workcell](live-checkpoints.md). The [yard](../fixtures/projects126/yard/project.json) and [rotary](../fixtures/projects126/rotary/project.json) directories contain the complete inputs. The following declaration targets the shipped yard.
 
@@ -88,6 +90,50 @@ The retired `yard_visit.py` and `verify_yard.py` staged eight separate solves. O
 
 The [#123 mixed regression](physical-baseline.md) and its 33-carton archive retain their original virtual steps. The nine #124 trials still exercise the old task format for benchmark, cancellation and recording compatibility. The migration check compares all ten physical identities, dock outcomes, retained lots and X measurements in four shared cases. It also checks the first obstruction force, time and position. Different action dwells can change terminal ticks between the two controllers. Within each installed project, all three hosts must agree exactly.
 
+## Assembly and material trials
+
+Both [#124](https://github.com/Mapped-Assembly/FormaRust/issues/124) trials use the same project command, ZIP inventory and live controls. Neither accepts an additional position goal. **Step** advances one solver tick. **Resume** advances to the measured boundary and **Reset** reloads the embedded checkpoint. **Inspect** shows measurements and assumptions. **Evidence** includes the complete decision record. No agent or recorded replay is required or enabled.
+
+### Assemble and proof-load the locator
+
+The [locator project](../fixtures/projects126/locator/project.json) pins a canonical machine configuration, requires `physics.interactive` and uses `proof_load`. Its `live_program` declares the `locator-v1` protocol and an ordered recipe of Cartesian targets in scene metres, gripper actions and bounded waits in seconds. The `interactive-program/1` checkpoint contains the original workcell inputs, executed actions, program progress and MuJoCo integration state. The program owns dispatch until termination.
+
+The model is a calibrated XYZ gantry with a fixed bed, two free stops, an existing free spacer and a routed spring. It tests placement and retention of the stops and alignment of the spacer. It does not manufacture the spacer. The runtime validates the compiled slides and cable against the [load specification](../fixtures/production/locator/load.json). A single MuJoCo 4.1.0 world advances every 2 ms, including during releases, withdrawal and settling. The observer samples at 20 ms intervals and action boundaries. It checks 0.5 s of released seating, then measures alignment, support, contact and load across 31 samples spanning 0.6 s.
+
+| Intervention | Ticks | Peak X error | Verdict at 2.2 mm |
+| --- | ---: | ---: | --- |
+| Place both stops and withdraw | 21,152 | 2.062 mm | Passed |
+| Omit the second placement, leaving its stop loose | 11,196 | 23.625 mm | Failed |
+
+The verifier removes steps 11 through 20 (zero-based) from a copy of the recipe and renews the configuration pins. The model, starting poses and proof load stay fixed. The unloaded right socket lets the spacer move far enough to unload the spring. The observer retains that overtravel as failure. Insufficient evidence produces an inconclusive verdict and earns no acceptance. Reopening reruns the pinned program through the saved tick and checks its measurements, requests and solver state before continuing.
+
+### Compare covered and uncovered water storage
+
+The [moisture project](../fixtures/projects126/moisture/project.json) requires `eco.retention` and uses `retention_gain`. It pins the raw bytes of `scene.json` and `retention.json` by SHA-256. EcoIR validates the bound medium, horizontal area, initial water, capacity, daily inputs and transmission factors. A tick is one prescribed day. For every cover, the paired beds start at 255 L and receive the same rainfall and irrigation. Each daily ledger balances starting storage plus inputs against ending storage, excluded rain, overflow, drainage and evaporation.
+
+| Synthetic cover | Covered minus uncovered after day 7 | Meets 20 L gain |
+| --- | ---: | --- |
+| Nominal | +46.53 L | Yes |
+| Less evaporation | +61.25 L | Yes |
+| More evaporation | +17.49 L | No |
+| Rain exclusion | −13.65 L | No |
+| Full transmission | 0.00 L | No |
+
+The project's `scenario` selects the overall decision, initially `nominal`. All five cases remain visible, including failures. Changing the selection to `rain-exclusion` produces a rejected project with the same underlying daily balances. No verdict is available before day seven. The chart displays paired volumes, with one common scale based on saturation. Its bars have no role in the model.
+
+The `eco-retention/1` profile runs the same [EcoIR](ecoir.md) equations as `eco-evaluate`. No MuJoCo world is instantiated for this model. These synthetic sensitivity cases lack measured calibration or field validation. The model excludes plant uptake, lateral flows and return flows. The terminal `result` carries the original assumptions and the full EcoIR report. Reopening recalculates each completed day from the pinned inputs and compares the complete saved ledger and decision.
+
+### Resume outside the browser
+
+Use new filenames for saves. This example pauses on day three and compares the resumed checkpoint to the uninterrupted run.
+
+```sh
+"$BUNDLE/bin/forma-service" live resume moisture-result/start.forma.zip 3 day-three.forma.zip
+"$BUNDLE/bin/forma-service" live inspect day-three.forma.zip
+"$BUNDLE/bin/forma-service" live resume day-three.forma.zip 4 day-seven.forma.zip
+cmp day-seven.forma.zip moisture-result/final.forma.zip
+```
+
 ## Reproduce renderer independence
 
 With the [native engine and browser kit](../scripts/html/README.md) installed, run from the checkout on Linux. Use the matching version of the executable and live kit. The verifier needs Playwright with Chromium. Set `CHROME_PATH` only to select an existing Chromium executable.
@@ -97,7 +143,7 @@ export LD_LIBRARY_PATH="$BUNDLE/lib"
 python scripts/portability/verify_projects.py "$BUNDLE/bin/forma-service" "$BUNDLE/runtime/live-kit" target/projects
 ```
 
-Each adverse trial changes only MJCF geometry or an actuator force limit, renews the content pins and retains the original commands and predicates. The reference run has only the native binary, MuJoCo and data on its path. Adding the export kit must leave both native saves and the report unchanged.
+Add `--trials-only` to limit the run to the two locator cases and both cover selections. The transfer controls change only MJCF geometry or an actuator force limit, renew the content pins and retain the original commands and predicates. The reference run has only the native binary, MuJoCo and data on its path. Adding the export kit must leave both native saves and the report unchanged.
 
 Two isolated offline clients then start from the exact same checkpoint. The bare client receives only the worker, solver binaries, checkpoint and transfer identity. It cannot request a graphics context. The second opens the exported viewer, orbits while paused and must draw real WebGL geometry before and during the run. The test compares the WASM binaries, worker commands and initial and terminal feedback across the two clients. It checks terminal native observations and requires all three final archives to match byte for byte. Native reopens both browser saves. No client receives the native verdict as input.
 

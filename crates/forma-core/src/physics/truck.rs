@@ -1,6 +1,6 @@
 //! Cross-check the dispatch contract against the compiled model. A name or a
 //! contact pair by itself does not prove that a geom belongs to the right load.
-use super::{error, number, Binding, Error, Value};
+use super::{axis_aligned, error, number, owned_joints, Binding, Error, Value};
 use std::collections::BTreeSet;
 mod reload;
 
@@ -103,19 +103,6 @@ fn chassis_axes(model: &Value, chassis: &[usize], steering: bool) -> bool {
     } else {
         chassis.len() == 2
     }
-}
-
-fn owned_joints(model: &Value, body: usize) -> impl Iterator<Item = usize> + '_ {
-    model["jnt_bodyid"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .enumerate()
-        .filter_map(move |(j, owner)| (owner == body).then_some(j))
-}
-
-fn axis_aligned(model: &Value, key: &str, index: usize) -> Result<bool, Error> {
-    Ok((number(model, key, 4 * index)?.abs() - 1.).abs() < 1e-10)
 }
 
 // A contact predicate alone cannot prove that a named geom actually belongs to

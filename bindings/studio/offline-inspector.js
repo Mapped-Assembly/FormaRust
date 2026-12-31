@@ -51,7 +51,7 @@ export function inspector(canvas, camera, draw, focus) {
   function refresh(){
     if(panel.hidden || !selected || !read)return;
     const xyz=selected.position.toArray().map((v,i)=>'XYZ'[i]+' '+v.toFixed(2));
-    const fields={coordinates:xyz.join('  ')+' mm',...read()};
+    const fields={coordinates:selected.userData.measurement??xyz.join('  ')+' mm',...read()};
     for(const [name,value] of Object.entries(fields)){
       if(el(name).textContent!==value)el(name).textContent=value;
     }
@@ -142,6 +142,9 @@ export function inspector(canvas, camera, draw, focus) {
     install(root,preferred){
       colors.clear();
       bodies=root.children.filter(node=>node.children.length);
+      const chart=bodies[0]?.userData.measurement!=null;
+      panel.querySelector('h3').textContent=chart?'Selected measurement':'Selected body';
+      menu.setAttribute('aria-label',chart?'Measurement':'Body');
       selected=bodies.find(node=>node.name===selected?.name) ||
         bodies.find(node=>node.name===preferred) || bodies[0];
       menu.replaceChildren(...bodies.map((body,index)=>new Option(body.name||'Body '+(index+1),body.name||String(index))));

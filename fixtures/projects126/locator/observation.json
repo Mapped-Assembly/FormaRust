@@ -1,0 +1,281 @@
+{
+  "scene": {
+    "schema_version": "0.1.0",
+    "id": "twin-stop-locator",
+    "revision": 0,
+    "coordinates": {
+      "units": "m",
+      "up_axis": "Y",
+      "handedness": "right"
+    },
+    "room_width_depth_height_m": [
+      2,
+      2,
+      2
+    ],
+    "assets": [
+      {
+        "id": "fixed-jaw-asset",
+        "source_digest": "3b69d479144d8ec759225e0dce7ff28c3975776823e9af63b7faea57f966dc5c",
+        "dimensions_xyz_m": [
+          0.02,
+          0.05,
+          0.01
+        ],
+        "project_revision": null
+      },
+      {
+        "id": "moving-jaw-asset",
+        "source_digest": "8e06237bf12e1f0564177bd3fb01fa69704971b3a2a5d953fe6e351ad20523e2",
+        "dimensions_xyz_m": [
+          0.02,
+          0.05,
+          0.01
+        ],
+        "project_revision": null
+      },
+      {
+        "id": "bed-asset",
+        "source_digest": "151757d91b87b3e507e2e9192a61f3b91ebb82b043b0db04563e44469d8f860f",
+        "dimensions_xyz_m": [
+          0.14,
+          0.08,
+          0.016
+        ],
+        "project_revision": null
+      },
+      {
+        "id": "stop-A-asset",
+        "source_digest": "7810d2f0bba9556917d4529f85ae13cb6b5f9018642cd528d1dabc6e07cd39ec",
+        "dimensions_xyz_m": [
+          0.036000000000000004,
+          0.052,
+          0.043
+        ],
+        "project_revision": null
+      },
+      {
+        "id": "stop-B-asset",
+        "source_digest": "c912b3aa52cf22d1a41c9cd960699ae192ee24d1d1797ed3e5a00b746b97ada2",
+        "dimensions_xyz_m": [
+          0.036000000000000004,
+          0.052,
+          0.043
+        ],
+        "project_revision": null
+      },
+      {
+        "id": "blank-asset",
+        "source_digest": "0f62d8483db8a6f2cd59bfe4a04b5d9c47119fa4cffcccd14525a5d1cb9d0866",
+        "dimensions_xyz_m": [
+          0.038,
+          0.032,
+          0.012
+        ],
+        "project_revision": null
+      }
+    ],
+    "regions": [],
+    "source_oi": null,
+    "instances": [
+      {
+        "id": "fixed-jaw",
+        "name": "fixed-jaw",
+        "asset_id": "fixed-jaw-asset",
+        "cloud_version_id": null,
+        "parent_id": null,
+        "transform": {
+          "translation_m": [
+            0,
+            0,
+            0
+          ],
+          "rotation_xyz_deg": [
+            0,
+            0,
+            0
+          ]
+        },
+        "visible": true
+      },
+      {
+        "id": "moving-jaw",
+        "name": "moving-jaw",
+        "asset_id": "moving-jaw-asset",
+        "cloud_version_id": null,
+        "parent_id": null,
+        "transform": {
+          "translation_m": [
+            0,
+            0,
+            0
+          ],
+          "rotation_xyz_deg": [
+            0,
+            0,
+            0
+          ]
+        },
+        "visible": true
+      },
+      {
+        "id": "bed",
+        "name": "bed",
+        "asset_id": "bed-asset",
+        "visible": true,
+        "parent_id": null,
+        "cloud_version_id": null,
+        "transform": {
+          "translation_m": [
+            0.245,
+            0.003,
+            -0.0
+          ],
+          "rotation_xyz_deg": [
+            -1.5707963267948966,
+            0,
+            0
+          ]
+        }
+      },
+      {
+        "id": "stop-A",
+        "name": "stop-A",
+        "asset_id": "stop-A-asset",
+        "visible": true,
+        "parent_id": null,
+        "cloud_version_id": null,
+        "transform": {
+          "translation_m": [
+            0.13,
+            0.026,
+            -0.108
+          ],
+          "rotation_xyz_deg": [
+            -1.5707963267948966,
+            0,
+            0
+          ]
+        }
+      },
+      {
+        "id": "stop-B",
+        "name": "stop-B",
+        "asset_id": "stop-B-asset",
+        "visible": true,
+        "parent_id": null,
+        "cloud_version_id": null,
+        "transform": {
+          "translation_m": [
+            0.13,
+            0.026,
+            0.108
+          ],
+          "rotation_xyz_deg": [
+            -1.5707963267948966,
+            0,
+            0
+          ]
+        }
+      },
+      {
+        "id": "blank",
+        "name": "blank",
+        "asset_id": "blank-asset",
+        "visible": true,
+        "parent_id": null,
+        "cloud_version_id": null,
+        "transform": {
+          "translation_m": [
+            0.245,
+            0.022000000000000002,
+            -0.0
+          ],
+          "rotation_xyz_deg": [
+            -1.5707963267948966,
+            0,
+            0
+          ]
+        }
+      }
+    ]
+  },
+  "identity": {
+    "epoch": "gantry",
+    "runtime_revision": 0,
+    "scene_revision": 0,
+    "configuration_sha256": "8838f004c9f48fd5afd8a8a2ee487a9589815598699d4578e8c65994507a1faa"
+  },
+  "frame": {
+    "model_frame": "mujoco-world",
+    "scene_frame": "scene-world",
+    "rotation": [
+      [
+        1,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        1
+      ],
+      [
+        0,
+        -1,
+        0
+      ]
+    ],
+    "translation_m": [
+      0,
+      0,
+      0
+    ]
+  },
+  "scope": {
+    "bodies": {
+      "fixed-jaw": "jaw_a",
+      "moving-jaw": "jaw_b",
+      "bed": "bed",
+      "stop-A": "stop-A",
+      "stop-B": "stop-B",
+      "blank": "blank"
+    },
+    "axes": [
+      "u",
+      "v",
+      "w",
+      "a",
+      "b"
+    ],
+    "geoms": [
+      "floor",
+      "pad_a",
+      "pad_b",
+      "bed_deck",
+      "land",
+      "left_x-1",
+      "left_y-1",
+      "left_x1",
+      "left_y1",
+      "right_x-1",
+      "right_y-1",
+      "right_x1",
+      "right_y1",
+      "stop-A_jaw",
+      "stop-A_key",
+      "stop-A_lip-1",
+      "stop-A_lip1",
+      "stop-B_jaw",
+      "stop-B_key",
+      "stop-B_lip-1",
+      "stop-B_lip1",
+      "spacer"
+    ],
+    "tcp_site": "working_point",
+    "gripper_axes": [
+      "a",
+      "b"
+    ]
+  }
+}

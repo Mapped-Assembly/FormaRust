@@ -1,0 +1,10 @@
+{
+  "schema_id": "forma.workcell-project/1",
+  "acceptance": "retention_gain",
+  "requires": ["eco.retention"],
+  "scenario": "nominal",
+  "inputs_sha256": {
+    "retention.json": "7a2b84df5e40cbd1283ea18bf526f702fd2b8cec6dfd6ac248db7a80e80cca87",
+    "scene.json": "fef63cecbf2f07ace8da7f9af0e5788b591dfb79138c8323dea9fc9d43a464d2"
+  }
+}

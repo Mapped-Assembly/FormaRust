@@ -1,0 +1,266 @@
+{
+  "format": "forma.mujoco-joints",
+  "version": 1,
+  "definition": {
+    "machine_id": "gantry-manipulation",
+    "axes": [
+      {
+        "axis_id": "u",
+        "unit": "mm",
+        "minimum": 50,
+        "maximum": 350,
+        "neutral": 120,
+        "max_rate": 100
+      },
+      {
+        "axis_id": "v",
+        "unit": "mm",
+        "minimum": -200,
+        "maximum": 200,
+        "neutral": 0,
+        "max_rate": 100
+      },
+      {
+        "axis_id": "w",
+        "unit": "mm",
+        "minimum": 10,
+        "maximum": 250,
+        "neutral": 120,
+        "max_rate": 100
+      },
+      {
+        "axis_id": "a",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 25,
+        "neutral": 25,
+        "max_rate": 40
+      },
+      {
+        "axis_id": "b",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 25,
+        "neutral": 25,
+        "max_rate": 40
+      }
+    ]
+  },
+  "model": "model.xml",
+  "artifacts": [
+    {
+      "path": "model.xml",
+      "sha256": "3fa60919b9b0aa6ec4a728d3f4ba5b3bf98f110bb75f79223234336c32befda9"
+    }
+  ],
+  "bindings": {
+    "u": {
+      "joint": "rail_u",
+      "actuator": "drive_u",
+      "control": "position"
+    },
+    "v": {
+      "joint": "rail_v",
+      "actuator": "drive_v",
+      "control": "position"
+    },
+    "w": {
+      "joint": "rail_w",
+      "actuator": "drive_w",
+      "control": "position"
+    },
+    "a": {
+      "joint": "finger_a",
+      "actuator": "drive_a",
+      "control": "position"
+    },
+    "b": {
+      "joint": "finger_b",
+      "actuator": "drive_b",
+      "control": "position"
+    }
+  },
+  "physical_limits": {
+    "penetration_mm": 3,
+    "joint_linear_mm": 1,
+    "joint_angular_degree": 1,
+    "check_gravity_at_neutral": true
+  },
+  "interactive_actions": [
+    "arm_joints",
+    "open_gripper",
+    "close_gripper"
+  ],
+  "gripper_contact": {
+    "jaw_groups": [
+      [
+        "jaw_a"
+      ],
+      [
+        "jaw_b"
+      ]
+    ],
+    "objects": [
+      "stop-A",
+      "stop-B"
+    ],
+    "minimum_force_n": 0.01
+  },
+  "cartesian": {
+    "site": "working_point",
+    "axes": [
+      "u",
+      "v",
+      "w"
+    ],
+    "action_id": "arm_joints"
+  },
+  "live_program": {
+    "protocol": "locator-v1",
+    "steps": [
+      {
+        "wait_s": 0.2
+      },
+      {
+        "gripper": {
+          "action_id": "open_gripper",
+          "parameters": {}
+        }
+      },
+      {
+        "move_scene_m": [
+          0.12999999999999437,
+          0.107,
+          -0.10799999999998768
+        ]
+      },
+      {
+        "move_scene_m": [
+          0.12999999999999437,
+          0.02596011343527794,
+          -0.10799999999998768
+        ]
+      },
+      {
+        "gripper": {
+          "action_id": "close_gripper",
+          "parameters": {
+            "position": 0
+          }
+        }
+      },
+      {
+        "move_scene_m": [
+          0.12999999999999437,
+          0.107,
+          -0.10799999999998768
+        ]
+      },
+      {
+        "move_scene_m": [
+          0.213,
+          0.107,
+          0.0
+        ]
+      },
+      {
+        "move_scene_m": [
+          0.213,
+          0.032,
+          0.0
+        ]
+      },
+      {
+        "gripper": {
+          "action_id": "open_gripper",
+          "parameters": {}
+        }
+      },
+      {
+        "move_scene_m": [
+          0.213,
+          0.107,
+          0.0
+        ]
+      },
+      {
+        "wait_s": 0.6
+      },
+      {
+        "gripper": {
+          "action_id": "open_gripper",
+          "parameters": {}
+        }
+      },
+      {
+        "move_scene_m": [
+          0.12999999999991893,
+          0.107,
+          0.10800000163425746
+        ]
+      },
+      {
+        "move_scene_m": [
+          0.12999999999991893,
+          0.025960113852889023,
+          0.10800000163425746
+        ]
+      },
+      {
+        "gripper": {
+          "action_id": "close_gripper",
+          "parameters": {
+            "position": 0
+          }
+        }
+      },
+      {
+        "move_scene_m": [
+          0.12999999999991893,
+          0.107,
+          0.10800000163425746
+        ]
+      },
+      {
+        "move_scene_m": [
+          0.277,
+          0.107,
+          0.0
+        ]
+      },
+      {
+        "move_scene_m": [
+          0.277,
+          0.032,
+          0.0
+        ]
+      },
+      {
+        "gripper": {
+          "action_id": "open_gripper",
+          "parameters": {}
+        }
+      },
+      {
+        "move_scene_m": [
+          0.277,
+          0.107,
+          0.0
+        ]
+      },
+      {
+        "wait_s": 0.6
+      },
+      {
+        "move_scene_m": [
+          0.051,
+          0.12,
+          0
+        ]
+      },
+      {
+        "wait_s": 0.6
+      }
+    ]
+  }
+}

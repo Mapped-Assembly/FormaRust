@@ -30,6 +30,73 @@ def repin(cell: Json) -> None:
     ]["configuration_sha256"]
 
 
+def reject_record(
+    service: Path, source: Path, work: Path, body: str, diagnostic: str
+) -> None:
+    """Renew the ZIP pins so a hash mismatch cannot mask a replay failure."""
+    with ZipFile(source) as archive:
+        files = {name: archive.read(name) for name in archive.namelist()}
+    assert files["run.json"] != body.encode()
+    files["run.json"] = body.encode()
+    manifest = json.loads(files["package.json"])
+    manifest["files"]["run.json"] = {"bytes": len(body.encode()), "sha256": digest(body)}
+    files["package.json"] = encode(manifest).encode()
+    forged = work / "modified.zip"
+    with ZipFile(forged, "w", ZIP_DEFLATED) as archive:
+        for name, data in files.items():
+            archive.writestr(name, data)
+    probe = subprocess.run(
+        [service, "live", "inspect", forged],
+        text=True,
+        capture_output=True,
+        timeout=60,
+    )
+    assert probe.returncode == 1 and diagnostic in probe.stderr, probe.stderr
+    assert not probe.stdout
+
+
+def check_trial_replay(service: Path, projects: Path, work: Path) -> list[str]:
+    """Challenge the compiled hardware and the final decisions in both trials."""
+    rejected = check_locator_bindings(service, projects / "locator-clear/locator", work)
+    for case, diagnostic in (
+        ("locator-missing", "Program evidence or commands differ from replay"),
+        ("moisture-paired", "Study checkpoint differs from recomputed evidence"),
+    ):
+        source = projects / case / "native/final.forma.zip"
+        with ZipFile(source) as archive:
+            body = archive.read("run.json").decode()
+        # Preserve all numerical bytes while changing failed verdicts to passes.
+        forged = body.replace('"status":"failed"', '"status":"passed"')
+        reject_record(service, source, work, forged, diagnostic)
+        rejected.append(case + "_forged_verdict")
+    return rejected
+
+
+def check_locator_bindings(service: Path, project: Path, work: Path) -> list[str]:
+    """Reject repinned hardware that changes the gantry frame or applied load."""
+    rejected = []
+    for name, original, modified, diagnostic in (
+        ("axis", 'axis="1 0 0"', 'axis="-1 0 0"', "Expected aligned XYZ gantry slides"),
+        ("cable", 'stiffness="20"', 'stiffness="10"', "Invalid proof load cable"),
+    ):
+        cell = inputs(project)
+        assert original in cell["model.xml"]
+        cell["model.xml"] = cell["model.xml"].replace(original, modified, 1)
+        repin(cell)
+        source, output = work / "locator", work / "output"
+        write_package(source, cell)
+        reply = subprocess.run(
+            [service, "live", "project", source, output],
+            text=True,
+            capture_output=True,
+            timeout=60,
+        )
+        assert reply.returncode == 1 and diagnostic in reply.stderr, reply.stderr
+        assert not reply.stdout and not output.exists()
+        rejected.append("locator_invalid_" + name)
+    return rejected
+
+
 def check_batch_replay(service: Path, project: Path, work: Path) -> list[str]:
     """Reject premature dispatch and require faithful replay of saved evidence."""
     dest = work / "batch"
@@ -79,13 +146,7 @@ def check_batch_replay(service: Path, project: Path, work: Path) -> list[str]:
     assert resumed.read_bytes() == end.read_bytes()
     rejected = ["batch_early_dispatch"]
 
-    # Recompute the ZIP manifest after each edit. A failed hash check would
-    # never exercise admission of a saved command or replay of its effects.
-    with ZipFile(end) as archive:
-        files = {name: archive.read(name) for name in archive.namelist()}
-    manifest = json.loads(files.pop("package.json"))
-    original = json.loads(files.pop("run.json"))
-    forged = work / "modified.zip"
+    original = cursor(end)
     for case in ("goal", "force", "history", "tail"):
         record = deepcopy(original)
         request = record["moves"][0]["request"]
@@ -101,27 +162,7 @@ def check_batch_replay(service: Path, project: Path, work: Path) -> list[str]:
             events[0]["action"]["id"] = events[1]["action"]["id"]
         else:
             record["remaining"] = [request["parameters"]]
-        body = encode(record)
-        manifest["files"]["run.json"] = {
-            "bytes": len(body.encode()),
-            "sha256": digest(body),
-        }
-        with ZipFile(forged, "w", ZIP_DEFLATED) as archive:
-            archive.writestr("package.json", encode(manifest))
-            archive.writestr("run.json", body)
-            for name, data in files.items():
-                archive.writestr(name, data)
-        probe = subprocess.run(
-            [service, "live", "inspect", forged],
-            text=True,
-            capture_output=True,
-            timeout=60,
-        )
-        assert probe.returncode == 1 and diagnostic in probe.stderr, (
-            case,
-            probe.stderr,
-        )
-        assert not probe.stdout
+        reject_record(service, end, work, encode(record), diagnostic)
         rejected.append("batch_replay_" + case)
     return rejected
 

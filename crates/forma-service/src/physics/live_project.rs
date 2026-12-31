@@ -10,6 +10,7 @@ use forma_core::{
     },
     factory::schedule::admits_continuous,
     html::export_live_html,
+    study::{self, Study},
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -70,16 +71,7 @@ impl Project {
         if !self.shifts.is_empty() {
             required.push("factory");
         }
-        let host = Host::Native(compatible_engine());
-        for op in &self.requires {
-            let probe = json!({"schema_id":"forma.capability-request/1","operation":op});
-            let reply = host.negotiate(&probe.to_string(), None);
-            if reply["ok"] != true {
-                return Err(
-                    format!("requires: {op} unavailable ({})", reply["error"]["code"]).into(),
-                );
-            }
-        }
+        negotiate(&self.requires)?;
         if self.requires.len() != required.len()
             || !required
                 .iter()
@@ -139,6 +131,59 @@ impl Project {
     }
 }
 
+/// Cartesian programs carry their own commands. Reject stray position, unit
+/// and agent fields rather than silently ignoring them.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Program {
+    schema_id: String,
+    configuration_sha256: String,
+    requires: Vec<String>,
+    acceptance: String,
+}
+
+fn negotiate(requires: &[String]) -> Result<()> {
+    let host = Host::Native(compatible_engine());
+    for op in requires {
+        let probe = json!({"schema_id":"forma.capability-request/1","operation":op});
+        let reply = host.negotiate(&probe.to_string(), None);
+        if reply["ok"] != true {
+            return Err(format!("requires: {op} unavailable ({})", reply["error"]["code"]).into());
+        }
+    }
+    Ok(())
+}
+
+struct Trial {
+    start: Vec<u8>,
+    end: Vec<u8>,
+    result: Value,
+}
+
+fn material(root: &Path, definition: &[u8]) -> Result<Trial> {
+    let mut files = BTreeMap::new();
+    for name in study::INPUTS {
+        let data = if name == "project.json" {
+            definition.to_vec()
+        } else {
+            read_file(root, name)?
+        };
+        forma_core::archive::add(&mut files, name.into(), data)?;
+    }
+    let mut run = Study::new(files)?;
+    negotiate(&["eco.retention".into()])?;
+    let start = run.save()?;
+    run.advance(MAX_TICKS)?;
+    let end = run.save()?;
+    let state = run.snapshot();
+    if state["status"] != "waiting_for_action" {
+        return Err("Study did not reach a measured boundary".into());
+    }
+    let result = json!({"tick":state["tick"],"target":state["target"],"feedback":state["feedback"],
+        "acceptance":"retention_gain","accepted":state["accepted"],"study":state["study"],"result":state["result"]});
+    Ok(Trial { start, end, result })
+}
+
 fn digest(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
@@ -172,33 +217,85 @@ pub(super) fn execute(args: &[String]) -> Result<()> {
         return Err("output: choose a new directory".into());
     }
     let definition = read_file(root, "project.json")?;
-    let project: Project =
+    let spec: Value =
         serde_json::from_slice(&definition).map_err(|e| format!("project.json: {e}"))?;
-    let files = read_inputs(|name| read_file(root, name))?;
-    if compatible_engine() != Some("4.1.0") {
-        return Err("requires: install the MuJoCo 4.1.0 adapter".into());
-    }
-    let (mut run, mut engine, config, _) = live::restore(&files, None)?;
-    project.validate(
-        &mut run,
-        &config,
-        &serde_json::from_slice(&files["machine-package.json"])?,
-    )?;
-    live::submit_goal(&mut run, project.instance.clone(), json!(project.position))
-        .map_err(|e| format!("position: {e}"))?;
-    let start = run.save_live(
-        files.clone(),
-        checkpoint::live_integration(&engine)?,
-        vec![],
-    )?;
+    let Trial {
+        start,
+        end,
+        mut result,
+    } = if spec["acceptance"] == "retention_gain" {
+        material(root, &definition)?
+    } else {
+        machine(root, &definition, kit.is_some())?
+    };
+    result["schema_id"] = json!("forma.workcell-result/1");
+    result["project_sha256"] = json!(digest(&definition));
+    result["start_sha256"] = json!(digest(&start));
+    result["final_sha256"] = json!(digest(&end));
     let html = if let Some(kit) = kit {
-        live_html::visible_geoms(&engine)?;
         let (runtime, assets) = live_html::read_kit(kit)?;
         Some(export_live_html(&runtime, &assets, std::slice::from_ref(&start), false)?.0)
     } else {
         None
     };
 
+    // Reserve a new directory only after all input, engine and export checks.
+    fs::create_dir(dest).map_err(|e| format!("output: {e}"))?;
+    live::publish(&dest.join("start.forma.zip"), &start)?;
+    live::publish(&dest.join("final.forma.zip"), &end)?;
+    if let Some(html) = html {
+        live::publish(&dest.join("world.html"), html.as_bytes())?;
+    }
+    live::publish(
+        &dest.join("result.json"),
+        &serde_json::to_vec_pretty(&result)?,
+    )?;
+    println!("{result}");
+    Ok(())
+}
+
+fn machine(root: &Path, definition: &[u8], html: bool) -> Result<Trial> {
+    let files = read_inputs(|name| read_file(root, name))?;
+    if compatible_engine() != Some("4.1.0") {
+        return Err("requires: install the MuJoCo 4.1.0 adapter".into());
+    }
+    let (mut run, mut engine, config, _) = live::restore(&files, None)?;
+    let program = config.get("live_program").is_some();
+    let acceptance = if program {
+        let project: Program =
+            serde_json::from_slice(definition).map_err(|e| format!("project.json: {e}"))?;
+        if project.schema_id != "forma.workcell-project/1" || project.acceptance != "proof_load" {
+            return Err("acceptance: program requires a proof_load workcell project".into());
+        }
+        if project.configuration_sha256 != digest(&serde_json::to_vec(&config)?) {
+            return Err("configuration_sha256: restore the pinned program".into());
+        }
+        if project.requires != ["physics.interactive"] {
+            return Err("requires: declare exactly physics.interactive".into());
+        }
+        negotiate(&project.requires)?;
+        run.start_program()?;
+        project.acceptance
+    } else {
+        let project: Project =
+            serde_json::from_slice(definition).map_err(|e| format!("project.json: {e}"))?;
+        project.validate(
+            &mut run,
+            &config,
+            &serde_json::from_slice(&files["machine-package.json"])?,
+        )?;
+        live::submit_goal(&mut run, project.instance.clone(), json!(project.position))
+            .map_err(|e| format!("position: {e}"))?;
+        project.acceptance
+    };
+    if html {
+        live_html::visible_geoms(&engine, program)?;
+    }
+    let start = run.save_live(
+        files.clone(),
+        checkpoint::live_integration(&engine)?,
+        vec![],
+    )?;
     // The machine's own completion predicates stop the clock, including on timeout.
     run.advance_live(MAX_TICKS, &mut engine)?;
     if run.status() != "waiting_for_action" {
@@ -211,6 +308,12 @@ pub(super) fn execute(args: &[String]) -> Result<()> {
     let end = run.save_live(files, checkpoint::live_integration(&engine)?, vec![])?;
     let (_, cursor) = Cursor::read(&end)?;
     let state = serde_json::to_value(&cursor)?;
+    if program {
+        let report = &state["program"];
+        let result = json!({"acceptance":acceptance,"accepted":report["status"]=="passed",
+            "tick":cursor.tick(),"program":report,"feedback":run.snapshot()["feedback"]});
+        return Ok(Trial { start, end, result });
+    }
     let motion = &state["moves"]
         .as_array()
         .and_then(|moves| moves.last())
@@ -226,22 +329,9 @@ pub(super) fn execute(args: &[String]) -> Result<()> {
     } else {
         (motion == "completed", None)
     };
-    let result = json!({"schema_id":"forma.workcell-result/1","project_sha256":digest(&definition),
-        "start_sha256":digest(&start),"final_sha256":digest(&end),"tick":cursor.tick(),
-        "target":state["target"],"acceptance":project.acceptance,"accepted":accepted,
+    let result = json!({"tick":cursor.tick(),
+        "target":state["target"],"acceptance":acceptance,"accepted":accepted,
         "motion":motion,"feedback":run.snapshot()["feedback"],
         "inventory":state["inventory"],"rejection":rejection});
-    // Reserve a new directory only after all input, engine and export checks.
-    fs::create_dir(dest).map_err(|e| format!("output: {e}"))?;
-    live::publish(&dest.join("start.forma.zip"), &start)?;
-    live::publish(&dest.join("final.forma.zip"), &end)?;
-    if let Some(html) = html {
-        live::publish(&dest.join("world.html"), html.as_bytes())?;
-    }
-    live::publish(
-        &dest.join("result.json"),
-        &serde_json::to_vec_pretty(&result)?,
-    )?;
-    println!("{result}");
-    Ok(())
+    Ok(Trial { start, end, result })
 }

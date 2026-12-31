@@ -62,16 +62,53 @@ export async function validateWorkcell(files, wasmOptions) {
  liveInputs(files).validate();
 }
 
+// A measurement-only checkpoint has no mechanical state or graphics.
+// Keep the archive alive until the worker relinquishes clock ownership.
+function openMeasurements(archive, initial) {
+  let state = JSON.parse(initial);
+  const model = {format:'forma.measurements', configuration_sha256:state.target.configuration_sha256};
+  function stepLive(count=1) {
+    archive.study_steps(count);
+    state = JSON.parse(archive.study_snapshot());
+  }
+  // Pacing only. The model increments by whole days, never by elapsed seconds.
+  let elapsed=0;
+  return {
+    model,frame:()=>state.study,stepLive,engineVersion:state.engine,axes:[],assets:[],
+    snapshot:()=>({...state}),
+    advance(seconds) {
+      elapsed+=seconds;
+      if (elapsed>=.75) {
+        elapsed-=.75;
+        stepLive();
+      }
+    },
+    saveLive(steps) {
+      if (steps.length) throw Error('A study has no pending machine commands.');
+      return archive.save_study();
+    },
+    dispose:()=>archive.free(),
+  };
+}
+
 /** Stage a checkpoint in a disposable worker before publishing its first frame. */
 export async function openLive(bytes, wasmOptions, engineOptions, policy) {
  await init(wasmOptions);
  const archive = new LivePackage(bytes);
- let candidate;
+ let candidate, retained=false;
  try {
+  const study = archive.study_snapshot();
+  if (study) {
+    if (policy) throw Error('A material study cannot accept machine commands.');
+    candidate = openMeasurements(archive, study);
+    retained=true;
+    return candidate;
+  }
   const files = new Map(JSON.parse(archive.names())
     .map(name => [name,archive.file(name)]));
   candidate = await openRuntime(files,'machine-package.json',null,undefined,undefined,undefined,engineOptions ? {...engineOptions} : undefined);
   candidate.restoreLive(archive);
+  if (candidate.cartesian) candidate.cartesian.world_sha256 = archive.world_sha256();
   if (policy) {
     // Start an independent trial from a verified first goal. No stored session
     // or existing action may be adopted as the local agent's authority.
@@ -93,7 +130,7 @@ export async function openLive(bytes, wasmOptions, engineOptions, policy) {
  } catch (error) {
   candidate?.dispose();
   throw error;
- } finally { archive.free(); }
+ } finally { if (!retained) archive.free(); }
 }
 
 /** Load a complete pinned package from a Map of relative filenames to bytes. */
@@ -141,9 +178,15 @@ async function loadMachine(files,packagePath,taskPath,wasmOptions,engineOptions,
   const geomNames=Array.from({length:model.ngeom},(_,i)=>name(5,i));
   const siteNames=Array.from({length:model.nsite},(_,i)=>name(6,i));
   const metadata={joint_bodies:Array.from(model.jnt_bodyid,i=>bodyNames[i]),joint_names:Array.from({length:model.njnt},(_,i)=>name(3,i)),actuator_names:Array.from({length:model.nu},(_,i)=>name(19,i))};
-  if(config.truck_dispatch || config.transfer_contacts){
+  if(config.truck_dispatch || config.transfer_contacts || config.live_program){
     Object.assign(metadata,{body_names:bodyNames,geom_names:geomNames,neq:model.neq,ntendon:model.ntendon});
     for(const key of ['body_parentid','body_pos','body_quat','qpos0','jnt_bodyid','jnt_axis','jnt_pos','geom_bodyid','geom_type','geom_size','geom_pos','geom_quat'])metadata[key]=Array.from(model[key]);
+  }
+  if(config.live_program){
+    Object.assign(metadata,{site_names:siteNames,gravity:Array.from(model.opt.gravity)});
+    for(const key of ['site_bodyid','site_pos','wrap_type','wrap_objid','tendon_stiffness','tendon_stiffnesspoly',
+      'tendon_damping','tendon_dampingpoly','tendon_frictionloss','tendon_armature','tendon_lengthspring',
+      'tendon_limited'])metadata[key]=Array.from(model[key]);
   }
   if(config.instance_controls)metadata.body_parents=Object.fromEntries(bodyNames.slice(1).map((body,i)=>[body,bodyNames[model.body_parentid[i+1]]]));
   for(const key of ['jnt_type','jnt_qposadr','jnt_dofadr','jnt_limited','jnt_range','actuator_trntype','actuator_trnid','actuator_dyntype','actuator_gaintype','actuator_biastype','actuator_gainprm','actuator_biasprm','actuator_gear','actuator_ctrllimited','actuator_ctrlrange','actuator_forcelimited','actuator_forcerange'])metadata[key]=Array.from(model[key]);

@@ -1,5 +1,7 @@
 //! Paired, finite-storage daily water balance for a bare growing medium.
-use super::{balance, fraction, nonnegative, require, unique, SceneBinding, MAX_CELLS};
+use super::{
+    balance, fraction, nonnegative, require, unique, Document, Model, SceneBinding, MAX_CELLS,
+};
 use crate::{Error, Scene};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -61,7 +63,7 @@ struct Bed {
     field_capacity_l: f64,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Copy, Serialize)]
 struct Ledger {
     start_storage_l: f64,
     rainfall_l: f64,
@@ -208,7 +210,7 @@ impl MoistureRetention {
         })
     }
 
-    pub(super) fn run(&self, binding: &SceneBinding, scene: &Scene) -> Result<Vec<Value>, Error> {
+    fn validate(&self, binding: &SceneBinding, scene: &Scene) -> Result<Bed, Error> {
         require(
             !self.days.is_empty()
                 && (1..=32).contains(&self.covers.len())
@@ -228,12 +230,6 @@ impl MoistureRetention {
             nonnegative(day.irrigation_l, "irrigation_l")?;
             nonnegative(day.potential_evaporation_mm, "potential_evaporation_mm")?;
         }
-        let open = Cover {
-            id: "open".into(),
-            rain_transmission_fraction: 1.,
-            evaporation_transmission_fraction: 1.,
-        };
-        let mut results = Vec::new();
         for cover in &self.covers {
             fraction(
                 cover.rain_transmission_fraction,
@@ -243,34 +239,204 @@ impl MoistureRetention {
                 cover.evaporation_transmission_fraction,
                 "evaporation_transmission_fraction",
             )?;
-            let mut uncovered = Ledger::new(self.initial_storage_l);
-            let mut covered = Ledger::new(self.initial_storage_l);
-            let mut daily = Vec::new();
-            for day in &self.days {
-                let a = uncovered.step(bed, day, &open, self.daily_drainage_fraction)?;
-                let b = covered.step(bed, day, cover, self.daily_drainage_fraction)?;
-                daily.push(json!({"day":day.day,"uncovered":a,"covered":b,
-                    "retention_delta_l":b.end_storage_l-a.end_storage_l}));
-            }
-            let delta = covered.end_storage_l - uncovered.end_storage_l;
-            let avoided = uncovered.losses() - covered.losses();
-            // Check the gain against independent flow totals at the inventory scale.
-            balance(
-                covered.end_storage_l + covered.losses(),
-                uncovered.end_storage_l + uncovered.losses(),
-            )?;
-            let status = if delta >= self.required_gain_l {
-                "passed"
-            } else {
-                "failed"
-            };
-            results.push(json!({"id":cover.id,"daily":daily,
-                "summary":{"days":self.days.len(),"uncovered":uncovered,"covered":covered,
-                    "retention_delta_l":delta,"avoided_losses_l":avoided,"delta_residual_l":delta-avoided,
-                    "required_gain_l":self.required_gain_l,"status":status},
-                "medium":{"instance_id":self.medium_instance_id,"area_m2":bed.area_m2,
-                    "field_capacity_l":bed.field_capacity_l,"saturation_l":bed.saturation_l}}));
         }
-        Ok(results)
+        Ok(bed)
+    }
+}
+
+#[derive(Clone, Serialize)]
+struct Daily {
+    day: u32,
+    uncovered: Ledger,
+    covered: Ledger,
+    retention_delta_l: f64,
+}
+
+#[derive(Clone)]
+struct Arm {
+    covered: Ledger,
+    daily: Vec<Daily>,
+}
+
+/// A scene-bound daily study. All covers share one uncovered reference and
+/// advance under identical forcing. Only completed days have ledger rows.
+#[derive(Clone)]
+pub struct RetentionRun {
+    document: Document,
+    bed: Bed,
+    tick: usize,
+    uncovered: Ledger,
+    arms: Vec<Arm>,
+}
+
+impl RetentionRun {
+    /// Validate the study and authoritative geometry without advancing the clock.
+    pub fn from_json(document: &str, scene: &str) -> Result<Self, Error> {
+        let document = Document::from_json(document)?;
+        let scene = serde_json::from_str(scene)
+            .map_err(|e| Error::new("DECODE", "scene", &e.to_string()))?;
+        document.validate_binding(Some(&scene))?;
+        Self::from_valid_binding(document, Some(&scene))
+    }
+
+    pub(super) fn from_valid_binding(
+        document: Document,
+        scene: Option<&Scene>,
+    ) -> Result<Self, Error> {
+        let Model::MoistureRetention(model) = &document.model else {
+            return Err(Error::new(
+                "ECO_INVALID",
+                "model.kind",
+                "Expected moisture_retention",
+            ));
+        };
+        let (Some(binding), Some(scene)) = (&document.scene, scene) else {
+            return Err(Error::new(
+                "REFERENCE",
+                "scene",
+                "Moisture retention requires scene binding",
+            ));
+        };
+        require(
+            document.provenance.evidence_status == "synthetic-sensitivity-scenarios",
+            "provenance.evidence_status",
+            "This model is only validated for synthetic studies",
+        )?;
+        let bed = model.validate(binding, scene)?;
+        let initial = Ledger::new(model.initial_storage_l);
+        let arms = vec![
+            Arm {
+                covered: initial,
+                daily: Vec::new()
+            };
+            model.covers.len()
+        ];
+        Ok(Self {
+            document,
+            bed,
+            tick: 0,
+            uncovered: initial,
+            arms,
+        })
+    }
+
+    pub(crate) fn document(&self) -> &Document {
+        &self.document
+    }
+
+    pub(crate) fn model(&self) -> &MoistureRetention {
+        let Model::MoistureRetention(model) = &self.document.model else {
+            unreachable!("validated at construction")
+        };
+        model
+    }
+
+    /// Number of fully balanced days so far.
+    pub fn tick(&self) -> u64 {
+        self.tick as u64
+    }
+
+    /// Number of prescribed daily boundary conditions.
+    pub fn days(&self) -> u64 {
+        self.model().days.len() as u64
+    }
+
+    /// Advance by at most the remaining days. An invalid day leaves all arms at
+    /// the previous complete day, even if an earlier arm balanced successfully.
+    pub fn advance(&mut self, steps: u64) -> Result<(), Error> {
+        let open = Cover {
+            id: "open".into(),
+            rain_transmission_fraction: 1.,
+            evaporation_transmission_fraction: 1.,
+        };
+        for _ in 0..steps.min(self.days() - self.tick()) {
+            let model = self.model();
+            let day = &model.days[self.tick];
+            let mut uncovered = self.uncovered;
+            let a = uncovered.step(self.bed, day, &open, model.daily_drainage_fraction)?;
+            let mut next = Vec::with_capacity(self.arms.len());
+            for (arm, cover) in self.arms.iter().zip(&model.covers) {
+                let mut covered = arm.covered;
+                let b = covered.step(self.bed, day, cover, model.daily_drainage_fraction)?;
+                // Independently close the paired gain against cumulative flow totals.
+                balance(
+                    covered.end_storage_l + covered.losses(),
+                    uncovered.end_storage_l + uncovered.losses(),
+                )?;
+                next.push((
+                    covered,
+                    Daily {
+                        day: day.day,
+                        uncovered: a,
+                        covered: b,
+                        retention_delta_l: b.end_storage_l - a.end_storage_l,
+                    },
+                ));
+            }
+            self.uncovered = uncovered;
+            for (arm, (covered, row)) in self.arms.iter_mut().zip(next) {
+                arm.covered = covered;
+                arm.daily.push(row);
+            }
+            self.tick += 1;
+        }
+        Ok(())
+    }
+
+    fn medium(&self) -> Value {
+        json!({"instance_id":self.model().medium_instance_id,"area_m2":self.bed.area_m2,
+            "field_capacity_l":self.bed.field_capacity_l,"saturation_l":self.bed.saturation_l})
+    }
+
+    pub(crate) fn accepted(&self, index: usize) -> Option<bool> {
+        let arm = self.arms.get(index)?;
+        (self.tick() == self.days()).then(|| {
+            arm.covered.end_storage_l - self.uncovered.end_storage_l >= self.model().required_gain_l
+        })
+    }
+
+    fn summary(&self, index: usize) -> Value {
+        let arm = &self.arms[index];
+        let delta = arm.covered.end_storage_l - self.uncovered.end_storage_l;
+        let avoided = self.uncovered.losses() - arm.covered.losses();
+        let status = self
+            .accepted(index)
+            .map(|passed| if passed { "passed" } else { "failed" });
+        json!({"days":self.tick,"uncovered":self.uncovered,"covered":arm.covered,
+            "retention_delta_l":delta,"avoided_losses_l":avoided,"delta_residual_l":delta-avoided,
+            "required_gain_l":self.model().required_gain_l,"status":status})
+    }
+
+    /// Inspect live cumulative volumes and completed rows. Acceptance remains
+    /// undecided until every prescribed day has been applied.
+    pub fn snapshot(&self) -> Value {
+        let mut scenarios = Vec::with_capacity(self.arms.len());
+        for (i, cover) in self.model().covers.iter().enumerate() {
+            let mut case = self.summary(i);
+            case["id"] = json!(cover.id);
+            case["daily"] = json!(self.arms[i].daily);
+            scenarios.push(case);
+        }
+        let mut snapshot = json!({"tick":self.tick,"days":self.days(),"medium":self.medium(),
+            "evidence_status":self.document.provenance.evidence_status,
+            "required_gain_l":self.model().required_gain_l});
+        snapshot["scenarios"] = Value::Array(scenarios);
+        snapshot
+    }
+
+    /// Produce the same complete EcoIR evidence as batch evaluation, including
+    /// the original forcing, thresholds, scene binding and provenance.
+    pub fn result(&self) -> Result<Value, Error> {
+        require(
+            self.tick() == self.days(),
+            "days",
+            "Moisture study is incomplete",
+        )?;
+        let mut scenarios = Vec::with_capacity(self.arms.len());
+        for (i, cover) in self.model().covers.iter().enumerate() {
+            scenarios.push(json!({"id":cover.id,"daily":self.arms[i].daily,
+                "summary":self.summary(i),"medium":self.medium()}));
+        }
+        Ok(self.document.report(scenarios))
     }
 }

@@ -32,6 +32,10 @@ def kit(ref: str, folder: Path) -> Path:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(subprocess.check_output(
             ["git", "show", f"{ref}:bindings/{name}"], cwd=ROOT))
+    # Earlier comparison revisions predate the paired measurement view.
+    if b"./measurements.js" in (bindings / "studio/live-viewer.js").read_bytes():
+        (bindings / "studio/measurements.js").write_bytes(subprocess.check_output(
+            ["git", "show", f"{ref}:bindings/studio/measurements.js"], cwd=ROOT))
     target = folder / "kit"
     subprocess.run(["node", bindings / "studio/build-live.mjs", target,
                     "--licenses", ROOT / "target/studio-licenses"], check=True)

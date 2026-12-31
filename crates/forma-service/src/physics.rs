@@ -191,6 +191,7 @@ impl Engine {
         let mut engine = Self::from_vfs(&vfs)?;
         let metadata = engine.binding_metadata(
             config.get("truck_dispatch").is_some() || config.get("transfer_contacts").is_some(),
+            config.get("live_program").is_some(),
         );
         engine.bindings = physics::bind(config, &metadata)?;
         unsafe {
@@ -224,11 +225,11 @@ impl Engine {
         }
     }
     fn metadata(&self) -> Value {
-        self.binding_metadata(false)
+        self.binding_metadata(false, false)
     }
     /// Normalize 4.1 boolean flags to the numeric arrays used by the WASM adapter.
     /// Copy immutable model descriptors across the common validation boundary.
-    fn binding_metadata(&self, dock_geometry: bool) -> Value {
+    fn binding_metadata(&self, dock_geometry: bool, gantry: bool) -> Value {
         unsafe {
             let m = &*self.model;
             let nj = m.njnt as usize;
@@ -253,7 +254,7 @@ impl Engine {
                 ))
                 .collect::<std::collections::BTreeMap<_, _>>());
             // Ownership, axes and dimensions come from the compiled model.
-            if dock_geometry {
+            if dock_geometry || gantry {
                 let ng = m.ngeom as usize;
                 let nb = m.nbody as usize;
                 value["neq"] = json!(m.neq);
@@ -272,6 +273,26 @@ impl Engine {
                 field!(geom_size, ng * 3);
                 field!(geom_pos, ng * 3);
                 field!(geom_quat, ng * 4);
+            }
+            if gantry {
+                let ns = m.nsite as usize;
+                let nt = m.ntendon as usize;
+                value["site_names"] = json!((0..ns).map(|i| self.name(6, i)).collect::<Vec<_>>());
+                value["gravity"] = json!(m.opt.gravity);
+                field!(site_bodyid, ns);
+                field!(site_pos, ns * 3);
+                field!(wrap_type, m.nwrap as usize);
+                field!(wrap_objid, m.nwrap as usize);
+                field!(tendon_stiffness, nt);
+                field!(tendon_stiffnesspoly, nt * 2);
+                field!(tendon_damping, nt);
+                field!(tendon_dampingpoly, nt * 2);
+                field!(tendon_frictionloss, nt);
+                field!(tendon_armature, nt);
+                field!(tendon_lengthspring, nt * 2);
+                value["tendon_limited"] = json!((0..nt)
+                    .map(|i| u8::from(*m.tendon_limited.add(i)))
+                    .collect::<Vec<_>>());
             }
             field!(jnt_type, nj);
             field!(jnt_qposadr, nj);

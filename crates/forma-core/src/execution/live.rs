@@ -10,6 +10,7 @@ pub(super) use fork::Fork;
 
 const SCHEMA: &str = "forma.scene-package/2";
 const CARTESIAN: &str = "interactive-cartesian/1";
+const PROGRAM: &str = "interactive-program/1";
 /// Inclusive solver budget for a supported live checkpoint.
 pub const MAX_TICKS: u64 = 100_000;
 /// Legacy standalone input order, retained for the four-buffer WASM API.
@@ -23,7 +24,7 @@ const DOCUMENTS: [&str; 3] = [INPUTS[0], INPUTS[1], INPUTS[2]];
 /// Validated relative names and original bytes.
 pub type Files = BTreeMap<String, Vec<u8>>;
 
-#[derive(Serialize, Deserialize)]
+#[derive(PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Move {
     instance: String,
@@ -60,6 +61,8 @@ pub struct Cursor {
     inventory: Option<Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     stock: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    program: Option<Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     world_sha256: Option<String>,
 }
@@ -260,14 +263,18 @@ impl Cursor {
     }
 
     fn decode(bytes: &[u8], html: bool) -> Result<(Files, Self), Error> {
-        let mut files = archive::decode(bytes, SCHEMA).map_err(|s| fail(&s))?;
+        let files = archive::decode(bytes, SCHEMA).map_err(|s| fail(&s))?;
+        Self::from_files(files, html)
+    }
+
+    pub(crate) fn from_files(mut files: Files, html: bool) -> Result<(Files, Self), Error> {
         let run = files
             .remove("run.json")
             .ok_or_else(|| fail("Missing live checkpoint"))?;
         let world_sha256 = check_inputs(&files)?;
+        let config: Value = serde_json::from_slice(&files["configuration.json"])
+            .map_err(|_| fail("Invalid configuration"))?;
         if html {
-            let config: Value = serde_json::from_slice(&files["configuration.json"])
-                .map_err(|_| fail("Invalid configuration"))?;
             for (name, data) in &files {
                 if config["model"].as_str() == Some(name.as_str()) {
                     live_credentials::check_model(data)?;
@@ -291,6 +298,20 @@ impl Cursor {
                 "Inventory requires an exclusive pinned instance workcell",
             ));
         }
+        let program = config.get("live_program").is_some();
+        if program != (cursor.profile == PROGRAM)
+            || program != cursor.program.is_some()
+            || program
+                && (world_sha256.is_none()
+                    || !cursor.target.is_null()
+                    || cursor.factory.is_some()
+                    || cursor.stock.is_some()
+                    || !cursor.remaining.is_empty()
+                    || !cursor.lineage.is_empty()
+                    || cursor.moves.iter().any(|m| !m.instance.is_empty()))
+        {
+            return Err(fail("Invalid gantry program checkpoint"));
+        }
         if cursor.profile == CARTESIAN
             && (cursor.remainder != 0.
                 || world_sha256.is_none()
@@ -301,10 +322,7 @@ impl Cursor {
                     .moves
                     .iter()
                     .any(|m| !m.instance.is_empty() || m.status != "completed")
-                || serde_json::from_slice::<Value>(&files["configuration.json"])
-                    .map_err(|_| fail("Invalid configuration"))?["cartesian"]["site"]
-                    .as_str()
-                    .is_none())
+                || config["cartesian"]["site"].as_str().is_none())
         {
             return Err(fail("Invalid Cartesian checkpoint"));
         }
@@ -335,7 +353,9 @@ impl Cursor {
         }
         let factory_profile = self.factory.is_some();
         if self.profile
-            != (if self.target.is_null() {
+            != (if self.program.is_some() {
+                PROGRAM
+            } else if self.target.is_null() {
                 CARTESIAN
             } else if self
                 .inventory
@@ -416,6 +436,11 @@ impl Cursor {
         }
         Ok(())
     }
+    /// Digest of all original project inputs for profiles that pin a world.
+    pub fn world_sha256(&self) -> Option<&str> {
+        self.world_sha256.as_deref()
+    }
+
     /// Exact number of integrated steps, excluding command revisions.
     pub fn tick(&self) -> u64 {
         self.tick
@@ -454,42 +479,11 @@ impl Cursor {
 }
 
 impl Execution {
-    /// Capture between ticks. This leaves the owner's clocks and leases unchanged.
-    pub fn save_live(
-        &self,
-        files: Files,
-        integration: Vec<f64>,
-        remaining: Vec<instance::Position>,
-    ) -> Result<Vec<u8>, Error> {
-        let world_sha256 = check_inputs(&files)?;
-        let session = self
-            .interactive
-            .as_ref()
-            .ok_or_else(|| fail("Expected interactive execution"))?;
-        if session.batch.is_some() && !remaining.is_empty() {
-            return Err(fail("Batch commands must come from the pinned program"));
-        }
-        let target = session.target.clone().unwrap_or(Value::Null);
-        if target.is_null()
-            && (self.status != "waiting_for_action"
-                || session.production.is_some()
-                || !remaining.is_empty()
-                || serde_json::from_slice::<Value>(&files["configuration.json"])
-                    .map_err(|_| fail("Invalid configuration"))?["cartesian"]["site"]
-                    .as_str()
-                    .is_none())
-        {
-            return Err(fail("Expected idle Cartesian workcell or pinned instance"));
-        }
-        if !matches!(self.status.as_str(), "running" | "waiting_for_action")
-            || self.held_grasp.is_some()
-        {
-            return Err(fail("Only active or idle position workcells can be saved"));
-        }
+    fn recorded_moves(session: &Interactive) -> Result<Vec<Move>, Error> {
         let mut moves = Vec::new();
         for (request, receipt) in session.requests.values() {
             let mut request = request.clone();
-            let instance = if target.is_null() {
+            let instance = if session.target.is_none() {
                 ""
             } else {
                 let instance = receipt["target"]["instance_id"]
@@ -521,11 +515,53 @@ impl Execution {
             });
         }
         moves.sort_by_key(|m| m.request.expected_revision);
+        Ok(moves)
+    }
+
+    /// Capture between ticks. This leaves the owner's clocks and leases unchanged.
+    pub fn save_live(
+        &self,
+        files: Files,
+        integration: Vec<f64>,
+        remaining: Vec<instance::Position>,
+    ) -> Result<Vec<u8>, Error> {
+        let world_sha256 = check_inputs(&files)?;
+        let session = self
+            .interactive
+            .as_ref()
+            .ok_or_else(|| fail("Expected interactive execution"))?;
+        if session.program.as_ref().is_some_and(|p| !p.started()) {
+            return Err(fail("Start the pinned program before capture"));
+        }
+        if session.batch.is_some() && !remaining.is_empty() {
+            return Err(fail("Batch commands must come from the pinned program"));
+        }
+        let target = session.target.clone().unwrap_or(Value::Null);
+        if target.is_null()
+            && ((session.program.is_none() && self.status != "waiting_for_action")
+                || session.production.is_some()
+                || !remaining.is_empty()
+                || serde_json::from_slice::<Value>(&files["configuration.json"])
+                    .map_err(|_| fail("Invalid configuration"))?["cartesian"]["site"]
+                    .as_str()
+                    .is_none())
+        {
+            return Err(fail("Expected idle Cartesian workcell or pinned instance"));
+        }
+        if !matches!(self.status.as_str(), "running" | "waiting_for_action")
+            || (self.held_grasp.is_some() && session.program.is_none())
+        {
+            return Err(fail("Only active or idle position workcells can be saved"));
+        }
+        let moves = Self::recorded_moves(session)?;
         let tick = self.live_tick()?;
         let cursor = Cursor {
             world_sha256,
             lineage: session.lineage.clone(),
-            profile: if target.is_null() {
+            program: session.program.as_ref().map(|p| p.snapshot()),
+            profile: if session.program.is_some() {
+                PROGRAM
+            } else if target.is_null() {
                 CARTESIAN
             } else if session.transfer.is_some() {
                 "interactive-transfer/1"
@@ -586,61 +622,22 @@ impl Execution {
             return Err(fail("Checkpoint requires a fresh matching workcell"));
         }
         cursor.check_tail(self)?;
-        let mut tick = 0;
-        let cartesian = cursor.profile == CARTESIAN;
-        for (index, m) in cursor.moves.iter().enumerate() {
-            if cartesian {
-                let start = m
-                    .request
-                    .expected_revision
-                    .checked_sub(index as u64)
-                    .filter(|t| *t <= cursor.tick)
-                    .ok_or_else(|| fail("Invalid idle interval"))?;
-                while tick < start {
-                    self.wait(self.timestep, engine)?;
-                    tick += 1;
-                }
-            }
-            let session = self.interactive.as_ref().unwrap();
-            if session.revision != m.request.expected_revision
-                || session.requests.contains_key(&m.request.request_id)
-                || self.status != "waiting_for_action"
+        let tick = if let Some(expected) = &cursor.program {
+            // Reissue only the pinned instructions, never archived commands,
+            // and rebuild the entire observation window even mid-grasp.
+            self.start_program()?;
+            self.advance_live(cursor.tick, engine)?;
+            let s = self.interactive.as_ref().unwrap();
+            if s.program.as_ref().unwrap().snapshot() != *expected
+                || Self::recorded_moves(s)? != cursor.moves
+                || (!self.is_running() && cursor.remainder != 0.)
             {
-                return Err(fail("Invalid checkpoint event order"));
+                return Err(fail("Program evidence or commands differ from replay"));
             }
-            if cartesian {
-                self.dispatch(m.request.clone())?;
-            } else {
-                let mut binding = session.agents.binding(&m.instance, &m.request.action_id)?;
-                if let Some(edge) = cursor.owner(index) {
-                    binding.target["run_id"] = json!(edge.run_id);
-                }
-                self.interactive.as_mut().unwrap().agents.active = Some(binding.clone());
-                self.dispatch_bound(m.request.clone(), Some(&binding))?;
-                self.interactive.as_mut().unwrap().agents.active = None;
-            }
-            while tick < cursor.tick && self.is_running() {
-                self.integrate_tick(engine)?;
-                tick += 1;
-            }
-            let session = self.interactive.as_ref().unwrap();
-            let receipt = &session.requests[&m.request.request_id].1;
-            if receipt["status"] != m.status
-                || receipt["time_s"] != m.time_s
-                || receipt["feedback"]["positions"] != json!(m.positions)
-            {
-                return Err(fail("Checkpoint receipt differs from measured execution"));
-            }
-        }
-        if cartesian {
-            if self.is_running() || self.held_grasp.is_some() {
-                return Err(fail("Expected idle Cartesian checkpoint"));
-            }
-            while tick < cursor.tick {
-                self.wait(self.timestep, engine)?;
-                tick += 1;
-            }
-        }
+            self.live_tick()?
+        } else {
+            self.replay_moves(cursor, engine)?
+        };
         if tick != cursor.tick
             || self.runtime_revision() != Some(cursor.revision)
             || self.controls != cursor.controls
@@ -702,6 +699,65 @@ impl Execution {
         }
         self.remainder = cursor.remainder;
         Ok(())
+    }
+
+    fn replay_moves(&mut self, cursor: &Cursor, engine: &mut impl Physics) -> Result<u64, Error> {
+        let mut tick = 0;
+        let cartesian = cursor.profile == CARTESIAN;
+        for (index, m) in cursor.moves.iter().enumerate() {
+            if cartesian {
+                let start = m
+                    .request
+                    .expected_revision
+                    .checked_sub(index as u64)
+                    .filter(|t| *t <= cursor.tick)
+                    .ok_or_else(|| fail("Invalid idle interval"))?;
+                while tick < start {
+                    self.wait(self.timestep, engine)?;
+                    tick += 1;
+                }
+            }
+            let session = self.interactive.as_ref().unwrap();
+            if session.revision != m.request.expected_revision
+                || session.requests.contains_key(&m.request.request_id)
+                || self.status != "waiting_for_action"
+            {
+                return Err(fail("Invalid checkpoint event order"));
+            }
+            if cartesian {
+                self.dispatch(m.request.clone())?;
+            } else {
+                let mut binding = session.agents.binding(&m.instance, &m.request.action_id)?;
+                if let Some(edge) = cursor.owner(index) {
+                    binding.target["run_id"] = json!(edge.run_id);
+                }
+                self.interactive.as_mut().unwrap().agents.active = Some(binding.clone());
+                self.dispatch_bound(m.request.clone(), Some(&binding))?;
+                self.interactive.as_mut().unwrap().agents.active = None;
+            }
+            while tick < cursor.tick && self.is_running() {
+                self.integrate_tick(engine)?;
+                tick += 1;
+            }
+            let session = self.interactive.as_ref().unwrap();
+            let receipt = &session.requests[&m.request.request_id].1;
+            if receipt["status"] != m.status
+                || receipt["time_s"] != m.time_s
+                || receipt["feedback"]["positions"] != json!(m.positions)
+            {
+                return Err(fail("Checkpoint receipt differs from measured execution"));
+            }
+        }
+        if cartesian {
+            if self.is_running() || self.held_grasp.is_some() {
+                return Err(fail("Expected idle Cartesian checkpoint"));
+            }
+            while tick < cursor.tick {
+                self.wait(self.timestep, engine)?;
+                tick += 1;
+            }
+        }
+        Ok(tick)
     }
 
     /// Count only integrated steps. Each accepted request also consumes a revision.

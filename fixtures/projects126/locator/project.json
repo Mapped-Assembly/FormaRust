@@ -1,0 +1,8 @@
+{
+  "schema_id": "forma.workcell-project/1",
+  "configuration_sha256": "8838f004c9f48fd5afd8a8a2ee487a9589815598699d4578e8c65994507a1faa",
+  "requires": [
+    "physics.interactive"
+  ],
+  "acceptance": "proof_load"
+}

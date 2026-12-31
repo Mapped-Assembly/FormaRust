@@ -1,8 +1,9 @@
-// Standalone live viewer. Geometry and every pose come from the MuJoCo worker.
+// Standalone live viewer. All poses, measurements and decisions come from the live worker.
 import { softwareSurface } from './workbench/software.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { openWorkerRuntime } from '../browser/index.js';
+import { chartFrame, chartModel, measurementReadout } from './measurements.js';
 import { ReplayClock } from './replay-clock.js';
 import { inspector } from './offline-inspector.js';
 
@@ -12,6 +13,7 @@ const url = bytes => URL.createObjectURL(new Blob([bytes], {type:'application/zi
 
 function geometry(g) {
   const [x,y,z] = g.size_mm;
+  if (g.type === 0) return new THREE.PlaneGeometry(2*x,2*y);
   if (g.type === 6) return new THREE.BoxGeometry(2*x,2*y,2*z);
   if (g.type === 5) return new THREE.CylinderGeometry(x,x,2*y,48).rotateX(Math.PI/2);
   if (g.type === 2) return new THREE.SphereGeometry(x,32,16);
@@ -22,6 +24,7 @@ function build(model) {
   const group = new THREE.Group();
   const shapes = new Map();
   group.byId = new Map();
+  group.chart = model.format==='forma.measurements';
   group.batches = new THREE.Group();
   for (const body of model.bodies) {
     if (group.byId.has(body.index)) throw Error('Duplicate body '+body.index);
@@ -80,6 +83,7 @@ function syncColors(group) {
 }
 
 function pose(group,frame) {
+  if(group.chart)frame=chartFrame(frame);
   // Validate the complete frame before changing the displayed pose.
   const seen = new Set();
   const nodes = frame.bodies.map(({index}) => {
@@ -96,12 +100,15 @@ function pose(group,frame) {
     const [a,c,d,e,f,g,h,j,k] = b.rotation;
     matrix.set(a,c,d,0,e,f,g,0,h,j,k,0,0,0,0,1);
     matrix.setPosition(...b.position_mm);
-    if (body.previous?.equals(matrix)) continue;
+    const height = b.scaleZ ?? 1;
+    body.userData.measurement = b.measurement;
+    if (body.previous?.equals(matrix) && body.scale.z === height) continue;
     changed = true;
     body.previous ??= new THREE.Matrix4();
     body.previous.copy(matrix);
     body.quaternion.setFromRotationMatrix(matrix);
     body.position.fromArray(b.position_mm);
+    body.scale.z = height;
     body.updateMatrix();
     for (const mesh of body.children) {
       const {batch,slot} = mesh;
@@ -203,7 +210,9 @@ function viewport() {
     const distance=compact?1.95/Math.min(1,camera.aspect,Math.max(.8,h/420)):1.58/Math.min(1,camera.aspect);
     if(compact)camera.setViewOffset(w,h,0,18,w,h);
     else camera.clearViewOffset();
-    camera.position.set(.53,-1.1,.85).normalize().multiplyScalar(size*distance).add(center);
+    if(group.chart)camera.position.set(.09,-1.1,.18);
+    else camera.position.set(.53,-1.1,.85);
+    camera.position.normalize().multiplyScalar(size*distance).add(center);
     camera.near=size/1000;
     camera.far=size*100;
     camera.updateProjectionMatrix();
@@ -309,6 +318,21 @@ globalThis.launchLiveWorld = async (manifest, worlds, embedded, notices) => {
   // never sends a message to that owner, including on handoff boundaries.
   let samples=[], runs=[], replay=false, playing=false, cancelled=false, agent=false;
   let shown=-1, clock, initial=0;
+  let lastSeries;
+  const series=document.createElement('div');
+  series.id='series';
+  el('transport').after(series);
+  function updateSeries(rows){
+    const key=JSON.stringify(rows);
+    if(lastSeries===key)return;
+    lastSeries=key;
+    series.replaceChildren(...(rows??[]).map(([label,value,status])=>{
+      const cell=document.createElement('div'), amount=document.createElement('b');
+      amount.textContent=value+(status?' · '+status:'');
+      cell.append(label,amount);
+      return cell;
+    }));
+  }
   const dispatches=stock=>stock?.history.events.filter(e=>e.action.kind==='dispatch').length||0;
   const count=()=>runs.filter(r=>r.dispatched).length;
   function describe(meta,state,run,recorded){
@@ -337,7 +361,9 @@ globalThis.launchLiveWorld = async (manifest, worlds, embedded, notices) => {
     }
     const lineage=state.lineage??meta.lineage??[];
     const runId=lineage.at(-1)?.run_id??target.run_id;
-    const assumptions=['MuJoCo '+meta.engine+' · '+dt*1000+' ms steps',
+    const reading=measurementReadout(state,meta);
+    if(reading)events.push(...reading.events);
+    const assumptions=reading?.assumptions??['MuJoCo '+meta.engine+' · '+dt*1000+' ms steps',
       state.inventory?.batch ? 'Stage '+(state.inventory.batch.stage+1)+' · '+state.inventory.batch.status :
       target.axis+' goal '+goal.request.parameters.position+' '+(meta.units[target.axis]==='degree'?'°':meta.units[target.axis])];
     if(transfer)assumptions.push('Destination ±'+transfer.tolerance_mm+' mm · minimum support '+transfer.minimum_support_n+' N');
@@ -347,7 +373,7 @@ globalThis.launchLiveWorld = async (manifest, worlds, embedded, notices) => {
       assumptions:assumptions.join('\n'),
       lineage:[target.scene_id+' · rev '+target.scene_revision,
         ...lineage.map(edge=>edge.parent_run_id+' → fork at tick '+edge.fork_tick),
-        'Run '+runId,'Export input '+meta.source_sha256].join('\n'),
+        runId?'Run '+runId:'Machine '+target.machine_id,'Export input '+meta.source_sha256].join('\n'),
     };
   }
   function clearLog(){
@@ -506,7 +532,8 @@ globalThis.launchLiveWorld = async (manifest, worlds, embedded, notices) => {
     if(lastSnapshot===snap.feedback)return;
     lastSnapshot=snap.feedback;
     const batch=snap.inventory?.batch;
-    const request=batch?snap.requests.at(-1):runs.length?snap.requests[0]:snap.requests.find(r=>r.request_id===world().goal.request.request_id);
+    const reading=measurementReadout(snap,world());
+    const request=reading?null:batch?snap.requests.at(-1):runs.length?snap.requests[0]:snap.requests.find(r=>r.request_id===world().goal.request.request_id);
     const end=request?.status;
     const fault=snap.error && !(end==='timed_out' && snap.feedback_valid && snap.status==='waiting_for_action');
     const running=snap.status==='running'&&!fault;
@@ -515,12 +542,12 @@ globalThis.launchLiveWorld = async (manifest, worlds, embedded, notices) => {
     view.panel.update(()=>describe(meta,snap,run?.index===selected?run:null,false));
     const axis=target.axis;
     text('tick',!agent&&runs.length?runs.at(-1).tick:snap.tick);
-    text('time',(runs.length?samples.at(-1)?.time??0:snap.feedback.time_s).toFixed(3)+' s');
-    text('axis',axis);
-    text('position',snap.feedback.positions[axis].toFixed(2)+(units[axis]==='degree'?'°':' '+units[axis]));
+    text('time',reading?.time??(runs.length?samples.at(-1)?.time??0:snap.feedback.time_s).toFixed(3)+' s');
+    text('axis',reading?.axis??axis);
+    text('position',reading?.value??snap.feedback.positions[axis].toFixed(2)+(units[axis]==='degree'?'°':' '+units[axis]));
     text('status',agent?'Agent':fault?'Fault':!running?'Stopped':snap.frozen?'Paused':'Running');
     const {owner,overruns,limitedMs}=snap.clock;
-    const pacing=owner==='agent'?'Agent steps':!running?'Stopped':snap.frozen?'Paused':'Real time';
+    const pacing=owner==='agent'?'Agent steps':!running?'Stopped':snap.frozen?'Paused':reading?.pacing??'Real time';
     text('clock',overruns ? pacing+' · Overload · '+Math.round(limitedMs)+' ms skipped' : pacing);
     el('clock').dataset.overload=String(overruns>0);
     text('resume',!running?'Finished':snap.frozen?'Resume':'Pause');
@@ -535,11 +562,16 @@ globalThis.launchLiveWorld = async (manifest, worlds, embedded, notices) => {
     if(runs.length){
       for(const id of ['save','load','step','resume','resolve'])el(id).disabled=true;
     }
-    text('metric',batch||transfer?'DISPATCHES':'MOVE');
-    text('outcome',batch?dispatches(snap.inventory):transfer?(runs.length?count():dispatches(inventory)):end);
+    text('metric',reading?'VERDICT':batch||transfer?'DISPATCHES':'MOVE');
+    text('outcome',reading?reading.outcome:batch?dispatches(snap.inventory):transfer?(runs.length?count():dispatches(inventory)):end);
     el('resolve').hidden=!!runs.length||!transfer||running||!!inventory?.transfer.decision;
     el('resolve').disabled=busy||!!fault;
     if(fault)text('notice',snap.error);
+    else if(reading){
+      text('progress',reading.progress);
+      updateSeries(reading.series);
+      if(!busy&&(!snap.frozen||!running||!el('notice').textContent))text('notice',reading.notice);
+    }
     else if(batch&&!running){
       const held=Object.keys(snap.inventory.reservations).length;
       text('notice','Batch '+batch.status+' · '+held+' reserved · '+dispatches(snap.inventory)+' dispatched');
@@ -554,27 +586,41 @@ globalThis.launchLiveWorld = async (manifest, worlds, embedded, notices) => {
     try {
       if (closed) throw Error('Viewer closed');
       const meta=manifest.worlds[index];
-      const receipt=policy?next.snapshot().requests[0]:next.snapshot().requests.find(r=>r.request_id===meta.goal.request.request_id);
-      if(receipt?.target?.instance_id!==meta.target.instance_id || receipt.action_id!==meta.goal.request.action_id ||
+      const state=next.snapshot();
+      const reading=measurementReadout(state,meta);
+      const identity=next.cartesian??state.target;
+      const receipt=!meta.goal?null:policy?state.requests[0]:state.requests.find(r=>r.request_id===meta.goal.request.request_id);
+      const matched=meta.goal?
+        receipt?.target?.instance_id===meta.target.instance_id && receipt?.action_id===meta.goal.request.action_id:
+        reading && identity?.scene_id===meta.target.scene_id && identity.scene_revision===meta.target.scene_revision &&
+          identity.world_sha256===meta.target.world_sha256;
+      if(!matched ||
         next.model.configuration_sha256!==meta.target.configuration_sha256 || next.engineVersion!==meta.engine)
         throw Error('Configuration mismatch. Reopen a save from this trial.');
       const stock=meta.transfer?JSON.parse(await next.liveInventory('"inspect"')).state:null;
       if(meta.transfer&&!stock)throw Error('Inventory is unavailable.');
-      const model=build(next.model);
-      view.install(model,next.frame(),meta.target.body);
+      const model=build(next.model.format==='forma.measurements'?chartModel(next.frame()):next.model);
+      view.install(model,next.frame(),reading?.focus??meta.target.body);
+      updateSeries(reading?.series);
       live?.dispose();
       live=next;
       previousStatus=null;
       selected=index;
       inventory=stock;
       if(!policy){initial=index;clearLog();el('trial').value=String(index);}
-      const name=meta.target.scene_id.replaceAll('-',' ').replace(/\b\w/g,s=>s.toUpperCase());
+      const name=reading?.title??meta.target.scene_id.replaceAll('-',' ').replace(/\b\w/g,s=>s.toUpperCase());
       document.title=name+' · FormaRust';
       text('title',name);
-      text('identity',meta.target.instance_id+'  /  REV '+meta.target.scene_revision+'  /  MuJoCo '+next.engineVersion);
+      const engine=reading?.engine??'MuJoCo '+next.engineVersion;
+      text('identity',(meta.target.instance_id??meta.target.machine_id)+'  /  REV '+meta.target.scene_revision+'  /  '+engine);
+      el('agent').hidden=el('replay').hidden=!meta.goal;
+      text('focus',reading?.focus?'Focus result':'Focus machine');
+      const scene=el('scene');
+      scene.setAttribute('aria-label',reading?.description??
+        'Live physics viewport. Drag to orbit, pinch to zoom or tap a body to inspect it.');
       text('notice',manifest.sequence&&!policy&&index===0&&next.snapshot().tick===0?
         'Run agent for the full visit. Resume moves one load.':
-        next.snapshot().status==='running'?'Paused at tick '+next.snapshot().tick+'. Resume or step to continue.':'Reopened · '+receipt.status);
+        next.snapshot().status==='running'?'Paused at tick '+next.snapshot().tick+'. Resume or step to continue.':'Reopened · '+(receipt?.status??state.status));
     } catch(e) {next.dispose();throw e;}
   }
   async function action(fn) {
@@ -586,6 +632,9 @@ globalThis.launchLiveWorld = async (manifest, worlds, embedded, notices) => {
     finally{busy=false;refresh();}
   }
   el('trial').hidden=worlds.length===1;
+  if(worlds.length===2 && manifest.worlds.every(w=>w.target.scenario)){
+    manifest.worlds.forEach((w,i)=>{el('trial').options[i].textContent=w.target.scenario;});
+  }
   el('trial').onchange=()=>action(async()=>{
     const i=Number(el('trial').value);
     await live.checkpoint('freeze');
@@ -627,7 +676,10 @@ globalThis.launchLiveWorld = async (manifest, worlds, embedded, notices) => {
     await reconcile();
   });
   el('fit').onclick=()=>view.fit();
-  el('focus').onclick=()=>view.fit(manifest.worlds[replay?runs[shown].index:selected].target.body);
+  el('focus').onclick=()=>{
+    const meta=manifest.worlds[replay?runs[shown].index:selected];
+    view.fit(measurementReadout(live.snapshot(),meta)?.focus??meta.target.body);
+  };
   el('info').onclick=async()=>{
     if(replay){
       const sample=samples[+el('seek').value];
@@ -641,7 +693,7 @@ globalThis.launchLiveWorld = async (manifest, worlds, embedded, notices) => {
     if(world().transfer&&s.frozen&&!busy)inventory=JSON.parse(await live.liveInventory('"inspect"')).state;
     text('data',JSON.stringify({trials:runs.map(({model,...r})=>r),
       staging:manifest.sequence?'Scripted between independent solves':null,tick:s.tick,clock:s.clock,
-      requests:s.requests,receipts:s.receipts,inventory:s.inventory??inventory,source:world(),runtime:manifest.runtime,
+      program:s.program,study:s.study,result:s.result,requests:s.requests,receipts:s.receipts,inventory:s.inventory??inventory,source:world(),runtime:manifest.runtime,
       capabilities:manifest.capabilities},null,2));
     el('details').showModal();
   };

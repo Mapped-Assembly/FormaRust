@@ -7,6 +7,7 @@ use forma_core::{
         instance::AgentCommand,
         live::{fork_checkpoint, read_inputs, Cursor},
     },
+    live_checkpoint::LiveCheckpoint,
 };
 use std::{
     fs,
@@ -144,9 +145,6 @@ fn execute(
         ),
         _ => return Err(USAGE.into()),
     };
-    if engine_version() != "4.1.0" {
-        return Err("Requires MuJoCo 4.1.0".into());
-    }
     let path = Path::new(input);
     let slot = op == "recover" || Slot::exists(path);
     let (files, cursor) = if !slot && path.is_dir() && goal.is_some() {
@@ -161,12 +159,28 @@ fn execute(
         if op == "fork" {
             bytes = fork_checkpoint(&bytes, &uuid::Uuid::new_v4().simple().to_string())?;
         }
-        let (files, cursor) = Cursor::read(&bytes)?;
-        (files, Some(cursor))
+        let (files, checkpoint) = LiveCheckpoint::read(&bytes, for_html)?;
+        match checkpoint {
+            LiveCheckpoint::Machine(cursor) => (files, Some(*cursor)),
+            LiveCheckpoint::Study(mut study) => {
+                if !matches!(op.as_str(), "inspect" | "resume") || benchmark_out.is_some() || slot {
+                    return Err("Use live inspect or live resume for this study".into());
+                }
+                study.advance(steps)?;
+                let bytes = study.save()?;
+                if let Some(out) = output {
+                    publish(Path::new(out), &bytes)?;
+                }
+                return Ok((study.snapshot(), bytes));
+            }
+        }
     };
+    if engine_version() != "4.1.0" {
+        return Err("Requires MuJoCo 4.1.0".into());
+    }
     let (mut run, mut engine, config, mut observation) = restore(&files, cursor.as_ref())?;
     if for_html {
-        super::live_html::visible_geoms(&engine)?;
+        super::live_html::visible_geoms(&engine, config.get("live_program").is_some())?;
     }
     let mut remaining = Vec::new();
     if let Some(cursor) = cursor {
@@ -266,6 +280,9 @@ fn execute(
     }
     let snapshot = run.snapshot();
     let mut result = json!({"factory":snapshot["factory"],"remaining":cursor.remaining(),"tick":cursor.tick(),"revision":run.runtime_revision(),"status":run.status(),"positions":snapshot["feedback"]["positions"],"receipts":snapshot["receipts"]});
+    if let Some(program) = snapshot.get("program") {
+        result["program"] = program.clone();
+    }
     if let Some(id) = snapshot["target"].get("run_id") {
         result["run_id"] = id.clone();
     }

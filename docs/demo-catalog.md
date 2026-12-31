@@ -9,14 +9,17 @@
 | `installed-yard`, `installed-rotary` | Two data-only inputs for the [same installed command](workcell-projects.md). Compare fresh solver runs with and without Three.js. | P1 defines the shared path. |
 | `installed-transfer-line` | Ten free cartons in one continuous MuJoCo run. Each carton must settle on its own bed after the pusher releases it. Dispatch ends at the dock. | P2 checks a clear run, a successful lift, a jammed lift and a missed push. |
 | `installed-shipping-yard` | Four pallets arrive at the receiving dock. Four others must stay supported on a truck as it travels seven metres. All eight start in the same world. | P2 checks the full visit, a blocked first receipt and an interrupted departure. |
+| `installed-locator` | A fixed gantry program places and releases the stops in MuJoCo. A spring pulls a preloaded spacer against the fixture. | P3 checks alignment under load with both stops seated and with the right socket empty. |
+| `installed-moisture` | EcoIR compares daily water storage in uncovered and covered beds over seven days. The weather, material parameters and 20 L gain threshold are illustrative. | P3 checks conservation and the gain or loss in each of five synthetic scenarios. |
 | Textile mill and packaging | The virtual mill schedules work. Its ledger tracks packaging and trim. The Studio variant observes two XY moves. | P3 still needs evidence of material changes, wrapping and physical transport. |
-| Locator and moisture | [Installed references](installed-evidence.md) cover a fixture under load and a paired water balance. | P3 preserves each model's own acceptance criteria. |
 
 ## Historical comparisons
 
 The [#123 mixed transfer](physical-baseline.md) remains a regression. Its six paired trials include 27 virtual bypasses and 29 virtual dispatches. `mixed-transfer-123` runs the experiment and `transfer-123-archive` audits the saved records. In `transfer-line-124`, the ten transfers have physical evidence and the subsequent truck dispatch is virtual.
 
 The retired `shipping-yard-visit` staged eight independent handoffs. Each used its own clock and journal. The installed yard keeps the same loads, truck and reservations through unloading, reloading and departure. A blocked departure preserves the four inbound receipts and all four outbound reservations.
+
+The [#124 reference recording](installed-evidence.md) remains available as `installed-comparison`. It replays prior measurements. For fresh results, run `installed-locator` or `installed-moisture`. Keep the earlier assembly, proof and moisture reference checks for comparison.
 
 Three requested sources lack a reproducible project in this tree. The historical DS–01 yard has a [description](https://github.com/Mapped-Assembly/FormaRust/issues/118). The microquad was an alternative to the locator in [#124](https://github.com/Mapped-Assembly/FormaRust/issues/124). The [lab workbench](../fixtures/README.md) supplies furniture geometry only. A process-level lab example still needs its own inputs. For missing and retired projects, `sources` points to the context for the gap and `command` is `unavailable`. Recover the project and pin its inputs before treating it as runnable.
 
@@ -45,4 +48,4 @@ python -m unittest discover -s scripts/catalog
 
 The check validates row structure, source paths, command references and explicit historical classifications. It discovers HTML pages, Rust examples, HTML verification scripts, factory definitions, workcell packages and study manifests. A new marker needs an entry in `sources`. Review bespoke generators without these markers manually. Add a discovery rule for a new project format.
 
-The checker requires each installed row to name its own model, package, project and shared command. It never executes CSV commands. The [execution workflow](../.github/workflows/execution.yml) compares native, renderer-free WASM and Three.js outcomes for all four installed examples. Its `renderer-independence` artifact includes the inputs, final observations, receipts, reservations and returned saves. See [workcell projects](workcell-projects.md) for the reproduction steps. Catalog-wide runtime enforcement remains work under P5.
+The checker requires each installed row to name its own inputs, evidence type and shared command. It never executes CSV commands. The [execution workflow](../.github/workflows/execution.yml) compares native, renderer-free WASM and Three.js outcomes for all six installed examples. Its `renderer-independence` artifact includes the inputs, results and returned saves. See [workcell projects](workcell-projects.md) for the reproduction steps. Catalog-wide runtime enforcement remains work under P5.

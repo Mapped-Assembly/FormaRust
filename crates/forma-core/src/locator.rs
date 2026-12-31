@@ -4,6 +4,7 @@
 pub mod forming;
 mod load;
 use crate::observation::Observation;
+pub(crate) use load::calibration;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -15,7 +16,7 @@ const GRIP_N: f64 = 0.01;
 const LIFT_M: f64 = 0.035;
 type Check<T> = Result<T, &'static str>;
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 struct Acceptance {
     max_center_error_m: f64,
     max_angle_deg: f64,
@@ -26,7 +27,7 @@ struct Acceptance {
     min_withdrawal_m: f64,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 struct Joint {
     sockets_x_m: BTreeMap<String, f64>,
     jaw_size_m: [f64; 3],
@@ -37,12 +38,12 @@ struct Joint {
     key_mass_kg: f64,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 struct Base {
     size_m: [f64; 3],
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 struct Order {
     id: String,
     base: Base,
@@ -121,13 +122,14 @@ fn pads(obs: &Observation, id: &str) -> Check<[f64; 2]> {
         .ok_or("Missing gripper evidence")
 }
 
-#[derive(PartialEq)]
+#[derive(Clone, PartialEq)]
 enum Step {
     Wait,
     Pull,
     Other,
 }
 
+#[derive(Clone)]
 struct Segment {
     step: Step,
     frames: Vec<Observation>,
@@ -135,6 +137,7 @@ struct Segment {
 
 /// Bounded observer for one continuous solver session. Only the last three actions
 /// and peak bilateral lifts survive. Neither motion nor a lease can be issued here.
+#[derive(Clone)]
 pub struct Trial {
     order: Order,
     load: load::Load,
@@ -289,6 +292,11 @@ impl Trial {
         };
         self.tail.push_back(Segment { step, frames });
         Ok(())
+    }
+
+    /// Lateral acceptance bound pinned to the same protocol as the verdict.
+    pub(crate) fn max_x_error_m(&self) -> f64 {
+        self.load.max_x_error_m
     }
 
     /// Classify both arms identically at the current native revision. An invalid
