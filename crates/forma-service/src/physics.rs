@@ -196,7 +196,9 @@ impl Engine {
                 || config.get("transfer_contacts").is_some()
                 || config.get("live_process").is_some(),
             config.get("live_program").is_some(),
-            config.get("live_assembly").is_some() || config.get("live_assay").is_some(),
+            ["live_assembly", "live_assay", "live_routing"]
+                .iter()
+                .any(|k| config.get(k).is_some()),
         );
         engine.bindings = physics::bind(config, &metadata)?;
         if let Some(process) = config.get("live_process") {
@@ -304,6 +306,7 @@ impl Engine {
                 field!(jnt_stiffness, nj);
                 field!(jnt_stiffnesspoly, nj * 2);
                 field!(body_gravcomp, m.nbody as usize);
+                field!(body_mass, m.nbody as usize);
                 field!(dof_frictionloss, m.nv as usize);
             }
             if gantry {

@@ -115,6 +115,101 @@ def reject_dispatch(service: Path, mid: Path, after: Path, dispatch: Json) -> No
     assert after.read_bytes() == mid.read_bytes()
 
 
+def check_routing_replay(service: Path, projects: Path, work: Path) -> list[str]:
+    """Reject unsupported mechanisms, unauthorized consumption and forged physical evidence."""
+    rejected = []
+    for name, change in (
+        ("warehouse", "goal"), ("warehouse", "weld"), ("warehouse", "quantity"),
+        ("warehouse", "dock"), ("warehouse", "dwell"), ("contention", "mass"),
+        ("contention", "guide"),
+        ("contention", "competitors"), ("contention", "tool"),
+    ):
+        cell = inputs(projects / f"{name}-clear" / name)
+        plan = cell["configuration.json"]["live_routing"]
+        diagnostic = "Invalid routing geometry"
+        if change == "goal":
+            cell["project.json"]["position"]["axis-reach"] += 1
+            diagnostic = "Position differs from pinned routing goal"
+        elif change == "quantity":
+            plan["transport"]["loads"][0]["quantity"] += 1
+        elif change == "dock":
+            plan["transport"]["loads"][1]["dock"] = plan["transport"]["loads"][0]["dock"]
+        elif change == "dwell":
+            plan["dwell_s"] = 1e22
+            diagnostic = "Invalid routing plan"
+        elif change == "competitors":
+            plan["separation"]["competitors"].pop()
+            diagnostic = "Invalid routing plan"
+        elif change == "tool":
+            plan["separation"]["sections"][1]["drives"][0]["axis"] = "axis-east-plate"
+        else:
+            model = ET.fromstring(cell["model.xml"])
+            if change == "weld":
+                ET.SubElement(ET.SubElement(model, "equality"), "weld", body1="pallet-express", body2="fork")
+            elif change == "mass":
+                (body,) = model.findall(".//body[@name='steel-plate']/inertial")
+                body.set("mass", "0.0007")
+            else:
+                (guide,) = model.findall(".//joint[@name='feed-plate']")
+                guide.set("axis", "0 1 0")
+            cell["model.xml"] = ET.tostring(model, encoding="unicode") + "\n"
+        reject_project(service, work, cell, diagnostic)
+        rejected.append(f"{name}_invalid_{change}")
+
+    for name in ("warehouse", "contention"):
+        jam = projects / f"{name}-recovered/jam/native/start.forma.zip"
+        mid = cursor(jam)
+        stock = mid["inventory"]["routing"]["stock"]
+        ((reservation, claim),) = stock["reservations"].items()
+        if name == "warehouse":
+            action = {"kind": "dispatch", "reservation": reservation,
+                      "shipment": "premature", "destination": "order/express"}
+        else:
+            action = {"kind": "commit", "reservation": reservation,
+                      "used": {**claim["amount"], "quantity": 600},
+                      "product": "plate", "remainder": "offcut"}
+        reject_dispatch(service, jam, work / f"{name}-after.zip", {
+            "owner": claim["owner"], "operation": "early", "expected_revision": stock["revision"],
+            "tick": mid["tick"], "action": action,
+        })
+        rejected.append(f"{name}_early_{action['kind']}")
+
+    for name, variant, change in (
+        ("warehouse", "blocked", "obstruction"), ("warehouse", "blocked", "reservation"),
+        ("warehouse", "missed-pickup", "support"), ("warehouse", "clear", "shipment"),
+        ("contention", "missing-clamp", "clamp"), ("contention", "reversed", "owner"),
+        ("contention", "blocked", "conflict"), ("contention", "clear", "balance"),
+    ):
+        source = projects / f"{name}-{variant}/native/final.forma.zip"
+        record = cursor(source)
+        route = record["inventory"]["routing"]
+        stock = route["stock"]
+        row = route["trace"][-1]
+        if change == "obstruction":
+            row["obstruction_n"] = 0
+        elif change == "reservation":
+            stock["reservations"].clear()
+        elif change == "support":
+            row["loads"][0]["driver_n"] = 0.35
+        elif change == "shipment":
+            stock["history"]["events"][-1]["action"]["destination"] = "order/express"
+        elif change == "clamp":
+            row["clamp_n"] = 1
+        elif change == "owner":
+            stock["receipts"][0]["command"]["owner"] = "east"
+        elif change == "conflict":
+            route["conflicts"].clear()
+        else:
+            stock["lots"]["plate"]["quantity"] += 1
+            stock["lots"]["ring"]["quantity"] -= 1
+        reject_record(
+            service, source, work, encode(record),
+            "Routing evidence or command history differs from replay",
+        )
+        rejected.append(f"{name}_forged_{change}")
+    return rejected
+
+
 def check_lab_replay(service: Path, projects: Path, work: Path) -> list[str]:
     """Reject unphysical metering, invalid assay settings and forged decisions."""
     rejected = []

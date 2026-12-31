@@ -1,0 +1,20 @@
+{
+  "schema_id": "forma.workcell-project/1",
+  "configuration_sha256": "413ac585bffb6e37cb662d83b774722795c151abcf45ed0a0e3cef91ac388b8a",
+  "instance": "warehouse",
+  "position": {
+    "axis-shuttle": 0,
+    "axis-reach": 0,
+    "axis-fork": 0,
+    "axis-feed-express": 0,
+    "axis-feed-north": 0,
+    "axis-feed-west": 0,
+    "axis-gate": 0
+  },
+  "unit": "mm",
+  "requires": [
+    "physics.interactive",
+    "inventory"
+  ],
+  "acceptance": "verified_routing"
+}

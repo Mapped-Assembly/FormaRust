@@ -1,0 +1,139 @@
+{
+  "actions": [
+    {
+      "action_id": "run-warehouse",
+      "completion": {
+        "conditions": [],
+        "dwell_s": 0.116,
+        "positions": true,
+        "source": "simulated",
+        "timeout_s": 1.16,
+        "tolerance": 0.14
+      },
+      "handler": "move",
+      "parameter_axes": {
+        "axis-shuttle": "axis-shuttle",
+        "axis-reach": "axis-reach",
+        "axis-fork": "axis-fork",
+        "axis-feed-express": "axis-feed-express",
+        "axis-feed-north": "axis-feed-north",
+        "axis-feed-west": "axis-feed-west",
+        "axis-gate": "axis-gate"
+      },
+      "parameters": {
+        "axis-shuttle": {
+          "minimum": 0,
+          "maximum": 265
+        },
+        "axis-reach": {
+          "minimum": 0,
+          "maximum": 300
+        },
+        "axis-fork": {
+          "minimum": 0,
+          "maximum": 23
+        },
+        "axis-feed-express": {
+          "minimum": 0,
+          "maximum": 85
+        },
+        "axis-feed-north": {
+          "minimum": 0,
+          "maximum": 85
+        },
+        "axis-feed-west": {
+          "minimum": 0,
+          "maximum": 85
+        },
+        "axis-gate": {
+          "minimum": 0,
+          "maximum": 45
+        }
+      },
+      "rates": {
+        "axis-shuttle": 540,
+        "axis-reach": 320,
+        "axis-fork": 64,
+        "axis-feed-express": 260,
+        "axis-feed-north": 260,
+        "axis-feed-west": 260,
+        "axis-gate": 170
+      },
+      "targets": {},
+      "tool_parameters": []
+    }
+  ],
+  "adapter": {
+    "configuration_sha256": "413ac585bffb6e37cb662d83b774722795c151abcf45ed0a0e3cef91ac388b8a"
+  },
+  "definition": {
+    "machine_id": "pallet-handler",
+    "axes": [
+      {
+        "axis_id": "axis-shuttle",
+        "label": "Index lane",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 265,
+        "neutral": 0,
+        "max_rate": 540
+      },
+      {
+        "axis_id": "axis-reach",
+        "label": "Extend reach",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 300,
+        "neutral": 0,
+        "max_rate": 320
+      },
+      {
+        "axis_id": "axis-fork",
+        "label": "Lift forks",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 23,
+        "neutral": 0,
+        "max_rate": 64
+      },
+      {
+        "axis_id": "axis-feed-express",
+        "label": "Receive express",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 85,
+        "neutral": 0,
+        "max_rate": 260
+      },
+      {
+        "axis_id": "axis-feed-north",
+        "label": "Receive north",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 85,
+        "neutral": 0,
+        "max_rate": 260
+      },
+      {
+        "axis_id": "axis-feed-west",
+        "label": "Receive west",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 85,
+        "neutral": 0,
+        "max_rate": 260
+      },
+      {
+        "axis_id": "axis-gate",
+        "label": "Clear barrier",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 45,
+        "neutral": 0,
+        "max_rate": 170
+      }
+    ]
+  },
+  "format": "forma.machine-package",
+  "version": 1
+}

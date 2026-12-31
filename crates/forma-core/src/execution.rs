@@ -11,6 +11,7 @@ mod live_credentials;
 mod motion;
 mod process;
 mod program;
+mod routing;
 pub(crate) mod sequence;
 mod stock;
 pub mod stream;

@@ -48,6 +48,8 @@ BASELINE = {
     "mill-xy": "mixed",
     "microquad-assembly": "retired",
     "lab-process": "retired",
+    "warehouse": "ledger",
+    "inventory-contention": "ledger",
     "lab-workbench": "design",
     "moisture-retention": "study",
     "locator-assembly": "physics",
@@ -67,6 +69,8 @@ INSTALLED = {
     "installed-mill": ("#126 P3", "physics"),
     "installed-microquad": ("#126 P3", "physics"),
     "installed-lab": ("#126 P3", "physics"),
+    "installed-warehouse": ("#126 P3", "physics"),
+    "installed-contention": ("#126 P3", "physics"),
 }
 PROJECT_INPUTS = {
     "physics": (
