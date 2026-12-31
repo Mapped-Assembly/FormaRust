@@ -31,6 +31,31 @@ export function chartFrame({scenarios,medium}) {
 // both headless evidence and the stop/acceptance decision shown on screen.
 export function measurementReadout(state, meta) {
   const {study,program} = state;
+  const assembly=state.inventory?.assembly;
+  if (assembly) {
+    const {measurements:m,phase,stage,stage_count,status,trace,joints,seats,verified,held}=assembly;
+    const proof=trace.find(t=>t.phase==='proof');
+    const load=proof??m;
+    const lift=load.lift_mm.toFixed(2).replace(/^-0\.00$/,'0.00');
+    const retained=joints.filter(j=>j.retained).length;
+    const seated=seats.filter(s=>s.seated).length;
+    const name=meta.target.scene_id.replaceAll('-',' ').replace(/\b\w/g,s=>s.toUpperCase());
+    const notice=verified?'Verified · '+verified+' parts · '+assembly.product:
+      status==='blocked'?'Blocked · '+phase+' · '+trace.at(-1).cause+' · '+held+' held':
+      (stage+1)+' / '+stage_count+' · '+phase+' · '+retained+' latched';
+    return {
+      title:name+' assembly',axis:'SEATED',value:seated+' / '+seats.length,
+      outcome:status,notice,
+      progress:lift+' mm lift · '+load.load_n.toFixed(3)+' N load',
+      events:[...trace.map(t=>'Tick '+t.tick+' · '+t.phase+' · '+(t.verified?'verified':t.cause)),
+        ...joints.map(j=>j.part+' · '+j.error_mm.toFixed(2)+' mm error · '+j.latch_n.toFixed(4)+' N latch'),
+        ...seats.map(s=>s.part+' · '+s.support_n.toFixed(4)+' N on '+s.support),
+        m.proof_ticks+' proof samples · '+m.minimum_load_n.toFixed(3)+' N minimum load'],
+      assumptions:['MuJoCo '+meta.engine+' · '+meta.timestep_s*1000+' ms steps',
+        'Guided parts · Spring latches · Vertical proof load',
+        'Force and lift readings hold the proof result during return.'],
+    };
+  }
   const process=state.inventory?.process;
   if (process) {
     const {ledger:l,measurements:m,phase,stage,stage_count,status,retry,trace}=process;

@@ -46,7 +46,7 @@ BASELINE = {
     "textile-mill": "ledger",
     "mill-packaging": "ledger",
     "mill-xy": "mixed",
-    "microquad-assembly": "missing",
+    "microquad-assembly": "retired",
     "lab-process": "missing",
     "lab-workbench": "design",
     "moisture-retention": "study",
@@ -65,6 +65,7 @@ INSTALLED = {
     "installed-locator": ("#126 P3", "physics"),
     "installed-moisture": ("#126 P3", "study"),
     "installed-mill": ("#126 P3", "physics"),
+    "installed-microquad": ("#126 P3", "physics"),
 }
 PROJECT_INPUTS = {
     "physics": (

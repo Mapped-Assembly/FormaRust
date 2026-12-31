@@ -1,0 +1,25 @@
+{
+  "schema_id": "forma.workcell-project/1",
+  "configuration_sha256": "5fe4e1dfe86bd5e856c16ebb0e53e50f91483950d548a53c191ed50444b026d7",
+  "instance": "microquad",
+  "position": {
+    "axis-drive-1": 0,
+    "axis-drive-2": 0,
+    "axis-drive-3": 0,
+    "axis-drive-4": 0,
+    "axis-unlock": 0,
+    "axis-lift": 0,
+    "axis-gate-header": 0,
+    "axis-gate-motor": 0,
+    "axis-gate-pad": 0,
+    "axis-gate-battery": 0,
+    "axis-gate-deck": 0,
+    "axis-gate-prop": 0
+  },
+  "unit": "mm",
+  "requires": [
+    "physics.interactive",
+    "inventory"
+  ],
+  "acceptance": "verified_assembly"
+}

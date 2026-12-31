@@ -88,6 +88,7 @@ class InventoryTests(unittest.TestCase):
             ("installed-locator", "study"),
             ("installed-moisture", "physics"),
             ("installed-mill", "ledger"),
+            ("installed-microquad", "replay"),
         ):
             row = self.rows[name]
             sources = row[2].split()
@@ -149,7 +150,7 @@ class InventoryTests(unittest.TestCase):
 
     def test_unavailable(self) -> None:
         """A retired or missing demo cannot use the installed yard as a substitute."""
-        for name in ("microquad-assembly", "shipping-yard-visit"):
+        for name in ("lab-process", "microquad-assembly", "shipping-yard-visit"):
             with self.subTest(name=name), self.assertRaisesRegex(
                 ValueError, "unavailable"
             ):

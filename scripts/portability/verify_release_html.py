@@ -42,7 +42,7 @@ def check_package(bundle: Path, service: Path) -> Json:
 
     assert sha(checked(service)) == runtime["native_sha256"]
     assert runtime["native_mujoco"] == runtime["wasm_mujoco_package"] == "4.1.0"
-    for project in ("yard", "rotary", "transfer-line", "shipping-yard", "locator", "mill"):
+    for project in ("yard", "rotary", "transfer-line", "shipping-yard", "locator", "mill", "microquad"):
         for name in (
             "project.json",
             "machine-package.json",
@@ -175,12 +175,16 @@ def exercise(bundle: Path, service: Path, output: Path, report: Json) -> None:
             "locator-clear", "locator-missing", "moisture-paired", "moisture-rain-exclusion",
             "mill-clear", "mill-recovered", "mill-blocked", "mill-narrow",
             "mill-missed-film", "mill-missed-pack", "mill-slip", "mill-wrong-stop",
+            "microquad-clear", "microquad-missed-drive", "microquad-misaligned",
+            "microquad-missing-pin", "microquad-low-shoe",
         } <= set(report["projects"]["cases"])
         for case, evidence in report["projects"]["cases"].items():
             folder = output / "projects" / case
             audit_html(folder / "native/world.html", report["kits"]["live-kit"])
             if "retry_fork" in evidence:
                 audit_html(folder / "retry/retry.html", report["kits"]["live-kit"])
+            if "proof_resume" in evidence:
+                audit_html(folder / "proof/native/world.html", report["kits"]["live-kit"])
         for name in ("yard", "rotary", "rotary-blocked"):
             with TemporaryDirectory() as tmp:
                 report[name] = qualify(browser, kit, output, name, Path(tmp))
@@ -217,12 +221,13 @@ def exercise(bundle: Path, service: Path, output: Path, report: Json) -> None:
 
 def windows_trials(bundle: Path, service: Path, output: Path) -> Json:
     """Run the installed CLI and export the P3 projects without browser tools."""
+    from microquad_evidence import microquad_evidence
     from mill_evidence import mill_evidence
     from trial_evidence import locator_evidence, moisture_evidence
 
     evidence = {}
     kit = bundle / "runtime/live-kit"
-    for name in ("locator", "moisture", "mill"):
+    for name in ("locator", "moisture", "mill", "microquad"):
         project = bundle / "fixtures/projects126" / name
         folder = output / name
         reply = subprocess.check_output(
@@ -238,7 +243,9 @@ def windows_trials(bundle: Path, service: Path, output: Path) -> Json:
             assert sha(checkpoint.read_bytes()) == result[f"{phase}_sha256"]
             with ZipFile(checkpoint) as archive:
                 runs[phase] = json.loads(archive.read("run.json"))
-        if name == "mill":
+        if name == "microquad":
+            evidence[name] = microquad_evidence(project, "clear", runs["start"], runs["final"], result)
+        elif name == "mill":
             evidence[name] = mill_evidence(project, "clear", runs["start"], runs["final"], result)
         elif name == "locator":
             evidence[name] = locator_evidence(result["program"], missing=False)

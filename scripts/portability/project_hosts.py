@@ -35,7 +35,9 @@ def _blank_host(html: Path, seed: Path, destination: Path, start_tick: int) -> d
         assert world["goal"] is None
     else:
         assert world["goal"]["status"] == "accepted"
-    if world["profile"] in {"interactive-program/1", "eco-retention/1", "interactive-process/1"}:
+    if world["profile"] in {
+        "interactive-program/1", "eco-retention/1", "interactive-process/1", "interactive-assembly/1"
+    }:
         assert not world["agent_eligible"]
         assert manifest["modes"] == {"live": 1, "agent": 0, "recorded_replay": 0}
     pins = {
@@ -110,8 +112,25 @@ def _trial_display(page: Page, final: dict[str, Any]) -> None:
 
 
 def _inventory_display(page: Page, stock: dict[str, Any]) -> None:
-    """Compare visible process and batch outcomes to the worker's terminal ledger."""
-    if "process" in stock:
+    """Compare visible project outcomes to the worker's terminal ledger."""
+    if "assembly" in stock:
+        assembly = stock["assembly"]
+        trace = assembly["trace"]
+        proof = next((row for row in trace if row["phase"] == "proof"), assembly["measurements"])
+        lift = round(proof["lift_mm"], 2) or 0.0
+        seated = sum(seat["seated"] for seat in assembly["seats"])
+        expect(page.locator("#agent")).to_be_hidden()
+        expect(page.locator("#replay")).to_be_hidden()
+        expect(page.locator("#outcome")).to_have_text(assembly["status"])
+        expect(page.locator("#position")).to_have_text(f"{seated} / {len(assembly['seats'])}")
+        expect(page.locator("#progress")).to_have_text(
+            f"{lift:.2f} mm lift · {proof['load_n']:.3f} N load"
+        )
+        expect(page.locator("#notice")).to_have_text(
+            f"Verified · {assembly['verified']} parts · {assembly['product']}"
+            if assembly["verified"] else f"Blocked · {trace[-1]['phase']} · {trace[-1]['cause']} · {assembly['held']} held"
+        )
+    elif "process" in stock:
         process = stock["process"]
         ledger = process["ledger"]
         expect(page.locator("#agent")).to_be_hidden()
@@ -218,6 +237,7 @@ def compare_hosts(
         "receipts": three["final"]["receipts"],
         "inventory": three["final"].get("inventory"),
         "trial": three["final"].get("trial"),
+        **({"initial_feedback": three["initial"]["feedback"]} if start_tick else {}),
         "final_feedback": three["final"]["feedback"],
         "external_requests": [],
         "exact_commands": True,

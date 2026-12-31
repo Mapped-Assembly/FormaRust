@@ -1,4 +1,5 @@
 //! Single-owner machine execution. Physics bindings only exchange controls and observations.
+mod assembly;
 mod batch;
 mod checkpoint;
 mod cycle;
@@ -9,6 +10,7 @@ mod live_credentials;
 mod motion;
 mod process;
 mod program;
+mod sequence;
 mod stock;
 pub mod stream;
 mod transfer;
@@ -441,7 +443,7 @@ pub struct Execution {
 struct Interactive {
     program: Option<Box<program::Program>>,
     batch: Option<batch::Batch>,
-    process: Option<Box<process::Process>>,
+    sequence: Option<sequence::Sequence>,
     transfer: Option<transfer::Transfer>,
     inventory: Option<crate::factory::inventory::Live>,
     stock: Option<stock::Stock>,
@@ -652,7 +654,7 @@ impl Execution {
         allowed_axes: std::collections::BTreeSet<String>,
         allowed_actions: std::collections::BTreeSet<String>,
     ) -> Result<Self, Error> {
-        if config.get("live_process").is_some() {
+        if config.get("live_process").is_some() || config.get("live_assembly").is_some() {
             return Err(fail("Process requires scoped observation"));
         }
         if config.get("live_program").is_some() {
@@ -661,7 +663,7 @@ impl Execution {
         let session = Interactive {
             program: None,
             batch: None,
-            process: None,
+            sequence: None,
             transfer: None,
             inventory: None,
             stock: None,
@@ -1087,7 +1089,7 @@ impl Execution {
             interactive: Some(Interactive {
                 program: None,
                 batch: session.batch.clone(),
-                process: session.process.clone(),
+                sequence: session.sequence.clone(),
                 transfer: session.transfer.clone(),
                 inventory: session.inventory.clone(),
                 stock: session.stock.clone(),
@@ -1336,8 +1338,8 @@ impl Execution {
         if let Some(batch) = &session.batch {
             batch.authorize(agent, &request)?;
         }
-        if let Some(process) = &session.process {
-            process.authorize(agent, &request)?;
+        if let Some(sequence) = &session.sequence {
+            sequence.authorize(agent, &request)?;
         }
         if let Some(transfer) = &session.transfer {
             transfer.authorize(agent.and_then(|b| b.target["instance_id"].as_str()))?;
@@ -1800,7 +1802,7 @@ impl Execution {
             && self
                 .interactive
                 .as_ref()
-                .is_some_and(|s| s.batch.is_some() || s.process.is_some())
+                .is_some_and(|s| s.batch.is_some() || s.sequence.is_some())
         {
             let remainder = self.remainder;
             self.continue_sequence()?;
@@ -1827,8 +1829,8 @@ impl Execution {
                             boundary,
                         )?;
                     }
-                    if let Some(process) = &mut s.process {
-                        process.sample(&self.feedback, tick, boundary)?;
+                    if let Some(sequence) = &mut s.sequence {
+                        sequence.sample(&self.feedback, tick, boundary)?;
                     }
                 }
             }
@@ -2494,7 +2496,7 @@ impl Execution {
             || self
                 .interactive
                 .as_ref()
-                .is_some_and(|s| s.program.is_some() || s.process.is_some())
+                .is_some_and(|s| s.program.is_some() || s.sequence.is_some())
             || !seconds.is_finite()
             || seconds <= 0.0
             || seconds > 2.0
@@ -2661,7 +2663,7 @@ impl Execution {
                     report["receipts"][i]["run_id"] = r["target"]["run_id"].clone();
                 }
             }
-            if session.batch.is_some() || session.process.is_some() {
+            if session.batch.is_some() || session.sequence.is_some() {
                 requests.sort_by_key(|(r, _)| r.expected_revision);
                 report["inventory"] = json!(session.inventory_snapshot());
             }

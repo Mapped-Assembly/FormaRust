@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -15,10 +16,12 @@ from xml.etree import ElementTree as ET
 
 from instance_motion import Json, write_package
 from live_checkpoint import cursor
+from microquad_evidence import mechanics, microquad_evidence
 from mill_evidence import mill_evidence
 from playwright.sync_api import Browser, sync_playwright
 from project_hosts import compare_hosts
 from project_rejections import (
+    check_microquad_replay,
     check_mill_replay,
     check_rejections,
     check_trial_replay,
@@ -31,6 +34,12 @@ from trial_evidence import locator_evidence, moisture_evidence
 OBSTACLE = (".//body[@name='barrier2']", "pos", ".085 .12 .021")
 GATE = (".//body[@name='gate']", "pos", ".91 0 .02")
 INTERVENTIONS = {
+    "microquad": {
+        "missed-drive": [(".//body[@name='drive-2']", "pos", ".097 .0325 .018")],
+        "misaligned": [(".//body[@name='header-r']", "pos", ".014 0 .03")],
+        "missing-pin": [(".//geom[@name='bolt-3']", "conaffinity", "0")],
+        "low-shoe": [(".//geom[@name='shoe-4']", "pos", "-.0325 -.0325 -.01")],
+    },
     "yard": {"blocked": [(".//geom[@name='stop']", "pos", ".098 0 .04")]},
     "rotary": {
         "blocked": [(".//body[@name='rotary-stop']", "pos", "-.15 0.081 0")]
@@ -295,18 +304,18 @@ def fork_recovery(browser: Browser, service: Path, kit: Path, case: Path) -> Jso
 
 
 def compare_checkpoints(
-    browser: Browser, service: Path, out: Path, result: Json, end: Json
+    browser: Browser, service: Path, out: Path, result: Json, end: Json, *, start_tick: int = 0
 ) -> Json:
     """Require both browser hosts to return the exact native save and reopen it."""
     initial = out / "native/start.forma.zip"
     final = out / "native/final.forma.zip"
     transfer = result["acceptance"] == "confirmed_transfer"
-    automatic = result["acceptance"] in {"confirmed_batch", "measured_process"}
+    automatic = result["acceptance"] in {"confirmed_batch", "measured_process", "verified_assembly"}
     study = result["acceptance"] == "retention_gain"
     worker = out / "wasm"
     worker.mkdir()
     checks = compare_hosts(
-        browser, out / "native/world.html", initial, worker, transfer
+        browser, out / "native/world.html", initial, worker, transfer, start_tick=start_tick
     )
     assert checks.pop("final_feedback") == result["feedback"], (
         "Native and worker observations diverged"
@@ -314,7 +323,7 @@ def compare_checkpoints(
     assert checks.pop("inventory") == (result["inventory"] if automatic else None)
     trial = {key: result[key] for key in ("program", "study", "result") if key in result}
     assert checks.pop("trial") == (trial or None)
-    assert checks["seed_sha256"] == result["start_sha256"]
+    assert checks["seed_sha256"] == digest(initial)
     assert checks["checkpoint_sha256"] == result["final_sha256"]
     assert checks["tick"] == result["tick"]
     assert checks["lineage"] == end.get("lineage", [])
@@ -351,6 +360,43 @@ def compare_checkpoints(
     }
 
 
+def resume_proof(
+    browser: Browser, service: Path, kit: Path, case: Path, result: Json, end: Json
+) -> Json:
+    """Interrupt a loaded, released kit before the proof dwell can authorize assembly."""
+    work = case / "proof"
+    native = work / "native"
+    native.mkdir(parents=True)
+    partial, resumed = native / "start.forma.zip", native / "final.forma.zip"
+    trace = end["inventory"]["assembly"]["trace"]
+    (proof,) = [row for row in trace if row["phase"] == "proof"]
+    plan = json.loads((case / "microquad/configuration.json").read_bytes())["live_assembly"]
+    dwell = math.ceil(plan["dwell_s"] / end["timestep"]) + 1
+    tick = proof["tick"] - proof["settled_ticks"] + dwell // 2
+    subprocess.check_output(
+        [service, "live", "resume", case / "native/start.forma.zip", str(tick), partial],
+        timeout=180,
+    )
+    mid = cursor(partial)
+    pending = mid["inventory"]["assembly"]
+    assert mid["tick"] == tick and pending["status"] == "running"
+    assert pending["phase"] == "proof" and pending["trace"] == trace[:proof["stage"]]
+    assert 0 < pending["measurements"]["proof_ticks"] == dwell // 2 < dwell
+    assert not pending["verified"] and not pending["lifecycle"]["events"]
+    assert pending["held"] == len(pending["reservations"]) == 18
+    subprocess.check_output(
+        [service, "live", "resume", partial, str(end["tick"] - tick), resumed],
+        timeout=180,
+    )
+    assert resumed.read_bytes() == (case / "native/final.forma.zip").read_bytes()
+    subprocess.check_output(
+        [service, "live", "html", partial, kit, native / "world.html"], timeout=180
+    )
+    checks = compare_checkpoints(browser, service, work, result, end, start_tick=tick)
+    mechanics(case / "microquad", pending, checks.pop("initial_feedback"), raised=True)
+    return checks
+
+
 def trial(
     browser: Browser,
     service: Path,
@@ -375,10 +421,12 @@ def trial(
     assert batch == (source.name in {"transfer-line", "shipping-yard"})
     process = spec["acceptance"] == "measured_process"
     assert process == (source.name == "mill")
+    assembly = spec["acceptance"] == "verified_assembly"
+    assert assembly == (source.name == "microquad")
     assert len(start["moves"]) == 1
     assert start["moves"][0]["request"] == end["moves"][0]["request"]
     assert end["moves"][0]["request"]["parameters"] == (
-        spec["position"] if batch or process else {"position": spec["position"]}
+        spec["position"] if batch or process or assembly else {"position": spec["position"]}
     )
     assert start["target"] == end["target"] == result["target"]
     assert start.get("lineage", []) == end.get("lineage", [])
@@ -393,10 +441,12 @@ def trial(
         == ("timed_out" if blocked else "completed")
     )
     transfer = spec["acceptance"] == "confirmed_transfer"
-    if not (batch or process):
+    if not (batch or process or assembly):
         assert len(end["moves"]) == 1
     counts = {}
-    if process:
+    if assembly:
+        counts = microquad_evidence(project, variant, start, end, result)
+    elif process:
         counts = mill_evidence(project, variant, start, end, result)
     elif batch:
         counts = batch_evidence(project, variant, start, end, result)
@@ -430,6 +480,8 @@ def trial(
     checks = compare_checkpoints(browser, service, out, result, end)
     if variant == "recovered":
         checks["retry_fork"] = fork_recovery(browser, service, kit, out)
+    if assembly and variant == "clear":
+        checks["proof_resume"] = resume_proof(browser, service, kit, out, result, end)
     return {
         **checks,
         **counts,
@@ -537,13 +589,12 @@ def verify(
     fixtures: Path,
     out: Path,
     *,
-    trials_only: bool = False,
-    mill_only: bool = False,
+    only: str | None = None,
 ) -> Json:
     """Test each project and intervention from one installation."""
     out.mkdir(parents=True)
     rejections = []
-    if not (trials_only or mill_only):
+    if only is None:
         with TemporaryDirectory() as temp:
             rejections = check_rejections(service, fixtures / "yard", Path(temp))
     cases: Json = {}
@@ -553,9 +604,8 @@ def verify(
         "| Project | Tick | Measured outcome | Accepted | Three.js draws | No-view draws | Identical saves and reopens |",
         "| --- | ---: | ---: | --- | ---: | ---: | --- |",
     ]
-    interventions = {} if trials_only else INTERVENTIONS
-    for name, variants in interventions.items():
-        if mill_only and name != "mill":
+    for name, variants in INTERVENTIONS.items():
+        if only is not None and only != name:
             continue
         seeds = set()
         for variant in ("clear", *variants):
@@ -565,13 +615,16 @@ def verify(
             seeds.add(case["seed_sha256"])
             cases[key] = case
             print(key, case["tick"], case["checkpoint_sha256"], flush=True)
-    if not mill_only:
+    if only in (None, "trials"):
         cases.update(verify_trials(browser, service, kit, fixtures, out))
-    with TemporaryDirectory() as temp:
-        if not mill_only:
-            rejections.extend(check_trial_replay(service, out, Path(temp)))
-        if not trials_only:
-            rejections.extend(check_mill_replay(service, out, Path(temp)))
+    for name, check in (
+        ("trials", check_trial_replay),
+        ("mill", check_mill_replay),
+        ("microquad", check_microquad_replay),
+    ):
+        if only in (None, name):
+            with TemporaryDirectory() as temp:
+                rejections.extend(check(service, out, Path(temp)))
     for key, case in cases.items():
         draws = case["webgl_draws"]
         if "peak_error_mm" in case:
@@ -582,6 +635,14 @@ def verify(
             gains = case["retention_delta_l"]
             selected = case["scenario"]
             outcome = f"{gains[selected]:+.2f} L for {selected}, {gains['transparent-control']:.2f} L full transmission"
+        elif "peak_lift_mm" in case:
+            if case["accepted"]:
+                outcome = (
+                    f"{case['verified']} verified, {case['peak_lift_mm']:.2f} mm peak lift, "
+                    f"{case['minimum_load_n']:.3f} N minimum proof load"
+                )
+            else:
+                outcome = f"Blocked at {case['phase']} by {case['cause']}, {case['held']} held"
         elif "yield_ppm" in case:
             outcome = (
                 f"{case['cloth_mg']:,} mg cloth ({case['yield_ppm'] / 10_000:.2f}% yield), "
@@ -612,15 +673,19 @@ def verify(
         "Native, headless WASM and Three.js agree byte for byte. Native also reopened and saved both browser checkpoints.",
         f"The CLI rejected all {len(rejections)} invalid requests without publishing a result.",
     ]
-    if not mill_only:
+    if only in (None, "trials"):
         summary.append(
             "Both moisture runs check all five synthetic cases. Only the selected cover determines acceptance."
         )
-    if not trials_only:
+    if only in (None, "mill"):
         summary.append(
             "The mill checks one roll per run. A failed gate lift retains the work and prevents dispatch."
         )
-    if not (trials_only or mill_only):
+    if only in (None, "microquad"):
+        summary.append(
+            "All three hosts also resumed the microquad under load and reproduced the uninterrupted save."
+        )
+    if only is None:
         summary.append(
             "Line dispatch ends at the dock. Yard dispatch requires the loaded truck to depart."
         )
@@ -641,11 +706,16 @@ def main() -> None:
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument(
         "--trials-only",
-        action="store_true",
+        action="store_const", dest="only", const="trials",
         help="Run only the #124 assembly and material trials",
     )
     selection.add_argument(
-        "--mill-only", action="store_true", help="Run only the textile mill and packaging checks"
+        "--mill-only", action="store_const", dest="only", const="mill",
+        help="Run only the textile mill and packaging checks",
+    )
+    selection.add_argument(
+        "--microquad-only", action="store_const", dest="only", const="microquad",
+        help="Run only the microquad assembly and proof lift checks",
     )
     args = parser.parse_args()
     fixtures = Path(__file__).resolve().parents[2] / "fixtures/projects126"
@@ -660,8 +730,7 @@ def main() -> None:
             args.kit.resolve(),
             fixtures,
             args.output.resolve(),
-            trials_only=args.trials_only,
-            mill_only=args.mill_only,
+            only=args.only,
         )
         browser.close()
 

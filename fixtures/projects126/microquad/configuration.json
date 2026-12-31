@@ -1,0 +1,744 @@
+{
+  "artifacts": [
+    {
+      "path": "model.xml",
+      "sha256": "0e358b94f224797c8873697da69eb65e2f3eb1f28da023294d3abb681cb72823"
+    }
+  ],
+  "bindings": {
+    "axis-drive-1": {
+      "actuator": "servo-drive-1",
+      "joint": "axis-drive-1",
+      "control": "position"
+    },
+    "axis-drive-2": {
+      "actuator": "servo-drive-2",
+      "joint": "axis-drive-2",
+      "control": "position"
+    },
+    "axis-drive-3": {
+      "actuator": "servo-drive-3",
+      "joint": "axis-drive-3",
+      "control": "position"
+    },
+    "axis-drive-4": {
+      "actuator": "servo-drive-4",
+      "joint": "axis-drive-4",
+      "control": "position"
+    },
+    "axis-unlock": {
+      "actuator": "servo-unlock",
+      "joint": "axis-unlock",
+      "control": "position"
+    },
+    "axis-lift": {
+      "actuator": "servo-lift",
+      "joint": "axis-lift",
+      "control": "position"
+    },
+    "axis-gate-header": {
+      "actuator": "servo-gate-header",
+      "joint": "axis-gate-header",
+      "control": "position"
+    },
+    "axis-gate-motor": {
+      "actuator": "servo-gate-motor",
+      "joint": "axis-gate-motor",
+      "control": "position"
+    },
+    "axis-gate-pad": {
+      "actuator": "servo-gate-pad",
+      "joint": "axis-gate-pad",
+      "control": "position"
+    },
+    "axis-gate-battery": {
+      "actuator": "servo-gate-battery",
+      "joint": "axis-gate-battery",
+      "control": "position"
+    },
+    "axis-gate-deck": {
+      "actuator": "servo-gate-deck",
+      "joint": "axis-gate-deck",
+      "control": "position"
+    },
+    "axis-gate-prop": {
+      "actuator": "servo-gate-prop",
+      "joint": "axis-gate-prop",
+      "control": "position"
+    }
+  },
+  "definition": {
+    "machine_id": "microquad-station",
+    "axes": [
+      {
+        "axis_id": "axis-drive-1",
+        "label": "Press M1",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 40,
+        "neutral": 0,
+        "max_rate": 65
+      },
+      {
+        "axis_id": "axis-drive-2",
+        "label": "Press M2",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 40,
+        "neutral": 0,
+        "max_rate": 65
+      },
+      {
+        "axis_id": "axis-drive-3",
+        "label": "Press M3",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 40,
+        "neutral": 0,
+        "max_rate": 65
+      },
+      {
+        "axis_id": "axis-drive-4",
+        "label": "Press M4",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 40,
+        "neutral": 0,
+        "max_rate": 65
+      },
+      {
+        "axis_id": "axis-unlock",
+        "label": "Open spring pins",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 6,
+        "neutral": 0,
+        "max_rate": 15
+      },
+      {
+        "axis_id": "axis-lift",
+        "label": "Proof load",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 36,
+        "neutral": 0,
+        "max_rate": 55
+      },
+      {
+        "axis_id": "axis-gate-header",
+        "label": "Release header",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 31,
+        "neutral": 0,
+        "max_rate": 105
+      },
+      {
+        "axis_id": "axis-gate-motor",
+        "label": "Release motor",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 31,
+        "neutral": 0,
+        "max_rate": 105
+      },
+      {
+        "axis_id": "axis-gate-pad",
+        "label": "Release pad",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 31,
+        "neutral": 0,
+        "max_rate": 105
+      },
+      {
+        "axis_id": "axis-gate-battery",
+        "label": "Release battery",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 31,
+        "neutral": 0,
+        "max_rate": 105
+      },
+      {
+        "axis_id": "axis-gate-deck",
+        "label": "Release deck",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 31,
+        "neutral": 0,
+        "max_rate": 105
+      },
+      {
+        "axis_id": "axis-gate-prop",
+        "label": "Release prop",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 31,
+        "neutral": 0,
+        "max_rate": 105
+      }
+    ]
+  },
+  "format": "forma.mujoco-joints",
+  "instance_controls": {
+    "instances": {
+      "microquad": {
+        "action": "run-microquad",
+        "asset_id": "microquad-line",
+        "asset_version": 1,
+        "source_digest": "0e358b94f224797c8873697da69eb65e2f3eb1f28da023294d3abb681cb72823",
+        "body": "mount",
+        "axis": "axis-drive-1",
+        "primary_link": "drive-1",
+        "additional_axes": {
+          "axis-drive-2": "drive-2",
+          "axis-drive-3": "drive-3",
+          "axis-drive-4": "drive-4",
+          "axis-unlock": "unlock",
+          "axis-lift": "lift",
+          "axis-gate-header": "gate-header",
+          "axis-gate-motor": "gate-motor",
+          "axis-gate-pad": "gate-pad",
+          "axis-gate-battery": "gate-battery",
+          "axis-gate-deck": "gate-deck",
+          "axis-gate-prop": "gate-prop"
+        }
+      }
+    },
+    "run_id": "boot-microquad-0-run",
+    "scene_id": "microquad",
+    "scene_revision": 4,
+    "world_id": "workshop"
+  },
+  "interactive_actions": [
+    "run-microquad"
+  ],
+  "model": "model.xml",
+  "version": 1,
+  "live_assembly": {
+    "owner": "microquad",
+    "product": "airframe-01",
+    "frame": "frame",
+    "bed": "bed",
+    "lift_axis": "axis-lift",
+    "unlock_axis": "axis-unlock",
+    "lift_mm": 35,
+    "minimum_lift_mm": 30,
+    "alignment_mm": 0.6,
+    "minimum_n": 0.0007,
+    "load_n": 0.045,
+    "dwell_s": 0.1,
+    "steps": [
+      {
+        "phase": "stage",
+        "position": {
+          "axis-drive-1": 0,
+          "axis-drive-2": 0,
+          "axis-drive-3": 0,
+          "axis-drive-4": 0,
+          "axis-unlock": 0,
+          "axis-lift": 0,
+          "axis-gate-header": 0,
+          "axis-gate-motor": 0,
+          "axis-gate-pad": 0,
+          "axis-gate-battery": 0,
+          "axis-gate-deck": 0,
+          "axis-gate-prop": 0
+        }
+      },
+      {
+        "phase": "feed",
+        "position": {
+          "axis-drive-1": 0,
+          "axis-drive-2": 0,
+          "axis-drive-3": 0,
+          "axis-drive-4": 0,
+          "axis-unlock": 0,
+          "axis-lift": 0,
+          "axis-gate-header": 30,
+          "axis-gate-motor": 0,
+          "axis-gate-pad": 0,
+          "axis-gate-battery": 0,
+          "axis-gate-deck": 0,
+          "axis-gate-prop": 0
+        }
+      },
+      {
+        "phase": "unlock",
+        "position": {
+          "axis-drive-1": 0,
+          "axis-drive-2": 0,
+          "axis-drive-3": 0,
+          "axis-drive-4": 0,
+          "axis-unlock": 4.8,
+          "axis-lift": 0,
+          "axis-gate-header": 30,
+          "axis-gate-motor": 0,
+          "axis-gate-pad": 0,
+          "axis-gate-battery": 0,
+          "axis-gate-deck": 0,
+          "axis-gate-prop": 0
+        }
+      },
+      {
+        "phase": "insert",
+        "position": {
+          "axis-drive-1": 36.5,
+          "axis-drive-2": 36.5,
+          "axis-drive-3": 36.5,
+          "axis-drive-4": 36.5,
+          "axis-unlock": 4.8,
+          "axis-lift": 0,
+          "axis-gate-header": 30,
+          "axis-gate-motor": 0,
+          "axis-gate-pad": 0,
+          "axis-gate-battery": 0,
+          "axis-gate-deck": 0,
+          "axis-gate-prop": 0
+        }
+      },
+      {
+        "phase": "lock",
+        "position": {
+          "axis-drive-1": 36.5,
+          "axis-drive-2": 36.5,
+          "axis-drive-3": 36.5,
+          "axis-drive-4": 36.5,
+          "axis-unlock": 0,
+          "axis-lift": 0,
+          "axis-gate-header": 30,
+          "axis-gate-motor": 0,
+          "axis-gate-pad": 0,
+          "axis-gate-battery": 0,
+          "axis-gate-deck": 0,
+          "axis-gate-prop": 0
+        }
+      },
+      {
+        "phase": "release",
+        "position": {
+          "axis-drive-1": 0,
+          "axis-drive-2": 0,
+          "axis-drive-3": 0,
+          "axis-drive-4": 0,
+          "axis-unlock": 0,
+          "axis-lift": 0,
+          "axis-gate-header": 30,
+          "axis-gate-motor": 0,
+          "axis-gate-pad": 0,
+          "axis-gate-battery": 0,
+          "axis-gate-deck": 0,
+          "axis-gate-prop": 0
+        }
+      },
+      {
+        "phase": "feed",
+        "position": {
+          "axis-drive-1": 0,
+          "axis-drive-2": 0,
+          "axis-drive-3": 0,
+          "axis-drive-4": 0,
+          "axis-unlock": 0,
+          "axis-lift": 0,
+          "axis-gate-header": 30,
+          "axis-gate-motor": 30,
+          "axis-gate-pad": 0,
+          "axis-gate-battery": 0,
+          "axis-gate-deck": 0,
+          "axis-gate-prop": 0
+        }
+      },
+      {
+        "phase": "feed",
+        "position": {
+          "axis-drive-1": 0,
+          "axis-drive-2": 0,
+          "axis-drive-3": 0,
+          "axis-drive-4": 0,
+          "axis-unlock": 0,
+          "axis-lift": 0,
+          "axis-gate-header": 30,
+          "axis-gate-motor": 30,
+          "axis-gate-pad": 30,
+          "axis-gate-battery": 0,
+          "axis-gate-deck": 0,
+          "axis-gate-prop": 0
+        }
+      },
+      {
+        "phase": "feed",
+        "position": {
+          "axis-drive-1": 0,
+          "axis-drive-2": 0,
+          "axis-drive-3": 0,
+          "axis-drive-4": 0,
+          "axis-unlock": 0,
+          "axis-lift": 0,
+          "axis-gate-header": 30,
+          "axis-gate-motor": 30,
+          "axis-gate-pad": 30,
+          "axis-gate-battery": 30,
+          "axis-gate-deck": 0,
+          "axis-gate-prop": 0
+        }
+      },
+      {
+        "phase": "feed",
+        "position": {
+          "axis-drive-1": 0,
+          "axis-drive-2": 0,
+          "axis-drive-3": 0,
+          "axis-drive-4": 0,
+          "axis-unlock": 0,
+          "axis-lift": 0,
+          "axis-gate-header": 30,
+          "axis-gate-motor": 30,
+          "axis-gate-pad": 30,
+          "axis-gate-battery": 30,
+          "axis-gate-deck": 30,
+          "axis-gate-prop": 0
+        }
+      },
+      {
+        "phase": "feed",
+        "position": {
+          "axis-drive-1": 0,
+          "axis-drive-2": 0,
+          "axis-drive-3": 0,
+          "axis-drive-4": 0,
+          "axis-unlock": 0,
+          "axis-lift": 0,
+          "axis-gate-header": 30,
+          "axis-gate-motor": 30,
+          "axis-gate-pad": 30,
+          "axis-gate-battery": 30,
+          "axis-gate-deck": 30,
+          "axis-gate-prop": 30
+        }
+      },
+      {
+        "phase": "proof",
+        "position": {
+          "axis-drive-1": 0,
+          "axis-drive-2": 0,
+          "axis-drive-3": 0,
+          "axis-drive-4": 0,
+          "axis-unlock": 0,
+          "axis-lift": 35,
+          "axis-gate-header": 30,
+          "axis-gate-motor": 30,
+          "axis-gate-pad": 30,
+          "axis-gate-battery": 30,
+          "axis-gate-deck": 30,
+          "axis-gate-prop": 30
+        }
+      },
+      {
+        "phase": "return",
+        "position": {
+          "axis-drive-1": 0,
+          "axis-drive-2": 0,
+          "axis-drive-3": 0,
+          "axis-drive-4": 0,
+          "axis-unlock": 0,
+          "axis-lift": 0,
+          "axis-gate-header": 30,
+          "axis-gate-motor": 30,
+          "axis-gate-pad": 30,
+          "axis-gate-battery": 30,
+          "axis-gate-deck": 30,
+          "axis-gate-prop": 30
+        }
+      }
+    ],
+    "joints": [
+      {
+        "part": "mount-1",
+        "driver_axis": "axis-drive-1",
+        "latch": "latch-1",
+        "seat_mm": [
+          32.5,
+          -32.5,
+          -4
+        ],
+        "side": 1
+      },
+      {
+        "part": "mount-2",
+        "driver_axis": "axis-drive-2",
+        "latch": "latch-2",
+        "seat_mm": [
+          32.5,
+          32.5,
+          -4
+        ],
+        "side": 1
+      },
+      {
+        "part": "mount-3",
+        "driver_axis": "axis-drive-3",
+        "latch": "latch-3",
+        "seat_mm": [
+          -32.5,
+          32.5,
+          -4
+        ],
+        "side": -1
+      },
+      {
+        "part": "mount-4",
+        "driver_axis": "axis-drive-4",
+        "latch": "latch-4",
+        "seat_mm": [
+          -32.5,
+          -32.5,
+          -4
+        ],
+        "side": -1
+      }
+    ],
+    "kit": [
+      {
+        "id": "frame",
+        "material": "control-board",
+        "source": "pcb-01",
+        "body": "frame"
+      },
+      {
+        "id": "mount-1",
+        "material": "motor-mount",
+        "source": "carrier-01",
+        "body": "mount-1"
+      },
+      {
+        "id": "mount-2",
+        "material": "motor-mount",
+        "source": "carrier-02",
+        "body": "mount-2"
+      },
+      {
+        "id": "mount-3",
+        "material": "motor-mount",
+        "source": "carrier-03",
+        "body": "mount-3"
+      },
+      {
+        "id": "mount-4",
+        "material": "motor-mount",
+        "source": "carrier-04",
+        "body": "mount-4"
+      },
+      {
+        "id": "header-l",
+        "material": "header-10p",
+        "source": "feed-1",
+        "body": "header-l"
+      },
+      {
+        "id": "header-r",
+        "material": "header-10p",
+        "source": "feed-2",
+        "body": "header-r"
+      },
+      {
+        "id": "motor-1",
+        "material": "coreless-7mm",
+        "source": "feed-3",
+        "body": "motor-1"
+      },
+      {
+        "id": "motor-2",
+        "material": "coreless-7mm",
+        "source": "feed-4",
+        "body": "motor-2"
+      },
+      {
+        "id": "motor-3",
+        "material": "coreless-7mm",
+        "source": "feed-5",
+        "body": "motor-3"
+      },
+      {
+        "id": "motor-4",
+        "material": "coreless-7mm",
+        "source": "feed-6",
+        "body": "motor-4"
+      },
+      {
+        "id": "pad",
+        "material": "foam",
+        "source": "feed-7",
+        "body": "pad"
+      },
+      {
+        "id": "battery",
+        "material": "lipo-250mah",
+        "source": "feed-8",
+        "body": "battery"
+      },
+      {
+        "id": "deck",
+        "material": "holder",
+        "source": "feed-9",
+        "body": "deck"
+      },
+      {
+        "id": "prop-1",
+        "material": "ccw-5l",
+        "source": "feed-10",
+        "body": "prop-1"
+      },
+      {
+        "id": "prop-2",
+        "material": "cw-5r",
+        "source": "feed-11",
+        "body": "prop-2"
+      },
+      {
+        "id": "prop-3",
+        "material": "ccw-5l",
+        "source": "feed-12",
+        "body": "prop-3"
+      },
+      {
+        "id": "prop-4",
+        "material": "cw-5r",
+        "source": "feed-13",
+        "body": "prop-4"
+      }
+    ],
+    "seats": [
+      {
+        "part": "header-l",
+        "support": "frame",
+        "gate_axis": "axis-gate-header",
+        "seat_mm": [
+          -12,
+          0,
+          1.75
+        ]
+      },
+      {
+        "part": "header-r",
+        "support": "frame",
+        "gate_axis": "axis-gate-header",
+        "seat_mm": [
+          12,
+          0,
+          1.75
+        ]
+      },
+      {
+        "part": "motor-1",
+        "support": "mount-1",
+        "gate_axis": "axis-gate-motor",
+        "seat_mm": [
+          32.5,
+          -32.5,
+          8.0
+        ]
+      },
+      {
+        "part": "motor-2",
+        "support": "mount-2",
+        "gate_axis": "axis-gate-motor",
+        "seat_mm": [
+          32.5,
+          32.5,
+          8.0
+        ]
+      },
+      {
+        "part": "motor-3",
+        "support": "mount-3",
+        "gate_axis": "axis-gate-motor",
+        "seat_mm": [
+          -32.5,
+          32.5,
+          8.0
+        ]
+      },
+      {
+        "part": "motor-4",
+        "support": "mount-4",
+        "gate_axis": "axis-gate-motor",
+        "seat_mm": [
+          -32.5,
+          -32.5,
+          8.0
+        ]
+      },
+      {
+        "part": "pad",
+        "support": "frame",
+        "gate_axis": "axis-gate-pad",
+        "seat_mm": [
+          0,
+          0,
+          1.35
+        ]
+      },
+      {
+        "part": "battery",
+        "support": "pad",
+        "gate_axis": "axis-gate-battery",
+        "seat_mm": [
+          0,
+          0,
+          5.45
+        ]
+      },
+      {
+        "part": "deck",
+        "support": "battery",
+        "gate_axis": "axis-gate-deck",
+        "seat_mm": [
+          0,
+          0,
+          9.7
+        ]
+      },
+      {
+        "part": "prop-1",
+        "support": "motor-1",
+        "gate_axis": "axis-gate-prop",
+        "seat_mm": [
+          32.5,
+          -32.5,
+          18.5
+        ]
+      },
+      {
+        "part": "prop-2",
+        "support": "motor-2",
+        "gate_axis": "axis-gate-prop",
+        "seat_mm": [
+          32.5,
+          32.5,
+          18.5
+        ]
+      },
+      {
+        "part": "prop-3",
+        "support": "motor-3",
+        "gate_axis": "axis-gate-prop",
+        "seat_mm": [
+          -32.5,
+          32.5,
+          18.5
+        ]
+      },
+      {
+        "part": "prop-4",
+        "support": "motor-4",
+        "gate_axis": "axis-gate-prop",
+        "seat_mm": [
+          -32.5,
+          -32.5,
+          18.5
+        ]
+      }
+    ]
+  }
+}

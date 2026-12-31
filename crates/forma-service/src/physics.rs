@@ -196,6 +196,7 @@ impl Engine {
                 || config.get("transfer_contacts").is_some()
                 || config.get("live_process").is_some(),
             config.get("live_program").is_some(),
+            config.get("live_assembly").is_some(),
         );
         engine.bindings = physics::bind(config, &metadata)?;
         if let Some(process) = config.get("live_process") {
@@ -243,11 +244,11 @@ impl Engine {
         }
     }
     fn metadata(&self) -> Value {
-        self.binding_metadata(false, false)
+        self.binding_metadata(false, false, false)
     }
     /// Normalize 4.1 boolean flags to the numeric arrays used by the WASM adapter.
     /// Copy immutable model descriptors across the common validation boundary.
-    fn binding_metadata(&self, dock_geometry: bool, gantry: bool) -> Value {
+    fn binding_metadata(&self, dock_geometry: bool, gantry: bool, assembly: bool) -> Value {
         unsafe {
             let m = &*self.model;
             let nj = m.njnt as usize;
@@ -272,7 +273,7 @@ impl Engine {
                 ))
                 .collect::<std::collections::BTreeMap<_, _>>());
             // Ownership, axes and dimensions come from the compiled model.
-            if dock_geometry || gantry {
+            if dock_geometry || gantry || assembly {
                 let ng = m.ngeom as usize;
                 let nb = m.nbody as usize;
                 value["neq"] = json!(m.neq);
@@ -294,6 +295,16 @@ impl Engine {
                 field!(geom_size, ng * 3);
                 field!(geom_pos, ng * 3);
                 field!(geom_quat, ng * 4);
+            }
+            if assembly {
+                value["npair"] = json!(m.npair);
+                value["nexclude"] = json!(m.nexclude);
+                value["nmocap"] = json!(m.nmocap);
+                field!(qpos_spring, m.nq as usize);
+                field!(jnt_stiffness, nj);
+                field!(jnt_stiffnesspoly, nj * 2);
+                field!(body_gravcomp, m.nbody as usize);
+                field!(dof_frictionloss, m.nv as usize);
             }
             if gantry {
                 let ns = m.nsite as usize;
