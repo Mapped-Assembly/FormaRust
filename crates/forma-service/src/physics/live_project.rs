@@ -54,6 +54,10 @@ impl Project {
                 vec!["physics.interactive", "inventory"],
             ),
             Some(_) => return Err("instance: select the transfer owner".into()),
+            None if config.get("live_assembly").is_some() => (
+                "verified_assembly",
+                vec!["physics.interactive", "inventory"],
+            ),
             None if config.get("live_process").is_some() => {
                 ("measured_process", vec!["physics.interactive", "inventory"])
             }
@@ -96,13 +100,13 @@ impl Project {
                     "position: process requires a complete per_axis goal without shifts".into(),
                 );
             }
-        } else if predicate == "confirmed_batch" {
+        } else if matches!(predicate, "confirmed_batch" | "verified_assembly") {
             if !matches!(self.position, Position::Axes(_))
                 || self.unit != "mm"
                 || !self.shifts.is_empty()
             {
                 return Err(
-                    "position: batch requires a complete millimetre goal without shifts".into(),
+                    "position: assembly or batch requires a complete millimetre goal without shifts".into(),
                 );
             }
         } else if machine["axes"].as_array().map(Vec::len) != Some(1)
@@ -330,7 +334,10 @@ fn machine(root: &Path, definition: &[u8], html: bool) -> Result<Trial> {
         .as_array()
         .and_then(|moves| moves.last())
         .ok_or("Missing project receipt")?["status"];
-    let (accepted, rejection) = if let Some(process) = state["inventory"].get("process") {
+    let (accepted, rejection) = if let Some(assembly) = state["inventory"].get("assembly") {
+        let completed = assembly["status"] == "completed" && assembly["held"] == 0;
+        (completed, (!completed).then_some("UNCONFIRMED"))
+    } else if let Some(process) = state["inventory"].get("process") {
         let completed = process["status"] == "completed" && process["ledger"]["shipped"] == true;
         (completed, (!completed).then_some("UNCONFIRMED"))
     } else if let Some(batch) = state["inventory"].get("batch") {

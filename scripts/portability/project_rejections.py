@@ -115,6 +115,78 @@ def reject_dispatch(service: Path, mid: Path, after: Path, dispatch: Json) -> No
     assert after.read_bytes() == mid.read_bytes()
 
 
+def check_microquad_replay(service: Path, projects: Path, work: Path) -> list[str]:
+    """Challenge passive hardware, early consumption and the saved assembly verdict."""
+    clear = projects / "microquad-clear"
+    rejected = []
+    for change in ("weld", "spring", "guide", "direct_lift", "first_goal", "kit", "skip_proof"):
+        cell = inputs(clear / "microquad")
+        plan = cell["configuration.json"]["live_assembly"]
+        diagnostic = "Invalid assembly geometry"
+        if change == "first_goal":
+            cell["project.json"]["position"]["axis-lift"] += 1
+            diagnostic = "Position differs from pinned assembly goal"
+        elif change == "kit":
+            plan["kit"][1]["source"] = plan["kit"][0]["source"]
+            diagnostic = "one distinct stock item per physical part"
+        elif change == "skip_proof":
+            del plan["steps"][-2]
+            diagnostic = "Invalid assembly limits, tools or phase order"
+        else:
+            model = ET.fromstring(cell["model.xml"])
+            if change == "weld":
+                equality = ET.SubElement(model, "equality")
+                ET.SubElement(equality, "weld", body1="mount-1", body2="frame")
+            elif change == "spring":
+                (pin,) = model.findall(".//body[@name='latch-2']/joint")
+                pin.set("stiffness", "0")
+            elif change == "guide":
+                (guide,) = model.findall(".//body[@name='prop-3']/joint")
+                guide.set("axis", "1 0 0")
+            else:
+                # The rig must load the mounts, never the board itself.
+                (shoe,) = model.findall(".//geom[@name='shoe-1']")
+                shoe.set("conaffinity", "5")
+            cell["model.xml"] = ET.tostring(model, encoding="unicode") + "\n"
+        reject_project(service, work, cell, diagnostic)
+        rejected.append("microquad_invalid_" + change)
+
+    partial = clear / "proof/native/start.forma.zip"
+    mid = cursor(partial)
+    part = mid["inventory"]["assembly"]["reservations"][0]
+    reject_dispatch(service, partial, work / "after.zip", {
+        "owner": "microquad", "operation": "early", "expected_revision": 0, "tick": mid["tick"],
+        "action": {"kind": "dispatch", "reservation": part, "shipment": part, "destination": "dock"},
+    })
+    rejected.append("microquad_early_dispatch")
+
+    for variant, change in (
+        ("clear", "lineage"), ("clear", "proof"), ("clear", "tail"),
+        ("misaligned", "seat"), ("missing-pin", "latch"), ("low-shoe", "verdict"),
+    ):
+        source = projects / f"microquad-{variant}/native/final.forma.zip"
+        record = cursor(source)
+        state = record["inventory"]["assembly"]
+        if change == "lineage":
+            state["lineage"].pop()
+        elif change == "proof":
+            state["trace"][-2]["load_n"] = 0
+        elif change == "tail":
+            record["remaining"] = [record["moves"][0]["request"]["parameters"]]
+        elif change == "seat":
+            next(s for s in state["seats"] if s["part"] == "header-r")["error_mm"] = 0
+        elif change == "latch":
+            state["joints"][2]["latch_n"] = 1
+        else:
+            state["status"] = "completed"
+        reject_record(
+            service, source, work, encode(record),
+            "Assembly evidence or command history differs from replay",
+        )
+        rejected.append("microquad_forged_" + change)
+    return rejected
+
+
 def check_mill_bindings(service: Path, project: Path, work: Path) -> list[str]:
     """Reject fictitious metering, driven loads and changes to the pinned controls."""
     rejected = []

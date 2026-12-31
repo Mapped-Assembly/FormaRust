@@ -3,12 +3,8 @@
 mod ledger;
 
 use super::{
-    fail,
-    instance::{Binding, Position},
-    live::MAX_TICKS,
-    observed,
-    transfer::position,
-    validate_invocation, ActionRequest, Execution, Feedback, Map,
+    fail, instance::Position, live::MAX_TICKS, observed, transfer::position, validate_invocation,
+    Execution, Feedback, Map,
 };
 use crate::{observation::contact_key, Error};
 use ledger::{Ledger, Recipe};
@@ -299,7 +295,7 @@ impl Execution {
         if budget > MAX_TICKS as f64 {
             return Err(fail("Process exceeds portable tick budget"));
         }
-        s.process = Some(Box::new(Process {
+        s.sequence = Some(super::sequence::Sequence::Process(Box::new(Process {
             ledger: Ledger::new(materials)?,
             sensors,
             owner,
@@ -323,7 +319,7 @@ impl Execution {
             peak_stop: 0.,
             peak_push: 0.,
             jam_ticks: 0,
-        }));
+        })));
         Ok(())
     }
 }
@@ -342,20 +338,6 @@ impl Process {
                 &step.position
             },
         )
-    }
-    pub(super) fn authorize(
-        &self,
-        binding: Option<&Binding>,
-        request: &ActionRequest,
-    ) -> Result<(), Error> {
-        let (owner, goal) = self.next_goal();
-        let b = binding
-            .filter(|b| self.running() && b.target["instance_id"] == owner)
-            .ok_or_else(|| fail("Expected active process owner"))?;
-        if b.invocation(Position::Axes(goal.clone()))?.parameters != request.parameters {
-            return Err(fail("Position differs from pinned process goal"));
-        }
-        Ok(())
     }
     pub(super) fn snapshot(&self) -> Value {
         json!({"stage":self.stage,"phase":self.steps[self.stage].phase,"stage_count":self.steps.len(),

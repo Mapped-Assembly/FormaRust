@@ -1,6 +1,6 @@
 # Run a workcell with or without a viewer
 
-The [catalog](demo-catalog.md) distinguishes physical actions from recorded, virtual and scripted steps. Seven projects share the installed Rust command. The single-carton yard and rotary cell demonstrate individual moves. The ten-carton line and shipping yard run complete batches. The locator assembles and tests a fixture under load. The moisture study compares five paired water balances. The mill meters, cuts, wraps and ships a roll.
+The [catalog](demo-catalog.md) distinguishes physical actions from recorded, virtual and scripted steps. Eight projects share the installed Rust command. The single-carton yard and rotary cell demonstrate individual moves. The ten-carton line and shipping yard run complete batches. The locator assembles and tests a fixture under load. The moisture study compares five paired water balances. The mill meters, cuts, wraps and ships a roll. The microquad stand assembles an 18-piece kit and tests it under load.
 
 ## Run from the extracted workspace
 
@@ -15,9 +15,10 @@ BUNDLE="$PWD/forma-demo"
 "$BUNDLE/bin/forma-service" live project "$BUNDLE/fixtures/projects126/locator" locator-result --html "$BUNDLE/runtime/live-kit"
 "$BUNDLE/bin/forma-service" live project "$BUNDLE/fixtures/projects126/moisture" moisture-result --html "$BUNDLE/runtime/live-kit"
 "$BUNDLE/bin/forma-service" live project "$BUNDLE/fixtures/projects126/mill" mill-result --html "$BUNDLE/runtime/live-kit"
+"$BUNDLE/bin/forma-service" live project "$BUNDLE/fixtures/projects126/microquad" microquad-result --html "$BUNDLE/runtime/live-kit"
 ```
 
-The first command runs headlessly. The second runs headlessly and also writes `rotary-result/world.html`. Add the same `--html` option to the yard command to inspect a transfer. Open the HTML offline and choose **Resume**. Only the single-carton yard uses **Confirm transfer**. The mill and batch projects advance and reconcile automatically. Open **Evidence** to inspect the journal and measured contacts. Save the result and compare it with `final.forma.zip`. Where available, **Run agent** selects a different control policy and may stop early. Replay cannot advance a checkpoint.
+The first command runs headlessly. The second runs headlessly and also writes `rotary-result/world.html`. Add the same `--html` option to the yard command to inspect a transfer. Open the HTML offline and choose **Resume**. Only the single-carton yard uses **Confirm transfer**. The mill, microquad and batch projects advance and reconcile automatically. Open **Evidence** to inspect the journal and measured contacts. Save the result and compare it with `final.forma.zip`. Where available, **Run agent** selects a different control policy and may stop early. Replay cannot advance a checkpoint.
 
 A valid physical failure exits normally. Read `accepted` in `result.json` before counting success. A rejected input exits with an error before publishing results.
 
@@ -126,6 +127,31 @@ The installed reference meters 4,990 mm of web at 1,000 mg/mm and retains 392 mm
 | Raise the closer out of reach | 3,497 | Wrapped work held, no label or carton consumed |
 | Increase pallet servo gain | 4,171 | Support falls to zero. Even though contact returns and the skid reaches 1,839.89 mm, the pallet stays reserved. |
 
+## Guided assembly and proof lift
+
+The [microquad](../fixtures/projects126/microquad) uses `verified_assembly` and checkpoint profile `interactive-assembly/1`. It runs in one MuJoCo 4.1.0 world at 2 ms per step. The only control writes are to 12 force-limited position actuators. Each of the 18 components keeps its original body throughout the run. No poses are reset, exchanged or welded after placement.
+
+The [recipe](../fixtures/projects126/microquad/configuration.json) names the owner, stock, product, tools, support relationships, relative seat coordinates and full millimetre goals. Use a unique source and body ID for every input. The shared runtime checks that each gate opens once and only after the receiving part is present. The [compiled model checks](../crates/forma-core/src/physics/assembly.rs) verify slide directions, passive springs, contact masks and the path from the lift to the frame. Extra moving bodies, hidden supports, passive joint limits and direct lift contact with the frame invalidate this profile.
+
+1. Start the control board on the bed. Check all 13 overhead parts against their gates. Release two 10-pin headers onto the board.
+2. Open four spring pins. Drive four mounts inward against their return springs. Release the pins and withdraw the pushers. Each mount must stay aligned and press against its latch with both tools clear.
+3. Withdraw the remaining gates in order. Gravity seats four motors, a foam pad, battery, holder and four handed propellers. Each part must descend, clear its gate and press on the intended support. The observer measures distance from the specified seat in the moving board frame.
+4. Raise the common carriage 35 mm. Each shoe must supply at least 0.045 N to its mount and each mount must bear against the frame. The frame must rise at least 30 mm and all five bed contacts must clear. Lower the carriage and verify the bed supports the frame and mounts again with all shoes clear.
+
+The [observer](../crates/forma-core/src/execution/assembly.rs) checks every step. Qualifying contact starts at 0.0007 N. The final 100 ms of each stage requires at least 51 consecutive samples with part speeds at or below 0.01 m/s. An installed part leaving its 0.6 mm seat tolerance or a latch losing retention after release permanently invalidates the trial. A seat can unload briefly during acceleration while still within tolerance. Its support must be present throughout each qualifying dwell.
+
+Only a verified return commits a single lifecycle transformation from all 18 reserved pieces to one airframe with the same material counts. Inspect `inventory.assembly.trace` for the phase, motion receipt, settled sample count and first failing body. The proof row preserves each joint and seat reading under load after the carriage descends. A failure leaves the kit reserved at its measured poses, with no product or dispatch.
+
+| Physical change | Stop tick | Observed result |
+| --- | ---: | --- |
+| Original fixture | 3,957 | 31.71 mm lift, 119 consecutive proof samples, 0.264 N minimum total load, 0.415 mm worst displacement after seating |
+| Offset driver 2 | 1,069 | Contact occurs but mount 2 remains about 20 mm short |
+| Shift the right header by 2 mm | 386 | The board supports the header outside its seat |
+| Disable pin 3 contact | 1,752 | Mount 3 retreats after the pusher withdraws |
+| Lower shoe 4 | 3,517 | Three shoes still lift the board past 30 mm. The fourth mount loses support |
+
+The kit follows the December 16 reference pages `Microquad-Line.html` (SHA-256 `9ee4a7570de935f7138c2c800ee6d8390f483520832e85374dd0250430500952`) and `Microquad-MuJoCo.html` (`96dcdbac3a0dcb116a79230b41d1f152299c7bfb69cd877fb81f2322d92e16b6`). The latter staged separate transfers and fixed placed parts. This fixture keeps the 29.35 g kit, 65 mm motor spacing and alternating propeller types. The four latch pins add 0.80 g to the test load. It replaces the SCARA line with a single guided stand. Rigid bodies use selected frictionless contact boxes. The guides constrain rotation and lateral drift. This vertical proof tests the load path through the four mounts. It does not qualify independent retention of the gravity-seated parts under inversion, soldering, wiring, powered flight or production throughput.
+
 ## Assembly and material trials
 
 Both [#124](https://github.com/Mapped-Assembly/FormaRust/issues/124) trials use the same project command, ZIP inventory and live controls. Neither accepts an additional position goal. **Step** advances one solver tick. **Resume** advances to the measured boundary and **Reset** reloads the embedded checkpoint. **Inspect** shows measurements and assumptions. **Evidence** includes the complete decision record. No agent or recorded replay is required or enabled.
@@ -178,6 +204,8 @@ With the [native engine and browser kit](../scripts/html/README.md) installed, r
 export LD_LIBRARY_PATH="$BUNDLE/lib"
 python scripts/portability/verify_projects.py "$BUNDLE/bin/forma-service" "$BUNDLE/runtime/live-kit" target/projects
 ```
+
+Add `--microquad-only` for the five assembly cases. The verifier interrupts the proof at tick 3,423 with 25 load samples and no committed output. All three hosts must continue to the uninterrupted final bytes. It also challenges altered hardware, commands, inventory and saved evidence.
 
 Add `--mill-only` for the mill, including gate recovery, a failed lift, an unrelated stop, a narrow cut, lost film contact, missed closure and a slipping load. The verifier resumes and forks at the observed jam and challenges modified receipts and early dispatch. Add `--trials-only` to limit the run to the two locator cases and both cover selections. The transfer controls change only MJCF geometry or an actuator force limit, renew the content pins and retain the original commands and predicates. The reference run has only the native binary, MuJoCo and data on its path. Adding the export kit must leave both native saves and the report unchanged.
 

@@ -1,0 +1,146 @@
+//! Exercise single-tick defects independently of the installed MuJoCo trials.
+use super::*;
+use crate::observation::ObservationRequest;
+
+fn configuration() -> Value {
+    serde_json::from_str(include_str!(
+        "../../../../../fixtures/projects126/microquad/configuration.json"
+    ))
+    .unwrap()
+}
+
+#[test]
+fn preflight_rejects_unavailable_supports_extra_motion_and_duplicated_stock() {
+    let p: Plan = serde_json::from_value(configuration()["live_assembly"].clone()).unwrap();
+    let neutral = &p.steps[0].position;
+    p.inventory().unwrap();
+    p.validate(neutral, 0.1).unwrap();
+    let mut edit = p.clone();
+    edit.seats[0].support = edit.joints[0].part.clone();
+    assert!(edit.validate(neutral, 0.1).is_err());
+    let mut edit = p.clone();
+    let index = p.steps.iter().position(|s| s.phase == Insert).unwrap();
+    edit.steps[index].position.insert(p.lift_axis.clone(), 1.);
+    assert!(edit.validate(neutral, 0.1).is_err());
+    let mut edit = p.clone();
+    edit.steps[index].position.remove(&p.unlock_axis);
+    assert!(edit.validate(neutral, 0.1).is_err());
+    let mut edit = p.clone();
+    edit.kit[1].body = edit.kit[0].body.clone();
+    assert!(edit.inventory().is_err());
+}
+
+fn pose(f: &mut Feedback, name: &str, xyz: [f64; 3]) {
+    for (axis, value) in ["x", "y", "z"].into_iter().zip(xyz) {
+        f.observations
+            .insert(format!("body:{name}:{axis}_mm"), value);
+    }
+    f.observations
+        .insert(format!("body:{name}:linear_speed_m_s"), 0.);
+}
+
+// Bind the same plan with a synthetic observation channel. Jump the observer
+// alone to the proof stage so a one-sample interruption is easy to isolate.
+fn proof() -> (Box<Assembly>, Feedback) {
+    let config = configuration();
+    let package: Value = serde_json::from_str(include_str!(
+        "../../../../../fixtures/projects126/microquad/machine-package.json"
+    ))
+    .unwrap();
+    let request: ObservationRequest = serde_json::from_str(include_str!(
+        "../../../../../fixtures/projects126/microquad/observation.json"
+    ))
+    .unwrap();
+    let p: Plan = serde_json::from_value(config["live_assembly"].clone()).unwrap();
+    let mut f = Feedback {
+        time_s: 0.,
+        positions: p.steps[0].position.clone(),
+        observations: Map::from([
+            ("contact_pairs_complete".into(), 1.),
+            ("body_contact_pairs_complete".into(), 1.),
+            ("max_penetration_mm".into(), 0.),
+        ]),
+        fault: None,
+        joints: vec![],
+    };
+    for key in f.positions.clone().keys() {
+        pose(&mut f, key.strip_prefix("axis-").unwrap(), [0.; 3]);
+    }
+    pose(&mut f, "mount", [0.; 3]);
+    pose(&mut f, &p.frame, [0.; 3]);
+    pose(&mut f, &p.bed, [0.; 3]);
+    for j in &p.joints {
+        pose(&mut f, &j.latch, [0.; 3]);
+        pose(&mut f, &j.part, [66. * f64::from(j.side), 0., 0.]);
+    }
+    for s in &p.seats {
+        pose(&mut f, &s.part, [0., 0., 45.]);
+    }
+    let run = Execution::for_observation(&package, &config, 0.002, f.clone(), &request).unwrap();
+    let Some(Sequence::Assembly(mut a)) = run.interactive.unwrap().sequence else {
+        panic!()
+    };
+    a.stage = p.steps.iter().position(|s| s.phase == Proof).unwrap();
+    pose(&mut f, &p.frame, [0., 0., 32.]);
+    for (j, k) in p.joints.iter().zip(&a.drivers) {
+        let [x, y, z] = j.seat_mm;
+        pose(&mut f, &j.part, [x, y, z + 32.]);
+        for key in [&k.latch, &k.frame, &k.pad] {
+            f.observations.insert(key.clone(), 0.08);
+        }
+    }
+    for (s, k) in p.seats.iter().zip(&a.gates) {
+        let [x, y, z] = s.seat_mm;
+        pose(&mut f, &s.part, [x, y, z + 32.]);
+        f.observations.insert(k.support.clone(), 0.01);
+    }
+    (a, f)
+}
+
+#[test]
+fn proof_needs_consecutive_load_on_every_shoe_and_cannot_consume_stock() {
+    let (mut a, mut f) = proof();
+    for tick in 1..=49 {
+        a.sample(&f, tick, None).unwrap();
+    }
+    assert_eq!(a.measurements.proof_ticks, 49);
+    let shoe = a.drivers[0].pad.clone();
+    f.observations.remove(&shoe);
+    a.sample(&f, 50, None).unwrap();
+    assert_eq!(a.measurements.proof_ticks, 0);
+    f.observations.insert(shoe, 0.08);
+    for tick in 51..=99 {
+        a.sample(&f, tick, None).unwrap();
+    }
+    let mut short = a.clone();
+    short.sample(&f, 100, Some(true)).unwrap();
+    assert_eq!(short.status, "blocked");
+    a.sample(&f, 100, None).unwrap();
+    a.sample(&f, 101, Some(true)).unwrap();
+    assert_eq!(a.snapshot()["phase"], "return");
+    assert!(a.ledger.history().events.is_empty());
+    assert_eq!(a.snapshot()["held"], 18);
+}
+
+#[test]
+fn restoring_a_lost_latch_does_not_erase_the_failure() {
+    let (mut a, mut f) = proof();
+    let latch = a.drivers[0].latch.clone();
+    f.observations.remove(&latch);
+    a.sample(&f, 1, None).unwrap();
+    f.observations.insert(latch, 0.08);
+    for tick in 2..=60 {
+        a.sample(&f, tick, None).unwrap();
+    }
+    a.sample(&f, 61, Some(true)).unwrap();
+    assert_eq!(a.status, "blocked");
+    assert_eq!(a.trace[0]["cause"], a.joints[0].part);
+    assert!(a.ledger.history().events.is_empty());
+}
+
+#[test]
+fn sparse_contact_reports_cannot_prove_release() {
+    let (mut a, mut f) = proof();
+    f.observations.remove("body_contact_pairs_complete");
+    assert!(a.sample(&f, 1, None).is_err());
+}

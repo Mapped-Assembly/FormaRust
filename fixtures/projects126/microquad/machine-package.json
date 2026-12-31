@@ -1,0 +1,214 @@
+{
+  "actions": [
+    {
+      "action_id": "run-microquad",
+      "completion": {
+        "conditions": [],
+        "dwell_s": 0.24,
+        "positions": true,
+        "source": "simulated",
+        "timeout_s": 1.8,
+        "tolerance": 0.1
+      },
+      "handler": "move",
+      "parameter_axes": {
+        "axis-drive-1": "axis-drive-1",
+        "axis-drive-2": "axis-drive-2",
+        "axis-drive-3": "axis-drive-3",
+        "axis-drive-4": "axis-drive-4",
+        "axis-unlock": "axis-unlock",
+        "axis-lift": "axis-lift",
+        "axis-gate-header": "axis-gate-header",
+        "axis-gate-motor": "axis-gate-motor",
+        "axis-gate-pad": "axis-gate-pad",
+        "axis-gate-battery": "axis-gate-battery",
+        "axis-gate-deck": "axis-gate-deck",
+        "axis-gate-prop": "axis-gate-prop"
+      },
+      "parameters": {
+        "axis-drive-1": {
+          "minimum": 0,
+          "maximum": 40
+        },
+        "axis-drive-2": {
+          "minimum": 0,
+          "maximum": 40
+        },
+        "axis-drive-3": {
+          "minimum": 0,
+          "maximum": 40
+        },
+        "axis-drive-4": {
+          "minimum": 0,
+          "maximum": 40
+        },
+        "axis-unlock": {
+          "minimum": 0,
+          "maximum": 6
+        },
+        "axis-lift": {
+          "minimum": 0,
+          "maximum": 36
+        },
+        "axis-gate-header": {
+          "minimum": 0,
+          "maximum": 31
+        },
+        "axis-gate-motor": {
+          "minimum": 0,
+          "maximum": 31
+        },
+        "axis-gate-pad": {
+          "minimum": 0,
+          "maximum": 31
+        },
+        "axis-gate-battery": {
+          "minimum": 0,
+          "maximum": 31
+        },
+        "axis-gate-deck": {
+          "minimum": 0,
+          "maximum": 31
+        },
+        "axis-gate-prop": {
+          "minimum": 0,
+          "maximum": 31
+        }
+      },
+      "rates": {
+        "axis-drive-1": 65,
+        "axis-drive-2": 65,
+        "axis-drive-3": 65,
+        "axis-drive-4": 65,
+        "axis-unlock": 15,
+        "axis-lift": 55,
+        "axis-gate-header": 105,
+        "axis-gate-motor": 105,
+        "axis-gate-pad": 105,
+        "axis-gate-battery": 105,
+        "axis-gate-deck": 105,
+        "axis-gate-prop": 105
+      },
+      "targets": {},
+      "tool_parameters": []
+    }
+  ],
+  "adapter": {
+    "configuration_sha256": "5fe4e1dfe86bd5e856c16ebb0e53e50f91483950d548a53c191ed50444b026d7"
+  },
+  "definition": {
+    "machine_id": "microquad-station",
+    "axes": [
+      {
+        "axis_id": "axis-drive-1",
+        "label": "Press M1",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 40,
+        "neutral": 0,
+        "max_rate": 65
+      },
+      {
+        "axis_id": "axis-drive-2",
+        "label": "Press M2",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 40,
+        "neutral": 0,
+        "max_rate": 65
+      },
+      {
+        "axis_id": "axis-drive-3",
+        "label": "Press M3",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 40,
+        "neutral": 0,
+        "max_rate": 65
+      },
+      {
+        "axis_id": "axis-drive-4",
+        "label": "Press M4",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 40,
+        "neutral": 0,
+        "max_rate": 65
+      },
+      {
+        "axis_id": "axis-unlock",
+        "label": "Open spring pins",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 6,
+        "neutral": 0,
+        "max_rate": 15
+      },
+      {
+        "axis_id": "axis-lift",
+        "label": "Proof load",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 36,
+        "neutral": 0,
+        "max_rate": 55
+      },
+      {
+        "axis_id": "axis-gate-header",
+        "label": "Release header",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 31,
+        "neutral": 0,
+        "max_rate": 105
+      },
+      {
+        "axis_id": "axis-gate-motor",
+        "label": "Release motor",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 31,
+        "neutral": 0,
+        "max_rate": 105
+      },
+      {
+        "axis_id": "axis-gate-pad",
+        "label": "Release pad",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 31,
+        "neutral": 0,
+        "max_rate": 105
+      },
+      {
+        "axis_id": "axis-gate-battery",
+        "label": "Release battery",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 31,
+        "neutral": 0,
+        "max_rate": 105
+      },
+      {
+        "axis_id": "axis-gate-deck",
+        "label": "Release deck",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 31,
+        "neutral": 0,
+        "max_rate": 105
+      },
+      {
+        "axis_id": "axis-gate-prop",
+        "label": "Release prop",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 31,
+        "neutral": 0,
+        "max_rate": 105
+      }
+    ]
+  },
+  "format": "forma.machine-package",
+  "version": 1
+}

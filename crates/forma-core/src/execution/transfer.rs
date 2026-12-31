@@ -249,8 +249,8 @@ impl Transfer {
 
 impl Interactive {
     pub(super) fn inventory_snapshot(&self) -> Option<Value> {
-        if let Some(p) = &self.process {
-            return Some(serde_json::json!({"process":p.snapshot()}));
+        if let Some(sequence) = &self.sequence {
+            return Some(sequence.snapshot());
         }
         self.inventory.as_ref().map(|inv| match &self.transfer {
             Some(transfer) => transfer.snapshot(inv),

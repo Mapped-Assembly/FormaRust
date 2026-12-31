@@ -12,6 +12,7 @@
 | `installed-locator` | A fixed gantry program places and releases the stops in MuJoCo. A spring pulls a preloaded spacer against the fixture. | P3 checks alignment under load with both stops seated and with the right socket empty. |
 | `installed-moisture` | EcoIR compares daily water storage in uncovered and covered beds over seven days. The weather, material parameters and 20 L gain threshold are illustrative. | P3 checks conservation and the gain or loss in each of five synthetic scenarios. |
 | `installed-mill` | MuJoCo measures feed, wrap and transport for one roll. The lifecycle ledger tracks cloth yield, trim, wasted film and package ancestry. | P3 checks a clear run, a successful and a failed gate lift, an unrelated stop, a narrow cut, missed wrap and closure contacts, and pallet slip. |
+| `installed-microquad` | MuJoCo runs one 18-piece kit from a bare board through insertion, release, lift and return. | P3 checks seating, latch retention and load transfer after the tools withdraw. |
 
 ## Historical comparisons
 
@@ -23,7 +24,9 @@ The retired `shipping-yard-visit` staged eight independent handoffs. Each used i
 
 The [#124 reference recording](installed-evidence.md) remains available as `installed-comparison`. It replays prior measurements. For fresh results, run `installed-locator` or `installed-moisture`. Keep the earlier assembly, proof and moisture reference checks for comparison.
 
-Three requested sources lack a reproducible project in this tree. The historical DS–01 yard has a [description](https://github.com/Mapped-Assembly/FormaRust/issues/118). The microquad was an alternative to the locator in [#124](https://github.com/Mapped-Assembly/FormaRust/issues/124). The [lab workbench](../fixtures/README.md) supplies furniture geometry only. A process-level lab example still needs its own inputs. For missing and retired projects, `sources` points to the context for the gap and `command` is `unavailable`. Recover the project and pin its inputs before treating it as runnable.
+The retired `microquad-assembly` page (`Microquad-MuJoCo.html`) scripted a SCARA production line with staged kits. [#124](https://github.com/Mapped-Assembly/FormaRust/issues/124) tested the locator instead. The [installed microquad](workcell-projects.md) uses the kit in a single guided mechanical cell. The proof lift tests how the assembly carries a load. It does not establish electrical function, powered flight or production throughput.
+
+Two requested sources lack a reproducible project in this tree. The historical DS–01 yard has a [description](https://github.com/Mapped-Assembly/FormaRust/issues/118). The [lab workbench](../fixtures/README.md) supplies furniture geometry only. A process-level lab example still needs its own inputs. For missing and retired projects, `sources` points to the context for the gap and `command` is `unavailable`. Recover the project and pin its inputs before treating it as runnable.
 
 ## Reading a row
 
@@ -50,4 +53,4 @@ python -m unittest discover -s scripts/catalog
 
 The check validates row structure, source paths, command references and explicit historical classifications. It discovers HTML pages, Rust examples, HTML verification scripts, factory definitions, workcell packages and study manifests. A new marker needs an entry in `sources`. Review bespoke generators without these markers manually. Add a discovery rule for a new project format.
 
-The checker requires each installed row to name its own inputs, evidence type and shared command. It never executes CSV commands. The [execution workflow](../.github/workflows/execution.yml) compares native, renderer-free WASM and Three.js outcomes for all six installed examples. Its `renderer-independence` artifact includes the inputs, results and returned saves. See [workcell projects](workcell-projects.md) for the reproduction steps. Catalog-wide runtime enforcement remains work under P5.
+The checker requires each installed row to name its own inputs, evidence type and shared command. It never executes CSV commands. The [execution workflow](../.github/workflows/execution.yml) compares native, renderer-free WASM and Three.js outcomes for every installed project. Its `renderer-independence` artifact includes the inputs, results and returned saves. See [workcell projects](workcell-projects.md) for the reproduction steps. Catalog-wide runtime enforcement remains work under P5.

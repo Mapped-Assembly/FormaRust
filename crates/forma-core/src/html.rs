@@ -152,6 +152,7 @@ pub fn checkpoint_manifest(bytes: &[u8]) -> Result<Value, Error> {
                         | "interactive-transfer/1"
                         | "interactive-batch/1"
                         | "interactive-process/1"
+                        | "interactive-assembly/1"
                         | "interactive-program/1"
                 )
             ) || !cursor.remaining().is_empty()
@@ -213,6 +214,7 @@ pub fn checkpoint_manifest(bytes: &[u8]) -> Result<Value, Error> {
     let agent_eligible = !autonomous
         && config.get("live_batch").is_none()
         && config.get("live_process").is_none()
+        && config.get("live_assembly").is_none()
         && tick == 0
         && lineage.is_empty()
         && run["moves"]

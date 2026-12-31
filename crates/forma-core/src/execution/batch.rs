@@ -299,8 +299,8 @@ impl Execution {
         let s = self.interactive.as_mut().unwrap();
         let (owner, goal) = if let Some(batch) = s.batch.as_ref().filter(|b| b.running()) {
             (batch.program.owner.as_str(), batch.goal())
-        } else if let Some(process) = s.process.as_ref().filter(|p| p.running()) {
-            process.next_goal()
+        } else if let Some(sequence) = s.sequence.as_ref().filter(|p| p.running()) {
+            sequence.next_goal()
         } else {
             return Ok(());
         };

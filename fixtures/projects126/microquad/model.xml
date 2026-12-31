@@ -1,0 +1,524 @@
+<mujoco model="Microquad assembly stand">
+  <compiler angle="radian" />
+  <option timestep="0.002" integrator="implicitfast" iterations="50" />
+  <!-- SI units. Unmasked geometry is visual only. All contact surfaces use frictionless box normals. -->
+  <!-- Contact bits: PCB 1, mounts 4, pins 8, headers 128, foam 256, LiPo 512, deck 1024, motors 2048, props 4096. -->
+  <default>
+    <geom type="box" condim="1" solref=".004 1" solimp=".985 .998 .001" conaffinity="0" contype="0" mass="0" rgba=".26 .37 .43 1" />
+  </default>
+  <worldbody>
+    <body name="mount">
+      <!-- Split bearing rails leave the four proof rams clear of the bed. -->
+      <body name="bed" pos="0 0 0">
+        <geom pos="0 0 0.01875" size="0.014 0.014 0.0025" rgba=".26 .37 .43 1" name="nest" conaffinity="1" />
+        <geom pos="0.049 -0.03625 0.013" size="0.023 0.0011 0.002" rgba=".26 .37 .43 1" name="bearing-1-l" conaffinity="4" />
+        <geom pos="0.049 -0.02875 0.013" size="0.023 0.0011 0.002" rgba=".26 .37 .43 1" name="bearing-1-r" conaffinity="4" />
+        <geom pos="0.049 0.02875 0.013" size="0.023 0.0011 0.002" rgba=".26 .37 .43 1" name="bearing-2-l" conaffinity="4" />
+        <geom pos="0.049 0.03625 0.013" size="0.023 0.0011 0.002" rgba=".26 .37 .43 1" name="bearing-2-r" conaffinity="4" />
+        <geom pos="-0.049 0.02875 0.013" size="0.023 0.0011 0.002" rgba=".26 .37 .43 1" name="bearing-3-l" conaffinity="4" />
+        <geom pos="-0.049 0.03625 0.013" size="0.023 0.0011 0.002" rgba=".26 .37 .43 1" name="bearing-3-r" conaffinity="4" />
+        <geom pos="-0.049 -0.03625 0.013" size="0.023 0.0011 0.002" rgba=".26 .37 .43 1" name="bearing-4-l" conaffinity="4" />
+        <geom pos="-0.049 -0.02875 0.013" size="0.023 0.0011 0.002" rgba=".26 .37 .43 1" name="bearing-4-r" conaffinity="4" />
+        <geom pos="0.0325 -0.0325 0.002" size="0.00247 0.004" rgba=".07 .09 .12 1" type="cylinder" />
+        <geom pos="0.056 -0.0325 0.005" size="0.016 0.006 0.006" rgba=".085 .14 .20 1" />
+        <geom pos="0.056 -0.0325 0.01087" size="0.0165 0.005 0.0002" rgba=".63 .74 .825 1" />
+        <geom pos="0.055 -0.0325 0.0111" size="0.0158 0.0013 0.00015" rgba=".07 .09 .12 1" />
+        <geom pos="0.095 -0.0325 0.009" size="0.012 0.008 0.011" rgba=".26 .37 .43 1" />
+        <geom pos="0.094 -0.0325 0.0208" size="0.012 0.00805 0.00086" rgba=".085 .14 .20 1" />
+        <geom pos="0.094 -0.0325 0.0218" size="0.007 0.0015 0.00023" rgba=".04 .75 .74 1" />
+        <geom pos="0.0325 0.0325 0.002" size="0.00247 0.004" rgba=".07 .09 .12 1" type="cylinder" />
+        <geom pos="0.056 0.0325 0.005" size="0.016 0.006 0.006" rgba=".085 .14 .20 1" />
+        <geom pos="0.056 0.0325 0.01087" size="0.0165 0.005 0.0002" rgba=".63 .74 .825 1" />
+        <geom pos="0.055 0.0325 0.0111" size="0.0158 0.0013 0.00015" rgba=".07 .09 .12 1" />
+        <geom pos="0.095 0.0325 0.009" size="0.012 0.008 0.011" rgba=".26 .37 .43 1" />
+        <geom pos="0.094 0.0325 0.0208" size="0.012 0.00805 0.00086" rgba=".085 .14 .20 1" />
+        <geom pos="0.094 0.0325 0.0218" size="0.007 0.0015 0.00023" rgba=".04 .75 .74 1" />
+        <geom pos="-0.0325 0.0325 0.002" size="0.00247 0.004" rgba=".07 .09 .12 1" type="cylinder" />
+        <geom pos="-0.056 0.0325 0.005" size="0.016 0.006 0.006" rgba=".085 .14 .20 1" />
+        <geom pos="-0.056 0.0325 0.01087" size="0.0165 0.005 0.0002" rgba=".63 .74 .825 1" />
+        <geom pos="-0.055 0.0325 0.0111" size="0.0158 0.0013 0.00015" rgba=".07 .09 .12 1" />
+        <geom pos="-0.095 0.0325 0.009" size="0.012 0.008 0.011" rgba=".26 .37 .43 1" />
+        <geom pos="-0.094 0.0325 0.0208" size="0.012 0.00805 0.00086" rgba=".085 .14 .20 1" />
+        <geom pos="-0.094 0.0325 0.0218" size="0.007 0.0015 0.00023" rgba=".04 .75 .74 1" />
+        <geom pos="-0.0325 -0.0325 0.002" size="0.00247 0.004" rgba=".07 .09 .12 1" type="cylinder" />
+        <geom pos="-0.056 -0.0325 0.005" size="0.016 0.006 0.006" rgba=".085 .14 .20 1" />
+        <geom pos="-0.056 -0.0325 0.01087" size="0.0165 0.005 0.0002" rgba=".63 .74 .825 1" />
+        <geom pos="-0.055 -0.0325 0.0111" size="0.0158 0.0013 0.00015" rgba=".07 .09 .12 1" />
+        <geom pos="-0.095 -0.0325 0.009" size="0.012 0.008 0.011" rgba=".26 .37 .43 1" />
+        <geom pos="-0.094 -0.0325 0.0208" size="0.012 0.00805 0.00086" rgba=".085 .14 .20 1" />
+        <geom pos="-0.094 -0.0325 0.0218" size="0.007 0.0015 0.00023" rgba=".04 .75 .74 1" />
+        <geom pos="0 0.055 0.02985" size="0.005 0.021 0.00062" rgba=".26 .37 .43 1" />
+        <geom pos="0 0.055 0.03525" size="0.005 0.021 0.00062" rgba=".26 .37 .43 1" />
+        <geom pos="0 0.055 0.04135" size="0.005 0.021 0.00062" rgba=".26 .37 .43 1" />
+        <geom pos="0 0.055 0.0541" size="0.005 0.021 0.00062" rgba=".26 .37 .43 1" />
+        <geom pos="-0.069 0.014 0.0344" size="0.00133 0.062 0.00105" rgba=".26 .37 .43 1" />
+        <geom pos="0.069 0.014 0.0344" size="0.00133 0.062 0.00105" rgba=".26 .37 .43 1" />
+        <geom pos="-0.069 0.014 0.0619" size="0.00133 0.062 0.00105" rgba=".26 .37 .43 1" />
+        <geom pos="0.069 0.014 0.0619" size="0.00133 0.062 0.00105" rgba=".26 .37 .43 1" />
+        <geom pos="-0.004 0.071 0.027" size="0.0012 0.006 0.028" rgba=".085 .14 .20 1" />
+        <geom pos="0.004 0.071 0.027" size="0.0012 0.006 0.028" rgba=".085 .14 .20 1" />
+        <geom pos="0 0.071 0.0555" size="0.0052 0.006 0.0006" rgba=".04 .75 .74 1" />
+        <geom pos="-0.069 -0.048 0.031" size="0.0021 0.0021 0.033" rgba=".085 .14 .20 1" />
+        <geom pos="-0.069 -0.048 0.06435" size="0.00213 0.00213 0.0005" rgba=".04 .75 .74 1" />
+        <geom pos="-0.069 -0.048 0.003" size="0.004 0.004 0.004" rgba=".26 .37 .43 1" />
+        <geom pos="-0.069 0.076 0.031" size="0.0021 0.0021 0.033" rgba=".085 .14 .20 1" />
+        <geom pos="-0.069 0.076 0.06435" size="0.00213 0.00213 0.0005" rgba=".04 .75 .74 1" />
+        <geom pos="-0.069 0.076 0.003" size="0.004 0.004 0.004" rgba=".26 .37 .43 1" />
+        <geom pos="0.069 -0.048 0.031" size="0.0021 0.0021 0.033" rgba=".085 .14 .20 1" />
+        <geom pos="0.069 -0.048 0.06435" size="0.00213 0.00213 0.0005" rgba=".04 .75 .74 1" />
+        <geom pos="0.069 -0.048 0.003" size="0.004 0.004 0.004" rgba=".26 .37 .43 1" />
+        <geom pos="0.069 0.076 0.031" size="0.0021 0.0021 0.033" rgba=".085 .14 .20 1" />
+        <geom pos="0.069 0.076 0.06435" size="0.00213 0.00213 0.0005" rgba=".04 .75 .74 1" />
+        <geom pos="0.069 0.076 0.003" size="0.004 0.004 0.004" rgba=".26 .37 .43 1" />
+        <geom pos="0 0 0.007" size="0.01 0.01 0.0095" rgba=".085 .14 .20 1" />
+        <geom pos="0 0 0.014" size="0.011 0.011 0.0012" rgba=".04 .75 .74 1" />
+        <geom pos="0 0.015 -0.004" size="0.109 0.066 0.003" rgba=".26 .37 .43 1" />
+        <geom pos="0 0.015 -0.0077" size="0.108 0.065 0.00078" rgba=".63 .74 .825 1" />
+        <geom pos="0 0.015 -0.017" size="0.1075 0.0645 0.00855" rgba=".085 .14 .20 1" />
+        <geom pos="0 0.015 -0.029" size="0.104 0.061 0.0035" rgba=".07 .09 .12 1" />
+        <geom pos="-0.102 -0.045 -0.0007" size="0.002 0.00034" rgba=".085 .14 .20 1" type="cylinder" />
+        <geom pos="-0.102 -0.045 -0.00034" size="0.001 0.00015" rgba=".63 .74 .825 1" type="cylinder" />
+        <geom pos="-0.102 0.075 -0.0007" size="0.002 0.00034" rgba=".085 .14 .20 1" type="cylinder" />
+        <geom pos="-0.102 0.075 -0.00034" size="0.001 0.00015" rgba=".63 .74 .825 1" type="cylinder" />
+        <geom pos="-0.062 -0.0496 -0.017" size="0.0008 0.00025 0.0043" rgba=".07 .09 .12 1" />
+        <geom pos="-0.0655 -0.0496 -0.017" size="0.0008 0.00025 0.0043" rgba=".07 .09 .12 1" />
+        <geom pos="-0.069 -0.0496 -0.017" size="0.0008 0.00025 0.0043" rgba=".07 .09 .12 1" />
+        <geom pos="-0.0725 -0.0496 -0.017" size="0.0008 0.00025 0.0043" rgba=".07 .09 .12 1" />
+        <geom pos="-0.076 -0.0496 -0.017" size="0.0008 0.00025 0.0043" rgba=".07 .09 .12 1" />
+        <geom pos="-0.0795 -0.0496 -0.017" size="0.0008 0.00025 0.0043" rgba=".07 .09 .12 1" />
+        <geom pos="-0.034 -0.0496 -0.017" size="0.006 0.00025 0.0015" rgba=".04 .75 .74 1" />
+        <geom pos="-0.04 -0.0325 -0.00091" size="0.028 0.008 0.00015" rgba=".085 .14 .20 1" />
+        <geom pos="-0.0174 -0.0267 -0.0007" size="0.0018 0.0049 0.00038" rgba=".07 .09 .12 1" />
+        <geom pos="-0.04 0.0325 -0.00091" size="0.028 0.008 0.00015" rgba=".085 .14 .20 1" />
+        <geom pos="-0.0174 0.0383 -0.0007" size="0.0018 0.0049 0.00038" rgba=".07 .09 .12 1" />
+        <geom pos="0.102 -0.045 -0.0007" size="0.002 0.00034" rgba=".085 .14 .20 1" type="cylinder" />
+        <geom pos="0.102 -0.045 -0.00034" size="0.001 0.00015" rgba=".63 .74 .825 1" type="cylinder" />
+        <geom pos="0.102 0.075 -0.0007" size="0.002 0.00034" rgba=".085 .14 .20 1" type="cylinder" />
+        <geom pos="0.102 0.075 -0.00034" size="0.001 0.00015" rgba=".63 .74 .825 1" type="cylinder" />
+        <geom pos="0.062 -0.0496 -0.017" size="0.0008 0.00025 0.0043" rgba=".07 .09 .12 1" />
+        <geom pos="0.0655 -0.0496 -0.017" size="0.0008 0.00025 0.0043" rgba=".07 .09 .12 1" />
+        <geom pos="0.069 -0.0496 -0.017" size="0.0008 0.00025 0.0043" rgba=".07 .09 .12 1" />
+        <geom pos="0.0725 -0.0496 -0.017" size="0.0008 0.00025 0.0043" rgba=".07 .09 .12 1" />
+        <geom pos="0.076 -0.0496 -0.017" size="0.0008 0.00025 0.0043" rgba=".07 .09 .12 1" />
+        <geom pos="0.0795 -0.0496 -0.017" size="0.0008 0.00025 0.0043" rgba=".07 .09 .12 1" />
+        <geom pos="0.034 -0.0496 -0.017" size="0.006 0.00025 0.0015" rgba=".04 .75 .74 1" />
+        <geom pos="0.04 -0.0325 -0.00091" size="0.028 0.008 0.00015" rgba=".085 .14 .20 1" />
+        <geom pos="0.0174 -0.0267 -0.0007" size="0.0018 0.0049 0.00038" rgba=".07 .09 .12 1" />
+        <geom pos="0.04 0.0325 -0.00091" size="0.028 0.008 0.00015" rgba=".085 .14 .20 1" />
+        <geom pos="0.0174 0.0383 -0.0007" size="0.0018 0.0049 0.00038" rgba=".07 .09 .12 1" />
+      </body>
+      <!-- The frame rides on a vertical guide. Each pin slides in the frame independently of the opening tool. -->
+      <body name="frame" pos="0 0 0.022">
+        <inertial mass="0.008" pos="0 0 0" diaginertia="5.6e-07 5.6e-07 5.6e-07" />
+        <joint name="frame-z" type="slide" axis="0 0 1.0" damping="0.36" />
+        <geom pos="0 0 0" size="0.0155 0.0155 0.00075" rgba=".05 .34 .29 1" name="pcb" contype="1" />
+        <geom pos="0.02 -0.0325 0" size="0.0045 0.003 0.00075" rgba=".05 .34 .29 1" name="wing-1" contype="1" conaffinity="4" />
+        <body name="latch-1" pos="0.0195 -0.0325 -0.002">
+          <inertial mass="0.0002" pos="0 0 0" diaginertia="1.4e-08 1.4e-08 1.4e-08" />
+          <joint name="pin-1" type="slide" axis="0 1.0 0" damping="0.11" stiffness="15" />
+          <geom pos="0 0.002 0" size="0.001 0.003 0.0007" rgba=".88 .54 .21 1" name="bolt-1" contype="8" conaffinity="4" />
+          <geom pos="-0.001 0.0055 0" size="0.002 0.001 0.0007" rgba="1 .67 .09 1" name="tab-1" contype="8" />
+        </body>
+        <geom pos="0.02 0.0325 0" size="0.0045 0.003 0.00075" rgba=".05 .34 .29 1" name="wing-2" contype="1" conaffinity="4" />
+        <body name="latch-2" pos="0.0195 0.0325 -0.002">
+          <inertial mass="0.0002" pos="0 0 0" diaginertia="1.4e-08 1.4e-08 1.4e-08" />
+          <joint name="pin-2" type="slide" axis="0 1.0 0" damping="0.11" stiffness="15" />
+          <geom pos="0 0.002 0" size="0.001 0.003 0.0007" rgba=".88 .54 .21 1" name="bolt-2" contype="8" conaffinity="4" />
+          <geom pos="-0.001 0.0055 0" size="0.002 0.001 0.0007" rgba="1 .67 .09 1" name="tab-2" contype="8" />
+        </body>
+        <geom pos="-0.02 0.0325 0" size="0.0045 0.003 0.00075" rgba=".05 .34 .29 1" name="wing-3" contype="1" conaffinity="4" />
+        <body name="latch-3" pos="-0.0195 0.0325 -0.002">
+          <inertial mass="0.0002" pos="0 0 0" diaginertia="1.4e-08 1.4e-08 1.4e-08" />
+          <joint name="pin-3" type="slide" axis="0 1.0 0" damping="0.11" stiffness="15" />
+          <geom pos="0 0.002 0" size="0.001 0.003 0.0007" rgba=".88 .54 .21 1" name="bolt-3" contype="8" conaffinity="4" />
+          <geom pos="0.001 0.0055 0" size="0.002 0.001 0.0007" rgba="1 .67 .09 1" name="tab-3" contype="8" />
+        </body>
+        <geom pos="-0.02 -0.0325 0" size="0.0045 0.003 0.00075" rgba=".05 .34 .29 1" name="wing-4" contype="1" conaffinity="4" />
+        <body name="latch-4" pos="-0.0195 -0.0325 -0.002">
+          <inertial mass="0.0002" pos="0 0 0" diaginertia="1.4e-08 1.4e-08 1.4e-08" />
+          <joint name="pin-4" type="slide" axis="0 1.0 0" damping="0.11" stiffness="15" />
+          <geom pos="0 0.002 0" size="0.001 0.003 0.0007" rgba=".88 .54 .21 1" name="bolt-4" contype="8" conaffinity="4" />
+          <geom pos="0.001 0.0055 0" size="0.002 0.001 0.0007" rgba="1 .67 .09 1" name="tab-4" contype="8" />
+        </body>
+        <geom pos="0.0156 -0.02265 -2e-05" size="0.00927159641 0.0027 0.00073" rgba=".05 .34 .29 1" euler="0 0 -1.05165021255" />
+        <geom pos="0.0156 -0.02265 0.00073" size="0.00927159641 0.00025 2.5e-05" rgba=".88 .54 .21 1" euler="0 0 -1.05165021255" />
+        <geom pos="0.0203 -0.0325 0.00081" size="0.00145 8e-05" rgba="1 .67 .09 1" type="cylinder" />
+        <geom pos="0.0203 -0.0325 0.00093" size="0.00088 7e-05" rgba=".07 .09 .12 1" type="cylinder" />
+        <geom pos="0.0195 -0.02944 -0.001" size="0.00115 0.00046 0.00026" rgba=".085 .14 .20 1" />
+        <geom pos="0.014 -0.014 0.00081" size="0.00088 0.0001" rgba=".88 .54 .21 1" type="cylinder" />
+        <geom pos="0.0156 0.02265 -2e-05" size="0.00927159641 0.0027 0.00073" rgba=".05 .34 .29 1" euler="0 0 1.05165021255" />
+        <geom pos="0.0156 0.02265 0.00073" size="0.00927159641 0.00025 2.5e-05" rgba=".88 .54 .21 1" euler="0 0 1.05165021255" />
+        <geom pos="0.0203 0.0325 0.00081" size="0.00145 8e-05" rgba="1 .67 .09 1" type="cylinder" />
+        <geom pos="0.0203 0.0325 0.00093" size="0.00088 7e-05" rgba=".07 .09 .12 1" type="cylinder" />
+        <geom pos="0.0195 0.03556 -0.001" size="0.00115 0.00046 0.00026" rgba=".085 .14 .20 1" />
+        <geom pos="0.014 0.014 0.00081" size="0.00088 0.0001" rgba=".88 .54 .21 1" type="cylinder" />
+        <geom pos="-0.0156 0.02265 -2e-05" size="0.00927159641 0.0027 0.00073" rgba=".05 .34 .29 1" euler="0 0 2.08994244104" />
+        <geom pos="-0.0156 0.02265 0.00073" size="0.00927159641 0.00025 2.5e-05" rgba=".88 .54 .21 1" euler="0 0 2.08994244104" />
+        <geom pos="-0.0203 0.0325 0.00081" size="0.00145 8e-05" rgba="1 .67 .09 1" type="cylinder" />
+        <geom pos="-0.0203 0.0325 0.00093" size="0.00088 7e-05" rgba=".07 .09 .12 1" type="cylinder" />
+        <geom pos="-0.0195 0.03556 -0.001" size="0.00115 0.00046 0.00026" rgba=".085 .14 .20 1" />
+        <geom pos="-0.014 0.014 0.00081" size="0.00088 0.0001" rgba=".88 .54 .21 1" type="cylinder" />
+        <geom pos="-0.0156 -0.02265 -2e-05" size="0.00927159641 0.0027 0.00073" rgba=".05 .34 .29 1" euler="0 0 -2.08994244104" />
+        <geom pos="-0.0156 -0.02265 0.00073" size="0.00927159641 0.00025 2.5e-05" rgba=".88 .54 .21 1" euler="0 0 -2.08994244104" />
+        <geom pos="-0.0203 -0.0325 0.00081" size="0.00145 8e-05" rgba="1 .67 .09 1" type="cylinder" />
+        <geom pos="-0.0203 -0.0325 0.00093" size="0.00088 7e-05" rgba=".07 .09 .12 1" type="cylinder" />
+        <geom pos="-0.0195 -0.02944 -0.001" size="0.00115 0.00046 0.00026" rgba=".085 .14 .20 1" />
+        <geom pos="-0.014 -0.014 0.00081" size="0.00088 0.0001" rgba=".88 .54 .21 1" type="cylinder" />
+        <geom pos="-0.0146 0 0.00082" size="0.00029 0.011 9e-05" rgba=".88 .54 .21 1" />
+        <geom pos="0.0146 0 0.00082" size="0.00029 0.011 9e-05" rgba=".88 .54 .21 1" />
+      </body>
+      <!-- The four carriers have horizontal return springs and free vertical travel. The pins catch the tenons when the presses retract. -->
+      <body name="mount-1" pos="0.066 -0.0325 0.018">
+        <inertial mass="0.0006" pos="0 0 0" diaginertia="4.2e-08 4.2e-08 4.2e-08" />
+        <joint name="mount-1-x" type="slide" axis="-1.0 0 0" damping="0.045" stiffness="0.4" />
+        <joint name="mount-1-z" type="slide" axis="0 0 1.0" damping="0.027" />
+        <geom pos="0 0 0" size="0.005 0.005 0.003" rgba=".085 .14 .20 1" name="carrier-1" contype="4" />
+        <geom pos="-0.01535 0 0.002" size="0.00115 0.00245 0.001" rgba=".085 .14 .20 1" name="tenon-1" contype="4" />
+        <geom pos="-0.0084 0 0.002" size="0.0034 0.00245 0.001" rgba=".085 .14 .20 1" name="shoulder-1" contype="4" />
+        <geom pos="-0.01075 0 0.00035" size="0.00575 0.00245 0.00065" rgba=".26 .37 .43 1" name="bridge-1" contype="4" />
+      </body>
+      <body name="drive-1" pos="0.077 -0.0325 0.018" gravcomp="1">
+        <inertial mass="0.08" pos="0 0 0" diaginertia="5.6e-06 5.6e-06 5.6e-06" />
+        <joint name="axis-drive-1" type="slide" axis="-1.0 0 0" range="-0.002 0.042" />
+        <geom pos="0 0 0" size="0.003 0.004 0.0025" rgba=".985 .34 .12 1" name="tool-1" conaffinity="4" />
+        <geom pos="0.023 0 0" size="0.0018 0.02" rgba=".63 .74 .825 1" type="cylinder" zaxis="1 0 0" />
+        <geom pos="0.004 0 0" size="0.001 0.003 0.002" rgba=".085 .14 .20 1" />
+        <geom pos="0 0 0.00255" size="0.0013 0.003 0.0001" rgba="1 .67 .09 1" />
+      </body>
+      <body name="mount-2" pos="0.066 0.0325 0.018">
+        <inertial mass="0.0006" pos="0 0 0" diaginertia="4.2e-08 4.2e-08 4.2e-08" />
+        <joint name="mount-2-x" type="slide" axis="-1.0 0 0" damping="0.045" stiffness="0.4" />
+        <joint name="mount-2-z" type="slide" axis="0 0 1.0" damping="0.027" />
+        <geom pos="0 0 0" size="0.005 0.005 0.003" rgba=".085 .14 .20 1" name="carrier-2" contype="4" />
+        <geom pos="-0.01535 0 0.002" size="0.00115 0.00245 0.001" rgba=".085 .14 .20 1" name="tenon-2" contype="4" />
+        <geom pos="-0.0084 0 0.002" size="0.0034 0.00245 0.001" rgba=".085 .14 .20 1" name="shoulder-2" contype="4" />
+        <geom pos="-0.01075 0 0.00035" size="0.00575 0.00245 0.00065" rgba=".26 .37 .43 1" name="bridge-2" contype="4" />
+      </body>
+      <body name="drive-2" pos="0.077 0.0325 0.018" gravcomp="1">
+        <inertial mass="0.08" pos="0 0 0" diaginertia="5.6e-06 5.6e-06 5.6e-06" />
+        <joint name="axis-drive-2" type="slide" axis="-1.0 0 0" range="-0.002 0.042" />
+        <geom pos="0 0 0" size="0.003 0.004 0.0025" rgba=".985 .34 .12 1" name="tool-2" conaffinity="4" />
+        <geom pos="0.023 0 0" size="0.0018 0.02" rgba=".63 .74 .825 1" type="cylinder" zaxis="1 0 0" />
+        <geom pos="0.004 0 0" size="0.001 0.003 0.002" rgba=".085 .14 .20 1" />
+        <geom pos="0 0 0.00255" size="0.0013 0.003 0.0001" rgba="1 .67 .09 1" />
+      </body>
+      <body name="mount-3" pos="-0.066 0.0325 0.018">
+        <inertial mass="0.0006" pos="0 0 0" diaginertia="4.2e-08 4.2e-08 4.2e-08" />
+        <joint name="mount-3-x" type="slide" axis="1.0 0 0" damping="0.045" stiffness="0.4" />
+        <joint name="mount-3-z" type="slide" axis="0 0 1.0" damping="0.027" />
+        <geom pos="0 0 0" size="0.005 0.005 0.003" rgba=".085 .14 .20 1" name="carrier-3" contype="4" />
+        <geom pos="0.01535 0 0.002" size="0.00115 0.00245 0.001" rgba=".085 .14 .20 1" name="tenon-3" contype="4" />
+        <geom pos="0.0084 0 0.002" size="0.0034 0.00245 0.001" rgba=".085 .14 .20 1" name="shoulder-3" contype="4" />
+        <geom pos="0.01075 0 0.00035" size="0.00575 0.00245 0.00065" rgba=".26 .37 .43 1" name="bridge-3" contype="4" />
+      </body>
+      <body name="drive-3" pos="-0.077 0.0325 0.018" gravcomp="1">
+        <inertial mass="0.08" pos="0 0 0" diaginertia="5.6e-06 5.6e-06 5.6e-06" />
+        <joint name="axis-drive-3" type="slide" axis="1.0 0 0" range="-0.002 0.042" />
+        <geom pos="0 0 0" size="0.003 0.004 0.0025" rgba=".985 .34 .12 1" name="tool-3" conaffinity="4" />
+        <geom pos="-0.023 0 0" size="0.0018 0.02" rgba=".63 .74 .825 1" type="cylinder" zaxis="1 0 0" />
+        <geom pos="-0.004 0 0" size="0.001 0.003 0.002" rgba=".085 .14 .20 1" />
+        <geom pos="0 0 0.00255" size="0.0013 0.003 0.0001" rgba="1 .67 .09 1" />
+      </body>
+      <body name="mount-4" pos="-0.066 -0.0325 0.018">
+        <inertial mass="0.0006" pos="0 0 0" diaginertia="4.2e-08 4.2e-08 4.2e-08" />
+        <joint name="mount-4-x" type="slide" axis="1.0 0 0" damping="0.045" stiffness="0.4" />
+        <joint name="mount-4-z" type="slide" axis="0 0 1.0" damping="0.027" />
+        <geom pos="0 0 0" size="0.005 0.005 0.003" rgba=".085 .14 .20 1" name="carrier-4" contype="4" />
+        <geom pos="0.01535 0 0.002" size="0.00115 0.00245 0.001" rgba=".085 .14 .20 1" name="tenon-4" contype="4" />
+        <geom pos="0.0084 0 0.002" size="0.0034 0.00245 0.001" rgba=".085 .14 .20 1" name="shoulder-4" contype="4" />
+        <geom pos="0.01075 0 0.00035" size="0.00575 0.00245 0.00065" rgba=".26 .37 .43 1" name="bridge-4" contype="4" />
+      </body>
+      <body name="drive-4" pos="-0.077 -0.0325 0.018" gravcomp="1">
+        <inertial mass="0.08" pos="0 0 0" diaginertia="5.6e-06 5.6e-06 5.6e-06" />
+        <joint name="axis-drive-4" type="slide" axis="1.0 0 0" range="-0.002 0.042" />
+        <geom pos="0 0 0" size="0.003 0.004 0.0025" rgba=".985 .34 .12 1" name="tool-4" conaffinity="4" />
+        <geom pos="-0.023 0 0" size="0.0018 0.02" rgba=".63 .74 .825 1" type="cylinder" zaxis="1 0 0" />
+        <geom pos="-0.004 0 0" size="0.001 0.003 0.002" rgba=".085 .14 .20 1" />
+        <geom pos="0 0 0.00255" size="0.0013 0.003 0.0001" rgba="1 .67 .09 1" />
+      </body>
+      <!-- One tool pushes the four tabs clear. A separate four-point lift loads only the mounts. -->
+      <body name="unlock" pos="0 0 0" gravcomp="1">
+        <inertial mass="0.08" pos="0 0 0" diaginertia="5.6e-06 5.6e-06 5.6e-06" />
+        <joint name="axis-unlock" type="slide" axis="0 1.0 0" range="-0.002 0.008" />
+        <geom pos="0.0174 -0.02885 0.02" size="0.00075 0.00045 0.0006" rgba=".87 .075 .095 1" name="key-1" conaffinity="8" />
+        <geom pos="0.0174 0.03615 0.02" size="0.00075 0.00045 0.0006" rgba=".87 .075 .095 1" name="key-2" conaffinity="8" />
+        <geom pos="-0.0174 0.03615 0.02" size="0.00075 0.00045 0.0006" rgba=".87 .075 .095 1" name="key-3" conaffinity="8" />
+        <geom pos="-0.0174 -0.02885 0.02" size="0.00075 0.00045 0.0006" rgba=".87 .075 .095 1" name="key-4" conaffinity="8" />
+        <geom pos="0.0174 -0.02885 0.00985" size="0.00044 0.0096" rgba=".63 .74 .825 1" type="cylinder" />
+        <geom pos="0.0174 -0.02885 -0.00025" size="0.0014 0.0014 0.00075" rgba=".87 .075 .095 1" />
+        <geom pos="0.0174 0.03615 0.00985" size="0.00044 0.0096" rgba=".63 .74 .825 1" type="cylinder" />
+        <geom pos="0.0174 0.03615 -0.00025" size="0.0014 0.0014 0.00075" rgba=".87 .075 .095 1" />
+        <geom pos="-0.0174 0.03615 0.00985" size="0.00044 0.0096" rgba=".63 .74 .825 1" type="cylinder" />
+        <geom pos="-0.0174 0.03615 -0.00025" size="0.0014 0.0014 0.00075" rgba=".87 .075 .095 1" />
+        <geom pos="-0.0174 -0.02885 0.00985" size="0.00044 0.0096" rgba=".63 .74 .825 1" type="cylinder" />
+        <geom pos="-0.0174 -0.02885 -0.00025" size="0.0014 0.0014 0.00075" rgba=".87 .075 .095 1" />
+      </body>
+      <body name="lift" pos="0 0 0" gravcomp="1">
+        <inertial mass="0.08" pos="0 0 0" diaginertia="5.6e-06 5.6e-06 5.6e-06" />
+        <joint name="axis-lift" type="slide" axis="0 0 1.0" range="-0.002 0.038" />
+        <geom pos="0.0325 -0.0325 0.01" size="0.004 0.002 0.002" rgba=".04 .75 .74 1" name="shoe-1" conaffinity="4" />
+        <geom pos="0.0325 0.0325 0.01" size="0.004 0.002 0.002" rgba=".04 .75 .74 1" name="shoe-2" conaffinity="4" />
+        <geom pos="-0.0325 0.0325 0.01" size="0.004 0.002 0.002" rgba=".04 .75 .74 1" name="shoe-3" conaffinity="4" />
+        <geom pos="-0.0325 -0.0325 0.01" size="0.004 0.002 0.002" rgba=".04 .75 .74 1" name="shoe-4" conaffinity="4" />
+        <geom pos="0.0325 -0.0325 -0.012" size="0.0017 0.02" rgba=".63 .74 .825 1" type="cylinder" />
+        <geom pos="0.0325 0.0325 -0.012" size="0.0017 0.02" rgba=".63 .74 .825 1" type="cylinder" />
+        <geom pos="-0.0325 0.0325 -0.012" size="0.0017 0.02" rgba=".63 .74 .825 1" type="cylinder" />
+        <geom pos="-0.0325 -0.0325 -0.012" size="0.0017 0.02" rgba=".63 .74 .825 1" type="cylinder" />
+      </body>
+      <!-- Stock rests on retractable fingers. With each gate clear, the released parts descend by gravity along vertical guides. -->
+      <body name="gate-header" pos="0 0 0" gravcomp="1">
+        <inertial mass="0.08" pos="0 0 0" diaginertia="5.6e-06 5.6e-06 5.6e-06" />
+        <joint name="axis-gate-header" type="slide" axis="0 1.0 0" range="-0.002 0.033" />
+        <geom pos="-0.012 0 0.0284" size="0.0018 0.0016 0.0006" rgba="1 .67 .09 1" name="shelf-header-l" conaffinity="128" />
+        <geom pos="0.012 0 0.0284" size="0.0018 0.0016 0.0006" rgba="1 .67 .09 1" name="shelf-header-r" conaffinity="128" />
+        <geom pos="-0.012 0.0098 0.0284" size="0.0009 0.00825 0.0005" rgba=".63 .74 .825 1" />
+        <geom pos="0.012 0.0098 0.0284" size="0.0009 0.00825 0.0005" rgba=".63 .74 .825 1" />
+        <geom pos="0 0.018 0.0284" size="0.013 0.00092 0.00057" rgba=".26 .37 .43 1" />
+        <geom pos="0 0.0306 0.0284" size="0.0015 0.0118 0.00049" rgba=".63 .74 .825 1" />
+        <geom pos="0 0.0415 0.0284" size="0.0025 0.0035 0.00078" rgba="1 .67 .09 1" />
+      </body>
+      <body name="header-l" pos="-0.012 0 0.03">
+        <inertial mass="0.00045" pos="0 0 0" diaginertia="3.15e-08 3.15e-08 3.15e-08" />
+        <joint name="header-l-z" type="slide" axis="0 0 1.0" damping="0.02025" />
+        <geom pos="0 0 0" size="0.0013 0.0127 0.001" rgba=".07 .09 .12 1" name="seat-header-l" contype="128" conaffinity="1" />
+        <geom pos="0 -0.01143 0.00145" size="0.00042 0.00042 0.00047" rgba="1 .67 .09 1" />
+        <geom pos="0 -0.00889 0.00145" size="0.00042 0.00042 0.00047" rgba="1 .67 .09 1" />
+        <geom pos="0 -0.00635 0.00145" size="0.00042 0.00042 0.00047" rgba="1 .67 .09 1" />
+        <geom pos="0 -0.00381 0.00145" size="0.00042 0.00042 0.00047" rgba="1 .67 .09 1" />
+        <geom pos="0 -0.00127 0.00145" size="0.00042 0.00042 0.00047" rgba="1 .67 .09 1" />
+        <geom pos="0 0.00127 0.00145" size="0.00042 0.00042 0.00047" rgba="1 .67 .09 1" />
+        <geom pos="0 0.00381 0.00145" size="0.00042 0.00042 0.00047" rgba="1 .67 .09 1" />
+        <geom pos="0 0.00635 0.00145" size="0.00042 0.00042 0.00047" rgba="1 .67 .09 1" />
+        <geom pos="0 0.00889 0.00145" size="0.00042 0.00042 0.00047" rgba="1 .67 .09 1" />
+        <geom pos="0 0.01143 0.00145" size="0.00042 0.00042 0.00047" rgba="1 .67 .09 1" />
+      </body>
+      <body name="header-r" pos="0.012 0 0.03">
+        <inertial mass="0.00045" pos="0 0 0" diaginertia="3.15e-08 3.15e-08 3.15e-08" />
+        <joint name="header-r-z" type="slide" axis="0 0 1.0" damping="0.02025" />
+        <geom pos="0 0 0" size="0.0013 0.0127 0.001" rgba=".07 .09 .12 1" name="seat-header-r" contype="128" conaffinity="1" />
+        <geom pos="0 -0.01143 0.00145" size="0.00042 0.00042 0.00047" rgba="1 .67 .09 1" />
+        <geom pos="0 -0.00889 0.00145" size="0.00042 0.00042 0.00047" rgba="1 .67 .09 1" />
+        <geom pos="0 -0.00635 0.00145" size="0.00042 0.00042 0.00047" rgba="1 .67 .09 1" />
+        <geom pos="0 -0.00381 0.00145" size="0.00042 0.00042 0.00047" rgba="1 .67 .09 1" />
+        <geom pos="0 -0.00127 0.00145" size="0.00042 0.00042 0.00047" rgba="1 .67 .09 1" />
+        <geom pos="0 0.00127 0.00145" size="0.00042 0.00042 0.00047" rgba="1 .67 .09 1" />
+        <geom pos="0 0.00381 0.00145" size="0.00042 0.00042 0.00047" rgba="1 .67 .09 1" />
+        <geom pos="0 0.00635 0.00145" size="0.00042 0.00042 0.00047" rgba="1 .67 .09 1" />
+        <geom pos="0 0.00889 0.00145" size="0.00042 0.00042 0.00047" rgba="1 .67 .09 1" />
+        <geom pos="0 0.01143 0.00145" size="0.00042 0.00042 0.00047" rgba="1 .67 .09 1" />
+      </body>
+      <body name="gate-motor" pos="0 0 0" gravcomp="1">
+        <inertial mass="0.08" pos="0 0 0" diaginertia="5.6e-06 5.6e-06 5.6e-06" />
+        <joint name="axis-gate-motor" type="slide" axis="0 1.0 0" range="-0.002 0.033" />
+        <geom pos="0.0325 -0.0325 0.0344" size="0.0029 0.0016 0.0006" rgba="1 .67 .09 1" name="shelf-motor-1" conaffinity="2048" />
+        <geom pos="0.0325 0.0325 0.0344" size="0.0029 0.0016 0.0006" rgba="1 .67 .09 1" name="shelf-motor-2" conaffinity="2048" />
+        <geom pos="-0.0325 0.0325 0.0344" size="0.0029 0.0016 0.0006" rgba="1 .67 .09 1" name="shelf-motor-3" conaffinity="2048" />
+        <geom pos="-0.0325 -0.0325 0.0344" size="0.0029 0.0016 0.0006" rgba="1 .67 .09 1" name="shelf-motor-4" conaffinity="2048" />
+        <geom pos="0.0325 -0.02335 0.0344" size="0.0008 0.00765 0.00046" rgba=".63 .74 .825 1" />
+        <geom pos="0.049 -0.0157 0.0344" size="0.017 0.00076 0.00048" rgba=".63 .74 .825 1" />
+        <geom pos="0.066 -0.0157 0.0344" size="0.00175 0.0035 0.0014" rgba="1 .67 .09 1" />
+        <geom pos="0.0325 0.0365 0.0344" size="0.0008 0.0025 0.00046" rgba=".63 .74 .825 1" />
+        <geom pos="0.049 0.039 0.0344" size="0.017 0.00076 0.00048" rgba=".63 .74 .825 1" />
+        <geom pos="0.066 0.039 0.0344" size="0.00175 0.0035 0.0014" rgba="1 .67 .09 1" />
+        <geom pos="-0.0325 0.0365 0.0344" size="0.0008 0.0025 0.00046" rgba=".63 .74 .825 1" />
+        <geom pos="-0.049 0.039 0.0344" size="0.017 0.00076 0.00048" rgba=".63 .74 .825 1" />
+        <geom pos="-0.066 0.039 0.0344" size="0.00175 0.0035 0.0014" rgba="1 .67 .09 1" />
+        <geom pos="-0.0325 -0.02335 0.0344" size="0.0008 0.00765 0.00046" rgba=".63 .74 .825 1" />
+        <geom pos="-0.049 -0.0157 0.0344" size="0.017 0.00076 0.00048" rgba=".63 .74 .825 1" />
+        <geom pos="-0.066 -0.0157 0.0344" size="0.00175 0.0035 0.0014" rgba="1 .67 .09 1" />
+      </body>
+      <body name="motor-1" pos="0.0325 -0.0325 0.044">
+        <inertial mass="0.0021" pos="0 0 0" diaginertia="1.47e-07 1.47e-07 1.47e-07" />
+        <joint name="motor-1-z" type="slide" axis="0 0 1.0" damping="0.0945" />
+        <geom pos="0 0 0" size="0.0024 0.0024 0.009" rgba=".63 .74 .825 1" name="seat-motor-1" contype="2048" conaffinity="4" />
+        <geom pos="0 0 -4e-05" size="0.0035 0.00894" rgba=".63 .74 .825 1" type="cylinder" />
+        <geom pos="0 0 -0.0076" size="0.00356 0.00092" rgba=".07 .09 .12 1" type="cylinder" />
+        <geom pos="0 0 0.0079" size="0.00355 0.001075" rgba=".88 .54 .21 1" type="cylinder" />
+        <geom pos="0 0 0.00645" size="0.00354 0.00034" rgba=".085 .14 .20 1" type="cylinder" />
+      </body>
+      <body name="motor-2" pos="0.0325 0.0325 0.044">
+        <inertial mass="0.0021" pos="0 0 0" diaginertia="1.47e-07 1.47e-07 1.47e-07" />
+        <joint name="motor-2-z" type="slide" axis="0 0 1.0" damping="0.0945" />
+        <geom pos="0 0 0" size="0.0024 0.0024 0.009" rgba=".63 .74 .825 1" name="seat-motor-2" contype="2048" conaffinity="4" />
+        <geom pos="0 0 -4e-05" size="0.0035 0.00894" rgba=".63 .74 .825 1" type="cylinder" />
+        <geom pos="0 0 -0.0076" size="0.00356 0.00092" rgba=".07 .09 .12 1" type="cylinder" />
+        <geom pos="0 0 0.0079" size="0.00355 0.001075" rgba=".88 .54 .21 1" type="cylinder" />
+        <geom pos="0 0 0.00645" size="0.00354 0.00034" rgba=".085 .14 .20 1" type="cylinder" />
+      </body>
+      <body name="motor-3" pos="-0.0325 0.0325 0.044">
+        <inertial mass="0.0021" pos="0 0 0" diaginertia="1.47e-07 1.47e-07 1.47e-07" />
+        <joint name="motor-3-z" type="slide" axis="0 0 1.0" damping="0.0945" />
+        <geom pos="0 0 0" size="0.0024 0.0024 0.009" rgba=".63 .74 .825 1" name="seat-motor-3" contype="2048" conaffinity="4" />
+        <geom pos="0 0 -4e-05" size="0.0035 0.00894" rgba=".63 .74 .825 1" type="cylinder" />
+        <geom pos="0 0 -0.0076" size="0.00356 0.00092" rgba=".07 .09 .12 1" type="cylinder" />
+        <geom pos="0 0 0.0079" size="0.00355 0.001075" rgba=".88 .54 .21 1" type="cylinder" />
+        <geom pos="0 0 0.00645" size="0.00354 0.00034" rgba=".085 .14 .20 1" type="cylinder" />
+      </body>
+      <body name="motor-4" pos="-0.0325 -0.0325 0.044">
+        <inertial mass="0.0021" pos="0 0 0" diaginertia="1.47e-07 1.47e-07 1.47e-07" />
+        <joint name="motor-4-z" type="slide" axis="0 0 1.0" damping="0.0945" />
+        <geom pos="0 0 0" size="0.0024 0.0024 0.009" rgba=".63 .74 .825 1" name="seat-motor-4" contype="2048" conaffinity="4" />
+        <geom pos="0 0 -4e-05" size="0.0035 0.00894" rgba=".63 .74 .825 1" type="cylinder" />
+        <geom pos="0 0 -0.0076" size="0.00356 0.00092" rgba=".07 .09 .12 1" type="cylinder" />
+        <geom pos="0 0 0.0079" size="0.00355 0.001075" rgba=".88 .54 .21 1" type="cylinder" />
+        <geom pos="0 0 0.00645" size="0.00354 0.00034" rgba=".085 .14 .20 1" type="cylinder" />
+      </body>
+      <body name="gate-pad" pos="0 0 0" gravcomp="1">
+        <inertial mass="0.08" pos="0 0 0" diaginertia="5.6e-06 5.6e-06 5.6e-06" />
+        <joint name="axis-gate-pad" type="slide" axis="0 1.0 0" range="-0.002 0.033" />
+        <geom pos="0 0 0.0338" size="0.01 0.0016 0.0006" rgba="1 .67 .09 1" name="shelf-pad" conaffinity="256" />
+        <geom pos="-0.006 0.0098 0.0338" size="0.0009 0.00825 0.0005" rgba=".63 .74 .825 1" />
+        <geom pos="0.006 0.0098 0.0338" size="0.0009 0.00825 0.0005" rgba=".63 .74 .825 1" />
+        <geom pos="0 0.018 0.0338" size="0.007 0.00092 0.00057" rgba=".26 .37 .43 1" />
+        <geom pos="0 0.0306 0.0338" size="0.0015 0.0118 0.00049" rgba=".63 .74 .825 1" />
+        <geom pos="0 0.0415 0.0338" size="0.0025 0.0035 0.00078" rgba="1 .67 .09 1" />
+      </body>
+      <body name="pad" pos="0 0 0.035">
+        <inertial mass="0.00019" pos="0 0 0" diaginertia="1.33e-08 1.33e-08 1.33e-08" />
+        <joint name="pad-z" type="slide" axis="0 0 1.0" damping="0.00855" />
+        <geom pos="0 0 0" size="0.0095 0.012 0.0006" rgba=".07 .09 .12 1" name="seat-pad" contype="256" conaffinity="1" />
+      </body>
+      <body name="gate-battery" pos="0 0 0" gravcomp="1">
+        <inertial mass="0.08" pos="0 0 0" diaginertia="5.6e-06 5.6e-06 5.6e-06" />
+        <joint name="axis-gate-battery" type="slide" axis="0 1.0 0" range="-0.002 0.033" />
+        <geom pos="0 0 0.0399" size="0.0105 0.0016 0.0006" rgba="1 .67 .09 1" name="shelf-battery" conaffinity="512" />
+        <geom pos="-0.007 0.0098 0.0399" size="0.0009 0.00825 0.0005" rgba=".63 .74 .825 1" />
+        <geom pos="0.007 0.0098 0.0399" size="0.0009 0.00825 0.0005" rgba=".63 .74 .825 1" />
+        <geom pos="0 0.018 0.0399" size="0.008 0.00092 0.00057" rgba=".26 .37 .43 1" />
+        <geom pos="0 0.0306 0.0399" size="0.0015 0.0118 0.00049" rgba=".63 .74 .825 1" />
+        <geom pos="0 0.0415 0.0399" size="0.0025 0.0035 0.00078" rgba="1 .67 .09 1" />
+      </body>
+      <body name="battery" pos="0 0 0.044">
+        <inertial mass="0.007" pos="0 0 0" diaginertia="4.9e-07 4.9e-07 4.9e-07" />
+        <joint name="battery-z" type="slide" axis="0 0 1.0" damping="0.315" />
+        <geom pos="0 0 0" size="0.01 0.014 0.0035" rgba=".63 .74 .825 1" name="seat-battery" contype="512" conaffinity="256" />
+        <geom pos="-0.0092 0 0.0034" size="0.0007 0.014 0.00012" rgba=".985 .34 .12 1" />
+        <geom pos="-0.01003 0 0" size="5e-05 0.014 0.0035" rgba=".985 .34 .12 1" />
+        <geom pos="0.0092 0 0.0034" size="0.0007 0.014 0.00012" rgba=".985 .34 .12 1" />
+        <geom pos="0.01003 0 0" size="5e-05 0.014 0.0035" rgba=".985 .34 .12 1" />
+      </body>
+      <body name="gate-deck" pos="0 0 0" gravcomp="1">
+        <inertial mass="0.08" pos="0 0 0" diaginertia="5.6e-06 5.6e-06 5.6e-06" />
+        <joint name="axis-gate-deck" type="slide" axis="0 1.0 0" range="-0.002 0.033" />
+        <geom pos="0 0 0.05265" size="0.014 0.0016 0.0006" rgba="1 .67 .09 1" name="shelf-deck" conaffinity="1024" />
+        <geom pos="-0.007 0.0098 0.05265" size="0.0009 0.00825 0.0005" rgba=".63 .74 .825 1" />
+        <geom pos="0.007 0.0098 0.05265" size="0.0009 0.00825 0.0005" rgba=".63 .74 .825 1" />
+        <geom pos="0 0.018 0.05265" size="0.008 0.00092 0.00057" rgba=".26 .37 .43 1" />
+        <geom pos="0 0.0306 0.05265" size="0.0015 0.0118 0.00049" rgba=".63 .74 .825 1" />
+        <geom pos="0 0.0415 0.05265" size="0.0025 0.0035 0.00078" rgba="1 .67 .09 1" />
+      </body>
+      <body name="deck" pos="0 0 0.054">
+        <inertial mass="0.0011" pos="0 0 0" diaginertia="7.7e-08 7.7e-08 7.7e-08" />
+        <joint name="deck-z" type="slide" axis="0 0 1.0" damping="0.0495" />
+        <geom pos="0 0 0" size="0.0135 0.0105 0.00075" rgba=".035 .43 .7 1" name="seat-deck" contype="1024" conaffinity="512" />
+        <geom pos="-0.0104 0 0.0008" size="0.00086 0.0097 0.00015" rgba=".04 .75 .74 1" />
+        <geom pos="-0.0122 -0.008 0.00088" size="0.0008 0.0002" rgba=".63 .74 .825 1" type="cylinder" />
+        <geom pos="-0.0122 0.008 0.00088" size="0.0008 0.0002" rgba=".63 .74 .825 1" type="cylinder" />
+        <geom pos="0.0104 0 0.0008" size="0.00086 0.0097 0.00015" rgba=".04 .75 .74 1" />
+        <geom pos="0.0122 -0.008 0.00088" size="0.0008 0.0002" rgba=".63 .74 .825 1" type="cylinder" />
+        <geom pos="0.0122 0.008 0.00088" size="0.0008 0.0002" rgba=".63 .74 .825 1" type="cylinder" />
+        <geom pos="0 -0.004 0.0008" size="0.0048 0.00085 0.00015" rgba=".94 .96 .98 1" euler="0 0 -0.20943951024" />
+        <geom pos="0 0 0.0008" size="0.0048 0.00085 0.00015" rgba=".94 .96 .98 1" euler="0 0 -0.20943951024" />
+        <geom pos="0 0.004 0.0008" size="0.0048 0.00085 0.00015" rgba=".94 .96 .98 1" euler="0 0 -0.20943951024" />
+      </body>
+      <body name="gate-prop" pos="0 0 0" gravcomp="1">
+        <inertial mass="0.08" pos="0 0 0" diaginertia="5.6e-06 5.6e-06 5.6e-06" />
+        <joint name="axis-gate-prop" type="slide" axis="0 1.0 0" range="-0.002 0.033" />
+        <geom pos="0.0325 -0.0325 0.0619" size="0.00185 0.0016 0.0006" rgba="1 .67 .09 1" name="shelf-prop-1" conaffinity="4096" />
+        <geom pos="0.0325 0.0325 0.0619" size="0.00185 0.0016 0.0006" rgba="1 .67 .09 1" name="shelf-prop-2" conaffinity="4096" />
+        <geom pos="-0.0325 0.0325 0.0619" size="0.00185 0.0016 0.0006" rgba="1 .67 .09 1" name="shelf-prop-3" conaffinity="4096" />
+        <geom pos="-0.0325 -0.0325 0.0619" size="0.00185 0.0016 0.0006" rgba="1 .67 .09 1" name="shelf-prop-4" conaffinity="4096" />
+        <geom pos="0.0325 -0.02335 0.0619" size="0.0008 0.00765 0.00046" rgba=".63 .74 .825 1" />
+        <geom pos="0.049 -0.0157 0.0619" size="0.017 0.00076 0.00048" rgba=".63 .74 .825 1" />
+        <geom pos="0.066 -0.0157 0.0619" size="0.00175 0.0035 0.0014" rgba="1 .67 .09 1" />
+        <geom pos="0.0325 0.0365 0.0619" size="0.0008 0.0025 0.00046" rgba=".63 .74 .825 1" />
+        <geom pos="0.049 0.039 0.0619" size="0.017 0.00076 0.00048" rgba=".63 .74 .825 1" />
+        <geom pos="0.066 0.039 0.0619" size="0.00175 0.0035 0.0014" rgba="1 .67 .09 1" />
+        <geom pos="-0.0325 0.0365 0.0619" size="0.0008 0.0025 0.00046" rgba=".63 .74 .825 1" />
+        <geom pos="-0.049 0.039 0.0619" size="0.017 0.00076 0.00048" rgba=".63 .74 .825 1" />
+        <geom pos="-0.066 0.039 0.0619" size="0.00175 0.0035 0.0014" rgba="1 .67 .09 1" />
+        <geom pos="-0.0325 -0.02335 0.0619" size="0.0008 0.00765 0.00046" rgba=".63 .74 .825 1" />
+        <geom pos="-0.049 -0.0157 0.0619" size="0.017 0.00076 0.00048" rgba=".63 .74 .825 1" />
+        <geom pos="-0.066 -0.0157 0.0619" size="0.00175 0.0035 0.0014" rgba="1 .67 .09 1" />
+      </body>
+      <body name="prop-1" pos="0.0325 -0.0325 0.064">
+        <inertial mass="0.00034" pos="0 0 0" diaginertia="2.38e-08 2.38e-08 2.38e-08" />
+        <joint name="prop-1-z" type="slide" axis="0 0 1.0" damping="0.0153" />
+        <geom pos="0 0 0" size="0.00135 0.00135 0.0015" rgba=".94 .96 .98 1" name="seat-prop-1" contype="4096" conaffinity="2048" />
+        <geom pos="0 0 0" size="0.00245 0.00145" rgba=".94 .96 .98 1" type="cylinder" />
+        <geom pos="0 0 0.00158" size="0.00116 0.00025" rgba=".07 .09 .12 1" type="cylinder" />
+        <geom pos="0 0 0.0019" size="0.0006 0.0001" rgba=".63 .74 .825 1" type="cylinder" />
+        <geom pos="-0.00394296958 -0.00236917514 0" size="0.003 0.00145 0.00039" rgba=".94 .96 .98 1" quat="-0.26317842466 0.04640545701 -0.16733267214 0.94899074136" />
+        <geom pos="-0.01138284979 -0.0073644912 0" size="0.0066 0.00245 0.00039" rgba=".94 .96 .98 1" quat="-0.26463763057 0.03719239349 -0.13411143835 0.95425246788" />
+        <geom pos="-0.01805293475 -0.01199059828 0" size="0.00175 0.00185 0.00039" rgba=".085 .14 .20 1" quat="-0.26600806361 0.02561366326 -0.09235988594 0.95919408975" />
+        <geom pos="-0.01872825717 -0.0125947006 0" size="0.0009 0.00182 0.00039" rgba=".94 .96 .98 1" quat="-0.26600806361 0.02561366326 -0.09235988594 0.95919408975" />
+        <geom pos="0.00394296958 0.00236917514 0" size="0.003 0.00145 0.00039" rgba=".94 .96 .98 1" quat="0.94899074136 -0.16733267214 -0.04640545701 0.26317842466" />
+        <geom pos="0.01138284979 0.0073644912 0" size="0.0066 0.00245 0.00039" rgba=".94 .96 .98 1" quat="0.95425246788 -0.13411143835 -0.03719239349 0.26463763057" />
+        <geom pos="0.01805293475 0.01199059828 0" size="0.00175 0.00185 0.00039" rgba=".085 .14 .20 1" quat="0.95919408975 -0.09235988594 -0.02561366326 0.26600806361" />
+        <geom pos="0.01872825717 0.0125947006 0" size="0.0009 0.00182 0.00039" rgba=".94 .96 .98 1" quat="0.95919408975 -0.09235988594 -0.02561366326 0.26600806361" />
+      </body>
+      <body name="prop-2" pos="0.0325 0.0325 0.064">
+        <inertial mass="0.00034" pos="0 0 0" diaginertia="2.38e-08 2.38e-08 2.38e-08" />
+        <joint name="prop-2-z" type="slide" axis="0 0 1.0" damping="0.0153" />
+        <geom pos="0 0 0" size="0.00135 0.00135 0.0015" rgba=".985 .34 .12 1" name="seat-prop-2" contype="4096" conaffinity="2048" />
+        <geom pos="0 0 0" size="0.00245 0.00145" rgba=".985 .34 .12 1" type="cylinder" />
+        <geom pos="0 0 0.00158" size="0.00116 0.00025" rgba=".07 .09 .12 1" type="cylinder" />
+        <geom pos="0 0 0.0019" size="0.0006 0.0001" rgba=".63 .74 .825 1" type="cylinder" />
+        <geom pos="-0.00394296958 0.00236917514 0" size="0.003 0.00145 0.00039" rgba=".985 .34 .12 1" quat="0.26317842466 0.04640545701 0.16733267214 0.94899074136" />
+        <geom pos="-0.01138284979 0.0073644912 0" size="0.0066 0.00245 0.00039" rgba=".985 .34 .12 1" quat="0.26463763057 0.03719239349 0.13411143835 0.95425246788" />
+        <geom pos="-0.01805293475 0.01199059828 0" size="0.00175 0.00185 0.00039" rgba=".085 .14 .20 1" quat="0.26600806361 0.02561366326 0.09235988594 0.95919408975" />
+        <geom pos="-0.01872825717 0.0125947006 0" size="0.0009 0.00182 0.00039" rgba=".985 .34 .12 1" quat="0.26600806361 0.02561366326 0.09235988594 0.95919408975" />
+        <geom pos="0.00394296958 -0.00236917514 0" size="0.003 0.00145 0.00039" rgba=".985 .34 .12 1" quat="0.94899074136 0.16733267214 -0.04640545701 -0.26317842466" />
+        <geom pos="0.01138284979 -0.0073644912 0" size="0.0066 0.00245 0.00039" rgba=".985 .34 .12 1" quat="0.95425246788 0.13411143835 -0.03719239349 -0.26463763057" />
+        <geom pos="0.01805293475 -0.01199059828 0" size="0.00175 0.00185 0.00039" rgba=".085 .14 .20 1" quat="0.95919408975 0.09235988594 -0.02561366326 -0.26600806361" />
+        <geom pos="0.01872825717 -0.0125947006 0" size="0.0009 0.00182 0.00039" rgba=".985 .34 .12 1" quat="0.95919408975 0.09235988594 -0.02561366326 -0.26600806361" />
+      </body>
+      <body name="prop-3" pos="-0.0325 0.0325 0.064">
+        <inertial mass="0.00034" pos="0 0 0" diaginertia="2.38e-08 2.38e-08 2.38e-08" />
+        <joint name="prop-3-z" type="slide" axis="0 0 1.0" damping="0.0153" />
+        <geom pos="0 0 0" size="0.00135 0.00135 0.0015" rgba=".94 .96 .98 1" name="seat-prop-3" contype="4096" conaffinity="2048" />
+        <geom pos="0 0 0" size="0.00245 0.00145" rgba=".94 .96 .98 1" type="cylinder" />
+        <geom pos="0 0 0.00158" size="0.00116 0.00025" rgba=".07 .09 .12 1" type="cylinder" />
+        <geom pos="0 0 0.0019" size="0.0006 0.0001" rgba=".63 .74 .825 1" type="cylinder" />
+        <geom pos="-0.00394296958 -0.00236917514 0" size="0.003 0.00145 0.00039" rgba=".94 .96 .98 1" quat="-0.26317842466 0.04640545701 -0.16733267214 0.94899074136" />
+        <geom pos="-0.01138284979 -0.0073644912 0" size="0.0066 0.00245 0.00039" rgba=".94 .96 .98 1" quat="-0.26463763057 0.03719239349 -0.13411143835 0.95425246788" />
+        <geom pos="-0.01805293475 -0.01199059828 0" size="0.00175 0.00185 0.00039" rgba=".085 .14 .20 1" quat="-0.26600806361 0.02561366326 -0.09235988594 0.95919408975" />
+        <geom pos="-0.01872825717 -0.0125947006 0" size="0.0009 0.00182 0.00039" rgba=".94 .96 .98 1" quat="-0.26600806361 0.02561366326 -0.09235988594 0.95919408975" />
+        <geom pos="0.00394296958 0.00236917514 0" size="0.003 0.00145 0.00039" rgba=".94 .96 .98 1" quat="0.94899074136 -0.16733267214 -0.04640545701 0.26317842466" />
+        <geom pos="0.01138284979 0.0073644912 0" size="0.0066 0.00245 0.00039" rgba=".94 .96 .98 1" quat="0.95425246788 -0.13411143835 -0.03719239349 0.26463763057" />
+        <geom pos="0.01805293475 0.01199059828 0" size="0.00175 0.00185 0.00039" rgba=".085 .14 .20 1" quat="0.95919408975 -0.09235988594 -0.02561366326 0.26600806361" />
+        <geom pos="0.01872825717 0.0125947006 0" size="0.0009 0.00182 0.00039" rgba=".94 .96 .98 1" quat="0.95919408975 -0.09235988594 -0.02561366326 0.26600806361" />
+      </body>
+      <body name="prop-4" pos="-0.0325 -0.0325 0.064">
+        <inertial mass="0.00034" pos="0 0 0" diaginertia="2.38e-08 2.38e-08 2.38e-08" />
+        <joint name="prop-4-z" type="slide" axis="0 0 1.0" damping="0.0153" />
+        <geom pos="0 0 0" size="0.00135 0.00135 0.0015" rgba=".985 .34 .12 1" name="seat-prop-4" contype="4096" conaffinity="2048" />
+        <geom pos="0 0 0" size="0.00245 0.00145" rgba=".985 .34 .12 1" type="cylinder" />
+        <geom pos="0 0 0.00158" size="0.00116 0.00025" rgba=".07 .09 .12 1" type="cylinder" />
+        <geom pos="0 0 0.0019" size="0.0006 0.0001" rgba=".63 .74 .825 1" type="cylinder" />
+        <geom pos="-0.00394296958 0.00236917514 0" size="0.003 0.00145 0.00039" rgba=".985 .34 .12 1" quat="0.26317842466 0.04640545701 0.16733267214 0.94899074136" />
+        <geom pos="-0.01138284979 0.0073644912 0" size="0.0066 0.00245 0.00039" rgba=".985 .34 .12 1" quat="0.26463763057 0.03719239349 0.13411143835 0.95425246788" />
+        <geom pos="-0.01805293475 0.01199059828 0" size="0.00175 0.00185 0.00039" rgba=".085 .14 .20 1" quat="0.26600806361 0.02561366326 0.09235988594 0.95919408975" />
+        <geom pos="-0.01872825717 0.0125947006 0" size="0.0009 0.00182 0.00039" rgba=".985 .34 .12 1" quat="0.26600806361 0.02561366326 0.09235988594 0.95919408975" />
+        <geom pos="0.00394296958 -0.00236917514 0" size="0.003 0.00145 0.00039" rgba=".985 .34 .12 1" quat="0.94899074136 0.16733267214 -0.04640545701 -0.26317842466" />
+        <geom pos="0.01138284979 -0.0073644912 0" size="0.0066 0.00245 0.00039" rgba=".985 .34 .12 1" quat="0.95425246788 0.13411143835 -0.03719239349 -0.26463763057" />
+        <geom pos="0.01805293475 -0.01199059828 0" size="0.00175 0.00185 0.00039" rgba=".085 .14 .20 1" quat="0.95919408975 0.09235988594 -0.02561366326 -0.26600806361" />
+        <geom pos="0.01872825717 -0.0125947006 0" size="0.0009 0.00182 0.00039" rgba=".985 .34 .12 1" quat="0.95919408975 0.09235988594 -0.02561366326 -0.26600806361" />
+      </body>
+    </body>
+  </worldbody>
+  <actuator>
+    <position name="servo-drive-1" joint="axis-drive-1" kp="10000" kv="55" ctrlrange="0 0.04" forcerange="-8 8" />
+    <position name="servo-drive-2" joint="axis-drive-2" kp="10000" kv="55" ctrlrange="0 0.04" forcerange="-8 8" />
+    <position name="servo-drive-3" joint="axis-drive-3" kp="10000" kv="55" ctrlrange="0 0.04" forcerange="-8 8" />
+    <position name="servo-drive-4" joint="axis-drive-4" kp="10000" kv="55" ctrlrange="0 0.04" forcerange="-8 8" />
+    <position name="servo-unlock" joint="axis-unlock" kp="10000" kv="55" ctrlrange="0 0.006" forcerange="-8 8" />
+    <position name="servo-lift" joint="axis-lift" kp="10000" kv="55" ctrlrange="0 0.036" forcerange="-8 8" />
+    <position name="servo-gate-header" joint="axis-gate-header" kp="10000" kv="55" ctrlrange="0 0.031" forcerange="-8 8" />
+    <position name="servo-gate-motor" joint="axis-gate-motor" kp="10000" kv="55" ctrlrange="0 0.031" forcerange="-8 8" />
+    <position name="servo-gate-pad" joint="axis-gate-pad" kp="10000" kv="55" ctrlrange="0 0.031" forcerange="-8 8" />
+    <position name="servo-gate-battery" joint="axis-gate-battery" kp="10000" kv="55" ctrlrange="0 0.031" forcerange="-8 8" />
+    <position name="servo-gate-deck" joint="axis-gate-deck" kp="10000" kv="55" ctrlrange="0 0.031" forcerange="-8 8" />
+    <position name="servo-gate-prop" joint="axis-gate-prop" kp="10000" kv="55" ctrlrange="0 0.031" forcerange="-8 8" />
+  </actuator>
+</mujoco>

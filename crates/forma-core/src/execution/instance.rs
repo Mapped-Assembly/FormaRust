@@ -190,7 +190,7 @@ impl Execution {
         let session = Interactive {
             program: None,
             batch: None,
-            process: None,
+            sequence: None,
             transfer: None,
             inventory: None,
             stock: super::stock::Stock::bind(config, &observation)?,
@@ -269,6 +269,21 @@ impl Execution {
                 Ok(())
             })?;
             session.production = Some(production);
+        }
+        if let Some(raw) = config.get("live_assembly") {
+            if [
+                "live_program",
+                "live_process",
+                "cartesian",
+                "live_inventory",
+                "live_factory",
+            ]
+            .iter()
+            .any(|key| config.get(key).is_some())
+            {
+                return Err(fail("Exclusive assembly workcell required"));
+            }
+            execution.bind_assembly(raw)?;
         }
         if let Some(raw) = config.get("live_process") {
             if config.get("live_program").is_some() || config.get("cartesian").is_some() {
