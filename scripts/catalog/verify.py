@@ -49,23 +49,31 @@ BASELINE = {
     "lab-process": "missing",
     "lab-workbench": "design",
     "moisture-retention": "study",
+    "locator-assembly": "physics",
+    "locator-proof": "physics",
+    "installed-comparison": "replay",
 }
 
 # A previous demo or a row covering multiple directories cannot stand in for
 # a migrated project. Each one needs a command using its own installed data.
 INSTALLED = {
-    "installed-yard": "#126 P1",
-    "installed-rotary": "#126 P1",
-    "installed-transfer-line": "#126 P2",
-    "installed-shipping-yard": "#126 P2",
+    "installed-yard": ("#126 P1", "physics"),
+    "installed-rotary": ("#126 P1", "physics"),
+    "installed-transfer-line": ("#126 P2", "physics"),
+    "installed-shipping-yard": ("#126 P2", "physics"),
+    "installed-locator": ("#126 P3", "physics"),
+    "installed-moisture": ("#126 P3", "study"),
 }
-PROJECT_INPUTS = (
-    "project.json",
-    "machine-package.json",
-    "configuration.json",
-    "observation.json",
-    "model.xml",
-)
+PROJECT_INPUTS = {
+    "physics": (
+        "project.json",
+        "machine-package.json",
+        "configuration.json",
+        "observation.json",
+        "model.xml",
+    ),
+    "study": ("project.json", "retention.json", "scene.json"),
+}
 
 
 def discover(files: set[str]) -> set[str]:
@@ -120,13 +128,14 @@ def check_command(command: str, files: set[str]) -> None:
 
 
 def check_installed(row: dict[str, str], sources: set[str]) -> None:
-    """Bind each physical project to its own data and the installed live command."""
+    """Bind each project to its own inputs, evidence type and installed command."""
     name = row["project"]
     project = name.removeprefix("installed-")
     folder = f"fixtures/projects126/{project}"
-    if row["mode"] != "physics" or row["migration"] != INSTALLED[name]:
-        raise ValueError(f"{name}: expected physics under {INSTALLED[name]}")
-    for filename in PROJECT_INPUTS:
+    phase, mode = INSTALLED[name]
+    if row["mode"] != mode or row["migration"] != phase:
+        raise ValueError(f"{name}: expected {mode} under {phase}")
+    for filename in PROJECT_INPUTS[mode]:
         if f"{folder}/{filename}" not in sources:
             raise ValueError(f"{name}: missing project source {filename}")
     if shlex.split(row["command"]) != [

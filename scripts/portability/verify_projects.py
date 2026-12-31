@@ -1,4 +1,4 @@
-"""Qualify installed workcell projects on native, offline worker and Three.js hosts."""
+"""Qualify installed projects on native, offline worker and Three.js hosts."""
 
 from __future__ import annotations
 
@@ -13,12 +13,12 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from xml.etree import ElementTree as ET
 
-from html_rejections import pin
 from instance_motion import Json, write_package
 from live_checkpoint import cursor
 from playwright.sync_api import Browser, sync_playwright
 from project_hosts import compare_hosts
-from project_rejections import check_rejections
+from project_rejections import check_rejections, check_trial_replay, inputs, repin
+from trial_evidence import locator_evidence, moisture_evidence
 
 # Change only MJCF. Each intervention keeps the authored goals and predicates.
 OBSTACLE = (".//body[@name='barrier2']", "pos", ".085 .12 .021")
@@ -48,21 +48,21 @@ def digest(file: Path) -> str:
 
 
 def intervene(project: Path, variant: str) -> None:
-    """Change physical conditions and renew the workcell's existing content pins."""
-    cell = {
-        p.name: json.loads(p.read_bytes()) if p.suffix == ".json" else p.read_text()
-        for p in project.iterdir()
-    }
-    model = ET.fromstring(cell["model.xml"])
-    for selector, attribute, value in INTERVENTIONS[project.name][variant]:
-        (item,) = model.findall(selector)
-        assert item.get(attribute) not in (None, value)
-        item.set(attribute, value)
-    cell["model.xml"] = ET.tostring(model, encoding="unicode") + "\n"
-    pin(cell)
-    cell["project.json"]["configuration_sha256"] = cell["machine-package.json"][
-        "adapter"
-    ]["configuration_sha256"]
+    """Change one physical condition or instruction sequence and renew the pins."""
+    cell = inputs(project)
+    if (project.name, variant) == ("locator", "missing"):
+        # Omit only the second placement. Keep the loose part and proof pull.
+        steps = cell["configuration.json"]["live_program"]["steps"]
+        assert len(steps) == 23
+        del steps[11:21]
+    else:
+        model = ET.fromstring(cell["model.xml"])
+        for selector, attribute, value in INTERVENTIONS[project.name][variant]:
+            (item,) = model.findall(selector)
+            assert item.get(attribute) not in (None, value)
+            item.set(attribute, value)
+        cell["model.xml"] = ET.tostring(model, encoding="unicode") + "\n"
+    repin(cell)
     write_package(project, cell)
 
 
@@ -255,6 +255,63 @@ def fork_recovery(browser: Browser, service: Path, kit: Path, case: Path) -> Jso
     }
 
 
+def compare_checkpoints(
+    browser: Browser, service: Path, out: Path, result: Json, end: Json
+) -> Json:
+    """Require both browser hosts to return the exact native save and reopen it."""
+    initial = out / "native/start.forma.zip"
+    final = out / "native/final.forma.zip"
+    transfer = result["acceptance"] == "confirmed_transfer"
+    batch = result["acceptance"] == "confirmed_batch"
+    study = result["acceptance"] == "retention_gain"
+    worker = out / "wasm"
+    worker.mkdir()
+    checks = compare_hosts(
+        browser, out / "native/world.html", initial, worker, transfer
+    )
+    assert checks.pop("final_feedback") == result["feedback"], (
+        "Native and worker observations diverged"
+    )
+    assert checks.pop("batch_inventory") == (result["inventory"] if batch else None)
+    trial = {key: result[key] for key in ("program", "study", "result") if key in result}
+    assert checks.pop("trial") == (trial or None)
+    assert checks["seed_sha256"] == result["start_sha256"]
+    assert checks["checkpoint_sha256"] == result["final_sha256"]
+    assert checks["tick"] == result["tick"]
+    assert checks["lineage"] == end.get("lineage", [])
+    # Worker request snapshots may be keyed by request ID rather than time.
+    assert Counter((m["action_id"], m["status"]) for m in checks["moves"]) == Counter(
+        (m["request"]["action_id"], m["status"]) for m in ([] if study else end["moves"])
+    )
+    receipts = checks.pop("receipts")
+    for save in ("headless.zip", "three.zip"):
+        returned = worker / save
+        assert returned.read_bytes() == final.read_bytes(), save
+        # Reopen in a fresh native solver. Rebuilding the journal and saving
+        # again without advancing time must preserve every byte.
+        reopened = worker / f"reopened-{save}"
+        reply = json.loads(
+            subprocess.check_output(
+                [service, "live", "resume", returned, "0", reopened], timeout=180
+            )
+        )
+        assert reply["tick"] == end["tick"] and reply["status"] == "waiting_for_action"
+        if study:
+            assert reply["study"] == result["study"] and reply["result"] == result["result"]
+        else:
+            assert reply["revision"] == end["revision"]
+            assert reply["positions"] == result["feedback"]["positions"]
+            assert reply.get("program") == result.get("program")
+        assert reply["receipts"] == receipts
+        assert reopened.read_bytes() == final.read_bytes(), save
+    return {
+        **checks,
+        "exact_reopened_checkpoint": True,
+        "exact_receipts": True,
+        "exact_native_checkpoint": True,
+    }
+
+
 def trial(
     browser: Browser,
     service: Path,
@@ -327,40 +384,7 @@ def trial(
         error = abs(feedback["positions"]["axis-pivot-a"] - spec["position"])
         assert (error > 0.1) == blocked
 
-    worker = out / "wasm"
-    worker.mkdir()
-    checks = compare_hosts(
-        browser, out / "native/world.html", initial, worker, transfer
-    )
-    assert checks.pop("final_feedback") == result["feedback"], (
-        "Native and worker observations diverged"
-    )
-    assert checks.pop("batch_inventory") == (result["inventory"] if batch else None)
-    assert checks["seed_sha256"] == result["start_sha256"]
-    assert checks["checkpoint_sha256"] == result["final_sha256"]
-    assert checks["tick"] == result["tick"]
-    assert checks["lineage"] == end.get("lineage", [])
-    # Worker request snapshots may be keyed by request ID rather than time.
-    assert Counter((m["action_id"], m["status"]) for m in checks["moves"]) == Counter(
-        (m["request"]["action_id"], m["status"]) for m in end["moves"]
-    )
-    receipts = checks.pop("receipts")
-    for save in ("headless.zip", "three.zip"):
-        returned = worker / save
-        assert returned.read_bytes() == final.read_bytes(), save
-        # Reopen in a fresh native solver. Rebuilding the journal and saving
-        # again without advancing time must preserve every byte.
-        reopened = worker / f"reopened-{save}"
-        reply = json.loads(
-            subprocess.check_output(
-                [service, "live", "resume", returned, "0", reopened], timeout=180
-            )
-        )
-        assert reply["tick"] == end["tick"] and reply["revision"] == end["revision"]
-        assert reply["status"] == "waiting_for_action"
-        assert reply["positions"] == result["feedback"]["positions"]
-        assert reply["receipts"] == receipts
-        assert reopened.read_bytes() == final.read_bytes(), save
+    checks = compare_checkpoints(browser, service, out, result, end)
     if variant == "recovered":
         checks["retry_fork"] = fork_recovery(browser, service, kit, out)
     return {
@@ -372,19 +396,112 @@ def trial(
         "rejection": result["rejection"],
         "position": result["feedback"]["positions"][end["target"]["axis"]],
         "unit": spec["unit"],
-        "exact_reopened_checkpoint": True,
-        "exact_receipts": True,
-        "exact_native_checkpoint": True,
     }
 
 
-def verify(
+def verify_trials(
     browser: Browser, service: Path, kit: Path, fixtures: Path, out: Path
+) -> Json:
+    """Run fresh #124 controls and recover each from a partial native checkpoint."""
+    cases = {}
+    variants = (
+        ("locator", "clear"),
+        ("locator", "missing"),
+        ("moisture", "paired"),
+        ("moisture", "rain-exclusion"),
+    )
+    for name, variant in variants:
+        key = f"{name}-{variant}"
+        case = out / key
+        case.mkdir(parents=True)
+        project = shutil.copytree(fixtures / name, case / name)
+        missing = variant == "missing"
+        if missing:
+            intervene(project, variant)
+        adverse = variant == "rain-exclusion"
+        if adverse:
+            # Only the selected cover changes. Both runs must preserve all
+            # five paired balances and reach opposite decisions.
+            path = project / "project.json"
+            spec = json.loads(path.read_bytes())
+            spec["scenario"] = variant
+            path.write_bytes(json.dumps(spec, indent=2).encode() + b"\n")
+        folder = case / "native"
+        result = native(service, kit, project, folder)
+        initial, final = folder / "start.forma.zip", folder / "final.forma.zip"
+        start, end = cursor(initial), cursor(final)
+        assert start["tick"] == 0 and end["tick"] == result["tick"] > 0
+        assert result["accepted"] == (not missing and not adverse)
+        spec = json.loads((project / "project.json").read_bytes())
+        assert result["acceptance"] == spec["acceptance"]
+        midpoint = end["tick"] // 2
+        partial, resumed = folder / "partial.zip", folder / "resumed.zip"
+        for source, ticks, dest in (
+            (initial, midpoint, partial),
+            (partial, end["tick"] - midpoint, resumed),
+        ):
+            subprocess.check_output(
+                [service, "live", "resume", source, str(ticks), dest], timeout=180
+            )
+        assert resumed.read_bytes() == final.read_bytes()
+        mid = cursor(partial)
+        assert mid["tick"] == midpoint
+        assert start["profile"] == mid["profile"] == end["profile"]
+        if name == "locator":
+            assert end["profile"] == "interactive-program/1"
+            assert start["integration"] != mid["integration"] != end["integration"]
+            assert start["program"]["verdict"] is mid["program"]["verdict"] is None
+            assert 0 < mid["program"]["step"] < end["program"]["step"]
+            assert result["acceptance"] == "proof_load" and result["program"] == end["program"]
+            evidence = locator_evidence(end["program"], missing)
+        else:
+            assert end["profile"] == "eco-retention/1"
+            assert start["result"] is mid["result"] is None
+            assert start["accepted"] is mid["accepted"] is None
+            selected = "rain-exclusion" if adverse else "nominal"
+            assert end["accepted"] == result["accepted"]
+            assert end["target"]["scenario"] == spec["scenario"] == selected
+            assert end["engine"] == "EcoIR" and end["tick"] == 7
+            assert result["acceptance"] == "retention_gain" and result["study"] == end["study"]
+            assert result["result"] == end["result"]
+            for scenario, completed in zip(
+                mid["study"]["scenarios"], end["result"]["scenarios"], strict=True
+            ):
+                assert scenario["id"] == completed["id"] and scenario["status"] is None
+                assert scenario["daily"] == completed["daily"][:midpoint]
+            evidence = moisture_evidence(end["result"])
+            evidence["scenario"] = selected
+            if adverse:
+                previous = cursor(out / "moisture-paired/native/final.forma.zip")
+                assert end["result"] == previous["result"] and end["study"] == previous["study"]
+        cases[key] = {
+            **compare_checkpoints(browser, service, case, result, end),
+            **evidence,
+            "acceptance": result["acceptance"],
+            "accepted": result["accepted"],
+            "resume_tick": midpoint,
+            "exact_resumed_checkpoint": True,
+        }
+        print(key, result["tick"], result["final_sha256"], flush=True)
+    assert len({case["seed_sha256"] for case in cases.values()}) == len(variants)
+    return cases
+
+
+def verify(
+    browser: Browser,
+    service: Path,
+    kit: Path,
+    fixtures: Path,
+    out: Path,
+    *,
+    trials_only: bool = False,
 ) -> Json:
     """Test each project and intervention from one installation."""
     out.mkdir(parents=True)
-    with TemporaryDirectory() as temp:
-        rejections = check_rejections(service, fixtures / "yard", Path(temp))
+    rejections = []
+    if not trials_only:
+        with TemporaryDirectory() as temp:
+            rejections = check_rejections(service, fixtures / "yard", Path(temp))
     cases: Json = {}
     summary = [
         "## Renderer independence",
@@ -392,7 +509,8 @@ def verify(
         "| Project | Tick | Measured outcome | Accepted | Three.js draws | No-view draws | Identical saves and reopens |",
         "| --- | ---: | ---: | --- | ---: | ---: | --- |",
     ]
-    for name, variants in INTERVENTIONS.items():
+    interventions = {} if trials_only else INTERVENTIONS
+    for name, variants in interventions.items():
         seeds = set()
         for variant in ("clear", *variants):
             key = f"{name}-{variant}"
@@ -400,18 +518,31 @@ def verify(
             assert case["seed_sha256"] not in seeds
             seeds.add(case["seed_sha256"])
             cases[key] = case
-            draws = case["webgl_draws"]
-            outcome = f"{case['position']:.3f} {case['unit']}"
-            if "dispatched" in case:
-                outcome = (
-                    f"{len(case['received'])} received, {len(case['dispatched'])} "
-                    f"dispatched, {len(case['reserved'])} reserved"
-                )
-            summary.append(
-                f"| {key} | {case['tick']} | {outcome} | "
-                f"{case['accepted']} | {draws['three']} | {draws['headless']} | Yes |"
-            )
             print(key, case["tick"], case["checkpoint_sha256"], flush=True)
+    cases.update(verify_trials(browser, service, kit, fixtures, out))
+    with TemporaryDirectory() as temp:
+        rejections.extend(check_trial_replay(service, out, Path(temp)))
+    for key, case in cases.items():
+        draws = case["webgl_draws"]
+        if "peak_error_mm" in case:
+            outcome = (
+                f"{case['peak_error_mm']:.3f} mm peak error over {case['hold_samples']} samples"
+            )
+        elif "retention_delta_l" in case:
+            gains = case["retention_delta_l"]
+            selected = case["scenario"]
+            outcome = f"{gains[selected]:+.2f} L for {selected}, {gains['transparent-control']:.2f} L full transmission"
+        elif "dispatched" in case:
+            outcome = (
+                f"{len(case['received'])} received, {len(case['dispatched'])} "
+                f"dispatched, {len(case['reserved'])} reserved"
+            )
+        else:
+            outcome = f"{case['position']:.3f} {case['unit']}"
+        summary.append(
+            f"| {key} | {case['tick']} | {outcome} | "
+            f"{case['accepted']} | {draws['three']} | {draws['headless']} | Yes |"
+        )
     report = {
         "schema_id": "forma.renderer-independence/1",
         "service_sha256": digest(service),
@@ -423,10 +554,14 @@ def verify(
     summary += [
         "",
         "Native, headless WASM and Three.js agree byte for byte. Native also reopened and saved both browser checkpoints.",
-        "Line dispatch ends at the dock. Yard dispatch requires the loaded truck to depart.",
+        "Both moisture runs check all five synthetic cases. Only the selected cover determines acceptance.",
         f"The CLI rejected all {len(rejections)} invalid requests without publishing a result.",
-        "",
     ]
+    if not trials_only:
+        summary.append(
+            "Line dispatch ends at the dock. Yard dispatch requires the loaded truck to depart."
+        )
+    summary.append("")
     (out / "report.json").write_text(
         json.dumps(report, indent=2) + "\n", encoding="utf-8"
     )
@@ -440,6 +575,11 @@ def main() -> None:
     parser.add_argument("service", type=Path)
     parser.add_argument("kit", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument(
+        "--trials-only",
+        action="store_true",
+        help="Run only the #124 assembly and material trials",
+    )
     args = parser.parse_args()
     fixtures = Path(__file__).resolve().parents[2] / "fixtures/projects126"
     with sync_playwright() as pw:
@@ -453,6 +593,7 @@ def main() -> None:
             args.kit.resolve(),
             fixtures,
             args.output.resolve(),
+            trials_only=args.trials_only,
         )
         browser.close()
 

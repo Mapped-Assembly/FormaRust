@@ -30,7 +30,12 @@ def _blank_host(html: Path, seed: Path, destination: Path, start_tick: int) -> d
 
     manifest = json.loads(payload("manifest"))
     (world,) = manifest["worlds"]
-    assert world["tick"] == start_tick and world["goal"]["status"] == "accepted"
+    assert world["tick"] == start_tick
+    if world["profile"] in {"interactive-program/1", "eco-retention/1"}:
+        assert world["goal"] is None and not world["agent_eligible"]
+        assert manifest["modes"] == {"live": 1, "agent": 0, "recorded_replay": 0}
+    else:
+        assert world["goal"]["status"] == "accepted"
     pins = {
         name: manifest["runtime"]["hashes"][name]
         for name in ("worker", "forma", "mujoco")
@@ -81,6 +86,25 @@ def _rendered(page: Page, html: Path, transfer: bool, dest: Path, start_tick: in
     with page.expect_download() as download:
         page.click("#save")
     download.value.save_as(dest)
+
+
+def _trial_display(page: Page, final: dict[str, Any]) -> None:
+    """Check that each live-only trial displays the worker's measured decision."""
+    expect(page.locator("#agent")).to_be_hidden()
+    expect(page.locator("#replay")).to_be_hidden()
+    trial = final["trial"]
+    if "program" in trial:
+        verdict = trial["program"]["verdict"]
+        peak_mm = 1000 * verdict["ranges"]["x_error_m"][1]
+        expect(page.locator("#position")).to_have_text(f"{peak_mm:.3f} mm")
+        expect(page.locator("#notice")).to_contain_text("31 hold samples")
+    else:
+        scenarios = trial["result"]["scenarios"]
+        verdict = next(s["summary"] for s in scenarios if s["id"] == final["scenario"])
+        gain = verdict["retention_delta_l"]
+        expect(page.locator("#position")).to_have_text(f"{gain:+.2f} L")
+        expect(page.locator("#progress")).to_contain_text("Synthetic")
+    expect(page.locator("#outcome")).to_have_text(verdict["status"])
 
 
 def compare_hosts(
@@ -137,6 +161,8 @@ def compare_hosts(
             assert (
                 probe["initial"]["status"] == "running" and probe["final"]["tick"] > start_tick
             )
+            if rendered and "trial" in probe["final"]:
+                _trial_display(page, probe["final"])
             if rendered and "inventory" in probe["final"]:
                 stock = probe["final"]["inventory"]
                 dispatched = sum(
@@ -168,6 +194,7 @@ def compare_hosts(
         "lineage": three["final"]["lineage"],
         "receipts": three["final"]["receipts"],
         "batch_inventory": three["final"].get("inventory"),
+        "trial": three["final"].get("trial"),
         "final_feedback": three["final"]["feedback"],
         "external_requests": [],
         "exact_commands": True,

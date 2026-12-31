@@ -42,7 +42,7 @@ def check_package(bundle: Path, service: Path) -> Json:
 
     assert sha(checked(service)) == runtime["native_sha256"]
     assert runtime["native_mujoco"] == runtime["wasm_mujoco_package"] == "4.1.0"
-    for project in ("yard", "rotary", "transfer-line", "shipping-yard"):
+    for project in ("yard", "rotary", "transfer-line", "shipping-yard", "locator"):
         for name in (
             "project.json",
             "machine-package.json",
@@ -51,6 +51,8 @@ def check_package(bundle: Path, service: Path) -> Json:
             "model.xml",
         ):
             checked(bundle / "fixtures/projects126" / project / name)
+    for name in ("project.json", "retention.json", "scene.json"):
+        checked(bundle / "fixtures/projects126/moisture" / name)
     engine = checked(bundle / "runtime/node_modules/@mujoco/mujoco/mujoco.wasm")
     profiles = {}
     for name in PROFILES:
@@ -126,10 +128,9 @@ def audit_html(path: Path, kit: Json) -> None:
             if "worlds" in manifest:
                 run = json.loads(archive.read("run.json"))
                 assert run["profile"] == row["profile"]
-                # The pinned program owns batch continuation. Interactive
-                # agents can start only on unforked, tick-zero single goals.
+                # Only an unforked, tick-zero single goal can start an agent.
                 assert row["agent_eligible"] == (
-                    run["profile"] != "interactive-batch/1"
+                    run["profile"] in {"interactive-position/1", "interactive-transfer/1"}
                     and run["tick"] == 0
                     and not run.get("lineage")
                     and len(run["moves"]) == 1
@@ -170,6 +171,9 @@ def exercise(bundle: Path, service: Path, output: Path, report: Json) -> None:
             browser, service, kit, fixtures, output / "projects"
         )
         assert report["projects"]["runtime"] == report["kits"]["live-kit"]
+        assert {"locator-clear", "locator-missing", "moisture-paired", "moisture-rain-exclusion"} <= set(
+            report["projects"]["cases"]
+        )
         for case in report["projects"]["cases"]:
             html = output / "projects" / case / "native/world.html"
             audit_html(html, report["kits"]["live-kit"])
@@ -205,6 +209,33 @@ def exercise(bundle: Path, service: Path, output: Path, report: Json) -> None:
     audit_html(delivery / "FormaRust-Delivery.html", report["kits"]["delivery-kit"])
     report["delivery_sha256"] = sha((delivery / "FormaRust-Delivery.html").read_bytes())
     report["inference"] = {"policy": "deterministic local", "model_calls": 0}
+
+
+def windows_trials(bundle: Path, service: Path, output: Path) -> Json:
+    """Run the installed CLI and export both trial profiles without browser tools."""
+    from trial_evidence import locator_evidence, moisture_evidence
+
+    evidence = {}
+    kit = bundle / "runtime/live-kit"
+    for name in ("locator", "moisture"):
+        project = bundle / "fixtures/projects126" / name
+        folder = output / name
+        reply = subprocess.check_output(
+            [service, "live", "project", project, folder, "--html", kit],
+            timeout=180,
+        )
+        result = json.loads(reply)
+        assert result == json.loads((folder / "result.json").read_bytes())
+        assert result["accepted"] and (folder / "world.html").stat().st_size > 0
+        for phase in ("start", "final"):
+            checkpoint = folder / f"{phase}.forma.zip"
+            assert sha(checkpoint.read_bytes()) == result[f"{phase}_sha256"]
+        evidence[name] = (
+            locator_evidence(result["program"], missing=False)
+            if name == "locator"
+            else moisture_evidence(result["result"])
+        )
+    return evidence
 
 
 def summary(report: Json) -> str:
@@ -266,6 +297,8 @@ def main() -> None:
     if sys.platform.startswith("linux"):
         exercise(bundle, service, output, report)
         (output / "summary.md").write_text(summary(report), encoding="utf-8")
+    elif os.name == "nt":
+        report["native_trials"] = windows_trials(bundle, service, output)
     (output / "report.json").write_text(
         json.dumps(report, indent=2) + "\n", encoding="utf-8"
     )

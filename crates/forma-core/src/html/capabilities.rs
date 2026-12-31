@@ -74,12 +74,16 @@ pub(super) fn workcell(worlds: &[Value], sequence: bool) -> Value {
         modes.push(("agent", WORKCELL, "simulated_local_policy"));
         modes.push(("recorded_replay", WORKCELL, "session_recording"));
     }
-    let mut value = describe(
-        &modes,
-        json!({"format":"forma.scene-package/2",
-        "profiles":profiles,"mujoco":"4.1.0","condition":"matching machine, configuration and action",
-        "explicit_resume":true}),
-    );
+    let mut checkpoint =
+        json!({"format":"forma.scene-package/2","profiles":profiles,"explicit_resume":true});
+    if profiles.contains("eco-retention/1") {
+        checkpoint["eco"] = json!("EcoIR");
+        checkpoint["condition"] = json!("matching study, pinned scene and cover scenarios");
+    } else {
+        checkpoint["mujoco"] = json!("4.1.0");
+        checkpoint["condition"] = json!("matching machine, configuration and action");
+    }
+    let mut value = describe(&modes, checkpoint);
     if sequence {
         value["provenance"]["staging"] = json!("scripted");
     }

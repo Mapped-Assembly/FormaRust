@@ -120,50 +120,98 @@ pub fn live_manifest(
 /// Describe a data-only interactive checkpoint for the standalone live viewer.
 /// The host must verify native solver replay before publication.
 pub fn checkpoint_manifest(bytes: &[u8]) -> Result<Value, Error> {
-    let (files, cursor) = crate::execution::live::Cursor::read_html(bytes)?;
+    use crate::live_checkpoint::LiveCheckpoint;
+    let (files, state) = LiveCheckpoint::read(bytes, true)?;
     let invalid = |path: &str| {
         Error::new(
             "HTML_INPUT",
             path,
-            "Use an in-flight position or transfer checkpoint with one active goal",
+            "Use a running live project without pending external commands",
         )
     };
-    let run = serde_json::to_value(&cursor).map_err(|_| invalid("run"))?;
-    if !matches!(
-        run["profile"].as_str(),
-        Some("interactive-position/1" | "interactive-transfer/1" | "interactive-batch/1")
-    ) || !cursor.remaining().is_empty()
-    {
-        return Err(invalid("run.profile"));
-    }
-    let config: Value = serde_json::from_slice(&files["configuration.json"])
-        .map_err(|_| invalid("configuration"))?;
-    let goal = run["moves"]
-        .as_array()
-        .and_then(|m| m.last())
-        .filter(|m| m["status"] == "accepted" && m["instance"] == run["target"]["instance_id"])
-        .ok_or_else(|| invalid("run.moves"))?;
     let hashes: BTreeMap<_, _> = files
         .iter()
         .map(|(k, v)| (k, format!("{:x}", Sha256::digest(v))))
         .collect();
-    let units: BTreeMap<_, _> = config["definition"]["axes"]
-        .as_array()
-        .ok_or_else(|| invalid("axes"))?
-        .iter()
-        .map(|axis| {
-            Ok((
-                axis["axis_id"].as_str().ok_or_else(|| invalid("axis_id"))?,
-                &axis["unit"],
-            ))
-        })
-        .collect::<Result<_, Error>>()?;
+    let (run, config, tick) = match state {
+        LiveCheckpoint::Study(study) => {
+            let mut run = study.snapshot();
+            if run["status"] != "running" {
+                return Err(invalid("run.status"));
+            }
+            run["timestep"] = json!(86400);
+            let tick = run["tick"].as_u64().ok_or_else(|| invalid("run.tick"))?;
+            (run, Value::Null, tick)
+        }
+        LiveCheckpoint::Machine(cursor) => {
+            let mut run = serde_json::to_value(&cursor).map_err(|_| invalid("run"))?;
+            if !matches!(
+                run["profile"].as_str(),
+                Some(
+                    "interactive-position/1"
+                        | "interactive-transfer/1"
+                        | "interactive-batch/1"
+                        | "interactive-program/1"
+                )
+            ) || !cursor.remaining().is_empty()
+            {
+                return Err(invalid("run.profile"));
+            }
+            let config: Value = serde_json::from_slice(&files["configuration.json"])
+                .map_err(|_| invalid("configuration"))?;
+            if run["profile"] == "interactive-program/1" {
+                if run["program"]["status"] != "running" {
+                    return Err(invalid("run.program"));
+                }
+                // A Cartesian program has no agent target. Describe the
+                // machine and scene without inventing a scoped agent receipt.
+                let observation: Value = serde_json::from_slice(&files["observation.json"])
+                    .map_err(|_| invalid("observation"))?;
+                run["target"] = json!({"scene_id":observation["scene"]["id"],
+                    "scene_revision":observation["scene"]["revision"],"machine_id":config["definition"]["machine_id"],
+                    "configuration_sha256":observation["identity"]["configuration_sha256"],
+                    "world_sha256":cursor.world_sha256()});
+            }
+            (run, config, cursor.tick())
+        }
+    };
+    let autonomous =
+        run["profile"] == "interactive-program/1" || run["profile"] == "eco-retention/1";
+    let goal = if autonomous {
+        None
+    } else {
+        Some(
+            run["moves"]
+                .as_array()
+                .and_then(|m| m.last())
+                .filter(|m| {
+                    m["status"] == "accepted" && m["instance"] == run["target"]["instance_id"]
+                })
+                .ok_or_else(|| invalid("run.moves"))?,
+        )
+    };
+    let units = if autonomous {
+        BTreeMap::new()
+    } else {
+        config["definition"]["axes"]
+            .as_array()
+            .ok_or_else(|| invalid("axes"))?
+            .iter()
+            .map(|axis| {
+                Ok((
+                    axis["axis_id"].as_str().ok_or_else(|| invalid("axis_id"))?,
+                    &axis["unit"],
+                ))
+            })
+            .collect::<Result<_, Error>>()?
+    };
     let lineage = run["lineage"]
         .as_array()
         .map(Vec::as_slice)
         .unwrap_or_default();
-    let agent_eligible = config.get("live_batch").is_none()
-        && cursor.tick() == 0
+    let agent_eligible = !autonomous
+        && config.get("live_batch").is_none()
+        && tick == 0
         && lineage.is_empty()
         && run["moves"]
             .as_array()
@@ -171,7 +219,7 @@ pub fn checkpoint_manifest(bytes: &[u8]) -> Result<Value, Error> {
     Ok(json!({
         "format":"forma.html.experimental","version":1,"mode":"live",
         "checkpoint":"forma.scene-package/2","profile":run["profile"],
-        "engine":run["engine"],"tick":cursor.tick(),"timestep_s":run["timestep"],
+        "engine":run["engine"],"tick":tick,"timestep_s":run["timestep"],
         "source_sha256":format!("{:x}",Sha256::digest(bytes)),"files":hashes,
         "target":run["target"],"goal":goal,"units":units,"transfer":config.get("live_transfer"),
         "requires":capabilities::WORKCELL,"lineage":lineage,"agent_eligible":agent_eligible,
@@ -213,7 +261,10 @@ pub fn export_live_html(
         }
         if index > 0 {
             let base: &Value = &worlds[0];
-            for key in ["world_id", "scene_id", "instance_id"] {
+            if world["engine"] != base["engine"] {
+                return Err("variant.engine: choose the same simulation engine".into());
+            }
+            for key in ["world_id", "scene_id", "instance_id", "machine_id"] {
                 if world["target"][key] != base["target"][key] {
                     return Err(format!(
                         "variant.{key}: choose the same workcell and machine"

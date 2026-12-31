@@ -53,6 +53,12 @@ impl Host {
         if matches!(self, Self::Native(_) | Self::Wasm) {
             ops["factory"] = operation("virtual_execution", None);
             ops["inventory"] = operation("virtual_execution", None);
+            // The native live CLI ships in the execution-enabled service.
+            // Offline studies need only the core WASM module.
+            ops["eco.retention"] = operation(
+                "virtual_execution",
+                matches!(self, Self::Native(None)).then_some("ADAPTER_UNAVAILABLE"),
+            );
             let engine = match self {
                 Self::Native(version) => version,
                 _ => None,

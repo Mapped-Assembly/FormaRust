@@ -1,0 +1,68 @@
+// A paired measurement display, separate from both the solver and Three.js.
+// The worker passes the Rust measurements through intact. Chart lengths are
+// normalized to the medium's capacity and never used as physical coordinates.
+const arms = ['uncovered', 'covered'];
+const colors = [[.83,.45,.14,1], [.02,.52,.56,1]];
+const rotation = [1,0,0, 0,1,0, 0,0,1];
+
+export function chartModel(study) {
+  const bodies = [], geoms = [];
+  for (const scenario of study.scenarios) {
+    for (const [side,arm] of arms.entries()) {
+      const index = bodies.length;
+      bodies.push({index, name:scenario.id+' · '+arm});
+      geoms.push({type:6,body:index,size_mm:[16,26,.5],position_mm:[0,0,.5],
+        quaternion:[1,0,0,0],color:colors[side]});
+    }
+  }
+  return {format:'forma.measurements',bodies,geoms};
+}
+
+export function chartFrame({scenarios,medium}) {
+  const bodies=scenarios.flatMap((scenario,pair)=>arms.map((arm,side)=>{
+    const value=scenario[arm].end_storage_l;
+    return {index:pair*2+side,rotation,position_mm:[pair*100+side*37,0,0],
+      scaleZ:240*value/medium.saturation_l,measurement:value.toFixed(2)+' L'};
+  }));
+  return {bodies};
+}
+
+// Only format measured quantities here. The same Rust snapshot supplies
+// both headless evidence and the stop/acceptance decision shown on screen.
+export function measurementReadout(state, meta) {
+  const {study,program} = state;
+  if (study) {
+    const scenarios=study.scenarios;
+    const selected=scenarios.find(s=>s.id===state.target.scenario);
+    const gain=s=>(s.retention_delta_l>0?'+':'')+s.retention_delta_l.toFixed(2)+' L';
+    const pair=s=>s.uncovered.end_storage_l.toFixed(2)+' → '+s.covered.end_storage_l.toFixed(2)+' L';
+    return {
+      time:state.tick+' / '+study.days+' d', pacing:'Daily steps',
+      title:'Water retention', focus:selected.id+' · covered', engine:state.engine,
+      description:'Stored litres per scenario. Orange uncovered, teal covered. Tap a bar to inspect.',
+      axis:'GAIN · '+selected.id, value:gain(selected), outcome:selected.status??'pending',
+      progress:'Stored water · Orange uncovered / Teal covered · Synthetic data, no field calibration',
+      series:scenarios.map(s=>[s.id,gain(s),s.status]),
+      notice:selected.id+' · '+pair(selected)+' · Target gain '+study.required_gain_l+' L',
+      events:scenarios.map(s=>s.id+' · '+pair(s)+' · '+gain(s)+' · '+(s.status??'pending')),
+      assumptions:['EcoIR · One day per step',study.evidence_status,
+        'Area '+study.medium.area_m2.toFixed(2)+' m² · Capacity '+study.medium.saturation_l.toFixed(2)+' L',
+        'Required gain '+study.required_gain_l+' L',...(state.result?.input.provenance.assumptions??[])],
+    };
+  }
+  if (program) {
+    const report=program.verdict, limit=program.max_x_error_m*1000;
+    const peak=report?.ranges?.x_error_m[1];
+    const request=state.requests.find(r=>r.status==='accepted');
+    return {
+      axis:peak==null?'PROGRAM':'PEAK ERROR',
+      value:peak==null?program.step+' / '+program.steps:(peak*1000).toFixed(3)+' mm',
+      outcome:program.status, progress:'Proof load · Maximum alignment error '+limit+' mm',
+      notice:report?.error??(report?report.samples+' hold samples · '+report.status:
+        'Step '+(program.step+1)+' of '+program.steps+' · '+(request?.action_id??'settling')),
+      events:report?.violations??[],
+      assumptions:['MuJoCo '+meta.engine+' · '+meta.timestep_s*1000+' ms steps',
+        program.protocol+' · Alignment limit '+limit+' mm'],
+    };
+  }
+}

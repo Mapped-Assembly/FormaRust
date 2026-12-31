@@ -1,18 +1,51 @@
 //! Browser storage boundary for the shared workcell archive.
 use super::*;
-use forma_core::execution::live::{Cursor, Files};
+use forma_core::{
+    execution::live::{Cursor, Files},
+    live_checkpoint::LiveCheckpoint,
+};
 
-/// Validated immutable checkpoint, retained only during staging.
+/// Validated checkpoint. A study retains its core state for continued stepping.
 #[wasm_bindgen]
-pub struct LivePackage(Files, Cursor);
+pub struct LivePackage(Files, LiveCheckpoint);
+
+impl LivePackage {
+    fn cursor(&self) -> Result<&Cursor, JsValue> {
+        match &self.1 {
+            LiveCheckpoint::Machine(cursor) => Ok(cursor),
+            _ => Err(js_error("Expected machine checkpoint")),
+        }
+    }
+}
 
 #[wasm_bindgen]
 impl LivePackage {
     /// Read archive bytes without creating an engine.
     #[wasm_bindgen(constructor)]
     pub fn new(bytes: &[u8]) -> Result<LivePackage, JsValue> {
-        let (files, cursor) = Cursor::read(bytes).map_err(js_error)?;
+        let (files, cursor) = LiveCheckpoint::read(bytes, false).map_err(js_error)?;
         Ok(Self(files, cursor))
+    }
+    /// Return the verified measurement snapshot, or none for a physical machine.
+    pub fn study_snapshot(&self) -> Option<String> {
+        match &self.1 {
+            LiveCheckpoint::Study(study) => Some(study.snapshot().to_string()),
+            _ => None,
+        }
+    }
+    /// Request complete model steps. The core owns all balances and verdicts.
+    pub fn study_steps(&mut self, steps: u32) -> Result<(), JsValue> {
+        match &mut self.1 {
+            LiveCheckpoint::Study(study) => study.advance(steps.into()).map_err(js_error),
+            _ => Err(js_error("Expected study checkpoint")),
+        }
+    }
+    /// Capture a portable study without exporting a browser clock.
+    pub fn save_study(&self) -> Result<Vec<u8>, JsValue> {
+        match &self.1 {
+            LiveCheckpoint::Study(study) => study.save().map_err(js_error),
+            _ => Err(js_error("Expected study checkpoint")),
+        }
     }
     /// Complete inventory, including nested binary assets.
     pub fn names(&self) -> String {
@@ -25,21 +58,28 @@ impl LivePackage {
             .cloned()
             .ok_or_else(|| js_error("Missing live file"))
     }
+    /// Original scene and input pins for verifying a Cartesian reopen.
+    pub fn world_sha256(&self) -> Result<Option<String>, JsValue> {
+        Ok(self.cursor()?.world_sha256().map(str::to_owned))
+    }
     /// Outstanding work for explicit review with a new session.
-    pub fn pending(&self) -> String {
-        serde_json::json!({"instance":self.1.last_instance(),"steps":self.1.remaining()})
-            .to_string()
+    pub fn pending(&self) -> Result<String, JsValue> {
+        let cursor = self.cursor()?;
+        Ok(
+            serde_json::json!({"instance":cursor.last_instance(),"steps":cursor.remaining()})
+                .to_string(),
+        )
     }
     /// Integer simulation tick.
-    pub fn tick(&self) -> u32 {
-        self.1.tick() as u32
+    pub fn tick(&self) -> Result<u32, JsValue> {
+        Ok(self.cursor()?.tick() as u32)
     }
 
     /// Rebuild on a private workcell, without importing a session.
     pub fn reconstruct(&self, runtime: &mut Runtime) -> Result<(), JsValue> {
         runtime
             .execution
-            .reconstruct_live(&self.1, &mut runtime.engine)
+            .reconstruct_live(self.cursor()?, &mut runtime.engine)
             .map_err(js_error)
     }
     /// Compare the private replay using joint addresses from the compiled model.
@@ -51,7 +91,7 @@ impl LivePackage {
         warmstart: usize,
     ) -> Result<Vec<f64>, JsValue> {
         let model = serde_json::from_str(metadata).map_err(js_error)?;
-        self.1
+        self.cursor()?
             .verified_replay(values, &model, velocity, warmstart)
             .map(|s| s.to_vec())
             .map_err(js_error)
@@ -59,7 +99,7 @@ impl LivePackage {
 
     /// Check exact readback after installation.
     pub fn verify(&self, values: &[f64]) -> Result<Vec<f64>, JsValue> {
-        self.1
+        self.cursor()?
             .verified_state(values)
             .map(|s| s.to_vec())
             .map_err(js_error)

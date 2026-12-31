@@ -5,6 +5,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 
+mod gantry;
 mod truck;
 
 fn error(message: &str) -> Error {
@@ -37,6 +38,19 @@ fn number(v: &Value, key: &str, index: usize) -> Result<f64, Error> {
         .filter(|n| n.is_finite())
         .ok_or_else(|| error(&format!("Missing native {key}[{index}]")))
 }
+fn owned_joints(model: &Value, body: usize) -> impl Iterator<Item = usize> + '_ {
+    model["jnt_bodyid"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .enumerate()
+        .filter_map(move |(j, owner)| (owner == body).then_some(j))
+}
+
+fn axis_aligned(model: &Value, key: &str, index: usize) -> Result<bool, Error> {
+    Ok((number(model, key, 4 * index)?.abs() - 1.).abs() < 1e-10)
+}
+
 /// Validate exact engine joint/transmission/servo semantics once, on either platform.
 pub fn bind(config: &Value, model: &Value) -> Result<Vec<Binding>, Error> {
     let axes = config["definition"]["axes"]
@@ -180,6 +194,9 @@ pub fn bind(config: &Value, model: &Value) -> Result<Vec<Binding>, Error> {
     }
     if actuators.len() != model["actuator_names"].as_array().map_or(0, Vec::len) {
         return Err(error("Every native actuator requires a binding"));
+    }
+    if config.get("live_program").is_some() {
+        gantry::validate(config, model, &result)?;
     }
     // A chassis-only model still needs wheel validation, but has no dock jobs.
     if config.get("transfer_contacts").is_some()

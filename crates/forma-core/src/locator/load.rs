@@ -5,7 +5,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 /// Fixed cable geometry and limits from the locator load protocol.
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 pub(super) struct Load {
     pub(super) pull_tcp_scene_m: [f64; 3],
     pub(super) dwell_s: f64,
@@ -14,12 +14,32 @@ pub(super) struct Load {
     slack_length_m: f64,
     stiffness_n_m: f64,
     load_x_n: [f64; 2],
-    max_x_error_m: f64,
+    pub(super) max_x_error_m: f64,
     max_height_error_m: f64,
     max_angle_deg: f64,
     min_jaw_contact_n: f64,
     min_land_support_n: f64,
     min_deck_support_n: f64,
+}
+
+/// Pinned assembly and material parameters that the engine must establish.
+pub(crate) struct Calibration {
+    pub(crate) stops: Vec<String>,
+    pub(crate) guide: [f64; 3],
+    pub(crate) slack: f64,
+    pub(crate) stiffness: f64,
+}
+
+pub(crate) fn calibration() -> Result<Calibration, &'static str> {
+    let spec: Load = serde_json::from_str(super::LOAD).map_err(|_| "Invalid locator protocol")?;
+    let order: super::Order =
+        serde_json::from_str(super::ORDER).map_err(|_| "Invalid locator order")?;
+    Ok(Calibration {
+        stops: order.stops.into_keys().collect(),
+        guide: spec.guide_mjcf_m,
+        slack: spec.slack_length_m,
+        stiffness: spec.stiffness_n_m,
+    })
 }
 
 struct Reading {

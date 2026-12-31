@@ -31,14 +31,14 @@ class InventoryTests(unittest.TestCase):
             ]
             for name, mode in BASELINE.items()
         }
-        for name, phase in INSTALLED.items():
+        for name, (phase, mode) in INSTALLED.items():
             project = name.removeprefix("installed-")
             folder = f"fixtures/projects126/{project}"
-            inputs = [f"{folder}/{path}" for path in PROJECT_INPUTS]
+            inputs = [f"{folder}/{path}" for path in PROJECT_INPUTS[mode]]
             self.files.update(inputs)
             self.rows[name] = [
                 name,
-                "physics",
+                mode,
                 " ".join(inputs),
                 f'"$BUNDLE/bin/forma-service" live project "$BUNDLE/{folder}" '
                 f'target/project-{project} --html "$BUNDLE/runtime/live-kit"',
@@ -82,20 +82,29 @@ class InventoryTests(unittest.TestCase):
                 self.check()
 
     def test_installed_evidence(self) -> None:
-        """Each migrated row must identify its physical model and phase."""
-        yard = self.rows["installed-shipping-yard"]
-        for column, value in (
-            (1, "mixed"),
-            (2, self.rows["installed-yard"][2]),
-            (8, "#126 P1"),
+        """Require each project's own evidence, mode, live command and phase."""
+        for name, wrong_mode in (
+            ("installed-shipping-yard", "mixed"),
+            ("installed-locator", "study"),
+            ("installed-moisture", "physics"),
         ):
-            previous = yard[column]
-            with self.subTest(column=column), self.assertRaisesRegex(
-                ValueError, "installed-shipping-yard"
-            ):
-                yard[column] = value
-                self.check()
-            yard[column] = previous
+            row = self.rows[name]
+            sources = row[2].split()
+            mutations = [
+                (1, wrong_mode),
+                (2, self.rows["installed-yard"][2]),
+                (3, self.rows["installed-comparison"][3]),
+                (8, "#126 P1"),
+            ]
+            for path in sources:
+                mutations.append((2, " ".join(p for p in sources if p != path)))
+            for column, value in mutations:
+                previous = row[column]
+                with self.subTest(name=name, column=column, value=value):
+                    with self.assertRaisesRegex(ValueError, name):
+                        row[column] = value
+                        self.check()
+                row[column] = previous
 
     def test_unregistered(self) -> None:
         """New host and project markers must have corresponding rows."""
@@ -120,8 +129,13 @@ class InventoryTests(unittest.TestCase):
             self.files.add(name)
 
     def test_false_upgrade(self) -> None:
-        """Both the mixed #123 trial and its archive remain historical evidence."""
-        for name in ("transfer-123-archive", "mixed-transfer-123"):
+        """Keep historical mixed, replay and numerical classifications intact."""
+        for name in (
+            "transfer-123-archive",
+            "mixed-transfer-123",
+            "installed-comparison",
+            "moisture-retention",
+        ):
             with self.subTest(name=name), self.assertRaisesRegex(
                 ValueError, f"expected {BASELINE[name]}"
             ):

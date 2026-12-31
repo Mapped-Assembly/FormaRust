@@ -188,6 +188,7 @@ impl Execution {
             }
         };
         let session = Interactive {
+            program: None,
             batch: None,
             transfer: None,
             inventory: None,
@@ -267,6 +268,10 @@ impl Execution {
                 Ok(())
             })?;
             session.production = Some(production);
+        }
+        if config.get("live_program").is_some() {
+            let program = super::program::Program::bind(&execution, config, request, observation)?;
+            execution.interactive.as_mut().unwrap().program = Some(Box::new(program));
         }
         Ok(execution)
     }

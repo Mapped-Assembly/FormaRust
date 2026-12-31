@@ -135,17 +135,23 @@ archive and binary hashes, version pins, STEP hashes and motion samples.
 The #184 plate test compares both pocket depths against the analytic spring
 solution, rejects a substituted STEP and repeats the original run after rollback.
 
-## Run a physical project directly
+With `--html-output dist/html`, the [standalone acceptance workflow](../.github/workflows/release-wheel.yml) verifies both runtime kits and the installed project files. Windows runs and exports the default locator and moisture projects. Linux also checks the missing-stop control and compares native saves with both offline browser hosts.
 
-The installed service can run a selected workcell without starting the dashboard. Run these examples from the directory containing the extracted bundle. Use a fresh output directory for each trial.
+## Run a project directly
+
+The installed service can run a workcell or a moisture study without starting the dashboard. Run these examples from the directory containing the extracted bundle. Use a fresh output directory for each trial.
 
 ```sh
 forma-demo/bin/forma-service live project forma-demo/fixtures/projects126/yard yard-result
 forma-demo/bin/forma-service live project forma-demo/fixtures/projects126/rotary rotary-result --html forma-demo/runtime/live-kit
 forma-demo/bin/forma-service live project forma-demo/fixtures/projects126/transfer-line line-result --html forma-demo/runtime/live-kit
 forma-demo/bin/forma-service live project forma-demo/fixtures/projects126/shipping-yard shipping-result --html forma-demo/runtime/live-kit
+forma-demo/bin/forma-service live project forma-demo/fixtures/projects126/locator locator-result --html forma-demo/runtime/live-kit
+forma-demo/bin/forma-service live project forma-demo/fixtures/projects126/moisture moisture-result --html forma-demo/runtime/live-kit
 ```
 
-Inspect `result.json` for acceptance and the final solver tick. Omit `--html` and its kit path to run headlessly. To compare an offline run, open the output directory's `world.html`, choose **Resume**, then save the result and compare it with `final.forma.zip`. Only the single-carton `yard` example needs **Confirm transfer** after motion stops.
+Inspect `result.json` for the outcome. Omit `--html` and its kit path to run headlessly. To compare an offline run, open the output directory's `world.html`, choose **Resume**, then save the result and compare it with `final.forma.zip`. Only the single-carton `yard` example needs **Confirm transfer** after motion stops.
 
 The [batch projects](workcell-projects.md) advance automatically from measured contacts and release. In `transfer-line`, ten cartons move to the dock. In `shipping-yard`, four inbound pallets unload and four outbound pallets leave on a truck. Check `inventory.batch.trace` in `result.json` for the measurements at each action boundary. A jam can leave reservations outstanding even when other loads succeeded.
+
+In `locator`, MuJoCo runs a fixed gantry program and measures whether the assembled fixture holds a spacer in alignment under load. In `moisture`, EcoIR computes seven daily water balances for each pair of uncovered and covered beds. Check each scenario separately against the 20 L gain threshold. The weather and cover properties are synthetic. Both projects support live continuation only. The [#124 recording](installed-evidence.md) remains available for reviewing earlier measurements.

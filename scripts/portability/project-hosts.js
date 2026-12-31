@@ -31,6 +31,12 @@ window.Worker = class extends Worker {
         const moves = requests.map(({action_id, status}) => ({action_id, status}));
         probe.final = {feedback, status, tick, moves, receipts, lineage};
         if (data.snapshot.inventory?.batch) probe.final.inventory = data.snapshot.inventory;
+        const {program, study, result} = data.snapshot;
+        if (program) probe.final.trial = {program};
+        if (study) {
+          probe.final.trial = {study, result};
+          probe.final.scenario = data.snapshot.target.scenario;
+        }
       }
     });
   }

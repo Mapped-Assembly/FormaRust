@@ -1,12 +1,12 @@
 //! Versioned environmental studies evaluated by the shared Rust core.
 //!
-//! These are deterministic batch models, not hydraulic, weather or crop solvers.
+//! Deterministic inventory models support batch evaluation and daily retention steps.
 //! Results are derived from explicit initial conditions, never a second scene store.
 mod retention;
 mod tracer;
 mod water;
 use crate::{identifier, Error, Scene};
-pub use retention::{Cover, MoistureDay, MoistureRetention};
+pub use retention::{Cover, MoistureDay, MoistureRetention, RetentionRun};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashSet;
@@ -70,7 +70,7 @@ pub struct SceneBinding {
     pub entity_ids: Vec<String>,
 }
 
-/// Versioned batch models, each with its own numerical semantics.
+/// Versioned models, each with its own numerical semantics.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(
     tag = "kind",
@@ -93,9 +93,7 @@ impl Document {
         serde_json::from_str(input).map_err(|e| Error::new("DECODE", "$", &e.to_string()))
     }
 
-    /// Validate and evaluate from declared initial conditions using only this core.
-    /// A scene-bound study must receive the authoritative snapshot, even via CLI.
-    pub fn evaluate(&self, scene: Option<&Scene>) -> Result<Value, Error> {
+    fn validate_binding(&self, scene: Option<&Scene>) -> Result<(), Error> {
         require(
             self.schema_id == VERSION,
             "schema_id",
@@ -154,6 +152,13 @@ impl Document {
                 "Unbound study cannot silently use a scene",
             )?;
         }
+        Ok(())
+    }
+
+    /// Validate and evaluate from declared initial conditions using only this core.
+    /// A scene-bound study must receive the authoritative snapshot, even via CLI.
+    pub fn evaluate(&self, scene: Option<&Scene>) -> Result<Value, Error> {
+        self.validate_binding(scene)?;
         let scenarios = match &self.model {
             Model::WaterBudget(model) => {
                 model.validate()?;
@@ -165,30 +170,25 @@ impl Document {
                 model.validate_scene(binding, scene)?;
                 model.run()?
             }
-            Model::MoistureRetention(model) => {
-                let binding = self.scene.as_ref().ok_or_else(|| {
-                    Error::new(
-                        "REFERENCE",
-                        "scene",
-                        "Moisture retention requires scene binding",
-                    )
-                })?;
-                require(
-                    self.provenance.evidence_status == "synthetic-sensitivity-scenarios",
-                    "provenance.evidence_status",
-                    "This model is only validated for synthetic studies",
-                )?;
-                model.run(binding, scene.expect("binding checked above"))?
+            Model::MoistureRetention(_) => {
+                let mut run = RetentionRun::from_valid_binding(self.clone(), scene)?;
+                run.advance(run.days())?;
+                return run.result();
             }
             Model::ConservativeTracer(model) => {
                 model.validate()?;
                 model.run()?
             }
         };
-        Ok(json!({"schema_id":"forma.eco-result/1", "study_id":self.id,
+        Ok(self.report(scenarios))
+    }
+
+    fn report(&self, scenarios: Vec<Value>) -> Value {
+        let mut report = json!({"schema_id":"forma.eco-result/1", "study_id":self.id,
             "scene":self.scene, "provenance":self.provenance, "input":self,
-            "numerics":{"step_days":1,"balance_absolute_tolerance":1e-9,"balance_relative_tolerance":1e-12},
-            "scenarios":scenarios}))
+            "numerics":{"step_days":1,"balance_absolute_tolerance":1e-9,"balance_relative_tolerance":1e-12}});
+        report["scenarios"] = Value::Array(scenarios);
+        report
     }
 }
 

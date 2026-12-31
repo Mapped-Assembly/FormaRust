@@ -7,6 +7,7 @@ pub mod instance;
 pub mod live;
 mod live_credentials;
 mod motion;
+mod program;
 mod stock;
 pub mod stream;
 mod transfer;
@@ -437,6 +438,7 @@ pub struct Execution {
 }
 #[derive(Clone)]
 struct Interactive {
+    program: Option<Box<program::Program>>,
     batch: Option<batch::Batch>,
     transfer: Option<transfer::Transfer>,
     inventory: Option<crate::factory::inventory::Live>,
@@ -648,7 +650,11 @@ impl Execution {
         allowed_axes: std::collections::BTreeSet<String>,
         allowed_actions: std::collections::BTreeSet<String>,
     ) -> Result<Self, Error> {
+        if config.get("live_program").is_some() {
+            return Err(fail("Gantry programs require scoped observation"));
+        }
         let session = Interactive {
+            program: None,
             batch: None,
             transfer: None,
             inventory: None,
@@ -1073,6 +1079,7 @@ impl Execution {
             motion: self.motion.clone(),
             cycle: self.cycle.clone(),
             interactive: Some(Interactive {
+                program: None,
                 batch: session.batch.clone(),
                 transfer: session.transfer.clone(),
                 inventory: session.inventory.clone(),
@@ -1251,6 +1258,9 @@ impl Execution {
             .interactive
             .as_ref()
             .ok_or_else(|| fail("Not interactive"))?;
+        if session.program.is_some() {
+            return Err(fail("Gantry program owns dispatch"));
+        }
         if session.agents.active.is_some() != agent.is_some() {
             return Err(fail("Active agent owns dispatch"));
         }
@@ -1766,6 +1776,13 @@ impl Execution {
     }
 
     fn tick<P: Physics>(&mut self, physics: &mut P) -> Result<(), Error> {
+        if self
+            .interactive
+            .as_ref()
+            .is_some_and(|s| s.program.is_some())
+        {
+            return self.tick_program(physics);
+        }
         self.integrate_tick(physics)?;
         // Replay verifies each stored request separately. Both live clock
         // owners queue the next goal at the same measured boundary.
@@ -2455,6 +2472,10 @@ impl Execution {
     /// Each step uses the same feedback validation and revision updates as an action.
     pub fn wait<P: Physics>(&mut self, seconds: f64, physics: &mut P) -> Result<(), Error> {
         if self.status != "waiting_for_action"
+            || self
+                .interactive
+                .as_ref()
+                .is_some_and(|s| s.program.is_some())
             || !seconds.is_finite()
             || seconds <= 0.0
             || seconds > 2.0
@@ -2624,6 +2645,10 @@ impl Execution {
             if session.batch.is_some() {
                 requests.sort_by_key(|(r, _)| r.expected_revision);
                 report["inventory"] = json!(session.inventory_snapshot());
+            }
+            if let Some(program) = &session.program {
+                report["program"] = program.snapshot();
+                report["tick"] = json!(session.revision - session.requests.len() as u64);
             }
             report["epoch"] = json!(session.epoch);
             report["runtime_revision"] = json!(session.revision);
