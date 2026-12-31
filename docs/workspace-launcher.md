@@ -142,6 +142,10 @@ The installed service can run a selected workcell without starting the dashboard
 ```sh
 forma-demo/bin/forma-service live project forma-demo/fixtures/projects126/yard yard-result
 forma-demo/bin/forma-service live project forma-demo/fixtures/projects126/rotary rotary-result --html forma-demo/runtime/live-kit
+forma-demo/bin/forma-service live project forma-demo/fixtures/projects126/transfer-line line-result --html forma-demo/runtime/live-kit
+forma-demo/bin/forma-service live project forma-demo/fixtures/projects126/shipping-yard shipping-result --html forma-demo/runtime/live-kit
 ```
 
-Inspect `result.json` for acceptance and the final solver tick. Open `rotary-result/world.html` offline, choose **Resume**, then save the result. Compare the returned archive with `rotary-result/final.forma.zip`. Adding the same `--html` option to a yard run also exposes **Confirm transfer** after motion stops. The yard requires measured release and stable support before the reserved carton can be dispatched.
+Inspect `result.json` for acceptance and the final solver tick. Omit `--html` and its kit path to run headlessly. To compare an offline run, open the output directory's `world.html`, choose **Resume**, then save the result and compare it with `final.forma.zip`. Only the single-carton `yard` example needs **Confirm transfer** after motion stops.
+
+The [batch projects](workcell-projects.md) advance automatically from measured contacts and release. In `transfer-line`, ten cartons move to the dock. In `shipping-yard`, four inbound pallets unload and four outbound pallets leave on a truck. Check `inventory.batch.trace` in `result.json` for the measurements at each action boundary. A jam can leave reservations outstanding even when other loads succeeded.

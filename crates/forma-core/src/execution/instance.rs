@@ -36,6 +36,9 @@ pub(crate) struct Target {
     source_digest: String,
     pub(crate) body: String,
     pub(crate) axis: String,
+    // A fixed mount can own multiple sibling actuators. The primary axis
+    // still has to be on the named link beneath that mount.
+    primary_link: Option<String>,
     #[serde(default)]
     pub(crate) additional_axes: BTreeMap<String, String>,
     action: String,
@@ -43,7 +46,8 @@ pub(crate) struct Target {
 
 impl Target {
     pub(crate) fn drives(&self) -> impl Iterator<Item = (&String, &String)> {
-        std::iter::once((&self.axis, &self.body)).chain(&self.additional_axes)
+        std::iter::once((&self.axis, self.primary_link.as_ref().unwrap_or(&self.body)))
+            .chain(&self.additional_axes)
     }
 }
 
@@ -184,6 +188,7 @@ impl Execution {
             }
         };
         let session = Interactive {
+            batch: None,
             transfer: None,
             inventory: None,
             stock: super::stock::Stock::bind(config, &observation)?,
@@ -235,6 +240,9 @@ impl Execution {
                 inv,
                 &execution.feedback,
             )?);
+        }
+        if let Some(batch) = config.get("live_batch") {
+            execution.bind_batch(batch)?;
         }
         if let Some(factory) = config.get("live_factory") {
             let session = execution
@@ -321,7 +329,7 @@ pub enum AgentCommand {
 
 #[derive(Clone, Default)]
 pub(super) struct Agents {
-    choices: BTreeMap<String, Binding>,
+    pub(super) choices: BTreeMap<String, Binding>,
     pub(super) active: Option<Binding>,
     generation: u64,
 }

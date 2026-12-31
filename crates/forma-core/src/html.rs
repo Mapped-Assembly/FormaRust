@@ -131,7 +131,7 @@ pub fn checkpoint_manifest(bytes: &[u8]) -> Result<Value, Error> {
     let run = serde_json::to_value(&cursor).map_err(|_| invalid("run"))?;
     if !matches!(
         run["profile"].as_str(),
-        Some("interactive-position/1" | "interactive-transfer/1")
+        Some("interactive-position/1" | "interactive-transfer/1" | "interactive-batch/1")
     ) || !cursor.remaining().is_empty()
     {
         return Err(invalid("run.profile"));
@@ -162,7 +162,8 @@ pub fn checkpoint_manifest(bytes: &[u8]) -> Result<Value, Error> {
         .as_array()
         .map(Vec::as_slice)
         .unwrap_or_default();
-    let agent_eligible = cursor.tick() == 0
+    let agent_eligible = config.get("live_batch").is_none()
+        && cursor.tick() == 0
         && lineage.is_empty()
         && run["moves"]
             .as_array()

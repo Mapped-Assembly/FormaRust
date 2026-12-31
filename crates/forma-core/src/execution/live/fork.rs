@@ -77,7 +77,7 @@ impl Fork {
 }
 
 impl Cursor {
-    // Position profiles never step while idle. A completed move ends at the
+    // Position profiles never step while idle. A terminal move ends at the
     // next dispatch revision (or the current revision for the final move).
     // This also distinguishes forks just before and just after a dispatch on
     // the same tick, without reconstructing ticks from floating-point time.
@@ -86,7 +86,10 @@ impl Cursor {
             .moves
             .get(index + 1)
             .map_or(self.revision, |next| next.request.expected_revision);
-        self.moves[index].status == "completed" && end <= edge.fork_revision
+        // A timeout can authorize a measured retry. The expired request
+        // belongs to the parent even if the retry is still in flight.
+        matches!(self.moves[index].status.as_str(), "completed" | "timed_out")
+            && end <= edge.fork_revision
     }
 
     pub(super) fn owner(&self, index: usize) -> Option<&Fork> {
@@ -246,6 +249,36 @@ mod tests {
         assert!(cursor.check_lineage(&files).is_err());
         cursor.lineage.clear();
         cursor.target["run_id"] = json!("root");
+        assert!(cursor.check_lineage(&files).is_err());
+    }
+
+    #[test]
+    fn fork_rekeys_only_the_pending_retry_after_timeout() {
+        let (files, mut cursor) = initial();
+        let mut retry: Move =
+            serde_json::from_value(serde_json::to_value(&cursor.moves[0]).unwrap()).unwrap();
+        cursor.moves[0].status = "timed_out".into();
+        retry.request.expected_revision = 3;
+        retry.request.request_id = "history-3".into();
+        cursor.moves.push(retry);
+        cursor.tick = 2;
+        cursor.revision = 4;
+        let mut edge = Fork {
+            run_id: String::new(),
+            parent_run_id: "root".into(),
+            parent_sha256: "a".repeat(64),
+            fork_tick: 2,
+            fork_revision: 4,
+            nonce: "1".repeat(32),
+        };
+        edge.run_id = edge.identity(&inputs_digest(&files), &cursor).unwrap();
+        cursor.target["run_id"] = json!(edge.run_id);
+        cursor.moves[1].request.request_id = edge.request_id(3);
+        cursor.lineage.push(edge);
+        cursor.check_lineage(&files).unwrap();
+        assert!(cursor.owner(0).is_none());
+        assert!(cursor.owner(1).is_some());
+        cursor.moves[0].request.request_id = cursor.lineage[0].request_id(0);
         assert!(cursor.check_lineage(&files).is_err());
     }
 

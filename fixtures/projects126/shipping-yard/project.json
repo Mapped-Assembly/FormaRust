@@ -1,0 +1,19 @@
+{
+  "schema_id": "forma.workcell-project/1",
+  "configuration_sha256": "114f0497cd9159ead25366127651f1d4f02c23adeffaf1903971090a4cec50d2",
+  "instance": "terminal",
+  "position": {
+    "axis-in1": 1990,
+    "axis-in2": 0,
+    "axis-in3": 0,
+    "axis-in4": 0,
+    "axis-out4": 0,
+    "axis-out3": 0,
+    "axis-out2": 0,
+    "axis-out1": 0,
+    "axis-truck": 0
+  },
+  "unit": "mm",
+  "requires": ["physics.interactive", "inventory"],
+  "acceptance": "confirmed_batch"
+}

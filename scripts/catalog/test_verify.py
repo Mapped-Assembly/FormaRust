@@ -6,21 +6,23 @@ import csv
 import unittest
 from io import StringIO
 
-from verify import BASELINE, FIELDS, discover, verify
+from verify import BASELINE, FIELDS, INSTALLED, PROJECT_INPUTS, discover, verify
 
 
 class InventoryTests(unittest.TestCase):
     """Exercise the CSV boundary against a synthetic Git index."""
 
     def setUp(self) -> None:
-        """Construct one complete row per historical baseline."""
+        """Construct distinct historical and installed projects."""
         self.files = {"scripts/show.py", "fixtures/model.xml"}
         self.rows = {
             name: [
                 name,
                 mode,
                 "fixtures/model.xml",
-                "unavailable" if mode == "missing" else "python scripts/show.py",
+                "unavailable"
+                if mode in {"missing", "retired"}
+                else "python scripts/show.py",
                 "Rust",
                 "motion",
                 "no transfer",
@@ -29,6 +31,23 @@ class InventoryTests(unittest.TestCase):
             ]
             for name, mode in BASELINE.items()
         }
+        for name, phase in INSTALLED.items():
+            project = name.removeprefix("installed-")
+            folder = f"fixtures/projects126/{project}"
+            inputs = [f"{folder}/{path}" for path in PROJECT_INPUTS]
+            self.files.update(inputs)
+            self.rows[name] = [
+                name,
+                "physics",
+                " ".join(inputs),
+                f'"$BUNDLE/bin/forma-service" live project "$BUNDLE/{folder}" '
+                f'target/project-{project} --html "$BUNDLE/runtime/live-kit"',
+                "Rust",
+                "motion",
+                "no fabrication",
+                "data only",
+                phase,
+            ]
 
     def check(self) -> int:
         """Exercise the real parser and the project coverage check."""
@@ -38,8 +57,45 @@ class InventoryTests(unittest.TestCase):
         return sum(verify(table, self.files).values())
 
     def test_catalog(self) -> None:
-        """A complete inventory has one row for every baseline."""
-        self.assertEqual(self.check(), len(BASELINE))
+        """The historical rows and installed inputs each have their own entries."""
+        self.assertEqual(self.check(), len(BASELINE) + len(INSTALLED))
+
+    def test_installed_coverage(self) -> None:
+        """The one-carton example cannot absorb the shipping yard's markers."""
+        yard = self.rows.pop("installed-shipping-yard")
+        self.rows["installed-yard"][2] += " " + yard[2]
+        with self.assertRaisesRegex(ValueError, "missing installed projects"):
+            self.check()
+
+    def test_installed_command(self) -> None:
+        """Reject custom drivers, fixture substitutions and missing exports."""
+        line = self.rows["installed-transfer-line"]
+        for command in (
+            "python scripts/show.py",
+            line[3].replace("projects126/transfer-line", "projects126/yard"),
+            line[3].split(" --html")[0],
+        ):
+            with self.subTest(command=command), self.assertRaisesRegex(
+                ValueError, "installed live project"
+            ):
+                line[3] = command
+                self.check()
+
+    def test_installed_evidence(self) -> None:
+        """Each migrated row must identify its physical model and phase."""
+        yard = self.rows["installed-shipping-yard"]
+        for column, value in (
+            (1, "mixed"),
+            (2, self.rows["installed-yard"][2]),
+            (8, "#126 P1"),
+        ):
+            previous = yard[column]
+            with self.subTest(column=column), self.assertRaisesRegex(
+                ValueError, "installed-shipping-yard"
+            ):
+                yard[column] = value
+                self.check()
+            yard[column] = previous
 
     def test_unregistered(self) -> None:
         """New host and project markers must have corresponding rows."""
@@ -64,16 +120,24 @@ class InventoryTests(unittest.TestCase):
             self.files.add(name)
 
     def test_false_upgrade(self) -> None:
-        """Changing a playback claim requires a reviewed evidence boundary."""
-        self.rows["transfer-123-archive"][1] = "physics"
-        with self.assertRaisesRegex(ValueError, "expected replay"):
-            self.check()
+        """Both the mixed #123 trial and its archive remain historical evidence."""
+        for name in ("transfer-123-archive", "mixed-transfer-123"):
+            with self.subTest(name=name), self.assertRaisesRegex(
+                ValueError, f"expected {BASELINE[name]}"
+            ):
+                self.rows[name][1] = "physics"
+                self.check()
+            self.rows[name][1] = BASELINE[name]
 
     def test_unavailable(self) -> None:
-        """A missing project cannot be qualified by naming a different example."""
-        self.rows["microquad-assembly"][3] = "python scripts/show.py"
-        with self.assertRaisesRegex(ValueError, "unavailable"):
-            self.check()
+        """A retired or missing demo cannot use the installed yard as a substitute."""
+        for name in ("microquad-assembly", "shipping-yard-visit"):
+            with self.subTest(name=name), self.assertRaisesRegex(
+                ValueError, "unavailable"
+            ):
+                self.rows[name][3] = self.rows["installed-shipping-yard"][3]
+                self.check()
+            self.rows[name][3] = "unavailable"
 
     def test_incomplete(self) -> None:
         """The unsupported steps must be explicit."""

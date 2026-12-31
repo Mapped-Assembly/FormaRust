@@ -98,7 +98,7 @@ jobs:
           name: guarded-replay
           path: target/guarded-replay/
           retention-days: 7
-      - name: Reconcile nine physical transfer trials and measure headless solver work
+      - name: Run the nine historical transfer regressions and measure headless solver work
         env:
           LD_LIBRARY_PATH: /tmp/forma-mujoco
         run: |
@@ -208,11 +208,12 @@ jobs:
           retention-days: 7
       - name: Check long source clocks across handoffs, pauses and speed changes
         run: node scripts/portability/replay-clock.mjs
-      - name: Compare native, renderer-free WASM and live Three.js workcell results
+      - name: Compare installed workcells on native, headless WASM and live Three.js
         env:
           LD_LIBRARY_PATH: /tmp/forma-mujoco
         run: |
           python scripts/portability/verify_projects.py target/debug/forma-service target/live-kit target/projects
+          python scripts/portability/compare_transfer.py target/physical target/projects >> target/projects/summary.md
           cat target/projects/summary.md >> "$GITHUB_STEP_SUMMARY"
       - name: Verify offline Studio, Workbench and live HTML through WebGL loss and recovery
         run: python scripts/portability/verify_render_recovery.py target/agent-studio.html target/projects
@@ -242,10 +243,10 @@ jobs:
           LD_LIBRARY_PATH: /tmp/forma-mujoco
         run: |
           python scripts/portability/verify_live_html.py target/live-kit target/live-html
-      - name: Check clock overload, control contention, eight handoffs and Studio export
+      - name: Check offline sequence playback, clock contention and Studio export
         env:
           LD_LIBRARY_PATH: /tmp/forma-mujoco
-        run: python scripts/portability/verify_yard.py target/live-kit target/agent-studio.html target/live-html/visit
+        run: python scripts/portability/verify_sequence.py target/live-kit target/agent-studio.html target/live-html/sequence
       - uses: actions/upload-artifact@v4
         with:
           name: live-html

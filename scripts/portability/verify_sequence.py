@@ -1,4 +1,4 @@
-"""Check a scripted sequence of eight independent physical dock handoffs."""
+"""Exercise offline sequence export, clock ownership and replay on P1 cartons."""
 
 import argparse
 import hashlib
@@ -7,76 +7,109 @@ import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import perf_counter
+from xml.etree import ElementTree as ET
 
-from instance_motion import Json
+from html_rejections import pin
+from instance_motion import ROOT, Json, write_package
 from live_checkpoint import cursor, fresh_studio, native, open_archive
 from live_inventory import batch
 from playwright.sync_api import Browser, Page, expect, sync_playwright
 from transfer_recovery import reconcile
 from verify_live_html import installed, measured_resume
-from yard_visit import DOCK, SLOTS, handoff
+
+CELL = ROOT / "fixtures/projects126/yard"
 
 
-def references(root: Path) -> list[Json]:
-    """Generate distinct pinned pallet worlds and uninterrupted native controls."""
-    root.mkdir(parents=True, exist_ok=True)
+def seed(
+    root: Path, lot: str, source: Path, *, blocked: bool = False, changed: bool = False
+) -> Path:
+    """Pin a distinct transfer using the existing single-carton workcell."""
+    cell = {
+        p.name: json.loads(p.read_bytes()) if p.suffix == ".json" else p.read_text()
+        for p in source.iterdir()
+    }
+    project = cell.pop("project.json")
+    config = cell["configuration.json"]
+    config["live_inventory"]["initial"][0]["entity"]["id"] = lot
+    config["live_transfer"].update(lot=lot, id="move-" + lot)
+    model = ET.fromstring(cell["model.xml"])
+    if blocked:
+        (stop,) = model.findall(".//geom[@name='stop']")
+        stop.set("pos", ".098 0 .04")
+    if changed:
+        (servo,) = model.findall(".//position[@name='servo-west']")
+        assert servo.get("kp") == "1000"
+        servo.set("kp", "800")
+    cell["model.xml"] = ET.tostring(model, encoding="unicode")
+    pin(cell)
+    write_package(root, cell)
+    path = root.with_suffix(".zip")
+    native("move", root, project["instance"], project["position"], 0, path)
+    return path
+
+
+def references(root: Path, cell: Path = CELL) -> list[Json]:
+    """Run both transfers and the first transfer's obstruction independently."""
+    model = ET.parse(cell / "model.xml")
+    bodies = model.findall(".//body")
+    (carton,) = model.findall(".//body[@name='carton']")
+    # The integration vector starts with time and then the slide positions.
+    assert [j.get("name") for j in model.findall(".//joint")] == [
+        "axis-west",
+        "axis-east",
+        "travel",
+        "settle",
+    ]
+    start_mm = 1000 * float(carton.attrib["pos"].split()[0])
     results = []
-    for i in range(9):
-        folder = root / f"cell{i}"
-        goal = handoff(folder, i % 8, i == 8)
-        seed = root / f"{i}.zip"
-        native("move", folder, "west", goal, 0, seed)
-        spec = json.loads((folder / "configuration.json").read_bytes())["live_transfer"]
-        end = root / f"end{i}.zip"
-        resume_s, benchmark = measured_resume(seed, 5000, end)
+    for name, lot in [("first", "a"), ("second", "b"), ("blocked", "a")]:
+        blocked = name == "blocked"
+        path = seed(root / name, lot, cell, blocked=blocked)
+        end = root / f"{name}-end.zip"
+        resume_s, benchmark = measured_resume(path, 5000, end)
         state = cursor(end)
         tick = state["tick"]
-        final = root / f"final{i}.zip"
+        final = root / f"{name}-final.zip"
         result = batch(
-            end, final, [reconcile(tick, operation="html-confirm", transfer=spec["id"])]
+            end,
+            final,
+            [reconcile(tick, operation="html-confirm", transfer="move-" + lot)],
         )[0]
-        assert result["ok"] == (i != 8), result
+        assert result["ok"] == (not blocked), result
         inventory = cursor(final)["inventory"]
-        if i == 8:
+        if blocked:
             assert (
                 result["error"]["code"] == "UNCONFIRMED"
                 and inventory == state["inventory"]
             )
         pos = state["integration"]
         row = {
-            "lot": spec["lot"],
+            "name": name,
+            "lot": lot,
             "native_resume_s": resume_s,
             "native_benchmark": benchmark,
             "tick": tick,
             "status": state["moves"][-1]["status"],
             "drive_mm": pos[1] * 1000,
-            "pallet_mm": (
-                spec["destination_mm"][0]
-                + (goal - 20 if i < 4 or i == 8 else 20 - goal)
-            )
-            + 1000 * pos[3],
+            "carton_index": bodies.index(carton) + 1,
+            "start_mm": start_mm,
+            "carton_mm": start_mm + 1000 * pos[3],
             "inventory": inventory,
         }
         results.append(row)
-        print(i, tick, row["status"], flush=True)
-    (root / "reference.json").write_text(json.dumps(results))
+        print(name, tick, row["status"], flush=True)
     return results
 
 
-def export(root: Path, kit: Path, html: Path) -> Json:
+def export(root: Path, kit: Path, html: Path, cell: Path = CELL) -> Json:
     """Compare two clean installs and invalidate evidence for a changed tail."""
-    # The obstruction is the alternative to the first leg. All eight nominal
-    # legs, including the last outbound pallet, must be bound to the reference.
-    seeds = [root / f"{i}.zip" for i in (0, 8, *range(1, 8))]
+    seeds = [root / f"{name}.zip" for name in ("first", "blocked", "second")]
     data, manifest = installed(root / "a", kit, seeds)
-    assert manifest["sequence"] and len(manifest["worlds"]) == 9
+    assert manifest["sequence"] and len(manifest["worlds"]) == 3
     assert (data, manifest) == installed(root / "b", kit, seeds, prior=manifest)
 
-    altered = root / "changed"
-    goal = handoff(altered, 7, drive_kp=320000)
-    seed = root / "changed.zip"
-    native("move", altered, "west", goal, 0, seed)
-    other, changed = installed(root / "c", kit, [*seeds[:-1], seed], prior=manifest)
+    altered = seed(root / "changed", "b", cell, changed=True)
+    other, changed = installed(root / "c", kit, [*seeds[:-1], altered], prior=manifest)
     assert data != other
     assert changed["worlds"][:-1] == manifest["worlds"][:-1]
     final = changed["worlds"][-1]
@@ -122,8 +155,8 @@ def delay_clock(page: Page) -> None:
 def clock_results(page: Page) -> Json:
     """Require one accepted owner and an unchanged reservation per competing batch."""
     batches = page.evaluate("batches")
-    # Eight nominal, one obstructed and one cancelled run.
-    assert len(batches) == 10
+    # Two nominal, one obstructed and one cancelled run.
+    assert len(batches) == 4
     for attempt in batches:
         assert attempt["manualDisabled"] and attempt["tick"] == 10, attempt
         assert attempt["manualRejected"] and attempt["unchanged"], attempt
@@ -140,13 +173,13 @@ def clock_results(page: Page) -> Json:
 def check_replay(
     page: Page, root: Path, control: list[Json], runs: list[Json]
 ) -> float:
-    """Check every handoff and one moving pallet sample per leg against native."""
+    """Check every handoff and one moving carton sample per leg against native."""
     before = page.evaluate("window.sent")
     page.click("#replay")
     expect(page.locator("#status")).to_have_text("Replay")
     worst = 0.0
     seconds = 0.0
-    for i, (run, ref) in enumerate(zip(runs, control[:8], strict=True)):
+    for i, (run, ref) in enumerate(zip(runs, control[:-1], strict=True)):
         page.select_option("#handoff", str(run["start"]))
         expect(page.locator("#tick")).to_have_text("0")
         for index in (run["start"] + 50, run["end"]):
@@ -161,20 +194,19 @@ def check_replay(
             x = next(
                 b["position_mm"][0]
                 for b in sample["frame"]["bodies"]
-                if b["index"] == 4
+                if b["index"] == ref["carton_index"]
             )
             if index == run["end"]:
-                drive, pallet = ref["drive_mm"], ref["pallet_mm"]
+                drive, carton = ref["drive_mm"], ref["carton_mm"]
                 expect(page.locator("#outcome")).to_have_text(str(i + 1))
             else:
                 assert sample["tick"] == 500
                 path = root / f"sample{i}.zip"
-                native("resume", root / f"{i}.zip", 500, path)
+                native("resume", root / (ref["name"] + ".zip"), 500, path)
                 pos = cursor(path)["integration"]
-                start = SLOTS[i] if i < 4 else DOCK
-                drive, pallet = 1000 * pos[1], 1000 * (start + pos[3])
-            worst = max(worst, abs(x - pallet), abs(sample["axis"] - drive))
-            assert worst <= 2, (i, index, x, pallet, sample["axis"], drive)
+                drive, carton = 1000 * pos[1], ref["start_mm"] + 1000 * pos[3]
+            worst = max(worst, abs(x - carton), abs(sample["axis"] - drive))
+            assert worst <= 2, (i, index, x, carton, sample["axis"], drive)
         seconds += 0.002 * ref["tick"]
     page.select_option("#handoff", "0")
     page.click("#play")
@@ -206,21 +238,13 @@ def exercise(browser: Browser, html: Path, root: Path, control: list[Json]) -> J
     started = perf_counter()
     page.click("#agent")
     expect(page.locator("#cancel")).to_be_hidden(timeout=180000)
-    visit_s = perf_counter() - started
+    sequence_s = perf_counter() - started
     evidence = inspect(page)
     runs = evidence["trials"]
-    assert len(runs) == 8, page.locator("#notice").inner_text()
-    assert [r["label"] for r in runs] == [
-        "in1",
-        "in2",
-        "in3",
-        "in4",
-        "out4",
-        "out3",
-        "out2",
-        "out1",
-    ]
-    for run, ref in zip(runs, control[:8], strict=True):
+    assert [r["label"] for r in runs] == ["a", "b"], (
+        page.locator("#notice").inner_text()
+    )
+    for run, ref in zip(runs, control[:-1], strict=True):
         assert [step["stage"] for step in run["steps"]] == [
             "load",
             "motion",
@@ -234,12 +258,12 @@ def exercise(browser: Browser, html: Path, root: Path, control: list[Json]) -> J
     expect(page.locator("#cancel")).to_be_hidden(timeout=90000)
     (blocked,) = inspect(page)["trials"]
     assert blocked["error"] == "UNCONFIRMED" and not blocked["dispatched"]
-    assert blocked["tick"] < control[8]["tick"] and blocked["stop"] == "cancelled", (
+    assert blocked["tick"] < control[-1]["tick"] and blocked["stop"] == "cancelled", (
         blocked
     )
     assert blocked["status"] == "obstructed" and blocked["obstruction"]["contacts"]
     for field in ("reservations", "receipts", "lots", "history", "revision"):
-        assert blocked["inventory"][field] == control[8]["inventory"][field]
+        assert blocked["inventory"][field] == control[-1]["inventory"][field]
     page.click("#reset")
     delay_clock(page)
     page.click("#resume")
@@ -250,8 +274,8 @@ def exercise(browser: Browser, html: Path, root: Path, control: list[Json]) -> J
     manual = inspect(page)
     assert manual["clock"]["overruns"] >= 1 and manual["clock"]["limitedMs"] >= 149
     assert (
-        manual["tick"] == control[8]["tick"]
-        and manual["inventory"] == control[8]["inventory"]
+        manual["tick"] == control[-1]["tick"]
+        and manual["inventory"] == control[-1]["inventory"]
     )
     page.select_option("#trial", "0")
     page.click("#reset")
@@ -272,7 +296,7 @@ def exercise(browser: Browser, html: Path, root: Path, control: list[Json]) -> J
         "startup_s": startup_s,
         "native_resume_s": [row["native_resume_s"] for row in control],
         "native_benchmarks": [row["native_benchmark"] for row in control],
-        "browser_visit_s": visit_s,
+        "browser_sequence_s": sequence_s,
         "trials": runs,
         "blocked": blocked,
         "cancelled": stopped,
@@ -288,7 +312,7 @@ def studio_export(browser: Browser, studio: Path, root: Path, out: Path) -> None
     """Prove the Studio button produces a portable, paused file at the exact tick."""
     errors = []
     page = fresh_studio(browser, studio.as_uri(), errors)
-    open_archive(page, root / "0.zip")
+    open_archive(page, root / "first.zip")
     page.click("#liveStep")
     page.wait_for_function("snapshot.tick===1")
     with page.expect_download() as event:
@@ -312,14 +336,14 @@ def studio_export(browser: Browser, studio: Path, root: Path, out: Path) -> None
     with page.expect_download() as event:
         page.click("#save")
     event.value.save_as(root / "returned.zip")
-    native("resume", root / "0.zip", 2, root / "two.zip")
+    native("resume", root / "first.zip", 2, root / "two.zip")
     assert cursor(root / "returned.zip") == cursor(root / "two.zip")
     page.close()
     assert not errors, errors
 
 
 def main() -> None:
-    """Write the offline visit, exported current trial and measured report."""
+    """Write the offline sequence, exported current trial and measured report."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("kit", type=Path)
     parser.add_argument("studio", type=Path)
@@ -330,7 +354,7 @@ def main() -> None:
     with TemporaryDirectory() as tmp, sync_playwright() as pw:
         root = Path(tmp)
         control = references(root)
-        html = out / "dock.html"
+        html = out / "sequence.html"
         build = export(root, args.kit, html)
         browser = pw.chromium.launch(
             executable_path=os.getenv("CHROME_PATH"),
@@ -341,7 +365,7 @@ def main() -> None:
         studio_export(browser, args.studio.resolve(), root, out)
         browser.close()
         result["studio_return_tick"] = 2
-        (out / "visit.json").write_text(json.dumps(result, indent=2) + "\n")
+        (out / "sequence.json").write_text(json.dumps(result, indent=2) + "\n")
 
 
 if __name__ == "__main__":

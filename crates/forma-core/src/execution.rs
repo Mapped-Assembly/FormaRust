@@ -1,4 +1,5 @@
 //! Single-owner machine execution. Physics bindings only exchange controls and observations.
+mod batch;
 mod checkpoint;
 mod cycle;
 pub mod guarded;
@@ -436,6 +437,7 @@ pub struct Execution {
 }
 #[derive(Clone)]
 struct Interactive {
+    batch: Option<batch::Batch>,
     transfer: Option<transfer::Transfer>,
     inventory: Option<crate::factory::inventory::Live>,
     stock: Option<stock::Stock>,
@@ -647,6 +649,7 @@ impl Execution {
         allowed_actions: std::collections::BTreeSet<String>,
     ) -> Result<Self, Error> {
         let session = Interactive {
+            batch: None,
             transfer: None,
             inventory: None,
             stock: None,
@@ -1070,6 +1073,7 @@ impl Execution {
             motion: self.motion.clone(),
             cycle: self.cycle.clone(),
             interactive: Some(Interactive {
+                batch: session.batch.clone(),
                 transfer: session.transfer.clone(),
                 inventory: session.inventory.clone(),
                 stock: session.stock.clone(),
@@ -1311,6 +1315,9 @@ impl Execution {
             )
         }) {
             return Err(fail("Action targets unauthorized axis"));
+        }
+        if let Some(batch) = &session.batch {
+            batch.authorize(agent, &request)?;
         }
         if let Some(transfer) = &session.transfer {
             transfer.authorize(agent.and_then(|b| b.target["instance_id"].as_str()))?;
@@ -1759,10 +1766,36 @@ impl Execution {
     }
 
     fn tick<P: Physics>(&mut self, physics: &mut P) -> Result<(), Error> {
+        self.integrate_tick(physics)?;
+        // Replay verifies each stored request separately. Both live clock
+        // owners queue the next goal at the same measured boundary.
+        if self.status == "waiting_for_action"
+            && self.interactive.as_ref().is_some_and(|s| s.batch.is_some())
+        {
+            let remainder = self.remainder;
+            self.continue_batch()?;
+            self.remainder = remainder;
+        }
+        Ok(())
+    }
+
+    fn integrate_tick<P: Physics>(&mut self, physics: &mut P) -> Result<(), Error> {
         if self.lanes.is_empty() {
             let fraction = self.command();
             self.sample(physics)?;
             let result = self.consume(fraction);
+            if result.is_ok() {
+                if let Some(s) = &mut self.interactive {
+                    if let Some(batch) = &mut s.batch {
+                        batch.sample(
+                            &self.feedback,
+                            s.inventory.as_mut().expect("bound inventory"),
+                            s.revision - s.requests.len() as u64,
+                            (self.status == "waiting_for_action").then_some(self.error.is_none()),
+                        )?;
+                    }
+                }
+            }
             if let Some(factory) = self
                 .interactive
                 .as_mut()
@@ -2587,6 +2620,10 @@ impl Execution {
                     report["receipts"][i]["request_id"] = r["request_id"].clone();
                     report["receipts"][i]["run_id"] = r["target"]["run_id"].clone();
                 }
+            }
+            if session.batch.is_some() {
+                requests.sort_by_key(|(r, _)| r.expected_revision);
+                report["inventory"] = json!(session.inventory_snapshot());
             }
             report["epoch"] = json!(session.epoch);
             report["runtime_revision"] = json!(session.revision);

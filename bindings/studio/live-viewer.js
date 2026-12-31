@@ -326,6 +326,9 @@ globalThis.launchLiveWorld = async (manifest, worlds, embedded, notices) => {
     }else{
       for(const entry of state.requests)events.push(entry.action_id+' · '+entry.status);
       if(transfer)events.push(transfer.lot+' · '+inventory.transfer.status);
+      for(const load of state.inventory?.batch?.loads??[]){
+        events.push(load.lot+' · '+load.status+' · '+load.support_n.toFixed(2)+' N');
+      }
     }
     for(const [key,n] of Object.entries(contacts||{})){
       if(!key.startsWith('body_contact:') || !(n>0))continue;
@@ -335,6 +338,7 @@ globalThis.launchLiveWorld = async (manifest, worlds, embedded, notices) => {
     const lineage=state.lineage??meta.lineage??[];
     const runId=lineage.at(-1)?.run_id??target.run_id;
     const assumptions=['MuJoCo '+meta.engine+' · '+dt*1000+' ms steps',
+      state.inventory?.batch ? 'Stage '+(state.inventory.batch.stage+1)+' · '+state.inventory.batch.status :
       target.axis+' goal '+goal.request.parameters.position+' '+(meta.units[target.axis]==='degree'?'°':meta.units[target.axis])];
     if(transfer)assumptions.push('Destination ±'+transfer.tolerance_mm+' mm · minimum support '+transfer.minimum_support_n+' N');
     if(manifest.sequence)assumptions.push('Scripted staging between independent physical transfers.');
@@ -501,7 +505,8 @@ globalThis.launchLiveWorld = async (manifest, worlds, embedded, notices) => {
     view.update(live.frame());
     if(lastSnapshot===snap.feedback)return;
     lastSnapshot=snap.feedback;
-    const request=runs.length?snap.requests[0]:snap.requests.find(r=>r.request_id===world().goal.request.request_id);
+    const batch=snap.inventory?.batch;
+    const request=batch?snap.requests.at(-1):runs.length?snap.requests[0]:snap.requests.find(r=>r.request_id===world().goal.request.request_id);
     const end=request?.status;
     const fault=snap.error && !(end==='timed_out' && snap.feedback_valid && snap.status==='waiting_for_action');
     const running=snap.status==='running'&&!fault;
@@ -530,11 +535,15 @@ globalThis.launchLiveWorld = async (manifest, worlds, embedded, notices) => {
     if(runs.length){
       for(const id of ['save','load','step','resume','resolve'])el(id).disabled=true;
     }
-    text('metric',transfer?'DISPATCHES':'MOVE');
-    text('outcome',transfer?(runs.length?count():dispatches(inventory)):end);
+    text('metric',batch||transfer?'DISPATCHES':'MOVE');
+    text('outcome',batch?dispatches(snap.inventory):transfer?(runs.length?count():dispatches(inventory)):end);
     el('resolve').hidden=!!runs.length||!transfer||running||!!inventory?.transfer.decision;
     el('resolve').disabled=busy||!!fault;
     if(fault)text('notice',snap.error);
+    else if(batch&&!running){
+      const held=Object.keys(snap.inventory.reservations).length;
+      text('notice','Batch '+batch.status+' · '+held+' reserved · '+dispatches(snap.inventory)+' dispatched');
+    }
     else if(!runs.length&&previousStatus!==snap.status&&!busy&&!running&&!inventory?.transfer.decision)
       text('notice',end==='completed'?(transfer?'Motion complete. Confirm the transfer against measured contact.':'Goal reached.'):'Motion ended · '+end);
     previousStatus=snap.status;
@@ -632,7 +641,7 @@ globalThis.launchLiveWorld = async (manifest, worlds, embedded, notices) => {
     if(world().transfer&&s.frozen&&!busy)inventory=JSON.parse(await live.liveInventory('"inspect"')).state;
     text('data',JSON.stringify({trials:runs.map(({model,...r})=>r),
       staging:manifest.sequence?'Scripted between independent solves':null,tick:s.tick,clock:s.clock,
-      requests:s.requests,receipts:s.receipts,inventory,source:world(),runtime:manifest.runtime,
+      requests:s.requests,receipts:s.receipts,inventory:s.inventory??inventory,source:world(),runtime:manifest.runtime,
       capabilities:manifest.capabilities},null,2));
     el('details').showModal();
   };

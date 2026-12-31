@@ -5,7 +5,7 @@ use crate::scene_package::read_file;
 use forma_core::{
     capabilities::Host,
     execution::{
-        instance::AgentCommand,
+        instance::{AgentCommand, Position},
         live::{read_inputs, Cursor, MAX_TICKS},
     },
     factory::schedule::admits_continuous,
@@ -24,7 +24,7 @@ struct Project {
     schema_id: String,
     configuration_sha256: String,
     instance: String,
-    position: f64,
+    position: Position,
     unit: String,
     requires: Vec<String>,
     acceptance: String,
@@ -53,6 +53,9 @@ impl Project {
                 vec!["physics.interactive", "inventory"],
             ),
             Some(_) => return Err("instance: select the transfer owner".into()),
+            None if config.get("live_batch").is_some() => {
+                ("confirmed_batch", vec!["physics.interactive", "inventory"])
+            }
             None if config.get("live_inventory").is_none()
                 && config.get("live_factory").is_none()
                 && snapshot.get("stock").is_none() =>
@@ -89,7 +92,17 @@ impl Project {
             .as_array()
             .and_then(|items| items.iter().find(|m| m["instance_id"] == self.instance))
             .ok_or("instance: no authorized position action")?;
-        if machine["axes"].as_array().map(Vec::len) != Some(1)
+        if predicate == "confirmed_batch" {
+            if !matches!(self.position, Position::Axes(_))
+                || self.unit != "mm"
+                || !self.shifts.is_empty()
+            {
+                return Err(
+                    "position: batch requires a complete millimetre goal without shifts".into(),
+                );
+            }
+        } else if machine["axes"].as_array().map(Vec::len) != Some(1)
+            || !matches!(self.position, Position::Scalar(_))
             || machine["unit"] != self.unit
             || !matches!(self.unit.as_str(), "mm" | "degree")
         {
@@ -198,18 +211,26 @@ pub(super) fn execute(args: &[String]) -> Result<()> {
     let end = run.save_live(files, checkpoint::live_integration(&engine)?, vec![])?;
     let (_, cursor) = Cursor::read(&end)?;
     let state = serde_json::to_value(&cursor)?;
-    let motion = &state["moves"][0]["status"];
-    let accepted = match &decision {
-        Some(reply) => {
-            reply["ok"] == true && state["inventory"]["transfer"]["status"] == "delivered"
-        }
-        None => motion == "completed",
+    let motion = &state["moves"]
+        .as_array()
+        .and_then(|moves| moves.last())
+        .ok_or("Missing project receipt")?["status"];
+    let (accepted, rejection) = if let Some(batch) = state["inventory"].get("batch") {
+        let completed = batch["status"] == "completed";
+        (completed, (!completed).then_some("UNCONFIRMED"))
+    } else if let Some(reply) = &decision {
+        (
+            reply["ok"] == true && state["inventory"]["transfer"]["status"] == "delivered",
+            reply["error"]["code"].as_str(),
+        )
+    } else {
+        (motion == "completed", None)
     };
     let result = json!({"schema_id":"forma.workcell-result/1","project_sha256":digest(&definition),
         "start_sha256":digest(&start),"final_sha256":digest(&end),"tick":cursor.tick(),
         "target":state["target"],"acceptance":project.acceptance,"accepted":accepted,
         "motion":motion,"feedback":run.snapshot()["feedback"],
-        "inventory":state["inventory"],"rejection":decision.as_ref().map(|d|&d["error"]["code"])});
+        "inventory":state["inventory"],"rejection":rejection});
     // Reserve a new directory only after all input, engine and export checks.
     fs::create_dir(dest).map_err(|e| format!("output: {e}"))?;
     live::publish(&dest.join("start.forma.zip"), &start)?;

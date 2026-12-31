@@ -1,0 +1,103 @@
+{
+  "artifacts": [{"path": "model.xml", "sha256": "e8f157980556729466fb8c67fec27dc69720041c00fef98fd6de030448ce7303"}],
+  "bindings": {
+    "axis-in1": {"actuator": "servo-in1", "control": "position", "joint": "axis-in1"},
+    "axis-in2": {"actuator": "servo-in2", "control": "position", "joint": "axis-in2"},
+    "axis-in3": {"actuator": "servo-in3", "control": "position", "joint": "axis-in3"},
+    "axis-in4": {"actuator": "servo-in4", "control": "position", "joint": "axis-in4"},
+    "axis-out4": {"actuator": "servo-out4", "control": "position", "joint": "axis-out4"},
+    "axis-out3": {"actuator": "servo-out3", "control": "position", "joint": "axis-out3"},
+    "axis-out2": {"actuator": "servo-out2", "control": "position", "joint": "axis-out2"},
+    "axis-out1": {"actuator": "servo-out1", "control": "position", "joint": "axis-out1"},
+    "axis-truck": {"actuator": "servo-truck", "control": "position", "joint": "axis-truck"}
+  },
+  "definition": {
+    "machine_id": "shipping-terminal",
+    "axes": [
+      {"axis_id": "axis-in1", "label": "Unload 1", "unit": "mm", "minimum": 0, "maximum": 2200, "neutral": 0, "max_rate": 1200},
+      {"axis_id": "axis-in2", "label": "Unload 2", "unit": "mm", "minimum": 0, "maximum": 2200, "neutral": 0, "max_rate": 1200},
+      {"axis_id": "axis-in3", "label": "Unload 3", "unit": "mm", "minimum": 0, "maximum": 2200, "neutral": 0, "max_rate": 1200},
+      {"axis_id": "axis-in4", "label": "Unload 4", "unit": "mm", "minimum": 0, "maximum": 2200, "neutral": 0, "max_rate": 1200},
+      {"axis_id": "axis-out4", "label": "Load 4", "unit": "mm", "minimum": 0, "maximum": 2200, "neutral": 0, "max_rate": 1200},
+      {"axis_id": "axis-out3", "label": "Load 3", "unit": "mm", "minimum": 0, "maximum": 2200, "neutral": 0, "max_rate": 1200},
+      {"axis_id": "axis-out2", "label": "Load 2", "unit": "mm", "minimum": 0, "maximum": 2200, "neutral": 0, "max_rate": 1200},
+      {"axis_id": "axis-out1", "label": "Load 1", "unit": "mm", "minimum": 0, "maximum": 2200, "neutral": 0, "max_rate": 1200},
+      {"axis_id": "axis-truck", "label": "Depart", "unit": "mm", "minimum": 0, "maximum": 8000, "neutral": 0, "max_rate": 2200}
+    ]
+  },
+  "format": "forma.mujoco-joints",
+  "instance_controls": {
+    "instances": {
+      "terminal": {
+        "action": "drive-terminal",
+        "asset_id": "yard-gantry",
+        "asset_version": 1,
+        "source_digest": "e8f157980556729466fb8c67fec27dc69720041c00fef98fd6de030448ce7303",
+        "body": "mount",
+        "axis": "axis-in1",
+        "primary_link": "head-in1",
+        "additional_axes": {
+          "axis-in2": "head-in2",
+          "axis-in3": "head-in3",
+          "axis-in4": "head-in4",
+          "axis-out4": "head-out4",
+          "axis-out3": "head-out3",
+          "axis-out2": "head-out2",
+          "axis-out1": "head-out1",
+          "axis-truck": "truck"
+        }
+      }
+    },
+    "run_id": "boot-yard-0-run",
+    "scene_id": "shipping-yard",
+    "scene_revision": 4,
+    "world_id": "workshop"
+  },
+  "interactive_actions": ["drive-terminal"],
+  "live_inventory": {
+    "account": "source",
+    "capacity": 4,
+    "initial": [
+      {"at": "source", "source": "shipment-out4", "entity": {"id": "out4", "components": [{"material": "freight", "unit": "piece", "quantity": 1}]}},
+      {"at": "source", "source": "shipment-out3", "entity": {"id": "out3", "components": [{"material": "freight", "unit": "piece", "quantity": 1}]}},
+      {"at": "source", "source": "shipment-out2", "entity": {"id": "out2", "components": [{"material": "freight", "unit": "piece", "quantity": 1}]}},
+      {"at": "source", "source": "shipment-out1", "entity": {"id": "out1", "components": [{"material": "freight", "unit": "piece", "quantity": 1}]}}
+    ],
+    "machines": ["terminal"],
+    "schema_id": "forma.inventory/1",
+    "tools": [],
+    "warehouse": {"dock": "dock", "receiving_slots": 4, "dispatch_per_tick": 4}
+  },
+  "model": "model.xml",
+  "version": 1,
+  "live_batch": {
+    "owner": "terminal",
+    "steps": [
+      {"position": {"axis-in1": 1990, "axis-in2": 0, "axis-in3": 0, "axis-in4": 0, "axis-out4": 0, "axis-out3": 0, "axis-out2": 0, "axis-out1": 0, "axis-truck": 0}},
+      {"position": {"axis-in1": 1990, "axis-in2": 1990, "axis-in3": 0, "axis-in4": 0, "axis-out4": 0, "axis-out3": 0, "axis-out2": 0, "axis-out1": 0, "axis-truck": 0}},
+      {"position": {"axis-in1": 1990, "axis-in2": 1990, "axis-in3": 1990, "axis-in4": 0, "axis-out4": 0, "axis-out3": 0, "axis-out2": 0, "axis-out1": 0, "axis-truck": 0}},
+      {"position": {"axis-in1": 1990, "axis-in2": 1990, "axis-in3": 1990, "axis-in4": 1990, "axis-out4": 0, "axis-out3": 0, "axis-out2": 0, "axis-out1": 0, "axis-truck": 0}},
+      {"position": {"axis-in1": 1990, "axis-in2": 1990, "axis-in3": 1990, "axis-in4": 1990, "axis-out4": 1990, "axis-out3": 0, "axis-out2": 0, "axis-out1": 0, "axis-truck": 0}},
+      {"position": {"axis-in1": 1990, "axis-in2": 1990, "axis-in3": 1990, "axis-in4": 1990, "axis-out4": 1990, "axis-out3": 1990, "axis-out2": 0, "axis-out1": 0, "axis-truck": 0}},
+      {"position": {"axis-in1": 1990, "axis-in2": 1990, "axis-in3": 1990, "axis-in4": 1990, "axis-out4": 1990, "axis-out3": 1990, "axis-out2": 1990, "axis-out1": 0, "axis-truck": 0}},
+      {"position": {"axis-in1": 1990, "axis-in2": 1990, "axis-in3": 1990, "axis-in4": 1990, "axis-out4": 1990, "axis-out3": 1990, "axis-out2": 1990, "axis-out1": 1990, "axis-truck": 0}},
+      {"position": {"axis-in1": 1990, "axis-in2": 1990, "axis-in3": 1990, "axis-in4": 1990, "axis-out4": 1990, "axis-out3": 1990, "axis-out2": 1990, "axis-out1": 1990, "axis-truck": 7000}}
+    ],
+    "loads": [
+      {"stage": 0, "lot": "in1", "payload": "in1", "driver_axis": "axis-in1", "support": "receiving", "destination": "dock", "destination_mm": [-2100, 2000, 0], "receive_material": "freight"},
+      {"stage": 1, "lot": "in2", "payload": "in2", "driver_axis": "axis-in2", "support": "receiving", "destination": "dock", "destination_mm": [-700, 2000, 0], "receive_material": "freight"},
+      {"stage": 2, "lot": "in3", "payload": "in3", "driver_axis": "axis-in3", "support": "receiving", "destination": "dock", "destination_mm": [700, 2000, 0], "receive_material": "freight"},
+      {"stage": 3, "lot": "in4", "payload": "in4", "driver_axis": "axis-in4", "support": "receiving", "destination": "dock", "destination_mm": [2100, 2000, 0], "receive_material": "freight"},
+      {"stage": 4, "lot": "out4", "payload": "out4", "driver_axis": "axis-out4", "support": "truck", "destination": "outbound", "destination_mm": [2100, 0, 0], "departure_mm": [9100, 0, 0]},
+      {"stage": 5, "lot": "out3", "payload": "out3", "driver_axis": "axis-out3", "support": "truck", "destination": "outbound", "destination_mm": [700, 0, 0], "departure_mm": [7700, 0, 0]},
+      {"stage": 6, "lot": "out2", "payload": "out2", "driver_axis": "axis-out2", "support": "truck", "destination": "outbound", "destination_mm": [-700, 0, 0], "departure_mm": [6300, 0, 0]},
+      {"stage": 7, "lot": "out1", "payload": "out1", "driver_axis": "axis-out1", "support": "truck", "destination": "outbound", "destination_mm": [-2100, 0, 0], "departure_mm": [4900, 0, 0]}
+    ],
+    "tolerance_mm": [40, 40, 40],
+    "minimum_support_n": 3000,
+    "minimum_separation_mm": 1,
+    "max_linear_m_s": 0.01,
+    "max_angular_rad_s": 0.1,
+    "dwell_s": 0.15
+  }
+}
