@@ -179,17 +179,36 @@ function draw() {
   ctx.setTransform(dpi,0,0,dpi,0,0);
   ctx.clearRect(0,0,w,h);
   ctx.font="12px ui-monospace,monospace";
-  let min=0,max=0;
-  for(const samples of pair) for(const sample of samples){
-    min=Math.min(min,sample.value);max=Math.max(max,sample.value);
-  }
-  if(min===max) max=1;
   const iso=get("camera").value==="iso";
-  const margin=Math.max(...[0,1,2,3,4].map(i=>ctx.measureText(format(min+(max-min)*i/4)).width))+9;
-  const width=w-margin-18, height=h-49, depth=iso?width*.14:0;
-  const slope=iso?Math.min(.577,height*.6/width):0;
-  const projectPoint=(x,y,z)=>[margin+x*(width-depth)+z*depth,
-    14+(1-y)*(height-width*slope)+(x*(width-depth)+(1-z)*depth)*slope];
+  let cache=draw.cache;
+  if(!cache || cache.pair!==pair || cache.w!==w || cache.h!==h || cache.dpi!==dpi || cache.iso!==iso){
+    let min=0,max=0;
+    for(const samples of pair) for(const sample of samples){
+      min=Math.min(min,sample.value);max=Math.max(max,sample.value);
+    }
+    if(min===max) max=1;
+    const labels=[0,1,2,3,4].map(i=>format(min+(max-min)*i/4));
+    const margin=Math.max(...labels.map(label=>ctx.measureText(label).width))+9;
+    const width=w-margin-18, height=h-49, depth=iso?width*.14:0;
+    const slope=iso?Math.min(.577,height*.6/width):0;
+    const projectPoint=(x,y,z)=>[margin+x*(width-depth)+z*depth,
+      14+(1-y)*(height-width*slope)+(x*(width-depth)+(1-z)*depth)*slope];
+    // Keep one stem and marker per reading. Combining paths would change
+    // compositing at overlaps, especially across the seek boundary.
+    const points=pair.map((samples,z)=>samples.map(sample=>{
+      const x=duration?sample.time/duration:0;
+      const [px,py]=projectPoint(x,(sample.value-min)/(max-min),z);
+      const stem=new Path2D(), marker=new Path2D();
+      stem.moveTo(...projectPoint(x,0,z));stem.lineTo(px,py);
+      if(z){
+        marker.moveTo(px,py-7);marker.lineTo(px+7,py);
+        marker.lineTo(px,py+7);marker.lineTo(px-7,py);marker.closePath();
+      } else marker.arc(px,py,3.8,0,2*Math.PI);
+      return {x,stem,marker};
+    }));
+    cache=draw.cache={pair,w,h,dpi,iso,labels,width,projectPoint,points};
+  }
+  const {labels,width,projectPoint,points}=cache;
   function line(a,b,color) {
     ctx.beginPath();
     ctx.moveTo(...a);ctx.lineTo(...b);
@@ -200,7 +219,7 @@ function draw() {
   for(let i=0;i<=4;i++){
     const start=projectPoint(0,i/4,0);
     line(start,projectPoint(1,i/4,0),"#d3dfe6");
-    ctx.fillText(format(min+(max-min)*i/4),start[0]-7,start[1]+4);
+    ctx.fillText(labels[i],start[0]-7,start[1]+4);
   }
   const ticks=w<480?2:4;
   for(let i=0;i<=ticks;i++){
@@ -218,17 +237,12 @@ function draw() {
   // Do not connect separate readings or synthesize motion between them.
   for(const z of [1,0]){
     const color=z?"#b04e10":"#1462a3";
-    for(const sample of pair[z]){
-      const x=duration?sample.time/duration:0;
-      const [px,py]=projectPoint(x,(sample.value-min)/(max-min),z);
+    ctx.strokeStyle=color+"55";
+    ctx.fillStyle=color;
+    for(const {x,stem,marker} of points[z]){
       ctx.globalAlpha=x > position ? .23 : 1;
-      line(projectPoint(x,0,z),[px,py],color+"55");
-      ctx.beginPath();
-      if(z){
-        ctx.moveTo(px,py-7);ctx.lineTo(px+7,py);
-        ctx.lineTo(px,py+7);ctx.lineTo(px-7,py);ctx.closePath();
-      } else ctx.arc(px,py,3.8,0,2*Math.PI);
-      ctx.fillStyle=color;ctx.fill();
+      ctx.stroke(stem);
+      ctx.fill(marker);
     }
   }
   ctx.globalAlpha=1;

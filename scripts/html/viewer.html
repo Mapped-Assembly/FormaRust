@@ -148,7 +148,13 @@ function cadProject([x,y,z]){
  return [u,v*Math.sin(el)-z*Math.cos(el),v*Math.cos(el)+z*Math.sin(el)];
 }
 function drawMaterial(ctx,W,H,faces){
- const img=ctx.createImageData(W,H),pixels=img.data,depth=new Float32Array(W*H).fill(-Infinity);
+ if(drawMaterial.image?.width!==W || drawMaterial.image.height!==H){
+  drawMaterial.image=ctx.createImageData(W,H);
+  drawMaterial.depth=new Float32Array(W*H);
+ }
+ const img=drawMaterial.image,pixels=img.data,depth=drawMaterial.depth;
+ pixels.fill(0);
+ depth.fill(-Infinity);
  for(const f of faces){
   const pts=f.pts.map(([x,y,z])=>[W/2+x*zoom,H/2+y*zoom,z*zoom]);
   const [[x,y,z],a,,b]=pts;
