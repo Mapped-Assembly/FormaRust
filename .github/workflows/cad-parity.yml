@@ -45,6 +45,15 @@ jobs:
         with:
           name: studio-transforms
           path: target/studio-transforms/*.png
+      - name: Verify Studio and standalone live render submissions
+        run: |
+          npm ci --prefix bindings/studio
+          python scripts/render372/run.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: render372
+          path: target/render372/
       - name: Compare native Rust with file-based offline Chromium
         env:
           MUJOCO_DYNAMIC_LINK_DIR: /tmp/cad175
