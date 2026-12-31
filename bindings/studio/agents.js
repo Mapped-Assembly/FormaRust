@@ -1,5 +1,14 @@
 import {describe, journal, recovery, programEditor, showHistory, validGoal} from './agent-store.js';
 
+// A physical timeout with a recorded final pose is a valid stopped world.
+// Preserve the error for the operator and never advance a timed-out program.
+export function invalidSnapshot(state) {
+  if (!state?.error) return false;
+  return !(state.status === 'waiting_for_action' && state.feedback_valid &&
+    state.requests?.some(r => r.status === 'timed_out' && r.feedback_valid &&
+      r.error === state.error && r.time_s === state.feedback?.time_s));
+}
+
 // Studio renders the active worker's decisions. Only the host chooses a binding.
 const $ = id => document.getElementById(id);
 
@@ -76,10 +85,10 @@ export function mountAgents(load, stage, propose, editCopy) {
     $('replaceFile').disabled = $('recoverPrevious').disabled = busy || thinking;
     $('liveCancel').disabled = busy;
     $('worldEdit').disabled = !frozen || busy || thinking;
-    $('liveSave').disabled = busy || thinking || !!state?.error ||
+    $('liveSave').disabled = busy || thinking || invalidSnapshot(state) ||
       !['running','waiting_for_action'].includes(state?.status);
     $('liveFork').hidden = !frozen || !state?.target?.run_id;
-    $('liveFork').disabled = $('liveSave').disabled;
+    $('liveFork').disabled = $('liveSave').disabled || !!state?.error;
     $('liveHtml').hidden = !globalThis.exportLiveHtml;
     $('liveHtml').disabled = $('liveSave').disabled || state?.status !== 'running';
     $('liveStep').hidden = !frozen || state.status !== 'running';
@@ -168,9 +177,10 @@ export function mountAgents(load, stage, propose, editCopy) {
     $('factoryDetails').replaceChildren(rows);
   }
 
+  let animation;
   function frame() {
     const snap = runtime.snapshot();
-    if (lastRevision !== snap.runtime_revision || snap.error) {
+    if (lastRevision !== snap.runtime_revision || invalidSnapshot(snap)) {
       lastRevision = snap.runtime_revision;
       showFactory(snap.factory);
       if (snap.error) status.textContent = snap.error;
@@ -206,7 +216,7 @@ export function mountAgents(load, stage, propose, editCopy) {
       }
       controls();
     }
-    if (!snap.error) requestAnimationFrame(frame);
+    if (!invalidSnapshot(snap)) animation = requestAnimationFrame(frame);
   }
 
   const current = $('recoverCurrent'), previous = $('recoverPrevious'), replace = $('replaceFile');
@@ -504,5 +514,10 @@ export function mountAgents(load, stage, propose, editCopy) {
         ? 'Run cancelled. Open a new workcell to restart.' : 'Session ended. The workcell retains its state.';
     });
   };
-  window.addEventListener('pagehide', () => { active = null; runtime?.dispose(); }, {once:true});
+  window.addEventListener('pagehide', event => {
+    if (event.persisted) return;
+    active = null;
+    cancelAnimationFrame(animation);
+    runtime?.dispose();
+  });
 }

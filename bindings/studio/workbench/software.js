@@ -50,3 +50,51 @@ export function softwareRenderer(pen) {
     pen.putImageData(frame, 0, 0);
   };
 }
+
+// A canvas that acquired WebGL cannot switch to 2D. During loss place a
+// temporary surface over it, keeping input and layout on the original.
+export function softwareSurface(canvas, overlay, background) {
+  const surface = overlay ? document.createElement('canvas') : canvas;
+  const pen = surface.getContext('2d');
+  if (!pen) throw Error('Neither WebGL nor Canvas 2D is available.');
+  surface.style.background = background;
+  if (overlay) {
+    surface.style.pointerEvents = 'none';
+    surface.setAttribute('aria-hidden', 'true');
+    canvas.after(surface);
+  }
+  const rasterize = softwareRenderer(pen);
+  const vertices = [];
+  function emit(points, color) {
+    for (const [x,y,z,w] of points) vertices.push(x/w, y/w, z/w, ...color);
+  }
+  return {
+    // Clip against the perspective near plane before dividing by w.
+    triangle(a, b, c, color) {
+      const points = [a,b,c];
+      if (points.every(p => p[2] >= -p[3])) return emit(points, color);
+      const clipped = [];
+      let prev = c;
+      for (const p of points) {
+        const d = p[2]+p[3], last = prev[2]+prev[3];
+        if ((d >= 0) !== (last >= 0)) {
+          clipped.push(p.map((v,i) => v + (prev[i]-v)*d/(d-last)));
+        }
+        if (d >= 0) clipped.push(p);
+        prev = p;
+      }
+      for (let i=2; i<clipped.length; i++) emit([clipped[0],clipped[i-1],clipped[i]], color);
+    },
+    flush() {
+      if (surface.width !== canvas.width) surface.width = canvas.width;
+      if (surface.height !== canvas.height) surface.height = canvas.height;
+      if (vertices.length) rasterize(vertices);
+      else pen.clearRect(0, 0, surface.width, surface.height);
+      vertices.length = 0;
+    },
+    dispose() {
+      if (overlay) surface.remove();
+      else surface.style.background = '';
+    },
+  };
+}

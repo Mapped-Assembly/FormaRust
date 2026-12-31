@@ -1,4 +1,5 @@
 // Standalone live viewer. Geometry and every pose come from the MuJoCo worker.
+import { softwareSurface } from './workbench/software.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { openWorkerRuntime } from '../browser/index.js';
@@ -117,13 +118,43 @@ function pose(group,frame) {
   return changed;
 }
 
+// The named meshes also drive inspection. Draw each once, including hidden
+// instance sources, without touching batch visibility or simulation poses.
+function softwareDraw(cpu, group, camera) {
+  camera.updateMatrixWorld();
+  group.updateMatrixWorld();
+  const vp = new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+  const matrix = new THREE.Matrix4(), normal = new THREE.Vector3();
+  const light = new THREE.Vector3(-1,-1.5,3).normalize();
+  for (const body of group.children) for (const mesh of body.children) {
+    matrix.multiplyMatrices(vp,mesh.matrixWorld);
+    const {index, attributes:{position}} = mesh.geometry;
+    const points = Array.from({length:position.count}, (_,i) =>
+      new THREE.Vector4(position.getX(i),position.getY(i),position.getZ(i),1).applyMatrix4(matrix).toArray());
+    const color = mesh.material.color.clone().convertLinearToSRGB();
+    const triangle = new THREE.Triangle();
+    for (let i=0; i<index.count; i+=3) {
+      const a=index.getX(i), b=index.getX(i+1), c=index.getX(i+2);
+      triangle.setFromAttributeAndIndices(position,a,b,c).getNormal(normal).transformDirection(mesh.matrixWorld);
+      const shade = .62 + .45*Math.max(0,normal.dot(light));
+      cpu.triangle(points[a],points[b],points[c],[color.r*shade,color.g*shade,color.b*shade]);
+    }
+  }
+  cpu.flush();
+}
+
 function viewport() {
   const canvas=el('scene');
-  if(!canvas.getContext('webgl2',{antialias:true})) throw Error('WebGL 2 unavailable. Enable hardware acceleration or use another browser.');
-  const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
-  renderer.setPixelRatio(Math.min(devicePixelRatio,2));
-  renderer.shadowMap.enabled=true;
-  renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+  const gl=canvas.getContext('webgl2',{antialias:true});
+  const renderer=gl && new THREE.WebGLRenderer({canvas,context:gl,antialias:true});
+  const ratio=Math.min(devicePixelRatio,2);
+  if (renderer) {
+    renderer.setPixelRatio(ratio);
+    renderer.shadowMap.enabled=true;
+    renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+  }
+  let cpu = gl ? null : softwareSurface(canvas,false,'#dce3e6');
+  canvas.dataset.renderer=gl?'webgl2':'software';
   const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(34,1,.1,100000);
   scene.background=new THREE.Color(0xdce3e6);
   camera.up.set(0,0,1);
@@ -134,7 +165,30 @@ function viewport() {
   sun.shadow.mapSize.set(1536,1536);
   scene.add(sun,sun.target,new THREE.HemisphereLight(0xf8fbff,0xcdd6df,1.75));
   let group, last;
-  const draw=()=>renderer.render(scene,camera);
+  let disposed=false;
+  function draw() {
+    if (disposed || !group) return;
+    if (cpu) softwareDraw(cpu,group,camera);
+    else renderer.render(scene,camera);
+  }
+  function fallback(event) {
+    event.preventDefault();
+    cpu ??= softwareSurface(canvas,true,'#dce3e6');
+    canvas.dataset.renderer='software';
+    draw();
+  }
+  // Three.js registers its own restore handler first and recreates GL state.
+  function restored() {
+    cpu?.dispose();
+    cpu=null;
+    canvas.dataset.renderer='webgl2';
+    renderer.setSize(canvas.clientWidth,canvas.clientHeight,false);
+    draw();
+  }
+  if (renderer) {
+    canvas.addEventListener('webglcontextlost',fallback);
+    canvas.addEventListener('webglcontextrestored',restored);
+  }
   orbit.addEventListener('change',draw);
   function fit(body) {
     if(!group)return;
@@ -159,34 +213,58 @@ function viewport() {
   const resize=()=>{
     const {clientWidth:w,clientHeight:h}=canvas;
     if(!w||!h)return;
-    renderer.setSize(w,h,false);
+    if (cpu) {
+      canvas.width=Math.floor(w*ratio);
+      canvas.height=Math.floor(h*ratio);
+    } else renderer.setSize(w,h,false);
     camera.aspect=w/h;
     camera.updateProjectionMatrix();
     fit();
   };
-  new ResizeObserver(resize).observe(canvas);
+  const observer=new ResizeObserver(resize);
+  observer.observe(canvas);
   resize();
   const panel=inspector(canvas,camera,()=>{
     if (group) syncColors(group);
     draw();
   },fit);
+  function release() {
+    if(group) {
+      scene.remove(group,group.batches);
+      for (const batch of group.batches.children) {
+        batch.dispose();
+        batch.material.dispose();
+      }
+      const shapes = new Set();
+      group.traverse(node=>{
+        if (node.geometry) shapes.add(node.geometry);
+        node.material?.dispose();
+      });
+      for (const shape of shapes) shape.dispose();
+    }
+    group=last=null;
+  }
   return {
     fit, panel,
+    dispose() {
+      if (disposed) return;
+      disposed=true;
+      observer.disconnect();
+      canvas.removeEventListener('webglcontextlost',fallback);
+      canvas.removeEventListener('webglcontextrestored',restored);
+      orbit.removeEventListener('change',draw);
+      orbit.dispose();
+      panel.dispose();
+      release();
+      cpu?.dispose();
+      cpu=null;
+      sun.shadow.dispose();
+      renderer?.dispose();
+      renderer?.forceContextLoss();
+    },
     install(next, frame, target) {
       pose(next,frame);
-      if(group) {
-        scene.remove(group,group.batches);
-        for (const batch of group.batches.children) {
-          batch.dispose();
-          batch.material.dispose();
-        }
-        const shapes = new Set();
-        group.traverse(node=>{
-          if (node.geometry) shapes.add(node.geometry);
-          node.material?.dispose();
-        });
-        for (const shape of shapes) shape.dispose();
-      }
+      release();
       group=next;
       scene.add(group,group.batches);
       panel.install(group,target);
@@ -212,6 +290,19 @@ function viewport() {
 
 globalThis.launchLiveWorld = async (manifest, worlds, embedded, notices) => {
   const view=viewport();
+  let closed=false, animation;
+  function dispose() {
+    if (closed) return;
+    closed=true;
+    window.removeEventListener('pagehide',hide);
+    cancelAnimationFrame(animation);
+    live?.dispose();
+    view.dispose();
+  }
+  function hide(event) {
+    if (!event.persisted) dispose();
+  }
+  window.addEventListener('pagehide',hide);
   let live, selected=0, inventory, busy=false, lastSnapshot, previousStatus;
   const world=()=>manifest.worlds[selected];
   // A run records immutable samples from the single stepped owner. Playback
@@ -339,7 +430,8 @@ globalThis.launchLiveWorld = async (manifest, worlds, embedded, notices) => {
       let base=0;
       for(const index of order){
         if(cancelled)break;
-        const meta=manifest.worlds[index];
+        if (closed) throw Error('Viewer closed');
+      const meta=manifest.worlds[index];
         const policy={instance:meta.target.instance_id,position:meta.goal.request.parameters.position};
         await install(index,worlds[index],policy);
         const label=meta.transfer?.lot||policy.instance;
@@ -451,6 +543,7 @@ globalThis.launchLiveWorld = async (manifest, worlds, embedded, notices) => {
   async function install(index,bytes,policy) {
     const next = await openWorkerRuntime(bytes,'machine-package.json',null,{...embedded,policy});
     try {
+      if (closed) throw Error('Viewer closed');
       const meta=manifest.worlds[index];
       const receipt=policy?next.snapshot().requests[0]:next.snapshot().requests.find(r=>r.request_id===meta.goal.request.request_id);
       if(receipt?.target?.instance_id!==meta.target.instance_id || receipt.action_id!==meta.goal.request.action_id ||
@@ -545,7 +638,12 @@ globalThis.launchLiveWorld = async (manifest, worlds, embedded, notices) => {
   };
   el('close').onclick=()=>el('details').close();
   el('license').onclick=()=>text('data',notices);
-  await install(0,worlds[0]);
-  function render(){if(replay)playback();else paint();requestAnimationFrame(render);}
+  try {
+    await install(0,worlds[0]);
+  } catch (error) {
+    dispose();
+    throw error;
+  }
+  function render(){if(replay)playback();else paint();animation=requestAnimationFrame(render);}
   render();
 };
