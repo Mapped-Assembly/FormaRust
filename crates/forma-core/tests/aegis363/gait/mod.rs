@@ -43,6 +43,7 @@ struct Endpoint {
     t: f64,
     bones: Bones,
     mesh: Mesh,
+    source_faces: [usize; 18],
 }
 impl Endpoint {
     fn new(t: f64, bones: Bones, fit: &Fit) -> Self {
@@ -50,6 +51,13 @@ impl Endpoint {
             t,
             bones,
             mesh: fit.world(&bones),
+            source_faces: std::array::from_fn(|i| {
+                if i == 17 {
+                    fit.skin.len()
+                } else {
+                    fit.armor[i].len()
+                }
+            }),
         }
     }
 }
