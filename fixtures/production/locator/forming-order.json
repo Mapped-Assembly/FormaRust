@@ -1,0 +1,11 @@
+{
+  "machines": ["spacer-cell-v1"],
+  "state_limit": 32,
+  "goal": {"finished": 2},
+  "stock": {},
+  "operations": [
+    {"id":"eject", "machine":"spacer-cell-v1", "inputs":{"accepted":1}, "outputs":{"finished":1,"empty":1}},
+    {"id":"feed", "machine":"spacer-cell-v1", "inputs":{"raw":1,"empty":1}, "outputs":{"located":1}},
+    {"id":"form-inspect", "machine":"spacer-cell-v1", "inputs":{"located":1}, "tools":{"locator":1}, "outputs":{"accepted":1}}
+  ]
+}

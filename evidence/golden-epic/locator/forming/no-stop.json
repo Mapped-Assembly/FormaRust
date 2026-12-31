@@ -1,0 +1,128 @@
+{
+  "case": "no-stop",
+  "events": [
+    {
+      "axes_mm": {
+        "gate": 0.0,
+        "index": 0.0,
+        "probe": 0.0,
+        "punch": 0.0,
+        "ram": 0.0,
+        "seat": 0.0,
+        "stop": 10.0
+      },
+      "event": "reserved",
+      "observed": {
+        "die_n": 0.0,
+        "gate_n": 0.0,
+        "height_mm": 15.985284999999363,
+        "magazine_n": 0.1962000001624915,
+        "outfeed_n": 0.0,
+        "probe_height_mm": 25.0,
+        "probe_n": 0.0,
+        "punch_n": 0.0,
+        "ram_n": 0.0,
+        "stop_n": 0.0,
+        "x_mm": -47.999999999998714,
+        "y_mm": -99.99999999999956
+      },
+      "stock": "A",
+      "tick": 325
+    },
+    {
+      "axes_mm": {
+        "gate": 0.0,
+        "index": 47.25000006488476,
+        "probe": 0.0,
+        "punch": 0.0,
+        "ram": 0.0,
+        "seat": 0.0,
+        "stop": 10.0
+      },
+      "event": "indexed",
+      "observed": {
+        "die_n": 0.0,
+        "gate_n": 0.0,
+        "height_mm": 15.985285000033606,
+        "magazine_n": 0.1962000003487155,
+        "outfeed_n": 0.0,
+        "probe_height_mm": 25.0,
+        "probe_n": 0.0,
+        "punch_n": 0.0,
+        "ram_n": 0.0,
+        "stop_n": 0.0,
+        "x_mm": 0.9999984155694255,
+        "y_mm": -100.00001418745715
+      },
+      "stock": "A",
+      "tick": 917
+    },
+    {
+      "axes_mm": {
+        "gate": 0.0,
+        "index": 47.25000000000001,
+        "probe": 0.0,
+        "punch": 0.0,
+        "ram": 100.0000000648848,
+        "seat": 0.0,
+        "stop": 10.0
+      },
+      "event": "fed",
+      "observed": {
+        "die_n": 0.19620000004121244,
+        "gate_n": 0.0,
+        "height_mm": 15.985285000014759,
+        "magazine_n": 0.0,
+        "outfeed_n": 0.0,
+        "probe_height_mm": 25.0,
+        "probe_n": 0.0,
+        "punch_n": 0.0,
+        "ram_n": 0.0,
+        "stop_n": 0.0,
+        "x_mm": 0.8671827376751674,
+        "y_mm": 0.6369368664764518
+      },
+      "stock": "A",
+      "tick": 2400
+    }
+  ],
+  "final": {
+    "A": {
+      "die_n": 0.19583435912930275,
+      "gate_n": 0.0,
+      "height_mm": 15.985284984000916,
+      "magazine_n": 0.0,
+      "outfeed_n": 0.0,
+      "probe_height_mm": 25.0,
+      "probe_n": 0.0,
+      "punch_n": 0.0,
+      "ram_n": 0.0,
+      "stop_n": 0.0,
+      "x_mm": 4.9917269927252494,
+      "y_mm": 0.6343456498782908
+    },
+    "B": {
+      "die_n": 0.0,
+      "gate_n": 0.0,
+      "height_mm": 15.985285000005454,
+      "magazine_n": 0.1962000000683301,
+      "outfeed_n": 0.0,
+      "probe_height_mm": 25.0,
+      "probe_n": 0.0,
+      "punch_n": 0.0,
+      "ram_n": 0.0,
+      "stop_n": 0.0,
+      "x_mm": -37.08024155384998,
+      "y_mm": -99.98193066080094
+    }
+  },
+  "finished": [],
+  "max_penetration_mm": 0.12970525749199907,
+  "model_sha256": "ab5fa17836e86cea8d6fe14f9b64e3b50c9723c9f0240efa2bda3e60bce11d41",
+  "mujoco": "4.1.0",
+  "order_sha256": "4b0c23e753a75a63ff81ed18716cc0a55461ec2b9caea467151e37cd4d338396",
+  "reserved": "A",
+  "status": "location_failed",
+  "ticks": 2800,
+  "trace_sha256": "8ec255c37506fc7abc3ecd7d277e8f24c2b42d251bc4eaaa37b296b96cac15a1"
+}

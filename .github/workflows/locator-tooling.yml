@@ -25,6 +25,7 @@ on:
       - 'scripts/check-locator-evidence.py'
       - 'scripts/register-locator.py'
       - 'scripts/produce-spacers.py'
+      - 'scripts/check-spacer-cell.py'
       - 'scripts/compare-locator.py'
       - 'scripts/spacer-handoff.py'
       - 'scripts/portability/live_checkpoint.py'
@@ -46,6 +47,14 @@ jobs:
         with:
           toolchain: '1.95.0'
       - uses: ./.github/actions/native-service
+      - name: Feed, form, gauge and eject inventory through a recoverable jam
+        run: python scripts/check-spacer-cell.py target/release/forma-service /tmp/spacer-cell
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: spacer-cell-traces
+          path: /tmp/spacer-cell/
+          retention-days: 14
       - name: Assemble and replay the unverified twin-stop locator
         run: python scripts/assemble-locator.py target/release/forma-service /tmp/locator
       - uses: actions/upload-artifact@v4
