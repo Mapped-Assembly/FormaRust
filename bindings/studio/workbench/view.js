@@ -16,7 +16,7 @@ function faceNormal(face) {
   }
 }
 
-export function viewport(canvas, overlay, axes = 'XYZ') {
+export function viewport(canvas, overlay, axes = 'XYZ', { cull = true } = {}) {
   const pen = overlay.getContext('2d');
   let rasterize = softwareRenderer(pen);
   let gpu = null, lastDraw;
@@ -115,6 +115,45 @@ export function viewport(canvas, overlay, axes = 'XYZ') {
   }
   function point(x, y) {
     return [cx + (x - w / 2) / scale, cy + (h / 2 - y) / scale];
+  }
+  // Boolean display triangles can extend beyond the collision bounds. Cache
+  // their local box by the same immutable mesh identity as the WebGL buffers.
+  const booleanBounds = new WeakMap();
+  function outside(part, center) {
+    let bounds = part.bounds;
+    let offset;
+    if (part.boolean_result) {
+      bounds = booleanBounds.get(part.mesh);
+      if (!bounds) {
+        const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+        for (const face of part.mesh) for (const p of face) {
+          for (let k = 0; k < 3; k++) {
+            lo[k] = Math.min(lo[k], p[k]);
+            hi[k] = Math.max(hi[k], p[k]);
+          }
+        }
+        bounds = [lo, hi];
+        booleanBounds.set(part.mesh, bounds);
+      }
+      // Ordinary preview bounds already include delta. Local mesh bounds do not.
+      offset = part.delta;
+    }
+    // Project the box center and its support radius on each screen axis.
+    // Keep a CSS pixel for edge coverage and allow for Float32 shader rounding.
+    const [lo, hi] = bounds;
+    let x = 0, y = 0, rx = 0, ry = 0, magnitude = 0;
+    for (let k = 0; k < 3; k++) {
+      const half = (hi[k] - lo[k]) / 2;
+      const d = lo[k] + half + (offset?.[k] ?? 0) - center[k];
+      x += d * u[k];
+      y += d * v[k];
+      rx += half * Math.abs(u[k]);
+      ry += half * Math.abs(v[k]);
+      magnitude += Math.abs(d) + half;
+    }
+    const margin = 1 + 2e-6 * scale * magnitude;
+    return (Math.abs(x) - rx) * scale > w / 2 + margin ||
+           (Math.abs(y) - ry) * scale > h / 2 + margin;
   }
   // Orthographic projection reaches its extrema at box corners. Preview
   // bounds already include the translation. Boolean display remeshing can
@@ -293,6 +332,8 @@ export function viewport(canvas, overlay, axes = 'XYZ') {
       Math.max(1, ...parts.flatMap((b) => b.bounds.map((p) => len(sub(p, [cx, cy, cz]))))) * 1.1;
     gpu?.begin(u, v, n, [(2 * scale) / w, (2 * scale) / h, -1 / depth]);
     parts.forEach(({ id, mesh, delta: offset, tint: displayTint }, i) => {
+      // Retention, depth, picking and palette indices use the entire scene.
+      if (cull && outside(parts[i], center)) return;
       const clash = scene.clashes.some(([a, b]) => a === id || b === id);
       const rgb = clash
         ? [1, 0.26, 0.21]
