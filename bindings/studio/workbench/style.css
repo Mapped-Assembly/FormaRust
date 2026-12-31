@@ -255,6 +255,16 @@
   cursor: pointer;
   padding: 5px 0;
 }
+#wb-draft-warning {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 16px;
+  background: #3a2916;
+  color: #ffda98;
+  overflow-wrap: anywhere;
+}
 .wb-foot {
   justify-content: space-between;
   border-top: 1px solid var(--edge);

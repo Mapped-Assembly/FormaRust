@@ -175,6 +175,12 @@ jobs:
         run: |
           bash scripts/build-studio.sh target/agent-studio.html
           python scripts/portability/studio_sessions.py --studio target/agent-studio.html
+      - name: Verify Workbench reload limits, history and offline draft recovery
+        run: |
+          export WORKBENCH_RELOAD_TRACE="$RUNNER_TEMP/reload.json"
+          cargo test --locked -p forma-core --test workbench_reload
+          node scripts/verify-workbench-reload.mjs "$WORKBENCH_RELOAD_TRACE"
+          python scripts/verify-workbench-reload.py target/agent-studio.html
       - name: Inspect swept clearance on two assemblies with the same runtime and viewer
         env:
           LD_LIBRARY_PATH: /tmp/forma-mujoco

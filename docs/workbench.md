@@ -14,6 +14,22 @@ storage can vary across browser profiles. Undo and redo apply to the open
 session. The browser keeps up to 64 edits. Opening the demo or clearing the
 canvas with **New** is also undoable.
 
+Save and autosave use the same compact JSON, including the simulation fixture.
+Rust checks the complete reload command after normalizing the feature tree.
+The limit is **512,000 UTF-8 bytes**, including default poses and resolved
+edge references. The size on disk can differ because of whitespace, number
+formatting and file metadata. Studio can read older indented JSON and STEP
+files up to 8 MB. An edit or import that exceeds the reload limit leaves the
+last accepted revision and its undo and redo history intact.
+
+If a local draft fails to open, choose **Download draft** to keep the original
+bytes. Autosave pauses while that draft is protected. Use **Save design** for
+new work. Choose **Replace draft** and confirm only when you want the current
+design to take its place. A machine with a separate saved draft also offers
+**Restore draft**. Older builds sometimes stored machine drafts without a
+project identifier. Use **Download older draft** in the side panel to recover
+these files and inspect them before opening them in another machine.
+
 ## Draw a part
 
 1. Choose **Line** and click consecutive endpoints on the XY plane. Switch to

@@ -70,7 +70,7 @@ function button(parent, text, click, cls = '') {
   b.onclick = click;
   return b;
 }
-export function mountWorkbench(doc, propose, simulate, initial = null, engine = null, draft = location.hash) {
+export function mountWorkbench(doc, propose, simulate, initial = null, engine = null, draftKey = location.hash) {
   const root = element('div', document.body);
   root.id = 'wb';
   root.innerHTML = layout;
@@ -94,20 +94,21 @@ export function mountWorkbench(doc, propose, simulate, initial = null, engine = 
     proposal,
     operation,
     busy = false;
-  const key = 'forma-workbench-v1' + (initial ? draft : '');
-  $('motion').value = initial?.motion || 'inspection';
-  function documentData() {
-    return { version: 1, nodes: state.nodes, motion: $('motion').value };
+  const prefix = 'forma-workbench-v1';
+  const key = prefix + (initial ? draftKey : '');
+  // Never replace local data while opening a project or recovering a draft.
+  let autosavePaused = true;
+  function documentText() {
+    return JSON.stringify({ version: 1, nodes: state.nodes, motion: $('motion').value });
+  }
+  function writeDraft() {
+    if (initial && !state.nodes.length) localStorage.removeItem(key);
+    else localStorage.setItem(key, documentText());
   }
   function autosave() {
-    if (initial && !state.nodes.length) {
-      try {
-        localStorage.removeItem(key);
-      } catch {}
-      return;
-    }
+    if (autosavePaused) return;
     try {
-      localStorage.setItem(key, JSON.stringify(documentData()));
+      writeDraft();
     } catch {
       note('Local storage unavailable. Use Save design.', true);
     }
@@ -162,10 +163,11 @@ export function mountWorkbench(doc, propose, simulate, initial = null, engine = 
     });
     return { ...next, scene: { ...state.scene, bodies, clashes } };
   }
-  function commit(cmd, id = selected, fit = false, rev = state?.revision || 0) {
+  function commit(cmd, id = selected, fit = false, rev = state?.revision || 0, motion = 'inspection') {
     if (drag?.node) cancelDrag();
     try {
       state = edit(cmd, false, rev);
+      if (cmd.op === 'load') $('motion').value = motion;
       selected = state.nodes.some((n) => n.id === id) ? id : state.nodes.at(-1)?.id;
       operation = null;
       proposal = null;
@@ -1656,54 +1658,37 @@ export function mountWorkbench(doc, propose, simulate, initial = null, engine = 
   $('undo').onclick = () => commit({ op: 'undo' }, selected, true);
   $('redo').onclick = () => commit({ op: 'redo' }, selected, true);
   $('new').onclick = () => {
-    $('motion').value = 'inspection';
     commit({ op: 'load', nodes: [] });
   };
   $('sample').onclick = $('demo').onclick = () => {
-    $('motion').value = 'inspection';
     commit({ op: 'load', nodes: bearing() }, 0, true);
   };
   $('spline-pair').onclick = () => {
     if (commit({ op: 'load', nodes: splinePair() }, 0, true)) {
-      $('motion').value = 'inspection';
-      autosave();
       note('Spline pair · switch Union to Cut to see just the material above the second surface.');
     }
   };
   $('clevis').onclick = () => {
     if (commit({ op: 'load', nodes: clevis() }, 0, true)) {
-      $('motion').value = 'inspection';
-      autosave();
       note('Clevis · set Pin holes to intersection to see the material removed from each arm.');
     }
   };
   $('junction').onclick = () => {
     if (commit({ op: 'load', nodes: threeAxis() }, 0, true)) {
-      $('motion').value = 'inspection';
-      autosave();
       note('3-axis block · edit Y bore radius to change the intersection of the three passages.');
     }
   };
   $('manifold').onclick = () => {
     if (commit({ op: 'load', nodes: manifold() }, 0, true)) {
-      $('motion').value = 'inspection';
-      autosave();
       note('37° port · change the cutter radius or preview steps, then export STEP.');
     }
   };
   $('linkage').onclick = () => {
     if (commit({ op: 'load', nodes: fourBar() }, 0, true)) {
-      $('motion').value = 'inspection';
-      autosave();
       note('Four-bar · set the crank target or test joint travel to measure loop closure.');
     }
   };
-  $('cover').onclick = () => {
-    if (commit({ op: 'load', nodes: cover() }, 0, true)) {
-      $('motion').value = 'inspection';
-      autosave();
-    }
-  };
+  $('cover').onclick = () => commit({ op: 'load', nodes: cover() }, 0, true);
   $('step').onclick = () => {
     try {
       save('Workbench.step', doc.step());
@@ -1728,11 +1713,17 @@ export function mountWorkbench(doc, propose, simulate, initial = null, engine = 
   $('properties').onclick = () => {
     if (importProperties) save('STEP-properties.json', JSON.stringify(importProperties, null, 2));
   };
-  $('save').onclick = () => save('Workbench.forma.json', JSON.stringify(documentData(), null, 2));
+  $('save').onclick = () => save('Workbench.forma.json', documentText());
   $('open').onclick = () => $('file').click();
   $('heal').onclick = () => $('heal-file').click();
   $('file').onchange = () => openFile($('file'), false);
   $('heal-file').onchange = () => openFile($('heal-file'), true);
+  function loadDesign({ nodes, motion = 'inspection' }) {
+    if (![...$('motion').options].some(option => option.value === motion)) {
+      throw Error('Unknown simulation fixture');
+    }
+    return commit({ op: 'load', nodes }, 0, true, undefined, motion);
+  }
   async function openFile(input, heal) {
     if (drag?.node) cancelDrag();
     try {
@@ -1740,23 +1731,21 @@ export function mountWorkbench(doc, propose, simulate, initial = null, engine = 
       if (!file) return;
       const step = /\.ste?p$/i.test(file.name);
       if (heal && !step) throw Error('Choose a STEP solid to heal');
-      if (file.size > (step ? 8000000 : 1000000)) throw Error('Design too large');
+      // Bound file reads, allowing whitespace in older indented JSON. Rust
+      // checks the actual reload budget on normalized nodes for both formats.
+      if (file.size > 8_000_000) throw Error('File exceeds 8 MB. Split the model before opening.');
       const text = await file.text();
       const data = JSON.parse(
         heal ? doc.read_step_with_healing(text, 0.001) : step ? doc.read_step(text) : text,
       );
       if (data.version !== 1) throw Error('Unknown design format');
-      if (commit({ op: 'load', nodes: data.nodes }, 0, true)) {
-        if (step && data.step_properties) {
-          importProperties = data.step_properties;
-          $('properties').hidden = false;
-          if (heal) {
-            const count = importProperties.healing.repairs.length;
-            note(count ? `Applied ${count} STEP repairs · See STEP properties ↓` : 'No STEP repairs needed');
-          }
+      if (loadDesign(data) && step && data.step_properties) {
+        importProperties = data.step_properties;
+        $('properties').hidden = false;
+        if (heal) {
+          const count = importProperties.healing.repairs.length;
+          note(count ? `Applied ${count} STEP repairs · See STEP properties ↓` : 'No STEP repairs needed');
         }
-        $('motion').value = data.motion || 'inspection';
-        autosave();
       }
     } catch (e) {
       fail(e);
@@ -1772,47 +1761,85 @@ export function mountWorkbench(doc, propose, simulate, initial = null, engine = 
     doc.free();
     root.remove();
   };
-  let saved = [];
-  try {
-    const file = initial || JSON.parse(localStorage.getItem(key) || '[]');
-    saved = Array.isArray(file) ? file : file.nodes;
-    $('motion').value = file.motion || 'inspection';
-  } catch {}
-  try {
-    state = edit({ op: 'load', nodes: saved }, true);
-  } catch (e) {
-    fail(e);
-    state = edit({ op: 'load', nodes: [] }, true);
+  // Keep the original string, including malformed JSON, independently of
+  // status messages and subsequent edits. Only an explicit replacement can
+  // resume autosave after a failed restore.
+  function protectDraft(raw, message, previous) {
+    const warning = $('draft-warning');
+    warning.hidden = false;
+    const reason = element('span', warning, message);
+    element('span', warning, 'Autosave paused. Use Save design for new edits.');
+    if (previous) {
+      button(warning, 'Restore draft', () => {
+        try {
+          if (!loadDesign(previous)) throw Error($('status').textContent);
+          autosavePaused = false;
+          warning.hidden = true;
+        } catch (e) {
+          reason.textContent = 'Draft could not be opened. ' + e.message;
+        }
+      });
+    }
+    if (raw !== null) {
+      button(warning, 'Download draft', () => save('Workbench-draft.forma.json', raw));
+      button(warning, 'Replace draft', () => {
+        if (!confirm('Replace the saved draft with the current design and resume autosave?')) return;
+        try {
+          if (localStorage.getItem(key) !== raw) throw Error('Draft changed. Reopen before replacing it.');
+          writeDraft();
+          autosavePaused = false;
+          warning.hidden = true;
+        } catch (e) {
+          fail(e);
+        }
+      });
+    }
   }
-  // Restore into the Rust document before accepting new transactions.
-  let previous;
   if (initial) {
     try {
-      previous = JSON.parse(localStorage.getItem(key));
-    } catch {}
+      if (loadDesign(initial)) {
+        note('Edit the feature tree, apply changes, then simulate a new revision. The original project stays saved.');
+      }
+    } catch (e) {
+      fail(e);
+    }
   }
-  if (state.nodes.length) commit({ op: 'load', nodes: saved }, 0, true);
-  else {
+  let raw = null;
+  try {
+    // Older builds shadowed the machine key with the sketch draft() function.
+    // Its source text identifies no particular machine. Offer the bytes for
+    // recovery without loading them into a different project or deleting them.
+    const legacy = Object.keys(localStorage).filter(k => k.startsWith(prefix + 'function '));
+    legacy.forEach((k, i) => {
+      button($('clearance').parentElement, 'Download older draft ' + (i + 1), () => {
+        const text = localStorage.getItem(k);
+        if (text !== null) save('Workbench-older-' + (i + 1) + '.forma.json', text);
+      });
+    });
+    raw = localStorage.getItem(key);
+    if (raw !== null) {
+      const parsed = JSON.parse(raw);
+      const saved = Array.isArray(parsed) ? { nodes: parsed } : parsed;
+      if (!Array.isArray(saved?.nodes) || (saved.version !== undefined && saved.version !== 1)) {
+        throw Error('Unknown design format');
+      }
+      if (initial) {
+        if (!state || JSON.stringify(saved) !== documentText()) {
+          protectDraft(raw, 'A separate machine draft is available.', saved);
+        }
+      } else if (!loadDesign(saved)) {
+        throw Error($('status').textContent);
+      }
+    }
+    autosavePaused = !$('draft-warning').hidden;
+  } catch (e) {
+    protectDraft(raw, 'Draft could not be opened. ' + e.message);
+  }
+  if (!state) {
+    state = edit({ op: 'load', nodes: [] }, true);
     view.fit(state.scene);
     update();
-    note('Choose a sketch tool or load a design');
-  }
-  if (initial)
-    note(
-      'Edit the feature tree, apply changes, then simulate a new revision. The original project stays saved.',
-    );
-  if (previous?.nodes?.length && JSON.stringify(previous) !== JSON.stringify(documentData())) {
-    try {
-      localStorage.setItem(key, JSON.stringify(previous));
-    } catch {}
-    const restore = button($('rev').parentElement, 'Restore draft', () => {
-      if (commit({ op: 'load', nodes: previous.nodes }, 0, true)) {
-        $('motion').value = previous.motion;
-        autosave();
-        restore.remove();
-      }
-    });
-    $('rev').before(restore);
+    if (!initial) note('Choose a sketch tool or load a design');
   }
   resize.observe(ink);
 }
