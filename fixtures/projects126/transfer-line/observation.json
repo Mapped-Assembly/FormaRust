@@ -1,0 +1,60 @@
+{
+  "frame": {"model_frame": "model", "rotation": [[1, 0, 0], [0, 0, 1], [0, -1, 0]], "scene_frame": "scene", "translation_m": [0, 0, 0]},
+  "identity": {"configuration_sha256": "ecee84ae53c5a24dd2df47fcb4ef65f3e91ae78e2edd3e1fe890af748d61b2a4", "epoch": "boot-line-0", "runtime_revision": 0, "scene_revision": 1},
+  "scene": {
+    "assets": [
+      {
+        "dimensions_xyz_m": [0.28, 0.075, 1.22],
+        "filesystem_version": 1,
+        "id": "transfer-line",
+        "manifest_path": "assets/transfer-line/v1/manifest.json",
+        "source_digest": "cc2ff0f7ea90771c41cba682155ab3d0ce2cf850a90900cc22f64ec3764e5705"
+      }
+    ],
+    "coordinates": {"handedness": "right", "units": "m", "up_axis": "Y"},
+    "dependencies": [{"entity_id": "line", "id": "guard-line", "instance_id": "line", "kind": "runtime", "runtime_owner": {"epoch": "boot-line-0", "machine_id": "line"}}],
+    "id": "transfer-line",
+    "instances": [
+      {
+        "asset_id": "transfer-line",
+        "asset_version": 1,
+        "id": "line",
+        "name": "Ten-carton transfer line",
+        "transform": {"rotation_xyz_deg": [0, 0, 0], "translation_m": [0, 0, 0]},
+        "visible": true
+      }
+    ],
+    "regions": [],
+    "revision": 1,
+    "room_width_depth_height_m": [8, 6, 3],
+    "schema_version": "0.3.0"
+  },
+  "scope": {
+    "agent_instances": ["line"],
+    "axes": [
+      "slide1",
+      "lift1",
+      "slide2",
+      "lift2",
+      "slide3",
+      "lift3",
+      "slide4",
+      "lift4",
+      "slide5",
+      "lift5",
+      "slide6",
+      "lift6",
+      "slide7",
+      "lift7",
+      "slide8",
+      "lift8",
+      "slide9",
+      "lift9",
+      "slide10",
+      "lift10"
+    ],
+    "bodies": {"line": "mount"},
+    "control": {"instance_id": "line", "run_id": "boot-line-0-run", "world_id": "workshop"},
+    "geoms": []
+  }
+}

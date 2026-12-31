@@ -343,6 +343,12 @@ impl Cursor {
                 .is_some_and(|v| v.get("transfer").is_some())
             {
                 "interactive-transfer/1"
+            } else if self
+                .inventory
+                .as_ref()
+                .is_some_and(|v| v.get("batch").is_some())
+            {
+                "interactive-batch/1"
             } else if self.inventory.is_some() {
                 "interactive-inventory/1"
             } else if factory_profile {
@@ -460,6 +466,9 @@ impl Execution {
             .interactive
             .as_ref()
             .ok_or_else(|| fail("Expected interactive execution"))?;
+        if session.batch.is_some() && !remaining.is_empty() {
+            return Err(fail("Batch commands must come from the pinned program"));
+        }
         let target = session.target.clone().unwrap_or(Value::Null);
         if target.is_null()
             && (self.status != "waiting_for_action"
@@ -520,6 +529,8 @@ impl Execution {
                 CARTESIAN
             } else if session.transfer.is_some() {
                 "interactive-transfer/1"
+            } else if session.batch.is_some() {
+                "interactive-batch/1"
             } else if session.inventory.is_some() {
                 "interactive-inventory/1"
             } else if session.production.is_some() {
@@ -609,7 +620,7 @@ impl Execution {
                 self.interactive.as_mut().unwrap().agents.active = None;
             }
             while tick < cursor.tick && self.is_running() {
-                self.tick(engine)?;
+                self.integrate_tick(engine)?;
                 tick += 1;
             }
             let session = self.interactive.as_ref().unwrap();
@@ -668,6 +679,15 @@ impl Execution {
                         cursor.tick,
                         self.status == "waiting_for_action",
                     )?;
+                } else if let Some(batch) = &session.batch {
+                    if batch.snapshot(inventory) != *state
+                        || !cursor.remaining.is_empty()
+                        || batch.running() != (self.status == "running")
+                    {
+                        return Err(fail(
+                            "Batch evidence or command history differs from replay",
+                        ));
+                    }
                 } else {
                     inventory.restore(state, cursor.tick)?
                 }
@@ -709,6 +729,12 @@ impl Execution {
             .inventory
             .as_mut()
             .ok_or_else(|| fail("No live inventory"))?;
+        if let Some(batch) = &session.batch {
+            if serde_json::from_str::<String>(input).ok().as_deref() != Some("inspect") {
+                return Ok(serde_json::json!({"ok":false,"error":{"code":"EVIDENCE_REQUIRED"}}));
+            }
+            return Ok(serde_json::json!({"ok":true,"state":batch.snapshot(inventory)}));
+        }
         let result = match &mut session.transfer {
             Some(t) => t.request(inventory, input, tick, self.status == "waiting_for_action"),
             None => inventory.request(input, tick),

@@ -15,7 +15,7 @@ from playwright.sync_api import Browser, Page, expect
 from viewer_controls import orbit
 
 
-def _blank_host(html: Path, seed: Path, destination: Path) -> dict[str, Any] | None:
+def _blank_host(html: Path, seed: Path, destination: Path, start_tick: int) -> dict[str, Any] | None:
     """Copy only inert worker inputs into a document with no viewer or canvas."""
     data = html.read_bytes()
 
@@ -30,7 +30,7 @@ def _blank_host(html: Path, seed: Path, destination: Path) -> dict[str, Any] | N
 
     manifest = json.loads(payload("manifest"))
     (world,) = manifest["worlds"]
-    assert world["tick"] == 0 and world["goal"]["status"] == "accepted"
+    assert world["tick"] == start_tick and world["goal"]["status"] == "accepted"
     pins = {
         name: manifest["runtime"]["hashes"][name]
         for name in ("worker", "forma", "mujoco")
@@ -53,33 +53,38 @@ def _blank_host(html: Path, seed: Path, destination: Path) -> dict[str, Any] | N
     return world.get("transfer")
 
 
-def _rendered(page: Page, html: Path, transfer: bool, dest: Path) -> None:
+def _rendered(page: Page, html: Path, transfer: bool, dest: Path, start_tick: int) -> None:
     """Use the public controls and require real WebGL draws after orbit and resume."""
     page.goto(html.resolve().as_uri())
     expect(page.locator("#status")).to_have_text("Paused", timeout=30000)
     expect(page.locator("#scene")).to_have_attribute(
         "data-engine", re.compile("three.js r[0-9]+")
     )
+    canvas = page.locator("#scene")
+    first_view = canvas.screenshot()
     before = page.evaluate("projectProbe.draws")
     orbit(page, touch=False)
-    expect(page.locator("#tick")).to_have_text("0")
+    assert canvas.screenshot() != first_view, "Orbit did not change the paused view"
+    expect(page.locator("#tick")).to_have_text(str(start_tick))
     after = page.evaluate("projectProbe.draws")
     assert after > before > 0
     page.click("#resume")
-    expect(page.locator("#status")).to_have_text("Stopped", timeout=45000)
+    expect(page.locator("#status")).to_have_text("Stopped", timeout=180000)
     assert page.evaluate("projectProbe.draws") > after
     if transfer:
         page.click("#resolve")
         expect(page.locator("#notice")).to_have_text(
             re.compile(r"^(Transfer reconciled|UNCONFIRMED)")
         )
+    else:
+        expect(page.locator("#resolve")).to_be_hidden()
     with page.expect_download() as download:
         page.click("#save")
     download.value.save_as(dest)
 
 
 def compare_hosts(
-    browser: Browser, html: Path, seed: Path, work: Path, transfer: bool
+    browser: Browser, html: Path, seed: Path, work: Path, transfer: bool, *, start_tick: int = 0
 ) -> dict[str, Any]:
     """Compare independent solver results, command streams, feedback and full ZIPs."""
     errors: list[str] = []
@@ -99,11 +104,11 @@ def compare_hosts(
             )
             page.add_init_script(path=Path(__file__).with_name("project-hosts.js"))
             if rendered:
-                _rendered(page, html, transfer, work / "three.zip")
+                _rendered(page, html, transfer, work / "three.zip", start_tick)
             else:
                 with TemporaryDirectory() as temp:
                     blank = Path(temp) / "worker.html"
-                    spec = _blank_host(html, seed, blank)
+                    spec = _blank_host(html, seed, blank, start_tick)
                     assert bool(spec) == transfer
                     page.goto(blank.as_uri())
                     with page.expect_worker() as pending:
@@ -125,12 +130,22 @@ def compare_hosts(
             )
             assert (
                 "error" not in probe
+                and probe["loads"] == 1
                 and probe["loaded"][0] == hashlib.sha256(seed.read_bytes()).hexdigest()
             )
-            assert probe["initial"]["tick"] == 0 and probe["initial"]["frozen"]
+            assert probe["initial"]["tick"] == start_tick and probe["initial"]["frozen"]
             assert (
-                probe["initial"]["status"] == "running" and probe["final"]["tick"] > 0
+                probe["initial"]["status"] == "running" and probe["final"]["tick"] > start_tick
             )
+            if rendered and "inventory" in probe["final"]:
+                stock = probe["final"]["inventory"]
+                dispatched = sum(
+                    e["action"]["kind"] == "dispatch" for e in stock["history"]["events"]
+                )
+                expect(page.locator("#outcome")).to_have_text(str(dispatched))
+                expect(page.locator("#notice")).to_contain_text(
+                    f"Batch {stock['batch']['status']} · {len(stock['reservations'])} reserved"
+                )
             evidence.append(probe)
         finally:
             page.close()
@@ -146,6 +161,13 @@ def compare_hosts(
     return {
         "webgl_draws": {"three": three["draws"], "headless": bare["draws"]},
         "headless_context_requests": bare["contexts"],
+        "camera_changed_at_tick_zero": start_tick == 0,
+        "camera_change_tick": start_tick,
+        "commands": three["commands"],
+        "moves": three["final"]["moves"],
+        "lineage": three["final"]["lineage"],
+        "receipts": three["final"]["receipts"],
+        "batch_inventory": three["final"].get("inventory"),
         "final_feedback": three["final"]["feedback"],
         "external_requests": [],
         "exact_commands": True,

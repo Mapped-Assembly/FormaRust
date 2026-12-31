@@ -42,7 +42,7 @@ def check_package(bundle: Path, service: Path) -> Json:
 
     assert sha(checked(service)) == runtime["native_sha256"]
     assert runtime["native_mujoco"] == runtime["wasm_mujoco_package"] == "4.1.0"
-    for project in ("yard", "rotary"):
+    for project in ("yard", "rotary", "transfer-line", "shipping-yard"):
         for name in (
             "project.json",
             "machine-package.json",
@@ -105,8 +105,10 @@ def audit_html(path: Path, kit: Json) -> None:
     for name, digest in kit["hashes"].items():
         assert sha(payload(name)) == digest
     if "worlds" in manifest:
-        assert manifest["modes"] == {"live": 1, "agent": 1, "recorded_replay": 1}
         saves = [(f"world-{i}", row) for i, row in enumerate(manifest["worlds"])]
+        assert saves
+        agent = int(any(row["agent_eligible"] for _, row in saves))
+        assert manifest["modes"] == {"live": 1, "agent": agent, "recorded_replay": agent}
     else:
         assert manifest["format"] == "forma.delivery-html/1"
         saves = [(f"fork-{name}", row) for name, row in manifest["branches"].items()]
@@ -121,6 +123,17 @@ def audit_html(path: Path, kit: Json) -> None:
         assert sha(data) == row["source_sha256"], key
         with ZipFile(io.BytesIO(data)) as archive:
             assert "run.json" in archive.namelist()
+            if "worlds" in manifest:
+                run = json.loads(archive.read("run.json"))
+                assert run["profile"] == row["profile"]
+                # The pinned program owns batch continuation. Interactive
+                # agents can start only on unforked, tick-zero single goals.
+                assert row["agent_eligible"] == (
+                    run["profile"] != "interactive-batch/1"
+                    and run["tick"] == 0
+                    and not run.get("lineage")
+                    and len(run["moves"]) == 1
+                )
             for member in archive.namelist():
                 raw = archive.read(member)
                 assert not forbidden.search(raw), (key, member)
@@ -129,7 +142,7 @@ def audit_html(path: Path, kit: Json) -> None:
 
 
 def exercise(bundle: Path, service: Path, output: Path, report: Json) -> None:
-    """Compare both release workcells and the two delivery forks offline on Linux."""
+    """Check the installed projects, workcell controls and delivery forks offline."""
     # Bind the shared CLI helpers before their first import. Never fall back
     # to a debug executable from the checkout.
     os.environ["FORMA_NATIVE_BIN"] = str(service)
@@ -139,11 +152,12 @@ def exercise(bundle: Path, service: Path, output: Path, report: Json) -> None:
     from playwright.sync_api import sync_playwright
     from verify_live_html import qualify
     from verify_projects import verify as verify_projects
-    from verify_yard import exercise as run_visit
-    from verify_yard import export, references
+    from verify_sequence import exercise as run_sequence
+    from verify_sequence import export, references
 
     assert SERVICE.samefile(service)
     kit = bundle / "runtime/live-kit"
+    fixtures = bundle / "fixtures/projects126"
     with TemporaryDirectory() as tmp:
         report["preflight"] = check_rejections(service, kit, Path(tmp))
     with sync_playwright() as pw:
@@ -153,22 +167,24 @@ def exercise(bundle: Path, service: Path, output: Path, report: Json) -> None:
         )
         report["chromium"] = browser.version
         report["projects"] = verify_projects(
-            browser, service, kit, bundle / "fixtures/projects126", output / "projects"
+            browser, service, kit, fixtures, output / "projects"
         )
         assert report["projects"]["runtime"] == report["kits"]["live-kit"]
-        for html in (output / "projects").glob("*/native/world.html"):
+        for case in report["projects"]["cases"]:
+            html = output / "projects" / case / "native/world.html"
             audit_html(html, report["kits"]["live-kit"])
         for name in ("yard", "rotary", "rotary-blocked"):
             with TemporaryDirectory() as tmp:
                 report[name] = qualify(browser, kit, output, name, Path(tmp))
+        # The sequence control exercises replay across separate P1 inputs.
+        # All shipping-yard evidence comes from the installed batch above.
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
-            control = references(root)
-            html = output / "dock.html"
-            build = export(root, kit, html)
-            visit = run_visit(browser, html, root, control)
-            visit["build"] = build
-            report["visit"] = visit
+            control = references(root, fixtures / "yard")
+            html = output / "sequence.html"
+            build = export(root, kit, html, fixtures / "yard")
+            report["sequence"] = run_sequence(browser, html, root, control)
+            report["sequence"]["build"] = build
         browser.close()
     for path in output.glob("*.html"):
         audit_html(path, report["kits"]["live-kit"])
@@ -192,24 +208,24 @@ def exercise(bundle: Path, service: Path, output: Path, report: Json) -> None:
 
 
 def summary(report: Json) -> str:
-    """Separate file and startup measurements from solver and replay observations."""
-    visit = report["visit"]
-    costs = visit["native_benchmarks"]
-    assert len(costs) == 9
+    """Report extra viewer controls separately from installed project parity."""
+    sequence = report["sequence"]
+    costs = sequence["native_benchmarks"]
+    assert len(costs) == 3
     lines = [
-        "## Installed offline HTML",
+        "## Offline viewer controls",
         "",
         "| Fixture | HTML bytes | Cold start (s) | Native resume (s) | Solver only (ms) | Result |",
         "| --- | ---: | ---: | ---: | ---: | --- |",
         (
-            f"| Eight handoffs | {visit['build']['bytes']} | {visit['startup_s']:.3f} | "
-            f"{sum(visit['native_resume_s'][:8]):.3f} | "
-            f"{1000 * sum(c['solver_s'] for c in costs[:8]):.3f} | 8 dispatched |"
+            f"| Two independent P1 transfers | {sequence['build']['bytes']} | {sequence['startup_s']:.3f} | "
+            f"{sum(sequence['native_resume_s'][:2]):.3f} | "
+            f"{1000 * sum(c['solver_s'] for c in costs[:2]):.3f} | 2 dispatched |"
         ),
         (
-            f"| Obstructed handoff | {visit['build']['bytes']} | — | "
-            f"{visit['native_resume_s'][8]:.3f} | "
-            f"{1000 * costs[8]['solver_s']:.3f} | Dispatch withheld |"
+            f"| Obstructed P1 transfer | {sequence['build']['bytes']} | — | "
+            f"{sequence['native_resume_s'][2]:.3f} | "
+            f"{1000 * costs[2]['solver_s']:.3f} | Dispatch withheld |"
         ),
     ]
     for name in ("yard", "rotary", "rotary-blocked"):
@@ -223,11 +239,11 @@ def summary(report: Json) -> str:
     lines.extend(
         [
             "",
-            "Native resume includes CLI launch, solver, restore and save. The yard total covers the eight nominal legs.",
+            "Native resume includes CLI launch, solver, restore and save.",
             "Solver time sums only native MuJoCo `mj_step` and `mj_forward` calls during continuation.",
             "Each instrumented run produced the same checkpoint bytes as its ordinary CLI run.",
-            f"The browser visit took {visit['browser_visit_s']:.3f} s for {visit['simulated_seconds']:.3f} simulated seconds.",
-            f"Maximum sampled yard replay error was {visit['max_error_mm']:.6g} mm across 16 comparisons.",
+            f"The independent P1 trials took {sequence['browser_sequence_s']:.3f} s in the browser for {sequence['simulated_seconds']:.3f} simulated seconds.",
+            f"Maximum sampled replay error was {sequence['max_error_mm']:.6g} mm.",
             "The deterministic local policy required zero model calls.",
             "",
         ]

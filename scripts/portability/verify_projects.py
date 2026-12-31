@@ -8,6 +8,7 @@ import json
 import os
 import shutil
 import subprocess
+from collections import Counter
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from xml.etree import ElementTree as ET
@@ -19,10 +20,25 @@ from playwright.sync_api import Browser, sync_playwright
 from project_hosts import compare_hosts
 from project_rejections import check_rejections
 
-# Change only a physical stop. The authored goal and predicates stay fixed.
-STOPS = {
-    "yard": (".//geom[@name='stop']", ".098 0 .04"),
-    "rotary": (".//body[@name='rotary-stop']", "-.15 0.081 0"),
+# Change only MJCF. Each intervention keeps the authored goals and predicates.
+OBSTACLE = (".//body[@name='barrier2']", "pos", ".085 .12 .021")
+INTERVENTIONS = {
+    "yard": {"blocked": [(".//geom[@name='stop']", "pos", ".098 0 .04")]},
+    "rotary": {
+        "blocked": [(".//body[@name='rotary-stop']", "pos", "-.15 0.081 0")]
+    },
+    "transfer-line": {
+        "recovered": [OBSTACLE],
+        "blocked": [
+            OBSTACLE,
+            (".//position[@name='clear2']", "forcerange", "-.001 .001"),
+        ],
+        "miss": [(".//body[@name='pusher9']", "pos", "0 .96 .06")],
+    },
+    "shipping-yard": {
+        "blocked": [(".//body[@name='stop']", "pos", "-2.1 1.2 0")],
+        "departure-jam": [(".//body[@name='stop']", "pos", "5.4 0 -.95")],
+    },
 }
 
 
@@ -31,17 +47,17 @@ def digest(file: Path) -> str:
     return hashlib.sha256(file.read_bytes()).hexdigest()
 
 
-def obstruct(project: Path) -> None:
-    """Move the stop into the path and renew the workcell's existing content pins."""
+def intervene(project: Path, variant: str) -> None:
+    """Change physical conditions and renew the workcell's existing content pins."""
     cell = {
         p.name: json.loads(p.read_bytes()) if p.suffix == ".json" else p.read_text()
         for p in project.iterdir()
     }
-    selector, position = STOPS[project.name]
     model = ET.fromstring(cell["model.xml"])
-    (stop,) = model.findall(selector)
-    assert stop.get("pos") != position
-    stop.set("pos", position)
+    for selector, attribute, value in INTERVENTIONS[project.name][variant]:
+        (item,) = model.findall(selector)
+        assert item.get(attribute) not in (None, value)
+        item.set(attribute, value)
     cell["model.xml"] = ET.tostring(model, encoding="unicode") + "\n"
     pin(cell)
     cell["project.json"]["configuration_sha256"] = cell["machine-package.json"][
@@ -68,7 +84,7 @@ def native(service: Path, kit: Path, project: Path, out: Path) -> Json:
                 env={"LD_LIBRARY_PATH": tmp, "PATH": tmp},
                 capture_output=True,
                 text=True,
-                timeout=90,
+                timeout=180,
                 check=False,
             )
             assert reply.returncode == 0, reply.stderr
@@ -90,19 +106,168 @@ def native(service: Path, kit: Path, project: Path, out: Path) -> Json:
     return result
 
 
+def batch_evidence(project: Path, variant: str, start: Json, end: Json, result: Json) -> Json:
+    """Check each physical load against its authored goal, receipts and final stock."""
+    plan = json.loads((project / "configuration.json").read_bytes())["live_batch"]
+    stock = end["inventory"]
+    batch = stock["batch"]
+    assert start["profile"] == end["profile"] == "interactive-batch/1"
+    assert stock == result["inventory"]
+    assert batch["status"] == ("completed" if result["accepted"] else "blocked")
+    assert result["rejection"] == (None if result["accepted"] else "UNCONFIRMED")
+    before = start["inventory"]
+    assert before["batch"]["status"] == "running" and not before["batch"]["trace"]
+    assert not before["history"]["events"]
+    assert all(r["mode"] == "mujoco" for r in stock["receipts"])
+    trace = batch["trace"]
+    moves = end["moves"]
+    assert trace[-1]["tick"] == end["tick"]
+    for row, move in zip(trace, moves, strict=True):
+        goal = plan["steps"][row["stage"]]
+        expected = dict(goal["position"])
+        if row["clearance"]:
+            # A contact on one lane cannot authorize lifting the other nine.
+            assert set(trace[0]["obstruction_n"]) == {"lift2"}
+            assert trace[0]["obstruction_n"]["lift2"] > 0
+            expected["lift2"] = goal["clearance"]["lift2"]
+        assert move["request"]["parameters"] == expected
+        assert row["motion"] == move["status"]
+        assert abs(row["tick"] * end["timestep"] - move["time_s"]) < 1e-8
+
+    line = project.name == "transfer-line"
+    if line:
+        outbound = {f"carton{i}" for i in range(1, 11)}
+        inbound = set()
+        failed = {"blocked": {"carton2"}, "miss": {"carton9"}}.get(variant, set())
+        retry = variant in {"recovered", "blocked"}
+        assert [r["clearance"] for r in trace] == ([False, True] if retry else [False])
+        if retry:
+            lane = trace[0]["measurements"][1]
+            assert lane["lot"] == "carton2" and lane["driver_contact"]
+            assert 64 < lane["position_mm"][0] < 66 and not trace[0]["verified"]
+        elif variant == "miss":
+            assert abs(result["feedback"]["positions"]["slide9"] - 100) < 0.25
+    else:
+        outbound = {f"out{i}" for i in range(1, 5)}
+        inbound = {f"in{i}" for i in range(1, 5)}
+        failed = set() if variant == "clear" else outbound
+        assert [r["stage"] for r in trace] == list(range(1 if variant == "blocked" else 9))
+        truck = result["feedback"]["positions"]["axis-truck"]
+        if variant == "blocked":
+            assert abs(truck) < 1 and batch["loads"][0]["driver_contact"]
+        elif variant == "departure-jam":
+            assert 0 < truck < 2000 and any(l["lost_support"] for l in batch["loads"])
+        else:
+            assert abs(truck - 7000) <= 40
+
+    received = inbound if variant != "blocked" else set()
+    shipped = outbound - failed
+    assert set(before["lots"]) == outbound
+    assert {r["lot"] for r in before["reservations"].values()} == outbound
+    assert {r["lot"] for r in stock["reservations"].values()} == failed
+    assert set(stock["lots"]) == received | failed
+    assert len(stock["reservations"]) == len(failed)
+    expected = {("receive", lot) for lot in received} | {("dispatch", lot) for lot in shipped}
+    events = stock["history"]["events"]
+    assert len(events) == len(expected)
+    for event in events:
+        action = event["action"]
+        expected.remove((action["kind"], action.get("id", action.get("delivery"))))
+        if action["kind"] == "dispatch":
+            assert event["tick"] == end["tick"]
+    assert not expected
+
+    obs = result["feedback"]["observations"]
+    assert obs["body_contact_pairs_complete"] == obs["contact_pairs_complete"] == 1
+    assert {l["lot"] for l in batch["loads"]} == inbound | outbound
+    for spec, load in zip(plan["loads"], batch["loads"], strict=True):
+        lot = spec["lot"]
+        assert lot == load["lot"] == load["payload"]
+        coords = [obs[f"body:{lot}:{axis}_mm"] for axis in "xyz"]
+        if lot not in shipped | received:
+            assert load["status"] in {"pending", "loaded", "reserved"}
+            if line:
+                assert load["driver_contact"] == (variant == "blocked")
+                assert abs(coords[0] - (65 if variant == "blocked" else 28)) < 1
+            continue
+        assert load["status"] == ("received" if lot in received else "dispatched")
+        assert load["driver_contact"] and load["peak_driver_n"] > 0
+        assert not load["lost_support"] and load["support_n"] >= (0.7 if line else 3000)
+        assert load["separation_mm"] > (23 if line else 1)
+        assert (load["stable_samples"] - 1) * end["timestep"] >= (0.18 if line else 0.15)
+        goal = spec.get("departure_mm", spec["destination_mm"])
+        for pos, target, limit in zip(coords, goal, plan["tolerance_mm"], strict=True):
+            assert abs(pos - target) <= limit
+        pair = json.dumps(sorted([lot, spec["support"]]), separators=(",", ":"))
+        assert obs[f"body_contact:{pair}"] >= (0.7 if line else 3000)
+    return {
+        "received": sorted(received),
+        "dispatched": sorted(shipped),
+        "reserved": sorted(failed),
+        "boundaries": [row["tick"] for row in trace],
+    }
+
+
+def fork_recovery(browser: Browser, service: Path, kit: Path, case: Path) -> Json:
+    """Fork at the automatic retry and verify inherited and pending request owners."""
+    work = case / "retry"
+    work.mkdir()
+    start = case / "native/start.forma.zip"
+    terminal = cursor(case / "native/final.forma.zip")
+    tick = terminal["inventory"]["batch"]["trace"][0]["tick"]
+    parent, child, result = (work / name for name in ("parent.zip", "child.zip", "end.zip"))
+    html = work / "retry.html"
+
+    def live(*args: object) -> Json:
+        """Execute one installed CLI operation on a fresh owner."""
+        output = subprocess.check_output([service, "live", *map(str, args)], timeout=180)
+        return json.loads(output)
+
+    live("resume", start, tick, parent)
+    live("fork", parent, child)
+    inherited, fork = cursor(parent), cursor(child)
+    assert fork["tick"] == tick and fork["inventory"] == inherited["inventory"]
+    assert [move["status"] for move in fork["moves"]] == ["timed_out", "accepted"]
+    assert inherited["moves"][0] == fork["moves"][0]
+    assert inherited["moves"][1]["request"]["request_id"] != fork["moves"][1]["request"]["request_id"]
+    (edge,) = fork["lineage"]
+    assert edge["fork_tick"] == tick and edge["parent_sha256"] == digest(parent)
+    reply = live("resume", child, terminal["tick"] - tick, result)
+    end = cursor(result)
+    assert end["lineage"] == fork["lineage"]
+    for key in ("integration", "inventory", "controls", "tick"):
+        assert end[key] == terminal[key]
+    live("html", child, kit, html)
+    hosts = compare_hosts(browser, html, child, work, False, start_tick=tick)
+    assert hosts["lineage"] == fork["lineage"] and hosts["receipts"] == reply["receipts"]
+    assert hosts["batch_inventory"] == terminal["inventory"]
+    for name in ("headless.zip", "three.zip"):
+        assert (work / name).read_bytes() == result.read_bytes()
+    assert live("inspect", work / "three.zip")["lineage"] == fork["lineage"]
+    assert digest(parent) == edge["parent_sha256"]
+    return {
+        "fork_tick": tick,
+        "parent_sha256": digest(parent),
+        "child_sha256": digest(child),
+        "final_sha256": digest(result),
+        "lineage": fork["lineage"],
+        "webgl_draws": hosts["webgl_draws"],
+    }
+
+
 def trial(
     browser: Browser,
     service: Path,
     kit: Path,
     source: Path,
     out: Path,
-    blocked: bool,
+    variant: str,
 ) -> Json:
     """Require real motion, independent physical evidence and identical return bytes."""
     out.mkdir()
     project = shutil.copytree(source, out / source.name)
-    if blocked:
-        obstruct(project)
+    if variant != "clear":
+        intervene(project, variant)
     spec = json.loads((project / "project.json").read_bytes())
     result = native(service, kit, project, out / "native")
     initial = out / "native/start.forma.zip"
@@ -110,21 +275,32 @@ def trial(
     start, end = cursor(initial), cursor(final)
     assert start["tick"] == 0 and end["tick"] == result["tick"] > 0
     assert start["integration"] != end["integration"]
-    assert len(start["moves"]) == len(end["moves"]) == 1
+    batch = spec["acceptance"] == "confirmed_batch"
+    assert batch == (source.name in {"transfer-line", "shipping-yard"})
+    assert len(start["moves"]) == 1
     assert start["moves"][0]["request"] == end["moves"][0]["request"]
-    assert end["moves"][0]["request"]["parameters"] == {"position": spec["position"]}
+    assert end["moves"][0]["request"]["parameters"] == (
+        spec["position"] if batch else {"position": spec["position"]}
+    )
     assert start["target"] == end["target"] == result["target"]
     assert start.get("lineage", []) == end.get("lineage", [])
     assert end["target"]["instance_id"] == spec["instance"]
     assert end["target"]["configuration_sha256"] == spec["configuration_sha256"]
-    assert result["accepted"] is not blocked
+    blocked = variant in {"blocked", "departure-jam"}
+    assert result["accepted"] == (variant in {"clear", "recovered"})
+    assert result["acceptance"] == spec["acceptance"]
     assert (
         result["motion"]
-        == end["moves"][0]["status"]
+        == end["moves"][-1]["status"]
         == ("timed_out" if blocked else "completed")
     )
     transfer = spec["acceptance"] == "confirmed_transfer"
-    if transfer:
+    if not batch:
+        assert len(end["moves"]) == 1
+    counts = {}
+    if batch:
+        counts = batch_evidence(project, variant, start, end, result)
+    elif transfer:
         stock = end["inventory"]
         assert stock == result["inventory"]
         assert len(start["inventory"]["reservations"]) == 1
@@ -159,26 +335,45 @@ def trial(
     assert checks.pop("final_feedback") == result["feedback"], (
         "Native and worker observations diverged"
     )
+    assert checks.pop("batch_inventory") == (result["inventory"] if batch else None)
     assert checks["seed_sha256"] == result["start_sha256"]
     assert checks["checkpoint_sha256"] == result["final_sha256"]
     assert checks["tick"] == result["tick"]
+    assert checks["lineage"] == end.get("lineage", [])
+    # Worker request snapshots may be keyed by request ID rather than time.
+    assert Counter((m["action_id"], m["status"]) for m in checks["moves"]) == Counter(
+        (m["request"]["action_id"], m["status"]) for m in end["moves"]
+    )
+    receipts = checks.pop("receipts")
     for save in ("headless.zip", "three.zip"):
         returned = worker / save
         assert returned.read_bytes() == final.read_bytes(), save
-        # Native reconstruction replays the receipt and decision rather than
-        # trusting a cursor whose inventory was simply copied into a ZIP.
-        reply = subprocess.check_output(
-            [service, "live", "inspect", returned], timeout=60
+        # Reopen in a fresh native solver. Rebuilding the journal and saving
+        # again without advancing time must preserve every byte.
+        reopened = worker / f"reopened-{save}"
+        reply = json.loads(
+            subprocess.check_output(
+                [service, "live", "resume", returned, "0", reopened], timeout=180
+            )
         )
-        assert json.loads(reply)["tick"] == end["tick"]
+        assert reply["tick"] == end["tick"] and reply["revision"] == end["revision"]
+        assert reply["status"] == "waiting_for_action"
+        assert reply["positions"] == result["feedback"]["positions"]
+        assert reply["receipts"] == receipts
+        assert reopened.read_bytes() == final.read_bytes(), save
+    if variant == "recovered":
+        checks["retry_fork"] = fork_recovery(browser, service, kit, out)
     return {
         **checks,
+        **counts,
         "acceptance": result["acceptance"],
         "accepted": result["accepted"],
         "motion": result["motion"],
         "rejection": result["rejection"],
         "position": result["feedback"]["positions"][end["target"]["axis"]],
         "unit": spec["unit"],
+        "exact_reopened_checkpoint": True,
+        "exact_receipts": True,
         "exact_native_checkpoint": True,
     }
 
@@ -186,7 +381,7 @@ def trial(
 def verify(
     browser: Browser, service: Path, kit: Path, fixtures: Path, out: Path
 ) -> Json:
-    """Test both project profiles from one installation with unchanged commands."""
+    """Test each project and intervention from one installation."""
     out.mkdir(parents=True)
     with TemporaryDirectory() as temp:
         rejections = check_rejections(service, fixtures / "yard", Path(temp))
@@ -194,24 +389,29 @@ def verify(
     summary = [
         "## Renderer independence",
         "",
-        "| Project | Tick | Final position | Accepted | Three.js draws | No-view draws | Identical final saves |",
+        "| Project | Tick | Measured outcome | Accepted | Three.js draws | No-view draws | Identical saves and reopens |",
         "| --- | ---: | ---: | --- | ---: | ---: | --- |",
     ]
-    for name in STOPS:
-        for blocked in (False, True):
-            key = name + ("-blocked" if blocked else "-clear")
-            case = trial(browser, service, kit, fixtures / name, out / key, blocked)
+    for name, variants in INTERVENTIONS.items():
+        seeds = set()
+        for variant in ("clear", *variants):
+            key = f"{name}-{variant}"
+            case = trial(browser, service, kit, fixtures / name, out / key, variant)
+            assert case["seed_sha256"] not in seeds
+            seeds.add(case["seed_sha256"])
             cases[key] = case
             draws = case["webgl_draws"]
+            outcome = f"{case['position']:.3f} {case['unit']}"
+            if "dispatched" in case:
+                outcome = (
+                    f"{len(case['received'])} received, {len(case['dispatched'])} "
+                    f"dispatched, {len(case['reserved'])} reserved"
+                )
             summary.append(
-                f"| {key} | {case['tick']} | {case['position']:.3f} {case['unit']} | "
+                f"| {key} | {case['tick']} | {outcome} | "
                 f"{case['accepted']} | {draws['three']} | {draws['headless']} | Yes |"
             )
             print(key, case["tick"], case["checkpoint_sha256"], flush=True)
-        assert (
-            cases[name + "-clear"]["seed_sha256"]
-            != cases[name + "-blocked"]["seed_sha256"]
-        )
     report = {
         "schema_id": "forma.renderer-independence/1",
         "service_sha256": digest(service),
@@ -222,7 +422,8 @@ def verify(
     }
     summary += [
         "",
-        "Three independent live results agree byte for byte, including the native run before the viewer kit was present.",
+        "Native, headless WASM and Three.js agree byte for byte. Native also reopened and saved both browser checkpoints.",
+        "Line dispatch ends at the dock. Yard dispatch requires the loaded truck to depart.",
         f"The CLI rejected all {len(rejections)} invalid requests without publishing a result.",
         "",
     ]

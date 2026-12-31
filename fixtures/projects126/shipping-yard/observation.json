@@ -1,0 +1,67 @@
+{
+  "frame": {
+    "model_frame": "model",
+    "rotation": [[1, 0, 0], [0, 0, 1], [0, -1, 0]],
+    "scene_frame": "scene",
+    "translation_m": [0, 0, 0]
+  },
+  "identity": {
+    "configuration_sha256": "114f0497cd9159ead25366127651f1d4f02c23adeffaf1903971090a4cec50d2",
+    "epoch": "boot-yard-0",
+    "runtime_revision": 0,
+    "scene_revision": 4
+  },
+  "scene": {
+    "assets": [
+      {
+        "dimensions_xyz_m": [6.14, 2.7, 5.82],
+        "filesystem_version": 1,
+        "id": "yard-gantry",
+        "manifest_path": "assets/yard-gantry/v1/manifest.json",
+        "source_digest": "e8f157980556729466fb8c67fec27dc69720041c00fef98fd6de030448ce7303"
+      }
+    ],
+    "coordinates": {"handedness": "right", "units": "m", "up_axis": "Y"},
+    "dependencies": [
+      {
+        "entity_id": "terminal",
+        "id": "guard-terminal",
+        "instance_id": "terminal",
+        "kind": "runtime",
+        "runtime_owner": {"epoch": "boot-yard-0", "machine_id": "terminal"}
+      }
+    ],
+    "id": "shipping-yard",
+    "instances": [
+      {
+        "asset_id": "yard-gantry",
+        "asset_version": 1,
+        "id": "terminal",
+        "name": "Shipping terminal",
+        "transform": {"rotation_xyz_deg": [0, 0, 0], "translation_m": [0, 0, 0]},
+        "visible": true
+      }
+    ],
+    "regions": [],
+    "revision": 4,
+    "room_width_depth_height_m": [26, 8, 5],
+    "schema_version": "0.3.0"
+  },
+  "scope": {
+    "agent_instances": ["terminal"],
+    "axes": [
+      "axis-in1",
+      "axis-in2",
+      "axis-in3",
+      "axis-in4",
+      "axis-out4",
+      "axis-out3",
+      "axis-out2",
+      "axis-out1",
+      "axis-truck"
+    ],
+    "bodies": {"terminal": "mount"},
+    "control": {"instance_id": "terminal", "run_id": "boot-yard-0-run", "world_id": "workshop"},
+    "geoms": []
+  }
+}

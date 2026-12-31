@@ -38,7 +38,7 @@ MODES = {
 # These historical cases cannot all be discovered by filename.
 BASELINE = {
     "shipping-yard-ds01": "missing",
-    "shipping-yard-visit": "mixed",
+    "shipping-yard-visit": "retired",
     "mixed-transfer-123": "mixed",
     "transfer-123-archive": "replay",
     "transfer-line-124": "mixed",
@@ -50,6 +50,22 @@ BASELINE = {
     "lab-workbench": "design",
     "moisture-retention": "study",
 }
+
+# A previous demo or a row covering multiple directories cannot stand in for
+# a migrated project. Each one needs a command using its own installed data.
+INSTALLED = {
+    "installed-yard": "#126 P1",
+    "installed-rotary": "#126 P1",
+    "installed-transfer-line": "#126 P2",
+    "installed-shipping-yard": "#126 P2",
+}
+PROJECT_INPUTS = (
+    "project.json",
+    "machine-package.json",
+    "configuration.json",
+    "observation.json",
+    "model.xml",
+)
 
 
 def discover(files: set[str]) -> set[str]:
@@ -103,6 +119,28 @@ def check_command(command: str, files: set[str]) -> None:
                     raise ValueError(f"missing Cargo target {target}")
 
 
+def check_installed(row: dict[str, str], sources: set[str]) -> None:
+    """Bind each physical project to its own data and the installed live command."""
+    name = row["project"]
+    project = name.removeprefix("installed-")
+    folder = f"fixtures/projects126/{project}"
+    if row["mode"] != "physics" or row["migration"] != INSTALLED[name]:
+        raise ValueError(f"{name}: expected physics under {INSTALLED[name]}")
+    for filename in PROJECT_INPUTS:
+        if f"{folder}/{filename}" not in sources:
+            raise ValueError(f"{name}: missing project source {filename}")
+    if shlex.split(row["command"]) != [
+        "$BUNDLE/bin/forma-service",
+        "live",
+        "project",
+        f"$BUNDLE/{folder}",
+        f"target/project-{project}",
+        "--html",
+        "$BUNDLE/runtime/live-kit",
+    ]:
+        raise ValueError(f"{name}: expected installed live project command")
+
+
 def verify(stream: TextIO, files: set[str]) -> Counter[str]:
     """Require a complete inventory and a declared boundary for each physical claim."""
     rows = csv.DictReader(stream, strict=True)
@@ -123,6 +161,8 @@ def verify(stream: TextIO, files: set[str]) -> Counter[str]:
         sources = set(row["sources"].split())
         if sources - files:
             raise ValueError(f"{name}: unknown sources {sorted(sources - files)}")
+        if name in INSTALLED:
+            check_installed(row, sources)
         if mode in {"retired", "missing"}:
             if row["command"] != "unavailable":
                 raise ValueError(
@@ -133,6 +173,9 @@ def verify(stream: TextIO, files: set[str]) -> Counter[str]:
             covered.update(sources)
         projects[name] = mode
 
+    missing = INSTALLED.keys() - projects.keys()
+    if missing:
+        raise ValueError(f"missing installed projects: {sorted(missing)}")
     for name, expected in BASELINE.items():
         if projects.get(name) != expected:
             raise ValueError(

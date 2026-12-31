@@ -4,7 +4,7 @@ async function digest(input) {
   const bytes = await crypto.subtle.digest('SHA-256', input);
   return Array.from(new Uint8Array(bytes), n => n.toString(16).padStart(2, '0')).join('');
 }
-const probe = window.projectProbe = {draws: 0, contexts: 0, commands: []};
+const probe = window.projectProbe = {draws: 0, contexts: 0, loads: 0, commands: []};
 for (const proto of [HTMLCanvasElement.prototype, OffscreenCanvas.prototype]) {
   const getContext = proto.getContext;
   proto.getContext = function (kind, ...args) {
@@ -25,13 +25,18 @@ window.Worker = class extends Worker {
     this.addEventListener('message', ({data}) => {
       if (data.rejected || data.error) probe.error = data.rejected || data.error;
       if (!data.snapshot) return;
-      const {feedback, status, tick, frozen} = data.snapshot;
+      const {feedback, status, tick, frozen, requests, receipts, lineage = []} = data.snapshot;
       if (data.model) probe.initial = {feedback, status, tick, frozen};
-      if (status === 'waiting_for_action') probe.final = {feedback, status, tick};
+      if (status === 'waiting_for_action') {
+        const moves = requests.map(({action_id, status}) => ({action_id, status}));
+        probe.final = {feedback, status, tick, moves, receipts, lineage};
+        if (data.snapshot.inventory?.batch) probe.final.inventory = data.snapshot.inventory;
+      }
     });
   }
   postMessage(data, ...rest) {
     if (data.command === 'load') {
+      probe.loads++;
       probe.loaded = Promise.all([data.files, data.forma, data.mujoco].map(digest));
     }
     probe.commands.push([data.command, data.request ?? null]);
@@ -60,7 +65,7 @@ window.openWithoutView = async () => {
     let id = 0, snapshot;
     const ready = Promise.withResolvers(), terminal = Promise.withResolvers();
     const failed = Promise.withResolvers();
-    const timer = setTimeout(() => failed.reject(Error('Worker timeout')), 45000);
+    const timer = setTimeout(() => failed.reject(Error('Worker timeout')), 180000);
     const replies = new Map();
     owner.onerror = e => failed.reject(Error(e.message));
     owner.onmessage = ({data}) => {

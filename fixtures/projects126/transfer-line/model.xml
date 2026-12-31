@@ -1,0 +1,202 @@
+<mujoco model="line">
+  <option timestep="0.002" />
+  <worldbody>
+    <body name="mount" pos="0 0 0">
+      <geom name="mount-trim0" type="box" pos=".08 .54 -.022" size=".14 .61 .012" rgba=".095 .16 .23 1" mass="0" contype="0" conaffinity="0" />
+      <geom name="mount-trim1" type="box" pos="-.052 .54 -.004" size=".008 .602 .006" rgba=".48 .62 .71 1" mass="0" contype="0" conaffinity="0" />
+      <geom name="mount-trim2" type="box" pos=".183 .54 -.004" size=".008 .602 .006" rgba=".48 .62 .71 1" mass="0" contype="0" conaffinity="0" />
+      <body name="barrier1" pos=".20 0.0 .021" gravcomp="1">
+        <joint name="lift1" type="slide" axis="0 0 1" range="0 .08" />
+        <geom name="stop1" type="box" size=".005 .045 .02" priority="2" friction=".001 .0001 .0001" mass=".2" rgba=".96 .28 .24 1" />
+      </body>
+      <body name="pusher1" pos="0 0.0 .014">
+        <joint name="slide1" type="slide" axis="1 0 0" range="0 .15" />
+        <geom name="face1" type="box" size=".008 .024 .012" mass=".5" rgba=".4 .76 .98 1" />
+      </body>
+      <body name="barrier2" pos=".20 0.12 .021" gravcomp="1">
+        <joint name="lift2" type="slide" axis="0 0 1" range="0 .08" />
+        <geom name="stop2" type="box" size=".005 .045 .02" priority="2" friction=".001 .0001 .0001" mass=".2" rgba=".96 .28 .24 1" />
+      </body>
+      <body name="pusher2" pos="0 0.12 .014">
+        <joint name="slide2" type="slide" axis="1 0 0" range="0 .15" />
+        <geom name="face2" type="box" size=".008 .024 .012" mass=".5" rgba=".4 .76 .98 1" />
+      </body>
+      <body name="barrier3" pos=".20 0.24 .021" gravcomp="1">
+        <joint name="lift3" type="slide" axis="0 0 1" range="0 .08" />
+        <geom name="stop3" type="box" size=".005 .045 .02" priority="2" friction=".001 .0001 .0001" mass=".2" rgba=".96 .28 .24 1" />
+      </body>
+      <body name="pusher3" pos="0 0.24 .014">
+        <joint name="slide3" type="slide" axis="1 0 0" range="0 .15" />
+        <geom name="face3" type="box" size=".008 .024 .012" mass=".5" rgba=".4 .76 .98 1" />
+      </body>
+      <body name="barrier4" pos=".20 0.36 .021" gravcomp="1">
+        <joint name="lift4" type="slide" axis="0 0 1" range="0 .08" />
+        <geom name="stop4" type="box" size=".005 .045 .02" priority="2" friction=".001 .0001 .0001" mass=".2" rgba=".96 .28 .24 1" />
+      </body>
+      <body name="pusher4" pos="0 0.36 .014">
+        <joint name="slide4" type="slide" axis="1 0 0" range="0 .15" />
+        <geom name="face4" type="box" size=".008 .024 .012" mass=".5" rgba=".4 .76 .98 1" />
+      </body>
+      <body name="barrier5" pos=".20 0.48 .021" gravcomp="1">
+        <joint name="lift5" type="slide" axis="0 0 1" range="0 .08" />
+        <geom name="stop5" type="box" size=".005 .045 .02" priority="2" friction=".001 .0001 .0001" mass=".2" rgba=".96 .28 .24 1" />
+      </body>
+      <body name="pusher5" pos="0 0.48 .014">
+        <joint name="slide5" type="slide" axis="1 0 0" range="0 .15" />
+        <geom name="face5" type="box" size=".008 .024 .012" mass=".5" rgba=".4 .76 .98 1" />
+      </body>
+      <body name="barrier6" pos=".20 0.6 .021" gravcomp="1">
+        <joint name="lift6" type="slide" axis="0 0 1" range="0 .08" />
+        <geom name="stop6" type="box" size=".005 .045 .02" priority="2" friction=".001 .0001 .0001" mass=".2" rgba=".96 .28 .24 1" />
+      </body>
+      <body name="pusher6" pos="0 0.6 .014">
+        <joint name="slide6" type="slide" axis="1 0 0" range="0 .15" />
+        <geom name="face6" type="box" size=".008 .024 .012" mass=".5" rgba=".4 .76 .98 1" />
+      </body>
+      <body name="barrier7" pos=".20 0.72 .021" gravcomp="1">
+        <joint name="lift7" type="slide" axis="0 0 1" range="0 .08" />
+        <geom name="stop7" type="box" size=".005 .045 .02" priority="2" friction=".001 .0001 .0001" mass=".2" rgba=".96 .28 .24 1" />
+      </body>
+      <body name="pusher7" pos="0 0.72 .014">
+        <joint name="slide7" type="slide" axis="1 0 0" range="0 .15" />
+        <geom name="face7" type="box" size=".008 .024 .012" mass=".5" rgba=".4 .76 .98 1" />
+      </body>
+      <body name="barrier8" pos=".20 0.84 .021" gravcomp="1">
+        <joint name="lift8" type="slide" axis="0 0 1" range="0 .08" />
+        <geom name="stop8" type="box" size=".005 .045 .02" priority="2" friction=".001 .0001 .0001" mass=".2" rgba=".96 .28 .24 1" />
+      </body>
+      <body name="pusher8" pos="0 0.84 .014">
+        <joint name="slide8" type="slide" axis="1 0 0" range="0 .15" />
+        <geom name="face8" type="box" size=".008 .024 .012" mass=".5" rgba=".4 .76 .98 1" />
+      </body>
+      <body name="barrier9" pos=".20 0.96 .021" gravcomp="1">
+        <joint name="lift9" type="slide" axis="0 0 1" range="0 .08" />
+        <geom name="stop9" type="box" size=".005 .045 .02" priority="2" friction=".001 .0001 .0001" mass=".2" rgba=".96 .28 .24 1" />
+      </body>
+      <body name="pusher9" pos="0 0.96 .014">
+        <joint name="slide9" type="slide" axis="1 0 0" range="0 .15" />
+        <geom name="face9" type="box" size=".008 .024 .012" mass=".5" rgba=".4 .76 .98 1" />
+      </body>
+      <body name="barrier10" pos=".20 1.08 .021" gravcomp="1">
+        <joint name="lift10" type="slide" axis="0 0 1" range="0 .08" />
+        <geom name="stop10" type="box" size=".005 .045 .02" priority="2" friction=".001 .0001 .0001" mass=".2" rgba=".96 .28 .24 1" />
+      </body>
+      <body name="pusher10" pos="0 1.08 .014">
+        <joint name="slide10" type="slide" axis="1 0 0" range="0 .15" />
+        <geom name="face10" type="box" size=".008 .024 .012" mass=".5" rgba=".4 .76 .98 1" />
+      </body>
+    </body>
+    <body name="support1" pos=".06 0.0 -.005">
+      <geom name="bed1" type="box" size=".104 .05 .005" rgba=".20 .32 .35 1" />
+      <geom name="support1-trim1" type="box" pos=".063 0 .005" size=".022 .025 .0003" rgba=".14 .76 .64 1" mass="0" contype="0" conaffinity="0" />
+    </body>
+    <body name="carton1" pos=".028 0.0 .015">
+      <freejoint name="free1" />
+      <geom name="box1" type="box" size=".015 .015 .015" mass=".08" rgba=".99 .7 .22 1" />
+      <geom name="carton1-trim1" type="box" pos="0 0 .015" size=".003 .015 .0003" rgba=".99 .90 .65 1" mass="0" contype="0" conaffinity="0" />
+    </body>
+    <body name="support2" pos=".06 0.12 -.005">
+      <geom name="bed2" type="box" size=".104 .05 .005" rgba=".20 .32 .35 1" />
+      <geom name="support2-trim1" type="box" pos=".063 0 .005" size=".022 .025 .0003" rgba=".14 .76 .64 1" mass="0" contype="0" conaffinity="0" />
+    </body>
+    <body name="carton2" pos=".028 0.12 .015">
+      <freejoint name="free2" />
+      <geom name="box2" type="box" size=".015 .015 .015" mass=".08" rgba=".99 .7 .22 1" />
+      <geom name="carton2-trim1" type="box" pos="0 0 .015" size=".003 .015 .0003" rgba=".99 .90 .65 1" mass="0" contype="0" conaffinity="0" />
+    </body>
+    <body name="support3" pos=".06 0.24 -.005">
+      <geom name="bed3" type="box" size=".104 .05 .005" rgba=".20 .32 .35 1" />
+      <geom name="support3-trim1" type="box" pos=".063 0 .005" size=".022 .025 .0003" rgba=".14 .76 .64 1" mass="0" contype="0" conaffinity="0" />
+    </body>
+    <body name="carton3" pos=".028 0.24 .015">
+      <freejoint name="free3" />
+      <geom name="box3" type="box" size=".015 .015 .015" mass=".08" rgba=".99 .7 .22 1" />
+      <geom name="carton3-trim1" type="box" pos="0 0 .015" size=".003 .015 .0003" rgba=".99 .90 .65 1" mass="0" contype="0" conaffinity="0" />
+    </body>
+    <body name="support4" pos=".06 0.36 -.005">
+      <geom name="bed4" type="box" size=".104 .05 .005" rgba=".20 .32 .35 1" />
+      <geom name="support4-trim1" type="box" pos=".063 0 .005" size=".022 .025 .0003" rgba=".14 .76 .64 1" mass="0" contype="0" conaffinity="0" />
+    </body>
+    <body name="carton4" pos=".028 0.36 .015">
+      <freejoint name="free4" />
+      <geom name="box4" type="box" size=".015 .015 .015" mass=".08" rgba=".99 .7 .22 1" />
+      <geom name="carton4-trim1" type="box" pos="0 0 .015" size=".003 .015 .0003" rgba=".99 .90 .65 1" mass="0" contype="0" conaffinity="0" />
+    </body>
+    <body name="support5" pos=".06 0.48 -.005">
+      <geom name="bed5" type="box" size=".104 .05 .005" rgba=".20 .32 .35 1" />
+      <geom name="support5-trim1" type="box" pos=".063 0 .005" size=".022 .025 .0003" rgba=".14 .76 .64 1" mass="0" contype="0" conaffinity="0" />
+    </body>
+    <body name="carton5" pos=".028 0.48 .015">
+      <freejoint name="free5" />
+      <geom name="box5" type="box" size=".015 .015 .015" mass=".08" rgba=".99 .7 .22 1" />
+      <geom name="carton5-trim1" type="box" pos="0 0 .015" size=".003 .015 .0003" rgba=".99 .90 .65 1" mass="0" contype="0" conaffinity="0" />
+    </body>
+    <body name="support6" pos=".06 0.6 -.005">
+      <geom name="bed6" type="box" size=".104 .05 .005" rgba=".20 .32 .35 1" />
+      <geom name="support6-trim1" type="box" pos=".063 0 .005" size=".022 .025 .0003" rgba=".14 .76 .64 1" mass="0" contype="0" conaffinity="0" />
+    </body>
+    <body name="carton6" pos=".028 0.6 .015">
+      <freejoint name="free6" />
+      <geom name="box6" type="box" size=".015 .015 .015" mass=".08" rgba=".99 .7 .22 1" />
+      <geom name="carton6-trim1" type="box" pos="0 0 .015" size=".003 .015 .0003" rgba=".99 .90 .65 1" mass="0" contype="0" conaffinity="0" />
+    </body>
+    <body name="support7" pos=".06 0.72 -.005">
+      <geom name="bed7" type="box" size=".104 .05 .005" rgba=".20 .32 .35 1" />
+      <geom name="support7-trim1" type="box" pos=".063 0 .005" size=".022 .025 .0003" rgba=".14 .76 .64 1" mass="0" contype="0" conaffinity="0" />
+    </body>
+    <body name="carton7" pos=".028 0.72 .015">
+      <freejoint name="free7" />
+      <geom name="box7" type="box" size=".015 .015 .015" mass=".08" rgba=".99 .7 .22 1" />
+      <geom name="carton7-trim1" type="box" pos="0 0 .015" size=".003 .015 .0003" rgba=".99 .90 .65 1" mass="0" contype="0" conaffinity="0" />
+    </body>
+    <body name="support8" pos=".06 0.84 -.005">
+      <geom name="bed8" type="box" size=".104 .05 .005" rgba=".20 .32 .35 1" />
+      <geom name="support8-trim1" type="box" pos=".063 0 .005" size=".022 .025 .0003" rgba=".14 .76 .64 1" mass="0" contype="0" conaffinity="0" />
+    </body>
+    <body name="carton8" pos=".028 0.84 .015">
+      <freejoint name="free8" />
+      <geom name="box8" type="box" size=".015 .015 .015" mass=".08" rgba=".99 .7 .22 1" />
+      <geom name="carton8-trim1" type="box" pos="0 0 .015" size=".003 .015 .0003" rgba=".99 .90 .65 1" mass="0" contype="0" conaffinity="0" />
+    </body>
+    <body name="support9" pos=".06 0.96 -.005">
+      <geom name="bed9" type="box" size=".104 .05 .005" rgba=".20 .32 .35 1" />
+      <geom name="support9-trim1" type="box" pos=".063 0 .005" size=".022 .025 .0003" rgba=".14 .76 .64 1" mass="0" contype="0" conaffinity="0" />
+    </body>
+    <body name="carton9" pos=".028 0.96 .015">
+      <freejoint name="free9" />
+      <geom name="box9" type="box" size=".015 .015 .015" mass=".08" rgba=".99 .7 .22 1" />
+      <geom name="carton9-trim1" type="box" pos="0 0 .015" size=".003 .015 .0003" rgba=".99 .90 .65 1" mass="0" contype="0" conaffinity="0" />
+    </body>
+    <body name="support10" pos=".06 1.08 -.005">
+      <geom name="bed10" type="box" size=".104 .05 .005" rgba=".20 .32 .35 1" />
+      <geom name="support10-trim1" type="box" pos=".063 0 .005" size=".022 .025 .0003" rgba=".14 .76 .64 1" mass="0" contype="0" conaffinity="0" />
+    </body>
+    <body name="carton10" pos=".028 1.08 .015">
+      <freejoint name="free10" />
+      <geom name="box10" type="box" size=".015 .015 .015" mass=".08" rgba=".99 .7 .22 1" />
+      <geom name="carton10-trim1" type="box" pos="0 0 .015" size=".003 .015 .0003" rgba=".99 .90 .65 1" mass="0" contype="0" conaffinity="0" />
+    </body>
+  </worldbody>
+  <actuator>
+    <position name="drive1" joint="slide1" kp="1600" kv="12" forcelimited="true" forcerange="-8 1.5" ctrllimited="true" ctrlrange="0 .15" />
+    <position name="clear1" joint="lift1" kp="3000" kv="50" forcelimited="true" forcerange="-16 16" ctrllimited="true" ctrlrange="0 .08" />
+    <position name="drive2" joint="slide2" kp="1600" kv="12" forcelimited="true" forcerange="-8 1.5" ctrllimited="true" ctrlrange="0 .15" />
+    <position name="clear2" joint="lift2" kp="3000" kv="50" forcelimited="true" forcerange="-16 16" ctrllimited="true" ctrlrange="0 .08" />
+    <position name="drive3" joint="slide3" kp="1600" kv="12" forcelimited="true" forcerange="-8 1.5" ctrllimited="true" ctrlrange="0 .15" />
+    <position name="clear3" joint="lift3" kp="3000" kv="50" forcelimited="true" forcerange="-16 16" ctrllimited="true" ctrlrange="0 .08" />
+    <position name="drive4" joint="slide4" kp="1600" kv="12" forcelimited="true" forcerange="-8 1.5" ctrllimited="true" ctrlrange="0 .15" />
+    <position name="clear4" joint="lift4" kp="3000" kv="50" forcelimited="true" forcerange="-16 16" ctrllimited="true" ctrlrange="0 .08" />
+    <position name="drive5" joint="slide5" kp="1600" kv="12" forcelimited="true" forcerange="-8 1.5" ctrllimited="true" ctrlrange="0 .15" />
+    <position name="clear5" joint="lift5" kp="3000" kv="50" forcelimited="true" forcerange="-16 16" ctrllimited="true" ctrlrange="0 .08" />
+    <position name="drive6" joint="slide6" kp="1600" kv="12" forcelimited="true" forcerange="-8 1.5" ctrllimited="true" ctrlrange="0 .15" />
+    <position name="clear6" joint="lift6" kp="3000" kv="50" forcelimited="true" forcerange="-16 16" ctrllimited="true" ctrlrange="0 .08" />
+    <position name="drive7" joint="slide7" kp="1600" kv="12" forcelimited="true" forcerange="-8 1.5" ctrllimited="true" ctrlrange="0 .15" />
+    <position name="clear7" joint="lift7" kp="3000" kv="50" forcelimited="true" forcerange="-16 16" ctrllimited="true" ctrlrange="0 .08" />
+    <position name="drive8" joint="slide8" kp="1600" kv="12" forcelimited="true" forcerange="-8 1.5" ctrllimited="true" ctrlrange="0 .15" />
+    <position name="clear8" joint="lift8" kp="3000" kv="50" forcelimited="true" forcerange="-16 16" ctrllimited="true" ctrlrange="0 .08" />
+    <position name="drive9" joint="slide9" kp="1600" kv="12" forcelimited="true" forcerange="-8 1.5" ctrllimited="true" ctrlrange="0 .15" />
+    <position name="clear9" joint="lift9" kp="3000" kv="50" forcelimited="true" forcerange="-16 16" ctrllimited="true" ctrlrange="0 .08" />
+    <position name="drive10" joint="slide10" kp="1600" kv="12" forcelimited="true" forcerange="-8 1.5" ctrllimited="true" ctrlrange="0 .15" />
+    <position name="clear10" joint="lift10" kp="3000" kv="50" forcelimited="true" forcerange="-16 16" ctrllimited="true" ctrlrange="0 .08" />
+  </actuator>
+</mujoco>

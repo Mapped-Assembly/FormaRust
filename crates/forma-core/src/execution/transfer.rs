@@ -51,7 +51,7 @@ pub(super) struct Transfer {
     decision: Option<Decision>,
 }
 
-fn position(f: &Feedback, body: &str) -> Option<[f64; 3]> {
+pub(super) fn position(f: &Feedback, body: &str) -> Option<[f64; 3]> {
     let mut point = [0.; 3];
     for (axis, value) in ["x", "y", "z"].iter().zip(&mut point) {
         *value = observed(f, &format!("body:{body}:{axis}_mm"))?;
@@ -59,7 +59,7 @@ fn position(f: &Feedback, body: &str) -> Option<[f64; 3]> {
     Some(point)
 }
 
-fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
+pub(super) fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
     a.into_iter()
         .zip(b)
         .map(|(x, y)| (x - y).powi(2))
@@ -251,7 +251,10 @@ impl Interactive {
     pub(super) fn inventory_snapshot(&self) -> Option<Value> {
         self.inventory.as_ref().map(|inv| match &self.transfer {
             Some(transfer) => transfer.snapshot(inv),
-            None => inv.state.clone(),
+            None => self
+                .batch
+                .as_ref()
+                .map_or_else(|| inv.state.clone(), |batch| batch.snapshot(inv)),
         })
     }
 }

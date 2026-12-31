@@ -1,0 +1,262 @@
+<mujoco model="Shipping yard">
+  <option timestep=".005" cone="elliptic" />
+  <default>
+    <geom type="box" friction=".27 .001 .001" solref=".011 1" solimp=".95 .99 .002" />
+    <!-- Trim, chassis and gantry details add no mass or collision surfaces. -->
+    <default class="trim">
+      <geom mass="0" contype="0" conaffinity="0" rgba=".12 .20 .28 1" />
+      <default class="stripe">
+        <geom rgba="1 .71 .16 1" />
+      </default>
+      <default class="steel">
+        <geom rgba=".47 .59 .67 1" />
+      </default>
+      <default class="red">
+        <geom rgba=".84 .20 .10 1" />
+      </default>
+      <default class="rubber">
+        <geom rgba=".06 .09 .13 1" />
+      </default>
+      <default class="wood">
+        <geom rgba=".68 .44 .25 1" />
+      </default>
+      <default class="strap">
+        <geom rgba=".90 .94 .87 1" />
+      </default>
+    </default>
+    <default class="inbound">
+      <geom mass="400" size=".55 .5 .5" rgba=".95 .56 .18 1" />
+    </default>
+    <default class="outbound">
+      <geom mass="400" size=".55 .5 .5" rgba=".11 .66 .58 1" />
+    </default>
+    <default class="dock">
+      <geom size="3.04 .8 .08" rgba=".38 .48 .57 1" />
+    </default>
+    <default class="pusher">
+      <geom mass="180" size=".41 .08 .30" rgba=".11 .38 .59 1" />
+      <joint type="slide" axis="0 1 0" range="0 2.2" />
+      <position kp="360000" kv="17500" ctrlrange="0 2.2" forcerange="-8500 8500" />
+    </default>
+  </default>
+  <worldbody>
+    <!-- Longitudinal truck and eight transverse pushers on a common fixed frame. -->
+    <body name="mount" pos="0 0 0">
+      <geom name="north-beam" class="trim" size="3.07 0.055 0.075" pos="0 2.85 0.92" />
+      <geom name="north-front-post" class="trim" size="0.06 0.06 1.315" pos="3.01 2.85 -0.39" />
+      <geom name="north-rear-post" class="trim" size="0.06 0.06 1.315" pos="-3.01 2.85 -0.39" />
+      <geom name="south-beam" class="trim" size="3.07 0.055 0.075" pos="0 -2.85 0.92" />
+      <geom name="south-front-post" class="trim" size="0.06 0.06 1.315" pos="3.01 -2.85 -0.39" />
+      <geom name="south-rear-post" class="trim" size="0.06 0.06 1.315" pos="-3.01 -2.85 -0.39" />
+      <geom name="rail-1" class="steel" size="0.045 2.8 0.045" pos="-2.1 0 0.92" />
+      <geom name="rail-2" class="steel" size="0.045 2.8 0.045" pos="-0.7 0 0.92" />
+      <geom name="rail-3" class="steel" size="0.045 2.8 0.045" pos="0.7 0 0.92" />
+      <geom name="rail-4" class="steel" size="0.045 2.8 0.045" pos="2.1 0 0.92" />
+      <body name="truck" pos="0 0 0">
+        <joint name="axis-truck" type="slide" axis="1 0 0" range="0 8" />
+        <geom name="flatbed" size="3.04 1.19 .08" pos="0 0 -.58" mass="5200" rgba=".22 .32 .39 1" />
+        <geom name="undercarriage" class="trim" size="3.7 0.67 0.13" pos="0.86 0 -0.81" />
+        <geom name="cab" class="red" size="0.76 1.08 0.85" pos="3.9 0 -0.1" />
+        <geom name="windshield" class="trim" size="0.57 1.095 0.3" pos="4.11 0 0.31" />
+        <geom name="sunshade" class="red" size="0.84 1.115 0.055" pos="3.97 0 0.73" />
+        <geom name="bumper" class="steel" size="0.09 1.15 0.09" pos="4.67 0 -0.87" />
+        <geom name="grille" class="trim" size="0.03 0.64 0.27" pos="4.65 0 -0.43" />
+        <geom name="running-light-left" class="stripe" size="2.99 0.009 0.023" pos="0 1.19 -0.58" />
+        <geom name="light-left" class="strap" size="0.03 0.14 0.08" pos="4.65 0.86 -0.54" />
+        <geom name="wheel-left-0" class="rubber" size="0.46 0.22 0.46" pos="-2.29 0.89 -1.24" />
+        <geom name="wheel-left-0-hub" class="steel" size="0.23 0.015 0.23" pos="-2.29 1.118 -1.24" />
+        <geom name="wheel-left-1" class="rubber" size="0.46 0.22 0.46" pos="-1.23 0.89 -1.24" />
+        <geom name="wheel-left-1-hub" class="steel" size="0.23 0.015 0.23" pos="-1.23 1.118 -1.24" />
+        <geom name="wheel-left-2" class="rubber" size="0.46 0.22 0.46" pos="3.86 0.89 -1.24" />
+        <geom name="wheel-left-2-hub" class="steel" size="0.23 0.015 0.23" pos="3.86 1.118 -1.24" />
+        <geom name="running-light-right" class="stripe" size="2.99 0.009 0.023" pos="0 -1.19 -0.58" />
+        <geom name="light-right" class="strap" size="0.03 0.14 0.08" pos="4.65 -0.86 -0.54" />
+        <geom name="wheel-right-0" class="rubber" size="0.46 0.22 0.46" pos="-2.29 -0.89 -1.24" />
+        <geom name="wheel-right-0-hub" class="steel" size="0.23 0.015 0.23" pos="-2.29 -1.118 -1.24" />
+        <geom name="wheel-right-1" class="rubber" size="0.46 0.22 0.46" pos="-1.23 -0.89 -1.24" />
+        <geom name="wheel-right-1-hub" class="steel" size="0.23 0.015 0.23" pos="-1.23 -1.118 -1.24" />
+        <geom name="wheel-right-2" class="rubber" size="0.46 0.22 0.46" pos="3.86 -0.89 -1.24" />
+        <geom name="wheel-right-2-hub" class="steel" size="0.23 0.015 0.23" pos="3.86 -1.118 -1.24" />
+      </body>
+      <body name="head-in1" pos="-2.1 -0.6 0">
+        <joint name="axis-in1" class="pusher" />
+        <geom name="blade-in1" class="pusher" />
+        <geom name="arm-in1" class="trim" size="0.034 0.055 0.3" pos="0 0 0.58" />
+        <geom name="shoe-in1" class="steel" size="0.085 0.09 0.05" pos="0 0 0.855" />
+      </body>
+      <body name="head-in2" pos="-0.7 -0.6 0">
+        <joint name="axis-in2" class="pusher" />
+        <geom name="blade-in2" class="pusher" />
+        <geom name="arm-in2" class="trim" size="0.034 0.055 0.3" pos="0 0 0.58" />
+        <geom name="shoe-in2" class="steel" size="0.085 0.09 0.05" pos="0 0 0.855" />
+      </body>
+      <body name="head-in3" pos="0.7 -0.6 0">
+        <joint name="axis-in3" class="pusher" />
+        <geom name="blade-in3" class="pusher" />
+        <geom name="arm-in3" class="trim" size="0.034 0.055 0.3" pos="0 0 0.58" />
+        <geom name="shoe-in3" class="steel" size="0.085 0.09 0.05" pos="0 0 0.855" />
+      </body>
+      <body name="head-in4" pos="2.1 -0.6 0">
+        <joint name="axis-in4" class="pusher" />
+        <geom name="blade-in4" class="pusher" />
+        <geom name="arm-in4" class="trim" size="0.034 0.055 0.3" pos="0 0 0.58" />
+        <geom name="shoe-in4" class="steel" size="0.085 0.09 0.05" pos="0 0 0.855" />
+      </body>
+      <body name="head-out4" pos="2.1 -2.6 0">
+        <joint name="axis-out4" class="pusher" />
+        <geom name="blade-out4" class="pusher" />
+        <geom name="arm-out4" class="trim" size="0.034 0.055 0.3" pos="0 0 0.58" />
+        <geom name="shoe-out4" class="steel" size="0.085 0.09 0.05" pos="0 0 0.855" />
+      </body>
+      <body name="head-out3" pos="0.7 -2.6 0">
+        <joint name="axis-out3" class="pusher" />
+        <geom name="blade-out3" class="pusher" />
+        <geom name="arm-out3" class="trim" size="0.034 0.055 0.3" pos="0 0 0.58" />
+        <geom name="shoe-out3" class="steel" size="0.085 0.09 0.05" pos="0 0 0.855" />
+      </body>
+      <body name="head-out2" pos="-0.7 -2.6 0">
+        <joint name="axis-out2" class="pusher" />
+        <geom name="blade-out2" class="pusher" />
+        <geom name="arm-out2" class="trim" size="0.034 0.055 0.3" pos="0 0 0.58" />
+        <geom name="shoe-out2" class="steel" size="0.085 0.09 0.05" pos="0 0 0.855" />
+      </body>
+      <body name="head-out1" pos="-2.1 -2.6 0">
+        <joint name="axis-out1" class="pusher" />
+        <geom name="blade-out1" class="pusher" />
+        <geom name="arm-out1" class="trim" size="0.034 0.055 0.3" pos="0 0 0.58" />
+        <geom name="shoe-out1" class="steel" size="0.085 0.09 0.05" pos="0 0 0.855" />
+      </body>
+    </body>
+    <!-- Slight downhill lips from dispatch to deck to receiving. All three support contact. -->
+    <body name="receiving" pos="0 2 -0.5804">
+      <geom name="receiving-apron" class="dock" />
+      <geom name="receiving-base" class="trim" size="2.94 0.73 0.516" pos="0 0 -0.6" />
+      <geom name="receiving-edge" class="stripe" size="3 0.025 0.004" pos="0 -0.745 0.081" />
+      <geom name="receiving-line-0" class="steel" size="0.016 0.67 0.003" pos="-2.8 0 0.081" />
+      <geom name="receiving-line-1" class="steel" size="0.016 0.67 0.003" pos="-1.4 0 0.081" />
+      <geom name="receiving-line-2" class="steel" size="0.016 0.67 0.003" pos="0 0 0.081" />
+      <geom name="receiving-line-3" class="steel" size="0.016 0.67 0.003" pos="1.4 0 0.081" />
+      <geom name="receiving-line-4" class="steel" size="0.016 0.67 0.003" pos="2.8 0 0.081" />
+    </body>
+    <body name="dispatch" pos="0 -2 -0.5796">
+      <geom name="dispatch-apron" class="dock" />
+      <geom name="dispatch-base" class="trim" size="2.94 0.73 0.516" pos="0 0 -0.6" />
+      <geom name="dispatch-edge" class="stripe" size="3 0.025 0.004" pos="0 0.745 0.081" />
+      <geom name="dispatch-line-0" class="steel" size="0.016 0.67 0.003" pos="-2.8 0 0.081" />
+      <geom name="dispatch-line-1" class="steel" size="0.016 0.67 0.003" pos="-1.4 0 0.081" />
+      <geom name="dispatch-line-2" class="steel" size="0.016 0.67 0.003" pos="0 0 0.081" />
+      <geom name="dispatch-line-3" class="steel" size="0.016 0.67 0.003" pos="1.4 0 0.081" />
+      <geom name="dispatch-line-4" class="steel" size="0.016 0.67 0.003" pos="2.8 0 0.081" />
+    </body>
+    <body name="road" pos="4.34 0 -1.755">
+      <geom name="roadway" size="7.78 3.18 .055" rgba=".20 .25 .30 1" />
+      <geom name="paint-left-0" class="strap" size="0.51 0.036 0.004" pos="-0.56 1.28 0.056" />
+      <geom name="paint-right-0" class="strap" size="0.51 0.036 0.004" pos="-0.56 -1.28 0.056" />
+      <geom name="paint-left-1" class="strap" size="0.51 0.036 0.004" pos="1.28 1.28 0.056" />
+      <geom name="paint-right-1" class="strap" size="0.51 0.036 0.004" pos="1.28 -1.28 0.056" />
+      <geom name="paint-left-2" class="strap" size="0.51 0.036 0.004" pos="3.12 1.28 0.056" />
+      <geom name="paint-right-2" class="strap" size="0.51 0.036 0.004" pos="3.12 -1.28 0.056" />
+      <geom name="paint-left-3" class="strap" size="0.51 0.036 0.004" pos="4.96 1.28 0.056" />
+      <geom name="paint-right-3" class="strap" size="0.51 0.036 0.004" pos="4.96 -1.28 0.056" />
+      <geom name="paint-left-4" class="strap" size="0.51 0.036 0.004" pos="6.8 1.28 0.056" />
+      <geom name="paint-right-4" class="strap" size="0.51 0.036 0.004" pos="6.8 -1.28 0.056" />
+    </body>
+    <body name="stop" pos="-2.1 3 0">
+      <geom name="stop-face" size=".48 .05 .35" rgba=".86 .16 .11 1" />
+      <geom name="stop-mark" class="strap" size="0.34 0.006 0.055" pos="0 -0.051 0" />
+      <geom name="stop-post" class="trim" size="0.05 0.04 0.68" pos="0 0 -1.02" />
+    </body>
+    <!-- The eight guided pallets translate independently on XYZ slides. No payload actuator or truck attachment. -->
+    <body name="in1" pos="-2.1 0 0">
+      <joint type="slide" axis="1 0 0" name="cargo-in1-x" />
+      <joint type="slide" axis="0 1 0" name="cargo-in1-y" damping="3100" />
+      <joint type="slide" axis="0 0 1" name="cargo-in1-z" />
+      <geom name="pallet-in1" class="inbound" />
+      <geom name="skid-in1" class="wood" size="0.567 0.51 0.055" pos="0 0 -0.438" />
+      <geom name="band-a-in1" class="strap" size="0.022 0.506 0.452" pos="0.31 0 0.055" />
+      <geom name="band-b-in1" class="strap" size="0.022 0.506 0.452" pos="-0.31 0 0.055" />
+      <geom name="tag-in1" class="trim" size="0.11 0.07 0.006" pos="0 -0.26 0.502" />
+    </body>
+    <body name="in2" pos="-0.7 0 0">
+      <joint type="slide" axis="1 0 0" name="cargo-in2-x" />
+      <joint type="slide" axis="0 1 0" name="cargo-in2-y" damping="3100" />
+      <joint type="slide" axis="0 0 1" name="cargo-in2-z" />
+      <geom name="pallet-in2" class="inbound" />
+      <geom name="skid-in2" class="wood" size="0.567 0.51 0.055" pos="0 0 -0.438" />
+      <geom name="band-a-in2" class="strap" size="0.022 0.506 0.452" pos="0.31 0 0.055" />
+      <geom name="band-b-in2" class="strap" size="0.022 0.506 0.452" pos="-0.31 0 0.055" />
+      <geom name="tag-in2" class="trim" size="0.11 0.07 0.006" pos="0 -0.26 0.502" />
+    </body>
+    <body name="in3" pos="0.7 0 0">
+      <joint type="slide" axis="1 0 0" name="cargo-in3-x" />
+      <joint type="slide" axis="0 1 0" name="cargo-in3-y" damping="3100" />
+      <joint type="slide" axis="0 0 1" name="cargo-in3-z" />
+      <geom name="pallet-in3" class="inbound" />
+      <geom name="skid-in3" class="wood" size="0.567 0.51 0.055" pos="0 0 -0.438" />
+      <geom name="band-a-in3" class="strap" size="0.022 0.506 0.452" pos="0.31 0 0.055" />
+      <geom name="band-b-in3" class="strap" size="0.022 0.506 0.452" pos="-0.31 0 0.055" />
+      <geom name="tag-in3" class="trim" size="0.11 0.07 0.006" pos="0 -0.26 0.502" />
+    </body>
+    <body name="in4" pos="2.1 0 0">
+      <joint type="slide" axis="1 0 0" name="cargo-in4-x" />
+      <joint type="slide" axis="0 1 0" name="cargo-in4-y" damping="3100" />
+      <joint type="slide" axis="0 0 1" name="cargo-in4-z" />
+      <geom name="pallet-in4" class="inbound" />
+      <geom name="skid-in4" class="wood" size="0.567 0.51 0.055" pos="0 0 -0.438" />
+      <geom name="band-a-in4" class="strap" size="0.022 0.506 0.452" pos="0.31 0 0.055" />
+      <geom name="band-b-in4" class="strap" size="0.022 0.506 0.452" pos="-0.31 0 0.055" />
+      <geom name="tag-in4" class="trim" size="0.11 0.07 0.006" pos="0 -0.26 0.502" />
+    </body>
+    <body name="out4" pos="2.1 -2 0.0004">
+      <joint type="slide" axis="1 0 0" name="cargo-out4-x" />
+      <joint type="slide" axis="0 1 0" name="cargo-out4-y" damping="3100" />
+      <joint type="slide" axis="0 0 1" name="cargo-out4-z" />
+      <geom name="pallet-out4" class="outbound" />
+      <geom name="skid-out4" class="wood" size="0.567 0.51 0.055" pos="0 0 -0.438" />
+      <geom name="band-a-out4" class="strap" size="0.022 0.506 0.452" pos="0.31 0 0.055" />
+      <geom name="band-b-out4" class="strap" size="0.022 0.506 0.452" pos="-0.31 0 0.055" />
+      <geom name="tag-out4" class="trim" size="0.11 0.07 0.006" pos="0 -0.26 0.502" />
+    </body>
+    <body name="out3" pos="0.7 -2 0.0004">
+      <joint type="slide" axis="1 0 0" name="cargo-out3-x" />
+      <joint type="slide" axis="0 1 0" name="cargo-out3-y" damping="3100" />
+      <joint type="slide" axis="0 0 1" name="cargo-out3-z" />
+      <geom name="pallet-out3" class="outbound" />
+      <geom name="skid-out3" class="wood" size="0.567 0.51 0.055" pos="0 0 -0.438" />
+      <geom name="band-a-out3" class="strap" size="0.022 0.506 0.452" pos="0.31 0 0.055" />
+      <geom name="band-b-out3" class="strap" size="0.022 0.506 0.452" pos="-0.31 0 0.055" />
+      <geom name="tag-out3" class="trim" size="0.11 0.07 0.006" pos="0 -0.26 0.502" />
+    </body>
+    <body name="out2" pos="-0.7 -2 0.0004">
+      <joint type="slide" axis="1 0 0" name="cargo-out2-x" />
+      <joint type="slide" axis="0 1 0" name="cargo-out2-y" damping="3100" />
+      <joint type="slide" axis="0 0 1" name="cargo-out2-z" />
+      <geom name="pallet-out2" class="outbound" />
+      <geom name="skid-out2" class="wood" size="0.567 0.51 0.055" pos="0 0 -0.438" />
+      <geom name="band-a-out2" class="strap" size="0.022 0.506 0.452" pos="0.31 0 0.055" />
+      <geom name="band-b-out2" class="strap" size="0.022 0.506 0.452" pos="-0.31 0 0.055" />
+      <geom name="tag-out2" class="trim" size="0.11 0.07 0.006" pos="0 -0.26 0.502" />
+    </body>
+    <body name="out1" pos="-2.1 -2 0.0004">
+      <joint type="slide" axis="1 0 0" name="cargo-out1-x" />
+      <joint type="slide" axis="0 1 0" name="cargo-out1-y" damping="3100" />
+      <joint type="slide" axis="0 0 1" name="cargo-out1-z" />
+      <geom name="pallet-out1" class="outbound" />
+      <geom name="skid-out1" class="wood" size="0.567 0.51 0.055" pos="0 0 -0.438" />
+      <geom name="band-a-out1" class="strap" size="0.022 0.506 0.452" pos="0.31 0 0.055" />
+      <geom name="band-b-out1" class="strap" size="0.022 0.506 0.452" pos="-0.31 0 0.055" />
+      <geom name="tag-out1" class="trim" size="0.11 0.07 0.006" pos="0 -0.26 0.502" />
+    </body>
+  </worldbody>
+  <actuator>
+    <position name="servo-truck" joint="axis-truck" kp="200000" kv="114000" ctrlrange="0 8" forcerange="-13600 13600" />
+    <position name="servo-in1" joint="axis-in1" class="pusher" />
+    <position name="servo-in2" joint="axis-in2" class="pusher" />
+    <position name="servo-in3" joint="axis-in3" class="pusher" />
+    <position name="servo-in4" joint="axis-in4" class="pusher" />
+    <position name="servo-out4" joint="axis-out4" class="pusher" />
+    <position name="servo-out3" joint="axis-out3" class="pusher" />
+    <position name="servo-out2" joint="axis-out2" class="pusher" />
+    <position name="servo-out1" joint="axis-out1" class="pusher" />
+  </actuator>
+</mujoco>

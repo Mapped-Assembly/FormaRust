@@ -1,0 +1,30 @@
+{
+  "schema_id": "forma.workcell-project/1",
+  "configuration_sha256": "ecee84ae53c5a24dd2df47fcb4ef65f3e91ae78e2edd3e1fe890af748d61b2a4",
+  "instance": "line",
+  "position": {
+    "slide1": 100,
+    "lift1": 0,
+    "slide2": 100,
+    "lift2": 0,
+    "slide3": 100,
+    "lift3": 0,
+    "slide4": 100,
+    "lift4": 0,
+    "slide5": 100,
+    "lift5": 0,
+    "slide6": 100,
+    "lift6": 0,
+    "slide7": 100,
+    "lift7": 0,
+    "slide8": 100,
+    "lift8": 0,
+    "slide9": 100,
+    "lift9": 0,
+    "slide10": 100,
+    "lift10": 0
+  },
+  "unit": "mm",
+  "requires": ["physics.interactive", "inventory"],
+  "acceptance": "confirmed_batch"
+}

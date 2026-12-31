@@ -1,0 +1,68 @@
+{
+  "actions": [
+    {
+      "action_id": "drive-terminal",
+      "completion": {
+        "conditions": [],
+        "dwell_s": 0.5,
+        "positions": true,
+        "source": "simulated",
+        "timeout_s": 8,
+        "tolerance": 2
+      },
+      "handler": "move",
+      "parameter_axes": {
+        "axis-in1": "axis-in1",
+        "axis-in2": "axis-in2",
+        "axis-in3": "axis-in3",
+        "axis-in4": "axis-in4",
+        "axis-out4": "axis-out4",
+        "axis-out3": "axis-out3",
+        "axis-out2": "axis-out2",
+        "axis-out1": "axis-out1",
+        "axis-truck": "axis-truck"
+      },
+      "parameters": {
+        "axis-in1": {"minimum": 0, "maximum": 2200},
+        "axis-in2": {"minimum": 0, "maximum": 2200},
+        "axis-in3": {"minimum": 0, "maximum": 2200},
+        "axis-in4": {"minimum": 0, "maximum": 2200},
+        "axis-out4": {"minimum": 0, "maximum": 2200},
+        "axis-out3": {"minimum": 0, "maximum": 2200},
+        "axis-out2": {"minimum": 0, "maximum": 2200},
+        "axis-out1": {"minimum": 0, "maximum": 2200},
+        "axis-truck": {"minimum": 0, "maximum": 8000}
+      },
+      "rates": {
+        "axis-in1": 1200,
+        "axis-in2": 1200,
+        "axis-in3": 1200,
+        "axis-in4": 1200,
+        "axis-out4": 1200,
+        "axis-out3": 1200,
+        "axis-out2": 1200,
+        "axis-out1": 1200,
+        "axis-truck": 2200
+      },
+      "targets": {},
+      "tool_parameters": []
+    }
+  ],
+  "adapter": {"configuration_sha256": "114f0497cd9159ead25366127651f1d4f02c23adeffaf1903971090a4cec50d2"},
+  "definition": {
+    "machine_id": "shipping-terminal",
+    "axes": [
+      {"axis_id": "axis-in1", "label": "Unload 1", "unit": "mm", "minimum": 0, "maximum": 2200, "neutral": 0, "max_rate": 1200},
+      {"axis_id": "axis-in2", "label": "Unload 2", "unit": "mm", "minimum": 0, "maximum": 2200, "neutral": 0, "max_rate": 1200},
+      {"axis_id": "axis-in3", "label": "Unload 3", "unit": "mm", "minimum": 0, "maximum": 2200, "neutral": 0, "max_rate": 1200},
+      {"axis_id": "axis-in4", "label": "Unload 4", "unit": "mm", "minimum": 0, "maximum": 2200, "neutral": 0, "max_rate": 1200},
+      {"axis_id": "axis-out4", "label": "Load 4", "unit": "mm", "minimum": 0, "maximum": 2200, "neutral": 0, "max_rate": 1200},
+      {"axis_id": "axis-out3", "label": "Load 3", "unit": "mm", "minimum": 0, "maximum": 2200, "neutral": 0, "max_rate": 1200},
+      {"axis_id": "axis-out2", "label": "Load 2", "unit": "mm", "minimum": 0, "maximum": 2200, "neutral": 0, "max_rate": 1200},
+      {"axis_id": "axis-out1", "label": "Load 1", "unit": "mm", "minimum": 0, "maximum": 2200, "neutral": 0, "max_rate": 1200},
+      {"axis_id": "axis-truck", "label": "Depart", "unit": "mm", "minimum": 0, "maximum": 8000, "neutral": 0, "max_rate": 2200}
+    ]
+  },
+  "format": "forma.machine-package",
+  "version": 1
+}
