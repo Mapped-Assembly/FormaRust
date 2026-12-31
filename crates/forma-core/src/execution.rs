@@ -454,6 +454,9 @@ struct Interactive {
     target: Option<Value>,
     epoch: String,
     revision: u64,
+    integrated_steps: u64,
+    // Revision immediately before each pause. Only resumed runs can be saved.
+    pause_revisions: Vec<u64>,
     definitions: Vec<Action>,
     requests: BTreeMap<String, (ActionRequest, Value)>,
     active: Option<String>,
@@ -674,6 +677,8 @@ impl Execution {
             target: None,
             epoch,
             revision: 0,
+            integrated_steps: 0,
+            pause_revisions: vec![],
             definitions: vec![],
             requests: BTreeMap::new(),
             active: None,
@@ -1100,6 +1105,8 @@ impl Execution {
                 target: session.target.clone(),
                 epoch: session.epoch.clone(),
                 revision: session.revision,
+                integrated_steps: session.integrated_steps,
+                pause_revisions: session.pause_revisions.clone(),
                 definitions: session.definitions.clone(),
                 requests: BTreeMap::new(),
                 active: None,
@@ -1516,7 +1523,15 @@ impl Execution {
     pub fn pause(&mut self) {
         if self.status == "running" {
             self.status = "paused".into();
-            self.remainder = 0.0;
+            if let Some(session) = &mut self.interactive {
+                // Bound history even for an unsaved run. The cursor's revision
+                // check prevents capture if the history no longer fits.
+                if session.pause_revisions.len() < live::MAX_TICKS as usize {
+                    session.pause_revisions.push(session.revision);
+                }
+            } else {
+                self.remainder = 0.0;
+            }
             self.bump_revision();
         }
     }
@@ -1826,7 +1841,7 @@ impl Execution {
             let result = self.consume(fraction);
             if result.is_ok() {
                 if let Some(s) = &mut self.interactive {
-                    let tick = s.revision - s.requests.len() as u64;
+                    let tick = s.integrated_steps;
                     let boundary =
                         (self.status == "waiting_for_action").then_some(self.error.is_none());
                     if let Some(batch) = &mut s.batch {
@@ -2491,8 +2506,9 @@ impl Execution {
         if let Some(transfer) = self.interactive.as_mut().and_then(|s| s.transfer.as_mut()) {
             transfer.sample(&self.feedback);
         }
-        // A validated physics step changes observable state.
+        // Only a validated sample advances the physical clock.
         if let Some(session) = self.interactive.as_mut() {
+            session.integrated_steps += 1;
             session.revision = session.revision.saturating_add(1);
         }
         Ok(previous)
@@ -2674,8 +2690,8 @@ impl Execution {
             }
             if let Some(program) = &session.program {
                 report["program"] = program.snapshot();
-                report["tick"] = json!(session.revision - session.requests.len() as u64);
             }
+            report["tick"] = json!(session.integrated_steps);
             report["epoch"] = json!(session.epoch);
             report["runtime_revision"] = json!(session.revision);
             report["requests"] = json!(requests

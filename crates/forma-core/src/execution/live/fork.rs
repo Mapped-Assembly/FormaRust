@@ -30,9 +30,16 @@ impl Fork {
     // point. Subsequent measurements and re-keying a pending move do not change it.
     fn identity(&self, world: &str, cursor: &Cursor) -> Result<String, Error> {
         let moves = &cursor.moves;
+        let pauses = &cursor.pause_revisions[..cursor
+            .pause_revisions
+            .partition_point(|&r| r < self.fork_revision)];
+        if pauses.last().is_some_and(|&r| r + 1 == self.fork_revision) {
+            return Err(fail("Fork splits a pause and resume"));
+        }
         let count = self
             .fork_revision
             .checked_sub(self.fork_tick)
+            .and_then(|n| n.checked_sub(2 * pauses.len() as u64))
             .and_then(|n| usize::try_from(n).ok())
             .filter(|&n| n <= moves.len())
             .ok_or_else(|| fail("Invalid fork revision"))?;
@@ -72,7 +79,13 @@ impl Fork {
             commands,
         ))
         .map_err(|_| fail("Invalid fork inputs"))?;
-        Ok(format!("fork-{:x}", Sha256::digest(data)))
+        // Keep the original digest for histories without clock controls.
+        let mut digest = Sha256::new();
+        digest.update(data);
+        for revision in pauses {
+            digest.update(revision.to_le_bytes());
+        }
+        Ok(format!("fork-{:x}", digest.finalize()))
     }
 }
 
@@ -213,6 +226,35 @@ mod tests {
         }))
         .unwrap();
         (files, cursor)
+    }
+
+    #[test]
+    fn legacy_and_paused_histories_require_exact_clock_evidence() {
+        let (_, mut cursor) = initial();
+        cursor.check().unwrap();
+        assert!(serde_json::to_value(&cursor)
+            .unwrap()
+            .get("pause_revisions")
+            .is_none());
+        cursor.revision = 5;
+        assert!(cursor.check().is_err());
+        cursor.pause_revisions = vec![1, 3];
+        cursor.check().unwrap();
+        for bad in [
+            vec![1, 1],
+            vec![1, 2],
+            vec![1, 4],
+            vec![3, 1],
+            vec![u64::MAX, 1],
+        ] {
+            cursor.pause_revisions = bad;
+            assert!(cursor.check().is_err());
+        }
+        cursor.pause_revisions = vec![1, 3];
+        cursor.integration[0] = cursor.timestep;
+        assert!(cursor.check().is_err());
+        cursor.tick = 1;
+        assert!(cursor.check().is_err());
     }
 
     #[test]

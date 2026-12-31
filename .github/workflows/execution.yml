@@ -359,6 +359,7 @@ jobs:
           LD_LIBRARY_PATH: /tmp/forma-mujoco
         run: |
           node scripts/test-execution.mjs
+          node scripts/test-live-clock.mjs
           node scripts/test-grasp-integration-state.mjs
           node scripts/test-grasp-package.mjs
           python scripts/prepare-trajectory-validation.py /tmp/trajectory --sparse-checkout

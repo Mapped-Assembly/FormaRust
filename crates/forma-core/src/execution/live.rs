@@ -47,6 +47,8 @@ pub struct Cursor {
     lineage: Vec<Fork>,
     tick: u64,
     revision: u64,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pause_revisions: Vec<u64>,
     timestep: f64,
     remainder: f64,
     elapsed: f64,
@@ -393,7 +395,14 @@ impl Cursor {
             || self.spec != 32767
             || self.moves.len() > 256
             || self.tick > MAX_TICKS
-            || self.revision != self.tick + self.moves.len() as u64
+            || self.pause_revisions.len() > MAX_TICKS as usize
+            || self.revision
+                != self.tick + self.moves.len() as u64 + 2 * self.pause_revisions.len() as u64
+            || self
+                .pause_revisions
+                .iter()
+                .any(|&r| r >= self.revision.saturating_sub(1))
+            || self.pause_revisions.windows(2).any(|w| w[1] < w[0] + 2)
             || self.remainder < 0.
             || self.remainder >= self.timestep
             || self.integration.is_empty()
@@ -596,6 +605,7 @@ impl Execution {
             target,
             tick,
             revision: session.revision,
+            pause_revisions: session.pause_revisions.clone(),
             timestep: self.timestep,
             remainder: if self.is_running() {
                 self.remainder
@@ -635,11 +645,11 @@ impl Execution {
             return Err(fail("Checkpoint requires a fresh matching workcell"));
         }
         cursor.check_tail(self)?;
-        let tick = if let Some(expected) = &cursor.program {
+        if let Some(expected) = &cursor.program {
             // Reissue only the pinned instructions, never archived commands,
             // and rebuild the entire observation window even mid-grasp.
             self.start_program()?;
-            self.advance_live(cursor.tick, engine)?;
+            self.replay_active(cursor, engine, Self::tick)?;
             let s = self.interactive.as_ref().unwrap();
             if s.program.as_ref().unwrap().snapshot() != *expected
                 || Self::recorded_moves(s)? != cursor.moves
@@ -647,11 +657,10 @@ impl Execution {
             {
                 return Err(fail("Program evidence or commands differ from replay"));
             }
-            self.live_tick()?
         } else {
-            self.replay_moves(cursor, engine)?
-        };
-        if tick != cursor.tick
+            self.replay_moves(cursor, engine)?;
+        }
+        if self.live_tick()? != cursor.tick
             || self.runtime_revision() != Some(cursor.revision)
             || self.controls != cursor.controls
             || self.elapsed != cursor.elapsed
@@ -721,20 +730,39 @@ impl Execution {
         Ok(())
     }
 
-    fn replay_moves(&mut self, cursor: &Cursor, engine: &mut impl Physics) -> Result<u64, Error> {
-        let mut tick = 0;
+    // Re-apply clock controls only at a running boundary, including immediately
+    // after dispatch and after the last saved step. They never call the engine.
+    fn replay_active<P: Physics>(
+        &mut self,
+        cursor: &Cursor,
+        engine: &mut P,
+        step: fn(&mut Self, &mut P) -> Result<(), Error>,
+    ) -> Result<(), Error> {
+        while self.is_running() {
+            let session = self.interactive.as_ref().unwrap();
+            if cursor.pause_revisions.get(session.pause_revisions.len()) == Some(&session.revision)
+            {
+                self.pause();
+                self.start()?;
+            } else if session.integrated_steps < cursor.tick {
+                step(self, engine)?;
+            } else {
+                break;
+            }
+        }
+        Ok(())
+    }
+
+    fn replay_moves(&mut self, cursor: &Cursor, engine: &mut impl Physics) -> Result<(), Error> {
         let cartesian = cursor.profile == CARTESIAN;
         for (index, m) in cursor.moves.iter().enumerate() {
             if cartesian {
-                let start = m
-                    .request
-                    .expected_revision
-                    .checked_sub(index as u64)
-                    .filter(|t| *t <= cursor.tick)
-                    .ok_or_else(|| fail("Invalid idle interval"))?;
-                while tick < start {
+                // Only idle samples may bridge a gap before the next request.
+                while self.runtime_revision().unwrap() < m.request.expected_revision {
+                    if self.live_tick()? >= cursor.tick {
+                        return Err(fail("Invalid idle interval"));
+                    }
                     self.wait(self.timestep, engine)?;
-                    tick += 1;
                 }
             }
             let session = self.interactive.as_ref().unwrap();
@@ -755,10 +783,7 @@ impl Execution {
                 self.dispatch_bound(m.request.clone(), Some(&binding))?;
                 self.interactive.as_mut().unwrap().agents.active = None;
             }
-            while tick < cursor.tick && self.is_running() {
-                self.integrate_tick(engine)?;
-                tick += 1;
-            }
+            self.replay_active(cursor, engine, Self::integrate_tick)?;
             let session = self.interactive.as_ref().unwrap();
             let receipt = &session.requests[&m.request.request_id].1;
             if receipt["status"] != m.status
@@ -772,24 +797,19 @@ impl Execution {
             if self.is_running() || self.held_grasp.is_some() {
                 return Err(fail("Expected idle Cartesian checkpoint"));
             }
-            while tick < cursor.tick {
+            while self.live_tick()? < cursor.tick {
                 self.wait(self.timestep, engine)?;
-                tick += 1;
             }
         }
-        Ok(tick)
+        Ok(())
     }
 
-    /// Count only integrated steps. Each accepted request also consumes a revision.
+    /// Count accepted physics samples independently of control and command revisions.
     pub fn live_tick(&self) -> Result<u64, Error> {
-        let session = self
-            .interactive
+        self.interactive
             .as_ref()
-            .ok_or_else(|| fail("Expected interactive workcell"))?;
-        session
-            .revision
-            .checked_sub(session.requests.len() as u64)
-            .ok_or_else(|| fail("Invalid live tick"))
+            .map(|s| s.integrated_steps)
+            .ok_or_else(|| fail("Expected interactive workcell"))
     }
 
     /// Inventory revisions are independent of motion requests. The solver clock

@@ -106,6 +106,8 @@ fn rejected_contact_sample_is_diagnostic_only_and_fault_is_terminal() {
 fn assert_terminal(runtime: &mut Execution, engine: &mut OneSample) {
     let snapshot = runtime.snapshot();
     assert_eq!(snapshot["status"], "faulted");
+    assert_eq!(runtime.live_tick().unwrap(), 0);
+    assert_eq!(snapshot["tick"], 0);
     assert_eq!(snapshot["feedback_valid"], false);
     assert!(runtime.observation_feedback().is_err());
     assert!(runtime.start().is_err());
@@ -164,6 +166,7 @@ fn live_action_timeout_retains_valid_feedback_and_allows_recovery() {
         .wait(0.01, &mut OneSample(feedback(1.01, 0.0), 0))
         .unwrap();
     assert_eq!(runtime.observation_feedback().unwrap().time_s, 1.01);
+    assert_eq!(runtime.live_tick().unwrap(), 101);
 }
 
 #[test]
