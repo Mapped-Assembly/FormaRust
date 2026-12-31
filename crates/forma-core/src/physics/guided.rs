@@ -1,5 +1,7 @@
 //! Shared checks for constrained, axis-aligned contact fixtures.
-use super::{axis_aligned, Error, Value};
+use super::{axis_aligned, number, owned_joints, Binding, Error, Value};
+
+use std::collections::BTreeSet;
 
 pub(super) fn vector(m: &Value, field: &str, index: usize, expected: [f64; 3]) -> bool {
     expected
@@ -41,4 +43,146 @@ pub(super) fn masks(m: &Value, count: usize, invalid: fn() -> Error) -> Result<V
         mask.affinity |= affinity;
     }
     Ok(masks)
+}
+
+pub(super) type Axis = [f64; 3];
+pub(super) const X: Axis = [1., 0., 0.];
+pub(super) const Y: Axis = [0., 1., 0.];
+pub(super) const Z: Axis = [0., 0., 1.];
+pub(super) const DOWN: Axis = [0., 0., -1.];
+
+pub(super) struct Bank<'a> {
+    m: &'a Value,
+    names: &'a [Value],
+    bindings: &'a [Binding],
+    pub(super) masks: Vec<Mask>,
+    claimed: BTreeSet<usize>,
+    invalid: fn() -> Error,
+}
+
+impl<'a> Bank<'a> {
+    pub(super) fn new(
+        m: &'a Value,
+        bindings: &'a [Binding],
+        invalid: fn() -> Error,
+    ) -> Result<Self, Error> {
+        let names = m["body_names"].as_array().ok_or_else(invalid)?;
+        if ["neq", "ntendon", "nmocap", "npair", "nexclude"]
+            .iter()
+            .any(|&k| m[k] != 0)
+            || !vector(m, "gravity", 0, [0., 0., -9.81])
+        {
+            return Err(invalid());
+        }
+        Ok(Self {
+            m,
+            names,
+            bindings,
+            masks: masks(m, names.len(), invalid)?,
+            claimed: BTreeSet::new(),
+            invalid,
+        })
+    }
+
+    pub(super) fn base(&self, reference: &Value) -> Result<usize, Error> {
+        let id = number(self.m, "body_parentid", self.body(reference)?)? as usize;
+        if id >= self.names.len()
+            || self.m["body_parentid"][id] != 0
+            || !axis_aligned(self.m, "body_quat", id)?
+        {
+            return Err((self.invalid)());
+        }
+        Ok(id)
+    }
+
+    pub(super) fn complete(&self) -> bool {
+        self.masks.iter().enumerate().all(|(i, &mask)| {
+            self.claimed.contains(&i)
+                || (mask == Mask::default() && owned_joints(self.m, i).next().is_none())
+        })
+    }
+
+    pub(super) fn body(&self, name: &Value) -> Result<usize, Error> {
+        self.names
+            .iter()
+            .position(|n| n == name)
+            .filter(|i| *i > 0)
+            .ok_or_else(self.invalid)
+    }
+
+    pub(super) fn targets(&self, id: usize) -> BTreeSet<usize> {
+        self.masks
+            .iter()
+            .enumerate()
+            .filter_map(|(i, &mask)| (i != id && self.masks[id].interacts(mask)).then_some(i))
+            .collect()
+    }
+
+    pub(super) fn claim(
+        &mut self,
+        id: usize,
+        parent: usize,
+        axes: &[Axis],
+        servo: Option<usize>,
+    ) -> Result<(), Error> {
+        let m = self.m;
+        let joints = owned_joints(m, id).collect::<Vec<_>>();
+        if id >= self.names.len()
+            || !self.claimed.insert(id)
+            || m["body_parentid"][id] != parent
+            || !axis_aligned(m, "body_quat", id)?
+            || joints.len() != axes.len()
+            || (servo.is_none() && m["body_gravcomp"][id] != 0.)
+        {
+            return Err((self.invalid)());
+        }
+        for (j, &axis) in joints.into_iter().zip(axes) {
+            let q = number(m, "jnt_qposadr", j)? as usize;
+            let d = number(m, "jnt_dofadr", j)? as usize;
+            let passive = servo.is_none();
+            let piston = passive && axis == DOWN;
+            let spring = number(m, "jnt_stiffness", j)?;
+            let rest = number(m, "qpos_spring", q)?;
+            if m["jnt_type"][j] != 2
+                || !vector(m, "jnt_axis", j, axis)
+                || !vector(m, "jnt_pos", j, [0.; 3])
+                || m["qpos0"][q] != 0.
+                || m["jnt_stiffnesspoly"][2 * j] != 0.
+                || m["jnt_stiffnesspoly"][2 * j + 1] != 0.
+                || m["dof_frictionloss"][d] != 0.
+                || servo.is_some_and(|i| i != j)
+                || (passive && self.bindings.iter().any(|b| b.j == j))
+                || if piston {
+                    spring <= 0.
+                        || rest >= 0.
+                        || m["jnt_limited"][j] != 1
+                        || m["jnt_range"][2 * j] != 0.
+                } else {
+                    spring != 0. || rest != 0. || (passive && m["jnt_limited"][j] != 0)
+                }
+            {
+                return Err((self.invalid)());
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn tool(&mut self, axis: &Value, parent: usize, dir: Axis) -> Result<usize, Error> {
+        let b = self
+            .bindings
+            .iter()
+            .find(|b| *axis == b.id)
+            .ok_or_else(self.invalid)?;
+        let id = number(self.m, "jnt_bodyid", b.j)? as usize;
+        if b.velocity
+            || b.neutral != 0.
+            || self.m["actuator_forcelimited"][b.a] != 1
+            || number(self.m, "actuator_forcerange", 2 * b.a)? >= 0.
+            || number(self.m, "actuator_forcerange", 2 * b.a + 1)? <= 0.
+        {
+            return Err((self.invalid)());
+        }
+        self.claim(id, parent, &[dir], Some(b.j))?;
+        Ok(id)
+    }
 }

@@ -1,4 +1,4 @@
-//! Revisioned virtual inventory. Persist only the opening and accepted commands.
+//! Revisioned inventory. Persist only the opening and accepted commands.
 //! Each call replays a bounded journal into a private candidate. Hosts serialize
 //! read/modify/publish and acknowledge only after durable publication.
 use super::{failure, Action, Event, Ledger, Opening};
@@ -108,6 +108,24 @@ struct Hold {
     tool: Option<String>,
 }
 
+// This flag is derived from the calling execution path, never a journal
+// field. Only a pinned solver sequence may reserve a load at a receiving
+// dock, and the normal store rule still applies before dispatch.
+#[derive(Clone, Copy, PartialEq)]
+enum Origin {
+    Virtual,
+    Simulated,
+}
+
+impl Origin {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Virtual => "virtual",
+            Self::Simulated => "simulated",
+        }
+    }
+}
+
 struct Inventory {
     ledger: Ledger,
     holds: BTreeMap<String, Hold>,
@@ -193,7 +211,13 @@ impl Inventory {
         Ok(hold)
     }
 
-    fn execute(&mut self, m: &Manifest, c: &Command, previous: &[Command]) -> Result<(), Error> {
+    fn execute(
+        &mut self,
+        m: &Manifest,
+        c: &Command,
+        previous: &[Command],
+        origin: Origin,
+    ) -> Result<(), Error> {
         identifier(&c.operation, "operation")?;
         if self.index.contains_key(&c.operation) {
             return Err(failure("CONFLICT", "operation"));
@@ -246,7 +270,7 @@ impl Inventory {
                         id: lot.clone(),
                         to: m.account.clone(),
                         carrier: c.owner.clone(),
-                        evidence: format!("virtual/{}", c.operation),
+                        evidence: format!("{}/{}", origin.label(), c.operation),
                     },
                 )?;
             }
@@ -289,7 +313,9 @@ impl Inventory {
             }
             Effect::Reserve { lot, amount, tool } => {
                 let stock = self.stock(lot)?;
-                if !matches!(self.ledger.active().get(lot),Some(Location::At(at)) if at==&m.account)
+                let dock = m.warehouse.as_ref().map(|w| &w.dock);
+                if !matches!(self.ledger.active().get(lot),Some(Location::At(at))
+                    if at == &m.account || (origin == Origin::Simulated && Some(at) == dock))
                 {
                     return Err(failure("NOT_STORED", "lot"));
                 }
@@ -374,7 +400,7 @@ impl Inventory {
         }
         self.index.insert(c.operation.clone(), self.receipts.len());
         self.receipts
-            .push(json!({"revision":c.expected_revision+1,"command":c,"mode":"virtual"}));
+            .push(json!({"revision":c.expected_revision+1,"command":c,"mode":origin.label()}));
         Ok(())
     }
 
@@ -399,7 +425,12 @@ fn decode<T: serde::de::DeserializeOwned>(raw: &str) -> Result<T, Error> {
     serde_json::from_str(raw).map_err(|e| Error::new("SCHEMA", "$", &e.to_string()))
 }
 
-fn transact(saved: &str, input: &str, live_tick: Option<u64>) -> Result<Value, Error> {
+fn transact(
+    saved: &str,
+    input: &str,
+    live_tick: Option<u64>,
+    origin: Origin,
+) -> Result<Value, Error> {
     let request: Request = decode(input)?;
     let preview = matches!(request, Request::Preview(_));
     let (mut journal, command, mut publish) = match request {
@@ -423,7 +454,7 @@ fn transact(saved: &str, input: &str, live_tick: Option<u64>) -> Result<Value, E
     let m = &journal.opening;
     let mut inv = Inventory::new(m)?;
     for (i, c) in journal.commands.iter().enumerate() {
-        inv.execute(m, c, &journal.commands[..i])?;
+        inv.execute(m, c, &journal.commands[..i], origin)?;
     }
     let mut receipt = Value::Null;
     if let Some(c) = command {
@@ -436,7 +467,7 @@ fn transact(saved: &str, input: &str, live_tick: Option<u64>) -> Result<Value, E
             if live_tick.is_some_and(|tick| tick != c.tick) {
                 return Err(failure("TIME", "tick"));
             }
-            inv.execute(m, &c, &journal.commands)?;
+            inv.execute(m, &c, &journal.commands, origin)?;
             receipt = inv.receipts.last().unwrap().clone();
             journal.commands.push(c);
             publish = !preview;
@@ -452,7 +483,8 @@ fn transact(saved: &str, input: &str, live_tick: Option<u64>) -> Result<Value, E
 /// Apply one JSON request. Only replies with a checkpoint require a host write.
 /// The empty string denotes absent storage, never an existing empty file.
 pub fn run(saved: &str, input: &str) -> Value {
-    transact(saved, input, None).unwrap_or_else(|error| json!({"ok":false,"error":error}))
+    transact(saved, input, None, Origin::Virtual)
+        .unwrap_or_else(|error| json!({"ok":false,"error":error}))
 }
 
 /// Mutable only through the owning simulation. Receipts contain the complete
@@ -479,7 +511,22 @@ impl Live {
     }
 
     pub(crate) fn request(&mut self, input: &str, tick: u64) -> Result<Value, Error> {
-        let mut reply = transact(&self.saved, input, Some(tick))?;
+        self.apply(input, tick, Origin::Virtual)
+    }
+
+    /// Only used by the routing observer. Its private journal is re-derived
+    /// from measured contacts on reopen, never restored from caller commands.
+    pub(crate) fn measured(&mut self, command: Value, tick: u64) -> Result<(), Error> {
+        self.apply(
+            &json!({"apply":command}).to_string(),
+            tick,
+            Origin::Simulated,
+        )?;
+        Ok(())
+    }
+
+    fn apply(&mut self, input: &str, tick: u64, origin: Origin) -> Result<Value, Error> {
+        let mut reply = transact(&self.saved, input, Some(tick), origin)?;
         if let Some(Value::String(next)) = reply.as_object_mut().unwrap().remove("checkpoint") {
             self.saved = next;
             self.state = reply["state"].clone();
@@ -502,7 +549,7 @@ impl Live {
             journal.commands.push(command);
         }
         let saved = serde_json::to_string(&journal).unwrap();
-        let rebuilt = transact(&saved, r#""inspect""#, None)?;
+        let rebuilt = transact(&saved, r#""inspect""#, None, Origin::Virtual)?;
         if rebuilt["state"] != *state {
             return Err(failure("REPLAY", "inventory"));
         }

@@ -1,0 +1,119 @@
+{
+  "frame": {
+    "model_frame": "model",
+    "rotation": [
+      [
+        1,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        1
+      ],
+      [
+        0,
+        -1,
+        0
+      ]
+    ],
+    "scene_frame": "scene",
+    "translation_m": [
+      0,
+      0,
+      0
+    ]
+  },
+  "identity": {
+    "configuration_sha256": "413ac585bffb6e37cb662d83b774722795c151abcf45ed0a0e3cef91ac388b8a",
+    "epoch": "boot-warehouse-0",
+    "runtime_revision": 0,
+    "scene_revision": 4
+  },
+  "scene": {
+    "assets": [
+      {
+        "dimensions_xyz_m": [
+          0.424,
+          0.3865,
+          0.236
+        ],
+        "filesystem_version": 1,
+        "id": "warehouse-floor",
+        "manifest_path": "assets/warehouse-floor/v1/manifest.json",
+        "source_digest": "228e004e5c61edc4bc85832d31f2283230c3040d0b359c924c9af82c2e9011d5"
+      }
+    ],
+    "coordinates": {
+      "handedness": "right",
+      "units": "m",
+      "up_axis": "Y"
+    },
+    "dependencies": [
+      {
+        "entity_id": "warehouse",
+        "id": "guard-warehouse",
+        "instance_id": "warehouse",
+        "kind": "runtime",
+        "runtime_owner": {
+          "epoch": "boot-warehouse-0",
+          "machine_id": "warehouse"
+        }
+      }
+    ],
+    "id": "outbound-warehouse",
+    "instances": [
+      {
+        "asset_id": "warehouse-floor",
+        "asset_version": 1,
+        "id": "warehouse",
+        "name": "Outbound warehouse",
+        "transform": {
+          "rotation_xyz_deg": [
+            0,
+            0,
+            0
+          ],
+          "translation_m": [
+            0,
+            0,
+            0
+          ]
+        },
+        "visible": true
+      }
+    ],
+    "regions": [],
+    "revision": 4,
+    "room_width_depth_height_m": [
+      26,
+      8,
+      5
+    ],
+    "schema_version": "0.3.0"
+  },
+  "scope": {
+    "agent_instances": [
+      "warehouse"
+    ],
+    "axes": [
+      "axis-shuttle",
+      "axis-reach",
+      "axis-fork",
+      "axis-feed-express",
+      "axis-feed-north",
+      "axis-feed-west",
+      "axis-gate"
+    ],
+    "bodies": {
+      "warehouse": "mount"
+    },
+    "control": {
+      "instance_id": "warehouse",
+      "run_id": "boot-warehouse-0-run",
+      "world_id": "workshop"
+    },
+    "geoms": []
+  }
+}

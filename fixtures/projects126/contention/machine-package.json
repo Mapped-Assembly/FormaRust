@@ -1,0 +1,154 @@
+{
+  "actions": [
+    {
+      "action_id": "run-contention",
+      "completion": {
+        "conditions": [],
+        "dwell_s": 0.1,
+        "positions": true,
+        "source": "simulated",
+        "timeout_s": 0.85,
+        "tolerance": 0.085
+      },
+      "handler": "move",
+      "parameter_axes": {
+        "axis-clamp": "axis-clamp",
+        "axis-gate": "axis-gate",
+        "axis-east-plate": "axis-east-plate",
+        "axis-west-plate": "axis-west-plate",
+        "axis-east-washer": "axis-east-washer",
+        "axis-west-washer": "axis-west-washer",
+        "axis-east-ring": "axis-east-ring",
+        "axis-west-ring": "axis-west-ring"
+      },
+      "parameters": {
+        "axis-clamp": {
+          "minimum": 0,
+          "maximum": 5
+        },
+        "axis-gate": {
+          "minimum": 0,
+          "maximum": 13
+        },
+        "axis-east-plate": {
+          "minimum": 0,
+          "maximum": 41
+        },
+        "axis-west-plate": {
+          "minimum": 0,
+          "maximum": 41
+        },
+        "axis-east-washer": {
+          "minimum": 0,
+          "maximum": 41
+        },
+        "axis-west-washer": {
+          "minimum": 0,
+          "maximum": 41
+        },
+        "axis-east-ring": {
+          "minimum": 0,
+          "maximum": 41
+        },
+        "axis-west-ring": {
+          "minimum": 0,
+          "maximum": 41
+        }
+      },
+      "rates": {
+        "axis-clamp": 50,
+        "axis-gate": 84,
+        "axis-east-plate": 100,
+        "axis-west-plate": 100,
+        "axis-east-washer": 100,
+        "axis-west-washer": 100,
+        "axis-east-ring": 100,
+        "axis-west-ring": 100
+      },
+      "targets": {},
+      "tool_parameters": []
+    }
+  ],
+  "adapter": {
+    "configuration_sha256": "70db03bf26a5910fed0dc11f7e82b55d53e34af1f743114d4fad84752434c067"
+  },
+  "definition": {
+    "machine_id": "clamp-bank",
+    "axes": [
+      {
+        "axis_id": "axis-clamp",
+        "label": "Close fixture",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 5,
+        "neutral": 0,
+        "max_rate": 50
+      },
+      {
+        "axis_id": "axis-gate",
+        "label": "Open stop",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 13,
+        "neutral": 0,
+        "max_rate": 84
+      },
+      {
+        "axis_id": "axis-east-plate",
+        "label": "East plate",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 41,
+        "neutral": 0,
+        "max_rate": 100
+      },
+      {
+        "axis_id": "axis-west-plate",
+        "label": "West plate",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 41,
+        "neutral": 0,
+        "max_rate": 100
+      },
+      {
+        "axis_id": "axis-east-washer",
+        "label": "East washer",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 41,
+        "neutral": 0,
+        "max_rate": 100
+      },
+      {
+        "axis_id": "axis-west-washer",
+        "label": "West washer",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 41,
+        "neutral": 0,
+        "max_rate": 100
+      },
+      {
+        "axis_id": "axis-east-ring",
+        "label": "East ring",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 41,
+        "neutral": 0,
+        "max_rate": 100
+      },
+      {
+        "axis_id": "axis-west-ring",
+        "label": "West ring",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 41,
+        "neutral": 0,
+        "max_rate": 100
+      }
+    ]
+  },
+  "format": "forma.machine-package",
+  "version": 1
+}

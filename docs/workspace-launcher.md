@@ -135,7 +135,7 @@ archive and binary hashes, version pins, STEP hashes and motion samples.
 The #184 plate test compares both pocket depths against the analytic spring
 solution, rejects a substituted STEP and repeats the original run after rollback.
 
-With `--html-output dist/html`, the [standalone acceptance workflow](../.github/workflows/release-wheel.yml) verifies both runtime kits and the installed project files. Windows runs and exports the default locator, moisture, mill, microquad and lab projects. Linux also checks adverse conditions including mill jams, assembly failures and lab faults and compares native saves with both offline browser hosts.
+With `--html-output dist/html`, the [standalone acceptance workflow](../.github/workflows/release-wheel.yml) verifies both runtime kits and the installed project files. Windows runs and exports the default locator, moisture, mill, microquad, lab, warehouse and contention projects. Linux also checks adverse conditions including blocked transfers and competing claims, and compares native saves with both offline browser hosts.
 
 ## Run a project directly
 
@@ -151,6 +151,8 @@ forma-demo/bin/forma-service live project forma-demo/fixtures/projects126/moistu
 forma-demo/bin/forma-service live project forma-demo/fixtures/projects126/mill mill-result --html forma-demo/runtime/live-kit
 forma-demo/bin/forma-service live project forma-demo/fixtures/projects126/microquad microquad-result --html forma-demo/runtime/live-kit
 forma-demo/bin/forma-service live project forma-demo/fixtures/projects126/lab lab-result --html forma-demo/runtime/live-kit
+forma-demo/bin/forma-service live project forma-demo/fixtures/projects126/warehouse warehouse-result --html forma-demo/runtime/live-kit
+forma-demo/bin/forma-service live project forma-demo/fixtures/projects126/contention contention-result --html forma-demo/runtime/live-kit
 ```
 
 Inspect `result.json` for the outcome. Omit `--html` and its kit path to run headlessly. To compare an offline run, open the output directory's `world.html`, choose **Resume**, then save the result and compare it with `final.forma.zip`. Only the single-carton `yard` example needs **Confirm transfer** after motion stops.
@@ -162,5 +164,7 @@ In `mill`, inspect `inventory.process.trace` for measurements and any retry, the
 In `microquad`, inspect `inventory.assembly.trace` for each insertion, release and proof step. Check `measurements` for lift and load, then `lineage` for the 18 inputs. A blocked assembly retains its reservations. The test covers mechanical retention in a guided cell. It does not simulate electronics or flight.
 
 In `lab`, follow each bottle from intake to its bench in `inventory.assay.trace`. Piston strokes determine the mass dispensed. In `inventory.assay.benches`, check the calibration, control and triplicate measurements against the stock, cell and waste balances. A failed control or short fill can consume stock even if the bench later recovers. The model uses synthetic optical readings and assumes ideal mixing.
+
+For `warehouse` and `contention`, inspect `inventory.routing.trace` for measured motion and contact. Match each handoff to its entry in `inventory.routing.stock`. The warehouse delivers three lots of eight housings through a shared fork. The contention project separates 1,000 mg of pre-segmented steel into 600, 250 and 150 mg portions. A failed transfer keeps its reservation. A blocked clearance attempt cannot earn a dispatch or consume the held material.
 
 In `locator`, MuJoCo runs a fixed gantry program and measures whether the assembled fixture holds a spacer in alignment under load. In `moisture`, EcoIR computes seven daily water balances for each pair of uncovered and covered beds. Check each scenario separately against the 20 L gain threshold. The weather and cover properties are synthetic. Both projects support live continuation only. The [#124 recording](installed-evidence.md) remains available for reviewing earlier measurements.

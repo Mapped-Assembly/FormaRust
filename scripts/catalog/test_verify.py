@@ -90,6 +90,8 @@ class InventoryTests(unittest.TestCase):
             ("installed-mill", "ledger"),
             ("installed-microquad", "replay"),
             ("installed-lab", "ledger"),
+            ("installed-warehouse", "ledger"),
+            ("installed-contention", "ledger"),
         ):
             row = self.rows[name]
             sources = row[2].split()

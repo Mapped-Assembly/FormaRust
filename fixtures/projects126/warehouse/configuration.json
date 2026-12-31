@@ -1,0 +1,282 @@
+{
+  "artifacts": [
+    {
+      "path": "model.xml",
+      "sha256": "228e004e5c61edc4bc85832d31f2283230c3040d0b359c924c9af82c2e9011d5"
+    }
+  ],
+  "bindings": {
+    "axis-shuttle": {
+      "actuator": "servo-shuttle",
+      "joint": "axis-shuttle",
+      "control": "position"
+    },
+    "axis-reach": {
+      "actuator": "servo-reach",
+      "joint": "axis-reach",
+      "control": "position"
+    },
+    "axis-fork": {
+      "actuator": "servo-fork",
+      "joint": "axis-fork",
+      "control": "position"
+    },
+    "axis-feed-express": {
+      "actuator": "servo-feed-express",
+      "joint": "axis-feed-express",
+      "control": "position"
+    },
+    "axis-feed-north": {
+      "actuator": "servo-feed-north",
+      "joint": "axis-feed-north",
+      "control": "position"
+    },
+    "axis-feed-west": {
+      "actuator": "servo-feed-west",
+      "joint": "axis-feed-west",
+      "control": "position"
+    },
+    "axis-gate": {
+      "actuator": "servo-gate",
+      "joint": "axis-gate",
+      "control": "position"
+    }
+  },
+  "definition": {
+    "machine_id": "pallet-handler",
+    "axes": [
+      {
+        "axis_id": "axis-shuttle",
+        "label": "Index lane",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 265,
+        "neutral": 0,
+        "max_rate": 540
+      },
+      {
+        "axis_id": "axis-reach",
+        "label": "Extend reach",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 300,
+        "neutral": 0,
+        "max_rate": 320
+      },
+      {
+        "axis_id": "axis-fork",
+        "label": "Lift forks",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 23,
+        "neutral": 0,
+        "max_rate": 64
+      },
+      {
+        "axis_id": "axis-feed-express",
+        "label": "Receive express",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 85,
+        "neutral": 0,
+        "max_rate": 260
+      },
+      {
+        "axis_id": "axis-feed-north",
+        "label": "Receive north",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 85,
+        "neutral": 0,
+        "max_rate": 260
+      },
+      {
+        "axis_id": "axis-feed-west",
+        "label": "Receive west",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 85,
+        "neutral": 0,
+        "max_rate": 260
+      },
+      {
+        "axis_id": "axis-gate",
+        "label": "Clear barrier",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 45,
+        "neutral": 0,
+        "max_rate": 170
+      }
+    ]
+  },
+  "format": "forma.mujoco-joints",
+  "instance_controls": {
+    "instances": {
+      "warehouse": {
+        "action": "run-warehouse",
+        "asset_id": "warehouse-floor",
+        "asset_version": 1,
+        "source_digest": "228e004e5c61edc4bc85832d31f2283230c3040d0b359c924c9af82c2e9011d5",
+        "body": "mount",
+        "axis": "axis-shuttle",
+        "primary_link": "shuttle",
+        "additional_axes": {
+          "axis-reach": "reach",
+          "axis-fork": "fork",
+          "axis-feed-express": "feed-express",
+          "axis-feed-north": "feed-north",
+          "axis-feed-west": "feed-west",
+          "axis-gate": "gate"
+        }
+      }
+    },
+    "run_id": "boot-warehouse-0-run",
+    "scene_id": "outbound-warehouse",
+    "scene_revision": 4,
+    "world_id": "workshop"
+  },
+  "interactive_actions": [
+    "run-warehouse"
+  ],
+  "model": "model.xml",
+  "version": 1,
+  "live_routing": {
+    "owner": "warehouse",
+    "dwell_s": 0.04,
+    "tolerance_mm": 1.5,
+    "minimum_n": 0.01,
+    "max_speed_m_s": 0.01,
+    "inventory": {
+      "schema_id": "forma.inventory/1",
+      "account": "bay",
+      "capacity": 1,
+      "initial": [],
+      "machines": [
+        "forklift"
+      ],
+      "tools": [
+        "forklift"
+      ],
+      "warehouse": {
+        "dock": "dock",
+        "receiving_slots": 2,
+        "dispatch_per_tick": 1
+      }
+    },
+    "transport": {
+      "operator": "forklift",
+      "tool": "forklift",
+      "shuttle_axis": "axis-shuttle",
+      "reach_axis": "axis-reach",
+      "fork_axis": "axis-fork",
+      "pick_mm": 150,
+      "place_mm": 295,
+      "lift_mm": 20,
+      "rise_mm": 10,
+      "gate_axis": "axis-gate",
+      "clear_mm": 40,
+      "loads": [
+        {
+          "lot": "express",
+          "quantity": 8,
+          "unit_mass_mg": 3000,
+          "tare_mg": 12000,
+          "material": "housing",
+          "priority": 5,
+          "arrival": 0,
+          "payload": "pallet-express",
+          "feed_axis": "axis-feed-express",
+          "feed_mm": 80,
+          "index_mm": 0,
+          "source": "source-express",
+          "dock": "dock-express",
+          "bay": "bay-express",
+          "delivery": "truck/express",
+          "destination": "order/express",
+          "origin_mm": [
+            -130,
+            -145,
+            24
+          ],
+          "dock_mm": [
+            -130,
+            -70,
+            24
+          ],
+          "bay_mm": [
+            -130,
+            75,
+            24
+          ]
+        },
+        {
+          "lot": "north",
+          "quantity": 8,
+          "unit_mass_mg": 3000,
+          "tare_mg": 12000,
+          "material": "housing",
+          "priority": 1,
+          "arrival": 0,
+          "payload": "pallet-north",
+          "feed_axis": "axis-feed-north",
+          "feed_mm": 80,
+          "index_mm": 130,
+          "source": "source-north",
+          "dock": "dock-north",
+          "bay": "bay-north",
+          "delivery": "truck/north",
+          "destination": "order/north",
+          "origin_mm": [
+            0,
+            -145,
+            24
+          ],
+          "dock_mm": [
+            0,
+            -70,
+            24
+          ],
+          "bay_mm": [
+            0,
+            75,
+            24
+          ]
+        },
+        {
+          "lot": "west",
+          "quantity": 8,
+          "unit_mass_mg": 3000,
+          "tare_mg": 12000,
+          "material": "housing",
+          "priority": 1,
+          "arrival": 2,
+          "payload": "pallet-west",
+          "feed_axis": "axis-feed-west",
+          "feed_mm": 80,
+          "index_mm": 260,
+          "source": "source-west",
+          "dock": "dock-west",
+          "bay": "bay-west",
+          "delivery": "truck/west",
+          "destination": "order/west",
+          "origin_mm": [
+            130,
+            -145,
+            24
+          ],
+          "dock_mm": [
+            130,
+            -70,
+            24
+          ],
+          "bay_mm": [
+            130,
+            75,
+            24
+          ]
+        }
+      ]
+    }
+  }
+}

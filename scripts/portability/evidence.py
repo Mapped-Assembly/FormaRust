@@ -9,6 +9,14 @@ from typing import Any
 Record = dict[str, Any]
 
 
+def body_force(feedback: Record, a: str, b: str) -> float:
+    """Read one contact from a complete report with sparse pairs."""
+    obs = feedback["observations"]
+    assert obs["body_contact_pairs_complete"] == obs["contact_pairs_complete"] == 1
+    pair = json.dumps(sorted([a, b]), separators=(",", ":"))
+    return obs.get(f"body_contact:{pair}", 0)
+
+
 def digest(path: Path) -> str:
     """Hash large distributions without loading the archive into memory."""
     with path.open("rb") as stream:

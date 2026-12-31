@@ -1,0 +1,591 @@
+<mujoco model="Outbound warehouse">
+  <compiler angle="radian" />
+  <option integrator="implicitfast" iterations="50" timestep="0.004" />
+  <default>
+    <geom type="box" condim="1" solref=".008 1" solimp=".995 .998 .001" mass="0" rgba=".20 .28 .34 1" contype="0" conaffinity="0" />
+  </default>
+  <worldbody>
+    <body name="mount">
+      <!-- One carriage traverses all dock lanes. The reach and fork are nested Y and Z slides. -->
+      <body name="shuttle" pos="-0.13 -0.235 0" gravcomp="1">
+        <inertial mass="0.35" pos="0 0 0" diaginertia="0.00014 0.00014 0.00014" />
+        <joint name="axis-shuttle" type="slide" axis="1.0 0 0" damping="0" range="-0.002 0.267" />
+        <body name="reach" pos="0 0.015 0" gravcomp="1">
+          <inertial mass="0.19" pos="0 0 0" diaginertia="7.6e-05 7.6e-05 7.6e-05" />
+          <joint name="axis-reach" type="slide" axis="0 1.0 0" damping="0" range="-0.002 0.302" />
+          <body name="fork" pos="0 0 0.014" gravcomp="1">
+            <inertial mass="0.1" pos="0 0 0" diaginertia="4e-05 4e-05 4e-05" />
+            <joint name="axis-fork" type="slide" axis="0 0 1.0" damping="0" range="-0.002 0.025" />
+            <geom pos="0 0 -0.0025" size="0.0205 0.032 0.0025" rgba="1 .72 .08 1" name="saddle" conaffinity="7" />
+            <geom pos="0 -0.02931 0.003" size="0.0145 0.002 0.003" rgba="1 .72 .08 1" name="pusher" conaffinity="7" />
+            <geom pos="0 0.02931 0.003" size="0.0145 0.002 0.003" rgba="1 .72 .08 1" name="brake" conaffinity="7" />
+            <geom pos="0 0 -0.0195" size="0.003 0.0065 0.0145" rgba=".57 .67 .72 1" />
+            <geom pos="-0.0185 0 -0.0058" size="0.002 0.0295 0.0008" rgba=".06 .12 .16 1" />
+            <geom pos="-0.02125 0 -0.003" size="0.00075 0.0235 0.0015" rgba="1 .59 .035 1" />
+            <geom pos="0 -0.02931 0.0064" size="0.013 0.001 0.0004" rgba=".21 .27 .33 1" />
+            <geom pos="0.0185 0 -0.0058" size="0.002 0.0295 0.0008" rgba=".06 .12 .16 1" />
+            <geom pos="0.02125 0 -0.003" size="0.00075 0.0235 0.0015" rgba="1 .59 .035 1" />
+            <geom pos="0 0.02931 0.0064" size="0.013 0.001 0.0004" rgba=".21 .27 .33 1" />
+          </body>
+          <geom pos="-0.013 0 -0.009" size="0.006 0.0165 0.003" rgba="1 .59 .035 1" />
+          <geom pos="-0.008 0 0" size="0.003 0.008 0.006" rgba=".21 .27 .33 1" />
+          <geom pos="-0.004 0 -0.005" size="0.001 0.007 0.008" rgba=".47 .59 .68 1" />
+          <geom pos="0 -0.012 -0.008" size="0.007 0.0035 0.002" rgba=".06 .12 .16 1" />
+          <geom pos="0.013 0 -0.009" size="0.006 0.0165 0.003" rgba="1 .59 .035 1" />
+          <geom pos="0.008 0 0" size="0.003 0.008 0.006" rgba=".21 .27 .33 1" />
+          <geom pos="0.004 0 -0.005" size="0.001 0.007 0.008" rgba=".47 .59 .68 1" />
+          <geom pos="0 0.012 -0.008" size="0.007 0.0035 0.002" rgba=".06 .12 .16 1" />
+        </body>
+        <geom pos="0 0 -0.023" size="0.0245 0.0075 0.003" rgba=".06 .12 .16 1" />
+        <geom pos="0 0.331 -0.023" size="0.0245 0.0075 0.003" rgba=".06 .12 .16 1" />
+        <geom pos="-0.013 0.166 -0.017" size="0.0045 0.1725 0.003" rgba=".12 .17 .23 1" />
+        <geom pos="-0.013 0.166 -0.013" size="0.003 0.1725 0.001" rgba=".57 .67 .72 1" />
+        <geom pos="-0.0178 0.166 -0.016" size="0.0005 0.1705 0.001" rgba="1 .59 .035 1" />
+        <geom pos="0.013 0.166 -0.017" size="0.0045 0.1725 0.003" rgba=".12 .17 .23 1" />
+        <geom pos="0.013 0.166 -0.013" size="0.003 0.1725 0.001" rgba=".57 .67 .72 1" />
+        <geom pos="0.0178 0.166 -0.016" size="0.0005 0.1705 0.001" rgba="1 .59 .035 1" />
+        <geom pos="0 -0.013 -0.011" size="0.0245 0.006 0.009" rgba="1 .59 .035 1" />
+        <geom pos="0 -0.013 -0.0015" size="0.024 0.0055 0.0005" rgba=".025 .045 .065 1" />
+        <geom pos="-0.014 -0.0195 -0.01" size="0.002 0.0005 0.002" rgba=".41 .90 .77 1" />
+        <geom pos="-0.008 -0.0195 -0.01" size="0.002 0.0005 0.002" rgba=".05 .78 .76 1" />
+        <geom pos="-0.002 -0.0195 -0.01" size="0.002 0.0005 0.002" rgba=".02 .57 .96 1" />
+      </body>
+      <!-- Split staging, receiving and discharge beds for express. Unpowered pallet on Y/Z guides. -->
+      <body name="source-express" pos="-0.13 -0.145 0.024">
+        <geom pos="-0.034 0 -0.0025" size="0.009 0.037 0.0025" rgba=".57 .67 .72 1" name="source-express-left" conaffinity="1" />
+        <geom pos="0.034 0 -0.0025" size="0.009 0.037 0.0025" rgba=".57 .67 .72 1" name="source-express-right" conaffinity="1" />
+      </body>
+      <body name="dock-express" pos="-0.13 -0.07 0.024">
+        <geom pos="-0.034 0 -0.0025" size="0.009 0.037 0.0025" rgba=".57 .67 .72 1" name="dock-express-left" conaffinity="1" />
+        <geom pos="0.034 0 -0.0025" size="0.009 0.037 0.0025" rgba=".57 .67 .72 1" name="dock-express-right" conaffinity="1" />
+      </body>
+      <body name="bay-express" pos="-0.13 0.075 0.024">
+        <geom pos="-0.034 0 -0.0025" size="0.009 0.037 0.0025" rgba=".57 .67 .72 1" name="bay-express-left" conaffinity="1" />
+        <geom pos="0.034 0 -0.0025" size="0.009 0.037 0.0025" rgba=".57 .67 .72 1" name="bay-express-right" conaffinity="1" />
+      </body>
+      <body name="pallet-express" pos="-0.13 -0.145 0.024">
+        <inertial mass="0.036" pos="0 0 .017" diaginertia="1.35e-5 3.0e-5 3.4e-5" />
+        <joint name="route-express" type="slide" axis="0 1.0 0" damping="5.0" />
+        <joint name="level-express" type="slide" axis="0 0 1.0" damping="0.46" />
+        <geom pos="0 0 0.004" size="0.046 0.027 0.004" rgba=".225 .31 .39 1" name="deck-express" contype="1" />
+        <geom pos="0 0.024 0.023" size="0.044 0.001 0.015" rgba=".985 .5 .16 1" name="endguard-express" contype="1" />
+        <geom pos="-0.03225 -0.0125 0.0215" size="0.00975 0.01 0.0135" rgba=".985 .5 .16 1" name="housing-express-1" mass=".003" />
+        <geom pos="-0.03225 -0.0125 0.036" size="0.009 0.009 0.001" rgba=".86 .91 .94 1" />
+        <geom pos="-0.03225 -0.0125 0.0377" size="0.006 0.0007" rgba=".06 .12 .16 1" type="cylinder" />
+        <geom pos="-0.03225 -0.0125 0.0388" size="0.004 0.0004" rgba=".47 .59 .68 1" type="cylinder" />
+        <geom pos="-0.03225 -0.0125 0.0395" size="0.0025 0.0003" rgba=".025 .045 .065 1" type="cylinder" />
+        <geom pos="-0.03225 -0.0228 0.025" size="0.0075 0.0003 0.0035" rgba=".94 .955 .98 1" />
+        <geom pos="-0.03225 -0.0233 0.025" size="0.0055 0.0002 0.0015" rgba="1 .59 .035 1" />
+        <geom pos="-0.01075 -0.0125 0.0215" size="0.00975 0.01 0.0135" rgba=".985 .5 .16 1" name="housing-express-2" mass=".003" />
+        <geom pos="-0.01075 -0.0125 0.036" size="0.009 0.009 0.001" rgba=".86 .91 .94 1" />
+        <geom pos="-0.01075 -0.0125 0.0377" size="0.006 0.0007" rgba=".06 .12 .16 1" type="cylinder" />
+        <geom pos="-0.01075 -0.0125 0.0388" size="0.004 0.0004" rgba=".47 .59 .68 1" type="cylinder" />
+        <geom pos="-0.01075 -0.0125 0.0395" size="0.0025 0.0003" rgba=".025 .045 .065 1" type="cylinder" />
+        <geom pos="-0.01075 -0.0228 0.025" size="0.0075 0.0003 0.0035" rgba=".94 .955 .98 1" />
+        <geom pos="-0.01075 -0.0233 0.025" size="0.0055 0.0002 0.0015" rgba="1 .59 .035 1" />
+        <geom pos="0.01075 -0.0125 0.0215" size="0.00975 0.01 0.0135" rgba=".985 .5 .16 1" name="housing-express-3" mass=".003" />
+        <geom pos="0.01075 -0.0125 0.036" size="0.009 0.009 0.001" rgba=".86 .91 .94 1" />
+        <geom pos="0.01075 -0.0125 0.0377" size="0.006 0.0007" rgba=".06 .12 .16 1" type="cylinder" />
+        <geom pos="0.01075 -0.0125 0.0388" size="0.004 0.0004" rgba=".47 .59 .68 1" type="cylinder" />
+        <geom pos="0.01075 -0.0125 0.0395" size="0.0025 0.0003" rgba=".025 .045 .065 1" type="cylinder" />
+        <geom pos="0.01075 -0.0228 0.025" size="0.0075 0.0003 0.0035" rgba=".94 .955 .98 1" />
+        <geom pos="0.01075 -0.0233 0.025" size="0.0055 0.0002 0.0015" rgba="1 .59 .035 1" />
+        <geom pos="0.03225 -0.0125 0.0215" size="0.00975 0.01 0.0135" rgba=".985 .5 .16 1" name="housing-express-4" mass=".003" />
+        <geom pos="0.03225 -0.0125 0.036" size="0.009 0.009 0.001" rgba=".86 .91 .94 1" />
+        <geom pos="0.03225 -0.0125 0.0377" size="0.006 0.0007" rgba=".06 .12 .16 1" type="cylinder" />
+        <geom pos="0.03225 -0.0125 0.0388" size="0.004 0.0004" rgba=".47 .59 .68 1" type="cylinder" />
+        <geom pos="0.03225 -0.0125 0.0395" size="0.0025 0.0003" rgba=".025 .045 .065 1" type="cylinder" />
+        <geom pos="0.03225 -0.0228 0.025" size="0.0075 0.0003 0.0035" rgba=".94 .955 .98 1" />
+        <geom pos="0.03225 -0.0233 0.025" size="0.0055 0.0002 0.0015" rgba="1 .59 .035 1" />
+        <geom pos="-0.03225 0.0105 0.0215" size="0.00975 0.01 0.0135" rgba=".985 .5 .16 1" name="housing-express-5" mass=".003" />
+        <geom pos="-0.03225 0.0105 0.036" size="0.009 0.009 0.001" rgba=".86 .91 .94 1" />
+        <geom pos="-0.03225 0.0105 0.0377" size="0.006 0.0007" rgba=".06 .12 .16 1" type="cylinder" />
+        <geom pos="-0.03225 0.0105 0.0388" size="0.004 0.0004" rgba=".47 .59 .68 1" type="cylinder" />
+        <geom pos="-0.03225 0.0105 0.0395" size="0.0025 0.0003" rgba=".025 .045 .065 1" type="cylinder" />
+        <geom pos="-0.03225 0.0002 0.025" size="0.0075 0.0003 0.0035" rgba=".94 .955 .98 1" />
+        <geom pos="-0.03225 -0.0003 0.025" size="0.0055 0.0002 0.0015" rgba="1 .59 .035 1" />
+        <geom pos="-0.01075 0.0105 0.0215" size="0.00975 0.01 0.0135" rgba=".985 .5 .16 1" name="housing-express-6" mass=".003" />
+        <geom pos="-0.01075 0.0105 0.036" size="0.009 0.009 0.001" rgba=".86 .91 .94 1" />
+        <geom pos="-0.01075 0.0105 0.0377" size="0.006 0.0007" rgba=".06 .12 .16 1" type="cylinder" />
+        <geom pos="-0.01075 0.0105 0.0388" size="0.004 0.0004" rgba=".47 .59 .68 1" type="cylinder" />
+        <geom pos="-0.01075 0.0105 0.0395" size="0.0025 0.0003" rgba=".025 .045 .065 1" type="cylinder" />
+        <geom pos="-0.01075 0.0002 0.025" size="0.0075 0.0003 0.0035" rgba=".94 .955 .98 1" />
+        <geom pos="-0.01075 -0.0003 0.025" size="0.0055 0.0002 0.0015" rgba="1 .59 .035 1" />
+        <geom pos="0.01075 0.0105 0.0215" size="0.00975 0.01 0.0135" rgba=".985 .5 .16 1" name="housing-express-7" mass=".003" />
+        <geom pos="0.01075 0.0105 0.036" size="0.009 0.009 0.001" rgba=".86 .91 .94 1" />
+        <geom pos="0.01075 0.0105 0.0377" size="0.006 0.0007" rgba=".06 .12 .16 1" type="cylinder" />
+        <geom pos="0.01075 0.0105 0.0388" size="0.004 0.0004" rgba=".47 .59 .68 1" type="cylinder" />
+        <geom pos="0.01075 0.0105 0.0395" size="0.0025 0.0003" rgba=".025 .045 .065 1" type="cylinder" />
+        <geom pos="0.01075 0.0002 0.025" size="0.0075 0.0003 0.0035" rgba=".94 .955 .98 1" />
+        <geom pos="0.01075 -0.0003 0.025" size="0.0055 0.0002 0.0015" rgba="1 .59 .035 1" />
+        <geom pos="0.03225 0.0105 0.0215" size="0.00975 0.01 0.0135" rgba=".985 .5 .16 1" name="housing-express-8" mass=".003" />
+        <geom pos="0.03225 0.0105 0.036" size="0.009 0.009 0.001" rgba=".86 .91 .94 1" />
+        <geom pos="0.03225 0.0105 0.0377" size="0.006 0.0007" rgba=".06 .12 .16 1" type="cylinder" />
+        <geom pos="0.03225 0.0105 0.0388" size="0.004 0.0004" rgba=".47 .59 .68 1" type="cylinder" />
+        <geom pos="0.03225 0.0105 0.0395" size="0.0025 0.0003" rgba=".025 .045 .065 1" type="cylinder" />
+        <geom pos="0.03225 0.0002 0.025" size="0.0075 0.0003 0.0035" rgba=".94 .955 .98 1" />
+        <geom pos="0.03225 -0.0003 0.025" size="0.0055 0.0002 0.0015" rgba="1 .59 .035 1" />
+        <geom pos="-0.0445 0 0.0125" size="0.0015 0.0215 0.0045" rgba="1 .59 .035 1" />
+        <geom pos="-0.0455 0 0.005" size="0.001 0.0225 0.002" rgba=".06 .12 .16 1" />
+        <geom pos="0.0445 0 0.0125" size="0.0015 0.0215 0.0045" rgba="1 .59 .035 1" />
+        <geom pos="0.0455 0 0.005" size="0.001 0.0225 0.002" rgba=".06 .12 .16 1" />
+        <geom pos="0 -0.0248 0.011" size="0.043 0.001 0.003" rgba="1 .59 .035 1" />
+        <geom pos="0 -0.026 0.011" size="0.014 0.0002 0.0025" rgba=".94 .955 .98 1" />
+        <geom pos="-0.01 -0.0263 0.011" size="0.0015 0.0001 0.0015" rgba=".025 .045 .065 1" />
+      </body>
+      <body name="feed-express" pos="-0.13 -0.18012 0.029" gravcomp="1">
+        <inertial mass="0.18" pos="0 0 0" diaginertia="7.2e-05 7.2e-05 7.2e-05" />
+        <joint name="axis-feed-express" type="slide" axis="0 1.0 0" damping="0" range="-0.002 0.087" />
+        <geom pos="0 0 0" size="0.0355 0.003 0.0035" rgba=".985 .5 .16 1" name="pad-express" conaffinity="1" />
+        <geom pos="-0.054 0 0.009" size="0.005 0.007 0.003" rgba="1 .59 .035 1" />
+        <geom pos="-0.045 -0.0025 0.008" size="0.004 0.0045 0.002" rgba=".57 .67 .72 1" />
+        <geom pos="-0.037 -0.0015 0.0035" size="0.0045 0.0025 0.0065" rgba=".06 .12 .16 1" />
+        <geom pos="0.054 0 0.009" size="0.005 0.007 0.003" rgba="1 .59 .035 1" />
+        <geom pos="0.045 -0.0025 0.008" size="0.004 0.0045 0.002" rgba=".57 .67 .72 1" />
+        <geom pos="0.037 -0.0015 0.0035" size="0.0045 0.0025 0.0065" rgba=".06 .12 .16 1" />
+        <geom pos="0 -0.004 0" size="0.029 0.001 0.0025" rgba=".06 .12 .16 1" />
+        <geom pos="0 -0.0055 0" size="0.0145 0.0005 0.0015" rgba=".86 .91 .94 1" />
+      </body>
+      <!-- Split staging, receiving and discharge beds for north. Unpowered pallet on Y/Z guides. -->
+      <body name="source-north" pos="0 -0.145 0.024">
+        <geom pos="-0.034 0 -0.0025" size="0.009 0.037 0.0025" rgba=".57 .67 .72 1" name="source-north-left" conaffinity="2" />
+        <geom pos="0.034 0 -0.0025" size="0.009 0.037 0.0025" rgba=".57 .67 .72 1" name="source-north-right" conaffinity="2" />
+      </body>
+      <body name="dock-north" pos="0 -0.07 0.024">
+        <geom pos="-0.034 0 -0.0025" size="0.009 0.037 0.0025" rgba=".57 .67 .72 1" name="dock-north-left" conaffinity="2" />
+        <geom pos="0.034 0 -0.0025" size="0.009 0.037 0.0025" rgba=".57 .67 .72 1" name="dock-north-right" conaffinity="2" />
+      </body>
+      <body name="bay-north" pos="0 0.075 0.024">
+        <geom pos="-0.034 0 -0.0025" size="0.009 0.037 0.0025" rgba=".57 .67 .72 1" name="bay-north-left" conaffinity="2" />
+        <geom pos="0.034 0 -0.0025" size="0.009 0.037 0.0025" rgba=".57 .67 .72 1" name="bay-north-right" conaffinity="2" />
+      </body>
+      <body name="pallet-north" pos="0 -0.145 0.024">
+        <inertial mass="0.036" pos="0 0 .017" diaginertia="1.35e-5 3.0e-5 3.4e-5" />
+        <joint name="route-north" type="slide" axis="0 1.0 0" damping="5.0" />
+        <joint name="level-north" type="slide" axis="0 0 1.0" damping="0.46" />
+        <geom pos="0 0 0.004" size="0.046 0.027 0.004" rgba=".225 .31 .39 1" name="deck-north" contype="2" />
+        <geom pos="0 0.024 0.023" size="0.044 0.001 0.015" rgba=".02 .57 .96 1" name="endguard-north" contype="2" />
+        <geom pos="-0.03225 -0.0125 0.0215" size="0.00975 0.01 0.0135" rgba=".02 .57 .96 1" name="housing-north-1" mass=".003" />
+        <geom pos="-0.03225 -0.0125 0.036" size="0.009 0.009 0.001" rgba=".86 .91 .94 1" />
+        <geom pos="-0.03225 -0.0125 0.0377" size="0.006 0.0007" rgba=".06 .12 .16 1" type="cylinder" />
+        <geom pos="-0.03225 -0.0125 0.0388" size="0.004 0.0004" rgba=".47 .59 .68 1" type="cylinder" />
+        <geom pos="-0.03225 -0.0125 0.0395" size="0.0025 0.0003" rgba=".025 .045 .065 1" type="cylinder" />
+        <geom pos="-0.03225 -0.0228 0.025" size="0.0075 0.0003 0.0035" rgba=".94 .955 .98 1" />
+        <geom pos="-0.03225 -0.0233 0.025" size="0.0055 0.0002 0.0015" rgba=".03 .40 .91 1" />
+        <geom pos="-0.01075 -0.0125 0.0215" size="0.00975 0.01 0.0135" rgba=".02 .57 .96 1" name="housing-north-2" mass=".003" />
+        <geom pos="-0.01075 -0.0125 0.036" size="0.009 0.009 0.001" rgba=".86 .91 .94 1" />
+        <geom pos="-0.01075 -0.0125 0.0377" size="0.006 0.0007" rgba=".06 .12 .16 1" type="cylinder" />
+        <geom pos="-0.01075 -0.0125 0.0388" size="0.004 0.0004" rgba=".47 .59 .68 1" type="cylinder" />
+        <geom pos="-0.01075 -0.0125 0.0395" size="0.0025 0.0003" rgba=".025 .045 .065 1" type="cylinder" />
+        <geom pos="-0.01075 -0.0228 0.025" size="0.0075 0.0003 0.0035" rgba=".94 .955 .98 1" />
+        <geom pos="-0.01075 -0.0233 0.025" size="0.0055 0.0002 0.0015" rgba=".03 .40 .91 1" />
+        <geom pos="0.01075 -0.0125 0.0215" size="0.00975 0.01 0.0135" rgba=".02 .57 .96 1" name="housing-north-3" mass=".003" />
+        <geom pos="0.01075 -0.0125 0.036" size="0.009 0.009 0.001" rgba=".86 .91 .94 1" />
+        <geom pos="0.01075 -0.0125 0.0377" size="0.006 0.0007" rgba=".06 .12 .16 1" type="cylinder" />
+        <geom pos="0.01075 -0.0125 0.0388" size="0.004 0.0004" rgba=".47 .59 .68 1" type="cylinder" />
+        <geom pos="0.01075 -0.0125 0.0395" size="0.0025 0.0003" rgba=".025 .045 .065 1" type="cylinder" />
+        <geom pos="0.01075 -0.0228 0.025" size="0.0075 0.0003 0.0035" rgba=".94 .955 .98 1" />
+        <geom pos="0.01075 -0.0233 0.025" size="0.0055 0.0002 0.0015" rgba=".03 .40 .91 1" />
+        <geom pos="0.03225 -0.0125 0.0215" size="0.00975 0.01 0.0135" rgba=".02 .57 .96 1" name="housing-north-4" mass=".003" />
+        <geom pos="0.03225 -0.0125 0.036" size="0.009 0.009 0.001" rgba=".86 .91 .94 1" />
+        <geom pos="0.03225 -0.0125 0.0377" size="0.006 0.0007" rgba=".06 .12 .16 1" type="cylinder" />
+        <geom pos="0.03225 -0.0125 0.0388" size="0.004 0.0004" rgba=".47 .59 .68 1" type="cylinder" />
+        <geom pos="0.03225 -0.0125 0.0395" size="0.0025 0.0003" rgba=".025 .045 .065 1" type="cylinder" />
+        <geom pos="0.03225 -0.0228 0.025" size="0.0075 0.0003 0.0035" rgba=".94 .955 .98 1" />
+        <geom pos="0.03225 -0.0233 0.025" size="0.0055 0.0002 0.0015" rgba=".03 .40 .91 1" />
+        <geom pos="-0.03225 0.0105 0.0215" size="0.00975 0.01 0.0135" rgba=".02 .57 .96 1" name="housing-north-5" mass=".003" />
+        <geom pos="-0.03225 0.0105 0.036" size="0.009 0.009 0.001" rgba=".86 .91 .94 1" />
+        <geom pos="-0.03225 0.0105 0.0377" size="0.006 0.0007" rgba=".06 .12 .16 1" type="cylinder" />
+        <geom pos="-0.03225 0.0105 0.0388" size="0.004 0.0004" rgba=".47 .59 .68 1" type="cylinder" />
+        <geom pos="-0.03225 0.0105 0.0395" size="0.0025 0.0003" rgba=".025 .045 .065 1" type="cylinder" />
+        <geom pos="-0.03225 0.0002 0.025" size="0.0075 0.0003 0.0035" rgba=".94 .955 .98 1" />
+        <geom pos="-0.03225 -0.0003 0.025" size="0.0055 0.0002 0.0015" rgba=".03 .40 .91 1" />
+        <geom pos="-0.01075 0.0105 0.0215" size="0.00975 0.01 0.0135" rgba=".02 .57 .96 1" name="housing-north-6" mass=".003" />
+        <geom pos="-0.01075 0.0105 0.036" size="0.009 0.009 0.001" rgba=".86 .91 .94 1" />
+        <geom pos="-0.01075 0.0105 0.0377" size="0.006 0.0007" rgba=".06 .12 .16 1" type="cylinder" />
+        <geom pos="-0.01075 0.0105 0.0388" size="0.004 0.0004" rgba=".47 .59 .68 1" type="cylinder" />
+        <geom pos="-0.01075 0.0105 0.0395" size="0.0025 0.0003" rgba=".025 .045 .065 1" type="cylinder" />
+        <geom pos="-0.01075 0.0002 0.025" size="0.0075 0.0003 0.0035" rgba=".94 .955 .98 1" />
+        <geom pos="-0.01075 -0.0003 0.025" size="0.0055 0.0002 0.0015" rgba=".03 .40 .91 1" />
+        <geom pos="0.01075 0.0105 0.0215" size="0.00975 0.01 0.0135" rgba=".02 .57 .96 1" name="housing-north-7" mass=".003" />
+        <geom pos="0.01075 0.0105 0.036" size="0.009 0.009 0.001" rgba=".86 .91 .94 1" />
+        <geom pos="0.01075 0.0105 0.0377" size="0.006 0.0007" rgba=".06 .12 .16 1" type="cylinder" />
+        <geom pos="0.01075 0.0105 0.0388" size="0.004 0.0004" rgba=".47 .59 .68 1" type="cylinder" />
+        <geom pos="0.01075 0.0105 0.0395" size="0.0025 0.0003" rgba=".025 .045 .065 1" type="cylinder" />
+        <geom pos="0.01075 0.0002 0.025" size="0.0075 0.0003 0.0035" rgba=".94 .955 .98 1" />
+        <geom pos="0.01075 -0.0003 0.025" size="0.0055 0.0002 0.0015" rgba=".03 .40 .91 1" />
+        <geom pos="0.03225 0.0105 0.0215" size="0.00975 0.01 0.0135" rgba=".02 .57 .96 1" name="housing-north-8" mass=".003" />
+        <geom pos="0.03225 0.0105 0.036" size="0.009 0.009 0.001" rgba=".86 .91 .94 1" />
+        <geom pos="0.03225 0.0105 0.0377" size="0.006 0.0007" rgba=".06 .12 .16 1" type="cylinder" />
+        <geom pos="0.03225 0.0105 0.0388" size="0.004 0.0004" rgba=".47 .59 .68 1" type="cylinder" />
+        <geom pos="0.03225 0.0105 0.0395" size="0.0025 0.0003" rgba=".025 .045 .065 1" type="cylinder" />
+        <geom pos="0.03225 0.0002 0.025" size="0.0075 0.0003 0.0035" rgba=".94 .955 .98 1" />
+        <geom pos="0.03225 -0.0003 0.025" size="0.0055 0.0002 0.0015" rgba=".03 .40 .91 1" />
+        <geom pos="-0.0445 0 0.0125" size="0.0015 0.0215 0.0045" rgba=".03 .40 .91 1" />
+        <geom pos="-0.0455 0 0.005" size="0.001 0.0225 0.002" rgba=".06 .12 .16 1" />
+        <geom pos="0.0445 0 0.0125" size="0.0015 0.0215 0.0045" rgba=".03 .40 .91 1" />
+        <geom pos="0.0455 0 0.005" size="0.001 0.0225 0.002" rgba=".06 .12 .16 1" />
+        <geom pos="0 -0.0248 0.011" size="0.043 0.001 0.003" rgba=".03 .40 .91 1" />
+        <geom pos="0 -0.026 0.011" size="0.014 0.0002 0.0025" rgba=".94 .955 .98 1" />
+        <geom pos="-0.01 -0.0263 0.011" size="0.0015 0.0001 0.0015" rgba=".025 .045 .065 1" />
+        <geom pos="-0.005 -0.0263 0.011" size="0.0015 0.0001 0.0015" rgba=".025 .045 .065 1" />
+      </body>
+      <body name="feed-north" pos="0 -0.18012 0.029" gravcomp="1">
+        <inertial mass="0.18" pos="0 0 0" diaginertia="7.2e-05 7.2e-05 7.2e-05" />
+        <joint name="axis-feed-north" type="slide" axis="0 1.0 0" damping="0" range="-0.002 0.087" />
+        <geom pos="0 0 0" size="0.0355 0.003 0.0035" rgba=".02 .57 .96 1" name="pad-north" conaffinity="2" />
+        <geom pos="-0.054 0 0.009" size="0.005 0.007 0.003" rgba=".03 .40 .91 1" />
+        <geom pos="-0.045 -0.0025 0.008" size="0.004 0.0045 0.002" rgba=".57 .67 .72 1" />
+        <geom pos="-0.037 -0.0015 0.0035" size="0.0045 0.0025 0.0065" rgba=".06 .12 .16 1" />
+        <geom pos="0.054 0 0.009" size="0.005 0.007 0.003" rgba=".03 .40 .91 1" />
+        <geom pos="0.045 -0.0025 0.008" size="0.004 0.0045 0.002" rgba=".57 .67 .72 1" />
+        <geom pos="0.037 -0.0015 0.0035" size="0.0045 0.0025 0.0065" rgba=".06 .12 .16 1" />
+        <geom pos="0 -0.004 0" size="0.029 0.001 0.0025" rgba=".06 .12 .16 1" />
+        <geom pos="0 -0.0055 0" size="0.0145 0.0005 0.0015" rgba=".86 .91 .94 1" />
+      </body>
+      <!-- Split staging, receiving and discharge beds for west. Unpowered pallet on Y/Z guides. -->
+      <body name="source-west" pos="0.13 -0.145 0.024">
+        <geom pos="-0.034 0 -0.0025" size="0.009 0.037 0.0025" rgba=".57 .67 .72 1" name="source-west-left" conaffinity="4" />
+        <geom pos="0.034 0 -0.0025" size="0.009 0.037 0.0025" rgba=".57 .67 .72 1" name="source-west-right" conaffinity="4" />
+      </body>
+      <body name="dock-west" pos="0.13 -0.07 0.024">
+        <geom pos="-0.034 0 -0.0025" size="0.009 0.037 0.0025" rgba=".57 .67 .72 1" name="dock-west-left" conaffinity="4" />
+        <geom pos="0.034 0 -0.0025" size="0.009 0.037 0.0025" rgba=".57 .67 .72 1" name="dock-west-right" conaffinity="4" />
+      </body>
+      <body name="bay-west" pos="0.13 0.075 0.024">
+        <geom pos="-0.034 0 -0.0025" size="0.009 0.037 0.0025" rgba=".57 .67 .72 1" name="bay-west-left" conaffinity="4" />
+        <geom pos="0.034 0 -0.0025" size="0.009 0.037 0.0025" rgba=".57 .67 .72 1" name="bay-west-right" conaffinity="4" />
+      </body>
+      <body name="pallet-west" pos="0.13 -0.145 0.024">
+        <inertial mass="0.036" pos="0 0 .017" diaginertia="1.35e-5 3.0e-5 3.4e-5" />
+        <joint name="route-west" type="slide" axis="0 1.0 0" damping="5.0" />
+        <joint name="level-west" type="slide" axis="0 0 1.0" damping="0.46" />
+        <geom pos="0 0 0.004" size="0.046 0.027 0.004" rgba=".225 .31 .39 1" name="deck-west" contype="4" />
+        <geom pos="0 0.024 0.023" size="0.044 0.001 0.015" rgba=".41 .90 .77 1" name="endguard-west" contype="4" />
+        <geom pos="-0.03225 -0.0125 0.0215" size="0.00975 0.01 0.0135" rgba=".41 .90 .77 1" name="housing-west-1" mass=".003" />
+        <geom pos="-0.03225 -0.0125 0.036" size="0.009 0.009 0.001" rgba=".86 .91 .94 1" />
+        <geom pos="-0.03225 -0.0125 0.0377" size="0.006 0.0007" rgba=".06 .12 .16 1" type="cylinder" />
+        <geom pos="-0.03225 -0.0125 0.0388" size="0.004 0.0004" rgba=".47 .59 .68 1" type="cylinder" />
+        <geom pos="-0.03225 -0.0125 0.0395" size="0.0025 0.0003" rgba=".025 .045 .065 1" type="cylinder" />
+        <geom pos="-0.03225 -0.0228 0.025" size="0.0075 0.0003 0.0035" rgba=".94 .955 .98 1" />
+        <geom pos="-0.03225 -0.0233 0.025" size="0.0055 0.0002 0.0015" rgba=".035 .68 .62 1" />
+        <geom pos="-0.01075 -0.0125 0.0215" size="0.00975 0.01 0.0135" rgba=".41 .90 .77 1" name="housing-west-2" mass=".003" />
+        <geom pos="-0.01075 -0.0125 0.036" size="0.009 0.009 0.001" rgba=".86 .91 .94 1" />
+        <geom pos="-0.01075 -0.0125 0.0377" size="0.006 0.0007" rgba=".06 .12 .16 1" type="cylinder" />
+        <geom pos="-0.01075 -0.0125 0.0388" size="0.004 0.0004" rgba=".47 .59 .68 1" type="cylinder" />
+        <geom pos="-0.01075 -0.0125 0.0395" size="0.0025 0.0003" rgba=".025 .045 .065 1" type="cylinder" />
+        <geom pos="-0.01075 -0.0228 0.025" size="0.0075 0.0003 0.0035" rgba=".94 .955 .98 1" />
+        <geom pos="-0.01075 -0.0233 0.025" size="0.0055 0.0002 0.0015" rgba=".035 .68 .62 1" />
+        <geom pos="0.01075 -0.0125 0.0215" size="0.00975 0.01 0.0135" rgba=".41 .90 .77 1" name="housing-west-3" mass=".003" />
+        <geom pos="0.01075 -0.0125 0.036" size="0.009 0.009 0.001" rgba=".86 .91 .94 1" />
+        <geom pos="0.01075 -0.0125 0.0377" size="0.006 0.0007" rgba=".06 .12 .16 1" type="cylinder" />
+        <geom pos="0.01075 -0.0125 0.0388" size="0.004 0.0004" rgba=".47 .59 .68 1" type="cylinder" />
+        <geom pos="0.01075 -0.0125 0.0395" size="0.0025 0.0003" rgba=".025 .045 .065 1" type="cylinder" />
+        <geom pos="0.01075 -0.0228 0.025" size="0.0075 0.0003 0.0035" rgba=".94 .955 .98 1" />
+        <geom pos="0.01075 -0.0233 0.025" size="0.0055 0.0002 0.0015" rgba=".035 .68 .62 1" />
+        <geom pos="0.03225 -0.0125 0.0215" size="0.00975 0.01 0.0135" rgba=".41 .90 .77 1" name="housing-west-4" mass=".003" />
+        <geom pos="0.03225 -0.0125 0.036" size="0.009 0.009 0.001" rgba=".86 .91 .94 1" />
+        <geom pos="0.03225 -0.0125 0.0377" size="0.006 0.0007" rgba=".06 .12 .16 1" type="cylinder" />
+        <geom pos="0.03225 -0.0125 0.0388" size="0.004 0.0004" rgba=".47 .59 .68 1" type="cylinder" />
+        <geom pos="0.03225 -0.0125 0.0395" size="0.0025 0.0003" rgba=".025 .045 .065 1" type="cylinder" />
+        <geom pos="0.03225 -0.0228 0.025" size="0.0075 0.0003 0.0035" rgba=".94 .955 .98 1" />
+        <geom pos="0.03225 -0.0233 0.025" size="0.0055 0.0002 0.0015" rgba=".035 .68 .62 1" />
+        <geom pos="-0.03225 0.0105 0.0215" size="0.00975 0.01 0.0135" rgba=".41 .90 .77 1" name="housing-west-5" mass=".003" />
+        <geom pos="-0.03225 0.0105 0.036" size="0.009 0.009 0.001" rgba=".86 .91 .94 1" />
+        <geom pos="-0.03225 0.0105 0.0377" size="0.006 0.0007" rgba=".06 .12 .16 1" type="cylinder" />
+        <geom pos="-0.03225 0.0105 0.0388" size="0.004 0.0004" rgba=".47 .59 .68 1" type="cylinder" />
+        <geom pos="-0.03225 0.0105 0.0395" size="0.0025 0.0003" rgba=".025 .045 .065 1" type="cylinder" />
+        <geom pos="-0.03225 0.0002 0.025" size="0.0075 0.0003 0.0035" rgba=".94 .955 .98 1" />
+        <geom pos="-0.03225 -0.0003 0.025" size="0.0055 0.0002 0.0015" rgba=".035 .68 .62 1" />
+        <geom pos="-0.01075 0.0105 0.0215" size="0.00975 0.01 0.0135" rgba=".41 .90 .77 1" name="housing-west-6" mass=".003" />
+        <geom pos="-0.01075 0.0105 0.036" size="0.009 0.009 0.001" rgba=".86 .91 .94 1" />
+        <geom pos="-0.01075 0.0105 0.0377" size="0.006 0.0007" rgba=".06 .12 .16 1" type="cylinder" />
+        <geom pos="-0.01075 0.0105 0.0388" size="0.004 0.0004" rgba=".47 .59 .68 1" type="cylinder" />
+        <geom pos="-0.01075 0.0105 0.0395" size="0.0025 0.0003" rgba=".025 .045 .065 1" type="cylinder" />
+        <geom pos="-0.01075 0.0002 0.025" size="0.0075 0.0003 0.0035" rgba=".94 .955 .98 1" />
+        <geom pos="-0.01075 -0.0003 0.025" size="0.0055 0.0002 0.0015" rgba=".035 .68 .62 1" />
+        <geom pos="0.01075 0.0105 0.0215" size="0.00975 0.01 0.0135" rgba=".41 .90 .77 1" name="housing-west-7" mass=".003" />
+        <geom pos="0.01075 0.0105 0.036" size="0.009 0.009 0.001" rgba=".86 .91 .94 1" />
+        <geom pos="0.01075 0.0105 0.0377" size="0.006 0.0007" rgba=".06 .12 .16 1" type="cylinder" />
+        <geom pos="0.01075 0.0105 0.0388" size="0.004 0.0004" rgba=".47 .59 .68 1" type="cylinder" />
+        <geom pos="0.01075 0.0105 0.0395" size="0.0025 0.0003" rgba=".025 .045 .065 1" type="cylinder" />
+        <geom pos="0.01075 0.0002 0.025" size="0.0075 0.0003 0.0035" rgba=".94 .955 .98 1" />
+        <geom pos="0.01075 -0.0003 0.025" size="0.0055 0.0002 0.0015" rgba=".035 .68 .62 1" />
+        <geom pos="0.03225 0.0105 0.0215" size="0.00975 0.01 0.0135" rgba=".41 .90 .77 1" name="housing-west-8" mass=".003" />
+        <geom pos="0.03225 0.0105 0.036" size="0.009 0.009 0.001" rgba=".86 .91 .94 1" />
+        <geom pos="0.03225 0.0105 0.0377" size="0.006 0.0007" rgba=".06 .12 .16 1" type="cylinder" />
+        <geom pos="0.03225 0.0105 0.0388" size="0.004 0.0004" rgba=".47 .59 .68 1" type="cylinder" />
+        <geom pos="0.03225 0.0105 0.0395" size="0.0025 0.0003" rgba=".025 .045 .065 1" type="cylinder" />
+        <geom pos="0.03225 0.0002 0.025" size="0.0075 0.0003 0.0035" rgba=".94 .955 .98 1" />
+        <geom pos="0.03225 -0.0003 0.025" size="0.0055 0.0002 0.0015" rgba=".035 .68 .62 1" />
+        <geom pos="-0.0445 0 0.0125" size="0.0015 0.0215 0.0045" rgba=".035 .68 .62 1" />
+        <geom pos="-0.0455 0 0.005" size="0.001 0.0225 0.002" rgba=".06 .12 .16 1" />
+        <geom pos="0.0445 0 0.0125" size="0.0015 0.0215 0.0045" rgba=".035 .68 .62 1" />
+        <geom pos="0.0455 0 0.005" size="0.001 0.0225 0.002" rgba=".06 .12 .16 1" />
+        <geom pos="0 -0.0248 0.011" size="0.043 0.001 0.003" rgba=".035 .68 .62 1" />
+        <geom pos="0 -0.026 0.011" size="0.014 0.0002 0.0025" rgba=".94 .955 .98 1" />
+        <geom pos="-0.01 -0.0263 0.011" size="0.0015 0.0001 0.0015" rgba=".025 .045 .065 1" />
+        <geom pos="-0.005 -0.0263 0.011" size="0.0015 0.0001 0.0015" rgba=".025 .045 .065 1" />
+        <geom pos="0 -0.0263 0.011" size="0.0015 0.0001 0.0015" rgba=".025 .045 .065 1" />
+      </body>
+      <body name="feed-west" pos="0.13 -0.18012 0.029" gravcomp="1">
+        <inertial mass="0.18" pos="0 0 0" diaginertia="7.2e-05 7.2e-05 7.2e-05" />
+        <joint name="axis-feed-west" type="slide" axis="0 1.0 0" damping="0" range="-0.002 0.087" />
+        <geom pos="0 0 0" size="0.0355 0.003 0.0035" rgba=".41 .90 .77 1" name="pad-west" conaffinity="4" />
+        <geom pos="-0.054 0 0.009" size="0.005 0.007 0.003" rgba=".035 .68 .62 1" />
+        <geom pos="-0.045 -0.0025 0.008" size="0.004 0.0045 0.002" rgba=".57 .67 .72 1" />
+        <geom pos="-0.037 -0.0015 0.0035" size="0.0045 0.0025 0.0065" rgba=".06 .12 .16 1" />
+        <geom pos="0.054 0 0.009" size="0.005 0.007 0.003" rgba=".035 .68 .62 1" />
+        <geom pos="0.045 -0.0025 0.008" size="0.004 0.0045 0.002" rgba=".57 .67 .72 1" />
+        <geom pos="0.037 -0.0015 0.0035" size="0.0045 0.0025 0.0065" rgba=".06 .12 .16 1" />
+        <geom pos="0 -0.004 0" size="0.029 0.001 0.0025" rgba=".06 .12 .16 1" />
+        <geom pos="0 -0.0055 0" size="0.0145 0.0005 0.0015" rgba=".86 .91 .94 1" />
+      </body>
+      <body name="gate" pos="-0.13 0 0.096" gravcomp="1">
+        <inertial mass="0.25" pos="0 0 0" diaginertia="0.0001 0.0001 0.0001" />
+        <joint name="axis-gate" type="slide" axis="0 0 1.0" damping="0" range="-0.002 0.047" />
+        <geom pos="0 0 0" size="0.052 0.004 0.012" rgba=".98 .26 .14 1" name="guard" conaffinity="1" />
+        <geom pos="-0.053 0 0" size="0.001 0.004 0.0085" rgba=".57 .67 .72 1" />
+        <geom pos="0.053 0 0" size="0.001 0.004 0.0085" rgba=".57 .67 .72 1" />
+        <geom pos="0 -0.0045 0.011" size="0.051 0.0005 0.001" rgba=".06 .12 .16 1" />
+        <geom pos="-0.045 0 0.0126" size="0.0025 0.0035 0.0006" rgba=".06 .12 .16 1" euler="0 0 .22" />
+        <geom pos="-0.035 0 0.0126" size="0.0025 0.0035 0.0006" rgba=".06 .12 .16 1" euler="0 0 .22" />
+        <geom pos="-0.025 0 0.0126" size="0.0025 0.0035 0.0006" rgba=".06 .12 .16 1" euler="0 0 .22" />
+        <geom pos="-0.015 0 0.0126" size="0.0025 0.0035 0.0006" rgba=".06 .12 .16 1" euler="0 0 .22" />
+        <geom pos="-0.005 0 0.0126" size="0.0025 0.0035 0.0006" rgba=".06 .12 .16 1" euler="0 0 .22" />
+        <geom pos="0.005 0 0.0126" size="0.0025 0.0035 0.0006" rgba=".06 .12 .16 1" euler="0 0 .22" />
+        <geom pos="0.015 0 0.0126" size="0.0025 0.0035 0.0006" rgba=".06 .12 .16 1" euler="0 0 .22" />
+        <geom pos="0.025 0 0.0126" size="0.0025 0.0035 0.0006" rgba=".06 .12 .16 1" euler="0 0 .22" />
+        <geom pos="0.035 0 0.0126" size="0.0025 0.0035 0.0006" rgba=".06 .12 .16 1" euler="0 0 .22" />
+        <geom pos="0.045 0 0.0126" size="0.0025 0.0035 0.0006" rgba=".06 .12 .16 1" euler="0 0 .22" />
+      </body>
+      <!-- Open rail frame with two transverse tracks below the carrier. Unmasked details follow their rigid bodies. -->
+      <geom pos="0 -0.066 -0.048" size="0.212 0.193 0.008" rgba=".12 .17 .23 1" />
+      <geom pos="0 -0.066 -0.0575" size="0.208 0.189 0.0015" rgba=".06 .12 .16 1" />
+      <geom pos="0 -0.066 -0.03925" size="0.21 0.191 0.00075" rgba=".225 .31 .39 1" />
+      <geom pos="0 -0.2595 -0.048" size="0.2065 0.0005 0.0035" rgba=".86 .91 .94 1" />
+      <geom pos="-0.207 -0.066 -0.03075" size="0.003 0.188 0.00775" rgba=".06 .12 .16 1" />
+      <geom pos="-0.207 -0.066 -0.022" size="0.003 0.188 0.001" rgba=".47 .59 .68 1" />
+      <geom pos="-0.203 -0.247 -0.062" size="0.007 0.003" rgba=".025 .045 .065 1" type="cylinder" />
+      <geom pos="-0.207 -0.247 -0.02" size="0.0025 0.001" rgba=".76 .81 .86 1" type="cylinder" />
+      <geom pos="-0.203 0.115 -0.062" size="0.007 0.003" rgba=".025 .045 .065 1" type="cylinder" />
+      <geom pos="-0.207 0.115 -0.02" size="0.0025 0.001" rgba=".76 .81 .86 1" type="cylinder" />
+      <geom pos="0.207 -0.066 -0.03075" size="0.003 0.188 0.00775" rgba=".06 .12 .16 1" />
+      <geom pos="0.207 -0.066 -0.022" size="0.003 0.188 0.001" rgba=".47 .59 .68 1" />
+      <geom pos="0.203 -0.247 -0.062" size="0.007 0.003" rgba=".025 .045 .065 1" type="cylinder" />
+      <geom pos="0.207 -0.247 -0.02" size="0.0025 0.001" rgba=".76 .81 .86 1" type="cylinder" />
+      <geom pos="0.203 0.115 -0.062" size="0.007 0.003" rgba=".025 .045 .065 1" type="cylinder" />
+      <geom pos="0.207 0.115 -0.02" size="0.0025 0.001" rgba=".76 .81 .86 1" type="cylinder" />
+      <geom pos="0 -0.235 -0.03525" size="0.1965 0.009 0.00325" rgba=".025 .045 .065 1" />
+      <geom pos="0 -0.235 -0.029" size="0.193 0.0065 0.003" rgba=".57 .67 .72 1" />
+      <geom pos="-0.197 -0.235 -0.03025" size="0.004 0.0095 0.00825" rgba="1 .59 .035 1" />
+      <geom pos="0.197 -0.235 -0.03025" size="0.004 0.0095 0.00825" rgba="1 .59 .035 1" />
+      <geom pos="0 0.096 -0.03525" size="0.1965 0.009 0.00325" rgba=".025 .045 .065 1" />
+      <geom pos="0 0.096 -0.029" size="0.193 0.0065 0.003" rgba=".57 .67 .72 1" />
+      <geom pos="-0.197 0.096 -0.03025" size="0.004 0.0095 0.00825" rgba="1 .59 .035 1" />
+      <geom pos="0.197 0.096 -0.03025" size="0.004 0.0095 0.00825" rgba="1 .59 .035 1" />
+      <!-- Express carries eight rigidly racked 3 g housings atop a 12 g carrier. -->
+      <geom pos="-0.18 0.118 -0.01225" size="0.0045 0.0055 0.02625" rgba=".06 .12 .16 1" />
+      <geom pos="-0.18 -0.029 0.006" size="0.004 0.151 0.008" rgba=".06 .12 .16 1" />
+      <geom pos="-0.18 -0.029 0.013" size="0.0045 0.151 0.001" rgba=".76 .81 .86 1" />
+      <geom pos="-0.18 0 0.016" size="0.004 0.035 0.002" rgba=".47 .59 .68 1" />
+      <geom pos="-0.18 0 0.0185" size="0.002 0.035 0.0005" rgba="1 .59 .035 1" />
+      <geom pos="-0.18 -0.1075 0.017" size="0.004 0.0755 0.003" rgba=".21 .27 .33 1" />
+      <geom pos="-0.18 0.075 0.017" size="0.004 0.038 0.003" rgba=".21 .27 .33 1" />
+      <geom pos="-0.166 -0.145 0.0165" size="0.011 0.037 0.0025" rgba=".12 .17 .23 1" />
+      <geom pos="-0.175 -0.145 0.021" size="0.002 0.037 0.002" rgba=".76 .81 .86 1" />
+      <geom pos="-0.179 -0.145 0.0215" size="0.002 0.0355 0.0015" rgba="1 .59 .035 1" />
+      <geom pos="-0.166 -0.07 0.0165" size="0.011 0.037 0.0025" rgba=".12 .17 .23 1" />
+      <geom pos="-0.175 -0.07 0.021" size="0.002 0.037 0.002" rgba=".76 .81 .86 1" />
+      <geom pos="-0.179 -0.07 0.0215" size="0.002 0.0355 0.0015" rgba="1 .59 .035 1" />
+      <geom pos="-0.166 0.075 0.0165" size="0.011 0.037 0.0025" rgba=".12 .17 .23 1" />
+      <geom pos="-0.175 0.075 0.021" size="0.002 0.037 0.002" rgba=".76 .81 .86 1" />
+      <geom pos="-0.179 0.075 0.0215" size="0.002 0.0355 0.0015" rgba="1 .59 .035 1" />
+      <geom pos="-0.184 -0.142 0.027" size="0.0025 0.0515 0.004" rgba=".025 .045 .065 1" />
+      <geom pos="-0.184 -0.142 0.033" size="0.002 0.0505 0.002" rgba=".57 .67 .72 1" />
+      <geom pos="-0.184 -0.181 0.0215" size="0.0035 0.0035 0.0015" rgba=".47 .59 .68 1" />
+      <geom pos="-0.184 -0.096 0.0215" size="0.0035 0.0035 0.0015" rgba=".47 .59 .68 1" />
+      <geom pos="-0.171 0.121 0.02475" size="0.003 0.002 0.00925" rgba=".06 .12 .16 1" />
+      <geom pos="-0.171 0.121 0.035" size="0.003 0.002 0.001" rgba="1 .59 .035 1" />
+      <geom pos="-0.172 0.001 -0.03775" size="0.00075 0.035 0.00075" rgba=".57 .67 .72 1" />
+      <geom pos="-0.08 0.118 -0.01225" size="0.0045 0.0055 0.02625" rgba=".06 .12 .16 1" />
+      <geom pos="-0.08 -0.029 0.006" size="0.004 0.151 0.008" rgba=".06 .12 .16 1" />
+      <geom pos="-0.08 -0.029 0.013" size="0.0045 0.151 0.001" rgba=".76 .81 .86 1" />
+      <geom pos="-0.08 0 0.016" size="0.004 0.035 0.002" rgba=".47 .59 .68 1" />
+      <geom pos="-0.08 0 0.0185" size="0.002 0.035 0.0005" rgba="1 .59 .035 1" />
+      <geom pos="-0.08 -0.1075 0.017" size="0.004 0.0755 0.003" rgba=".21 .27 .33 1" />
+      <geom pos="-0.08 0.075 0.017" size="0.004 0.038 0.003" rgba=".21 .27 .33 1" />
+      <geom pos="-0.094 -0.145 0.0165" size="0.011 0.037 0.0025" rgba=".12 .17 .23 1" />
+      <geom pos="-0.085 -0.145 0.021" size="0.002 0.037 0.002" rgba=".76 .81 .86 1" />
+      <geom pos="-0.081 -0.145 0.0215" size="0.002 0.0355 0.0015" rgba="1 .59 .035 1" />
+      <geom pos="-0.094 -0.07 0.0165" size="0.011 0.037 0.0025" rgba=".12 .17 .23 1" />
+      <geom pos="-0.085 -0.07 0.021" size="0.002 0.037 0.002" rgba=".76 .81 .86 1" />
+      <geom pos="-0.081 -0.07 0.0215" size="0.002 0.0355 0.0015" rgba="1 .59 .035 1" />
+      <geom pos="-0.094 0.075 0.0165" size="0.011 0.037 0.0025" rgba=".12 .17 .23 1" />
+      <geom pos="-0.085 0.075 0.021" size="0.002 0.037 0.002" rgba=".76 .81 .86 1" />
+      <geom pos="-0.081 0.075 0.0215" size="0.002 0.0355 0.0015" rgba="1 .59 .035 1" />
+      <geom pos="-0.076 -0.142 0.027" size="0.0025 0.0515 0.004" rgba=".025 .045 .065 1" />
+      <geom pos="-0.076 -0.142 0.033" size="0.002 0.0505 0.002" rgba=".57 .67 .72 1" />
+      <geom pos="-0.076 -0.181 0.0215" size="0.0035 0.0035 0.0015" rgba=".47 .59 .68 1" />
+      <geom pos="-0.076 -0.096 0.0215" size="0.0035 0.0035 0.0015" rgba=".47 .59 .68 1" />
+      <geom pos="-0.089 0.121 0.02475" size="0.003 0.002 0.00925" rgba=".06 .12 .16 1" />
+      <geom pos="-0.089 0.121 0.035" size="0.003 0.002 0.001" rgba="1 .59 .035 1" />
+      <geom pos="-0.088 0.001 -0.03775" size="0.00075 0.035 0.00075" rgba=".57 .67 .72 1" />
+      <geom pos="-0.13 0.118 -0.013" size="0.05 0.0055 0.0255" rgba=".06 .12 .16 1" />
+      <geom pos="-0.13 0.118 0.014" size="0.05 0.0055 0.0015" rgba=".985 .5 .16 1" />
+      <geom pos="-0.13 0.118 0.018" size="0.048 0.005 0.0025" rgba=".12 .17 .23 1" />
+      <geom pos="-0.166 0.118 0.021" size="0.002 0.0045 0.0005" rgba=".86 .91 .94 1" />
+      <geom pos="-0.107 0.118 0.021" size="0.015 0.0045 0.0005" rgba="1 .59 .035 1" />
+      <geom pos="-0.13 -0.208 -0.03775" size="0.023 0.001 0.00075" rgba="1 .59 .035 1" />
+      <geom pos="-0.147 -0.203 -0.03775" size="0.002 0.0025 0.00075" rgba=".94 .955 .98 1" />
+      <geom pos="-0.13 0.002 -0.03775" size="0.023 0.001 0.00075" rgba="1 .59 .035 1" />
+      <geom pos="-0.147 0.007 -0.03775" size="0.002 0.0025 0.00075" rgba=".94 .955 .98 1" />
+      <!-- North carries eight rigidly racked 3 g housings atop a 12 g carrier. -->
+      <geom pos="-0.05 0.118 -0.01225" size="0.0045 0.0055 0.02625" rgba=".06 .12 .16 1" />
+      <geom pos="-0.05 -0.029 0.006" size="0.004 0.151 0.008" rgba=".06 .12 .16 1" />
+      <geom pos="-0.05 -0.029 0.013" size="0.0045 0.151 0.001" rgba=".76 .81 .86 1" />
+      <geom pos="-0.05 0 0.016" size="0.004 0.035 0.002" rgba=".47 .59 .68 1" />
+      <geom pos="-0.05 0 0.0185" size="0.002 0.035 0.0005" rgba=".03 .40 .91 1" />
+      <geom pos="-0.05 -0.1075 0.017" size="0.004 0.0755 0.003" rgba=".21 .27 .33 1" />
+      <geom pos="-0.05 0.075 0.017" size="0.004 0.038 0.003" rgba=".21 .27 .33 1" />
+      <geom pos="-0.036 -0.145 0.0165" size="0.011 0.037 0.0025" rgba=".12 .17 .23 1" />
+      <geom pos="-0.045 -0.145 0.021" size="0.002 0.037 0.002" rgba=".76 .81 .86 1" />
+      <geom pos="-0.049 -0.145 0.0215" size="0.002 0.0355 0.0015" rgba=".03 .40 .91 1" />
+      <geom pos="-0.036 -0.07 0.0165" size="0.011 0.037 0.0025" rgba=".12 .17 .23 1" />
+      <geom pos="-0.045 -0.07 0.021" size="0.002 0.037 0.002" rgba=".76 .81 .86 1" />
+      <geom pos="-0.049 -0.07 0.0215" size="0.002 0.0355 0.0015" rgba=".03 .40 .91 1" />
+      <geom pos="-0.036 0.075 0.0165" size="0.011 0.037 0.0025" rgba=".12 .17 .23 1" />
+      <geom pos="-0.045 0.075 0.021" size="0.002 0.037 0.002" rgba=".76 .81 .86 1" />
+      <geom pos="-0.049 0.075 0.0215" size="0.002 0.0355 0.0015" rgba=".03 .40 .91 1" />
+      <geom pos="-0.054 -0.142 0.027" size="0.0025 0.0515 0.004" rgba=".025 .045 .065 1" />
+      <geom pos="-0.054 -0.142 0.033" size="0.002 0.0505 0.002" rgba=".57 .67 .72 1" />
+      <geom pos="-0.054 -0.181 0.0215" size="0.0035 0.0035 0.0015" rgba=".47 .59 .68 1" />
+      <geom pos="-0.054 -0.096 0.0215" size="0.0035 0.0035 0.0015" rgba=".47 .59 .68 1" />
+      <geom pos="-0.041 0.121 0.02475" size="0.003 0.002 0.00925" rgba=".06 .12 .16 1" />
+      <geom pos="-0.041 0.121 0.035" size="0.003 0.002 0.001" rgba=".03 .40 .91 1" />
+      <geom pos="-0.042 0.001 -0.03775" size="0.00075 0.035 0.00075" rgba=".57 .67 .72 1" />
+      <geom pos="0.05 0.118 -0.01225" size="0.0045 0.0055 0.02625" rgba=".06 .12 .16 1" />
+      <geom pos="0.05 -0.029 0.006" size="0.004 0.151 0.008" rgba=".06 .12 .16 1" />
+      <geom pos="0.05 -0.029 0.013" size="0.0045 0.151 0.001" rgba=".76 .81 .86 1" />
+      <geom pos="0.05 0 0.016" size="0.004 0.035 0.002" rgba=".47 .59 .68 1" />
+      <geom pos="0.05 0 0.0185" size="0.002 0.035 0.0005" rgba=".03 .40 .91 1" />
+      <geom pos="0.05 -0.1075 0.017" size="0.004 0.0755 0.003" rgba=".21 .27 .33 1" />
+      <geom pos="0.05 0.075 0.017" size="0.004 0.038 0.003" rgba=".21 .27 .33 1" />
+      <geom pos="0.036 -0.145 0.0165" size="0.011 0.037 0.0025" rgba=".12 .17 .23 1" />
+      <geom pos="0.045 -0.145 0.021" size="0.002 0.037 0.002" rgba=".76 .81 .86 1" />
+      <geom pos="0.049 -0.145 0.0215" size="0.002 0.0355 0.0015" rgba=".03 .40 .91 1" />
+      <geom pos="0.036 -0.07 0.0165" size="0.011 0.037 0.0025" rgba=".12 .17 .23 1" />
+      <geom pos="0.045 -0.07 0.021" size="0.002 0.037 0.002" rgba=".76 .81 .86 1" />
+      <geom pos="0.049 -0.07 0.0215" size="0.002 0.0355 0.0015" rgba=".03 .40 .91 1" />
+      <geom pos="0.036 0.075 0.0165" size="0.011 0.037 0.0025" rgba=".12 .17 .23 1" />
+      <geom pos="0.045 0.075 0.021" size="0.002 0.037 0.002" rgba=".76 .81 .86 1" />
+      <geom pos="0.049 0.075 0.0215" size="0.002 0.0355 0.0015" rgba=".03 .40 .91 1" />
+      <geom pos="0.054 -0.142 0.027" size="0.0025 0.0515 0.004" rgba=".025 .045 .065 1" />
+      <geom pos="0.054 -0.142 0.033" size="0.002 0.0505 0.002" rgba=".57 .67 .72 1" />
+      <geom pos="0.054 -0.181 0.0215" size="0.0035 0.0035 0.0015" rgba=".47 .59 .68 1" />
+      <geom pos="0.054 -0.096 0.0215" size="0.0035 0.0035 0.0015" rgba=".47 .59 .68 1" />
+      <geom pos="0.041 0.121 0.02475" size="0.003 0.002 0.00925" rgba=".06 .12 .16 1" />
+      <geom pos="0.041 0.121 0.035" size="0.003 0.002 0.001" rgba=".03 .40 .91 1" />
+      <geom pos="0.042 0.001 -0.03775" size="0.00075 0.035 0.00075" rgba=".57 .67 .72 1" />
+      <geom pos="0 0.118 -0.013" size="0.05 0.0055 0.0255" rgba=".06 .12 .16 1" />
+      <geom pos="0 0.118 0.014" size="0.05 0.0055 0.0015" rgba=".02 .57 .96 1" />
+      <geom pos="0 0.118 0.018" size="0.048 0.005 0.0025" rgba=".12 .17 .23 1" />
+      <geom pos="-0.036 0.118 0.021" size="0.002 0.0045 0.0005" rgba=".86 .91 .94 1" />
+      <geom pos="-0.029 0.118 0.021" size="0.002 0.0045 0.0005" rgba=".86 .91 .94 1" />
+      <geom pos="0.023 0.118 0.021" size="0.015 0.0045 0.0005" rgba=".03 .40 .91 1" />
+      <geom pos="0 -0.208 -0.03775" size="0.023 0.001 0.00075" rgba=".03 .40 .91 1" />
+      <geom pos="-0.017 -0.203 -0.03775" size="0.002 0.0025 0.00075" rgba=".94 .955 .98 1" />
+      <geom pos="-0.01 -0.203 -0.03775" size="0.002 0.0025 0.00075" rgba=".94 .955 .98 1" />
+      <geom pos="0 0.002 -0.03775" size="0.023 0.001 0.00075" rgba=".03 .40 .91 1" />
+      <geom pos="-0.017 0.007 -0.03775" size="0.002 0.0025 0.00075" rgba=".94 .955 .98 1" />
+      <geom pos="-0.01 0.007 -0.03775" size="0.002 0.0025 0.00075" rgba=".94 .955 .98 1" />
+      <!-- West carries eight rigidly racked 3 g housings atop a 12 g carrier. -->
+      <geom pos="0.08 0.118 -0.01225" size="0.0045 0.0055 0.02625" rgba=".06 .12 .16 1" />
+      <geom pos="0.08 -0.029 0.006" size="0.004 0.151 0.008" rgba=".06 .12 .16 1" />
+      <geom pos="0.08 -0.029 0.013" size="0.0045 0.151 0.001" rgba=".76 .81 .86 1" />
+      <geom pos="0.08 0 0.016" size="0.004 0.035 0.002" rgba=".47 .59 .68 1" />
+      <geom pos="0.08 0 0.0185" size="0.002 0.035 0.0005" rgba=".035 .68 .62 1" />
+      <geom pos="0.08 -0.1075 0.017" size="0.004 0.0755 0.003" rgba=".21 .27 .33 1" />
+      <geom pos="0.08 0.075 0.017" size="0.004 0.038 0.003" rgba=".21 .27 .33 1" />
+      <geom pos="0.094 -0.145 0.0165" size="0.011 0.037 0.0025" rgba=".12 .17 .23 1" />
+      <geom pos="0.085 -0.145 0.021" size="0.002 0.037 0.002" rgba=".76 .81 .86 1" />
+      <geom pos="0.081 -0.145 0.0215" size="0.002 0.0355 0.0015" rgba=".035 .68 .62 1" />
+      <geom pos="0.094 -0.07 0.0165" size="0.011 0.037 0.0025" rgba=".12 .17 .23 1" />
+      <geom pos="0.085 -0.07 0.021" size="0.002 0.037 0.002" rgba=".76 .81 .86 1" />
+      <geom pos="0.081 -0.07 0.0215" size="0.002 0.0355 0.0015" rgba=".035 .68 .62 1" />
+      <geom pos="0.094 0.075 0.0165" size="0.011 0.037 0.0025" rgba=".12 .17 .23 1" />
+      <geom pos="0.085 0.075 0.021" size="0.002 0.037 0.002" rgba=".76 .81 .86 1" />
+      <geom pos="0.081 0.075 0.0215" size="0.002 0.0355 0.0015" rgba=".035 .68 .62 1" />
+      <geom pos="0.076 -0.142 0.027" size="0.0025 0.0515 0.004" rgba=".025 .045 .065 1" />
+      <geom pos="0.076 -0.142 0.033" size="0.002 0.0505 0.002" rgba=".57 .67 .72 1" />
+      <geom pos="0.076 -0.181 0.0215" size="0.0035 0.0035 0.0015" rgba=".47 .59 .68 1" />
+      <geom pos="0.076 -0.096 0.0215" size="0.0035 0.0035 0.0015" rgba=".47 .59 .68 1" />
+      <geom pos="0.089 0.121 0.02475" size="0.003 0.002 0.00925" rgba=".06 .12 .16 1" />
+      <geom pos="0.089 0.121 0.035" size="0.003 0.002 0.001" rgba=".035 .68 .62 1" />
+      <geom pos="0.088 0.001 -0.03775" size="0.00075 0.035 0.00075" rgba=".57 .67 .72 1" />
+      <geom pos="0.18 0.118 -0.01225" size="0.0045 0.0055 0.02625" rgba=".06 .12 .16 1" />
+      <geom pos="0.18 -0.029 0.006" size="0.004 0.151 0.008" rgba=".06 .12 .16 1" />
+      <geom pos="0.18 -0.029 0.013" size="0.0045 0.151 0.001" rgba=".76 .81 .86 1" />
+      <geom pos="0.18 0 0.016" size="0.004 0.035 0.002" rgba=".47 .59 .68 1" />
+      <geom pos="0.18 0 0.0185" size="0.002 0.035 0.0005" rgba=".035 .68 .62 1" />
+      <geom pos="0.18 -0.1075 0.017" size="0.004 0.0755 0.003" rgba=".21 .27 .33 1" />
+      <geom pos="0.18 0.075 0.017" size="0.004 0.038 0.003" rgba=".21 .27 .33 1" />
+      <geom pos="0.166 -0.145 0.0165" size="0.011 0.037 0.0025" rgba=".12 .17 .23 1" />
+      <geom pos="0.175 -0.145 0.021" size="0.002 0.037 0.002" rgba=".76 .81 .86 1" />
+      <geom pos="0.179 -0.145 0.0215" size="0.002 0.0355 0.0015" rgba=".035 .68 .62 1" />
+      <geom pos="0.166 -0.07 0.0165" size="0.011 0.037 0.0025" rgba=".12 .17 .23 1" />
+      <geom pos="0.175 -0.07 0.021" size="0.002 0.037 0.002" rgba=".76 .81 .86 1" />
+      <geom pos="0.179 -0.07 0.0215" size="0.002 0.0355 0.0015" rgba=".035 .68 .62 1" />
+      <geom pos="0.166 0.075 0.0165" size="0.011 0.037 0.0025" rgba=".12 .17 .23 1" />
+      <geom pos="0.175 0.075 0.021" size="0.002 0.037 0.002" rgba=".76 .81 .86 1" />
+      <geom pos="0.179 0.075 0.0215" size="0.002 0.0355 0.0015" rgba=".035 .68 .62 1" />
+      <geom pos="0.184 -0.142 0.027" size="0.0025 0.0515 0.004" rgba=".025 .045 .065 1" />
+      <geom pos="0.184 -0.142 0.033" size="0.002 0.0505 0.002" rgba=".57 .67 .72 1" />
+      <geom pos="0.184 -0.181 0.0215" size="0.0035 0.0035 0.0015" rgba=".47 .59 .68 1" />
+      <geom pos="0.184 -0.096 0.0215" size="0.0035 0.0035 0.0015" rgba=".47 .59 .68 1" />
+      <geom pos="0.171 0.121 0.02475" size="0.003 0.002 0.00925" rgba=".06 .12 .16 1" />
+      <geom pos="0.171 0.121 0.035" size="0.003 0.002 0.001" rgba=".035 .68 .62 1" />
+      <geom pos="0.172 0.001 -0.03775" size="0.00075 0.035 0.00075" rgba=".57 .67 .72 1" />
+      <geom pos="0.13 0.118 -0.013" size="0.05 0.0055 0.0255" rgba=".06 .12 .16 1" />
+      <geom pos="0.13 0.118 0.014" size="0.05 0.0055 0.0015" rgba=".41 .90 .77 1" />
+      <geom pos="0.13 0.118 0.018" size="0.048 0.005 0.0025" rgba=".12 .17 .23 1" />
+      <geom pos="0.094 0.118 0.021" size="0.002 0.0045 0.0005" rgba=".86 .91 .94 1" />
+      <geom pos="0.101 0.118 0.021" size="0.002 0.0045 0.0005" rgba=".86 .91 .94 1" />
+      <geom pos="0.108 0.118 0.021" size="0.002 0.0045 0.0005" rgba=".86 .91 .94 1" />
+      <geom pos="0.153 0.118 0.021" size="0.015 0.0045 0.0005" rgba=".035 .68 .62 1" />
+      <geom pos="0.13 -0.208 -0.03775" size="0.023 0.001 0.00075" rgba=".035 .68 .62 1" />
+      <geom pos="0.113 -0.203 -0.03775" size="0.002 0.0025 0.00075" rgba=".94 .955 .98 1" />
+      <geom pos="0.12 -0.203 -0.03775" size="0.002 0.0025 0.00075" rgba=".94 .955 .98 1" />
+      <geom pos="0.127 -0.203 -0.03775" size="0.002 0.0025 0.00075" rgba=".94 .955 .98 1" />
+      <geom pos="0.13 0.002 -0.03775" size="0.023 0.001 0.00075" rgba=".035 .68 .62 1" />
+      <geom pos="0.113 0.007 -0.03775" size="0.002 0.0025 0.00075" rgba=".94 .955 .98 1" />
+      <geom pos="0.12 0.007 -0.03775" size="0.002 0.0025 0.00075" rgba=".94 .955 .98 1" />
+      <geom pos="0.127 0.007 -0.03775" size="0.002 0.0025 0.00075" rgba=".94 .955 .98 1" />
+      <!-- Overhead stop at the priority lane. Its force-limited actuator can lift through the jam. -->
+      <geom pos="-0.188 0 0.079" size="0.004 0.0065 0.075" rgba=".06 .12 .16 1" />
+      <geom pos="-0.188 -0.0075 0.074" size="0.0025 0.001 0.078" rgba=".57 .67 .72 1" />
+      <geom pos="-0.185 0 0.005" size="0.007 0.009 0.005" rgba=".21 .27 .33 1" />
+      <geom pos="-0.188 -0.009 0.021" size="0.003 0.0005 0.0175" rgba="1 .59 .035 1" />
+      <geom pos="-0.072 0 0.079" size="0.004 0.0065 0.075" rgba=".06 .12 .16 1" />
+      <geom pos="-0.072 -0.0075 0.074" size="0.0025 0.001 0.078" rgba=".57 .67 .72 1" />
+      <geom pos="-0.075 0 0.005" size="0.007 0.009 0.005" rgba=".21 .27 .33 1" />
+      <geom pos="-0.072 -0.009 0.021" size="0.003 0.0005 0.0175" rgba="1 .59 .035 1" />
+      <geom pos="-0.13 0 0.157" size="0.062 0.007 0.003" rgba=".12 .17 .23 1" />
+      <geom pos="-0.13 -0.0076 0.157" size="0.0575 0.0006 0.002" rgba=".76 .81 .86 1" />
+      <geom pos="-0.13 0 0.1615" size="0.062 0.007 0.0015" rgba="1 .59 .035 1" />
+      <geom pos="-0.18 0 0.164" size="0.0045 0.001" rgba=".025 .045 .065 1" type="cylinder" />
+      <geom pos="-0.18 0 0.168" size="0.0035 0.003" rgba=".41 .90 .77 1" type="cylinder" />
+      <geom pos="-0.08 0 0.164" size="0.0045 0.001" rgba=".025 .045 .065 1" type="cylinder" />
+      <geom pos="-0.08 0 0.168" size="0.0035 0.003" rgba=".41 .90 .77 1" type="cylinder" />
+    </body>
+  </worldbody>
+  <actuator>
+    <position name="servo-shuttle" joint="axis-shuttle" kp="29000" kv="234" ctrlrange="0 0.265" forcerange="-64.0 64.0" />
+    <position name="servo-reach" joint="axis-reach" kp="21500" kv="180" ctrlrange="0 0.3" forcerange="-9.0 9.0" />
+    <position name="servo-fork" joint="axis-fork" kp="3600" kv="45.69" ctrlrange="0 0.023" forcerange="-15.0 15.0" />
+    <position name="servo-feed-express" joint="axis-feed-express" kp="3600" kv="52" ctrlrange="0 0.085" forcerange="-32.0 32.0" />
+    <position name="servo-feed-north" joint="axis-feed-north" kp="3600" kv="52" ctrlrange="0 0.085" forcerange="-32.0 32.0" />
+    <position name="servo-feed-west" joint="axis-feed-west" kp="3600" kv="52" ctrlrange="0 0.085" forcerange="-32.0 32.0" />
+    <position name="servo-gate" joint="axis-gate" kp="22000" kv="157" ctrlrange="0 0.045" forcerange="-30.0 30.0" />
+  </actuator>
+</mujoco>
