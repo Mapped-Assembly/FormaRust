@@ -38,6 +38,18 @@ jobs:
           ln -s "$lib" /tmp/cad175/libmujoco.so
           ln -s "$lib" /tmp/cad175/libmujoco.so.4.1.0
           cargo install wasm-bindgen-cli --version 0.2.108 --locked
+      - name: Check Workbench culling against unculled frames and picks
+        env:
+          AEGIS363_OUT: ${{ runner.temp }}/workbench-pose
+        run: |
+          cargo test --locked -p forma-core --test aegis363 -- --exact reject_original_fits_then_replay_all_saved_crossings_for_diagnosis
+          python scripts/verify-workbench-culling.py "$AEGIS363_OUT"
+          python scripts/verify-workbench-mesh.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: workbench-culling
+          path: target/workbench-culling.json
+          if-no-files-found: error
       - name: Verify Studio WebGL transforms against MuJoCo
         run: python scripts/verify-studio-transforms.py
       - uses: actions/upload-artifact@v4
