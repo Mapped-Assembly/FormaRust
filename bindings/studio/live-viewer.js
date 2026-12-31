@@ -19,35 +19,102 @@ function geometry(g) {
 
 function build(model) {
   const group = new THREE.Group();
+  const shapes = new Map();
+  group.byId = new Map();
+  group.batches = new THREE.Group();
   for (const body of model.bodies) {
+    if (group.byId.has(body.index)) throw Error('Duplicate body '+body.index);
     const node = new THREE.Group();
     node.name = body.name;
     node.userData.index = body.index;
+    group.byId.set(body.index,node);
     group.add(node);
   }
   for (const geom of model.geoms) {
-    const parent = group.children.find(b=>b.userData.index===geom.body);
+    const parent = group.byId.get(geom.body);
     if (!parent || !geom.color[3]) continue;
     const color = new THREE.Color(...geom.color.slice(0,3)).convertSRGBToLinear();
-    const mesh = new THREE.Mesh(geometry(geom),new THREE.MeshStandardMaterial({color,roughness:.72}));
+    const key = JSON.stringify([geom.type, ...geom.size_mm]);
+    if (!shapes.has(key)) shapes.set(key,{shape:geometry(geom), meshes:[]});
+    const {shape, meshes} = shapes.get(key);
+    const mesh = new THREE.Mesh(shape,new THREE.MeshStandardMaterial({color,roughness:.72}));
+    meshes.push(mesh);
     mesh.position.fromArray(geom.position_mm);
     const [w,x,y,z] = geom.quaternion;
     mesh.quaternion.set(x,y,z,w);
     mesh.castShadow = mesh.receiveShadow = true;
     parent.add(mesh);
   }
+  // Keep named meshes for raycasting, inspection and exact per-body bounds.
+  // Only the instanced copies of repeated shapes enter the render passes.
+  for (const {shape, meshes} of shapes.values()) {
+    if (meshes.length < 2) continue;
+    const batch = new THREE.InstancedMesh(shape,new THREE.MeshStandardMaterial({roughness:.72}),meshes.length);
+    batch.castShadow = batch.receiveShadow = true;
+    batch.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    // A culled batch may go many frames without a GPU upload.
+    batch.pendingSlots = new Set();
+    batch.instanceMatrix.onUpload(() => {
+      batch.instanceMatrix.clearUpdateRanges();
+      batch.pendingSlots.clear();
+    });
+    group.batches.add(batch);
+    meshes.forEach((mesh,slot) => {
+      mesh.visible = false;
+      mesh.updateMatrix();
+      mesh.matrixAutoUpdate = false;
+      mesh.batch = batch;
+      mesh.slot = slot;
+    });
+  }
+  syncColors(group);
   return group;
 }
 
+function syncColors(group) {
+  for (const body of group.children)
+    for (const mesh of body.children)
+      if (mesh.batch) mesh.batch.setColorAt(mesh.slot, mesh.material.color);
+  for (const batch of group.batches.children) batch.instanceColor.needsUpdate = true;
+}
+
 function pose(group,frame) {
+  // Validate the complete frame before changing the displayed pose.
+  const seen = new Set();
+  const nodes = frame.bodies.map(({index}) => {
+    const node = group.byId.get(index);
+    if (!node || seen.has(index)) throw Error('Unknown or repeated pose body '+index);
+    seen.add(index);
+    return node;
+  });
+  if (seen.size !== group.byId.size) throw Error('Incomplete body poses');
   const matrix = new THREE.Matrix4();
-  for(const b of frame.bodies) {
-    const body = group.children.find(node=>node.userData.index===b.index);
-    const [a,c,d,e,f,g,h,i,j]=b.rotation;
-    matrix.set(a,c,d,0,e,f,g,0,h,i,j,0,0,0,0,1);
+  let changed = false;
+  for (const [i,b] of frame.bodies.entries()) {
+    const body = nodes[i];
+    const [a,c,d,e,f,g,h,j,k] = b.rotation;
+    matrix.set(a,c,d,0,e,f,g,0,h,j,k,0,0,0,0,1);
+    matrix.setPosition(...b.position_mm);
+    if (body.previous?.equals(matrix)) continue;
+    changed = true;
+    body.previous ??= new THREE.Matrix4();
+    body.previous.copy(matrix);
     body.quaternion.setFromRotationMatrix(matrix);
     body.position.fromArray(b.position_mm);
+    body.updateMatrix();
+    for (const mesh of body.children) {
+      const {batch,slot} = mesh;
+      if (!batch) continue;
+      batch.setMatrixAt(slot,matrix.multiplyMatrices(body.matrix,mesh.matrix));
+      if (!batch.pendingSlots.has(slot)) {
+        batch.pendingSlots.add(slot);
+        batch.instanceMatrix.addUpdateRange(slot*16,16);
+      }
+      batch.instanceMatrix.needsUpdate = true;
+      batch.boundingSphere = null;
+    }
   }
+  return changed;
 }
 
 function viewport() {
@@ -99,18 +166,31 @@ function viewport() {
   };
   new ResizeObserver(resize).observe(canvas);
   resize();
-  const panel=inspector(canvas,camera,draw,fit);
+  const panel=inspector(canvas,camera,()=>{
+    if (group) syncColors(group);
+    draw();
+  },fit);
   return {
     fit, panel,
     install(next, frame, target) {
+      pose(next,frame);
       if(group) {
-        scene.remove(group);
-        group.traverse(node=>{node.geometry?.dispose();node.material?.dispose();});
+        scene.remove(group,group.batches);
+        for (const batch of group.batches.children) {
+          batch.dispose();
+          batch.material.dispose();
+        }
+        const shapes = new Set();
+        group.traverse(node=>{
+          if (node.geometry) shapes.add(node.geometry);
+          node.material?.dispose();
+        });
+        for (const shape of shapes) shape.dispose();
       }
       group=next;
-      scene.add(group);
-      pose(group,frame);
+      scene.add(group,group.batches);
       panel.install(group,target);
+      syncColors(group);
       const box=new THREE.Box3().setFromObject(group);
       const size=box.getSize(new THREE.Vector3()).length();
       const center=box.getCenter(new THREE.Vector3());
@@ -124,9 +204,8 @@ function viewport() {
     },
     update(frame) {
       if(frame===last)return;
+      if (pose(group,frame)) draw();
       last=frame;
-      pose(group,frame);
-      draw();
     },
   };
 }

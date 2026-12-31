@@ -17,9 +17,7 @@ export function makeViewer(canvas, datum, sections = null, part = false) {
  out vec4 col;
  out vec3 pos,N,L;
  void main(){
-  float b=min(min(halfsize.x,halfsize.y),halfsize.z);
-  float bevel=paint.w<0.?0.:min(2.7,b*.2);
-  pos=centre+rotation*((halfsize-bevel)*corner+bevel*normal);
+  pos=centre+rotation*(halfsize*corner);
   N=rotation*normal;col=paint;L=(light*vec4(pos,1)).xyz*.5+.5;
   gl_Position=view*vec4(pos,1);
  }`;
@@ -103,22 +101,6 @@ export function makeViewer(canvas, datum, sections = null, part = false) {
       });
       for (const i of quad) mesh.push(...points[i], ...vec(k, sign));
     }
-  for (let k = 0; k < 3; k++)
-    for (const a of [-1, 1])
-      for (const b of [-1, 1]) {
-        for (const i of quad) {
-          const j = (k + 1) % 3,
-            l = (k + 2) % 3,
-            p = vec(k, i < 2 ? 1 : -1);
-          p[j] = a;
-          p[l] = b;
-          mesh.push(...p, ...(i === 0 || i === 3 ? vec(j, a) : vec(l, b)));
-        }
-      }
-  for (const a of [-1, 1])
-    for (const b of [-1, 1])
-      for (const c of [-1, 1])
-        for (let k = 0; k < 3; k++) mesh.push(a, b, c, ...vec(k, [a, b, c][k]));
   const vertexData = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, vertexData);
   for (let i = 0; i < 2; i++) {
@@ -184,7 +166,27 @@ export function makeViewer(canvas, datum, sections = null, part = false) {
   // MuJoCo recentres meshes in their principal frame. Bake the geom transform
   // once, then move the triangles only with the simulated body pose.
   const ranges = new Map(), boxes = [0,mesh.length/6];
-  let instances, stats;
+  let instances, uploaded, stats, batches, detail, instanceDirty, shadowDirty;
+  // Compare the actual Float32 rows. Coalesce adjacent changes and keep
+  // color-only updates out of the light-space depth pass.
+  function uploadChanges() {
+    let start = -1;
+    for (let i = 0; i <= instances.length; i += 19) {
+      let changed = false;
+      for (let j = 0; i < instances.length && j < 19; j++) {
+        if (instances[i+j] === uploaded[i+j]) continue;
+        changed = true;
+        if (j < 6 || j >= 10) shadowDirty = true;
+      }
+      if (changed && start < 0) start = i;
+      if (!changed && start >= 0) {
+        const rows = instances.subarray(start, i);
+        gl.bufferSubData(gl.ARRAY_BUFFER, start * 4, rows);
+        uploaded.set(rows, start);
+        start = -1;
+      }
+    }
+  }
   // Only collapse complete 96-sector surfaces of revolution. Keep all axial
   // stations and radii, including bores, fins and chamfers. Irregular cuts and
   // incomplete rings stay on the original mesh at all scales.
@@ -343,6 +345,9 @@ export function makeViewer(canvas, datum, sections = null, part = false) {
     focusZ = ((lo + hi) * factor) / 2;
     floor = planes.length ? planes[0].position_mm[2] * factor : lo * factor - 2;
     instances[2] = floor - 2;
+    uploaded = new Float32Array(instances.length).fill(NaN);
+    detail = new Map();
+    instanceDirty = shadowDirty = true;
   }
   let floor = 0;
   function camera(a, e, focus, w, h) {
@@ -361,7 +366,7 @@ export function makeViewer(canvas, datum, sections = null, part = false) {
       ),
     };
   }
-  const lamp = camera(-0.64, 1.07, [0, 0, 100], 1940, 1940);
+  let lamp = camera(-0.64, 1.07, [0, 0, 100], 1940, 1940);
   function draw(width = canvas.clientWidth, viewHeight = canvas.clientHeight) {
     if (!frame || !dirty || !model) return;
     dirty = false;
@@ -381,46 +386,19 @@ export function makeViewer(canvas, datum, sections = null, part = false) {
     const height = Math.max(inspection ? 1130 : 1080,
       vertical * Math.cos(el) + horizontal * Math.sin(el) + 108);
     const span = Math.max(1280, (height * W) / H) / zoom;
-    const index = Object.fromEntries(frame.bodies.map((b) => [b.index, b]));
-    const groups = new Map([[boxes,[]]]);
-    let simplified = 0, triangles = 0, fullTriangles = 0;
+    // A camera change can still change the profile used by both passes.
     const pixelsPerMm = factor*W/span;
-    for (const g of model.geoms) {
-      let range = boxes;
-      if (g.type===7) {
-        const profile = ranges.get(g);
-        // Orthographic projection bounds the silhouette error even at a tilt.
-        const level = !selected.has(g.body) && profile.levels.find(l=>l.error*pixelsPerMm <= 0.75);
-        range = level ? level.range : profile.full;
-        if (level) simplified++;
-        fullTriangles += profile.full[1]/3;
-      } else fullTriangles += boxes[1]/3;
-      if (!groups.has(range)) groups.set(range,[]);
-      groups.get(range).push(g);
-      triangles += range[1]/3;
-    }
-    const batches = [];
-    let offset = 0;
-    for (const [[first,count],group] of groups) {
-      const floorInstance = first===0 ? 1 : 0;
-      batches.push([first,count,group.length+floorInstance]);
-      for (const g of group) {
-        const curved = g.type === 7;
-        const b = index[g.body];
-        const pose = curved ? {center: b.position_mm, rotation: b.rotation} : boxPose(b, g);
-        const R = pose.rotation;
-        const center = pose.center.map(v => v * factor);
-        if (split) center[2] += factor * lift.get(model.bodies.find(body => body.index === g.body).name);
-        const color = selected.has(g.body) ? [1,0.5,0.19] : g.color;
-        offset += 19;
-        instances.set([...center,...(curved ? [factor,factor,factor] : g.size_mm.map(v => v * factor)),
-          color[0],color[1],color[2],-1,R[0],R[3],R[6],R[1],R[4],R[7],R[2],R[5],R[8]],offset);
+    for (const [g, profile] of ranges) {
+      const level = !selected.has(g.body) && profile.levels.find(l => l.error*pixelsPerMm <= 0.75);
+      const range = level ? level.range : profile.full;
+      if (detail.get(g) !== range) {
+        detail.set(g, range);
+        instanceDirty = shadowDirty = true;
       }
     }
-    stats = {instances:model.geoms.length, simplified, triangles, fullTriangles,
-      drawsPerPass:batches.length, passes:2};
     gl.bindBuffer(gl.ARRAY_BUFFER, inst);
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, instances);
+    if (instanceDirty) packInstances();
+    stats.passes = shadowDirty ? 2 : 1;
     const worldPerPx = span / width;
     const A = Math.cos(az),
       B = Math.sin(az),
@@ -441,7 +419,7 @@ export function makeViewer(canvas, datum, sections = null, part = false) {
       datum.style.left = (50 * (1 + m[0] * offset + m[8] * surfaceZ + m[12])) + '%';
       datum.style.top = (50 * (1 - m[1] * offset - m[9] * surfaceZ - m[13])) + '%';
     }
-    for (const program of [shadow, main]) {
+    for (const program of shadowDirty ? [shadow, main] : [main]) {
       const sh = program === shadow;
       gl.bindFramebuffer(gl.FRAMEBUFFER, sh ? fb : null);
       gl.viewport(0, 0, sh ? size : W, sh ? size : H);
@@ -466,6 +444,47 @@ export function makeViewer(canvas, datum, sections = null, part = false) {
         base += instances*76;
       }
     }
+    shadowDirty = false;
+  }
+  function packInstances() {
+    const groups = new Map([[boxes,[]]]);
+    let simplified = 0, triangles = 0, fullTriangles = 0;
+
+    for (const g of model.geoms) {
+      let range = boxes;
+      if (g.type===7) {
+        const profile = ranges.get(g);
+        range = detail.get(g);
+        if (range !== profile.full) simplified++;
+        fullTriangles += profile.full[1]/3;
+      } else fullTriangles += boxes[1]/3;
+      if (!groups.has(range)) groups.set(range,[]);
+      groups.get(range).push(g);
+      triangles += range[1]/3;
+    }
+    batches = [];
+    const index = Object.fromEntries(frame.bodies.map(b => [b.index, b]));
+    let offset = 0;
+    for (const [[first,count],group] of groups) {
+      const floorInstance = first===0 ? 1 : 0;
+      batches.push([first,count,group.length+floorInstance]);
+      for (const g of group) {
+        const curved = g.type === 7;
+        const b = index[g.body];
+        const pose = curved ? {center: b.position_mm, rotation: b.rotation} : boxPose(b, g);
+        const R = pose.rotation;
+        const center = pose.center.map(v => v * factor);
+        if (split) center[2] += factor * lift.get(model.bodies.find(body => body.index === g.body).name);
+        const color = selected.has(g.body) ? [1,0.5,0.19] : g.color;
+        offset += 19;
+        instances.set([...center,...(curved ? [factor,factor,factor] : g.size_mm.map(v => v * factor)),
+          color[0],color[1],color[2],-1,R[0],R[3],R[6],R[1],R[4],R[7],R[2],R[5],R[8]],offset);
+      }
+    }
+    stats = {instances:model.geoms.length, simplified, triangles, fullTriangles,
+      drawsPerPass:batches.length};
+    uploadChanges();
+    instanceDirty = false;
   }
   let last = null;
   canvas.onpointerdown = (e) => {
@@ -509,12 +528,18 @@ export function makeViewer(canvas, datum, sections = null, part = false) {
     },
     stats: () => stats && {...stats},
     scale,
+    light(azimuth, elevation) {
+      lamp = camera(azimuth, elevation, [0, 0, 100], 1940, 1940);
+      dirty = shadowDirty = true;
+    },
     frame: (f) => {
       frame = f;
+      instanceDirty = true;
       dirty = true;
     },
     explode: () => {
       split = !split;
+      instanceDirty = true;
       zoom = 1;
       el = split ? 0.24 : 0.39;
       pan = [0, 0];
@@ -523,6 +548,7 @@ export function makeViewer(canvas, datum, sections = null, part = false) {
     },
     select: (names) => {
       selected = new Set(model.bodies.filter(b => names.includes(b.name)).map(b => b.index));
+      instanceDirty = true;
       dirty = true;
     },
     view: (name) => {
