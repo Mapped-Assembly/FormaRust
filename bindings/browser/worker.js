@@ -3,6 +3,9 @@ import {openRuntime,openLive,validateWorkcell} from './index.js';
 import {fork_live} from './pkg/forma_wasm.js';
 
 let runtime, timer, last, sent;
+// Only opted-in hosts acknowledge replaceable timer previews. Commands,
+// receipts, faults and terminal snapshots never wait for display credit.
+let bounded = false, sequence = 0, outstanding = 0, lastEvent;
 let frozen = false, loading = false, disposed = false;
 // Host diagnostics stay outside the Rust checkpoint and inventory clock.
 const maxIntervalMs = 100;
@@ -20,8 +23,6 @@ function displaySnapshot() {
   if (snapshot.requests) {
     snapshot.frozen = frozen;
     snapshot.tick = snapshot.runtime_revision - snapshot.requests.length;
-    publishedTick = snapshot.tick;
-    publishedStatus = snapshot.status;
     snapshot.clock = {
       owner:runtime.stopPolicy ? 'agent' : frozen ? 'manual' : 'timer',
       limitedMs, overruns,
@@ -30,11 +31,48 @@ function displaySnapshot() {
   return snapshot;
 }
 
-function publish(initial = false, now = performance.now()) {
+// Receipts are append-only. Ignore continuous telemetry, including nested
+// clocks, but forward changes to requests, ledgers, machine states and any
+// unfamiliar report. Never edit the snapshot itself.
+function eventKey(snapshot) {
+  const {feedback, clock, tick, ticks, runtime_revision, receipts, ...reports} = snapshot;
+  if (reports.factory) reports.factory = {...reports.factory, tick:undefined};
+  if (reports.machines) {
+    reports.machines = Object.fromEntries(Object.entries(reports.machines)
+      .map(([id, lane]) => [id, {...lane, time_s:undefined}]));
+  }
+  if (reports.truck_dispatch) {
+    const truck = {...reports.truck_dispatch};
+    for (const key of ['peak_speed_mm_s','peak_wheel_rad_s','max_drift_mm','minimum_deck_n_in_transit',
+      'travel_mm','rear_y_mm','peak_steer_deg','peak_yaw_deg','max_track_error_mm','lateral_mm','yaw_deg'])
+      delete truck[key];
+    reports.truck_dispatch = truck;
+  }
+  return JSON.stringify([receipts?.length, reports]);
+}
+
+function publish(initial = false, now = performance.now(), periodic = false) {
   const snapshot = displaySnapshot();
   if (frozen || snapshot.status !== 'running') stop();
+  let preview;
+  if (bounded) {
+    const event = eventKey(snapshot);
+    if (periodic && snapshot.status === 'running' && event === lastEvent) {
+      if (outstanding) {
+        sent = now;
+        return;
+      }
+      preview = outstanding = ++sequence;
+    }
+    lastEvent = event;
+  }
+  if (snapshot.requests) {
+    publishedTick = snapshot.tick;
+    publishedStatus = snapshot.status;
+  }
   self.postMessage({
     ...(initial ? {cartesian:runtime.cartesian,model: runtime.model, assets:runtime.assets, axes:runtime.axes, pendingProgram:runtime.pendingProgram, engineVersion: runtime.engineVersion} : {}),
+    ...(preview ? {preview} : {}),
     snapshot,
     frame: runtime.frame(),
   });
@@ -71,7 +109,7 @@ function tick() {
   }
   if (now - sent >= 1000 / 60) {
     try {
-      publish(false, now);
+      publish(false, now, true);
     } catch (error) {
       stop();
       self.postMessage({error: String(error)});
@@ -81,8 +119,13 @@ function tick() {
 
 self.onmessage = async ({data}) => {
   try {
+    if (data.command === 'previewReceived') {
+      if (data.preview === outstanding) outstanding = 0;
+      return;
+    }
     if (data.command === 'load') {
       if (runtime || loading) throw Error('One runtime per worker');
+      bounded = data.boundedPreviews === true;
       loading = true;
       try {
         const wasm = data.forma ? {module_or_path:data.forma} : undefined;

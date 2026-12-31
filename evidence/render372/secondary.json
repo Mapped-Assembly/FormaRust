@@ -1,0 +1,519 @@
+{
+  "browser": "158.0.8127.0",
+  "base": "b6a9810683c7999508ad5e356863dcff83798daf",
+  "runs": [
+    {
+      "handoff": {
+        "peak": 20,
+        "previews": 29,
+        "totalBytes": 615860,
+        "ageMs": [
+          0.7,
+          46.5,
+          92.3,
+          141.6,
+          188.7,
+          239.9,
+          287.5,
+          313.9,
+          359.7,
+          405.5,
+          451.3,
+          499.8,
+          545.4,
+          582.9,
+          630.2,
+          651,
+          696.6,
+          742.3,
+          788,
+          835.1,
+          882,
+          927.5,
+          953.4,
+          998.9,
+          1044.2,
+          1089.5,
+          1135.2,
+          1180.5,
+          1227.2
+        ],
+        "receiptCounts": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "finalTime": 0.64,
+        "finalReceipts": 4
+      },
+      "material": {
+        "alloc": [
+          110592000,
+          16588800
+        ],
+        "ms": [
+          [
+            30,
+            22.3,
+            29.9,
+            26.5,
+            16.6,
+            27.6,
+            20.1,
+            21.8,
+            4.6,
+            5.7,
+            3.2,
+            8.2,
+            16.3,
+            24.4,
+            31.2,
+            4.9,
+            5.9,
+            2.5,
+            18.1,
+            24.8
+          ],
+          [
+            41.9,
+            5.4,
+            11.9,
+            5.6,
+            4.9,
+            1.7,
+            1.7,
+            1.5,
+            2.3,
+            3,
+            4.3,
+            2.1,
+            2,
+            1.4,
+            2.3,
+            4.6,
+            14.8,
+            3.8,
+            2.8,
+            37
+          ]
+        ]
+      },
+      "chartMs": [
+        [
+          53,
+          14.4,
+          13.6,
+          5.9,
+          12.4,
+          5.8,
+          6.8,
+          17.9,
+          13,
+          11.4,
+          22.6,
+          16.9,
+          3.9,
+          4.1
+        ],
+        [
+          54.9,
+          5.3,
+          5.9,
+          3.9,
+          13.6,
+          4,
+          4.3,
+          55,
+          6.3,
+          10.3,
+          29,
+          4.8,
+          21.4,
+          3.9
+        ]
+      ],
+      "labelMeasures": [
+        70,
+        20
+      ],
+      "slide": {
+        "peak": 24,
+        "previews": 33,
+        "totalBytes": 39822,
+        "ageMs": [
+          1.4,
+          48.7,
+          94.5,
+          140.2,
+          185.5,
+          230.7,
+          277.6,
+          322.9,
+          367.3,
+          414.6,
+          462.3,
+          502.5,
+          550.5,
+          595.7,
+          643.8,
+          694.6,
+          736.6,
+          785.9,
+          832.1,
+          877.5,
+          924.5,
+          970,
+          1015.8,
+          1060.6,
+          1107.1,
+          1152.2,
+          1197.2,
+          1243.6,
+          1285.3,
+          1332.3,
+          1381,
+          1425.8,
+          1471.6
+        ],
+        "receiptCounts": [
+          1
+        ],
+        "finalTime": 0.6560000000000005,
+        "finalReceipts": 1,
+        "final": {
+          "frame": {
+            "provenance": "simulated-ground-truth",
+            "configuration_sha256": "e3cd73386eb3403ed80ae286caef9e2851a1653438072ee3d10b543c676bb442",
+            "time_s": 0.6560000000000005,
+            "bodies": [
+              {
+                "index": 1,
+                "position_mm": [
+                  39.98183468730052,
+                  0,
+                  200
+                ],
+                "rotation": [
+                  1,
+                  0,
+                  0,
+                  0,
+                  1,
+                  0,
+                  0,
+                  0,
+                  1
+                ]
+              }
+            ]
+          },
+          "feedback": {
+            "fault": null,
+            "joints": [
+              [
+                0.03998183468730052,
+                0,
+                0.2,
+                0.001
+              ]
+            ],
+            "observations": {
+              "body:stage:angular_speed_rad_s": 0,
+              "body:stage:linear_speed_m_s": 0.0004927244197162054,
+              "body:stage:rotation_0": 1,
+              "body:stage:rotation_1": 0,
+              "body:stage:rotation_2": 0,
+              "body:stage:rotation_3": 0,
+              "body:stage:rotation_4": 1,
+              "body:stage:rotation_5": 0,
+              "body:stage:rotation_6": 0,
+              "body:stage:rotation_7": 0,
+              "body:stage:rotation_8": 1,
+              "body:stage:travel_mm": 39.98183468730052,
+              "body:stage:x_mm": 39.98183468730052,
+              "body:stage:y_mm": 0,
+              "body:stage:z_mm": 200,
+              "body_contact_pairs_complete": 1,
+              "contact_pairs_complete": 1,
+              "geom:5_0:normal_force_n": 0,
+              "max_penetration_mm": 0,
+              "penetration_pairs_complete": 1
+            },
+            "positions": {
+              "slide": 39.98183468730052
+            },
+            "time_s": 0.6560000000000005
+          },
+          "receipts": [
+            {
+              "action_id": "move",
+              "contact_object": null,
+              "dwell_s": 0.10000000000000009,
+              "observations": {
+                "body:stage:angular_speed_rad_s": 0,
+                "body:stage:linear_speed_m_s": 0.0004927244197162054,
+                "body:stage:rotation_0": 1,
+                "body:stage:rotation_1": 0,
+                "body:stage:rotation_2": 0,
+                "body:stage:rotation_3": 0,
+                "body:stage:rotation_4": 1,
+                "body:stage:rotation_5": 0,
+                "body:stage:rotation_6": 0,
+                "body:stage:rotation_7": 0,
+                "body:stage:rotation_8": 1,
+                "body:stage:travel_mm": 39.98183468730052,
+                "body:stage:x_mm": 39.98183468730052,
+                "body:stage:y_mm": 0,
+                "body:stage:z_mm": 200,
+                "body_contact_pairs_complete": 1,
+                "contact_pairs_complete": 1,
+                "geom:5_0:normal_force_n": 0,
+                "max_penetration_mm": 0,
+                "penetration_pairs_complete": 1
+              },
+              "positions": {
+                "slide": 39.98183468730052
+              },
+              "status": "completed",
+              "time_s": 0.6560000000000005
+            }
+          ]
+        }
+      }
+    },
+    {
+      "handoff": {
+        "peak": 1,
+        "previews": 8,
+        "totalBytes": 246349,
+        "ageMs": [
+          0.5,
+          0.4,
+          0.5,
+          0.4,
+          0.5,
+          0.8,
+          0.8,
+          0.3
+        ],
+        "receiptCounts": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "finalTime": 0.64,
+        "finalReceipts": 4
+      },
+      "material": {
+        "alloc": [
+          110592000,
+          16588800
+        ],
+        "ms": [
+          [
+            11.3,
+            8.7,
+            7.9,
+            9.5,
+            3,
+            5.8,
+            12.4,
+            115.7,
+            11,
+            16.7,
+            4.8,
+            5.3,
+            2.8,
+            4,
+            7.6,
+            6.1,
+            3.5,
+            1.6,
+            2.9,
+            4.3
+          ],
+          [
+            10.8,
+            5.3,
+            7,
+            6.2,
+            1.8,
+            2.5,
+            7.6,
+            281.9,
+            16,
+            2.7,
+            2.4,
+            2.7,
+            1.2,
+            1.3,
+            1.3,
+            1.4,
+            4.3,
+            1,
+            1.7,
+            4.7
+          ]
+        ]
+      },
+      "chartMs": [
+        [
+          91.2,
+          23.8,
+          19.9,
+          10.4,
+          8.9,
+          12.2,
+          9.9,
+          25.6,
+          10.9,
+          8.7,
+          34.3,
+          14.2,
+          13.7,
+          10.7
+        ],
+        [
+          53.1,
+          6.9,
+          8.3,
+          4.2,
+          4.6,
+          5.5,
+          5.2,
+          24.1,
+          8.9,
+          4.4,
+          394.8,
+          33,
+          32.3,
+          4.8
+        ]
+      ],
+      "labelMeasures": [
+        70,
+        20
+      ],
+      "slide": {
+        "peak": 1,
+        "previews": 7,
+        "totalBytes": 11418,
+        "ageMs": [
+          0.8,
+          0.4,
+          0.3,
+          1.5,
+          0.4,
+          0.6,
+          0.3
+        ],
+        "receiptCounts": [
+          1
+        ],
+        "finalTime": 0.6560000000000005,
+        "finalReceipts": 1,
+        "final": {
+          "frame": {
+            "provenance": "simulated-ground-truth",
+            "configuration_sha256": "e3cd73386eb3403ed80ae286caef9e2851a1653438072ee3d10b543c676bb442",
+            "time_s": 0.6560000000000005,
+            "bodies": [
+              {
+                "index": 1,
+                "position_mm": [
+                  39.98183468730052,
+                  0,
+                  200
+                ],
+                "rotation": [
+                  1,
+                  0,
+                  0,
+                  0,
+                  1,
+                  0,
+                  0,
+                  0,
+                  1
+                ]
+              }
+            ]
+          },
+          "feedback": {
+            "fault": null,
+            "joints": [
+              [
+                0.03998183468730052,
+                0,
+                0.2,
+                0.001
+              ]
+            ],
+            "observations": {
+              "body:stage:angular_speed_rad_s": 0,
+              "body:stage:linear_speed_m_s": 0.0004927244197162054,
+              "body:stage:rotation_0": 1,
+              "body:stage:rotation_1": 0,
+              "body:stage:rotation_2": 0,
+              "body:stage:rotation_3": 0,
+              "body:stage:rotation_4": 1,
+              "body:stage:rotation_5": 0,
+              "body:stage:rotation_6": 0,
+              "body:stage:rotation_7": 0,
+              "body:stage:rotation_8": 1,
+              "body:stage:travel_mm": 39.98183468730052,
+              "body:stage:x_mm": 39.98183468730052,
+              "body:stage:y_mm": 0,
+              "body:stage:z_mm": 200,
+              "body_contact_pairs_complete": 1,
+              "contact_pairs_complete": 1,
+              "geom:5_0:normal_force_n": 0,
+              "max_penetration_mm": 0,
+              "penetration_pairs_complete": 1
+            },
+            "positions": {
+              "slide": 39.98183468730052
+            },
+            "time_s": 0.6560000000000005
+          },
+          "receipts": [
+            {
+              "action_id": "move",
+              "contact_object": null,
+              "dwell_s": 0.10000000000000009,
+              "observations": {
+                "body:stage:angular_speed_rad_s": 0,
+                "body:stage:linear_speed_m_s": 0.0004927244197162054,
+                "body:stage:rotation_0": 1,
+                "body:stage:rotation_1": 0,
+                "body:stage:rotation_2": 0,
+                "body:stage:rotation_3": 0,
+                "body:stage:rotation_4": 1,
+                "body:stage:rotation_5": 0,
+                "body:stage:rotation_6": 0,
+                "body:stage:rotation_7": 0,
+                "body:stage:rotation_8": 1,
+                "body:stage:travel_mm": 39.98183468730052,
+                "body:stage:x_mm": 39.98183468730052,
+                "body:stage:y_mm": 0,
+                "body:stage:z_mm": 200,
+                "body_contact_pairs_complete": 1,
+                "contact_pairs_complete": 1,
+                "geom:5_0:normal_force_n": 0,
+                "max_penetration_mm": 0,
+                "penetration_pairs_complete": 1
+              },
+              "positions": {
+                "slide": 39.98183468730052
+              },
+              "status": "completed",
+              "time_s": 0.6560000000000005
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

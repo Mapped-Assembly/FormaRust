@@ -667,6 +667,7 @@ export function openWorkerRuntime(files,packagePath,taskPath,embedded){
    }
    if(data.error){fail(data.error);return;}
    current=data.snapshot;frame=data.frame;
+   if(data.preview)worker.postMessage({command:'previewReceived',preview:data.preview});
    if(data.model){ready=true;resolve({model:data.model,engineVersion:data.engineVersion,
     start:()=>worker.postMessage({command:'start'}),pause:()=>worker.postMessage({command:'pause'}),cancel:()=>worker.postMessage({command:'cancel'}),
     snapshot:()=>({...current,error:error??current.error}),frame:()=>frame,axes:data.axes,pendingProgram:data.pendingProgram,
@@ -677,7 +678,7 @@ export function openWorkerRuntime(files,packagePath,taskPath,embedded){
     checkpoint:(op,steps=[])=>call('checkpoint',{op,steps,tick:current.tick}),
     dispose:()=>disconnect("Runtime disconnected")});}
   };
-  worker.postMessage({command:'load',files,packagePath,taskPath,policy:embedded?.policy,forma:embedded?.forma,mujoco:embedded?.mujoco});
+  worker.postMessage({command:'load',boundedPreviews:true,files,packagePath,taskPath,policy:embedded?.policy,forma:embedded?.forma,mujoco:embedded?.mujoco});
  });
 }
 

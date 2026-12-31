@@ -75,6 +75,16 @@ jobs:
           name: portable-job-roundtrip
           path: target/roundtrip/
           retention-days: 7
+      - name: Check worker handoff, material buffers and comparison chart
+        run: |
+          node --test scripts/test-browser-worker.mjs
+          npm ci --prefix bindings/studio
+          python scripts/render372/secondary.py --real
+      - uses: actions/upload-artifact@v4
+        with:
+          name: secondary-rendering
+          path: target/secondary.json
+          if-no-files-found: error
       - name: Compare guarded replay and restart on native and offline WASM
         env:
           LD_LIBRARY_PATH: /tmp/forma-mujoco
