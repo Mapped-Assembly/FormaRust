@@ -1,6 +1,6 @@
 # Run a workcell with or without a viewer
 
-The [catalog](demo-catalog.md) distinguishes physical actions from recorded, virtual and scripted steps. Eight projects share the installed Rust command. The single-carton yard and rotary cell demonstrate individual moves. The ten-carton line and shipping yard run complete batches. The locator assembles and tests a fixture under load. The moisture study compares five paired water balances. The mill meters, cuts, wraps and ships a roll. The microquad stand assembles an 18-piece kit and tests it under load.
+The [catalog](demo-catalog.md) distinguishes physical actions from recorded, virtual and scripted steps. Nine projects share the installed Rust command. The single-carton yard and rotary cell demonstrate individual moves. The ten-carton line and shipping yard run complete batches. The locator assembles and tests a fixture under load. The moisture study compares five paired water balances. The mill meters, cuts, wraps and ships a roll. The microquad stand assembles an 18-piece kit and tests it under load. The lab delivers three bottles and measures blue dye concentrations.
 
 ## Run from the extracted workspace
 
@@ -16,9 +16,10 @@ BUNDLE="$PWD/forma-demo"
 "$BUNDLE/bin/forma-service" live project "$BUNDLE/fixtures/projects126/moisture" moisture-result --html "$BUNDLE/runtime/live-kit"
 "$BUNDLE/bin/forma-service" live project "$BUNDLE/fixtures/projects126/mill" mill-result --html "$BUNDLE/runtime/live-kit"
 "$BUNDLE/bin/forma-service" live project "$BUNDLE/fixtures/projects126/microquad" microquad-result --html "$BUNDLE/runtime/live-kit"
+"$BUNDLE/bin/forma-service" live project "$BUNDLE/fixtures/projects126/lab" lab-result --html "$BUNDLE/runtime/live-kit"
 ```
 
-The first command runs headlessly. The second runs headlessly and also writes `rotary-result/world.html`. Add the same `--html` option to the yard command to inspect a transfer. Open the HTML offline and choose **Resume**. Only the single-carton yard uses **Confirm transfer**. The mill, microquad and batch projects advance and reconcile automatically. Open **Evidence** to inspect the journal and measured contacts. Save the result and compare it with `final.forma.zip`. Where available, **Run agent** selects a different control policy and may stop early. Replay cannot advance a checkpoint.
+The first command runs headlessly. The second runs headlessly and also writes `rotary-result/world.html`. Add the same `--html` option to the yard command to inspect a transfer. Open the HTML offline and choose **Resume**. Only the single-carton yard uses **Confirm transfer**. The lab, mill, microquad and batch projects advance and reconcile automatically. Open **Evidence** to inspect the journal and measured contacts. Save the result and compare it with `final.forma.zip`. Where available, **Run agent** selects a different control policy and may stop early. Replay cannot advance a checkpoint.
 
 A valid physical failure exits normally. Read `accepted` in `result.json` before counting success. A rejected input exits with an error before publishing results.
 
@@ -152,6 +153,34 @@ Only a verified return commits a single lifecycle transformation from all 18 res
 
 The kit follows the December 16 reference pages `Microquad-Line.html` (SHA-256 `9ee4a7570de935f7138c2c800ee6d8390f483520832e85374dd0250430500952`) and `Microquad-MuJoCo.html` (`96dcdbac3a0dcb116a79230b41d1f152299c7bfb69cd877fb81f2322d92e16b6`). The latter staged separate transfers and fixed placed parts. This fixture keeps the 29.35 g kit, 65 mm motor spacing and alternating propeller types. The four latch pins add 0.80 g to the test load. It replaces the SCARA line with a single guided stand. Rigid bodies use selected frictionless contact boxes. The guides constrain rotation and lateral drift. This vertical proof tests the load path through the four mounts. It does not qualify independent retention of the gravity-seated parts under inversion, soldering, wiring, powered flight or production throughput.
 
+## Blue dye lab
+
+The [lab](../fixtures/projects126/lab) uses the same installed command, live checkpoint and viewer as the assembly stand. Its acceptance rule is `measured_assay`. The [configuration](../fixtures/projects126/lab/configuration.json) pins the three delivery routes, instrument bindings, method, stock, detector settings and retry permissions under `live_assay`. The project supplies data only. The `interactive-assay/1` profile requires an exclusive machine with position controls and inventory.
+
+### What the run measures
+
+1. One MuJoCo world advances in 4 ms steps. A force-limited rail, reach and fork carry S-17, S-18 and S-19 in turn. The 28 g bottles are passive, guided along Y and Z. A pickup needs lift and fork support. Losing contact during transport invalidates the handoff. A delivery needs receiver support, fork release and settlement within 1 mm. All delivered bottles must stay seated. The controller never writes bottle poses.
+2. Each bench has five powered heads and five passive spring-loaded pistons. A pressure stroke needs contact, travel and settling. The reference setup requires at least 0.01 N and 45 ms of dwell. The runtime converts measured piston travel to milligrams at 100 mg/mm, rounded to the nearest milligram. A rejected draw still consumes stock. Only a separate drain stroke can move the contents of a cell to waste.
+3. The benches run in parallel after delivery. Each uses a blank, three standards at 2, 4 and 6 mg/L, an independent 3 mg/L control and three draws from its sample. Each charge must be 2,000 ± 20 mg with the prescribed component masses. The calibration needs R² ≥ 0.995. The control must recover within 5%. All three estimates must fall inside the calibration range with relative standard deviation ≤ 2%.
+4. Inspect `inventory.assay.trace` for custody, measured strokes, forces and dwell. Each bench links its readings to aliquot IDs and lifecycle revisions. Stock plus cell contents plus waste must equal admitted mass. A blocked bench retains its sample reservation. Other benches can finish, but the project only passes when every sample qualifies.
+
+Bottle dynamics and piston contacts come from MuJoCo. Bottles retain a fixed inertial mass. The liquid ledger assumes equal density, ideal mixing and full evacuation on a qualifying drain. The 630 nm absorbance calculation uses a linear response and seeded noise. The model excludes fluid dynamics, optical hardware and real instrument validation.
+
+### Comparison with Forma Lab Floor
+
+The historical offline page `Forma-Lab-Floor.html` (SHA-256 `024ef7d6d5f981fb0b00acae9c857819f75c475d3b1e8255525814033f58d234`) timed a mobile courier and attached the sample to the moving display. The shared project uses a guided carrier and a common cycle for the three benches. The [verifier](../scripts/portability/lab_evidence.py) compares the original seeded results, refits the calibration independently and checks the physical and inventory evidence.
+
+| Case | Verified samples | Expected observation |
+| --- | ---: | --- |
+| Clear | 3 | Means of 4.360181, 2.673701 and 5.125895 mg/L. The three drains collect 48,000 mg in total. |
+| Mixed, retries authorized | 3 | A detector offset fails the first control at UV-02. A 4 mm larger gap at UV-03 produces a 1,600 mg sample draw. Re-zeroing and a fresh control change the UV-02 mean to 2.676556 mg/L. A measured shortfall increases the sample command from 22 to 26 mm. Waste reaches 51,600 mg. |
+| Same faults, retries disabled | 1 | UV-02 and UV-03 stay on hold. Both rejected charges reach waste. Total waste is 37,600 mg. |
+| Missing control | 2 | UV-01 holds before drawing liquid. UV-02 and UV-03 finish independently. |
+| Missed pickup | 0 | The lowered fork completes its motion without lifting S-17. No liquid is charged. |
+| Blocked drain | 2 | UV-01 retains 2,000 mg in its cell with no waste credit. |
+
+The original independent pause and resupply controls are outside this migration. The shared viewer pauses the whole world. A pinned policy permits at most one simulated detector reset and one short-draw correction per bench. A missing lot stays on hold.
+
 ## Assembly and material trials
 
 Both [#124](https://github.com/Mapped-Assembly/FormaRust/issues/124) trials use the same project command, ZIP inventory and live controls. Neither accepts an additional position goal. **Step** advances one solver tick. **Resume** advances to the measured boundary and **Reset** reloads the embedded checkpoint. **Inspect** shows measurements and assumptions. **Evidence** includes the complete decision record. No agent or recorded replay is required or enabled.
@@ -204,6 +233,8 @@ With the [native engine and browser kit](../scripts/html/README.md) installed, r
 export LD_LIBRARY_PATH="$BUNDLE/lib"
 python scripts/portability/verify_projects.py "$BUNDLE/bin/forma-service" "$BUNDLE/runtime/live-kit" target/projects
 ```
+
+Add `--lab-only` for the six lab cases. The mixed run also stops at tick 3,526 with 1,600 mg in the UV-03 cell. All three hosts must reopen that checkpoint, account for the rejected fill exactly once and match the uninterrupted final save.
 
 Add `--microquad-only` for the five assembly cases. The verifier interrupts the proof at tick 3,423 with 25 load samples and no committed output. All three hosts must continue to the uninterrupted final bytes. It also challenges altered hardware, commands, inventory and saved evidence.
 

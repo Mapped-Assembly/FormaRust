@@ -115,6 +115,76 @@ def reject_dispatch(service: Path, mid: Path, after: Path, dispatch: Json) -> No
     assert after.read_bytes() == mid.read_bytes()
 
 
+def check_lab_replay(service: Path, projects: Path, work: Path) -> list[str]:
+    """Reject unphysical metering, invalid assay settings and forged decisions."""
+    rejected = []
+    for change in ("goal", "standard", "fit", "sample", "pump", "weld", "guide"):
+        cell = inputs(projects / "lab-clear/lab")
+        plan = cell["configuration.json"]["live_assay"]
+        diagnostic = "Invalid metering geometry"
+        if change == "goal":
+            cell["project.json"]["position"]["axis-reach"] += 1
+            diagnostic = "Position differs from pinned assay goal"
+        elif change == "standard":
+            plan["method"]["steps"][4]["draws"] = [[1, 2000]]
+            diagnostic = "Expected ordered standards, independent control and triplicates"
+        elif change == "fit":
+            plan["method"]["min_r2"] = 0
+            diagnostic = "Invalid assay calibration or stock identity"
+        elif change == "sample":
+            plan["benches"][1]["settings"]["sample"] = "S-17"
+        elif change == "pump":
+            pumps = plan["benches"][0]["pumps"]
+            pumps[0]["axis"], pumps[1]["axis"] = pumps[1]["axis"], pumps[0]["axis"]
+        else:
+            model = ET.fromstring(cell["model.xml"])
+            if change == "weld":
+                equality = ET.SubElement(model, "equality")
+                ET.SubElement(equality, "weld", body1="S-17", body2="fork")
+            else:
+                (guide,) = model.findall(".//body[@name='piston-water-1']/joint")
+                guide.set("axis", "1 0 0")
+            cell["model.xml"] = ET.tostring(model, encoding="unicode") + "\n"
+        reject_project(service, work, cell, diagnostic)
+        rejected.append("lab_invalid_" + change)
+
+    partial = projects / "lab-mixed/fill/native/start.forma.zip"
+    mid = cursor(partial)
+    reject_dispatch(service, partial, work / "after.zip", {
+        "owner": "lab", "operation": "early", "expected_revision": 0, "tick": mid["tick"],
+        "action": {"kind": "dispatch", "reservation": "S-19", "shipment": "S-19", "destination": "dock"},
+    })
+    rejected.append("lab_early_dispatch")
+
+    for change, variant in (
+        ("dose", "mixed"), ("waste", "mixed-held"), ("support", "missed-pickup"),
+        ("control", "mixed-held"), ("verdict", "missing-control"), ("tail", "missed-pickup"),
+    ):
+        source = partial if change == "dose" else projects / f"lab-{variant}/native/final.forma.zip"
+        record = cursor(source)
+        assay = record["inventory"]["assay"]
+        if change == "dose":
+            assay["benches"][2]["attempts"][-1]["actual_mg"][3] = 2000
+        elif change == "waste":
+            bench = assay["benches"][2]
+            bench["stock_mg"][3] += 1600
+            bench["waste_mg"] -= 1600
+        elif change == "support":
+            assay["bottles"][0]["fork_n"] = 0.28
+        elif change == "control":
+            assay["benches"][1]["readings"][-1]["passed"] = True
+        elif change == "verdict":
+            assay["status"] = "completed"
+        else:
+            record["remaining"] = [record["moves"][0]["request"]["parameters"]]
+        reject_record(
+            service, source, work, encode(record),
+            "Assay evidence or command history differs from replay",
+        )
+        rejected.append("lab_forged_" + change)
+    return rejected
+
+
 def check_microquad_replay(service: Path, projects: Path, work: Path) -> list[str]:
     """Challenge passive hardware, early consumption and the saved assembly verdict."""
     clear = projects / "microquad-clear"

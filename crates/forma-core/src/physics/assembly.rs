@@ -1,6 +1,7 @@
 //! Verify the assembly stand's load path on the compiled MuJoCo model.
 //! Masks constrain which bodies a tool can act on. Actual engagement,
 //! alignment and retention must still be measured during the run.
+use super::guided::{masks, vector, Mask};
 use super::{axis_aligned, error, number, owned_joints, Binding, Error, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -10,48 +11,6 @@ const Z: Axis = [0., 0., 1.];
 
 fn invalid() -> Error {
     error("Invalid assembly geometry")
-}
-
-fn vector(m: &Value, field: &str, index: usize, expected: Axis) -> bool {
-    expected
-        .iter()
-        .enumerate()
-        .all(|(i, &v)| m[field][3 * index + i] == v)
-}
-
-#[derive(Clone, Copy, Default, PartialEq)]
-struct Mask {
-    kind: i64,
-    affinity: i64,
-}
-
-impl Mask {
-    fn interacts(self, other: Self) -> bool {
-        self.kind & other.affinity != 0 || self.affinity & other.kind != 0
-    }
-}
-
-// MuJoCo tests either direction of the contact mask. Merge each body's
-// collision boxes, skipping the unmasked visual geometry entirely.
-fn masks(m: &Value, count: usize) -> Result<Vec<Mask>, Error> {
-    let mut masks = vec![Mask::default(); count];
-    let owners = m["geom_bodyid"].as_array().ok_or_else(invalid)?;
-    for (i, owner) in owners.iter().enumerate() {
-        let kind = m["geom_contype"][i].as_i64().ok_or_else(invalid)?;
-        let affinity = m["geom_conaffinity"][i].as_i64().ok_or_else(invalid)?;
-        if kind == 0 && affinity == 0 {
-            continue;
-        }
-        if m["geom_type"][i] != 6 || !axis_aligned(m, "geom_quat", i)? {
-            return Err(invalid());
-        }
-        let mask = masks
-            .get_mut(owner.as_u64().ok_or_else(invalid)? as usize)
-            .ok_or_else(invalid)?;
-        mask.kind |= kind;
-        mask.affinity |= affinity;
-    }
-    Ok(masks)
 }
 
 struct Stand<'a> {
@@ -174,7 +133,7 @@ pub(super) fn validate(plan: &Value, m: &Value, bindings: &[Binding]) -> Result<
         model: m,
         bindings,
         base,
-        masks: masks(m, names.len())?,
+        masks: masks(m, names.len(), invalid)?,
         claimed: BTreeSet::new(),
     };
     stand.claim(bed, base, &[], None)?;

@@ -2,6 +2,7 @@
 //! inventory decision. Each observer consumes the same uninterrupted stream
 //! on initial execution and on checkpoint replay.
 use super::{
+    assay::Analyzer,
     assembly::Assembly,
     fail,
     instance::{Binding, Position},
@@ -10,10 +11,39 @@ use super::{
     ActionRequest, Error, Feedback, Map, Value,
 };
 
+// Keep the three names of a pinned sequence together. Input pinning,
+// checkpoint replay and HTML eligibility must recognize the same profiles.
+pub(crate) struct Profile {
+    pub input: &'static str,
+    pub inventory: &'static str,
+    pub profile: &'static str,
+}
+const PROCESS: Profile = Profile {
+    input: "live_process",
+    inventory: "process",
+    profile: "interactive-process/1",
+};
+const ASSEMBLY: Profile = Profile {
+    input: "live_assembly",
+    inventory: "assembly",
+    profile: "interactive-assembly/1",
+};
+const ASSAY: Profile = Profile {
+    input: "live_assay",
+    inventory: "assay",
+    profile: "interactive-assay/1",
+};
+pub(crate) const PROFILES: &[Profile] = &[PROCESS, ASSEMBLY, ASSAY];
+
+pub(crate) fn pinned(config: &Value) -> bool {
+    PROFILES.iter().any(|p| config.get(p.input).is_some())
+}
+
 #[derive(Clone)]
 pub(super) enum Sequence {
     Process(Box<Process>),
     Assembly(Box<Assembly>),
+    Assay(Box<Analyzer>),
 }
 
 impl Sequence {
@@ -21,6 +51,7 @@ impl Sequence {
         match self {
             Self::Process(p) => p.running(),
             Self::Assembly(a) => a.running(),
+            Self::Assay(a) => a.running(),
         }
     }
 
@@ -28,6 +59,7 @@ impl Sequence {
         match self {
             Self::Process(p) => p.next_goal(),
             Self::Assembly(a) => a.next_goal(),
+            Self::Assay(a) => a.next_goal(),
         }
     }
 
@@ -40,6 +72,7 @@ impl Sequence {
         let kind = match self {
             Self::Process(_) => "process",
             Self::Assembly(_) => "assembly",
+            Self::Assay(_) => "assay",
         };
         let b = binding
             .filter(|b| self.running() && b.target["instance_id"] == owner)
@@ -59,6 +92,7 @@ impl Sequence {
         match self {
             Self::Process(p) => p.sample(f, tick, boundary),
             Self::Assembly(a) => a.sample(f, tick, boundary),
+            Self::Assay(a) => a.sample(f, tick, boundary),
         }
     }
 
@@ -66,13 +100,15 @@ impl Sequence {
         match self {
             Self::Process(p) => json!({"process":p.snapshot()}),
             Self::Assembly(a) => json!({"assembly":a.snapshot()}),
+            Self::Assay(a) => json!({"assay":a.snapshot()}),
         }
     }
 
     pub(super) fn profile(&self) -> &'static str {
         match self {
-            Self::Process(_) => "interactive-process/1",
-            Self::Assembly(_) => "interactive-assembly/1",
+            Self::Process(_) => PROCESS.profile,
+            Self::Assembly(_) => ASSEMBLY.profile,
+            Self::Assay(_) => ASSAY.profile,
         }
     }
 
@@ -81,6 +117,7 @@ impl Sequence {
             return Err(fail(match self {
                 Self::Process(_) => "Process evidence or command history differs from replay",
                 Self::Assembly(_) => "Assembly evidence or command history differs from replay",
+                Self::Assay(_) => "Assay evidence or command history differs from replay",
             }));
         }
         Ok(())

@@ -31,6 +31,38 @@ export function chartFrame({scenarios,medium}) {
 // both headless evidence and the stop/acceptance decision shown on screen.
 export function measurementReadout(state, meta) {
   const {study,program} = state;
+  const assay=state.inventory?.assay;
+  if (assay) {
+    const {benches,method,status,phase,round,lane,verified,held,trace}=assay;
+    const name=meta.target.scene_id.replaceAll('-',' ').replace(/\b\w/g,s=>s.toUpperCase());
+    const result=b=>b.status==='completed'?b.mean_mg_l.toFixed(3):'—';
+    const waste=benches.reduce((n,b)=>n+b.waste_mg,0);
+    const cell=benches.reduce((n,b)=>n+b.cell_mg,0);
+    const retries=benches.flatMap(b=>b.attempts).filter(a=>a.retry).length;
+    const fault=benches.find(b=>b.reason);
+    const current=['dispense','release','drain','reset'].includes(phase)?
+      'Round '+(round+1):benches[lane].sample;
+    const notice=status==='completed'?'Verified · '+benches.map(result).join(' / ')+' mg/L':
+      status==='blocked'?'Blocked · '+(trace.at(-1).cause??fault?.reason??phase)+' · '+held+' held':
+      current+' · '+phase+(fault?' · '+fault.sample+' held':'');
+    return {
+      title:name+' · '+method.wavelength_nm+' nm',axis:'VERIFIED',value:verified+' / '+benches.length,
+      outcome:status,notice,
+      progress:cell+' mg in cells · '+waste+' mg waste'+(retries?' · '+retries+' retries':''),
+      events:benches.flatMap(b=>[
+        b.id+' · '+b.sample+' · '+(b.reason??b.status)+' · '+result(b)+' mg/L',
+        b.cell_mg+' mg in cell · '+b.waste_mg+' mg waste · '+b.balance_mg+' mg unaccounted',
+        ...b.attempts.map(a=>'Tick '+a.tick+' · '+method.steps[a.step].name+' · '+
+          a.actual_mg.reduce((n,q)=>n+q,0)+' mg'+(a.reason?' · '+a.reason.replaceAll('_',' '):'')+
+          (a.retry?' · retry':'')),
+        ...b.readings.map(r=>'Tick '+r.tick+' · '+r.kind+' · '+r.abs.toFixed(5)+' AU'+
+          (r.estimate==null?'':' · '+r.estimate.toFixed(3)+' mg/L')+(r.passed?'':' · rejected')),
+      ]),
+      assumptions:['MuJoCo '+meta.engine+' · '+meta.timestep_s*1000+' ms steps',
+        'Guided carriage · Contact metering at '+assay.mg_per_mm+' mg/mm',
+        'Equal density · Ideal mixing and drainage · Simulated absorbance'],
+    };
+  }
   const assembly=state.inventory?.assembly;
   if (assembly) {
     const {measurements:m,phase,stage,stage_count,status,trace,joints,seats,verified,held}=assembly;

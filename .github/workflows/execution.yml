@@ -208,7 +208,7 @@ jobs:
           retention-days: 7
       - name: Check long source clocks across handoffs, pauses and speed changes
         run: node scripts/portability/replay-clock.mjs
-      - name: Compare installed workcells, microquad assembly, mill recovery and EcoIR on native, headless WASM and live Three.js
+      - name: Compare all installed projects including the lab on native, headless WASM and live Three.js
         env:
           LD_LIBRARY_PATH: /tmp/forma-mujoco
         run: |

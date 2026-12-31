@@ -533,7 +533,7 @@ globalThis.launchLiveWorld = async (manifest, worlds, embedded, notices) => {
     lastSnapshot=snap.feedback;
     const batch=snap.inventory?.batch;
     const reading=measurementReadout(snap,world());
-    const automatic=batch||snap.inventory?.process||snap.inventory?.assembly;
+    const automatic=batch||snap.inventory?.process||snap.inventory?.assembly||snap.inventory?.assay;
     const request=automatic?snap.requests.at(-1):reading?null:runs.length?snap.requests[0]:
       snap.requests.find(r=>r.request_id===world().goal.request.request_id);
     const end=request?.status;
@@ -615,7 +615,7 @@ globalThis.launchLiveWorld = async (manifest, worlds, embedded, notices) => {
       text('title',name);
       const engine=reading?.engine??'MuJoCo '+next.engineVersion;
       text('identity',(meta.target.instance_id??meta.target.machine_id)+'  /  REV '+meta.target.scene_revision+'  /  '+engine);
-      el('agent').hidden=el('replay').hidden=!meta.goal||!!state.inventory?.process||!!state.inventory?.assembly;
+      el('agent').hidden=el('replay').hidden=!meta.goal||!!reading;
       text('focus',reading?.focus?'Focus result':'Focus machine');
       const scene=el('scene');
       scene.setAttribute('aria-label',reading?.description??
