@@ -62,6 +62,7 @@ struct Engine {
     data: *mut mjData,
     bindings: Vec<Binding>,
     initial: Vec<f64>,
+    encoder: Option<(String, usize)>,
     // Only rolling path prediction retains a workspace across calls.
     rolling_scratch: std::cell::Cell<Option<Scratch>>,
 }
@@ -132,6 +133,7 @@ impl Engine {
             data: ptr::null_mut(),
             bindings: vec![],
             initial: vec![],
+            encoder: None,
             rolling_scratch: Default::default(),
         };
         engine.data = unsafe { mj_makeData(model) };
@@ -190,10 +192,26 @@ impl Engine {
         }
         let mut engine = Self::from_vfs(&vfs)?;
         let metadata = engine.binding_metadata(
-            config.get("truck_dispatch").is_some() || config.get("transfer_contacts").is_some(),
+            config.get("truck_dispatch").is_some()
+                || config.get("transfer_contacts").is_some()
+                || config.get("live_process").is_some(),
             config.get("live_program").is_some(),
         );
         engine.bindings = physics::bind(config, &metadata)?;
+        if let Some(process) = config.get("live_process") {
+            // The shared model contract requires one passive hinge on this body.
+            let roll = process["equipment"]["roll"]
+                .as_str()
+                .ok_or_else(|| err("Missing spindle"))?;
+            let joint = metadata["joint_bodies"]
+                .as_array()
+                .and_then(|b| b.iter().position(|body| body == roll))
+                .ok_or_else(|| err("Missing spindle joint"))?;
+            let address = metadata["jnt_qposadr"][joint]
+                .as_u64()
+                .ok_or_else(|| err("Missing spindle position"))?;
+            engine.encoder = Some((format!("body:{roll}:angle_rad"), address as usize));
+        }
         unsafe {
             let d = &mut *engine.data;
             for b in &engine.bindings {
@@ -269,6 +287,9 @@ impl Engine {
                 field!(jnt_axis, nj * 3);
                 field!(jnt_pos, nj * 3);
                 field!(geom_bodyid, ng);
+                field!(geom_contype, ng);
+                field!(geom_conaffinity, ng);
+                value["gravity"] = json!(m.opt.gravity);
                 field!(geom_type, ng);
                 field!(geom_size, ng * 3);
                 field!(geom_pos, ng * 3);
@@ -278,7 +299,6 @@ impl Engine {
                 let ns = m.nsite as usize;
                 let nt = m.ntendon as usize;
                 value["site_names"] = json!((0..ns).map(|i| self.name(6, i)).collect::<Vec<_>>());
-                value["gravity"] = json!(m.opt.gravity);
                 field!(site_bodyid, ns);
                 field!(site_pos, ns * 3);
                 field!(wrap_type, m.nwrap as usize);
@@ -330,6 +350,9 @@ impl Engine {
             let m = &*self.model;
             let d = &*data;
             let mut observations = BTreeMap::new();
+            if let Some((key, q)) = &self.encoder {
+                observations.insert(key.clone(), *d.qpos.add(*q));
+            }
             observations.insert("max_penetration_mm".into(), 0.0);
             observations.insert("contact_pairs_complete".into(), 1.0);
             observations.insert("body_contact_pairs_complete".into(), 1.0);

@@ -11,9 +11,11 @@
 | `installed-shipping-yard` | Four pallets arrive at the receiving dock. Four others must stay supported on a truck as it travels seven metres. All eight start in the same world. | P2 checks the full visit, a blocked first receipt and an interrupted departure. |
 | `installed-locator` | A fixed gantry program places and releases the stops in MuJoCo. A spring pulls a preloaded spacer against the fixture. | P3 checks alignment under load with both stops seated and with the right socket empty. |
 | `installed-moisture` | EcoIR compares daily water storage in uncovered and covered beds over seven days. The weather, material parameters and 20 L gain threshold are illustrative. | P3 checks conservation and the gain or loss in each of five synthetic scenarios. |
-| Textile mill and packaging | The virtual mill schedules work. Its ledger tracks packaging and trim. The Studio variant observes two XY moves. | P3 still needs evidence of material changes, wrapping and physical transport. |
+| `installed-mill` | MuJoCo measures feed, wrap and transport for one roll. The lifecycle ledger tracks cloth yield, trim, wasted film and package ancestry. | P3 checks a clear run, a successful and a failed gate lift, an unrelated stop, a narrow cut, missed wrap and closure contacts, and pallet slip. |
 
 ## Historical comparisons
+
+`textile-mill` schedules virtual jobs and `mill-packaging` audits a supplied history. The Studio variant `mill-xy` measures two axis moves. The [installed mill](workcell-projects.md) uses a reduced rigid-body model with material balances. Fibre formation and film deformation remain outside its scope.
 
 The [#123 mixed transfer](physical-baseline.md) remains a regression. Its six paired trials include 27 virtual bypasses and 29 virtual dispatches. `mixed-transfer-123` runs the experiment and `transfer-123-archive` audits the saved records. In `transfer-line-124`, the ten transfers have physical evidence and the subsequent truck dispatch is virtual.
 

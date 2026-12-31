@@ -15,13 +15,21 @@ from xml.etree import ElementTree as ET
 
 from instance_motion import Json, write_package
 from live_checkpoint import cursor
+from mill_evidence import mill_evidence
 from playwright.sync_api import Browser, sync_playwright
 from project_hosts import compare_hosts
-from project_rejections import check_rejections, check_trial_replay, inputs, repin
+from project_rejections import (
+    check_mill_replay,
+    check_rejections,
+    check_trial_replay,
+    inputs,
+    repin,
+)
 from trial_evidence import locator_evidence, moisture_evidence
 
 # Change only MJCF. Each intervention keeps the authored goals and predicates.
 OBSTACLE = (".//body[@name='barrier2']", "pos", ".085 .12 .021")
+GATE = (".//body[@name='gate']", "pos", ".91 0 .02")
 INTERVENTIONS = {
     "yard": {"blocked": [(".//geom[@name='stop']", "pos", ".098 0 .04")]},
     "rotary": {
@@ -38,6 +46,17 @@ INTERVENTIONS = {
     "shipping-yard": {
         "blocked": [(".//body[@name='stop']", "pos", "-2.1 1.2 0")],
         "departure-jam": [(".//body[@name='stop']", "pos", "5.4 0 -.95")],
+    },
+    "mill": {
+        "recovered": [GATE],
+        "blocked": [GATE, (".//position[@name='servo-gate']", "forcerange", "-.001 .001")],
+        "wrong-stop": [(".//body[@name='closer']", "pos", "1.03 0 .19")],
+        "narrow": [(".//body[@name='cutter']", "pos", "0 .175 .4")],
+        "missed-film": [(".//body[@name='film-press']", "pos", ".53 0 .565")],
+        "missed-pack": [(".//body[@name='closer']", "pos", "1.23 0 .45")],
+        # A sharper carrier response breaks support during transport even
+        # though the skid eventually arrives inside the dock tolerance.
+        "slip": [(".//position[@name='servo-pallet']", "kp", "100000")],
     },
 }
 
@@ -213,8 +232,12 @@ def fork_recovery(browser: Browser, service: Path, kit: Path, case: Path) -> Jso
     work = case / "retry"
     work.mkdir()
     start = case / "native/start.forma.zip"
-    terminal = cursor(case / "native/final.forma.zip")
-    tick = terminal["inventory"]["batch"]["trace"][0]["tick"]
+    final = case / "native/final.forma.zip"
+    terminal = cursor(final)
+    process = terminal["inventory"].get("process")
+    plan = process or terminal["inventory"]["batch"]
+    (jam,) = [row for row in plan["trace"] if row["motion"] == "timed_out"]
+    tick = jam["tick"]
     parent, child, result = (work / name for name in ("parent.zip", "child.zip", "end.zip"))
     html = work / "retry.html"
 
@@ -224,12 +247,27 @@ def fork_recovery(browser: Browser, service: Path, kit: Path, case: Path) -> Jso
         return json.loads(output)
 
     live("resume", start, tick, parent)
+    # A normal restart from the jam must match the uninterrupted run.
+    resumed = work / "resumed.zip"
+    live("resume", parent, terminal["tick"] - tick, resumed)
+    assert resumed.read_bytes() == final.read_bytes()
     live("fork", parent, child)
     inherited, fork = cursor(parent), cursor(child)
     assert fork["tick"] == tick and fork["inventory"] == inherited["inventory"]
-    assert [move["status"] for move in fork["moves"]] == ["timed_out", "accepted"]
-    assert inherited["moves"][0] == fork["moves"][0]
-    assert inherited["moves"][1]["request"]["request_id"] != fork["moves"][1]["request"]["request_id"]
+    assert [move["status"] for move in fork["moves"][-2:]] == ["timed_out", "accepted"]
+    history = inherited["moves"][:-1]
+    assert history == fork["moves"][:-1] == terminal["moves"][:len(history)]
+    pending_id = inherited["moves"][-1]["request"]["request_id"]
+    assert pending_id != fork["moves"][-1]["request"]["request_id"]
+    if process:
+        pending = inherited["inventory"]["process"]
+        assert pending["status"] == "running" and pending["retry"]
+        assert pending["trace"][-1] == jam
+        ledger = pending["ledger"]
+        assert ledger["wrapped"] and not ledger["packed"] and not ledger["shipped"]
+        events = ledger["lifecycle"]["events"]
+        assert [e["operation"] for e in events] == ["cut", "wrap"]
+        assert events == process["ledger"]["lifecycle"]["events"][:2]
     (edge,) = fork["lineage"]
     assert edge["fork_tick"] == tick and edge["parent_sha256"] == digest(parent)
     reply = live("resume", child, terminal["tick"] - tick, result)
@@ -240,13 +278,14 @@ def fork_recovery(browser: Browser, service: Path, kit: Path, case: Path) -> Jso
     live("html", child, kit, html)
     hosts = compare_hosts(browser, html, child, work, False, start_tick=tick)
     assert hosts["lineage"] == fork["lineage"] and hosts["receipts"] == reply["receipts"]
-    assert hosts["batch_inventory"] == terminal["inventory"]
+    assert hosts["inventory"] == terminal["inventory"]
     for name in ("headless.zip", "three.zip"):
         assert (work / name).read_bytes() == result.read_bytes()
     assert live("inspect", work / "three.zip")["lineage"] == fork["lineage"]
     assert digest(parent) == edge["parent_sha256"]
     return {
         "fork_tick": tick,
+        "exact_resumed_checkpoint": True,
         "parent_sha256": digest(parent),
         "child_sha256": digest(child),
         "final_sha256": digest(result),
@@ -262,7 +301,7 @@ def compare_checkpoints(
     initial = out / "native/start.forma.zip"
     final = out / "native/final.forma.zip"
     transfer = result["acceptance"] == "confirmed_transfer"
-    batch = result["acceptance"] == "confirmed_batch"
+    automatic = result["acceptance"] in {"confirmed_batch", "measured_process"}
     study = result["acceptance"] == "retention_gain"
     worker = out / "wasm"
     worker.mkdir()
@@ -272,7 +311,7 @@ def compare_checkpoints(
     assert checks.pop("final_feedback") == result["feedback"], (
         "Native and worker observations diverged"
     )
-    assert checks.pop("batch_inventory") == (result["inventory"] if batch else None)
+    assert checks.pop("inventory") == (result["inventory"] if automatic else None)
     trial = {key: result[key] for key in ("program", "study", "result") if key in result}
     assert checks.pop("trial") == (trial or None)
     assert checks["seed_sha256"] == result["start_sha256"]
@@ -334,16 +373,18 @@ def trial(
     assert start["integration"] != end["integration"]
     batch = spec["acceptance"] == "confirmed_batch"
     assert batch == (source.name in {"transfer-line", "shipping-yard"})
+    process = spec["acceptance"] == "measured_process"
+    assert process == (source.name == "mill")
     assert len(start["moves"]) == 1
     assert start["moves"][0]["request"] == end["moves"][0]["request"]
     assert end["moves"][0]["request"]["parameters"] == (
-        spec["position"] if batch else {"position": spec["position"]}
+        spec["position"] if batch or process else {"position": spec["position"]}
     )
     assert start["target"] == end["target"] == result["target"]
     assert start.get("lineage", []) == end.get("lineage", [])
     assert end["target"]["instance_id"] == spec["instance"]
     assert end["target"]["configuration_sha256"] == spec["configuration_sha256"]
-    blocked = variant in {"blocked", "departure-jam"}
+    blocked = variant in {"blocked", "departure-jam", "wrong-stop"}
     assert result["accepted"] == (variant in {"clear", "recovered"})
     assert result["acceptance"] == spec["acceptance"]
     assert (
@@ -352,10 +393,12 @@ def trial(
         == ("timed_out" if blocked else "completed")
     )
     transfer = spec["acceptance"] == "confirmed_transfer"
-    if not batch:
+    if not (batch or process):
         assert len(end["moves"]) == 1
     counts = {}
-    if batch:
+    if process:
+        counts = mill_evidence(project, variant, start, end, result)
+    elif batch:
         counts = batch_evidence(project, variant, start, end, result)
     elif transfer:
         stock = end["inventory"]
@@ -495,11 +538,12 @@ def verify(
     out: Path,
     *,
     trials_only: bool = False,
+    mill_only: bool = False,
 ) -> Json:
     """Test each project and intervention from one installation."""
     out.mkdir(parents=True)
     rejections = []
-    if not trials_only:
+    if not (trials_only or mill_only):
         with TemporaryDirectory() as temp:
             rejections = check_rejections(service, fixtures / "yard", Path(temp))
     cases: Json = {}
@@ -511,6 +555,8 @@ def verify(
     ]
     interventions = {} if trials_only else INTERVENTIONS
     for name, variants in interventions.items():
+        if mill_only and name != "mill":
+            continue
         seeds = set()
         for variant in ("clear", *variants):
             key = f"{name}-{variant}"
@@ -519,9 +565,13 @@ def verify(
             seeds.add(case["seed_sha256"])
             cases[key] = case
             print(key, case["tick"], case["checkpoint_sha256"], flush=True)
-    cases.update(verify_trials(browser, service, kit, fixtures, out))
+    if not mill_only:
+        cases.update(verify_trials(browser, service, kit, fixtures, out))
     with TemporaryDirectory() as temp:
-        rejections.extend(check_trial_replay(service, out, Path(temp)))
+        if not mill_only:
+            rejections.extend(check_trial_replay(service, out, Path(temp)))
+        if not trials_only:
+            rejections.extend(check_mill_replay(service, out, Path(temp)))
     for key, case in cases.items():
         draws = case["webgl_draws"]
         if "peak_error_mm" in case:
@@ -532,6 +582,12 @@ def verify(
             gains = case["retention_delta_l"]
             selected = case["scenario"]
             outcome = f"{gains[selected]:+.2f} L for {selected}, {gains['transparent-control']:.2f} L full transmission"
+        elif "yield_ppm" in case:
+            outcome = (
+                f"{case['cloth_mg']:,} mg cloth ({case['yield_ppm'] / 10_000:.2f}% yield), "
+                f"{case['trim_mg']:,} mg trim, {case['scrap_mg']:,} mg scrap, "
+                f"{case['film_applied_mm']:,} mm film applied, {case['film_waste_mm']:,} mm wasted"
+            )
         elif "dispatched" in case:
             outcome = (
                 f"{len(case['received'])} received, {len(case['dispatched'])} "
@@ -554,10 +610,17 @@ def verify(
     summary += [
         "",
         "Native, headless WASM and Three.js agree byte for byte. Native also reopened and saved both browser checkpoints.",
-        "Both moisture runs check all five synthetic cases. Only the selected cover determines acceptance.",
         f"The CLI rejected all {len(rejections)} invalid requests without publishing a result.",
     ]
+    if not mill_only:
+        summary.append(
+            "Both moisture runs check all five synthetic cases. Only the selected cover determines acceptance."
+        )
     if not trials_only:
+        summary.append(
+            "The mill checks one roll per run. A failed gate lift retains the work and prevents dispatch."
+        )
+    if not (trials_only or mill_only):
         summary.append(
             "Line dispatch ends at the dock. Yard dispatch requires the loaded truck to depart."
         )
@@ -575,10 +638,14 @@ def main() -> None:
     parser.add_argument("service", type=Path)
     parser.add_argument("kit", type=Path)
     parser.add_argument("output", type=Path)
-    parser.add_argument(
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument(
         "--trials-only",
         action="store_true",
         help="Run only the #124 assembly and material trials",
+    )
+    selection.add_argument(
+        "--mill-only", action="store_true", help="Run only the textile mill and packaging checks"
     )
     args = parser.parse_args()
     fixtures = Path(__file__).resolve().parents[2] / "fixtures/projects126"
@@ -594,6 +661,7 @@ def main() -> None:
             fixtures,
             args.output.resolve(),
             trials_only=args.trials_only,
+            mill_only=args.mill_only,
         )
         browser.close()
 

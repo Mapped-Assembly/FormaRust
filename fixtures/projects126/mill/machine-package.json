@@ -1,0 +1,169 @@
+{
+  "actions": [
+    {
+      "action_id": "run-mill",
+      "completion": {
+        "conditions": [],
+        "dwell_s": 0.25,
+        "positions": true,
+        "source": "simulated",
+        "timeout_s": 3.8,
+        "tolerance": 3
+      },
+      "handler": "move",
+      "parameter_axes": {
+        "axis-feed-press": "axis-feed-press",
+        "axis-feed": "axis-feed",
+        "axis-film-press": "axis-film-press",
+        "axis-film": "axis-film",
+        "axis-cutter": "axis-cutter",
+        "axis-pusher": "axis-pusher",
+        "axis-gate": "axis-gate",
+        "axis-closer": "axis-closer",
+        "axis-pallet": "axis-pallet"
+      },
+      "parameters": {
+        "axis-feed-press": {
+          "minimum": 0,
+          "maximum": 120
+        },
+        "axis-feed": {
+          "minimum": 0,
+          "maximum": 3610
+        },
+        "axis-film-press": {
+          "minimum": 0,
+          "maximum": 120
+        },
+        "axis-film": {
+          "minimum": 0,
+          "maximum": 1450
+        },
+        "axis-cutter": {
+          "minimum": 0,
+          "maximum": 120
+        },
+        "axis-pusher": {
+          "minimum": 0,
+          "maximum": 1300
+        },
+        "axis-gate": {
+          "minimum": 0,
+          "maximum": 420
+        },
+        "axis-closer": {
+          "minimum": 0,
+          "maximum": 120
+        },
+        "axis-pallet": {
+          "minimum": 0,
+          "maximum": 650
+        }
+      },
+      "rates": {
+        "axis-feed-press": 400,
+        "axis-feed": 1200,
+        "axis-film-press": 400,
+        "axis-film": 1200,
+        "axis-cutter": 400,
+        "axis-pusher": 650,
+        "axis-gate": 750,
+        "axis-closer": 400,
+        "axis-pallet": 450
+      },
+      "targets": {},
+      "tool_parameters": []
+    }
+  ],
+  "adapter": {
+    "configuration_sha256": "84fedbadf0e1b3224b218eae0e669fe4c2543d100bb2af9a1c0ff0120e92e34b"
+  },
+  "definition": {
+    "machine_id": "textile-mill",
+    "axes": [
+      {
+        "axis_id": "axis-feed-press",
+        "label": "Feed pressure",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 120,
+        "neutral": 0,
+        "max_rate": 400
+      },
+      {
+        "axis_id": "axis-feed",
+        "label": "Cloth draw",
+        "unit": "degree",
+        "minimum": 0,
+        "maximum": 3610,
+        "neutral": 0,
+        "max_rate": 1200
+      },
+      {
+        "axis_id": "axis-film-press",
+        "label": "Wrap pressure",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 120,
+        "neutral": 0,
+        "max_rate": 400
+      },
+      {
+        "axis_id": "axis-film",
+        "label": "Film draw",
+        "unit": "degree",
+        "minimum": 0,
+        "maximum": 1450,
+        "neutral": 0,
+        "max_rate": 1200
+      },
+      {
+        "axis_id": "axis-cutter",
+        "label": "Edge knife",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 120,
+        "neutral": 0,
+        "max_rate": 400
+      },
+      {
+        "axis_id": "axis-pusher",
+        "label": "Shuttle",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 1300,
+        "neutral": 0,
+        "max_rate": 650
+      },
+      {
+        "axis_id": "axis-gate",
+        "label": "Jam gate",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 420,
+        "neutral": 0,
+        "max_rate": 750
+      },
+      {
+        "axis_id": "axis-closer",
+        "label": "Carton seal",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 120,
+        "neutral": 0,
+        "max_rate": 400
+      },
+      {
+        "axis_id": "axis-pallet",
+        "label": "Dispatch",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 650,
+        "neutral": 0,
+        "max_rate": 450
+      }
+    ]
+  },
+  "format": "forma.machine-package",
+  "version": 1
+}

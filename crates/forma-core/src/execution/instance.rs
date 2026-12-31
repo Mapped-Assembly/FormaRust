@@ -190,6 +190,7 @@ impl Execution {
         let session = Interactive {
             program: None,
             batch: None,
+            process: None,
             transfer: None,
             inventory: None,
             stock: super::stock::Stock::bind(config, &observation)?,
@@ -268,6 +269,12 @@ impl Execution {
                 Ok(())
             })?;
             session.production = Some(production);
+        }
+        if let Some(raw) = config.get("live_process") {
+            if config.get("live_program").is_some() || config.get("cartesian").is_some() {
+                return Err(fail("Exclusive position process required"));
+            }
+            execution.bind_process(raw)?;
         }
         if config.get("live_program").is_some() {
             let program = super::program::Program::bind(&execution, config, request, observation)?;

@@ -1,6 +1,6 @@
 # Run a workcell with or without a viewer
 
-The [catalog](demo-catalog.md) distinguishes physical actions from recorded, virtual and scripted steps. Six projects share the installed Rust command. The single-carton yard and rotary cell demonstrate individual moves. The ten-carton line and shipping yard run complete batches. The locator assembles and tests a fixture under load. The moisture study compares five paired water balances.
+The [catalog](demo-catalog.md) distinguishes physical actions from recorded, virtual and scripted steps. Seven projects share the installed Rust command. The single-carton yard and rotary cell demonstrate individual moves. The ten-carton line and shipping yard run complete batches. The locator assembles and tests a fixture under load. The moisture study compares five paired water balances. The mill meters, cuts, wraps and ships a roll.
 
 ## Run from the extracted workspace
 
@@ -14,9 +14,10 @@ BUNDLE="$PWD/forma-demo"
 "$BUNDLE/bin/forma-service" live project "$BUNDLE/fixtures/projects126/shipping-yard" visit-result --html "$BUNDLE/runtime/live-kit"
 "$BUNDLE/bin/forma-service" live project "$BUNDLE/fixtures/projects126/locator" locator-result --html "$BUNDLE/runtime/live-kit"
 "$BUNDLE/bin/forma-service" live project "$BUNDLE/fixtures/projects126/moisture" moisture-result --html "$BUNDLE/runtime/live-kit"
+"$BUNDLE/bin/forma-service" live project "$BUNDLE/fixtures/projects126/mill" mill-result --html "$BUNDLE/runtime/live-kit"
 ```
 
-The first command runs headlessly. The second runs headlessly and also writes `rotary-result/world.html`. Add the same `--html` option to the yard command to inspect a transfer. Open the HTML offline and choose **Resume**. Only the single-carton yard uses **Confirm transfer**. Batch projects advance and reconcile automatically. Open **Evidence** to inspect the journal and measured contacts. Save the result and compare it with `final.forma.zip`. Where available, **Run agent** selects a different control policy and may stop early. Replay cannot advance a checkpoint.
+The first command runs headlessly. The second runs headlessly and also writes `rotary-result/world.html`. Add the same `--html` option to the yard command to inspect a transfer. Open the HTML offline and choose **Resume**. Only the single-carton yard uses **Confirm transfer**. The mill and batch projects advance and reconcile automatically. Open **Evidence** to inspect the journal and measured contacts. Save the result and compare it with `final.forma.zip`. Where available, **Run agent** selects a different control policy and may stop early. Replay cannot advance a checkpoint.
 
 A valid physical failure exits normally. Read `accepted` in `result.json` before counting success. A rejected input exits with an error before publishing results.
 
@@ -90,6 +91,41 @@ The retired `yard_visit.py` and `verify_yard.py` staged eight separate solves. O
 
 The [#123 mixed regression](physical-baseline.md) and its 33-carton archive retain their original virtual steps. The nine #124 trials still exercise the old task format for benchmark, cancellation and recording compatibility. The migration check compares all ten physical identities, dock outcomes, retained lots and X measurements in four shared cases. It also checks the first obstruction force, time and position. Different action dwells can change terminal ticks between the two controllers. Within each installed project, all three hosts must agree exactly.
 
+## Metered textile mill and packaging
+
+The [mill](../fixtures/projects126/mill) is a five-file workcell. It uses `measured_process`, `per_axis` and a complete first position. The [configuration](../fixtures/projects126/mill/configuration.json) pins one owner, a material recipe, station tolerances and a bounded series of goals in millimetres and degrees. The shared controller uses the same position actions as the batch projects. There is no additional executable or playlist of independent solves.
+
+MuJoCo advances one continuous world at 3 ms per tick. Two pressure heads drive a passive horizontal spindle by friction. The spindle rides a skid free to slide along the line and settle vertically. A pusher moves it to the wrapper and then onto a pallet. Contact tracks on the drum axes use spherical cross sections with the rolling radii of the displayed cylinders. Before motion the runtime checks radii, web width, axis directions, passive joints, actuator force limits and the absence of welds and tendon drives against the compiled model.
+
+| Witness | Effect in `inventory.process.ledger` |
+| --- | --- |
+| Feed under pressure and at least 95% matching passive roll travel | Meter yarn by the signed drum travel under contact. The opening lot and aggregate linear density bound consumption. |
+| Cutter contact on the settled roll | The blade's transverse position relative to the roll sets retained width. Convert the consumed yarn into cloth and trim. An unqualified cut writes scrap and stops the line. |
+| Pusher contact and supported arrival at the wrapper | Permit film application. The smaller of contact-qualified draw and measured passive winding bounds applied film. Spun film without pressure becomes offcut. |
+| Supported arrival at the packing position and sustained platen pressure | Apply the label, form the carton and record the roll inside. Unconfirmed closure keeps the unfinished roll and unused packaging reserved. |
+| Supported release and carriage | Load the carton onto the pallet only after pusher and platen release. Require uninterrupted support and bounded relative drift through settled arrival at the dock. Only then record transport and dispatch. |
+
+The driven feed drum meters the web. Passive roll travel is a coupling check with a 5% shortfall allowance. Film credit is more conservative because film can leave the spool without reaching the roll. Length and width round to the nearest millimetre. Retained mass rounds to the nearest milligram and trim takes the exact residual. The yield denominator is consumed yarn. The spool balance distinguishes drawn film, applied film, offcut and unused stock. `ledger.lifecycle` records the input sources, ticks, operations, material transformations, packaging ancestry and destination. A failed trial retains the work actually performed.
+
+A retry requires a position timeout with sustained pusher and gate contact, a stationary skid short of its destination and a lagging pusher. The only permitted change to that goal is raising the gate. A second failure or an unrelated obstruction stops the run. The `interactive-process/1` checkpoint replays pinned motion and rebuilds the evidence and inventory before accepting a resume or fork. Inventory inspection is read-only.
+
+This is a bulk material model at fixed roll radius and inertia. It measures machine contact and transport. It estimates conversion from aggregate density, cut width and winding. It does not resolve yarn interlacing, cloth deformation, blade fracture, film stretch, adhesive strength, individual carton folds or label placement. The carton and label are material transactions conditioned on closure pressure. The prior [scheduler](../fixtures/factory/mill.json) and [event trace](../fixtures/lifecycle-mill.json) remain compatibility examples and supply no acceptance evidence.
+
+### Mill reference runs
+
+The installed reference meters 4,990 mm of web at 1,000 mg/mm and retains 392 mm of a 400 mm width. The resulting 4,890.2 g of cloth and 99.8 g of trim account for 4,990 g of yarn. Another 10 g remains unconsumed. Of 6,000 mm of film, 1,986 mm reaches the roll, 14 mm becomes offcut and 4,000 mm remains on the spool.
+
+| Physical intervention | Terminal tick | Measured result |
+| --- | ---: | --- |
+| Clear line | 4,195 | One pallet dispatched with 98% cloth yield |
+| Lower the gate into the skid path | 5,227 | Stall at tick 4,035, successful retry at tick 4,384 and one shipment |
+| Also disable the lift by limiting force | 5,302 | Second stall, wrapped work and packaging reserved |
+| Obstruct the transfer with the closer | 4,035 | Timeout without gate contact, no retry |
+| Move the blade inward to retain 375 mm | 1,421 | 4,990 g rejected as scrap, spool untouched |
+| Raise the film head out of reach | 2,624 | 2,000 mm of offcut and no application |
+| Raise the closer out of reach | 3,497 | Wrapped work held, no label or carton consumed |
+| Increase pallet servo gain | 4,171 | Support falls to zero. Even though contact returns and the skid reaches 1,839.89 mm, the pallet stays reserved. |
+
 ## Assembly and material trials
 
 Both [#124](https://github.com/Mapped-Assembly/FormaRust/issues/124) trials use the same project command, ZIP inventory and live controls. Neither accepts an additional position goal. **Step** advances one solver tick. **Resume** advances to the measured boundary and **Reset** reloads the embedded checkpoint. **Inspect** shows measurements and assumptions. **Evidence** includes the complete decision record. No agent or recorded replay is required or enabled.
@@ -143,7 +179,7 @@ export LD_LIBRARY_PATH="$BUNDLE/lib"
 python scripts/portability/verify_projects.py "$BUNDLE/bin/forma-service" "$BUNDLE/runtime/live-kit" target/projects
 ```
 
-Add `--trials-only` to limit the run to the two locator cases and both cover selections. The transfer controls change only MJCF geometry or an actuator force limit, renew the content pins and retain the original commands and predicates. The reference run has only the native binary, MuJoCo and data on its path. Adding the export kit must leave both native saves and the report unchanged.
+Add `--mill-only` for the mill, including gate recovery, a failed lift, an unrelated stop, a narrow cut, lost film contact, missed closure and a slipping load. The verifier resumes and forks at the observed jam and challenges modified receipts and early dispatch. Add `--trials-only` to limit the run to the two locator cases and both cover selections. The transfer controls change only MJCF geometry or an actuator force limit, renew the content pins and retain the original commands and predicates. The reference run has only the native binary, MuJoCo and data on its path. Adding the export kit must leave both native saves and the report unchanged.
 
 Two isolated offline clients then start from the exact same checkpoint. The bare client receives only the worker, solver binaries, checkpoint and transfer identity. It cannot request a graphics context. The second opens the exported viewer, orbits while paused and must draw real WebGL geometry before and during the run. The test compares the WASM binaries, worker commands and initial and terminal feedback across the two clients. It checks terminal native observations and requires all three final archives to match byte for byte. Native reopens both browser saves. No client receives the native verdict as input.
 

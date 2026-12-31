@@ -31,6 +31,33 @@ export function chartFrame({scenarios,medium}) {
 // both headless evidence and the stop/acceptance decision shown on screen.
 export function measurementReadout(state, meta) {
   const {study,program} = state;
+  const process=state.inventory?.process;
+  if (process) {
+    const {ledger:l,measurements:m,phase,stage,stage_count,status,retry,trace}=process;
+    const step=(stage+1)+' / '+stage_count+' · '+phase;
+    const grams=mg=>mg/1000+' g';
+    const film=l.film_drawn_mm?l.film_applied_mm:Math.round(m.film_applied_mm);
+    const jam=trace.find(r=>r.jam_ticks>0 && !r.verified);
+    const cause=(l.failure??trace.at(-1)?.cause??phase).replaceAll('_',' ').toLowerCase();
+    const notice=l.shipped?'Dispatched · '+grams(l.cloth_mg)+' cloth'+(jam?' · Gate cleared':''):
+      status==='blocked'?'Blocked · '+cause+' · Shipment held':
+      retry?'Clearing gate · '+Math.round(jam.obstruction_n)+' N':
+      m.obstruction_n>0?'Gate contact · '+Math.round(m.obstruction_n)+' N':
+      step+' · '+Math.round(m.skid_x_mm)+' mm';
+    return {
+      title:'Textile mill & packaging',axis:l.cloth_mg?'YIELD':'FEED',
+      value:l.cloth_mg?l.yield_ppm/10000+'%':Math.round(m.feed_mm)+' mm',
+      outcome:status,notice,
+      progress:grams(l.trim_mg)+' trim · '+film+' mm film · '+l.film_waste_mm+' mm offcut',
+      events:[...trace.map(t=>'Tick '+t.tick+' · '+t.phase+(t.retry?' retry':'')+
+        ' · '+(t.verified?'verified':t.motion==='timed_out'?'timed out':'held')),
+        grams(l.yarn_left_mg)+' yarn left · '+grams(l.scrap_mg)+' scrap',
+        l.film_left_mm+' mm film left · '+l.reservations.length+' reserved'],
+      assumptions:['MuJoCo '+meta.engine+' · '+meta.timestep_s*1000+' ms steps',
+        'Bulk web model · Metered feed and pressure · Fixed roll radius',
+        'Packaging uses a rigid load and measured closure pressure.'],
+    };
+  }
   if (study) {
     const scenarios=study.scenarios;
     const selected=scenarios.find(s=>s.id===state.target.scenario);

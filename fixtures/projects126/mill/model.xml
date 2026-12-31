@@ -1,0 +1,188 @@
+<mujoco model="Textile mill and packing line">
+  <compiler angle="radian" />
+  <option timestep=".003" cone="elliptic" integrator="implicitfast" />
+  <default>
+    <geom type="box" friction="1.5 .001 .001" solref=".011 1" solimp=".95 .99 .003" />
+    <!-- Color geometry has no mass or contacts. Each guided cylinder uses
+         a spherical section at the working nip, hidden in group 3. -->
+    <default class="detail">
+      <geom mass="0" contype="0" conaffinity="0" rgba=".13 .21 .29 1" />
+      <default class="brass">
+        <geom rgba="1 .63 .10 1" />
+      </default>
+      <default class="steel">
+        <geom rgba=".57 .70 .78 1" />
+      </default>
+      <default class="cloth">
+        <geom rgba=".97 .88 .69 1" />
+      </default>
+      <default class="board">
+        <geom rgba=".77 .50 .29 1" />
+      </default>
+    </default>
+    <default class="nip">
+      <geom type="sphere" contype="0" conaffinity="2" rgba="0 0 0 0" group="3" />
+    </default>
+    <default class="guide">
+      <geom contype="0" conaffinity="1" />
+    </default>
+    <default class="vertical">
+      <joint type="slide" axis="0 0 -1" range="-.01 .12" />
+      <position kp="200000" kv="1200" ctrlrange="0 .12" forcerange="-800 800" />
+    </default>
+    <default class="drive">
+      <joint type="hinge" axis="0 1 0" armature=".25" range="-.2 64" />
+      <position kp="1000" kv="55" ctrlrange="0 64" forcerange="-130 130" />
+    </default>
+  </default>
+  <worldbody>
+    <body name="mount">
+      <!-- Two lift columns, shear guide, obstruction stops and sealer. -->
+      <geom class="detail" pos="0 -.32 .29" size=".04 .025 .36" />
+      <geom class="detail" pos=".53 -.32 .29" size=".04 .025 .36" />
+      <geom class="detail" pos="-.11 .315 .225" size=".027 .025 .295" />
+      <geom class="steel" pos=".91 -.315 .398" size=".019 .017 .471" />
+      <geom class="steel" pos=".91 .315 .398" size=".019 .017 .471" />
+      <geom class="detail" pos=".91 0 .884" size=".03 .337 .015" />
+      <geom class="brass" pos=".91 0 .904" size=".02 .15 .005" />
+      <geom class="detail" pos="1.23 -.365 .24" size=".03 .025 .37" />
+      <geom class="detail" pos="1.23 .365 .24" size=".03 .025 .37" />
+      <geom class="detail" pos="1.23 0 .637" size=".043 .39 .027" />
+      <geom class="brass" type="cylinder" pos="1.23 0 .59" size=".034 .091" />
+      <!-- Rigid base, tracks for the pusher and pallet. -->
+      <geom class="detail" pos=".885 0 -.165" size="1.19 .39 .033" />
+      <geom class="detail" pos=".33 0 -.096" size=".63 .35 .036" />
+      <geom class="steel" pos=".37 -.269 .024" size=".67 .008 .009" />
+      <geom class="steel" pos=".37 .269 .024" size=".67 .008 .009" />
+      <geom class="steel" pos="1.535 -.192 -.119" size=".586 .022 .013" />
+      <geom class="steel" pos="1.535 .192 -.119" size=".586 .022 .013" />
+      <body name="bed" pos=".33 0 -.03">
+        <geom class="guide" size=".63 .29 .03" rgba=".26 .36 .45 1" />
+      </body>
+      <!-- An unpowered sliding cradle holds the spindle on two bearings.
+           Its X and Z slides allow transport and support loss. -->
+      <body name="skid" pos="0 0 .022">
+        <joint name="travel" type="slide" axis="1 0 0" damping="15" />
+        <joint name="float" type="slide" damping="2000" axis="0 0 1" />
+        <geom size=".18 .25 .022" mass="3" contype="1" conaffinity="0" rgba=".83 .43 .22 1" />
+        <geom class="detail" pos="0 -.215 .096" size=".027 .012 .074" />
+        <geom class="detail" pos="0 .215 .096" size=".027 .012 .074" />
+        <body name="roll" pos="0 0 .168">
+          <joint name="wind" type="hinge" axis="0 1 0" armature=".5" damping=".205" />
+          <inertial mass="5" diaginertia=".08 .03125 .08" pos="0 0 0" />
+          <geom name="spindle" type="sphere" size=".12" contype="2" conaffinity="0" rgba="0 0 0 0" group="3" />
+          <geom name="selvedge" type="sphere" size=".12" pos="0 .192 0" contype="4" conaffinity="0" rgba="0 0 0 0" group="3" />
+          <geom class="cloth" type="cylinder" quat="1 1 0 0" size=".12 .2" />
+          <geom class="brass" type="cylinder" quat="1 1 0 0" pos="0 .195 0" size=".1205 .004" />
+          <geom class="steel" type="cylinder" quat="1 1 0 0" size=".022 .228" />
+          <geom class="detail" type="cylinder" quat="1 1 0 0" size=".011 .229" />
+          <geom class="detail" pos=".075 0 0" size=".031 .201 .005" rgba=".16 .48 .59 1" />
+          <geom class="detail" pos="0 0 .1195" size=".006 .191 .001" rgba=".16 .48 .59 1" />
+        </body>
+      </body>
+      <!-- The feed and film drives meter 500 mm per revolution. The
+           hinge armatures account for inertia reflected through the drives. -->
+      <body name="feed-press" pos="0 0 .465" gravcomp="1">
+        <joint name="axis-feed-press" class="vertical" />
+        <inertial mass="1" pos="0 0 0" diaginertia=".01 .01 .01" />
+        <geom class="detail" pos="-.105 -.27 .009" size=".14 .025 .043" />
+        <geom class="steel" pos="0 -.214 0" type="cylinder" quat="1 1 0 0" size=".018 .043" />
+        <geom class="steel" pos="-.21 -.214 .025" type="cylinder" quat="1 1 0 0" size=".013 .043" />
+        <geom class="brass" pos="0 -.301 0" size=".031 .006 .029" />
+        <geom class="cloth" pos="-.21 0 .025" type="cylinder" quat="1 1 0 0" size=".055 .17" rgba=".94 .82 .60 1" />
+        <geom class="detail" pos="-.21 0 .025" type="cylinder" quat="1 1 0 0" size=".02 .173" />
+        <geom class="cloth" pos="-.105 -0.15 .08" size=".105 .009 .001" rgba=".94 .82 .60 1" />
+        <geom class="cloth" pos="-.105 -0.1 .08" size=".105 .009 .001" rgba=".94 .82 .60 1" />
+        <geom class="cloth" pos="-.105 -0.05 .08" size=".105 .009 .001" rgba=".94 .82 .60 1" />
+        <geom class="cloth" pos="-.105 0 .08" size=".105 .009 .001" rgba=".94 .82 .60 1" />
+        <geom class="cloth" pos="-.105 0.05 .08" size=".105 .009 .001" rgba=".94 .82 .60 1" />
+        <geom class="cloth" pos="-.105 0.1 .08" size=".105 .009 .001" rgba=".94 .82 .60 1" />
+        <geom class="cloth" pos="-.105 0.15 .08" size=".105 .009 .001" rgba=".94 .82 .60 1" />
+        <body name="feed" gravcomp="1">
+          <joint name="axis-feed" class="drive" />
+          <inertial mass="2" diaginertia=".025 .00625 .025" pos="0 0 0" />
+          <geom class="nip" size=".07957747154594767" />
+          <geom class="detail" type="cylinder" quat="1 1 0 0" size=".07957747154594767 .171" rgba=".14 .58 .66 1" />
+          <geom class="detail" type="cylinder" quat="1 1 0 0" size=".026 .173" />
+          <geom class="brass" pos=".052 0 0" size=".019 .172 .005" />
+          <geom class="brass" pos=".079 0 0" size=".001 .17 .005" />
+        </body>
+      </body>
+      <body name="film-press" pos=".53 0 .465" gravcomp="1">
+        <joint name="axis-film-press" class="vertical" />
+        <inertial mass="1" pos="0 0 0" diaginertia=".01 .01 .01" />
+        <geom class="detail" pos="-.105 -.27 .009" size=".14 .025 .043" />
+        <geom class="steel" pos="0 -.214 0" type="cylinder" quat="1 1 0 0" size=".018 .043" />
+        <geom class="steel" pos="-.21 -.214 .025" type="cylinder" quat="1 1 0 0" size=".013 .043" />
+        <geom class="brass" pos="0 -.301 0" size=".031 .006 .029" />
+        <geom class="cloth" pos="-.21 0 .025" type="cylinder" quat="1 1 0 0" size=".055 .17" rgba=".45 .93 .83 1" />
+        <geom class="detail" pos="-.21 0 .025" type="cylinder" quat="1 1 0 0" size=".02 .173" />
+        <geom class="cloth" pos="-.105 0 .08" size=".105 .17 .001" rgba=".45 .93 .83 1" />
+        <body name="film" gravcomp="1">
+          <joint name="axis-film" class="drive" />
+          <inertial mass="2" diaginertia=".025 .00625 .025" pos="0 0 0" />
+          <geom class="nip" size=".07957747154594767" />
+          <geom class="detail" type="cylinder" quat="1 1 0 0" size=".07957747154594767 .171" rgba=".29 .85 .67 1" />
+          <geom class="detail" type="cylinder" quat="1 1 0 0" size=".026 .173" />
+          <geom class="brass" pos=".052 0 0" size=".019 .172 .005" />
+          <geom class="brass" pos=".079 0 0" size=".001 .17 .005" />
+        </body>
+      </body>
+      <body name="cutter" pos="0 .192 .4" gravcomp="1">
+        <joint name="axis-cutter" class="vertical" />
+        <geom size=".02 .003 .02" mass="1" contype="0" conaffinity="4" rgba=".96 .20 .12 1" />
+        <geom class="steel" pos="-.058 0 .018" size=".078 .007 .009" />
+        <geom class="brass" pos="-.11 .056 .018" size=".024 .06 .02" />
+      </body>
+      <body name="pusher" pos="-.24 0 .025">
+        <joint name="axis-pusher" type="slide" damping="400" axis="1 0 0" range="-.01 1.30" />
+        <geom class="guide" priority="1" condim="1" size=".02 .24 .02" mass="4" rgba="1 .61 .11 1" />
+        <geom class="detail" pos="0 -.26 0" size=".02 .021 .021" />
+        <geom class="detail" pos="0 .26 0" size=".02 .021 .021" />
+      </body>
+      <!-- Paired stops run outside the drum journals. A lowered stop
+           obstructs only the ears of the skid, leaving the nip untouched. -->
+      <body name="gate" pos=".91 0 .43" gravcomp="1">
+        <geom class="brass" pos="0 -.275 0" size=".016 .024 .015" />
+        <geom class="brass" pos="0 .275 0" size=".016 .024 .015" />
+        <joint name="axis-gate" type="slide" axis="0 0 1" range="-.01 .42" />
+        <geom class="guide" priority="1" condim="1" pos="0 -.24 0" size=".016 .011 .02" mass="2" rgba=".96 .20 .12 1" />
+        <geom class="guide" priority="1" condim="1" pos="0 .24 0" size=".016 .011 .02" mass="2" rgba=".96 .20 .12 1" />
+      </body>
+      <body name="closer" pos="1.23 0 .4" gravcomp="1">
+        <joint name="axis-closer" class="vertical" />
+        <geom size=".17 .22 .02" mass="5" contype="0" conaffinity="2" rgba=".36 .38 .66 1" />
+        <geom class="steel" type="cylinder" pos="0 0 .116" size=".019 .096" />
+        <geom class="brass" pos="0 0 .03" size=".036 .204 .01" />
+        <geom class="cloth" pos=".096 .12 .021" size=".046 .065 .001" />
+      </body>
+      <!-- Open carton on a pallet. Its front wall is a mechanical stop.
+           The carriage must carry the unpowered skid by floor friction. -->
+      <body name="pallet" pos="1.23 0 -.031">
+        <joint name="axis-pallet" type="slide" axis="1 0 0" range="-.01 .65" />
+        <geom class="guide" size=".265 .30 .03" mass="24" rgba=".62 .41 .25 1" />
+        <geom class="guide" pos=".21 0 .069" priority="1" condim="1" size=".025 .26 .039" mass="1" rgba=".77 .50 .29 1" />
+        <geom class="board" pos=".199 0 .24" size=".014 .26 .132" />
+        <geom class="board" pos="0 -.263 .113" size=".185 .01 .083" />
+        <geom class="board" pos="0 .263 .113" size=".185 .01 .083" />
+        <geom class="cloth" pos="0 -.274 .125" size=".068 .001 .043" />
+        <geom class="cloth" pos="0 .274 .125" size=".068 .001 .043" />
+        <geom class="brass" pos="0 -.263 .196" size=".186 .011 .003" />
+        <geom class="brass" pos="0 .263 .196" size=".186 .011 .003" />
+        <geom class="steel" pos="0 -.192 -.0525" size=".24 .038 .0225" />
+        <geom class="steel" pos="0 .192 -.0525" size=".24 .038 .0225" />
+      </body>
+    </body>
+  </worldbody>
+  <actuator>
+    <position name="servo-feed-press" class="vertical" joint="axis-feed-press" />
+    <position name="servo-feed" class="drive" joint="axis-feed" />
+    <position name="servo-film-press" class="vertical" joint="axis-film-press" />
+    <position name="servo-film" class="drive" joint="axis-film" />
+    <position name="servo-cutter" class="vertical" joint="axis-cutter" />
+    <position name="servo-pusher" joint="axis-pusher" kp="200000" kv="1400" ctrlrange="0 1.30" forcerange="-450 450" />
+    <position name="servo-gate" joint="axis-gate" kp="200000" kv="1200" ctrlrange="0 .42" forcerange="-800 800" />
+    <position name="servo-closer" class="vertical" joint="axis-closer" />
+    <position name="servo-pallet" joint="axis-pallet" kp="30000" kv="1410" ctrlrange="0 .65" forcerange="-900 900" />
+  </actuator>
+</mujoco>

@@ -295,12 +295,16 @@ impl Execution {
         Ok(())
     }
 
-    pub(super) fn continue_batch(&mut self) -> Result<(), Error> {
+    pub(super) fn continue_sequence(&mut self) -> Result<(), Error> {
         let s = self.interactive.as_mut().unwrap();
-        let Some(batch) = s.batch.as_ref().filter(|b| b.running()) else {
+        let (owner, goal) = if let Some(batch) = s.batch.as_ref().filter(|b| b.running()) {
+            (batch.program.owner.as_str(), batch.goal())
+        } else if let Some(process) = s.process.as_ref().filter(|p| p.running()) {
+            process.next_goal()
+        } else {
             return Ok(());
         };
-        let binding = s.agents.choices[&batch.program.owner].clone();
+        let binding = s.agents.choices[owner].clone();
         let revision = s.revision;
         let request = ActionRequest {
             epoch: s.epoch.clone(),
@@ -310,9 +314,7 @@ impl Execution {
                 |edge| edge.request_id(revision),
             ),
             action_id: binding.action.clone(),
-            parameters: binding
-                .invocation(Position::Axes(batch.goal().clone()))?
-                .parameters,
+            parameters: binding.invocation(Position::Axes(goal.clone()))?.parameters,
         };
         s.agents.active = Some(binding.clone());
         self.dispatch_bound(request, Some(&binding))?;

@@ -32,10 +32,12 @@ def _blank_host(html: Path, seed: Path, destination: Path, start_tick: int) -> d
     (world,) = manifest["worlds"]
     assert world["tick"] == start_tick
     if world["profile"] in {"interactive-program/1", "eco-retention/1"}:
-        assert world["goal"] is None and not world["agent_eligible"]
-        assert manifest["modes"] == {"live": 1, "agent": 0, "recorded_replay": 0}
+        assert world["goal"] is None
     else:
         assert world["goal"]["status"] == "accepted"
+    if world["profile"] in {"interactive-program/1", "eco-retention/1", "interactive-process/1"}:
+        assert not world["agent_eligible"]
+        assert manifest["modes"] == {"live": 1, "agent": 0, "recorded_replay": 0}
     pins = {
         name: manifest["runtime"]["hashes"][name]
         for name in ("worker", "forma", "mujoco")
@@ -107,6 +109,34 @@ def _trial_display(page: Page, final: dict[str, Any]) -> None:
     expect(page.locator("#outcome")).to_have_text(verdict["status"])
 
 
+def _inventory_display(page: Page, stock: dict[str, Any]) -> None:
+    """Compare visible process and batch outcomes to the worker's terminal ledger."""
+    if "process" in stock:
+        process = stock["process"]
+        ledger = process["ledger"]
+        expect(page.locator("#agent")).to_be_hidden()
+        expect(page.locator("#replay")).to_be_hidden()
+        expect(page.locator("#outcome")).to_have_text(process["status"])
+        expect(page.locator("#position")).to_have_text(
+            f"{ledger['yield_ppm'] / 10_000:g}%" if ledger["cloth_mg"] else f"{ledger['feed_mm']} mm"
+        )
+        progress = page.locator("#progress")
+        expect(progress).to_contain_text(f"{ledger['trim_mg'] / 1000:g} g trim")
+        expect(progress).to_contain_text(f"{ledger['film_applied_mm']} mm film")
+        expect(progress).to_contain_text(f"{ledger['film_waste_mm']} mm offcut")
+        expect(page.locator("#notice")).to_contain_text(
+            "Dispatched" if ledger["shipped"] else "Blocked"
+        )
+    else:
+        dispatched = sum(
+            e["action"]["kind"] == "dispatch" for e in stock["history"]["events"]
+        )
+        expect(page.locator("#outcome")).to_have_text(str(dispatched))
+        expect(page.locator("#notice")).to_contain_text(
+            f"Batch {stock['batch']['status']} · {len(stock['reservations'])} reserved"
+        )
+
+
 def compare_hosts(
     browser: Browser, html: Path, seed: Path, work: Path, transfer: bool, *, start_tick: int = 0
 ) -> dict[str, Any]:
@@ -164,14 +194,7 @@ def compare_hosts(
             if rendered and "trial" in probe["final"]:
                 _trial_display(page, probe["final"])
             if rendered and "inventory" in probe["final"]:
-                stock = probe["final"]["inventory"]
-                dispatched = sum(
-                    e["action"]["kind"] == "dispatch" for e in stock["history"]["events"]
-                )
-                expect(page.locator("#outcome")).to_have_text(str(dispatched))
-                expect(page.locator("#notice")).to_contain_text(
-                    f"Batch {stock['batch']['status']} · {len(stock['reservations'])} reserved"
-                )
+                _inventory_display(page, probe["final"]["inventory"])
             evidence.append(probe)
         finally:
             page.close()
@@ -193,7 +216,7 @@ def compare_hosts(
         "moves": three["final"]["moves"],
         "lineage": three["final"]["lineage"],
         "receipts": three["final"]["receipts"],
-        "batch_inventory": three["final"].get("inventory"),
+        "inventory": three["final"].get("inventory"),
         "trial": three["final"].get("trial"),
         "final_feedback": three["final"]["feedback"],
         "external_requests": [],

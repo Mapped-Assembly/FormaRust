@@ -178,12 +178,12 @@ async function loadMachine(files,packagePath,taskPath,wasmOptions,engineOptions,
   const geomNames=Array.from({length:model.ngeom},(_,i)=>name(5,i));
   const siteNames=Array.from({length:model.nsite},(_,i)=>name(6,i));
   const metadata={joint_bodies:Array.from(model.jnt_bodyid,i=>bodyNames[i]),joint_names:Array.from({length:model.njnt},(_,i)=>name(3,i)),actuator_names:Array.from({length:model.nu},(_,i)=>name(19,i))};
-  if(config.truck_dispatch || config.transfer_contacts || config.live_program){
-    Object.assign(metadata,{body_names:bodyNames,geom_names:geomNames,neq:model.neq,ntendon:model.ntendon});
-    for(const key of ['body_parentid','body_pos','body_quat','qpos0','jnt_bodyid','jnt_axis','jnt_pos','geom_bodyid','geom_type','geom_size','geom_pos','geom_quat'])metadata[key]=Array.from(model[key]);
+  if(config.truck_dispatch || config.transfer_contacts || config.live_program || config.live_process){
+    Object.assign(metadata,{body_names:bodyNames,geom_names:geomNames,neq:model.neq,ntendon:model.ntendon,gravity:Array.from(model.opt.gravity)});
+    for(const key of ['geom_contype','geom_conaffinity','body_parentid','body_pos','body_quat','qpos0','jnt_bodyid','jnt_axis','jnt_pos','geom_bodyid','geom_type','geom_size','geom_pos','geom_quat'])metadata[key]=Array.from(model[key]);
   }
   if(config.live_program){
-    Object.assign(metadata,{site_names:siteNames,gravity:Array.from(model.opt.gravity)});
+    Object.assign(metadata,{site_names:siteNames});
     for(const key of ['site_bodyid','site_pos','wrap_type','wrap_objid','tendon_stiffness','tendon_stiffnesspoly',
       'tendon_damping','tendon_dampingpoly','tendon_frictionloss','tendon_armature','tendon_lengthspring',
       'tendon_limited'])metadata[key]=Array.from(model[key]);
@@ -202,6 +202,10 @@ async function loadMachine(files,packagePath,taskPath,wasmOptions,engineOptions,
   // One slot table per runtime. All live and scratch steps exchange Float64Array
   // packets. Construct named objects only for initial state, restores and recorders.
   const dense=['max_penetration_mm','contact_pairs_complete','body_contact_pairs_complete','penetration_pairs_complete'];
+  // Read the unwrapped passive hinge position verified by bind_model.
+  const spindle=config.live_process?.equipment.roll;
+  const angle=spindle?metadata.jnt_qposadr[metadata.joint_bodies.indexOf(spindle)]:null;
+  if(angle!=null)dense.push(`body:${spindle}:angle_rad`);
   for(const g of geomNames)dense.push(`geom:${g}:normal_force_n`);
   for(let i=1;i<model.nbody;i++){
     for(const k of 'xyz')dense.push(`body:${bodyNames[i]}:${k}_mm`);
@@ -253,6 +257,7 @@ async function loadMachine(files,packagePath,taskPath,wasmOptions,engineOptions,
       packet[k++]=q[addr];packet[k++]=lo;packet[k++]=hi;packet[k++]=factor;
     }
     packet[k++]=0;packet[k++]=1;packet[k++]=1;packet[k++]=1;
+    if(angle!=null)packet[k++]=q[angle];
     const forces=k;
     packet.fill(0,k,k+geomNames.length);
     k+=geomNames.length;

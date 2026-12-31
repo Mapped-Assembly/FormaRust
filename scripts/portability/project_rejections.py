@@ -6,6 +6,7 @@ import json
 import subprocess
 from copy import deepcopy
 from pathlib import Path
+from xml.etree import ElementTree as ET
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from html_rejections import pin
@@ -72,6 +73,21 @@ def check_trial_replay(service: Path, projects: Path, work: Path) -> list[str]:
     return rejected
 
 
+def reject_project(service: Path, work: Path, cell: Json, diagnostic: str) -> None:
+    """Recompute input hashes and require a preflight error with no published output."""
+    repin(cell)
+    source, output = work / "invalid", work / "output"
+    write_package(source, cell)
+    reply = subprocess.run(
+        [service, "live", "project", source, output],
+        text=True,
+        capture_output=True,
+        timeout=60,
+    )
+    assert reply.returncode == 1 and diagnostic in reply.stderr, reply.stderr
+    assert not reply.stdout and not output.exists()
+
+
 def check_locator_bindings(service: Path, project: Path, work: Path) -> list[str]:
     """Reject repinned hardware that changes the gantry frame or applied load."""
     rejected = []
@@ -82,18 +98,118 @@ def check_locator_bindings(service: Path, project: Path, work: Path) -> list[str
         cell = inputs(project)
         assert original in cell["model.xml"]
         cell["model.xml"] = cell["model.xml"].replace(original, modified, 1)
-        repin(cell)
-        source, output = work / "locator", work / "output"
-        write_package(source, cell)
-        reply = subprocess.run(
-            [service, "live", "project", source, output],
-            text=True,
-            capture_output=True,
-            timeout=60,
-        )
-        assert reply.returncode == 1 and diagnostic in reply.stderr, reply.stderr
-        assert not reply.stdout and not output.exists()
+        reject_project(service, work, cell, diagnostic)
         rejected.append("locator_invalid_" + name)
+    return rejected
+
+
+def reject_dispatch(service: Path, mid: Path, after: Path, dispatch: Json) -> None:
+    """An inventory transaction cannot bypass a physical transfer predicate."""
+    replies = subprocess.check_output(
+        [service, "live", "inventory", mid, after],
+        input=encode([{"request": encode({"apply": dispatch})}]).encode(),
+        timeout=60,
+    )
+    (reply,) = json.loads(replies)["inventory_replies"]
+    assert not reply["ok"] and reply["error"]["code"] == "EVIDENCE_REQUIRED"
+    assert after.read_bytes() == mid.read_bytes()
+
+
+def check_mill_bindings(service: Path, project: Path, work: Path) -> list[str]:
+    """Reject fictitious metering, driven loads and changes to the pinned controls."""
+    rejected = []
+    for name, diagnostic in (
+        ("density", "Invalid mill calibration"),
+        ("reused_identity", "Material identities must be fresh"),
+        ("radius", "Invalid process calibration"),
+        ("fixed_roll", "Invalid process calibration"),
+        ("displaced_cutter", "Invalid process calibration"),
+        ("driven_skid", "Unsupported native servo semantics"),
+        ("first_goal", "Position differs from pinned process goal"),
+        ("clearance", "Recovery may only raise the obstruction once"),
+    ):
+        cell = inputs(project)
+        process = cell["configuration.json"]["live_process"]
+        recipe = process["materials"]
+        if name == "density":
+            recipe["linear_density_mg_per_mm"] = 0
+        elif name == "reused_identity":
+            recipe["output"]["roll"] = recipe["core"]["entity"]["id"]
+        elif name == "radius":
+            process["equipment"]["feed_radius_mm"] += 10
+        elif name == "first_goal":
+            cell["project.json"]["position"]["axis-feed-press"] -= 3
+        elif name == "clearance":
+            push = next(s for s in process["steps"] if s["phase"] == "push")
+            push["clearance"]["axis-pusher"] -= 10
+        else:
+            model = ET.fromstring(cell["model.xml"])
+            if name == "fixed_roll":
+                (roll,) = model.findall(".//body[@name='roll']")
+                (joint,) = roll.findall("joint")
+                roll.remove(joint)
+            elif name == "displaced_cutter":
+                (edge,) = model.findall(".//body[@name='cutter']/geom[1]")
+                edge.set("pos", "0 .017 0")
+            else:
+                (drive,) = model.findall(".//position[@name='servo-pusher']")
+                drive.set("joint", "travel")
+            cell["model.xml"] = ET.tostring(model, encoding="unicode") + "\n"
+        reject_project(service, work, cell, diagnostic)
+        rejected.append("mill_invalid_" + name)
+    return rejected
+
+
+def check_mill_replay(service: Path, projects: Path, work: Path) -> list[str]:
+    """Challenge gate recovery and replayed quantity claims after renewing all pins."""
+    rejected = check_mill_bindings(service, projects / "mill-clear/mill", work)
+
+    jam = projects / "mill-recovered/retry/parent.zip"
+    pending = cursor(jam)
+    ledger = pending["inventory"]["process"]["ledger"]
+    assert "pallet" in ledger["reservations"] and not ledger["loaded"]
+    dispatch = {
+        "owner": "mill",
+        "operation": "early",
+        "expected_revision": len(ledger["lifecycle"]["events"]),
+        "tick": pending["tick"],
+        "action": {
+            "kind": "dispatch",
+            "reservation": "pallet",
+            "shipment": "pallet",
+            "destination": "dock",
+        },
+    }
+    reject_dispatch(service, jam, work / "after.zip", dispatch)
+    rejected.append("mill_early_dispatch")
+    for variant, change in (
+        ("clear", "quantity"),
+        ("blocked", "shipment"),
+        ("recovered", "obstruction"),
+        ("wrong-stop", "retry"),
+        ("missed-film", "waste"),
+    ):
+        source = projects / f"mill-{variant}/native/final.forma.zip"
+        record = cursor(source)
+        process = record["inventory"]["process"]
+        ledger = process["ledger"]
+        if change == "quantity":
+            ledger["cloth_mg"] += 1
+            ledger["trim_mg"] -= 1
+        elif change == "shipment":
+            ledger["shipped"] = True
+        elif change == "obstruction":
+            (jammed,) = [r for r in process["trace"] if r["motion"] == "timed_out"]
+            jammed["obstruction_n"] = 0
+        elif change == "retry":
+            process["retry"] = True
+        else:
+            ledger["film_waste_mm"] = 0
+        reject_record(
+            service, source, work, encode(record),
+            "Process evidence or command history differs from replay",
+        )
+        rejected.append("mill_forged_" + change)
     return rejected
 
 
@@ -130,14 +246,7 @@ def check_batch_replay(service: Path, project: Path, work: Path) -> list[str]:
         },
     }
     after = work / "unconfirmed.zip"
-    replies = subprocess.check_output(
-        [service, "live", "inventory", mid, after],
-        input=encode([{"request": encode({"apply": dispatch})}]).encode(),
-        timeout=60,
-    )
-    (reply,) = json.loads(replies)["inventory_replies"]
-    assert not reply["ok"] and reply["error"]["code"] == "EVIDENCE_REQUIRED"
-    assert after.read_bytes() == mid.read_bytes()
+    reject_dispatch(service, mid, after, dispatch)
     resumed = work / "resumed.zip"
     subprocess.check_output(
         [service, "live", "resume", after, str(result["tick"] - tick), resumed],
