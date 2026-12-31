@@ -38,6 +38,13 @@ jobs:
           ln -s "$lib" /tmp/cad175/libmujoco.so
           ln -s "$lib" /tmp/cad175/libmujoco.so.4.1.0
           cargo install wasm-bindgen-cli --version 0.2.108 --locked
+      - name: Verify Studio WebGL transforms against MuJoCo
+        run: python scripts/verify-studio-transforms.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: studio-transforms
+          path: target/studio-transforms/*.png
       - name: Compare native Rust with file-based offline Chromium
         env:
           MUJOCO_DYNAMIC_LINK_DIR: /tmp/cad175

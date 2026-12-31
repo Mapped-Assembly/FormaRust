@@ -163,6 +163,7 @@ export function makeViewer(canvas, datum, sections = null, part = false) {
     pan = [0, 0],
     focusZ = 0,
     surfaceZ = 0,
+    diameter = 0,
     factor,
     selected = new Set(),
     split = false;
@@ -228,13 +229,26 @@ export function makeViewer(canvas, datum, sections = null, part = false) {
     return levels;
   }
 
-  function appendProfile(g, data, vertices) {
-    const [w, x, y, z] = g.quaternion;
-    const rot = [
+  function localRotation([w, x, y, z]) {
+    return [
       1-2*(y*y+z*z), 2*(x*y-w*z), 2*(x*z+w*y),
       2*(x*y+w*z), 1-2*(x*x+z*z), 2*(y*z-w*x),
       2*(x*z-w*y), 2*(y*z+w*x), 1-2*(x*x+y*y),
     ];
+  }
+  // Box vertices stay in the unit cube. Bake the geom pose into the
+  // instance instead of the vertices, using the same order as the mesh path.
+  function boxPose(body, g) {
+    const local = localRotation(g.quaternion);
+    const R = body.rotation;
+    return {
+      center: plus(body.position_mm, mul(body.rotation, g.position_mm)),
+      rotation: [0, 3, 6].flatMap(i => [0, 1, 2].map(j =>
+        R[i] * local[j] + R[i+1] * local[j+3] + R[i+2] * local[j+6])),
+    };
+  }
+  function appendProfile(g, data, vertices) {
+    const rot = localRotation(g.quaternion);
     const points = [];
     for (let i=0; i<data.positions.length; i+=3) {
       points.push(plus(g.position_mm, mul(rot, data.positions.slice(i,i+3))));
@@ -289,6 +303,11 @@ export function makeViewer(canvas, datum, sections = null, part = false) {
     let radius = 1,
       lo = Infinity,
       hi = -Infinity;
+    function include([x, y, z]) {
+      radius = Math.max(radius, Math.hypot(x, y));
+      lo = Math.min(lo, z);
+      hi = Math.max(hi, z);
+    }
     for (const g of m.geoms) {
       if (g.type === 7) {
         const body = home.bodies.find(b => b.index === g.body);
@@ -300,21 +319,17 @@ export function makeViewer(canvas, datum, sections = null, part = false) {
         }
         const {points} = profiles.get(key);
         ranges.set(g, profiles.get(key));
-        for (const v of points) {
-          const [x,y,z] = plus(body.position_mm, mul(body.rotation, v));
-          radius = Math.max(radius, Math.hypot(x,y));
-          lo = Math.min(lo,z);
-          hi = Math.max(hi,z);
-        }
+        for (const v of points) include(plus(body.position_mm, mul(body.rotation, v)));
         continue;
       }
       if (g.type !== 6) throw Error('Unsupported Studio geometry');
-      const body = home.bodies.find((b) => b.index === g.body);
-      const p = plus(body.position_mm, mul(body.rotation, g.position_mm)),
-        h = g.size_mm;
-      radius = Math.max(radius, Math.hypot(Math.abs(p[0]) + h[0], Math.abs(p[1]) + h[1]));
-      lo = Math.min(lo, p[2] - h[2]);
-      hi = Math.max(hi, p[2] + h[2]);
+      const body = home.bodies.find(b => b.index === g.body);
+      const {center, rotation} = boxPose(body, g);
+      const [hx, hy, hz] = g.size_mm;
+      for (const x of [-hx, hx])
+        for (const y of [-hy, hy])
+          for (const z of [-hz, hz])
+            include(plus(center, mul(rotation, [x, y, z])));
     }
     gl.bindBuffer(gl.ARRAY_BUFFER, vertexData);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(vertices), gl.STATIC_DRAW);
@@ -323,6 +338,7 @@ export function makeViewer(canvas, datum, sections = null, part = false) {
     gl.bindBuffer(gl.ARRAY_BUFFER,inst);
     gl.bufferData(gl.ARRAY_BUFFER,instances.byteLength,gl.DYNAMIC_DRAW);
     factor = 960 / Math.max(2 * radius, hi - lo);
+    diameter = 2 * radius * factor;
     surfaceZ = hi * factor;
     focusZ = ((lo + hi) * factor) / 2;
     floor = planes.length ? planes[0].position_mm[2] * factor : lo * factor - 2;
@@ -358,8 +374,12 @@ export function makeViewer(canvas, datum, sections = null, part = false) {
     }
     const liftZ = split ? totalLift * factor : 0;
     let focus = [0, 0, focusZ + liftZ / 2];
-    const height = sections || part ? Math.max(1130, (surfaceZ - floor + liftZ) * Math.cos(el)
-      + 960 * Math.sin(el) + 108) : 1080;
+    // A tall assembly can project both its height and its footprint onto screen Y.
+    const inspection = sections || part;
+    const vertical = inspection ? surfaceZ - floor + liftZ : 2 * (surfaceZ - focusZ);
+    const horizontal = inspection ? 960 : diameter;
+    const height = Math.max(inspection ? 1130 : 1080,
+      vertical * Math.cos(el) + horizontal * Math.sin(el) + 108);
     const span = Math.max(1280, (height * W) / H) / zoom;
     const index = Object.fromEntries(frame.bodies.map((b) => [b.index, b]));
     const groups = new Map([[boxes,[]]]);
@@ -386,12 +406,14 @@ export function makeViewer(canvas, datum, sections = null, part = false) {
       batches.push([first,count,group.length+floorInstance]);
       for (const g of group) {
         const curved = g.type === 7;
-        const b = index[g.body], R = b.rotation;
-        const center = (curved ? b.position_mm : plus(b.position_mm, mul(R, g.position_mm))).map(v=>v*factor);
+        const b = index[g.body];
+        const pose = curved ? {center: b.position_mm, rotation: b.rotation} : boxPose(b, g);
+        const R = pose.rotation;
+        const center = pose.center.map(v => v * factor);
         if (split) center[2] += factor * lift.get(model.bodies.find(body => body.index === g.body).name);
         const color = selected.has(g.body) ? [1,0.5,0.19] : g.color;
         offset += 19;
-        instances.set([...center,...(curved ? [factor,factor,factor] : g.size_mm),
+        instances.set([...center,...(curved ? [factor,factor,factor] : g.size_mm.map(v => v * factor)),
           color[0],color[1],color[2],-1,R[0],R[3],R[6],R[1],R[4],R[7],R[2],R[5],R[8]],offset);
       }
     }
