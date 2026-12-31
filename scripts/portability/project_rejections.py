@@ -120,7 +120,8 @@ def check_routing_replay(service: Path, projects: Path, work: Path) -> list[str]
     rejected = []
     for name, change in (
         ("warehouse", "goal"), ("warehouse", "weld"), ("warehouse", "quantity"),
-        ("warehouse", "dock"), ("contention", "mass"), ("contention", "guide"),
+        ("warehouse", "dock"), ("warehouse", "dwell"), ("contention", "mass"),
+        ("contention", "guide"),
         ("contention", "competitors"), ("contention", "tool"),
     ):
         cell = inputs(projects / f"{name}-clear" / name)
@@ -133,6 +134,9 @@ def check_routing_replay(service: Path, projects: Path, work: Path) -> list[str]
             plan["transport"]["loads"][0]["quantity"] += 1
         elif change == "dock":
             plan["transport"]["loads"][1]["dock"] = plan["transport"]["loads"][0]["dock"]
+        elif change == "dwell":
+            plan["dwell_s"] = 1e22
+            diagnostic = "Invalid routing plan"
         elif change == "competitors":
             plan["separation"]["competitors"].pop()
             diagnostic = "Invalid routing plan"

@@ -98,7 +98,11 @@ impl Execution {
         };
         let stock = Stock::new(&p)?;
         let (steps, loads, clamp) = p.compile(f, &body, axes)?;
-        let required = (p.dwell_s / self.timestep).ceil() as u64 + 1;
+        let dwell_ticks = (p.dwell_s / self.timestep).ceil();
+        if !(1.0..MAX_TICKS as f64).contains(&dwell_ticks) {
+            return Err(invalid());
+        }
+        let required = dwell_ticks as u64 + 1;
         let mut axis_tolerance = 0.;
         let mut budget = 0.;
         for step in &steps {
