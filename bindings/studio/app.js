@@ -1,7 +1,7 @@
 import { mountInspector } from './clearance.js';
 import { openWorkerRuntime, sceneFactory } from '/runtime/index.js';
 import { host } from './host.js';
-import { mountAgents } from './agents.js';
+import { mountAgents, invalidSnapshot } from './agents.js';
 import { makeViewer } from './viewer.js';
 
 const $ = (id) => document.getElementById(id);
@@ -268,7 +268,7 @@ async function load(project) {
   $('tools').hidden = $('caption').hidden = false;
   $('welcome').hidden = true;
   components(report.features_and_mates);
-  requestAnimationFrame(paint);
+  animation = requestAnimationFrame(paint);
   runtime.start();
 }
 async function reset() {
@@ -284,7 +284,13 @@ async function reset() {
     .querySelectorAll('button')
     .forEach((b) => b.classList.remove('selected'));
 }
-let cell = false;
+let cell = false, animation;
+window.addEventListener('pagehide', event => {
+  if (event.persisted) return;
+  cancelAnimationFrame(animation);
+  viewer?.dispose();
+  if (!cell) runtime?.dispose(); // mountAgents owns imported workcells.
+});
 function stageCell(owner, definitions) {
   const old = $('view'), canvas = old.cloneNode(false);
   const display = makeViewer(canvas, null);
@@ -300,7 +306,7 @@ function stageCell(owner, definitions) {
   return {
     discard: () => display.dispose(),
     validate() {
-      if (owner.snapshot().error) throw Error(owner.snapshot().error);
+      if (invalidSnapshot(owner.snapshot())) throw Error(owner.snapshot().error);
       display.check();
     },
     commit() {
@@ -310,7 +316,7 @@ function stageCell(owner, definitions) {
       runtime = owner;
       axes = definitions;
       previous = null;
-      if (!cell) requestAnimationFrame(paint);
+      if (!cell) animation = requestAnimationFrame(paint);
       cell = ready = true;
       $('track').replaceChildren(...ticks);
       for (const key of ['library','local','design','buildProgress','welcome','restart','run','explode','workbench','saved']) {
@@ -330,7 +336,7 @@ function paint() {
   if (ready) {
     const snap = runtime.snapshot(),
       f = snap.feedback;
-    if (cell && (!f || snap.error)) {
+    if (cell && (!f || invalidSnapshot(snap))) {
       $('state').textContent = snap.error || snap.status;
       return;
     }
@@ -369,7 +375,7 @@ function paint() {
     }
     viewer.draw();
   }
-  requestAnimationFrame(paint);
+  animation = requestAnimationFrame(paint);
 }
 $('run').onclick = async () => {
   try {

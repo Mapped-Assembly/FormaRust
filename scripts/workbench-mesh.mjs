@@ -109,13 +109,22 @@ async ([source, baseline, cycles, reference]) => {
   if (!baseline) check(peakBuffers === 2, 'unbounded buffers');
   check(gl.getError() === gl.NO_ERROR, 'WebGL error');
   api.draw(edited, 2);
-  gl.getExtension('WEBGL_lose_context').loseContext();
+  const loss = gl.getExtension('WEBGL_lose_context');
+  loss.loseContext();
   for (let i = 0; i < 60 && ink.dataset.renderer !== 'software'; i++) await frame();
   check(ink.dataset.renderer === 'software' && api.pick(400,300) === 2, 'loss during edit');
   const sample = () => ink.getContext('2d').getImageData(400,300,1,1).data;
   check(sample()[3] === 255 && sample()[1] < front[1] / 2, 'software redraw');
   api.draw(scene, 1);
   check(api.pick(400,300) === 1 && sample()[1] > sample()[0], 'software edit');
+  if (!baseline) {
+    loss.restoreContext();
+    for (let i = 0; i < 60 && ink.dataset.renderer !== 'webgl2'; i++) await frame();
+    check(ink.dataset.renderer === 'webgl2' && api.pick(400,300) === 1, 'restore latest edit');
+    api.draw(scene, 1);
+    sync();
+    check(pixel[3] && buffers.size === 1 && gl.getError() === gl.NO_ERROR, 'restored geometry');
+  }
   api.destroy();
   if (!baseline) check(!buffers.size, 'loss leaked buffers');
   const fresh = canvas(), overlay = canvas();

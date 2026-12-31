@@ -27,6 +27,8 @@ const style = `
 `;
 
 export function inspector(canvas, camera, draw, focus) {
+  const listeners=new AbortController();
+  const {signal}=listeners;
   const sheet=document.createElement('style');
   sheet.textContent=style;
   document.head.append(sheet);
@@ -77,8 +79,8 @@ export function inspector(canvas, camera, draw, focus) {
   let tap;
   toggle.addEventListener('touchstart',event=>{
     tap=event.touches.length===1 ? event.touches[0] : null;
-  },{passive:true});
-  toggle.addEventListener('touchcancel',()=>{tap=null;});
+  },{signal,passive:true});
+  toggle.addEventListener('touchcancel',()=>{tap=null;},{signal});
   toggle.addEventListener('touchend',event=>{
     const start=tap, end=event.changedTouches[0];
     tap=null;
@@ -86,7 +88,7 @@ export function inspector(canvas, camera, draw, focus) {
       Math.hypot(end.clientX-start.clientX,end.clientY-start.clientY)>6)return;
     event.preventDefault();
     show(panel.hidden);
-  },{passive:false});
+  },{signal,passive:false});
   toggle.onclick=()=>show(panel.hidden);
   menu.onchange=()=>{selected=bodies[menu.selectedIndex];show(true);};
   el('focusEntity').onclick=()=>{
@@ -98,11 +100,11 @@ export function inspector(canvas, camera, draw, focus) {
   // A drag, pinch or secondary touch must never change the selection.
   canvas.addEventListener('pointerdown',e=>{
     pointer=e.isPrimary && e.button===0 ? e : null;
-  });
-  canvas.addEventListener('pointercancel',()=>{pointer=null;});
+  },{signal});
+  canvas.addEventListener('pointercancel',()=>{pointer=null;},{signal});
   canvas.addEventListener('pointermove',e=>{
     if(pointer && Math.hypot(e.clientX-pointer.clientX,e.clientY-pointer.clientY)>6)pointer=null;
-  });
+  },{signal});
   canvas.addEventListener('pointerup',e=>{
     if(pointer?.pointerId!==e.pointerId || toggle.disabled)return;
     pointer=null;
@@ -114,7 +116,7 @@ export function inspector(canvas, camera, draw, focus) {
     menu.selectedIndex=bodies.indexOf(hit);
     selected=hit;
     show(true);
-  });
+  },{signal});
   const full=el('full');
   full.disabled=!document.fullscreenEnabled;
   full.onclick=async()=>{
@@ -127,8 +129,16 @@ export function inspector(canvas, camera, draw, focus) {
   };
   document.addEventListener('fullscreenchange',()=>{
     full.setAttribute('aria-pressed',String(Boolean(document.fullscreenElement)));
-  });
+  },{signal});
   return {
+    dispose(){
+      listeners.abort();
+      sheet.remove();
+      toggle.onclick=menu.onchange=el('focusEntity').onclick=full.onclick=null;
+      colors.clear();
+      bodies=[];
+      selected=pointer=read=null;
+    },
     install(root,preferred){
       colors.clear();
       bodies=root.children.filter(node=>node.children.length);

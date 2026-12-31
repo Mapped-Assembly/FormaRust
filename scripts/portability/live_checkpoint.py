@@ -321,7 +321,7 @@ def atomic_imports(browser: Browser, root: Path, url: str, errors: list[str]) ->
         };
         const context = HTMLCanvasElement.prototype.getContext;
         HTMLCanvasElement.prototype.getContext = function(...args) {
-            if (window.failGraphics && args[0] === 'webgl2') return null;
+            if (window.failGraphics && ['webgl2', '2d'].includes(args[0])) return null;
             return context.apply(this, args);
         };
     }""")

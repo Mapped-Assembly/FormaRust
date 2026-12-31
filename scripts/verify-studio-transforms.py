@@ -31,6 +31,10 @@ def fixture(body: str, assets: str = "") -> tuple[dict, list[np.ndarray]]:
     for i in range(1, model.ngeom):
         if model.geom_type[i] == mj.mjtGeom.mjGEOM_BOX:
             local = SIGNS * model.geom_size[i]
+        elif model.geom_type[i] == mj.mjtGeom.mjGEOM_CYLINDER:
+            r, h, _ = model.geom_size[i]
+            ring = [(r*np.cos(a), r*np.sin(a)) for a in np.arange(48)*np.pi/24]
+            local = np.array([(x, y, z) for x, y in [*ring, (0, 0)] for z in (-h, h)])
         else:
             mesh = model.geom_dataid[i]
             start = model.mesh_vertadr[mesh]
@@ -44,6 +48,8 @@ def setup(page: Page) -> None:
     page.set_content('<canvas width="800" height="600"></canvas>')
     adapter = (ROOT / "bindings/browser/index.js").read_text()
     viewer = (ROOT / "bindings/studio/viewer.js").read_text()
+    software = (ROOT / "bindings/studio/workbench/software.js").read_bytes()
+    viewer = viewer.replace("./workbench/software.js", "data:text/javascript;base64," + base64.b64encode(software).decode())
     page.evaluate("""async ([adapter, viewer]) => {
       const load = source => import(URL.createObjectURL(new Blob([source], {type:'text/javascript'})));
       const {physicsScene} = await load(adapter);
@@ -101,6 +107,9 @@ def verify(page: Page, output: Path, name: str, body: str, assets: str = "") -> 
         actual = []
         for i, (row, reference) in enumerate(zip(rows[1:], points, strict=True)):
             local = SIGNS
+            if name == "cylinder":
+                local = np.reshape(result["vertices"], (-1, 6))[36:, :3]
+                assert len(local) == 48 * 4 * 3
             if assets and i == len(points) - 1:
                 # The tetrahedron has four faces after the shared box primitive.
                 local = np.reshape(result["vertices"], (-1, 6))[-12:, :3]
@@ -154,6 +163,10 @@ def main() -> None:
         body = verify(page, args.output, "body", block.format(turn, ""))
         geom = verify(page, args.output, "geom", block.format("", turn))
         assert body == geom, "Body and geom rotations must give identical top and iso images"
+        verify(page, args.output, "cylinder", """
+            <body pos=".04 -.03 .28" euler="17 32 -41">
+              <geom type="cylinder" size=".034 .016" pos=".03 .04 .01" euler="53 -11 19"/>
+            </body>""")
         verify(page, args.output, "mixed", """
             <body pos=".04 -.03 .28" euler="17 32 -41">
               <geom type="box" size=".04 .17 .08" pos=".03 .04 .01" euler="53 -11 19"/>

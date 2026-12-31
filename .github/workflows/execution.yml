@@ -208,6 +208,8 @@ jobs:
         run: |
           python scripts/portability/verify_projects.py target/debug/forma-service target/live-kit target/projects
           cat target/projects/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Verify offline Studio, Workbench and live HTML through WebGL loss and recovery
+        run: python scripts/portability/verify_render_recovery.py target/agent-studio.html target/projects
       - uses: actions/upload-artifact@v4
         if: always()
         with:

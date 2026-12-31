@@ -20,24 +20,28 @@ export function viewport(canvas, overlay, axes = 'XYZ', { cull = true } = {}) {
   const pen = overlay.getContext('2d');
   let rasterize = softwareRenderer(pen);
   let gpu = null, lastDraw;
-  try {
-    gpu = meshRenderer(canvas, faceNormal);
-  } catch (error) {
-    console.warn('Workbench using software rendering', error);
-  }
-  function fallback() {
+  function fallback(event) {
+    event?.preventDefault();
     gpu?.destroy();
     gpu = null;
     canvas.style.visibility = 'hidden';
     overlay.dataset.renderer = 'software';
     if (lastDraw) draw(...lastDraw);
-    lastDraw = null;
   }
-  if (gpu) {
+  function initialize() {
+    try {
+      gpu = meshRenderer(canvas, faceNormal);
+    } catch (error) {
+      console.warn('Workbench using software rendering', error);
+    }
+    if (!gpu) return fallback();
     canvas.style.visibility = '';
     overlay.dataset.renderer = 'webgl2';
-    canvas.addEventListener('webglcontextlost', fallback, { once: true });
-  } else fallback();
+    if (lastDraw) draw(...lastDraw);
+  }
+  initialize();
+  canvas.addEventListener('webglcontextlost', fallback);
+  canvas.addEventListener('webglcontextrestored', initialize);
 
   let az,
     el,
@@ -229,7 +233,7 @@ export function viewport(canvas, overlay, axes = 'XYZ', { cull = true } = {}) {
     pen.fill();
   }
   function draw(scene, selected, sketch, draft, step, feature) {
-    if (gpu) lastDraw = [scene, selected, sketch, draft, step, feature];
+    lastDraw = [scene, selected, sketch, draft, step, feature];
     size();
     pen.clearRect(0, 0, w, h);
     const bodies = visible(scene);
@@ -411,6 +415,7 @@ export function viewport(canvas, overlay, axes = 'XYZ', { cull = true } = {}) {
     },
     destroy() {
       canvas.removeEventListener('webglcontextlost', fallback);
+      canvas.removeEventListener('webglcontextrestored', initialize);
       lastDraw = null;
       gpu?.destroy();
       gpu = rasterize = null;

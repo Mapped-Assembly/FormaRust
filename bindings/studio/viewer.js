@@ -1,3 +1,4 @@
+import { softwareSurface } from './workbench/software.js';
 // Studio orthographic CAD viewer. Render only runtime material cells and a reference grid.
 export function makeViewer(canvas, datum, sections = null, part = false) {
   const gl = canvas.getContext('webgl2', {
@@ -5,7 +6,7 @@ export function makeViewer(canvas, datum, sections = null, part = false) {
     antialias: true,
     preserveDrawingBuffer: false,
   });
-  if (!gl) throw Error('WebGL 2 is required. Enable hardware acceleration and reopen this file.');
+  let cpu, disposed = false, geometry;
   const vertex = `#version 300 es
  layout(location=0) in vec3 corner;
  layout(location=1) in vec3 normal;
@@ -75,16 +76,15 @@ export function makeViewer(canvas, datum, sections = null, part = false) {
       gl.compileShader(sh);
       if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(sh));
       gl.attachShader(prog, sh);
+      gl.deleteShader(sh);
     }
     gl.linkProgram(prog);
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(prog));
     return prog;
   }
-  const main = program(frag),
-    shadow = program('#version 300 es\nprecision highp float; void main(){}');
-  const mesh = [],
-    inst = gl.createBuffer(),
-    quad = [0, 1, 2, 0, 2, 3];
+  const mesh = [], quad = [0, 1, 2, 0, 2, 3];
+  let main, shadow, inst, vertexData, depth, fb;
+  const size = 1536;
   const vec = (k, s) => [0, 1, 2].map((i) => (k === i ? s : 0));
   for (let k = 0; k < 3; k++)
     for (const sign of [-1, 1]) {
@@ -101,37 +101,64 @@ export function makeViewer(canvas, datum, sections = null, part = false) {
       });
       for (const i of quad) mesh.push(...points[i], ...vec(k, sign));
     }
-  const vertexData = gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER, vertexData);
-  for (let i = 0; i < 2; i++) {
-    gl.enableVertexAttribArray(i);
-    gl.vertexAttribPointer(i, 3, gl.FLOAT, false, 24, i * 12);
+  function initialize() {
+    main = program(frag);
+    shadow = program('#version 300 es\nprecision highp float; void main(){}');
+    inst = gl.createBuffer();
+    vertexData = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, vertexData);
+    for (let i = 0; i < 2; i++) {
+      gl.enableVertexAttribArray(i);
+      gl.vertexAttribPointer(i, 3, gl.FLOAT, false, 24, i * 12);
+    }
+    gl.bindBuffer(gl.ARRAY_BUFFER, inst);
+    [0, 3, 6, 10, 13, 16].forEach((offset, i) => {
+      gl.enableVertexAttribArray(i + 2);
+      gl.vertexAttribPointer(i + 2, i === 2 ? 4 : 3, gl.FLOAT, false, 76, offset * 4);
+      gl.vertexAttribDivisor(i + 2, 1);
+    });
+    depth = gl.createTexture();
+    fb = gl.createFramebuffer();
+    gl.bindTexture(gl.TEXTURE_2D, depth);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, size, size);
+    for (const [key, v] of [
+      [gl.TEXTURE_MIN_FILTER, gl.LINEAR],
+      [gl.TEXTURE_MAG_FILTER, gl.LINEAR],
+      [gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE],
+      [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE],
+      [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE],
+    ])
+      gl.texParameteri(gl.TEXTURE_2D, key, v);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, depth, 0);
+    gl.drawBuffers([gl.NONE]);
+    gl.readBuffer(gl.NONE);
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LEQUAL);
+    canvas.dataset.renderer = 'webgl2';
   }
-  gl.bindBuffer(gl.ARRAY_BUFFER, inst);
-  [0, 3, 6, 10, 13, 16].forEach((offset, i) => {
-    gl.enableVertexAttribArray(i + 2);
-    gl.vertexAttribPointer(i + 2, i === 2 ? 4 : 3, gl.FLOAT, false, 76, offset * 4);
-    gl.vertexAttribDivisor(i + 2, 1);
-  });
-  const depth = gl.createTexture(),
-    fb = gl.createFramebuffer(),
-    size = 1536;
-  gl.bindTexture(gl.TEXTURE_2D, depth);
-  gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, size, size);
-  for (const [key, v] of [
-    [gl.TEXTURE_MIN_FILTER, gl.LINEAR],
-    [gl.TEXTURE_MAG_FILTER, gl.LINEAR],
-    [gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE],
-    [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE],
-    [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE],
-  ])
-    gl.texParameteri(gl.TEXTURE_2D, key, v);
-  gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
-  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, depth, 0);
-  gl.drawBuffers([gl.NONE]);
-  gl.readBuffer(gl.NONE);
-  gl.enable(gl.DEPTH_TEST);
-  gl.depthFunc(gl.LEQUAL);
+  function uploadModel() {
+    gl.bindBuffer(gl.ARRAY_BUFFER, vertexData);
+    gl.bufferData(gl.ARRAY_BUFFER, geometry, gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ARRAY_BUFFER, inst);
+    gl.bufferData(gl.ARRAY_BUFFER, instances.byteLength, gl.DYNAMIC_DRAW);
+    uploaded.fill(NaN);
+  }
+  function fallback(event) {
+    event?.preventDefault();
+    cpu ??= softwareSurface(canvas, !!gl, '#12171f');
+    canvas.dataset.renderer = 'software';
+    dirty = true;
+    draw();
+  }
+  function restore() {
+    initialize();
+    if (geometry) uploadModel();
+    cpu?.dispose();
+    cpu = null;
+    dirty = instanceDirty = shadowDirty = true;
+    draw();
+  }
   const mul = (m, p) =>
     [0, 1, 2].map((i) => m[3 * i] * p[0] + m[3 * i + 1] * p[1] + m[3 * i + 2] * p[2]);
   const plus = (a, b) => a.map((x, i) => x + b[i]),
@@ -170,6 +197,7 @@ export function makeViewer(canvas, datum, sections = null, part = false) {
   // Compare the actual Float32 rows. Coalesce adjacent changes and keep
   // color-only updates out of the light-space depth pass.
   function uploadChanges() {
+    if (cpu) return;
     let start = -1;
     for (let i = 0; i <= instances.length; i += 19) {
       let changed = false;
@@ -249,6 +277,19 @@ export function makeViewer(canvas, datum, sections = null, part = false) {
         R[i] * local[j] + R[i+1] * local[j+3] + R[i+2] * local[j+6])),
     };
   }
+  // MuJoCo cylinders are Z-aligned and store radius and half-height.
+  // Match the live viewer's 48 sectors, then use the normal mesh pose path.
+  function cylinder([radius, halfHeight]) {
+    const positions = [0,0,-halfHeight, 0,0,halfHeight], indices = [];
+    for (let i=0; i<48; i++) {
+      const angle = i * Math.PI / 24;
+      const x = radius*Math.cos(angle), y = radius*Math.sin(angle);
+      positions.push(x,y,-halfHeight, x,y,halfHeight);
+      const a = 2+2*i, b = 2+2*((i+1)%48);
+      indices.push(0,b,a, 1,a+1,b+1, a,b,b+1, a,b+1,a+1);
+    }
+    return {positions, indices};
+  }
   function appendProfile(g, data, vertices) {
     const rot = localRotation(g.quaternion);
     const points = [];
@@ -311,13 +352,14 @@ export function makeViewer(canvas, datum, sections = null, part = false) {
       hi = Math.max(hi, z);
     }
     for (const g of m.geoms) {
-      if (g.type === 7) {
+      if (g.type === 7 || g.type === 5) {
         const body = home.bodies.find(b => b.index === g.body);
         // Repeated parts can share local normals and a vertex range. The body
         // pose is applied per instance, but the mesh offset is baked in.
-        const key = JSON.stringify([g.mesh_id, g.position_mm, g.quaternion]);
+        const key = JSON.stringify([g.type, g.type === 5 ? g.size_mm : g.mesh_id, g.position_mm, g.quaternion]);
         if (!profiles.has(key)) {
-          profiles.set(key, appendProfile(g, m.meshes[g.mesh_id], vertices));
+          const data = g.type === 5 ? cylinder(g.size_mm) : m.meshes[g.mesh_id];
+          profiles.set(key, appendProfile(g, data, vertices));
         }
         const {points} = profiles.get(key);
         ranges.set(g, profiles.get(key));
@@ -333,19 +375,18 @@ export function makeViewer(canvas, datum, sections = null, part = false) {
           for (const z of [-hz, hz])
             include(plus(center, mul(rotation, [x, y, z])));
     }
-    gl.bindBuffer(gl.ARRAY_BUFFER, vertexData);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(vertices), gl.STATIC_DRAW);
+    geometry = new Float32Array(vertices);
     instances = new Float32Array((1+m.geoms.length)*19);
     instances.set([0,0,-2,12000,12000,2,0.1,0.1,0.1,-2,1,0,0,0,1,0,0,0,1]);
-    gl.bindBuffer(gl.ARRAY_BUFFER,inst);
-    gl.bufferData(gl.ARRAY_BUFFER,instances.byteLength,gl.DYNAMIC_DRAW);
+
     factor = 960 / Math.max(2 * radius, hi - lo);
     diameter = 2 * radius * factor;
     surfaceZ = hi * factor;
     focusZ = ((lo + hi) * factor) / 2;
     floor = planes.length ? planes[0].position_mm[2] * factor : lo * factor - 2;
     instances[2] = floor - 2;
-    uploaded = new Float32Array(instances.length).fill(NaN);
+    uploaded = new Float32Array(instances.length);
+    if (!cpu) uploadModel();
     detail = new Map();
     instanceDirty = shadowDirty = true;
   }
@@ -368,7 +409,7 @@ export function makeViewer(canvas, datum, sections = null, part = false) {
   }
   let lamp = camera(-0.64, 1.07, [0, 0, 100], 1940, 1940);
   function draw(width = canvas.clientWidth, viewHeight = canvas.clientHeight) {
-    if (!frame || !dirty || !model) return;
+    if (disposed || !frame || !dirty || !model || !width || !viewHeight) return;
     dirty = false;
     const ratio = Math.min(devicePixelRatio, 1.75, 1700 / width);
     const W = Math.max(1, Math.round(width * ratio)),
@@ -396,7 +437,7 @@ export function makeViewer(canvas, datum, sections = null, part = false) {
         instanceDirty = shadowDirty = true;
       }
     }
-    gl.bindBuffer(gl.ARRAY_BUFFER, inst);
+    if (!cpu) gl.bindBuffer(gl.ARRAY_BUFFER, inst);
     if (instanceDirty) packInstances();
     stats.passes = shadowDirty ? 2 : 1;
     const worldPerPx = span / width;
@@ -418,6 +459,10 @@ export function makeViewer(canvas, datum, sections = null, part = false) {
       const offset = sections ? sections[3].features[0].offset_mm[0] * factor : 0;
       datum.style.left = (50 * (1 + m[0] * offset + m[8] * surfaceZ + m[12])) + '%';
       datum.style.top = (50 * (1 - m[1] * offset - m[9] * surfaceZ - m[13])) + '%';
+    }
+    if (cpu) {
+      stats.passes = 1;
+      return softwareDraw(cam.matrix);
     }
     for (const program of shadowDirty ? [shadow, main] : [main]) {
       const sh = program === shadow;
@@ -452,7 +497,7 @@ export function makeViewer(canvas, datum, sections = null, part = false) {
 
     for (const g of model.geoms) {
       let range = boxes;
-      if (g.type===7) {
+      if (ranges.has(g)) {
         const profile = ranges.get(g);
         range = detail.get(g);
         if (range !== profile.full) simplified++;
@@ -469,7 +514,7 @@ export function makeViewer(canvas, datum, sections = null, part = false) {
       const floorInstance = first===0 ? 1 : 0;
       batches.push([first,count,group.length+floorInstance]);
       for (const g of group) {
-        const curved = g.type === 7;
+        const curved = ranges.has(g);
         const b = index[g.body];
         const pose = curved ? {center: b.position_mm, rotation: b.rotation} : boxPose(b, g);
         const R = pose.rotation;
@@ -486,6 +531,33 @@ export function makeViewer(canvas, datum, sections = null, part = false) {
     uploadChanges();
     instanceDirty = false;
   }
+  // Consume the exact GPU batches, including mesh LOD, local rotations,
+  // selection colors and exploded offsets. Flat shading omits shadow maps.
+  function softwareDraw(m) {
+    let row = 0;
+    for (const [first,count,n] of batches) {
+      for (let i=0; i<n; i++, row+=19) {
+        const r = instances.subarray(row, row+19);
+        const rotate = (x,y,z) => [0,1,2].map(k => x*r[10+k]+y*r[13+k]+z*r[16+k]);
+        function project(j) {
+          const v = rotate(geometry[j]*r[3], geometry[j+1]*r[4], geometry[j+2]*r[5]);
+          const [x,y,z] = v.map((value,k) => value+r[k]);
+          return [0,1,2,3].map(k => m[k]*x+m[k+4]*y+m[k+8]*z+m[k+12]);
+        }
+        for (let j=first*6; j<(first+count)*6; j+=18) {
+          const normal = rotate(geometry[j+3],geometry[j+4],geometry[j+5]);
+          const light = .65+.45*Math.max(0,dot(normal,lamp.eye));
+          cpu.triangle(project(j),project(j+6),project(j+12),[r[6]*light,r[7]*light,r[8]*light]);
+        }
+      }
+    }
+    cpu.flush();
+  }
+  if (gl) {
+    initialize();
+    canvas.addEventListener('webglcontextlost', fallback);
+    canvas.addEventListener('webglcontextrestored', restore);
+  } else fallback();
   let last = null;
   canvas.onpointerdown = (e) => {
     canvas.setPointerCapture(e.pointerId);
@@ -520,11 +592,26 @@ export function makeViewer(canvas, datum, sections = null, part = false) {
     build,
     draw,
     dispose() {
+      if (disposed) return;
+      disposed = true;
       observer.disconnect();
+      canvas.removeEventListener('webglcontextlost', fallback);
+      canvas.removeEventListener('webglcontextrestored', restore);
+      canvas.onpointerdown = canvas.onpointermove = canvas.oncontextmenu = canvas.onwheel = null;
+      cpu?.dispose();
+      geometry = model = frame = instances = uploaded = detail = cpu = null;
+      ranges.clear();
+      if (!gl || gl.isContextLost()) return;
+      gl.deleteBuffer(inst);
+      gl.deleteBuffer(vertexData);
+      gl.deleteFramebuffer(fb);
+      gl.deleteTexture(depth);
+      gl.deleteProgram(main);
+      gl.deleteProgram(shadow);
       gl.getExtension('WEBGL_lose_context')?.loseContext();
     },
     check() {
-      if (gl.isContextLost() || gl.getError() !== gl.NO_ERROR) throw Error('Unable to stage world graphics.');
+      if (disposed || (!cpu && (gl.isContextLost() || gl.getError() !== gl.NO_ERROR))) throw Error('Unable to stage world graphics.');
     },
     stats: () => stats && {...stats},
     scale,
