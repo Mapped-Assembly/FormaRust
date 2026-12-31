@@ -10,6 +10,7 @@ mod gantry;
 mod guided;
 mod metering;
 mod process;
+mod production;
 mod truck;
 
 fn error(message: &str) -> Error {
@@ -204,6 +205,9 @@ pub fn bind(config: &Value, model: &Value) -> Result<Vec<Binding>, Error> {
     }
     if let Some(plan) = config.get("live_assembly") {
         assembly::validate(plan, model, &result)?;
+    }
+    if let Some(plan) = config.get("live_production") {
+        production::validate(plan, model, &result)?;
     }
     if let Some(plan) = config.get("live_process") {
         process::validate(plan, model, &result)?;

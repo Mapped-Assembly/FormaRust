@@ -6,7 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from evidence import compare, digest, matrix, verify
+from evidence import body_force, compare, digest, matrix, verify
 from run import BASELINE, inputs
 
 
@@ -27,6 +27,17 @@ class EvidenceTests(unittest.TestCase):
             path.write_bytes(b"xyz")
             with self.assertRaisesRegex(ValueError, "SHA-256"):
                 verify(path, pin)
+
+    def test_sparse_contact(self) -> None:
+        """Require complete contact coverage before interpreting an absent force as zero."""
+        obs = {"body_contact_pairs_complete": 1, "contact_pairs_complete": 1,
+               'body_contact:["gate","pallet"]': 9.0}
+        feedback = {"observations": obs}
+        self.assertEqual(body_force(feedback, "pallet", "gate"), 9.0)
+        self.assertEqual(body_force(feedback, "pallet", "fork"), 0)
+        for key in ("body_contact_pairs_complete", "contact_pairs_complete"):
+            with self.subTest(key=key), self.assertRaises(AssertionError):
+                body_force({"observations": {**obs, key: 0}}, "pallet", "fork")
 
     def test_scope(self) -> None:
         """Count gaps and never infer standalone Python or SDK coverage."""

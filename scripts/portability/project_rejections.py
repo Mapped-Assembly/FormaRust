@@ -88,6 +88,94 @@ def reject_project(service: Path, work: Path, cell: Json, diagnostic: str) -> No
     assert not reply.stdout and not output.exists()
 
 
+def check_production_replay(service: Path, projects: Path, work: Path) -> list[str]:
+    """Recompute all pins before challenging the proposed route and measured production ledger."""
+    rejected = []
+    for name, change in (
+        ("brackets", "goal"), ("brackets", "no_proof"), ("brackets", "dwell"),
+        ("brackets", "weld"), ("brackets", "missing_tool"),
+        ("gantry-shelter", "duplicate"), ("gantry-freight", "occupied"),
+        ("gantry-freight", "mass"), ("gantry-brackets", "supply"),
+    ):
+        cell = inputs(projects / f"{name}-clear" / name)
+        plan = cell["configuration.json"]["live_production"]
+        diagnostic = "Invalid production plan"
+        if change == "goal":
+            cell["project.json"]["position"]["axis-quill"] += 1
+            diagnostic = "Position differs from pinned production goal"
+        elif change == "no_proof":
+            steps = plan["machining"]["steps"]
+            assert steps.pop(-2)["phase"] == "proof"
+        elif change == "dwell":
+            plan["machining"]["dwell_s"] = 1e22
+        elif change == "missing_tool":
+            drill = next(op for op in plan["order"]["operations"] if op["id"] == "drill")
+            drill["tools"]["jig"] = 2
+        elif change == "duplicate":
+            join = plan["gantry"]["batches"][0]
+            join["inputs"][1] = join["inputs"][0]
+        elif change == "occupied":
+            manifest = next(u for u in plan["gantry"]["units"] if u["resource"] == "manifest")
+            plan["gantry"]["batches"][0]["target_mm"] = manifest["cell_mm"]
+        elif change == "supply":
+            plan["order"]["stock"]["blank"] += 1
+        else:
+            diagnostic = "Invalid production geometry"
+            model = ET.fromstring(cell["model.xml"])
+            if change == "weld":
+                ET.SubElement(ET.SubElement(model, "equality"), "weld", body1="bolt-1", body2="blank-1")
+            else:
+                (parcel,) = model.findall(".//body[@name='parcel-1']/inertial")
+                parcel.set("mass", "0.030")
+            cell["model.xml"] = ET.tostring(model, encoding="unicode") + "\n"
+        reject_project(service, work, cell, diagnostic)
+        rejected.append(f"{name}_invalid_{change}")
+
+    for name in ("brackets", "gantry-freight"):
+        source = projects / f"{name}-clear/pending/native/start.forma.zip"
+        mid = cursor(source)
+        state = mid["inventory"]["production"]
+        pending = state["reservation"]
+        reject_dispatch(service, source, work / f"{name}-after.zip", {
+            "owner": pending["machine"], "operation": "early", "expected_revision": state["verified"],
+            "tick": mid["tick"], "action": {"kind": "dispatch", "reservation": pending["inputs"][0],
+                                            "shipment": pending["output"], "destination": "dock"},
+        })
+        rejected.append(f"{name}_early_dispatch")
+
+    for name, variant, change in (
+        ("brackets", "clear", "cut"), ("brackets", "clear", "scrap"),
+        ("brackets", "missing-lock", "proof"), ("brackets", "weak-press", "reservation"),
+        ("gantry-brackets", "clear", "lineage"), ("gantry-shelter", "clear", "support"),
+        ("gantry-freight", "clear", "stock"), ("gantry-brackets", "slip", "grip"),
+    ):
+        source = projects / f"{name}-{variant}/native/final.forma.zip"
+        record = cursor(source)
+        state = record["inventory"]["production"]
+        last = state["trace"][-1]
+        if change == "cut":
+            first = next(s for s in state["trace"] if s["phase"] == "bore")
+            first["cutting_ticks"] = 0
+        elif change == "scrap":
+            state["scrap"].pop()
+        elif change == "proof":
+            last["parts"][1]["bolt_n"] = 0.3924
+        elif change == "reservation":
+            state["reservation"] = None
+        elif change == "lineage":
+            state["receipts"][-1]["bodies"] = state["receipts"][-2]["bodies"]
+        elif change == "support":
+            last["stacks"][0]["support_n"] = 0
+        elif change == "stock":
+            state["stock"]["dispatched"] += 1
+        else:
+            last["minimum_grip_n"] = 0.1
+        reject_record(service, source, work, encode(record),
+                      "Production evidence or command history differs from replay")
+        rejected.append(f"{name}_forged_{change}")
+    return rejected
+
+
 def check_locator_bindings(service: Path, project: Path, work: Path) -> list[str]:
     """Reject repinned hardware that changes the gantry frame or applied load."""
     rejected = []

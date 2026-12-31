@@ -8,6 +8,8 @@ import statistics
 from pathlib import Path
 from typing import Any
 
+from evidence import body_force
+
 Json = dict[str, Any]
 
 # Means from Forma-Lab-Floor.html, normal batch and re-zeroed UV-02, seed 630.
@@ -75,14 +77,6 @@ def balance(bench: Json, opening: list[int]) -> None:
         assert row["tick"] >= draw["tick"] and row["passed"] == (draw["reason"] is None)
 
 
-def force(feedback: Json, a: str, b: str) -> float:
-    """Read one contact from a complete report with sparse pairs."""
-    obs = feedback["observations"]
-    assert obs["body_contact_pairs_complete"] == obs["contact_pairs_complete"] == 1
-    pair = json.dumps(sorted([a, b]), separators=(",", ":"))
-    return obs.get(f"body_contact:{pair}", 0)
-
-
 def pending_fill(mid: Json, short: Json, feedback: Json) -> None:
     """Confirm a short draw in the live cell before reporting or draining it."""
     assay = mid["inventory"]["assay"]
@@ -92,7 +86,7 @@ def pending_fill(mid: Json, short: Json, feedback: Json) -> None:
     assert bench["sample"] == "S-19" and bench["cell_mg"] == 1_600
     assert bench["stock_mg"][-1] == 8_400 and bench["waste_mg"] == 10_000
     assert len(bench["readings"]) == 5 and short["doses_mg"][2] == [0, 0, 0, 1_600]
-    assert force(feedback, "sample-3", "piston-sample-3") > 0
+    assert body_force(feedback, "sample-3", "piston-sample-3") > 0
     stroke = 93 - feedback["observations"]["body:piston-sample-3:z_mm"]
     assert round(stroke * 100) == bench["cell_mg"]
 
@@ -194,9 +188,9 @@ def lab_evidence(project: Path, variant: str, start: Json, end: Json, result: Js
         balance(bench, opening)
         optical(bench, RECHECKED if variant == "mixed" and i == 1 else NORMAL[i])
         feedback = result["feedback"]
-        assert force(feedback, sample, "fork") == 0
-        assert (force(feedback, sample, f"intake-{i+1}") > 0) == missed
-        assert (force(feedback, sample, f"bench-{i+1}") > 0) != missed
+        assert body_force(feedback, sample, "fork") == 0
+        assert (body_force(feedback, sample, f"intake-{i+1}") > 0) == missed
+        assert (body_force(feedback, sample, f"bench-{i+1}") > 0) != missed
         if missed:
             assert not bench["lifecycle"]["events"] and not bench["attempts"]
         else:

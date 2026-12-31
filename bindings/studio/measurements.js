@@ -63,6 +63,34 @@ export function measurementReadout(state, meta) {
         'Equal density · Ideal mixing and drainage · Simulated absorbance'],
     };
   }
+  const production=state.inventory?.production;
+  if (production) {
+    const {kind,status,operation,phase,trace,receipts,lots,verified,held,scrap}=production;
+    const notice=status==='completed'?'Verified · '+verified+' operations':
+      status==='blocked'?'Blocked · '+trace.at(-1).cause+' · '+held+' held':operation+' · '+phase;
+    const events=trace.map(r=>{
+      const label='Tick '+r.tick+' · '+r.operation+' · '+r.phase;
+      if (r.cause) return label+' · '+r.cause;
+      if (r.phase==='bore') return label+' · '+r.cutting_deg.toFixed(1)+'° in contact · '+r.peak_tool_n.toFixed(3)+' N';
+      if (r.phase==='proof') return label+' · '+r.minimum_proof_n.toFixed(3)+' N minimum · '+r.proof_ticks+' ticks';
+      if (r.phase==='retract' && r.payload) return label+' · '+r.payload+' · '+r.lift_ticks+' lift ticks · '+r.settle_ticks+' settled';
+      return label+(r.payload?' · '+r.payload:'');
+    });
+    return {
+      title:meta.target.scene_id.replaceAll('-',' ').replace(/\b\w/g,s=>s.toUpperCase()),
+      axis:'VERIFIED',value:verified+' / '+(verified+held),outcome:status,notice,
+      progress:receipts.length+' receipts · '+Object.keys(lots).length+' lots',
+      events:[
+        ...receipts.map(t=>'Tick '+t.tick+' · '+t.machine+' · '+t.inputs.join(' + ')+' → '+t.output),
+        ...Object.entries(lots).map(([id,l])=>id+' · '+l.resource+' · '+l.bodies.join(', ')),
+        ...scrap.map(id=>'Scrap tray · '+id),
+        ...events,
+      ],
+      assumptions:['MuJoCo '+meta.engine+' · '+meta.timestep_s*1000+' ms steps',
+        kind==='gantry'?'Material handling · Guided 25 g markers represent order lots. No fabrication credit.':
+          'Guided stock · Rotary tool with breakaway cores · Keyed fasteners verified under load'],
+    };
+  }
   const assembly=state.inventory?.assembly;
   if (assembly) {
     const {measurements:m,phase,stage,stage_count,status,trace,joints,seats,verified,held}=assembly;

@@ -65,6 +65,10 @@ INSTALLED = {
     "installed-locator": ("#126 P3", "physics"),
     "installed-moisture": ("#126 P3", "study"),
     "installed-mill": ("#126 P3", "physics"),
+    "installed-brackets": ("#126 P3", "physics"),
+    "installed-gantry-brackets": ("#126 P3", "physics"),
+    "installed-gantry-freight": ("#126 P3", "physics"),
+    "installed-gantry-shelter": ("#126 P3", "physics"),
     "installed-microquad": ("#126 P3", "physics"),
     "installed-lab": ("#126 P3", "physics"),
 }

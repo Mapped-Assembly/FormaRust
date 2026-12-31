@@ -1,0 +1,121 @@
+{
+  "frame": {
+    "model_frame": "model",
+    "rotation": [
+      [
+        1,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        1
+      ],
+      [
+        0,
+        -1,
+        0
+      ]
+    ],
+    "scene_frame": "scene",
+    "translation_m": [
+      0,
+      0,
+      0
+    ]
+  },
+  "identity": {
+    "configuration_sha256": "07cd842697d807a53829ddaabadb9b17940f8cb098bdbf4740ea223fc15129d1",
+    "epoch": "boot-brackets-0",
+    "runtime_revision": 0,
+    "scene_revision": 4
+  },
+  "scene": {
+    "assets": [
+      {
+        "dimensions_xyz_m": [
+          0.298,
+          0.3,
+          0.19
+        ],
+        "filesystem_version": 1,
+        "id": "bracket-press",
+        "manifest_path": "assets/bracket-press/v1/manifest.json",
+        "source_digest": "571fb8c33452f77b965df0e411bcff986b21adb9da2ba5b34017750db39232ff"
+      }
+    ],
+    "coordinates": {
+      "handedness": "right",
+      "units": "m",
+      "up_axis": "Y"
+    },
+    "dependencies": [
+      {
+        "entity_id": "brackets",
+        "id": "guard-brackets",
+        "instance_id": "brackets",
+        "kind": "runtime",
+        "runtime_owner": {
+          "epoch": "boot-brackets-0",
+          "machine_id": "brackets"
+        }
+      }
+    ],
+    "id": "keyed-brackets",
+    "instances": [
+      {
+        "asset_id": "bracket-press",
+        "asset_version": 1,
+        "id": "brackets",
+        "name": "Keyed brackets",
+        "transform": {
+          "rotation_xyz_deg": [
+            0,
+            0,
+            0
+          ],
+          "translation_m": [
+            0,
+            0,
+            0
+          ]
+        },
+        "visible": true
+      }
+    ],
+    "regions": [],
+    "revision": 4,
+    "room_width_depth_height_m": [
+      26,
+      8,
+      5
+    ],
+    "schema_version": "0.3.0"
+  },
+  "scope": {
+    "agent_instances": [
+      "brackets"
+    ],
+    "axes": [
+      "axis-feed",
+      "axis-fixture-plate",
+      "axis-jig-press",
+      "axis-quill",
+      "axis-spindle",
+      "axis-collar-1",
+      "axis-key-1",
+      "axis-collar-2",
+      "axis-key-2"
+    ],
+    "bodies": {
+      "brackets": "mount"
+    },
+    "control": {
+      "instance_id": "brackets",
+      "run_id": "boot-brackets-0-run",
+      "world_id": "workshop"
+    },
+    "geoms": []
+  }
+}

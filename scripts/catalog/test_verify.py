@@ -88,6 +88,10 @@ class InventoryTests(unittest.TestCase):
             ("installed-locator", "study"),
             ("installed-moisture", "physics"),
             ("installed-mill", "ledger"),
+            ("installed-brackets", "ledger"),
+            ("installed-gantry-brackets", "ledger"),
+            ("installed-gantry-freight", "ledger"),
+            ("installed-gantry-shelter", "ledger"),
             ("installed-microquad", "replay"),
             ("installed-lab", "ledger"),
         ):

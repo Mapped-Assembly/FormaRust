@@ -1,0 +1,560 @@
+{
+  "artifacts": [
+    {
+      "path": "model.xml",
+      "sha256": "571fb8c33452f77b965df0e411bcff986b21adb9da2ba5b34017750db39232ff"
+    }
+  ],
+  "bindings": {
+    "axis-feed": {
+      "actuator": "servo-feed",
+      "joint": "axis-feed",
+      "control": "position"
+    },
+    "axis-fixture-plate": {
+      "actuator": "servo-fixture-plate",
+      "joint": "axis-fixture-plate",
+      "control": "position"
+    },
+    "axis-jig-press": {
+      "actuator": "servo-jig-press",
+      "joint": "axis-jig-press",
+      "control": "position"
+    },
+    "axis-quill": {
+      "actuator": "servo-quill",
+      "joint": "axis-quill",
+      "control": "position"
+    },
+    "axis-spindle": {
+      "actuator": "servo-spindle",
+      "joint": "axis-spindle",
+      "control": "position"
+    },
+    "axis-collar-1": {
+      "actuator": "servo-collar-1",
+      "joint": "axis-collar-1",
+      "control": "position"
+    },
+    "axis-key-1": {
+      "actuator": "servo-key-1",
+      "joint": "axis-key-1",
+      "control": "position"
+    },
+    "axis-collar-2": {
+      "actuator": "servo-collar-2",
+      "joint": "axis-collar-2",
+      "control": "position"
+    },
+    "axis-key-2": {
+      "actuator": "servo-key-2",
+      "joint": "axis-key-2",
+      "control": "position"
+    }
+  },
+  "definition": {
+    "machine_id": "bracket-line",
+    "axes": [
+      {
+        "axis_id": "axis-feed",
+        "label": "Advance stock",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 198,
+        "neutral": 0,
+        "max_rate": 240
+      },
+      {
+        "axis_id": "axis-fixture-plate",
+        "label": "Index drill fixture",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 122,
+        "neutral": 0,
+        "max_rate": 240
+      },
+      {
+        "axis_id": "axis-jig-press",
+        "label": "Seat bushing",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 15,
+        "neutral": 0,
+        "max_rate": 64
+      },
+      {
+        "axis_id": "axis-quill",
+        "label": "Quill feed",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 54,
+        "neutral": 0,
+        "max_rate": 80
+      },
+      {
+        "axis_id": "axis-spindle",
+        "label": "Drill rotation",
+        "unit": "degree",
+        "minimum": 0,
+        "maximum": 2165,
+        "neutral": 0,
+        "max_rate": 1600
+      },
+      {
+        "axis_id": "axis-collar-1",
+        "label": "Press and prove bolt 1",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 28,
+        "neutral": 0,
+        "max_rate": 96
+      },
+      {
+        "axis_id": "axis-key-1",
+        "label": "Key bolt 1",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 40,
+        "neutral": 0,
+        "max_rate": 108
+      },
+      {
+        "axis_id": "axis-collar-2",
+        "label": "Press and prove bolt 2",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 28,
+        "neutral": 0,
+        "max_rate": 96
+      },
+      {
+        "axis_id": "axis-key-2",
+        "label": "Key bolt 2",
+        "unit": "mm",
+        "minimum": 0,
+        "maximum": 40,
+        "neutral": 0,
+        "max_rate": 108
+      }
+    ]
+  },
+  "format": "forma.mujoco-joints",
+  "instance_controls": {
+    "instances": {
+      "brackets": {
+        "action": "run-brackets",
+        "asset_id": "bracket-press",
+        "asset_version": 1,
+        "source_digest": "571fb8c33452f77b965df0e411bcff986b21adb9da2ba5b34017750db39232ff",
+        "body": "mount",
+        "axis": "axis-feed",
+        "primary_link": "feed",
+        "additional_axes": {
+          "axis-fixture-plate": "fixture-plate",
+          "axis-jig-press": "jig-press",
+          "axis-quill": "quill",
+          "axis-spindle": "spindle",
+          "axis-collar-1": "collar-1",
+          "axis-key-1": "key-1",
+          "axis-collar-2": "collar-2",
+          "axis-key-2": "key-2"
+        }
+      }
+    },
+    "run_id": "boot-brackets-0-run",
+    "scene_id": "keyed-brackets",
+    "scene_revision": 4,
+    "world_id": "workshop"
+  },
+  "interactive_actions": [
+    "run-brackets"
+  ],
+  "model": "model.xml",
+  "version": 1,
+  "live_production": {
+    "owner": "brackets",
+    "order": {
+      "machines": [
+        "bench",
+        "drill-press",
+        "assembly-station"
+      ],
+      "stock": {
+        "blank": 2,
+        "fixture-plate": 1,
+        "bushing": 1,
+        "bolt": 2
+      },
+      "goal": {
+        "bracket": 2
+      },
+      "state_limit": 256,
+      "operations": [
+        {
+          "id": "fasten",
+          "machine": "assembly-station",
+          "inputs": {
+            "drilled-blank": 1,
+            "bolt": 1
+          },
+          "outputs": {
+            "bracket": 1
+          }
+        },
+        {
+          "id": "drill",
+          "machine": "drill-press",
+          "tools": {
+            "jig": 1
+          },
+          "inputs": {
+            "blank": 1
+          },
+          "outputs": {
+            "drilled-blank": 1
+          }
+        },
+        {
+          "id": "assemble-jig",
+          "machine": "bench",
+          "inputs": {
+            "fixture-plate": 1,
+            "bushing": 1
+          },
+          "outputs": {
+            "jig": 1
+          }
+        },
+        {
+          "id": "buy-prefabricated",
+          "machine": "supplier",
+          "inputs": {
+            "purchase-credit": 1
+          },
+          "outputs": {
+            "bracket": 1
+          }
+        }
+      ]
+    },
+    "machining": {
+      "alignment_mm": 1.0,
+      "bore_mm": 16.0,
+      "lock_mm": 14.0,
+      "lift_mm": 15.0,
+      "dwell_s": 0.08,
+      "turns": 3,
+      "seat_mm": 11.0,
+      "plate": "fixture-plate",
+      "bushing": "bushing",
+      "press": "jig-press",
+      "feed": "feed",
+      "spindle": "spindle",
+      "tray": "tray",
+      "bed": "bed",
+      "lanes": [
+        {
+          "blank": "blank-1",
+          "core": "core-1",
+          "bolt": "bolt-1",
+          "collar": "collar-1",
+          "key": "key-1"
+        },
+        {
+          "blank": "blank-2",
+          "core": "core-2",
+          "bolt": "bolt-2",
+          "collar": "collar-2",
+          "key": "key-2"
+        }
+      ],
+      "steps": [
+        {
+          "phase": "stage",
+          "lane": 0,
+          "position": {
+            "axis-feed": 0,
+            "axis-fixture-plate": 0,
+            "axis-jig-press": 0,
+            "axis-quill": 0,
+            "axis-spindle": 0,
+            "axis-collar-1": 0,
+            "axis-key-1": 0,
+            "axis-collar-2": 0,
+            "axis-key-2": 0
+          }
+        },
+        {
+          "phase": "assemble",
+          "lane": 0,
+          "position": {
+            "axis-feed": 0,
+            "axis-fixture-plate": 0,
+            "axis-jig-press": 13.08,
+            "axis-quill": 0,
+            "axis-spindle": 0,
+            "axis-collar-1": 0,
+            "axis-key-1": 0,
+            "axis-collar-2": 0,
+            "axis-key-2": 0
+          }
+        },
+        {
+          "phase": "feed",
+          "lane": 0,
+          "position": {
+            "axis-feed": 97,
+            "axis-fixture-plate": 0,
+            "axis-jig-press": 13.08,
+            "axis-quill": 0,
+            "axis-spindle": 0,
+            "axis-collar-1": 0,
+            "axis-key-1": 0,
+            "axis-collar-2": 0,
+            "axis-key-2": 0
+          }
+        },
+        {
+          "phase": "bore",
+          "lane": 0,
+          "position": {
+            "axis-feed": 97,
+            "axis-fixture-plate": 0,
+            "axis-jig-press": 13.08,
+            "axis-quill": 52.08,
+            "axis-spindle": 1080,
+            "axis-collar-1": 0,
+            "axis-key-1": 0,
+            "axis-collar-2": 0,
+            "axis-key-2": 0
+          }
+        },
+        {
+          "phase": "retract",
+          "lane": 0,
+          "position": {
+            "axis-feed": 97,
+            "axis-fixture-plate": 0,
+            "axis-jig-press": 13.08,
+            "axis-quill": 0,
+            "axis-spindle": 1080,
+            "axis-collar-1": 0,
+            "axis-key-1": 0,
+            "axis-collar-2": 0,
+            "axis-key-2": 0
+          }
+        },
+        {
+          "phase": "index",
+          "lane": 1,
+          "position": {
+            "axis-feed": 97,
+            "axis-fixture-plate": 120,
+            "axis-jig-press": 13.08,
+            "axis-quill": 0,
+            "axis-spindle": 1080,
+            "axis-collar-1": 0,
+            "axis-key-1": 0,
+            "axis-collar-2": 0,
+            "axis-key-2": 0
+          }
+        },
+        {
+          "phase": "bore",
+          "lane": 1,
+          "position": {
+            "axis-feed": 97,
+            "axis-fixture-plate": 120,
+            "axis-jig-press": 13.08,
+            "axis-quill": 52.08,
+            "axis-spindle": 2160,
+            "axis-collar-1": 0,
+            "axis-key-1": 0,
+            "axis-collar-2": 0,
+            "axis-key-2": 0
+          }
+        },
+        {
+          "phase": "retract",
+          "lane": 1,
+          "position": {
+            "axis-feed": 97,
+            "axis-fixture-plate": 120,
+            "axis-jig-press": 13.08,
+            "axis-quill": 0,
+            "axis-spindle": 2160,
+            "axis-collar-1": 0,
+            "axis-key-1": 0,
+            "axis-collar-2": 0,
+            "axis-key-2": 0
+          }
+        },
+        {
+          "phase": "transfer",
+          "lane": 0,
+          "position": {
+            "axis-feed": 193,
+            "axis-fixture-plate": 120,
+            "axis-jig-press": 13.08,
+            "axis-quill": 0,
+            "axis-spindle": 2160,
+            "axis-collar-1": 0,
+            "axis-key-1": 0,
+            "axis-collar-2": 0,
+            "axis-key-2": 0
+          }
+        },
+        {
+          "phase": "seat",
+          "lane": 0,
+          "position": {
+            "axis-feed": 193,
+            "axis-fixture-plate": 120,
+            "axis-jig-press": 13.08,
+            "axis-quill": 0,
+            "axis-spindle": 2160,
+            "axis-collar-1": 26.63,
+            "axis-key-1": 0,
+            "axis-collar-2": 0,
+            "axis-key-2": 0
+          }
+        },
+        {
+          "phase": "lock",
+          "lane": 0,
+          "position": {
+            "axis-feed": 193,
+            "axis-fixture-plate": 120,
+            "axis-jig-press": 13.08,
+            "axis-quill": 0,
+            "axis-spindle": 2160,
+            "axis-collar-1": 26.63,
+            "axis-key-1": 37.08,
+            "axis-collar-2": 0,
+            "axis-key-2": 0
+          }
+        },
+        {
+          "phase": "release",
+          "lane": 0,
+          "position": {
+            "axis-feed": 193,
+            "axis-fixture-plate": 120,
+            "axis-jig-press": 13.08,
+            "axis-quill": 0,
+            "axis-spindle": 2160,
+            "axis-collar-1": 26.63,
+            "axis-key-1": 0,
+            "axis-collar-2": 0,
+            "axis-key-2": 0
+          }
+        },
+        {
+          "phase": "proof",
+          "lane": 0,
+          "position": {
+            "axis-feed": 193,
+            "axis-fixture-plate": 120,
+            "axis-jig-press": 13.08,
+            "axis-quill": 0,
+            "axis-spindle": 2160,
+            "axis-collar-1": 6.6,
+            "axis-key-1": 0,
+            "axis-collar-2": 0,
+            "axis-key-2": 0
+          }
+        },
+        {
+          "phase": "set",
+          "lane": 0,
+          "position": {
+            "axis-feed": 193,
+            "axis-fixture-plate": 120,
+            "axis-jig-press": 13.08,
+            "axis-quill": 0,
+            "axis-spindle": 2160,
+            "axis-collar-1": 26.25,
+            "axis-key-1": 0,
+            "axis-collar-2": 0,
+            "axis-key-2": 0
+          }
+        },
+        {
+          "phase": "seat",
+          "lane": 1,
+          "position": {
+            "axis-feed": 193,
+            "axis-fixture-plate": 120,
+            "axis-jig-press": 13.08,
+            "axis-quill": 0,
+            "axis-spindle": 2160,
+            "axis-collar-1": 26.25,
+            "axis-key-1": 0,
+            "axis-collar-2": 26.63,
+            "axis-key-2": 0
+          }
+        },
+        {
+          "phase": "lock",
+          "lane": 1,
+          "position": {
+            "axis-feed": 193,
+            "axis-fixture-plate": 120,
+            "axis-jig-press": 13.08,
+            "axis-quill": 0,
+            "axis-spindle": 2160,
+            "axis-collar-1": 26.25,
+            "axis-key-1": 0,
+            "axis-collar-2": 26.63,
+            "axis-key-2": 37.08
+          }
+        },
+        {
+          "phase": "release",
+          "lane": 1,
+          "position": {
+            "axis-feed": 193,
+            "axis-fixture-plate": 120,
+            "axis-jig-press": 13.08,
+            "axis-quill": 0,
+            "axis-spindle": 2160,
+            "axis-collar-1": 26.25,
+            "axis-key-1": 0,
+            "axis-collar-2": 26.63,
+            "axis-key-2": 0
+          }
+        },
+        {
+          "phase": "proof",
+          "lane": 1,
+          "position": {
+            "axis-feed": 193,
+            "axis-fixture-plate": 120,
+            "axis-jig-press": 13.08,
+            "axis-quill": 0,
+            "axis-spindle": 2160,
+            "axis-collar-1": 26.25,
+            "axis-key-1": 0,
+            "axis-collar-2": 6.6,
+            "axis-key-2": 0
+          }
+        },
+        {
+          "phase": "set",
+          "lane": 1,
+          "position": {
+            "axis-feed": 193,
+            "axis-fixture-plate": 120,
+            "axis-jig-press": 13.08,
+            "axis-quill": 0,
+            "axis-spindle": 2160,
+            "axis-collar-1": 26.25,
+            "axis-key-1": 0,
+            "axis-collar-2": 26.25,
+            "axis-key-2": 0
+          }
+        }
+      ]
+    }
+  }
+}

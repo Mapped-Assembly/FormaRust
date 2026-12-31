@@ -17,6 +17,8 @@ from tempfile import TemporaryDirectory
 from typing import Any
 from zipfile import ZipFile
 
+from production_evidence import PRODUCTION, RESUME_PRODUCTION, production_evidence
+
 Json = dict[str, Any]
 ASSETS = {"viewer", "worker", "forma", "mujoco", "notices"}
 PROFILES = ("live-kit", "delivery-kit")
@@ -43,6 +45,7 @@ def check_package(bundle: Path, service: Path) -> Json:
     assert sha(checked(service)) == runtime["native_sha256"]
     assert runtime["native_mujoco"] == runtime["wasm_mujoco_package"] == "4.1.0"
     for project in (
+        *PRODUCTION,
         "yard", "rotary", "transfer-line", "shipping-yard", "locator", "mill", "microquad", "lab"
     ):
         for name in (
@@ -173,6 +176,11 @@ def exercise(bundle: Path, service: Path, output: Path, report: Json) -> None:
             browser, service, kit, fixtures, output / "projects"
         )
         assert report["projects"]["runtime"] == report["kits"]["live-kit"]
+        for name, variants in PRODUCTION.items():
+            assert variants
+            for variant in ("clear", *variants):
+                case = report["projects"]["cases"][f"{name}-{variant}"]
+                assert case["accepted"] == (variant == "clear")
         assert {
             "locator-clear", "locator-missing", "moisture-paired", "moisture-rain-exclusion",
             "mill-clear", "mill-recovered", "mill-blocked", "mill-narrow",
@@ -185,6 +193,9 @@ def exercise(bundle: Path, service: Path, output: Path, report: Json) -> None:
         for case, evidence in report["projects"]["cases"].items():
             folder = output / "projects" / case
             audit_html(folder / "native/world.html", report["kits"]["live-kit"])
+            if case in RESUME_PRODUCTION:
+                assert evidence["production_resume"]["exact_native_checkpoint"]
+                audit_html(folder / "pending/native/world.html", report["kits"]["live-kit"])
             if "retry_fork" in evidence:
                 audit_html(folder / "retry/retry.html", report["kits"]["live-kit"])
             if "proof_resume" in evidence:
@@ -234,7 +245,7 @@ def windows_trials(bundle: Path, service: Path, output: Path) -> Json:
 
     evidence = {}
     kit = bundle / "runtime/live-kit"
-    for name in ("locator", "moisture", "mill", "microquad", "lab"):
+    for name in (*PRODUCTION, "locator", "moisture", "mill", "microquad", "lab"):
         project = bundle / "fixtures/projects126" / name
         folder = output / name
         reply = subprocess.check_output(
@@ -256,6 +267,8 @@ def windows_trials(bundle: Path, service: Path, output: Path) -> Json:
             evidence[name] = microquad_evidence(project, "clear", runs["start"], runs["final"], result)
         elif name == "mill":
             evidence[name] = mill_evidence(project, "clear", runs["start"], runs["final"], result)
+        elif name in PRODUCTION:
+            evidence[name] = production_evidence(project, "clear", runs["start"], runs["final"], result)
         elif name == "locator":
             evidence[name] = locator_evidence(result["program"], missing=False)
         else:

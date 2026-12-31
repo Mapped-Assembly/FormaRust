@@ -8,6 +8,7 @@ use super::{
     instance::{Binding, Position},
     json,
     process::Process,
+    production::Production,
     ActionRequest, Error, Feedback, Map, Value,
 };
 
@@ -18,6 +19,11 @@ pub(crate) struct Profile {
     pub inventory: &'static str,
     pub profile: &'static str,
 }
+const PRODUCTION: Profile = Profile {
+    input: "live_production",
+    inventory: "production",
+    profile: "interactive-production/1",
+};
 const PROCESS: Profile = Profile {
     input: "live_process",
     inventory: "process",
@@ -33,7 +39,7 @@ const ASSAY: Profile = Profile {
     inventory: "assay",
     profile: "interactive-assay/1",
 };
-pub(crate) const PROFILES: &[Profile] = &[PROCESS, ASSEMBLY, ASSAY];
+pub(crate) const PROFILES: &[Profile] = &[PRODUCTION, PROCESS, ASSEMBLY, ASSAY];
 
 pub(crate) fn pinned(config: &Value) -> bool {
     PROFILES.iter().any(|p| config.get(p.input).is_some())
@@ -41,6 +47,7 @@ pub(crate) fn pinned(config: &Value) -> bool {
 
 #[derive(Clone)]
 pub(super) enum Sequence {
+    Production(Box<Production>),
     Process(Box<Process>),
     Assembly(Box<Assembly>),
     Assay(Box<Analyzer>),
@@ -49,6 +56,7 @@ pub(super) enum Sequence {
 impl Sequence {
     pub(super) fn running(&self) -> bool {
         match self {
+            Self::Production(p) => p.running(),
             Self::Process(p) => p.running(),
             Self::Assembly(a) => a.running(),
             Self::Assay(a) => a.running(),
@@ -57,6 +65,7 @@ impl Sequence {
 
     pub(super) fn next_goal(&self) -> (&str, &Map) {
         match self {
+            Self::Production(p) => p.next_goal(),
             Self::Process(p) => p.next_goal(),
             Self::Assembly(a) => a.next_goal(),
             Self::Assay(a) => a.next_goal(),
@@ -70,6 +79,7 @@ impl Sequence {
     ) -> Result<(), Error> {
         let (owner, goal) = self.next_goal();
         let kind = match self {
+            Self::Production(_) => "production",
             Self::Process(_) => "process",
             Self::Assembly(_) => "assembly",
             Self::Assay(_) => "assay",
@@ -90,6 +100,7 @@ impl Sequence {
         boundary: Option<bool>,
     ) -> Result<(), Error> {
         match self {
+            Self::Production(p) => p.sample(f, tick, boundary),
             Self::Process(p) => p.sample(f, tick, boundary),
             Self::Assembly(a) => a.sample(f, tick, boundary),
             Self::Assay(a) => a.sample(f, tick, boundary),
@@ -98,6 +109,7 @@ impl Sequence {
 
     pub(super) fn snapshot(&self) -> Value {
         match self {
+            Self::Production(p) => json!({"production":p.snapshot()}),
             Self::Process(p) => json!({"process":p.snapshot()}),
             Self::Assembly(a) => json!({"assembly":a.snapshot()}),
             Self::Assay(a) => json!({"assay":a.snapshot()}),
@@ -106,6 +118,7 @@ impl Sequence {
 
     pub(super) fn profile(&self) -> &'static str {
         match self {
+            Self::Production(_) => PRODUCTION.profile,
             Self::Process(_) => PROCESS.profile,
             Self::Assembly(_) => ASSEMBLY.profile,
             Self::Assay(_) => ASSAY.profile,
@@ -115,6 +128,7 @@ impl Sequence {
     pub(super) fn verify(&self, state: &Value, running: bool, has_tail: bool) -> Result<(), Error> {
         if self.snapshot() != *state || self.running() != running || has_tail {
             return Err(fail(match self {
+                Self::Production(_) => "Production evidence or command history differs from replay",
                 Self::Process(_) => "Process evidence or command history differs from replay",
                 Self::Assembly(_) => "Assembly evidence or command history differs from replay",
                 Self::Assay(_) => "Assay evidence or command history differs from replay",

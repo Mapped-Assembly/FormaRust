@@ -5,8 +5,11 @@ from __future__ import annotations
 import json
 import math
 from collections import Counter
+from functools import partial
 from pathlib import Path
 from typing import Any
+
+from evidence import body_force
 
 Json = dict[str, Any]
 
@@ -51,13 +54,8 @@ def mechanics(project: Path, state: Json, feedback: Json, *, raised: bool) -> No
     """Measure every mounted part from raw body coordinates and contact forces."""
     plan = json.loads((project / "configuration.json").read_bytes())["live_assembly"]
     obs = feedback["observations"]
-    assert obs["body_contact_pairs_complete"] == obs["contact_pairs_complete"] == 1
     force, frame, bed = plan["minimum_n"], plan["frame"], plan["bed"]
-
-    def contact(a: str, b: str) -> float:
-        """Read a symmetric force pair from the complete MuJoCo contact report."""
-        key = json.dumps(sorted([a, b]), separators=(",", ":"))
-        return obs.get(f"body_contact:{key}", 0)
+    contact = partial(body_force, feedback)
 
     def aligned(spec: Json, reading: Json) -> bool:
         """Compare all three part coordinates to the moving reference frame."""
